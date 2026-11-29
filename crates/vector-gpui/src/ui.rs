@@ -431,11 +431,6 @@ pub struct VectorApp {
     rx_hover: Option<(String, String)>,
     rx_gen: u64,
     rx_long: bool,
-    /// An attachment held down: which, where, and a count that drops a superseded timer.
-    att_press: Option<(String, gpui::Point<gpui::Pixels>)>,
-    att_gen: u64,
-    /// The press became a menu: the release's tap is not also an open.
-    att_long: bool,
     bar: crate::scrollbar::Bar,
     /// A seek's run and its newest message, while a gap lies between it and the held tail.
     gap: Option<(String, String)>,
@@ -1276,9 +1271,6 @@ impl VectorApp {
             rx_hover: None,
             rx_gen: 0,
             rx_long: false,
-            att_press: None,
-            att_gen: 0,
-            att_long: false,
             bar: Default::default(),
             gap: None,
             paging_newer: false,
@@ -5168,41 +5160,7 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) {
         use timeline::Act;
-        if self.att_long && matches!(act, Act::View(_) | Act::OpenFile(_) | Act::RevealMedia(_) | Act::Video(..) | Act::Audio(..)) {
-            self.att_long = false;
-            return;
-        }
         match act {
-            Act::AttachmentPress(att, at) => {
-                self.att_gen += 1;
-                self.att_press = at.map(|p| (att.clone(), p));
-                if let Some(at) = at {
-                    self.att_long = false;
-                    let press = self.att_gen;
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
-                        this.update(cx, |this, cx| {
-                            if this.att_gen == press && this.att_press.is_some() {
-                                this.att_press = None;
-                                this.att_long = true;
-                                this.message_menu(id, at, Some(att), cx);
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                    })
-                    .detach();
-                }
-            }
-            Act::AttachmentMove(att, to) => {
-                if let Some((held, from)) = &self.att_press
-                    && *held == att
-                    && (to - *from).magnitude() > 10.
-                {
-                    self.att_press = None;
-                    self.att_gen += 1;
-                }
-            }
             Act::Unveil(ids) => {
                 self.store.borrow_mut().unveiled.extend(ids);
                 self.refresh_rows(false);
