@@ -22,6 +22,7 @@ msg-copy-text = Copy Text
 # The -file forms are for a type with no short name.
 msg-copy-kind = Copy { $kind }
 msg-copy-file = Copy File
+# $kind: the file's type in capitals, as for msg-copy-kind.
 msg-save-kind = Save { $kind }
 msg-save-file = Save File
 # Dimmed beside a second copy row that keeps the message's formatting marks.
