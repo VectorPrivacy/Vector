@@ -220,11 +220,101 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 (file_box(ctx, &media, m, att, state, None), 6.)
             }
         };
+        // A file ready here carries its own Copy and Save (or Reveal), and its own right-click menu.
+        let own = matches!(phase, Phase::Ready) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        let pictured = own
+            && (crate::audio::EXTENSIONS.contains(&e.as_str())
+                || crate::video::EXTENSIONS.contains(&e.as_str())
+                || crate::model3d::supports(&e)
+                || IMAGES.contains(&e.as_str()));
+        let el = if own {
+            let group = SharedString::from(format!("att-{}", att.id));
+            let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
+            div()
+                .id(SharedString::from(format!("attw-{}", att.id)))
+                .relative()
+                .group(group.clone())
+                .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| {
+                    cx.stop_propagation();
+                    on_act(&msg, Act::AttachmentMenu(aid.clone(), e.position), w, cx)
+                })
+                .child(el)
+                .when(pictured, |d| d.child(pill(ctx, m, att, group)))
+                .into_any_element()
+        } else {
+            el
+        };
         let top: f32 = if i == 0 { 0. } else { 4f32.max(prev_bottom) };
         col = col.child(div().mt(px(top)).max_w_full().child(el));
         prev_bottom = bottom;
     }
     Some(col.child(div().h(px(prev_bottom))).into_any_element())
+}
+
+/// A file's type as its copy and save rows name it: a short extension in capitals.
+fn kind(att: &Attachment) -> Option<String> {
+    let e = ext(att);
+    (!e.is_empty() && e.len() <= 4 && e.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| e.to_ascii_uppercase())
+}
+
+pub fn copy_label(att: &Attachment) -> SharedString {
+    kind(att).map_or_else(t::msg_copy_file, t::msg_copy_kind)
+}
+
+pub fn save_label(att: &Attachment) -> SharedString {
+    kind(att).map_or_else(t::msg_save_file, t::msg_save_kind)
+}
+
+/// An attachment's own Copy and Save (or Reveal, for a file already on disk), as the message
+/// toolbar draws its buttons.
+fn file_buttons(att: &Attachment) -> [(&'static str, SharedString, Act); 2] {
+    [
+        ("icons/copy.svg", copy_label(att), Act::CopyFile(att.id.clone())),
+        if att.resident {
+            ("icons/download.svg", save_label(att), Act::RevealFile(att.id.clone()))
+        } else {
+            ("icons/file-search.svg", t::msg_reveal(), Act::RevealFile(att.id.clone()))
+        },
+    ]
+}
+
+fn file_button(ctx: &Ctx, m: &Message, att: &Attachment, i: usize, (icon, label, a): (&'static str, SharedString, Act)) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("attb-{}-{i}", att.id)))
+        .tip(label)
+        .size(px(26.))
+        .rounded(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|s| s.bg(white_a(0.08)))
+        .on_click(act(ctx, m, a))
+        .child(svg().path(icon).size(px(20.)).text_color(white_a(0.7)))
+}
+
+/// The buttons over a picture, video, model or player, shown while the pointer is on it.
+fn pill(ctx: &Ctx, m: &Message, att: &Attachment, group: SharedString) -> AnyElement {
+    let mut bar = div()
+        .id(SharedString::from(format!("attp-{}", att.id)))
+        .absolute()
+        .top(px(6.))
+        .right(px(6.))
+        .flex()
+        .gap(px(2.))
+        .p(px(4.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(white_a(0.08))
+        .bg(c(0x1a1a1a))
+        .opacity(0.)
+        .group_hover(group, |s| s.opacity(1.))
+        // The message's own toolbar stays as it is while the pointer is on these.
+        .on_mouse_move(|_, _, cx| cx.stop_propagation());
+    for (i, b) in file_buttons(att).into_iter().enumerate() {
+        bar = bar.child(file_button(ctx, m, att, i, b));
+    }
+    bar.into_any_element()
 }
 
 /// `ModelAttachment.svelte`: the stage, and the file's box only when the stage can't stand
@@ -1012,6 +1102,7 @@ fn file_box_on(
             .hover(|s| s.bg(white_a(0.07)))
             .on_click(act(ctx, m, a))
             .child(svg().path(icon).size(px(17.)).text_color(color))
+            .into_any_element()
     };
     let action = match (state, label) {
         (FileState::Remote, _) if synthetic => tap.clone().map(|a| button("icons/download.svg", c(PRIMARY), c(BOX_LINE_HOVER), a)),
@@ -1051,6 +1142,14 @@ fn file_box_on(
             c(BOX_LINE_HOVER),
             Act::Download(att.id.clone()),
         )),
+        (FileState::Local, _) if !uploading && label.is_none() => {
+            let group = SharedString::from(format!("fbg-{}", att.id));
+            let mut row = div().flex().gap(px(2.)).flex_shrink_0().opacity(0.).group_hover(group, |s| s.opacity(1.));
+            for (i, b) in file_buttons(att).into_iter().enumerate() {
+                row = row.child(file_button(ctx, m, att, i, b));
+            }
+            Some(row.into_any_element())
+        }
         (FileState::Local, _) => None,
     };
     let click = match state {
@@ -1064,6 +1163,7 @@ fn file_box_on(
 
     div()
         .id(SharedString::from(format!("fb-{}", att.id)))
+        .group(SharedString::from(format!("fbg-{}", att.id)))
         .flex()
         .items_center()
         .when(ctx.vw > 480., |d| d.gap(px(12.)).px(px(12.)).py(px(10.)))

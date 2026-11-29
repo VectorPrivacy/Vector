@@ -22,7 +22,8 @@ pub(super) enum MsgAct {
 }
 
 impl VectorApp {
-    pub(super) fn message_menu(&mut self, id: String, at: Point<Pixels>, cx: &mut Context<Self>) {
+    /// `att`: an attachment right-clicked, whose own items come first.
+    pub(super) fn message_menu(&mut self, id: String, at: Point<Pixels>, att: Option<String>, cx: &mut Context<Self>) {
         let Some(m) = self.message(&id) else { return };
         let act = |a: MsgAct| MenuAct::Msg(id.clone(), a);
         if m.mine && m.failed {
@@ -48,6 +49,21 @@ impl VectorApp {
             store.community_of(&chat).map_or((None, false), |c| (Some(c.community_id.clone()), c.dissolved))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
+        if let Some(a) = att
+            .and_then(|att| m.attachments.iter().find(|a| a.id == att))
+            .filter(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty()))
+        {
+            rows.push(if a.resident {
+                (kit::MenuItem::new(crate::attachments::save_label(a), "download"), act(MsgAct::File(a.id.clone())))
+            } else {
+                (kit::MenuItem::new(t::msg_reveal(), "file-search"), act(MsgAct::File(a.id.clone())))
+            });
+            rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
+            if !a.resident {
+                rows.push((kit::MenuItem::new(t::dialog_open(), "external"), act(MsgAct::Act(timeline::Act::OpenFile(a.id.clone())))));
+            }
+            rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
+        }
         if !dissolved {
             let unique: std::collections::HashSet<&str> = m.reactions.iter().map(|r| r.emoji.as_str()).collect();
             if unique.len() < 8 && self.store.borrow().can_react(&chat) {
@@ -66,24 +82,12 @@ impl VectorApp {
                 rows.push((kit::MenuItem::new(t::msg_edit(), "edit"), act(MsgAct::Act(timeline::Act::Edit))));
             }
         }
-        let file = m.attachments.iter().find(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty()));
-        // Beside a file, a bare "Copy" would not say which of the two it takes.
-        let (copy_file, copy_text) = match (file.is_some(), m.content.is_empty()) {
-            (true, false) => (t::msg_copy_file(), t::msg_copy_text()),
-            _ => (t::msg_copy(), t::msg_copy()),
-        };
-        if let Some(a) = file {
-            rows.push(if a.resident {
-                (kit::MenuItem::new(t::msg_save(), "download"), act(MsgAct::File(a.id.clone())))
-            } else {
-                (kit::MenuItem::new(t::msg_reveal(), "file-search"), act(MsgAct::File(a.id.clone())))
-            });
-            rows.push((kit::MenuItem::new(copy_file, "copy"), act(MsgAct::CopyFile(a.id.clone()))));
-        }
         if !m.content.is_empty() {
+            // Beside a file's own copy, a bare "Copy" would not say which it takes.
+            let copy_text = if m.attachments.is_empty() { t::msg_copy() } else { t::msg_copy_text() };
             let plain = strip_markdown(&m.content);
             if plain == m.content.trim() {
-                rows.push((kit::MenuItem::new(copy_text, "copy"), act(MsgAct::Copy(m.content.clone()))));
+                rows.push((kit::MenuItem::new(copy_text.clone(), "copy"), act(MsgAct::Copy(m.content.clone()))));
             } else {
                 rows.push((kit::MenuItem::new(copy_text.clone(), "copy"), act(MsgAct::Copy(plain))));
                 rows.push((

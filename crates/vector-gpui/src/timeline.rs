@@ -45,6 +45,8 @@ pub enum Act {
     ReactionPress(String, bool),
     /// Right-click on a message: its menu, at the pointer.
     MessageMenu(gpui::Point<gpui::Pixels>),
+    /// Right-click on one of its attachments: that file's items, then the message's.
+    AttachmentMenu(String, gpui::Point<gpui::Pixels>),
     /// A finger's scroll over the row, which may be a swipe to reply.
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.
@@ -2066,14 +2068,6 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         }
         if !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
-        }
-        if let Some(a) = m.attachments.iter().find(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty())) {
-            acts.push(("icons/copy.svg", crate::t::msg_copy(), Act::CopyFile(a.id.clone()), false, false));
-            acts.push(if a.resident {
-                ("icons/download.svg", crate::t::msg_save(), Act::RevealFile(a.id.clone()), false, false)
-            } else {
-                ("icons/file-search.svg", crate::t::msg_reveal(), Act::RevealFile(a.id.clone()), false, false)
-            });
         }
         let meta = ctx.delete_meta.get(&m.id);
         if m.mine {

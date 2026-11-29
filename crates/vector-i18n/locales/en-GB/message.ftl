@@ -14,15 +14,18 @@ msg-reply = Reply
 msg-pin = Pin
 msg-unpin = Unpin
 msg-edit = Edit
-# A message with both a file and text says which of the two each copy row takes;
-# otherwise the row is just msg-copy.
+# A message's text: msg-copy-text when the message also has files, else msg-copy.
 msg-copy = Copy
-msg-copy-file = Copy File
 msg-copy-text = Copy Text
+# An attachment's own copy and save (a file only in the app's encrypted store), named by its
+# type in capitals: "Copy PNG", "Save PDF".
+# The -file forms are for a type with no short name.
+msg-copy-kind = Copy { $kind }
+msg-copy-file = Copy File
+msg-save-kind = Save { $kind }
+msg-save-file = Save File
 # Dimmed beside a second copy row that keeps the message's formatting marks.
 msg-copy-markdown = (markdown)
-# Saves a file that lives only in the app's encrypted store.
-msg-save = Save
 msg-reveal = Reveal in folder
 msg-mark-unread = Mark as Unread
 msg-copy-link = Copy Link
@@ -64,7 +67,7 @@ msg-jump-unshown = That message can't be shown
 msg-jump-not-local = That message isn't in your local history
 
 ## The toolbar over a hovered message: each is its button's tooltip, alongside msg-retry,
-## msg-cancel-upload, msg-reply, msg-edit, msg-copy, msg-save and msg-reveal above
+## msg-cancel-upload, msg-reply and msg-edit above
 
 # $why is why the send failed.
 msg-bar-retry-why = Retry send. { $why }

@@ -5178,7 +5178,8 @@ impl VectorApp {
                 self.show_mini(npub, None, at, cx);
             }
             Act::AuthorMenu(npub, key, at) => self.author_menu(npub, key, at, cx),
-            Act::MessageMenu(at) => self.message_menu(id, at, cx),
+            Act::MessageMenu(at) => self.message_menu(id, at, None, cx),
+            Act::AttachmentMenu(att, at) => self.message_menu(id, at, Some(att), cx),
             Act::Swipe(e) => self.reply_swipe(id, &e, window, cx),
             Act::RetryHistory => {
                 if let Some(open) = self.open.clone() {
@@ -6947,7 +6948,7 @@ impl VectorApp {
                 .timeline
                 .bounds_for_item(row)
                 .map_or(window.mouse_position(), |b| b.origin + gpui::point(px(64.), b.size.height.min(px(44.)) / 2.));
-            self.message_menu(id, at, cx);
+            self.message_menu(id, at, None, cx);
             cx.stop_propagation();
         } else if k.key == "escape" {
             self.msg_cursor = None;
