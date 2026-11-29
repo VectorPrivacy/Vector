@@ -1388,15 +1388,27 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
         let mut stmt = conn.prepare(&flagged_sql(&placeholders, strict)).map_err(|e| e.to_string())?;
         let binds = chat_ints.iter().chain(chat_ints.iter().filter(|_| strict));
         let flagged: Vec<String> = stmt.query_map(rusqlite::params_from_iter(binds), |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
-        let sql = format!("SELECT MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub = ? AND NOT {excluded}");
-        for npub in flagged {
+        drop(stmt);
+        if !flagged.is_empty() {
+            // Every flagged author's newest post that is a sign, in one read rather than one each.
+            let sql = format!(
+                "SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
+                 AND npub IN (SELECT value FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
+            );
             let mut args: Vec<rusqlite::types::Value> = chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)).collect();
-            args.push(npub.clone().into());
-            let newest: Option<i64> = conn.query_row(&sql, rusqlite::params_from_iter(args), |r| r.get(0)).map_err(|e| e.to_string())?;
-            match newest {
-                Some(at) => active.insert(npub, at.max(0) as u64),
-                None => active.remove(&npub),
-            };
+            args.push(serde_json::to_string(&flagged).map_err(|e| e.to_string())?.into());
+            let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+            let newest: HashMap<String, u64> = stmt
+                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
+                .map_err(|e| e.to_string())?
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?;
+            for npub in flagged {
+                match newest.get(&npub) {
+                    Some(at) => active.insert(npub, *at),
+                    None => active.remove(&npub),
+                };
+            }
         }
     }
 
@@ -3551,6 +3563,35 @@ fn guestbook_moved_on(community_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Not a check: every Community's member activity read against a database copy named by
+    /// VECTOR_BENCH_DB, timed. Prints durations only.
+    #[tokio::test]
+    #[ignore]
+    async fn member_activity_on_a_copy() {
+        let Some(path) = std::env::var_os("VECTOR_BENCH_DB") else { return };
+        let session = crate::db::Session::bound(path.into());
+        crate::db::with_session(session, async {
+            let ids: Vec<String> = {
+                let conn = crate::db::get_db_connection_guard_static().unwrap();
+                let mut stmt = conn.prepare("SELECT community_id FROM communities").unwrap();
+                stmt.query_map([], |r| r.get(0)).unwrap().flatten().collect()
+            };
+            for pass in 0..2 {
+                for strict in [false, true] {
+                    let t = std::time::Instant::now();
+                    let mut slowest = std::time::Duration::ZERO;
+                    for id in &ids {
+                        let one = std::time::Instant::now();
+                        let _ = if strict { community_member_activity_strict(id) } else { community_member_activity(id) };
+                        slowest = slowest.max(one.elapsed());
+                    }
+                    println!("pass {pass} strict {strict}: {} communities in {:?}, slowest {:?}", ids.len(), t.elapsed(), slowest);
+                }
+            }
+        })
+        .await;
+    }
 
     static TEST_COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
