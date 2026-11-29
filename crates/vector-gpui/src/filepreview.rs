@@ -22,9 +22,9 @@ use crate::theme::{INTER, c, white_a};
 pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "jxl", "tiff", "tif", "ico"];
 /// Pictures shown before sending but sent as they are: the send pipeline cannot read them.
 #[cfg(feature = "video")]
-const SHOWN_ONLY: &[&str] = &["heic", "heif", "heics", "heifs"];
+const SHOWN_ONLY: &[&str] = &["svg", "heic", "heif", "heics", "heifs"];
 #[cfg(not(feature = "video"))]
-const SHOWN_ONLY: &[&str] = &[];
+const SHOWN_ONLY: &[&str] = &["svg"];
 const MIN_COMPRESS_SIZE: u64 = 25 * 1024;
 
 pub type Compressed = Shared<Task<Option<CachedCompressedImage>>>;
@@ -70,6 +70,8 @@ pub struct FilePreview {
     size: u64,
     /// The picture and its natural size; None draws the file's icon.
     image: Option<(Arc<RenderImage>, u32, u32)>,
+    /// Its decode failed, as an invalid SVG's does: the icon stands in.
+    unpictured: bool,
     icon: &'static str,
     spoiler: bool,
     blur: Option<Arc<RenderImage>>,
@@ -175,7 +177,7 @@ impl Node {
 /// `getFileIcon`: the glyph a file without a picture shows.
 pub fn file_icon(ext: &str) -> &'static str {
     match ext {
-        e if IMAGE_EXTS.contains(&e) || SHOWN_ONLY.contains(&e) || e == "svg" => "icons/image.svg",
+        e if IMAGE_EXTS.contains(&e) || SHOWN_ONLY.contains(&e) => "icons/image.svg",
         "mp4" | "webm" | "mov" | "avi" | "mkv" | "m4v" => "icons/film.svg",
         "mp3" | "wav" | "ogg" | "flac" | "m4a" | "aac" => "icons/volume-max.svg",
         "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" | "tgz" | "tbz2" => {
@@ -370,6 +372,7 @@ impl FilePreview {
             ext,
             size,
             image: None,
+            unpictured: false,
             spoiler,
             blur: None,
             compress_offered,
@@ -469,13 +472,16 @@ impl FilePreview {
                 })
                 .await;
             this.update(cx, |p, cx| {
-                if let Some((image, w, h)) = decoded {
-                    p.image = Some((Arc::new(image), w, h));
-                    if p.spoiler {
-                        p.make_blur(cx);
+                match decoded {
+                    Some((image, w, h)) => {
+                        p.image = Some((Arc::new(image), w, h));
+                        if p.spoiler {
+                            p.make_blur(cx);
+                        }
                     }
-                    cx.notify();
+                    None => p.unpictured = true,
                 }
+                cx.notify();
             })
             .ok();
         })
@@ -484,7 +490,7 @@ impl FilePreview {
 
     /// A staged file opened for editing: its picture loads, and keys come here.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.image.is_none() && (IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str())) {
+        if self.image.is_none() && !self.unpictured && (IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str())) {
             Self::load_image(self.path.clone(), self.ext.clone(), cx);
         }
         window.focus(&self.focus, cx);
@@ -619,6 +625,7 @@ impl FilePreview {
             ext: "zip".into(),
             size: 0,
             image: None,
+            unpictured: false,
             icon: "icons/folder.svg",
             spoiler: false,
             blur: None,
@@ -1105,7 +1112,7 @@ impl Render for FilePreview {
                         )
                         .into_any_element()
                 }
-                None if IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str()) => {
+                None if !self.unpictured && (IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str())) => {
                     div().h(px(100.)).into_any_element()
                 }
                 None if let Some(v) = self.clip_view(inner, max_h, cx) => v,
