@@ -278,6 +278,18 @@ mod tests {
     }
 
     #[test]
+    fn an_svg_tile_shows_its_drawing_and_a_broken_one_its_icon() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.svg");
+        std::fs::write(&good, r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>"#).unwrap();
+        let (image, blur, video) = thumb(&good, "svg");
+        assert!(image.is_some() && blur.is_some() && !video);
+        let bad = dir.path().join("bad.svg");
+        std::fs::write(&bad, "<svg not closed").unwrap();
+        assert!(thumb(&bad, "svg").0.is_none());
+    }
+
+    #[test]
     fn a_file_without_a_picture_draws_its_icon() {
         let (image, blur, video) = thumb(&media("golden-hour.mp3"), "mp3");
         assert!(image.is_none() && blur.is_none() && !video);
