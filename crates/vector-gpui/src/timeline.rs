@@ -47,6 +47,11 @@ pub enum Act {
     MessageMenu(gpui::Point<gpui::Pixels>),
     /// Right-click on one of its attachments: that file's items, then the message's.
     AttachmentMenu(String, gpui::Point<gpui::Pixels>),
+    /// A finger down on an attachment (Some, where) or lifted or moved off (None): held, it
+    /// opens the same menu as a right-click.
+    AttachmentPress(String, Option<gpui::Point<gpui::Pixels>>),
+    /// The held finger moved: past a little, it is a scroll, not a press.
+    AttachmentMove(String, gpui::Point<gpui::Pixels>),
     /// A finger's scroll over the row, which may be a swipe to reply.
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.

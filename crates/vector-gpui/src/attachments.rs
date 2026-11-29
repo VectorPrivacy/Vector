@@ -234,9 +234,23 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 .id(SharedString::from(format!("attw-{}", att.id)))
                 .relative()
                 .group(group.clone())
-                .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| {
-                    cx.stop_propagation();
-                    on_act(&msg, Act::AttachmentMenu(aid.clone(), e.position), w, cx)
+                .on_mouse_down(gpui::MouseButton::Right, {
+                    let (on_act, msg, aid) = (on_act.clone(), msg.clone(), aid.clone());
+                    move |e, w, cx| {
+                        cx.stop_propagation();
+                        on_act(&msg, Act::AttachmentMenu(aid.clone(), e.position), w, cx)
+                    }
+                })
+                // A touch screen has no right button: a held finger opens the menu instead.
+                .when(cfg!(target_os = "android"), |d| {
+                    let (down, up, moved) = ((on_act.clone(), msg.clone(), aid.clone()), (on_act.clone(), msg.clone(), aid.clone()), (on_act, msg, aid));
+                    d.on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| (down.0)(&down.1, Act::AttachmentPress(down.2.clone(), Some(e.position)), w, cx))
+                        .on_mouse_up(gpui::MouseButton::Left, move |_, w, cx| (up.0)(&up.1, Act::AttachmentPress(up.2.clone(), None), w, cx))
+                        .on_mouse_move(move |e, w, cx| {
+                            if e.pressed_button.is_some() {
+                                (moved.0)(&moved.1, Act::AttachmentMove(moved.2.clone(), e.position), w, cx)
+                            }
+                        })
                 })
                 .child(el)
                 .when(pictured, |d| d.child(pill(ctx, m, att, group)))
