@@ -1079,35 +1079,8 @@ impl Platform for WindowsPlatform {
             .encode_utf16()
             .chain(Some(0))
             .collect_vec();
-        self.background_executor().spawn(async move {
-            let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
-            let result = unsafe {
-                CredReadW(
-                    PCWSTR::from_raw(target_name.as_ptr()),
-                    CRED_TYPE_GENERIC,
-                    None,
-                    &mut credentials,
-                )
-            };
-
-            if let Err(err) = result {
-                // ERROR_NOT_FOUND means the credential doesn't exist.
-                // Return Ok(None) to match macOS and Linux behavior.
-                if err.code() == ERROR_NOT_FOUND.to_hresult() {
-                    return Ok(None);
-                }
-                return Err(err.into());
-            }
-
-            if credentials.is_null() {
-                return Ok(None);
-            }
-
-            // SAFETY: `CredReadW` succeeded, so this points to a valid `CREDENTIALW` until `CredFree` below.
-            let result = unsafe { username_and_password(&*credentials) };
-            unsafe { CredFree(credentials as *const _ as _) };
-            result.map(Some)
-        })
+        self.background_executor()
+            .spawn(async move { read_generic_credential(PCWSTR::from_raw(target_name.as_ptr())) })
     }
 
     fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
@@ -1937,6 +1910,29 @@ unsafe fn username_and_password(credential: &CREDENTIALW) -> Result<(String, Vec
     Ok((username, password))
 }
 
+/// The username and secret stored under a NUL-terminated generic target; None when there is
+/// none, as on macOS and Linux.
+fn read_generic_credential(target: PCWSTR) -> Result<Option<(String, Vec<u8>)>> {
+    // Uninit rather than null: the out-pointer is only read once `CredReadW` has written it.
+    let mut out = std::mem::MaybeUninit::<*mut CREDENTIALW>::uninit();
+    if let Err(err) = unsafe { CredReadW(target, CRED_TYPE_GENERIC, None, out.as_mut_ptr()) } {
+        if err.code() == ERROR_NOT_FOUND.to_hresult() {
+            return Ok(None);
+        }
+        return Err(err.into());
+    }
+    // SAFETY: `CredReadW` succeeded, so it wrote the pointer.
+    let credentials = unsafe { out.assume_init() };
+    // SAFETY: a non-null result is a `CREDENTIALW` that lives until `CredFree` below.
+    let Some(credential) = (unsafe { credentials.as_ref() }) else {
+        return Ok(None);
+    };
+    // SAFETY: `CredReadW` returns the strings and blob `username_and_password` requires.
+    let result = unsafe { username_and_password(credential) };
+    unsafe { CredFree(credentials as *const _ as _) };
+    result.map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
@@ -1944,12 +1940,11 @@ mod tests {
     use crate::{read_from_clipboard, write_to_clipboard};
     use gpui::ClipboardItem;
     use windows::Win32::Security::Credentials::{
-        CRED_PERSIST_SESSION, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
-        CredWriteW,
+        CRED_PERSIST_SESSION, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredWriteW,
     };
     use windows::core::{PCWSTR, PWSTR};
 
-    use super::{encode_restart_arguments, username_and_password};
+    use super::{encode_restart_arguments, read_generic_credential};
 
     #[test]
     fn test_read_credential_with_username() {
@@ -1996,12 +1991,9 @@ mod tests {
         let target_name = PCWSTR::from_raw(target_name.as_ptr());
         unsafe { CredWriteW(&credential, 0) }.unwrap();
 
-        let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
-        unsafe { CredReadW(target_name, CRED_TYPE_GENERIC, None, &mut credentials) }.unwrap();
-        let result = unsafe { username_and_password(&*credentials) };
-        unsafe { CredFree(credentials as *const _ as _) };
+        let result = read_generic_credential(target_name);
         unsafe { CredDeleteW(target_name, CRED_TYPE_GENERIC, None) }.unwrap();
-        result.unwrap()
+        result.unwrap().unwrap()
     }
 
     #[test]
