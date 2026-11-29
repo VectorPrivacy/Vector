@@ -2069,6 +2069,11 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
         }
+        if let Some(att) = crate::attachments::sole_ready(ctx, m) {
+            for (icon, label, a) in crate::attachments::toolbar_buttons(att) {
+                acts.push((icon, label, a, false, false));
+            }
+        }
         let meta = ctx.delete_meta.get(&m.id);
         if m.mine {
             let limited = meta.is_some_and(|o| o.limited);

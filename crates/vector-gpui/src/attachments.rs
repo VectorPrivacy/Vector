@@ -222,6 +222,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         };
         // A file ready here carries its own Copy and Save (or Reveal), and its own right-click menu.
         let own = matches!(phase, Phase::Ready) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        // A message's only file takes its buttons in the message's own toolbar instead.
+        let alone = m.attachments.len() == 1;
         let pictured = own
             && (crate::audio::EXTENSIONS.contains(&e.as_str())
                 || crate::video::EXTENSIONS.contains(&e.as_str())
@@ -239,7 +241,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     on_act(&msg, Act::AttachmentMenu(aid.clone(), e.position), w, cx)
                 })
                 .child(el)
-                .when(pictured, |d| d.child(pill(ctx, m, att, group)))
+                .when(pictured && !alone, |d| d.child(pill(ctx, m, att, group)))
                 .into_any_element()
         } else {
             el
@@ -249,6 +251,19 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         prev_bottom = bottom;
     }
     Some(col.child(div().h(px(prev_bottom))).into_any_element())
+}
+
+/// A message's only file, ready here and shown: its Copy and Save join the message's toolbar.
+pub fn sole_ready<'a>(ctx: &Ctx, m: &'a Message) -> Option<&'a Attachment> {
+    let [att] = m.attachments.as_slice() else { return None };
+    let ready = held(att) || (att.downloaded && !att.path.is_empty());
+    let veiled = spoiler(att) && !ctx.media.borrow().revealed.contains(&att.id);
+    (ready && !att.url.is_empty() && !(m.mine && m.pending) && !veiled).then_some(att)
+}
+
+/// The toolbar buttons for a message's only file.
+pub fn toolbar_buttons(att: &Attachment) -> [(&'static str, SharedString, Act); 2] {
+    file_buttons(att)
 }
 
 /// A file's type as its copy and save rows name it: a short extension in capitals.
@@ -1142,7 +1157,7 @@ fn file_box_on(
             c(BOX_LINE_HOVER),
             Act::Download(att.id.clone()),
         )),
-        (FileState::Local, _) if !uploading && label.is_none() => {
+        (FileState::Local, _) if !uploading && label.is_none() && m.attachments.len() > 1 => {
             let group = SharedString::from(format!("fbg-{}", att.id));
             let mut row = div().flex().gap(px(2.)).flex_shrink_0().opacity(0.).group_hover(group, |s| s.opacity(1.));
             for (i, b) in file_buttons(att).into_iter().enumerate() {
