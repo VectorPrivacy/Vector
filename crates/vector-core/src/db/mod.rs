@@ -1205,7 +1205,6 @@ pub struct ConnectionGuard {
     pooled: bool,
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that keeps other reads waiting.
-    #[cfg(debug_assertions)]
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
 }
 
@@ -1218,7 +1217,6 @@ impl ConnectionGuard {
             session,
             pooled,
             _not_send: std::marker::PhantomData,
-            #[cfg(debug_assertions)]
             taken: (web_time::Instant::now(), std::panic::Location::caller()),
         }
     }
@@ -1235,8 +1233,11 @@ impl DerefMut for ConnectionGuard {
 
 /// Readers a session pools. The boot burst asks for more at once; they wait their turn.
 const MAX_READERS: usize = 8;
-/// How long a read waits for a pooled reader before opening a passing one.
-const READER_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+/// How long a read waits for a pooled reader before opening a passing one. A passing connection
+/// on a large database reads the schema and maps the file anew, so a busy pool is waited out.
+const READER_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// A connection held this long keeps others waiting: the startup census names where.
+const SLOW_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long a write waits for the writer before opening a connection of its own.
 const WRITER_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -1296,12 +1297,11 @@ fn trim_for_idle(conn: &rusqlite::Connection) {
 impl Drop for ConnectionGuard {
     fn drop(&mut self) {
         READERS_HERE.with(|n| n.set(n.get().saturating_sub(1)));
-        #[cfg(debug_assertions)]
-        {
-            let held = self.taken.0.elapsed();
-            if held >= READER_WAIT {
-                crate::log_warn!("[DB] reader held {} ms from {}", held.as_millis(), self.taken.1);
-            }
+        let held = self.taken.0.elapsed();
+        if held >= SLOW_HOLD {
+            crate::boot_probe::note_slow_hold(false, self.taken.1, held);
+            #[cfg(debug_assertions)]
+            crate::log_warn!("[DB] reader held {} ms from {}", held.as_millis(), self.taken.1);
         }
         let Some(conn) = self.conn.take() else { return };
         if !self.pooled {
@@ -1332,7 +1332,6 @@ pub struct WriteConnectionGuard {
     session: Arc<Session>,
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that makes other writes wait.
-    #[cfg(debug_assertions)]
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
 }
 
@@ -1344,7 +1343,6 @@ impl WriteConnectionGuard {
             conn: Some(conn),
             session,
             _not_send: std::marker::PhantomData,
-            #[cfg(debug_assertions)]
             taken: (web_time::Instant::now(), std::panic::Location::caller()),
         }
     }
@@ -1362,12 +1360,11 @@ impl DerefMut for WriteConnectionGuard {
 impl Drop for WriteConnectionGuard {
     fn drop(&mut self) {
         WRITERS_HERE.with(|n| n.set(n.get().saturating_sub(1)));
-        #[cfg(debug_assertions)]
-        {
-            let held = self.taken.0.elapsed();
-            if held >= WRITER_WAIT {
-                crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
-            }
+        let held = self.taken.0.elapsed();
+        if held >= SLOW_HOLD {
+            crate::boot_probe::note_slow_hold(true, self.taken.1, held);
+            #[cfg(debug_assertions)]
+            crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
         }
         if let Some(conn) = self.conn.take() {
             if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) == 0 {
@@ -1498,7 +1495,7 @@ fn durability_pragmas() -> &'static str {
 }
 
 fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
-    let conn = rusqlite::Connection::open(path)
+    let mut conn = rusqlite::Connection::open(path)
         .map_err(|e| format!("Failed to open database: {}", e))?;
 
     // busy_timeout FIRST, alone: `journal_mode=WAL` takes a brief exclusive lock,
@@ -1519,6 +1516,7 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
+    conn.profile(Some(crate::boot_probe::note_sql));
 
     // Memory-mapped reads skip a copy and a syscall per page. 64-bit only: each pooled connection
     // maps the file separately, which a 32-bit address space can't spare.

@@ -24,6 +24,60 @@ pub static DB_PASSING_READS: AtomicU64 = AtomicU64::new(0);
 pub static DB_OWN_WRITES: AtomicU64 = AtomicU64::new(0);
 pub static DB_TRIMS: AtomicU64 = AtomicU64::new(0);
 
+/// Whether the census is running: what only it reads is gathered only then.
+static OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Each statement's runs, total and longest microseconds, while the census runs.
+type Statements = std::collections::HashMap<String, (u64, u64, u64)>;
+static STATEMENTS: std::sync::Mutex<Option<Statements>> = std::sync::Mutex::new(None);
+
+/// SQLite's word on a statement it finished: its text (parameters unbound) and its run time.
+pub fn note_sql(sql: &str, took: std::time::Duration) {
+    if !OPEN.load(Relaxed) {
+        return;
+    }
+    let key: String = sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
+    let us = took.as_micros() as u64;
+    let mut all = STATEMENTS.lock().unwrap_or_else(|e| e.into_inner());
+    let e = all.get_or_insert_with(Default::default).entry(key).or_default();
+    e.0 += 1;
+    e.1 += us;
+    e.2 = e.2.max(us);
+}
+
+/// The five statements that ran longest in all.
+fn costliest() -> String {
+    let all = STATEMENTS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(m) = all.as_ref() else { return String::new() };
+    let mut v: Vec<_> = m.iter().collect();
+    v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+    v.iter().take(5).map(|(sql, (n, us, max))| format!(" [x{n} {}ms max {}ms: {sql}]", us / 1000, max / 1000)).collect()
+}
+
+/// Connections held past `SLOW_HOLD`, by where they were taken: (writer, file, line) to count
+/// and total milliseconds.
+type Holds = std::collections::HashMap<(bool, &'static str, u32), (u64, u64)>;
+static SLOW_HOLDS: std::sync::Mutex<Option<Holds>> = std::sync::Mutex::new(None);
+
+pub fn note_slow_hold(writer: bool, at: &'static std::panic::Location<'static>, held: std::time::Duration) {
+    let mut holds = SLOW_HOLDS.lock().unwrap_or_else(|e| e.into_inner());
+    let e = holds.get_or_insert_with(Default::default).entry((writer, at.file(), at.line())).or_default();
+    e.0 += 1;
+    e.1 += held.as_millis() as u64;
+}
+
+/// The three call sites that held connections longest in all.
+fn slowest() -> String {
+    let holds = SLOW_HOLDS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(h) = holds.as_ref() else { return String::new() };
+    let mut v: Vec<_> = h.iter().collect();
+    v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+    v.iter()
+        .take(3)
+        .map(|((w, f, l), (n, ms))| format!(" {}{}:{} x{} {}ms", if *w { "w " } else { "" }, f.rsplit('/').next().unwrap_or(f), l, n, ms))
+        .collect()
+}
+
 pub fn note_db(c: &AtomicU64, asked: web_time::Instant) {
     note(c);
     DB_WAIT_US.fetch_add(asked.elapsed().as_micros() as u64, Relaxed);
@@ -82,6 +136,7 @@ fn planes_seen() -> usize {
 /// One line every 10 s for the first 5 minutes after login.
 pub async fn run() {
     let start = *START.get_or_init(web_time::Instant::now);
+    OPEN.store(true, Relaxed);
     let mut last = rusage();
     for _ in 0..30 {
         crate::rt::time::sleep(std::time::Duration::from_secs(10)).await;
@@ -99,7 +154,7 @@ pub async fn run() {
         let now = rusage();
         let tasks = tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks());
         crate::log_net_fail!(
-            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms passing {} own-writes {} trims {} tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
+            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms passing {} own-writes {} trims {} slow[{}] sql[{}] tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
             start.elapsed().as_secs(),
             clients.len(),
             pooled,
@@ -119,6 +174,8 @@ pub async fn run() {
             DB_PASSING_READS.load(Relaxed),
             DB_OWN_WRITES.load(Relaxed),
             DB_TRIMS.load(Relaxed),
+            slowest(),
+            costliest(),
             tasks,
             now.0 - last.0,
             now.1 - last.1,
@@ -126,6 +183,8 @@ pub async fn run() {
         );
         last = now;
     }
+    OPEN.store(false, Relaxed);
+    *STATEMENTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 #[cfg(all(unix, not(target_arch = "wasm32")))]
