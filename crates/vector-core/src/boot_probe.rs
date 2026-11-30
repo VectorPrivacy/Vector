@@ -103,12 +103,18 @@ impl Drop for Reader {
 /// Community reads asked of relays.
 pub static FETCHES: AtomicU64 = AtomicU64::new(0);
 
-/// When login began, for the census and the first focused page.
-static START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
+/// When the latest login began, for the census and the focused pages.
+static START: std::sync::Mutex<Option<web_time::Instant>> = std::sync::Mutex::new(None);
+/// The census running now: a login's census supersedes the one before, which stops quietly.
+static RUN: AtomicU64 = AtomicU64::new(0);
+
+fn start() -> Option<web_time::Instant> {
+    *START.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// A channel opened in the census window has its newest page: how long that took, and since login.
 pub fn note_focused(took: std::time::Duration) {
-    let Some(start) = START.get() else { return };
+    let Some(start) = start() else { return };
     if start.elapsed() > std::time::Duration::from_secs(300) {
         return;
     }
@@ -135,11 +141,16 @@ fn planes_seen() -> usize {
 #[cfg(not(target_arch = "wasm32"))]
 /// One line every 10 s for the first 5 minutes after login.
 pub async fn run() {
-    let start = *START.get_or_init(web_time::Instant::now);
+    let start = web_time::Instant::now();
+    *START.lock().unwrap_or_else(|e| e.into_inner()) = Some(start);
+    let run = RUN.fetch_add(1, Relaxed) + 1;
     OPEN.store(true, Relaxed);
     let mut last = rusage();
     for _ in 0..30 {
         crate::rt::time::sleep(std::time::Duration::from_secs(10)).await;
+        if RUN.load(Relaxed) != run {
+            return;
+        }
         let (pooled, open, mut clients) = crate::community::transport::plane_census();
         if let Some(main) = crate::state::nostr_client() {
             clients.push(main);
@@ -183,8 +194,10 @@ pub async fn run() {
         );
         last = now;
     }
-    OPEN.store(false, Relaxed);
-    *STATEMENTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if RUN.load(Relaxed) == run {
+        OPEN.store(false, Relaxed);
+        *STATEMENTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 #[cfg(all(unix, not(target_arch = "wasm32")))]
