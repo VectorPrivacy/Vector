@@ -38,6 +38,7 @@ pub struct Invite {
     pub contacts: Option<HashSet<String>>,
     /// Already inside, or banned: never listed.
     pub excluded: HashSet<String>,
+    pub scroll: gpui::ScrollHandle,
 }
 
 pub enum Act {
@@ -464,6 +465,7 @@ pub fn view(m: &Invite, store: &Store, filter: &str, (vw, vh): (f32, f32), on: &
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .track_scroll(&m.scroll)
                 .flex()
                 .flex_col()
                 .child(links(m, store, on))
@@ -501,16 +503,17 @@ pub fn view(m: &Invite, store: &Store, filter: &str, (vw, vh): (f32, f32), on: &
                                 )
                                 .child(div().flex_1().min_w_0().child(m.filter.clone())),
                         )
-                        .child(div().mt(px(8.)).mb(px(12.)).flex().flex_col().children(
-                            people.into_iter().map(|npub| {
-                                let id = npub.clone();
+                        .child(div().mt(px(8.)).mb(px(12.)).child(
+                            crate::nearview::rows("invite-people", &m.scroll, people.len(), 35., |i| {
+                                let id = people[i].clone();
                                 crate::createcommunity::pick_row(
                                     store,
-                                    &npub,
-                                    m.picked.contains(&npub),
+                                    &people[i],
+                                    m.picked.contains(&people[i]),
                                     true,
                                     click(on, move || Act::Toggle(id.clone())),
                                 )
+                                .into_any_element()
                             }),
                         )),
                 ),

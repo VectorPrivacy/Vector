@@ -13696,6 +13696,7 @@ impl VectorApp {
             picked: HashSet::new(),
             contacts,
             excluded,
+            scroll: gpui::ScrollHandle::new(),
         });
         if !self.live {
             if let Some(m) = self.invite.as_mut() {
@@ -14069,7 +14070,7 @@ impl VectorApp {
                 .borrow()
                 .profiles
                 .values()
-                .filter(|p| &*p.name == "frank" || &*p.name == "heidi")
+                .filter(|p| &*p.name == "frank" || &*p.name == "heidi" || p.name.starts_with("banned-"))
                 .map(|p| p.id.to_string())
                 .collect()
         };
@@ -20363,6 +20364,7 @@ impl VectorApp {
             picked: HashSet::new(),
             contacts,
             icon: None,
+            scroll: gpui::ScrollHandle::new(),
         });
         if self.live {
             let rx = backend::run(async {

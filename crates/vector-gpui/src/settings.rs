@@ -1257,10 +1257,9 @@ fn blocked_block(s: &Settings, on: &OnAct) -> AnyElement {
             .child(t::settings_blocked_none())
             .into_any_element();
     }
-    div()
-        .flex()
-        .flex_col()
-        .children(list.iter().map(|u| {
+    let scroll = if s.slim { &s.slim_scroll } else { &s.scroll };
+    crate::nearview::rows("settings-blocked", scroll, list.len(), 50., |i| {
+            let u = &list[i];
             let npub = u.npub.clone();
             let avatar = match &u.avatar {
                 Some(p) => img(p.clone()).object_fit(gpui::ObjectFit::Cover)
@@ -1294,10 +1293,11 @@ fn blocked_block(s: &Settings, on: &OnAct) -> AnyElement {
                     .into_any_element()
             };
             div()
+                .h(px(50.))
+                .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_between()
-                .py(px(8.))
                 .px(px(10.))
                 .child(
                     div()
@@ -1332,7 +1332,8 @@ fn blocked_block(s: &Settings, on: &OnAct) -> AnyElement {
                         .on_click(click(on, move || Act::Unblock(npub.clone())))
                         .child(t::settings_unblock()),
                 )
-        }))
+                .into_any_element()
+        })
         .into_any_element()
 }
 

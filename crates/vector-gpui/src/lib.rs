@@ -90,6 +90,7 @@ mod profilewatch;
 mod pull;
 mod untrack;
 mod model3d;
+mod nearview;
 mod trim;
 #[cfg(target_os = "linux")]
 mod vkselect;

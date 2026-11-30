@@ -1207,16 +1207,18 @@ fn bans(m: &CommSettings, store: &Store, on: &OnAct, cx: &App) -> AnyElement {
                     )
                     .child(indicator(all)),
             )
-            .children(rows.into_iter().map(|npub| {
-                let picked = m.ban_sel.contains(&npub);
+            .child(crate::nearview::rows("cs-bans", &m.scroll, rows.len(), 35., |i| {
+                let npub = &rows[i];
+                let picked = m.ban_sel.contains(npub);
                 let id = npub.clone();
                 member_row(
                     store,
-                    &npub,
+                    npub,
                     "cs-ban",
                     indicator(picked).into_any_element(),
                     Some(Box::new(click(on, move || Act::Ban(id.clone())))),
                 )
+                .into_any_element()
             }))
             .into_any_element()
     };

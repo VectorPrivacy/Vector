@@ -19,12 +19,13 @@ pub struct Pop {
     /// The chip's anchor key.
     pub key: SharedString,
     pub size: Rc<Cell<Option<Size<Pixels>>>>,
+    pub scroll: gpui::ScrollHandle,
 }
 
 impl Pop {
     pub fn new(msg: String, emoji: String) -> Self {
         let key = chip_key(&msg, &emoji);
-        Self { msg, emoji, key, size: Rc::default() }
+        Self { msg, emoji, key, size: Rc::default(), scroll: gpui::ScrollHandle::new() }
     }
 }
 
@@ -188,14 +189,16 @@ pub fn details(
             })
             .unwrap_or_default()
     };
-    let rows = reactors.into_iter().map(|npub| {
+    let rows = crate::nearview::rows("reaction-details", &pop.scroll, reactors.len(), 37., |i| {
+        let npub = reactors[i];
         div()
             .id(SharedString::from(format!("rx-who-{npub}")))
+            .h(px(37.))
+            .flex_shrink_0()
             .flex()
             .items_center()
             .gap(px(10.))
             .px(px(14.))
-            .py(px(6.))
             .hover(|d| {
                 d.bg(gpui::linear_gradient(
                     90.,
@@ -205,6 +208,7 @@ pub fn details(
             })
             .child(div().flex_shrink_0().child(crate::ui::avatar(store, npub, 25.)))
             .child(div().min_w_0().truncate().text_size(px(13.)).text_color(c(0xe0e0e0)).child(store.chat_name(npub, chat)))
+            .into_any_element()
     });
     let close = on_close.clone();
     let body = div()
@@ -250,6 +254,6 @@ pub fn details(
                         .child(label)
                 })),
         )
-        .child(div().id("reaction-details-list").overflow_y_scroll().max_h(px(200.)).children(rows));
+        .child(div().id("reaction-details-list").overflow_y_scroll().track_scroll(&pop.scroll).max_h(px(200.)).child(rows));
     Some(shell(pop, place(pop, anchor, pane, 4., false), body, 200))
 }

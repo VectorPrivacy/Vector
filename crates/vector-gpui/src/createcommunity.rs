@@ -38,6 +38,7 @@ pub struct CreateCommunity {
     /// Who is listable: the people this account has written with.
     pub contacts: Option<HashSet<String>>,
     pub icon: Option<crate::commsettings::Pick>,
+    pub scroll: gpui::ScrollHandle,
 }
 
 pub enum Act {
@@ -338,16 +339,18 @@ fn invite_list(m: &CreateCommunity, store: &Store, on: &OnAct, cx: &App) -> impl
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .track_scroll(&m.scroll)
                 .p(px(6.))
-                .children(people.into_iter().map(|npub| {
-                    let id = npub.clone();
+                .child(crate::nearview::rows("create-people", &m.scroll, people.len(), 35., |i| {
+                    let id = people[i].clone();
                     pick_row(
                         store,
-                        &npub,
-                        m.picked.contains(&npub),
+                        &people[i],
+                        m.picked.contains(&people[i]),
                         false,
                         click(on, move || Act::Toggle(id.clone())),
                     )
+                    .into_any_element()
                 })),
         )
 }
