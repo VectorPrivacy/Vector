@@ -1092,12 +1092,11 @@ fn watch_for_challenge(generation: u64, key: &str, relay: &Relay) {
     if UNWATCHED.lock().unwrap().contains(key) {
         return;
     }
-    let mut notifications = relay.notifications();
+    let mut notifications = super::relay_router::watch(relay);
     let key = key.to_string();
     // spawn-detached: one socket's frames into the generation-keyed gate map; no account state.
     crate::rt::spawn(async move {
         while let Some(n) = notifications.next().await {
-            crate::boot_probe::note(&crate::boot_probe::READ_FRAMES);
             match n {
                 RelayNotification::Message { message } if matches!(*message, RelayMessage::Auth { .. }) => {
                     return mark_auth(generation, &key);
@@ -1316,10 +1315,10 @@ async fn read_relay_eose(
 ) -> Result<Vec<Event>, ReadFail> {
     use EoseFail::{Closed, Deadline, Gone};
     let relay = client.relay(url).await.map_err(|_| ReadFail::Eose(Gone))?.ok_or(ReadFail::Eose(Gone))?;
-    // Subscribe to notifications BEFORE the REQ so the EOSE can't slip past.
-    let mut notifications = relay.notifications();
-    let _reader = crate::boot_probe::Reader::new();
     let sub_id = SubscriptionId::generate();
+    // Listening BEFORE the REQ so the EOSE can't slip past.
+    let mut notifications = super::relay_router::subscribe(&relay, &sub_id);
+    let _reader = crate::boot_probe::Reader::new();
     // Close on every exit — this REQ bypasses the pool's subscription map.
     // Constructed BEFORE the send: cancellation during the send await must
     // not leave a queued REQ unguarded (a CLOSE for a never-sent REQ is
@@ -1355,10 +1354,7 @@ async fn read_relay_eose(
         // the stream ending is the closed case, and the deadline is still a
         // failure rather than a false EOSE.
         let notification = match crate::rt::time::timeout_at(deadline, notifications.next()).await {
-            Ok(Some(n)) => {
-                crate::boot_probe::note(&crate::boot_probe::READ_FRAMES);
-                n
-            }
+            Ok(Some(n)) => n,
             Ok(None) => return Err(ReadFail::Eose(Gone)),
             Err(_) => return Err(ReadFail::Eose(Deadline)), // timeout is NOT EOSE
         };
@@ -3109,7 +3105,6 @@ mod tests {
 
     // ── Plane connections by relay gate ───────────────────────────────────────
 
-    /// A plane key and the one wrap it authored, held by `relay`.
     /// Not a check: what concurrent reads on one connection cost, against the same reads in turn.
     /// `cargo nextest run -p vector-core read_fanout --run-ignored only --no-capture`
     #[cfg(unix)]
@@ -3118,10 +3113,11 @@ mod tests {
     async fn read_fanout() {
         use nostr_sdk::prelude::FinalizeEvent;
         let relay = wire::WireRelay::start().await;
-        let authors: Vec<Keys> = (0..8).map(|_| Keys::generate()).collect();
+        let reads: usize = std::env::var("READ_FANOUT_READS").ok().and_then(|n| n.parse().ok()).unwrap_or(8);
+        let authors: Vec<Keys> = (0..reads).map(|_| Keys::generate()).collect();
         let body = "x".repeat(1500);
         for a in &authors {
-            relay.hold((0..600).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{body}")).finalize(a).unwrap()));
+            relay.hold((0..4800 / reads).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{body}")).finalize(a).unwrap()));
         }
         let client = nostr_sdk::prelude::Client::builder().build();
         crate::ClientRelayExt::add_managed_relay(&client, relay.url()).await.unwrap();
@@ -3156,6 +3152,35 @@ mod tests {
         }
     }
 
+    /// Many reads at once on one connection each get all of their own events and their EOSE: when
+    /// every read listened to the socket's whole broadcast, its backlog overran and reads waited
+    /// out their deadline for an EOSE that had been dropped.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn many_reads_on_one_socket_each_get_their_own() {
+        use nostr_sdk::prelude::FinalizeEvent;
+        let relay = wire::WireRelay::start().await;
+        let authors: Vec<Keys> = (0..32).map(|_| Keys::generate()).collect();
+        for a in &authors {
+            relay.hold((0..150).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{}", "x".repeat(500))).finalize(a).unwrap()));
+        }
+        let client = nostr_sdk::prelude::Client::builder().build();
+        crate::ClientRelayExt::add_managed_relay(&client, relay.url()).await.unwrap();
+        client.connect().await;
+        client.relay(relay.url()).await.unwrap().unwrap().wait_for_connection(std::time::Duration::from_secs(5)).await;
+        let reads = authors.iter().map(|a| {
+            let (client, url, f) = (client.clone(), relay.url(), Filter::new().author(a.public_key()));
+            let me = a.public_key();
+            async move {
+                let got = fetch_relay_eose_filters(&client, &url, vec![f], std::time::Duration::from_secs(10)).await.ok()?;
+                got.iter().all(|e| e.pubkey == me).then_some(got.len())
+            }
+        });
+        let got = futures_util::future::join_all(reads).await;
+        assert!(got.iter().all(|n| *n == Some(150)), "{got:?}");
+        assert_eq!(super::super::relay_router::routers(), 0, "the last read out stops its socket's router");
+    }
+
+    /// A plane key and the one wrap it authored, held by `relay`.
     fn plane_on(relay: &wire::WireRelay) -> (Keys, Event) {
         use nostr_sdk::prelude::FinalizeEvent;
         let plane = Keys::generate();
