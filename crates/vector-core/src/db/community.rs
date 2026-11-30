@@ -3033,7 +3033,20 @@ pub fn presence_lines_shown_in(channel_id: &str) -> Result<bool, String> {
 }
 
 /// Load a v2 community by id, or `None` if absent / not a v2 community.
+struct CommunityCopyKey;
+type CommunityCopy = super::changes::Copy<[u8; 32], Option<crate::community::v2::community::CommunityV2>>;
+
+/// A held Community as its rows say, opened once a session until one of its rows is written.
 pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2::community::CommunityV2>, String> {
+    // Locked, its sealed rows can't open: nothing read then is kept.
+    if crate::state::is_encryption_enabled_fast() && !crate::state::ENCRYPTION_KEY.has_key() {
+        return read_community_v2(id);
+    }
+    let copy = super::current_session().scoped::<CommunityCopyKey, CommunityCopy>();
+    copy.get(&super::changes::COMMUNITY, id.0, || read_community_v2(id))
+}
+
+fn read_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2::community::CommunityV2>, String> {
     use crate::community::v2::community::{ChannelV2, CommunityV2};
     use crate::community::v2::control::CommunityIdentity;
     let conn = super::get_db_connection_guard_static()?;
@@ -3766,6 +3779,79 @@ mod tests {
         let t = std::time::Instant::now();
         community_member_activity_capped(&cid, false).unwrap();
         println!("later reads, from the table: {:?}", t.elapsed());
+    }
+
+    /// The session's copies of settings, Communities and Control wrap ids follow every write:
+    /// through the helpers, through raw SQL, and one a reader copied before its commit.
+    #[tokio::test]
+    async fn read_copies_follow_every_write() {
+        use crate::db::settings::{get_sql_setting, set_sql_setting};
+        let (_tmp, _guard) = init_test_db();
+        set_sql_setting("copy_probe".into(), "one".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("one"));
+        set_sql_setting("copy_probe".into(), "two".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("two"), "through the helper");
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE settings SET value = 'three' WHERE key = 'copy_probe'", []).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("three"), "through raw SQL");
+        {
+            // Read (and copied) while a write sits uncommitted: the commit still shows.
+            let w = crate::db::get_write_connection_guard_static().unwrap();
+            w.execute_batch("BEGIN; UPDATE settings SET value = 'four' WHERE key = 'copy_probe';").unwrap();
+            assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("three"));
+            w.execute_batch("COMMIT;").unwrap();
+        }
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("four"), "after the commit");
+
+        let (mut c, cid, _) = saved_v2("Before");
+        let id = c.identity.community_id;
+        assert_eq!(load_community_v2(&id).unwrap().unwrap().name, "Before");
+        c.name = "After".into();
+        save_community_v2(&c).unwrap();
+        assert_eq!(load_community_v2(&id).unwrap().unwrap().name, "After", "a renamed Community");
+
+        let view = [9u8; 32];
+        assert!(control_wrap_ids(&cid, &view).unwrap().is_empty());
+        store_control_wraps(&cid, &view, 0, 100, &[([1u8; 32], 50, Some(vec![1, 2, 3]))]).unwrap();
+        assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 1, "a stored Control wrap");
+    }
+
+    /// The census's repeat reads at the rates a real boot showed, read each time and through the
+    /// session copies.
+    /// `cargo nextest run -p vector-core read_copies_at_census_rates --run-ignored only --no-capture`
+    #[tokio::test]
+    #[ignore]
+    async fn read_copies_at_census_rates() {
+        use crate::db::settings::{get_sql_setting, set_sql_setting};
+        let (_tmp, _guard) = init_test_db();
+        let keys: Vec<String> = (0..40).map(|i| format!("bench_key_{i}")).collect();
+        for k in &keys {
+            set_sql_setting(k.clone(), "v".into()).unwrap();
+        }
+        let (c, cid, _) = saved_v2("Bench");
+        let id = c.identity.community_id;
+        let view = [7u8; 32];
+        let wraps: Vec<_> = (0..200u8).map(|i| ([i; 32], 50 + i as u64, Some(vec![1, 2, 3]))).collect();
+        store_control_wraps(&cid, &view, 0, 1000, &wraps).unwrap();
+        let (settings, communities, controls) = (9_200, 2_600, 3_400);
+        let read_setting = |k: &str| -> Option<String> {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            conn.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| r.get(0)).ok()
+        };
+        let (each, each_runs) = crate::boot_probe::counting_statements(|| {
+            for i in 0..settings { read_setting(&keys[i % keys.len()]); }
+            for _ in 0..communities { read_community_v2(&id).unwrap(); }
+            for _ in 0..controls { read_control_wrap_ids(&cid, &view).unwrap(); }
+        });
+        let (copied, copied_runs) = crate::boot_probe::counting_statements(|| {
+            for i in 0..settings { get_sql_setting(keys[i % keys.len()].clone()).unwrap(); }
+            for _ in 0..communities { load_community_v2(&id).unwrap(); }
+            for _ in 0..controls { control_wrap_ids(&cid, &view).unwrap(); }
+        });
+        println!(
+            "{settings} settings + {communities} Community loads + {controls} Control wrap reads: \
+             read each time {each:?} in {each_runs} statements, copied {copied:?} in {copied_runs}"
+        );
     }
 
     /// The member activity table holds what a read of the whole history finds, as posts land
@@ -6487,8 +6573,17 @@ pub fn hold_wrap(community_id: &str, channel_id: &str, wrap_id: &str, wrap: &str
 /// A stored Control wrap: its id, its own timestamp (seconds), and its body unless it was refused.
 pub type ControlWrapRow = ([u8; 32], u64, Option<Vec<u8>>);
 
-/// Every wrap id held for `view`, the refused ones too, each with its timestamp.
+struct ControlWrapIdsKey;
+type ControlWrapIdsCopy = super::changes::Copy<(String, [u8; 32]), Vec<([u8; 32], u64)>>;
+
+/// Every wrap id held for `view`, the refused ones too, each with its timestamp; read once
+/// a session until a Control wrap is stored.
 pub fn control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
+    let copy = super::current_session().scoped::<ControlWrapIdsKey, ControlWrapIdsCopy>();
+    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_ids(community_id, view))
+}
+
+fn read_control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare_cached("SELECT wrap_id, created_at FROM community_control_wraps WHERE community_id = ?1 AND view = ?2")

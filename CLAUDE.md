@@ -157,6 +157,13 @@ Frontend communicates with backend via `window.__TAURI__.core.invoke()`.
 
 ## Key Patterns
 
+### Never redo work that can be cached cheaply
+
+Don't repeat a computation or a read (DB, disk, network) when its result could be kept at a small
+memory cost and a cheap lookup. A boot once ran the same settings row 9,200 times; repeats like that
+add up to whole frames of CPU and pool contention. Keep the copy on the session and drop it when
+its source is written (see `db::changes` for read copies the database's own write hooks invalidate).
+
 ### 🚨 Multi-account safety — read this BEFORE writing code that touches STATE, the DB, or relays
 
 Vector supports N accounts per install, and a swap can happen at **any await point**: mid-fetch,

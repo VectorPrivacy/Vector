@@ -45,6 +45,19 @@ pub fn note_sql(sql: &str, took: std::time::Duration) {
     e.2 = e.2.max(us);
 }
 
+#[cfg(test)]
+/// How long `f` took and how many statements it ran.
+pub(crate) fn counting_statements(f: impl FnOnce()) -> (std::time::Duration, u64) {
+    *STATEMENTS.lock().unwrap() = None;
+    OPEN.store(true, Relaxed);
+    let t = web_time::Instant::now();
+    f();
+    let took = t.elapsed();
+    OPEN.store(false, Relaxed);
+    let runs = STATEMENTS.lock().unwrap().take().map_or(0, |m| m.values().map(|v| v.0).sum());
+    (took, runs)
+}
+
 /// The five statements that ran longest in all.
 fn costliest() -> String {
     let all = STATEMENTS.lock().unwrap_or_else(|e| e.into_inner());

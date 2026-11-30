@@ -53,7 +53,7 @@ bitcoin_hashes = { version = "1.2", default-features = false, features = ["std",
 bip39 = { version = "2.2.2", features = ["rand"] }
 
 # Database
-rusqlite = { version = "0.38", features = ["bundled", "fallible_uint", "trace"] }
+rusqlite = { version = "0.38", features = ["bundled", "fallible_uint", "trace", "hooks"] }
 
 # Async (tokio's full feature set is native-only; see the wasm32 target table)
 tokio = { version = "1.49.0", features = ["sync", "time", "io-util", "macros", "rt"] }

@@ -1,24 +1,27 @@
 //! Settings key-value store operations.
 
+struct SettingsKey;
+
+/// This session's copy of the settings it has read, current until a settings row is written.
+fn settings_copy() -> std::sync::Arc<super::changes::Copy<String, Option<String>>> {
+    super::current_session().scoped::<SettingsKey, super::changes::Copy<String, Option<String>>>()
+}
+
 /// Get a SQL setting by key.
 pub fn get_sql_setting(key: String) -> Result<Option<String>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let result: Option<String> = conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        rusqlite::params![key],
-        |row| row.get(0),
-    ).ok();
-    Ok(result)
+    Ok(get_sql_setting_strict(&key).ok().flatten())
 }
 
 /// A setting where a failed read is an error, not an absent row: for rows whose absence means
 /// something, like the key derivation's.
 pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
     use rusqlite::OptionalExtension;
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
-        .optional()
-        .map_err(|e| format!("read {key}: {e}"))
+    settings_copy().get(&super::changes::SETTINGS, key.to_string(), || {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
+            .optional()
+            .map_err(|e| format!("read {key}: {e}"))
+    })
 }
 
 /// Rows only the key and migration code may change: a write or delete through the generic

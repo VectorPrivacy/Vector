@@ -1517,6 +1517,17 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
     conn.profile(Some(crate::boot_probe::note_sql));
+    // A write moves its table's count at once and again as it commits, so a read that copied the
+    // rows meanwhile, before the commit showed them, is not kept either.
+    let touched = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let seen = touched.clone();
+    conn.update_hook(Some(move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
+        seen.fetch_or(changes::note(table), std::sync::atomic::Ordering::Relaxed);
+    }));
+    conn.commit_hook(Some(move || {
+        changes::committed(touched.swap(0, std::sync::atomic::Ordering::Relaxed));
+        false
+    }));
 
     // Memory-mapped reads skip a copy and a syscall per page. 64-bit only: each pooled connection
     // maps the file separately, which a 32-bit address space can't spare.
@@ -1524,6 +1535,82 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     let _ = conn.execute_batch("PRAGMA mmap_size=268435456;");
 
     Ok(conn)
+}
+
+/// Writes seen to the tables a cache of the session copies, counted as SQLite makes them on any
+/// connection, so a copy knows it went stale without each write path telling it.
+pub(crate) mod changes {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    pub static SETTINGS: AtomicU64 = AtomicU64::new(0);
+    pub static CONTROL_WRAPS: AtomicU64 = AtomicU64::new(0);
+    /// A Community's own row, its channels or its writer ledgers.
+    pub static COMMUNITY: AtomicU64 = AtomicU64::new(0);
+
+    /// Counts a write to `table`; the bit it names, for the commit to count again.
+    pub(super) fn note(table: &str) -> u8 {
+        match table {
+            "settings" => {
+                SETTINGS.fetch_add(1, Relaxed);
+                1
+            }
+            "community_control_wraps" => {
+                CONTROL_WRAPS.fetch_add(1, Relaxed);
+                2
+            }
+            "communities" | "community_channels" | "community_writers" => {
+                COMMUNITY.fetch_add(1, Relaxed);
+                4
+            }
+            _ => 0,
+        }
+    }
+
+    pub(super) fn committed(tables: u8) {
+        if tables & 1 != 0 {
+            SETTINGS.fetch_add(1, Relaxed);
+        }
+        if tables & 2 != 0 {
+            CONTROL_WRAPS.fetch_add(1, Relaxed);
+        }
+        if tables & 4 != 0 {
+            COMMUNITY.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// A copy of reads from one table, kept while nothing has written to it.
+    pub struct Copy<K, V> {
+        inner: std::sync::Mutex<(u64, std::collections::HashMap<K, V>)>,
+    }
+
+    impl<K, V> Default for Copy<K, V> {
+        fn default() -> Self {
+            Self { inner: std::sync::Mutex::new((u64::MAX, std::collections::HashMap::new())) }
+        }
+    }
+
+    impl<K: std::hash::Hash + Eq, V: Clone> Copy<K, V> {
+        /// The value for `key`, read once and kept until `counter` moves.
+        pub fn get(&self, counter: &AtomicU64, key: K, read: impl FnOnce() -> Result<V, String>) -> Result<V, String> {
+            let at = counter.load(Relaxed);
+            {
+                let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if g.0 != at {
+                    *g = (at, std::collections::HashMap::new());
+                }
+                if let Some(v) = g.1.get(&key) {
+                    return Ok(v.clone());
+                }
+            }
+            let v = read()?;
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            // A write that landed while it was read leaves it uncopied.
+            if g.0 == at && counter.load(Relaxed) == at {
+                g.1.insert(key, v.clone());
+            }
+            Ok(v)
+        }
+    }
 }
 
 /// Get a READ connection (headless-safe — no AppHandle).
