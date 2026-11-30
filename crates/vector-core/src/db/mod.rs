@@ -1553,8 +1553,42 @@ pub(crate) mod changes {
     /// A Community's own row, its channels or its writer ledgers.
     pub static COMMUNITY: AtomicU64 = AtomicU64::new(0);
 
+    thread_local! {
+        /// The settings row this thread's write names, while the settings helpers write it, and
+        /// the rows written by this thread since its last commit.
+        static NAMED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+        static PENDING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Each settings row's own count, for writes that name their row.
+    static KEY_GENS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, u64>>> = std::sync::LazyLock::new(Default::default);
+
+    pub fn key_gen(key: &str) -> u64 {
+        KEY_GENS.lock().unwrap_or_else(|e| e.into_inner()).get(key).copied().unwrap_or(0)
+    }
+
+    fn bump_key(key: &str) {
+        *KEY_GENS.lock().unwrap_or_else(|e| e.into_inner()).entry(key.to_string()).or_default() += 1;
+    }
+
+    /// `write` changes the settings row `key` alone: only that row's copy is dropped. Counted as
+    /// it writes and again as it commits, so a read meanwhile isn't kept.
+    pub fn writing_setting<T>(key: &str, write: impl FnOnce() -> T) -> T {
+        NAMED.with(|n| *n.borrow_mut() = Some(key.to_string()));
+        let out = write();
+        NAMED.with(|n| *n.borrow_mut() = None);
+        out
+    }
+
     /// Counts a write to `table`; the bit it names, for the commit to count again.
     pub(super) fn note(table: &str) -> u8 {
+        if table == "settings" {
+            if let Some(key) = NAMED.with(|n| n.borrow().clone()) {
+                bump_key(&key);
+                PENDING.with(|p| p.borrow_mut().push(key));
+                return 0;
+            }
+        }
         match table {
             "settings" => {
                 SETTINGS.fetch_add(1, Relaxed);
@@ -1573,6 +1607,9 @@ pub(crate) mod changes {
     }
 
     pub(super) fn committed(tables: u8) {
+        for key in PENDING.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+            bump_key(&key);
+        }
         if tables & 1 != 0 {
             SETTINGS.fetch_add(1, Relaxed);
         }
