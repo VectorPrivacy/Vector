@@ -160,9 +160,10 @@ pub async fn sync_focused(channel_id: String) -> Result<bool, String> {
     }
     {
         let _first = vector_core::community::cache::foreground();
-        let (asked, dials) = (std::time::Instant::now(), vector_core::boot_probe::dials());
+        let dialling = || vector_core::boot_probe::FOREGROUND_DIAL_MS.load(std::sync::atomic::Ordering::Relaxed);
+        let (asked, dials, dialled) = (std::time::Instant::now(), vector_core::boot_probe::dials(), dialling());
         let _ = vector_core::community::cache::in_foreground(db::scoped(VectorCore.sync_community_channel_head(&channel_id, 50))).await;
-        vector_core::boot_probe::note_focused(asked.elapsed(), vector_core::boot_probe::dials() - dials);
+        vector_core::boot_probe::note_focused(asked.elapsed(), vector_core::boot_probe::dials() - dials, dialling() - dialled);
     }
     sync_channel(channel_id, None).await
 }

@@ -1708,6 +1708,9 @@ impl LiveTransport {
             // own, and a relay may answer a REQ that reaches it before the AUTH with nothing.
             let budget = crate::relay_request_timeout(std::time::Duration::from_secs(5));
             futures_util::future::join_all(frames.into_iter().map(|f| authenticated(f, budget))).await;
+            if super::cache::is_foreground() {
+                crate::boot_probe::FOREGROUND_DIAL_MS.fetch_add(opened.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+            }
             let ev = PLANE_POOL.insert(generation, key, client.clone());
             disconnect_clients(ev);
             crate::log_debug!("[v2:plane] a connection as {} to {} relay(s) opened in {:?}", &plane.public_key().to_hex()[..8], targets.len(), opened.elapsed());

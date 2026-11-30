@@ -18,6 +18,10 @@ pub static READERS_PEAK: AtomicU64 = AtomicU64::new(0);
 pub static DB_READS: AtomicU64 = AtomicU64::new(0);
 pub static DB_WRITES: AtomicU64 = AtomicU64::new(0);
 pub static DB_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// Of that wait, the writers' (queued behind the one write connection).
+pub static DB_WRITE_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// Milliseconds the reader's own fetches spent dialling and authenticating plane connections.
+pub static FOREGROUND_DIAL_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Connections opened past the pools, and page caches released on a connection's return.
 pub static DB_PASSING_READS: AtomicU64 = AtomicU64::new(0);
@@ -93,7 +97,11 @@ fn slowest() -> String {
 
 pub fn note_db(c: &AtomicU64, asked: web_time::Instant) {
     note(c);
-    DB_WAIT_US.fetch_add(asked.elapsed().as_micros() as u64, Relaxed);
+    let us = asked.elapsed().as_micros() as u64;
+    DB_WAIT_US.fetch_add(us, Relaxed);
+    if std::ptr::eq(c, &DB_WRITES) {
+        DB_WRITE_WAIT_US.fetch_add(us, Relaxed);
+    }
 }
 
 /// A read listening until dropped.
@@ -126,18 +134,20 @@ fn start() -> Option<web_time::Instant> {
 }
 
 /// A channel opened in the census window has its newest page: how long that took, and since login.
-/// `dialled`: connections dialled while it was read, which it may have waited on.
-pub fn note_focused(took: std::time::Duration, dialled: u64) {
+/// `dialled`: connections dialled while it was read, which it may have waited on; `dial_ms`, how
+/// long the reader's own fetches spent dialling meanwhile.
+pub fn note_focused(took: std::time::Duration, dialled: u64, dial_ms: u64) {
     let Some(start) = start() else { return };
     if start.elapsed() > std::time::Duration::from_secs(300) {
         return;
     }
     crate::log_net_fail!(
-        "[boot-probe] focused page in {} ms, {} ms after login, plane dials {} ({} during it)",
+        "[boot-probe] focused page in {} ms, {} ms after login, plane dials {} ({} during it, {} ms of its own dialling)",
         took.as_millis(),
         start.elapsed().as_millis(),
         PLANE_DIALS.load(Relaxed),
-        dialled
+        dialled,
+        dial_ms
     );
 }
 
@@ -190,7 +200,7 @@ pub async fn run() {
         let now = rusage();
         let tasks = tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks());
         crate::log_net_fail!(
-            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms passing {} own-writes {} trims {} slow[{}] sql[{}] tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
+            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms (writers {}ms) passing {} own-writes {} trims {} slow[{}] sql[{}] tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
             start.elapsed().as_secs(),
             clients.len(),
             pooled,
@@ -207,6 +217,7 @@ pub async fn run() {
             DB_READS.load(Relaxed),
             DB_WRITES.load(Relaxed),
             DB_WAIT_US.load(Relaxed) / 1000,
+            DB_WRITE_WAIT_US.load(Relaxed) / 1000,
             DB_PASSING_READS.load(Relaxed),
             DB_OWN_WRITES.load(Relaxed),
             DB_TRIMS.load(Relaxed),
