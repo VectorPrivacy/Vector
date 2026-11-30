@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 128;
+pub const HIGHEST_MIGRATION_ID: u32 = 129;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1830,6 +1830,45 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
             END;",
         )
         .map_err(|e| format!("migration 128: {e}"))?;
+        Ok(())
+    })?;
+
+    // A count per Community that moves whenever a post, presence line or flag in its channels
+    // does, or its channels change: what a session keeps of its member activity stays good
+    // until then, without reading the history again.
+    run_atomic_migration(conn, 129, "Community activity generation", |tx| {
+        let bump = |row: &str| format!(
+            "INSERT INTO community_activity_gen (community_id, gen) \
+             SELECT cc.community_id, 1 FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier \
+             WHERE c.id = {row}.chat_id \
+             ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;"
+        );
+        tx.execute_batch(&format!(
+            "CREATE TABLE IF NOT EXISTS community_activity_gen (
+                community_id TEXT PRIMARY KEY,
+                gen          INTEGER NOT NULL
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_insert AFTER INSERT ON events
+            BEGIN {new} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_delete AFTER DELETE ON events
+            BEGIN {old} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_update
+            AFTER UPDATE OF chat_id, npub, kind, created_at, tags ON events
+            BEGIN {old} {new} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_channel_added AFTER INSERT ON community_channels
+            BEGIN
+                INSERT INTO community_activity_gen (community_id, gen) VALUES (NEW.community_id, 1)
+                ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_channel_gone AFTER DELETE ON community_channels
+            BEGIN
+                INSERT INTO community_activity_gen (community_id, gen) VALUES (OLD.community_id, 1)
+                ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;
+            END;",
+            new = bump("NEW"),
+            old = bump("OLD"),
+        ))
+        .map_err(|e| format!("migration 129: {e}"))?;
         Ok(())
     })?;
 

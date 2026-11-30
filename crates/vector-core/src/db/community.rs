@@ -1328,18 +1328,40 @@ fn presence_kind(tags_json: &str) -> Option<bool> {
 
 /// `strict`: Grants stamped 0 rather than now, and a post at a writer address no sign of
 /// presence, since a writer who left still holds a key to post there.
-fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec<(String, u64)>, String> {
-    let grant_stamp = if strict { 0 } else { now_secs() as u64 };
-    /// Cap on rendered members — bounds a presence-flood (fresh-identity 3306 spam) from
-    /// growing the list / profile-fetch fan-out without limit.
-    const COMMUNITY_MEMBER_CAP: usize = 500;
-    use std::collections::HashMap;
-
-    // The owner is seeded by `fold_members`, which derives it from the community id.
-    if !community_held(&CommunityId(hex_id_to_32(community_id)?))? {
-        return Ok(Vec::new());
+/// Each author's newest sign of presence in a Community's channels, and their newest leave:
+/// read from its history and kept for the session until the Community's activity generation
+/// moves (any post, presence line or flag in its channels, or a channel added or dropped).
+fn observed_activity(community_id: &str, strict: bool) -> Result<std::sync::Arc<Observed>, String> {
+    let generation = activity_generation(community_id)?;
+    let copies = super::current_session().scoped::<ObservedKey, std::sync::Mutex<std::collections::HashMap<(String, bool), (i64, std::sync::Arc<Observed>)>>>();
+    if let Some((at, kept)) = copies.lock().unwrap_or_else(|e| e.into_inner()).get(&(community_id.to_string(), strict)) {
+        if *at == generation {
+            return Ok(kept.clone());
+        }
     }
+    let read = std::sync::Arc::new(read_observed_activity(community_id, strict)?);
+    copies.lock().unwrap_or_else(|e| e.into_inner()).insert((community_id.to_string(), strict), (generation, read.clone()));
+    Ok(read)
+}
 
+struct ObservedKey;
+
+/// (newest activity, newest leave) by author.
+type Observed = (std::collections::HashMap<String, u64>, std::collections::HashMap<String, u64>);
+
+/// Read before the history it stands for, so a write landing between the two leaves the copy
+/// older than the generation, never newer.
+fn activity_generation(community_id: &str) -> Result<i64, String> {
+    use rusqlite::OptionalExtension;
+    let conn = super::get_db_connection_guard_static()?;
+    conn.prepare_cached("SELECT gen FROM community_activity_gen WHERE community_id = ?1")
+        .and_then(|mut s| s.query_row([community_id], |r| r.get(0)).optional())
+        .map(|g| g.unwrap_or(0))
+        .map_err(|e| e.to_string())
+}
+
+fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, String> {
+    use std::collections::HashMap;
     let chat_ints = community_chat_row_ids(community_id)?;
 
     // APPLICATION_SPECIFIC (30078) is the kind for presence/system events; everything else in a
@@ -1448,6 +1470,22 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
         }
     }
     }
+    Ok((active, left))
+}
+
+fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec<(String, u64)>, String> {
+    let grant_stamp = if strict { 0 } else { now_secs() as u64 };
+    /// Cap on rendered members — bounds a presence-flood (fresh-identity 3306 spam) from
+    /// growing the list / profile-fetch fan-out without limit.
+    const COMMUNITY_MEMBER_CAP: usize = 500;
+
+    // The owner is seeded by `fold_members`, which derives it from the community id.
+    if !community_held(&CommunityId(hex_id_to_32(community_id)?))? {
+        return Ok(Vec::new());
+    }
+
+    let observed = observed_activity(community_id, strict)?;
+    let (active, left) = (&observed.0, &observed.1);
 
     // Events store bech32, so compare on bech32.
     let banned: std::collections::HashSet<String> = banned_set(community_id)
@@ -1458,8 +1496,9 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
 
     // Member iff active, not banned, and last activity is at-or-after the last leave.
     let mut out: Vec<(String, u64)> = active
-        .into_iter()
-        .filter(|(npub, at)| !banned.contains(npub) && left.get(npub).is_none_or(|l| at >= l))
+        .iter()
+        .filter(|(npub, at)| !banned.contains(*npub) && left.get(*npub).is_none_or(|l| *at >= l))
+        .map(|(npub, at)| (npub.clone(), *at))
         .collect();
 
     // RE-ASSERT authorized members AFTER the activity/leave filter: the proven owner + every
@@ -3779,6 +3818,19 @@ mod tests {
         let t = std::time::Instant::now();
         community_member_activity_capped(&cid, false).unwrap();
         println!("later reads, from the table: {:?}", t.elapsed());
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE events SET tags = '[[\"unauthorized\"]]' WHERE rowid % 20 = 0", []).unwrap();
+        // The census's rate: 183 asks in a boot, the history read each time and kept.
+        let t = std::time::Instant::now();
+        for _ in 0..183 {
+            read_observed_activity(&cid, false).unwrap();
+        }
+        println!("183 asks, read each time: {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        for _ in 0..183 {
+            community_member_activity_capped(&cid, false).unwrap();
+        }
+        println!("183 asks, kept: {:?}", t.elapsed());
     }
 
     /// The session's copies of settings, Communities and Control wrap ids follow every write:
@@ -3802,6 +3854,29 @@ mod tests {
             w.execute_batch("COMMIT;").unwrap();
         }
         assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("four"), "after the commit");
+
+        // A row written through the helpers drops that row's copy alone.
+        set_sql_setting("copy_other".into(), "kept".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_other".into()).unwrap().as_deref(), Some("kept"));
+        set_sql_setting("copy_probe".into(), "five".into()).unwrap();
+        let (_, runs) = crate::boot_probe::counting_statements(|| {
+            assert_eq!(get_sql_setting("copy_other".into()).unwrap().as_deref(), Some("kept"));
+        });
+        assert_eq!(runs, 0, "another row's write keeps this row's copy");
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("five"));
+        crate::db::settings::remove_setting("copy_probe").unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap(), None, "a removed row");
+        crate::db::settings::advance_u64_setting("copy_probe".into(), 7).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("7"), "an advanced row");
+        {
+            // A helper write inside a transaction: the row's copy waits for the commit too.
+            let w = crate::db::get_write_connection_guard_static().unwrap();
+            w.execute_batch("BEGIN;").unwrap();
+            crate::db::changes::writing_setting("copy_probe", || w.execute("UPDATE settings SET value = '8' WHERE key = 'copy_probe'", []).unwrap());
+            assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("7"));
+            w.execute_batch("COMMIT;").unwrap();
+        }
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("8"), "after that commit");
 
         let (mut c, cid, _) = saved_v2("Before");
         let id = c.identity.community_id;
@@ -3898,6 +3973,49 @@ mod tests {
         crate::db::events::delete_event("b1").await.unwrap();
         assert_eq!(in_table(), from_history());
         assert!(!in_table().contains_key(&b));
+    }
+
+    /// The session's copy of a Community's member activity matches a fresh read of its history
+    /// after every kind of change that can move it, and a change elsewhere keeps it.
+    #[tokio::test]
+    async fn kept_member_activity_follows_every_change() {
+        use crate::stored_event::SystemEventType::{MemberJoined, MemberLeft};
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Watched");
+        let (_o, other_cid, other) = saved_v2("Elsewhere");
+        let (a, b) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let post = |id: &str, secs: u64, who: &str| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(who.to_string()), ..Default::default()
+        };
+        let current = |strict: bool| {
+            let kept = observed_activity(&cid, strict).unwrap();
+            let fresh = read_observed_activity(&cid, strict).unwrap();
+            assert_eq!(*kept, fresh, "strict {strict}");
+            kept
+        };
+        let same = |was: &std::sync::Arc<Observed>| std::sync::Arc::ptr_eq(was, &observed_activity(&cid, false).unwrap());
+
+        crate::db::events::save_message(&general, &post("a1", 100, &a)).await.unwrap();
+        let first = current(false);
+        current(true);
+        assert!(same(&first), "nothing changed: the copy is kept");
+
+        crate::db::events::save_message(&other, &post("o1", 150, &b)).await.unwrap();
+        assert!(same(&first), "a post in another Community keeps it");
+        let _ = other_cid;
+
+        crate::db::events::save_message(&general, &post("b1", 200, &b)).await.unwrap();
+        assert!(current(false).0.contains_key(&b), "a post");
+        save_line(&general, 1, MemberJoined, &a).await;
+        save_line(&general, 2, MemberLeft, &b).await;
+        assert!(current(false).1.contains_key(&b), "a presence line");
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE events SET tags = ?1 WHERE id = 'b1'", ["[[\"unauthorized\"]]"]).unwrap();
+        current(false);
+        current(true);
+        crate::db::events::delete_event("a1").await.unwrap();
+        current(false);
+        current(true);
     }
 
     #[tokio::test]
