@@ -1179,7 +1179,11 @@ async fn read_open_plane(generation: u64, url: &str, filter: Filter, timeout: st
     let key = crate::inbox_relays::normalize_relay_url(url);
     let Some((client, hold)) = open_plane_client(generation, url, &key, timeout).await else { return OpenRead::Unreachable };
     let permits = open_read_permits(&key);
+    let asked = web_time::Instant::now();
     let _permit = permits.acquire().await;
+    if super::cache::is_foreground() {
+        crate::boot_probe::FOREGROUND_SLOT_MS.fetch_add(asked.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
     let (gate, events) = match read_relay_eose(&client, url, vec![filter], timeout, true).await {
         Ok(events) => (settle_gate(generation, &key, hold.id), events),
         Err(ReadFail::Gated) => (RelayGate::Auth, Vec::new()),

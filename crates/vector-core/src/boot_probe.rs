@@ -20,8 +20,16 @@ pub static DB_WRITES: AtomicU64 = AtomicU64::new(0);
 pub static DB_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// Of that wait, the writers' (queued behind the one write connection).
 pub static DB_WRITE_WAIT_US: AtomicU64 = AtomicU64::new(0);
-/// Milliseconds the reader's own fetches spent dialling and authenticating plane connections.
+/// Milliseconds the reader's own fetches spent dialling and authenticating plane connections,
+/// waiting for a read slot on an open plane socket, and waiting for the write connection.
 pub static FOREGROUND_DIAL_MS: AtomicU64 = AtomicU64::new(0);
+pub static FOREGROUND_SLOT_MS: AtomicU64 = AtomicU64::new(0);
+pub static FOREGROUND_WRITE_WAIT_MS: AtomicU64 = AtomicU64::new(0);
+
+/// The reader's own fetch phases so far: (dialling, read slots, write waits) in milliseconds.
+pub fn foreground_phases() -> (u64, u64, u64) {
+    (FOREGROUND_DIAL_MS.load(Relaxed), FOREGROUND_SLOT_MS.load(Relaxed), FOREGROUND_WRITE_WAIT_MS.load(Relaxed))
+}
 
 /// Connections opened past the pools, and page caches released on a connection's return.
 pub static DB_PASSING_READS: AtomicU64 = AtomicU64::new(0);
@@ -101,6 +109,9 @@ pub fn note_db(c: &AtomicU64, asked: web_time::Instant) {
     DB_WAIT_US.fetch_add(us, Relaxed);
     if std::ptr::eq(c, &DB_WRITES) {
         DB_WRITE_WAIT_US.fetch_add(us, Relaxed);
+        if crate::community::cache::is_foreground() {
+            FOREGROUND_WRITE_WAIT_MS.fetch_add(us / 1000, Relaxed);
+        }
     }
 }
 
@@ -134,20 +145,23 @@ fn start() -> Option<web_time::Instant> {
 }
 
 /// A channel opened in the census window has its newest page: how long that took, and since login.
-/// `dialled`: connections dialled while it was read, which it may have waited on; `dial_ms`, how
-/// long the reader's own fetches spent dialling meanwhile.
-pub fn note_focused(took: std::time::Duration, dialled: u64, dial_ms: u64) {
+/// `dialled`: connections dialled while it was read, which it may have waited on; `phases`, how
+/// long the reader's own fetches spent meanwhile dialling, waiting for a read slot and waiting
+/// for the write connection (see [`foreground_phases`]).
+pub fn note_focused(took: std::time::Duration, dialled: u64, phases: (u64, u64, u64)) {
     let Some(start) = start() else { return };
     if start.elapsed() > std::time::Duration::from_secs(300) {
         return;
     }
     crate::log_net_fail!(
-        "[boot-probe] focused page in {} ms, {} ms after login, plane dials {} ({} during it, {} ms of its own dialling)",
+        "[boot-probe] focused page in {} ms, {} ms after login, plane dials {} ({} during it), its own: dialling {} ms, read slots {} ms, write waits {} ms",
         took.as_millis(),
         start.elapsed().as_millis(),
         PLANE_DIALS.load(Relaxed),
         dialled,
-        dial_ms
+        phases.0,
+        phases.1,
+        phases.2
     );
 }
 
