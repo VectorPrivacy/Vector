@@ -173,15 +173,28 @@ fn focus() -> std::sync::Arc<std::sync::Mutex<Option<String>>> {
     db::current_session().scoped::<Focus, std::sync::Mutex<Option<String>>>()
 }
 
+/// The last channel on screen, kept across logins: most often the first one opened after the
+/// next login, so that login's sweep dials and reads it first.
+const LAST_FOCUS: &str = "community_last_focus";
+
 /// The channel on screen, which a sweep reads before the rest.
 fn set_focus(channel_id: &str) {
-    *focus().lock().unwrap_or_else(|e| e.into_inner()) = Some(channel_id.to_string());
+    let was = focus().lock().unwrap_or_else(|e| e.into_inner()).replace(channel_id.to_string());
+    if was.as_deref() != Some(channel_id) {
+        let _ = db::settings::set_sql_setting(LAST_FOCUS.into(), channel_id.to_string());
+    }
+}
+
+/// The channel on screen, or before anything is opened this session, the last one before it.
+fn focus_or_last() -> Option<String> {
+    let now = focus().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    now.or_else(|| db::settings::get_sql_setting(LAST_FOCUS.into()).ok().flatten())
 }
 
 /// Background walks of `channels`, a few at a time, each after any foreground fetch and the
 /// channel on screen first.
 async fn walk_channels(mut channels: Vec<String>) {
-    let on_screen = focus().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let on_screen = focus_or_last();
     if let Some(at) = on_screen.and_then(|f| channels.iter().position(|c| *c == f)) {
         let ch = channels.remove(at);
         channels.insert(0, ch);
@@ -546,7 +559,7 @@ async fn sweep() {
         }
     }
     super::emit("communities_changed", ());
-    let on_screen = focus().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let on_screen = focus_or_last();
     targets.sort_by_key(|t| (on_screen.as_deref() != Some(t.0.channel_hex.as_str()), std::cmp::Reverse(t.1)));
     let channels: Vec<String> = targets.iter().map(|(t, _)| t.channel_hex.clone()).collect();
     vector_core::community::cache::after_foreground().await;
