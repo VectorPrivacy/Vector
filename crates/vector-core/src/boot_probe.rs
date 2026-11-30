@@ -126,12 +126,24 @@ fn start() -> Option<web_time::Instant> {
 }
 
 /// A channel opened in the census window has its newest page: how long that took, and since login.
-pub fn note_focused(took: std::time::Duration) {
+/// `dialled`: connections dialled while it was read, which it may have waited on.
+pub fn note_focused(took: std::time::Duration, dialled: u64) {
     let Some(start) = start() else { return };
     if start.elapsed() > std::time::Duration::from_secs(300) {
         return;
     }
-    crate::log_net_fail!("[boot-probe] focused page in {} ms, {} ms after login, plane dials {}", took.as_millis(), start.elapsed().as_millis(), PLANE_DIALS.load(Relaxed));
+    crate::log_net_fail!(
+        "[boot-probe] focused page in {} ms, {} ms after login, plane dials {} ({} during it)",
+        took.as_millis(),
+        start.elapsed().as_millis(),
+        PLANE_DIALS.load(Relaxed),
+        dialled
+    );
+}
+
+/// Plane and open connections dialled so far.
+pub fn dials() -> u64 {
+    PLANE_DIALS.load(Relaxed) + OPEN_DIALS.load(Relaxed)
 }
 
 pub fn note(c: &AtomicU64) {
