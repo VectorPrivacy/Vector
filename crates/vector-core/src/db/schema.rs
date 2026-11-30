@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 127;
+pub const HIGHEST_MIGRATION_ID: u32 = 128;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1774,6 +1774,62 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
             ) WITHOUT ROWID;",
         )
         .map_err(|e| format!("migration 127: {e}"))?;
+        Ok(())
+    })?;
+
+    // Each member's newest post per Community, kept by the events table itself so a recount
+    // reads a row per member, not the Community's history. Filled per Community on first use
+    // (an empty-npub row marks it filled); a channel added or dropped empties it to refill.
+    run_atomic_migration(conn, 128, "Community member activity", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS community_member_activity (
+                community_id TEXT NOT NULL,
+                npub         TEXT NOT NULL,
+                last_at      INTEGER NOT NULL,
+                PRIMARY KEY (community_id, npub)
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_insert
+            AFTER INSERT ON events
+            WHEN NEW.npub IS NOT NULL AND NEW.npub != '' AND NEW.kind != 30078
+            BEGIN
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT cc.community_id, NEW.npub, NEW.created_at
+                FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                WHERE c.id = NEW.chat_id
+                ON CONFLICT (community_id, npub) DO UPDATE SET last_at = MAX(last_at, excluded.last_at);
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_delete
+            AFTER DELETE ON events
+            WHEN OLD.npub IS NOT NULL AND OLD.npub != '' AND OLD.kind != 30078
+            BEGIN
+                DELETE FROM community_member_activity
+                WHERE npub = OLD.npub AND community_id IN (
+                    SELECT cc.community_id FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id);
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT x.community_id, OLD.npub, x.last_at FROM (
+                    SELECT cc.community_id AS community_id, (
+                        SELECT MAX(e.created_at) FROM events e
+                        WHERE e.npub = OLD.npub AND e.kind != 30078 AND e.chat_id IN (
+                            SELECT c2.id FROM chats c2 JOIN community_channels cc2 ON cc2.channel_id = c2.chat_identifier
+                            WHERE cc2.community_id = cc.community_id)
+                    ) AS last_at
+                    FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id
+                ) x WHERE x.last_at IS NOT NULL;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_channel_added
+            AFTER INSERT ON community_channels
+            BEGIN
+                DELETE FROM community_member_activity WHERE community_id = NEW.community_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_channel_gone
+            AFTER DELETE ON community_channels
+            BEGIN
+                DELETE FROM community_member_activity WHERE community_id = OLD.community_id;
+            END;",
+        )
+        .map_err(|e| format!("migration 128: {e}"))?;
         Ok(())
     })?;
 

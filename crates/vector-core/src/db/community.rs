@@ -1286,20 +1286,22 @@ fn activity_sql(placeholders: &str) -> String {
     format!("SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub IS NOT NULL AND npub != '' GROUP BY chat_id, kind, npub")
 }
 
-/// [`activity_sql`] over only the rows stored after a rowid (bound first): a range of the
-/// table's own key, whatever the history holds.
-fn activity_since_sql(placeholders: &str) -> String {
-    let sys = crate::stored_event::event_kind::APPLICATION_SPECIFIC;
-    format!("SELECT npub, MAX(created_at) FROM events NOT INDEXED WHERE rowid > ? AND chat_id IN ({placeholders}) AND kind != {sys} AND npub IS NOT NULL AND npub != '' GROUP BY npub")
-}
-
-struct ActivityKey;
-/// Per Community: the Channel rows it was read for, the newest rowid read, and each author's
-/// newest post.
-type ActivityCache = std::sync::Mutex<std::collections::HashMap<String, (Vec<i64>, i64, std::collections::HashMap<String, u64>)>>;
-
-fn activity_cache() -> std::sync::Arc<ActivityCache> {
-    crate::db::current_session().scoped::<ActivityKey, ActivityCache>()
+/// A Community's member activity table, filled from its history and marked filled, in one
+/// write. Rows the triggers wrote meanwhile keep the newer time.
+fn fill_member_activity(community_id: &str, chat_ints: &[i64], placeholders: &str) -> Result<(), String> {
+    let conn = super::get_write_connection_guard_static()?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let sql = format!(
+        "INSERT INTO community_member_activity (community_id, npub, last_at) \
+         SELECT ?, npub, last_at FROM ({}) WHERE true \
+         ON CONFLICT (community_id, npub) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)",
+        activity_sql(placeholders).replacen("SELECT npub, MAX(created_at)", "SELECT npub, MAX(created_at) AS last_at", 1)
+    );
+    let args = std::iter::once(rusqlite::types::Value::Text(community_id.to_string())).chain(chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)));
+    tx.execute(&sql, rusqlite::params_from_iter(args)).map_err(|e| e.to_string())?;
+    tx.execute("INSERT OR IGNORE INTO community_member_activity (community_id, npub, last_at) VALUES (?1, '', 0)", [community_id])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
 }
 
 /// The authors with a post that is no sign of membership, one indexed read per kind of sign.
@@ -1353,32 +1355,30 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
     // No channel has any events yet (e.g. fresh community) → skip the activity queries; the owner + roster
     // are still surfaced by the post-filter re-assert below.
     if !chat_ints.is_empty() {
-    let conn = super::get_db_connection_guard_static()?;
+    let mut conn = super::get_db_connection_guard_static()?;
     let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
 
     {
-        // Each author's newest across Channels and kinds: read whole once a session, then only
-        // the rows stored since, so a recount costs what arrived rather than the history.
-        let cache = activity_cache();
-        let held = cache.lock().unwrap_or_else(|e| e.into_inner()).get(community_id).filter(|c| c.0 == chat_ints).map(|c| (c.1, c.2.clone()));
-        let top: i64 = conn.query_row("SELECT COALESCE(MAX(rowid), 0) FROM events", [], |r| r.get(0)).map_err(|e| e.to_string())?;
-        let (since, mut newest) = held.unwrap_or_default();
-        let (sql, from) = if since > 0 { (activity_since_sql(&placeholders), Some(since)) } else { (activity_sql(&placeholders), None) };
-        let mut stmt = conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
-        let args = from.into_iter().chain(chat_ints.iter().copied());
+        // Each author's newest across Channels and kinds: the table the events triggers keep,
+        // filled from the history once.
+        let filled: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM community_member_activity WHERE community_id = ?1 AND npub = '')", [community_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if !filled {
+            drop(conn);
+            fill_member_activity(community_id, &chat_ints, &placeholders)?;
+            conn = super::get_db_connection_guard_static()?;
+        }
+        let mut stmt = conn
+            .prepare_cached("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''")
+            .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(rusqlite::params_from_iter(args), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64))
-            })
+            .query_map([community_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
             .map_err(|e| e.to_string())?;
         for row in rows {
             let (npub, at) = row.map_err(|e| e.to_string())?;
-            let n = newest.entry(npub).or_insert(at);
-            *n = (*n).max(at);
+            active.insert(npub, at);
         }
-        drop(stmt);
-        active.clone_from(&newest);
-        cache.lock().unwrap_or_else(|e| e.into_inner()).insert(community_id.to_string(), (chat_ints.clone(), top, newest));
     }
 
     // A post its Channel's rules held, kept marked on a manager's device, is no sign of membership;
@@ -3716,6 +3716,102 @@ mod tests {
         save_line(&general, 4, MemberJoined, &npub).await;
         save_community_v2(&c).unwrap();
         assert_eq!(kept_in(&welcome), 3);
+    }
+
+    /// Not a check: member activity on a Community with a long history, read whole as before and
+    /// from the table, and what the triggers add to storing posts.
+    /// `cargo nextest run -p vector-core member_activity_at_scale --run-ignored only --no-capture`
+    #[tokio::test]
+    #[ignore]
+    async fn member_activity_at_scale() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Large");
+        let seed = crate::types::Message { id: "seed".into(), content: "x".into(), at: 1000, npub: Some(Keys::generate().public_key().to_bech32().unwrap()), ..Default::default() };
+        crate::db::events::save_message(&general, &seed).await.unwrap();
+        let fill = |rows: i64, triggers: bool| {
+            let conn = crate::db::get_write_connection_guard_static().unwrap();
+            if !triggers {
+                conn.execute_batch("DROP TRIGGER community_member_activity_insert;").unwrap();
+            }
+            let t = std::time::Instant::now();
+            conn.execute(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) \
+                 INSERT INTO events (id, kind, chat_id, user_id, content, tags, created_at, received_at, mine, pending, failed, npub) \
+                 SELECT lower(hex(randomblob(32))), kind, chat_id, user_id, content || hex(randomblob(300)), tags, created_at + i, received_at, 0, 0, 0, 'npub1member' || (i % 2000) \
+                 FROM events, n WHERE id = 'seed'",
+                [rows],
+            )
+            .unwrap();
+            t.elapsed()
+        };
+        let with = fill(150_000, true);
+        let without = fill(150_000, false);
+        println!("insert 150k posts: with triggers {with:?}, without {without:?}");
+        let chats = community_chat_row_ids(&cid).unwrap();
+        let placeholders = chats.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let t = std::time::Instant::now();
+            let mut stmt = conn.prepare(&activity_sql(&placeholders)).unwrap();
+            let n = stmt.query_map(rusqlite::params_from_iter(chats.iter()), |_| Ok(())).unwrap().count();
+            println!("whole-history read (before, every session): {:?} for {n} groups", t.elapsed());
+        }
+        {
+            let conn = crate::db::get_write_connection_guard_static().unwrap();
+            conn.execute("DELETE FROM community_member_activity WHERE community_id = ?1", [&cid]).unwrap();
+        }
+        let t = std::time::Instant::now();
+        let first = community_member_activity_capped(&cid, false).unwrap().len();
+        println!("first read, fills the table once: {:?} ({first} members)", t.elapsed());
+        let t = std::time::Instant::now();
+        community_member_activity_capped(&cid, false).unwrap();
+        println!("later reads, from the table: {:?}", t.elapsed());
+    }
+
+    /// The member activity table holds what a read of the whole history finds, as posts land
+    /// and are deleted, before and after it is first filled.
+    #[tokio::test]
+    async fn member_activity_table_matches_the_history() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Busy");
+        let (a, b) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let post = |id: &str, secs: u64, who: &str| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(who.to_string()), ..Default::default()
+        };
+        let from_history = || -> std::collections::BTreeMap<String, u64> {
+            let chats = community_chat_row_ids(&cid).unwrap();
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let placeholders = chats.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+            let mut stmt = conn.prepare(&activity_sql(&placeholders)).unwrap();
+            let mut out = std::collections::BTreeMap::new();
+            for row in stmt.query_map(rusqlite::params_from_iter(chats.iter()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap() {
+                let (n, at) = row.unwrap();
+                let e = out.entry(n).or_insert(at);
+                *e = (*e).max(at);
+            }
+            out
+        };
+        let in_table = || -> std::collections::BTreeMap<String, u64> {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let mut stmt = conn.prepare("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''").unwrap();
+            stmt.query_map([&cid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap().map(Result::unwrap).collect()
+        };
+        crate::db::events::save_message(&general, &post("a1", 100, &a)).await.unwrap();
+        crate::db::events::save_message(&general, &post("b1", 200, &b)).await.unwrap();
+        // Read once: filled from the history.
+        community_member_activity(&cid).unwrap();
+        assert_eq!(in_table(), from_history());
+        // New posts after the fill are kept by the triggers.
+        crate::db::events::save_message(&general, &post("a2", 300, &a)).await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert_eq!(in_table().get(&a), Some(&300));
+        // Deleting a member's newest post falls back to their one before it; their last, to none.
+        crate::db::events::delete_event("a2").await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert_eq!(in_table().get(&a), Some(&100));
+        crate::db::events::delete_event("b1").await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert!(!in_table().contains_key(&b));
     }
 
     #[tokio::test]
