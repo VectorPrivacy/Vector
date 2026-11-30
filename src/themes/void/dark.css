@@ -381,3 +381,12 @@ select:disabled {
 .profile-switcher-add {
   color: var(--primary-color);
 }
+/* The rail's edge bars: dim grey for unread, pure white for a ping, so the two never blur together.
+   The extra class outweighs widescreen.css, which loads after the theme. */
+body.void-theme:is(.ws, .cc) #ws-rail-spaces .ws-rail-item.has-unread::before {
+  background-color: #5c5c5c;
+}
+
+body.void-theme:is(.ws, .cc) #ws-rail-spaces .ws-rail-item.has-ping::before {
+  background-color: #FFFFFF;
+}
