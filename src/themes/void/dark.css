@@ -1,0 +1,383 @@
+:root {
+  --text-label: #8a8a8a;
+  --badge-bg: var(--accent-color);
+  --badge-ink: #000000;
+  background-color: #000000;
+  --voice-highlight-bg: #FFFFFF30;
+  --voice-highlight-text: #E6E6E6;
+  --voice-frequency-glow: #FFFFFF80;
+  --icon-color-primary: #E6E6E6;
+  --voice-progress-secondary: #FFFFFF40;
+  --reply-highlight-border: #FFFFFF;
+  --toast-border-color: #E6E6E6;
+  --primary-color: #E6E6E6;
+  --accent-color: #FFFFFF;
+}
+
+.sync-line {
+  background-color: var(--primary-color);
+}
+
+.popup {
+  background-color: #000000;
+  box-shadow: 0 0 15px #FFFFFF20;
+  border-color: var(--primary-color);
+}
+
+.typing-indicator-text {
+  background: linear-gradient(to right, #f8f8f8 13.87%, var(--primary-color) 60%);
+  background-size: 200% 200%;
+  background-clip: text;
+}
+
+.back-btn {
+  color: var(--primary-color);
+}
+
+.chatlist-contact {
+  border-color: transparent;
+}
+
+.chat {
+  background-color: inherit;
+}
+
+.chat-messages {
+  background-color: #000000;
+  border-top-color: #1a1a1a;
+  border-top-style: solid;
+  border-top-width: 1px;
+  position: relative;
+}
+
+.dmsg-reply-them {
+  border-left-color: var(--primary-color) !important;
+}
+
+@keyframes highlightMessage {
+  0%, 100% { background-color: rgba(255, 255, 255, 0); }
+  20%, 80% { background-color: rgba(255, 255, 255, 0.08); }
+}
+
+.image-viewer-close {
+  border: 1px solid var(--primary-color);
+}
+
+.attachment-panel {
+  background: #000000;
+  border-color: #E6E6E6;
+}
+
+.mention-selector {
+  background: #000000;
+  border-color: #E6E6E6;
+}
+
+.mention-item.active::before {
+  background: #E6E6E6;
+}
+
+.mention {
+  background: #FFFFFF15;
+  color: #E6E6E6;
+}
+
+.mention:hover {
+  background: #FFFFFF25;
+}
+
+.emoji-shortcode-selector {
+  background: #050505;
+  border-color: #E6E6E6;
+}
+
+.emoji-shortcode-item.active::before {
+  background: #E6E6E6;
+}
+
+.emoji-creator-dropzone:hover,
+.emoji-creator-dropzone.is-dragover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+  background-color: #FFFFFF10;
+}
+
+.emoji-pack-creator-naming {
+  background:
+  linear-gradient(to bottom, #FFFFFF00, #FFFFFF20),
+  rgba(8, 8, 8, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 2px solid var(--primary-color);
+  box-shadow: 0 0 24px #FFFFFF20 inset;
+}
+
+.emoji-pack-creator-naming-save {
+  background-color: #FFFFFF20;
+  border-color: var(--primary-color);
+  color: var(--primary);
+}
+
+.emoji-pack-creator-naming-save:hover {
+  background-color: #FFFFFF30;
+}
+
+.emoji-pack-creator-naming-input:focus {
+  background-color: #FFFFFF10;
+}
+
+.emoji-pack-creator-cropper-ok {
+  background-color: #FFFFFF20;
+}
+
+.emoji-pack-creator-cropper-ok:hover {
+background-color: #FFFFFF30;
+}
+
+.input-box {
+  background: #1a1a1a;
+  box-shadow: none;
+}
+
+#chat-input {
+  background-color: #000000;
+}
+
+input,
+textarea,
+button {
+  background-color: #111111;
+}
+
+.corner-float {
+  border-color: #E6E6E6;
+}
+
+.divider {
+  background-color: #474747;
+}
+
+.new-chat-btn .icon {
+  background-color: var(--primary-color);
+}
+
+.progress-bar {
+  background: linear-gradient(90deg, #E6E6E6 0%, #E6E6E6 80%);
+}
+
+select {
+  border: 1px solid #E6E6E6;
+}
+
+#whisper-model:focus {
+  box-shadow: 0 0 0 2px #FFFFFF30;
+}
+
+#download-model {
+  background: var(--primary-color);
+}
+
+#download-model:hover {
+  box-shadow: 0 5px 15px #FFFFFF30;
+}
+
+.model-status {
+  color: var(--primary-color);
+}
+
+.progress-bar-track {
+  box-shadow: 
+    inset 0 1px 3px rgba(0, 0, 0, 0.4),
+    0 0 0 1px #FFFFFF10;
+}
+
+.progress-bar-fill {
+  background: linear-gradient(90deg, 
+    #E6E6E6 0%, 
+    #E6E6E6 80%);
+}
+
+.progress-text {
+  text-shadow: 0 0 5px #FFFFFF70;
+}
+
+.voice-progress-container {
+  border: 1px solid #E6E6E6;
+  box-shadow: 0 0 15px #FFFFFF30;
+}
+
+.voice-progress-text {
+  color: #E6E6E6;
+}
+
+input[type="checkbox"]:checked + .neon-toggle {
+  background: var(--primary-color);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.neon-toggle:hover {
+  box-shadow: 
+    0 0 4px #b2b2b2,
+    inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+input[type="checkbox"]:checked + .neon-toggle:hover {
+  box-shadow: 
+    inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+#theme-select:focus {
+  box-shadow: 0 0 0 2px #FFFFFF30;
+}
+
+.icon-trash {
+  background-color: #E6E6E6;
+}
+
+select:disabled {
+  border-color: #FFFFFF60;
+}
+
+.nav-icon {
+  background-color: #E6E6E6;
+}
+
+/* Default style */
+
+.transcribe-progress-fill {
+  background: var(--primary-color);
+}
+
+.transcribe-progress-text {
+  color: #fff;
+}
+
+/* Update Settings Section Styles */
+#current-version,
+#new-version {
+  color: #E6E6E6;
+}
+
+.accept-btn {
+  background: #FFFFFF10;
+  border: 1px solid #E6E6E6;
+  color: #ffffff;
+}
+
+.accept-btn:hover:not(:disabled) {
+  background: #FFFFFF50;
+  border-color: #E6E6E6;
+  color: #ffffff;
+}
+
+#update-status-text {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#update-progress-bar {
+  background: linear-gradient(90deg, #E6E6E6 0%, #E6E6E6 100%);
+  box-shadow: 0 0 10px #FFFFFF40;
+}
+
+#download-update-btn,
+#restart-update-btn {
+  color: #000;
+  border: none;
+  box-shadow: 0 4px 12px #FFFFFF30;
+}
+
+#changelog-content {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid #FFFFFF20;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#popupConfirm {
+  background-color: #E6E6E6;
+  color: #ffffff;
+}
+
+/* File Preview Overlay Theme */
+.file-preview-container {
+  border-color: var(--primary-color);
+  background: #050505;
+}
+
+.file-preview-icon-container {
+  background: #FFFFFF10;
+  border: 2px solid #FFFFFF20;
+}
+
+.file-preview-icon {
+  background-color: #E6E6E6;
+}
+
+.file-preview-option {
+  background: #111111;
+  border: 1px solid #47474750;
+}
+
+.file-preview-btn-send {
+  background: #E6E6E6;
+  color: #ffffff;
+}
+
+.file-preview-btn-send:hover {
+  opacity: 0.9;
+}
+
+/* File Preview Publish Button */
+.file-preview-btn-publish {
+  background: linear-gradient(90deg, #e6e6e6 0%, #9a9a9a 100%);
+  color: #000;
+}
+
+.file-preview-btn-publish .icon {
+  background-color: #000;
+}
+
+.file-preview-btn-publish:hover {
+  box-shadow: 0 4px 16px #FFFFFF40;
+}
+
+/* Relay Add Button */
+.relay-add-btn {
+  background: #FFFFFF25;
+  border: 1px solid #E6E6E6;
+  color: #E6E6E6;
+}
+
+.relay-add-btn:hover {
+  background: #FFFFFF50;
+  border-color: #E6E6E6;
+  color: #E6E6E6;
+}
+
+/* Relay Dialog */
+
+.relay-form-input:focus,
+.relay-form-select:focus {
+  border-color: #E6E6E6;
+}
+
+.relay-dialog-buttons .primary-btn {
+  background-color: #E6E6E6;
+  color: #000;
+}
+
+.relay-metric-value {
+  color: #E6E6E6;
+}
+
+.relay-dialog .relay-form-select {
+    border: 1px solid #262626;
+}
+
+.profile-switcher-active-dot {
+  background: var(--primary-color);
+}
+
+.profile-switcher-add {
+  color: var(--primary-color);
+}

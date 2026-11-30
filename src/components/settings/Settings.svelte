@@ -65,6 +65,7 @@
         { value: 'gifverse', label: 'Cosmic', swatch: 'linear-gradient(#eab1d3, #baaef6 25%, #bdede6 62%, #f0febd)' },
         { value: 'monero', label: 'XMR', swatch: '#ed702d' },
         { value: 'cyberpunk', label: 'Neon', swatch: 'linear-gradient(#8bf2f0, #e46aad)' },
+        { value: 'void', label: 'Event Horizon', swatch: 'linear-gradient(#3a3a3a, #000)' },
     ];
 
     // ── widescreen: categories of anchored blocks ──
@@ -73,7 +74,7 @@
         {
             id: 'appearance', label: 'Appearance', icon: 'palette',
             anchors: [
-                { id: 'display', label: 'Display', icon: 'image', groups: displayGroups(shell.ws), rows: displayRows(shell.ws), keys: `theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player${shell.ws ? ' main menu navbar navigation pins sidebar tabs' : ' hide community rail sidebar pull tab chat list filters'}` },
+                { id: 'display', label: 'Display', icon: 'image', groups: displayGroups(shell.ws), rows: displayRows(shell.ws), keys: `theme colour color vector satoshi chatstr cosmic purple neon xmr event horizon black void display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player${shell.ws ? ' main menu navbar navigation pins sidebar tabs' : ' hide community rail sidebar pull tab chat list filters'}` },
             ],
         },
         {
