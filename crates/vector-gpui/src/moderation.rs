@@ -459,6 +459,27 @@ fn chips(m: &Moderation, on: &OnAct) -> impl IntoElement {
         }))
 }
 
+/// The reasons a row spells out on a line of its own.
+fn why_of<'a>(reasons: &[&'a str]) -> Vec<&'a str> {
+    reasons
+        .iter()
+        .copied()
+        .filter(|r| {
+            // i18n-exempt: needles in core's English reasons
+            !matches!(*r, "Long-standing member" | "Holds a role" | "Community owner")
+        })
+        .collect()
+}
+
+/// A row's height: its padding and two lines, or three with its reasons. Fixed, so only the rows
+/// in view are built.
+fn row_h(x: &Value) -> f32 {
+    let reasons: Vec<&str> = x["reasons"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if why_of(&reasons).is_empty() { ROW_H } else { ROW_H + 17. }
+}
+
+const ROW_H: f32 = 46.;
+
 fn row(m: &Moderation, store: &Store, x: &Value, on: &OnAct) -> impl IntoElement {
     let npub = x["npub"].as_str().unwrap_or("").to_string();
     let kept = m.keep.contains(&npub);
@@ -470,14 +491,7 @@ fn row(m: &Moderation, store: &Store, x: &Value, on: &OnAct) -> impl IntoElement
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let why: Vec<&str> = reasons
-        .iter()
-        .copied()
-        .filter(|r| {
-            // i18n-exempt: needles in core's English reasons
-            !matches!(*r, "Long-standing member" | "Holds a role" | "Community owner")
-        })
-        .collect();
+    let why = why_of(&reasons);
     let flag = |k: &str| x[k].as_bool().unwrap_or(false);
     let badge = if flag("is_owner") {
         Some(t::moderation_badge_owner())
@@ -564,6 +578,8 @@ fn row(m: &Moderation, store: &Store, x: &Value, on: &OnAct) -> impl IntoElement
         .when(locked, |d| d.tip(reasons.first().map_or_else(t::moderation_protected, |r| SharedString::from(crate::coretext::say(r).into_owned()))))
         .group(group.clone())
         .relative()
+        .h(px(row_h(x)))
+        .flex_shrink_0()
         .flex()
         .items_center()
         .gap(px(11.))
@@ -728,10 +744,29 @@ fn list(m: &Moderation, store: &Store, on: &OnAct, cx: &App) -> AnyElement {
     if rows.is_empty() {
         return empty(t::moderation_no_match().into());
     }
+    // Only the rows in view (and a few either side) are built; spacers keep the list's height.
+    let top = -f32::from(m.scroll.offset().y);
+    let seen = f32::from(m.scroll.bounds().size.height).max(800.);
+    let (from, to) = (top - 400., top + seen + 400.);
+    let (mut above, mut below, mut y) = (0f32, 0f32, 0f32);
+    let mut shown = Vec::new();
+    for x in rows {
+        let h = row_h(x);
+        if y + h < from {
+            above += h;
+        } else if y > to {
+            below += h;
+        } else {
+            shown.push(x);
+        }
+        y += h;
+    }
     div()
         .flex()
         .flex_col()
-        .children(rows.into_iter().map(|x| row(m, store, x, on)))
+        .child(div().h(px(above)))
+        .children(shown.into_iter().map(|x| row(m, store, x, on)))
+        .child(div().h(px(below)))
         .into_any_element()
 }
 
