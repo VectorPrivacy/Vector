@@ -70,6 +70,7 @@ pub const SECRET_SETTINGS: &[&str] = &[
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
     super::changes::writing_setting(&key, || conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
@@ -83,6 +84,7 @@ pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
 /// read-modify-write window would let a stale or concurrent writer regress
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
     super::changes::writing_setting(&key, || conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
