@@ -195,6 +195,10 @@ fn mem() -> serde_json::Value {
         "neural": mb(info.ledger_tag_neural_footprint as i128),
         "purgeable_nonvolatile": mb(info.ledger_purgeable_nonvolatile as i128),
         "metal_allocated": metal,
+        "malloc_in_use": malloc_in_use().map(|b| mb(b as i128)),
+        // SAFETY: a counter read, thread-safe in SQLite's default serialized mode.
+        "sqlite_used": mb(unsafe { rusqlite::ffi::sqlite3_memory_used() } as i128),
+        "sqlite_peak": mb(unsafe { rusqlite::ffi::sqlite3_memory_highwater(0) } as i128),
     })
 }
 
@@ -208,6 +212,31 @@ fn mem() -> serde_json::Value {
         "dirty": (kb("Private_Dirty:") / 1024. * 10.).round() / 10.,
         "rss": (kb("Rss:") / 1024. * 10.).round() / 10.,
     })
+}
+
+#[cfg(target_os = "macos")]
+/// Bytes every malloc zone holds in use: Rust, SQLite, the system frameworks and the GPU driver.
+fn malloc_in_use() -> Option<usize> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct MallocStatistics {
+        blocks_in_use: libc::c_uint,
+        size_in_use: libc::size_t,
+        max_size_in_use: libc::size_t,
+        size_allocated: libc::size_t,
+    }
+    unsafe extern "C" {
+        fn malloc_zone_statistics(zone: *mut libc::c_void, stats: *mut MallocStatistics);
+    }
+    let mut s = MallocStatistics::default();
+    // SAFETY: a null zone asks for the sum over all zones, written into `s`.
+    unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut s) };
+    Some(s.size_in_use)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn malloc_in_use() -> Option<usize> {
+    None
 }
 
 fn answer(v: serde_json::Value) {
