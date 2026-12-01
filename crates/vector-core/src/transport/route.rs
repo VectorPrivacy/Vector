@@ -198,6 +198,12 @@ pub fn route_i2p(dest: &Dest, port: u16, ctx: &RouteCtx) -> Route {
     }
 }
 
+/// A relay on this machine, for test labs that replay a sync offline: loopback never leaves the
+/// machine, and it needs `VECTOR_LOCAL_RELAYS=1` so no shipped setup accepts one.
+fn local_test_relay(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1") && std::env::var_os("VECTOR_LOCAL_RELAYS").is_some()
+}
+
 const RELAY_SCHEME: &str = "Use wss://, or ws:// for an .i2p or .onion address.";
 
 /// Where a relay serves its NIP-11 document: its own URL over HTTP, path included. A relay at
@@ -230,9 +236,22 @@ pub fn validate_relay_url(url: &str) -> Result<String, String> {
     }
     if plain {
         let host = url::Url::parse(trimmed).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
-        if !host.is_some_and(|h| (h.ends_with(".i2p") && h.len() > 4) || is_onion(&h)) {
+        if !host.is_some_and(|h| (h.ends_with(".i2p") && h.len() > 4) || is_onion(&h) || local_test_relay(&h)) {
             return Err(RELAY_SCHEME.into());
         }
     }
     Ok(trimmed.trim_end_matches('/').to_string())
+}
+
+#[cfg(test)]
+mod local_relay_tests {
+    #[test]
+    fn a_loopback_relay_needs_the_lab_switch() {
+        assert!(super::validate_relay_url("ws://localhost:10547").is_err());
+        // SAFETY: nextest runs each test in its own process, so no other thread reads the env.
+        unsafe { std::env::set_var("VECTOR_LOCAL_RELAYS", "1") };
+        assert_eq!(super::validate_relay_url("ws://localhost:10547").unwrap(), "ws://localhost:10547");
+        assert!(super::validate_relay_url("ws://127.0.0.1:10547").is_ok());
+        assert!(super::validate_relay_url("ws://relay.example.com").is_err(), "only loopback");
+    }
 }
