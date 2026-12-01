@@ -1484,6 +1484,7 @@ fn suggestion_row(i: usize, s: &Suggest, sel: bool, store: &Store, compact: bool
     div()
         .id(SharedString::from(format!("search-suggest-{i}")))
         .flex()
+        .flex_shrink_0()
         .items_center()
         .gap(px(if compact { 8. } else { 12. }))
         .h(px(if compact { 34. } else { 44. }))
@@ -1815,7 +1816,7 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
 
     let mut list = div().id("search-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&s.scroll).flex().flex_col().pb(px(8.));
     let mut status: Option<AnyElement> = None;
-    let heading = |t: SharedString| div().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(LIST_TIME)).child(t.to_uppercase()).into_any_element();
+    let heading = |t: SharedString| div().flex_shrink_0().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(LIST_TIME)).child(t.to_uppercase()).into_any_element();
     if let Some(cal) = &s.calendar {
         let on = on.clone();
         let pick: crate::rangepick::OnPick = Rc::new(move |act, w, cx| on(Act::Calendar(act), w, cx));
@@ -1824,7 +1825,7 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         let dated = matches!(s.suggest.first(), Some(Suggest::Value { key: Key::Before | Key::After | Key::During, .. }));
         let mut rows: Vec<AnyElement> = Vec::with_capacity(s.suggest.len() + 2);
         if dated {
-            rows.push(div().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).text_color(c(LIST_TIME)).child(t::search_date_hint()).into_any_element());
+            rows.push(div().flex_shrink_0().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).text_color(c(LIST_TIME)).child(t::search_date_hint()).into_any_element());
         }
         let mut group = None;
         for (i, sg) in s.suggest.iter().enumerate() {
