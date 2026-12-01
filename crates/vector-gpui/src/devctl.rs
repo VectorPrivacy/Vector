@@ -231,6 +231,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         "pin" => app.dev_pin(rest, window, cx),
         "raise" => window.activate_window(),
+        "minimize" => window.minimize_window(),
         // On screen above other apps' windows without activating, which macOS refuses a background
         // launch; and its frames timed on glass from now.
         #[cfg(target_os = "macos")]
