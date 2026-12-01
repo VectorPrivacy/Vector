@@ -44,6 +44,7 @@ objc2-core-text = { version = "0.3.2", default-features = false, features = ["st
 objc2-core-video = { version = "=0.3.2", default-features = false, features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVMetalTexture", "CVMetalTextureCache", "CVReturn", "objc2", "objc2-metal"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = [
     "std",
+    "objc2-core-foundation",
     "block2",
     "dispatch2",
     "MTLAllocation",

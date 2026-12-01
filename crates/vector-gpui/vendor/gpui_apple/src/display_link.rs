@@ -56,10 +56,18 @@ pub struct MetalFrameSource {
     _main_thread: MainThreadMarker,
 }
 
+static METAL_LINK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl MetalFrameSource {
     /// Whether this system has `CAMetalDisplayLink` (macOS 14+, iOS/iPadOS 17+).
     pub fn is_available() -> bool {
-        AnyClass::get(c"CAMetalDisplayLink").is_some()
+        METAL_LINK.load(std::sync::atomic::Ordering::Relaxed) && AnyClass::get(c"CAMetalDisplayLink").is_some()
+    }
+
+    /// Windows opened from now pace by `CAMetalDisplayLink`, which keeps five window-sized
+    /// surfaces, instead of `CVDisplayLink` and the layer's own three.
+    pub fn set_preferred(on: bool) {
+        METAL_LINK.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Starts delivering updates for `layer`, or returns `None` where

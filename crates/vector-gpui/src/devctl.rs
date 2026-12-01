@@ -134,12 +134,27 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             let renders = RENDERS.swap(0, Ordering::Relaxed);
             let render_ns = RENDER_NANOS.swap(0, Ordering::Relaxed);
             let mut v = app.dev_state();
+            // Frames timed on glass: a gap past one and a half refreshes is a missed vsync.
+            #[cfg(target_os = "macos")]
+            let glass = {
+                let at = gpui_apple::metal_renderer::glass::take();
+                let dropped = at.iter().filter(|&&t| t <= 0.).count();
+                let shown: Vec<f64> = at.into_iter().filter(|&t| t > 0.).collect();
+                let mut gaps: Vec<f64> = shown.windows(2).map(|w| (w[1] - w[0]) * 1000.).filter(|&g| g > 0. && g < 100.).collect();
+                gaps.sort_by(f64::total_cmp);
+                let q = |p: f64| gaps.get(((gaps.len() as f64 - 1.) * p).round() as usize).copied().unwrap_or(0.);
+                let missed = gaps.iter().filter(|&&g| g > 1000. / 120. * 1.5).count();
+                json!([[q(0.5), q(0.95), q(0.99), q(1.)], missed, gaps.len(), dropped])
+            };
+            #[cfg(not(target_os = "macos"))]
+            let glass = json!(null);
+            let motion = { let (q, missed, of) = gpui::draw_stats::motion_take(1000. / 120.); json!([q, missed, of]) };
             v["frames"] = json!({
                 "draws": draws,
                 "presents": presents,
                 "draw_ms_p50_p95_max": draw_spread,
                 "present_ms_p50_p95_max": present_spread,
-                "present_gap_ms_p50_p95_max": gpui::draw_stats::gap_take(),
+                "motion_gap_p50_p95_p99_max_missed_of": motion, "glass_gap_p50_p95_p99_max_missed_of_dropped": glass,
                 "replay_finish_ms_items": gpui::draw_stats::stages_take(),
                 "draw_ms": draw_ns as f64 / 1e6,
                 "renders": renders,
@@ -188,6 +203,22 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             app.dev_timeline().scroll_by(px(dy));
             cx.notify();
         }
+        // dy,frames: the timeline scrolled by dy on each of the next frames, as a trackpad
+        // does, so frame pacing is measured on motion the display drives.
+        "fling" => {
+            let mut n = rest.split(',').map(|v| v.parse::<f32>().unwrap_or(0.));
+            let (dy, frames) = (n.next().unwrap_or(0.), n.next().unwrap_or(0.) as u32);
+            // Scrolled twice a frame's time, so every vsync has new content whatever the timer's jitter.
+            cx.spawn_in(window, async move |this, cx| {
+                for _ in 0..frames * 2 {
+                    cx.background_executor().timer(std::time::Duration::from_micros(4166)).await;
+                    if this.update(cx, |app, cx| { app.dev_timeline().scroll_by(px(dy / 2.)); cx.notify(); }).is_err() {
+                        return;
+                    }
+                }
+            })
+            .detach();
+        }
         "bottom" => {
             let t = app.dev_timeline();
             let n = t.item_count();
@@ -198,6 +229,18 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         "pin" => app.dev_pin(rest, window, cx),
         "raise" => window.activate_window(),
+        // On screen above other apps' windows without activating, which macOS refuses a background
+        // launch; and its frames timed on glass from now.
+        #[cfg(target_os = "macos")]
+        "float" => {
+            gpui_apple::metal_renderer::glass::watch(true);
+            if let Some(mtm) = objc2::MainThreadMarker::new() {
+                for w in objc2_app_kit::NSApplication::sharedApplication(mtm).windows() {
+                    w.setLevel(3);
+                    w.orderFrontRegardless();
+                }
+            }
+        }
         "device" => {
             if let Some((key, value)) = rest.split_once('=') {
                 crate::backend::device::set(key, value);

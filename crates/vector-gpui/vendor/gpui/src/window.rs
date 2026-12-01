@@ -12368,9 +12368,21 @@ pub mod draw_stats {
     static LAST_PRESENT: Mutex<Option<Instant>> = Mutex::new(None);
     static GAP_MICROS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
-    /// `[p50, p95, max]` milliseconds between presents since the last call.
-    pub fn gap_take() -> [f64; 3] {
-        spread(&GAP_MICROS)
+    /// Gaps between presents in motion (under 100 ms; longer ones are a window at rest) since
+    /// the last call: `[p50, p95, p99, max]` milliseconds, and how many took over one and a half
+    /// `frame_ms`, a missed vsync.
+    pub fn motion_take(frame_ms: f64) -> ([f64; 4], usize, usize) {
+        let mut v: Vec<u32> = std::mem::take(&mut *GAP_MICROS.lock().unwrap_or_else(|e| e.into_inner()))
+            .into_iter()
+            .filter(|us| *us < 100_000)
+            .collect();
+        if v.is_empty() {
+            return ([0.; 4], 0, 0);
+        }
+        v.sort_unstable();
+        let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize] as f64 / 1000.;
+        let missed = v.iter().filter(|us| **us as f64 / 1000. > frame_ms * 1.5).count();
+        ([at(0.5), at(0.95), at(0.99), at(1.)], missed, v.len())
     }
 
     /// Stages of a draw timed on their own: copying clean views' primitives, the scene's sort.

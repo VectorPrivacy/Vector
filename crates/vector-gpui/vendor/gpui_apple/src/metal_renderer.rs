@@ -52,6 +52,36 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 
 /// Bytes the renderer holds on the GPU, by use: atlas textures, instance buffers and the path
 /// textures. Read by a process's own memory report.
+/// When each frame reached the display, for a pacing bench: a gap past one refresh is a
+/// missed vsync on glass, whatever the frame's draw call did.
+pub mod glass {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    static ON: AtomicBool = AtomicBool::new(false);
+    static AT: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+
+    pub fn watch(on: bool) {
+        ON.store(on, Relaxed);
+    }
+
+    pub(crate) fn on() -> bool {
+        ON.load(Relaxed)
+    }
+
+    pub(crate) fn shown(at: f64) {
+        let mut v = AT.lock().unwrap_or_else(|e| e.into_inner());
+        if v.len() < 1 << 16 {
+            v.push(at);
+        }
+    }
+
+    /// Display times since the last call, in host-clock seconds; 0 for a frame never shown.
+    pub fn take() -> Vec<f64> {
+        std::mem::take(&mut *AT.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
 pub mod gpu_bytes {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     pub static ATLAS: AtomicI64 = AtomicI64::new(0);
@@ -717,6 +747,12 @@ impl MetalRenderer {
             }
         };
 
+        if glass::on() {
+            let handler = RcBlock::new(|d: std::ptr::NonNull<ProtocolObject<dyn objc2_metal::MTLDrawable>>| {
+                glass::shown(unsafe { d.as_ref() }.presentedTime());
+            });
+            unsafe { drawable.addPresentedHandler(RcBlock::as_ptr(&handler)) };
+        }
         if self.presents_with_transaction {
             command_buffer.commit();
             command_buffer.waitUntilScheduled();

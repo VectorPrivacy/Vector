@@ -222,6 +222,10 @@ pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::ne
 
 pub fn run() {
     trim::cap_arenas();
+    // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
+    // CAMetalDisplayLink's five and 30 MB less at 1200×800; `VECTOR_FRAME_PACING=link` keeps the latter.
+    #[cfg(target_os = "macos")]
+    gpui_apple::display_link::MetalFrameSource::set_preferred(std::env::var("VECTOR_FRAME_PACING").as_deref() == Ok("link"));
     #[cfg(feature = "dhat-heap")]
     {
         *DHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(dhat::Profiler::builder().trim_backtraces(Some(12)).build());
@@ -296,6 +300,9 @@ pub fn run() {
                     window_decorations: Some(WindowDecorations::Client),
                     window_min_size: Some(min),
                     app_id: Some("io.vectorapp.gpui".into()),
+                    // A bench window behind others is inactive: paced as the focused one it stands for.
+                    #[cfg(feature = "devctl")]
+                    inactive_frame_interval: std::env::var_os("VECTOR_BENCH_ACTIVE").is_none().then_some(std::time::Duration::from_micros(33_333)),
                     ..Default::default()
                 },
                 |window, cx| {
