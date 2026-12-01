@@ -71,6 +71,7 @@ pub fn mem() -> serde_json::Value {
     serde_json::json!({
         "ok": kr == 0,
         "footprint": mb(info.phys_footprint as i128),
+        "resident": mb(info.resident_size as i128),
         "footprint_peak": mb(info.ledger_phys_footprint_peak as i128),
         "internal": mb(info.internal as i128),
         "compressed": mb(info.compressed as i128),

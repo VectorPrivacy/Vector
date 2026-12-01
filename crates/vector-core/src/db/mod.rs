@@ -1535,10 +1535,9 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     }))
     .map_err(|e| format!("Failed to watch commits: {e}"))?;
 
-    // Memory-mapped reads skip a copy and a syscall per page. 64-bit only: each pooled connection
-    // maps the file separately, which a 32-bit address space can't spare.
-    #[cfg(target_pointer_width = "64")]
-    let _ = conn.execute_batch("PRAGMA mmap_size=268435456;");
+    // No memory-mapped reads: each pooled connection maps the file on its own, and the system
+    // counts the pages every mapping touched once per mapping (nine connections over a 460 MB
+    // database: 1.2 GB resident, against 180 MB read through the page cache), for 0.06 ms a page.
 
     Ok(conn)
 }
