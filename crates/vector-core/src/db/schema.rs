@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 129;
+pub const HIGHEST_MIGRATION_ID: u32 = 130;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1869,6 +1869,27 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
             old = bump("OLD"),
         ))
         .map_err(|e| format!("migration 129: {e}"))?;
+        Ok(())
+    })?;
+
+    // A Community's member activity as last folded from its history, against the activity
+    // count it was folded at: a login whose Community has not moved since reads it back whole.
+    run_atomic_migration(conn, 130, "Community observed activity", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS community_observed (
+                community_id TEXT NOT NULL,
+                strict       INTEGER NOT NULL,
+                gen          INTEGER NOT NULL,
+                data         BLOB NOT NULL,
+                PRIMARY KEY (community_id, strict)
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_observed_gone AFTER DELETE ON communities
+            BEGIN
+                DELETE FROM community_observed WHERE community_id = OLD.community_id;
+                DELETE FROM community_activity_gen WHERE community_id = OLD.community_id;
+            END;",
+        )
+        .map_err(|e| format!("migration 130: {e}"))?;
         Ok(())
     })?;
 

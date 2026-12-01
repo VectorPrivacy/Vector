@@ -1342,9 +1342,129 @@ fn observed_activity(community_id: &str, strict: bool) -> Result<std::sync::Arc<
             return Ok(kept.clone());
         }
     }
-    let read = std::sync::Arc::new(read_observed_activity(community_id, strict)?);
+    let read = match stored_observed(community_id, strict, generation) {
+        Some(kept) => std::sync::Arc::new(kept),
+        None => {
+            let read = read_observed_activity(community_id, strict)?;
+            store_observed(community_id, strict, generation, &read);
+            std::sync::Arc::new(read)
+        }
+    };
     copies.lock().unwrap_or_else(|e| e.into_inner()).insert((community_id.to_string(), strict), (generation, read.clone()));
     Ok(read)
+}
+
+/// The fold stored at `generation`, if the Community hasn't moved since.
+fn stored_observed(community_id: &str, strict: bool, generation: i64) -> Option<Observed> {
+    use rusqlite::OptionalExtension;
+    let conn = super::get_db_connection_guard_static().ok()?;
+    let data: Vec<u8> = conn
+        .prepare_cached("SELECT data FROM community_observed WHERE community_id = ?1 AND strict = ?2 AND gen = ?3")
+        .and_then(|mut s| s.query_row(params![community_id, strict, generation], |r| r.get(0)).optional())
+        .ok()??;
+    drop(conn);
+    observed_from_bytes(&data)
+}
+
+/// Folds while a sync moves the Community come every few seconds: only the first of a stretch
+/// is stored, since a later login reads it back only if nothing moved after it.
+fn store_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) {
+    struct StoredAt;
+    type Stored = std::sync::Mutex<std::collections::HashMap<(String, bool), web_time::Instant>>;
+    let stored = super::current_session().scoped::<StoredAt, Stored>();
+    let key = (community_id.to_string(), strict);
+    if stored.lock().unwrap_or_else(|e| e.into_inner()).get(&key).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+        return;
+    }
+    if write_observed(community_id, strict, generation, observed) {
+        stored.lock().unwrap_or_else(|e| e.into_inner()).insert(key, web_time::Instant::now());
+    }
+}
+
+fn write_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) -> bool {
+    let Ok(conn) = super::get_write_connection_guard_static() else { return false };
+    conn.execute(
+        "INSERT OR REPLACE INTO community_observed (community_id, strict, gen, data) VALUES (?1, ?2, ?3, ?4)",
+        params![community_id, strict, generation, observed_to_bytes(observed)],
+    )
+    .is_ok()
+}
+
+/// Two author maps as bytes: per map a count, then per author a 32-byte key (or a length-prefixed
+/// name for one that isn't a key) and its time, all integers LEB128.
+fn observed_to_bytes((active, left): &Observed) -> Vec<u8> {
+    fn uleb(out: &mut Vec<u8>, mut n: u64) {
+        loop {
+            let b = (n & 0x7f) as u8;
+            n >>= 7;
+            if n == 0 {
+                out.push(b);
+                return;
+            }
+            out.push(b | 0x80);
+        }
+    }
+    let mut out = Vec::with_capacity(1 + (active.len() + left.len()) * 38);
+    out.push(1);
+    for map in [active, left] {
+        uleb(&mut out, map.len() as u64);
+        for (npub, at) in map {
+            match PublicKey::parse(npub).ok().filter(|pk| pk.to_bech32().ok().as_deref() == Some(npub.as_str())) {
+                Some(pk) => {
+                    out.push(0);
+                    out.extend_from_slice(&pk.to_bytes());
+                }
+                None => {
+                    out.push(1);
+                    uleb(&mut out, npub.len() as u64);
+                    out.extend_from_slice(npub.as_bytes());
+                }
+            }
+            uleb(&mut out, *at);
+        }
+    }
+    out
+}
+
+fn observed_from_bytes(bytes: &[u8]) -> Option<Observed> {
+    fn uleb(b: &mut &[u8]) -> Option<u64> {
+        let mut n = 0u64;
+        for shift in (0..64).step_by(7) {
+            let (&byte, rest) = b.split_first()?;
+            *b = rest;
+            n |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Some(n);
+            }
+        }
+        None
+    }
+    let (&1, mut b) = bytes.split_first()? else { return None };
+    let mut maps: [std::collections::HashMap<String, u64>; 2] = Default::default();
+    for map in &mut maps {
+        let n = uleb(&mut b)? as usize;
+        map.reserve(n.min(1 << 16));
+        for _ in 0..n {
+            let (&tag, rest) = b.split_first()?;
+            b = rest;
+            let npub = match tag {
+                0 => {
+                    let (key, rest) = (b.get(..32)?, b.get(32..)?);
+                    b = rest;
+                    PublicKey::from_slice(key).ok()?.to_bech32().ok()?
+                }
+                1 => {
+                    let len = uleb(&mut b)? as usize;
+                    let (name, rest) = (b.get(..len)?, b.get(len..)?);
+                    b = rest;
+                    String::from_utf8(name.to_vec()).ok()?
+                }
+                _ => return None,
+            };
+            map.insert(npub, uleb(&mut b)?);
+        }
+    }
+    b.is_empty().then(|| { let [a, l] = maps; (a, l) })
 }
 
 struct ObservedKey;
@@ -3834,6 +3954,15 @@ mod tests {
             community_member_activity_capped(&cid, false).unwrap();
         }
         println!("183 asks, kept: {:?}", t.elapsed());
+        // A later login: the fold read back from its stored row instead of the history.
+        let generation = activity_generation(&cid).unwrap();
+        let t = std::time::Instant::now();
+        let folded = read_observed_activity(&cid, false).unwrap();
+        println!("a login's first fold, from the history: {:?}", t.elapsed());
+        write_observed(&cid, false, generation, &folded);
+        let t = std::time::Instant::now();
+        let back = stored_observed(&cid, false, generation).unwrap();
+        println!("a login's first fold, read back: {:?} ({} members, {} bytes)", t.elapsed(), back.0.len(), observed_to_bytes(&back).len());
     }
 
     /// The session's copies of settings, Communities and Control wrap ids follow every write:
@@ -3985,6 +4114,48 @@ mod tests {
         crate::db::events::delete_event("b1").await.unwrap();
         assert_eq!(in_table(), from_history());
         assert!(!in_table().contains_key(&b));
+    }
+
+    #[test]
+    fn observed_activity_bytes_round_trip() {
+        let key = Keys::generate().public_key().to_bech32().unwrap();
+        let mut active = std::collections::HashMap::new();
+        active.insert(key.clone(), 1_700_000_000u64);
+        active.insert("not-a-key".to_string(), 0);
+        let mut left = std::collections::HashMap::new();
+        left.insert(key.clone(), u64::MAX);
+        let observed = (active, left);
+        let bytes = observed_to_bytes(&observed);
+        assert_eq!(observed_from_bytes(&bytes), Some(observed.clone()));
+        assert!(bytes.len() < 2 * (1 + 32 + 10) + 20, "{} bytes", bytes.len());
+        assert_eq!(observed_from_bytes(&bytes[..bytes.len() - 1]), None, "a truncated row is not read");
+        assert_eq!(observed_from_bytes(&observed_to_bytes(&Default::default())), Some(Default::default()));
+    }
+
+    /// The fold is stored against the Community's activity count, read back while it holds, and
+    /// not once the Community moves.
+    #[tokio::test]
+    async fn a_stored_fold_is_read_back_until_the_community_moves() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Stored");
+        let a = Keys::generate().public_key().to_bech32().unwrap();
+        let post = |id: &str, secs: u64| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(a.clone()), ..Default::default()
+        };
+        crate::db::events::save_message(&general, &post("s1", 100)).await.unwrap();
+        let generation = activity_generation(&cid).unwrap();
+        let folded = observed_activity(&cid, false).unwrap();
+        assert_eq!(stored_observed(&cid, false, generation).as_ref(), Some(&*folded), "stored as folded");
+        crate::db::events::save_message(&general, &post("s2", 200)).await.unwrap();
+        let moved = activity_generation(&cid).unwrap();
+        assert_ne!(moved, generation);
+        assert_eq!(stored_observed(&cid, false, moved), None, "a moved Community folds again");
+        delete_community_v2_for_test(&cid);
+        assert_eq!(stored_observed(&cid, false, generation), None, "and a left one keeps nothing");
+    }
+
+    fn delete_community_v2_for_test(cid: &str) {
+        crate::db::get_write_connection_guard_static().unwrap().execute("DELETE FROM communities WHERE community_id = ?1", [cid]).unwrap();
     }
 
     /// The session's copy of a Community's member activity matches a fresh read of its history
