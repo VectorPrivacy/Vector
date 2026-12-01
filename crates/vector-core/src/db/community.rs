@@ -394,6 +394,18 @@ pub fn converge_server_root_epoch(community_id: &str, epoch: u64, new_root: &[u8
 /// returned epoch (`#z` OR-set) so cross-epoch history isn't stranded. Sorted in Rust (not SQL):
 /// epoch is a u64 stored as i64, so a SQL `ORDER BY` would mis-order epochs >= 2^63.
 pub fn held_epoch_keys(community_id: &str, scope_id: &str) -> Result<Vec<(Epoch, [u8; 32])>, String> {
+    // Locked, the sealed keys can't open: nothing read then is kept.
+    if crate::state::is_encryption_enabled_fast() && !crate::state::ENCRYPTION_KEY.has_key() {
+        return read_epoch_keys(community_id, scope_id);
+    }
+    let copy = super::current_session().scoped::<EpochKeysKey, EpochKeysCopy>();
+    copy.get(&super::changes::EPOCH_KEYS, (community_id.to_string(), scope_id.to_string()), || read_epoch_keys(community_id, scope_id))
+}
+
+struct EpochKeysKey;
+type EpochKeysCopy = super::changes::Copy<(String, String), Vec<(Epoch, [u8; 32])>>;
+
+fn read_epoch_keys(community_id: &str, scope_id: &str) -> Result<Vec<(Epoch, [u8; 32])>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare("SELECT epoch, key FROM community_epoch_keys WHERE community_id = ?1 AND scope_id = ?2")
@@ -436,16 +448,7 @@ pub fn history_views(community_id: &str, channel_id: &str) -> Result<Vec<(Epoch,
 /// The held key for one specific `(scope, epoch)`, or `None` if not held. The open path uses this to
 /// select the decryption key by the inbound event's `epoch` tag.
 pub fn held_epoch_key(community_id: &str, scope_id: &str, epoch: u64) -> Result<Option<[u8; 32]>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let blob: Option<Vec<u8>> = conn
-        .query_row(
-            "SELECT key FROM community_epoch_keys WHERE community_id = ?1 AND scope_id = ?2 AND epoch = ?3",
-            params![community_id, scope_id, epoch as i64],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| format!("held epoch key: {e}"))?;
-    blob.map(|b| dec_key(&b)).transpose()
+    Ok(held_epoch_keys(community_id, scope_id)?.into_iter().find(|(e, _)| e.0 == epoch).map(|(_, k)| k))
 }
 
 /// Retain the ephemeral signing key of a message I published, so I can later
@@ -3889,6 +3892,15 @@ mod tests {
         assert!(control_wrap_ids(&cid, &view).unwrap().is_empty());
         store_control_wraps(&cid, &view, 0, 100, &[([1u8; 32], 50, Some(vec![1, 2, 3]))]).unwrap();
         assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 1, "a stored Control wrap");
+        assert_eq!(control_wrap_counts(&cid, &view).unwrap().0, 1);
+        store_control_wraps(&cid, &view, 0, 100, &[([2u8; 32], 60, Some(vec![4, 5]))]).unwrap();
+        assert_eq!(control_wrap_counts(&cid, &view).unwrap(), (2, 0, 5), "counts after another wrap");
+
+        assert_eq!(held_epoch_key(&cid, "scope", 1).unwrap(), None);
+        store_epoch_key(&cid, "scope", 1, &[7u8; 32]).unwrap();
+        assert_eq!(held_epoch_key(&cid, "scope", 1).unwrap(), Some([7u8; 32]), "a stored epoch key");
+        store_epoch_key(&cid, "scope", 2, &[8u8; 32]).unwrap();
+        assert_eq!(held_epoch_keys(&cid, "scope").unwrap().len(), 2, "and the next epoch's");
     }
 
     /// The census's repeat reads at the rates a real boot showed, read each time and through the
@@ -6798,6 +6810,14 @@ pub fn control_wrap_bodies(community_id: &str, view: &[u8; 32], ids: &[[u8; 32]]
 
 /// What `view` holds: bodies, refusals, and the bodies' bytes as stored.
 pub fn control_wrap_counts(community_id: &str, view: &[u8; 32]) -> Result<(usize, usize, usize), String> {
+    let copy = super::current_session().scoped::<ControlWrapCountsKey, ControlWrapCountsCopy>();
+    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_counts(community_id, view))
+}
+
+struct ControlWrapCountsKey;
+type ControlWrapCountsCopy = super::changes::Copy<(String, [u8; 32]), (usize, usize, usize)>;
+
+fn read_control_wrap_counts(community_id: &str, view: &[u8; 32]) -> Result<(usize, usize, usize), String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
         "SELECT COUNT(wrap), COUNT(*) - COUNT(wrap), COALESCE(SUM(length(wrap)), 0) FROM community_control_wraps WHERE community_id = ?1 AND view = ?2",

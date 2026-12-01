@@ -1552,6 +1552,7 @@ pub(crate) mod changes {
     pub static CONTROL_WRAPS: AtomicU64 = AtomicU64::new(0);
     /// A Community's own row, its channels or its writer ledgers.
     pub static COMMUNITY: AtomicU64 = AtomicU64::new(0);
+    pub static EPOCH_KEYS: AtomicU64 = AtomicU64::new(0);
 
     thread_local! {
         /// The settings row this thread's write names, while the settings helpers write it, and
@@ -1602,6 +1603,10 @@ pub(crate) mod changes {
                 COMMUNITY.fetch_add(1, Relaxed);
                 4
             }
+            "community_epoch_keys" => {
+                EPOCH_KEYS.fetch_add(1, Relaxed);
+                8
+            }
             _ => 0,
         }
     }
@@ -1618,6 +1623,9 @@ pub(crate) mod changes {
         }
         if tables & 4 != 0 {
             COMMUNITY.fetch_add(1, Relaxed);
+        }
+        if tables & 8 != 0 {
+            EPOCH_KEYS.fetch_add(1, Relaxed);
         }
     }
 
