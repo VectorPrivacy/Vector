@@ -216,6 +216,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "dump" => answer(app.dev_dump(rest)),
         "caches" => answer(app.dev_caches()),
         "mem" => answer(crate::memprobe::mem()),
+        "regions" => answer(crate::memprobe::regions()),
         "net" => app.dev_net(serde_json::from_str(rest).ok(), cx),
         "emit" => {
             if let Some((name, payload)) = rest.split_once(':') {

@@ -128,3 +128,75 @@ pub fn malloc_in_use() -> Option<usize> {
     None
 }
 
+
+/// Dirty and resident MB by VM region tag (malloc, stacks, IOKit, IOAccelerator...), largest
+/// dirty first: what the footprint's `internal` bucket holds beyond malloc.
+#[cfg(target_os = "macos")]
+pub fn regions() -> serde_json::Value {
+    #[repr(C, packed(4))]
+    #[derive(Default, Clone, Copy)]
+    struct SubmapInfo64 {
+        protection: i32,
+        max_protection: i32,
+        inheritance: u32,
+        offset: u64,
+        user_tag: u32,
+        pages_resident: u32,
+        pages_shared_now_private: u32,
+        pages_swapped_out: u32,
+        pages_dirtied: u32,
+        ref_count: u32,
+        shadow_depth: u16,
+        external_pager: u8,
+        share_mode: u8,
+        is_submap: i32,
+        behavior: i32,
+        object_id: u32,
+        user_wired_count: u16,
+        pages_reusable: u32,
+        object_id_full: u64,
+    }
+    unsafe extern "C" {
+        fn mach_vm_region_recurse(task: libc::mach_port_t, address: *mut u64, size: *mut u64, depth: *mut u32, info: *mut i32, count: *mut u32) -> i32;
+    }
+    // SAFETY: a read of this process's own port.
+    #[allow(deprecated)]
+    let task = unsafe { libc::mach_task_self() };
+    let page = 16384u64;
+    let mut by_tag: std::collections::HashMap<u32, (u64, u64)> = std::collections::HashMap::new();
+    let (mut address, mut depth) = (0u64, 0u32);
+    let mut surfaces: Vec<(u64, u64)> = Vec::new();
+    loop {
+        let mut size = 0u64;
+        let mut info = SubmapInfo64::default();
+        let mut count = (std::mem::size_of::<SubmapInfo64>() / 4) as u32;
+        // SAFETY: `info` is vm_region_submap_info_64's packed layout and `count` its size in ints.
+        let kr = unsafe { mach_vm_region_recurse(task, &mut address, &mut size, &mut depth, &mut info as *mut _ as *mut i32, &mut count) };
+        if kr != 0 {
+            break;
+        }
+        if info.is_submap != 0 {
+            depth += 1;
+            continue;
+        }
+        let e = by_tag.entry(info.user_tag).or_default();
+        e.0 += u64::from(info.pages_dirtied) * page;
+        e.1 += u64::from(info.pages_resident) * page;
+        if info.user_tag == 88 {
+            surfaces.push((size, u64::from(info.pages_dirtied) * page));
+        }
+        address += size;
+    }
+    let mut rows: Vec<_> = by_tag.into_iter().collect();
+    rows.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+    let mb = |b: u64| (b as f64 / 1048576. * 10.).round() / 10.;
+    serde_json::json!({
+        "by_tag": rows.into_iter().take(16).map(|(tag, (dirty, resident))| serde_json::json!([tag, mb(dirty), mb(resident)])).collect::<Vec<_>>(),
+        "iosurfaces": surfaces.iter().map(|(size, dirty)| serde_json::json!([mb(*size), mb(*dirty)])).collect::<Vec<_>>(),
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn regions() -> serde_json::Value {
+    serde_json::Value::Null
+}
