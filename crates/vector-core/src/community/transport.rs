@@ -705,8 +705,9 @@ static COLD_PLANES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(C
 const PLANE_NOTIFICATIONS: usize = 512;
 
 /// Hard cap on simultaneously-pooled plane connections (LRU-evicted). Room for a large account's
-/// whole first sync: an evicted plane is dialled and authenticated again a moment later.
-const PLANE_POOL_MAX: usize = 96;
+/// whole sync: an evicted plane is dialled and authenticated again a moment later, and idle ones
+/// close after [`PLANE_POOL_IDLE_TTL`] anyway.
+const PLANE_POOL_MAX: usize = 256;
 
 /// Remove the entries idle past the TTL, returning their clients to disconnect.
 fn take_expired(pool: &mut std::collections::HashMap<String, PooledPlane>, now: web_time::Instant, ttl: std::time::Duration) -> Vec<Client> {
