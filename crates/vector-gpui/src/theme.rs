@@ -82,6 +82,17 @@ static PALETTE: [std::sync::atomic::AtomicU32; TOKENS] = {
     p
 };
 static CHOSEN: std::sync::Mutex<&'static str> = std::sync::Mutex::new("vector");
+static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Bumped by every change of theme: what was drawn in the old one's colours is stale.
+pub fn generation() -> u32 {
+    GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub fn bump_generation() {
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
 /// The chosen theme's `.input-box` and `.progress-bar-fill` gradients, every stop.
 static STOPS: std::sync::Mutex<[Vec<(u32, f32)>; 2]> = std::sync::Mutex::new([Vec::new(), Vec::new()]);
 
@@ -137,6 +148,7 @@ pub fn set_theme(name: &str) -> bool {
     };
     *STOPS.lock().unwrap_or_else(|e| e.into_inner()) = [many(".input-box"), many(".progress-bar-fill")];
     *BACKDROP.lock().unwrap_or_else(|e| e.into_inner()) = backdrop_of(id, css);
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     true
 }
 

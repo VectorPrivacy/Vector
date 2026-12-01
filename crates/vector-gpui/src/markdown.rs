@@ -34,12 +34,14 @@ pub enum ParaKind {
     Sub,
 }
 
+#[derive(Clone)]
 pub struct Para {
     pub atoms: Rc<[Atom]>,
     pub base: Look,
     pub kind: ParaKind,
 }
 
+#[derive(Clone)]
 pub enum Block {
     Para(Para),
     Code {
@@ -1396,8 +1398,15 @@ pub fn plain(src: &str, ctx: &Ctx) -> Vec<Atom> {
 }
 
 pub fn parse(src: &str, ctx: &Ctx) -> Vec<Block> {
+    parse_timed(src, ctx).0
+}
+
+/// The blocks, and whether they show a time relative to `ctx.now`.
+fn parse_timed(src: &str, ctx: &Ctx) -> (Vec<Block>, bool) {
+    let began = std::time::Instant::now();
     let mut swaps = Vec::new();
     let chunks = prepare(src, &mut swaps);
+    let timed = swaps.iter().any(|s| matches!(s, Swap::Time(..)));
     let builder = |tc| Builder {
         ctx,
         swaps: &swaps,
@@ -1432,9 +1441,249 @@ pub fn parse(src: &str, ctx: &Ctx) -> Vec<Block> {
     }
     let mut b = builder(tc);
     run(&mut b, &chunks);
-    match b.stack.into_iter().next() {
+    let blocks = match b.stack.into_iter().next() {
         Some(Frame::Root(blocks)) => blocks,
         _ => Vec::new(),
+    };
+    cache::parsed(began.elapsed());
+    (blocks, timed)
+}
+
+/// Parsed messages kept for the chats opened most recently, so a row built again (a switch back,
+/// a scroll, a redraw) costs a check of what its parse read rather than a parse.
+pub mod cache {
+    use super::{Block, Ctx, Look, parse_timed};
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    /// Parsed blocks held across every chat; the least recently opened go first past it.
+    pub const BUDGET: usize = 4 << 20;
+
+    /// What a parse read beyond its text: each lookup's question and answer, asked again
+    /// before the blocks are reused.
+    #[derive(Default, PartialEq)]
+    struct Read {
+        mention: Vec<(Box<str>, String)>,
+        mask: Vec<(Box<str>, Option<String>)>,
+        custom: Vec<(Box<str>, Custom)>,
+        go: Vec<Box<str>>,
+    }
+
+    /// A custom emoji's state as far as drawing it goes: its picture by identity.
+    #[derive(PartialEq)]
+    enum Custom {
+        None,
+        Ready(usize),
+        Pending,
+        Missing(String),
+    }
+
+    impl From<&Option<crate::media::Custom>> for Custom {
+        fn from(c: &Option<crate::media::Custom>) -> Self {
+            match c {
+                None => Custom::None,
+                Some(crate::media::Custom::Ready(image)) => Custom::Ready(std::sync::Arc::as_ptr(image) as usize),
+                Some(crate::media::Custom::Pending) => Custom::Pending,
+                Some(crate::media::Custom::Missing(why)) => Custom::Missing(why.clone()),
+            }
+        }
+    }
+
+    struct Entry {
+        src: Box<str>,
+        base: Look,
+        tags: Vec<(String, Option<u32>)>,
+        revealed: Vec<u32>,
+        theme: u32,
+        read: Read,
+        blocks: Vec<Block>,
+        bytes: usize,
+    }
+
+    #[derive(Default)]
+    struct Chat {
+        used: u64,
+        bytes: usize,
+        messages: HashMap<Box<str>, Entry>,
+    }
+
+    #[derive(Default)]
+    struct Cache {
+        tick: u64,
+        bytes: usize,
+        chats: HashMap<Box<str>, Chat>,
+    }
+
+    thread_local! {
+        static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
+        static STATS: Cell<(u64, u64, Duration)> = const { Cell::new((0, 0, Duration::ZERO)) };
+    }
+
+    pub(super) fn parsed(took: Duration) {
+        STATS.with(|s| {
+            let (p, h, t) = s.get();
+            s.set((p + 1, h, t + took));
+        });
+    }
+
+    /// Parses since the last call, rows that reused a parse, the parses' time, and the bytes
+    /// and chats held now.
+    pub fn take() -> (u64, u64, Duration, usize, usize) {
+        let (p, h, t) = STATS.with(|s| s.replace((0, 0, Duration::ZERO)));
+        let (bytes, chats) = CACHE.with(|c| {
+            let c = c.borrow();
+            (c.bytes, c.chats.len())
+        });
+        (p, h, t, bytes, chats)
+    }
+
+    fn sorted(revealed: &std::collections::HashSet<u32>) -> Vec<u32> {
+        let mut v: Vec<u32> = revealed.iter().copied().collect();
+        v.sort_unstable();
+        v
+    }
+
+    /// Whether `read`'s lookups still answer as they did.
+    fn holds(read: &Read, ctx: &Ctx) -> bool {
+        read.mention.iter().all(|(q, a)| ctx.mention.is_some_and(|f| f(q) == *a))
+            && read.mask.iter().all(|(q, a)| ctx.mask.is_some_and(|f| f(q) == *a))
+            && read.custom.iter().all(|(q, a)| ctx.custom.is_some_and(|f| Custom::from(&f(q)) == *a))
+    }
+
+    /// `src` as `parse` gives it for message `id` of chat `chat`, reused while nothing it read
+    /// has changed.
+    pub fn parse(chat: &str, id: &str, src: &str, ctx: &Ctx) -> Vec<Block> {
+        let theme = crate::theme::generation();
+        let reused = CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            c.tick += 1;
+            let tick = c.tick;
+            let chat = c.chats.get_mut(chat)?;
+            chat.used = tick;
+            let e = chat.messages.get(id)?;
+            (&*e.src == src
+                && e.theme == theme
+                && e.base == ctx.base
+                && e.tags == ctx.tags
+                && e.revealed == sorted(ctx.revealed)
+                && holds(&e.read, ctx))
+            .then(|| e.blocks.clone())
+        });
+        if let Some(blocks) = reused {
+            STATS.with(|s| {
+                let (p, h, t) = s.get();
+                s.set((p, h + 1, t));
+            });
+            return blocks;
+        }
+        let read = RefCell::new(Read::default());
+        let mention = |q: &str| {
+            let a = ctx.mention.map(|f| f(q)).unwrap_or_default();
+            read.borrow_mut().mention.push((q.into(), a.clone()));
+            a
+        };
+        let mask = |q: &str| {
+            let a = ctx.mask.and_then(|f| f(q));
+            read.borrow_mut().mask.push((q.into(), a.clone()));
+            a
+        };
+        let custom = |q: &str| {
+            let a = ctx.custom.and_then(|f| f(q));
+            read.borrow_mut().custom.push((q.into(), Custom::from(&a)));
+            a
+        };
+        let go = |q: &str, look: &Look| {
+            let a = ctx.go.and_then(|f| f(q, look));
+            if a.is_some() {
+                read.borrow_mut().go.push(q.into());
+            }
+            a
+        };
+        let watched = Ctx {
+            base: ctx.base.clone(),
+            revealed: ctx.revealed,
+            custom: ctx.custom.map(|_| &custom as &dyn Fn(&str) -> Option<crate::media::Custom>),
+            now: ctx.now,
+            mention: ctx.mention.map(|_| &mention as &dyn Fn(&str) -> String),
+            tags: ctx.tags,
+            mask: ctx.mask.map(|_| &mask as &dyn Fn(&str) -> Option<String>),
+            colors: ctx.colors,
+            go: ctx.go.map(|_| &go as &dyn Fn(&str, &Look) -> Option<Rc<crate::inline::Pill>>),
+        };
+        let (blocks, timed) = parse_timed(src, &watched);
+        drop(watched);
+        let read = read.into_inner();
+        // A relative time ages, a Vector link's pill reads the whole store, and colour spans
+        // come from outside the text: those messages are parsed every time.
+        if timed || !read.go.is_empty() || !ctx.colors.is_empty() {
+            return blocks;
+        }
+        let bytes = src.len() + blocks.iter().map(size).sum::<usize>() + 256;
+        let entry = Entry {
+            src: src.into(),
+            base: ctx.base.clone(),
+            tags: ctx.tags.to_vec(),
+            revealed: sorted(ctx.revealed),
+            theme,
+            read,
+            blocks: blocks.clone(),
+            bytes,
+        };
+        CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            let tick = c.tick;
+            let held = c.chats.entry(chat.into()).or_default();
+            held.used = tick;
+            let was = held.messages.insert(id.into(), entry).map_or(0, |e| e.bytes);
+            held.bytes = held.bytes + bytes - was;
+            c.bytes = c.bytes + bytes - was;
+            evict(&mut c, chat);
+        });
+        blocks
+    }
+
+    /// The least recently opened chats dropped until the rest fit; the chat being drawn stays.
+    fn evict(c: &mut Cache, keep: &str) {
+        while c.bytes > BUDGET {
+            let Some(oldest) = c.chats.iter().filter(|(id, _)| &***id != keep).min_by_key(|(_, h)| h.used).map(|(id, _)| id.clone()) else {
+                return;
+            };
+            if let Some(gone) = c.chats.remove(&oldest) {
+                c.bytes -= gone.bytes;
+            }
+        }
+    }
+
+    fn size(b: &Block) -> usize {
+        let para = |p: &super::Para| {
+            p.atoms
+                .iter()
+                .map(|a| {
+                    std::mem::size_of_val(a)
+                        + match a {
+                            super::Atom::Text { text, .. } => text.len(),
+                            _ => 0,
+                        }
+                })
+                .sum::<usize>()
+        };
+        std::mem::size_of::<Block>()
+            + match b {
+                Block::Para(p) => para(p),
+                Block::Code { text, lang } => text.len() + lang.len(),
+                Block::Quote(inner) => inner.iter().map(size).sum(),
+                Block::List { items, .. } => items.iter().flatten().map(size).sum(),
+                Block::Rule => 0,
+                Block::Table { head, rows, .. } => head.iter().chain(rows.iter().flatten()).map(para).sum(),
+            }
+    }
+
+    #[cfg(test)]
+    pub(super) fn clear() {
+        CACHE.with(|c| *c.borrow_mut() = Cache::default());
+        STATS.with(|s| s.set((0, 0, Duration::ZERO)));
     }
 }
 
@@ -1707,5 +1956,130 @@ mod html_tests {
     fn unknown_tags_stay_as_written() {
         let a = atoms("Fill in <insert name here> please"); // i18n-exempt: fixture
         assert!(a.iter().any(|x| matches!(x, Atom::Text { text, .. } if text.contains("<insert name here>"))));
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    const NPUB: &str = "npub10j7vkrzv4t0elnd4rmj902pge3e2gkresvd4h9u2ut3valzyjuzsz7ad26"; // i18n-exempt: fixture
+
+    fn text(blocks: &[Block]) -> String {
+        blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Para(p) => Some(p.atoms.iter().filter_map(|a| match a {
+                    Atom::Text { text, .. } => Some(text.to_string()),
+                    _ => None,
+                })),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    fn base() -> Look {
+        Look::new("Rubik", 15., 21., gpui::white()) // i18n-exempt: font name
+    }
+
+    fn counts() -> (u64, u64) {
+        let (parses, reused, ..) = cache::take();
+        (parses, reused)
+    }
+
+    #[test]
+    fn a_row_built_again_reuses_its_parse() {
+        cache::clear();
+        let revealed = HashSet::new();
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
+        let a = cache::parse("c", "m", "**hi** there", &ctx); // i18n-exempt: fixture
+        let b = cache::parse("c", "m", "**hi** there", &ctx); // i18n-exempt: fixture
+        assert_eq!(text(&a), text(&b));
+        assert_eq!(counts(), (1, 1));
+    }
+
+    #[test]
+    fn a_rename_shows_in_a_parsed_mention() {
+        cache::clear();
+        let revealed = HashSet::new();
+        let name = RefCell::new(String::from("alice")); // i18n-exempt: fixture
+        let mention = |_: &str| name.borrow().clone();
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: None, now: 0., mention: Some(&mention), tags: &[], mask: None, colors: &[], go: None };
+        let src = format!("hey nostr:{NPUB}"); // i18n-exempt: fixture
+        assert!(text(&cache::parse("c", "m", &src, &ctx)).contains("@alice")); // i18n-exempt: fixture
+        assert!(text(&cache::parse("c", "m", &src, &ctx)).contains("@alice")); // i18n-exempt: fixture
+        *name.borrow_mut() = String::from("bob"); // i18n-exempt: fixture
+        assert!(text(&cache::parse("c", "m", &src, &ctx)).contains("@bob")); // i18n-exempt: fixture
+        assert_eq!(counts(), (2, 1));
+    }
+
+    #[test]
+    fn a_custom_emoji_that_loads_replaces_its_placeholder() {
+        cache::clear();
+        let revealed = HashSet::new();
+        let pic = std::sync::Arc::new(gpui::RenderImage::new(Vec::new()));
+        let ready = RefCell::new(false);
+        let custom = |c: &str| (c == "grin").then(|| if *ready.borrow() { crate::media::Custom::Ready(pic.clone()) } else { crate::media::Custom::Pending });
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: Some(&custom), now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
+        let image = |blocks: &[Block]| {
+            blocks.iter().any(|b| matches!(b, Block::Para(p) if p.atoms.iter().any(|a| matches!(a, Atom::Image { src: gpui::ImageSource::Render(_), .. }))))
+        };
+        assert!(!image(&cache::parse("c", "m", "look :grin:", &ctx))); // i18n-exempt: fixture
+        *ready.borrow_mut() = true;
+        assert!(image(&cache::parse("c", "m", "look :grin:", &ctx))); // i18n-exempt: fixture
+        assert_eq!(counts(), (2, 0));
+    }
+
+    #[test]
+    fn a_revealed_spoiler_shows_revealed() {
+        cache::clear();
+        let spoiler = |blocks: &[Block]| {
+            blocks.iter().find_map(|b| match b {
+                Block::Para(p) => p.atoms.iter().find_map(|a| match a {
+                    Atom::Text { kind: Kind::Spoiler { id, revealed }, .. } => Some((*id, *revealed)),
+                    _ => None,
+                }),
+                _ => None,
+            })
+        };
+        let hidden = HashSet::new();
+        let ctx = Ctx { base: base(), revealed: &hidden, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
+        let (id, shown) = spoiler(&cache::parse("c", "m", "a ||secret|| b", &ctx)).expect("a spoiler"); // i18n-exempt: fixture
+        assert!(!shown);
+        let revealed: HashSet<u32> = [id].into();
+        let ctx = Ctx { revealed: &revealed, ..ctx };
+        assert_eq!(spoiler(&cache::parse("c", "m", "a ||secret|| b", &ctx)), Some((id, true))); // i18n-exempt: fixture
+        assert_eq!(counts(), (2, 0));
+    }
+
+    #[test]
+    fn an_edit_or_a_new_theme_parses_again() {
+        cache::clear();
+        let revealed = HashSet::new();
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
+        cache::parse("c", "m", "first", &ctx); // i18n-exempt: fixture
+        assert_eq!(text(&cache::parse("c", "m", "second", &ctx)), "second"); // i18n-exempt: fixture
+        crate::theme::bump_generation();
+        cache::parse("c", "m", "second", &ctx); // i18n-exempt: fixture
+        assert_eq!(counts(), (3, 0));
+    }
+
+    #[test]
+    fn the_least_recently_opened_chats_go_past_the_budget() {
+        cache::clear();
+        let revealed = HashSet::new();
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
+        let long = "x".repeat(64 << 10);
+        let chats = cache::BUDGET / (64 << 10) + 4;
+        for c in 0..chats {
+            cache::parse(&c.to_string(), "m", &long, &ctx);
+        }
+        let (.., held, kept) = cache::take();
+        assert!(held <= cache::BUDGET && kept < chats);
+        cache::parse(&(chats - 1).to_string(), "m", &long, &ctx);
+        cache::parse("0", "m", &long, &ctx);
+        assert_eq!(counts(), (1, 1));
     }
 }

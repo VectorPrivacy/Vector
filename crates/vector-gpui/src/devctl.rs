@@ -149,6 +149,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             #[cfg(not(target_os = "macos"))]
             let glass = json!(null);
             let motion = { let (q, missed, of) = gpui::draw_stats::motion_take(1000. / 120.); json!([q, missed, of]) };
+            let (parses, reused, took, held, chats) = crate::markdown::cache::take();
+            v["markdown"] = json!({ "parses": parses, "reused": reused, "parse_ms": took.as_secs_f64() * 1000., "held_kb": held / 1024, "chats": chats });
             v["frames"] = json!({
                 "draws": draws,
                 "presents": presents,

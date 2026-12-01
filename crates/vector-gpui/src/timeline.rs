@@ -962,22 +962,20 @@ fn content(ctx: &Ctx, m: &Message) -> AnyElement {
     let custom = custom_emoji(ctx.store, ctx.media, &m.emoji_tags);
     let chips = tag_chips(ctx, m);
     let here = ctx.store.community_of(&ctx.chat.id).map(|c| c.community_id.clone());
-    let mut blocks = markdown::parse(
-        text.trim(),
-        &markdown::Ctx {
-            base: base_look(),
-            revealed,
-            now: ctx.store.now_ms() as f64 / 1000.,
-            mention: Some(&|npub: &str| ctx.store.chat_name(npub, &ctx.chat.id)),
-            tags: &chips,
-            mask: Some(&|t: &str| ctx.store.stream_mask(t)),
-            colors: &colors,
-            go: Some(&|url: &str, look: &crate::inline::Look| crate::golinks::pill(ctx.store, url, here.as_deref(), look)),
-            custom: custom
-                .as_ref()
-                .map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
-        },
-    );
+    let md = markdown::Ctx {
+        base: base_look(),
+        revealed,
+        now: ctx.store.now_ms() as f64 / 1000.,
+        mention: Some(&|npub: &str| ctx.store.chat_name(npub, &ctx.chat.id)),
+        tags: &chips,
+        mask: Some(&|t: &str| ctx.store.stream_mask(t)),
+        colors: &colors,
+        go: Some(&|url: &str, look: &crate::inline::Look| crate::golinks::pill(ctx.store, url, here.as_deref(), look)),
+        custom: custom
+            .as_ref()
+            .map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
+    };
+    let mut blocks = markdown::cache::parse(&ctx.chat.id, &m.id, text.trim(), &md);
     let trail = trailing_atoms(m);
     if !trail.is_empty() {
         match blocks.last_mut() {
