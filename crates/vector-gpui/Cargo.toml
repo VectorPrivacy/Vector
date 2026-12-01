@@ -142,6 +142,8 @@ rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
 
 # File references on the clipboard, which GPUI writes only as text there.
 [target.'cfg(target_os = "macos")'.dependencies]
+# The renderer's GPU byte counts, for the memory report.
+gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 tar = { version = "0.4", default-features = false }
 libc = "0.2"
 objc2 = "0.6"

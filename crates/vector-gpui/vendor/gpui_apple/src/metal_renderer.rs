@@ -50,6 +50,32 @@ pub const PATH_TEXTURE_IDLE: std::time::Duration = std::time::Duration::from_sec
 const INSTANCE_BUFFER_ALIGNMENT: usize = 256;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
 
+/// Bytes the renderer holds on the GPU, by use: atlas textures, instance buffers and the path
+/// textures. Read by a process's own memory report.
+pub mod gpu_bytes {
+    use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+    pub static ATLAS: AtomicI64 = AtomicI64::new(0);
+    pub static INSTANCES: AtomicI64 = AtomicI64::new(0);
+    pub static PATHS: AtomicI64 = AtomicI64::new(0);
+
+    pub(crate) fn add(c: &AtomicI64, n: usize) {
+        c.fetch_add(n as i64, Relaxed);
+    }
+
+    pub(crate) fn sub(c: &AtomicI64, n: usize) {
+        c.fetch_sub(n as i64, Relaxed);
+    }
+
+    pub(crate) fn set(c: &AtomicI64, n: usize) {
+        c.store(n as i64, Relaxed);
+    }
+
+    /// (atlas, instances, paths), in bytes.
+    pub fn now() -> (i64, i64, i64) {
+        (ATLAS.load(Relaxed), INSTANCES.load(Relaxed), PATHS.load(Relaxed))
+    }
+}
+
 pub type Context = Arc<Mutex<InstanceBufferPool>>;
 pub type Renderer = MetalRenderer;
 
@@ -80,6 +106,12 @@ struct InstanceBuffer {
     size: usize,
 }
 
+impl Drop for InstanceBuffer {
+    fn drop(&mut self) {
+        gpu_bytes::sub(&gpu_bytes::INSTANCES, self.size);
+    }
+}
+
 // SAFETY: Each buffer has one CPU writer and returns to the mutex-protected pool only after GPU completion.
 unsafe impl Send for InstanceBuffer {}
 
@@ -108,6 +140,7 @@ impl InstanceBufferPool {
         let buffer = device
             .newBufferWithLength_options(self.buffer_size, options)
             .with_context(|| format!("allocating {}-byte instance buffer", self.buffer_size))?;
+        gpu_bytes::add(&gpu_bytes::INSTANCES, self.buffer_size);
         Ok(InstanceBuffer {
             metal_buffer: buffer,
             size: self.buffer_size,
@@ -531,6 +564,7 @@ impl MetalRenderer {
         }
         self.path_intermediate_texture = None;
         self.path_intermediate_msaa_texture = None;
+        gpu_bytes::set(&gpu_bytes::PATHS, 0);
         false
     }
 
@@ -621,6 +655,7 @@ impl MetalRenderer {
         } else {
             None
         };
+        gpu_bytes::set(&gpu_bytes::PATHS, intermediate_texture.width() * intermediate_texture.height() * 4);
         self.path_intermediate_texture = Some(intermediate_texture);
         self.path_intermediate_msaa_texture = msaa_texture;
         Ok(())

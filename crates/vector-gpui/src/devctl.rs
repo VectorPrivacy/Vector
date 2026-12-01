@@ -196,6 +196,9 @@ fn mem() -> serde_json::Value {
         "purgeable_nonvolatile": mb(info.ledger_purgeable_nonvolatile as i128),
         "metal_allocated": metal,
         "malloc_in_use": malloc_in_use().map(|b| mb(b as i128)),
+        "gpu_atlas": mb(gpui_apple::metal_renderer::gpu_bytes::now().0 as i128),
+        "gpu_instances": mb(gpui_apple::metal_renderer::gpu_bytes::now().1 as i128),
+        "gpu_paths": mb(gpui_apple::metal_renderer::gpu_bytes::now().2 as i128),
         // SAFETY: a counter read, thread-safe in SQLite's default serialized mode.
         "sqlite_used": mb(unsafe { rusqlite::ffi::sqlite3_memory_used() } as i128),
         "sqlite_peak": mb(unsafe { rusqlite::ffi::sqlite3_memory_highwater(0) } as i128),

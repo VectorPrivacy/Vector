@@ -213,6 +213,7 @@ impl MetalAtlasTextures {
             .device
             .newTextureWithDescriptor(&texture_descriptor)
             .context("allocating atlas texture")?;
+        crate::metal_renderer::gpu_bytes::add(&crate::metal_renderer::gpu_bytes::ATLAS, texture_bytes(&metal_texture));
 
         let texture_list = match kind {
             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -254,6 +255,17 @@ struct MetalAtlasTexture {
     allocator: BucketedAtlasAllocator,
     metal_texture: Retained<ProtocolObject<dyn MTLTexture>>,
     live_atlas_keys: u32,
+}
+
+impl Drop for MetalAtlasTexture {
+    fn drop(&mut self) {
+        crate::metal_renderer::gpu_bytes::sub(&crate::metal_renderer::gpu_bytes::ATLAS, texture_bytes(&self.metal_texture));
+    }
+}
+
+fn texture_bytes(t: &ProtocolObject<dyn MTLTexture>) -> usize {
+    let texel = if t.pixelFormat() == MTLPixelFormat::A8Unorm { 1 } else { 4 };
+    t.width() * t.height() * texel
 }
 
 impl MetalAtlasTexture {
