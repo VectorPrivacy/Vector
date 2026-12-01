@@ -316,6 +316,7 @@ pub struct Picker {
     pub armed: Option<(String, String, String)>,
     pub suppressed: Option<String>,
     pub recents: Vec<String>,
+    pub scroll: gpui::ScrollHandle,
 }
 
 pub struct Ctx<'a> {
@@ -501,7 +502,21 @@ impl Picker {
             && count > 0
         {
             self.active = (self.active as isize + by).rem_euclid(count as isize) as usize;
-            self.on_input(ctx, text);
+            self.render(ctx, text.get(1..).unwrap_or(""));
+            self.reveal_active();
+        }
+    }
+
+    /// Scrolls the list to the active row; headers sit between rows as siblings.
+    fn reveal_active(&self) {
+        let Some(View::List { sections, active, .. }) = &self.view else { return };
+        let mut child = 0;
+        for s in sections {
+            child += 1;
+            if let Some(at) = s.rows.iter().position(|r| r.index == *active) {
+                return self.scroll.scroll_to_item(child + at);
+            }
+            child += s.rows.len();
         }
     }
 
@@ -689,8 +704,9 @@ pub fn view(
             )
             .into_any_element(),
         View::List { sections, active, .. } => panel
+            .track_scroll(&p.scroll)
             .pb(px(6.))
-            .children(sections.iter().map(|s| {
+            .children(sections.iter().flat_map(|s| {
                 let header = div()
                     .flex()
                     .items_center()
@@ -719,7 +735,7 @@ pub fn view(
                                 .child(t::command_checking_updates()),
                         )
                     });
-                div().flex().flex_col().child(header).children(s.rows.iter().map(|r| {
+                std::iter::once(header.into_any_element()).chain(s.rows.iter().map(|r| {
                     let i = r.index;
                     let pick = pick.clone();
                     let on = i == *active;
@@ -790,6 +806,7 @@ pub fn view(
                                     .child(r.cmd.description.clone()),
                             )
                         })
+                        .into_any_element()
                 }))
             }))
             .into_any_element(),

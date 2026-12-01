@@ -349,6 +349,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     let replying = ctx.replying == Some(m.id.as_str());
     let hovered = ctx.hovered == Some(m.id.as_str());
     let pinged = pings_me(ctx, m);
+    let cmd = data::command(m, ctx.commands);
 
     let gutter = div()
         .relative()
@@ -372,7 +373,22 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .child(crate::kit::anchor(ctx.anchors, key)),
             )
         })
-        .when(!first, |g| {
+        .when_some(cmd.as_ref().filter(|_| !first), |g, _| {
+            let key = SharedString::from(format!("av:{}", m.id));
+            let (act, id, who, k) = (ctx.on_act.clone(), m.id.clone(), author.clone(), key.clone());
+            g.flex().justify_center().child(
+                div()
+                    .id(key.clone())
+                    .aria_label(ctx.store.chat_name(&author, &ctx.chat.id))
+                    .mt(px(if has_quote { 24.5 } else { -1.5 }))
+                    .cursor_pointer()
+                    .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
+                    .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                    .child(avatar(ctx.store, &author, 24.))
+                    .child(crate::kit::anchor(ctx.anchors, key)),
+            )
+        })
+        .when(!first && cmd.is_none(), |g| {
             g.child(
                 div()
                     .absolute()
@@ -471,7 +487,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     body = body.child(
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
-            .child(content(ctx, m))
+            .child(content(ctx, m, cmd))
             .children(crate::attachments::attachments(ctx, m))
             .children(crate::payaddr::detect(&m.content).map(|coin| {
                 let (act, id) = (ctx.on_act.clone(), m.id.clone());
@@ -900,8 +916,8 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
 }
 
 /// `.dmsg-content`: the text, then its trailing marks.
-fn content(ctx: &Ctx, m: &Message) -> AnyElement {
-    if let Some((name, bot)) = crate::data::command(m, ctx.commands) {
+fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> AnyElement {
+    if let Some((name, bot)) = cmd {
         return command_line(ctx, m, name, bot);
     }
     let empty = HashSet::new();
