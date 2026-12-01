@@ -30,7 +30,7 @@ pub struct Message {
     /// corrects it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replied_to_emoji_tags: Option<Vec<EmojiTag>>,
-    pub preview_metadata: Option<SiteMetadata>,
+    pub preview_metadata: Option<Box<SiteMetadata>>,
     pub attachments: Vec<Attachment>,
     pub reactions: Vec<Reaction>,
     pub at: u64,

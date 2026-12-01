@@ -3441,10 +3441,10 @@ mod tests {
             emoji: "🔥".into(), emoji_url: None,
         });
         save_message(chat, &live).await.unwrap();
-        live.preview_metadata = Some(crate::types::SiteMetadata {
+        live.preview_metadata = Some(Box::new(crate::types::SiteMetadata {
             domain: "example.com".into(), og_title: Some("Example".into()), og_description: None, og_image: None,
             og_url: None, og_type: None, title: None, description: None, favicon: None,
-        });
+        }));
         save_message(chat, &live).await.unwrap();
         live.pending = false;
         save_message(chat, &live).await.unwrap();

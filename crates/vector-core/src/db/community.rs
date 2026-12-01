@@ -6102,11 +6102,11 @@ mod tests {
             content: "the message itself".into(),
             at: 1_700_000_000_000,
             mine: true,
-            preview_metadata: Some(crate::types::SiteMetadata {
+            preview_metadata: Some(Box::new(crate::types::SiteMetadata {
                 domain: "example.com".into(), og_title: Some("A title".into()), og_description: None,
                 og_image: None, og_url: Some("https://example.com/a".into()), og_type: None,
                 title: None, description: None, favicon: None,
-            }),
+            })),
             attachments: vec![crate::types::Attachment {
                 id: "b2".repeat(32), key: "c3".repeat(32), nonce: "d4".repeat(16), extension: "jpg".into(),
                 name: "passport.jpg".into(), url: "https://blossom.example/x.jpg".into(), size: 42,

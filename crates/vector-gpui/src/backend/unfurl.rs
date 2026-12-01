@@ -271,7 +271,7 @@ pub async fn fetch_msg_metadata(chat_id: String, msg_id: String) -> bool {
                 m.set_preview_metadata(Some(metadata.clone()))
             });
         let msg = resident.unwrap_or_else(|| Message {
-            preview_metadata: Some(metadata),
+            preview_metadata: Some(Box::new(metadata)),
             ..message.clone()
         });
         vector_core::emit_event(

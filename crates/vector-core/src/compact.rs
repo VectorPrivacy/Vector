@@ -2326,7 +2326,7 @@ impl CompactMessage {
                     edited_at: e.edited_at,
                 })
                 .collect(),
-            preview: msg.preview_metadata.as_ref().map_or_else(TinyVec::new, pack_preview),
+            preview: msg.preview_metadata.as_deref().map_or_else(TinyVec::new, pack_preview),
             emoji_tags: intern_emoji_tags(&msg.emoji_tags, interner),
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
@@ -2382,7 +2382,7 @@ impl CompactMessage {
             content: self.content.to_string(),
             attachments: self.attachments.iter().map(|a| a.to_attachment()).collect(),
             edit_history: extras.filter(|x| !x.edits.is_empty()).map(|x| x.edit_history(&self.content)),
-            preview_metadata: extras.and_then(|x| unpack_preview(x.preview.as_slice())),
+            preview_metadata: extras.and_then(|x| unpack_preview(x.preview.as_slice())).map(Box::new),
             emoji_tags: extras.map(|x| resolve_emoji_tags(&x.emoji_tags, interner)).unwrap_or_default(),
             addressed_bots: extras
                 .map(|x| x.addressed_bots.iter().filter_map(|&i| interner.resolve(i).map(|s| s.to_string())).collect())
@@ -3489,7 +3489,7 @@ mod tests {
             replied_to_npub: Some("npub1replier".into()),
             replied_to_has_attachment: Some(true),
             replied_to_attachment_extension: None,
-            preview_metadata: Some(SiteMetadata {
+            preview_metadata: Some(Box::new(SiteMetadata {
                 domain: "example.com".into(),
                 og_title: Some("Test Page".into()),
                 og_description: Some("A test description".into()),
@@ -3499,7 +3499,7 @@ mod tests {
                 title: Some("Test".into()),
                 description: Some("Desc".into()),
                 favicon: Some("https://example.com/favicon.ico".into()),
-            }),
+            })),
             attachments: vec![Attachment {
                 id: "aaaa000000000000000000000000000000000000000000000000000000000000".into(),
                 key: "bbbb000000000000000000000000000000000000000000000000000000000000".into(),
@@ -3883,7 +3883,7 @@ mod tests {
         };
         let msg = Message {
             id: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789".into(),
-            preview_metadata: Some(meta.clone()),
+            preview_metadata: Some(Box::new(meta.clone())),
             ..Message::default()
         };
         let mut interner = NpubInterner::new();
@@ -4534,7 +4534,7 @@ mod tests {
         ];
         for meta in cases {
             assert_eq!(unpack_preview(pack_preview(&meta).as_slice()).as_ref(), Some(&meta));
-            let msg = Message { id: hex64(50), preview_metadata: Some(meta.clone()), ..Default::default() };
+            let msg = Message { id: hex64(50), preview_metadata: Some(Box::new(meta.clone())), ..Default::default() };
             assert_exact(&msg);
             let mut interner = NpubInterner::new();
             let mut c = CompactMessage::from_message(&Message { id: hex64(51), ..Default::default() }, &mut interner);
