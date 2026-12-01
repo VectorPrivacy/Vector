@@ -348,10 +348,12 @@ impl Directory {
     fn tier(n: &Named, v: &str, raw: &str) -> Option<u8> {
         let bare = n.folded.trim_start_matches(['#', '@']);
         let name = vector_core::search::fold(n.name.trim_start_matches(['#', '@']));
-        if name == v || n.id == raw {
+        // Channels dress their names (`☕︱general`): the words are what's meant.
+        let core = name.trim_matches(|c: char| !c.is_alphanumeric());
+        if name == v || core == v || n.id == raw {
             return Some(0);
         }
-        if bare.starts_with(v) {
+        if bare.starts_with(v) || core.starts_with(v) {
             return Some(1);
         }
         let words: Vec<&str> = bare.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
@@ -601,8 +603,9 @@ pub fn typing_key(text: &str, caret: usize) -> Option<Key> {
     word.split_once(':').and_then(|(k, _)| Key::parse(k))
 }
 
-/// Rows a suggestion list shows at most.
-const SHOWN: usize = 8;
+/// People a suggestion list shows at most; chats are all listed, as names repeat across
+/// Communities.
+const SHOWN: usize = 50;
 
 /// Chats and people offered before anything is typed.
 const RECENT_PICKS: usize = 4;
@@ -636,6 +639,21 @@ pub fn suggestions(text: &str, caret: usize, dir: &Directory, now_ms: u64) -> (R
         return (range, chats.chain(people).collect());
     }
     let Some((k, partial)) = word.split_once(':') else {
+        // `in:general soap`: a word after a chat narrows it to the Communities it names.
+        if !word.is_empty() && range.start > 0 {
+            let (before, prev) = word_at(text, range.start - 1);
+            if let Some((k, chat)) = prev.split_once(':')
+                && Key::parse(k) == Some(Key::In)
+                && !chat.is_empty()
+                && !chat.starts_with('"')
+            {
+                let narrowed: Vec<Suggest> =
+                    Directory::ranked_matches(&dir.chats, &format!("{chat} {word}")).into_iter().map(|(_, n)| in_value(n)).collect();
+                if !narrowed.is_empty() {
+                    return (before.start..range.end, narrowed);
+                }
+            }
+        }
         // A filter word half typed, such as `fr`.
         let keys: Vec<Suggest> = if word.len() >= 2 {
             KEYS.into_iter().filter(|k| k.word().starts_with(&word.to_ascii_lowercase())).map(Suggest::Key).collect()
@@ -677,7 +695,7 @@ pub fn suggestions(text: &str, caret: usize, dir: &Directory, now_ms: u64) -> (R
             } else {
                 Directory::ranked_matches(&dir.chats, partial).into_iter().map(|(_, n)| n).collect()
             };
-            chats.into_iter().take(SHOWN).map(in_value).collect()
+            chats.into_iter().map(in_value).collect()
         }
         Key::Has => HAS[..5]
             .iter()
@@ -967,8 +985,25 @@ impl Search {
             return;
         }
         self.sel = if down { (self.sel + 1) % n } else { (self.sel + n - 1) % n };
-        let ix = if self.showing_suggestions() { self.sel } else { self.result_row(self.sel) };
+        let ix = if self.showing_suggestions() { self.suggest_row(self.sel) } else { self.result_row(self.sel) };
         self.scroll.scroll_to_item(ix);
+    }
+
+    /// The list child index of suggestion `i`, counting the date hint or recent headings above it.
+    fn suggest_row(&self, i: usize) -> usize {
+        let key = |sg: &Suggest| match sg {
+            Suggest::Value { key, .. } => Some(*key),
+            _ => None,
+        };
+        let first = self.suggest.first().and_then(key);
+        if matches!(first, Some(Key::Before | Key::After | Key::During)) {
+            return i + 1;
+        }
+        if !self.parsed.tokens.is_empty() || !self.parsed.words.trim().is_empty() {
+            return i;
+        }
+        let headings = (0..=i.min(self.suggest.len().saturating_sub(1))).filter(|&j| j == 0 || key(&self.suggest[j]) != key(&self.suggest[j - 1])).count();
+        i + headings
     }
 
     /// The list child index of result `i`, counting the chat headers above it.
@@ -1930,6 +1965,14 @@ mod tests {
     }
 
     #[test]
+    fn dressed_channel_names_rank_with_plain_ones() {
+        let ch = |id: &str, name: &str| Named::new(id.into(), name.into(), Some("C".into()), Some("com".into()), false);
+        let list = [ch("here", "#☕︱General"), ch("a", "#general"), ch("b", "#general-chat")];
+        let ids: Vec<&str> = Directory::ranked_matches(&list, "general").into_iter().map(|(_, n)| n.id.as_str()).collect();
+        assert_eq!(ids, ["here", "a", "b"]);
+    }
+
+    #[test]
     fn filter_buttons_start_one_key_at_a_time() {
         assert_eq!(start_key("", Key::From), "from:");
         assert_eq!(start_key("from:", Key::From), "from:");
@@ -2051,6 +2094,9 @@ mod tests {
         assert_eq!(rows[1].2, Some(Pin::In("chan3".into())));
         // Words of the channel and its Community, in any mix.
         let (_, s) = suggestions("in:\"gen caf\"", 13, &d, 0);
+        assert!(matches!(s.as_slice(), [Suggest::Value { pin: Some(Pin::In(id)), .. }] if id == "chan3"));
+        let (at, s) = suggestions("in:gen caf", 10, &d, 0);
+        assert_eq!(at, 0..10);
         assert!(matches!(s.as_slice(), [Suggest::Value { pin: Some(Pin::In(id)), .. }] if id == "chan3"));
         let (_, s) = suggestions("in:vect", 7, &d, 0);
         assert!(s.iter().any(|s| matches!(s, Suggest::Value { pin: Some(Pin::In(id)), hint: Some(_), .. } if id == "com-Vector")));
