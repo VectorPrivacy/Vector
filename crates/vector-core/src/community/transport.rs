@@ -699,6 +699,11 @@ const OPEN_PLANE_IDLE_TTL: std::time::Duration = if cfg!(test) {
 const COLD_PLANES_AT_ONCE: usize = 4;
 static COLD_PLANES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(COLD_PLANES_AT_ONCE);
 
+/// Frames a plane connection's broadcast holds for a listener that has yet to take them. The
+/// buffer is allocated whole, 2,048 frames by default (about 150 KB a connection); one router
+/// listens per connection and takes each frame as it lands.
+const PLANE_NOTIFICATIONS: usize = 512;
+
 /// Hard cap on simultaneously-pooled plane connections (LRU-evicted). Room for a large account's
 /// whole first sync: an evicted plane is dialled and authenticated again a moment later.
 const PLANE_POOL_MAX: usize = 96;
@@ -1042,7 +1047,7 @@ async fn open_relay(client: &Client, url: &str) -> Option<Relay> {
     if let Ok(Some(relay)) = client.relay(url).await {
         return Some(relay);
     }
-    client.add_managed_relay(url).capabilities(crate::community_relay_capabilities()).await.ok()?;
+    client.add_managed_relay(url).capabilities(crate::community_relay_capabilities()).notification_channel_size(PLANE_NOTIFICATIONS).await.ok()?;
     client.relay(url).await.ok().flatten()
 }
 
@@ -1682,7 +1687,7 @@ impl LiveTransport {
             // plane fetch — and the NIP-42 auth AS the plane key — would connect
             // direct and tie the user's IP to community membership.
             for r in targets {
-                let _ = client.add_managed_relay(r.clone()).capabilities(crate::community_relay_capabilities()).await;
+                let _ = client.add_managed_relay(r.clone()).capabilities(crate::community_relay_capabilities()).notification_channel_size(PLANE_NOTIFICATIONS).await;
             }
             let mut frames = Vec::with_capacity(targets.len());
             for r in targets {
@@ -3159,7 +3164,8 @@ mod tests {
         }
     }
 
-    /// Many reads at once on one connection each get all of their own events and their EOSE: when
+    /// Many reads at once on one connection, with a plane connection's broadcast, each get all of
+    /// their own events and their EOSE: when
     /// every read listened to the socket's whole broadcast, its backlog overran and reads waited
     /// out their deadline for an EOSE that had been dropped.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -3168,10 +3174,10 @@ mod tests {
         let relay = wire::WireRelay::start().await;
         let authors: Vec<Keys> = (0..32).map(|_| Keys::generate()).collect();
         for a in &authors {
-            relay.hold((0..150).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{}", "x".repeat(500))).finalize(a).unwrap()));
+            relay.hold((0..300).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{}", "x".repeat(500))).finalize(a).unwrap()));
         }
         let client = nostr_sdk::prelude::Client::builder().build();
-        crate::ClientRelayExt::add_managed_relay(&client, relay.url()).await.unwrap();
+        crate::ClientRelayExt::add_managed_relay(&client, relay.url()).notification_channel_size(PLANE_NOTIFICATIONS).await.unwrap();
         client.connect().await;
         client.relay(relay.url()).await.unwrap().unwrap().wait_for_connection(std::time::Duration::from_secs(5)).await;
         let reads = authors.iter().map(|a| {
@@ -3183,7 +3189,7 @@ mod tests {
             }
         });
         let got = futures_util::future::join_all(reads).await;
-        assert!(got.iter().all(|n| *n == Some(150)), "{got:?}");
+        assert!(got.iter().all(|n| *n == Some(300)), "{got:?}");
         assert_eq!(super::super::relay_router::routers(), 0, "the last read out stops its socket's router");
     }
 
