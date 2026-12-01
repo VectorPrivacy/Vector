@@ -1176,12 +1176,25 @@ impl PrepaintStateIndex {
         self.dispatch_tree_index
     }
 
+    /// Past the view's own element state, which a parent's record of the view starts with and
+    /// the view's record of itself does not: the view has just taken that state again.
+    pub(crate) fn past_own_state(mut self) -> Self {
+        self.accessed_element_states_index += 1;
+        self
+    }
+
     pub(crate) fn deferred_index(&self) -> usize {
         self.deferred_draws_index
     }
 }
 
 impl PaintIndex {
+    /// Past the view's own element state, as [`PrepaintStateIndex::past_own_state`].
+    pub(crate) fn past_own_state(mut self) -> Self {
+        self.accessed_element_states_index += 1;
+        self
+    }
+
     /// Where this index, recorded at or after `from`, lands in a copy that starts at `to`.
     pub(crate) fn moved(&self, from: &Self, to: &Self) -> Self {
         let m = |v: usize, f: usize, t: usize| t + v - f;

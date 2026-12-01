@@ -584,8 +584,9 @@ fn prepaint_view(
     render: &mut dyn FnMut(&mut Window, &mut App) -> AnyElement,
     respawn: Option<&Respawn>,
 ) -> Option<AnyElement> {
-    // Ranges handed down by a parent drawing this view alone inside its own reuse.
-    let given = window.punch_from.take();
+    // Ranges handed down by a parent drawing this view alone inside its own reuse, in the view's
+    // own terms: the parent's start at the view's state, which taking it below records anew.
+    let given = window.punch_from.take().map(|g| g.start.past_own_state()..g.end);
     window.set_view_id(entity_id);
     if let Some(mut element) = element.take() {
         return window.with_rendered_view(entity_id, |window| {
@@ -824,7 +825,7 @@ fn paint_view(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let given = window.punch_paint_from.take();
+    let given = window.punch_paint_from.take().map(|g| g.start.past_own_state()..g.end);
     let caching = cached && !window.is_inspector_picking(cx);
     let ctx = caching.then(|| window.draw_ctx());
     let start = window.paint_index();
