@@ -208,7 +208,7 @@ strip = false
 
 [patch.crates-io]
 # whisper.cpp 1.9.5 with scripts/whisper/patches, as the desktop client builds it.
-whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "97540c4ce03944e54aa2da3381a64947b4a824cb" }
+whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "b09328b1722e8fe562cd4dba24537c1ac6d7750d" }
 nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }

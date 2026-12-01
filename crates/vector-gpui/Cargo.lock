@@ -14355,7 +14355,7 @@ dependencies = [
 [[package]]
 name = "whisper-rs-sys"
 version = "0.14.1"
-source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=97540c4ce03944e54aa2da3381a64947b4a824cb#97540c4ce03944e54aa2da3381a64947b4a824cb"
+source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=b09328b1722e8fe562cd4dba24537c1ac6d7750d#b09328b1722e8fe562cd4dba24537c1ac6d7750d"
 dependencies = [
  "bindgen 0.72.1",
  "cfg-if 1.0.5",
