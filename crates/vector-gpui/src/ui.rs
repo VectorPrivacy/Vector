@@ -2057,11 +2057,20 @@ impl VectorApp {
             }
         })
         .detach();
-        // The chat list's "2m"-style times, as Tauri's 30 s list clock.
+        // The chat list's "2m"-style times, as Tauri's 30 s list clock; a tick that changes no
+        // label draws nothing, since any frame wakes the GPU's render pool for seconds.
         cx.spawn(async move |this, cx| {
+            let mut shown = 0u64;
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
-                if this.update(cx, |this, cx| this.notify_side(cx)).is_err() {
+                let ticked = this.update(cx, |this, cx| {
+                    let labels = this.list_time_labels();
+                    if labels != shown {
+                        shown = labels;
+                        this.notify_side(cx);
+                    }
+                });
+                if ticked.is_err() {
                     break;
                 }
             }
@@ -3531,6 +3540,16 @@ impl VectorApp {
 
     /// The chat list or Community sidebar. Where its pane isn't drawn (phone width, Settings,
     /// the app hub) the root draws what the change shows in.
+    /// A digest of every chat's list time label as it reads now.
+    fn list_time_labels(&self) -> u64 {
+        let store = self.store.borrow();
+        let now = store.now_ms();
+        store.chats.iter().fold(0xcbf29ce484222325u64, |h, chat| {
+            let (unit, n) = data::ago_unit(now, chat.messages.last().map_or(0, |m| m.at));
+            (h ^ (u64::from(unit) << 56 | n)).wrapping_mul(0x100000001b3)
+        })
+    }
+
     pub(super) fn notify_side(&mut self, cx: &mut Context<Self>) {
         if self.is_slim || self.settings.is_some() || self.nexus.is_some() {
             cx.notify();

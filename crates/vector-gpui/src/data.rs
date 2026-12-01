@@ -1181,15 +1181,29 @@ pub fn ago_key(now_ms: u64, at_ms: u64) -> u64 {
 }
 
 pub fn time_ago(now_ms: u64, at_ms: u64) -> String {
+    match ago_unit(now_ms, at_ms) {
+        (0, _) => t::ago_now().into(),
+        (1, n) => t::ago_minutes(n).into(),
+        (2, n) => t::ago_hours(n).into(),
+        (3, n) => t::ago_days(n).into(),
+        (4, n) => t::ago_weeks(n).into(),
+        (5, n) => t::ago_months(n).into(),
+        (_, n) => t::ago_years(n).into(),
+    }
+}
+
+/// [`time_ago`]'s unit (now, minutes, hours, days, weeks, months, years) and count: the label
+/// changes exactly when this does.
+pub fn ago_unit(now_ms: u64, at_ms: u64) -> (u8, u64) {
     let s = now_ms.saturating_sub(at_ms) / 1000;
     match s {
-        0..60 => t::ago_now().into(),
-        60..3600 => t::ago_minutes(s / 60).into(),
-        3600..86_400 => t::ago_hours(s / 3600).into(),
-        86_400..604_800 => t::ago_days(s / 86_400).into(),
-        604_800..2_592_000 => t::ago_weeks(s / 604_800).into(),
-        2_592_000..31_536_000 => t::ago_months(s / 2_592_000).into(),
-        _ => t::ago_years(s / 31_536_000).into(),
+        0..60 => (0, 0),
+        60..3600 => (1, s / 60),
+        3600..86_400 => (2, s / 3600),
+        86_400..604_800 => (3, s / 86_400),
+        604_800..2_592_000 => (4, s / 604_800),
+        2_592_000..31_536_000 => (5, s / 2_592_000),
+        _ => (6, s / 31_536_000),
     }
 }
 
@@ -1690,6 +1704,19 @@ pub fn find_bech_people(text: &str) -> Vec<(usize, usize, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
+    /// The list clock redraws only when a label's unit or count moves: they move together.
+    #[test]
+    fn a_time_label_changes_exactly_when_its_unit_does() {
+        let at = 1_000_000_000_000u64;
+        let mut last = (super::ago_unit(at, at), super::time_ago(at, at));
+        for s in (0..40_000_000u64).step_by(7) {
+            let now = at + s * 1000;
+            let next = (super::ago_unit(now, at), super::time_ago(now, at));
+            assert_eq!(next.0 == last.0, next.1 == last.1, "at {s} s");
+            last = next;
+        }
+    }
+
     use super::*;
 
     #[test]
