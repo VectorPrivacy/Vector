@@ -59,22 +59,11 @@ search-filter-mentions = Mentions
 # Opens a calendar to search a day or a span of days.
 search-filter-date = Date
 
-## The calendar for picking a day or a span of days, used by search and elsewhere.
-
-# Spans picked in one tap, each ending today.
-datepick-last-7 = Last 7 days
-datepick-last-30 = Last 30 days
-datepick-this-month = This month
-datepick-this-year = This year
-# Tooltips on the calendar's arrows.
-datepick-prev = Previous month
-datepick-next = Next month
-# Forgets the day or span picked.
-datepick-clear = Clear
-# Uses the day or span picked.
-datepick-apply = Apply
-
 ## Offered before anything is typed: one tap searches there, or their messages.
 
 search-recent-chats = Recent chats
 search-recent-people = People
+# Beside a Community in the In list: searching it searches every channel in it.
+search-all-channels = All channels
+# The suggestion that opens the calendar while a date is typed.
+search-pick-dates = Pick dates on a calendar

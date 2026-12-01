@@ -9,13 +9,18 @@ use memchr::memmem;
 
 /// One searchable message.
 struct Doc {
-    id: Box<str>,
-    chat: u32,
-    author: Option<Box<str>>,
+    /// The event id's bytes; an id that isn't 64 lowercase hex is kept in `Corpus::odd_ids`,
+    /// its index in the first four bytes.
+    id: [u8; 32],
+    odd_id: bool,
     mine: bool,
-    at: u64,
     has: Has,
-    mentions: Box<[Box<str>]>,
+    chat: u32,
+    /// Into `Corpus::people`; [`NO_ONE`] when the author isn't known.
+    author: u32,
+    at: u64,
+    /// Into `Corpus::people`.
+    mentions: Box<[u32]>,
     /// Span in `Corpus::text`: the message, then its file names.
     text: Range<u32>,
     /// Where the message ends in `Corpus::text`, before its file names.
@@ -25,6 +30,8 @@ struct Doc {
     /// Span in `Corpus::folded`.
     folded: Range<u32>,
 }
+
+const NO_ONE: u32 = u32::MAX;
 
 /// A message's custom emoji and text spans, with the text the spans count in when that is not
 /// the searched text.
@@ -49,10 +56,28 @@ pub struct Source<'a> {
 #[derive(Default)]
 pub struct Corpus {
     chats: Vec<Box<str>>,
+    chat_ix: std::collections::HashMap<Box<str>, u32>,
+    /// Authors and mentioned people, each npub once.
+    people: Vec<Box<str>>,
+    people_ix: std::collections::HashMap<Box<str>, u32>,
+    odd_ids: Vec<Box<str>>,
     docs: Vec<Doc>,
+    /// Whether every doc is no newer than the one before it, so time bounds can bisect.
+    sorted: bool,
     text: String,
     /// Each doc folded by [`fold`], NUL-separated so a match never spans two.
     folded: String,
+}
+
+/// What one person did in the messages a [`Corpus::activity`] looked at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Activity {
+    pub npub: String,
+    /// Their newest message, in ms; 0 when they wrote none.
+    pub wrote: u64,
+    pub messages: u32,
+    /// When this account last mentioned them, in ms; 0 for never.
+    pub mentioned: u64,
 }
 
 /// What [`Corpus::search`] found.
@@ -256,7 +281,7 @@ fn fold_into(text: &str, out: &mut String, mut map: Option<&mut Vec<u32>>) {
 
 impl Corpus {
     pub fn new() -> Self {
-        Self::default()
+        Self { sorted: true, ..Default::default() }
     }
 
     pub fn len(&self) -> usize {
@@ -267,6 +292,56 @@ impl Corpus {
         self.docs.is_empty()
     }
 
+    /// Gives back what building over-reserved, and the lookup tables only building needs.
+    pub fn shrink(&mut self) {
+        self.text.shrink_to_fit();
+        self.folded.shrink_to_fit();
+        self.docs.shrink_to_fit();
+        self.chat_ix = Default::default();
+        self.people_ix = Default::default();
+    }
+
+    fn person(&mut self, npub: &str) -> u32 {
+        if let Some(&ix) = self.people_ix.get(npub) {
+            return ix;
+        }
+        if self.people_ix.is_empty() && !self.people.is_empty() {
+            self.people_ix = self.people.iter().enumerate().map(|(i, p)| (p.clone(), i as u32)).collect();
+            if let Some(&ix) = self.people_ix.get(npub) {
+                return ix;
+            }
+        }
+        let ix = self.people.len() as u32;
+        self.people.push(npub.into());
+        self.people_ix.insert(npub.into(), ix);
+        ix
+    }
+
+    fn chat(&mut self, chat: &str) -> u32 {
+        if let Some(&ix) = self.chat_ix.get(chat) {
+            return ix;
+        }
+        if self.chat_ix.is_empty() && !self.chats.is_empty() {
+            self.chat_ix = self.chats.iter().enumerate().map(|(i, c)| (c.clone(), i as u32)).collect();
+            if let Some(&ix) = self.chat_ix.get(chat) {
+                return ix;
+            }
+        }
+        let ix = self.chats.len() as u32;
+        self.chats.push(chat.into());
+        self.chat_ix.insert(chat.into(), ix);
+        ix
+    }
+
+    fn id_of(&self, d: &Doc) -> String {
+        if d.odd_id {
+            let ix = u32::from_le_bytes([d.id[0], d.id[1], d.id[2], d.id[3]]);
+            self.odd_ids[ix as usize].to_string()
+        } else {
+            crate::simd::hex::bytes_to_hex_32(&d.id)
+        }
+    }
+
     /// Adds a message as `shown`: its text with mentions already named. Push newest first.
     pub fn push(&mut self, record: &Record, shown: &str) {
         let names = record.files.iter().map(|(_, n)| n.as_str()).filter(|n| !n.is_empty());
@@ -274,11 +349,16 @@ impl Corpus {
         if shown.trim().is_empty() && has.is_empty() {
             return;
         }
-        let chat = match self.chats.iter().rposition(|c| **c == *record.chat) {
-            Some(ix) => ix as u32,
-            None => {
-                self.chats.push(record.chat.as_str().into());
-                (self.chats.len() - 1) as u32
+        let chat = self.chat(&record.chat);
+        let author = record.author.as_deref().map_or(NO_ONE, |a| self.person(a));
+        let mentions: Box<[u32]> = crate::types::extract_mentions(&record.text).into_iter().map(|m| self.person(m)).collect();
+        let (id, odd_id) = match crate::simd::hex::hex_to_bytes_32_checked(&record.id) {
+            Some(b) if record.id.bytes().all(|c| !c.is_ascii_uppercase()) => (b, false),
+            _ => {
+                let mut b = [0u8; 32];
+                b[..4].copy_from_slice(&(self.odd_ids.len() as u32).to_le_bytes());
+                self.odd_ids.push(record.id.as_str().into());
+                (b, true)
             }
         };
         let t0 = self.text.len() as u32;
@@ -295,15 +375,18 @@ impl Corpus {
         fold_into(&self.text[t0 as usize..], &mut self.folded, None);
         let f1 = self.folded.len() as u32;
         self.folded.push('\0');
-        let mentions: Vec<Box<str>> = crate::types::extract_mentions(&record.text).into_iter().map(Into::into).collect();
+        if self.docs.last().is_some_and(|last| last.at < record.at) {
+            self.sorted = false;
+        }
         self.docs.push(Doc {
-            id: record.id.as_str().into(),
+            id,
+            odd_id,
             chat,
-            author: record.author.as_deref().map(Into::into),
+            author,
             mine: record.mine,
             at: record.at,
             has,
-            mentions: mentions.into_boxed_slice(),
+            mentions,
             text: t0..t1,
             body,
             look: (!record.emoji.is_empty() || !record.spans.is_empty()).then(|| {
@@ -317,6 +400,93 @@ impl Corpus {
         });
     }
 
+    /// The docs between `after` and `before` (inclusive ms): a bisection when the corpus is in
+    /// time order, else every doc.
+    fn window(&self, after: Option<u64>, before: Option<u64>) -> Range<usize> {
+        if !self.sorted {
+            return 0..self.docs.len();
+        }
+        let lo = before.map_or(0, |b| self.docs.partition_point(|d| d.at > b));
+        let hi = after.map_or(self.docs.len(), |a| self.docs.partition_point(|d| d.at >= a));
+        lo..hi.max(lo)
+    }
+
+    fn people_of(&self, npubs: &[String]) -> Vec<u32> {
+        npubs.iter().filter_map(|n| self.people.iter().position(|p| **p == **n).map(|i| i as u32)).collect()
+    }
+
+    fn chats_of(&self, ids: &[String]) -> Vec<u32> {
+        ids.iter().filter_map(|c| self.chats.iter().position(|x| **x == **c).map(|i| i as u32)).collect()
+    }
+
+    /// Who wrote in `chats` (every chat when empty), newest writer first, with when this
+    /// account last mentioned each of them anywhere. One pass over the docs.
+    pub fn activity(&self, chats: &[String]) -> Vec<Activity> {
+        let want = self.chats_of(chats);
+        if !chats.is_empty() && want.is_empty() {
+            return Vec::new();
+        }
+        let mut seen: Vec<(u64, u32, u64)> = vec![(0, 0, 0); self.people.len()];
+        for d in &self.docs {
+            if d.mine {
+                for &m in d.mentions.iter() {
+                    let slot = &mut seen[m as usize].2;
+                    *slot = (*slot).max(d.at);
+                }
+            }
+            if d.author == NO_ONE || d.mine || !(want.is_empty() || want.contains(&d.chat)) {
+                continue;
+            }
+            let slot = &mut seen[d.author as usize];
+            slot.0 = slot.0.max(d.at);
+            slot.1 += 1;
+        }
+        let mut out: Vec<Activity> = seen
+            .into_iter()
+            .enumerate()
+            .filter(|(_, s)| s.1 > 0 || s.2 > 0)
+            .map(|(i, (wrote, messages, mentioned))| Activity { npub: self.people[i].to_string(), wrote, messages, mentioned })
+            .collect();
+        out.sort_by_key(|a| std::cmp::Reverse(a.wrote.max(a.mentioned)));
+        out
+    }
+
+    /// How many messages passing `filter` (its time bounds aside) fall in each span between
+    /// consecutive `bounds` (ascending ms): `bounds.len() - 1` counts.
+    pub fn histogram(&self, filter: &Filter, bounds: &[u64]) -> Vec<u32> {
+        let mut out = vec![0u32; bounds.len().saturating_sub(1)];
+        let (Some(&first), Some(&last)) = (bounds.first(), bounds.last()) else { return out };
+        let Some(passes) = self.passes(filter) else { return out };
+        for d in &self.docs[self.window(Some(first), Some(last.saturating_sub(1)))] {
+            if d.at < first || d.at >= last || !passes(d) {
+                continue;
+            }
+            let slot = bounds.partition_point(|&b| b <= d.at) - 1;
+            out[slot] += 1;
+        }
+        out
+    }
+
+    /// A doc test for `filter` without its time bounds, or `None` when nothing can pass.
+    fn passes<'a>(&'a self, filter: &'a Filter) -> Option<impl Fn(&Doc) -> bool + 'a> {
+        let chats = self.chats_of(&filter.chats);
+        let from = self.people_of(&filter.from);
+        let mentions = self.people_of(&filter.mentions);
+        if !filter.chats.is_empty() && chats.is_empty()
+            || !filter.from.is_empty() && from.is_empty() && !filter.from_me
+            || !filter.mentions.is_empty() && mentions.is_empty()
+        {
+            return None;
+        }
+        let anyone = filter.from.is_empty() && !filter.from_me;
+        Some(move |d: &Doc| {
+            (chats.is_empty() || chats.contains(&d.chat))
+                && (anyone || filter.from_me && d.mine || from.contains(&d.author))
+                && (mentions.is_empty() || d.mentions.iter().any(|m| mentions.contains(m)))
+                && d.has.contains(filter.has)
+        })
+    }
+
     /// Messages holding every term and passing `filter`. A query with no terms lists every
     /// message the filter passes.
     pub fn search(&self, query: &Query, filter: &Filter, limit: usize) -> Found {
@@ -324,24 +494,10 @@ impl Corpus {
         if query.is_empty() && filter.is_empty() {
             return found;
         }
-        let chats: Vec<u32> = filter
-            .chats
-            .iter()
-            .filter_map(|c| self.chats.iter().position(|x| **x == **c).map(|i| i as u32))
-            .collect();
-        if !filter.chats.is_empty() && chats.is_empty() {
-            return found;
-        }
-        let passes = |d: &Doc| {
-            (chats.is_empty() || chats.contains(&d.chat))
-                && (filter.from.is_empty() && !filter.from_me
-                    || filter.from_me && d.mine
-                    || d.author.as_deref().is_some_and(|a| filter.from.iter().any(|f| f == a)))
-                && (filter.mentions.is_empty() || d.mentions.iter().any(|m| filter.mentions.iter().any(|f| **f == **m)))
-                && d.has.contains(filter.has)
-                && filter.after.is_none_or(|a| d.at >= a)
-                && filter.before.is_none_or(|b| d.at <= b)
-        };
+        let Some(passes) = self.passes(filter) else { return found };
+        let span = self.window(filter.after, filter.before);
+        let passes = |d: &Doc| passes(d) && filter.after.is_none_or(|a| d.at >= a) && filter.before.is_none_or(|b| d.at <= b);
+        let narrow = !filter.chats.is_empty() || !filter.from.is_empty() || span.len() < self.docs.len() / 4;
         // Matches as doc indices, newest first; hits are built only for those listed.
         let mut matched: Vec<u32> = Vec::new();
         let mut note = |ix: usize| {
@@ -350,40 +506,44 @@ impl Corpus {
                 matched.push(ix as u32);
             }
         };
+        let hay = self.folded.as_bytes();
         match query.terms.split_first() {
             None => {
-                for (ix, _) in self.docs.iter().enumerate().filter(|(_, d)| passes(d)) {
-                    note(ix);
+                for (ix, d) in self.docs[span.clone()].iter().enumerate() {
+                    if passes(d) {
+                        note(span.start + ix);
+                    }
                 }
             }
-            // A chat filter walks only its chats' messages.
-            Some(_) if !chats.is_empty() => {
+            // Few docs to look at: test each one rather than scanning the whole buffer.
+            Some(_) if narrow => {
                 let finders: Vec<memmem::Finder> = query.terms.iter().map(|t| memmem::Finder::new(t.as_bytes())).collect();
-                let hay = self.folded.as_bytes();
-                for (ix, d) in self.docs.iter().enumerate() {
-                    if chats.contains(&d.chat) && passes(d) {
+                for (ix, d) in self.docs[span.clone()].iter().enumerate() {
+                    if passes(d) {
                         let body = &hay[d.folded.start as usize..d.folded.end as usize];
                         if finders.iter().all(|f| f.find(body).is_some()) {
-                            note(ix);
+                            note(span.start + ix);
                         }
                     }
                 }
             }
             Some((lead, rest)) => {
                 let finders: Vec<memmem::Finder> = rest.iter().map(|t| memmem::Finder::new(t.as_bytes())).collect();
-                let hay = self.folded.as_bytes();
                 let lead = memmem::Finder::new(lead.as_bytes());
-                let mut cursor = 0usize;
+                let docs = &self.docs[span.clone()];
+                let (Some(first), Some(last)) = (docs.first(), docs.last()) else { return found };
+                let stop = last.folded.end as usize;
+                let mut cursor = first.folded.start as usize;
                 let mut doc_ix = 0usize;
-                while cursor < hay.len() {
-                    let Some(pos) = lead.find(&hay[cursor..]).map(|p| p + cursor) else { break };
+                while cursor < stop {
+                    let Some(pos) = lead.find(&hay[cursor..stop]).map(|p| p + cursor) else { break };
                     // Docs are laid out in order, so the owner is at or after the last one found.
-                    doc_ix += self.docs[doc_ix..].partition_point(|d| (d.folded.end as usize) < pos);
-                    let Some(doc) = self.docs.get(doc_ix) else { break };
+                    doc_ix += docs[doc_ix..].partition_point(|d| (d.folded.end as usize) < pos);
+                    let Some(doc) = docs.get(doc_ix) else { break };
                     cursor = doc.folded.end as usize + 1;
                     let body = &hay[doc.folded.start as usize..doc.folded.end as usize];
                     if passes(doc) && finders.iter().all(|f| f.find(body).is_some()) {
-                        note(doc_ix);
+                        note(span.start + doc_ix);
                     }
                     doc_ix += 1;
                 }
@@ -414,9 +574,9 @@ impl Corpus {
         let (snippet, marks) = snippet(text, &query.terms, 60);
         Hit {
             doc: ix,
-            id: doc.id.to_string(),
+            id: self.id_of(doc),
             chat: self.chats[doc.chat as usize].to_string(),
-            author: doc.author.as_deref().map(str::to_string),
+            author: (doc.author != NO_ONE).then(|| self.people[doc.author as usize].to_string()),
             mine: doc.mine,
             at: doc.at,
             has: doc.has,
@@ -559,82 +719,82 @@ pub fn name_mentions(text: &str, name: impl Fn(&str) -> Option<String>) -> Strin
     out
 }
 
-/// How far a [`load_counted`] has read: rows read, of the rows it will read.
-#[derive(Default)]
-pub struct Progress {
-    pub read: std::sync::atomic::AtomicUsize,
-    pub total: std::sync::atomic::AtomicUsize,
-}
-
-impl Progress {
-    /// Read so far, 0..1; 0 until the count is known.
-    pub fn fraction(&self) -> f32 {
-        use std::sync::atomic::Ordering::Relaxed;
-        let total = self.total.load(Relaxed);
-        if total == 0 { 0. } else { (self.read.load(Relaxed) as f32 / total as f32).min(1.) }
-    }
-}
-
 /// Every stored message's current text (edits applied), newest first, for the account the
 /// caller is bound to. Banned authors' posts are left out, as the timeline leaves them out.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Result<Vec<Record>, String> {
-    load_counted(&Progress::default())
+    let mut out = Vec::new();
+    load_into(&|_| {}, |r| out.push(r))?;
+    Ok(out)
 }
 
-/// [`load`], counting the rows it reads into `progress` as it goes.
+/// [`load`], handing each record to `sink` as it is opened rather than holding them all, and
+/// telling `progress` how far it is, from 0 to 1.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
+pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result<(), String> {
     use std::collections::HashMap;
-    use std::sync::atomic::Ordering::Relaxed;
     use crate::stored_event::event_kind;
 
     struct Row {
         id: String,
         kind: u16,
-        chat: String,
+        chat: u32,
         content: String,
         reference: Option<String>,
         at: u64,
-        /// Created and received seconds: the order rows are read newest first in.
-        order: (i64, i64),
+        received: u64,
         mine: bool,
         npub: Option<String>,
         emoji: Vec<crate::types::EmojiTag>,
         /// Color and time span tags, checked against the content once it is open.
         span_tags: Vec<Vec<String>>,
     }
+    /// The share of the work reading rows takes; opening them is the rest.
+    const READ: f32 = 0.5;
 
-    let (rows, communities, files) = {
+    progress(0.);
+    let (rows, chats, communities, files) = {
         let conn = crate::db::get_db_connection_guard_static()?;
-        let kinds = rusqlite::params![
-            event_kind::CHAT_MESSAGE as i32,
-            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
-            event_kind::FILE_ATTACHMENT as i32,
-            event_kind::MESSAGE_EDIT as i32,
-        ];
-        // Counted from the kind index first, so the reading below can show how far it has got.
-        let total: i64 = conn
-            .query_row("SELECT COUNT(*) FROM events WHERE kind IN (?1, ?2, ?3, ?4)", kinds, |r| r.get(0))
-            .unwrap_or(0);
-        progress.total.store(total.max(0) as usize, Relaxed);
-        // Read in the table's order and sorted here: an ORDER BY sorts every row before the first
-        // comes back, which leaves nothing to count until the end.
+        let mut names: Vec<String> = Vec::new();
+        let chats: HashMap<i64, u32> = conn
+            .prepare("SELECT id, chat_identifier FROM chats")
+            .and_then(|mut s| {
+                s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map(|it| {
+                    it.filter_map(Result::ok)
+                        .map(|(id, name)| {
+                            names.push(name);
+                            (id, names.len() as u32 - 1)
+                        })
+                        .collect()
+                })
+            })
+            .map_err(|e| format!("Failed to run search query: {e}"))?;
+        let top: i64 = conn.query_row("SELECT IFNULL(MAX(rowid), 0) FROM events", [], |r| r.get(0)).unwrap_or(0);
+        // A table scan in rowid order: progress is the rowid reached, and every row is read
+        // anyway, so the kind index would only add lookups.
         let mut stmt = conn
             .prepare(
-                "SELECT e.id, e.kind, c.chat_identifier, e.content, e.reference_id, e.created_at, e.tags, e.mine, e.npub, e.received_at \
-                 FROM events e JOIN chats c ON c.id = e.chat_id \
-                 WHERE e.kind IN (?1, ?2, ?3, ?4)",
+                "SELECT rowid, id, kind, chat_id, content, reference_id, created_at, received_at, tags, mine, npub \
+                 FROM events NOT INDEXED WHERE kind IN (?1, ?2, ?3, ?4)",
             )
             .map_err(|e| format!("Failed to prepare search query: {e}"))?;
         let styled = ["emoji", crate::text_color::TAG, crate::text_time::TAG].map(|n| format!("[\"{n}\""));
+        let mut tick = 0u32;
         let mut rows: Vec<Row> = stmt
             .query_map(
-                kinds,
+                rusqlite::params![
+                    event_kind::CHAT_MESSAGE as i32,
+                    event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+                    event_kind::FILE_ATTACHMENT as i32,
+                    event_kind::MESSAGE_EDIT as i32,
+                ],
                 |r| {
-                    progress.read.fetch_add(1, Relaxed);
-                    let tags: String = r.get(6)?;
-                    let secs = r.get::<_, i64>(5)? as u64;
+                    tick += 1;
+                    if tick % 2048 == 0 && top > 0 {
+                        progress(READ * (r.get::<_, i64>(0)? as f32 / top as f32).min(1.));
+                    }
+                    let tags: String = r.get(8)?;
+                    let secs = r.get::<_, i64>(6)? as u64;
                     // Only the few rows naming emoji or spans pay for parsing their tags.
                     let parsed: Vec<Vec<String>> = if styled.iter().any(|n| tags.contains(n.as_str())) {
                         serde_json::from_str(&tags).unwrap_or_default()
@@ -646,16 +806,17 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
                         .into_iter()
                         .filter(|t| matches!(t.first().map(String::as_str), Some(crate::text_color::TAG | crate::text_time::TAG)))
                         .collect();
+                    let chat_id: i64 = r.get(3)?;
                     Ok(Row {
-                        id: r.get(0)?,
-                        kind: r.get::<_, i32>(1)? as u16,
-                        chat: r.get(2)?,
-                        content: r.get(3)?,
-                        reference: r.get(4)?,
+                        id: r.get(1)?,
+                        kind: r.get::<_, i32>(2)? as u16,
+                        chat: chats.get(&chat_id).copied().unwrap_or(u32::MAX),
+                        content: r.get(4)?,
+                        reference: r.get(5)?,
                         at: secs * 1000 + ms_of(&tags),
-                        order: (secs as i64, r.get::<_, Option<i64>>(9)?.unwrap_or(0)),
-                        mine: r.get::<_, i32>(7)? != 0,
-                        npub: r.get(8)?,
+                        received: r.get::<_, Option<i64>>(7)?.unwrap_or(0) as u64,
+                        mine: r.get::<_, i32>(9)? != 0,
+                        npub: r.get(10)?,
                         emoji,
                         span_tags,
                     })
@@ -663,8 +824,9 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
             )
             .map_err(|e| format!("Failed to run search query: {e}"))?
             .filter_map(Result::ok)
+            .filter(|r| r.chat != u32::MAX)
             .collect();
-        rows.sort_by(|a, b| b.order.cmp(&a.order));
+        rows.sort_unstable_by(|a, b| (b.at, b.received).cmp(&(a.at, a.received)));
         let communities: HashMap<String, String> = conn
             .prepare("SELECT channel_id, community_id FROM community_channels")
             .and_then(|mut s| {
@@ -679,8 +841,9 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
                     .map(|it| it.filter_map(Result::ok).collect())
             })
             .unwrap_or_default();
-        (rows, communities, files)
+        (rows, names, communities, files)
     };
+    progress(READ);
 
     let mut banned: HashMap<&str, std::collections::HashSet<String>> = HashMap::new();
     for community in communities.values() {
@@ -692,6 +855,7 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
                 .collect()
         });
     }
+    let community_of: Vec<Option<&str>> = chats.iter().map(|c| communities.get(c).map(String::as_str)).collect();
 
     crate::crypto::open_batch(|at_rest| {
         let mut by_event: HashMap<String, Vec<(String, String)>> = HashMap::new();
@@ -708,10 +872,16 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
                 }
             }
         }
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows.into_iter().filter(|r| r.kind != event_kind::MESSAGE_EDIT) {
-            let is_banned = match (&row.npub, communities.get(&row.chat)) {
-                (Some(author), Some(community)) => banned.get(community.as_str()).is_some_and(|b| b.contains(author)),
+        let total = rows.len().max(1) as f32;
+        for (i, row) in rows.into_iter().enumerate() {
+            if i % 2048 == 0 {
+                progress(READ + (1. - READ) * i as f32 / total);
+            }
+            if row.kind == event_kind::MESSAGE_EDIT {
+                continue;
+            }
+            let is_banned = match (&row.npub, community_of[row.chat as usize]) {
+                (Some(author), Some(community)) => banned.get(community).is_some_and(|b| b.contains(author)),
                 _ => false,
             };
             if is_banned {
@@ -728,9 +898,10 @@ pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
                 },
             };
             let spans = if span_tags.is_empty() { Vec::new() } else { crate::text_spans::from_stored(&span_tags, &text) };
-            out.push(Record { chat: row.chat, id: row.id, author: row.npub, mine: row.mine, at: row.at, text, files, emoji, spans });
+            sink(Record { chat: chats[row.chat as usize].clone(), id: row.id, author: row.npub, mine: row.mine, at: row.at, text, files, emoji, spans });
         }
-        Ok(out)
+        progress(1.);
+        Ok(())
     })
 }
 
@@ -931,6 +1102,59 @@ mod tests {
         assert!(Query::parse("   ").is_empty());
         assert!(Query::parse("\"\"").is_empty());
         assert_eq!(find(&c, ""), Found::default());
+    }
+
+    #[test]
+    fn ids_and_authors_come_back_as_pushed() {
+        let hex = "ab".repeat(32);
+        let mut c = Corpus::new();
+        add(&mut c, rec("chan", &hex, Some("npub1b"), false, 3, "hex id"));
+        add(&mut c, rec("chan", &"AB".repeat(32), Some("npub1b"), false, 2, "upper id"));
+        add(&mut c, rec("chan", "short", None, true, 1, "odd id"));
+        c.shrink();
+        let f = find(&c, "id");
+        assert_eq!(ids(&f), [hex.as_str(), &"AB".repeat(32), "short"]);
+        assert_eq!(f.hits[0].author.as_deref(), Some("npub1b"));
+        assert_eq!(f.hits[2].author, None);
+        // Building on after a shrink still interns.
+        add(&mut c, rec("chan", "late", Some("npub1b"), false, 0, "late id"));
+        let from = Filter { from: vec!["npub1b".into()], ..Default::default() };
+        assert_eq!(ids(&c.search(&Query::parse("id"), &from, 10)).len(), 3);
+    }
+
+    #[test]
+    fn time_bounds_bisect_and_still_scan_unsorted() {
+        let c = corpus();
+        let span = Filter { after: Some(1000), before: Some(3000), ..Default::default() };
+        assert_eq!(ids(&c.search(&Query::parse("the"), &span, 10)), ["m3", "m2"]);
+        let mut u = Corpus::new();
+        add(&mut u, rec("x", "a", None, true, 1000, "the one"));
+        add(&mut u, rec("x", "b", None, true, 5000, "the two"));
+        assert!(!u.sorted);
+        let span = Filter { after: Some(4000), ..Default::default() };
+        assert_eq!(ids(&u.search(&Query::parse("the"), &span, 10)), ["b"]);
+    }
+
+    #[test]
+    fn activity_ranks_writers_and_my_mentions() {
+        let npub = "npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m";
+        let mut c = corpus();
+        add(&mut c, rec("chan", "m9", None, true, 100, &format!("hey @{npub}")));
+        let all = c.activity(&[]);
+        let who: Vec<(&str, u64, u32, u64)> = all.iter().map(|a| (a.npub.as_str(), a.wrote, a.messages, a.mentioned)).collect();
+        assert_eq!(who, [("npub1a", 4000, 1, 0), ("npub1b", 3000, 2, 0), ("npub1c", 1000, 1, 0), (npub, 0, 0, 100)]);
+        let dm: Vec<String> = c.activity(&["npub1a".into()]).into_iter().filter(|a| a.messages > 0).map(|a| a.npub).collect();
+        assert_eq!(dm, ["npub1a"]);
+        assert!(c.activity(&["nowhere".into()]).is_empty());
+    }
+
+    #[test]
+    fn histogram_counts_per_span_under_the_filter() {
+        let c = corpus();
+        assert_eq!(c.histogram(&Filter::default(), &[0, 1000, 3000, 5000]), [1, 2, 2]);
+        let chan = Filter { chats: vec!["chan".into()], after: Some(4000), ..Default::default() };
+        assert_eq!(c.histogram(&chan, &[0, 1000, 3000, 5000]), [1, 1, 1]);
+        assert_eq!(c.histogram(&Filter::default(), &[7]), Vec::<u32>::new());
     }
 
     #[test]

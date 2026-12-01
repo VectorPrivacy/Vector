@@ -19,12 +19,6 @@ use crate::data::Store;
 use crate::t;
 use crate::theme::*;
 
-/// Chats and people offered before anything is typed.
-const RECENT_PICKS: usize = 4;
-
-/// A channel's newest messages whose authors count as recently heard from.
-const RECENT_VOICES: usize = 30;
-
 /// Results listed at once; the count still covers every match.
 pub const LIMIT: usize = 200;
 
@@ -174,136 +168,209 @@ pub fn parse(text: &str) -> Parsed {
     out
 }
 
-/// A person or chat a filter value may name.
+/// A person, chat or Community a filter value may name.
 #[derive(Clone, Debug)]
 pub struct Named {
     pub id: String,
+    /// `#general` for a channel, a person's or a Community's name otherwise.
     pub name: String,
+    /// The Community a channel is in.
+    pub sub: Option<String>,
+    /// That Community's id, for its picture; for a Community entry, its own.
+    pub group: Option<String>,
+    /// A whole Community: every channel in it.
+    pub whole: bool,
     folded: String,
 }
 
-/// The people and chats filters resolve against, read from the store as search opens.
+impl Named {
+    fn new(id: String, name: String, sub: Option<String>, group: Option<String>, whole: bool) -> Self {
+        let folded = match &sub {
+            Some(s) => vector_core::search::fold(&format!("{name} {s}")),
+            None => vector_core::search::fold(&name),
+        };
+        Self { id, name, sub, group, whole, folded }
+    }
+}
+
+/// The people and chats filters resolve against, read from the store as search opens, each
+/// list most relevant first.
 #[derive(Clone, Default)]
 pub struct Directory {
     pub me: String,
     pub people: Vec<Named>,
     pub chats: Vec<Named>,
+    /// What the store says of each person before any message is read: DMs and recent posts.
+    base: std::collections::HashMap<String, f32>,
+    /// The chats the people order was last ranked for, and whether messages were read for it.
+    ranked: Option<(Vec<String>, bool)>,
+    /// `base` with every message's evidence added, once the messages are read.
+    wide: Option<std::collections::HashMap<String, f32>>,
+}
+
+/// How much a moment counts towards relevance: 1 now, halving every fortnight, never quite
+/// nothing.
+fn recency(at: u64, now: u64) -> f32 {
+    if at == 0 {
+        return 0.;
+    }
+    let days = now.saturating_sub(at) as f32 / 86_400_000.;
+    0.5f32.powf(days / 14.).max(0.03)
 }
 
 impl Directory {
     /// Everyone and every chat, most relevant first: the open chat's Community's channels, then
-    /// chats by their last activity; people as recently talked with or heard from, then the rest.
+    /// chats by their last activity.
     pub fn read(store: &Store, open: Option<&str>) -> Self {
-        let named = |id: String, name: String| Named { folded: vector_core::search::fold(&name), id, name };
-        let here = open.and_then(|id| store.community_of(id)).map(|c| c.community_id.clone());
-        let mut seen = std::collections::HashSet::new();
-        let mut people: Vec<Named> = Vec::new();
-        let mut person = |npub: &str, people: &mut Vec<Named>| {
-            if npub != store.my_npub && npub.starts_with("npub1") && store.profiles.contains_key(npub) && seen.insert(npub.to_string()) {
-                people.push(named(npub.to_string(), store.name(npub)));
-            }
-        };
-        // `store.chats` runs by last activity: a DM is its person, a channel its latest voices.
-        for chat in &store.chats {
-            if chat.chat_type == vector_core::ChatType::DirectMessage {
-                if store.listed(chat) {
-                    person(&chat.id, &mut people);
-                }
-            } else {
-                for m in chat.messages.iter().rev().take(RECENT_VOICES) {
-                    if let Some(n) = m.npub.as_deref() {
-                        person(n, &mut people);
-                    }
-                }
-            }
-        }
-        let mut rest: Vec<Named> = store
-            .profiles
-            .keys()
-            .filter(|n| **n != store.my_npub && !seen.contains(n.as_str()))
-            .map(|n| named(n.clone(), store.name(n)))
-            .collect();
-        rest.sort_by(|a, b| a.folded.cmp(&b.folded));
-        people.extend(rest);
-
-        let channel = |com: &crate::data::Community, ch: &crate::data::Channel| {
-            // i18n-exempt: channel sigil
-            named(ch.channel_id.clone(), format!("#{} · {}", ch.name, com.name))
-        };
+        let now = store.now_ms();
+        let mut base: std::collections::HashMap<String, f32> = std::collections::HashMap::new();
         let mut chats = Vec::new();
-        let mut listed = std::collections::HashSet::new();
-        if let Some(com) = here.as_deref().and_then(|id| store.community(id)) {
-            let mut own: Vec<&crate::data::Channel> = com.channels.iter().filter(|c| c.view != "voice").collect();
-            let at = |id: &str| store.chats.iter().position(|c| c.id == id).unwrap_or(usize::MAX);
-            own.sort_by_key(|c| at(&c.channel_id));
-            for ch in own {
-                listed.insert(ch.channel_id.clone());
-                chats.push(channel(com, ch));
-            }
-        }
+        let mut seen = std::collections::HashSet::new();
+        let mut dms = 0usize;
+        // The chat list's order: newest activity first.
         for chat in &store.chats {
-            if listed.contains(&chat.id) {
-                continue;
+            let last = crate::data::last_activity(chat);
+            for m in chat.messages.iter().rev().take(20) {
+                if let Some(n) = m.npub.as_ref().filter(|n| !m.mine && **n != store.my_npub) {
+                    *base.entry(n.clone()).or_default() += 0.5 * recency(m.at, now);
+                }
             }
             if chat.chat_type == vector_core::ChatType::DirectMessage {
                 if store.listed(chat) || chat.id == store.my_npub {
-                    listed.insert(chat.id.clone());
-                    chats.push(named(chat.id.clone(), store.name(&chat.id)));
+                    if chat.id != store.my_npub {
+                        // The chat list's own order counts too: whom you just spoke with leads.
+                        let place = 2. / (1. + dms as f32);
+                        dms += 1;
+                        *base.entry(chat.id.clone()).or_default() += 3. * recency(last, now) + place;
+                    }
+                    chats.push(Named::new(chat.id.clone(), store.name(&chat.id), None, None, false));
                 }
             } else if let Some(com) = store.community_of(&chat.id)
                 && let Some(ch) = com.channel(&chat.id).filter(|c| c.view != "voice")
             {
-                listed.insert(chat.id.clone());
-                chats.push(channel(com, ch));
+                seen.insert(ch.channel_id.clone());
+                // i18n-exempt: channel sigil
+                chats.push(Named::new(ch.channel_id.clone(), format!("#{}", ch.name), Some(com.name.clone()), Some(com.community_id.clone()), false));
             }
         }
         for com in &store.communities {
-            for ch in com.channels.iter().filter(|c| c.view != "voice" && !listed.contains(&c.channel_id)) {
-                chats.push(channel(com, ch));
+            for ch in com.channels.iter().filter(|c| c.view != "voice" && !seen.contains(&c.channel_id)) {
+                // i18n-exempt: channel sigil
+                chats.push(Named::new(ch.channel_id.clone(), format!("#{}", ch.name), Some(com.name.clone()), Some(com.community_id.clone()), false));
             }
         }
-        Self { me: store.my_npub.clone(), people, chats }
+        for com in &store.communities {
+            chats.push(Named::new(com.community_id.clone(), com.name.clone(), None, Some(com.community_id.clone()), true));
+        }
+        if let Some(here) = open.and_then(|id| store.community_of(id)).map(|c| c.community_id.clone()) {
+            // Stable: within each half, activity order holds.
+            chats.sort_by_key(|n| n.group.as_deref() != Some(here.as_str()) || n.whole);
+        }
+        let people: Vec<Named> =
+            store.profiles.keys().filter(|n| **n != store.my_npub).map(|n| Named::new(n.clone(), store.name(n), None, None, false)).collect();
+        let mut dir = Self { me: store.my_npub.clone(), people, chats, base, ranked: None, wide: None };
+        dir.rank(None, &[], now);
+        dir
     }
 
     /// A Community's members and channels, named as the Community names them.
     pub fn community(store: &Store, com: &crate::data::Community, members: impl Iterator<Item = String>) -> Self {
-        let named = |id: String, name: String| Named { folded: vector_core::search::fold(&name), id, name };
         let mut people: Vec<Named> = members
             .filter(|n| *n != store.my_npub)
             .map(|n| {
                 let name = store.name_in(&n, Some(&com.community_id));
-                named(n, name)
+                Named::new(n, name, None, None, false)
             })
             .collect();
-        people.sort_by(|a, b| a.folded.cmp(&b.folded));
+        people.sort_by(|a, b| a.id.cmp(&b.id));
         people.dedup_by(|a, b| a.id == b.id);
         let chats = com
             .channels
             .iter()
             .filter(|c| c.view != "voice")
             // i18n-exempt: channel sigil
-            .map(|ch| named(ch.channel_id.clone(), format!("#{}", ch.name)))
+            .map(|ch| Named::new(ch.channel_id.clone(), format!("#{}", ch.name), None, None, false))
             .collect();
-        Self { me: store.my_npub.clone(), people, chats }
+        let mut dir = Self { me: store.my_npub.clone(), people, chats, ..Default::default() };
+        dir.rank(None, &[], store.now_ms());
+        dir
     }
 
-    /// The best matches for `value`: exact names first, else names starting with it, else
-    /// names holding it.
-    fn matches<'a>(list: &'a [Named], value: &str) -> Vec<&'a Named> {
+    /// Orders people by how likely they are the one meant: whom this account talks to and
+    /// mentions, who wrote lately, and above all who wrote in `scope` (the chats searched).
+    /// Ranks again only when the scope or the messages read change.
+    pub fn rank(&mut self, corpus: Option<&Corpus>, scope: &[String], now: u64) {
+        let key = (scope.to_vec(), corpus.is_some());
+        if self.ranked.as_ref() == Some(&key) {
+            return;
+        }
+        let weight = |n: u32| 0.5 + 0.5 * ((1. + n as f32).ln() / 100f32.ln()).min(1.);
+        let mut score = match (corpus, &self.wide) {
+            (Some(_), Some(wide)) => wide.clone(),
+            (Some(c), None) => {
+                let mut wide = self.base.clone();
+                for a in c.activity(&[]) {
+                    *wide.entry(a.npub).or_default() += 1.5 * recency(a.wrote, now) * weight(a.messages) + 2. * recency(a.mentioned, now);
+                }
+                self.wide = Some(wide.clone());
+                wide
+            }
+            (None, _) => self.base.clone(),
+        };
+        if let Some(c) = corpus
+            && !scope.is_empty()
+        {
+            for a in c.activity(scope).into_iter().filter(|a| a.messages > 0) {
+                *score.entry(a.npub).or_default() += 1. + 4. * recency(a.wrote, now) * weight(a.messages);
+            }
+        }
+        let of = |n: &Named| score.get(&n.id).copied().unwrap_or(0.);
+        self.people.sort_by(|a, b| of(b).total_cmp(&of(a)).then_with(|| a.folded.cmp(&b.folded)));
+        self.ranked = Some(key);
+    }
+
+    /// A Community entry's channels, else the chat itself.
+    fn expand(&self, id: &str) -> Vec<String> {
+        match self.chats.iter().find(|n| n.id == id && n.whole) {
+            Some(com) => self.chats.iter().filter(|n| !n.whole && n.group == com.group).map(|n| n.id.clone()).collect(),
+            None => vec![id.to_string()],
+        }
+    }
+
+    /// How well `n` answers `v` (folded): 0 is its exact name, 1 its name's start, 2 the start
+    /// of a word of it for every word typed, 3 anywhere in it.
+    fn tier(n: &Named, v: &str, raw: &str) -> Option<u8> {
+        let bare = n.folded.trim_start_matches(['#', '@']);
+        let name = vector_core::search::fold(n.name.trim_start_matches(['#', '@']));
+        if name == v || n.id == raw {
+            return Some(0);
+        }
+        if bare.starts_with(v) {
+            return Some(1);
+        }
+        let words: Vec<&str> = bare.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        if v.split_whitespace().all(|t| words.iter().any(|w| w.starts_with(t))) {
+            return Some(2);
+        }
+        n.folded.contains(v).then_some(3)
+    }
+
+    /// Everything `value` could name, best first; ties keep the list's own order.
+    fn ranked_matches<'a>(list: &'a [Named], value: &str) -> Vec<(u8, &'a Named)> {
         let v = vector_core::search::fold(value.trim_start_matches(['@', '#']));
-        if v.is_empty() {
+        if v.trim().is_empty() {
             return Vec::new();
         }
-        let exact: Vec<&Named> = list.iter().filter(|n| n.folded == v || n.id == value).collect();
-        if !exact.is_empty() {
-            return exact;
-        }
-        let bare = |n: &&Named| n.folded.trim_start_matches('#').to_string();
-        let start: Vec<&Named> = list.iter().filter(|n| bare(n).starts_with(&v)).collect();
-        if !start.is_empty() {
-            return start;
-        }
-        list.iter().filter(|n| n.folded.contains(&v)).collect()
+        let mut out: Vec<(u8, &Named)> = list.iter().filter_map(|n| Self::tier(n, &v, value).map(|t| (t, n))).collect();
+        out.sort_by_key(|(t, _)| *t);
+        out
+    }
+
+    /// What a typed filter names: only its best matches.
+    fn matches<'a>(list: &'a [Named], value: &str) -> Vec<&'a Named> {
+        let all = Self::ranked_matches(list, value);
+        let best = all.first().map(|(t, _)| *t);
+        all.into_iter().take_while(|(t, _)| Some(*t) == best).map(|(_, n)| n).collect()
     }
 
     fn is_me(value: &str) -> bool {
@@ -311,19 +378,61 @@ impl Directory {
         // i18n-exempt: search syntax
         v == "me" || v == vector_core::search::fold(&t::search_me())
     }
+
+    pub fn chat(&self, id: &str) -> Option<&Named> {
+        self.chats.iter().find(|n| n.id == id)
+    }
+}
+
+/// A filter picked from a list rather than typed: it names exactly what was picked, so two
+/// channels called `#general` never blur together.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pin {
+    From(String),
+    Mentions(String),
+    /// A chat, a channel or a whole Community.
+    In(String),
+    Has(Has),
+    /// Whole days, both ends included.
+    Days(NaiveDate, NaiveDate),
+}
+
+impl Pin {
+    pub fn key(&self) -> Key {
+        match self {
+            Pin::From(_) => Key::From,
+            Pin::Mentions(_) => Key::Mentions,
+            Pin::In(_) => Key::In,
+            Pin::Has(_) => Key::Has,
+            Pin::Days(..) => Key::During,
+        }
+    }
+}
+
+/// Local ms from the start of `a` to the end of `b`.
+pub fn days_ms(a: NaiveDate, b: NaiveDate) -> Option<(u64, u64)> {
+    let start = Local.from_local_datetime(&a.and_hms_opt(0, 0, 0)?).earliest()?.timestamp_millis();
+    let end = Local.from_local_datetime(&b.and_hms_milli_opt(23, 59, 59, 999)?).latest()?.timestamp_millis();
+    Some((start.max(0) as u64, end.max(0) as u64))
 }
 
 /// Day bounds in local ms for `2026-11-18`, `2026-11`, `2026`, `today` or `yesterday`, or a
 /// span of them, `2026-11-02..2026-11-08`: the first's start to the last's end.
 pub fn day_span(value: &str, now_ms: u64) -> Option<(u64, u64)> {
+    let (a, b) = day_range(value, now_ms)?;
+    days_ms(a, b)
+}
+
+/// The days `value` names, as [`day_span`] reads it.
+pub fn day_range(value: &str, now_ms: u64) -> Option<(NaiveDate, NaiveDate)> {
     if let Some((a, b)) = value.split_once("..") {
-        let (start, _) = day_span(a, now_ms)?;
-        let (_, end) = day_span(b, now_ms)?;
+        let (start, _) = day_range(a, now_ms)?;
+        let (_, end) = day_range(b, now_ms)?;
         return (start <= end).then_some((start, end));
     }
     let v = value.trim().to_ascii_lowercase();
     let today = Local.timestamp_millis_opt(now_ms as i64).single()?.date_naive();
-    let (from, to) = match v.as_str() {
+    Some(match v.as_str() {
         // i18n-exempt: search syntax
         "today" => (today, today),
         // i18n-exempt: search syntax
@@ -347,18 +456,34 @@ pub fn day_span(value: &str, now_ms: u64) -> Option<(u64, u64)> {
                 _ => return None,
             }
         }
-    };
-    let start = Local.from_local_datetime(&from.and_hms_opt(0, 0, 0)?).earliest()?.timestamp_millis();
-    let end = Local.from_local_datetime(&to.and_hms_milli_opt(23, 59, 59, 999)?).latest()?.timestamp_millis();
-    Some((start.max(0) as u64, end.max(0) as u64))
+    })
 }
 
 /// Matches nothing: a filter whose value names no one.
 const NOBODY: &str = "\u{0}";
 
-/// The filter the tokens ask for. An empty value (still being typed) asks for nothing.
-pub fn filter_of(tokens: &[Token], dir: &Directory, now_ms: u64, oldest: bool) -> Filter {
+fn narrow(f: &mut Filter, start: u64, end: u64) {
+    f.after = Some(f.after.map_or(start, |a| a.max(start)));
+    f.before = Some(f.before.map_or(end, |b| b.min(end)));
+}
+
+/// The filter the typed tokens and the picked pins ask for together. An empty value (still
+/// being typed) asks for nothing.
+pub fn filter_of(tokens: &[Token], pins: &[Pin], dir: &Directory, now_ms: u64, oldest: bool) -> Filter {
     let mut f = Filter { oldest, ..Default::default() };
+    for pin in pins {
+        match pin {
+            Pin::From(n) if *n == dir.me => f.from_me = true,
+            Pin::From(n) => f.from.push(n.clone()),
+            Pin::Mentions(n) => f.mentions.push(n.clone()),
+            Pin::In(id) => f.chats.extend(dir.expand(id)),
+            Pin::Has(h) => f.has |= *h,
+            Pin::Days(a, b) => match days_ms(*a, *b) {
+                Some((s, e)) => narrow(&mut f, s, e),
+                None => f.chats.push(NOBODY.into()),
+            },
+        }
+    }
     for tok in tokens.iter().filter(|t| !t.value.is_empty()) {
         match tok.key {
             Key::From | Key::Mentions => {
@@ -390,16 +515,15 @@ pub fn filter_of(tokens: &[Token], dir: &Directory, now_ms: u64, oldest: bool) -
                 if found.is_empty() {
                     f.chats.push(NOBODY.into());
                 }
-                f.chats.extend(found.into_iter().map(|n| n.id.clone()));
+                for n in found {
+                    f.chats.extend(dir.expand(&n.id));
+                }
             }
             Key::Before | Key::After | Key::During => match day_span(&tok.value, now_ms) {
                 Some((start, end)) => match tok.key {
                     Key::Before => f.before = Some(f.before.map_or(start - 1, |b| b.min(start - 1))),
                     Key::After => f.after = Some(f.after.map_or(end + 1, |a| a.max(end + 1))),
-                    _ => {
-                        f.after = Some(f.after.map_or(start, |a| a.max(start)));
-                        f.before = Some(f.before.map_or(end, |b| b.min(end)));
-                    }
+                    _ => narrow(&mut f, start, end),
                 },
                 None => f.chats.push(NOBODY.into()),
             },
@@ -408,33 +532,23 @@ pub fn filter_of(tokens: &[Token], dir: &Directory, now_ms: u64, oldest: bool) -
     f
 }
 
-/// `text` with its date filters swapped for one asking for `span`, or none.
-pub fn with_dates(text: &str, tokens: &[Token], span: Option<(NaiveDate, NaiveDate)>) -> String {
-    let mut out = text.to_string();
-    let mut dated: Vec<&Token> = tokens.iter().filter(|t| matches!(t.key, Key::Before | Key::After | Key::During)).collect();
-    dated.sort_by_key(|t| std::cmp::Reverse(t.range.start));
-    for tok in dated {
-        out.replace_range(tok.range.clone(), "");
-    }
-    let mut out = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    if let Some((a, b)) = span {
-        let iso = |d: NaiveDate| d.format("%Y-%m-%d").to_string(); // i18n-exempt: search syntax
-        let value = if a == b { iso(a) } else { format!("{}..{}", iso(a), iso(b)) };
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&format!("{}:{value} ", Key::During.word()));
-    } else if !out.is_empty() {
-        out.push(' ');
-    }
-    out
-}
-
 /// What the suggestion list offers for the word at the caret.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suggest {
     Key(Key),
-    Value { key: Key, value: String, label: SharedString, npub: Option<String> },
+    /// The calendar.
+    Dates,
+    Value {
+        key: Key,
+        /// What completing it types, where it can't be picked as a [`Pin`].
+        value: String,
+        label: SharedString,
+        hint: Option<SharedString>,
+        npub: Option<String>,
+        /// A Community whose picture leads the row.
+        group: Option<String>,
+        pin: Option<Pin>,
+    },
 }
 
 /// The word under the caret, when the caret ends it.
@@ -453,20 +567,43 @@ fn word_at(text: &str, caret: usize) -> (Range<usize>, &str) {
     (start..caret, &text[start..caret])
 }
 
+/// The filter key being typed at the caret, if any.
+pub fn typing_key(text: &str, caret: usize) -> Option<Key> {
+    let (_, word) = word_at(text, caret);
+    word.split_once(':').and_then(|(k, _)| Key::parse(k))
+}
+
+/// Rows a suggestion list shows at most.
+const SHOWN: usize = 8;
+
+/// Chats and people offered before anything is typed.
+const RECENT_PICKS: usize = 4;
+
+fn in_value(n: &Named) -> Suggest {
+    Suggest::Value {
+        key: Key::In,
+        value: n.name.clone(),
+        label: n.name.clone().into(),
+        hint: if n.whole { Some(t::search_all_channels()) } else { n.sub.clone().map(Into::into) },
+        npub: (n.group.is_none() && n.id.starts_with("npub1")).then(|| n.id.clone()),
+        group: n.group.clone(),
+        pin: Some(Pin::In(n.id.clone())),
+    }
+}
+
 pub fn suggestions(text: &str, caret: usize, dir: &Directory, now_ms: u64) -> (Range<usize>, Vec<Suggest>) {
     let (range, word) = word_at(text, caret);
     if text.trim().is_empty() {
-        // Where you've just been and who you've just heard from: one tap scopes the search.
-        let chats = dir.chats.iter().take(RECENT_PICKS).map(|n| {
-            let npub = n.id.starts_with("npub1").then(|| n.id.clone());
-            let short = n.name.split(" · ").next().unwrap_or(&n.name).to_string();
-            Suggest::Value { key: Key::In, value: short, label: n.name.clone().into(), npub }
-        });
+        // Where you've just been and who you've just heard from: one tap narrows to them.
+        let chats = dir.chats.iter().filter(|n| !n.whole).take(RECENT_PICKS).map(|n| in_value(n));
         let people = dir.people.iter().take(RECENT_PICKS).map(|n| Suggest::Value {
             key: Key::From,
             value: n.name.clone(),
             label: n.name.clone().into(),
+            hint: None,
             npub: Some(n.id.clone()),
+            group: None,
+            pin: Some(Pin::From(n.id.clone())),
         });
         return (range, chats.chain(people).collect());
     }
@@ -480,64 +617,80 @@ pub fn suggestions(text: &str, caret: usize, dir: &Directory, now_ms: u64) -> (R
         return (range, keys);
     };
     let Some(key) = Key::parse(k) else { return (range, Vec::new()) };
-    let partial = partial.trim_start_matches('"');
-    let value = |value: String, label: SharedString, npub: Option<String>| Suggest::Value { key, value, label, npub };
+    let partial = partial.trim_start_matches('"').trim_end_matches('"');
     let list = match key {
         Key::From | Key::Mentions => {
             let mut out = Vec::new();
             let me = t::search_me();
+            let pin = |n: &str| Some(if key == Key::From { Pin::From(n.to_string()) } else { Pin::Mentions(n.to_string()) });
             if partial.is_empty() || vector_core::search::fold(&me).starts_with(&vector_core::search::fold(partial)) {
                 // i18n-exempt: search syntax
-                out.push(value("me".into(), me, Some(dir.me.clone())));
+                out.push(Suggest::Value { key, value: "me".into(), label: me, hint: None, npub: Some(dir.me.clone()), group: None, pin: pin(&dir.me) });
             }
-            let people: Vec<&Named> = if partial.is_empty() { dir.people.iter().collect() } else { Directory::matches(&dir.people, partial) };
-            out.extend(people.into_iter().take(8).map(|n| value(n.name.clone(), n.name.clone().into(), Some(n.id.clone()))));
+            let people: Vec<&Named> = if partial.is_empty() {
+                dir.people.iter().collect()
+            } else {
+                Directory::ranked_matches(&dir.people, partial).into_iter().map(|(_, n)| n).collect()
+            };
+            out.extend(people.into_iter().take(SHOWN).map(|n| Suggest::Value {
+                key,
+                value: n.name.clone(),
+                label: n.name.clone().into(),
+                hint: None,
+                npub: Some(n.id.clone()),
+                group: None,
+                pin: pin(&n.id),
+            }));
             out
         }
         Key::In => {
-            let chats: Vec<&Named> = if partial.is_empty() { dir.chats.iter().collect() } else { Directory::matches(&dir.chats, partial) };
-            chats
-                .into_iter()
-                .take(8)
-                .map(|n| {
-                    let npub = n.id.starts_with("npub1").then(|| n.id.clone());
-                    let short = n.name.split(" · ").next().unwrap_or(&n.name).to_string();
-                    value(short, n.name.clone().into(), npub)
-                })
-                .collect()
+            let chats: Vec<&Named> = if partial.is_empty() {
+                dir.chats.iter().collect()
+            } else {
+                Directory::ranked_matches(&dir.chats, partial).into_iter().map(|(_, n)| n).collect()
+            };
+            chats.into_iter().take(SHOWN).map(in_value).collect()
         }
         Key::Has => HAS[..5]
             .iter()
             .filter(|(w, _)| w.starts_with(&partial.to_ascii_lowercase()))
-            .map(|(w, h)| value(w.to_string(), has_label(*h), None))
+            .map(|(w, h)| Suggest::Value { key, value: w.to_string(), label: has_label(*h), hint: None, npub: None, group: None, pin: Some(Pin::Has(*h)) })
             .collect(),
         Key::Before | Key::After | Key::During => {
+            let during = key == Key::During;
+            let day = |value: String, label: SharedString| {
+                let pin = during.then(|| day_range(&value, now_ms).map(|(a, b)| Pin::Days(a, b))).flatten();
+                Suggest::Value { key, value, label, hint: None, npub: None, group: None, pin }
+            };
             let mut out = vec![
                 // i18n-exempt: search syntax
-                value("today".into(), t::search_today(), None),
+                day("today".into(), t::search_today()),
                 // i18n-exempt: search syntax
-                value("yesterday".into(), t::search_yesterday(), None),
+                day("yesterday".into(), t::search_yesterday()),
             ];
             out.retain(|s| matches!(s, Suggest::Value { value, .. } if value.starts_with(&partial.to_ascii_lowercase())));
             if let Some(d) = Local.timestamp_millis_opt(now_ms as i64).single() {
                 let iso = format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day());
                 if iso.starts_with(partial) && !partial.is_empty() {
-                    out.push(value(iso.clone(), iso.into(), None));
+                    out.push(day(iso.clone(), iso.into()));
                 }
             }
             if day_span(partial, now_ms).is_some() && !out.iter().any(|s| matches!(s, Suggest::Value { value, .. } if value == partial)) {
-                out.insert(0, value(partial.to_string(), partial.to_string().into(), None));
+                out.insert(0, day(partial.to_string(), partial.to_string().into()));
             }
+            out.push(Suggest::Dates);
             out
         }
     };
     (range, list)
 }
 
-/// What picking a suggestion writes in place of the word at the caret.
+/// What picking a suggestion writes in place of the word at the caret, where it is typed
+/// rather than pinned.
 pub fn completion(s: &Suggest) -> String {
     match s {
         Suggest::Key(k) => format!("{}:", k.word()),
+        Suggest::Dates => String::new(),
         Suggest::Value { key, value, .. } if value.contains(' ') => format!("{}:\"{}\" ", key.word(), value),
         Suggest::Value { key, value, .. } => format!("{}:{} ", key.word(), value),
     }
@@ -562,34 +715,45 @@ pub fn fixture_corpus(store: &Store) -> Corpus {
         }
     }
     records.sort_by_key(|r| std::cmp::Reverse(r.at));
-    build(&records, &names(store), &blocked(store))
+    let mut b = Builder::new(store);
+    records.into_iter().for_each(|r| b.push(r));
+    b.finish()
 }
 
-/// Display names by npub, for naming mentions in what is searched.
-pub fn names(store: &Store) -> std::collections::HashMap<String, String> {
-    store.profiles.keys().map(|n| (n.clone(), store.name(n))).collect()
+/// Builds a corpus a record at a time, so the plaintext is never held twice: mentions named,
+/// blocked people left out. DMs carry no author on their side's messages, so a DM's own id
+/// stands in.
+pub struct Builder {
+    corpus: Corpus,
+    names: std::collections::HashMap<String, String>,
+    blocked: std::collections::HashSet<String>,
 }
 
-pub fn blocked(store: &Store) -> std::collections::HashSet<String> {
-    store.profiles.iter().filter(|(_, p)| p.is_blocked).map(|(n, _)| n.clone()).collect()
-}
-
-/// A corpus from records: mentions named, blocked people left out. DMs carry no author on
-/// their side's messages, so a DM's own id stands in.
-pub fn build(records: &[Record], names: &std::collections::HashMap<String, String>, blocked: &std::collections::HashSet<String>) -> Corpus {
-    let mut corpus = Corpus::new();
-    for r in records {
-        let mut r = std::borrow::Cow::Borrowed(r);
-        if r.author.is_none() && r.chat.starts_with("npub1") && !r.mine {
-            r.to_mut().author = Some(r.chat.clone());
+impl Builder {
+    /// Names and blocks as the store holds them now; the builder can then go to another thread.
+    pub fn new(store: &Store) -> Self {
+        Self {
+            corpus: Corpus::new(),
+            names: store.profiles.keys().map(|n| (n.clone(), store.name(n))).collect(),
+            blocked: store.profiles.iter().filter(|(_, p)| p.is_blocked).map(|(n, _)| n.clone()).collect(),
         }
-        if r.author.as_ref().is_some_and(|a| blocked.contains(a)) {
-            continue;
-        }
-        let shown = vector_core::search::name_mentions(&r.text, |n| names.get(n).cloned());
-        corpus.push(&r, &shown);
     }
-    corpus
+
+    pub fn push(&mut self, mut r: Record) {
+        if r.author.is_none() && r.chat.starts_with("npub1") && !r.mine {
+            r.author = Some(r.chat.clone());
+        }
+        if r.author.as_ref().is_some_and(|a| self.blocked.contains(a)) {
+            return;
+        }
+        let shown = vector_core::search::name_mentions(&r.text, |n| self.names.get(n).cloned());
+        self.corpus.push(&r, &shown);
+    }
+
+    pub fn finish(mut self) -> Corpus {
+        self.corpus.shrink();
+        self.corpus
+    }
 }
 
 pub struct Search {
@@ -597,11 +761,21 @@ pub struct Search {
     pub dir: Directory,
     /// `None` while the messages are read.
     pub corpus: Option<Arc<Corpus>>,
+    /// How far reading the messages is, in ten-thousandths.
+    pub progress: Arc<std::sync::atomic::AtomicU32>,
+    /// The share of the ring drawn last, easing towards `progress`.
+    fill: std::cell::Cell<f32>,
     pub found: Found,
     pub parsed: Parsed,
+    /// Filters picked from the bar or the suggestions.
+    pub pins: Vec<Pin>,
+    /// The date picker, while it is open.
+    pub calendar: Option<crate::rangepick::RangePick>,
     pub suggest: Vec<Suggest>,
     /// Where the word being completed sits in the field.
     pub suggest_at: Range<usize>,
+    /// The filter key being typed, for the bar to mark.
+    pub typing: Option<Key>,
     /// The highlighted row: of the suggestions while they show, else of the results.
     pub sel: usize,
     pub oldest: bool,
@@ -611,10 +785,6 @@ pub struct Search {
     /// The chats searched when no `in:` names one; empty is every chat.
     pub scope: Vec<String>,
     pub loading: bool,
-    /// How far the messages have been read, while `corpus` is `None`.
-    pub progress: Arc<vector_core::search::Progress>,
-    /// The calendar over the results, while a date is being picked.
-    pub picker: Option<crate::datepick::DateRange>,
     /// Drawn snippets by corpus doc, for the query on screen.
     drawn: std::cell::RefCell<std::collections::HashMap<u32, Rc<[Atom]>>>,
     /// Attachments of results the open chats don't hold, by message: None while read.
@@ -644,18 +814,21 @@ impl Search {
             input,
             dir,
             corpus: None,
+            progress: Default::default(),
+            fill: std::cell::Cell::new(0.),
             found: Found::default(),
             parsed: Parsed::default(),
+            pins: Vec::new(),
+            calendar: None,
             suggest: Vec::new(),
             suggest_at: 0..0,
+            typing: None,
             sel: 0,
             oldest: false,
             scroll: gpui::ScrollHandle::new(),
             took: 0,
             scope: Vec::new(),
             loading: false,
-            progress: Default::default(),
-            picker: None,
             drawn: Default::default(),
             atts: Default::default(),
         }
@@ -664,13 +837,20 @@ impl Search {
     /// Re-reads the field: filters, suggestions and results.
     pub fn refresh(&mut self, text: &str, caret: usize, now_ms: u64) {
         self.parsed = parse(text);
-        let (at, list) = suggestions(text, caret, &self.dir, now_ms);
-        self.suggest_at = at;
-        self.suggest = list;
-        let mut filter = filter_of(&self.parsed.tokens, &self.dir, now_ms, self.oldest);
+        let mut filter = filter_of(&self.parsed.tokens, &self.pins, &self.dir, now_ms, self.oldest);
         if filter.chats.is_empty() {
             filter.chats = self.scope.clone();
         }
+        // People who wrote where the search looks come first.
+        let scope: Vec<String> = filter.chats.iter().filter(|c| c.as_str() != NOBODY).cloned().collect();
+        self.dir.rank(self.corpus.as_deref(), &scope, now_ms);
+        let (at, mut list) = suggestions(text, caret, &self.dir, now_ms);
+        if text.trim().is_empty() && !self.pins.is_empty() {
+            list.clear();
+        }
+        self.suggest_at = at;
+        self.suggest = list;
+        self.typing = typing_key(text, caret);
         let query = Query::parse(&self.parsed.words);
         let t0 = std::time::Instant::now();
         self.found = match &self.corpus {
@@ -678,9 +858,54 @@ impl Search {
             None => Found::default(),
         };
         self.took = t0.elapsed().as_micros();
+        self.mark_days(&filter);
         self.drawn.borrow_mut().clear();
         self.sel = 0;
         self.scroll.scroll_to_item(0);
+    }
+
+    /// The months the date picker shows, given how wide the panel is.
+    pub fn months(slim: bool) -> usize {
+        if slim { 1 } else { 2 }
+    }
+
+    /// Lights the picker's days that hold messages the other filters let through.
+    fn mark_days(&mut self, filter: &Filter) {
+        let (Some(cal), Some(corpus)) = (self.calendar.as_mut(), self.corpus.as_ref()) else { return };
+        let (first, after) = cal.days(2);
+        let days = (after - first).num_days().max(0) as usize;
+        let bounds: Option<Vec<u64>> = (0..=days).map(|i| { let d = first + chrono::Duration::days(i as i64); days_ms(d, d) }.map(|(s, _)| s)).collect();
+        if let Some(bounds) = bounds {
+            let unbounded = Filter { after: None, before: None, ..filter.clone() };
+            cal.set_marks(first, corpus.histogram(&unbounded, &bounds));
+        }
+    }
+
+    /// The days pinned, if any.
+    pub fn days(&self) -> Option<(NaiveDate, NaiveDate)> {
+        self.pins.iter().find_map(|p| match p {
+            Pin::Days(a, b) => Some((*a, *b)),
+            _ => None,
+        })
+    }
+
+    /// Pins `pin`; a span of days replaces the one before it, and a pin already there stays one.
+    pub fn pin(&mut self, pin: Pin) {
+        if matches!(pin, Pin::Days(..)) {
+            self.pins.retain(|p| !matches!(p, Pin::Days(..)));
+        }
+        if !self.pins.contains(&pin) {
+            self.pins.push(pin);
+        }
+    }
+
+    /// The ring's share for this frame: eased towards what has been read, never quite empty.
+    pub fn ring_fill(&self) -> f32 {
+        let target = self.progress.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10_000.;
+        let shown = self.fill.get();
+        let next = if target < shown { target } else { shown + (target - shown) * 0.25 };
+        self.fill.set(next);
+        next.max(0.04)
     }
 
     /// `hit`'s snippet drawn as its message is, or `None` for the plain one.
@@ -696,14 +921,6 @@ impl Search {
             self.drawn.borrow_mut().insert(hit.doc, atoms.clone());
         }
         Some(atoms)
-    }
-
-    /// The day or span a `during:` asks for, as days.
-    pub fn date_span(&self, now_ms: u64) -> Option<(NaiveDate, NaiveDate)> {
-        let tok = self.parsed.tokens.iter().rev().find(|t| t.key == Key::During && !t.value.is_empty())?;
-        let (start, end) = day_span(&tok.value, now_ms)?;
-        let day = |ms: u64| Local.timestamp_millis_opt(ms as i64).single().map(|d| d.date_naive());
-        Some((day(start)?, day(end)?))
     }
 
     pub fn showing_suggestions(&self) -> bool {
@@ -732,7 +949,6 @@ impl Search {
     }
 }
 
-#[derive(Clone)]
 pub enum Act {
     Close,
     Pick(usize),
@@ -742,11 +958,12 @@ pub enum Act {
     Suggest(usize),
     Sort,
     Unfilter(Range<usize>),
-    /// A filter button: starts that filter in the field.
+    /// A filter bar button: start typing that filter.
     Key(Key),
-    /// The date button: shows or hides the calendar.
+    /// Opens or closes the date picker.
     Dates,
-    Date(crate::datepick::Act),
+    Calendar(crate::rangepick::PickAct),
+    Unpin(usize),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -976,20 +1193,6 @@ fn snippet(text: &str, marks: &[Range<usize>]) -> StyledText {
     StyledText::new(text.to_string()).with_highlights(marks.iter().map(|r| (r.clone(), mark)))
 }
 
-fn dated(ms: u64) -> Option<NaiveDate> {
-    Local.timestamp_millis_opt(ms as i64).single().map(|d| d.date_naive())
-}
-
-/// A day, or a first and last day, as the reader's language writes dates.
-fn span_label(a: NaiveDate, b: NaiveDate) -> String {
-    let show = |d: NaiveDate| {
-        d.and_hms_opt(12, 0, 0)
-            .and_then(|t| Local.from_local_datetime(&t).single())
-            .map_or_else(|| d.to_string(), |t| crate::dates::date(&t, crate::dates::DateStyle::Medium))
-    };
-    if a == b { show(a) } else { format!("{} – {}", show(a), show(b)) } // i18n-exempt: span dash
-}
-
 fn chip(tok: &Token, store: &Store, dir: &Directory, on: &OnAct) -> AnyElement {
     let shown: String = match tok.key {
         Key::From | Key::Mentions if Directory::is_me(&tok.value) => t::search_you().to_string(),
@@ -1001,9 +1204,14 @@ fn chip(tok: &Token, store: &Store, dir: &Directory, on: &OnAct) -> AnyElement {
             }
         }
         Key::Has => HAS.iter().find(|(w, _)| *w == tok.value.to_ascii_lowercase()).map_or(tok.value.clone(), |(_, h)| has_label(*h).to_string()),
-        Key::Before | Key::After | Key::During => day_span(&tok.value, store.now_ms())
-            .and_then(|(a, b)| Some((dated(a)?, dated(b)?)))
-            .map_or(tok.value.clone(), |(a, b)| span_label(a, b)),
+        Key::Before | Key::After | Key::During => {
+            let now = store.now_ms();
+            let today = Local.timestamp_millis_opt(now as i64).single().map(|d| d.date_naive());
+            match (day_range(&tok.value, now), today) {
+                (Some((a, b)), Some(today)) => crate::rangepick::label(a, b, today),
+                _ => tok.value.clone(),
+            }
+        }
         _ => tok.value.clone(),
     };
     let range = tok.range.clone();
@@ -1039,6 +1247,123 @@ fn chip(tok: &Token, store: &Store, dir: &Directory, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+/// A Community's picture, small and rounded square, or the channel sigil without one.
+fn group_pic(store: &Store, group: &str, size: f32) -> AnyElement {
+    match store.icon(group) {
+        Some(p) => crate::pic::img_face(p, size).object_fit(gpui::ObjectFit::Cover).size(px(size)).rounded(px(size / 3.6)).into_any_element(),
+        None => div()
+            .size(px(size))
+            .rounded(px(size / 3.6))
+            .bg(white_a(0.08))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(svg().path("icons/channel-hash.svg").size(px(size * 0.6)).text_color(c(ICON_MUTED)))
+            .into_any_element(),
+    }
+}
+
+fn bar_label(key: Key) -> SharedString {
+    match key {
+        Key::From => t::search_filter_from(),
+        Key::Mentions => t::search_filter_mentions(),
+        Key::Has => t::search_filter_has(),
+        Key::In => t::search_filter_in(),
+        Key::Before | Key::After | Key::During => t::search_filter_date(),
+    }
+}
+
+fn bar_icon(key: Key) -> &'static str {
+    match key {
+        Key::From => "icons/user-circle.svg",
+        Key::Mentions => "icons/at.svg",
+        Key::Has => "icons/attachment.svg",
+        Key::In => "icons/channel-hash.svg",
+        Key::Before | Key::After | Key::During => "ui/calendar.svg",
+    }
+}
+
+fn pill() -> gpui::Div {
+    div().flex().flex_shrink_0().items_center().gap(px(6.)).h(px(28.)).rounded(px(14.)).text_size(px(13.)).whitespace_nowrap()
+}
+
+/// A picked filter: what it is, what it names, and a way to take it off.
+fn pin_chip(i: usize, pin: &Pin, s: &Search, store: &Store, on: &OnAct) -> AnyElement {
+    let face = |n: &str| crate::ui::avatar(store, n, 18.);
+    let (lead, name, sub): (AnyElement, String, Option<String>) = match pin {
+        Pin::From(n) | Pin::Mentions(n) if *n == s.dir.me => (face(n), t::search_you().to_string(), None),
+        Pin::From(n) | Pin::Mentions(n) => (face(n), store.name(n), None),
+        Pin::In(id) => match s.dir.chat(id) {
+            Some(n) if n.group.is_some() => (group_pic(store, n.group.as_deref().unwrap_or_default(), 18.), n.name.clone(), n.sub.clone()),
+            Some(n) => (face(&n.id), n.name.clone(), None),
+            None => (face(id), store.name(id), None),
+        },
+        Pin::Has(h) => (svg().path(has_icon(*h)).size(px(14.)).text_color(c(ICON_MUTED)).into_any_element(), has_label(*h).to_string(), None),
+        Pin::Days(a, b) => {
+            let today = Local.timestamp_millis_opt(store.now_ms() as i64).single().map_or(*b, |d| d.date_naive());
+            (svg().path("ui/calendar.svg").size(px(14.)).text_color(c(ICON_MUTED)).into_any_element(), crate::rangepick::label(*a, *b, today), None)
+        }
+    };
+    let days = matches!(pin, Pin::Days(..));
+    pill()
+        .id(SharedString::from(format!("search-pin-{i}")))
+        .pl(px(5.))
+        .pr(px(4.))
+        .bg(white_a(0.09))
+        .border_1()
+        .border_color(white_a(0.14))
+        .when(days, |d| d.cursor_pointer().hover(|d| d.bg(white_a(0.12))).on_click(click(on, || Act::Dates)))
+        .child(lead)
+        .child(div().text_color(c(LIST_TIME)).child(bar_label(pin.key())))
+        .child(div().text_color(c(TEXT)).font_weight(FontWeight::SEMIBOLD).max_w(px(180.)).overflow_hidden().text_ellipsis().child(name))
+        .children(sub.map(|sub| div().text_color(c(LIST_TIME)).max_w(px(140.)).overflow_hidden().text_ellipsis().child(sub)))
+        .child(
+            div()
+                .id(SharedString::from(format!("search-unpin-{i}")))
+                .tip(t::search_remove_filter())
+                .size(px(20.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(white_a(0.14)))
+                .on_click(click(on, move || Act::Unpin(i)))
+                .child(svg().path("icons/x.svg").size(px(10.)).text_color(white_a(0.7))),
+        )
+        .into_any_element()
+}
+
+/// A filter to add: one click starts it, its list or calendar follows.
+fn bar_button(key: Key, on_now: bool, on: &OnAct) -> AnyElement {
+    let dates = matches!(key, Key::During);
+    pill()
+        .id(SharedString::from(format!("search-bar-{}", key.word())))
+        .px(px(10.))
+        .border_1()
+        .border_color(if on_now { white_a(0.3) } else { white_a(0.1) })
+        .when(on_now, |d| d.bg(white_a(0.08)))
+        .text_color(if on_now { c(TEXT) } else { white_a(0.72) })
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.06)).text_color(c(TEXT)))
+        .on_click(click(on, move || if dates { Act::Dates } else { Act::Key(key) }))
+        .child(svg().path(bar_icon(key)).size(px(13.)).text_color(c(ICON_MUTED)))
+        .child(bar_label(key))
+        .child(svg().path("icons/chevron-down.svg").size(px(10.)).text_color(white_a(0.4)))
+        .into_any_element()
+}
+
+/// The minimal loading state: a ring that fills as the messages are read.
+fn reading(s: &Search, size: f32) -> AnyElement {
+    let fill = s.ring_fill();
+    div()
+        .id("search-reading")
+        .tip(t::search_indexing())
+        .size(px(size))
+        .child(crate::attachments::spinner(size, (size / 14.).max(2.), 0.9, fill, white_a(0.1), c(ACCENT)))
+        .into_any_element()
+}
+
 fn suggestion_row(i: usize, s: &Suggest, sel: bool, store: &Store, compact: bool, on: &OnAct) -> AnyElement {
     let (lead_px, glyph) = if compact { (22., 12.) } else { (28., 15.) };
     let (lead, title, hint): (AnyElement, SharedString, Option<SharedString>) = match s {
@@ -1055,10 +1380,24 @@ fn suggestion_row(i: usize, s: &Suggest, sel: bool, store: &Store, compact: bool
             format!("{}:", k.word()).into(),
             Some(k.label()),
         ),
-        Suggest::Value { key, label, npub, .. } => {
-            let lead = match (npub, key) {
-                (Some(n), _) => crate::ui::avatar(store, n, lead_px),
-                (None, k) => {
+        Suggest::Dates => (
+            div()
+                .size(px(lead_px))
+                .rounded(px(lead_px / 4.))
+                .bg(white_a(0.06))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path("ui/calendar.svg").size(px(glyph)).text_color(c(ICON_MUTED)))
+                .into_any_element(),
+            t::search_pick_dates(),
+            None,
+        ),
+        Suggest::Value { key, label, npub, group, hint, .. } => {
+            let lead = match (npub, group, key) {
+                (_, Some(g), _) => group_pic(store, g, lead_px),
+                (Some(n), _, _) => crate::ui::avatar(store, n, lead_px),
+                (None, None, k) => {
                     let path = match (k, s) {
                         (Key::Has, Suggest::Value { value, .. }) => HAS.iter().find(|(w, _)| w == value).map_or(k.icon(), |(_, h)| has_icon(*h)),
                         _ => k.icon(),
@@ -1074,7 +1413,7 @@ fn suggestion_row(i: usize, s: &Suggest, sel: bool, store: &Store, compact: bool
                         .into_any_element()
                 }
             };
-            (lead, label.clone(), None)
+            (lead, label.clone(), hint.clone())
         }
     };
     div()
@@ -1103,7 +1442,7 @@ fn suggestion_row(i: usize, s: &Suggest, sel: bool, store: &Store, compact: bool
                 .items_baseline()
                 .gap(px(10.))
                 .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(if compact { 13. } else { 15. })).whitespace_nowrap().child(title))
-                .children(hint.filter(|_| !compact).map(|h| div().text_size(px(13.)).text_color(c(LIST_TIME)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(h))),
+                .children(hint.map(|h| div().min_w_0().text_size(px(if compact { 11. } else { 13. })).text_color(c(LIST_TIME)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(h))),
         )
         .into_any_element()
 }
@@ -1328,7 +1667,7 @@ fn mini_row(i: usize, hit: &vector_core::search::Hit, drawn: Option<Rc<[Atom]>>,
 /// else the members whose names match and the messages that do.
 pub fn mini(s: &Search, store: &Store, open: &str, members: Vec<AnyElement>, matched: usize, on: &OnAct) -> Vec<AnyElement> {
     if s.showing_suggestions() {
-        return s.suggest.iter().enumerate().map(|(i, sg)| suggestion_row(i, sg, i == s.sel, store, true, on)).collect();
+        return s.suggest.iter().enumerate().filter(|(_, sg)| **sg != Suggest::Dates).map(|(i, sg)| suggestion_row(i, sg, i == s.sel, store, true, on)).collect();
     }
     let now = store.now_ms();
     let mut out = Vec::new();
@@ -1339,7 +1678,7 @@ pub fn mini(s: &Search, store: &Store, open: &str, members: Vec<AnyElement>, mat
     let messages = (s.corpus.is_some() && !s.loading).then_some(s.found.total);
     out.push(div().when(!out.is_empty(), |d| d.mt(px(10.))).child(mini_label(t::search_mini_messages(), messages)).into_any_element());
     if s.corpus.is_none() || s.loading {
-        out.push(div().px(px(8.)).py(px(6.)).child(crate::kit::processing(t::search_indexing())).into_any_element());
+        out.push(div().px(px(8.)).py(px(8.)).child(reading(s, 18.)).into_any_element());
     } else if s.found.hits.is_empty() {
         out.push(div().px(px(8.)).py(px(6.)).text_size(px(12.5)).italic().text_color(c(LIST_TIME)).child(t::search_none()).into_any_element());
     } else {
@@ -1394,89 +1733,51 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
                 .on_click(click(on, || Act::Close))
                 .child(svg().path("icons/x.svg").size(px(13.)).text_color(white_a(0.7))),
         );
-    // One tap starts a filter; the date opens a calendar.
-    let span = s.date_span(now);
-    let pill = |id: &'static str, icon: &'static str, label: SharedString, on_it: bool, act: Act| {
-        div()
-            .id(id)
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .h(px(28.))
-            .px(px(11.))
-            .rounded(px(14.))
-            .border_1()
-            .text_size(px(12.5))
-            .font_weight(FontWeight::SEMIBOLD)
-            .cursor_pointer()
-            .when(on_it, |d| d.bg(white_a(0.1)).border_color(white_a(0.2)).text_color(c(TEXT)))
-            .when(!on_it, |d| d.border_color(white_a(0.1)).text_color(white_a(0.7)).hover(|h| h.bg(white_a(0.06))))
-            .on_click(click(on, move || act.clone()))
-            .child(svg().path(icon).size(px(13.)).text_color(c(ICON_MUTED)))
-            .child(label)
-    };
-    let filters = div()
+    // Picked filters, typed ones, then a button per filter to add: one row that wraps.
+    let set: Vec<&Token> = s.parsed.tokens.iter().filter(|t| !t.value.is_empty()).collect();
+    let dated = s.calendar.is_some() || s.days().is_some();
+    let bar = div()
+        .id("search-bar")
         .flex()
-        .flex_wrap()
         .gap(px(6.))
         .px(px(16.))
         .py(px(10.))
-        .child(pill("search-f-from", Key::From.icon(), t::search_filter_from(), false, Act::Key(Key::From)))
-        .child(pill("search-f-in", Key::In.icon(), t::search_filter_in(), false, Act::Key(Key::In)))
-        .child(pill("search-f-has", Key::Has.icon(), t::search_filter_has(), false, Act::Key(Key::Has)))
-        .child(pill("search-f-mentions", "icons/at.svg", t::search_filter_mentions(), false, Act::Key(Key::Mentions)))
-        .child(pill("search-f-date", Key::During.icon(), t::search_filter_date(), s.picker.is_some() || span.is_some(), Act::Dates));
-    let set: Vec<&Token> = s.parsed.tokens.iter().filter(|t| !t.value.is_empty()).collect();
-    let chips = (!set.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(6.))
-            .px(px(16.))
-            .pb(px(12.))
-            .children(set.iter().map(|tok| chip(tok, store, &s.dir, on)))
-    });
+        .flex_wrap()
+        .children(s.pins.iter().enumerate().map(|(i, p)| pin_chip(i, p, s, store, on)))
+        .children(set.iter().map(|tok| chip(tok, store, &s.dir, on)))
+        .children([Key::From, Key::In, Key::Has, Key::Mentions].into_iter().map(|k| bar_button(k, s.typing == Some(k), on)))
+        .when(s.days().is_none(), |d| d.child(bar_button(Key::During, dated, on)));
 
     let mut list = div().id("search-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&s.scroll).flex().flex_col().pb(px(8.));
     let mut status: Option<AnyElement> = None;
-    if let Some(picker) = &s.picker {
+    let heading = |t: SharedString| div().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(LIST_TIME)).child(t.to_uppercase()).into_any_element();
+    if let Some(cal) = &s.calendar {
         let on = on.clone();
-        let on_date: crate::datepick::OnAct = Rc::new(move |act, window, cx| on(Act::Date(act), window, cx));
-        let today = crate::data::local(now).date_naive();
-        status = Some(div().flex().justify_center().px(px(16.)).py(px(18.)).child(crate::datepick::view("search-dates", picker, today, &on_date)).into_any_element());
+        let pick: crate::rangepick::OnPick = Rc::new(move |act, w, cx| on(Act::Calendar(act), w, cx));
+        status = Some(div().flex().justify_center().px(px(16.)).py(px(18.)).child(crate::rangepick::view(cal, Search::months(slim), slim, &pick)).into_any_element());
     } else if s.showing_suggestions() {
         let dated = matches!(s.suggest.first(), Some(Suggest::Value { key: Key::Before | Key::After | Key::During, .. }));
-        let heading = |t: SharedString, upper: bool| {
-            div().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(LIST_TIME)).child(if upper { t.to_uppercase() } else { t.to_string() }).into_any_element()
-        };
         let mut rows: Vec<AnyElement> = Vec::with_capacity(s.suggest.len() + 2);
         if dated {
-            rows.push(heading(t::search_date_hint(), false));
+            rows.push(div().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).text_color(c(LIST_TIME)).child(t::search_date_hint()).into_any_element());
         }
         let mut group = None;
         for (i, sg) in s.suggest.iter().enumerate() {
-            // Before anything is typed, recent chats then people, each under its heading.
-            if text_empty && let Suggest::Value { key, .. } = sg && group != Some(*key) {
+            // Before anything is typed: recent chats, then people, each under its heading.
+            if text_empty
+                && let Suggest::Value { key, .. } = sg
+                && group != Some(*key)
+            {
                 group = Some(*key);
-                rows.push(heading(if *key == Key::In { t::search_recent_chats() } else { t::search_recent_people() }, true));
+                rows.push(heading(if *key == Key::In { t::search_recent_chats() } else { t::search_recent_people() }));
             }
             rows.push(suggestion_row(i, sg, i == s.sel, store, false, on));
         }
         list = list.children(rows);
     } else if s.corpus.is_none() {
-        // The ring fills as the messages are read; it keeps turning, so a slow start still moves.
-        let read = s.progress.fraction();
-        status = Some(
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(12.))
-                .py(px(56.))
-                .child(div().size(px(36.)).child(crate::attachments::spinner(36., 3., 0.9, read.max(0.12), white_a(0.1), c(ACCENT))))
-                .child(div().text_size(px(13.)).text_color(c(LIST_TIME)).child(t::search_indexing()))
-                .into_any_element(),
-        );
+        status = Some(div().flex().justify_center().py(px(64.)).child(reading(s, 34.)).into_any_element());
+    } else if s.found.hits.is_empty() && s.pins.is_empty() && set.is_empty() && s.parsed.words.trim().is_empty() {
+        // Everything filtered away by hand: nothing to say.
     } else if s.found.hits.is_empty() {
         status = Some(
             div()
@@ -1501,7 +1802,7 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         }
         list = list.children(rows);
     }
-    let count = (s.picker.is_none() && !s.showing_suggestions() && s.corpus.is_some() && !s.found.hits.is_empty()).then(|| {
+    let count = (s.calendar.is_none() && !s.showing_suggestions() && s.corpus.is_some() && !s.found.hits.is_empty()).then(|| {
         let shown = s.found.hits.len();
         let label = if shown < s.found.total {
             // Catalog arguments run alphabetically: count, then shown.
@@ -1528,8 +1829,7 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         .size_full()
         .child(field)
         .child(div().h(px(1.)).bg(c(DIVIDER)))
-        .child(filters)
-        .children(chips)
+        .child(bar)
         .child(div().flex_1().min_h_0().flex().flex_col().children(status).child(list))
         .children(count);
 
@@ -1583,11 +1883,19 @@ mod tests {
     use super::*;
 
     fn dir() -> Directory {
-        let n = |id: &str, name: &str| Named { id: id.into(), name: name.into(), folded: vector_core::search::fold(name) };
+        let n = |id: &str, name: &str| Named::new(id.into(), name.into(), None, None, false);
+        let ch = |id: &str, name: &str, com: &str| Named::new(id.into(), name.into(), Some(com.into()), Some(format!("com-{com}")), false);
         Directory {
             me: "npub1me".into(),
             people: vec![n("npub1al", "Alice"), n("npub1ali", "Alicia Keys"), n("npub1bo", "Bob")],
-            chats: vec![n("npub1bo", "Bob"), n("chan1", "#general · Vector"), n("chan2", "#dev · Vector")],
+            chats: vec![
+                n("npub1bo", "Bob"),
+                ch("chan1", "#general", "Vector"),
+                ch("chan2", "#dev", "Vector"),
+                ch("chan3", "#general", "Nostr Cafe"),
+                Named::new("com-Vector".into(), "Vector".into(), None, Some("com-Vector".into()), true),
+            ],
+            ..Default::default()
         }
     }
 
@@ -1605,25 +1913,25 @@ mod tests {
     #[test]
     fn names_resolve_exact_first() {
         let d = dir();
-        let f = filter_of(&parse("from:alice").tokens, &d, 0, false);
+        let f = filter_of(&parse("from:alice").tokens, &[], &d, 0, false);
         assert_eq!(f.from, ["npub1al"]);
-        let f = filter_of(&parse("from:ali").tokens, &d, 0, false);
+        let f = filter_of(&parse("from:ali").tokens, &[], &d, 0, false);
         assert_eq!(f.from, ["npub1al", "npub1ali"]);
-        let f = filter_of(&parse("from:me").tokens, &d, 0, false);
+        let f = filter_of(&parse("from:me").tokens, &[], &d, 0, false);
         assert!(f.from_me && f.from.is_empty());
-        let f = filter_of(&parse("mentions:me").tokens, &d, 0, false);
+        let f = filter_of(&parse("mentions:me").tokens, &[], &d, 0, false);
         assert_eq!(f.mentions, ["npub1me"]);
-        let f = filter_of(&parse("from:zed").tokens, &d, 0, false);
+        let f = filter_of(&parse("from:zed").tokens, &[], &d, 0, false);
         assert_eq!(f.from, [NOBODY]);
     }
 
     #[test]
     fn chats_and_kinds() {
         let d = dir();
-        let f = filter_of(&parse("in:#general has:img").tokens, &d, 0, false);
-        assert_eq!(f.chats, ["chan1"]);
+        let f = filter_of(&parse("in:#general has:img").tokens, &[], &d, 0, false);
+        assert_eq!(f.chats, ["chan1", "chan3"]);
         assert_eq!(f.has, Has::IMAGE);
-        let f = filter_of(&parse("in:vector").tokens, &d, 0, false);
+        let f = filter_of(&parse("in:vector").tokens, &[], &d, 0, false);
         assert_eq!(f.chats, ["chan1", "chan2"]);
     }
 
@@ -1638,9 +1946,9 @@ mod tests {
         assert_eq!((me + 1 - ms) / 86_400_000, 28);
         assert!(day_span("2026-13-01", now).is_none());
         assert!(day_span("soon", now).is_none());
-        let f = filter_of(&parse("during:2026-11-18").tokens, &dir(), now, false);
+        let f = filter_of(&parse("during:2026-11-18").tokens, &[], &dir(), now, false);
         assert_eq!((f.after, f.before), (Some(s), Some(e)));
-        let f = filter_of(&parse("before:2026-11-18").tokens, &dir(), now, false);
+        let f = filter_of(&parse("before:2026-11-18").tokens, &[], &dir(), now, false);
         assert_eq!(f.before, Some(s - 1));
     }
 
@@ -1649,8 +1957,9 @@ mod tests {
         let d = dir();
         // Nothing typed: the most recent chats, then people, in the directory's order.
         let (_, s) = suggestions("", 0, &d, 0);
-        let keys: Vec<(Key, String)> = s.iter().map(|s| match s { Suggest::Value { key, value, .. } => (*key, value.clone()), Suggest::Key(k) => (*k, String::new()) }).collect();
+        let keys: Vec<(Key, String)> = s.iter().map(|s| match s { Suggest::Value { key, value, .. } => (*key, value.clone()), _ => (Key::Has, String::new()) }).collect();
         assert_eq!(keys[..2], [(Key::In, "Bob".to_string()), (Key::In, "#general".to_string())]);
+        assert_eq!(keys.len(), 4 + 3);
         assert_eq!(keys.last(), Some(&(Key::From, "Bob".to_string())));
         let (r, s) = suggestions("hi fr", 5, &d, 0);
         assert_eq!(r, 3..5);
@@ -1666,18 +1975,73 @@ mod tests {
         assert!(suggestions("hello", 5, &d, 0).1.is_empty());
     }
 
+
     #[test]
-    fn a_span_of_days_reads_as_one_filter_and_replaces_the_old() {
+    fn picked_filters_name_exactly_what_was_picked() {
+        let d = dir();
+        let day = |m, n| NaiveDate::from_ymd_opt(2026, m, n).unwrap();
+        let pins = [Pin::In("chan3".into()), Pin::From("npub1me".into()), Pin::Mentions("npub1bo".into()), Pin::Has(Has::LINK)];
+        let f = filter_of(&[], &pins, &d, 0, false);
+        assert_eq!(f.chats, ["chan3"]);
+        assert!(f.from_me && f.from.is_empty());
+        assert_eq!((f.mentions.as_slice(), f.has), (&["npub1bo".to_string()][..], Has::LINK));
+        let f = filter_of(&[], &[Pin::In("com-Vector".into())], &d, 0, false);
+        assert_eq!(f.chats, ["chan1", "chan2"]);
+        let f = filter_of(&parse("during:2026-11").tokens, &[Pin::Days(day(11, 3), day(12, 9))], &d, 0, false);
+        let (start, _) = days_ms(day(11, 3), day(11, 3)).unwrap();
+        let (_, end) = days_ms(day(11, 30), day(11, 30)).unwrap();
+        assert_eq!((f.after, f.before), (Some(start), Some(end)));
+    }
+
+    #[test]
+    fn channels_say_which_community_they_are_in() {
+        let d = dir();
+        let (_, s) = suggestions("in:gen", 6, &d, 0);
+        let rows: Vec<(SharedString, Option<SharedString>, Option<Pin>)> = s
+            .into_iter()
+            .map(|s| match s {
+                Suggest::Value { label, hint, pin, .. } => (label, hint, pin),
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("#general".into(), Some("Vector".into()), Some(Pin::In("chan1".into()))));
+        assert_eq!(rows[1].2, Some(Pin::In("chan3".into())));
+        // Words of the channel and its Community, in any mix.
+        let (_, s) = suggestions("in:\"gen caf\"", 13, &d, 0);
+        assert!(matches!(s.as_slice(), [Suggest::Value { pin: Some(Pin::In(id)), .. }] if id == "chan3"));
+        let (_, s) = suggestions("in:vect", 7, &d, 0);
+        assert!(s.iter().any(|s| matches!(s, Suggest::Value { pin: Some(Pin::In(id)), hint: Some(_), .. } if id == "com-Vector")));
+    }
+
+    #[test]
+    fn people_who_wrote_where_you_search_come_first() {
+        let mut d = dir();
+        let mut c = Corpus::new();
+        let rec = |chat: &str, id: &str, author: &str, at: u64| Record { chat: chat.into(), id: id.into(), author: Some(author.into()), at, text: "hi".into(), ..Default::default() };
+        c.push(&rec("chan1", "a", "npub1bo", 9_000), "hi");
+        c.push(&rec("chan2", "b", "npub1ali", 8_000), "hi");
+        c.push(&rec("chan2", "c", "npub1ali", 7_000), "hi");
+        d.rank(Some(&c), &[], 10_000);
+        let order: Vec<&str> = d.people.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(order, ["npub1ali", "npub1bo", "npub1al"]);
+        d.rank(Some(&c), &["chan1".into()], 10_000);
+        assert_eq!(d.people[0].id, "npub1bo");
+        // Typing still prefers the name's own start.
+        let (_, s) = suggestions("from:ali", 8, &d, 0);
+        assert!(matches!(&s[0], Suggest::Value { npub: Some(n), .. } if n == "npub1al" || n == "npub1ali"));
+    }
+
+    #[test]
+    fn a_span_of_days_reads_as_one_filter() {
         let now = Local.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap().timestamp_millis() as u64;
         let (a, b) = day_span("2026-11-02..2026-11-08", now).unwrap();
         assert_eq!((a, b), (day_span("2026-11-02", now).unwrap().0, day_span("2026-11-08", now).unwrap().1));
         assert!(day_span("2026-11-08..2026-11-02", now).is_none(), "backwards");
-        let text = "cats before:2026-10 from:me during:2026-11-01";
-        let tokens = parse(text).tokens;
-        let d = |m, day| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
-        assert_eq!(with_dates(text, &tokens, Some((d(11, 2), d(11, 8)))), "cats from:me during:2026-11-02..2026-11-08 ");
-        assert_eq!(with_dates(text, &tokens, Some((d(11, 2), d(11, 2)))), "cats from:me during:2026-11-02 ");
-        assert_eq!(with_dates(text, &tokens, None), "cats from:me ");
+        let (_, s) = suggestions("during:to", 9, &dir(), now);
+        let today = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        assert!(matches!(&s[0], Suggest::Value { pin: Some(Pin::Days(a, b)), .. } if *a == today && *b == today));
+        assert_eq!(s.last(), Some(&Suggest::Dates));
     }
 
     #[test]

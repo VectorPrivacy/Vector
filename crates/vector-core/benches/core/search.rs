@@ -35,12 +35,16 @@ pub fn scan() {
             }
         })
         .collect();
+    let before = crate::live_bytes();
     let t = Instant::now();
     let mut corpus = Corpus::new();
     for r in &records {
         corpus.push(r, &r.text);
     }
-    println!("build      {:>9.1} ms  ({} messages)", t.elapsed().as_secs_f64() * 1e3, corpus.len());
+    let took = t.elapsed();
+    corpus.shrink();
+    println!("build      {:>9.1} ms  ({} messages)", took.as_secs_f64() * 1e3, corpus.len());
+    println!("held       {:>9.1} MB", (crate::live_bytes() - before) as f64 / 1e6);
 
     let cases: &[(&str, &str, Filter)] = &[
         ("rare word", "invoice deploy", Filter::default()),
@@ -51,6 +55,10 @@ pub fn scan() {
         ("has:image", "", Filter { has: Has::IMAGE, ..Default::default() }),
         ("in: + word", "relay", Filter { chats: vec!["chat7".into()], ..Default::default() }),
         ("oldest", "cats", Filter { oldest: true, ..Default::default() }),
+        ("from:", "", Filter { from: vec![format!("npub1{:0>58}", 7)], ..Default::default() }),
+        ("from: + word", "lunch", Filter { from: vec![format!("npub1{:0>58}", 7)], ..Default::default() }),
+        ("a day", "", Filter { after: Some(1_800_000_000_000 - 86_400_000), before: Some(1_800_000_000_000), ..Default::default() }),
+        ("word + day", "the", Filter { after: Some(1_800_000_000_000 - 86_400_000), before: Some(1_800_000_000_000), ..Default::default() }),
     ];
     for (name, q, f) in cases {
         let query = Query::parse(q);

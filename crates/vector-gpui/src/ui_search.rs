@@ -10,8 +10,11 @@ use vector_core::search::Has;
 
 use super::VectorApp;
 use crate::backend;
-use crate::composer::{CancelInput, InputChanged, Nav, TextInput};
-use crate::search::{Act, Directory, Search, Strip, Suggest, Thumb};
+use crate::composer::{CancelInput, Edge, InputChanged, Nav, TextInput};
+use crate::rangepick::{PickAct, Picked, RangePick};
+use crate::search::{Act, Directory, Pin, Search, Strip, Suggest, Thumb};
+use std::sync::atomic::{AtomicU32, Ordering};
+use vector_core::search::Corpus;
 use crate::t;
 
 impl VectorApp {
@@ -30,25 +33,17 @@ impl VectorApp {
             }
         }
         let placeholder: SharedString = match &scope {
-            Some(c) => t::search_placeholder_in(c.name.split(" · ").next().unwrap_or(&c.name).to_string()),
+            Some(c) => t::search_placeholder_in(c.name.clone()),
             None => t::search_placeholder(),
         };
         let input = cx.new(|cx| {
-            let mut i = TextInput::new(placeholder, cx).with_look(crate::composer::Look {
-                size: gpui::px(17.),
-                ..crate::kit::field_look()
-            });
+            let mut i = TextInput::new(placeholder, cx)
+                .with_look(crate::composer::Look {
+                    size: gpui::px(17.),
+                    ..crate::kit::field_look()
+                })
+                .edges();
             i.set_nav(true);
-            if let Some(c) = &scope {
-                let value = c.name.clone();
-                let text = crate::search::completion(&Suggest::Value {
-                    key: crate::search::Key::In,
-                    value,
-                    label: SharedString::default(),
-                    npub: None,
-                });
-                i.set_text(&text, cx);
-            }
             i
         });
         cx.subscribe_in(&input, window, |app, _, _: &InputChanged, _, cx| app.search_changed(cx)).detach();
@@ -62,15 +57,29 @@ impl VectorApp {
                     let act = if s.showing_suggestions() { Act::Suggest(sel) } else { Act::Pick(sel) };
                     return app.on_search(act, window, cx);
                 }
-                Nav::Close => return app.on_search(Act::Close, window, cx),
+                Nav::Close => return app.search_escape(window, cx),
             }
             cx.notify();
         })
         .detach();
-        cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.on_search(Act::Close, window, cx)).detach();
+        cx.subscribe_in(&input, window, |app, _, _: &CancelInput, window, cx| app.search_escape(window, cx)).detach();
+        // Backspace in an empty field takes the last picked filter off.
+        cx.subscribe_in(&input, window, |app, _, edge: &Edge, window, cx| {
+            if *edge == Edge::Empty
+                && let Some(n) = app.search.as_ref().map(|s| s.pins.len())
+                && n > 0
+            {
+                app.on_search(Act::Unpin(n - 1), window, cx);
+            }
+        })
+        .detach();
         window.focus(&input.focus_handle(cx), cx);
         let reuse = self.search.as_mut().and_then(|s| s.corpus.take());
-        self.search = Some(Search::new(input, dir));
+        let mut search = Search::new(input, dir);
+        if let Some(c) = scope {
+            search.pins.push(Pin::In(c.id));
+        }
+        self.search = Some(search);
         self.close_popups(cx);
         match reuse {
             Some(corpus) => self.search_loaded(corpus, cx),
@@ -79,23 +88,36 @@ impl VectorApp {
         self.search_changed(cx);
     }
 
-    fn search_load(&mut self, cx: &mut Context<Self>) {
-        let (names, blocked) = {
-            let store = self.store.borrow();
-            (crate::search::names(&store), crate::search::blocked(&store))
-        };
+    /// Escape closes the calendar first, then the panel.
+    fn search_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(s) = self.search.as_mut().filter(|s| s.calendar.is_some()) {
+            s.calendar = None;
+            return self.search_changed(cx);
+        }
+        self.on_search(Act::Close, window, cx)
+    }
+
+    /// Reads the messages into a corpus off the UI thread, one at a time so their plaintext is
+    /// never held twice, with `progress` (ten-thousandths) telling how far it is.
+    fn read_corpus(&self, progress: Arc<AtomicU32>) -> Option<futures::channel::oneshot::Receiver<Result<Arc<Corpus>, String>>> {
         if !self.live {
+            return None;
+        }
+        let builder = crate::search::Builder::new(&self.store.borrow());
+        Some(backend::run(async move {
+            let mut builder = builder;
+            let tell = |p: f32| progress.store((p * 10_000.) as u32, Ordering::Relaxed);
+            vector_core::search::load_into(&tell, |r| builder.push(r))?;
+            Ok::<_, String>(Arc::new(builder.finish()))
+        }))
+    }
+
+    fn search_load(&mut self, cx: &mut Context<Self>) {
+        let Some(progress) = self.search.as_ref().map(|s| s.progress.clone()) else { return };
+        let Some(rx) = self.read_corpus(progress) else {
             let corpus = Arc::new(crate::search::fixture_corpus(&self.store.borrow()));
             return self.search_loaded(corpus, cx);
-        }
-        let progress = Arc::new(vector_core::search::Progress::default());
-        if let Some(s) = self.search.as_mut() {
-            s.progress = progress.clone();
-        }
-        let rx = backend::run(async move {
-            let records = vector_core::search::load_counted(&progress)?;
-            Ok::<_, String>(Arc::new(crate::search::build(&records, &names, &blocked)))
-        });
+        };
         cx.spawn(async move |this, cx| {
             let res = rx.await;
             this.update(cx, |this, cx| match res {
@@ -108,7 +130,7 @@ impl VectorApp {
         .detach();
     }
 
-    fn search_loaded(&mut self, corpus: Arc<vector_core::search::Corpus>, cx: &mut Context<Self>) {
+    fn search_loaded(&mut self, corpus: Arc<Corpus>, cx: &mut Context<Self>) {
         if let Some(s) = self.search.as_mut() {
             s.corpus = Some(corpus);
         }
@@ -149,7 +171,21 @@ impl VectorApp {
                 let Some(sg) = s.suggest.get(i).cloned() else { return };
                 let range = s.suggest_at.clone();
                 let input = s.input.clone();
-                input.update(cx, |inp, cx| inp.replace(range, &crate::search::completion(&sg), window, cx));
+                match sg {
+                    Suggest::Dates => {
+                        input.update(cx, |inp, cx| inp.replace(range, "", window, cx));
+                        let now = self.store.borrow().now_ms();
+                        if let Some(s) = self.search.as_mut() {
+                            s.calendar = Some(calendar(s.days(), now, self.is_slim));
+                        }
+                    }
+                    Suggest::Value { pin: Some(pin), .. } => {
+                        s.pin(pin);
+                        input.update(cx, |inp, cx| inp.replace(range, "", window, cx));
+                    }
+                    sg => input.update(cx, |inp, cx| inp.replace(range, &crate::search::completion(&sg), window, cx)),
+                }
+                window.focus(&input.focus_handle(cx), cx);
                 return self.search_changed(cx);
             }
             Act::Unfilter(range) => {
@@ -163,15 +199,17 @@ impl VectorApp {
                 window.focus(&focus, cx);
                 return self.search_changed(cx);
             }
-            Act::Key(crate::search::Key::During | crate::search::Key::Before | crate::search::Key::After) | Act::Dates => {
-                let today = crate::data::local(self.store.borrow().now_ms()).date_naive();
-                s.picker = match s.picker {
-                    Some(_) => None,
-                    None => Some(crate::datepick::DateRange::new(s.date_span(self.store.borrow().now_ms()), today)),
-                };
+            Act::Unpin(i) => {
+                if i < s.pins.len() {
+                    s.pins.remove(i);
+                }
+                if s.pins.iter().all(|p| !matches!(p, Pin::Days(..))) {
+                    s.calendar = None;
+                }
+                return self.search_changed(cx);
             }
             Act::Key(key) => {
-                s.picker = None;
+                s.calendar = None;
                 let input = s.input.clone();
                 input.update(cx, |inp, cx| {
                     let text = inp.text().to_string();
@@ -182,16 +220,31 @@ impl VectorApp {
                 window.focus(&focus, cx);
                 return self.search_changed(cx);
             }
-            Act::Date(act) => {
-                let Some(picker) = s.picker.as_mut() else { return };
-                if picker.act(&act) {
-                    let span = picker.span();
-                    s.picker = None;
-                    let input = s.input.clone();
-                    let text = input.read(cx).text().to_string();
-                    let next = crate::search::with_dates(&text, &s.parsed.tokens, span);
-                    input.update(cx, |inp, cx| inp.replace(0..text.len(), &next, window, cx));
-                    let focus = input.focus_handle(cx);
+            Act::Dates => {
+                let now = self.store.borrow().now_ms();
+                s.calendar = match s.calendar {
+                    Some(_) => None,
+                    None => Some(calendar(s.days(), now, self.is_slim)),
+                };
+                return self.search_changed(cx);
+            }
+            Act::Calendar(pick) => {
+                let Some(cal) = s.calendar.as_mut() else { return };
+                let shifted = matches!(pick, PickAct::Shift(_));
+                match cal.act(pick) {
+                    Some(Picked::Span(a, b)) => {
+                        s.pin(Pin::Days(a, b));
+                        s.calendar = None;
+                    }
+                    Some(Picked::Cleared) => {
+                        s.pins.retain(|p| !matches!(p, Pin::Days(..)));
+                        s.calendar = None;
+                    }
+                    None if shifted => return self.search_changed(cx),
+                    None => {}
+                }
+                if s.calendar.is_none() {
+                    let focus = s.input.focus_handle(cx);
                     window.focus(&focus, cx);
                     return self.search_changed(cx);
                 }
@@ -331,25 +384,19 @@ impl VectorApp {
     }
 
     fn pane_find_load(&mut self, id: String, cx: &mut Context<Self>) {
-        let done = move |this: &mut Self, corpus: Arc<vector_core::search::Corpus>, cx: &mut Context<Self>| {
+        let done = move |this: &mut Self, corpus: Arc<Corpus>, cx: &mut Context<Self>| {
             if let Some(v) = this.community.as_mut().filter(|v| v.id == id && v.find.loading) {
                 v.find.corpus = Some(corpus);
                 v.find.loading = false;
                 this.pane_find_changed(cx);
             }
         };
-        if !self.live {
+        let progress = self.community.as_ref().map(|v| v.find.progress.clone()).unwrap_or_default();
+        progress.store(0, Ordering::Relaxed);
+        let Some(rx) = self.read_corpus(progress) else {
             let corpus = Arc::new(crate::search::fixture_corpus(&self.store.borrow()));
             return done(self, corpus, cx);
-        }
-        let (names, blocked) = {
-            let store = self.store.borrow();
-            (crate::search::names(&store), crate::search::blocked(&store))
         };
-        let rx = backend::run(async move {
-            let records = vector_core::search::load()?;
-            Ok::<_, String>(Arc::new(crate::search::build(&records, &names, &blocked)))
-        });
         cx.spawn(async move |this, cx| {
             let res = rx.await;
             this.update(cx, |this, cx| match res {
@@ -397,7 +444,7 @@ impl VectorApp {
                 return cx.notify();
             }
             Act::Suggest(i) => {
-                let Some(sg) = v.find.suggest.get(i).cloned() else { return };
+                let Some(sg) = v.find.suggest.get(i).cloned().filter(|sg| *sg != Suggest::Dates) else { return };
                 let range = v.find.suggest_at.clone();
                 input.update(cx, |inp, cx| inp.replace(range, &crate::search::completion(&sg), window, cx));
                 window.focus(&input.focus_handle(cx), cx);
@@ -412,7 +459,7 @@ impl VectorApp {
                 return cx.notify();
             }
             Act::View(open) => return self.open_viewer(open, window, cx),
-            Act::Sort | Act::Unfilter(_) | Act::Key(_) | Act::Dates | Act::Date(_) => {}
+            Act::Sort | Act::Unfilter(_) | Act::Key(_) | Act::Dates | Act::Calendar(_) | Act::Unpin(_) => {}
         }
         self.pane_find_changed(cx);
     }
@@ -508,4 +555,13 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
         }),
         _ => blur(media),
     }
+}
+
+/// The date picker, opened on the days already picked or on this month; days ahead can't be
+/// picked.
+fn calendar(span: Option<(chrono::NaiveDate, chrono::NaiveDate)>, now_ms: u64, slim: bool) -> RangePick {
+    let today = crate::data::local(now_ms).date_naive();
+    let mut cal = RangePick::new(today, span, Search::months(slim));
+    cal.last = Some(today);
+    cal
 }
