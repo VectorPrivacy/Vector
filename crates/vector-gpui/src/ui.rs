@@ -2057,6 +2057,18 @@ impl VectorApp {
             }
         })
         .detach();
+        // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
+        // launch, then every 15.
+        cx.spawn(async move |this, cx| {
+            for tick in 1u32.. {
+                let wait = if tick <= 20 { 30 } else { 15 * 60 };
+                cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
+                if this.update(cx, |this, _| this.log_memory()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         // The chat list's "2m"-style times, as Tauri's 30 s list clock; a tick that changes no
         // label draws nothing, since any frame wakes the GPU's render pool for seconds.
         cx.spawn(async move |this, cx| {
@@ -3540,6 +3552,21 @@ impl VectorApp {
 
     /// The chat list or Community sidebar. Where its pane isn't drawn (phone width, Settings,
     /// the app hub) the root draws what the change shows in.
+    fn log_memory(&self) {
+        let m = crate::memprobe::mem();
+        let f = |k: &str| m.get(k).and_then(serde_json::Value::as_f64).unwrap_or(0.);
+        let store = self.store.borrow();
+        let messages: usize = store.chats.iter().map(|c| c.messages.len()).sum();
+        let media = self.media.borrow();
+        vector_core::log_net_fail!(
+            "[mem-probe] footprint {:.0} MB (peak {:.0}) internal {:.0} graphics {:.0} purgeable {:.0} malloc {:.0} sqlite {:.1} gpu atlas {:.1} instances {:.1} paths {:.1} media {:.1} videos {:.1} | chats {} messages {} profiles {} communities {}", // i18n-exempt: log line
+            f("footprint"), f("footprint_peak"), f("internal"), f("graphics"), f("purgeable_nonvolatile"), f("malloc_in_use"), f("sqlite_used"),
+            f("gpu_atlas"), f("gpu_instances"), f("gpu_paths"),
+            media.decoded_bytes() as f64 / 1048576., media.videos.held() as f64 / 1048576.,
+            store.chats.len(), messages, store.profiles.len(), store.communities.len(),
+        );
+    }
+
     /// A digest of every chat's list time label as it reads now.
     fn list_time_labels(&self) -> u64 {
         let store = self.store.borrow();

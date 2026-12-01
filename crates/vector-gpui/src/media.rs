@@ -561,7 +561,7 @@ impl Media {
         }
     }
 
-    fn decoded_bytes(&self) -> usize {
+    pub(crate) fn decoded_bytes(&self) -> usize {
         let thumbs = self.thumbs.values().flatten();
         let images = self.images.values().filter_map(|s| match s {
             Slot::Ready { image, .. } => Some(image),
