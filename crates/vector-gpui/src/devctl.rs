@@ -259,6 +259,15 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "dump" => answer(app.dev_dump(rest)),
         "caches" => answer(app.dev_caches()),
         "mem" => answer(crate::memprobe::mem()),
+        // What a full pressure relief hands back now, in MB: malloc's free pages it holds.
+        #[cfg(target_os = "macos")]
+        "relieve" => {
+            unsafe extern "C" {
+                fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+            }
+            let freed = unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+            answer(json!({ "relieved_mb": freed as f64 / 1048576. }))
+        }
         "regions" => answer(crate::memprobe::regions()),
         "net" => app.dev_net(serde_json::from_str(rest).ok(), cx),
         "emit" => {

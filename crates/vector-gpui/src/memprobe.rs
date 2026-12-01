@@ -82,6 +82,7 @@ pub fn mem() -> serde_json::Value {
         "purgeable_nonvolatile": mb(info.ledger_purgeable_nonvolatile as i128),
         "metal_allocated": metal,
         "malloc_in_use": malloc_in_use().map(|b| mb(b as i128)),
+        "malloc_allocated": malloc_allocated().map(|b| mb(b as i128)),
         "gpu_atlas": mb(gpui_apple::metal_renderer::gpu_bytes::now().0 as i128),
         "gpu_instances": mb(gpui_apple::metal_renderer::gpu_bytes::now().1 as i128),
         "gpu_paths": mb(gpui_apple::metal_renderer::gpu_bytes::now().2 as i128),
@@ -106,6 +107,22 @@ pub fn mem() -> serde_json::Value {
 #[cfg(target_os = "macos")]
 /// Bytes every malloc zone holds in use: Rust, SQLite, the system frameworks and the GPU driver.
 pub fn malloc_in_use() -> Option<usize> {
+    malloc_stats().map(|s| s.0)
+}
+
+/// Bytes malloc holds from the system, live blocks and the free space between them.
+#[cfg(target_os = "macos")]
+pub fn malloc_allocated() -> Option<usize> {
+    malloc_stats().map(|s| s.1)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn malloc_allocated() -> Option<usize> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn malloc_stats() -> Option<(usize, usize)> {
     #[repr(C)]
     #[derive(Default)]
     struct MallocStatistics {
@@ -120,7 +137,7 @@ pub fn malloc_in_use() -> Option<usize> {
     let mut s = MallocStatistics::default();
     // SAFETY: a null zone asks for the sum over all zones, written into `s`.
     unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut s) };
-    Some(s.size_in_use)
+    Some((s.size_in_use, s.size_allocated))
 }
 
 #[cfg(not(target_os = "macos"))]

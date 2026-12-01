@@ -22322,6 +22322,7 @@ impl VectorApp {
             "unread_jump": self.unread_jump.as_ref().map(|j| serde_json::json!({ "anchor": j.anchor, "count": j.count, "status": j.status, "paused": j.paused })),
             "history_done": self.open.as_ref().is_some_and(|o| self.history_done.contains(o.as_ref())),
             "loaded": self.open.as_ref().and_then(|o| store.chat(o)).map(|c| c.messages.len()),
+            "held_messages": store.chats.iter().map(|c| c.messages.len()).sum::<usize>(),
             "unread_from": self.open.as_ref().and_then(|o| store.chat(o)).map(|c| c.unread_from.clone()),
             "communities": communities,
         })
