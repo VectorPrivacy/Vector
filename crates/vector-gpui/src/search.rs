@@ -50,6 +50,12 @@ impl Key {
         }
     }
 
+    /// Whether a second filter of this kind narrows further: a message can hold an image and
+    /// a video, or mention two people, but it has one author, one chat and one date.
+    pub fn stacks(self) -> bool {
+        matches!(self, Key::Has | Key::Mentions)
+    }
+
     fn parse(word: &str) -> Option<Key> {
         KEYS.into_iter().find(|k| k.word().eq_ignore_ascii_case(word))
     }
@@ -532,6 +538,28 @@ pub fn filter_of(tokens: &[Token], pins: &[Pin], dir: &Directory, now_ms: u64, o
     f
 }
 
+/// `text` with `key:` started at its end: a filter left without a value gives way, and a kind
+/// that can't stack drops the one already typed.
+pub fn start_key(text: &str, key: Key) -> String {
+    let mut out = String::with_capacity(text.len() + 12);
+    let mut keep = |piece: &str| {
+        let piece = piece.trim();
+        if !piece.is_empty() {
+            out.push_str(piece);
+            out.push(' ');
+        }
+    };
+    let mut at = 0;
+    for tok in parse(text).tokens.iter().filter(|t| t.value.is_empty() || t.key == key && !key.stacks()) {
+        keep(&text[at..tok.range.start]);
+        at = tok.range.end;
+    }
+    keep(&text[at..]);
+    out.push_str(key.word());
+    out.push(':');
+    out
+}
+
 /// What the suggestion list offers for the word at the caret.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suggest {
@@ -889,10 +917,12 @@ impl Search {
         })
     }
 
-    /// Pins `pin`; a span of days replaces the one before it, and a pin already there stays one.
+    /// Pins `pin`; one of a kind that can't stack replaces the one before it, and a pin
+    /// already there stays one.
     pub fn pin(&mut self, pin: Pin) {
-        if matches!(pin, Pin::Days(..)) {
-            self.pins.retain(|p| !matches!(p, Pin::Days(..)));
+        let key = pin.key();
+        if !key.stacks() {
+            self.pins.retain(|p| p.key() != key);
         }
         if !self.pins.contains(&pin) {
             self.pins.push(pin);
@@ -1897,6 +1927,18 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn filter_buttons_start_one_key_at_a_time() {
+        assert_eq!(start_key("", Key::From), "from:");
+        assert_eq!(start_key("from:", Key::From), "from:");
+        assert_eq!(start_key("cats from:", Key::In), "cats in:");
+        assert_eq!(start_key("from:alice cats", Key::From), "cats from:");
+        assert_eq!(start_key("in:\"a  b\" cats", Key::In), "cats in:");
+        assert_eq!(start_key("has:image cats", Key::Has), "has:image cats has:");
+        assert_eq!(start_key("mentions:bob", Key::Mentions), "mentions:bob mentions:");
+        assert_eq!(start_key("has:image has:", Key::Has), "has:image has:");
     }
 
     #[test]

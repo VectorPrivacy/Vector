@@ -213,8 +213,10 @@ impl VectorApp {
                 let input = s.input.clone();
                 input.update(cx, |inp, cx| {
                     let text = inp.text().to_string();
-                    let gap = if text.is_empty() || text.ends_with(' ') { "" } else { " " };
-                    inp.replace(text.len()..text.len(), &format!("{gap}{}:", key.word()), window, cx);
+                    let next = crate::search::start_key(&text, key);
+                    if next != text {
+                        inp.replace(0..text.len(), &next, window, cx);
+                    }
                 });
                 let focus = input.focus_handle(cx);
                 window.focus(&focus, cx);
