@@ -104,10 +104,70 @@ pub async fn derive_key(password: &str, kdf: &Kdf) -> [u8; 32] {
         };
         let mut output = [0u8; 32];
         let params = argon2::Params::new(150_000, 10, 1, Some(32)).unwrap();
+        let blocks = params.block_count();
         let argon2 = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
-        argon2.hash_password_into(password.as_bytes(), salt, &mut output).unwrap();
+        match Scratch::new(blocks) {
+            Some(scratch) => argon2.hash_password_into_with_memory(password.as_bytes(), salt, &mut output, scratch).unwrap(),
+            None => argon2.hash_password_into(password.as_bytes(), salt, &mut output).unwrap(),
+        }
         output
     }).await.unwrap()
+}
+
+/// Argon2's working memory (~150 MB), mapped for one derive and unmapped the moment it ends. From
+/// the heap, malloc kept the freed block for seconds, as footprint, just as the unlocked app
+/// began drawing.
+struct Scratch {
+    #[cfg(unix)]
+    blocks: std::ptr::NonNull<argon2::Block>,
+    #[cfg(unix)]
+    count: usize,
+}
+
+impl Scratch {
+    #[cfg(unix)]
+    fn new(count: usize) -> Option<Self> {
+        let len = count.checked_mul(std::mem::size_of::<argon2::Block>())?;
+        // SAFETY: a fresh private anonymous mapping, owned by this value until its drop.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
+        if at == libc::MAP_FAILED {
+            return None;
+        }
+        Some(Self { blocks: std::ptr::NonNull::new(at.cast())?, count })
+    }
+
+    #[cfg(not(unix))]
+    fn new(_count: usize) -> Option<Self> {
+        None
+    }
+}
+
+#[cfg(unix)]
+impl AsMut<[argon2::Block]> for Scratch {
+    fn as_mut(&mut self) -> &mut [argon2::Block] {
+        // SAFETY: the mapping holds `count` page-aligned, zero-filled blocks (plain u64 words),
+        // and is borrowed mutably through this value alone.
+        unsafe { std::slice::from_raw_parts_mut(self.blocks.as_ptr(), self.count) }
+    }
+}
+
+#[cfg(not(unix))]
+impl AsMut<[argon2::Block]> for Scratch {
+    fn as_mut(&mut self) -> &mut [argon2::Block] {
+        &mut []
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let len = self.count * std::mem::size_of::<argon2::Block>();
+        // SAFETY: the mapping is this value's alone, and nothing borrows it past here.
+        unsafe {
+            zeroize::Zeroize::zeroize(std::slice::from_raw_parts_mut(self.blocks.as_ptr().cast::<u8>(), len));
+            libc::munmap(self.blocks.as_ptr().cast(), len);
+        }
+    }
 }
 
 /// Seal `plaintext` as `nonce(12) || ciphertext || tag(16)` under a fresh nonce.
