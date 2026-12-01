@@ -89,6 +89,7 @@ mod spell;
 mod profilewatch;
 mod pull;
 mod untrack;
+mod memprobe;
 mod model3d;
 mod nearview;
 mod trim;
