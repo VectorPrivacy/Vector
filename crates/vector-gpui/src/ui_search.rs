@@ -17,7 +17,7 @@ use crate::t;
 impl VectorApp {
     /// Opens search over every chat, or over the open one when `here`.
     pub(super) fn open_search(&mut self, here: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = Directory::read(&self.store.borrow());
+        let dir = Directory::read(&self.store.borrow(), self.open.as_deref());
         let scope = here
             .then(|| self.open.clone())
             .flatten()
@@ -88,8 +88,12 @@ impl VectorApp {
             let corpus = Arc::new(crate::search::fixture_corpus(&self.store.borrow()));
             return self.search_loaded(corpus, cx);
         }
+        let progress = Arc::new(vector_core::search::Progress::default());
+        if let Some(s) = self.search.as_mut() {
+            s.progress = progress.clone();
+        }
         let rx = backend::run(async move {
-            let records = vector_core::search::load()?;
+            let records = vector_core::search::load_counted(&progress)?;
             Ok::<_, String>(Arc::new(crate::search::build(&records, &names, &blocked)))
         });
         cx.spawn(async move |this, cx| {
@@ -159,6 +163,39 @@ impl VectorApp {
                 window.focus(&focus, cx);
                 return self.search_changed(cx);
             }
+            Act::Key(crate::search::Key::During | crate::search::Key::Before | crate::search::Key::After) | Act::Dates => {
+                let today = crate::data::local(self.store.borrow().now_ms()).date_naive();
+                s.picker = match s.picker {
+                    Some(_) => None,
+                    None => Some(crate::datepick::DateRange::new(s.date_span(self.store.borrow().now_ms()), today)),
+                };
+            }
+            Act::Key(key) => {
+                s.picker = None;
+                let input = s.input.clone();
+                input.update(cx, |inp, cx| {
+                    let text = inp.text().to_string();
+                    let gap = if text.is_empty() || text.ends_with(' ') { "" } else { " " };
+                    inp.replace(text.len()..text.len(), &format!("{gap}{}:", key.word()), window, cx);
+                });
+                let focus = input.focus_handle(cx);
+                window.focus(&focus, cx);
+                return self.search_changed(cx);
+            }
+            Act::Date(act) => {
+                let Some(picker) = s.picker.as_mut() else { return };
+                if picker.act(&act) {
+                    let span = picker.span();
+                    s.picker = None;
+                    let input = s.input.clone();
+                    let text = input.read(cx).text().to_string();
+                    let next = crate::search::with_dates(&text, &s.parsed.tokens, span);
+                    input.update(cx, |inp, cx| inp.replace(0..text.len(), &next, window, cx));
+                    let focus = input.focus_handle(cx);
+                    window.focus(&focus, cx);
+                    return self.search_changed(cx);
+                }
+            }
             Act::View(open) => return self.open_viewer(open, window, cx),
             Act::Pick(i) => {
                 let Some(hit) = s.found.hits.get(i).cloned() else { return };
@@ -182,6 +219,10 @@ impl VectorApp {
     pub(super) fn search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let thumbs = self.search_thumbs(window, cx);
         let s = self.search.as_ref()?;
+        // The ring turns and fills while the messages are read.
+        if s.corpus.is_none() && !s.showing_suggestions() {
+            window.request_animation_frame();
+        }
         let app = cx.entity().downgrade();
         let on: crate::search::OnAct = Rc::new(move |act, window, cx| {
             app.update(cx, |app, cx| app.on_search(act, window, cx)).ok();
@@ -371,7 +412,7 @@ impl VectorApp {
                 return cx.notify();
             }
             Act::View(open) => return self.open_viewer(open, window, cx),
-            Act::Sort | Act::Unfilter(_) => {}
+            Act::Sort | Act::Unfilter(_) | Act::Key(_) | Act::Dates | Act::Date(_) => {}
         }
         self.pane_find_changed(cx);
     }

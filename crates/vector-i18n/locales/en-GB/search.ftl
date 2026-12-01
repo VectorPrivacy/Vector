@@ -23,7 +23,6 @@ search-close = Close search
 ## Filters. The words before the colon in the search field (from:, in:, ...) stay English, as
 ## they do in every language; these are the labels shown beside them.
 
-search-options = Search options
 search-opt-from = From a person
 search-opt-mentions = Mentions a person
 search-opt-has = Has a link, image, video, audio or file
@@ -50,3 +49,32 @@ search-mini-messages = Messages
 search-mini = Search
 # The header's search button. $keys is its shortcut, such as Ctrl+F.
 search-button-tip = Search ({ $keys })
+
+## The filter buttons under the search field: each starts that filter.
+
+search-filter-from = From
+search-filter-in = In
+search-filter-has = Has
+search-filter-mentions = Mentions
+# Opens a calendar to search a day or a span of days.
+search-filter-date = Date
+
+## The calendar for picking a day or a span of days, used by search and elsewhere.
+
+# Spans picked in one tap, each ending today.
+datepick-last-7 = Last 7 days
+datepick-last-30 = Last 30 days
+datepick-this-month = This month
+datepick-this-year = This year
+# Tooltips on the calendar's arrows.
+datepick-prev = Previous month
+datepick-next = Next month
+# Forgets the day or span picked.
+datepick-clear = Clear
+# Uses the day or span picked.
+datepick-apply = Apply
+
+## Offered before anything is typed: one tap searches there, or their messages.
+
+search-recent-chats = Recent chats
+search-recent-people = People

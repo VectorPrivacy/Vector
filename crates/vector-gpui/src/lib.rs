@@ -63,6 +63,7 @@ mod crop;
 mod cropper;
 mod data;
 mod dates;
+mod datepick;
 mod decorate;
 mod chrome;
 mod deeplink;

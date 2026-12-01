@@ -559,11 +559,34 @@ pub fn name_mentions(text: &str, name: impl Fn(&str) -> Option<String>) -> Strin
     out
 }
 
+/// How far a [`load_counted`] has read: rows read, of the rows it will read.
+#[derive(Default)]
+pub struct Progress {
+    pub read: std::sync::atomic::AtomicUsize,
+    pub total: std::sync::atomic::AtomicUsize,
+}
+
+impl Progress {
+    /// Read so far, 0..1; 0 until the count is known.
+    pub fn fraction(&self) -> f32 {
+        use std::sync::atomic::Ordering::Relaxed;
+        let total = self.total.load(Relaxed);
+        if total == 0 { 0. } else { (self.read.load(Relaxed) as f32 / total as f32).min(1.) }
+    }
+}
+
 /// Every stored message's current text (edits applied), newest first, for the account the
 /// caller is bound to. Banned authors' posts are left out, as the timeline leaves them out.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Result<Vec<Record>, String> {
+    load_counted(&Progress::default())
+}
+
+/// [`load`], counting the rows it reads into `progress` as it goes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_counted(progress: &Progress) -> Result<Vec<Record>, String> {
     use std::collections::HashMap;
+    use std::sync::atomic::Ordering::Relaxed;
     use crate::stored_event::event_kind;
 
     struct Row {
@@ -573,6 +596,8 @@ pub fn load() -> Result<Vec<Record>, String> {
         content: String,
         reference: Option<String>,
         at: u64,
+        /// Created and received seconds: the order rows are read newest first in.
+        order: (i64, i64),
         mine: bool,
         npub: Option<String>,
         emoji: Vec<crate::types::EmojiTag>,
@@ -582,24 +607,32 @@ pub fn load() -> Result<Vec<Record>, String> {
 
     let (rows, communities, files) = {
         let conn = crate::db::get_db_connection_guard_static()?;
+        let kinds = rusqlite::params![
+            event_kind::CHAT_MESSAGE as i32,
+            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+            event_kind::FILE_ATTACHMENT as i32,
+            event_kind::MESSAGE_EDIT as i32,
+        ];
+        // Counted from the kind index first, so the reading below can show how far it has got.
+        let total: i64 = conn
+            .query_row("SELECT COUNT(*) FROM events WHERE kind IN (?1, ?2, ?3, ?4)", kinds, |r| r.get(0))
+            .unwrap_or(0);
+        progress.total.store(total.max(0) as usize, Relaxed);
+        // Read in the table's order and sorted here: an ORDER BY sorts every row before the first
+        // comes back, which leaves nothing to count until the end.
         let mut stmt = conn
             .prepare(
-                "SELECT e.id, e.kind, c.chat_identifier, e.content, e.reference_id, e.created_at, e.tags, e.mine, e.npub \
+                "SELECT e.id, e.kind, c.chat_identifier, e.content, e.reference_id, e.created_at, e.tags, e.mine, e.npub, e.received_at \
                  FROM events e JOIN chats c ON c.id = e.chat_id \
-                 WHERE e.kind IN (?1, ?2, ?3, ?4) \
-                 ORDER BY e.created_at DESC, e.received_at DESC",
+                 WHERE e.kind IN (?1, ?2, ?3, ?4)",
             )
             .map_err(|e| format!("Failed to prepare search query: {e}"))?;
         let styled = ["emoji", crate::text_color::TAG, crate::text_time::TAG].map(|n| format!("[\"{n}\""));
-        let rows: Vec<Row> = stmt
+        let mut rows: Vec<Row> = stmt
             .query_map(
-                rusqlite::params![
-                    event_kind::CHAT_MESSAGE as i32,
-                    event_kind::PRIVATE_DIRECT_MESSAGE as i32,
-                    event_kind::FILE_ATTACHMENT as i32,
-                    event_kind::MESSAGE_EDIT as i32,
-                ],
+                kinds,
                 |r| {
+                    progress.read.fetch_add(1, Relaxed);
                     let tags: String = r.get(6)?;
                     let secs = r.get::<_, i64>(5)? as u64;
                     // Only the few rows naming emoji or spans pay for parsing their tags.
@@ -620,6 +653,7 @@ pub fn load() -> Result<Vec<Record>, String> {
                         content: r.get(3)?,
                         reference: r.get(4)?,
                         at: secs * 1000 + ms_of(&tags),
+                        order: (secs as i64, r.get::<_, Option<i64>>(9)?.unwrap_or(0)),
                         mine: r.get::<_, i32>(7)? != 0,
                         npub: r.get(8)?,
                         emoji,
@@ -630,6 +664,7 @@ pub fn load() -> Result<Vec<Record>, String> {
             .map_err(|e| format!("Failed to run search query: {e}"))?
             .filter_map(Result::ok)
             .collect();
+        rows.sort_by(|a, b| b.order.cmp(&a.order));
         let communities: HashMap<String, String> = conn
             .prepare("SELECT channel_id, community_id FROM community_channels")
             .and_then(|mut s| {
