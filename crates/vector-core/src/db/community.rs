@@ -3662,7 +3662,7 @@ mod tests {
         format!("npub1{}", std::str::from_utf8(&payload).unwrap())
     }
 
-    fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    pub(super) fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
         let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
         crate::db::close_database();
         // Per-account row-id caches survive close_database; clear them so a stale entry from a prior
@@ -7054,4 +7054,10 @@ pub fn get_community_pins(community_id: &str, channel_id: &str) -> Result<Option
         .optional()
         .map_err(|e| format!("get pins: {e}"))?;
     Ok(row.map(|(content, version)| (dec_txt(&content), version)))
+}
+
+/// A fresh test account's database, for tests elsewhere in the crate.
+#[cfg(test)]
+pub(crate) fn test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    tests::init_test_db()
 }
