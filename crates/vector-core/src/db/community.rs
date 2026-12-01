@@ -2950,12 +2950,17 @@ pub fn community_image(community_id: &str, banner: bool) -> Result<Option<crate:
 
 /// Whether the community is held locally.
 pub fn community_held(id: &CommunityId) -> Result<bool, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT 1 FROM communities WHERE community_id = ?1", params![id.to_hex()], |_| Ok(()))
-        .optional()
-        .map(|row| row.is_some())
-        .map_err(|e| e.to_string())
+    let copy = super::current_session().scoped::<HeldKey, super::changes::Copy<[u8; 32], bool>>();
+    copy.get(&super::changes::COMMUNITY, id.0, || {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT 1 FROM communities WHERE community_id = ?1", params![id.to_hex()], |_| Ok(()))
+            .optional()
+            .map(|row| row.is_some())
+            .map_err(|e| e.to_string())
+    })
 }
+
+struct HeldKey;
 
 /// The persisted CORD-02 §6 stash riding a community row: the vsk-0 fields
 /// Vector doesn't drive but must republish verbatim on its own edits.
@@ -4016,6 +4021,11 @@ mod tests {
         c.name = "After".into();
         save_community_v2(&c).unwrap();
         assert_eq!(load_community_v2(&id).unwrap().unwrap().name, "After", "a renamed Community");
+        assert!(community_held(&id).unwrap());
+        crate::db::get_write_connection_guard_static().unwrap().execute("DELETE FROM communities WHERE community_id = ?1", [id.to_hex()]).unwrap();
+        assert!(!community_held(&id).unwrap(), "a left Community");
+        save_community_v2(&c).unwrap();
+        assert!(community_held(&id).unwrap(), "and joined again");
 
         let view = [9u8; 32];
         assert!(control_wrap_ids(&cid, &view).unwrap().is_empty());
