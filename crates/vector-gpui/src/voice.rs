@@ -116,6 +116,9 @@ pub struct Voice {
     pub glow: std::cell::RefCell<Glow>,
     /// Who was in each call at the last draw, and who has since left, fading out.
     ghosts: std::cell::RefCell<HashMap<String, (Vec<Member>, Vec<(Member, Instant)>)>>,
+    /// When each member was first drawn in each call (`channel` + npub): their entrance runs from
+    /// it, so a redraw can't play it again.
+    arrived: std::cell::RefCell<HashMap<String, Instant>>,
     /// What we asked of each member's pictures, (screen, camera).
     pub watched: HashMap<String, (bool, bool)>,
     /// Each member's last link flag and when it was earned.
@@ -134,6 +137,8 @@ pub struct Glow {
 const GLOW_RISE: f32 = 0.03;
 /// How long a member who left takes to fade from the stage.
 const LEAVE_MS: u128 = 220;
+/// How long a member who joined takes to pop onto it.
+const ENTER_MS: u128 = 220;
 const GLOW_FALL: f32 = 0.18;
 
 /// `cur` eased toward `target` over `dt` seconds.
@@ -332,12 +337,25 @@ impl Voice {
         for m in last.iter() {
             if !people.iter().any(|p| p.npub == m.npub) && !gone.iter().any(|(g, _)| g.npub == m.npub) {
                 gone.push((m.clone(), now));
+                self.arrived.borrow_mut().remove(&format!("{channel}{}", m.npub));
             }
         }
         gone.retain(|(g, at)| now.saturating_duration_since(*at).as_millis() < LEAVE_MS && !people.iter().any(|p| p.npub == g.npub));
         last.clear();
         last.extend(people.iter().cloned());
         gone.iter().map(|(g, at)| (g.clone(), now.saturating_duration_since(*at).as_millis() as f32 / LEAVE_MS as f32)).collect()
+    }
+
+    /// How far `npub`'s entrance into `channel`'s call has run (0..1), from when they were first
+    /// drawn there.
+    fn entering(&self, channel: &str, npub: &str) -> f32 {
+        let now = Instant::now();
+        let at = *self.arrived.borrow_mut().entry(format!("{channel}{npub}")).or_insert(now);
+        (now.saturating_duration_since(at).as_millis() as f32 / ENTER_MS as f32).min(1.)
+    }
+
+    pub fn any_entering(&self) -> bool {
+        self.arrived.borrow().values().any(|at| at.elapsed().as_millis() < ENTER_MS)
     }
 
     pub fn any_leaving(&self) -> bool {
@@ -1168,13 +1186,15 @@ pub fn stage(
                 .gap(px(ROW_GAP))
                 .children(people.iter().take(shown).map(|p| {
                     let pending = session.is_some() && !connected(&p.npub);
-                    crate::kit::pop(
-                        SharedString::from(format!("voice-row-in-{}", p.npub)),
+                    let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
+                    gpui::zoom(
                         face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, on, anchors)
                             .tip(name_of(&p.npub))
                             .when(pending, |d| d.opacity(0.5)),
-                        180,
                     )
+                    .scale(0.92 + 0.08 * t)
+                    .opacity(t)
+                    .into_any_element()
                 }))
                 .children(leaving.iter().map(|(m, gone)| ghost(store, m, *gone, ROW_FACE, ROW_FACE, ROW_FACE)))
                 .when(more > 0, |d| {
@@ -1339,7 +1359,8 @@ pub fn stage(
                                 }),
                         )
                     });
-                crate::kit::pop(SharedString::from(format!("voice-tile-in-{}", p.npub)), tile, 220)
+                let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
+                gpui::zoom(tile).scale(0.92 + 0.08 * t).opacity(t).into_any_element()
             });
             let w = match voice.grid_w.get() {
                 0. => 558.,

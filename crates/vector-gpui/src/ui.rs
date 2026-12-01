@@ -11004,8 +11004,8 @@ impl VectorApp {
             if self.voice.tick_glow(&ch.channel_id, &store.my_npub, self.live) && shown && !gpui::animations_asleep() {
                 self.arm_glows(window, cx);
             }
-            // Leavers fade with the stage's own frames.
-            if self.voice.any_leaving() {
+            // Joiners pop in and leavers fade with the stage's own frames.
+            if self.voice.any_leaving() || self.voice.any_entering() {
                 window.request_animation_frame();
             }
             Some(crate::voice::stage(
