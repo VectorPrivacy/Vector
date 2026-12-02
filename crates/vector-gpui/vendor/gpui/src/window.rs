@@ -1400,6 +1400,15 @@ pub struct Window {
     media_alpha: FxHashSet<u64>,
     /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
     media_held: FxHashMap<ImageId, usize>,
+    /// The picture and frame each layer last received: a rebuild that moves a record to a
+    /// later frame between steps is pushed to its layer here, not lost.
+    media_frames: FxHashMap<u64, (ImageId, usize)>,
+    /// The last placement's animations by outcome: layered, or why each fell back.
+    media_tally: Vec<(&'static str, u32)>,
+    /// Where each animation that fell back in the last placement is drawn, and why.
+    media_fallbacks: Vec<(&'static str, Bounds<ScaledPixels>)>,
+    /// The tally last logged under `GPUI_MEDIA_CENSUS`.
+    media_census: Vec<(&'static str, u32)>,
     /// What each layer's frames have blended into them, as a hash: a change shows its frame again.
     media_covers: FxHashMap<u64, u64>,
     /// The drawn frame's layers are placed: a present of the same scene places none afresh.
@@ -2609,6 +2618,10 @@ impl Window {
             media_shown: Vec::new(),
             media_opaque: FxHashMap::default(),
             media_held: FxHashMap::default(),
+            media_frames: FxHashMap::default(),
+            media_tally: Vec::new(),
+            media_fallbacks: Vec::new(),
+            media_census: Vec::new(),
             media_alpha: FxHashSet::default(),
             media_covers: FxHashMap::default(),
             media_placed: false,
@@ -4335,11 +4348,22 @@ impl Window {
         let presenting = Instant::now();
         if !self.media_placed {
             self.media_placed = true;
+            let probe = draw_stats::probe_start();
             self.place_media_layers();
+            draw_stats::probe_since("place_media_layers", probe);
             self.draw_held_frames();
         }
+        let probe = draw_stats::probe_start();
         self.platform_window.draw(&self.rendered_frame.scene);
+        draw_stats::probe_since("platform_draw", probe);
         draw_stats::presented(presenting.elapsed());
+        if frame_trace::on() {
+            frame_trace::presented();
+            for r in self.rendered_frame.animated.iter().filter(|r| r.media.is_none() && r.live.is_none()) {
+                let key = (r.data.id.0 as u64) << 32 ^ (r.at.origin.x.0 as i64 as u64) << 16 ^ r.at.origin.y.0 as i64 as u64 | 1 << 63;
+                frame_trace::drawn(key, &r.data, r.drawn);
+            }
+        }
         #[cfg(feature = "profiler")]
         self.window_profiler.record_present(
             present_start,
@@ -5862,6 +5886,7 @@ impl Window {
         if !self.media_layers && !self.media_shown.is_empty() {
             self.platform_window.set_media_layers(&[]);
             self.media_shown.clear();
+            self.media_frames.clear();
             self.media_covers.clear();
             for r in &mut self.rendered_frame.animated {
                 r.media = None;
@@ -5871,9 +5896,22 @@ impl Window {
         shown
     }
 
+    /// The last placement's animations on screen by outcome: how many became layers and why
+    /// each other fell back to the window's drawing.
+    pub fn media_tally(&self) -> Vec<(&'static str, u32)> {
+        self.media_tally.clone()
+    }
+
+    /// Where each animation that fell back in the last placement is drawn, and why.
+    pub fn media_fallbacks(&self) -> Vec<(&'static str, Bounds<ScaledPixels>)> {
+        self.media_fallbacks.clone()
+    }
+
     /// Hands each animation on screen that nothing draws over to the compositor, its sprite
     /// hidden from the render: its frames then show with no present. Others draw as before.
     fn place_media_layers(&mut self) {
+        self.media_tally.clear();
+        self.media_fallbacks.clear();
         if !self.media_layers {
             return;
         }
@@ -5882,6 +5920,7 @@ impl Window {
             if !self.media_shown.is_empty() {
                 self.platform_window.set_media_layers(&[]);
                 self.media_shown.clear();
+                self.media_frames.clear();
                 self.media_covers.clear();
             }
             for r in &mut self.rendered_frame.animated {
@@ -5892,6 +5931,7 @@ impl Window {
         }
         if self.platform_window.media_layers_lost() {
             self.media_shown.clear();
+            self.media_frames.clear();
             self.media_covers.clear();
         }
         let below = self.platform_window.media_layers_below();
@@ -5903,6 +5943,15 @@ impl Window {
         let mut sources = FxHashSet::default();
         // (record, sprite, layer id, frame shown, placement)
         let mut candidates = Vec::new();
+        let mut index: Option<crate::media_place::Index> = None;
+        // Each sprite by where it is drawn: a record finds its own without a scan.
+        let key = |b: &Bounds<ScaledPixels>| [b.origin.x.0.to_bits(), b.origin.y.0.to_bits(), b.size.width.0.to_bits(), b.size.height.0.to_bits()];
+        let mut at: FxHashMap<[u32; 4], smallvec::SmallVec<[usize; 1]>> = FxHashMap::default();
+        if records.iter().any(|r| r.live.is_some() || r.data.frame_count() > 1) {
+            for (i, s) in scene.polychrome_sprites.iter().enumerate() {
+                at.entry(key(&s.bounds)).or_default().push(i);
+            }
+        }
         for (k, r) in records.iter_mut().enumerate() {
             r.media = None;
             r.covered = false;
@@ -5914,7 +5963,9 @@ impl Window {
             let nth = copies.entry(source).or_default();
             let id = source.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ *nth;
             *nth += 1;
-            let Some(ix) = scene.polychrome_sprites.iter().position(|s| s.tile == r.tile && s.bounds == r.at) else {
+            let found = at.get(&key(&r.at)).and_then(|ixs| ixs.iter().copied().find(|&i| scene.polychrome_sprites[i].tile == r.tile));
+            let Some(ix) = found else {
+                tally(&mut self.media_tally, "not drawn");
                 continue;
             };
             let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
@@ -5922,9 +5973,12 @@ impl Window {
             let placed = if below {
                 crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
             } else {
-                crate::media_place::place(scene, ix, id, image, shown, size)
+                let index = index.get_or_insert_with(|| crate::media_place::Index::new(scene));
+                crate::media_place::place(scene, ix, id, image, shown, size, index)
             };
             let Some(placed) = placed else {
+                tally(&mut self.media_tally, crate::media_place::why_not());
+                self.media_fallbacks.push((crate::media_place::why_not(), r.at));
                 continue;
             };
             // Under a cover a transparent pixel would show the window's fill twice.
@@ -5932,14 +5986,14 @@ impl Window {
                 let opaque = if r.live.is_some() {
                     !self.media_alpha.contains(&source) && r.data.is_opaque()
                 } else {
-                    let opaque = was_opaque.remove(&r.data.id).unwrap_or_else(|| r.data.is_opaque());
-                    self.media_opaque.insert(r.data.id, opaque);
-                    opaque
+                    *self.media_opaque.entry(r.data.id).or_insert_with(|| was_opaque.remove(&r.data.id).unwrap_or_else(|| r.data.is_opaque()))
                 };
                 if !opaque {
                     if r.live.is_some() {
                         self.media_alpha.insert(source);
                     }
+                    tally(&mut self.media_tally, "transparent under a cover");
+                    self.media_fallbacks.push(("transparent under a cover", r.at));
                     continue;
                 }
             }
@@ -5956,6 +6010,9 @@ impl Window {
                     on.contains(u) && p.last_cover.is_none_or(|c| c <= scene.polychrome_sprites[*u].order)
                 })
             });
+            for _ in candidates.len()..before {
+                tally(&mut self.media_tally, "under a picture drawn by the window");
+            }
             if candidates.len() == before {
                 break;
             }
@@ -5971,6 +6028,8 @@ impl Window {
                 let free = taken.iter().all(|t| !t.intersects(&area));
                 if free {
                     taken.push(area);
+                } else {
+                    tally(&mut self.media_tally, "overlaps a layer below");
                 }
                 free
             });
@@ -5986,12 +6045,19 @@ impl Window {
                 scene.polychrome_sprites[ix].opacity = 0.;
             }
             let covers = covers_hash(&placed.layer.covers);
-            if !self.media_shown.contains(&id) || was_covers.remove(&id) != Some(covers) {
+            if !self.media_shown.contains(&id) {
+                frame_trace::forget(id);
+            }
+            if !self.media_shown.contains(&id)
+                || was_covers.remove(&id) != Some(covers)
+                || self.media_frames.get(&id) != Some(&(r.data.id, frame))
+            {
                 fresh.push((id, r.data.clone(), frame));
             }
             self.media_covers.insert(id, covers);
             r.media = Some(id);
             r.covered = placed.covered;
+            tally(&mut self.media_tally, if placed.covered { "layered, covers baked" } else { "layered" });
             layers.push(placed.layer);
         }
         self.media_held.clear();
@@ -5999,16 +6065,27 @@ impl Window {
             self.media_held.insert(r.data.id, r.drawn);
         }
         self.rendered_frame.animated = records;
+        // GPUI_MEDIA_CENSUS=1: each change in the animations' outcomes, counts only, to stderr.
+        static CENSUS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("GPUI_MEDIA_CENSUS").is_some_and(|v| v != "0"));
+        if *CENSUS && self.media_tally != self.media_census {
+            self.media_census = self.media_tally.clone();
+            eprintln!("media census: {:?}", self.media_census);
+        }
         if layers.is_empty() && self.media_shown.is_empty() {
             return;
         }
+        let probe = draw_stats::probe_start();
         self.platform_window.set_media_layers(&layers);
+        draw_stats::probe_since("set_media_layers", probe);
         for (id, data, frame) in fresh {
-            if let Some(frame) = data.media_frame(frame) {
-                self.platform_window.show_media_frame(id, frame);
+            if let Some(pixels) = data.media_frame(frame) {
+                self.platform_window.show_media_frame(id, pixels);
+                self.media_frames.insert(id, (data.id, frame));
+                frame_trace::shown(id, &data, frame);
             }
         }
         self.media_shown = layers.iter().map(|l| l.id).collect();
+        self.media_frames.retain(|id, _| self.media_shown.contains(id));
     }
 
     /// Each live picture whose owner moved on, its new picture's tile swapped in.
@@ -6034,6 +6111,7 @@ impl Window {
                     let probe = draw_stats::probe_start();
                     self.platform_window.show_media_frame(id, frame);
                     draw_stats::probe_since("show_media_frame", probe);
+                    self.media_frames.insert(id, (now.id, 0));
                 }
                 r.data = now;
                 continue;
@@ -6721,13 +6799,16 @@ impl Window {
             }
             let shown = r.shown.min(count - 1);
             let (ix, due) = crate::elements::ticked_frame(&r.data, since, tick);
-            if ix != shown
-                && let Some(id) = r.media
-            {
-                if let Some(frame) = r.data.media_frame(ix) {
+            if let Some(id) = r.media {
+                // What the layer holds, not the record: a rebuild may have moved the record on.
+                if self.media_frames.get(&id) != Some(&(r.data.id, ix))
+                    && let Some(frame) = r.data.media_frame(ix)
+                {
                     let probe = draw_stats::probe_start();
                     self.platform_window.show_media_frame(id, frame);
                     draw_stats::probe_since("show_media_frame", probe);
+                    self.media_frames.insert(id, (r.data.id, ix));
+                    frame_trace::shown(id, &r.data, ix);
                 }
                 r.shown = ix;
             } else if ix != shown {
@@ -12549,6 +12630,105 @@ impl ScrollGesture {
     }
 }
 
+/// Dev measurement: when each animated picture's shown frame changes, per layer or atlas
+/// copy, to find frames held past their delay (stalls) and frames never shown (skips).
+pub mod frame_trace {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Trace {
+        /// Per picture: the frame shown, since when, and the present it was last seen at.
+        last: FxHashMap<u64, (usize, Instant, u64)>,
+        present: u64,
+        changes: u32,
+        stalls: u32,
+        /// Held two frames' worth or more: past what the shared tick grid can explain.
+        long: u32,
+        skips: u32,
+        worst: Duration,
+        worst_ratio: f32,
+    }
+
+    static TRACE: Mutex<Option<Trace>> = Mutex::new(None);
+
+    pub(crate) fn on() -> bool {
+        TRACE.lock().is_ok_and(|t| t.is_some())
+    }
+
+    /// A new present: an atlas copy not seen at the last one was off screen or on a layer.
+    pub(crate) fn presented() {
+        if let Ok(mut t) = TRACE.lock()
+            && let Some(t) = t.as_mut()
+        {
+            t.present += 1;
+        }
+    }
+
+    /// Picture `key` starts over: shown anew, its last frame no measure of a hold.
+    pub(crate) fn forget(key: u64) {
+        if let Ok(mut t) = TRACE.lock()
+            && let Some(t) = t.as_mut()
+        {
+            t.last.remove(&key);
+        }
+    }
+
+    /// Atlas copy `key` shows `frame` of `data` at this present.
+    pub(crate) fn drawn(key: u64, data: &RenderImage, frame: usize) {
+        let gap = TRACE.lock().ok().and_then(|t| {
+            let t = t.as_ref()?;
+            t.last.get(&key).map(|e| e.2 + 1 < t.present)
+        });
+        if gap == Some(true) {
+            forget(key);
+        }
+        shown(key, data, frame);
+    }
+
+    /// Picture `key` now shows `frame` of `data`.
+    pub(crate) fn shown(key: u64, data: &RenderImage, frame: usize) {
+        let Ok(mut t) = TRACE.lock() else { return };
+        let Some(t) = t.as_mut() else { return };
+        let now = Instant::now();
+        let count = data.frame_count().max(1);
+        let present = t.present;
+        match t.last.insert(key, (frame, now, present)) {
+            Some((was, at, _)) if was != frame => {
+                let held = now - at;
+                let delay = crate::elements::frame_delay(data, was);
+                t.changes += 1;
+                if held.as_secs_f32() > delay.as_secs_f32() * 1.5 {
+                    t.stalls += 1;
+                }
+                if held >= delay * 2 {
+                    t.long += 1;
+                }
+                if held > t.worst {
+                    t.worst = held;
+                }
+                t.worst_ratio = t.worst_ratio.max(held.as_secs_f32() / delay.as_secs_f32().max(1e-3));
+                t.skips += ((frame + count - was) % count).saturating_sub(1) as u32;
+            }
+            Some((was, at, _)) if was == frame => {
+                t.last.insert(key, (was, at, present));
+            }
+            _ => {}
+        }
+    }
+
+    /// Starts a trace, or ends one and answers `(changes, stalls, held 2x+, skips, worst ms,
+    /// worst held over its delay)`.
+    pub fn toggle(start: bool) -> Option<(u32, u32, u32, u32, f32, f32)> {
+        let mut t = TRACE.lock().ok()?;
+        let done = t.take().map(|t| (t.changes, t.stalls, t.long, t.skips, t.worst.as_secs_f32() * 1000., t.worst_ratio));
+        if start {
+            *t = Some(Trace::default());
+        }
+        done
+    }
+}
+
 pub mod draw_stats {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -12815,6 +12995,13 @@ pub fn hold_animations(held: bool) {
 /// Where on the shared animation clock a hold stopped it.
 pub fn animations_held() -> Option<Duration> {
     ANIMATIONS_HELD.get()
+}
+
+fn tally(t: &mut Vec<(&'static str, u32)>, why: &'static str) {
+    match t.iter_mut().find(|(w, _)| *w == why) {
+        Some((_, n)) => *n += 1,
+        None => t.push((why, 1)),
+    }
 }
 
 fn covers_hash(covers: &[crate::MediaCover]) -> u64 {

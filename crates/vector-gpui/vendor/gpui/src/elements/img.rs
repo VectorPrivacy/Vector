@@ -1552,11 +1552,17 @@ fn wake(window: &mut Window, cx: &mut App, due: Duration, redraw: bool) {
     arm(window, cx, key, at);
 }
 
+/// Past this, a wake still pending is taken for one whose task was dropped.
+const STALE_WAKE: Duration = Duration::from_millis(250);
+
 fn arm(window: &mut Window, cx: &mut App, key: (crate::WindowId, bool), at: Instant) {
     let sooner = WAKES.with(|w| {
         let mut w = w.borrow_mut();
         match w.get(&key) {
-            Some(pending) if *pending > Instant::now() && *pending <= at => false,
+            // A wake at or before this one stands, even one already due whose task has yet to
+            // run: replaced, its task would find itself stale and the step would slip a frame.
+            // One long overdue is taken for a task that was dropped.
+            Some(pending) if *pending <= at && Instant::now().saturating_duration_since(*pending) < STALE_WAKE => false,
             _ => {
                 w.insert(key, at);
                 true

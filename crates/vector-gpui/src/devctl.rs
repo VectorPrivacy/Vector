@@ -266,6 +266,20 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             answer(json!({ "probes_name_runs_ms": probes, "threads_name_cpu_ms": threads }));
         }
         "media" => answer(json!({ "shown": window.set_media_layers_allowed(rest != "0") })),
+        // The last draw's animations by outcome: layered, or why each fell back.
+        // frametrace:1 starts; frametrace:0 answers the frame changes since, stalls past 1.5x a
+        // frame's delay, frames skipped, and the longest any frame was held.
+        "frametrace" => match gpui::frame_trace::toggle(rest != "0") {
+            Some((changes, stalls, long, skips, worst_ms, worst_ratio)) => answer(
+                json!({ "changes": changes, "stalls": stalls, "held_2x": long, "skips": skips, "worst_ms": worst_ms, "worst_ratio": worst_ratio }),
+            ),
+            None => answer(json!({})),
+        },
+        "layers" => answer(json!({
+            "tally": window.media_tally().into_iter().map(|(why, n)| json!([why, n])).collect::<Vec<_>>(),
+            "fallbacks": window.media_fallbacks().into_iter()
+                .map(|(why, b)| json!([why, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0])).collect::<Vec<_>>(),
+        })),
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "caches" => answer(app.dev_caches()),

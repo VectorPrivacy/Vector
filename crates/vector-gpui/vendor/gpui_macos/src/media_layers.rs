@@ -147,6 +147,9 @@ struct Entry {
     /// Fills blended into each frame shown.
     covers: Vec<gpui::MediaCover>,
     mask: Option<Mask>,
+    /// Clip frame, layer frame, contents rect and opacity last set: unchanged, none is set
+    /// again, and the window's present need not wait on a transaction for them.
+    placed: [f64; 13],
 }
 
 /// Rounded corners cut as the sprite shader cuts them: each corner's coverage at the window's
@@ -238,6 +241,8 @@ pub(crate) struct MediaLayers {
     order: Vec<u64>,
     /// The last layers went: the next present still joins their removal.
     emptied: bool,
+    /// A layer came, went or moved since the last present: it joins the transaction.
+    moved: bool,
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> CGRect {
@@ -256,7 +261,7 @@ fn unanimated() {
 impl MediaLayers {
     /// Whether the next present must join the transaction that changes the layers.
     pub(crate) fn joins_present(&mut self) -> bool {
-        !self.entries.is_empty() || std::mem::take(&mut self.emptied)
+        std::mem::take(&mut self.moved) | std::mem::take(&mut self.emptied)
     }
 
     /// Shows `layers` over `host` (the window's Metal layer) from the next commit, which the
@@ -280,12 +285,18 @@ impl MediaLayers {
                 host.addSublayer(&root);
                 root
             });
-            root.setFrame(host.bounds());
-            self.emptied = layers.is_empty() && !self.entries.is_empty();
+            let bounds = host.bounds();
+            let root_moved = root.frame() != bounds;
+            if root_moved {
+                root.setFrame(bounds);
+            }
+            self.emptied |= layers.is_empty() && !self.entries.is_empty();
+            let mut moved = root_moved;
             self.entries.retain(|id, e| {
                 let keep = layers.iter().any(|l| l.id == *id);
                 if !keep {
                     e.clip.removeFromSuperlayer();
+                    moved = true;
                 }
                 keep
             });
@@ -298,7 +309,7 @@ impl MediaLayers {
                     layer.setAnchorPoint(CGPoint::new(0., 0.));
                     clip.addSublayer(&layer);
                     root.addSublayer(&clip);
-                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new(), mask: None }
+                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new(), mask: None, placed: [f64::NAN; 13] }
                 });
                 let size = (l.size.width.0, l.size.height.0);
                 if e.size != size {
@@ -309,32 +320,44 @@ impl MediaLayers {
                     unsafe { e.layer.setContents(None) };
                 }
                 let (cx, cy) = (f64::from(l.clip.origin.x.0), f64::from(l.clip.origin.y.0));
-                e.clip.setFrame(rect(cx / scale, cy / scale, f64::from(l.clip.size.width.0) / scale, f64::from(l.clip.size.height.0) / scale));
-                e.layer.setFrame(rect(
+                let placed = [
+                    cx / scale,
+                    cy / scale,
+                    f64::from(l.clip.size.width.0) / scale,
+                    f64::from(l.clip.size.height.0) / scale,
                     (f64::from(l.bounds.origin.x.0) - cx) / scale,
                     (f64::from(l.bounds.origin.y.0) - cy) / scale,
                     f64::from(l.bounds.size.width.0) / scale,
                     f64::from(l.bounds.size.height.0) / scale,
-                ));
-                e.layer.setContentsRect(rect(
                     f64::from(l.source.origin.x),
                     f64::from(l.source.origin.y),
                     f64::from(l.source.size.width),
                     f64::from(l.source.size.height),
-                ));
+                    f64::from(l.opacity),
+                ];
+                if placed != e.placed {
+                    let p = placed;
+                    e.clip.setFrame(rect(p[0], p[1], p[2], p[3]));
+                    e.layer.setFrame(rect(p[4], p[5], p[6], p[7]));
+                    e.layer.setContentsRect(rect(p[8], p[9], p[10], p[11]));
+                    e.layer.setOpacity(l.opacity);
+                    e.placed = placed;
+                    moved = true;
+                }
                 let b = [l.bounds.origin.x.0, l.bounds.origin.y.0, l.bounds.size.width.0, l.bounds.size.height.0];
                 let key = Mask::key(b, l.corner_radius);
                 if l.corner_radius <= 0. {
                     if e.mask.take().is_some() {
                         // SAFETY: removing the layer's mask.
                         unsafe { e.layer.setMask(None) };
+                        moved = true;
                     }
                 } else if e.mask.as_ref().is_none_or(|m| m.key != key) {
                     e.mask = Mask::new(b, l.corner_radius, scale);
                     // SAFETY: the mask layer is retained by `e.mask` for as long as it is set.
                     unsafe { e.layer.setMask(e.mask.as_ref().map(|m| &*m.root)) };
+                    moved = true;
                 }
-                e.layer.setOpacity(l.opacity);
                 if e.covers != l.covers {
                     e.covers = l.covers.clone();
                 }
@@ -348,7 +371,9 @@ impl MediaLayers {
                     }
                 }
                 self.order = order;
+                moved = true;
             }
+            self.moved |= moved;
         }
     }
 

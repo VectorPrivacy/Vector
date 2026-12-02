@@ -11,6 +11,101 @@ use crate::{
 /// Past this many pixels a fill drawn over a picture is cheaper left to the GPU.
 const MAX_COVER_PIXELS: i32 = 1 << 18;
 
+thread_local! {
+    /// Why the last placement here came back `None`, for the window's tally.
+    static WHY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+fn no<T>(why: &'static str) -> Option<T> {
+    WHY.with(|w| w.set(why));
+    None
+}
+
+/// Why the last [`place`] or [`place_below`] here came back `None`.
+pub(crate) fn why_not() -> &'static str {
+    WHY.with(|w| w.get())
+}
+
+/// The scene's primitives by horizontal band of the window, each kind's in list order: a
+/// picture's checks visit only those in its bands, not the whole scene once per picture.
+pub(crate) struct Index {
+    /// Per kind ([`Kind`]), per band: indices into the scene's list of that kind.
+    bands: [Vec<Vec<u32>>; KINDS],
+}
+
+const KINDS: usize = 9;
+const BAND: f32 = 64.;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Shadow,
+    Path,
+    Underline,
+    Mono,
+    Subpixel,
+    Surface,
+    Backdrop,
+    Poly,
+    Quad,
+}
+
+impl Index {
+    pub(crate) fn new(scene: &Scene) -> Self {
+        let mut bands: [Vec<Vec<u32>>; KINDS] = Default::default();
+        let mut add = |kind: Kind, i: usize, b: Bounds<ScaledPixels>| {
+            if b.is_empty() {
+                return;
+            }
+            let list = &mut bands[kind as usize];
+            let (y0, y1) = ((b.origin.y.0 / BAND).floor().max(0.) as usize, ((b.origin.y.0 + b.size.height.0) / BAND).floor().max(0.) as usize);
+            if list.len() <= y1 {
+                list.resize_with(y1 + 1, Vec::new);
+            }
+            for band in &mut list[y0..=y1] {
+                band.push(i as u32);
+            }
+        };
+        macro_rules! each {
+            ($list:expr, $kind:expr) => {
+                for (i, p) in $list.iter().enumerate() {
+                    add($kind, i, p.bounds.intersect(&p.content_mask.bounds));
+                }
+            };
+        }
+        for (i, p) in scene.shadows.iter().enumerate() {
+            add(Kind::Shadow, i, p.bounds.dilate(ScaledPixels(p.blur_radius.0 * 2.)).intersect(&p.content_mask.bounds));
+        }
+        each!(scene.paths, Kind::Path);
+        each!(scene.underlines, Kind::Underline);
+        each!(scene.monochrome_sprites, Kind::Mono);
+        each!(scene.subpixel_sprites, Kind::Subpixel);
+        each!(scene.surfaces, Kind::Surface);
+        each!(scene.backdrops, Kind::Backdrop);
+        each!(scene.polychrome_sprites, Kind::Poly);
+        each!(scene.quads, Kind::Quad);
+        Self { bands }
+    }
+
+    /// Indices of `kind` in the bands `area` crosses, each once, in list order.
+    fn near(&self, kind: Kind, area: Bounds<ScaledPixels>) -> smallvec::SmallVec<[u32; 32]> {
+        let list = &self.bands[kind as usize];
+        let y0 = (area.origin.y.0 / BAND).floor().max(0.) as usize;
+        let y1 = (((area.origin.y.0 + area.size.height.0) / BAND).floor().max(0.) as usize).min(list.len().saturating_sub(1));
+        let mut out = smallvec::SmallVec::new();
+        if list.is_empty() || y0 > y1 {
+            return out;
+        }
+        for band in &list[y0..=y1] {
+            out.extend_from_slice(band);
+        }
+        if y1 > y0 {
+            out.sort_unstable();
+            out.dedup();
+        }
+        out
+    }
+}
+
 /// Where an animated picture is drawn and what the window draws over it.
 pub(crate) struct Placed {
     pub layer: MediaLayer,
@@ -34,6 +129,7 @@ pub(crate) fn place(
     image: Bounds<ScaledPixels>,
     shown: Bounds<ScaledPixels>,
     frame_size: crate::Size<DevicePixels>,
+    index: &Index,
 ) -> Option<Placed> {
     let s = &scene.polychrome_sprites[ix];
     if s.grayscale != crate::PaddedBool32::from(false)
@@ -41,16 +137,16 @@ pub(crate) fn place(
         || frame_size.width.0 <= 0
         || frame_size.height.0 <= 0
     {
-        return None;
+        return no("frame: greyscale, clear or empty");
     }
     let c = s.corner_radii;
     if c.top_right != c.top_left || c.bottom_right != c.top_left || c.bottom_left != c.top_left {
-        return None;
+        return no("uneven corners");
     }
     let mask = &s.content_mask;
     let visible = s.bounds.intersect(&mask.bounds);
     if visible.is_empty() {
-        return None;
+        return no("masked out");
     }
     let (top, bottom) = (visible.origin.y, visible.origin.y + visible.size.height);
     let (left, right) = (visible.origin.x, visible.origin.x + visible.size.width);
@@ -61,7 +157,7 @@ pub(crate) fn place(
         || (f.left_len > zero && left < f.left + f.left_len)
         || (f.right_len > zero && right > f.right - f.right_len)
     {
-        return None;
+        return no("mask fade across it");
     }
     let m = mask.corner_radii;
     let round = m.top_left.max(m.top_right).max(m.bottom_left).max(m.bottom_right);
@@ -70,7 +166,7 @@ pub(crate) fn place(
         let clear_x = left >= b.origin.x + round && right <= b.origin.x + b.size.width - round;
         let clear_y = top >= b.origin.y + round && bottom <= b.origin.y + b.size.height - round;
         if !clear_x && !clear_y {
-            return None;
+            return no("rounded mask edge across it");
         }
     }
     let source = shown_part(image, shown);
@@ -94,10 +190,10 @@ pub(crate) fn place(
         size: [frame_size.width.0, frame_size.height.0],
         one_to_one,
     };
-    let Over { covers, above, last_cover } = covers(scene, ix, visible, &grid)?;
+    let Over { covers, above, last_cover } = covers(scene, index, ix, visible, &grid)?;
     // A fill blended into the frame fades with it.
     if !covers.is_empty() && s.opacity < 1. {
-        return None;
+        return no("covered while faded");
     }
     let covered = !covers.is_empty();
     Some(Placed {
@@ -144,7 +240,7 @@ pub(crate) fn place_below(
         || !whole(visible.origin.x + visible.size.width)
         || !whole(visible.origin.y + visible.size.height)
     {
-        return None;
+        return no("off the compositor grid");
     }
     Some(Placed {
         layer: MediaLayer {
@@ -198,39 +294,52 @@ struct Over {
 
 /// What the render draws after sprite `ix` on `area`: plain fills as covers and pictures by
 /// index, or `None` if any of it is something else.
-fn covers(scene: &Scene, ix: usize, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Over> {
+fn covers(scene: &Scene, index: &Index, ix: usize, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Over> {
     let order = scene.polychrome_sprites[ix].order;
     let lands = |bounds: Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>| bounds.intersect(&mask.bounds).intersects(&area);
     macro_rules! after {
-        ($list:expr, $later_on_tie:expr) => {
-            $list.iter().any(|p| (p.order > order || (p.order == order && $later_on_tie)) && lands(p.bounds, &p.content_mask))
+        ($list:expr, $kind:expr, $later_on_tie:expr) => {
+            index.near($kind, area).iter().map(|&i| &$list[i as usize]).any(|p| {
+                (p.order > order || (p.order == order && $later_on_tie)) && lands(p.bounds, &p.content_mask)
+            })
         };
     }
-    let shadows = scene.shadows.iter().any(|p| {
+    let shadows = index.near(Kind::Shadow, area).iter().map(|&i| &scene.shadows[i as usize]).any(|p| {
         let blur = ScaledPixels(p.blur_radius.0 * 2.);
         p.order > order && lands(p.bounds.dilate(blur), &p.content_mask)
     });
-    let other = shadows
-        || after!(scene.paths, false)
-        || after!(scene.underlines, false)
-        || after!(scene.monochrome_sprites, false)
-        || after!(scene.subpixel_sprites, false)
-        || after!(scene.surfaces, true)
-        || after!(scene.backdrops, true);
-    if other {
-        return None;
+    let other = if shadows {
+        Some("shadow over it")
+    } else if after!(scene.paths, Kind::Path, false) {
+        Some("path over it")
+    } else if after!(scene.underlines, Kind::Underline, false) {
+        Some("underline over it")
+    } else if after!(scene.monochrome_sprites, Kind::Mono, false) || after!(scene.subpixel_sprites, Kind::Subpixel, false) {
+        Some("text or icon over it")
+    } else if after!(scene.surfaces, Kind::Surface, true) {
+        Some("surface over it")
+    } else if after!(scene.backdrops, Kind::Backdrop, true) {
+        Some("backdrop over it")
+    } else {
+        None
+    };
+    if let Some(why) = other {
+        return no(why);
     }
-    let above = scene
-        .polychrome_sprites
+    let above = index
+        .near(Kind::Poly, area)
         .iter()
-        .enumerate()
-        .filter(|&(i, p)| i != ix && (p.order > order || (p.order == order && i > ix)) && lands(p.bounds, &p.content_mask))
-        .map(|(i, _)| i)
+        .map(|&i| i as usize)
+        .filter(|&i| {
+            let p = &scene.polychrome_sprites[i];
+            i != ix && (p.order > order || (p.order == order && i > ix)) && lands(p.bounds, &p.content_mask)
+        })
         .collect();
     // Quads at one order draw in list order, which is the order covers stack in.
     let mut covers = Vec::new();
     let mut last_cover = None;
-    for q in scene.quads.iter().filter(|q| q.order > order && lands(q.bounds, &q.content_mask)) {
+    let near = index.near(Kind::Quad, area);
+    for q in near.iter().map(|&i| &scene.quads[i as usize]).filter(|q| q.order > order && lands(q.bounds, &q.content_mask)) {
         if let Some(cover) = cover(q, area, grid)? {
             covers.push(cover);
             last_cover = last_cover.max(Some(q.order));
@@ -254,13 +363,13 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
         || b.bottom.0 != 0.
         || b.left.0 != 0.
     {
-        return None;
+        return no("cover rounded or bordered");
     }
     let bg = &q.background;
     let gradient = match bg.tag {
         BackgroundTag::Solid => false,
         BackgroundTag::LinearGradient if bg.color_space == ColorSpace::Srgb => true,
-        _ => return None,
+        _ => return no("cover not a solid or sRGB gradient"),
     };
     let clip = q.bounds.intersect(&q.content_mask.bounds).intersect(&area);
     let lit = |lo: f32, hi: f32| (hi - 0.5).ceil() > (lo - 0.5).ceil();
@@ -277,7 +386,7 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
     let mut clip = clip;
     if scaled {
         if grid.scale[0] < 0.999 || grid.scale[1] < 0.999 {
-            return None;
+            return no("cover over a scaled frame");
         }
         let alpha = |p: [f32; 2]| {
             let c = if gradient { fill_gradient(bg, p, &q.bounds, c0, c1, false) } else { solid };
@@ -297,7 +406,7 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
             || !clear(lt, t, b, &|v| [v, lt], &xs)
             || !clear(lb, t, b, &|v| [v, lb], &xs)
         {
-            return None;
+            return no("cover edge over a scaled frame");
         }
         // Frame pixels just past the picture shown still mix into its edge pixels: the fill
         // carries on over them where it ends beyond the picture.
@@ -322,7 +431,7 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
         return Some(Some(MediaCover { rect, blend: vec![blend(rgba(bg.solid))] }));
     }
     if w.saturating_mul(h) > MAX_COVER_PIXELS {
-        return None;
+        return no("cover too big");
     }
     let mut out = Vec::with_capacity(w as usize * h as usize);
     for y in y0..y1 {
