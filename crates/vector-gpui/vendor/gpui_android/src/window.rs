@@ -46,8 +46,7 @@ impl rwh::HasDisplayHandle for RawWindow {
 fn surface_config(width: i32, height: i32) -> WgpuSurfaceConfig {
     WgpuSurfaceConfig {
         size: size(DevicePixels(width.max(1)), DevicePixels(height.max(1))),
-        // Frames drawn into the window's own buffers punch holes for the pictures below.
-        transparent: crate::surfaces::Surfaces::wanted(),
+        transparent: false,
         // FIFO would block in `get_current_texture` while the surface is being torn down.
         preferred_present_mode: Some(gpui_wgpu::wgpu::PresentMode::Mailbox),
     }
@@ -109,6 +108,10 @@ pub(crate) struct WindowState {
     callbacks: Callbacks,
     /// Frames handed to SurfaceFlinger in buffers of the window's own: `crate::surfaces`.
     surfaces: RefCell<Option<crate::surfaces::Surfaces>>,
+    /// They failed at run time: the swap chain draws from then on.
+    own_failed: Cell<bool>,
+    /// New surfaces since GPUI last asked, which have none of its pictures yet.
+    layers_lost: Cell<bool>,
 }
 
 /// Drawn frames since the last summary line, which comes every few seconds while frames keep
@@ -218,6 +221,8 @@ impl AndroidWindow {
             ime_serial: Cell::new(0),
             callbacks: Callbacks::default(),
             surfaces: RefCell::new(None),
+            own_failed: Cell::new(false),
+            layers_lost: Cell::new(false),
         });
         FRAME_WINDOW.with(|w| *w.borrow_mut() = Rc::downgrade(&state));
         Ok(Self(state))
@@ -345,10 +350,9 @@ impl WindowState {
         let Some(instance) = instance else {
             return;
         };
-        if let Err(error) =
-            self.renderer
-                .borrow_mut()
-                .replace_surface(&raw, surface_config(width, height), &instance)
+        // Frames in buffers of the window's own leave the swap chain unmade.
+        if !self.own_frames()
+            && let Err(error) = self.renderer.borrow_mut().replace_surface(&raw, surface_config(width, height), &instance)
         {
             log::error!("gpui_android: the new surface could not be used: {error:#}");
             return;
@@ -555,34 +559,71 @@ impl rwh::HasDisplayHandle for AndroidWindow {
 }
 
 impl WindowState {
-    /// Draws into the window's own buffers when it does: whether it did.
+    fn own_frames(&self) -> bool {
+        crate::surfaces::Surfaces::wanted() && gpui_wgpu::hardware_buffers::enabled() && !self.own_failed.get()
+    }
+
+    /// Draws into the window's own buffers when it does: whether it did. A failure there
+    /// falls back to the swap chain for good.
     fn present_own(&self, renderer: &mut WgpuRenderer, scene: &Scene) -> bool {
-        if !crate::surfaces::Surfaces::wanted() {
+        if !self.own_frames() || self.surface.borrow().is_none() {
             return false;
         }
         self.ensure_surfaces(renderer);
-        self.surfaces.borrow_mut().as_mut().is_some_and(|s| s.present(renderer, scene))
+        if self.surfaces.borrow_mut().as_mut().is_some_and(|s| s.present(renderer, scene)) {
+            return true;
+        }
+        self.fall_back(renderer);
+        false
     }
 
-    fn ensure_surfaces(&self, renderer: &WgpuRenderer) {
+    fn ensure_surfaces(&self, renderer: &mut WgpuRenderer) {
         let mut surfaces = self.surfaces.borrow_mut();
         let (w, h) = self.surface_size.get();
         if surfaces.as_ref().is_some_and(|s| s.size() != (w as u32, h as u32)) {
             *surfaces = None;
         }
-        if surfaces.is_none() {
-            let window = self.surface.borrow().as_ref().map(|r| r.0.ptr().as_ptr());
-            let device = self.gpu.borrow().as_ref().map(|c| c.device.clone());
-            if let (Some(window), Some(device)) = (window, device) {
-                *surfaces = crate::surfaces::Surfaces::new(window, renderer, &device, w as u32, h as u32);
+        if surfaces.is_some() {
+            return;
+        }
+        let window = self.surface.borrow().as_ref().map(|r| r.0.ptr().as_ptr());
+        let device = self.gpu.borrow().as_ref().map(|c| c.device.clone());
+        if let (Some(window), Some(device)) = (window, device) {
+            *surfaces = crate::surfaces::Surfaces::new(window, renderer, &device, w as u32, h as u32);
+            if surfaces.is_some() {
+                renderer.unconfigure_surface();
+                self.layers_lost.set(true);
+                // The pictures place on the next frame, so there must be one.
+                self.redraw_all();
             }
         }
+    }
+
+    fn fall_back(&self, renderer: &mut WgpuRenderer) {
+        log::warn!("gpui_android: drawing through the swap chain from now on");
+        self.surfaces.replace(None);
+        self.own_failed.set(true);
+        let surface = self.surface.borrow().clone();
+        let instance = self.gpu.borrow().as_ref().map(|c| c.instance.clone());
+        if let (Some(surface), Some(instance)) = (surface, instance)
+            && !renderer.is_configured()
+        {
+            let (w, h) = self.surface_size.get();
+            if let Err(error) = renderer.replace_surface(&surface, surface_config(w, h), &instance) {
+                log::error!("gpui_android: the swap chain could not be made: {error:#}");
+            }
+        }
+        self.redraw_all();
     }
 }
 
 impl PlatformWindow for AndroidWindow {
     fn supports_media_layers(&self) -> bool {
-        crate::surfaces::Surfaces::wanted() && gpui_wgpu::hardware_buffers::enabled()
+        self.0.own_frames()
+    }
+
+    fn media_layers_lost(&self) -> bool {
+        self.0.layers_lost.take()
     }
 
     fn media_layers_below(&self) -> bool {
@@ -594,8 +635,11 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {
-        if let Ok(renderer) = self.0.renderer.try_borrow() {
-            self.0.ensure_surfaces(&renderer);
+        if let Ok(mut renderer) = self.0.renderer.try_borrow_mut()
+            && self.0.own_frames()
+            && self.0.surface.borrow().is_some()
+        {
+            self.0.ensure_surfaces(&mut renderer);
         }
         if let Some(s) = self.0.surfaces.borrow_mut().as_mut() {
             s.set_layers(layers);
@@ -766,6 +810,9 @@ impl PlatformWindow for AndroidWindow {
 
     fn draw(&self, scene: &Scene) {
         let mut renderer = self.0.renderer.borrow_mut();
+        if renderer.device_lost() {
+            self.0.surfaces.replace(None);
+        }
         if renderer.device_lost()
             && let Some(surface) = self.0.surface.borrow().clone()
             && let Err(error) = renderer.recover(&surface)

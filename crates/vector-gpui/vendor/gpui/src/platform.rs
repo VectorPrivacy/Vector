@@ -1520,6 +1520,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn media_layer_unit(&self) -> f32 {
         self.scale_factor()
     }
+    /// Whether the layers shown went with the surfaces that held them since last asked, so
+    /// every picture's frame must be shown again.
+    fn media_layers_lost(&self) -> bool {
+        false
+    }
     /// The compositor pictures shown over the next frame drawn, replacing the last set: those
     /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}

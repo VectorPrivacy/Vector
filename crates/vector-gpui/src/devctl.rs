@@ -491,3 +491,8 @@ fn shot() -> serde_json::Value {
 fn shot() -> serde_json::Value {
     json!({ "error": "on Linux, capture with the X server (import -window)" })
 }
+
+#[cfg(target_os = "android")]
+fn shot() -> serde_json::Value {
+    json!({ "error": "on Android, capture with adb exec-out screencap" })
+}

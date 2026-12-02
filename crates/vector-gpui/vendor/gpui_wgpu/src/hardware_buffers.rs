@@ -1,6 +1,6 @@
 //! Android hardware buffers as wgpu render targets, for a window that hands its frames to
-//! SurfaceFlinger itself (`ASurfaceTransaction`) rather than through a swap chain. Vulkan only,
-//! and only with `debug.vector.ahb` set to 1 while the path is measured.
+//! SurfaceFlinger itself (`ASurfaceTransaction`) rather than through a swap chain: Vulkan on
+//! API 29+, unless `debug.vector.ahb` is 0.
 
 use std::ffi::CStr;
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -19,10 +19,12 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
-/// Asked for: `debug.vector.ahb` is 1.
+/// API 29+ (`ASurfaceTransaction`), unless `debug.vector.ahb` is 0.
 pub fn wanted() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
-    *WANTED.get_or_init(|| crate::wgpu_context::android_property(c"debug.vector.ahb") == "1")
+    *WANTED.get_or_init(|| {
+        android_property(c"debug.vector.ahb") != "0" && android_property(c"ro.build.version.sdk").parse::<u32>().is_ok_and(|v| v >= 29)
+    })
 }
 
 const NEEDED: [&CStr; 3] = [
@@ -172,37 +174,131 @@ pub unsafe fn import(device: &wgpu::Device, buffer: *mut std::ffi::c_void, width
     }
 }
 
-/// A fence that signals once everything submitted to `device`'s queue so far is done, as a sync
-/// file SurfaceFlinger can wait on.
-pub struct Fences {
-    semaphore: vk::Semaphore,
+/// One imported buffer's hand-offs between wgpu's queue and SurfaceFlinger: ownership moves
+/// to the foreign queue family after each frame drawn into it and back before the next.
+pub struct Target {
+    acquire: vk::CommandBuffer,
+    release: vk::CommandBuffer,
+    /// Released to SurfaceFlinger at least once, so the next draw acquires it first.
+    shared: bool,
 }
 
-impl Fences {
-    pub fn new(device: &wgpu::Device) -> Option<Self> {
-        // SAFETY: an exportable semaphore on wgpu's device.
-        unsafe {
-            let hal = device.as_hal::<Vulkan>()?;
-            let mut export = vk::ExportSemaphoreCreateInfo::default()
-                .handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
-            let semaphore = hal
-                .raw_device()
-                .create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export), None)
-                .ok()?;
-            Some(Self { semaphore })
-        }
-    }
+/// Command buffers for the hand-offs and the semaphore whose sync file SurfaceFlinger waits on.
+/// Its calls go on the thread that submits wgpu's work.
+pub struct Handoff {
+    pool: vk::CommandPool,
+    semaphore: vk::Semaphore,
+    family: u32,
+}
 
-    /// Call on the thread that submits wgpu's work, right after a submit.
-    pub fn signal(&self, device: &wgpu::Device) -> Option<OwnedFd> {
-        // SAFETY: an empty submit on wgpu's queue from the thread that submits to it, signalling
-        // our semaphore, whose payload is then moved into a sync file.
+const COLOR: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
+    aspect_mask: vk::ImageAspectFlags::COLOR,
+    base_mip_level: 0,
+    level_count: 1,
+    base_array_layer: 0,
+    layer_count: 1,
+};
+
+impl Handoff {
+    pub fn new(device: &wgpu::Device) -> Option<Self> {
+        // SAFETY: a command pool and an exportable semaphore on wgpu's device, destroyed in
+        // `destroy`.
         unsafe {
             let hal = device.as_hal::<Vulkan>()?;
             let raw = hal.raw_device();
-            let semaphores = [self.semaphore];
-            raw.queue_submit(hal.raw_queue(), &[vk::SubmitInfo::default().signal_semaphores(&semaphores)], vk::Fence::null())
+            let family = hal.queue_family_index();
+            let pool = raw
+                .create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(family), None)
                 .ok()?;
+            let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
+            let Ok(semaphore) = raw.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export), None) else {
+                raw.destroy_command_pool(pool, None);
+                return None;
+            };
+            Some(Self { pool, semaphore, family })
+        }
+    }
+
+    /// The hand-offs of `texture`, an imported buffer drawn into as a color target.
+    pub fn target(&self, device: &wgpu::Device, texture: &wgpu::Texture) -> Option<Target> {
+        // SAFETY: two command buffers from our pool, recorded once with barriers on the
+        // texture's image, which outlives them.
+        unsafe {
+            let image = texture.as_hal::<Vulkan>()?.raw_handle();
+            let hal = device.as_hal::<Vulkan>()?;
+            let raw = hal.raw_device();
+            let buffers = raw
+                .allocate_command_buffers(
+                    &vk::CommandBufferAllocateInfo::default()
+                        .command_pool(self.pool)
+                        .level(vk::CommandBufferLevel::PRIMARY)
+                        .command_buffer_count(2),
+                )
+                .ok()?;
+            let barrier = |cb: vk::CommandBuffer, b: vk::ImageMemoryBarrier<'_>, from: vk::PipelineStageFlags, to: vk::PipelineStageFlags| {
+                raw.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default())?;
+                raw.cmd_pipeline_barrier(cb, from, to, vk::DependencyFlags::empty(), &[], &[], &[b]);
+                raw.end_command_buffer(cb)
+            };
+            // wgpu keeps the image as a color target between frames; SurfaceFlinger reads it in
+            // the general layout.
+            let acquire = vk::ImageMemoryBarrier::default()
+                .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                .dst_queue_family_index(self.family)
+                .old_layout(vk::ImageLayout::GENERAL)
+                .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .image(image)
+                .subresource_range(COLOR);
+            let release = vk::ImageMemoryBarrier::default()
+                .src_queue_family_index(self.family)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                .old_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .new_layout(vk::ImageLayout::GENERAL)
+                .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .image(image)
+                .subresource_range(COLOR);
+            let recorded = barrier(buffers[0], acquire, vk::PipelineStageFlags::TOP_OF_PIPE, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+                .and_then(|()| barrier(buffers[1], release, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT, vk::PipelineStageFlags::BOTTOM_OF_PIPE));
+            if recorded.is_err() {
+                raw.free_command_buffers(self.pool, &buffers);
+                return None;
+            }
+            Some(Target { acquire: buffers[0], release: buffers[1], shared: false })
+        }
+    }
+
+    /// Before drawing into `target`: takes it back from SurfaceFlinger, whose release fence
+    /// has signalled.
+    pub fn acquire(&self, device: &wgpu::Device, target: &Target) -> bool {
+        if !target.shared {
+            return true;
+        }
+        // SAFETY: a recorded command buffer submitted on wgpu's queue from its submitting thread.
+        unsafe {
+            let Some(hal) = device.as_hal::<Vulkan>() else { return false };
+            let cbs = [target.acquire];
+            hal.raw_device()
+                .queue_submit(hal.raw_queue(), &[vk::SubmitInfo::default().command_buffers(&cbs)], vk::Fence::null())
+                .is_ok()
+        }
+    }
+
+    /// Right after wgpu's submit of a frame drawn into `target`: hands it to SurfaceFlinger,
+    /// with a sync file that signals once the frame is done.
+    pub fn release(&self, device: &wgpu::Device, target: &mut Target) -> Option<OwnedFd> {
+        // SAFETY: as for `acquire`; the semaphore's payload then moves into a sync file.
+        unsafe {
+            let hal = device.as_hal::<Vulkan>()?;
+            let raw = hal.raw_device();
+            let (cbs, semaphores) = ([target.release], [self.semaphore]);
+            raw.queue_submit(
+                hal.raw_queue(),
+                &[vk::SubmitInfo::default().command_buffers(&cbs).signal_semaphores(&semaphores)],
+                vk::Fence::null(),
+            )
+            .ok()?;
+            target.shared = true;
             let fd_api = ash::khr::external_semaphore_fd::Device::new(hal.shared_instance().raw_instance(), raw);
             let fd = fd_api
                 .get_semaphore_fd(
@@ -215,12 +311,18 @@ impl Fences {
         }
     }
 
-    pub fn destroy(self, device: &wgpu::Device) {
-        // SAFETY: the semaphore's last signal has been exported, so no work waits on it.
+    /// Once nothing of ours is in flight on the device.
+    pub fn destroy(self, device: &wgpu::Device, targets: impl IntoIterator<Item = Target>) {
+        // SAFETY: the device is idle, so no submit uses the command buffers or the semaphore.
         unsafe {
-            if let Some(hal) = device.as_hal::<Vulkan>() {
-                hal.raw_device().destroy_semaphore(self.semaphore, None);
+            let Some(hal) = device.as_hal::<Vulkan>() else { return };
+            let raw = hal.raw_device();
+            raw.device_wait_idle().ok();
+            for t in targets {
+                raw.free_command_buffers(self.pool, &[t.acquire, t.release]);
             }
+            raw.destroy_command_pool(self.pool, None);
+            raw.destroy_semaphore(self.semaphore, None);
         }
     }
 }

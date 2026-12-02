@@ -5871,6 +5871,22 @@ impl Window {
         if !self.media_layers {
             return;
         }
+        // A platform can lose the means at run time: the window then draws them all.
+        if !self.platform_window.supports_media_layers() {
+            if !self.media_shown.is_empty() {
+                self.platform_window.set_media_layers(&[]);
+                self.media_shown.clear();
+                self.media_covers.clear();
+            }
+            for r in &mut self.rendered_frame.animated {
+                r.media = None;
+            }
+            return;
+        }
+        if self.platform_window.media_layers_lost() {
+            self.media_shown.clear();
+            self.media_covers.clear();
+        }
         let below = self.platform_window.media_layers_below();
         let unit = self.platform_window.media_layer_unit();
         let mut records = std::mem::take(&mut self.rendered_frame.animated);

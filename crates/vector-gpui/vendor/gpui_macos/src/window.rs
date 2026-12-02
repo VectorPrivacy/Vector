@@ -2189,7 +2189,8 @@ impl PlatformWindow for MacWindow {
     }
 
     fn supports_media_layers(&self) -> bool {
-        std::env::var_os("VECTOR_NO_MEDIA_LAYERS").is_none()
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("VECTOR_NO_MEDIA_LAYERS").is_none())
     }
 
     fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {

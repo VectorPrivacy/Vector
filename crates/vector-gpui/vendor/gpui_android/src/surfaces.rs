@@ -1,17 +1,17 @@
-//! Measuring only (`setprop debug.vector.ahb 1`, API 29+, Vulkan): the window draws into
-//! hardware buffers of its own and hands them to SurfaceFlinger in an `ASurfaceTransaction`,
-//! with each animated picture on a surface below it, through holes the drawing punches. A
-//! picture's frames then show in a transaction of their own, with no render of the window.
+//! On Vulkan, API 29+ (`debug.vector.ahb` 0 turns it off): the window draws into hardware
+//! buffers of its own and hands them to SurfaceFlinger in an `ASurfaceTransaction`, with each
+//! animated picture on a surface below it, through holes the drawing punches. A picture's frames
+//! then show in a transaction of their own, with no render of the window.
 
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui::{MediaFrame, MediaLayer, Scene};
 use gpui_wgpu::WgpuRenderer;
-use gpui_wgpu::hardware_buffers::{self, Fences};
+use gpui_wgpu::hardware_buffers::{self, Handoff, Target};
 use ndk_sys::{AHardwareBuffer, AHardwareBuffer_Desc, ANativeWindow, ARect};
 
 type Sc = c_void;
@@ -99,17 +99,59 @@ fn wait(fence: Option<OwnedFd>) {
     }
 }
 
+/// Whether SurfaceFlinger holds a buffer, and the fence that signals once it lets go.
+#[derive(Default)]
+struct Hold {
+    state: Mutex<(bool, Option<OwnedFd>)>,
+    freed: Condvar,
+}
+
+impl Hold {
+    fn take(&self) {
+        self.state.lock().unwrap().0 = true;
+    }
+
+    fn give_back(&self, fence: Option<OwnedFd>) {
+        *self.state.lock().unwrap() = (false, fence);
+        self.freed.notify_all();
+    }
+
+    fn is_held(&self) -> bool {
+        self.state.lock().unwrap().0
+    }
+
+    /// Waits up to `limit` for the buffer to come back, then for its fence: whether it did.
+    fn wait_free(&self, limit: Duration) -> bool {
+        let state = self.state.lock().unwrap();
+        let (mut state, _) = self.freed.wait_timeout_while(state, limit, |s| s.0).unwrap();
+        if state.0 {
+            return false;
+        }
+        let fence = state.1.take();
+        drop(state);
+        wait(fence);
+        true
+    }
+}
+
 struct Slot {
     buffer: *mut AHardwareBuffer,
     texture: gpui_wgpu::wgpu::Texture,
-    released: Arc<Mutex<Option<OwnedFd>>>,
+    target: Target,
+    hold: Arc<Hold>,
+}
+
+struct Picture {
+    buffer: *mut AHardwareBuffer,
+    hold: Arc<Hold>,
 }
 
 struct Layer {
     sc: *mut Sc,
     size: (u32, u32),
-    buffers: Vec<*mut AHardwareBuffer>,
-    next: usize,
+    buffers: Vec<Picture>,
+    /// The buffer on the surface.
+    shown: Option<usize>,
     geometry: Option<(ARect, ARect)>,
 }
 
@@ -124,6 +166,10 @@ struct Tally {
     latched: u32,
     pictures: u32,
     picture: Duration,
+    /// Picture frames dropped with every buffer still held.
+    skipped: u32,
+    /// Waits for SurfaceFlinger to let go of the next window buffer.
+    waits: u32,
     since: Option<Instant>,
 }
 
@@ -132,7 +178,9 @@ pub(crate) struct Surfaces {
     main: *mut Sc,
     slots: Vec<Slot>,
     next: usize,
-    fences: Fences,
+    /// The slot on the main surface.
+    shown: Option<usize>,
+    handoff: Option<Handoff>,
     device: gpui_wgpu::wgpu::Device,
     window: *mut ANativeWindow,
     layers: HashMap<u64, Layer>,
@@ -145,9 +193,11 @@ pub(crate) struct Surfaces {
 
 struct Completion {
     submitted: Instant,
-    main: *mut Sc,
-    previous: Arc<Mutex<Option<OwnedFd>>>,
-    tally: Arc<Mutex<Tally>>,
+    sc: *mut Sc,
+    /// The buffer this transaction took off `sc`.
+    previous: Option<Arc<Hold>>,
+    /// For the window's frames.
+    tally: Option<Arc<Mutex<Tally>>>,
 }
 
 unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
@@ -155,29 +205,45 @@ unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
     let c = unsafe { Box::from_raw(context.cast::<Completion>()) };
     let Some(api) = api() else { return };
     // SAFETY: `stats` is live for this call; the fence is ours to close.
-    let (latch, fence) = unsafe { ((api.latch_time)(stats), (api.release_fence)(stats, c.main)) };
-    if fence >= 0 {
-        // SAFETY: a descriptor SurfaceFlinger handed over.
-        *c.previous.lock().unwrap() = Some(unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) });
+    let (latch, fence) = unsafe { ((api.latch_time)(stats), (api.release_fence)(stats, c.sc)) };
+    // SAFETY: a descriptor SurfaceFlinger handed over, or none.
+    let fence = (fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) });
+    if let Some(previous) = &c.previous {
+        previous.give_back(fence);
+    }
+    let Some(tally) = &c.tally else { return };
+    if latch <= 0 {
+        return;
     }
     let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: CLOCK_MONOTONIC, the clock the latch time is on.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
-    if latch <= 0 {
-        return;
-    }
     let now_ns = now.tv_sec * 1_000_000_000 + now.tv_nsec;
     let since_submit = c.submitted.elapsed().as_nanos() as i64;
     // Latch relative to the submit: how long after it the frame reached the screen's next pass.
     let latency = since_submit - (now_ns - latch).max(0);
-    let mut t = c.tally.lock().unwrap();
+    let mut t = tally.lock().unwrap();
     t.latched += 1;
     t.latch_ns += latency;
     t.latch_max_ns = t.latch_max_ns.max(latency);
 }
 
+/// Applies a transaction, with `completion` told when it is done.
+///
+/// # Safety
+/// `t` is a live transaction, deleted here.
+unsafe fn apply(api: &Api, t: *mut Txn, completion: Completion) {
+    // SAFETY: the box is handed back to `completed`, called once per transaction.
+    unsafe {
+        (api.on_complete)(t, Box::into_raw(Box::new(completion)).cast(), completed);
+        (api.txn_apply)(t);
+        (api.txn_delete)(t);
+    }
+}
+
 impl Surfaces {
-    /// Whether the window draws this way: asked for, and the device and system can.
+    /// Whether the window draws this way, where the device can: Vulkan opened with the
+    /// extensions, which [`hardware_buffers::enabled`] answers.
     pub(crate) fn wanted() -> bool {
         hardware_buffers::wanted()
     }
@@ -189,42 +255,14 @@ impl Surfaces {
         let api = api()?;
         let started = Instant::now();
         let format = renderer.surface_format();
-        let mut slots = Vec::new();
-        for _ in 0..3 {
-            let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY)?;
-            // SAFETY: allocated just above for GPU color output, at this size, kept with the texture.
-            match unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) } {
-                Ok(texture) => slots.push(Slot { buffer, texture, released: Arc::default() }),
-                Err(e) => {
-                    log::error!("surfaces: importing a hardware buffer failed: {e:#}");
-                    // SAFETY: ours, unused.
-                    unsafe { ndk_sys::AHardwareBuffer_release(buffer) };
-                    return None;
-                }
-            }
-        }
-        let fences = Fences::new(device)?;
-        // SAFETY: the window is the activity's live surface.
-        let main = unsafe { (api.create_from_window)(window, c"gpui".as_ptr()) };
-        if main.is_null() {
-            return None;
-        }
-        // SAFETY: a transaction on our own surface.
-        unsafe {
-            let t = (api.txn_create)();
-            (api.set_z_order)(t, main, 1);
-            (api.set_transparency)(t, main, 1);
-            (api.set_visibility)(t, main, 1);
-            (api.txn_apply)(t);
-            (api.txn_delete)(t);
-        }
-        log::info!("surfaces: 3 buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
-        Some(Self {
+        let handoff = Handoff::new(device)?;
+        let mut this = Self {
             api,
-            main,
-            slots,
+            main: std::ptr::null_mut(),
+            slots: Vec::new(),
             next: 0,
-            fences,
+            shown: None,
+            handoff: None,
             device: device.clone(),
             window,
             layers: HashMap::new(),
@@ -232,7 +270,44 @@ impl Surfaces {
             moved: false,
             swap: picture_swap(),
             tally: Arc::default(),
-        })
+        };
+        for _ in 0..3 {
+            let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY);
+            let Some(buffer) = buffer else {
+                handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
+                return None;
+            };
+            // SAFETY: allocated just above for GPU color output, at this size, kept with the texture.
+            let texture = unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) };
+            let target = texture.as_ref().ok().and_then(|t| handoff.target(device, t));
+            match (texture, target) {
+                (Ok(texture), Some(target)) => this.slots.push(Slot { buffer, texture, target, hold: Arc::default() }),
+                (texture, _) => {
+                    log::error!("surfaces: importing a hardware buffer failed: {:#}", texture.err().unwrap_or_else(|| anyhow::anyhow!("no hand-off")));
+                    // SAFETY: ours, its texture gone.
+                    unsafe { ndk_sys::AHardwareBuffer_release(buffer) };
+                    handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
+                    return None;
+                }
+            }
+        }
+        this.handoff = Some(handoff);
+        // SAFETY: the window is the activity's live surface.
+        this.main = unsafe { (api.create_from_window)(window, c"gpui".as_ptr()) };
+        if this.main.is_null() {
+            return None;
+        }
+        // SAFETY: a transaction on our own surface.
+        unsafe {
+            let t = (api.txn_create)();
+            (api.set_z_order)(t, this.main, 1);
+            (api.set_transparency)(t, this.main, 1);
+            (api.set_visibility)(t, this.main, 1);
+            (api.txn_apply)(t);
+            (api.txn_delete)(t);
+        }
+        log::info!("surfaces: 3 buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
+        Some(this)
     }
 
     pub(crate) fn size(&self) -> (u32, u32) {
@@ -241,21 +316,33 @@ impl Surfaces {
     }
 
     /// Draws `scene` into the next buffer and shows it, with the pictures' moves since the
-    /// last frame in the same transaction.
+    /// last frame in the same transaction. False when it couldn't, the window then drawing
+    /// through its swap chain.
     pub(crate) fn present(&mut self, renderer: &mut WgpuRenderer, scene: &Scene) -> bool {
         let started = Instant::now();
-        let slot = &self.slots[self.next];
-        wait(slot.released.lock().unwrap().take());
-        if !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT) {
+        let Some(handoff) = &self.handoff else { return false };
+        let ix = self.next;
+        let slot = &mut self.slots[ix];
+        if slot.hold.is_held() {
+            self.tally.lock().unwrap().waits += 1;
+        }
+        if !slot.hold.wait_free(Duration::from_millis(250)) {
+            log::warn!("surfaces: SurfaceFlinger kept a buffer");
             return false;
         }
-        let fence = self.fences.signal(&self.device).map_or(-1, |f| f.into_raw_fd());
-        let previous = self.slots[(self.next + self.slots.len() - 1) % self.slots.len()].released.clone();
+        if !handoff.acquire(&self.device, &slot.target) || !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT) {
+            return false;
+        }
+        let Some(fence) = handoff.release(&self.device, &mut slot.target) else {
+            return false;
+        };
+        slot.hold.take();
+        let previous = self.shown.replace(ix).map(|p| self.slots[p].hold.clone());
         let api = self.api;
         // SAFETY: a transaction on our own surfaces; the fence's ownership passes to it.
         unsafe {
             let t = (api.txn_create)();
-            (api.set_buffer)(t, self.main, slot.buffer, fence);
+            (api.set_buffer)(t, self.main, self.slots[ix].buffer, fence.into_raw_fd());
             if std::mem::take(&mut self.moved) {
                 for layer in self.layers.values_mut() {
                     if let Some((src, dst)) = &layer.geometry {
@@ -267,13 +354,10 @@ impl Surfaces {
                     (api.reparent)(t, layer.sc, std::ptr::null_mut());
                 }
             }
-            let completion = Box::new(Completion { submitted: Instant::now(), main: self.main, previous, tally: self.tally.clone() });
-            (api.on_complete)(t, Box::into_raw(completion).cast(), completed);
-            (api.txn_apply)(t);
-            (api.txn_delete)(t);
+            apply(api, t, Completion { submitted: Instant::now(), sc: self.main, previous, tally: Some(self.tally.clone()) });
         }
         for layer in self.gone.drain(..) {
-            release_layer(layer);
+            release_layer(api, layer);
         }
         self.next = (self.next + 1) % self.slots.len();
         let took = started.elapsed();
@@ -300,22 +384,25 @@ impl Surfaces {
                     if sc.is_null() {
                         continue;
                     }
-                    // SAFETY: our own new surface, below the main one.
+                    // SAFETY: our own new surface, below the main one, hidden until the window's
+                    // frame that punches its hole places it.
                     unsafe {
                         let t = (self.api.txn_create)();
                         (self.api.set_z_order)(t, sc, 0);
                         (self.api.set_transparency)(t, sc, 2);
+                        (self.api.set_visibility)(t, sc, 0);
                         (self.api.txn_apply)(t);
                         (self.api.txn_delete)(t);
                     }
-                    e.insert(Layer { sc, size, buffers: Vec::new(), next: 0, geometry: None })
+                    e.insert(Layer { sc, size, buffers: Vec::new(), shown: None, geometry: None })
                 }
             };
             if layer.size != size {
                 layer.size = size;
+                layer.shown = None;
                 for b in layer.buffers.drain(..) {
                     // SAFETY: ours; the surface holds its own reference to any shown.
-                    unsafe { ndk_sys::AHardwareBuffer_release(b) };
+                    unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
                 }
             }
             let geometry = geometry(l);
@@ -329,21 +416,32 @@ impl Surfaces {
         }
     }
 
+    /// Writes `frame` into a buffer of layer `id` that SurfaceFlinger doesn't hold, and shows it.
     pub(crate) fn show(&mut self, id: u64, frame: MediaFrame<'_>) {
         let started = Instant::now();
         let Some(layer) = self.layers.get_mut(&id) else { return };
         let (w, h) = layer.size;
-        if layer.buffers.len() < 3 {
-            match allocate(w, h, USAGE_CPU_WRITE_OFTEN | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY) {
-                Some(b) => layer.buffers.push(b),
+        let free = match layer.buffers.iter().position(|b| !b.hold.is_held()) {
+            Some(i) => i,
+            None if layer.buffers.len() < 3 => match allocate(w, h, USAGE_CPU_WRITE_OFTEN | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY) {
+                Some(buffer) => {
+                    layer.buffers.push(Picture { buffer, hold: Arc::default() });
+                    layer.buffers.len() - 1
+                }
                 None => return,
+            },
+            None => {
+                self.tally.lock().unwrap().skipped += 1;
+                return;
             }
-        }
-        let buffer = layer.buffers[layer.next % layer.buffers.len()];
-        layer.next += 1;
+        };
+        let picture = &layer.buffers[free];
+        picture.hold.wait_free(Duration::ZERO);
+        let buffer = picture.buffer;
         let mut desc = AHardwareBuffer_Desc { width: 0, height: 0, layers: 0, format: 0, usage: 0, stride: 0, rfu0: 0, rfu1: 0 };
         let mut at: *mut c_void = std::ptr::null_mut();
-        // SAFETY: our buffer, locked for CPU writes for the length of the copy.
+        // SAFETY: our buffer, which SurfaceFlinger has let go of, locked for CPU writes for the
+        // length of the copy.
         unsafe {
             ndk_sys::AHardwareBuffer_describe(buffer, &mut desc);
             if ndk_sys::AHardwareBuffer_lock(buffer, USAGE_CPU_WRITE_OFTEN, -1, std::ptr::null(), &mut at) != 0 || at.is_null() {
@@ -360,10 +458,11 @@ impl Surfaces {
                 }
             }
             ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
+            picture.hold.take();
+            let previous = layer.shown.replace(free).map(|p| layer.buffers[p].hold.clone());
             let t = (self.api.txn_create)();
             (self.api.set_buffer)(t, layer.sc, buffer, -1);
-            (self.api.txn_apply)(t);
-            (self.api.txn_delete)(t);
+            apply(self.api, t, Completion { submitted: started, sc: layer.sc, previous, tally: None });
         }
         let mut t = self.tally.lock().unwrap();
         t.pictures += 1;
@@ -372,14 +471,12 @@ impl Surfaces {
     }
 }
 
-fn release_layer(layer: Layer) {
-    if let Some(api) = api() {
-        // SAFETY: reparented away in the transaction just applied.
-        unsafe { (api.release)(layer.sc) };
-    }
+fn release_layer(api: &Api, layer: Layer) {
+    // SAFETY: off screen, by a transaction already applied.
+    unsafe { (api.release)(layer.sc) };
     for b in layer.buffers {
-        // SAFETY: ours.
-        unsafe { ndk_sys::AHardwareBuffer_release(b) };
+        // SAFETY: ours; SurfaceFlinger keeps its own reference while it needs one.
+        unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
     }
 }
 
@@ -424,31 +521,57 @@ fn log_tally(t: &mut Tally) {
     }
     let ms = |d: Duration| d.as_secs_f64() * 1e3;
     log::info!(
-        "surfaces: {} frames, draw+present avg {:.2} max {:.2} ms; latch after submit avg {:.2} max {:.2} ms ({}); {} picture frames, avg {:.3} ms each",
+        "surfaces: {} frames, draw+present avg {:.2} max {:.2} ms, {} waited on a buffer; latch after submit avg {:.2} max {:.2} ms ({}); {} picture frames, avg {:.3} ms each, {} dropped",
         t.frames,
         if t.frames > 0 { ms(t.draw) / t.frames as f64 } else { 0. },
         ms(t.draw_max),
+        t.waits,
         if t.latched > 0 { t.latch_ns as f64 / 1e6 / t.latched as f64 } else { 0. },
         t.latch_max_ns as f64 / 1e6,
         t.latched,
         t.pictures,
         if t.pictures > 0 { ms(t.picture) / t.pictures as f64 } else { 0. },
+        t.skipped,
     );
     *t = Tally { since: Some(Instant::now()), ..Tally::default() };
 }
 
 impl Drop for Surfaces {
     fn drop(&mut self) {
-        for (_, layer) in self.layers.drain() {
-            release_layer(layer);
+        let api = self.api;
+        let layers: Vec<Layer> = self.layers.drain().map(|(_, l)| l).chain(self.gone.drain(..)).collect();
+        // SAFETY: our surfaces, taken off screen before they are released.
+        unsafe {
+            let t = (api.txn_create)();
+            for layer in &layers {
+                (api.reparent)(t, layer.sc, std::ptr::null_mut());
+            }
+            if !self.main.is_null() {
+                (api.reparent)(t, self.main, std::ptr::null_mut());
+            }
+            (api.txn_apply)(t);
+            (api.txn_delete)(t);
         }
-        // SAFETY: our surface; the buffers' textures go first.
-        unsafe { (self.api.release)(self.main) };
+        for layer in layers {
+            release_layer(api, layer);
+        }
+        if !self.main.is_null() {
+            // SAFETY: ours, off screen.
+            unsafe { (api.release)(self.main) };
+        }
+        let mut buffers = Vec::new();
+        let mut targets = Vec::new();
         for slot in self.slots.drain(..) {
             drop(slot.texture);
-            // SAFETY: ours, no texture left on it.
-            unsafe { ndk_sys::AHardwareBuffer_release(slot.buffer) };
+            buffers.push(slot.buffer);
+            targets.push(slot.target);
+        }
+        if let Some(handoff) = self.handoff.take() {
+            handoff.destroy(&self.device, targets);
+        }
+        for b in buffers {
+            // SAFETY: ours; the imported memory keeps its own reference until wgpu frees it.
+            unsafe { ndk_sys::AHardwareBuffer_release(b) };
         }
     }
 }
-

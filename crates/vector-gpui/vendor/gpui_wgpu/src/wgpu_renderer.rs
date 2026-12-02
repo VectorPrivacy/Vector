@@ -1339,8 +1339,9 @@ impl WgpuRenderer {
 
     /// Draws `scene` into `target` instead of the surface, over `clear`: for a window that
     /// presents its own buffers. Whether it was submitted.
+    /// Works with the surface unconfigured too, its swap chain then unused.
     pub fn draw_into(&mut self, scene: &Scene, target: &wgpu::Texture, clear: wgpu::Color) -> bool {
-        let RendererState::Ready { core, .. } = &mut self.state else {
+        let (RendererState::Ready { core, .. } | RendererState::Unconfigured { core }) = &mut self.state else {
             return false;
         };
         let size = Size {
@@ -1358,6 +1359,11 @@ impl WgpuRenderer {
                 false
             }
         }
+    }
+
+    /// Whether a swap chain is configured on the surface.
+    pub fn is_configured(&self) -> bool {
+        matches!(self.state, RendererState::Ready { .. })
     }
 
     /// The format frames are drawn in.
