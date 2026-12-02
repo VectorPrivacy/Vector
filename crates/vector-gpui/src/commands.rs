@@ -507,17 +507,34 @@ impl Picker {
         }
     }
 
-    /// Scrolls the list to the active row; headers sit between rows as siblings.
+    /// Scrolls the active row into view, clear of the pinned header above it.
     fn reveal_active(&self) {
         let Some(View::List { sections, active, .. }) = &self.view else { return };
         let mut child = 0;
-        for s in sections {
-            child += 1;
-            if let Some(at) = s.rows.iter().position(|r| r.index == *active) {
-                return self.scroll.scroll_to_item(child + at);
-            }
-            child += s.rows.len();
-        }
+        let Some((head, row)) = sections.iter().find_map(|s| {
+            let head = child;
+            child += 1 + s.rows.len();
+            s.rows.iter().position(|r| r.index == *active).map(|at| (head, head + 1 + at))
+        }) else {
+            return;
+        };
+        let bounds = |ix| self.scroll.bounds_for_item(ix);
+        let (Some(first), Some(head), Some(row)) = (bounds(0), bounds(head), bounds(row)) else {
+            return self.scroll.scroll_to_item(row);
+        };
+        let top = f32::from(row.top() - first.top());
+        let bottom = top + f32::from(row.size.height);
+        let room = f32::from(self.scroll.bounds().size.height) - 2.;
+        let at = -f32::from(self.scroll.offset().y);
+        let to = if top - f32::from(head.size.height) < at {
+            top - f32::from(head.size.height)
+        } else if bottom > at + room {
+            bottom - room
+        } else {
+            return;
+        };
+        let max = f32::from(self.scroll.max_offset().y).max(0.);
+        self.scroll.set_offset(gpui::point(px(0.), px(-to.clamp(0., max))));
     }
 
     pub fn row(&self, i: usize) -> Option<Cmd> {
@@ -703,11 +720,9 @@ pub fn view(
                     .child(label.clone()),
             )
             .into_any_element(),
-        View::List { sections, active, .. } => panel
-            .track_scroll(&p.scroll)
-            .pb(px(6.))
-            .children(sections.iter().flat_map(|s| {
-                let header = div()
+        View::List { sections, active, .. } => {
+            let header = |s: &Section| -> AnyElement {
+                div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
@@ -734,82 +749,99 @@ pub fn view(
                                 .child(spinner(9.))
                                 .child(t::command_checking_updates()),
                         )
-                    });
-                std::iter::once(header.into_any_element()).chain(s.rows.iter().map(|r| {
-                    let i = r.index;
-                    let pick = pick.clone();
-                    let on = i == *active;
-                    let (face, tip) = if !r.show_bot {
-                        (None, None)
-                    } else if r.cmd.is_system() {
-                        (Some(avatar(&Face::Mark)), Some(SharedString::from("Vector"))) // i18n-exempt: the app's name
-                    } else {
-                        let (name, path) = bot_face(&r.cmd.bot);
-                        (Some(avatar(&path.map_or(Face::Placeholder, Face::Path))), Some(name))
-                    };
-                    div()
-                        .id(SharedString::from(format!("cmd-{}", r.cmd.key())))
-                        .when_some(tip, |d, t| d.tip(t))
-                        .relative()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(px(8.))
-                        .gap_y(px(2.))
-                        .px(px(12.))
-                        .py(px(8.))
-                        .min_w_0()
-                        .cursor_pointer()
-                        .text_size(px(14.))
-                        .line_height(px(24.))
-                        .text_color(ca(255, 255, 255, 0.9))
-                        .when(on, |d| d.bg(ca(255, 255, 255, 0.08)))
-                        .hover(|d| d.bg(ca(255, 255, 255, 0.08)))
-                        .when(on, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top(px(4.))
-                                    .bottom(px(4.))
-                                    .w(px(3.))
-                                    .rounded_r(px(3.))
-                                    .bg(c(PRIMARY)),
+                    })
+                    .into_any_element()
+            };
+            let mut child = 0;
+            let pinned = sections
+                .iter()
+                .map(|s| {
+                    let at = child;
+                    child += 1 + s.rows.len();
+                    (at, header(s))
+                })
+                .collect();
+            panel
+                .track_scroll(&p.scroll)
+                .pb(px(6.))
+                .children(sections.iter().flat_map(|s| {
+                    std::iter::once(header(s)).chain(s.rows.iter().map(|r| {
+                        let i = r.index;
+                        let pick = pick.clone();
+                        let on = i == *active;
+                        let (face, tip) = if !r.show_bot {
+                            (None, None)
+                        } else if r.cmd.is_system() {
+                            (Some(avatar(&Face::Mark)), Some(SharedString::from("Vector"))) // i18n-exempt: the app's name
+                        } else {
+                            let (name, path) = bot_face(&r.cmd.bot);
+                            (Some(avatar(&path.map_or(Face::Placeholder, Face::Path))), Some(name))
+                        };
+                        div()
+                            .id(SharedString::from(format!("cmd-{}", r.cmd.key())))
+                            .when_some(tip, |d, t| d.tip(t))
+                            .relative()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_x(px(8.))
+                            .gap_y(px(2.))
+                            .px(px(12.))
+                            .py(px(8.))
+                            .min_w_0()
+                            .cursor_pointer()
+                            .text_size(px(14.))
+                            .line_height(px(24.))
+                            .text_color(ca(255, 255, 255, 0.9))
+                            .when(on, |d| d.bg(ca(255, 255, 255, 0.08)))
+                            .hover(|d| d.bg(ca(255, 255, 255, 0.08)))
+                            .child(
+                                crate::kit::StateBar {
+                                    key: SharedString::from(format!("cmd-bar-{}", r.cmd.key())),
+                                    left: 0.,
+                                    width: 3.,
+                                    edge: true,
+                                    radius: 3.,
+                                    tick: crate::kit::Tick::Frac(0.35),
+                                    full: crate::kit::Full::Inset(4.),
+                                }
+                                .view(on, on, c(PRIMARY)),
                             )
-                        })
-                        .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
-                            cx.stop_propagation();
-                            pick(i, w, cx)
-                        })
-                        .children(face)
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(gpui::white())
-                                .child(format!("/{}", r.cmd.name)),
-                        )
-                        .children(r.cmd.args.iter().map(|a| arg_chip(&a.name, !a.required, false)))
-                        .when(!r.cmd.description.is_empty(), |d| {
-                            d.child(
+                            .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
+                                cx.stop_propagation();
+                                pick(i, w, cx)
+                            })
+                            .children(face)
+                            .child(
                                 div()
-                                    .min_w_0()
-                                    .map(|d| {
-                                        if narrow {
-                                            d.flex_basis(gpui::relative(1.)).mt(px(-1.)).line_height(px(15.)).line_clamp(2).text_ellipsis()
-                                        } else {
-                                            d.flex_1().truncate().text_right()
-                                        }
-                                    })
-                                    .text_size(px(12.))
-                                    .text_color(ca(255, 255, 255, 0.45))
-                                    .child(r.cmd.description.clone()),
+                                    .flex_shrink_0()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(gpui::white())
+                                    .child(format!("/{}", r.cmd.name)),
                             )
-                        })
-                        .into_any_element()
+                            .children(r.cmd.args.iter().map(|a| arg_chip(&a.name, !a.required, false)))
+                            .when(!r.cmd.description.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .min_w_0()
+                                        .map(|d| {
+                                            if narrow {
+                                                d.flex_basis(gpui::relative(1.)).mt(px(-1.)).line_height(px(15.)).line_clamp(2).text_ellipsis()
+                                            } else {
+                                                d.flex_1().truncate().text_right()
+                                            }
+                                        })
+                                        .text_size(px(12.))
+                                        .text_color(ca(255, 255, 255, 0.45))
+                                        .child(r.cmd.description.clone()),
+                                )
+                            })
+                            .into_any_element()
+                    }))
                 }))
-            }))
-            .into_any_element(),
+                .child(crate::kit::Sticky::new(p.scroll.clone(), pinned))
+                .into_any_element()
+        }
         View::Hint(h) => {
             let cur = h.cmd.args.get(h.current);
             panel

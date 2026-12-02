@@ -1005,6 +1005,93 @@ impl StateBar {
     }
 }
 
+/// `position: sticky; top: 0` for section headers in a list scrolled by `scroll`: a copy of the
+/// header whose section has reached the top stays there until the next header pushes it up.
+/// Each entry is a header's child index in the list and its copy; goes last in the list.
+pub struct Sticky {
+    scroll: gpui::ScrollHandle,
+    headers: Vec<(usize, AnyElement)>,
+    pinned: Option<usize>,
+}
+
+impl Sticky {
+    pub fn new(scroll: gpui::ScrollHandle, headers: Vec<(usize, AnyElement)>) -> Self {
+        Self { scroll, headers, pinned: None }
+    }
+
+    fn place(&mut self, window: &mut Window, cx: &mut App) -> Option<gpui::Bounds<gpui::Pixels>> {
+        let at = -self.scroll.offset().y;
+        let first = self.scroll.bounds_for_item(0)?;
+        let pos = |ix: usize| self.scroll.bounds_for_item(ix);
+        let k = self.headers.iter().rposition(|(ix, _)| pos(*ix).is_some_and(|b| b.top() - first.top() < at))?;
+        let own = pos(self.headers[k].0)?;
+        let push = self.headers.get(k + 1).and_then(|(ix, _)| pos(*ix)).map_or(px(0.), |next| {
+            (next.top() - first.top() - at - own.size.height).min(px(0.))
+        });
+        let bounds = gpui::Bounds::new(gpui::point(own.left(), first.top() + push), own.size);
+        let el = &mut self.headers[k].1;
+        el.layout_as_root(bounds.size.map(gpui::AvailableSpace::Definite), window, cx);
+        el.prepaint_at(bounds.origin, window, cx);
+        self.pinned = Some(k);
+        Some(bounds)
+    }
+}
+
+impl gpui::Element for Sticky {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        let mut style = gpui::Style::default();
+        style.position = gpui::Position::Absolute;
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: gpui::Bounds<gpui::Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.pinned = None;
+        if let Some(bounds) = self.place(window, cx) {
+            window.insert_hitbox(bounds, gpui::HitboxBehavior::BlockMouseExceptScroll);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: gpui::Bounds<gpui::Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(k) = self.pinned {
+            self.headers[k].1.paint(window, cx);
+        }
+    }
+}
+
 thread_local!(static TWEENS: std::cell::RefCell<std::collections::HashMap<SharedString, Tween>> = Default::default());
 
 struct Tween {
