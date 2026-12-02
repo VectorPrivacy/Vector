@@ -1190,7 +1190,9 @@ impl From<SubpixelSprite> for Primitive {
 #[expect(missing_docs)]
 pub struct PolychromeSprite {
     pub order: DrawOrder,
-    pub pad: u32,
+    /// Non-zero: drawn as a hole its coverage deep, for a compositor picture below the window
+    /// to show through ([`crate::PlatformWindow::media_layers_below`]).
+    pub hole: u32,
     pub tile: AtlasTile,
     pub grayscale: PaddedBool32,
     pub opacity: f32,

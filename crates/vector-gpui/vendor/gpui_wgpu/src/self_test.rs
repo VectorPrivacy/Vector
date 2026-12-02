@@ -269,7 +269,7 @@ fn canned_scenes(
     if let Some(tile) = image {
         let sprite = |bounds, radius| PolychromeSprite {
             order: 0,
-            pad: 0,
+            hole: 0,
             tile: tile.clone(),
             grayscale: false.into(),
             opacity: 1.0,

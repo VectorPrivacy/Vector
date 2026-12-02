@@ -5871,6 +5871,8 @@ impl Window {
         if !self.media_layers {
             return;
         }
+        let below = self.platform_window.media_layers_below();
+        let unit = self.scale_factor();
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
         let scene = &mut self.rendered_frame.scene;
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
@@ -5893,7 +5895,13 @@ impl Window {
                 continue;
             };
             let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
-            let Some(placed) = crate::media_place::place(scene, ix, id, r.image.scale(1.), r.visible.scale(1.), r.data.size(frame)) else {
+            let (image, shown, size) = (r.image.scale(1.), r.visible.scale(1.), r.data.size(frame));
+            let placed = if below {
+                crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
+            } else {
+                crate::media_place::place(scene, ix, id, image, shown, size)
+            };
+            let Some(placed) = placed else {
                 continue;
             };
             // Under a cover a transparent pixel would show the window's fill twice.
@@ -5930,12 +5938,30 @@ impl Window {
             }
         }
         candidates.sort_by_key(|c| (scene.polychrome_sprites[c.1].order, c.1));
+        if below {
+            // A layer below the window shows its whole rectangle through the holes above it:
+            // one under another's would show where the window draws the other's rounding.
+            let mut taken: Vec<Bounds<ScaledPixels>> = Vec::new();
+            candidates.retain(|c| {
+                let l = &c.4.layer;
+                let area = l.bounds.intersect(&l.clip).dilate(ScaledPixels(1.));
+                let free = taken.iter().all(|t| !t.intersects(&area));
+                if free {
+                    taken.push(area);
+                }
+                free
+            });
+        }
         let mut layers: Vec<MediaLayer> = Vec::with_capacity(candidates.len());
         let mut fresh: Vec<(u64, Arc<RenderImage>, usize)> = Vec::new();
         let mut was_covers = std::mem::take(&mut self.media_covers);
         for (k, ix, id, frame, placed) in candidates {
             let r = &mut records[k];
-            scene.polychrome_sprites[ix].opacity = 0.;
+            if below {
+                scene.polychrome_sprites[ix].hole = 1;
+            } else {
+                scene.polychrome_sprites[ix].opacity = 0.;
+            }
             let covers = covers_hash(&placed.layer.covers);
             if !self.media_shown.contains(&id) || was_covers.remove(&id) != Some(covers) {
                 fresh.push((id, r.data.clone(), frame));
@@ -6470,7 +6496,7 @@ impl Window {
 
             self.next_frame.scene.insert_primitive(PolychromeSprite {
                 order: 0,
-                pad: 0,
+                hole: 0,
                 grayscale: false.into(),
                 bounds,
                 corner_radii: Default::default(),
@@ -6778,7 +6804,7 @@ impl Window {
 
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
-            pad: 0,
+            hole: 0,
             grayscale: grayscale.into(),
             bounds: visible_bounds_snapped,
             content_mask,

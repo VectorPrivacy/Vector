@@ -1566,7 +1566,7 @@ fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
 
 struct PolychromeSprite {
     order: u32,
-    pad: u32,
+    hole: u32,
     tile: AtlasTile,
     grayscale: u32,
     opacity: f32,
@@ -1643,6 +1643,24 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     }
     let mask = varying_mask_alpha(point, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x);
     return blend_color(color, input.opacity * saturate(0.5 - distance) * mask);
+}
+
+// A picture's coverage taken out of what is drawn under it, color and alpha alike (the hole
+// pipeline blends by one minus source alpha): the compositor's picture below shows through it.
+@fragment
+fn fs_poly_hole(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+    let point = input.position.xy;
+    if (all(point > input.solid_rect.xy) && all(point < input.solid_rect.zw)) {
+        return vec4<f32>(0.0, 0.0, 0.0, input.opacity);
+    }
+    let mask_bounds = Bounds(input.mask_bounds.xy, input.mask_bounds.zw);
+    if (any(distance_from_clip_rect_impl(point, mask_bounds) < vec4<f32>(0.0))) {
+        return vec4<f32>(0.0);
+    }
+    let r = input.corner_radii;
+    let distance = quad_sdf(point, Bounds(input.bounds.xy, input.bounds.zw), Corners(r.x, r.y, r.z, r.w));
+    let mask = varying_mask_alpha(point, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x);
+    return vec4<f32>(0.0, 0.0, 0.0, input.opacity * saturate(0.5 - distance) * mask);
 }
 
 // --- surfaces --- //

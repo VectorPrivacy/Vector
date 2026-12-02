@@ -73,16 +73,7 @@ pub(crate) fn place(
             return None;
         }
     }
-    let source = Bounds {
-        origin: point(
-            (shown.origin.x - image.origin.x).0 / image.size.width.0.max(f32::EPSILON),
-            (shown.origin.y - image.origin.y).0 / image.size.height.0.max(f32::EPSILON),
-        ),
-        size: size(
-            shown.size.width.0 / image.size.width.0.max(f32::EPSILON),
-            shown.size.height.0 / image.size.height.0.max(f32::EPSILON),
-        ),
-    };
+    let source = shown_part(image, shown);
     // Frame pixels land one to one on the window's: fills blend into them as into its own.
     let (fw, fh) = (frame_size.width.0 as f32, frame_size.height.0 as f32);
     let (sx0, sy0) = (source.origin.x * fw, source.origin.y * fh);
@@ -124,6 +115,66 @@ pub(crate) fn place(
         above,
         last_cover,
     })
+}
+
+/// Sprite `ix` as a compositor layer below the window, which punches the sprite's hole for
+/// it: whatever the window draws over it, and its rounding, mask and fade, then show as drawn.
+/// Only opaque frames can, which the caller checks: a transparent pixel would show through the
+/// window to what is behind it. The part shown must start and end on whole multiples of `unit`
+/// device pixels, where the compositor can place a surface.
+pub(crate) fn place_below(
+    scene: &Scene,
+    ix: usize,
+    id: u64,
+    image: Bounds<ScaledPixels>,
+    shown: Bounds<ScaledPixels>,
+    frame_size: crate::Size<DevicePixels>,
+    unit: f32,
+) -> Option<Placed> {
+    let s = &scene.polychrome_sprites[ix];
+    let visible = s.bounds.intersect(&s.content_mask.bounds);
+    let whole = |v: ScaledPixels| ((v.0 / unit) - (v.0 / unit).round()).abs() < 0.01;
+    if s.grayscale != crate::PaddedBool32::from(false)
+        || s.opacity <= 0.
+        || frame_size.width.0 <= 0
+        || frame_size.height.0 <= 0
+        || visible.is_empty()
+        || !whole(visible.origin.x)
+        || !whole(visible.origin.y)
+        || !whole(visible.origin.x + visible.size.width)
+        || !whole(visible.origin.y + visible.size.height)
+    {
+        return None;
+    }
+    Some(Placed {
+        layer: MediaLayer {
+            id,
+            bounds: s.bounds,
+            source: shown_part(image, shown),
+            clip: s.content_mask.bounds,
+            corner_radius: s.corner_radii.top_left.0,
+            opacity: s.opacity,
+            size: frame_size,
+            covers: Vec::new(),
+        },
+        covered: true,
+        above: Vec::new(),
+        last_cover: None,
+    })
+}
+
+/// The part of `image` that `shown` is, as fractions of it.
+fn shown_part(image: Bounds<ScaledPixels>, shown: Bounds<ScaledPixels>) -> Bounds<f32> {
+    Bounds {
+        origin: point(
+            (shown.origin.x - image.origin.x).0 / image.size.width.0.max(f32::EPSILON),
+            (shown.origin.y - image.origin.y).0 / image.size.height.0.max(f32::EPSILON),
+        ),
+        size: size(
+            shown.size.width.0 / image.size.width.0.max(f32::EPSILON),
+            shown.size.height.0 / image.size.height.0.max(f32::EPSILON),
+        ),
+    }
 }
 
 /// Where a frame's pixels land in the window: pixel (x, y) is centred on

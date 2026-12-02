@@ -140,6 +140,8 @@ struct WgpuPipelines {
     mono_sprites: wgpu::RenderPipeline,
     subpixel_sprites: Option<wgpu::RenderPipeline>,
     poly_sprites: wgpu::RenderPipeline,
+    /// Built with the first frame that punches a hole: [`Self::poly_holes`].
+    poly_holes: Option<wgpu::RenderPipeline>,
     #[allow(dead_code)]
     surfaces: wgpu::RenderPipeline,
 }
@@ -999,8 +1001,63 @@ impl WgpuRendererCore {
             mono_sprites,
             subpixel_sprites,
             poly_sprites,
+            poly_holes: None,
             surfaces,
         }
+    }
+
+    /// Sprites marked [`gpui::PolychromeSprite::hole`] take their coverage out of the target's
+    /// color and alpha alike, so a compositor picture below the window shows through as the
+    /// sprite would have drawn it.
+    fn create_hole_pipeline(
+        device: &wgpu::Device,
+        layouts: &WgpuBindGroupLayouts,
+        format: wgpu::TextureFormat,
+        uses_webgl_instance_data: bool,
+    ) -> wgpu::RenderPipeline {
+        let source = if uses_webgl_instance_data { WEBGL_SHADERS } else { STORAGE_BUFFER_SHADERS };
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("gpui_hole_shaders"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        let erase = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("poly_holes_layout"),
+            bind_group_layouts: &[Some(&layouts.globals), Some(&layouts.instances), Some(&layouts.texture)],
+            immediate_size: 0,
+        });
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("poly_holes"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_poly_sprite"),
+                buffers: &[],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_poly_hole"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState { color: erase, alpha: erase }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        })
     }
 
     fn create_path_intermediate(
@@ -1513,6 +1570,15 @@ impl WgpuRendererCore {
             self.max_texture_size
         );
 
+        if self.resources.pipelines.poly_holes.is_none() && scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
+            let r = &mut self.resources;
+            r.pipelines.poly_holes = Some(Self::create_hole_pipeline(
+                &r.device,
+                &r.bind_group_layouts,
+                self.target_format,
+                self.uses_webgl_instance_data,
+            ));
+        }
         if scene.paths.is_empty() {
             self.pathless_frames = self.pathless_frames.saturating_add(1);
             if self.pathless_frames >= PATH_TEXTURE_IDLE_FRAMES {
@@ -1747,13 +1813,31 @@ impl WgpuRendererCore {
                         )?;
                     }
                     PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                        self.draw_sprites(
-                            &instance_bindings.polychrome_sprites,
-                            texture_id,
-                            &self.resources().pipelines.poly_sprites,
-                            instance_range(range),
-                            &mut pass,
-                        )?;
+                        // Runs of holes and plain sprites, each on its own pipeline.
+                        let pipelines = &self.resources().pipelines;
+                        let sprites = &scene.polychrome_sprites[range.clone()];
+                        let mut start = 0;
+                        while start < sprites.len() {
+                            let hole = sprites[start].hole != 0;
+                            let len = sprites[start..].iter().take_while(|s| (s.hole != 0) == hole).count();
+                            let pipeline = match (hole, &pipelines.poly_holes) {
+                                (false, _) => &pipelines.poly_sprites,
+                                (true, Some(holes)) => holes,
+                                (true, None) => {
+                                    start += len;
+                                    continue;
+                                }
+                            };
+                            let at = range.start + start;
+                            self.draw_sprites(
+                                &instance_bindings.polychrome_sprites,
+                                texture_id,
+                                pipeline,
+                                instance_range(at..at + len),
+                                &mut pass,
+                            )?;
+                            start += len;
+                        }
                     }
                     // Surfaces are macOS-only for video playback and are not
                     // implemented by the WGPU renderer.

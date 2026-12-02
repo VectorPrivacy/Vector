@@ -1509,6 +1509,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn supports_media_layers(&self) -> bool {
         false
     }
+    /// Whether [`MediaLayer`]s show below the window, through holes its drawing punches where
+    /// each picture would be drawn, rather than over it: whatever is drawn over a picture then
+    /// shows as drawn, with no [`MediaLayer::covers`].
+    fn media_layers_below(&self) -> bool {
+        false
+    }
     /// The compositor pictures shown over the next frame drawn, replacing the last set: those
     /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}

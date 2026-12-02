@@ -20,6 +20,8 @@ use wayland_client::{
 };
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
+
+use super::media_layers::MediaLayers;
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
 use wayland_protocols::xdg::shell::client::xdg_popup;
 use wayland_protocols::xdg::shell::client::xdg_positioner;
@@ -143,6 +145,8 @@ pub struct WaylandWindowState {
     client_inset: Option<Pixels>,
     client_corner_radii: Corners<Pixels>,
     accesskit_adapter: Option<accesskit_unix::Adapter>,
+    /// Animated pictures on subsurfaces below this one, when the compositor can show them.
+    media: Option<MediaLayers>,
 }
 
 pub enum WaylandSurfaceState {
@@ -607,7 +611,9 @@ impl WaylandWindowState {
                 .set_max_size(max_texture_size, max_texture_size);
         }
 
+        let media = super::media_layers::enabled(&globals).then(MediaLayers::default);
         Ok(Self {
+            media,
             surface_state,
             parent,
             children: FxHashMap::default(),
@@ -649,8 +655,10 @@ impl WaylandWindowState {
     }
 
     pub fn is_transparent(&self) -> bool {
+        // Pictures below show through holes in the drawing.
         self.decorations == WindowDecorations::Client
             || self.background_appearance != WindowBackgroundAppearance::Opaque
+            || self.media.is_some()
     }
 
     fn update_subpixel_layout(&mut self) {
@@ -2057,6 +2065,9 @@ impl PlatformWindow for WaylandWindow {
             state.pending_frame_callback = Some(callback);
         }
         if renderer.draw(scene) {
+            if let Some(media) = &mut state.media {
+                media.presented();
+            }
             state.presentation = PresentationState::Presented;
             self.0.frame_loop.set(FrameLoop::AwaitingCallback);
         } else {
@@ -2071,6 +2082,33 @@ impl PlatformWindow for WaylandWindow {
 
     fn schedule_frame(&self) {
         self.0.schedule_frame();
+    }
+
+    fn supports_media_layers(&self) -> bool {
+        self.borrow().media.is_some()
+    }
+
+    fn media_layers_below(&self) -> bool {
+        true
+    }
+
+    fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {
+        let mut state = self.borrow_mut();
+        let state = &mut *state;
+        if let Some(media) = &mut state.media {
+            if layers.is_empty() && media.is_empty() {
+                return;
+            }
+            media.set(&state.globals, &state.surface, state.scale, layers);
+        }
+    }
+
+    fn show_media_frame(&self, id: u64, frame: gpui::MediaFrame<'_>) {
+        let mut state = self.borrow_mut();
+        let state = &mut *state;
+        if let Some(media) = &mut state.media {
+            media.show(&state.globals, id, frame);
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

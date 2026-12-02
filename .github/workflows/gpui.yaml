@@ -120,6 +120,91 @@ jobs:
           cargo test --locked ${{ matrix.features }} --lib
           cargo test --locked --manifest-path ../vector-i18n/Cargo.toml
 
+  # Animated pictures on DirectComposition visuals against the window's own drawing: a push whose
+  # message carries [media-parity]. Frozen frames, shot from the screen (DWM's composition, which
+  # a window capture misses), with the visuals and without; the diff and both shots are uploaded.
+  media-parity:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[media-parity]')
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: crates/vector-gpui
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Prepare the runner
+        shell: pwsh
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true
+          $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
+          echo "CARGO_TARGET_DIR=$drive\t" >> $env:GITHUB_ENV
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/vector-gpui -> ../../../../t
+          key: windows-2022
+          save-if: false
+
+      - name: Build
+        shell: bash
+        run: cargo build --locked --no-default-features --features devctl
+
+      - name: Fixtures
+        shell: bash
+        run: |
+          pip install pillow numpy
+          python reference/gif_chats.py "$RUNNER_TEMP/fx"
+
+      - name: Parity
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = "$env:CARGO_TARGET_DIR\debug\vector-gpui.exe"
+          $fx = "$env:RUNNER_TEMP\fx"
+          $out = "$env:RUNNER_TEMP\parity"
+          $data = "$env:RUNNER_TEMP\vd"
+          $answer = "$env:TEMP\vector-devctl.json"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $env:GPUI_MEDIA_LAYERS = "1"
+          $app = Start-Process -FilePath $exe -WorkingDirectory $fx -PassThru `
+            -ArgumentList "--fixtures", "$fx\fixtures.json", "--data-dir", $data, "--size", "900x700" `
+            -RedirectStandardOutput "$out\app.log" -RedirectStandardError "$out\app.err"
+          Start-Sleep 25
+          function T($c) { & $exe --data-dir $data "dev:$c"; Start-Sleep -Milliseconds 400 }
+          function Shot($path) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $chats = @{ "1" = "npub17jjvuhaxxs9rt2jakz6td5c6d7a2vpfr2erqmwc9xajhmqplt03q63stmv"; "6" = "npub17jjvuhaxxs9rt2jakz6td5c6d7a2vpfr2erqmwc9xajhmqplt03q63stma" }
+          foreach ($n in "1", "6") {
+            T "chat:$($chats[$n])"; Start-Sleep 3; T "raise"; T "move:5,5"
+            foreach ($s in 0, -60, -200) {
+              T "idle:3600"; T "bottom"; Start-Sleep 1; T "scroll:$s"; Start-Sleep 4
+              T "freeze:1"; Start-Sleep 2
+              Shot "$out\on-$n-$s.png"
+              T "media:0"; Copy-Item $answer "$out\shown-$n-$s.json"; Start-Sleep 2
+              Shot "$out\off-$n-$s.png"
+              T "media:1"; T "freeze:0"; Start-Sleep 1
+            }
+          }
+          Stop-Process -Id $app.Id -Force
+          python reference/media_parity_diff.py $out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: media-parity-windows
+          path: ${{ runner.temp }}/parity
+
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
   package:
