@@ -1037,7 +1037,7 @@ mod ff {
     pub fn probe(_: AudioInput, _: f32) -> Option<Info> {
         None
     }
-    pub fn decode(_: AudioInput, _: (u32, u32), _: u64, _: Receiver<Cmd>, _: std::sync::mpsc::SyncSender<Out>) -> Option<()> {
+    pub fn decode(_: AudioInput, _: (u32, u32), _: u64, _: Receiver<Cmd>, _: std::sync::mpsc::SyncSender<Out>, _: bool) -> Option<()> {
         None
     }
     pub fn decode_audio(_: &AudioInput, _: usize) -> Result<(Vec<f32>, u32), String> {
