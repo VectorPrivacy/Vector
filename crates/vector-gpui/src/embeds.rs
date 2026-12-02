@@ -1117,7 +1117,7 @@ fn rich(
             go: None,
             custom: custom
                 .as_ref()
-                .map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
+                .map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
         },
     );
     let s = env.send.clone();

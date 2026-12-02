@@ -1295,6 +1295,9 @@ pub struct MediaLayer {
     pub size: Size<DevicePixels>,
     /// Fills the window draws over it, lowest first, blended into each frame shown.
     pub covers: Vec<MediaCover>,
+    /// The picture it shows: layers showing one picture with the same fills may share its
+    /// frames' surfaces.
+    pub picture: u64,
 }
 
 /// A fill drawn over a compositor picture, blended into each frame shown as the window's
@@ -1319,7 +1322,9 @@ impl MediaCover {
         }
     }
 
-    /// Blends the fill into `row`, frame row `y`, where it reaches it.
+    /// Blends the fill into `row`, frame row `y`, where it reaches it. Each pixel keeps its alpha:
+    /// premultiplied, the fill lands atop the picture, and over the window's own drawing of that
+    /// fill the two compose to the fill over the picture over what lies beneath.
     fn apply_row(&self, row: &mut [u8], y: usize) {
         let (x0, y0) = (self.rect.origin.x.0.max(0) as usize, self.rect.origin.y.0.max(0) as usize);
         let (w, h) = (self.rect.size.width.0.max(0) as usize, self.rect.size.height.0.max(0) as usize);
@@ -1530,6 +1535,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}
     /// Shows `frame` (the layer's `size`) in layer `id`, without a present.
     fn show_media_frame(&self, _id: u64, _frame: MediaFrame<'_>) {}
+    /// [`Self::show_media_frame`], `key` naming the frame's content: a layer sharing its
+    /// picture's surfaces may show one already written instead of writing it again.
+    fn show_media_frame_keyed(&self, id: u64, _key: u64, frame: MediaFrame<'_>) {
+        self.show_media_frame(id, frame);
+    }
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 

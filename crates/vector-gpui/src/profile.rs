@@ -281,7 +281,7 @@ pub(crate) fn rich(
         &crate::markdown::Ctx {
             base: look.clone(),
             revealed: &revealed,
-            custom: custom.as_ref().map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
+            custom: custom.as_ref().map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
             now: store.now_ms() as f64 / 1000.,
             mention: if mentions { Some(&name_of) } else { None },
             tags: &[],

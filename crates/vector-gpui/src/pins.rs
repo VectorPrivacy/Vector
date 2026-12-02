@@ -255,7 +255,7 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
 
     let media = crate::media::shared();
     let custom = crate::timeline::custom_emoji(store, &media, &pin.emoji);
-    let custom = custom.as_ref().map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>);
+    let custom = custom.as_ref().map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>);
     let body: AnyElement = if expanded {
         let mut col = div().flex().flex_col();
         let source = demote(&pin.content);

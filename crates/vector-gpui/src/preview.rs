@@ -341,7 +341,7 @@ pub fn atoms(content: &str, max: usize, look: &Look) -> Vec<Atom> {
 }
 
 /// `:shortcode:`s the message tagged, drawn as their pictures; the rest left as written.
-pub fn with_customs(atoms: Vec<Atom>, custom: &dyn Fn(&str) -> Option<crate::media::Custom>) -> Vec<Atom> {
+pub fn with_customs(atoms: Vec<Atom>, custom: &dyn Fn(&str, f32) -> Option<crate::media::Custom>) -> Vec<Atom> {
     let mut out = Vec::with_capacity(atoms.len());
     for atom in atoms {
         let Atom::Text { text, look, kind } = &atom else {
@@ -353,11 +353,12 @@ pub fn with_customs(atoms: Vec<Atom>, custom: &dyn Fn(&str) -> Option<crate::med
             out.push(atom);
             continue;
         }
-        let size = look.size * 1.15;
+        let size = crate::media::text_box(look.size * 1.15);
+        let drop = look.size * 0.2 + (size - look.size * 1.15) / 2.;
         let mut last = 0;
         for (a, b) in spans {
-            let image = match custom(&text[a + 1..b - 1]) {
-                Some(crate::media::Custom::Ready(image)) => Atom::Image { src: image.into(), size, drop: look.size * 0.2, tip: None, alt: text[a..b].to_string().into() },
+            let image = match custom(&text[a + 1..b - 1], size) {
+                Some(crate::media::Custom::Ready(image)) => Atom::Image { src: image.into(), size, drop, tip: None, alt: text[a..b].to_string().into() },
                 _ => continue,
             };
             if a > last {

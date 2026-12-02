@@ -109,8 +109,8 @@ impl Index {
 /// Where an animated picture is drawn and what the window draws over it.
 pub(crate) struct Placed {
     pub layer: MediaLayer,
-    /// Something is drawn over it: the picture must not show through its own transparent
-    /// pixels, where the window's drawing already holds that fill.
+    /// Something is drawn over it, blended into each frame atop the picture (in its coverage
+    /// alone), so where the picture is clear the window's own drawing of that fill shows.
     pub covered: bool,
     /// Pictures drawn over it, by sprite index: it shows as drawn only while each of them is
     /// a layer stacked above it.
@@ -241,6 +241,7 @@ pub(crate) fn place(
             opacity: s.opacity,
             size: frame_size,
             covers,
+            picture: 0,
         },
         covered,
         above,
@@ -287,6 +288,7 @@ pub(crate) fn place_below(
             opacity: s.opacity,
             size: frame_size,
             covers: Vec::new(),
+            picture: 0,
         },
         covered: true,
         above: Vec::new(),

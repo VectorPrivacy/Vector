@@ -2016,6 +2016,7 @@ impl VectorApp {
         .detach();
         app.screen = Screen::Booting(std::time::Instant::now());
         Self::start_sweeps(window, cx);
+        Self::start_memory_census(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let mut held = std::collections::VecDeque::new();
             loop {
@@ -7164,6 +7165,7 @@ impl VectorApp {
         {
             let mut media = self.media.borrow_mut();
             media.videos.scale = window.scale_factor();
+            crate::media::set_scale(window.scale_factor());
             // `profilewatch.js`: who was drawn goes to the profile queue in batches, top first.
             if self.live && !self.profile_flush && crate::profilewatch::has_pending() {
                 self.profile_flush = true;
@@ -9495,7 +9497,7 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
         let mut atoms = crate::preview::atoms(&crate::embeds::for_preview(&content), usize::MAX, &look);
         if !m.emoji_tags.is_empty() {
             let media = crate::media::shared();
-            let custom = |code: &str| {
+            let custom = |code: &str, _: f32| {
                 let tag = m.emoji_tags.iter().find(|t| t.shortcode == code)?;
                 Some(media.borrow_mut().custom(&timeline::emoji_source(store, &tag.url), false))
             };
@@ -11737,9 +11739,9 @@ fn composer(
         let mut atoms = crate::preview::reply_atoms(snippet, &look);
         if !tags.is_empty() {
             let media = crate::media::shared();
-            let custom = |code: &str| {
+            let custom = |code: &str, pt: f32| {
                 let (_, url) = tags.iter().find(|(c, _)| c == code)?;
-                Some(media.borrow_mut().custom_small(url))
+                Some(media.borrow_mut().custom_text(url, pt))
             };
             atoms = crate::preview::with_customs(atoms, &custom);
         }
@@ -17432,6 +17434,47 @@ impl VectorApp {
 
     /// Its own timer: an idle window draws nothing, so a sweep tied to drawing never runs.
     /// The system asking for memory back sheds every picture off screen at once.
+    /// `GPUI_MEDIA_CENSUS=1`: every 10 s, to stderr, what holds memory by subsystem: the process's
+    /// footprint and malloc, decoded pictures by kind, the asset cache's pictures, shaped text,
+    /// the GPU atlas and the stores. Counts and bytes only.
+    fn start_memory_census(window: &mut Window, cx: &mut Context<Self>) {
+        if !gpui::redraw_census::on() {
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_secs(10)).await;
+                let line = this.update_in(cx, |app, window, cx| {
+                    let mem = crate::memprobe::mem();
+                    let caches = app.media.borrow().dev_caches();
+                    let kind = |k: &str| {
+                        let c = &caches[k];
+                        format!("{k} {}x {:.1} MB {}f", c["entries"], c["mb"].as_f64().unwrap_or(0.), c["frames"]) // i18n-exempt: diagnostic log
+                    };
+                    let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
+                    let (lines, line_bytes) = window.text_system().layout_census();
+                    let store = app.store.borrow();
+                    let messages: usize = store.chats.iter().map(|c| c.messages.len()).sum();
+                    let reactions: usize = store.chats.iter().flat_map(|c| &c.messages).map(|m| m.reactions.len()).sum();
+                    format!(
+                        "memory census: footprint {} MB, malloc in use {} of {} MB, graphics {} MB, gpu atlas {} MB, instances {} MB | pictures: {}; {}; {}; {}; {}; video {} | assets (avatars, banners, files) {assets}x {:.1} MB {asset_frames}f | shaped lines {lines} {:.1} MB | chats {} messages {messages} reactions {reactions} profiles {}", // i18n-exempt: diagnostic log
+                        mem["footprint"], mem["malloc_in_use"], mem["malloc_allocated"], mem["graphics"], mem["gpu_atlas"], mem["gpu_instances"],
+                        kind("custom"), kind("images"), kind("thumbs"), kind("linked"), kind("streams"), caches["video_clips"],
+                        asset_bytes as f64 / 1048576.,
+                        line_bytes as f64 / 1048576.,
+                        store.chats.len(),
+                        store.profiles.len(),
+                    )
+                });
+                match line {
+                    Ok(line) => eprintln!("{line}"),
+                    Err(_) => break,
+                }
+            }
+        })
+        .detach();
+    }
+
     fn start_sweeps(window: &mut Window, cx: &mut Context<Self>) {
         let handle = window.window_handle();
         let this = cx.entity().downgrade();

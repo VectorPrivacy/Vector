@@ -560,6 +560,27 @@ impl LineLayoutIndex {
 }
 
 impl LineLayoutCache {
+    /// Distinct line layouts held across both frames and the retained set, and an estimate of
+    /// their bytes. For a memory census.
+    pub(crate) fn census(&self) -> (usize, usize) {
+        let state = self.state.borrow();
+        let mut seen = collections::FxHashSet::default();
+        let mut bytes = 0;
+        let mut add = |line: &Arc<LineLayout>| {
+            if seen.insert(Arc::as_ptr(line) as usize) {
+                bytes += std::mem::size_of::<LineLayout>()
+                    + line.runs.iter().map(|r| std::mem::size_of::<ShapedRun>() + r.glyphs.capacity() * std::mem::size_of::<ShapedGlyph>()).sum::<usize>();
+            }
+        };
+        for frame in [&state.previous_frame, &state.current_frame] {
+            frame.lines.values().for_each(&mut add);
+            frame.wrapped_lines.values().for_each(|w| add(&w.unwrapped_layout));
+        }
+        state.retained.lines.values().for_each(|(l, _)| add(l));
+        state.retained.wrapped_lines.values().for_each(|(w, _)| add(&w.unwrapped_layout));
+        (seen.len(), bytes)
+    }
+
     pub fn new(
         platform_text_system: Arc<dyn PlatformTextSystem>,
         font_generation: Arc<AtomicUsize>,

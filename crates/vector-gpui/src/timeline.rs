@@ -765,7 +765,8 @@ fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
             }
         }
         if let Some(code) = code {
-            match custom.as_ref().and_then(|f| f(code))? {
+            // A close-up: the jumbo lookup takes no text box.
+            match custom.as_ref().and_then(|f| f(code, 0.))? {
                 crate::media::Custom::Ready(image) => out.push(Jumbo::Custom(Some(image))),
                 crate::media::Custom::Pending => out.push(Jumbo::Custom(None)),
                 crate::media::Custom::Missing(_) => return None,
@@ -827,7 +828,7 @@ pub fn custom_emoji<'a>(
     store: &'a Store,
     media: &'a std::cell::RefCell<crate::media::Media>,
     tags: &'a [vector_core::types::EmojiTag],
-) -> Option<impl Fn(&str) -> Option<crate::media::Custom> + 'a> {
+) -> Option<impl Fn(&str, f32) -> Option<crate::media::Custom> + 'a> {
     custom_emoji_at(store, media, tags, false)
 }
 
@@ -837,13 +838,13 @@ fn custom_emoji_at<'a>(
     media: &'a std::cell::RefCell<crate::media::Media>,
     tags: &'a [vector_core::types::EmojiTag],
     big: bool,
-) -> Option<impl Fn(&str) -> Option<crate::media::Custom> + 'a> {
+) -> Option<impl Fn(&str, f32) -> Option<crate::media::Custom> + 'a> {
     (!tags.is_empty()).then(move || {
-        move |code: &str| {
+        move |code: &str, pt: f32| {
             let tag = tags.iter().find(|t| t.shortcode == code)?;
             let src = emoji_source(store, &tag.url);
             let mut media = media.borrow_mut();
-            Some(if big { media.custom(&src, false) } else { media.custom_small(&src) })
+            Some(if big { media.custom(&src, false) } else { media.custom_text(&src, pt) })
         }
     })
 }
@@ -989,7 +990,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
         go: Some(&|url: &str, look: &crate::inline::Look| crate::golinks::pill(ctx.store, url, here.as_deref(), look)),
         custom: custom
             .as_ref()
-            .map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
+            .map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
     };
     let mut blocks = markdown::cache::parse(&ctx.chat.id, &m.id, text.trim(), &md);
     let trail = trailing_atoms(m);
@@ -1829,7 +1830,7 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         let custom = url.map(|u| {
             ctx.media
                 .borrow_mut()
-                .custom_small(&emoji_source(ctx.store, u))
+                .custom_text(&emoji_source(ctx.store, u), 16.)
         });
         let glyph: AnyElement = match (custom, emoji::twemoji(emoji_str)) {
             (Some(crate::media::Custom::Ready(image)), _) => img(image)

@@ -1394,12 +1394,8 @@ pub struct Window {
     /// Whether the platform takes compositor layers, and those it shows now.
     media_layers: bool,
     media_shown: Vec<u64>,
-    /// Whether each held animation on a layer is opaque throughout, and the live pictures seen
-    /// with a transparent frame: neither may show under a cover.
-    media_opaque: FxHashMap<ImageId, bool>,
     /// Each animation's [`RenderImage::ink`] as fractions of its frame, `None` where it fills it.
     media_ink: FxHashMap<ImageId, Option<Bounds<f32>>>,
-    media_alpha: FxHashSet<u64>,
     /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
     media_held: FxHashMap<ImageId, usize>,
     /// The picture and frame each layer last received: a rebuild that moves a record to a
@@ -2262,6 +2258,12 @@ impl Window {
                 }
 
                 let should_draw = invalidator.is_dirty() || force_render;
+                if force_render {
+                    redraw_census::note("forced render", std::panic::Location::caller());
+                }
+                if high_rate_input && !should_draw {
+                    redraw_census::note("present: high-rate input", std::panic::Location::caller());
+                }
                 let needs_present = request_frame_options.require_presentation
                     || needs_present.get()
                     || high_rate_input;
@@ -2618,14 +2620,12 @@ impl Window {
             anim_left: Vec::new(),
             media_layers,
             media_shown: Vec::new(),
-            media_opaque: FxHashMap::default(),
             media_ink: FxHashMap::default(),
             media_held: FxHashMap::default(),
             media_frames: FxHashMap::default(),
             media_tally: Vec::new(),
             media_fallbacks: Vec::new(),
             media_census: Vec::new(),
-            media_alpha: FxHashSet::default(),
             media_covers: FxHashMap::default(),
             media_placed: false,
             anim_swept: Instant::now(),
@@ -3026,7 +3026,9 @@ impl Window {
     }
 
     /// Mark the window as dirty, scheduling it to be redrawn on the next frame.
+    #[track_caller]
     pub fn refresh(&mut self) {
+        redraw_census::note("refresh", std::panic::Location::caller());
         if self.invalidator.not_drawing() {
             self.refreshing = true;
             self.hard_refresh = true;
@@ -3394,21 +3396,26 @@ impl Window {
     /// which automatically respects [`App::reduce_motion`]. When using this
     /// method directly for decorative motion, check [`App::reduce_motion`]
     /// and skip the frame request when it is set.
+    #[track_caller]
     pub fn request_animation_frame(&self) {
         let entity = self.current_view();
         // Asked from inside a keyed subtree, the subtree rebuilds next frame for itself.
         if self.keyed_depth > 0 {
+            redraw_census::note("animation frame (keyed)", std::panic::Location::caller());
             self.keyed_asks.set(self.keyed_asks.get() + 1);
-            self.on_next_frame(move |_, cx| cx.notify_motion(entity));
+            self.on_next_frame(move |_, cx| redraw_census::quiet(|| cx.notify_motion(entity)));
             return;
         }
-        self.on_next_frame(move |_, cx| cx.notify_frame(entity));
+        redraw_census::note("animation frame", std::panic::Location::caller());
+        self.on_next_frame(move |_, cx| redraw_census::quiet(|| cx.notify_frame(entity)));
     }
 
     /// [`Self::request_animation_frame`] that redraws every view next frame: for motion somewhere
     /// below that only the drawing, not a view, knows about.
+    #[track_caller]
     pub fn request_refresh_frame(&self) {
-        self.on_next_frame(|window, _| window.refresh());
+        redraw_census::note("refresh frame", std::panic::Location::caller());
+        self.on_next_frame(|window, _| redraw_census::quiet(|| window.refresh()));
     }
 
     /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
@@ -4360,6 +4367,7 @@ impl Window {
         self.platform_window.draw(&self.rendered_frame.scene);
         draw_stats::probe_since("platform_draw", probe);
         draw_stats::presented(presenting.elapsed());
+        redraw_census::presented();
         if frame_trace::on() {
             frame_trace::presented();
             for r in self.rendered_frame.animated.iter().filter(|r| r.media.is_none() && r.live.is_none()) {
@@ -5835,6 +5843,7 @@ impl Window {
         let swapped = self.swap_live_images();
         if self.live_shadows.is_empty() {
             if swapped && !self.invalidator.is_dirty() {
+                redraw_census::note("present: live picture", std::panic::Location::caller());
                 self.needs_present.set(true);
                 self.invalidator.wake_platform();
             }
@@ -5875,6 +5884,7 @@ impl Window {
         }
         let changed = changed || swapped;
         if changed && !self.invalidator.is_dirty() {
+            redraw_census::note("present: live glow", std::panic::Location::caller());
             self.needs_present.set(true);
             self.invalidator.wake_platform();
         }
@@ -5942,9 +5952,7 @@ impl Window {
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
         let scene = &mut self.rendered_frame.scene;
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
-        let mut was_opaque = std::mem::take(&mut self.media_opaque);
         let mut was_ink = std::mem::take(&mut self.media_ink);
-        let mut sources = FxHashSet::default();
         // (record, sprite, layer id, frame shown, placement)
         let mut candidates = Vec::new();
         let mut index: Option<crate::media_place::Index> = None;
@@ -5963,7 +5971,6 @@ impl Window {
                 continue;
             }
             let source = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
-            sources.insert(source);
             let nth = copies.entry(source).or_default();
             let id = source.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ *nth;
             *nth += 1;
@@ -5993,25 +6000,8 @@ impl Window {
                 self.media_fallbacks.push((crate::media_place::why_not(), r.at));
                 continue;
             };
-            // Under a cover a transparent pixel would show the window's fill twice.
-            if placed.covered {
-                let opaque = if r.live.is_some() {
-                    !self.media_alpha.contains(&source) && r.data.is_opaque()
-                } else {
-                    *self.media_opaque.entry(r.data.id).or_insert_with(|| was_opaque.remove(&r.data.id).unwrap_or_else(|| r.data.is_opaque()))
-                };
-                if !opaque {
-                    if r.live.is_some() {
-                        self.media_alpha.insert(source);
-                    }
-                    tally(&mut self.media_tally, "transparent under a cover");
-                    self.media_fallbacks.push(("transparent under a cover", r.at));
-                    continue;
-                }
-            }
             candidates.push((k, ix, id, frame, placed));
         }
-        self.media_alpha.retain(|s| sources.contains(s));
         // A picture drawn over another shows as drawn only as a layer stacked above it and
         // above its covers; each one that falls back can drop those it was drawn over.
         loop {
@@ -6070,7 +6060,9 @@ impl Window {
             r.media = Some(id);
             r.covered = placed.covered;
             tally(&mut self.media_tally, if placed.covered { "layered, covers baked" } else { "layered" });
-            layers.push(placed.layer);
+            let mut layer = placed.layer;
+            layer.picture = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
+            layers.push(layer);
         }
         self.media_held.clear();
         for r in records.iter().filter(|r| r.media.is_some() && r.live.is_none()) {
@@ -6079,6 +6071,7 @@ impl Window {
         self.rendered_frame.animated = records;
         // GPUI_MEDIA_CENSUS=1: each change in the animations' outcomes, counts only, to stderr.
         static CENSUS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("GPUI_MEDIA_CENSUS").is_some_and(|v| v != "0"));
+        redraw_census::media(&self.media_tally);
         if *CENSUS && self.media_tally != self.media_census {
             self.media_census = self.media_tally.clone();
             eprintln!("media census: {:?}", self.media_census);
@@ -6091,7 +6084,7 @@ impl Window {
         draw_stats::probe_since("set_media_layers", probe);
         for (id, data, frame) in fresh {
             if let Some(pixels) = data.media_frame(frame) {
-                self.platform_window.show_media_frame(id, pixels);
+                self.platform_window.show_media_frame_keyed(id, frame_key(&data, frame), pixels);
                 self.media_frames.insert(id, (data.id, frame));
                 frame_trace::shown(id, &data, frame);
             }
@@ -6111,17 +6104,9 @@ impl Window {
                 continue;
             }
             if let Some(id) = r.media {
-                if r.covered && !now.is_opaque() {
-                    // Drawn again, it falls back to the window's own drawing.
-                    let source = Rc::as_ptr(live) as usize as u64 | 1 << 63;
-                    self.media_alpha.insert(source);
-                    r.media = None;
-                    self.refresh();
-                    continue;
-                }
                 if let Some(frame) = now.media_frame(0) {
                     let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame(id, frame);
+                    self.platform_window.show_media_frame_keyed(id, frame_key(&now, 0), frame);
                     draw_stats::probe_since("show_media_frame", probe);
                     self.media_frames.insert(id, (now.id, 0));
                 }
@@ -6817,7 +6802,7 @@ impl Window {
                     && let Some(frame) = r.data.media_frame(ix)
                 {
                     let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame(id, frame);
+                    self.platform_window.show_media_frame_keyed(id, frame_key(&r.data, ix), frame);
                     draw_stats::probe_since("show_media_frame", probe);
                     self.media_frames.insert(id, (r.data.id, ix));
                     frame_trace::shown(id, &r.data, ix);
@@ -6862,6 +6847,7 @@ impl Window {
         self.rendered_frame.animated = records;
         // A pending redraw replays the tiles just stepped; a refresh would re-render every cached pane.
         if changed && !dirty {
+            redraw_census::note("present: animation stepped off layers", std::panic::Location::caller());
             self.needs_present.set(true);
             self.invalidator.wake_platform();
         }
@@ -12741,6 +12727,118 @@ pub mod frame_trace {
     }
 }
 
+/// `GPUI_MEDIA_CENSUS=1`: every 10 s of frames, to stderr, what asked for them: draws and
+/// presents per second, each cause by the code site that raised it, the animations' layer
+/// outcomes, and the layers' surfaces. Counts and source locations only, never content.
+pub mod redraw_census {
+    use std::cell::{Cell, RefCell};
+    use std::panic::Location;
+    use std::time::{Duration, Instant};
+
+    use collections::FxHashMap;
+
+    const EVERY: Duration = Duration::from_secs(10);
+
+    /// Whether the census is on.
+    pub fn on() -> bool {
+        static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("GPUI_MEDIA_CENSUS").is_some_and(|v| v != "0"));
+        *ON
+    }
+
+    #[derive(Default)]
+    struct Tally {
+        since: Option<Instant>,
+        draws: u64,
+        presents: u64,
+        causes: FxHashMap<(&'static str, &'static Location<'static>), u32>,
+        layers: (usize, usize, usize),
+        media: Vec<(&'static str, u32)>,
+    }
+
+    thread_local! {
+        static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
+        static QUIET: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// One `cause` raised at `at`: a notify, an animation frame asked for, a present.
+    pub fn note(cause: &'static str, at: &'static Location<'static>) {
+        if !on() || QUIET.get() {
+            return;
+        }
+        TALLY.with(|t| *t.borrow_mut().causes.entry((cause, at)).or_default() += 1);
+    }
+
+    /// `f` without its notifies counted: they carry out a request already counted.
+    pub(crate) fn quiet<R>(f: impl FnOnce() -> R) -> R {
+        let was = QUIET.replace(true);
+        let r = f();
+        QUIET.set(was);
+        r
+    }
+
+    pub(crate) fn drew() {
+        if on() {
+            TALLY.with(|t| t.borrow_mut().draws += 1);
+        }
+    }
+
+    pub(crate) fn presented() {
+        if on() {
+            TALLY.with(|t| t.borrow_mut().presents += 1);
+        }
+        tick();
+    }
+
+    /// The animations' layer outcomes at the last placement.
+    pub(crate) fn media(tally: &[(&'static str, u32)]) {
+        if on() {
+            TALLY.with(|t| t.borrow_mut().media = tally.to_vec());
+        }
+    }
+
+    /// Compositor layers held, their surfaces, and those surfaces' bytes.
+    pub fn layers(layers: usize, surfaces: usize, bytes: usize) {
+        if on() {
+            TALLY.with(|t| t.borrow_mut().layers = (layers, surfaces, bytes));
+        }
+    }
+
+    fn tick() {
+        if !on() {
+            return;
+        }
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            let now = Instant::now();
+            let since = *t.since.get_or_insert(now);
+            let span = now.duration_since(since);
+            if span < EVERY {
+                return;
+            }
+            let secs = span.as_secs_f64();
+            let mut causes: Vec<_> = t.causes.drain().collect();
+            causes.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+            let causes: Vec<String> = causes
+                .iter()
+                .take(24)
+                .map(|((cause, at), n)| format!("{cause} {}:{} {:.1}/s", at.file(), at.line(), *n as f64 / secs))
+                .collect();
+            let (layers, surfaces, bytes) = t.layers;
+            eprintln!(
+                "redraw census {secs:.0}s: draws {:.1}/s presents {:.1}/s | causes: {} | media: {:?} | layers {layers} surfaces {surfaces} {:.1} MB",
+                t.draws as f64 / secs,
+                t.presents as f64 / secs,
+                if causes.is_empty() { "none".into() } else { causes.join("; ") },
+                t.media,
+                bytes as f64 / 1048576.,
+            );
+            t.draws = 0;
+            t.presents = 0;
+            t.since = Some(now);
+        });
+    }
+}
+
 pub mod draw_stats {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -12970,6 +13068,7 @@ pub mod draw_stats {
 
     impl Drop for Timed {
         fn drop(&mut self) {
+            super::redraw_census::drew();
             DRAWS.fetch_add(1, Ordering::Relaxed);
             NANOS.fetch_add(self.0.elapsed().as_nanos() as u64, Ordering::Relaxed);
             if frame_log() {
@@ -13007,6 +13106,11 @@ pub fn hold_animations(held: bool) {
 /// Where on the shared animation clock a hold stopped it.
 pub fn animations_held() -> Option<Duration> {
     ANIMATIONS_HELD.get()
+}
+
+/// Names frame `frame` of `image` among every frame a compositor layer is handed.
+fn frame_key(image: &RenderImage, frame: usize) -> u64 {
+    (image.id.0 as u64) << 24 | frame as u64 & 0xFF_FFFF
 }
 
 /// `image`'s ink as fractions of its frame: `None` where it reaches every edge, an empty

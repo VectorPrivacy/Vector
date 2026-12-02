@@ -978,7 +978,6 @@ fn frame_buffer(len: usize) -> Vec<u8> {
 }
 
 impl Videos {
-    #[cfg(feature = "devctl")]
     pub fn dev_clips(&self) -> serde_json::Value {
         serde_json::json!({
             "clips": self.clips.len(),

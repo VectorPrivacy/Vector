@@ -865,6 +865,11 @@ impl WindowTextSystem {
     /// Subsets of the line can be styled independently with the `runs` parameter.
     /// Generally, you should prefer to use [`Self::shape_line`] instead, which
     /// can be painted directly.
+    /// Shaped lines held for reuse, and an estimate of their bytes.
+    pub fn layout_census(&self) -> (usize, usize) {
+        self.line_layout_cache.census()
+    }
+
     pub fn layout_line<Text>(
         &self,
         text: Text,

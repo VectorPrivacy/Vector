@@ -192,9 +192,9 @@ fn mark_blocks(blocks: &mut [crate::markdown::Block], mode: &mut Mode) {
 /// A revision as the chat renders it: markdown, mentions, emoji; diff sentinels drawn as runs.
 fn rendered(source: &str, tags: &[(String, String)], store: &Store, media: &std::cell::RefCell<crate::media::Media>, base: Look, key: &str) -> AnyElement {
     let revealed = std::collections::HashSet::new();
-    let custom = |code: &str| {
+    let custom = |code: &str, pt: f32| {
         let (_, url) = tags.iter().find(|(c, _)| c == code)?;
-        Some(media.borrow_mut().custom_small(&crate::timeline::emoji_source(store, url)))
+        Some(media.borrow_mut().custom_text(&crate::timeline::emoji_source(store, url), pt))
     };
     let mut blocks = crate::markdown::parse(
         source.trim(),

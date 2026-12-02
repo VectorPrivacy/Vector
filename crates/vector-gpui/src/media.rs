@@ -136,6 +136,8 @@ const EMOJI_MAX: u32 = 160;
 const EMOJI_SMALL: u32 = 80;
 /// What marks a text-size emoji's cache key.
 const SMALL: &str = "\u{0}small";
+/// What marks the cache key of one decoded to its box's exact size in device pixels.
+const PX: &str = "\u{0}px";
 
 /// The box a linked picture is decoded to fit, in device pixels: its row draws it no larger than
 /// a wide bubble by 400 points at 2x. The viewer reads its own full-size copy.
@@ -447,7 +449,6 @@ impl Media {
     }
 
     /// Each decoded cache: entries, decoded bytes, frames, and the largest entry's bytes.
-    #[cfg(feature = "devctl")]
     pub fn dev_caches(&self) -> serde_json::Value {
         fn tally<'a>(images: impl Iterator<Item = &'a Arc<RenderImage>>) -> serde_json::Value {
             let (mut n, mut bytes, mut frames, mut largest) = (0usize, 0usize, 0usize, 0usize);
@@ -632,10 +633,23 @@ impl Media {
         self.custom(&format!("{url}{SMALL}"), false) // i18n-exempt: cache key
     }
 
-    /// Whether a custom emoji failed to load, at either size.
+    /// A custom emoji drawn in a box of `pt` points, decoded to the box's whole device pixels so
+    /// each frame pixel lands on one window pixel: sharper than a larger decode scaled down per
+    /// frame, a fraction of its bytes, and a compositor layer can show it as it is. One decode
+    /// per size shown. Before the window first draws, [`Media::custom_small`].
+    pub fn custom_text(&mut self, url: &str, pt: f32) -> Custom {
+        match device_box(pt, SCALE.get()) {
+            Some(n) => self.custom(&format!("{url}{PX}{n}"), false), // i18n-exempt: cache key
+            None => self.custom_small(url),
+        }
+    }
+
+    /// Whether a custom emoji failed to load, at any size.
     pub fn custom_missing(&self, url: &str) -> bool {
         // i18n-exempt: cache key
+        let sized = format!("{url}{PX}");
         [url.to_string(), format!("{url}{SMALL}")].iter().any(|k| matches!(self.custom.get(k), Some(Custom::Missing(_))))
+            || self.custom.iter().any(|(k, c)| matches!(c, Custom::Missing(_)) && k.strip_prefix(&sized).is_some_and(|n| n.parse::<u32>().is_ok()))
     }
 
     /// A picture fetched again: whatever its key failed to load before is forgotten.
@@ -791,9 +805,10 @@ pub fn pump<V: 'static>(
     for (url, icon) in custom {
         let media = media.clone();
         let app = app.clone();
-        let (src, max) = match url.strip_suffix(SMALL) {
-            Some(src) => (src.to_string(), EMOJI_SMALL),
-            None => (url.clone(), EMOJI_MAX),
+        let (src, max, exact) = match (url.strip_suffix(SMALL), sized_key(&url)) {
+            (Some(src), _) => (src.to_string(), EMOJI_SMALL, false),
+            (None, Some((src, n))) => (src.to_string(), n, true),
+            (None, None) => (url.clone(), EMOJI_MAX, false),
         };
         let rx =
             live.then(|| crate::backend::run(crate::backend::images::emoji(src.clone(), icon)));
@@ -817,7 +832,7 @@ pub fn pump<V: 'static>(
                                 .unwrap_or("png")
                                 .to_ascii_lowercase();
                             cx.background_executor()
-                                .spawn(async move { decode(&b, &ext, (max, max)) })
+                                .spawn(async move { if exact { decode_exact(&b, &ext, max) } else { decode(&b, &ext, (max, max)) } })
                                 .await
                                 .ok_or_else(|| crate::t::emoji_why_invalid().to_string())
                         }
@@ -1541,6 +1556,70 @@ pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
 }
 
 /// A picture as frames no larger than `max`, with its natural size.
+thread_local! {
+    /// The window's device pixels per point, 0 until it first draws.
+    static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+}
+
+/// The window draws at `scale` device pixels per point.
+pub fn set_scale(scale: f32) {
+    SCALE.set(scale);
+}
+
+/// A box of `pt` points as [`Media::custom_text`] fills it: whole device pixels.
+pub fn text_box(pt: f32) -> f32 {
+    let scale = SCALE.get();
+    device_box(pt, scale).map_or(pt, |n| n as f32 / scale)
+}
+
+/// A text-size custom emoji's box in device pixels, for `scale` device pixels per point.
+/// `VECTOR_EMOJI_EXACT=0` keeps text-size emoji on the shared [`EMOJI_SMALL`] decode.
+fn device_box(pt: f32, scale: f32) -> Option<u32> {
+    static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("VECTOR_EMOJI_EXACT").is_some_and(|v| v == "0"));
+    (scale > 0. && pt > 0. && !*OFF).then(|| ((pt * scale).round() as u32).clamp(1, EMOJI_MAX))
+}
+
+/// The source and box size of a [`Media::custom_text`] key.
+fn sized_key(key: &str) -> Option<(&str, u32)> {
+    let at = key.rfind(PX)?;
+    let n = key[at + PX.len()..].parse().ok()?;
+    Some((&key[..at], n))
+}
+
+/// Every frame fitted to `side` device pixels on its longer side, larger or smaller than it
+/// was, by a Lanczos-3 filter over premultiplied alpha: a downscale averages the whole area
+/// each pixel covers, and no colour bleeds from clear pixels into the edge. A source far past
+/// the box is first decoded to four times it, which the filter's reach still covers.
+pub fn decode_exact(bytes: &[u8], ext: &str, side: u32) -> Option<(RenderImage, u32, u32)> {
+    let cap = side.saturating_mul(4).max(side);
+    let (image, w, h) = decode(bytes, ext, (cap, cap))?;
+    let size = image.size(0);
+    let (fw, fh) = (size.width.0.max(1) as u32, size.height.0.max(1) as u32);
+    let r = (side as f64 / fw as f64).min(side as f64 / fh as f64);
+    let fit = |len: u32| ((len as f64 * r).round() as u32).max(1);
+    let (nw, nh) = (fit(fw), fit(fh));
+    if (nw, nh) == (fw, fh) {
+        return Some((image, w, h));
+    }
+    let mut resizer = fast_image_resize::Resizer::new();
+    let options = fast_image_resize::ResizeOptions::new()
+        .resize_alg(fast_image_resize::ResizeAlg::Convolution(fast_image_resize::FilterType::Lanczos3));
+    let frames = (0..image.frame_count())
+        .map(|i| {
+            let px = image.as_bytes(i)?;
+            let src = fast_image_resize::images::ImageRef::new(fw, fh, &px, fast_image_resize::PixelType::U8x4).ok()?;
+            let mut dst = fast_image_resize::images::Image::new(nw, nh, fast_image_resize::PixelType::U8x4);
+            resizer.resize(&src, &mut dst, &options).ok()?;
+            let buf = image::RgbaImage::from_raw(nw, nh, dst.into_vec())?;
+            Some(ImageFrame::compact(Frame::from_parts(buf, 0, 0, image.delay(i))))
+        })
+        .collect::<Option<Vec<ImageFrame>>>();
+    // A frame only the GPU converts stays as decoded.
+    let Some(frames) = frames else { return Some((image, w, h)) };
+    let image = RenderImage::from_frames(frames.into());
+    Some((image, w, h))
+}
+
 pub fn decode(bytes: &[u8], ext: &str, max: (u32, u32)) -> Option<(RenderImage, u32, u32)> {
     decode_as(bytes, ext, max, false)
 }
@@ -2211,6 +2290,65 @@ mod tests {
         media.custom.insert(format!("https://e/b.png{}", super::SMALL), super::Custom::Missing("gone".into()));
         assert!(media.custom_missing("https://e/b.png"));
         assert!(!media.custom_missing("https://e/a.png"));
+    }
+
+    #[test]
+    fn a_text_box_emoji_is_keyed_and_boxed_by_its_whole_device_pixels() {
+        super::set_scale(2.);
+        let mut media = super::Media::default();
+        assert_eq!(super::text_box(17.25), 17.5);
+        assert!(matches!(media.custom_text("https://e/c.png", 17.5), super::Custom::Pending));
+        let key = format!("https://e/c.png{}35", super::PX);
+        assert_eq!(media.custom_wants, [(key.clone(), false)]);
+        assert_eq!(super::sized_key(&key), Some(("https://e/c.png", 35)));
+        assert_eq!(super::sized_key(&format!("https://e/c.png{}", super::SMALL)), None);
+        media.custom.insert(key, super::Custom::Missing("gone".into()));
+        assert!(media.custom_missing("https://e/c.png"));
+        super::set_scale(0.);
+        assert_eq!(super::text_box(17.25), 17.25, "before the window draws, boxes stay as laid out");
+        assert!(matches!(media.custom_text("https://e/d.png", 17.25), super::Custom::Pending));
+        assert_eq!(media.custom_wants.last().unwrap().0, format!("https://e/d.png{}", super::SMALL));
+    }
+
+    #[test]
+    fn an_exact_decode_fits_the_box_and_keeps_clear_edges_clean() {
+        // 100x50: a red bar on clear pixels whose colour is black, as many encoders leave them.
+        let mut img = RgbaImage::new(100, 50);
+        for (x, _, p) in img.enumerate_pixels_mut() {
+            *p = if (30..70).contains(&x) { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 0, 0, 0]) };
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        for side in [34, 35, 160, 200] {
+            let (image, w, h) = super::decode_exact(&png, "png", side).unwrap();
+            assert_eq!((w, h), (100, 50));
+            let size = image.size(0);
+            let want = ((side as f64 / 100. * 50.).round()) as i32;
+            assert_eq!((size.width.0, size.height.0), (side as i32, want), "fits {side}");
+            // BGRA: wherever the bar shows through, it is red, never darkened toward the clear black.
+            let px = image.as_bytes(0).unwrap();
+            for p in px.chunks_exact(4).filter(|p| p[3] > 8) {
+                assert!(p[2] >= 250 && p[1] <= 4 && p[0] <= 4, "{p:?} at {side}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_exact_decode_keeps_every_frame_and_its_time() {
+        let mut bytes = Vec::new();
+        {
+            let mut enc = gif::Encoder::new(&mut bytes, 120, 120, &[0, 0, 0, 255, 255, 255]).unwrap();
+            for i in 0..4usize {
+                let buffer: Vec<u8> = (0..120 * 120).map(|p: usize| ((p + i) % 7 == 0) as u8).collect();
+                let delay = 3 + i as u16;
+                enc.write_frame(&gif::Frame { width: 120, height: 120, delay, buffer: buffer.into(), ..Default::default() }).unwrap();
+            }
+        }
+        let (image, ..) = super::decode_exact(&bytes, "gif", 34).unwrap();
+        assert_eq!(image.frame_count(), 4);
+        assert_eq!((image.size(3).width.0, image.size(3).height.0), (34, 34));
+        let src = super::decode(&bytes, "gif", (u32::MAX, u32::MAX)).unwrap().0;
+        assert!((0..4).all(|i| image.delay(i) == src.delay(i)));
     }
 
     #[test]

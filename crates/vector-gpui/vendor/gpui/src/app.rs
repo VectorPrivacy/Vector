@@ -2292,6 +2292,7 @@ impl App {
     }
 
     fn apply_refresh_effect(&mut self) {
+        crate::redraw_census::note("refresh every window", std::panic::Location::caller());
         for window in self.windows.values_mut() {
             if let Some(window) = window.as_deref_mut() {
                 window.refreshing = true;
@@ -3154,6 +3155,24 @@ impl App {
         self.asset_entry::<A>(source).get()
     }
 
+    /// Pictures the asset cache holds decoded (avatars, banners, files by path): how many, their
+    /// bytes and frames. For a memory census.
+    pub fn image_assets_census(&self) -> (usize, usize, usize) {
+        let kinds = [TypeId::of::<crate::AssetLogger<crate::ImageAssetLoader>>(), TypeId::of::<crate::AssetLogger<crate::ImageDecoder>>()];
+        let mut out = (0, 0, 0);
+        for ((kind, _), entry) in &self.loading_assets {
+            if !kinds.contains(kind) {
+                continue;
+            }
+            if let Some(Some(Ok(image))) = entry.downcast_ref::<CachedLoad<Result<Arc<crate::RenderImage>, crate::ImageCacheError>>>().map(CachedLoad::get) {
+                out.0 += 1;
+                out.1 += image.held_bytes();
+                out.2 += image.frame_count();
+            }
+        }
+        out
+    }
+
     pub(crate) fn asset_entry<A: Asset>(&mut self, source: &A::Source) -> &CachedLoad<A::Output> {
         let asset_id = (TypeId::of::<A>(), hash(source));
         self.asset_used.insert(asset_id, std::time::Instant::now());
@@ -3224,6 +3243,7 @@ impl App {
 
     /// Notify a view that only its content's position changed (a scroll, a hover): keyed
     /// subtrees in it may replay their last drawing where they now sit.
+    #[track_caller]
     pub fn notify_motion(&mut self, entity_id: EntityId) {
         let was = std::mem::replace(&mut self.motion_notify, true);
         self.notify(entity_id);
@@ -3238,6 +3258,7 @@ impl App {
     }
 
     /// Tell GPUI that an entity has changed and observers of it should be notified.
+    #[track_caller]
     pub fn notify(&mut self, entity_id: EntityId) {
         let window_invalidators = mem::take(
             self.window_invalidators_by_entity
@@ -3265,6 +3286,8 @@ impl App {
                     .push_back(Effect::Notify { emitter: entity_id });
             }
         } else {
+            let cause = if self.motion_notify { "notify (motion)" } else { "notify" };
+            crate::redraw_census::note(cause, std::panic::Location::caller());
             for invalidator in &live_invalidators {
                 invalidator.invalidate_view(entity_id, self);
             }

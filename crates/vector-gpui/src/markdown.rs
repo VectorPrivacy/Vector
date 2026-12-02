@@ -66,7 +66,7 @@ pub struct Ctx<'a> {
     pub base: Look,
     pub revealed: &'a HashSet<u32>,
     /// NIP-30 custom emoji: what a `:shortcode:` draws as, when the message names it.
-    pub custom: Option<&'a dyn Fn(&str) -> Option<crate::media::Custom>>,
+    pub custom: Option<&'a dyn Fn(&str, f32) -> Option<crate::media::Custom>>,
     /// Unix seconds, for times shown relative to now.
     pub now: f64,
     /// A tagged npub's name; `None` leaves npubs as text.
@@ -631,8 +631,9 @@ impl Builder<'_> {
         let mut last = 0;
         for (start, end) in shortcodes(t) {
             let code = &t[start + 1..end - 1];
-            let Some(c) = custom(code) else { continue };
             let size = self.look().size;
+            let pt = crate::media::text_box(size * 1.15);
+            let Some(c) = custom(code, pt) else { continue };
             match c {
                 crate::media::Custom::Missing(why) => {
                     self.twemoji_text(&t[last..start], kind.clone());
@@ -640,16 +641,17 @@ impl Builder<'_> {
                 }
                 crate::media::Custom::Ready(image) => {
                     self.twemoji_text(&t[last..start], kind.clone());
+                    // Grown or shrunk to whole device pixels about its centre.
                     self.atoms.push(Atom::Image {
                         src: image.into(),
-                        size: size * 1.15,
-                        drop: size * 0.2, tip: None,
+                        size: pt,
+                        drop: size * 0.2 + (pt - size * 1.15) / 2., tip: None,
                         alt: t[start..end].to_string().into(),
                     });
                 }
                 crate::media::Custom::Pending => {
                     self.twemoji_text(&t[last..start], kind.clone());
-                    self.atoms.push(Atom::Gap(size * 1.15));
+                    self.atoms.push(Atom::Gap(pt));
                 }
             }
             last = end;
@@ -1467,7 +1469,7 @@ pub mod cache {
     struct Read {
         mention: Vec<(Box<str>, String)>,
         mask: Vec<(Box<str>, Option<String>)>,
-        custom: Vec<(Box<str>, Custom)>,
+        custom: Vec<(Box<str>, f32, Custom)>,
         go: Vec<Box<str>>,
     }
 
@@ -1549,7 +1551,7 @@ pub mod cache {
     fn holds(read: &Read, ctx: &Ctx) -> bool {
         read.mention.iter().all(|(q, a)| ctx.mention.is_some_and(|f| f(q) == *a))
             && read.mask.iter().all(|(q, a)| ctx.mask.is_some_and(|f| f(q) == *a))
-            && read.custom.iter().all(|(q, a)| ctx.custom.is_some_and(|f| Custom::from(&f(q)) == *a))
+            && read.custom.iter().all(|(q, pt, a)| ctx.custom.is_some_and(|f| Custom::from(&f(q, *pt)) == *a))
     }
 
     /// `src` as `parse` gives it for message `id` of chat `chat`, reused while nothing it read
@@ -1589,9 +1591,9 @@ pub mod cache {
             read.borrow_mut().mask.push((q.into(), a.clone()));
             a
         };
-        let custom = |q: &str| {
-            let a = ctx.custom.and_then(|f| f(q));
-            read.borrow_mut().custom.push((q.into(), Custom::from(&a)));
+        let custom = |q: &str, pt: f32| {
+            let a = ctx.custom.and_then(|f| f(q, pt));
+            read.borrow_mut().custom.push((q.into(), pt, Custom::from(&a)));
             a
         };
         let go = |q: &str, look: &Look| {
@@ -1604,7 +1606,7 @@ pub mod cache {
         let watched = Ctx {
             base: ctx.base.clone(),
             revealed: ctx.revealed,
-            custom: ctx.custom.map(|_| &custom as &dyn Fn(&str) -> Option<crate::media::Custom>),
+            custom: ctx.custom.map(|_| &custom as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
             now: ctx.now,
             mention: ctx.mention.map(|_| &mention as &dyn Fn(&str) -> String),
             tags: ctx.tags,
@@ -1813,7 +1815,7 @@ mod custom_tests {
     fn shortcodes_become_images() {
         let revealed = HashSet::new();
         let pic = std::sync::Arc::new(gpui::RenderImage::new(Vec::new()));
-        let f = |c: &str| (c == "grin").then(|| crate::media::Custom::Ready(pic.clone()));
+        let f = |c: &str, _: f32| (c == "grin").then(|| crate::media::Custom::Ready(pic.clone()));
         let ctx = Ctx {
             base: Look::new("Rubik", 15., 21., gpui::white()), // i18n-exempt: font name
             revealed: &revealed,
@@ -1841,7 +1843,7 @@ mod custom_tests {
     fn tilde_pack_emoji_are_not_strikethrough() {
         let revealed = HashSet::new();
         let pic = std::sync::Arc::new(gpui::RenderImage::new(Vec::new()));
-        let f = |c: &str| c.starts_with("love~").then(|| crate::media::Custom::Ready(pic.clone()));
+        let f = |c: &str, _: f32| c.starts_with("love~").then(|| crate::media::Custom::Ready(pic.clone()));
         let ctx = Ctx {
             base: Look::new("Rubik", 15., 21., gpui::white()), // i18n-exempt: font name
             revealed: &revealed,
@@ -2021,7 +2023,7 @@ mod cache_tests {
         let revealed = HashSet::new();
         let pic = std::sync::Arc::new(gpui::RenderImage::new(Vec::new()));
         let ready = RefCell::new(false);
-        let custom = |c: &str| (c == "grin").then(|| if *ready.borrow() { crate::media::Custom::Ready(pic.clone()) } else { crate::media::Custom::Pending });
+        let custom = |c: &str, _: f32| (c == "grin").then(|| if *ready.borrow() { crate::media::Custom::Ready(pic.clone()) } else { crate::media::Custom::Pending });
         let ctx = Ctx { base: base(), revealed: &revealed, custom: Some(&custom), now: 0., mention: None, tags: &[], mask: None, colors: &[], go: None };
         let image = |blocks: &[Block]| {
             blocks.iter().any(|b| matches!(b, Block::Para(p) if p.atoms.iter().any(|a| matches!(a, Atom::Image { src: gpui::ImageSource::Render(_), .. }))))

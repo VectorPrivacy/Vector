@@ -1090,8 +1090,8 @@ fn drawn(source: vector_core::search::Source, terms: &[String], look: &Look, sto
     let media = crate::media::shared();
     let custom = crate::timeline::custom_emoji(store, &media, source.emoji);
     let custom = custom.as_ref().map(|f| {
-        move |code: &str| {
-            let got = f(code);
+        move |code: &str, pt: f32| {
+            let got = f(code, pt);
             pending.set(pending.get() || matches!(got, Some(crate::media::Custom::Pending)));
             got
         }
@@ -1103,7 +1103,7 @@ fn drawn(source: vector_core::search::Source, terms: &[String], look: &Look, sto
         &crate::markdown::Ctx {
             base: look.clone(),
             revealed: &revealed,
-            custom: custom.as_ref().map(|f| f as &dyn Fn(&str) -> Option<crate::media::Custom>),
+            custom: custom.as_ref().map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
             now: store.now_ms() as f64 / 1000.,
             mention: Some(&|npub: &str| store.chat_name(npub, chat)),
             tags: &[],
