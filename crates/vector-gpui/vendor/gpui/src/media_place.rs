@@ -1,6 +1,6 @@
 //! Which animated pictures the platform can show on compositor layers, and what the window
-//! draws over each: plain fills drawn over one are rasterised here, once per draw, into a cover
-//! the compositor lays on top, so the picture can step with no render pass.
+//! draws over each: plain fills drawn over one are evaluated here, once per draw, as the quad
+//! shader would, and blended into each frame shown, so the picture can step with no render pass.
 
 use crate::color::BackgroundTag;
 use crate::{
@@ -73,11 +73,6 @@ pub(crate) fn place(
             return None;
         }
     }
-    let Over { covers, above, last_cover } = covers(scene, ix, visible)?;
-    // A cover is laid over the picture, which the compositor fades with it.
-    if !covers.is_empty() && s.opacity < 1. {
-        return None;
-    }
     let source = Bounds {
         origin: point(
             (shown.origin.x - image.origin.x).0 / image.size.width.0.max(f32::EPSILON),
@@ -88,6 +83,26 @@ pub(crate) fn place(
             shown.size.height.0 / image.size.height.0.max(f32::EPSILON),
         ),
     };
+    // Frame pixels land one to one on the window's: fills blend into them as into its own.
+    let (fw, fh) = (frame_size.width.0 as f32, frame_size.height.0 as f32);
+    let (sx0, sy0) = (source.origin.x * fw, source.origin.y * fh);
+    // Only so does the blend land on the very pixels, and the shader's dither on the very
+    // positions, that the window's drawing would give them.
+    let whole = |v: f32| (v - v.round()).abs() < 0.001;
+    let one_to_one = (s.bounds.size.width.0 - source.size.width * fw).abs() < 0.01
+        && (s.bounds.size.height.0 - source.size.height * fh).abs() < 0.01
+        && whole(s.bounds.origin.x.0 - sx0)
+        && whole(s.bounds.origin.y.0 - sy0);
+    let grid = Grid {
+        origin: [s.bounds.origin.x.0 - sx0, s.bounds.origin.y.0 - sy0],
+        size: [frame_size.width.0, frame_size.height.0],
+        one_to_one,
+    };
+    let Over { covers, above, last_cover } = covers(scene, ix, visible, &grid)?;
+    // A fill blended into the frame fades with it.
+    if !covers.is_empty() && s.opacity < 1. {
+        return None;
+    }
     let covered = !covers.is_empty();
     Some(Placed {
         layer: MediaLayer {
@@ -106,6 +121,16 @@ pub(crate) fn place(
     })
 }
 
+/// Where a frame's pixels land in the window: pixel (x, y) is centred on
+/// `origin + (x + 0.5, y + 0.5)`.
+struct Grid {
+    origin: [f32; 2],
+    size: [i32; 2],
+    /// Frame pixels land one to one on whole window pixels; otherwise the compositor scales the
+    /// frame, and only one colour over all of it blends the same, up to rounding.
+    one_to_one: bool,
+}
+
 struct Over {
     covers: Vec<MediaCover>,
     above: Vec<usize>,
@@ -114,7 +139,7 @@ struct Over {
 
 /// What the render draws after sprite `ix` on `area`: plain fills as covers and pictures by
 /// index, or `None` if any of it is something else.
-fn covers(scene: &Scene, ix: usize, area: Bounds<ScaledPixels>) -> Option<Over> {
+fn covers(scene: &Scene, ix: usize, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Over> {
     let order = scene.polychrome_sprites[ix].order;
     let lands = |bounds: Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>| bounds.intersect(&mask.bounds).intersects(&area);
     macro_rules! after {
@@ -147,7 +172,7 @@ fn covers(scene: &Scene, ix: usize, area: Bounds<ScaledPixels>) -> Option<Over> 
     let mut covers = Vec::new();
     let mut last_cover = None;
     for q in scene.quads.iter().filter(|q| q.order > order && lands(q.bounds, &q.content_mask)) {
-        if let Some(cover) = cover(q, area)? {
+        if let Some(cover) = cover(q, area, grid)? {
             covers.push(cover);
             last_cover = last_cover.max(Some(q.order));
         }
@@ -155,9 +180,10 @@ fn covers(scene: &Scene, ix: usize, area: Bounds<ScaledPixels>) -> Option<Over> 
     Some(Over { covers, above, last_cover })
 }
 
-/// Quad `q` where it lands on `area`, rasterised as the quad shader draws it: `None` if it is
-/// more than an unrounded, unbordered fill, `Some(None)` if it covers no pixel there.
-fn cover(q: &Quad, area: Bounds<ScaledPixels>) -> Option<Option<MediaCover>> {
+/// Quad `q` where it lands on `area`, evaluated as the quad shader draws it at each frame pixel
+/// under it: `None` if it is more than an unrounded, unbordered fill, `Some(None)` if it covers
+/// no pixel there.
+fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<MediaCover>> {
     let square = |c: &crate::Corners<ScaledPixels>| {
         c.top_left.0 == 0. && c.top_right.0 == 0. && c.bottom_right.0 == 0. && c.bottom_left.0 == 0.
     };
@@ -178,36 +204,55 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>) -> Option<Option<MediaCover>> {
         _ => return None,
     };
     let clip = q.bounds.intersect(&q.content_mask.bounds).intersect(&area);
-    // Pixels whose centres the quad covers, as the rasteriser picks them.
-    let first = |edge: f32| (edge - 0.5).ceil() as i32;
-    let (x0, x1) = (first(clip.origin.x.0), first((clip.origin.x + clip.size.width).0));
-    let (y0, y1) = (first(clip.origin.y.0), first((clip.origin.y + clip.size.height).0));
-    let (w, h) = (x1 - x0, y1 - y0);
-    if w <= 0 || h <= 0 {
+    let lit = |lo: f32, hi: f32| (hi - 0.5).ceil() > (lo - 0.5).ceil();
+    if !lit(clip.origin.x.0, (clip.origin.x + clip.size.width).0) || !lit(clip.origin.y.0, (clip.origin.y + clip.size.height).0) {
         return Some(None);
     }
     let f = &q.content_mask.fade;
     let faded = f.top_len.0 > 0. || f.bottom_len.0 > 0. || f.left_len.0 > 0. || f.right_len.0 > 0.;
-    let bounds = Bounds { origin: point(DevicePixels(x0), DevicePixels(y0)), size: size(DevicePixels(w), DevicePixels(h)) };
-    // One colour stretched over the area: the shader dithers only gradients.
+    if !grid.one_to_one {
+        if gradient || faded || clip != area {
+            return None;
+        }
+        let all = Bounds { origin: point(DevicePixels(0), DevicePixels(0)), size: size(DevicePixels(grid.size[0]), DevicePixels(grid.size[1])) };
+        return Some(Some(MediaCover { rect: all, blend: vec![blend(rgba(bg.solid))] }));
+    }
+    // Frame pixels whose centres the quad covers, as the rasteriser picks window pixels.
+    let first = |edge: f32, origin: f32, len: i32| ((edge - 0.5 - origin).ceil() as i32).clamp(0, len);
+    let [ox, oy] = grid.origin;
+    let (x0, x1) = (first(clip.origin.x.0, ox, grid.size[0]), first((clip.origin.x + clip.size.width).0, ox, grid.size[0]));
+    let (y0, y1) = (first(clip.origin.y.0, oy, grid.size[1]), first((clip.origin.y + clip.size.height).0, oy, grid.size[1]));
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w <= 0 || h <= 0 {
+        return Some(None);
+    }
+    let rect = Bounds { origin: point(DevicePixels(x0), DevicePixels(y0)), size: size(DevicePixels(w), DevicePixels(h)) };
+    // One colour for all: the shader dithers only gradients.
     if !gradient && !faded {
-        let px = premultiplied(rgba(bg.solid));
-        return Some(Some(MediaCover { bounds, size: size(DevicePixels(1), DevicePixels(1)), pixels: px.to_vec() }));
+        return Some(Some(MediaCover { rect, blend: vec![blend(rgba(bg.solid))] }));
     }
     if w.saturating_mul(h) > MAX_COVER_PIXELS {
         return None;
     }
     let (solid, c0, c1) = (rgba(bg.solid), rgba(bg.colors[0].color), rgba(bg.colors[1].color));
-    let mut pixels = Vec::with_capacity(w as usize * h as usize * 4);
+    let mut out = Vec::with_capacity(w as usize * h as usize);
     for y in y0..y1 {
         for x in x0..x1 {
-            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let p = [ox + x as f32 + 0.5, oy + y as f32 + 0.5];
             let mut color = if gradient { fill_gradient(bg, p, &q.bounds, c0, c1) } else { solid };
             color[3] *= fade_alpha(p, &q.content_mask);
-            pixels.extend_from_slice(&premultiplied(color));
+            out.push(blend(color));
         }
     }
-    Some(Some(MediaCover { bounds, size: size(DevicePixels(w), DevicePixels(h)), pixels }))
+    Some(Some(MediaCover { rect, blend: out }))
+}
+
+/// A shader colour as the blend unit takes it into a render target of 8 bits a channel:
+/// clamped, its blue, green and red times its alpha out of 255, and one less its alpha.
+fn blend(color: [f32; 4]) -> [f32; 4] {
+    let a = color[3].clamp(0., 1.);
+    let c = |v: f32| v.clamp(0., 1.) * a * 255.;
+    [c(color[2]), c(color[1]), c(color[0]), 1. - a]
 }
 
 /// The shader's `hsla_to_rgba`.
@@ -276,11 +321,4 @@ fn fade_alpha(p: [f32; 2], mask: &ContentMask<ScaledPixels>) -> f32 {
         alpha *= ((f.right.0 - p[0]) / f.right_len.0).clamp(0., 1.);
     }
     alpha
-}
-
-/// `color` as one premultiplied BGRA pixel.
-fn premultiplied(color: [f32; 4]) -> [u8; 4] {
-    let a = color[3].clamp(0., 1.);
-    let q = |v: f32| (v.clamp(0., 1.) * a * 255. + 0.5) as u8;
-    [q(color[2]), q(color[1]), q(color[0]), (a * 255. + 0.5) as u8]
 }

@@ -1297,15 +1297,35 @@ pub struct MediaLayer {
     pub covers: Vec<MediaCover>,
 }
 
-/// A fill drawn over a compositor picture, rasterised as the window draws it.
+/// A fill drawn over a compositor picture, blended into each frame shown as the window's
+/// drawing blends it into its own: [`MediaCover::apply`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct MediaCover {
-    /// Where it lands, in device pixels of the window.
-    pub bounds: Bounds<DevicePixels>,
-    /// Its pixels' size: one pixel stretched over `bounds` when it is one colour.
-    pub size: Size<DevicePixels>,
-    /// Premultiplied BGRA, `size` pixels.
-    pub pixels: Vec<u8>,
+    /// The frame's pixels it lands on.
+    pub rect: Bounds<DevicePixels>,
+    /// For each of those pixels, row by row, or one for all: the fill's blue, green and red
+    /// times its alpha, out of 255, then the share of the frame's own pixel that shows through.
+    pub blend: Vec<[f32; 4]>,
+}
+
+impl MediaCover {
+    /// Blends the fill into `bgra`, a frame `width` pixels wide, rounding each channel as a
+    /// render target of 8 bits a channel does.
+    pub fn apply(&self, bgra: &mut [u8], width: usize) {
+        let (x0, y0) = (self.rect.origin.x.0.max(0) as usize, self.rect.origin.y.0.max(0) as usize);
+        let (w, h) = (self.rect.size.width.0.max(0) as usize, self.rect.size.height.0.max(0) as usize);
+        let uniform = self.blend.len() == 1;
+        for y in 0..h {
+            let start = ((y0 + y) * width + x0) * 4;
+            let Some(row) = bgra.get_mut(start..start + w * 4) else { return };
+            for (x, px) in row.chunks_exact_mut(4).enumerate() {
+                let b = if uniform { self.blend[0] } else { self.blend[y * w + x] };
+                for c in 0..3 {
+                    px[c] = (b[c] + f32::from(px[c]) * b[3] + 0.5).clamp(0., 255.) as u8;
+                }
+            }
+        }
+    }
 }
 
 #[expect(missing_docs)]

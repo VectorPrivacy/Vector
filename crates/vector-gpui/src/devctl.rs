@@ -258,6 +258,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "lang" => crate::lang::set(rest, cx),
         "pivx" => app.dev_pivx(rest, cx),
         "views" => gpui::draw_stats::views_time(rest != "0"),
+        "freeze" => gpui::hold_animations(rest != "0"),
+        "media" => answer(json!({ "shown": window.set_media_layers_allowed(rest != "0") })),
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "caches" => answer(app.dev_caches()),

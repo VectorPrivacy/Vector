@@ -1396,6 +1396,8 @@ pub struct Window {
     /// with a transparent frame: neither may show under a cover.
     media_opaque: FxHashMap<ImageId, bool>,
     media_alpha: FxHashSet<u64>,
+    /// What each layer's frames have blended into them, as a hash: a change shows its frame again.
+    media_covers: FxHashMap<u64, u64>,
     /// The drawn frame's layers are placed: a present of the same scene places none afresh.
     media_placed: bool,
     anim_swept: Instant,
@@ -2603,6 +2605,7 @@ impl Window {
             media_shown: Vec::new(),
             media_opaque: FxHashMap::default(),
             media_alpha: FxHashSet::default(),
+            media_covers: FxHashMap::default(),
             media_placed: false,
             anim_swept: Instant::now(),
             text_system,
@@ -5845,6 +5848,23 @@ impl Window {
         changed
     }
 
+    /// Whether animated pictures may play on compositor layers; off, the window draws them, as
+    /// a reference to compare the layers against. Answers how many layers were showing.
+    pub fn set_media_layers_allowed(&mut self, allowed: bool) -> usize {
+        let shown = self.media_shown.len();
+        self.media_layers = allowed && self.platform_window.supports_media_layers();
+        if !self.media_layers && !self.media_shown.is_empty() {
+            self.platform_window.set_media_layers(&[]);
+            self.media_shown.clear();
+            self.media_covers.clear();
+            for r in &mut self.rendered_frame.animated {
+                r.media = None;
+            }
+        }
+        self.refresh();
+        shown
+    }
+
     /// Hands each animation on screen that nothing draws over to the compositor, its sprite
     /// hidden from the render: its frames then show with no present. Others draw as before.
     fn place_media_layers(&mut self) {
@@ -5912,12 +5932,15 @@ impl Window {
         candidates.sort_by_key(|c| (scene.polychrome_sprites[c.1].order, c.1));
         let mut layers: Vec<MediaLayer> = Vec::with_capacity(candidates.len());
         let mut fresh: Vec<(u64, Arc<RenderImage>, usize)> = Vec::new();
+        let mut was_covers = std::mem::take(&mut self.media_covers);
         for (k, ix, id, frame, placed) in candidates {
             let r = &mut records[k];
             scene.polychrome_sprites[ix].opacity = 0.;
-            if !self.media_shown.contains(&id) {
+            let covers = covers_hash(&placed.layer.covers);
+            if !self.media_shown.contains(&id) || was_covers.remove(&id) != Some(covers) {
                 fresh.push((id, r.data.clone(), frame));
             }
+            self.media_covers.insert(id, covers);
             r.media = Some(id);
             r.covered = placed.covered;
             layers.push(placed.layer);
@@ -6593,6 +6616,7 @@ impl Window {
     /// presented scene: no render, layout or paint unless something else asked for one.
     pub(crate) fn step_animations(&mut self, cx: &mut App) {
         const FULL_DRAW_EVERY: Duration = Duration::from_secs(30);
+        let held = ANIMATIONS_HELD.get();
         // A pending redraw still steps first: cached panes replay these tiles, so a hover
         // elsewhere that redraws the window must not hold them on their old frame.
         let dirty = self.invalidator.is_dirty();
@@ -6605,7 +6629,7 @@ impl Window {
             return;
         }
         let now = Instant::now();
-        let since = now.saturating_duration_since(crate::elements::anim_epoch());
+        let since = held.unwrap_or_else(|| now.saturating_duration_since(crate::elements::anim_epoch()));
         let mut next: Option<Duration> = None;
         let mut changed = false;
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
@@ -6678,7 +6702,7 @@ impl Window {
             self.needs_present.set(true);
             self.invalidator.wake_platform();
         }
-        if let Some(due) = next {
+        if let Some(due) = next.filter(|_| held.is_none()) {
             crate::elements::wake_animations_in(self, cx, due);
         }
     }
@@ -12623,8 +12647,34 @@ pub mod draw_stats {
 /// and gives the last one back, rather than keeping a tile per frame.
 const STREAM_FRAMES_FROM: usize = 2 << 20;
 
-/// Sprite `ix` as a compositor layer, when the compositor can show it as the render would:
-/// one corner rounding, no fade or rounded clip over it, nothing drawn over it, not grey.
+thread_local! {
+    static ANIMATIONS_HELD: Cell<Option<Duration>> = const { Cell::new(None) };
+}
+
+/// Held, animations keep the frame they show and stay where they are drawn, so two renders of
+/// one frame can be compared.
+pub fn hold_animations(held: bool) {
+    let at = Instant::now().saturating_duration_since(crate::elements::anim_epoch());
+    ANIMATIONS_HELD.set(held.then_some(at));
+}
+
+/// Where on the shared animation clock a hold stopped it.
+pub fn animations_held() -> Option<Duration> {
+    ANIMATIONS_HELD.get()
+}
+
+fn covers_hash(covers: &[crate::MediaCover]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = collections::FxHasher::default();
+    for c in covers {
+        (c.rect.origin.x.0, c.rect.origin.y.0, c.rect.size.width.0, c.rect.size.height.0).hash(&mut h);
+        for b in &c.blend {
+            b.map(f32::to_bits).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
 fn streams_frames(data: &RenderImage) -> bool {
     let s = data.size(0);
     s.width.0.max(0) as usize * s.height.0.max(0) as usize * 4 * data.frame_count() > STREAM_FRAMES_FROM

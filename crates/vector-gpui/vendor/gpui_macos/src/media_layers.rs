@@ -157,13 +157,89 @@ struct Entry {
     ring: Vec<Surface>,
     next: usize,
     size: (i32, i32),
-    covers: Vec<Cover>,
+    /// Fills blended into each frame shown, and the frame they were last blended into.
+    covers: Vec<gpui::MediaCover>,
+    scratch: Vec<u8>,
+    mask: Option<Mask>,
 }
 
-/// A fill laid over a picture, and what it showed last: an unchanged one is not written again.
-struct Cover {
-    layer: Retained<CALayer>,
-    shown: Option<(gpui::MediaCover, Surface)>,
+/// Rounded corners cut as the sprite shader cuts them: each corner's coverage at the window's
+/// pixel centres, and opaque bands between, so its antialiasing matches the window's own.
+struct Mask {
+    root: Retained<CALayer>,
+    /// What it was cut for: [`Mask::key`].
+    key: [u32; 5],
+    _surfaces: Vec<Surface>,
+}
+
+impl Mask {
+    fn new(bounds: [f32; 4], radius: f32, scale: f64) -> Option<Self> {
+        let [bx, by, bw, bh] = bounds;
+        let r = radius.min(bw / 2.).min(bh / 2.).max(0.);
+        // Whole window pixels each corner's antialiasing can touch.
+        let (x0, y0) = (bx.floor(), by.floor());
+        let (x1, y1) = ((bx + bw).ceil(), (by + bh).ceil());
+        let k = ((r + 1.).ceil()).min(((x1 - x0) / 2.).floor()).min(((y1 - y0) / 2.).floor()).max(0.);
+        let root = CALayer::new();
+        root.setAnchorPoint(CGPoint::new(0., 0.));
+        let mut surfaces = Vec::new();
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            rect(f64::from(x - bx) / scale, f64::from(y - by) / scale, f64::from(w) / scale, f64::from(h) / scale)
+        };
+        let mut add = |frame: CGRect, surface: Surface| {
+            let layer = CALayer::new();
+            layer.setAnchorPoint(CGPoint::new(0., 0.));
+            layer.setFrame(frame);
+            // SAFETY: an IOSurfaceRef is a valid object for a layer's contents, held in `_surfaces`.
+            unsafe { layer.setContents(Some(&*surface.0.cast::<AnyObject>())) };
+            root.addSublayer(&layer);
+            surfaces.push(surface);
+        };
+        // The shader's `quad_sdf` for one radius, and the sprite's coverage from it.
+        let (hw, hh) = (bw / 2., bh / 2.);
+        let (cx, cy) = (bx + hw, by + hh);
+        let coverage = |px: f32, py: f32| {
+            let (dx, dy) = ((px - cx).abs() - hw + r, (py - cy).abs() - hh + r);
+            let d = if r == 0. {
+                dx.max(dy)
+            } else {
+                (dx.max(0.).powi(2) + dy.max(0.).powi(2)).sqrt() + dx.max(dy).min(0.) - r
+            };
+            (0.5 - d).clamp(0., 1.)
+        };
+        let n = k as usize;
+        for (ox, oy) in [(x0, y0), (x1 - k, y0), (x0, y1 - k), (x1 - k, y1 - k)] {
+            if n == 0 {
+                break;
+            }
+            let mut px = Vec::with_capacity(n * n * 4);
+            for j in 0..n {
+                for i in 0..n {
+                    let a = (coverage(ox + i as f32 + 0.5, oy + j as f32 + 0.5) * 255. + 0.5) as u8;
+                    px.extend_from_slice(&[a, a, a, a]);
+                }
+            }
+            let surface = Surface::new(n as i32, n as i32)?;
+            surface.write(&px, n, n, false);
+            add(at(ox, oy, k, k), surface);
+        }
+        // Between the corners every pixel is covered.
+        let (w, h) = (x1 - x0, y1 - y0);
+        for (x, y, bw2, bh2) in [(x0 + k, y0, w - 2. * k, h), (x0, y0 + k, k, h - 2. * k), (x1 - k, y0 + k, k, h - 2. * k)] {
+            if bw2 <= 0. || bh2 <= 0. {
+                continue;
+            }
+            let surface = Surface::new(1, 1)?;
+            surface.write(&[255; 4], 1, 1, false);
+            add(at(x, y, bw2, bh2), surface);
+        }
+        Some(Self { root, key: Self::key(bounds, radius), _surfaces: surfaces })
+    }
+
+    /// What the cut depends on: where the bounds sit within a pixel, their size and the radius.
+    fn key([bx, by, bw, bh]: [f32; 4], radius: f32) -> [u32; 5] {
+        [(bx - bx.floor()).to_bits(), (by - by.floor()).to_bits(), bw.to_bits(), bh.to_bits(), radius.to_bits()]
+    }
 }
 
 /// The compositor layers over one window's Metal layer.
@@ -199,47 +275,6 @@ fn quietly(f: impl FnOnce()) {
         let _: () = msg_send![class!(CATransaction), setDisableActions: true];
         f();
         let _: () = msg_send![class!(CATransaction), commit];
-    }
-}
-
-impl Entry {
-    /// Lays `l`'s covers over its picture, inside its rounding, each where the window draws it.
-    fn set_covers(&mut self, l: &MediaLayer, scale: f64, tag: Option<&Tag>) {
-        while self.covers.len() > l.covers.len() {
-            if let Some(c) = self.covers.pop() {
-                c.layer.removeFromSuperlayer();
-            }
-        }
-        while self.covers.len() < l.covers.len() {
-            let layer = CALayer::new();
-            layer.setAnchorPoint(CGPoint::new(0., 0.));
-            self.layer.addSublayer(&layer);
-            self.covers.push(Cover { layer, shown: None });
-        }
-        let (ox, oy) = (f64::from(l.bounds.origin.x.0), f64::from(l.bounds.origin.y.0));
-        for (c, want) in self.covers.iter_mut().zip(&l.covers) {
-            let b = want.bounds;
-            c.layer.setFrame(rect(
-                (f64::from(b.origin.x.0) - ox) / scale,
-                (f64::from(b.origin.y.0) - oy) / scale,
-                f64::from(b.size.width.0) / scale,
-                f64::from(b.size.height.0) / scale,
-            ));
-            if c.shown.as_ref().is_some_and(|(was, _)| was.size == want.size && was.pixels == want.pixels) {
-                continue;
-            }
-            let (w, h) = (want.size.width.0, want.size.height.0);
-            let Some(surface) = Surface::new(w, h) else { continue };
-            if let Some(tag) = tag {
-                tag.apply(&surface);
-            }
-            surface.write(&want.pixels, w.max(0) as usize, h.max(0) as usize, false);
-            // SAFETY: an IOSurfaceRef is a valid object for a layer's contents.
-            let contents = unsafe { &*surface.0.cast::<AnyObject>() };
-            // SAFETY: the surface outlives its use as contents: `shown` holds it until replaced.
-            unsafe { c.layer.setContents(Some(contents)) };
-            c.shown = Some((want.clone(), surface));
-        }
     }
 }
 
@@ -288,7 +323,7 @@ impl MediaLayers {
                     layer.setAnchorPoint(CGPoint::new(0., 0.));
                     clip.addSublayer(&layer);
                     root.addSublayer(&clip);
-                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new() }
+                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new(), scratch: Vec::new(), mask: None }
                 });
                 let size = (l.size.width.0, l.size.height.0);
                 if e.size != size {
@@ -312,11 +347,22 @@ impl MediaLayers {
                     f64::from(l.source.size.width),
                     f64::from(l.source.size.height),
                 ));
-                let radius = f64::from(l.corner_radius) / scale;
-                e.layer.setCornerRadius(radius);
-                e.layer.setMasksToBounds(radius > 0.);
+                let b = [l.bounds.origin.x.0, l.bounds.origin.y.0, l.bounds.size.width.0, l.bounds.size.height.0];
+                let key = Mask::key(b, l.corner_radius);
+                if l.corner_radius <= 0. {
+                    if e.mask.take().is_some() {
+                        // SAFETY: removing the layer's mask.
+                        unsafe { e.layer.setMask(None) };
+                    }
+                } else if e.mask.as_ref().is_none_or(|m| m.key != key) {
+                    e.mask = Mask::new(b, l.corner_radius, scale);
+                    // SAFETY: the mask layer is retained by `e.mask` for as long as it is set.
+                    unsafe { e.layer.setMask(e.mask.as_ref().map(|m| &*m.root)) };
+                }
                 e.layer.setOpacity(l.opacity);
-                e.set_covers(l, scale, self.tag.as_ref());
+                if e.covers != l.covers {
+                    e.covers = l.covers.clone();
+                }
             }
             // Stacked as drawn: pictures drawn over others sit above them.
             let order: Vec<u64> = layers.iter().map(|l| l.id).collect();
@@ -347,6 +393,16 @@ impl MediaLayers {
             e.next = e.ring.len() - 1;
         }
         let surface = &e.ring[e.next];
+        let bgra = if e.covers.is_empty() {
+            bgra
+        } else {
+            e.scratch.clear();
+            e.scratch.extend_from_slice(&bgra[..w * h * 4]);
+            for c in &e.covers {
+                c.apply(&mut e.scratch, w);
+            }
+            &e.scratch
+        };
         surface.write(bgra, w, h, true);
         // SAFETY: an IOSurfaceRef is a valid object for a layer's contents.
         let contents = unsafe { &*surface.0.cast::<AnyObject>() };

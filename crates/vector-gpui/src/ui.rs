@@ -10230,7 +10230,7 @@ impl VectorApp {
         let step = move |window: &mut Window, cx: &mut gpui::App| {
             app.update(cx, |app, cx| {
                 app.streams_armed.set(false);
-                let moving = window.is_window_active() && !gpui::animations_asleep();
+                let moving = window.is_window_active() && !gpui::animations_asleep() && gpui::animations_held().is_none();
                 let mut media = app.media.borrow_mut();
                 media.mark_streams_seen(window);
                 let next = media.tick_streams(moving);
