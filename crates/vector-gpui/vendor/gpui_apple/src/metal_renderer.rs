@@ -46,6 +46,19 @@ const PATH_SAMPLE_COUNT: u32 = 4;
 /// Path textures are window-sized and most frames draw no paths, so they go once no frame has
 /// drawn one for this long; a spinner that comes and goes keeps them.
 pub const PATH_TEXTURE_IDLE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// How long a window that drew its last frame keeps its spare drawables.
+pub const DRAWABLES_IDLE: std::time::Duration = std::time::Duration::from_secs(3);
+
+static SHED: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_SHED_DRAWABLES").is_none_or(|v| v != "0"));
+
+/// A layer handed to the warming thread, or the drawable it took.
+struct Warm(Option<Retained<CAMetalLayer>>, Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>);
+// SAFETY: CAMetalLayer's nextDrawable may be called from any thread, and the drawable is used by
+// one thread at a time: taken there, then drawn on the main thread.
+unsafe impl Send for Warm {}
+
 /// Metal requires the offset a buffer is bound at to be 256-byte aligned.
 const INSTANCE_BUFFER_ALIGNMENT: usize = 256;
 const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
@@ -194,6 +207,11 @@ enum DisplayLinkMode {
 pub struct MetalRenderer {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     layer: Option<Retained<CAMetalLayer>>,
+    /// The drawable size to restore while the spare drawables are let go.
+    shed: Option<CGSize>,
+    /// A drawable taken off the main thread after a shed pool was asked for a frame.
+    warm: Option<std::sync::mpsc::Receiver<Warm>>,
+    last_draw: Option<std::time::Instant>,
     is_apple_gpu: bool,
     is_unified_memory: bool,
     presents_with_transaction: bool,
@@ -513,6 +531,9 @@ impl MetalRenderer {
             layer,
             presents_with_transaction: false,
             display_link_mode: DisplayLinkMode::Detached,
+            shed: None,
+            warm: None,
+            last_draw: None,
             is_apple_gpu,
             is_unified_memory,
             opaque,
@@ -607,6 +628,48 @@ impl MetalRenderer {
         false
     }
 
+    /// Lets go of the layer's spare drawables while the window shows one frame and draws no
+    /// more: a 1×1 drawable size empties the pool, and the surface on screen stays the layer's
+    /// contents until the next draw restores the size. True if the pool was let go.
+    pub fn shed_drawables(&mut self) -> bool {
+        let (Some(layer), DisplayLinkMode::Detached, None, true) = (&self.layer, &self.display_link_mode, self.shed, *SHED) else {
+            return false;
+        };
+        self.shed = Some(layer.drawableSize());
+        layer.setDrawableSize(CGSize::new(1., 1.));
+        self.warm = None;
+        true
+    }
+
+    /// A frame is coming to a window whose pool was let go: restore the size and take the first
+    /// drawable on another thread while GPUI lays the frame out.
+    pub fn prewarm(&mut self) {
+        let (Some(layer), true) = (self.layer.clone(), self.shed.is_some()) else { return };
+        let probe = gpui::draw_stats::probe_start();
+        self.unshed();
+        gpui::draw_stats::probe_since("unshed_size", probe);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let layer = Warm(Some(layer), None);
+        // spawn-detached: one CAMetalLayer drawable, no account state.
+        let spawned = std::thread::Builder::new().name("drawable-warm".into()).spawn(move || {
+            let layer = layer;
+            let Some(layer) = layer.0.as_ref() else { return };
+            let probe = gpui::draw_stats::probe_start();
+            let drawable = layer.nextDrawable();
+            gpui::draw_stats::probe_since("warm_next_drawable", probe);
+            let _ = tx.send(Warm(None, drawable));
+        });
+        if spawned.is_ok() {
+            self.warm = Some(rx);
+        }
+    }
+
+    fn unshed(&mut self) {
+        if let (Some(layer), Some(size)) = (&self.layer, self.shed.take()) {
+            layer.setDrawableSize(size);
+        }
+    }
+
     pub fn set_display_link_attached(&mut self, attached: bool) {
         self.display_link_mode = if attached {
             DisplayLinkMode::Attached { drawable: None }
@@ -627,6 +690,8 @@ impl MetalRenderer {
     }
 
     pub fn update_drawable_size(&mut self, size: Size<DevicePixels>) {
+        self.unshed();
+        self.warm = None;
         if let Some(layer) = &self.layer {
             layer.setDrawableSize(CGSize::new(size.width.0 as f64, size.height.0 as f64));
         }
@@ -734,16 +799,23 @@ impl MetalRenderer {
                 drawable
             }
             DisplayLinkMode::Detached => {
-                let Some(drawable) = layer.nextDrawable() else {
+                // A first frame after rest: how long the drawable took, warmed or not.
+                let first = self.last_draw.is_none_or(|at| at.elapsed() > PATH_TEXTURE_IDLE);
+                let probe = first.then(gpui::draw_stats::probe_start).flatten();
+                self.unshed();
+                let warmed = self.warm.take().and_then(|rx| rx.recv().ok()).and_then(|w| w.1);
+                let Some(drawable) = warmed.or_else(|| layer.nextDrawable()) else {
                     log::error!(
                         "failed to retrieve next drawable, drawable size: {:?}",
                         layer.drawableSize()
                     );
                     return;
                 };
+                gpui::draw_stats::probe_since("first_drawable", probe);
                 drawable
             }
         };
+        self.last_draw = Some(std::time::Instant::now());
         // A display link's drawable was sized when the link handed it out,
         // which can be before a resize the layer has since taken.
         let texture = drawable.texture();
@@ -858,6 +930,7 @@ impl MetalRenderer {
             .layer
             .clone()
             .ok_or_else(|| anyhow::anyhow!("render_to_image requires a layer-backed renderer"))?;
+        self.unshed();
         let viewport_size = layer.drawableSize();
         let viewport_size: Size<DevicePixels> = size(
             (viewport_size.width.ceil() as i32).into(),

@@ -3510,8 +3510,35 @@ extern "C" fn step(view: *mut c_void) {
             && let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source
         {
             frame_source.set_suspended(true);
+            shed_when_still(&window_state, &lock, &idle);
         }
     }
+}
+
+/// A window still for [`DRAWABLES_IDLE`](gpui_apple::metal_renderer::DRAWABLES_IDLE) after its
+/// link was let go gives back its spare drawables.
+fn shed_when_still(
+    window_state: &Rc<Mutex<MacWindowState>>,
+    lock: &MacWindowState,
+    idle: &Rc<crate::link_idle::LinkIdle>,
+) {
+    let Some(pause) = idle.pause() else { return };
+    let (state, idle) = (Rc::downgrade(window_state), Rc::downgrade(idle));
+    let executor = lock.background_executor.clone();
+    lock.foreground_executor
+        .spawn(async move {
+            executor.timer(gpui_apple::metal_renderer::DRAWABLES_IDLE).await;
+            let (Some(state), Some(idle)) = (state.upgrade(), idle.upgrade()) else { return };
+            if idle.pause() != Some(pause) {
+                return;
+            }
+            let Some(mut lock) = state.try_lock() else { return };
+            let probe = gpui::draw_stats::probe_start();
+            if lock.renderer.shed_drawables() {
+                gpui::draw_stats::probe_since("shed_drawables", probe);
+            }
+        })
+        .detach();
 }
 
 /// Takes back a link let go while idle: now if the window's state is free, else straight after
@@ -3521,6 +3548,7 @@ fn resume_link(state: &std::rc::Weak<Mutex<MacWindowState>>, idle: &std::rc::Wea
         if let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source {
             frame_source.set_suspended(false);
         }
+        lock.renderer.prewarm();
     }
     let Some(window_state) = state.upgrade() else { return };
     if let Some(mut lock) = window_state.try_lock() {

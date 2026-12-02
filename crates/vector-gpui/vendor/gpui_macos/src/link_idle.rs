@@ -17,6 +17,8 @@ pub(crate) struct LinkIdle {
     paused: Cell<bool>,
     /// When a demand let callbacks through, until the first.
     resumed_at: Cell<Option<std::time::Instant>>,
+    /// Counts pauses, so a task started by one can tell it is still the current one.
+    pauses: Cell<u64>,
     /// Where a demand that finds the window busy lets them through.
     pub(crate) executor: OnceCell<gpui::ForegroundExecutor>,
 }
@@ -46,7 +48,13 @@ impl LinkIdle {
             return false;
         }
         self.paused.set(true);
+        self.pauses.set(self.pauses.get() + 1);
         true
+    }
+
+    /// The pause now in force, if callbacks are held back.
+    pub(crate) fn pause(&self) -> Option<u64> {
+        self.paused.get().then(|| self.pauses.get())
     }
 
     /// A frame demand: whether callbacks were held back and must be let through.
