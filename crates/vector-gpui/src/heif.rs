@@ -1609,8 +1609,8 @@ mod decode {
                 }
             };
             // The next band decodes while this one converts: the media engine, or cores the
-            // conversion leaves idle.
-            if r + 1 < r1 {
+            // conversion leaves idle. A small picture's handoff costs more than it overlaps.
+            if big && r + 1 < r1 {
                 let work = &mut work;
                 rayon::in_place_scope(|sc| {
                     sc.spawn(move |_| work());
