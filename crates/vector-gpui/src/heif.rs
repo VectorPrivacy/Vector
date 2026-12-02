@@ -1212,7 +1212,7 @@ mod decode {
         failed: bool,
         /// The media engine and the stream's matrix, when it takes this picture's tiles; batches of `vt_batch`.
         #[cfg(target_os = "macos")]
-        vt: Option<(crate::vt::Session, Option<u16>)>,
+        vt: Option<(crate::vt::Lease, Option<u16>)>,
         #[cfg(target_os = "macos")]
         vt_batch: usize,
     }
@@ -1263,7 +1263,7 @@ mod decode {
     }
 
     #[cfg(target_os = "macos")]
-    fn vt_session(heif: &Heif, order: &[(u32, Config)], tile: (usize, usize)) -> Option<(crate::vt::Session, Option<u16>)> {
+    fn vt_session(heif: &Heif, order: &[(u32, Config)], tile: (usize, usize)) -> Option<(crate::vt::Lease, Option<u16>)> {
         let config = order.first()?.1;
         if order.iter().any(|(_, c)| *c != config) {
             return None;
@@ -1278,7 +1278,7 @@ mod decode {
                 (crate::vt::Codec::Av1, crate::headers::av1(config.1, &data)?.1)
             }
         };
-        Some((crate::vt::Session::new(codec, config.1, tile.0 as u32, tile.1 as u32)?, matrix))
+        Some((crate::vt::Lease::new(codec, config.1, tile.0 as u32, tile.1 as u32)?, matrix))
     }
 
     impl<'h, 'a> Feed<'h, 'a> {

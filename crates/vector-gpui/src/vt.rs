@@ -4,6 +4,7 @@
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFAllocatorNull};
 use objc2_core_media::{
@@ -70,6 +71,87 @@ pub struct Session {
 // SAFETY: the session is only driven through `&mut self`; VideoToolbox synchronises its own threads.
 unsafe impl Send for Session {}
 
+type Key = (Codec, Box<[u8]>, u32, u32);
+
+/// Idle sessions, newest last. Setting one up costs 2-15 ms, and a camera's photos share a format;
+/// they hold no account data, so one pool serves the process.
+static POOL: Mutex<Vec<(Key, Session, Instant)>> = Mutex::new(Vec::new());
+/// Whether a thread is waiting to drop idle sessions; changed under `POOL`'s lock.
+static REAPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const KEEP: usize = 2;
+const IDLE: Duration = Duration::from_secs(10);
+
+/// A session for one picture, back in the pool when dropped unless a frame failed in it.
+pub struct Lease {
+    key: Key,
+    session: Option<Session>,
+    failed: bool,
+}
+
+impl Lease {
+    /// `config` is the `hvcC` or `av1C` box payload; None where the hardware cannot take it.
+    pub fn new(codec: Codec, config: &[u8], width: u32, height: u32) -> Option<Lease> {
+        let key: Key = (codec, config.into(), width, height);
+        let pooled = POOL.lock().ok().and_then(|mut pool| {
+            let at = pool.iter().rposition(|(k, _, _)| *k == key)?;
+            Some(pool.remove(at).1)
+        });
+        let session = match pooled {
+            Some(s) => s,
+            None => Session::new(codec, config, width, height)?,
+        };
+        Some(Lease { key, session: Some(session), failed: false })
+    }
+
+    /// Several independent samples, sent together so the engine pipelines them, out in order.
+    pub fn decode_all(&mut self, samples: &[&[u8]]) -> Vec<Option<Buffer>> {
+        let Some(session) = self.session.as_mut() else { return samples.iter().map(|_| None).collect() };
+        let got = session.decode_all(samples);
+        self.failed |= got.iter().any(Option::is_none);
+        got
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let Some(session) = self.session.take().filter(|_| !self.failed) else { return };
+        let Ok(mut pool) = POOL.lock() else { return };
+        let (codec, w, h) = (self.key.0, self.key.2, self.key.3);
+        pool.push(((codec, std::mem::take(&mut self.key.1), w, h), session, Instant::now()));
+        // Invalidating waits on the engine, so the evicted session goes after the lock does.
+        let evicted = (pool.len() > KEEP).then(|| pool.remove(0));
+        if !REAPING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            let reaper = std::thread::Builder::new().name("vt-pool".into()).spawn(reap);
+            if reaper.is_err() {
+                REAPING.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        drop(pool);
+        drop(evicted);
+    }
+}
+
+/// Drops sessions idle for `IDLE`, until none are left.
+fn reap() {
+    loop {
+        let (idle, wait) = {
+            let Ok(mut pool) = POOL.lock() else { return };
+            let (idle, live): (Vec<_>, Vec<_>) = pool.drain(..).partition(|(_, _, at)| at.elapsed() >= IDLE);
+            *pool = live;
+            match pool.iter().map(|(_, _, at)| *at).min() {
+                Some(oldest) => (idle, Some(IDLE.saturating_sub(oldest.elapsed()))),
+                None => {
+                    REAPING.store(false, std::sync::atomic::Ordering::Relaxed);
+                    (idle, None)
+                }
+            }
+        };
+        drop(idle);
+        let Some(wait) = wait else { return };
+        std::thread::sleep(wait + Duration::from_millis(50));
+    }
+}
+
 unsafe extern "C-unwind" fn decoded( // i18n-exempt: an ABI name
     refcon: *mut c_void,
     frame: *mut c_void,
@@ -105,8 +187,7 @@ fn plain_420(codec: Codec, config: &[u8]) -> bool {
 }
 
 impl Session {
-    /// `config` is the `hvcC` or `av1C` box payload; None where the hardware cannot take it.
-    pub fn new(codec: Codec, config: &[u8], width: u32, height: u32) -> Option<Session> {
+    fn new(codec: Codec, config: &[u8], width: u32, height: u32) -> Option<Session> {
         if !codec.hardware() || !plain_420(codec, config) || width == 0 || height == 0 {
             return None;
         }
@@ -160,14 +241,7 @@ impl Session {
         Some(Session { session, format, out })
     }
 
-    /// One sample, decoded whole.
-    #[allow(dead_code)]
-    pub fn decode(&mut self, sample: &[u8]) -> Option<Buffer> {
-        self.decode_all(&[sample]).pop().flatten()
-    }
-
-    /// Several independent samples, sent together so the engine pipelines them, out in order.
-    pub fn decode_all(&mut self, samples: &[&[u8]]) -> Vec<Option<Buffer>> {
+    fn decode_all(&mut self, samples: &[&[u8]]) -> Vec<Option<Buffer>> {
         if let Ok(mut o) = self.out.lock() {
             o.clear();
         }
