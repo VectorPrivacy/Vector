@@ -5951,8 +5951,8 @@ impl Window {
         }
         self.platform_window.set_media_layers(&layers);
         for (id, data, frame) in fresh {
-            if let Some(bytes) = data.as_bytes(frame) {
-                self.platform_window.show_media_frame(id, &bytes);
+            if let Some(frame) = data.media_frame(frame) {
+                self.platform_window.show_media_frame(id, frame);
             }
         }
         self.media_shown = layers.iter().map(|l| l.id).collect();
@@ -5977,9 +5977,9 @@ impl Window {
                     self.refresh();
                     continue;
                 }
-                if let Some(bytes) = now.as_bytes(0) {
+                if let Some(frame) = now.media_frame(0) {
                     let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame(id, &bytes);
+                    self.platform_window.show_media_frame(id, frame);
                     draw_stats::probe_since("show_media_frame", probe);
                 }
                 r.data = now;
@@ -6665,11 +6665,9 @@ impl Window {
             if ix != shown
                 && let Some(id) = r.media
             {
-                let probe = draw_stats::probe_start();
-                if let Some(bytes) = r.data.as_bytes(ix) {
-                    draw_stats::probe_since("frame_bytes", probe);
+                if let Some(frame) = r.data.media_frame(ix) {
                     let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame(id, &bytes);
+                    self.platform_window.show_media_frame(id, frame);
                     draw_stats::probe_since("show_media_frame", probe);
                 }
                 r.shown = ix;

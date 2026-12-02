@@ -1312,18 +1312,109 @@ impl MediaCover {
     /// Blends the fill into `bgra`, a frame `width` pixels wide, rounding each channel as a
     /// render target of 8 bits a channel does.
     pub fn apply(&self, bgra: &mut [u8], width: usize) {
+        let (y0, h) = (self.rect.origin.y.0.max(0) as usize, self.rect.size.height.0.max(0) as usize);
+        for y in y0..y0 + h {
+            let Some(row) = bgra.get_mut(y * width * 4..(y + 1) * width * 4) else { return };
+            self.apply_row(row, y);
+        }
+    }
+
+    /// Blends the fill into `row`, frame row `y`, where it reaches it.
+    fn apply_row(&self, row: &mut [u8], y: usize) {
         let (x0, y0) = (self.rect.origin.x.0.max(0) as usize, self.rect.origin.y.0.max(0) as usize);
         let (w, h) = (self.rect.size.width.0.max(0) as usize, self.rect.size.height.0.max(0) as usize);
+        if y < y0 || y >= y0 + h {
+            return;
+        }
+        let Some(span) = row.get_mut(x0 * 4..(x0 + w) * 4) else { return };
         let uniform = self.blend.len() == 1;
-        for y in 0..h {
-            let start = ((y0 + y) * width + x0) * 4;
-            let Some(row) = bgra.get_mut(start..start + w * 4) else { return };
-            for (x, px) in row.chunks_exact_mut(4).enumerate() {
-                let b = if uniform { self.blend[0] } else { self.blend[y * w + x] };
-                for c in 0..3 {
-                    px[c] = (b[c] + f32::from(px[c]) * b[3] + 0.5).clamp(0., 255.) as u8;
+        for (x, px) in span.chunks_exact_mut(4).enumerate() {
+            let b = if uniform { self.blend[0] } else { self.blend[(y - y0) * w + x] };
+            for c in 0..3 {
+                px[c] = (b[c] + f32::from(px[c]) * b[3] + 0.5).clamp(0., 255.) as u8;
+            }
+        }
+    }
+
+    fn reaches(&self, y: usize) -> bool {
+        let y0 = self.rect.origin.y.0.max(0) as usize;
+        y >= y0 && y < y0 + self.rect.size.height.0.max(0) as usize
+    }
+}
+
+/// A frame for a compositor layer, as the picture holds it: straight-alpha BGRA.
+#[derive(Clone, Copy, Debug)]
+pub enum MediaFrame<'a> {
+    /// BGRA pixels, row by row.
+    Bgra(&'a [u8]),
+    /// A palette of BGRA pixels (as native-endian words) and a byte per pixel into it.
+    Indexed {
+        /// The frame's colours.
+        palette: &'a [u32],
+        /// A palette slot per pixel, row by row.
+        indices: &'a [u8],
+    },
+}
+
+impl MediaFrame<'_> {
+    /// Writes the frame, `covers` blended in, premultiplied, into rows of `dst` `stride` bytes
+    /// apart: expansion, blend and premultiply in one pass over each pixel.
+    pub fn write_premultiplied(&self, covers: &[MediaCover], width: usize, height: usize, dst: &mut [u8], stride: usize) {
+        let row_bytes = width * 4;
+        let mut lut = [0u32; 256];
+        let mut lut_pm = [0u32; 256];
+        if let Self::Indexed { palette, .. } = self {
+            for (i, &c) in palette.iter().take(256).enumerate() {
+                lut[i] = c;
+                let mut px = c.to_ne_bytes();
+                premultiply_px(&mut px);
+                lut_pm[i] = u32::from_ne_bytes(px);
+            }
+        }
+        let mut scratch = Vec::new();
+        for y in 0..height {
+            let Some(out) = dst.get_mut(y * stride..y * stride + row_bytes) else { return };
+            let covered = covers.iter().any(|c| c.reaches(y));
+            match *self {
+                Self::Indexed { indices, .. } => {
+                    let Some(src) = indices.get(y * width..(y + 1) * width) else { return };
+                    if covered {
+                        scratch.clear();
+                        scratch.extend(src.iter().flat_map(|&i| lut[i as usize].to_ne_bytes()));
+                    } else {
+                        for (px, &i) in out.chunks_exact_mut(4).zip(src) {
+                            px.copy_from_slice(&lut_pm[i as usize].to_ne_bytes());
+                        }
+                        continue;
+                    }
+                }
+                Self::Bgra(bgra) => {
+                    let Some(src) = bgra.get(y * row_bytes..(y + 1) * row_bytes) else { return };
+                    if covered {
+                        scratch.clear();
+                        scratch.extend_from_slice(src);
+                    } else {
+                        out.copy_from_slice(src);
+                        out.chunks_exact_mut(4).for_each(premultiply_px);
+                        continue;
+                    }
                 }
             }
+            for c in covers {
+                c.apply_row(&mut scratch, y);
+            }
+            out.copy_from_slice(&scratch);
+            out.chunks_exact_mut(4).for_each(premultiply_px);
+        }
+    }
+}
+
+/// A straight-alpha BGRA pixel premultiplied in place.
+fn premultiply_px(p: &mut [u8]) {
+    let a = u32::from(p[3]);
+    if a != 255 {
+        for c in &mut p[..3] {
+            *c = ((u32::from(*c) * a + 127) / 255) as u8;
         }
     }
 }
@@ -1421,8 +1512,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// The compositor pictures shown over the next frame drawn, replacing the last set: those
     /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}
-    /// Shows `bgra` (the layer's `size`, straight alpha) in layer `id`, without a present.
-    fn show_media_frame(&self, _id: u64, _bgra: &[u8]) {}
+    /// Shows `frame` (the layer's `size`) in layer `id`, without a present.
+    fn show_media_frame(&self, _id: u64, _frame: MediaFrame<'_>) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 

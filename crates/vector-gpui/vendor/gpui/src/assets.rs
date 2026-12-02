@@ -210,6 +210,14 @@ impl RenderImage {
         }
     }
 
+    /// A frame as held, for a compositor layer to write out in one pass.
+    pub fn media_frame(&self, frame_index: usize) -> Option<crate::MediaFrame<'_>> {
+        self.data.get(frame_index).map(|frame| match frame {
+            ImageFrame::Bgra(f) => crate::MediaFrame::Bgra(f.buffer().as_raw().as_slice()),
+            ImageFrame::Indexed(f) => crate::MediaFrame::Indexed { palette: &f.palette, indices: &f.indices },
+        })
+    }
+
     /// A frame's BGRA pixels: borrowed when held so, expanded from its palette otherwise.
     pub fn as_bytes(&self, frame_index: usize) -> Option<Cow<'_, [u8]>> {
         self.data.get(frame_index).map(|frame| match frame {

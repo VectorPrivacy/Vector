@@ -2088,6 +2088,53 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_written_for_the_compositor_matches_expand_blend_premultiply() {
+        let (w, h) = (37usize, 23usize);
+        let mut seed = 7u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        let bgra: Vec<u8> = (0..w * h).flat_map(|_| {
+            let a = [255, 0, 128, 200][(rnd() % 4) as usize];
+            [rnd() % 4 * 70, rnd() % 4 * 80, rnd() % 3 * 100, a]
+        }).collect();
+        let rect = |x, y, cw, ch| gpui::Bounds { origin: gpui::point(gpui::DevicePixels(x), gpui::DevicePixels(y)), size: gpui::size(gpui::DevicePixels(cw), gpui::DevicePixels(ch)) };
+        let covers = vec![
+            gpui::MediaCover { rect: rect(0, 0, 37, 5), blend: vec![[20., 30., 40., 0.7]] },
+            gpui::MediaCover { rect: rect(3, 2, 10, 15), blend: (0..150).map(|i| [i as f32, 3., 200. - i as f32, 0.25 + i as f32 / 400.]).collect() },
+        ];
+        let indexed = gpui::IndexedFrame::from_bgra(w as u32, h as u32, &bgra, Delay::from_numer_denom_ms(40, 1)).expect("fits a palette");
+        let image = gpui::RenderImage::new(vec![Frame::from_parts(RgbaImage::from_raw(w as u32, h as u32, bgra.clone()).unwrap(), 0, 0, Delay::from_numer_denom_ms(40, 1))]);
+        let mut want = bgra.clone();
+        for c in &covers {
+            c.apply(&mut want, w);
+        }
+        for p in want.chunks_exact_mut(4) {
+            let a = u32::from(p[3]);
+            for c in &mut p[..3] {
+                *c = ((u32::from(*c) * a + 127) / 255) as u8;
+            }
+        }
+        let stride = w * 4 + 12;
+        let expanded = indexed.expand();
+        assert_eq!(expanded, bgra);
+        for frame in [image.media_frame(0).unwrap(), gpui::MediaFrame::Bgra(&bgra)] {
+            let mut out = vec![0u8; stride * h];
+            frame.write_premultiplied(&covers, w, h, &mut out, stride);
+            for y in 0..h {
+                assert_eq!(&out[y * stride..y * stride + w * 4], &want[y * w * 4..(y + 1) * w * 4], "row {y}");
+            }
+        }
+        let held = gpui::RenderImage::from_frames(vec![gpui::ImageFrame::Indexed(indexed)].into());
+        let mut out = vec![0u8; stride * h];
+        held.media_frame(0).unwrap().write_premultiplied(&covers, w, h, &mut out, stride);
+        for y in 0..h {
+            assert_eq!(&out[y * stride..y * stride + w * 4], &want[y * w * 4..(y + 1) * w * 4], "indexed row {y}");
+        }
+    }
+
+    #[test]
     fn a_held_animation_shows_exactly_the_pixels_it_composites_to() {
         for (colours, indexed) in [(40, true), (200, false)] {
             let bytes = halves_gif(64, 32, colours);

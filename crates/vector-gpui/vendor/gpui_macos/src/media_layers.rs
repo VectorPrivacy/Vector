@@ -111,22 +111,21 @@ impl Surface {
 
     /// Copies `bgra`, `width` pixels a row, into the surface's own rows, premultiplying
     /// straight alpha as the compositor reads it.
-    fn write(&self, bgra: &[u8], width: usize, height: usize, straight: bool) {
-        // SAFETY: the surface is locked for the copy, which stays within its rows.
+    fn write(&self, bgra: &[u8], width: usize, height: usize) {
+        self.write_frame(gpui::MediaFrame::Bgra(bgra), &[], width, height);
+    }
+
+    /// `frame` with `covers` blended in, premultiplied as the compositor reads it.
+    fn write_frame(&self, frame: gpui::MediaFrame<'_>, covers: &[gpui::MediaCover], width: usize, height: usize) {
+        // SAFETY: the surface is locked while written, within its `height` rows of `stride` bytes.
         unsafe {
             if IOSurfaceLock(self.0, 0, std::ptr::null_mut()) != 0 {
                 return;
             }
             let base = IOSurfaceGetBaseAddress(self.0).cast::<u8>();
             let stride = IOSurfaceGetBytesPerRow(self.0);
-            let row = width * 4;
-            for (y, src) in bgra.chunks_exact(row).take(height).enumerate() {
-                let dst = std::slice::from_raw_parts_mut(base.add(y * stride), row);
-                dst.copy_from_slice(src);
-                if straight {
-                    premultiply(dst);
-                }
-            }
+            let dst = std::slice::from_raw_parts_mut(base, stride * (height - 1) + width * 4);
+            frame.write_premultiplied(covers, width, height, dst, stride);
             IOSurfaceUnlock(self.0, 0, std::ptr::null_mut());
         }
     }
@@ -139,27 +138,14 @@ impl Drop for Surface {
     }
 }
 
-/// Straight-alpha BGRA pixels premultiplied in place.
-fn premultiply(px: &mut [u8]) {
-    for p in px.chunks_exact_mut(4) {
-        let a = u32::from(p[3]);
-        if a != 255 {
-            for c in &mut p[..3] {
-                *c = ((u32::from(*c) * a + 127) / 255) as u8;
-            }
-        }
-    }
-}
-
 struct Entry {
     clip: Retained<CALayer>,
     layer: Retained<CALayer>,
     ring: Vec<Surface>,
     next: usize,
     size: (i32, i32),
-    /// Fills blended into each frame shown, and the frame they were last blended into.
+    /// Fills blended into each frame shown.
     covers: Vec<gpui::MediaCover>,
-    scratch: Vec<u8>,
     mask: Option<Mask>,
 }
 
@@ -220,7 +206,7 @@ impl Mask {
                 }
             }
             let surface = Surface::new(n as i32, n as i32)?;
-            surface.write(&px, n, n, false);
+            surface.write(&px, n, n);
             add(at(ox, oy, k, k), surface);
         }
         // Between the corners every pixel is covered.
@@ -230,7 +216,7 @@ impl Mask {
                 continue;
             }
             let surface = Surface::new(1, 1)?;
-            surface.write(&[255; 4], 1, 1, false);
+            surface.write(&[255; 4], 1, 1);
             add(at(x, y, bw2, bh2), surface);
         }
         Some(Self { root, key: Self::key(bounds, radius), _surfaces: surfaces })
@@ -312,7 +298,7 @@ impl MediaLayers {
                     layer.setAnchorPoint(CGPoint::new(0., 0.));
                     clip.addSublayer(&layer);
                     root.addSublayer(&clip);
-                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new(), scratch: Vec::new(), mask: None }
+                    Entry { clip, layer, ring: Vec::new(), next: 0, size: (0, 0), covers: Vec::new(), mask: None }
                 });
                 let size = (l.size.width.0, l.size.height.0);
                 if e.size != size {
@@ -366,11 +352,15 @@ impl MediaLayers {
         }
     }
 
-    /// Writes `bgra` into the layer's next surface and shows it.
-    pub(crate) fn show(&mut self, id: u64, bgra: &[u8]) {
+    /// Writes `frame` into the layer's next surface and shows it.
+    pub(crate) fn show(&mut self, id: u64, frame: gpui::MediaFrame<'_>) {
         let Some(e) = self.entries.get_mut(&id) else { return };
         let (w, h) = (e.size.0.max(0) as usize, e.size.1.max(0) as usize);
-        if w == 0 || h == 0 || bgra.len() < w * h * 4 {
+        let fits = match frame {
+            gpui::MediaFrame::Bgra(bgra) => bgra.len() >= w * h * 4,
+            gpui::MediaFrame::Indexed { indices, .. } => indices.len() >= w * h,
+        };
+        if w == 0 || h == 0 || !fits {
             return;
         }
         if e.ring.len() < RING {
@@ -383,19 +373,7 @@ impl MediaLayers {
         }
         let surface = &e.ring[e.next];
         let probe = gpui::draw_stats::probe_start();
-        let bgra = if e.covers.is_empty() {
-            bgra
-        } else {
-            e.scratch.clear();
-            e.scratch.extend_from_slice(&bgra[..w * h * 4]);
-            for c in &e.covers {
-                c.apply(&mut e.scratch, w);
-            }
-            &e.scratch
-        };
-        gpui::draw_stats::probe_since("frame_covers", probe);
-        let probe = gpui::draw_stats::probe_start();
-        surface.write(bgra, w, h, true);
+        surface.write_frame(frame, &e.covers, w, h);
         gpui::draw_stats::probe_since("surface_write", probe);
         // SAFETY: an IOSurfaceRef is a valid object for a layer's contents.
         let contents = unsafe { &*surface.0.cast::<AnyObject>() };

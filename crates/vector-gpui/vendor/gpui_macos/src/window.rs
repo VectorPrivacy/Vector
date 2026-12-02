@@ -2201,8 +2201,8 @@ impl PlatformWindow for MacWindow {
         }
     }
 
-    fn show_media_frame(&self, id: u64, bgra: &[u8]) {
-        self.0.lock().media.show(id, bgra);
+    fn show_media_frame(&self, id: u64, frame: gpui::MediaFrame<'_>) {
+        self.0.lock().media.show(id, frame);
     }
 
     // GPUI calls this without waking the frame waker when a window only needs
