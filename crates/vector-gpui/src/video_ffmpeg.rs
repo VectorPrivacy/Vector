@@ -606,7 +606,7 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     v.use_hardware(size);
     let rot = v.rot;
     #[cfg(target_os = "macos")]
-    let gpu = gpu && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");
+    let gpu = gpu && gpui::yuv_on_gpu() && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");
     #[cfg(target_os = "macos")]
     let mut taps: Option<((usize, usize, bool), Option<yuv::GpuTaps>)> = None;
     #[cfg(not(target_os = "macos"))]

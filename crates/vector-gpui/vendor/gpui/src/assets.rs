@@ -50,6 +50,22 @@ pub enum ImageFrame {
     Yuv(YuvFrame),
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+static YUV_ON_GPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the renderer converts [`YuvFrame`]s: on GPUs sharing memory with the CPU, whose atlas
+/// it writes in place. Elsewhere a producer converts on the CPU.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub fn yuv_on_gpu() -> bool {
+    YUV_ON_GPU.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[doc(hidden)]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub fn set_yuv_on_gpu(on: bool) {
+    YUV_ON_GPU.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A bi-planar 4:2:0 picture and how to turn it into `width`×`height` BGRA: the converter's
 /// own taps and matrix, so the GPU writes the texels the CPU would.
 #[cfg(any(target_os = "macos", target_os = "ios"))]

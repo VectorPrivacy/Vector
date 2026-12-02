@@ -488,6 +488,8 @@ impl MetalRenderer {
 
         let command_queue = device.newCommandQueue().context("creating command queue")?;
         let supports_shared_storage = cfg!(target_os = "ios") || is_apple_gpu;
+        // Only checked on Apple GPUs, whose atlas is shared memory.
+        gpui::set_yuv_on_gpu(supports_shared_storage && is_unified_memory);
         #[expect(
             clippy::arc_with_non_send_sync,
             reason = "PlatformWindow::sprite_atlas requires Arc, not Send or Sync"
