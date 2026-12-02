@@ -22,6 +22,9 @@ impl Drop for Picture {
     }
 }
 
+// SAFETY: its buffers are reference counted atomically and never written once out.
+unsafe impl Send for Picture {}
+
 impl Picture {
     pub fn width(&self) -> usize {
         self.0.p.w.max(0) as usize

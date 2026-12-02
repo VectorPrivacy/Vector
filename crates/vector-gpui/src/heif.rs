@@ -651,6 +651,46 @@ impl Matrix {
         let (u, v) = (u * self.cs - self.co, v * self.cs - self.co);
         [l + self.crv * v, l - self.cgu * u - self.cgv * v, l + self.cbu * u]
     }
+
+    /// A row of samples into RGBA, clamped, premultiplied by `alpha` when given. `c` is None
+    /// for grey, else chroma at every luma sample.
+    pub fn convert(&self, y: &[f32], c: Option<(&[f32], &[f32])>, alpha: Option<&[u8]>, out: &mut [f32]) {
+        let n = y.len();
+        let out = &mut out[..n * 4];
+        let (ys, yo, cs, co) = (self.ys, self.yo, self.cs, self.co);
+        match c {
+            None => {
+                for (px, &l) in out.chunks_exact_mut(4).zip(y) {
+                    let v = (l * ys - yo).clamp(0., 255.);
+                    px.copy_from_slice(&[v, v, v, 255.]);
+                }
+            }
+            Some((u, v)) if self.identity => {
+                for (((px, &l), &u), &v) in out.chunks_exact_mut(4).zip(y).zip(&u[..n]).zip(&v[..n]) {
+                    let f = |s: f32| (s * ys - yo).clamp(0., 255.);
+                    px.copy_from_slice(&[f(v), f(l), f(u), 255.]);
+                }
+            }
+            Some((u, v)) => {
+                let (crv, cgu, cgv, cbu) = (self.crv, self.cgu, self.cgv, self.cbu);
+                for (((px, &l), &u), &v) in out.chunks_exact_mut(4).zip(y).zip(&u[..n]).zip(&v[..n]) {
+                    let (l, u, v) = (l * ys - yo, u * cs - co, v * cs - co);
+                    let f = |s: f32| s.clamp(0., 255.);
+                    px.copy_from_slice(&[f(l + crv * v), f(l - cgu * u - cgv * v), f(l + cbu * u), 255.]);
+                }
+            }
+        }
+        if let Some(a) = alpha {
+            for (px, &a) in out.chunks_exact_mut(4).zip(&a[..n]) {
+                let a = f32::from(a);
+                let k = a / 255.;
+                px[0] *= k;
+                px[1] *= k;
+                px[2] *= k;
+                px[3] = a;
+            }
+        }
+    }
 }
 
 fn catmull_rom(x: f32) -> f32 {
@@ -668,12 +708,14 @@ fn catmull_rom(x: f32) -> f32 {
 pub struct Taps {
     spans: Vec<(u32, u32, u32)>,
     weights: Vec<f32>,
+    /// Each output is its own source.
+    pub identity: bool,
 }
 
 impl Taps {
     pub fn new(len: usize, new_len: usize) -> Taps {
         if len == new_len {
-            return Taps { spans: (0..len as u32).map(|i| (i, 1, i)).collect(), weights: vec![1.; len] };
+            return Taps { spans: (0..len as u32).map(|i| (i, 1, i)).collect(), weights: vec![1.; len], identity: true };
         }
         let ratio = len as f32 / new_len as f32;
         let scale = ratio.max(1.);
@@ -696,7 +738,7 @@ impl Taps {
             }
             spans.push((left as u32, (right - left) as u32, at as u32));
         }
-        Taps { spans, weights }
+        Taps { spans, weights, identity: false }
     }
 
     #[inline(always)]
@@ -727,7 +769,7 @@ pub struct Down {
     nh: usize,
     taps: Taps,
     next: usize,
-    open: std::collections::VecDeque<Vec<f32>>,
+    open: Vec<Vec<f32>>,
     spare: Vec<Vec<f32>>,
     pub out: Vec<u8>,
 }
@@ -747,35 +789,55 @@ impl Down {
 
     /// Source row `y`; rows come in order.
     pub fn push(&mut self, y: usize, row: &[f32]) {
-        for o in self.next..self.nh {
-            let (left, ws) = self.taps.get(o);
-            if left > y {
-                break;
-            }
-            let Some(&w) = ws.get(y - left) else { continue };
-            let i = o - self.next;
-            while self.open.len() <= i {
-                let mut v = self.spare.pop().unwrap_or_default();
-                v.clear();
-                v.resize(self.nw * 4, 0.);
-                self.open.push_back(v);
-            }
-            for (a, &s) in self.open[i].iter_mut().zip(row) {
-                *a += s * w;
-            }
+        self.push_rows(y, row);
+    }
+
+    /// Source rows from `y` on, each `nw` RGBA wide; rows come in order. Output rows add up in
+    /// parallel, each from every source row it reaches.
+    pub fn push_rows(&mut self, y: usize, rows: &[f32]) {
+        use rayon::prelude::*;
+        let width = self.nw * 4;
+        let end = y + rows.len() / width;
+        let mut reach = self.next;
+        while reach < self.nh && self.taps.get(reach).0 < end {
+            reach += 1;
         }
-        while self.next < self.nh {
-            let (left, ws) = self.taps.get(self.next);
-            if left + ws.len() > y + 1 {
+        while self.open.len() < reach - self.next {
+            let mut v = self.spare.pop().unwrap_or_default();
+            v.clear();
+            v.resize(width, 0.);
+            self.open.push(v);
+        }
+        let (taps, next) = (&self.taps, self.next);
+        self.open[..reach - next].par_iter_mut().enumerate().for_each(|(i, acc)| {
+            let (left, ws) = taps.get(next + i);
+            for sy in left.max(y)..(left + ws.len()).min(end) {
+                let w = ws[sy - left];
+                for (a, &s) in acc.iter_mut().zip(&rows[(sy - y) * width..][..width]) {
+                    *a += s * w;
+                }
+            }
+        });
+        let mut fin = self.next;
+        while fin < self.nh {
+            let (left, ws) = self.taps.get(fin);
+            if left + ws.len() > end {
                 break;
             }
-            let acc = self.open.pop_front().unwrap_or_else(|| vec![0.; self.nw * 4]);
-            let line = &mut self.out[self.next * self.nw * 4..][..self.nw * 4];
-            for (d, &a) in line.iter_mut().zip(&acc) {
-                *d = a.clamp(0., 255.).round() as u8;
+            fin += 1;
+        }
+        if fin > self.next {
+            while self.open.len() < fin - self.next {
+                self.open.push(vec![0.; width]);
             }
-            self.spare.push(acc);
-            self.next += 1;
+            let done: Vec<Vec<f32>> = self.open.drain(..fin - self.next).collect();
+            self.out[self.next * width..fin * width].par_chunks_mut(width).zip(&done).for_each(|(line, acc)| {
+                for (d, &a) in line.iter_mut().zip(acc) {
+                    *d = a.clamp(0., 255.).round() as u8;
+                }
+            });
+            self.spare.extend(done);
+            self.next = fin;
         }
     }
 
@@ -787,8 +849,9 @@ impl Down {
 /// Scaled RGBA as decoded (`w`×`h`), turned and mirrored as shown, into straight BGRA.
 pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool) -> image::RgbaImage {
     let (ow, oh) = if g.rot % 180 == 90 { (h, w) } else { (w, h) };
+    use rayon::prelude::*;
     let mut out = vec![0u8; ow * oh * 4];
-    for (y, line) in out.chunks_exact_mut(ow * 4).enumerate() {
+    out.par_chunks_mut(ow * 4).enumerate().for_each(|(y, line)| {
         for (x, px) in line.chunks_exact_mut(4).enumerate() {
             let x = if g.flip { ow - 1 - x } else { x };
             let (sx, sy) = match g.rot {
@@ -804,7 +867,7 @@ pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool
             };
             px.copy_from_slice(&[un(s[2]), un(s[1]), un(s[0]), s[3]]);
         }
-    }
+    });
     image::RgbaImage::from_raw(ow as u32, oh as u32, out).expect("sized to fit")
 }
 
@@ -933,105 +996,72 @@ mod decode {
     }
 
     impl Plane<'_> {
-        /// A sample, one byte or two little-endian.
-        #[inline(always)]
-        fn at(&self, wide: bool, mask: u16, x: usize, y: usize) -> f32 {
+        /// Row `y` from column `from` into `out`, as values; zeroes past the plane's end.
+        fn load(&self, wide: bool, mask: u16, y: usize, from: usize, out: &mut [f32]) {
+            let n = out.len();
+            let (b, start) = if wide { (2, y * self.stride + from * 2) } else { (1, y * self.stride + from) };
+            let Some(row) = self.data.get(start..).and_then(|r| r.get(..n * b)) else {
+                out.fill(0.);
+                return;
+            };
             if wide {
-                let i = y * self.stride + x * 2;
-                f32::from(u16::from_le_bytes([self.data[i], self.data[i + 1]]) & mask)
+                for (d, s) in out.iter_mut().zip(row.chunks_exact(2)) {
+                    *d = f32::from(u16::from_le_bytes([s[0], s[1]]) & mask);
+                }
             } else {
-                f32::from(self.data[y * self.stride + x])
+                for (d, &s) in out.iter_mut().zip(row) {
+                    *d = f32::from(s);
+                }
             }
         }
     }
 
-    /// One configuration's decoder.
+    /// One configuration's decoder, taking one tile at a time.
     enum Dec {
         #[cfg(feature = "video")]
-        Hevc(ffmpeg::decoder::Video, bool),
-        Av1(crate::av1::Decoder, bool),
+        Hevc(ffmpeg::decoder::Video),
+        Av1(crate::av1::Decoder),
     }
 
-    /// What a decoder has for the feed.
-    enum Out1 {
-        Tile(Tile),
-        NotYet,
-        Failed,
-    }
-
-    /// Threads one decoder of tiles uses.
-    fn tile_threads() -> usize {
-        std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8)
+    fn cores() -> usize {
+        std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 16)
     }
 
     impl Dec {
-        fn open(config: Config) -> Option<Dec> {
+        fn open(config: Config, threads: usize) -> Option<Dec> {
             Some(match config.0 {
                 #[cfg(feature = "video")]
-                Codec::Hevc => Dec::Hevc(hevc(config.1)?, false),
+                Codec::Hevc => Dec::Hevc(hevc(config.1, threads)?),
                 #[cfg(not(feature = "video"))]
                 Codec::Hevc => return None,
-                // Two tiles in flight: each frame thread holds a picture of its own.
-                Codec::Av1 => Dec::Av1(crate::av1::Decoder::new(tile_threads(), 2)?, false),
+                Codec::Av1 => Dec::Av1(crate::av1::Decoder::new(threads, 1)?),
             })
         }
 
-        /// Whether it takes data now.
-        fn ready(&self) -> bool {
-            match self {
-                #[cfg(feature = "video")]
-                Dec::Hevc(..) => true,
-                Dec::Av1(dec, _) => !dec.waiting(),
-            }
-        }
-
-        fn send(&mut self, data: &[u8]) -> Option<()> {
-            match self {
-                #[cfg(feature = "video")]
-                Dec::Hevc(dec, _) => dec.send_packet(&ffmpeg::Packet::copy(data)).ok(),
-                Dec::Av1(dec, _) => dec.send(data),
-            }
-        }
-
-        fn receive(&mut self) -> Out1 {
+        /// One tile, decoded whole, leaving the decoder ready for the next.
+        fn one(&mut self, data: &[u8]) -> Option<Tile> {
             let tile = match self {
                 #[cfg(feature = "video")]
-                Dec::Hevc(dec, _) => {
+                Dec::Hevc(dec) => {
                     let mut frame = ffmpeg::frame::Video::empty();
-                    if dec.receive_frame(&mut frame).is_err() {
-                        return Out1::NotYet;
-                    }
-                    Tile::ffmpeg(frame)
+                    let got = dec.send_packet(&ffmpeg::Packet::copy(data)).is_ok()
+                        && dec.send_eof().is_ok()
+                        && dec.receive_frame(&mut frame).is_ok();
+                    dec.flush();
+                    got.then(|| Tile::ffmpeg(frame)).flatten()
                 }
-                Dec::Av1(dec, drained) => {
-                    let pic = if *drained { dec.drain() } else { dec.picture().unwrap_or_default() };
-                    match pic {
-                        Some(p) => Tile::av1(p),
-                        None if *drained => None,
-                        None => return Out1::NotYet,
-                    }
+                Dec::Av1(dec) => {
+                    let pic = dec.send(data).and_then(|()| dec.drain());
+                    dec.flush();
+                    pic.and_then(Tile::av1)
                 }
             };
-            tile.filter(Tile::whole).map_or(Out1::Failed, Out1::Tile)
-        }
-
-        /// Marks the end of its data; None once it was marked already.
-        fn eof(&mut self) -> Option<()> {
-            match self {
-                #[cfg(feature = "video")]
-                Dec::Hevc(dec, drained) => {
-                    if std::mem::replace(drained, true) {
-                        return None;
-                    }
-                    dec.send_eof().ok()
-                }
-                Dec::Av1(_, drained) => (!std::mem::replace(drained, true)).then_some(()),
-            }
+            tile.filter(Tile::whole)
         }
     }
 
     #[cfg(feature = "video")]
-    fn hevc(hvcc: &[u8]) -> Option<ffmpeg::decoder::Video> {
+    fn hevc(hvcc: &[u8], threads: usize) -> Option<ffmpeg::decoder::Video> {
         if !crate::video::ffmpeg_ready() {
             return None;
         }
@@ -1049,65 +1079,67 @@ mod decode {
             (*p).extradata = buf;
             (*p).extradata_size = hvcc.len() as i32;
         }
-        // Each frame thread holds a tile of its own.
-        ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: tile_threads().min(4) });
+        // One picture at a time: only slices (wavefront rows) can share it out.
+        ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Slice, count: threads });
         ctx.decoder().video().ok()
     }
 
-    /// Tiles out in the order asked, sent ahead so the decoder's threads stay busy.
+    /// Tiles out in the order asked, decoded a batch at a time with one decoder per core: grid
+    /// tiles stand alone, so they share out better than any one decoder's threads.
     struct Feed<'h, 'a> {
         heif: &'h Heif<'a>,
         order: Vec<(u32, Config<'a>)>,
         sent: usize,
-        decoders: Vec<(Config<'a>, Dec)>,
-        /// The decoder each tile in flight went to.
-        routed: std::collections::VecDeque<usize>,
+        done: std::collections::VecDeque<Tile>,
+        pool: std::sync::Mutex<Vec<(Config<'a>, Dec)>>,
+        batch: usize,
+        /// Threads each decoder runs.
+        each: usize,
     }
 
     impl<'h, 'a> Feed<'h, 'a> {
-        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>) -> Self {
-            Feed { heif, order, sent: 0, decoders: Vec::new(), routed: Default::default() }
+        /// `band` tiles to a row of the picture.
+        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>, band: usize) -> Self {
+            let n = cores();
+            // Whole bands, enough to give every core a tile.
+            let batch = n.div_ceil(band.max(1)) * band.max(1);
+            let batch = batch.min(order.len()).max(1);
+            let each = (n / batch).max(1);
+            Feed { heif, order, sent: 0, done: Default::default(), pool: Default::default(), batch, each }
         }
 
         fn next(&mut self) -> Option<Tile> {
-            // Bounds a decoder that neither takes data nor gives a picture.
-            for _ in 0..1 << 16 {
-                let front = self.routed.front().copied();
-                if let Some(f) = front {
-                    match self.decoders[f].1.receive() {
-                        Out1::Tile(t) => {
-                            self.routed.pop_front();
-                            return Some(t);
-                        }
-                        Out1::Failed => return None,
-                        Out1::NotYet => {}
-                    }
-                }
-                match self.order.get(self.sent) {
-                    Some(&(id, config)) => {
-                        let d = match self.decoders.iter().position(|(c, _)| *c == config) {
-                            Some(d) => d,
-                            None => {
-                                self.decoders.push((config, Dec::open(config)?));
-                                self.decoders.len() - 1
-                            }
-                        };
-                        if !self.decoders[d].1.ready() {
-                            // Full: only a picture leaving makes room, and the front must give it.
-                            if front != Some(d) {
-                                self.decoders[front?].1.eof()?;
-                            }
-                            continue;
-                        }
-                        let data = self.heif.data(self.heif.item(id)?)?;
-                        self.decoders[d].1.send(&data)?;
-                        self.sent += 1;
-                        self.routed.push_back(d);
-                    }
-                    None => self.decoders[front?].1.eof()?,
-                }
+            if let Some(t) = self.done.pop_front() {
+                return Some(t);
             }
-            None
+            let end = (self.sent + self.batch).min(self.order.len());
+            let work = self.order[self.sent..end]
+                .iter()
+                .map(|&(id, config)| Some((config, self.heif.data(self.heif.item(id)?)?)))
+                .collect::<Option<Vec<_>>>()?;
+            self.sent = end;
+            let (pool, each) = (&self.pool, self.each);
+            let decode = |(config, data): &(Config<'a>, Cow<'a, [u8]>)| {
+                let held = {
+                    let mut p = pool.lock().ok()?;
+                    let i = p.iter().position(|(c, _)| c == config);
+                    i.map(|i| p.swap_remove(i))
+                };
+                let (config, mut dec) = match held {
+                    Some(d) => d,
+                    None => (*config, Dec::open(*config, each)?),
+                };
+                let tile = dec.one(data);
+                pool.lock().ok()?.push((config, dec));
+                tile
+            };
+            let tiles = if work.len() == 1 {
+                vec![decode(&work[0])?]
+            } else {
+                work.par_iter().map(decode).collect::<Option<Vec<_>>>()?
+            };
+            self.done.extend(tiles);
+            self.done.pop_front()
         }
     }
 
@@ -1120,9 +1152,23 @@ mod decode {
         Luma,
     }
 
-    /// Every row of `pic` inside `g` converted, filtered across by `across` and handed to `row`
-    /// in order with its index from the top of `g`, decoding a row of tiles at a time.
-    fn rows(heif: &Heif, pic: &Picture, g: &Geometry, out: Out, across: &Taps, nw: usize, row: &mut dyn FnMut(usize, &[f32])) -> Option<()> {
+    /// Source rows converted at once: enough to share out, few enough to stay in cache.
+    const CHUNK: usize = 64;
+
+    /// One worker's lines.
+    #[derive(Default)]
+    struct Scratch {
+        line: Vec<f32>,
+        luma: Vec<f32>,
+        here: [Vec<f32>; 2],
+        other: [Vec<f32>; 2],
+        chroma: [Vec<f32>; 2],
+    }
+
+    /// Every row of `pic` inside `g` converted and filtered across by `across`, handed to `sink`
+    /// a few rows at a time (each `nw` RGBA wide) with the first's index from the top of `g`,
+    /// decoding a row of tiles at a time.
+    fn rows(heif: &Heif, pic: &Picture, g: &Geometry, out: Out, across: &Taps, nw: usize, sink: &mut dyn FnMut(usize, &[f32])) -> Option<()> {
         let (tw, th) = (pic.tile.0 as usize, pic.tile.1 as usize);
         let (x0, x1) = (g.x as usize, (g.x + g.w) as usize);
         let (y0, y1) = (g.y as usize, (g.y + g.h) as usize);
@@ -1132,12 +1178,21 @@ mod decode {
             .flat_map(|r| (c0..c1).map(move |c| (r, c)))
             .map(|(r, c)| pic.tiles.get(r * pic.cols as usize + c).copied())
             .collect::<Option<Vec<_>>>()?;
-        let mut feed = Feed::new(heif, order);
+        let mut feed = Feed::new(heif, order, c1 - c0);
         let mut matrix = None;
         // The tile row above's last chroma row, for the luma rows that straddle the seam.
-        let mut carry: Vec<(f32, f32)> = Vec::new();
+        let mut carry: [Vec<f32>; 2] = Default::default();
         let mut lines: Vec<f32> = Vec::new();
         let w = x1 - x0;
+        // Where the crop starts inside the band's first tile.
+        let xs = x0 - c0 * tw;
+        // The tile, and its first and last column, of each run of columns the crop takes.
+        let runs: Vec<(usize, usize, usize)> = (0..c1 - c0)
+            .filter_map(|t| {
+                let (a, b) = ((t * tw).max(xs), ((t + 1) * tw).min(xs + w));
+                (a < b).then_some((t, a - t * tw, b - t * tw))
+            })
+            .collect();
         for r in r0..r1 {
             let band: Vec<Tile> = (c0..c1).map(|_| feed.next()).collect::<Option<_>>()?;
             let first = &band[0];
@@ -1148,7 +1203,6 @@ mod decode {
             }
             let m = *matrix.get_or_insert_with(|| Matrix::new(pic.nclx, first.signalled(), first.depth));
             let (wide, mask) = (first.depth > 8, (1u16 << first.depth) - 1);
-            let luma_max = f32::from(mask);
             // Each tile's planes, looked up once: FFmpeg sizes a plane from its format on every ask.
             let planes: Vec<[Plane; 3]> = band.iter().map(Tile::planes).collect();
             let (by0, by1) = ((r * th).max(y0), ((r + 1) * th).min(y1));
@@ -1156,87 +1210,97 @@ mod decode {
             let (ctw, cth) = (tw.div_ceil(1 << sx), th.div_ceil(1 << sy));
             let cw = band.len() * ctw;
             // A chroma row across every tile of the band.
-            let chroma_row = |cy: usize, out: &mut Vec<(f32, f32)>| {
-                out.extend((0..cw).map(|i| {
-                    let p = &planes[i / ctw];
-                    (p[1].at(wide, mask, i % ctw, cy), p[2].at(wide, mask, i % ctw, cy))
-                }))
+            let chroma_row = |cy: usize, to: &mut [Vec<f32>; 2]| {
+                for (c, v) in to.iter_mut().enumerate() {
+                    v.resize(cw, 0.);
+                    for (t, p) in planes.iter().enumerate() {
+                        p[c + 1].load(wide, mask, cy, 0, &mut v[t * ctw..][..ctw]);
+                    }
+                }
             };
             let colour = matches!(out, Out::Colour { .. }) && first.shift.is_some();
-            let lo = (by0 - r * th) >> sy;
-            let hi = (((by1 - 1 - r * th) >> sy) + 2).min(cth);
-            let mut chroma = Vec::new();
-            if colour {
-                chroma.reserve_exact((hi - lo) * cw);
-                (lo..hi).for_each(|cy| chroma_row(cy, &mut chroma));
-            }
-            let chroma_at = |j: usize| chroma.get((j - lo) * cw..(j - lo + 1) * cw);
-            lines.resize((by1 - by0) * nw * 4, 0.);
-            lines.par_chunks_mut(nw * 4).enumerate().for_each_init(
-                || vec![0f32; w * 4],
-                |line, (k, to)| {
-                    let y = by0 + k;
+            let carried = &carry;
+            for ys in (by0..by1).step_by(CHUNK) {
+                let n = CHUNK.min(by1 - ys);
+                lines.resize(n * nw * 4, 0.);
+                lines.par_chunks_mut(nw * 4).enumerate().for_each_init(Scratch::default, |s, (k, to)| {
+                    let y = ys + k;
                     let ly = y - r * th;
-                    // Vertically centred chroma: three parts its own row to one of the nearer
-                    // neighbour.
-                    let (here, other) = if colour {
-                        let j = ly >> sy;
-                        let here = chroma_at(j).unwrap_or(&[]);
-                        let other = match (sy, ly % 2) {
-                            (0, _) => None,
-                            (_, 0) if j > lo => chroma_at(j - 1),
-                            (_, 0) => Some(carry.as_slice()).filter(|c| !c.is_empty()),
-                            _ => chroma_at(j + 1),
-                        };
-                        (here, other.unwrap_or(here))
-                    } else {
-                        (&[][..], &[][..])
-                    };
-                    let mix = |i: usize| {
-                        let (a, b) = (here[i], other[i]);
-                        (0.75 * a.0 + 0.25 * b.0, 0.75 * a.1 + 0.25 * b.1)
-                    };
-                    for (i, px) in line.chunks_exact_mut(4).enumerate() {
-                        let x = x0 + i - c0 * tw;
-                        let (t, lx) = (x / tw, x % tw);
-                        let luma = planes[t][0].at(wide, mask, lx, ly);
-                        let rgba = match out {
-                            Out::Luma => {
-                                let v = luma * 255. / luma_max;
-                                [v, v, v, 255.]
-                            }
-                            Out::Colour { alpha } => {
-                                // Horizontally co-sited: odd columns sit between two samples.
-                                let c = (!here.is_empty()).then(|| {
-                                    let ci = t * ctw + (lx >> sx);
-                                    if sx == 0 || lx % 2 == 0 {
-                                        mix(ci)
-                                    } else {
-                                        let (a, b) = (mix(ci), mix((ci + 1).min(cw - 1)));
-                                        ((a.0 + b.0) / 2., (a.1 + b.1) / 2.)
-                                    }
-                                });
-                                let [r, g, b] = m.rgb(luma, c).map(|v| v.clamp(0., 255.));
-                                match alpha {
-                                    Some(a) => {
-                                        let a = f32::from(a[(y - y0) * w + i]);
-                                        let k = a / 255.;
-                                        [r * k, g * k, b * k, a]
-                                    }
-                                    None => [r, g, b, 255.],
-                                }
-                            }
-                        };
-                        px.copy_from_slice(&rgba);
+                    s.luma.resize(w, 0.);
+                    for &(t, a, b) in &runs {
+                        let at = t * tw + a - xs;
+                        planes[t][0].load(wide, mask, ly, a, &mut s.luma[at..at + b - a]);
                     }
-                    across.apply(line, to);
-                },
-            );
-            for (k, line) in lines.chunks_exact(nw * 4).enumerate() {
-                row(by0 + k - y0, line);
+                    let direct = across.identity;
+                    if !direct {
+                        s.line.resize(w * 4, 0.);
+                    }
+                    let line = if direct { &mut *to } else { &mut s.line[..] };
+                    match out {
+                        Out::Luma => {
+                            let k = 255. / f32::from(mask);
+                            for (px, &l) in line.chunks_exact_mut(4).zip(&s.luma) {
+                                let v = l * k;
+                                px.copy_from_slice(&[v, v, v, 255.]);
+                            }
+                        }
+                        Out::Colour { alpha } => {
+                            let alpha = alpha.map(|a| &a[(y - y0) * w..][..w]);
+                            if colour {
+                                // Vertically centred chroma: three parts its own row to one of the
+                                // nearer neighbour.
+                                let j = ly >> sy;
+                                chroma_row(j, &mut s.here);
+                                let mixed = match (sy, ly % 2) {
+                                    (0, _) => false,
+                                    (_, 0) if j > 0 => {
+                                        chroma_row(j - 1, &mut s.other);
+                                        true
+                                    }
+                                    (_, 0) if !carried[0].is_empty() => {
+                                        s.other.clone_from(carried);
+                                        true
+                                    }
+                                    (_, 0) => false,
+                                    _ if j + 1 < cth => {
+                                        chroma_row(j + 1, &mut s.other);
+                                        true
+                                    }
+                                    _ => false,
+                                };
+                                if mixed {
+                                    for c in 0..2 {
+                                        for (h, &o) in s.here[c].iter_mut().zip(&s.other[c]) {
+                                            *h = 0.75 * *h + 0.25 * o;
+                                        }
+                                    }
+                                }
+                                // Horizontally co-sited: odd columns sit between two samples.
+                                for c in 0..2 {
+                                    let (h, to) = (&s.here[c], &mut s.chroma[c]);
+                                    to.resize(w, 0.);
+                                    for &(t, a, b) in &runs {
+                                        let at = t * tw + a - xs;
+                                        let base = t * ctw;
+                                        for (lx, d) in (a..b).zip(&mut to[at..at + b - a]) {
+                                            let ci = base + (lx >> sx);
+                                            *d = if sx == 0 || lx % 2 == 0 { h[ci] } else { (h[ci] + h[(ci + 1).min(cw - 1)]) * 0.5 };
+                                        }
+                                    }
+                                }
+                                m.convert(&s.luma, Some((&s.chroma[0], &s.chroma[1])), alpha, line);
+                            } else {
+                                m.convert(&s.luma, None, alpha, line);
+                            }
+                        }
+                    }
+                    if !direct {
+                        across.apply(&s.line, to);
+                    }
+                });
+                sink(ys - y0, &lines);
             }
             if colour && sy > 0 {
-                carry.clear();
                 chroma_row(cth - 1, &mut carry);
             }
         }
@@ -1248,8 +1312,8 @@ mod decode {
         let pic = heif.picture(id).filter(|p| p.size == size)?;
         let w = g.w as usize;
         let mut plane = vec![0u8; w * g.h as usize];
-        rows(heif, &pic, g, Out::Luma, &Taps::new(w, w), w, &mut |y, line| {
-            for (d, px) in plane[y * w..][..w].iter_mut().zip(line.chunks_exact(4)) {
+        rows(heif, &pic, g, Out::Luma, &Taps::new(w, w), w, &mut |y, lines| {
+            for (d, px) in plane[y * w..][..lines.len() / 4].iter_mut().zip(lines.chunks_exact(4)) {
                 *d = px[0].round().clamp(0., 255.) as u8;
             }
         })?;
@@ -1269,7 +1333,7 @@ mod decode {
         let out = Out::Colour { alpha: plane.as_deref().filter(|_| !stored) };
         let across = Taps::new(g.w as usize, pw);
         let mut down = Down::new(g.h as usize, (pw, ph));
-        rows(heif, &pic, &g, out, &across, pw, &mut |y, line| down.push(y, line))?;
+        rows(heif, &pic, &g, out, &across, pw, &mut |y, lines| down.push_rows(y, lines))?;
         down.done().then_some(())?;
         Some(orient(&down.out, pw, ph, &g, plane.is_some()))
     }
