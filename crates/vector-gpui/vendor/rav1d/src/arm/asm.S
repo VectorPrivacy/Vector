@@ -357,5 +357,12 @@ EXTERN\name:
 
 #define X(x) CONCAT(EXTERN, x)
 
+#ifdef __ELF__
+// Tables the Rust side defines: binding them inside the library keeps the PC-relative
+// references valid in a shared object (Android's).
+        .hidden X(filter_intra_taps), X(gaussian_sequence), X(mc_subpel_filters)
+        .hidden X(mc_warp_filter), X(obmc_masks), X(sgr_x_by_x), X(sm_weights)
+#endif
+
 
 #endif /* DAV1D_SRC_ARM_ASM_S */

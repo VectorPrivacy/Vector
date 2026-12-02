@@ -6,6 +6,10 @@ rav1d 1.1.0 from crates.io, with:
   `catch_unwind` instead of aborting the process;
 - fixes for panics damaged streams reach (found by `av1::tests` fuzzing in vector-gpui);
 - `src/arm/asm-offsets.h` from the rav1d repository at the release commit (782dab21): the
-  crates.io package's `*.h` exclude drops it, and the aarch64 assembly needs it.
+  crates.io package's `*.h` exclude drops it, and the aarch64 assembly needs it;
+- the assembly gated on a `rav1d_asm` cfg the build script sets once it has built it, in place
+  of `feature = "asm"`: with no nasm on an x86 host it warns and builds plain Rust;
+- `.hidden` on the Rust-defined tables the Arm assembly reads (`src/arm/asm.S`), so its
+  PC-relative references link in a shared object.
 
 Unused upstream files (lock file, toolchain pin, transpile script) are left out.

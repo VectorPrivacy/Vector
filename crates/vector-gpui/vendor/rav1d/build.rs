@@ -137,6 +137,15 @@ mod asm {
             Arch::Arm(..) => false,
         };
 
+        // Without nasm the decoder builds as plain Rust rather than failing the build.
+        if use_nasm {
+            let nasm = env::var("NASM").unwrap_or_else(|_| "nasm".into());
+            if !std::process::Command::new(nasm).arg("-v").output().is_ok_and(|o| o.status.success()) {
+                println!("cargo:warning=nasm not found: AV1 decoding builds without x86 SIMD (slower)");
+                return;
+            }
+        }
+
         let define_prefix = if use_nasm { "%" } else { " #" };
 
         let config_lines = defines
@@ -328,10 +337,13 @@ mod asm {
         }
 
         println!("cargo:rustc-link-lib=static={rav1dasm}");
+        println!("cargo:rustc-cfg=rav1d_asm");
     }
 }
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(rav1d_asm)");
+    println!("cargo:rerun-if-env-changed=NASM");
     #[cfg(feature = "asm")]
     {
         asm::main();
