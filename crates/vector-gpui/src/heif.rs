@@ -747,6 +747,41 @@ impl Taps {
         (left as usize, &self.weights[at as usize..(at + n) as usize])
     }
 
+    /// These taps read through `map`, which spreads each of their sources over up to two of
+    /// another row's samples: one filter that upsamples and scales in a single pass.
+    pub fn through(&self, map: impl Fn(usize) -> ([usize; 2], [f32; 2])) -> Taps {
+        let mut spans = Vec::with_capacity(self.spans.len());
+        let mut weights = Vec::with_capacity(self.weights.len());
+        let mut acc = Vec::new();
+        for o in 0..self.spans.len() {
+            let (left, ws) = self.get(o);
+            let (mut lo, mut hi) = (usize::MAX, 0);
+            for i in left..left + ws.len() {
+                let (at, _) = map(i);
+                lo = lo.min(at[0]);
+                hi = hi.max(at[1]);
+            }
+            acc.clear();
+            acc.resize(hi + 1 - lo, 0.);
+            for (i, &w) in (left..).zip(ws) {
+                let (at, k) = map(i);
+                acc[at[0] - lo] += w * k[0];
+                acc[at[1] - lo] += w * k[1];
+            }
+            spans.push((lo as u32, acc.len() as u32, weights.len() as u32));
+            weights.extend_from_slice(&acc);
+        }
+        Taps { spans, weights, identity: false }
+    }
+
+    /// One row of single samples filtered into `to`.
+    pub fn apply1(&self, row: &[f32], to: &mut [f32]) {
+        for (o, d) in to.iter_mut().enumerate() {
+            let (left, ws) = self.get(o);
+            *d = row[left..left + ws.len()].iter().zip(ws).map(|(a, w)| a * w).sum();
+        }
+    }
+
     /// One row of RGBA filtered into `to`.
     pub fn apply(&self, row: &[f32], to: &mut [f32]) {
         for (o, px) in to.chunks_exact_mut(4).enumerate() {
@@ -1173,6 +1208,8 @@ mod decode {
         batch: usize,
         /// Threads each decoder runs.
         each: usize,
+        /// A batch decoded ahead failed: every later tile is out of place.
+        failed: bool,
         /// The media engine and the stream's matrix, when it takes this picture's tiles; batches of `vt_batch`.
         #[cfg(target_os = "macos")]
         vt: Option<(crate::vt::Session, Option<u16>)>,
@@ -1267,6 +1304,7 @@ mod decode {
                 pool: Default::default(),
                 batch,
                 each,
+                failed: false,
                 #[cfg(target_os = "macos")]
                 vt,
                 #[cfg(target_os = "macos")]
@@ -1302,12 +1340,30 @@ mod decode {
         }
 
         fn next(&mut self) -> Option<Tile> {
-            if let Some(t) = self.done.pop_front() {
-                return Some(t);
+            if self.done.is_empty() && (self.failed || self.fill().is_none()) {
+                return None;
+            }
+            self.done.pop_front()
+        }
+
+        /// Decodes until `want` tiles wait or none are left to send; a failure surfaces at `next`.
+        fn ahead(&mut self, want: usize) {
+            while self.done.len() < want && self.sent < self.order.len() {
+                if self.fill().is_none() {
+                    self.failed = true;
+                    return;
+                }
+            }
+        }
+
+        /// One more batch onto the queue.
+        fn fill(&mut self) -> Option<()> {
+            if self.sent >= self.order.len() {
+                return None;
             }
             #[cfg(target_os = "macos")]
             if self.next_vt().is_some() {
-                return self.done.pop_front();
+                return Some(());
             }
             let end = (self.sent + self.batch).min(self.order.len());
             let work = self.order[self.sent..end]
@@ -1336,7 +1392,7 @@ mod decode {
                 work.par_iter().map(decode).collect::<Option<Vec<_>>>()?
             };
             self.done.extend(tiles);
-            self.done.pop_front()
+            Some(())
         }
     }
 
@@ -1364,12 +1420,14 @@ mod decode {
         here: [Vec<f32>; 2],
         other: [Vec<f32>; 2],
         chroma: [Vec<f32>; 2],
+        /// Samples scaled across, before conversion.
+        scaled: [Vec<f32>; 3],
     }
 
     /// Every row of `pic` inside `g` converted and filtered across by `across`, handed to `sink`
     /// a few rows at a time (each `nw` RGBA wide) with the first's index from the top of `g`,
     /// decoding a row of tiles at a time.
-    fn rows(heif: &Heif, pic: &Picture, g: &Geometry, out: Out, across: &Taps, nw: usize, sink: &mut dyn FnMut(usize, &[f32])) -> Option<()> {
+    fn rows(heif: &Heif, pic: &Picture, g: &Geometry, out: Out, across: &Taps, nw: usize, sink: &mut (dyn FnMut(usize, &[f32]) + Send)) -> Option<()> {
         let (tw, th) = (pic.tile.0 as usize, pic.tile.1 as usize);
         let (x0, x1) = (g.x as usize, (g.x + g.w) as usize);
         let (y0, y1) = (g.y as usize, (g.y + g.h) as usize);
@@ -1397,6 +1455,10 @@ mod decode {
         let chunk = (CHUNK_BYTES / (nw * 16).max(1)).clamp(16, 256);
         // Rows share out from far smaller pictures than decoders do: the pool is already warm.
         let big = w * (y1 - y0) >= 1 << 16;
+        // Opaque pictures scale across in YUV, so only output pixels convert. The matrix is
+        // affine, so this differs from converting first only where clamping cuts in.
+        let yuv = !across.identity && matches!(out, Out::Colour { alpha: None });
+        let mut chroma_taps: Option<Taps> = None;
         for r in r0..r1 {
             let band: Vec<Tile> = (c0..c1).map(|_| feed.next()).collect::<Option<_>>()?;
             let first = &band[0];
@@ -1423,91 +1485,139 @@ mod decode {
                 }
             };
             let colour = matches!(out, Out::Colour { .. }) && first.shift.is_some();
+            if yuv && colour && chroma_taps.is_none() {
+                // Co-sited: an odd column sits halfway between two chroma samples.
+                chroma_taps = Some(across.through(|i| {
+                    let x = xs + i;
+                    let (t, lx) = (x / tw, x % tw);
+                    let ci = t * ctw + (lx >> sx);
+                    if sx == 0 || lx % 2 == 0 { ([ci, ci], [1., 0.]) } else { ([ci, (ci + 1).min(cw - 1)], [0.5, 0.5]) }
+                }));
+            }
+            let chroma_taps = chroma_taps.as_ref();
             let carried = &carry;
-            for ys in (by0..by1).step_by(chunk) {
-                let n = chunk.min(by1 - ys);
-                lines.resize(n * nw * 4, 0.);
-                let convert = |(k, to): (usize, &mut [f32])| SCRATCH.with_borrow_mut(|s| {
-                    let y = ys + k;
-                    let ly = y - r * th;
-                    s.luma.resize(w, 0.);
-                    for &(t, a, b) in &runs {
-                        let at = t * tw + a - xs;
-                        planes[t][0].load(wide, mask, ly, a, &mut s.luma[at..at + b - a]);
+            // Vertically centred chroma: three parts its own row to one of the nearer neighbour.
+            let mix = |s: &mut Scratch, ly: usize| {
+                let j = ly >> sy;
+                chroma_row(j, &mut s.here);
+                let mixed = match (sy, ly % 2) {
+                    (0, _) => false,
+                    (_, 0) if j > 0 => {
+                        chroma_row(j - 1, &mut s.other);
+                        true
                     }
-                    let direct = across.identity;
-                    if !direct {
-                        s.line.resize(w * 4, 0.);
+                    (_, 0) if !carried[0].is_empty() => {
+                        s.other.clone_from(carried);
+                        true
                     }
-                    let line = if direct { &mut *to } else { &mut s.line[..] };
-                    match out {
-                        Out::Luma => {
-                            let k = 255. / f32::from(mask);
-                            for (px, &l) in line.chunks_exact_mut(4).zip(&s.luma) {
-                                let v = l * k;
-                                px.copy_from_slice(&[v, v, v, 255.]);
-                            }
-                        }
-                        Out::Colour { alpha } => {
-                            let alpha = alpha.map(|a| &a[(y - y0) * w..][..w]);
-                            if colour {
-                                // Vertically centred chroma: three parts its own row to one of the
-                                // nearer neighbour.
-                                let j = ly >> sy;
-                                chroma_row(j, &mut s.here);
-                                let mixed = match (sy, ly % 2) {
-                                    (0, _) => false,
-                                    (_, 0) if j > 0 => {
-                                        chroma_row(j - 1, &mut s.other);
-                                        true
-                                    }
-                                    (_, 0) if !carried[0].is_empty() => {
-                                        s.other.clone_from(carried);
-                                        true
-                                    }
-                                    (_, 0) => false,
-                                    _ if j + 1 < cth => {
-                                        chroma_row(j + 1, &mut s.other);
-                                        true
-                                    }
-                                    _ => false,
-                                };
-                                if mixed {
-                                    for c in 0..2 {
-                                        for (h, &o) in s.here[c].iter_mut().zip(&s.other[c]) {
-                                            *h = 0.75 * *h + 0.25 * o;
-                                        }
-                                    }
-                                }
-                                // Horizontally co-sited: odd columns sit between two samples.
-                                for c in 0..2 {
-                                    let (h, to) = (&s.here[c], &mut s.chroma[c]);
-                                    to.resize(w, 0.);
-                                    for &(t, a, b) in &runs {
-                                        let at = t * tw + a - xs;
-                                        let base = t * ctw;
-                                        for (lx, d) in (a..b).zip(&mut to[at..at + b - a]) {
-                                            let ci = base + (lx >> sx);
-                                            *d = if sx == 0 || lx % 2 == 0 { h[ci] } else { (h[ci] + h[(ci + 1).min(cw - 1)]) * 0.5 };
-                                        }
-                                    }
-                                }
-                                m.convert(&s.luma, Some((&s.chroma[0], &s.chroma[1])), alpha, line);
-                            } else {
-                                m.convert(&s.luma, None, alpha, line);
-                            }
+                    (_, 0) => false,
+                    _ if j + 1 < cth => {
+                        chroma_row(j + 1, &mut s.other);
+                        true
+                    }
+                    _ => false,
+                };
+                if mixed {
+                    for c in 0..2 {
+                        for (h, &o) in s.here[c].iter_mut().zip(&s.other[c]) {
+                            *h = 0.75 * *h + 0.25 * o;
                         }
                     }
-                    if !direct {
-                        across.apply(&s.line, to);
-                    }
-                });
-                if big {
-                    lines.par_chunks_mut(nw * 4).enumerate().for_each(convert);
-                } else {
-                    lines.chunks_mut(nw * 4).enumerate().for_each(convert);
                 }
-                sink(ys - y0, &lines);
+            };
+
+            let mut work = || {
+                for ys in (by0..by1).step_by(chunk) {
+                    let n = chunk.min(by1 - ys);
+                    lines.resize(n * nw * 4, 0.);
+                    let convert = |(k, to): (usize, &mut [f32])| SCRATCH.with_borrow_mut(|s| {
+                        let y = ys + k;
+                        let ly = y - r * th;
+                        s.luma.resize(w, 0.);
+                        for &(t, a, b) in &runs {
+                            let at = t * tw + a - xs;
+                            planes[t][0].load(wide, mask, ly, a, &mut s.luma[at..at + b - a]);
+                        }
+                        if yuv {
+                            for v in &mut s.scaled {
+                                v.resize(nw, 0.);
+                            }
+                            across.apply1(&s.luma, &mut s.scaled[0]);
+                            let chroma = chroma_taps.filter(|_| colour);
+                            if chroma.is_some() {
+                                mix(s, ly);
+                            }
+                            let [l, u, v] = &mut s.scaled;
+                            match chroma {
+                                Some(ct) => {
+                                    ct.apply1(&s.here[0], u);
+                                    ct.apply1(&s.here[1], v);
+                                    m.convert(l, Some((u, v)), None, to);
+                                }
+                                None => m.convert(l, None, None, to),
+                            }
+                            return;
+                        }
+                        if colour {
+                            mix(s, ly);
+                        }
+                        let direct = across.identity;
+                        if !direct {
+                            s.line.resize(w * 4, 0.);
+                        }
+                        let line = if direct { &mut *to } else { &mut s.line[..] };
+                        match out {
+                            Out::Luma => {
+                                let k = 255. / f32::from(mask);
+                                for (px, &l) in line.chunks_exact_mut(4).zip(&s.luma) {
+                                    let v = l * k;
+                                    px.copy_from_slice(&[v, v, v, 255.]);
+                                }
+                            }
+                            Out::Colour { alpha } => {
+                                let alpha = alpha.map(|a| &a[(y - y0) * w..][..w]);
+                                if colour {
+                                    // Horizontally co-sited: odd columns sit between two samples.
+                                    for c in 0..2 {
+                                        let (h, to) = (&s.here[c], &mut s.chroma[c]);
+                                        to.resize(w, 0.);
+                                        for &(t, a, b) in &runs {
+                                            let at = t * tw + a - xs;
+                                            let base = t * ctw;
+                                            for (lx, d) in (a..b).zip(&mut to[at..at + b - a]) {
+                                                let ci = base + (lx >> sx);
+                                                *d = if sx == 0 || lx % 2 == 0 { h[ci] } else { (h[ci] + h[(ci + 1).min(cw - 1)]) * 0.5 };
+                                            }
+                                        }
+                                    }
+                                    m.convert(&s.luma, Some((&s.chroma[0], &s.chroma[1])), alpha, line);
+                                } else {
+                                    m.convert(&s.luma, None, alpha, line);
+                                }
+                            }
+                        }
+                        if !direct {
+                            across.apply(&s.line, to);
+                        }
+                    });
+                    if big {
+                        lines.par_chunks_mut(nw * 4).enumerate().for_each(convert);
+                    } else {
+                        lines.chunks_mut(nw * 4).enumerate().for_each(convert);
+                    }
+                    sink(ys - y0, &lines);
+                }
+            };
+            // The next band decodes while this one converts: the media engine, or cores the
+            // conversion leaves idle.
+            if r + 1 < r1 {
+                let work = &mut work;
+                rayon::in_place_scope(|sc| {
+                    sc.spawn(move |_| work());
+                    feed.ahead(c1 - c0);
+                });
+            } else {
+                work();
             }
             if colour && sy > 0 {
                 chroma_row(cth - 1, &mut carry);
@@ -1996,6 +2106,31 @@ mod tests {
             .map(|(a, b)| (0..3).map(|c| u64::from(a.0[2 - c].abs_diff(b.0[c]))).sum::<u64>())
             .sum();
         sum as f64 / (img.width() * img.height() * 3) as f64
+    }
+
+    #[test]
+    fn scaled_stills_match_the_full_picture_scaled() {
+        // Opaque ones: they take the scale-in-YUV path.
+        for name in ["photo.avif", "photo.heic", "deep.avif"] {
+            let bytes = fixture(name);
+            let Some((full, ..)) = decode(&bytes, (u32::MAX, u32::MAX)) else { continue };
+            let (w, h) = (full.width() / 3, full.height() / 3);
+            let (small, ..) = decode(&bytes, (w, h)).unwrap();
+            let want = gpui::resample(&full, small.width(), small.height(), image::imageops::FilterType::CatmullRom);
+            // Premultiplied, so colour under clear alpha (which scales differently) counts for nothing.
+            let pre = |p: &[u8]| [0, 1, 2].map(|c| u32::from(p[c]) * u32::from(p[3]) / 255).into_iter().chain([u32::from(p[3])]);
+            let diff: Vec<u32> = small
+                .as_raw()
+                .chunks_exact(4)
+                .zip(want.as_raw().chunks_exact(4))
+                .flat_map(|(a, b)| pre(a).zip(pre(b)).map(|(a, b)| a.abs_diff(b)))
+                .collect();
+            let mean = diff.iter().sum::<u32>() as f64 / diff.len() as f64;
+            let mut sorted = diff.clone();
+            sorted.sort_unstable();
+            let p999 = sorted[sorted.len() * 999 / 1000];
+            assert!(mean < 0.5 && p999 <= 8, "{name}: mean {mean:.2}, p99.9 {p999}");
+        }
     }
 
     #[test]
