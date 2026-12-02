@@ -128,6 +128,16 @@ type Key = (Codec, Box<[u8]>, u32, u32);
 
 /// Idle sessions, newest last. Setting one up costs 2-15 ms, and a camera's photos share a format;
 /// they hold no account data, so one pool serves the process.
+static OPENED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static OPENED_MAX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Decoder sessions opened since the last call, the largest picture among them in pixels, and
+/// how many the pool holds now. For the memory census.
+pub fn census_take() -> (u64, u64, usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (OPENED.swap(0, Relaxed), OPENED_MAX.swap(0, Relaxed), POOL.lock().map_or(0, |p| p.len()))
+}
+
 static POOL: Mutex<Vec<(Key, Session, Instant)>> = Mutex::new(Vec::new());
 /// Whether a thread is waiting to drop idle sessions; changed under `POOL`'s lock.
 static REAPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -254,6 +264,8 @@ impl Session {
     }
 
     fn open(codec: Codec, config: &[u8], width: u32, height: u32, bgra: Option<(u32, u32)>) -> Option<Session> {
+        OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        OPENED_MAX.fetch_max(width as u64 * height as u64, std::sync::atomic::Ordering::Relaxed);
         if !codec.hardware() || !plain_420(codec, config) || width == 0 || height == 0 {
             return None;
         }

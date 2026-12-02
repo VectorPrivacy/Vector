@@ -949,6 +949,9 @@ pub struct App {
     pub(crate) loading_assets: FxHashMap<(TypeId, u64), Box<dyn Any>>,
     /// When each cached asset was last asked for, so idle decoded images can be let go.
     asset_used: FxHashMap<(TypeId, u64), std::time::Instant>,
+    /// Pictures evicted while idle, and their decoded bytes, for the census to see one decoded
+    /// again: a picture still shown that eviction took for unused.
+    evicted_images: FxHashMap<(TypeId, u64), usize>,
     pub(crate) frame_hold: FrameHold,
     asset_source: Arc<dyn AssetSource>,
     pub(crate) svg_renderer: SvgRenderer,
@@ -1045,6 +1048,7 @@ impl App {
                 svg_renderer: SvgRenderer::new(asset_source.clone()),
                 loading_assets: Default::default(),
                 asset_used: Default::default(),
+                evicted_images: Default::default(),
                 frame_hold: Default::default(),
                 asset_source,
                 http_client,
@@ -3177,6 +3181,9 @@ impl App {
         let asset_id = (TypeId::of::<A>(), hash(source));
         self.asset_used.insert(asset_id, std::time::Instant::now());
         if !self.loading_assets.contains_key(&asset_id) {
+            if crate::redraw_census::on() {
+                crate::redraw_census::image_load(self.evicted_images.remove(&asset_id));
+            }
             let future = A::load(source.clone(), self);
             let entry = CachedLoad::new(future, self);
             self.loading_assets.insert(asset_id, Box::new(entry));
@@ -3349,6 +3356,9 @@ impl App {
                         || self.windows.values().flatten().any(|w| w.image_on_screen(&image))
                     {
                         continue;
+                    }
+                    if crate::redraw_census::on() {
+                        self.evicted_images.insert(key, bytes);
                     }
                     images.push(image)
                 }

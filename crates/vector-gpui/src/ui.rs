@@ -17485,8 +17485,18 @@ impl VectorApp {
                 let Ok((md_bytes, md_chats)) = this.update(cx, |_, _| crate::markdown::cache::held()) else { break };
                 // SAFETY: reads the bundled SQLite's process-wide allocation counters.
                 let (sqlite, sqlite_peak) = unsafe { (rusqlite::ffi::sqlite3_memory_used(), rusqlite::ffi::sqlite3_memory_highwater(0)) };
+                let (loads, reloads, reload_max) = gpui::redraw_census::image_loads_take();
+                #[cfg(target_os = "macos")]
+                let (vt_opened, vt_max, vt_pooled) = crate::vt::census_take();
+                #[cfg(not(target_os = "macos"))]
+                let (vt_opened, vt_max, vt_pooled) = (0, 0, 0);
                 eprintln!(
-                    "heap census: {gpui_side} | {core_side} | relays {relays}, planes pooled {pooled} open {open} on {plane_relays} relays | sqlite {:.1} MB (peak {:.1}) | markdown {:.1} MB in {md_chats} chats", // i18n-exempt: diagnostic log
+                    "picture census: loads {loads}, of evicted pictures {reloads} (largest {:.1} MB) | hardware decoders opened {vt_opened} (largest {:.1} MP), pooled {vt_pooled}", // i18n-exempt: diagnostic log
+                    reload_max as f64 / 1048576., vt_max as f64 / 1e6,
+                );
+                eprintln!(
+                    "heap census: {gpui_side} | {core_side} | transport chosen {:?}, running {:?} | relays {relays}, planes pooled {pooled} open {open} on {plane_relays} relays | sqlite {:.1} MB (peak {:.1}) | markdown {:.1} MB in {md_chats} chats", // i18n-exempt: diagnostic log
+                    vector_core::transport::preference(), vector_core::transport::host::active().map(|a| a.kind),
                     sqlite as f64 / 1048576., sqlite_peak as f64 / 1048576., md_bytes as f64 / 1048576.,
                 );
             }

@@ -12755,6 +12755,28 @@ pub mod redraw_census {
         media: Vec<(&'static str, u32)>,
     }
 
+    /// Picture loads since the last report: all, those of a picture evicted before, and the
+    /// largest of those in decoded bytes.
+    static LOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static RELOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static RELOAD_MAX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// A picture's load began; `evicted` holds its decoded bytes if eviction had dropped it.
+    pub fn image_load(evicted: Option<usize>) {
+        use std::sync::atomic::Ordering::Relaxed;
+        LOADS.fetch_add(1, Relaxed);
+        if let Some(bytes) = evicted {
+            RELOADS.fetch_add(1, Relaxed);
+            RELOAD_MAX.fetch_max(bytes, Relaxed);
+        }
+    }
+
+    /// `(loads, reloads, largest reload bytes)` since the last call.
+    pub fn image_loads_take() -> (u64, u64, usize) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (LOADS.swap(0, Relaxed), RELOADS.swap(0, Relaxed), RELOAD_MAX.swap(0, Relaxed))
+    }
+
     thread_local! {
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
         static QUIET: Cell<bool> = const { Cell::new(false) };
