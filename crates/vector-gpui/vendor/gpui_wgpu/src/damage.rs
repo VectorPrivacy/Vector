@@ -355,18 +355,18 @@ fn body<T: Copy>(p: &T) -> &[u8] {
     unsafe { &std::slice::from_raw_parts((p as *const T).cast::<u8>(), size_of::<T>())[4..] }
 }
 
-fn hash(kind: u8, bytes: &[u8], salt: u64) -> u64 {
+fn hash(kind: u8, bytes: &[u8], variant: u64) -> u64 {
     let mut h = collections::FxHasher::default();
     kind.hash(&mut h);
     bytes.hash(&mut h);
-    salt.hash(&mut h);
+    variant.hash(&mut h);
     h.finish()
 }
 
 fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Vec<(u64, [f32; 4])>) {
     // A rewritten tile shows new pixels: its sprites never match the last frame's.
-    let salt = |texture: AtlasTextureId, tile: TileId| -> u64 {
-        if written.iter().any(|w| *w == (texture, tile)) { out_len_salt() } else { 0 }
+    let variant = |texture: AtlasTextureId, tile: TileId| -> u64 {
+        if written.iter().any(|w| *w == (texture, tile)) { fresh_variant() } else { 0 }
     };
     for batch in scene.batches() {
         match batch {
@@ -389,13 +389,13 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
             PrimitiveBatch::MonochromeSprites { range, .. } => {
                 for s in &scene.monochrome_sprites[range] {
                     let at = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
-                    out.push((hash(3, body(s), salt(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
+                    out.push((hash(3, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
                 }
             }
             PrimitiveBatch::SubpixelSprites { range, .. } => {
                 for s in &scene.subpixel_sprites[range] {
                     let at = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
-                    out.push((hash(4, body(s), salt(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
+                    out.push((hash(4, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
                 }
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {
@@ -410,7 +410,7 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
                         out.push((hash(7, head, 0) ^ hash(8, tail, 0).rotate_left(1), at));
                         continue;
                     }
-                    out.push((hash(5, body(s), salt(s.tile.texture_id, s.tile.tile_id)), at));
+                    out.push((hash(5, body(s), variant(s.tile.texture_id, s.tile.tile_id)), at));
                 }
             }
             PrimitiveBatch::Paths(range) => {
@@ -432,7 +432,7 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
 }
 
 /// A value no fingerprint of the last frame holds.
-fn out_len_salt() -> u64 {
+fn fresh_variant() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
