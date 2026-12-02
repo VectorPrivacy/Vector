@@ -1010,13 +1010,13 @@ impl StateBar {
 /// Each entry is a header's child index in the list and its copy; goes last in the list.
 pub struct Sticky {
     scroll: gpui::ScrollHandle,
-    headers: Vec<(usize, AnyElement)>,
-    pinned: Option<usize>,
+    headers: Vec<(usize, Option<AnyElement>)>,
+    pinned: Option<AnyElement>,
 }
 
 impl Sticky {
     pub fn new(scroll: gpui::ScrollHandle, headers: Vec<(usize, AnyElement)>) -> Self {
-        Self { scroll, headers, pinned: None }
+        Self { scroll, headers: headers.into_iter().map(|(ix, el)| (ix, Some(el))).collect(), pinned: None }
     }
 
     fn place(&mut self, window: &mut Window, cx: &mut App) -> Option<gpui::Bounds<gpui::Pixels>> {
@@ -1029,10 +1029,10 @@ impl Sticky {
             (next.top() - first.top() - at - own.size.height).min(px(0.))
         });
         let bounds = gpui::Bounds::new(gpui::point(own.left(), first.top() + push), own.size);
-        let el = &mut self.headers[k].1;
+        let mut el = div().w(own.size.width).h(own.size.height).children(self.headers[k].1.take()).into_any_element();
         el.layout_as_root(bounds.size.map(gpui::AvailableSpace::Definite), window, cx);
         el.prepaint_at(bounds.origin, window, cx);
-        self.pinned = Some(k);
+        self.pinned = Some(el);
         Some(bounds)
     }
 }
@@ -1086,8 +1086,8 @@ impl gpui::Element for Sticky {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(k) = self.pinned {
-            self.headers[k].1.paint(window, cx);
+        if let Some(el) = &mut self.pinned {
+            el.paint(window, cx);
         }
     }
 }
