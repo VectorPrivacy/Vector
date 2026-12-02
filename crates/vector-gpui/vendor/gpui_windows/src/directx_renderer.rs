@@ -44,6 +44,7 @@ pub(crate) struct DirectXRenderer {
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
+    media: crate::media_layers::MediaLayers,
     font_info: &'static FontInfo,
 
     width: u32,
@@ -190,6 +191,7 @@ impl DirectXRenderer {
             globals,
             pipelines,
             direct_composition,
+            media: Default::default(),
             font_info: Self::get_font_info(),
             width: 1,
             height: 1,
@@ -282,6 +284,7 @@ impl DirectXRenderer {
                     .log_err();
             }
 
+            self.media.clear();
             self.direct_composition.take();
             self.devices.take();
         }
@@ -338,7 +341,30 @@ impl DirectXRenderer {
             return Ok(());
         }
         self.render(scene, background_appearance)?;
-        self.present()
+        self.present()?;
+        if let Some(composition) = &self.direct_composition {
+            self.media.presented(&composition.comp_device)?;
+        }
+        Ok(())
+    }
+
+    /// Whether pictures can play on DirectComposition visuals over the swap chain.
+    pub(crate) fn supports_media_layers(&self) -> bool {
+        self.direct_composition.is_some() && crate::media_layers::enabled()
+    }
+
+    pub(crate) fn set_media_layers(&mut self, layers: &[MediaLayer]) {
+        if let Some(composition) = &self.direct_composition
+            && (!layers.is_empty() || !self.media.is_empty())
+        {
+            self.media.set(&composition.comp_device, &composition.comp_visual, layers).log_err();
+        }
+    }
+
+    pub(crate) fn show_media_frame(&mut self, id: u64, frame: MediaFrame<'_>) {
+        if let (Some(composition), Some(devices)) = (&self.direct_composition, &self.devices) {
+            self.media.show(&composition.comp_device, &devices.device_context, id, frame).log_err();
+        }
     }
 
     /// Clear the render target for `background_appearance` and encode every

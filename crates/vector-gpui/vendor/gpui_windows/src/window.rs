@@ -1055,6 +1055,18 @@ impl PlatformWindow for WindowsWindow {
         self.state.renderer.borrow().sprite_atlas()
     }
 
+    fn supports_media_layers(&self) -> bool {
+        self.state.renderer.borrow().supports_media_layers()
+    }
+
+    fn set_media_layers(&self, layers: &[MediaLayer]) {
+        self.state.renderer.borrow_mut().set_media_layers(layers);
+    }
+
+    fn show_media_frame(&self, id: u64, frame: MediaFrame<'_>) {
+        self.state.renderer.borrow_mut().show_media_frame(id, frame);
+    }
+
     fn get_raw_handle(&self) -> HWND {
         self.0.hwnd
     }

@@ -1293,7 +1293,7 @@ pub struct MediaLayer {
     pub opacity: f32,
     /// Its frames' size in pixels.
     pub size: Size<DevicePixels>,
-    /// Fills the window draws over it, lowest first, laid over it by the compositor.
+    /// Fills the window draws over it, lowest first, blended into each frame shown.
     pub covers: Vec<MediaCover>,
 }
 
