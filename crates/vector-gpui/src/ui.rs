@@ -1466,6 +1466,7 @@ impl VectorApp {
     ) -> Self {
         let mut app = Self::base(store, false, window, cx);
         Self::start_sweeps(window, cx);
+        Self::start_memory_census(window, cx);
         app.listen_models(cx);
         app.listen_tray_models(cx);
         app.listen_video(cx);
