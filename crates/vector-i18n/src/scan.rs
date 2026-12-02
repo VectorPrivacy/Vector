@@ -32,6 +32,8 @@ pub struct Unit {
     pub text: String,
     /// The line it starts on, for messages pointing at it.
     pub line: usize,
+    /// Its value when it places nothing: plain text, the same in every call.
+    pub plain: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -67,7 +69,15 @@ pub fn scan(file: &str, source: &str) -> Scan {
             if let Some(prev) = seen.insert(id.clone(), line) {
                 out.errors.push(format!("{file}:{line}: `{id}` is already defined on line {prev}"));
             }
-            let mut u = Unit { id, vars: BTreeMap::new(), refs: vec![], tags: vec![], comment, text: String::new(), line };
+            let plain = pattern
+                .elements
+                .iter()
+                .map(|el| match el {
+                    ast::PatternElement::TextElement { value } => Some(*value),
+                    ast::PatternElement::Placeable { .. } => None,
+                })
+                .collect::<Option<String>>();
+            let mut u = Unit { id, vars: BTreeMap::new(), refs: vec![], tags: vec![], comment, text: String::new(), line, plain };
             walk_pattern(pattern, &mut u);
             u.text = u.text.trim().to_string();
             out.units.push(u);

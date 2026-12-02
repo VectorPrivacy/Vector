@@ -8,6 +8,7 @@
 mod check;
 mod dates;
 mod emoji;
+mod english;
 pub mod index;
 mod numbers;
 mod pack;
@@ -174,48 +175,82 @@ struct Active {
     rtl: bool,
     pseudo: Pseudo,
     data: Arc<LocaleData>,
-    /// Most specific first; en-GB last.
+    /// The packs it reads, most specific first.
     chain: Vec<Arc<Lang>>,
-    fixed: Box<[Arc<str>]>,
+    /// en-GB after them: what every pack leaves out.
+    english: bool,
+    fixed: Box<[Fixed]>,
     emoji: Option<Arc<EmojiNames>>,
 }
 
 impl Active {
-    fn build(tag: &str, chain: Vec<Arc<Lang>>, rtl: bool, pseudo: Pseudo) -> Self {
+    fn build(tag: &str, chain: Vec<Arc<Lang>>, english: bool, rtl: bool, pseudo: Pseudo) -> Self {
         let mut data = numbers::data_for(tag);
         let (system, hour12) = SYSTEM.read().unwrap().clone();
-        let english = tag == BUILT_IN || pseudo != Pseudo::None;
-        if english || hour12.is_some() {
+        let english_dates = tag == BUILT_IN || pseudo != Pseudo::None;
+        if english_dates || hour12.is_some() {
             let d = Arc::make_mut(&mut data);
-            if english {
+            if english_dates {
                 d.dates = dates::english_for(&system);
             }
             if let Some(h) = hour12 {
                 d.dates.hour12 = h;
             }
         }
-        let mut a = Self { tag: tag.to_string(), rtl, pseudo, data, chain, fixed: Box::new([]), emoji: None };
-        a.fixed = IDS
-            .iter()
-            .zip(FIXED)
-            .map(|(id, fixed)| if *fixed { Arc::from(a.resolve(id, None)) } else { Arc::from("") })
-            .collect();
+        let mut a = Self { tag: tag.to_string(), rtl, pseudo, data, chain, english, fixed: Box::new([]), emoji: None };
+        // English alone reads its fixed text straight from the binary: no table to build.
+        if !a.english_alone() {
+            a.fixed = IDS
+                .iter()
+                .zip(FIXED)
+                .enumerate()
+                .map(|(i, (_, fixed))| if *fixed { a.resolve_fixed(i) } else { Fixed::Static("") })
+                .collect();
+        }
         a
     }
 
-    fn resolve(&self, id: &str, args: Option<&FluentArgs>) -> String {
+    fn english_alone(&self) -> bool {
+        self.chain.is_empty() && self.english && self.pseudo != Pseudo::Ids && !*PARSE_ALL
+    }
+
+    fn fixed(&self, index: usize) -> Fixed {
+        match self.fixed.get(index) {
+            Some(f) => f.clone(),
+            None => self.resolve_fixed(index),
+        }
+    }
+
+    /// A message that takes no values: English's plain text stays in the binary.
+    fn resolve_fixed(&self, index: usize) -> Fixed {
+        if self.pseudo != Pseudo::Ids
+            && self.english
+            && let Some(plain) = PLAIN[index]
+            && self.chain.iter().all(|l| l.format(IDS[index], None).is_none())
+        {
+            return Fixed::Static(plain);
+        }
+        Fixed::Shared(Arc::from(self.resolve(index, None)))
+    }
+
+    fn resolve(&self, index: usize, args: Option<&FluentArgs>) -> String {
+        let id = IDS[index];
         if self.pseudo == Pseudo::Ids {
             return id.to_string();
         }
         let mut translated = false;
-        let last = self.chain.len() - 1;
+        // With no English behind them, the last pack is the language's own text, not a translation.
+        let last = if self.english { self.chain.len() } else { self.chain.len().saturating_sub(1) };
         let s = self.chain.iter().enumerate().find_map(|(i, l)| {
             let s = l.format(id, args)?;
             translated = i < last;
             Some(s)
         });
         let s = s.unwrap_or_else(|| {
-            // Even English failed (a value the code didn't pass): show what it could.
+            if self.english {
+                return english_at(index, args);
+            }
+            // Even the last failed (a value the code didn't pass): show what it could.
             let mut errors = vec![];
             let l = self.chain.last().unwrap();
             l.pattern(id).map(|p| clean(l.bundle.format_pattern(p, args, &mut errors))).unwrap_or_else(|| id.to_string())
@@ -256,10 +291,30 @@ struct Registry {
     langs: Vec<(String, Arc<Lang>)>,
 }
 
-static EN_GB_LANG: LazyLock<Arc<Lang>> = LazyLock::new(|| Arc::new(Lang::new(BUILT_IN, EN_GB, LocaleData::default(), false)));
+/// English is compiled into the binary ([`english`]); Fluent parses only what the build could
+/// not compile, on first use. `VECTOR_I18N_PARSE_ALL=1` parses the whole catalogue as before.
+static PARSE_ALL: LazyLock<bool> = LazyLock::new(|| std::env::var("VECTOR_I18N_PARSE_ALL").as_deref() == Ok("1"));
+static EN_GB_LANG: LazyLock<Arc<Lang>> =
+    LazyLock::new(|| Arc::new(Lang::new(BUILT_IN, if *PARSE_ALL { EN_GB } else { EN_GB_PLACING }, LocaleData::default(), false)));
+
+/// The en-GB message at `index`, with whatever values it was given.
+fn english_at(index: usize, args: Option<&FluentArgs>) -> String {
+    if !*PARSE_ALL && let Some(s) = english::format(index, args) {
+        return s;
+    }
+    let id = IDS[index];
+    let l = &*EN_GB_LANG;
+    let mut errors = vec![];
+    l.pattern(id).map(|p| clean(l.bundle.format_pattern(p, args, &mut errors))).unwrap_or_else(|| id.to_string())
+}
+
+/// An en-GB message by id.
+fn english_text(id: &str) -> Option<String> {
+    IDS.iter().position(|i| *i == id).map(|i| english_at(i, None))
+}
 static REGISTRY: LazyLock<RwLock<Registry>> = LazyLock::new(|| RwLock::new(Registry { packs: vec![], langs: vec![] }));
 static ACTIVE: LazyLock<RwLock<Arc<Active>>> =
-    LazyLock::new(|| RwLock::new(Arc::new(Active::build(BUILT_IN, vec![EN_GB_LANG.clone()], false, Pseudo::None))));
+    LazyLock::new(|| RwLock::new(Arc::new(Active::build(BUILT_IN, vec![], true, false, Pseudo::None))));
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// The system's locale tag, and its 12 or 24-hour choice when it makes one.
 static SYSTEM: RwLock<(String, Option<bool>)> = RwLock::new((String::new(), None));
@@ -315,8 +370,8 @@ pub struct Language {
 /// The languages that can be chosen: en-GB, then every installed pack by name.
 pub fn languages() -> Vec<Language> {
     let r = REGISTRY.read().unwrap();
-    let english = EN_GB_LANG.format(NAME_ID, None).unwrap_or_else(|| BUILT_IN.to_string());
-    let english_name = EN_GB_LANG.format(ENGLISH_NAME_ID, None).unwrap_or_else(|| english.clone());
+    let english = english_text(NAME_ID).unwrap_or_else(|| BUILT_IN.to_string());
+    let english_name = english_text(ENGLISH_NAME_ID).unwrap_or_else(|| english.clone());
     let mut packs: Vec<Language> = r
         .packs
         .iter()
@@ -339,10 +394,10 @@ fn lang(r: &mut Registry, tag: &str) -> Option<Arc<Lang>> {
 /// Switches every lookup to `tag`. Unknown tags fall back to en-GB; returns whether `tag`
 /// (or a parent of it) was found.
 pub fn set_language(tag: &str) -> bool {
-    let (chain, rtl, pseudo, found) = match tag {
-        PSEUDO_ACCENTED => (vec![Arc::new(Lang::new(tag, EN_GB, LocaleData::default(), true))], false, Pseudo::Accented, true),
-        PSEUDO_IDS => (vec![EN_GB_LANG.clone()], false, Pseudo::Ids, true),
-        PSEUDO_MIRRORED => (vec![EN_GB_LANG.clone()], true, Pseudo::Mirrored, true),
+    let (chain, english, rtl, pseudo, found) = match tag {
+        PSEUDO_ACCENTED => (vec![Arc::new(Lang::new(tag, EN_GB, LocaleData::default(), true))], false, false, Pseudo::Accented, true),
+        PSEUDO_IDS => (vec![], true, false, Pseudo::Ids, true),
+        PSEUDO_MIRRORED => (vec![], true, true, Pseudo::Mirrored, true),
         _ => {
             let mut r = REGISTRY.write().unwrap();
             let mut chain = vec![];
@@ -361,12 +416,11 @@ pub fn set_language(tag: &str) -> bool {
             }
             let found = !chain.is_empty() || tag == BUILT_IN;
             let rtl = r.packs.iter().find(|p| p.tag == tag).map_or(false, |p| p.rtl);
-            chain.push(EN_GB_LANG.clone());
-            (chain, rtl, Pseudo::None, found)
+            (chain, true, rtl, Pseudo::None, found)
         }
     };
     let tag = if found { tag } else { BUILT_IN };
-    let mut active = Active::build(tag, chain, rtl, pseudo);
+    let mut active = Active::build(tag, chain, english, rtl, pseudo);
     active.emoji = emoji_for(tag);
     *ACTIVE.write().unwrap() = Arc::new(active);
     GENERATION.fetch_add(1, Ordering::AcqRel);
@@ -438,13 +492,22 @@ pub fn locale() -> Arc<LocaleData> {
 }
 
 #[doc(hidden)]
-pub fn fixed(index: usize) -> Arc<str> {
-    with_active(|a| a.fixed[index].clone())
+pub fn fixed(index: usize) -> Fixed {
+    with_active(|a| a.fixed(index))
 }
 
 #[doc(hidden)]
 pub fn format(index: usize, args: &Args) -> String {
-    with_active(|a| a.resolve(IDS[index], Some(&args.0)))
+    with_active(|a| a.resolve(index, Some(&args.0)))
+}
+
+/// A message that takes no values, as the active language says it.
+#[doc(hidden)]
+#[derive(Clone)]
+pub enum Fixed {
+    /// English text in the binary.
+    Static(&'static str),
+    Shared(Arc<str>),
 }
 
 /// A value a message places: text, or a number (which plural forms select on).

@@ -22,10 +22,12 @@ fn main() {
     let mut units = vec![];
     let mut errors = vec![];
     let mut sources = String::new();
+    let mut texts = vec![];
     for path in &files {
         println!("cargo:rerun-if-changed={}", path.display());
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let text = std::fs::read_to_string(path).unwrap();
+        texts.push((name.clone(), text.clone()));
         let s = scan::scan(&name, &text);
         errors.extend(s.errors);
         units.extend(s.units);
@@ -59,9 +61,11 @@ fn main() {
         writeln!(out, "    {},", u.vars.is_empty()).unwrap();
     }
     writeln!(out, "];\n").unwrap();
+    let compiled = compile(&texts);
+    plain(&units, &texts, &compiled, &mut out);
     offered(&root, &units, &mut out);
 
-    writeln!(out, "/// One function per en-GB message, returning `$ty` (`From<Arc<str>> + From<String>`).").unwrap();
+    writeln!(out, "/// One function per en-GB message, returning `$ty` (`From<&'static str> + From<Arc<str>> + From<String>`).").unwrap();
     writeln!(out, "#[macro_export]\nmacro_rules! define_t {{ ($ty:ty) => {{").unwrap();
     for (i, u) in units.iter().enumerate() {
         let doc = u.text.replace('\n', " ");
@@ -74,7 +78,7 @@ fn main() {
         }
         let name = scan::fn_name(&u.id);
         if u.vars.is_empty() {
-            writeln!(out, "    #[inline] pub fn {name}() -> $ty {{ <$ty as ::core::convert::From<::std::sync::Arc<str>>>::from($crate::fixed({i})) }}").unwrap();
+            writeln!(out, "    #[inline] pub fn {name}() -> $ty {{ match $crate::fixed({i}) {{ $crate::Fixed::Static(s) => <$ty as ::core::convert::From<&'static str>>::from(s), $crate::Fixed::Shared(s) => <$ty as ::core::convert::From<::std::sync::Arc<str>>>::from(s) }} }}").unwrap();
             continue;
         }
         let params: Vec<String> = u
@@ -151,4 +155,128 @@ fn offered(root: &Path, en: &[scan::Unit], out: &mut String) {
         .unwrap();
     }
     writeln!(out, "];\n").unwrap();
+}
+
+/// en-GB split in two: every message that places nothing, as text in the binary, and the rest
+/// as a smaller catalogue to parse, so English costs a parse of only what formats values.
+fn plain(units: &[scan::Unit], texts: &[(String, String)], compiled: &std::collections::HashMap<String, String>, out: &mut String) {
+    let msg = |id: &str| id.split('.').next().unwrap_or(id).to_string();
+    let mut keep: std::collections::HashSet<String> = units.iter().filter(|u| !compiled.contains_key(&u.id)).map(|u| msg(&u.id)).collect();
+    let mut stack: Vec<String> = keep.iter().cloned().collect();
+    while let Some(m) = stack.pop() {
+        for u in units.iter().filter(|u| msg(&u.id) == m) {
+            for r in &u.refs {
+                if keep.insert(msg(r)) {
+                    stack.push(msg(r));
+                }
+            }
+        }
+    }
+    writeln!(out, "/// Each id's en-GB text when it places nothing.").unwrap();
+    writeln!(out, "pub(crate) const PLAIN: &[Option<&str>] = &[").unwrap();
+    for u in units {
+        match &u.plain {
+            Some(p) if !keep.contains(&msg(&u.id)) => writeln!(out, "    Some({p:?}),").unwrap(),
+            _ => writeln!(out, "    None,").unwrap(),
+        }
+    }
+    writeln!(out, "];\n/// Each id's en-GB pattern, compiled; `None` where Fluent formats it.").unwrap();
+    writeln!(out, "pub(crate) static EN_PATTERNS: &[Option<&[crate::english::El]>] = {{ use crate::english::*; &[").unwrap();
+    for u in units {
+        match compiled.get(&u.id) {
+            Some(code) if !keep.contains(&msg(&u.id)) => writeln!(out, "    Some({code}),").unwrap(),
+            _ => writeln!(out, "    None,").unwrap(),
+        }
+    }
+    writeln!(out, "] }};\n/// The en-GB messages the build could not compile, the terms, and what they place.").unwrap();
+    writeln!(out, "pub(crate) const EN_GB_PLACING: &[(&str, &str)] = &[").unwrap();
+    for (name, text) in texts {
+        let mut kept = String::new();
+        let mut on = false;
+        for line in text.split_inclusive('\n') {
+            let first = line.chars().next().unwrap_or(' ');
+            if first == '#' {
+                on = false;
+            } else if first.is_ascii_alphabetic() || first == '-' {
+                let id = line.split('=').next().unwrap_or("").trim();
+                on = id.starts_with('-') || keep.contains(id);
+            }
+            if on {
+                kept.push_str(line);
+            }
+        }
+        writeln!(out, "    ({name:?}, {kept:?}),").unwrap();
+    }
+    writeln!(out, "];\n").unwrap();
+}
+
+/// Every en-GB pattern the static formatter covers, as Rust, by id.
+fn compile(texts: &[(String, String)]) -> std::collections::HashMap<String, String> {
+    use fluent_syntax::{ast, parser};
+    fn pattern(p: &ast::Pattern<&str>) -> Option<String> {
+        let els: Option<Vec<String>> = p
+            .elements
+            .iter()
+            .map(|el| match el {
+                ast::PatternElement::TextElement { value } => Some(format!("El::Text({value:?})")),
+                ast::PatternElement::Placeable { expression } => Some(format!("El::Place(&{})", expr(expression)?)),
+            })
+            .collect();
+        Some(format!("&[{}]", els?.join(", ")))
+    }
+    fn expr(e: &ast::Expression<&str>) -> Option<String> {
+        match e {
+            ast::Expression::Inline(i) => inline(i),
+            ast::Expression::Select { selector, variants } => {
+                let vs: Option<Vec<String>> = variants
+                    .iter()
+                    .map(|v| {
+                        let key = match v.key {
+                            ast::VariantKey::Identifier { name } => format!("Key::Name({name:?})"),
+                            ast::VariantKey::NumberLiteral { value } => format!("Key::Num({value:?})"),
+                        };
+                        Some(format!("Variant {{ key: {key}, default: {}, value: {} }}", v.default, pattern(&v.value)?))
+                    })
+                    .collect();
+                Some(format!("Ex::Select(&{}, &[{}])", inline(selector)?, vs?.join(", ")))
+            }
+        }
+    }
+    fn inline(i: &ast::InlineExpression<&str>) -> Option<String> {
+        match i {
+            ast::InlineExpression::VariableReference { id } => Some(format!("Ex::Var({:?})", id.name)),
+            ast::InlineExpression::NumberLiteral { value } => Some(format!("Ex::NumLit({value:?})")),
+            ast::InlineExpression::StringLiteral { value } if !value.contains('\\') => Some(format!("Ex::Str({value:?})")),
+            ast::InlineExpression::FunctionReference { id, arguments } if id.name == "NUMBER" => {
+                let [ast::InlineExpression::VariableReference { id: var }] = arguments.positional.as_slice() else { return None };
+                let (mut min, mut max, mut grouping) = ("None".to_string(), "None".to_string(), "None".to_string());
+                for a in &arguments.named {
+                    match (a.name.name, &a.value) {
+                        ("minimumFractionDigits", ast::InlineExpression::NumberLiteral { value }) => min = format!("Some({})", value.parse::<f64>().ok()? as usize),
+                        ("maximumFractionDigits", ast::InlineExpression::NumberLiteral { value }) => max = format!("Some({})", value.parse::<f64>().ok()? as usize),
+                        ("useGrouping", ast::InlineExpression::StringLiteral { value }) => grouping = format!("Some({})", *value != "false"),
+                        _ => return None,
+                    }
+                }
+                Some(format!("Ex::Number({:?}, Opts {{ min_frac: {min}, max_frac: {max}, grouping: {grouping} }})", var.name))
+            }
+            _ => None,
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    for (_, text) in texts {
+        let res = parser::parse(text.as_str()).unwrap_or_else(|(r, _)| r);
+        for entry in &res.body {
+            let ast::Entry::Message(m) = entry else { continue };
+            if let Some(code) = m.value.as_ref().and_then(pattern) {
+                out.insert(m.id.name.to_string(), code);
+            }
+            for a in &m.attributes {
+                if let Some(code) = pattern(&a.value) {
+                    out.insert(format!("{}.{}", m.id.name, a.id.name), code);
+                }
+            }
+        }
+    }
+    out
 }

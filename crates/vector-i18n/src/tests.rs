@@ -327,3 +327,57 @@ fn a_pack_carries_its_emoji_names_to_its_regional_variants() {
     set_language(BUILT_IN);
     assert!(emoji_names().is_none());
 }
+
+#[test]
+fn compiled_english_says_what_fluent_says() {
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    set_language(BUILT_IN);
+    let whole = Lang::new(BUILT_IN, EN_GB, LocaleData::default(), false);
+    let mut units: Vec<scan::Unit> = EN_GB.iter().flat_map(|(f, s)| scan::scan(f, s).units).collect();
+    scan::resolve(&mut units);
+    let vars: std::collections::HashMap<&str, &scan::Unit> = units.iter().map(|u| (u.id.as_str(), u)).collect();
+    let compiled = EN_PATTERNS.iter().filter(|p| p.is_some()).count();
+    assert_eq!(compiled, IDS.len(), "every en-GB message compiles");
+    assert!(EN_GB_PLACING.iter().all(|(_, s)| s.trim().is_empty()), "nothing is left for Fluent to parse");
+    let active = ACTIVE.read().unwrap().clone();
+    let texts = ["Ann", "\u{5D0}\u{5D1}\u{5D9}", "12", "one"];
+    let nums = [0.0, 1.0, 2.0, -1.0, 1.5, 7.0, 1000.0, 1234567.891, 0.001];
+    for (i, id) in IDS.iter().enumerate() {
+        for round in 0..texts.len().max(nums.len()) + 1 {
+            let mut args = Args::with_capacity(4);
+            // The last round passes nothing: a missing value reads as Fluent writes it.
+            if round <= texts.len().max(nums.len()) - 1 {
+                for (v, k) in &vars[id].vars {
+                    let name: &'static str = Box::leak(v.clone().into_boxed_str());
+                    match k {
+                        scan::Kind::Any if round % 2 == 1 => args.num(name, nums[round % nums.len()]),
+                        scan::Kind::Any => args.value(name, texts[round % texts.len()]),
+                        scan::Kind::Num if round == 3 => args.value(name, "3"),
+                        scan::Kind::Num => args.num(name, nums[round % nums.len()]),
+                        scan::Kind::List => args.list(name, &["Ann", "Bob"]),
+                    }
+                }
+            }
+            let mut errors = vec![];
+            let want = whole.pattern(id).map(|p| clean(whole.bundle.format_pattern(p, Some(&args.0), &mut errors)));
+            assert_eq!(Some(active.resolve(i, Some(&args.0))), want, "{id} round {round}");
+        }
+    }
+    // A pattern-level check over every number shape a select meets.
+    for (i, id) in IDS.iter().enumerate().filter(|(_, id)| vars[*id].vars.values().any(|k| *k == scan::Kind::Num)) {
+        for n in [0.0, 1.0, 2.0, 3.0, 11.0, 21.0, 100.0, 1e9, -2.0, 0.5, 1.0000001] {
+            let mut args = Args::with_capacity(4);
+            for (v, k) in &vars[id].vars {
+                let name: &'static str = Box::leak(v.clone().into_boxed_str());
+                match k {
+                    scan::Kind::List => args.list(name, &["Ann"]),
+                    scan::Kind::Any => args.value(name, "Ann"),
+                    scan::Kind::Num => args.num(name, n),
+                }
+            }
+            let mut errors = vec![];
+            let want = whole.pattern(id).map(|p| clean(whole.bundle.format_pattern(p, Some(&args.0), &mut errors)));
+            assert_eq!(Some(active.resolve(i, Some(&args.0))), want, "{id} at {n}");
+        }
+    }
+}
