@@ -162,6 +162,11 @@ objc2-metal = { version = "0.3", default-features = false, features = ["std", "M
 objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSURL", "NSEnumerator", "NSRange", "NSObjCRuntime", "NSDateFormatter", "NSFormatter", "NSLocale"] }
 objc2-app-kit = { version = "0.3", features = ["NSPasteboard", "NSPasteboardItem", "NSApplication", "NSDockTile", "NSResponder", "NSWindow", "NSView", "NSButton", "NSControl", "NSSpellChecker"] }
 raw-window-handle = "0.6"
+# HEIC and AVIF tiles on the media engine.
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { version = "=0.3.2", default-features = false, features = ["std", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
+objc2-core-video = { version = "=0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-video-toolbox = { version = "=0.3.2", default-features = false, features = ["std", "VTBase", "VTDecompressionProperties", "VTDecompressionSession", "VTErrors", "objc2-core-media", "objc2-core-video"] }
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"

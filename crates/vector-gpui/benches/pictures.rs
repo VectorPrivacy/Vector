@@ -1,5 +1,6 @@
 //! Picture decode timings: `cargo bench --features bench --bench pictures -- <files>`, best of
 //! several runs each. AVIF files also time their primary AV1 unit alone at 1 to 8 threads.
+//! `VT=on` or `VT=off` sends every picture to the media engine on macOS, or none.
 
 use std::time::Instant;
 
@@ -15,6 +16,11 @@ fn best(runs: usize, mut f: impl FnMut()) -> f64 {
 }
 
 fn main() {
+    match std::env::var("VT").as_deref() {
+        Ok("on") => vector_gpui::bench::set_vt(Some(true)),
+        Ok("off") => vector_gpui::bench::set_vt(Some(false)),
+        _ => {}
+    }
     let files: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
     for path in files {
         let bytes = std::fs::read(&path).expect("readable file");

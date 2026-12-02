@@ -11,3 +11,8 @@ pub fn av1_primary(bytes: &[u8], threads: usize) -> Option<(usize, usize)> {
     let p = crate::av1::still(&unit, threads)?;
     Some((p.width(), p.height()))
 }
+
+/// Sends every picture the media engine can take to it (`Some(true)`), none, or lets each be weighed.
+pub fn set_vt(force: Option<bool>) {
+    crate::heif::VT_FORCE.set(force);
+}

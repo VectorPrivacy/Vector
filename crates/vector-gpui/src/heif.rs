@@ -905,6 +905,10 @@ pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool
 }
 
 pub use decode::decode;
+#[cfg(any(test, feature = "bench"))]
+pub(crate) use decode::VT_FORCE;
+#[cfg(test)]
+use decode::VT_TILES;
 
 mod decode {
     use super::*;
@@ -916,6 +920,9 @@ mod decode {
         #[cfg(feature = "video")]
         Ffmpeg(ffmpeg::frame::Video),
         Av1(crate::av1::Picture),
+        #[cfg(target_os = "macos")]
+        /// With the matrix its stream names: VideoToolbox guesses one from the size otherwise.
+        Vt(crate::vt::Locked, Option<u16>),
     }
 
     /// A tile as its decoder left it.
@@ -964,6 +971,13 @@ mod decode {
             Some(Tile { frame: Frame::Av1(pic), width, height, depth, shift })
         }
 
+        #[cfg(target_os = "macos")]
+        fn vt(buf: crate::vt::Buffer, matrix: Option<u16>) -> Option<Tile> {
+            let l = crate::vt::Locked::new(buf)?;
+            let (width, height, depth) = (l.width, l.height, l.depth);
+            Some(Tile { frame: Frame::Vt(l, matrix), width, height, depth, shift: Some((1, 1)) })
+        }
+
         /// The stream's own matrix and range, where it names them.
         fn signalled(&self) -> (Option<u16>, Option<bool>) {
             match &self.frame {
@@ -989,24 +1003,38 @@ mod decode {
                     (matrix, full)
                 }
                 Frame::Av1(pic) => pic.signalled(),
+                #[cfg(target_os = "macos")]
+                Frame::Vt(l, matrix) => (*matrix, Some(l.full)),
             }
         }
 
         /// Its planes, chroma empty for grey.
         fn planes(&self) -> [Plane<'_>; 3] {
-            let none = Plane { data: &[], stride: 0 };
+            let none = Plane { data: &[], stride: 0, step: 1, shr: 0 };
             match &self.frame {
                 #[cfg(feature = "video")]
                 Frame::Ffmpeg(f) => {
                     let n = f.planes().min(3);
-                    std::array::from_fn(|i| if i < n { Plane { data: f.data(i), stride: f.stride(i) } } else { none })
+                    std::array::from_fn(|i| if i < n { Plane { data: f.data(i), stride: f.stride(i), step: 1, shr: 0 } } else { none })
                 }
                 Frame::Av1(p) => std::array::from_fn(|i| {
                     if i > 0 && self.shift.is_none() {
                         return none;
                     }
-                    p.plane(i).map_or(none, |(data, stride)| Plane { data, stride })
+                    p.plane(i).map_or(none, |(data, stride)| Plane { data, stride, step: 1, shr: 0 })
                 }),
+                // Bi-planar: Cb and Cr interleaved, 10-bit samples in the top bits.
+                #[cfg(target_os = "macos")]
+                Frame::Vt(l, _) => {
+                    let (b, shr) = if l.depth > 8 { (2, 6) } else { (1, 0) };
+                    let (luma, cbcr) = (l.plane(0), l.plane(1));
+                    let (ls, cs) = (l.stride(0), l.stride(1));
+                    [
+                        Plane { data: luma, stride: ls, step: 1, shr },
+                        Plane { data: cbcr, stride: cs, step: 2, shr },
+                        Plane { data: cbcr.get(b..).unwrap_or(&[]), stride: cs, step: 2, shr },
+                    ]
+                }
             }
         }
 
@@ -1015,7 +1043,10 @@ mod decode {
             let planes = self.planes();
             let bytes = if self.depth > 8 { 2 } else { 1 };
             let (sx, sy) = self.shift.unwrap_or((0, 0));
-            let fits = |p: &Plane, w: usize, h: usize| h == 0 || (p.stride >= w * bytes && p.data.len() >= (h - 1) * p.stride + w * bytes);
+            let fits = |p: &Plane, w: usize, h: usize| {
+                let row = (w.max(1) - 1) * p.step * bytes + bytes;
+                h == 0 || (p.stride >= row && p.data.len() >= (h - 1) * p.stride + row)
+            };
             fits(&planes[0], self.width, self.height)
                 && (self.shift.is_none()
                     || (1..3).all(|i| fits(&planes[i], self.width.div_ceil(1 << sx), self.height.div_ceil(1 << sy))))
@@ -1026,20 +1057,31 @@ mod decode {
     struct Plane<'f> {
         data: &'f [u8],
         stride: usize,
+        /// Samples from one to the next.
+        step: usize,
+        /// Bits below a wide sample's value.
+        shr: u8,
     }
 
     impl Plane<'_> {
         /// Row `y` from column `from` into `out`, as values; zeroes past the plane's end.
         fn load(&self, wide: bool, mask: u16, y: usize, from: usize, out: &mut [f32]) {
             let n = out.len();
-            let (b, start) = if wide { (2, y * self.stride + from * 2) } else { (1, y * self.stride + from) };
-            let Some(row) = self.data.get(start..).and_then(|r| r.get(..n * b)) else {
+            let b = if wide { 2 } else { 1 };
+            let (start, len) = (y * self.stride + from * self.step * b, (n.max(1) - 1) * self.step * b + b);
+            let Some(row) = self.data.get(start..).and_then(|r| r.get(..len)) else {
                 out.fill(0.);
                 return;
             };
-            if wide {
+            let shr = self.shr;
+            if self.step > 1 {
+                for (d, s) in out.iter_mut().zip(row.chunks(self.step * b)) {
+                    let v = if wide { u16::from_le_bytes([s[0], s[1]]) >> shr } else { u16::from(s[0]) };
+                    *d = f32::from(v & mask);
+                }
+            } else if wide {
                 for (d, s) in out.iter_mut().zip(row.chunks_exact(2)) {
-                    *d = f32::from(u16::from_le_bytes([s[0], s[1]]) & mask);
+                    *d = f32::from((u16::from_le_bytes([s[0], s[1]]) >> shr) & mask);
                 }
             } else {
                 for (d, &s) in out.iter_mut().zip(row) {
@@ -1131,12 +1173,81 @@ mod decode {
         batch: usize,
         /// Threads each decoder runs.
         each: usize,
+        /// The media engine and the stream's matrix, when it takes this picture's tiles; batches of `vt_batch`.
+        #[cfg(target_os = "macos")]
+        vt: Option<(crate::vt::Session, Option<u16>)>,
+        #[cfg(target_os = "macos")]
+        vt_batch: usize,
+    }
+
+    thread_local! {
+        /// Some(on) sends every picture the media engine can take to it, or none; None weighs each.
+        pub static VT_FORCE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+        /// Tiles the media engine decoded on this thread.
+        #[cfg(test)]
+        pub static VT_TILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Pixels of tiles in flight on the media engine at once.
+    #[cfg(target_os = "macos")]
+    const VT_BATCH_PX: usize = 2 << 20;
+
+    /// Coded bytes below which software finishes inside the media engine's ~5 ms setup.
+    #[cfg(target_os = "macos")]
+    const VT_BYTES: usize = 32 << 10;
+
+    /// Pixels above which FFmpeg's threads beat the engine on one HEVC picture.
+    #[cfg(target_os = "macos")]
+    const VT_HEVC_PX: usize = 4 << 20;
+
+    /// Whether the media engine beats software on these items. Software cost follows the coded
+    /// bytes and its threads, the engine's follows the pixels.
+    #[cfg(target_os = "macos")]
+    fn vt_pays(heif: &Heif, order: &[(u32, Config)], px: usize) -> bool {
+        let bytes: usize = order
+            .iter()
+            .filter_map(|&(id, _)| heif.item(id))
+            .flat_map(|item| &item.extents)
+            .map(|&(_, len)| usize::try_from(len).unwrap_or(usize::MAX))
+            .fold(0, usize::saturating_add);
+        // At least 0.1 bits a pixel: flat, low-rate pictures decode faster in software at any size.
+        if bytes < VT_BYTES || bytes.saturating_mul(80) < px {
+            return false;
+        }
+        match order {
+            [(_, (Codec::Hevc, _))] => px <= VT_HEVC_PX,
+            // dav1d runs a frame's tiles in parallel; AV1 needs two past 4096x2304.
+            [(id, (Codec::Av1, config))] => heif
+                .item(*id)
+                .and_then(|item| heif.data(item))
+                .is_some_and(|data| crate::headers::av1(config, &data).is_some_and(|(tiles, _)| tiles <= 2)),
+            _ => true,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn vt_session(heif: &Heif, order: &[(u32, Config)], tile: (usize, usize)) -> Option<(crate::vt::Session, Option<u16>)> {
+        let config = order.first()?.1;
+        if order.iter().any(|(_, c)| *c != config) {
+            return None;
+        }
+        if !VT_FORCE.get().unwrap_or_else(|| vt_pays(heif, order, tile.0 * tile.1 * order.len())) {
+            return None;
+        }
+        let (codec, matrix) = match config.0 {
+            Codec::Hevc => (crate::vt::Codec::Hevc, crate::headers::hevc_matrix(config.1)?),
+            Codec::Av1 => {
+                let data = heif.data(heif.item(order[0].0)?)?;
+                (crate::vt::Codec::Av1, crate::headers::av1(config.1, &data)?.1)
+            }
+        };
+        Some((crate::vt::Session::new(codec, config.1, tile.0 as u32, tile.1 as u32)?, matrix))
     }
 
     impl<'h, 'a> Feed<'h, 'a> {
-        /// `band` tiles to a row of the picture.
-        /// `band` tiles to a row of the picture, each `px` pixels.
-        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>, band: usize, px: usize) -> Self {
+        /// `band` tiles to a row of the picture, each `tile` big.
+        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>, band: usize, tile: (usize, usize)) -> Self {
+            let px = tile.0 * tile.1;
             let n = cores();
             // Threads pay for themselves only on big pictures; a small one decodes on its own.
             let (batch, each) = if px * order.len() < PARALLEL_PX {
@@ -1146,12 +1257,57 @@ mod decode {
                 let batch = (n.div_ceil(band.max(1)) * band.max(1)).min(order.len()).max(1);
                 (batch, (px / (PARALLEL_PX / 2)).clamp(1, (n / batch).max(1)))
             };
-            Feed { heif, order, sent: 0, done: Default::default(), pool: Default::default(), batch, each }
+            #[cfg(target_os = "macos")]
+            let (vt, vt_batch) = (vt_session(heif, &order, tile), (VT_BATCH_PX / px.max(1)).div_ceil(band.max(1)).max(1) * band.max(1));
+            Feed {
+                heif,
+                order,
+                sent: 0,
+                done: Default::default(),
+                pool: Default::default(),
+                batch,
+                each,
+                #[cfg(target_os = "macos")]
+                vt,
+                #[cfg(target_os = "macos")]
+                vt_batch,
+            }
+        }
+
+        /// The next batch through the media engine; None leaves it to the software decoders.
+        #[cfg(target_os = "macos")]
+        fn next_vt(&mut self) -> Option<()> {
+            let (session, matrix) = self.vt.as_mut()?;
+            let matrix = *matrix;
+            let end = (self.sent + self.vt_batch).min(self.order.len());
+            let data = self.order[self.sent..end]
+                .iter()
+                .map(|&(id, _)| self.heif.data(self.heif.item(id)?))
+                .collect::<Option<Vec<_>>>()?;
+            let samples: Vec<&[u8]> = data.iter().map(|d| &d[..]).collect();
+            let tiles = session
+                .decode_all(&samples)
+                .into_iter()
+                .map(|b| b.and_then(|b| Tile::vt(b, matrix)).filter(Tile::whole))
+                .collect::<Option<Vec<_>>>();
+            let Some(tiles) = tiles else {
+                self.vt = None;
+                return None;
+            };
+            self.sent = end;
+            #[cfg(test)]
+            VT_TILES.set(VT_TILES.get() + tiles.len());
+            self.done.extend(tiles);
+            Some(())
         }
 
         fn next(&mut self) -> Option<Tile> {
             if let Some(t) = self.done.pop_front() {
                 return Some(t);
+            }
+            #[cfg(target_os = "macos")]
+            if self.next_vt().is_some() {
+                return self.done.pop_front();
             }
             let end = (self.sent + self.batch).min(self.order.len());
             let work = self.order[self.sent..end]
@@ -1223,7 +1379,7 @@ mod decode {
             .flat_map(|r| (c0..c1).map(move |c| (r, c)))
             .map(|(r, c)| pic.tiles.get(r * pic.cols as usize + c).copied())
             .collect::<Option<Vec<_>>>()?;
-        let mut feed = Feed::new(heif, order, c1 - c0, tw * th);
+        let mut feed = Feed::new(heif, order, c1 - c0, (tw, th));
         let mut matrix = None;
         // The tile row above's last chroma row, for the luma rows that straddle the seam.
         let mut carry: [Vec<f32>; 2] = Default::default();
@@ -1662,6 +1818,60 @@ mod tests {
         assert!((0..6).all(|i| img.delay(i).numer_denom_ms() == (100, 1)));
     }
 
+    /// The media engine against the software decoders, picture for picture; `HEIF_VT_EXTRA` adds
+    /// files (comma-separated paths) when present.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_media_engine_matches_the_software_decoders() {
+        let mut files: Vec<(String, Vec<u8>)> = ["photo.heic", "grid.heic", "tiles.heic", "photo.avif", "grid.avif", "deep.avif", "tiles.avif"]
+            .iter()
+            .map(|n| (n.to_string(), fixture(n)))
+            .collect();
+        for path in std::env::var("HEIF_VT_EXTRA").unwrap_or_default().split(',').filter(|p| !p.is_empty()) {
+            if let Ok(b) = std::fs::read(path) {
+                files.push((path.to_string(), b));
+            }
+        }
+        let mut compared = 0;
+        for (name, bytes) in &files {
+            let heif = Heif::parse(bytes).unwrap();
+            let codec = heif.picture(heif.primary).and_then(|p| p.tiles.first().map(|t| t.1 .0));
+            let hardware = match codec {
+                Some(Codec::Hevc) => crate::vt::Codec::Hevc.hardware(),
+                Some(Codec::Av1) => crate::vt::Codec::Av1.hardware(),
+                None => false,
+            };
+            for max in [(16384, 16384), (400, 400)] {
+                VT_FORCE.set(Some(false));
+                let (pure, pw, ph) = decode(bytes, max).unwrap();
+                VT_FORCE.set(Some(true));
+                let before = VT_TILES.get();
+                let (vt, vw, vh) = decode(bytes, max).unwrap();
+                VT_FORCE.set(None);
+                let used = VT_TILES.get() - before;
+                eprintln!("{name} {max:?}: {used} tiles on the media engine (hardware: {hardware})");
+                assert_eq!((pure.dimensions(), pw, ph), (vt.dimensions(), vw, vh), "{name} {max:?}");
+                let mut diffs: [Vec<u8>; 4] = Default::default();
+                for (a, b) in pure.as_raw().chunks_exact(4).zip(vt.as_raw().chunks_exact(4)) {
+                    for c in 0..4 {
+                        diffs[c].push(a[c].abs_diff(b[c]));
+                    }
+                }
+                for (c, d) in diffs.iter_mut().enumerate() {
+                    let mean = d.iter().map(|&v| f64::from(v)).sum::<f64>() / d.len() as f64;
+                    d.sort_unstable();
+                    let p999 = d[(d.len() * 999 / 1000).min(d.len() - 1)];
+                    eprintln!("{name} {max:?} channel {c}: mean {mean:.3}, p99.9 {p999}, max {}", d[d.len() - 1]);
+                    assert!(mean < 1.0 && p999 < 4, "{name} {max:?} channel {c}: mean {mean:.3}, p99.9 {p999}");
+                }
+            }
+            compared += usize::from(hardware && VT_TILES.get() > 0);
+        }
+        // Every Apple silicon Mac decodes HEVC in hardware; virtual Macs may not.
+        #[cfg(target_arch = "aarch64")]
+        assert!(compared > 0, "no file reached the media engine");
+    }
+
     /// Damaged fixtures through the whole decode: none may panic.
     #[cfg(feature = "video")]
     #[test]
@@ -1673,17 +1883,20 @@ mod tests {
             seed ^= seed << 17;
             seed
         };
-        let clean = fixture("grid.heic");
-        for round in 0..1500 {
-            let mut f = clean.clone();
-            for _ in 0..1 + next() % 4 {
-                let at = (next() as usize) % f.len();
-                f[at] = next() as u8;
+        for (clean, rounds) in [(fixture("grid.heic"), 1500), (fixture("tiles.heic"), 600)] {
+            for round in 0..rounds {
+                #[cfg(target_os = "macos")]
+                VT_FORCE.set((round % 2 == 0).then_some(true));
+                let mut f = clean.clone();
+                for _ in 0..1 + next() % 4 {
+                    let at = (next() as usize) % f.len();
+                    f[at] = next() as u8;
+                }
+                if round % 7 == 0 {
+                    f.truncate((next() as usize) % f.len());
+                }
+                let _ = decode(&f, (40, 40));
             }
-            if round % 7 == 0 {
-                f.truncate((next() as usize) % f.len());
-            }
-            let _ = decode(&f, (40, 40));
         }
     }
 
@@ -1850,6 +2063,8 @@ mod tests {
                 if i % 10 == 0 {
                     b.truncate(seed as usize % b.len());
                 }
+                #[cfg(target_os = "macos")]
+                VT_FORCE.set((i % 2 == 0).then_some(true));
                 let _ = decode(&b, (256, 256));
                 let _ = crate::media::decode(&b, "avif", (256, 256));
             }
@@ -1859,10 +2074,43 @@ mod tests {
     /// Mutated AV1 units straight into rav1d, one thread and several: none may panic (a caught
     /// panic marks the decoder dead). `AV1_FUZZ` sets the rounds per unit (default 150).
     #[test]
+    fn reads_tiles_and_matrices_from_stream_headers() {
+        for (name, tiles) in [("photo.avif", 1), ("deep.avif", 1), ("grid.avif", 1), ("tiles.avif", 4)] {
+            let bytes = fixture(name);
+            let heif = Heif::parse(&bytes).unwrap();
+            for it in heif.items.iter().filter(|i| &i.kind == b"av01") {
+                let (_, config) = heif.config_of(it).unwrap();
+                let data = heif.data(it).unwrap();
+                let mut dec = crate::av1::Decoder::new(1, 1).unwrap();
+                let matrix = dec.send(&data).and_then(|()| dec.drain()).unwrap().signalled().0;
+                assert_eq!(crate::headers::av1(config, &data), Some((tiles, matrix)), "{name}");
+            }
+        }
+        for (name, want) in [("tiles.heic", Some(6)), ("photo.heic", None)] {
+            let bytes = fixture(name);
+            let heif = Heif::parse(&bytes).unwrap();
+            let it = heif.items.iter().find(|i| &i.kind == b"hvc1").unwrap();
+            let (_, config) = heif.config_of(it).unwrap();
+            assert_eq!(crate::headers::hevc_matrix(config), Some(want), "{name}");
+            let mut seed = 0x9E37_79B9u32;
+            for _ in 0..3000 {
+                let mut c = config.to_vec();
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                let at = seed as usize % c.len();
+                c[at] ^= 1 << (seed >> 24 & 7);
+                let _ = crate::headers::hevc_matrix(&c);
+                let _ = crate::headers::hevc_matrix(&c[..at]);
+            }
+        }
+    }
+
+    #[test]
     fn damaged_av1_never_panics() {
         let rounds = std::env::var("AV1_FUZZ").ok().and_then(|v| v.parse().ok()).unwrap_or(150u32);
         let mut units = Vec::new();
-        for name in ["photo.avif", "deep.avif", "grid.avif", "anim.avif"] {
+        for name in ["photo.avif", "deep.avif", "grid.avif", "anim.avif", "tiles.avif"] {
             let bytes = fixture(name);
             let heif = Heif::parse(&bytes).unwrap();
             for it in heif.items.iter().filter(|i| &i.kind == b"av01") {
@@ -1890,6 +2138,7 @@ mod tests {
                 if next() % 8 == 0 {
                     b.truncate(next() as usize % b.len());
                 }
+                let _ = crate::headers::av1(&[], &b);
                 for threads in [1, 3] {
                     let mut dec = crate::av1::Decoder::new(threads, threads).unwrap();
                     let _ = dec.send(&b);

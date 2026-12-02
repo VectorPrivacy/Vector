@@ -162,6 +162,10 @@ mod formats;
 #[cfg(feature = "bench")]
 pub mod bench;
 mod heif;
+#[cfg(any(target_os = "macos", test))]
+mod headers;
+#[cfg(target_os = "macos")]
+mod vt;
 mod yuv;
 
 use std::path::PathBuf;
