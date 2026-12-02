@@ -221,11 +221,11 @@ pub fn parse_edition_rumor(rumor: &UnsignedEvent) -> Result<ParsedEdition, Contr
     };
     Ok(ParsedEdition {
         author: rumor.pubkey,
-        vsk,
+        vsk: crate::community::edition::EditionText::subkind(&vsk),
         entity_id,
         version,
         prev_hash,
-        content: rumor.content.clone(),
+        content: rumor.content.as_str().into(),
         self_hash,
         created_at: rumor.created_at.as_secs(),
         inner_id: rumor.id.expect("verified rumors carry their id").to_bytes(),
@@ -362,13 +362,19 @@ impl ControlPlane {
     /// split's mandatory wrap-signature check on a restricted plane (CORD-01
     /// Write-Restricted Streams: the signature IS the write gate there).
     pub fn open(&self, wrap: &Event) -> Result<(ParsedEdition, OpenedStream), ControlError> {
-        let opened = self.opened(wrap)?;
-        Ok((opened.0.clone(), opened.1.clone()))
+        // The stream (rumor and seal) is for a re-wrap, which is rare: it is opened again rather than held.
+        let opened = stream::open_wrap_at(wrap, &self.pk, &self.conv_key, self.restricted)?;
+        if opened.seal_form != SealForm::Plaintext {
+            return Err(ControlError::NotPlaintextSealed);
+        }
+        let edition = parse_edition_rumor(&opened.rumor)?;
+        self.bound(&edition)?;
+        Ok((edition, opened))
     }
 
     /// [`Self::open`] for a reader that needs only the edition.
     pub fn open_edition(&self, wrap: &Event) -> Result<ParsedEdition, ControlError> {
-        Ok(self.opened(wrap)?.0.clone())
+        Ok((*self.opened(wrap)?).clone())
     }
 
     fn opened(&self, wrap: &Event) -> Result<Opened, ControlError> {
@@ -383,25 +389,31 @@ impl ControlPlane {
                     return Err(ControlError::NotPlaintextSealed);
                 }
                 let edition = parse_edition_rumor(&opened.rumor)?;
-                let bytes = wrap.content.len() * 2 + edition.content.len() + 512;
-                let opened = std::sync::Arc::new((edition, opened));
-                memo.lock().unwrap_or_else(|e| e.into_inner()).insert(memo_key, opened.clone(), bytes);
-                opened
+                let bytes = std::mem::size_of::<ParsedEdition>() + edition.content.len() + 64;
+                let edition = std::sync::Arc::new(edition);
+                memo.lock().unwrap_or_else(|e| e.into_inner()).insert(memo_key, edition.clone(), bytes);
+                edition
             }
         };
-        // A marked edition from another Community, re-wrapped here, is not this Community's.
-        if opened.0.binding.is_some_and(|b| self.binding.is_some_and(|mine| mine != b)) {
+        self.bound(&opened)?;
+        Ok(opened)
+    }
+
+    /// A marked edition from another Community, re-wrapped here, is not this Community's.
+    fn bound(&self, edition: &ParsedEdition) -> Result<(), ControlError> {
+        if edition.binding.is_some_and(|b| self.binding.is_some_and(|mine| mine != b)) {
             return Err(ControlError::Edition(EditionError::BadField("eb")));
         }
-        Ok(opened)
+        Ok(())
     }
 }
 
 /// Bytes per generation of the session's [`OpenedMemo`]: a follow re-reads every edition the
-/// plane serves, and a large plane runs to a few thousand of them.
-const OPENED_MEMO_BYTES: usize = 8 << 20;
+/// plane serves, and a large plane runs to a few thousand of them. Counted as held: the edition
+/// and its text, which every copy of the edition shares.
+const OPENED_MEMO_BYTES: usize = 2 << 20;
 
-type Opened = std::sync::Arc<(ParsedEdition, OpenedStream)>;
+type Opened = std::sync::Arc<ParsedEdition>;
 
 /// Control wraps already opened, in two generations: a full `cur` ages into `prev`, and a hit
 /// in `prev` moves back, so a working set within the bound never goes cold all at once.
@@ -877,10 +889,6 @@ pub async fn genesis_signed<S: crate::signer::VectorSigner + ?Sized>(
 
 #[cfg(test)]
 mod tests {
-    fn shown(r: Result<(ParsedEdition, OpenedStream), ControlError>) -> String {
-        format!("{r:?}")
-    }
-
     #[test]
     fn an_open_served_from_the_memo_is_exactly_a_fresh_open() {
         let owner = Keys::generate();
@@ -890,11 +898,11 @@ mod tests {
         assert!(!g.wraps.is_empty());
         for wrap in &g.wraps {
             forget_opened();
-            let fresh = shown(view.open(wrap));
+            let fresh = format!("{:?}", view.open(wrap).map(|(e, _)| e));
             assert!(fresh.starts_with("Ok"), "{fresh}");
+            assert_eq!(format!("{:?}", view.open_edition(wrap)), fresh, "the memo's first open is a fresh open");
             assert!(opened_held(&view, wrap), "the open is kept");
-            assert_eq!(shown(view.open(wrap)), fresh, "and served again as it was");
-            assert_eq!(format!("{:?}", view.open_edition(wrap)), format!("{:?}", view.open(wrap).map(|(e, _)| e)));
+            assert_eq!(format!("{:?}", view.open_edition(wrap)), fresh, "and served again as it was");
         }
     }
 
@@ -906,8 +914,8 @@ mod tests {
         let a = super::super::community::CommunityV2::from_genesis(&g, "A", None, vec![], 0);
         let b = super::super::community::CommunityV2::from_genesis(&other, "B", None, vec![], 0);
         forget_opened();
-        assert!(ControlPlane::of(&a).open(&g.wraps[0]).is_ok());
-        assert!(ControlPlane::of(&b).open(&g.wraps[0]).is_err(), "another Community's view opens nothing of A's");
+        assert!(ControlPlane::of(&a).open_edition(&g.wraps[0]).is_ok());
+        assert!(ControlPlane::of(&b).open_edition(&g.wraps[0]).is_err(), "another Community's view opens nothing of A's");
 
         // A bare group view checks no binding; this Community's view still does, cached or not.
         let mut legacy = a.clone();
@@ -916,10 +924,11 @@ mod tests {
         let elsewhere = super::super::derive::edition_binding(&CommunityId([0x42; 32]));
         let rumor = build_edition_rumor_bound(owner.public_key(), vsk::ROLE_V2, &[0x51; 32], 1, None, "{}", 1_000, None, Some(elsewhere));
         let (wrap, _) = seal_control_edition(&rumor, &group, &owner, Timestamp::from_secs(1_000)).unwrap();
-        assert!(ControlPlane::legacy(&group).open(&wrap).is_ok());
+        assert!(ControlPlane::legacy(&group).open_edition(&wrap).is_ok());
         assert!(opened_held(&ControlPlane::of(&legacy), &wrap), "the same address and key: one memo entry");
+        assert!(matches!(ControlPlane::of(&legacy).open(&wrap), Err(ControlError::Edition(EditionError::BadField("eb")))));
         assert!(
-            matches!(ControlPlane::of(&legacy).open(&wrap), Err(ControlError::Edition(EditionError::BadField("eb")))),
+            matches!(ControlPlane::of(&legacy).open_edition(&wrap), Err(ControlError::Edition(EditionError::BadField("eb")))),
             "an edition bound to another Community is refused whoever filled the memo"
         );
     }
@@ -929,7 +938,7 @@ mod tests {
         let owner = Keys::generate();
         let g = genesis(&owner, CommunityMetadata { name: "Ages".into(), ..Default::default() }, 1_000).unwrap();
         let held = super::super::community::CommunityV2::from_genesis(&g, "Ages", None, vec![], 0);
-        let value: Opened = std::sync::Arc::new(ControlPlane::of(&held).open(&g.wraps[0]).unwrap());
+        let value: Opened = std::sync::Arc::new(ControlPlane::of(&held).open_edition(&g.wraps[0]).unwrap());
         let half = OPENED_MEMO_BYTES / 2 + 1;
         let mut memo = OpenedMemo::default();
         memo.insert([1; 32], value.clone(), half);

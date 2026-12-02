@@ -11921,7 +11921,6 @@ fn fold_control_held(community: &CommunityV2, editions: Vec<ParsedEdition>) -> R
 
 /// A Control Plane window a settled follow read this session, which a live edition folds
 /// against instead of re-reading the plane.
-#[derive(Clone)]
 struct Held {
     epoch: u64,
     /// [`super::realtime::link_generation`] when the read began.
@@ -12024,12 +12023,15 @@ pub(crate) async fn follow_control_live(community: &CommunityV2, wrap: &Event) -
         if being_read(community.id()) {
             return None;
         }
-        let held = held_control().lock().unwrap_or_else(|e| e.into_inner()).get(&community.id().0).cloned()?;
+        // Taken, not copied: every way out below but a repeat either holds the window again or
+        // leaves a full follow to read a new one.
+        let held = held_control().lock().unwrap_or_else(|e| e.into_inner()).remove(&community.id().0)?;
         if held.epoch != community.root_epoch.0 || held.link != super::realtime::link_generation() {
             return None;
         }
         let edition = control::ControlPlane::of(community).open_edition(wrap).ok()?;
         if held.editions.iter().any(|e| e.inner_id == edition.inner_id) {
+            held_control().lock().unwrap_or_else(|e| e.into_inner()).entry(community.id().0).or_insert(held);
             return Some(ControlFollow::default());
         }
         // A Grant of mine that carries the staff key takes a remote signer to open: not on this
@@ -13160,7 +13162,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
     let standing = crate::community::roles::RoleIndex::of(&authority.roles);
     let head_index = HeadIndex::of(&authority.heads);
 
-    let mut groups: BTreeMap<(String, [u8; 32]), Vec<&ParsedEdition>> = BTreeMap::new();
+    let mut groups: BTreeMap<(crate::community::edition::EditionText, [u8; 32]), Vec<&ParsedEdition>> = BTreeMap::new();
     for e in editions {
         groups.entry((e.vsk.clone(), e.entity_id)).or_default().push(e);
     }
@@ -13374,7 +13376,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
                 .author
                 .to_bech32()
                 .unwrap_or_else(|_| head.author.to_hex());
-            pins_persist.push((channel_hex.clone(), head.content.clone(), head.version, author_npub, head.created_at));
+            pins_persist.push((channel_hex.clone(), head.content.to_string(), head.version, author_npub, head.created_at));
         } else if let Some(channel_hex) = writers_channel {
             let ledger = super::writers::Ledger::parse(&head.content).filter(|l| crate::simd::hex::bytes_to_hex_32(&l.channel) == *channel_hex);
             if let Some(ch) = out.channels.iter_mut().find(|c| crate::simd::hex::bytes_to_hex_32(&c.id.0) == *channel_hex) {
@@ -13383,7 +13385,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
                     changed = true;
                 }
             }
-            writers_persist.push((channel_hex.clone(), head.content.clone(), head.version, rebased));
+            writers_persist.push((channel_hex.clone(), head.content.to_string(), head.version, rebased));
         }
     }
     changed |= unseal_held(&mut out);
@@ -16868,11 +16870,11 @@ pub(crate) fn bench_ledger_chain(n: usize, newest_first: bool) -> std::time::Dur
         let self_hash = crate::crypto::sha256::digest(&i.to_le_bytes());
         editions.push(ParsedEdition {
             author,
-            vsk: String::new(),
+            vsk: "".into(),
             entity_id: [0; 32],
             version: i + 1,
             prev_hash: prev,
-            content: ledger.to_json(),
+            content: ledger.to_json().into(),
             self_hash,
             created_at: at / 1000,
             inner_id: self_hash,
@@ -17873,11 +17875,11 @@ mod tests {
                 let self_hash = crate::crypto::sha256::digest(&[case.to_le_bytes(), (i as u64).to_le_bytes()].concat());
                 eds.push(ParsedEdition {
                     author: author.public_key(),
-                    vsk: String::new(),
+                    vsk: "".into(),
                     entity_id: [0; 32],
                     version,
                     prev_hash,
-                    content,
+                    content: content.into(),
                     self_hash,
                     created_at,
                     inner_id: self_hash,
@@ -20480,8 +20482,8 @@ mod tests {
         let fresh = Keys::generate();
         grant_roles(&relay, &held, &fresh.public_key(), vec!["d1".repeat(32)]).await.unwrap();
         let geid = crate::community::v2::derive::grant_locator(community.id(), &fresh.public_key().to_bytes());
-        let window = held_control().lock().unwrap().get(&community.id().0).cloned().expect("still held");
-        assert!(window.editions.iter().any(|e| e.entity_id == geid), "our grant is in the window");
+        let ours = held_control().lock().unwrap().get(&community.id().0).expect("still held").editions.iter().any(|e| e.entity_id == geid);
+        assert!(ours, "our grant is in the window");
 
         let v1 = head_hash_on_relay(&relay, &community, &ch.0).await;
         let now = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
@@ -24814,7 +24816,7 @@ mod tests {
     /// The content of the edition `signer` published for `entity` at `version`.
     fn content_at(editions: &[ParsedEdition], entity: &[u8; 32], version: u64, signer: &PublicKey) -> (String, Option<[u8; 32]>, [u8; 32]) {
         let e = editions.iter().find(|e| e.entity_id == *entity && e.version == version && e.author == *signer).expect("the edition");
-        (e.content.clone(), e.prev_hash, e.inner_id)
+        (e.content.to_string(), e.prev_hash, e.inner_id)
     }
 
     #[tokio::test]
@@ -34880,7 +34882,7 @@ mod tests {
         bed.relay.publish(&wrap, &held().relays).await.unwrap();
         assert_ne!(x_first, owners);
         // The lower inner id wins, whoever signed it: what never changes settles the tie.
-        let ids: Vec<([u8; 32], String)> = fetch_control(&bed.relay, &held()).await.into_iter().filter(|e| e.vsk == vsk::WRITERS).map(|e| (e.inner_id, e.content)).collect();
+        let ids: Vec<([u8; 32], String)> = fetch_control(&bed.relay, &held()).await.into_iter().filter(|e| e.vsk == vsk::WRITERS).map(|e| (e.inner_id, e.content.to_string())).collect();
         let winner = ids.iter().min_by_key(|(id, _)| *id).map(|(_, c)| c.clone()).unwrap();
         let winner = Ledger::parse(&winner).unwrap();
         follow_control(&bed.relay, &held()).await.unwrap();
@@ -40075,11 +40077,11 @@ mod folded_chain_tests {
         let (a, b, c) = (Keys::generate().public_key(), Keys::generate().public_key(), Keys::generate().public_key());
         let edition = |version: u64, hash: u8, prev: Option<u8>, author: PublicKey| ParsedEdition {
             author,
-            vsk: String::new(),
+            vsk: "".into(),
             entity_id: entity,
             version,
             prev_hash: prev.map(|p| [p; 32]),
-            content: String::new(),
+            content: "".into(),
             self_hash: [hash; 32],
             created_at: version * 10,
             inner_id: [hash; 32],

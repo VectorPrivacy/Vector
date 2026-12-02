@@ -851,11 +851,11 @@ mod tests {
         self_hash[9..].copy_from_slice(&entity[9..]);
         ParsedEdition {
             author: *author,
-            vsk: vsk.to_string(),
+            vsk: vsk.into(),
             entity_id: entity,
             version,
             prev_hash: prev.map(|p| p.self_hash),
-            content: content.to_string(),
+            content: content.into(),
             self_hash,
             created_at: at,
             inner_id: self_hash,
