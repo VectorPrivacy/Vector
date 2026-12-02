@@ -218,3 +218,65 @@ pub fn regions() -> serde_json::Value {
 pub fn regions() -> serde_json::Value {
     serde_json::Value::Null
 }
+
+/// Each thread's CPU time so far, in ms, by name: `(name, user + system)`. Threads without a
+/// name are summed as `unnamed`.
+#[cfg(target_os = "macos")]
+pub fn thread_cpu() -> Vec<(String, f64)> {
+    // osfmk/mach/thread_info.h, thread_extended_info.
+    #[repr(C)]
+    struct ExtendedInfo {
+        user_time: u64,
+        system_time: u64,
+        cpu_usage: i32,
+        policy: i32,
+        run_state: i32,
+        flags: i32,
+        sleep_time: i32,
+        curpri: i32,
+        priority: i32,
+        maxpriority: i32,
+        name: [u8; 64],
+    }
+    const THREAD_EXTENDED_INFO: i32 = 5;
+    unsafe extern "C" {
+        fn task_threads(task: u32, list: *mut *mut u32, count: *mut u32) -> i32;
+        fn thread_info(thread: u32, flavor: i32, info: *mut i32, count: *mut u32) -> i32;
+        fn mach_port_deallocate(task: u32, name: u32) -> i32;
+        fn vm_deallocate(task: u32, address: usize, size: usize) -> i32;
+        static mach_task_self_: u32;
+    }
+    let mut out: Vec<(String, f64)> = Vec::new();
+    // SAFETY: mach calls on this task; the thread list and each port are released after use.
+    unsafe {
+        let task = mach_task_self_;
+        let (mut list, mut count) = (std::ptr::null_mut::<u32>(), 0u32);
+        if task_threads(task, &mut list, &mut count) != 0 {
+            return out;
+        }
+        for &t in std::slice::from_raw_parts(list, count as usize) {
+            let mut info: ExtendedInfo = std::mem::zeroed();
+            let mut n = (std::mem::size_of::<ExtendedInfo>() / 4) as u32;
+            if thread_info(t, THREAD_EXTENDED_INFO, (&mut info as *mut ExtendedInfo).cast(), &mut n) == 0 {
+                let end = info.name.iter().position(|&b| b == 0).unwrap_or(64);
+                let name = match std::str::from_utf8(&info.name[..end]) {
+                    Ok("") | Err(_) => "unnamed".to_string(),
+                    Ok(s) => s.to_string(),
+                };
+                let ms = (info.user_time + info.system_time) as f64 / 1e6;
+                match out.iter_mut().find(|o| o.0 == name) {
+                    Some(o) => o.1 += ms,
+                    None => out.push((name, ms)),
+                }
+            }
+            mach_port_deallocate(task, t);
+        }
+        vm_deallocate(task, list as usize, count as usize * 4);
+    }
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn thread_cpu() -> Vec<(String, f64)> {
+    Vec::new()
+}

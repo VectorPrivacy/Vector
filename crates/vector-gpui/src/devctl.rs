@@ -259,6 +259,12 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "pivx" => app.dev_pivx(rest, cx),
         "views" => gpui::draw_stats::views_time(rest != "0"),
         "freeze" => gpui::hold_animations(rest != "0"),
+        "probes" => {
+            gpui::draw_stats::probes_on(rest != "0");
+            let probes: Vec<_> = gpui::draw_stats::probes_take().into_iter().map(|(n, runs, ns)| json!([n, runs, ns as f64 / 1e6])).collect();
+            let threads: Vec<_> = crate::memprobe::thread_cpu().into_iter().map(|(n, ms)| json!([n, ms])).collect();
+            answer(json!({ "probes_name_runs_ms": probes, "threads_name_cpu_ms": threads }));
+        }
         "media" => answer(json!({ "shown": window.set_media_layers_allowed(rest != "0") })),
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),

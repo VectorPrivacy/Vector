@@ -1152,7 +1152,17 @@ pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: 
         && let Some((w, h, count)) = streamable(&bytes)
     {
         let to = within_max((w, h), max);
-        if to.0 as usize * to.1 as usize * 4 * count > ANIMATION_BUDGET {
+        let pixels = to.0 as usize * to.1 as usize * count;
+        if pixels * 4 > ANIMATION_BUDGET {
+            // Held as palette indices, a byte a pixel, it may still fit: decoded once rather
+            // than on every loop. Kept only if no frame had to go for it.
+            if pixels <= ANIMATION_BUDGET
+                && let Some((i, w, h)) = decode_as(&bytes, ext, max, false)
+                && i.frame_count() > count.div_ceil(2)
+                && i.held_bytes() <= ANIMATION_BUDGET
+            {
+                return Some(Picture::Held(i, w, h));
+            }
             if let Some(s) = Stream::start(bytes.clone(), (w, h), within_max((w, h), stream_max)) {
                 return Some(Picture::Stream(s));
             }
@@ -1165,6 +1175,14 @@ pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: 
 fn within_max((w, h): (u32, u32), max: (u32, u32)) -> (u32, u32) {
     let s = (max.0 as f32 / w.max(1) as f32).min(max.1 as f32 / h.max(1) as f32).min(1.);
     (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1))
+}
+
+/// Whether `image`, decoded from `bytes`, already holds every frame at full size: a full decode
+/// would add nothing.
+pub fn holds_whole(image: &RenderImage, bytes: &Arc<Vec<u8>>) -> bool {
+    let Some((w, h, count)) = streamable(bytes) else { return false };
+    let size = image.size(0);
+    (size.width.0, size.height.0) == (w as i32, h as i32) && image.frame_count() > count.div_ceil(2)
 }
 
 /// A GIF or animated WebP's canvas and about how many frames it has.
@@ -1298,11 +1316,14 @@ fn stream_frames(bytes: &Arc<Vec<u8>>, natural: (u32, u32), to: (u32, u32), tx: 
         let Some(mut source) = frame_source(bytes) else { return };
         let mut any = false;
         // A damaged frame ends the pass there, as browsers play what decodes.
-        while let Some(delay) = source.advance() {
+        loop {
+            let probe = gpui::draw_stats::probe_start();
+            let Some(delay) = source.advance() else { break };
             let delay = browser_delay(delay);
             let buf = source.take(scale);
             let buf = if source.bgra() { buf } else { to_bgra(buf) };
             let frame = RenderImage::new(vec![Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1))]);
+            gpui::draw_stats::probe_since("stream_decode", probe);
             if tx.send((Arc::new(frame), delay)).is_err() {
                 return;
             }
@@ -2261,13 +2282,23 @@ mod budget_tests {
     }
 
     #[test]
-    fn an_over_budget_animation_streams_at_its_drawn_size_and_native_delays() {
+    fn an_animation_that_fits_as_palette_indices_is_held_whole() {
         let bytes = gif(200, 150, 300, 4);
-        let Some(Picture::Stream(mut s)) = decode_or_stream(Arc::new(bytes), "gif", (400, 400), false, (400, 400)) else {
-            panic!("36 MB of frames at the drawn size stream");
+        let Some(Picture::Held(image, _, _)) = decode_or_stream(Arc::new(bytes), "gif", (400, 400), false, (400, 400)) else {
+            panic!("36 MB of frames as colours is 9 MB as indices: held");
         };
-        assert_eq!((s.w, s.h), (200, 150));
-        assert_eq!((s.current.size(0).width.0, s.current.size(0).height.0), (200, 150), "never enlarged, never shrunk");
+        assert_eq!(image.frame_count(), 300, "no frame dropped");
+        assert!(image.held_bytes() <= super::ANIMATION_BUDGET);
+    }
+
+    #[test]
+    fn an_over_budget_animation_streams_at_its_drawn_size_and_native_delays() {
+        let bytes = gif(400, 300, 300, 4);
+        let Some(Picture::Stream(mut s)) = decode_or_stream(Arc::new(bytes), "gif", (800, 800), false, (800, 800)) else {
+            panic!("36 MB of frames even as indices stream");
+        };
+        assert_eq!((s.w, s.h), (400, 300));
+        assert_eq!((s.current.size(0).width.0, s.current.size(0).height.0), (400, 300), "never enlarged, never shrunk");
         let mut retired = Vec::new();
         let mut now = std::time::Instant::now();
         assert_eq!(s.tick(now, true, &mut retired), Some(std::time::Duration::from_millis(40)));
@@ -2291,7 +2322,7 @@ mod budget_tests {
 
     #[test]
     fn an_over_budget_apng_streams_too() {
-        let (w, h, count) = (200u32, 150u32, 300u32);
+        let (w, h, count) = (400u32, 300u32, 300u32);
         let mut out = Vec::new();
         {
             let mut enc = png::Encoder::new(&mut out, w, h);
@@ -2306,9 +2337,9 @@ mod budget_tests {
             wr.finish().unwrap();
         }
         let Some(Picture::Stream(s)) = decode_or_stream(Arc::new(out), "png", (400, 400), false, (400, 400)) else {
-            panic!("36 MB of APNG frames at the drawn size stream");
+            panic!("144 MB of APNG frames at the drawn size stream");
         };
-        assert_eq!((s.w, s.h), (200, 150));
+        assert_eq!((s.w, s.h), (400, 300));
         assert_eq!(s.delay, 40, "its own 1/25 s");
     }
 

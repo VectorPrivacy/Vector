@@ -8,6 +8,7 @@ mod display;
 mod display_link;
 mod events;
 mod keyboard;
+mod link_idle;
 mod media_layers;
 mod pasteboard;
 mod system_notifications;

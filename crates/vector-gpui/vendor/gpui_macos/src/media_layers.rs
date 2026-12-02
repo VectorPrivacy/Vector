@@ -267,17 +267,6 @@ fn unanimated() {
     }
 }
 
-/// Runs `f` in a transaction of its own with implicit animations off.
-fn quietly(f: impl FnOnce()) {
-    // SAFETY: CATransaction's class methods, on the main thread like every layer change here.
-    unsafe {
-        let _: () = msg_send![class!(CATransaction), begin];
-        let _: () = msg_send![class!(CATransaction), setDisableActions: true];
-        f();
-        let _: () = msg_send![class!(CATransaction), commit];
-    }
-}
-
 impl MediaLayers {
     /// Whether the next present must join the transaction that changes the layers.
     pub(crate) fn joins_present(&mut self) -> bool {
@@ -393,6 +382,7 @@ impl MediaLayers {
             e.next = e.ring.len() - 1;
         }
         let surface = &e.ring[e.next];
+        let probe = gpui::draw_stats::probe_start();
         let bgra = if e.covers.is_empty() {
             bgra
         } else {
@@ -403,11 +393,18 @@ impl MediaLayers {
             }
             &e.scratch
         };
+        gpui::draw_stats::probe_since("frame_covers", probe);
+        let probe = gpui::draw_stats::probe_start();
         surface.write(bgra, w, h, true);
+        gpui::draw_stats::probe_since("surface_write", probe);
         // SAFETY: an IOSurfaceRef is a valid object for a layer's contents.
         let contents = unsafe { &*surface.0.cast::<AnyObject>() };
+        let probe = gpui::draw_stats::probe_start();
+        // Every frame shown in this run loop turn goes out in its one implicit commit.
+        unanimated();
         // SAFETY: the surface outlives its use as contents: the ring holds it until the layer goes.
-        quietly(|| unsafe { e.layer.setContents(Some(contents)) });
+        unsafe { e.layer.setContents(Some(contents)) };
+        gpui::draw_stats::probe_since("set_contents", probe);
         e.next = (e.next + 1) % RING;
     }
 }

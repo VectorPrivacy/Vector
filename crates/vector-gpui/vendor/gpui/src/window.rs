@@ -5978,7 +5978,9 @@ impl Window {
                     continue;
                 }
                 if let Some(bytes) = now.as_bytes(0) {
+                    let probe = draw_stats::probe_start();
                     self.platform_window.show_media_frame(id, &bytes);
+                    draw_stats::probe_since("show_media_frame", probe);
                 }
                 r.data = now;
                 continue;
@@ -6615,6 +6617,12 @@ impl Window {
     /// Moves every animated picture on screen to its due frame by swapping tiles in the
     /// presented scene: no render, layout or paint unless something else asked for one.
     pub(crate) fn step_animations(&mut self, cx: &mut App) {
+        let probe = draw_stats::probe_start();
+        self.step_animations_now(cx);
+        draw_stats::probe_since("step_animations", probe);
+    }
+
+    fn step_animations_now(&mut self, cx: &mut App) {
         const FULL_DRAW_EVERY: Duration = Duration::from_secs(30);
         let held = ANIMATIONS_HELD.get();
         // A pending redraw still steps first: cached panes replay these tiles, so a hover
@@ -6657,8 +6665,12 @@ impl Window {
             if ix != shown
                 && let Some(id) = r.media
             {
+                let probe = draw_stats::probe_start();
                 if let Some(bytes) = r.data.as_bytes(ix) {
+                    draw_stats::probe_since("frame_bytes", probe);
+                    let probe = draw_stats::probe_start();
                     self.platform_window.show_media_frame(id, &bytes);
+                    draw_stats::probe_since("show_media_frame", probe);
                 }
                 r.shown = ix;
             } else if ix != shown {
@@ -12439,6 +12451,46 @@ pub mod draw_stats {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Instant;
+
+    static PROBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static PROBES: Mutex<Vec<(&'static str, u64, u64)>> = Mutex::new(Vec::new());
+
+    /// Starts or stops [`probe`] and [`probe_since`] recording.
+    pub fn probes_on(on: bool) {
+        PROBING.store(on, Ordering::Relaxed);
+    }
+
+    /// When probes record, now: hand it to [`probe_since`] when the work is done.
+    pub fn probe_start() -> Option<Instant> {
+        PROBING.load(Ordering::Relaxed).then(Instant::now)
+    }
+
+    /// One run of `name`, timed from [`probe_start`].
+    pub fn probe_since(name: &'static str, from: Option<Instant>) {
+        if let Some(from) = from {
+            probe(name, from.elapsed());
+        }
+    }
+
+    /// One run of `name` that took `took`; any thread.
+    pub fn probe(name: &'static str, took: std::time::Duration) {
+        if !PROBING.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut v = PROBES.lock().unwrap_or_else(|e| e.into_inner());
+        match v.iter_mut().find(|p| p.0 == name) {
+            Some(p) => {
+                p.1 += 1;
+                p.2 += took.as_nanos() as u64;
+            }
+            None => v.push((name, 1, took.as_nanos() as u64)),
+        }
+    }
+
+    /// Each probe's `(name, runs, nanoseconds)` since the last call.
+    pub fn probes_take() -> Vec<(&'static str, u64, u64)> {
+        std::mem::take(&mut *PROBES.lock().unwrap_or_else(|e| e.into_inner()))
+    }
 
     static DRAWS: AtomicU64 = AtomicU64::new(0);
     static NANOS: AtomicU64 = AtomicU64::new(0);

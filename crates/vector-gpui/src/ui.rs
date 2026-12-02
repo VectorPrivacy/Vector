@@ -10231,10 +10231,12 @@ impl VectorApp {
             app.update(cx, |app, cx| {
                 app.streams_armed.set(false);
                 let moving = window.is_window_active() && !gpui::animations_asleep() && gpui::animations_held().is_none();
+                let probe = gpui::draw_stats::probe_start();
                 let mut media = app.media.borrow_mut();
                 media.mark_streams_seen(window);
                 let next = media.tick_streams(moving);
                 window.present_live();
+                gpui::draw_stats::probe_since("stream_step", probe);
                 for old in media.stream_retired.drain(..) {
                     let _ = window.drop_image(old);
                 }

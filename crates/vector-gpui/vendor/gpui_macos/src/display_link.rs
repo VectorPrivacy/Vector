@@ -349,6 +349,9 @@ pub struct WindowFrameSource {
     frame_requests: DispatchRetained<DispatchSource>,
     registration: Option<(CGDirectDisplayID, SubscriberId)>,
     signal: Arc<PlatformFrameSignal>,
+    /// Ticks still arrive but wait, coalesced, until resumed: an idle window's main thread
+    /// sleeps through them, and a resume delivers the next frame at once.
+    suspended: bool,
 }
 
 impl WindowFrameSource {
@@ -371,11 +374,23 @@ impl WindowFrameSource {
             frame_requests,
             registration: None,
             signal: Arc::new(PlatformFrameSignal::new()),
+            suspended: false,
+        }
+    }
+
+    pub fn set_suspended(&mut self, suspended: bool) {
+        if suspended != std::mem::replace(&mut self.suspended, suspended) {
+            if suspended {
+                self.frame_requests.suspend();
+            } else {
+                self.frame_requests.resume();
+            }
         }
     }
 
     pub fn start(&mut self, display_id: CGDirectDisplayID) -> Result<()> {
         self.stop();
+        self.set_suspended(false);
         let subscriber_id =
             subscribe(display_id, self.frame_requests.clone(), self.signal.clone())?;
         self.registration = Some((display_id, subscriber_id));
@@ -397,6 +412,7 @@ impl WindowFrameSource {
 impl Drop for WindowFrameSource {
     fn drop(&mut self) {
         self.stop();
+        self.set_suspended(false);
         // Unsubscribing makes this source unreachable from the output
         // callback, so unlike before (ZED-7XR) it is safe to actually release
         // it. Cancelling first guarantees the event handler never runs again;

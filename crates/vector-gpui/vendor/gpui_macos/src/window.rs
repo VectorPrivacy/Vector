@@ -659,6 +659,7 @@ struct MacWindowState {
     cursor_style: CursorStyle,
     cursor_visible: Arc<AtomicBool>,
     frame_source: FrameSource,
+    link_idle: Rc<crate::link_idle::LinkIdle>,
     renderer: renderer::Renderer,
     media: crate::media_layers::MediaLayers,
     request_frame_callback: Option<Box<dyn FnMut(RequestFrameOptions)>>,
@@ -866,6 +867,7 @@ impl MacWindowState {
                     .get_or_insert_with(|| WindowFrameSource::new(data, step))
                     .start(display_id)
                     .log_err();
+                self.link_idle.started();
             }
         }
     }
@@ -981,6 +983,8 @@ pub(crate) struct MacWindow(
     /// The Metal link's frame waker, kept outside the lock so waking never
     /// waits on it. `None` when a `CVDisplayLink` paces frames.
     Option<Rc<MetalFrames>>,
+    /// The same for a `CVDisplayLink` let go while idle.
+    Rc<crate::link_idle::LinkIdle>,
 );
 
 impl MacWindow {
@@ -1111,6 +1115,8 @@ impl MacWindow {
             assert!(!native_view.is_null());
 
             let metal_frames = MetalFrameSource::is_available().then(Rc::<MetalFrames>::default);
+            let link_idle = Rc::<crate::link_idle::LinkIdle>::default();
+            let _ = link_idle.executor.set(foreground_executor.clone());
             let state = Rc::new(Mutex::new(MacWindowState {
                 handle,
                 path_release_pending: false,
@@ -1126,6 +1132,7 @@ impl MacWindow {
                     Some(metal_frames) => FrameSource::Metal(metal_frames.clone()),
                     None => FrameSource::DisplayLink(None),
                 },
+                link_idle: link_idle.clone(),
                 renderer,
                 media: Default::default(),
                 request_frame_callback: None,
@@ -1170,7 +1177,7 @@ impl MacWindow {
                 accesskit_adapter: None,
                 sheet_parent: None,
             }));
-            let mut window = Self(state, marker, metal_frames);
+            let mut window = Self(state, marker, metal_frames, link_idle);
 
             (*native_window)
                 .class()
@@ -2149,6 +2156,7 @@ impl PlatformWindow for MacWindow {
 
     fn draw(&self, scene: &gpui::Scene) {
         let mut this = self.0.lock();
+        this.link_idle.drew();
         if !this.media.joins_present() {
             this.renderer.draw(scene);
         } else {
@@ -2202,11 +2210,21 @@ impl PlatformWindow for MacWindow {
     fn schedule_frame(&self) {
         if let Some(metal_frames) = &self.2 {
             metal_frames.wake();
+        } else if self.3.wake() {
+            resume_link(&Rc::downgrade(&self.0), &Rc::downgrade(&self.3));
         }
     }
 
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
-        let metal_frames = Rc::downgrade(self.2.as_ref()?);
+        let Some(metal_frames) = &self.2 else {
+            let (idle, state) = (Rc::downgrade(&self.3), Rc::downgrade(&self.0));
+            return Some(Rc::new(move || {
+                if idle.upgrade().is_some_and(|idle| idle.wake()) {
+                    resume_link(&state, &idle);
+                }
+            }));
+        };
+        let metal_frames = Rc::downgrade(metal_frames);
         Some(Rc::new(move || {
             if let Some(metal_frames) = metal_frames.upgrade() {
                 metal_frames.wake();
@@ -3463,6 +3481,8 @@ extern "C" fn step(view: *mut c_void) {
     let mut lock = window_state.lock();
 
     if let Some(mut callback) = lock.request_frame_callback.take() {
+        let idle = lock.link_idle.clone();
+        idle.begin();
         let signal = match &lock.frame_source {
             FrameSource::DisplayLink(Some(frame_source)) => frame_source.take_signal(),
             _ => None,
@@ -3472,13 +3492,46 @@ extern "C" fn step(view: *mut c_void) {
             |(at, source)| (Some(at), source),
         );
         drop(lock);
+        let probe = gpui::draw_stats::probe_start();
         callback(RequestFrameOptions {
             signal_at,
             signal_source,
             ..Default::default()
         });
-        window_state.lock().request_frame_callback = Some(callback);
+        gpui::draw_stats::probe_since("frame_callback", probe);
+        let mut lock = window_state.lock();
+        lock.request_frame_callback = Some(callback);
+        if idle.end()
+            && let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source
+        {
+            frame_source.set_suspended(true);
+        }
     }
+}
+
+/// Takes back a link let go while idle: now if the window's state is free, else straight after
+/// whatever holds it.
+fn resume_link(state: &std::rc::Weak<Mutex<MacWindowState>>, idle: &std::rc::Weak<crate::link_idle::LinkIdle>) {
+    fn resume(lock: &mut MacWindowState) {
+        if let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source {
+            frame_source.set_suspended(false);
+        }
+    }
+    let Some(window_state) = state.upgrade() else { return };
+    if let Some(mut lock) = window_state.try_lock() {
+        resume(&mut lock);
+        return;
+    }
+    let Some(idle) = idle.upgrade() else { return };
+    let Some(executor) = idle.executor.get() else { return };
+    let state = state.clone();
+    executor
+        .spawn(async move {
+            if let Some(window_state) = state.upgrade() {
+                resume(&mut window_state.lock());
+            }
+        })
+        .detach();
 }
 
 fn metal_frame(
@@ -3497,11 +3550,13 @@ fn metal_frame(
     lock.renderer.set_frame_drawable(Some(update.drawable()));
     drop(lock);
     metal_frames.begin_frame();
+    let probe = gpui::draw_stats::probe_start();
     callback(RequestFrameOptions {
         signal_at,
         signal_source: FrameRequestSource::NativeCallback,
         ..Default::default()
     });
+    gpui::draw_stats::probe_since("frame_callback", probe);
     let mut lock = window_state.lock();
     lock.request_frame_callback = Some(callback);
     // A frame with nothing to draw leaves its drawable unused; releasing it

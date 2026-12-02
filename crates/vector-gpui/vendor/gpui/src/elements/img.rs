@@ -1571,6 +1571,7 @@ fn arm(window: &mut Window, cx: &mut App, key: (crate::WindowId, bool), at: Inst
             cx.background_executor().timer(at - Instant::now()).await;
             let current = WAKES.with(|w| w.borrow().get(&key).copied());
             if current == Some(at) {
+                crate::draw_stats::probe(if key.1 { "wake_redraw" } else { "wake_step" }, Duration::ZERO);
                 WAKES.with(|w| w.borrow_mut().remove(&key));
                 cx.update(|window, cx| {
                     if !key.1 {

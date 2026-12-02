@@ -88,6 +88,7 @@ impl Viewer {
             (side(v.width), side(v.height))
         };
         if let Some(full) = open.full.clone() {
+            let have = open.image.clone();
             cx.spawn(async move |this, cx| {
                 let bytes = if let Some(url) = full.url.clone() {
                     if url.starts_with("https://") {
@@ -112,13 +113,18 @@ impl Viewer {
                         .await
                 };
                 let Some(bytes) = bytes else { return };
+                let bytes = Arc::new(bytes);
+                // An animation the chat already holds whole is the very copy a decode would make.
+                if have.frame_count() > 1 && crate::media::holds_whole(&have, &bytes) {
+                    return;
+                }
                 let ext = match &full.url {
                     Some(_) => crate::backend::inline::sniff(&bytes).unwrap_or("png").to_string(),
                     None => full.ext.clone(),
                 };
                 let Some(picture) = cx
                     .background_executor()
-                    .spawn(async move { crate::media::decode_or_stream(Arc::new(bytes), &ext, FULL_MAX, false, room) })
+                    .spawn(async move { crate::media::decode_or_stream(bytes, &ext, FULL_MAX, false, room) })
                     .await
                 else {
                     return;
