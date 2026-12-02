@@ -93,8 +93,13 @@ pub(crate) fn place(
         && (s.bounds.size.height.0 - source.size.height * fh).abs() < 0.01
         && whole(s.bounds.origin.x.0 - sx0)
         && whole(s.bounds.origin.y.0 - sy0);
+    let scale = [
+        s.bounds.size.width.0 / (source.size.width * fw).max(f32::EPSILON),
+        s.bounds.size.height.0 / (source.size.height * fh).max(f32::EPSILON),
+    ];
     let grid = Grid {
-        origin: [s.bounds.origin.x.0 - sx0, s.bounds.origin.y.0 - sy0],
+        origin: [s.bounds.origin.x.0 - sx0 * scale[0], s.bounds.origin.y.0 - sy0 * scale[1]],
+        scale,
         size: [frame_size.width.0, frame_size.height.0],
         one_to_one,
     };
@@ -122,12 +127,15 @@ pub(crate) fn place(
 }
 
 /// Where a frame's pixels land in the window: pixel (x, y) is centred on
-/// `origin + (x + 0.5, y + 0.5)`.
+/// `origin + ((x + 0.5) * scale.0, (y + 0.5) * scale.1)`.
 struct Grid {
     origin: [f32; 2],
+    /// Window pixels per frame pixel.
+    scale: [f32; 2],
     size: [i32; 2],
-    /// Frame pixels land one to one on whole window pixels; otherwise the compositor scales the
-    /// frame, and only one colour over all of it blends the same, up to rounding.
+    /// Frame pixels land one to one on whole window pixels: fills blend into them exactly.
+    /// Otherwise the compositor scales the frame, and a fill blended into it first matches the
+    /// window's own blend only where it varies little from one pixel to the next.
     one_to_one: bool,
 }
 
@@ -210,18 +218,49 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
     }
     let f = &q.content_mask.fade;
     let faded = f.top_len.0 > 0. || f.bottom_len.0 > 0. || f.left_len.0 > 0. || f.right_len.0 > 0.;
-    if !grid.one_to_one {
-        if gradient || faded || clip != area {
+    let (solid, c0, c1) = (rgba(bg.solid), rgba(bg.colors[0].color), rgba(bg.colors[1].color));
+    let scaled = !grid.one_to_one;
+    // Scaled, each window pixel mixes neighbouring frame pixels: the fill's edges must fall
+    // outside the picture shown or where the fill is all but clear, and its dither, drawn per
+    // window pixel, can't be reproduced.
+    let mut clip = clip;
+    if scaled {
+        if grid.scale[0] < 0.999 || grid.scale[1] < 0.999 {
             return None;
         }
-        let all = Bounds { origin: point(DevicePixels(0), DevicePixels(0)), size: size(DevicePixels(grid.size[0]), DevicePixels(grid.size[1])) };
-        return Some(Some(MediaCover { rect: all, blend: vec![blend(rgba(bg.solid))] }));
+        let alpha = |p: [f32; 2]| {
+            let c = if gradient { fill_gradient(bg, p, &q.bounds, c0, c1, false) } else { solid };
+            c[3] * fade_alpha(p, &q.content_mask)
+        };
+        let lit = q.bounds.intersect(&q.content_mask.bounds);
+        let (l, t) = (area.origin.x.0, area.origin.y.0);
+        let (r, b) = (l + area.size.width.0, t + area.size.height.0);
+        let (xs, ys) = ([l, (l + r) / 2., r], [t, (t + b) / 2., b]);
+        let clear = |edge: f32, lo: f32, hi: f32, at: &dyn Fn(f32) -> [f32; 2], along: &[f32; 3]| {
+            edge <= lo || edge >= hi || along.iter().all(|&v| alpha(at(v)) * 255. <= 2.)
+        };
+        let (ll, lt) = (lit.origin.x.0, lit.origin.y.0);
+        let (lr, lb) = (ll + lit.size.width.0, lt + lit.size.height.0);
+        if !clear(ll, l, r, &|v| [ll, v], &ys)
+            || !clear(lr, l, r, &|v| [lr, v], &ys)
+            || !clear(lt, t, b, &|v| [v, lt], &xs)
+            || !clear(lb, t, b, &|v| [v, lb], &xs)
+        {
+            return None;
+        }
+        // Frame pixels just past the picture shown still mix into its edge pixels: the fill
+        // carries on over them where it ends beyond the picture.
+        let reach = |edge: f32, lo: f32, hi: f32, k: f32, out: f32| if edge <= lo || edge >= hi { edge + out * k } else { edge };
+        let (cl, ct) = (reach(ll, l, r, grid.scale[0], -1.), reach(lt, t, b, grid.scale[1], -1.));
+        let (cr, cb) = (reach(lr, l, r, grid.scale[0], 1.), reach(lb, t, b, grid.scale[1], 1.));
+        clip = Bounds { origin: point(ScaledPixels(cl), ScaledPixels(ct)), size: size(ScaledPixels(cr - cl), ScaledPixels(cb - ct)) };
     }
     // Frame pixels whose centres the quad covers, as the rasteriser picks window pixels.
-    let first = |edge: f32, origin: f32, len: i32| ((edge - 0.5 - origin).ceil() as i32).clamp(0, len);
+    let first = |edge: f32, origin: f32, scale: f32, len: i32| ((((edge - origin) / scale) - 0.5).ceil() as i32).clamp(0, len);
     let [ox, oy] = grid.origin;
-    let (x0, x1) = (first(clip.origin.x.0, ox, grid.size[0]), first((clip.origin.x + clip.size.width).0, ox, grid.size[0]));
-    let (y0, y1) = (first(clip.origin.y.0, oy, grid.size[1]), first((clip.origin.y + clip.size.height).0, oy, grid.size[1]));
+    let [kx, ky] = grid.scale;
+    let (x0, x1) = (first(clip.origin.x.0, ox, kx, grid.size[0]), first((clip.origin.x + clip.size.width).0, ox, kx, grid.size[0]));
+    let (y0, y1) = (first(clip.origin.y.0, oy, ky, grid.size[1]), first((clip.origin.y + clip.size.height).0, oy, ky, grid.size[1]));
     let (w, h) = (x1 - x0, y1 - y0);
     if w <= 0 || h <= 0 {
         return Some(None);
@@ -234,12 +273,11 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
     if w.saturating_mul(h) > MAX_COVER_PIXELS {
         return None;
     }
-    let (solid, c0, c1) = (rgba(bg.solid), rgba(bg.colors[0].color), rgba(bg.colors[1].color));
     let mut out = Vec::with_capacity(w as usize * h as usize);
     for y in y0..y1 {
         for x in x0..x1 {
-            let p = [ox + x as f32 + 0.5, oy + y as f32 + 0.5];
-            let mut color = if gradient { fill_gradient(bg, p, &q.bounds, c0, c1) } else { solid };
+            let p = [ox + (x as f32 + 0.5) * kx, oy + (y as f32 + 0.5) * ky];
+            let mut color = if gradient { fill_gradient(bg, p, &q.bounds, c0, c1, !scaled) } else { solid };
             color[3] *= fade_alpha(p, &q.content_mask);
             out.push(blend(color));
         }
@@ -272,8 +310,8 @@ fn rgba(c: Hsla) -> [f32; 4] {
     [r + m, g + m, b + m, c.a]
 }
 
-/// The shader's sRGB linear gradient at pixel centre `p`, dither included.
-fn fill_gradient(bg: &Background, p: [f32; 2], bounds: &Bounds<ScaledPixels>, c0: [f32; 4], c1: [f32; 4]) -> [f32; 4] {
+/// The shader's sRGB linear gradient at pixel centre `p`, with its dither when `dither`.
+fn fill_gradient(bg: &Background, p: [f32; 2], bounds: &Bounds<ScaledPixels>, c0: [f32; 4], c1: [f32; 4], dither: bool) -> [f32; 4] {
     let radians = ((bg.gradient_angle_or_pattern_height % 360.) - 90.) * (std::f32::consts::PI / 180.);
     let mut dir = [radians.cos(), radians.sin()];
     let (bw, bh) = (bounds.size.width.0, bounds.size.height.0);
@@ -291,6 +329,9 @@ fn fill_gradient(bg: &Background, p: [f32; 2], bounds: &Bounds<ScaledPixels>, c0
     let mut color = [0.; 4];
     for i in 0..4 {
         color[i] = c0[i] + (c1[i] - c0[i]) * t;
+    }
+    if !dither {
+        return color;
     }
     let fract = |v: f32| v - v.floor();
     let seed = [p[0] * 0.618_034, p[1] * 0.618_034];
