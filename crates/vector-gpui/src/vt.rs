@@ -1,5 +1,5 @@
-//! Hardware HEVC and AV1 decoding through VideoToolbox, into IOSurface-backed pixel buffers a
-//! compositor layer can show as they are.
+//! Hardware H.264, HEVC and AV1 decoding through VideoToolbox, into IOSurface-backed pixel
+//! buffers a compositor layer can show as they are, or BGRA scaled on the GPU.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -9,14 +9,15 @@ use std::time::{Duration, Instant};
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFAllocatorNull};
 use objc2_core_media::{
     CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMTime, CMVideoFormatDescriptionCreate,
-    kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, kCMVideoCodecType_AV1, kCMVideoCodecType_HEVC,
+    kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, kCMVideoCodecType_AV1, kCMVideoCodecType_H264,
+    kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
     CVImageBuffer, CVPixelBuffer, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
     CVPixelBufferGetHeight, CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetPlaneCount,
     CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
-    kCVPixelBufferIOSurfacePropertiesKey,
-    kCVPixelBufferMetalCompatibilityKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+    kCVPixelBufferHeightKey, kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
+    kCVPixelBufferWidthKey, kCVPixelFormatType_32BGRA, kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
     kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
 };
@@ -27,6 +28,7 @@ use objc2_video_toolbox::{
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Codec {
+    H264,
     Hevc,
     Av1,
 }
@@ -34,6 +36,7 @@ pub enum Codec {
 impl Codec {
     fn fourcc(self) -> u32 {
         match self {
+            Codec::H264 => kCMVideoCodecType_H264,
             Codec::Hevc => kCMVideoCodecType_HEVC,
             Codec::Av1 => kCMVideoCodecType_AV1,
         }
@@ -56,6 +59,7 @@ pub fn prewarm() {
 }
 
 /// A decoded picture, retained.
+#[derive(Clone)]
 pub struct Buffer(CFRetained<CVPixelBuffer>);
 
 // SAFETY: CoreVideo buffers are reference counted thread-safely, and only read once decoded.
@@ -65,6 +69,35 @@ unsafe impl Sync for Buffer {}
 impl Buffer {
     pub fn pixel_buffer(&self) -> &CVPixelBuffer {
         &self.0
+    }
+
+    /// A BGRA buffer's rows packed into `out`, `width` by `height`; false for any other shape.
+    pub fn copy_bgra(&self, width: usize, height: usize, out: &mut [u8]) -> bool {
+        let pb = self.pixel_buffer();
+        if CVPixelBufferGetPixelFormatType(pb) != kCVPixelFormatType_32BGRA
+            || CVPixelBufferGetWidth(pb) != width
+            || CVPixelBufferGetHeight(pb) != height
+            || out.len() < width * height * 4
+        {
+            return false;
+        }
+        // SAFETY: a live buffer, unlocked below.
+        if unsafe { CVPixelBufferLockBaseAddress(pb, CVPixelBufferLockFlags::ReadOnly) } != 0 {
+            return false;
+        }
+        let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0);
+        let base = if base.is_null() { objc2_core_video::CVPixelBufferGetBaseAddress(pb) } else { base };
+        let stride = objc2_core_video::CVPixelBufferGetBytesPerRow(pb);
+        if !base.is_null() {
+            for y in 0..height {
+                // SAFETY: row `y` of a mapped buffer `stride` bytes a row, `width * 4` of them pixels.
+                let row = unsafe { std::slice::from_raw_parts((base as *const u8).add(y * stride), width * 4) };
+                out[y * width * 4..(y + 1) * width * 4].copy_from_slice(row);
+            }
+        }
+        // SAFETY: locked above.
+        unsafe { CVPixelBufferUnlockBaseAddress(pb, CVPixelBufferLockFlags::ReadOnly) };
+        !base.is_null()
     }
 }
 
@@ -190,13 +223,26 @@ const KINDS: [(u32, u8, bool); 4] = [
 /// 4:2:0 at 8 or 10 bits from the codec's configuration box, the one shape asked of the hardware.
 fn plain_420(codec: Codec, config: &[u8]) -> bool {
     match codec {
+        // avcC: version 1, then a 4:2:0 profile (Baseline, Main, Extended, High, High 10).
+        Codec::H264 => config.len() > 6 && config[0] == 1 && matches!(config[1], 66 | 77 | 88 | 100 | 110),
         Codec::Hevc => config.len() > 18 && config[16] & 3 == 1 && matches!(config[17] & 7, 0 | 2) && config[17] & 7 == config[18] & 7,
         Codec::Av1 => config.len() > 2 && config[2] & 0x3C == 0x0C,
     }
 }
 
 impl Session {
-    fn new(codec: Codec, config: &[u8], width: u32, height: u32) -> Option<Session> {
+    /// `config` is the `avcC`, `hvcC` or `av1C` box payload; None where the hardware cannot take it.
+    pub fn new(codec: Codec, config: &[u8], width: u32, height: u32) -> Option<Session> {
+        Self::open(codec, config, width, height, None)
+    }
+
+    /// As [`Session::new`], its pictures BGRA at `out`, scaled and converted by the GPU with the
+    /// stream's own colour matrix and range.
+    pub fn scaled(codec: Codec, config: &[u8], width: u32, height: u32, out: (u32, u32)) -> Option<Session> {
+        Self::open(codec, config, width, height, Some(out))
+    }
+
+    fn open(codec: Codec, config: &[u8], width: u32, height: u32, bgra: Option<(u32, u32)>) -> Option<Session> {
         if !codec.hardware() || !plain_420(codec, config) || width == 0 || height == 0 {
             return None;
         }
@@ -211,6 +257,7 @@ impl Session {
             )
         };
         let name = CFString::from_static_str(match codec {
+            Codec::H264 => "avcC", // i18n-exempt: a box type
             Codec::Hevc => "hvcC", // i18n-exempt: a box type
             Codec::Av1 => "av1C",  // i18n-exempt: a box type
         });
@@ -230,10 +277,21 @@ impl Session {
         let kinds: Vec<CFRetained<CFNumber>> = KINDS.iter().map(|&(k, _, _)| CFNumber::new_i32(k as i32)).collect();
         let kinds = objc2_core_foundation::CFArray::<CFNumber>::from_retained_objects(&kinds);
         let none = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
-        let attrs = CFDictionary::<CFString, CFType>::from_slices(
-            &[fmt_key, io_key, metal_key],
-            &[kinds.as_ref(), none.as_ref(), CFBoolean::new(true).as_ref()],
-        );
+        let attrs = match bgra {
+            None => CFDictionary::<CFString, CFType>::from_slices(
+                &[fmt_key, io_key, metal_key],
+                &[kinds.as_ref(), none.as_ref(), CFBoolean::new(true).as_ref()],
+            ),
+            Some((w, h)) => {
+                // SAFETY: CoreVideo constants, valid for the process.
+                let (w_key, h_key) = unsafe { (kCVPixelBufferWidthKey, kCVPixelBufferHeightKey) };
+                let (fmt, w, h) = (CFNumber::new_i32(kCVPixelFormatType_32BGRA as i32), CFNumber::new_i32(w as i32), CFNumber::new_i32(h as i32));
+                CFDictionary::<CFString, CFType>::from_slices(
+                    &[fmt_key, w_key, h_key, io_key],
+                    &[fmt.as_ref(), w.as_ref(), h.as_ref(), none.as_ref()],
+                )
+            }
+        };
         let out: Box<Outputs> = Box::default();
         let record = VTDecompressionOutputCallbackRecord {
             decompressionOutputCallback: Some(decoded),
@@ -248,6 +306,11 @@ impl Session {
         // SAFETY: created above with a retain count of one, handed over here.
         let session = unsafe { CFRetained::from_raw(session) };
         Some(Session { session, format, out })
+    }
+
+    /// One sample, its picture once decoded.
+    pub fn decode(&mut self, sample: &[u8]) -> Option<Buffer> {
+        self.decode_all(&[sample]).pop().flatten()
     }
 
     fn decode_all(&mut self, samples: &[&[u8]]) -> Vec<Option<Buffer>> {

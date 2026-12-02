@@ -167,6 +167,10 @@ fn rotation(stream: &ffmpeg::format::stream::Stream) -> u16 {
 enum Pic {
     Ff(ffmpeg::frame::Video),
     Av1(crate::av1::Picture),
+    /// VideoToolbox's and its presentation time: 4:2:0 as decoded, or BGRA already at the size
+    /// asked for where the GPU scales.
+    #[cfg(target_os = "macos")]
+    Vt(crate::vt::Buffer, i64, Look),
 }
 
 impl Pic {
@@ -179,6 +183,30 @@ enum Dec {
     Ff(ffmpeg::decoder::Video),
     /// With the stream's coded size.
     Av1(crate::av1::Decoder, (u32, u32)),
+    #[cfg(target_os = "macos")]
+    Vt(Vt),
+}
+
+/// A hardware picture's display size and matrix, from the stream.
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy)]
+struct Look {
+    size: (u32, u32),
+    bt709: bool,
+    full: bool,
+}
+
+/// The hardware decoder, its pictures put back in presentation order: it hands them out in
+/// decode order.
+#[cfg(target_os = "macos")]
+struct Vt {
+    session: crate::vt::Session,
+    size: (u32, u32),
+    /// Pictures decoded and not yet out, by presentation time.
+    held: std::collections::BTreeMap<i64, crate::vt::Buffer>,
+    look: Look,
+    /// How many a picture may wait behind: the stream's reorder depth.
+    depth: usize,
 }
 
 struct Video {
@@ -223,6 +251,8 @@ impl Video {
         let (w, h) = match &self.decoder {
             Dec::Ff(d) => (d.width(), d.height()),
             Dec::Av1(_, size) => *size,
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => v.size,
         };
         if self.rot % 180 == 90 { (h, w) } else { (w, h) }
     }
@@ -231,6 +261,8 @@ impl Video {
         let t = match f {
             Pic::Ff(f) => f.timestamp(),
             Pic::Av1(p) => Some(p.timestamp()).filter(|&t| t != i64::MIN),
+            #[cfg(target_os = "macos")]
+            Pic::Vt(_, t, _) => Some(*t),
         };
         t.map_or(0, |t| (t as f64 * self.tb * 1000.).max(0.) as u64)
     }
@@ -248,6 +280,13 @@ impl Video {
             Dec::Av1(d, _) => {
                 let p = if eof { d.drain() } else { d.picture().ok().flatten() };
                 p.map(|p| *frame = Pic::Av1(p)).is_some()
+            }
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => {
+                if !eof && v.held.len() <= v.depth {
+                    return false;
+                }
+                v.held.pop_first().map(|(t, b)| *frame = Pic::Vt(b, t, v.look)).is_some()
             }
         }
     }
@@ -284,6 +323,14 @@ impl Video {
                             let _ = d.send_at(data, packet.pts().unwrap_or(i64::MIN));
                         }
                     }
+                    #[cfg(target_os = "macos")]
+                    Dec::Vt(v) => {
+                        if let (Some(data), Some(pts)) = (packet.data(), packet.pts())
+                            && let Some(b) = v.session.decode(data)
+                        {
+                            v.held.insert(pts, b);
+                        }
+                    }
                 },
                 Ok(()) => {}
                 Err(_) => {
@@ -300,7 +347,54 @@ impl Video {
         match &mut self.decoder {
             Dec::Ff(d) => d.flush(),
             Dec::Av1(d, _) => d.flush(),
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => v.held.clear(),
         }
+    }
+
+    /// Playback through the hardware decoder where it takes the stream. Its 4:2:0 pictures go
+    /// through the same conversion as FFmpeg's, so they draw identically; `VECTOR_VT_VIDEO=gpu`
+    /// has the GPU scale them to BGRA at `target` instead (the clip unturned only).
+    #[cfg(target_os = "macos")]
+    fn use_hardware(&mut self, target: (u32, u32)) {
+        let mode = std::env::var("VECTOR_VT_VIDEO").unwrap_or_default();
+        let gpu = mode == "gpu" && self.rot == 0;
+        if mode == "0" {
+            return;
+        }
+        let Some(stream) = self.src.input.stream(self.index) else { return };
+        let params = stream.parameters();
+        let codec = match params.id() {
+            ffmpeg::codec::Id::H264 => crate::vt::Codec::H264,
+            ffmpeg::codec::Id::HEVC => crate::vt::Codec::Hevc,
+            ffmpeg::codec::Id::AV1 => crate::vt::Codec::Av1,
+            _ => return,
+        };
+        // SAFETY: the stream's codec parameters and extradata, read while `src` owns them.
+        let (config, size, delay, look) = unsafe {
+            let p = &*params.as_ptr();
+            let config = if p.extradata.is_null() || p.extradata_size <= 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(p.extradata, p.extradata_size as usize)
+            };
+            use ffmpeg::ffi::AVColorSpace as S;
+            let size = (p.width.max(0) as u32, p.height.max(0) as u32);
+            let bt709 = match p.color_space {
+                S::AVCOL_SPC_BT709 | S::AVCOL_SPC_BT2020_NCL | S::AVCOL_SPC_BT2020_CL => true,
+                S::AVCOL_SPC_BT470BG | S::AVCOL_SPC_SMPTE170M => false,
+                _ => size.1 >= 720,
+            };
+            let full = p.color_range == ffmpeg::ffi::AVColorRange::AVCOL_RANGE_JPEG;
+            (config.to_vec(), size, p.video_delay.max(0) as usize, Look { size, bt709, full })
+        };
+        let session = if gpu {
+            crate::vt::Session::scaled(codec, &config, size.0, size.1, target)
+        } else {
+            crate::vt::Session::new(codec, &config, size.0, size.1)
+        };
+        let Some(session) = session else { return };
+        self.decoder = Dec::Vt(Vt { session, size, held: Default::default(), look, depth: delay.max(2) });
     }
 }
 
@@ -372,6 +466,27 @@ fn convert(f: &Pic, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
     let f = match f {
         Pic::Ff(f) => f,
         Pic::Av1(p) => return to_image(&p.yuv()?, target, rot),
+        #[cfg(target_os = "macos")]
+        Pic::Vt(b, _, look) => {
+            let Some(l) = crate::vt::Locked::new(b.clone()) else {
+                let (w, h) = (target.0 as usize, target.1 as usize);
+                let mut out = super::frame_buffer(w * h * 4);
+                return b.copy_bgra(w, h, &mut out).then(|| image::RgbaImage::from_raw(target.0, target.1, out)).flatten();
+            };
+            let plane = |i: usize| yuv::Plane { data: l.plane(i), stride: l.stride(i) };
+            let y = yuv::Yuv {
+                w: l.width.min(look.size.0 as usize),
+                h: l.height.min(look.size.1 as usize),
+                y: plane(0),
+                u: plane(1),
+                v: None,
+                shift: (1, 1),
+                depth: if l.depth == 8 { yuv::Depth::U8 } else { yuv::Depth::High },
+                full_range: l.full || look.full,
+                bt709: look.bt709,
+            };
+            return to_image(&y, target, rot);
+        }
     };
     use ffmpeg::format::Pixel as P;
     let (shift, depth, nv, full) = match f.format() {
@@ -454,6 +569,8 @@ pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
 pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) -> Option<()> {
     let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
     let (mut v, _) = Video::open(reader, 0)?;
+    #[cfg(target_os = "macos")]
+    v.use_hardware(size);
     let rot = v.rot;
     let mut epoch = 0u32;
     let mut skip = from;
