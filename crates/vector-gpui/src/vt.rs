@@ -46,6 +46,15 @@ impl Codec {
     }
 }
 
+/// Loads the decoders' frameworks, 12-15 ms on the first query, ahead of the first picture.
+pub fn prewarm() {
+    // spawn-detached: asks the OS about its decoders; no account state.
+    let _ = std::thread::Builder::new().name("vt-warm".into()).spawn(|| {
+        Codec::Hevc.hardware();
+        Codec::Av1.hardware();
+    });
+}
+
 /// A decoded picture, retained.
 pub struct Buffer(CFRetained<CVPixelBuffer>);
 

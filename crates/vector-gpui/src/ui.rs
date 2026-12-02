@@ -762,6 +762,8 @@ impl VectorApp {
         ex.clone()
             .spawn(async move {
                 ex.timer(std::time::Duration::from_secs(2)).await;
+                #[cfg(target_os = "macos")]
+                crate::vt::prewarm();
                 // Each font (weight included) searches for itself: warm the ones the picker uses.
                 let mut font = gpui::font(INTER);
                 font.fallbacks = crate::lang::fallbacks();
