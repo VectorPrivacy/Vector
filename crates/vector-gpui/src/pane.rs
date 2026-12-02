@@ -82,8 +82,9 @@ pub fn cached(
 }
 
 /// Redraw `pane` alone; off screen, GPUI falls back to redrawing the window.
+#[track_caller]
 pub fn notify(pane: &Entity<Pane>, cx: &mut gpui::App) {
-    pane.update(cx, |_, cx| cx.notify());
+    cx.notify(pane.entity_id());
 }
 
 /// Redraw `pane` for a change its keyed rows carry in their keys: the rest replay.

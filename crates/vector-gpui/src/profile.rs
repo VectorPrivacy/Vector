@@ -257,7 +257,7 @@ pub(crate) fn status_has_emoji(store: &Store, npub: &str) -> bool {
 /// A status line with the profile's own `:shortcode:`s.
 pub(crate) fn status(store: &Store, npub: &str, look: crate::inline::Look) -> crate::inline::Inline {
     let media = crate::media::shared();
-    let p = store.profiles.get(npub);
+    let p = store.profiles.get(npub).map(|p| &**p);
     let text = p.map(status_title).unwrap_or_default();
     let tags = p.map(|p| p.status.emoji_tags.as_slice()).unwrap_or_default();
     rich(store, Some(&media), &text, tags, look, false).single_line()

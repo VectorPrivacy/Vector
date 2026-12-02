@@ -903,7 +903,7 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
     let status = store
         .profiles
         .get(npub)
-        .map(crate::profile::status_title)
+        .map(|p| crate::profile::status_title(p))
         .filter(|t| !t.is_empty());
     let key = SharedString::from(format!("roster:{npub}"));
     let (tap, k, n) = (on.clone(), key.clone(), npub.to_string());
@@ -1207,6 +1207,11 @@ pub fn roster<E: ParentElement>(
     )
 }
 
+/// How much of the roster its first frame builds, before it knows its height.
+const UNLAID_ROSTER_H: f32 = 1440.;
+/// `VECTOR_WINDOWED_ROSTER=0` builds the whole roster until its first layout.
+static WINDOWED_ROSTER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("VECTOR_WINDOWED_ROSTER").as_deref() != Ok("0"));
+
 /// `#group-overview`: the search over the roster.
 pub fn members_panel(
     store: &Store,
@@ -1266,7 +1271,13 @@ pub fn members_panel(
                 .px(px(8.))
                 .map(|d| {
                     let height = f32::from(view.scroll.bounds().size.height);
-                    let visible = (height > 0.).then(|| (-f32::from(view.scroll.offset().y), height));
+                    let from = -f32::from(view.scroll.offset().y);
+                    // Before its first layout, a roster at the top builds a tall screen's worth, not every member.
+                    let visible = if height > 0. {
+                        Some((from, height))
+                    } else {
+                        (*WINDOWED_ROSTER && from == 0.).then_some((0., UNLAID_ROSTER_H))
+                    };
                     roster(d, store, open, view, com, on, anchors, visible, cx)
                 }),
         )

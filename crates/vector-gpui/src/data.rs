@@ -148,7 +148,7 @@ impl From<RawInvite> for Invite {
 }
 
 /// One Community as `list_communities` summarises it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Community {
     pub community_id: String,
@@ -175,7 +175,7 @@ pub struct Community {
     pub banner: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Channel {
     pub channel_id: String,
@@ -240,7 +240,7 @@ impl Channel {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Category {
     pub category_id: String,
@@ -269,7 +269,7 @@ pub type Roster = (Vec<String>, Vec<String>, HashMap<String, String>);
 
 pub struct Store {
     pub my_npub: String,
-    pub profiles: HashMap<String, SlimProfile>,
+    pub profiles: HashMap<String, Box<SlimProfile>>,
     /// Newest activity first, as the chat list orders them.
     pub chats: Vec<SerializableChat>,
     /// Where relative `avatar_cached` paths resolve.
@@ -344,6 +344,8 @@ pub struct Store {
     pub fixture_unlisted: HashMap<String, HashMap<String, String>>,
     /// Each community's role graph, once read: roster sections and name colours.
     pub role_graphs: HashMap<String, crate::community::Graph>,
+    /// A hash of the JSON each role graph was parsed from: a read of the same graph parses nothing.
+    pub role_graph_src: HashMap<String, u64>,
     /// Each Community's taggable Roles and @everyone rule, once read.
     pub mention_rules: HashMap<String, crate::mentions::Rules>,
     /// Collapsed posts tapped open in the open chat.
@@ -502,7 +504,7 @@ impl Store {
         );
         let mut store = Self {
             my_npub: f.npub,
-            profiles: f.profiles.into_iter().map(|p| (p.id.clone(), p)).collect(),
+            profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(p))).collect(),
             chats,
             media_root: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
             frozen_now_ms: Some(f.now),
@@ -564,6 +566,7 @@ impl Store {
             unveiled: HashSet::new(),
             fixture_unlisted: f.unlisted,
             role_graphs: f.role_graphs.iter().map(|(k, v)| (k.clone(), crate::community::Graph::parse(v))).collect(),
+            role_graph_src: HashMap::new(),
             mention_rules: HashMap::new(),
             art: HashMap::new(),
             hidden_banners: Vec::new(),
@@ -647,6 +650,7 @@ impl Store {
             unveiled: HashSet::new(),
             fixture_unlisted: HashMap::new(),
             role_graphs: HashMap::new(),
+            role_graph_src: HashMap::new(),
             mention_rules: HashMap::new(),
             art: HashMap::new(),
             hidden_banners: Vec::new(),
@@ -860,7 +864,7 @@ impl Store {
     }
 
     pub fn me(&self) -> Option<&SlimProfile> {
-        self.profiles.get(&self.my_npub)
+        self.profiles.get(&self.my_npub).map(|p| &**p)
     }
 
     /// `getName` (main.js).

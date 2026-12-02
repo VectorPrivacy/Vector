@@ -296,9 +296,9 @@ pub fn store_heap(store: &crate::data::Store) -> String {
         names += c(&p.name) + c(&p.display_name) + c(&p.nickname);
         cached += c(&p.avatar_cached) + c(&p.banner_cached);
         other += c(&p.id) + c(&p.lud06) + c(&p.lud16) + c(&p.nip05) + c(&p.status.title) + c(&p.status.purpose) + c(&p.status.url);
-        fixed += entry(size_of::<String>() + c(k), size_of::<vector_core::profile::SlimProfile>());
+        fixed += entry(size_of::<String>() + c(k), size_of::<Box<vector_core::profile::SlimProfile>>()) + size_of::<vector_core::profile::SlimProfile>();
     }
-    fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<vector_core::profile::SlimProfile>());
+    fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<Box<vector_core::profile::SlimProfile>>());
     let profiles = about + urls + names + cached + other + fixed;
     let chats: usize = store.chats.iter().map(|ch| {
         size_of::<vector_core::chat::SerializableChat>() + c(&ch.id)

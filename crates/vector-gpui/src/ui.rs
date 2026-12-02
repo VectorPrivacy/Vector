@@ -40,6 +40,8 @@ pub(crate) const RAIL_SLIM_W: f32 = 73.;
 const RAIL_AUTO_COLLAPSE_W: f32 = 1080.;
 /// How long opening a page may wait for what it shows from disk: its first frame shows whole.
 const OPEN_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
+/// Backend events redraw only what they changed; `VECTOR_QUIET_EVENTS=0` redraws the window for each.
+static QUIET_REFRESH: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("VECTOR_QUIET_EVENTS").as_deref() != Ok("0"));
 /// The longest the login screen waits for the account's first read before fading out.
 const BOOT_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
 /// The list pane's default width, its border included.
@@ -138,6 +140,8 @@ pub struct VectorApp {
     react_recheck: Option<gpui::Task<()>>,
     /// Set by an event handler that notified just the panes its change shows in.
     scoped: bool,
+    /// With the census on: the backend events that redrew the whole window, by name.
+    full_redraw_events: std::collections::HashMap<String, u32>,
     /// Fetches the open profile again every 30 s while the window has focus.
     profile_poll: Option<gpui::Task<()>>,
     started: std::time::Instant,
@@ -1091,6 +1095,7 @@ impl VectorApp {
             timeout_expiry: None,
             react_recheck: None,
             scoped: false,
+            full_redraw_events: Default::default(),
             profile_poll: None,
             started: std::time::Instant::now(),
             mode: Mode::Normal,
@@ -3515,6 +3520,10 @@ impl VectorApp {
     }
 
     fn apply_event(&mut self, ev: UiEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let census = gpui::redraw_census::on().then(|| match &ev {
+            UiEvent::Core(name, _) => name.clone(),
+            UiEvent::Booted(_) => "booted".to_string(),
+        });
         match ev {
             UiEvent::Booted(boot) => {
                 if let Some(state) = backend::calls::status() {
@@ -3527,7 +3536,7 @@ impl VectorApp {
                     store.profiles = boot
                         .profiles
                         .into_iter()
-                        .map(|p| (p.id.clone(), p))
+                        .map(|p| (p.id.clone(), Box::new(p)))
                         .collect();
                     store.chats = boot.chats;
                     store.resort();
@@ -3550,6 +3559,9 @@ impl VectorApp {
             UiEvent::Core(name, payload) => self.on_core_event(&name, payload, window, cx),
         }
         if !std::mem::take(&mut self.scoped) {
+            if let Some(name) = census {
+                *self.full_redraw_events.entry(name).or_default() += 1;
+            }
             cx.notify();
         }
     }
@@ -3787,6 +3799,8 @@ impl VectorApp {
                     self.resolve_art(id, cx);
                 }
                 self.reload_communities(cx);
+                // Everything above reads back later and redraws then, if it changed.
+                self.scoped = *QUIET_REFRESH && self.live;
             }
             // Its Join/Leave lines moved channel or turned on or off: every channel re-reads them.
             "community_presence_lines" => {
@@ -4123,27 +4137,38 @@ impl VectorApp {
                 if self.profile.as_ref().is_some_and(|p| p.npub == me) {
                     self.load_profile_badges(me, cx);
                 }
+                // Only the open profile shows badges, and its read redraws when it lands.
+                self.scoped = *QUIET_REFRESH;
             }
             "miniapp_realtime_status" => {
                 let topic = payload.get("topic").and_then(Value::as_str).unwrap_or_default();
                 let mut media = self.media.borrow_mut();
                 let live = media.xdc_live.entry(topic.to_string()).or_default();
-                live.active = payload.get("is_active").and_then(Value::as_bool).unwrap_or(false);
-                live.count = payload.get("peer_count").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let active = payload.get("is_active").and_then(Value::as_bool).unwrap_or(false);
+                let count = payload.get("peer_count").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let mut changed = live.active != active || live.count != count;
+                live.active = active;
+                live.count = count;
                 // The mesh's neighbour updates carry a count only: who is playing stays the lobby's word.
                 if let Some(p) = payload.get("peers") {
-                    live.peers = serde_json::from_value(p.clone()).unwrap_or_default();
+                    let peers = serde_json::from_value(p.clone()).unwrap_or_default();
+                    changed |= live.peers != peers;
+                    live.peers = peers;
                 }
                 drop(media);
-                self.refresh_rows(false);
-                cx.notify();
+                if changed || !*QUIET_REFRESH {
+                    self.refresh_rows(false);
+                    cx.notify();
+                } else {
+                    self.scoped = true;
+                }
             }
             "profile_update" => {
                 if let Ok(p) = serde_json::from_value::<SlimProfile>(payload) {
                     let mut store = self.store.borrow_mut();
-                    let same = store.profiles.get(&p.id) == Some(&p);
+                    let same = store.profiles.get(&p.id).is_some_and(|q| **q == p);
                     let npub = p.id.clone();
-                    store.profiles.insert(npub.clone(), p);
+                    store.profiles.insert(npub.clone(), Box::new(p));
                     if same {
                         self.scoped = true;
                     } else if npub != store.my_npub {
@@ -9759,7 +9784,7 @@ impl VectorApp {
         } else if store.stream_hidden(&id) {
             String::new()
         } else {
-            store.profiles.get(id.as_ref()).map(crate::profile::status_title).unwrap_or_default()
+            store.profiles.get(id.as_ref()).map(|p| crate::profile::status_title(p)).unwrap_or_default()
         };
         let name_row = div()
             .id("chat-header-info")
@@ -12768,8 +12793,10 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             let read = rx.await;
             this.update(cx, |this, cx| {
+                let mut changed = !*QUIET_REFRESH;
                 if let Some(v) = this.community.as_mut().filter(|v| v.id == id) {
                     if let Ok((members, admins, unlisted, graph)) = read {
+                        changed |= v.members != members || v.admins != admins || v.unlisted != unlisted;
                         this.store
                             .borrow_mut()
                             .rosters
@@ -12777,13 +12804,29 @@ impl VectorApp {
                         v.members = members;
                         v.admins = admins;
                         v.unlisted = unlisted;
-                        if let Some(g) = graph.as_ref().map(crate::community::Graph::parse) {
-                            this.store.borrow_mut().role_graphs.insert(id.clone(), g);
+                        if let Some(graph) = graph.as_ref() {
+                            let src = {
+                                use std::hash::{Hash, Hasher};
+                                let mut h = std::collections::hash_map::DefaultHasher::new();
+                                graph.to_string().hash(&mut h);
+                                h.finish()
+                            };
+                            let mut store = this.store.borrow_mut();
+                            if store.role_graph_src.get(&id) != Some(&src) || !store.role_graphs.contains_key(&id) {
+                                store.role_graphs.insert(id.clone(), crate::community::Graph::parse(graph));
+                                store.role_graph_src.insert(id.clone(), src);
+                                changed = true;
+                            }
                         }
                     }
+                    changed |= v.loading;
                     v.loading = false;
+                } else {
+                    changed = true;
                 }
-                cx.notify();
+                if changed {
+                    cx.notify();
+                }
             })
             .ok();
         })
@@ -17494,6 +17537,12 @@ impl VectorApp {
                     "picture census: loads {loads}, of evicted pictures {reloads} (largest {:.1} MB) | hardware decoders opened {vt_opened} (largest {:.1} MP), pooled {vt_pooled}", // i18n-exempt: diagnostic log
                     reload_max as f64 / 1048576., vt_max as f64 / 1e6,
                 );
+                let Ok(events) = this.update(cx, |app, _| {
+                    let mut by = std::mem::take(&mut app.full_redraw_events).into_iter().collect::<Vec<_>>();
+                    by.sort_by(|a, b| b.1.cmp(&a.1));
+                    by.iter().take(12).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
+                }) else { break };
+                eprintln!("events that redrew the whole window: {events}"); // i18n-exempt: diagnostic log
                 eprintln!(
                     "heap census: {gpui_side} | {core_side} | transport chosen {:?}, running {:?} | relays {relays}, planes pooled {pooled} open {open} on {plane_relays} relays | sqlite {:.1} MB (peak {:.1}) | markdown {:.1} MB in {md_chats} chats", // i18n-exempt: diagnostic log
                     vector_core::transport::preference(), vector_core::transport::host::active().map(|a| a.kind),
@@ -17690,14 +17739,21 @@ impl VectorApp {
                 .filter_map(|v| serde_json::from_value(v).ok())
                 .collect();
             this.update(cx, |this, cx| {
-                this.store.borrow_mut().communities = list;
-                this.store.borrow_mut().hidden_banners = hidden;
+                // A refresh that read back what is shown redraws nothing.
+                let changed = {
+                    let mut store = this.store.borrow_mut();
+                    let mut changed = store.communities != list || store.hidden_banners != hidden;
+                    store.communities = list;
+                    store.hidden_banners = hidden;
+                    if let Some((id, n)) = named {
+                        changed |= store.nicknames.get(&id) != Some(&n);
+                        store.nicknames.insert(id, n);
+                    }
+                    changed
+                };
                 this.resolve_art(None, cx);
                 this.prefetch_banners(cx);
                 this.prefetch_rosters(cx);
-                if let Some((id, n)) = named {
-                    this.store.borrow_mut().nicknames.insert(id, n);
-                }
                 let gone = this
                     .community
                     .as_ref()
@@ -17705,7 +17761,9 @@ impl VectorApp {
                 if gone {
                     this.leave_community();
                 }
-                cx.notify();
+                if changed || gone || !*QUIET_REFRESH {
+                    cx.notify();
+                }
             })
             .ok();
         })
@@ -19603,7 +19661,7 @@ impl VectorApp {
                 .profiles
                 .values()
                 .filter(|p| p.is_blocked)
-                .cloned()
+                .map(|p| (**p).clone())
                 .collect();
             fill(self, list);
             return;
@@ -20914,9 +20972,10 @@ impl VectorApp {
             .profiles
             .values()
             .filter(|p| &p.id != active)
+            .map(|p| &**p)
             .collect();
         others.sort_by_key(|p| p.name.to_lowercase());
-        std::iter::once(store.profiles.get(active))
+        std::iter::once(store.profiles.get(active).map(|p| &**p))
             .flatten()
             .chain(others.into_iter().take(2))
             .map(|p| crate::switcher::Row {
