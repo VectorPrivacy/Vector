@@ -85,6 +85,10 @@ fn matrix(full: bool, bt709: bool) -> [i32; 5] {
 
 /// Converts into `out` (BGRA, `ow`×`oh`), turned `rot` degrees clockwise.
 pub fn convert(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8]) {
+    convert_with(f, ow, oh, rot, out, true)
+}
+
+fn convert_with(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8], fast: bool) {
     debug_assert_eq!(out.len(), ow * oh * 4);
     let swap = rot == 90 || rot == 270;
     // Output columns walk the source's x, or its y when the frame is turned a quarter.
@@ -96,6 +100,9 @@ pub fn convert(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8]) {
     let [ky, crv, cgu, cgv, cbu] = matrix(f.full_range, f.bt709);
     let y_off = if f.full_range { 0 } else { 64 };
     let (sx, sy) = (f.shift.0 as u32, f.shift.1 as u32);
+    if fast && !swap && f.depth == Depth::U8 {
+        return upright_u8(f, &cols, &rows, [ky, crv, cgu, cgv, cbu], y_off, (sx, sy), ow, out);
+    }
     out.par_chunks_mut(ow * 4).enumerate().for_each(|(oy, line)| {
         let r = rows[oy];
         for (ox, px) in line.chunks_exact_mut(4).enumerate() {
@@ -115,6 +122,49 @@ pub fn convert(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8]) {
                 None => (at(&f.u, f.depth, cx * 2, cy), at(&f.u, f.depth, cx * 2 + 1, cy)),
             };
             let (u, v) = (u - 512, v - 512);
+            let yv = (luma - y_off) * ky;
+            let r = (yv + crv * v) >> 14;
+            let g = (yv - cgu * u - cgv * v) >> 14;
+            let b = (yv + cbu * u) >> 14;
+            px[0] = b.clamp(0, 255) as u8;
+            px[1] = g.clamp(0, 255) as u8;
+            px[2] = r.clamp(0, 255) as u8;
+            px[3] = 255;
+        }
+    });
+}
+
+/// [`convert`] for 8-bit frames the right way up, the shape nearly every clip has: the same
+/// arithmetic with each row's planes and each column's taps resolved once.
+#[allow(clippy::too_many_arguments)]
+fn upright_u8(f: &Yuv, cols: &[Tap], rows: &[Tap], m: [i32; 5], y_off: i32, shift: (u32, u32), ow: usize, out: &mut [u8]) {
+    let [ky, crv, cgu, cgv, cbu] = m;
+    let (sx, sy) = shift;
+    // Per column: both luma taps, the weight, and the chroma sample's byte offsets in its row(s).
+    let nv = f.v.is_none();
+    let cx: Vec<(usize, usize, i32, usize)> = cols
+        .iter()
+        .map(|c| {
+            let x = (c.near >> sx) as usize;
+            (c.i0 as usize, c.i1 as usize, c.f as i32, if nv { x * 2 } else { x })
+        })
+        .collect();
+    out.par_chunks_mut(ow * 4).enumerate().for_each(|(oy, line)| {
+        let r = rows[oy];
+        let (yf, cy) = (r.f as i32, (r.near >> sy) as usize);
+        let y0 = &f.y.data[r.i0 as usize * f.y.stride..];
+        let y1 = &f.y.data[r.i1 as usize * f.y.stride..];
+        let urow = &f.u.data[cy * f.u.stride..];
+        let vrow = f.v.as_ref().map(|v| &v.data[cy * v.stride..]);
+        for (px, &(xa, xb, xf, ci)) in line.chunks_exact_mut(4).zip(&cx) {
+            let top = ((y0[xa] as i32) << 2) * (256 - xf) + ((y0[xb] as i32) << 2) * xf;
+            let bot = ((y1[xa] as i32) << 2) * (256 - xf) + ((y1[xb] as i32) << 2) * xf;
+            let luma = (top * (256 - yf) + bot * yf) >> 16;
+            let (u, v) = match vrow {
+                Some(vr) => (urow[ci] as i32, vr[ci] as i32),
+                None => (urow[ci] as i32, urow[ci + 1] as i32),
+            };
+            let (u, v) = ((u << 2) - 512, (v << 2) - 512);
             let yv = (luma - y_off) * ky;
             let r = (yv + crv * v) >> 14;
             let g = (yv - cgu * u - cgv * v) >> 14;
@@ -199,5 +249,42 @@ mod tests {
             out
         };
         assert_eq!(frame(0xffff), frame(0x3ff));
+    }
+    #[test]
+    fn the_upright_path_matches_the_general_one() {
+        let mut seed = 0x9E37_79B9u32;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        };
+        for &(w, h, ow, oh) in &[(64usize, 36usize, 40usize, 22usize), (33, 17, 70, 40), (16, 16, 16, 16), (130, 66, 7, 5)] {
+            let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+            let yp: Vec<u8> = (0..w * h + 3).map(|_| rnd()).collect();
+            let up: Vec<u8> = (0..cw * ch * 2 + 3).map(|_| rnd()).collect();
+            let vp: Vec<u8> = (0..cw * ch + 3).map(|_| rnd()).collect();
+            for nv in [false, true] {
+                for (full, bt709) in [(false, false), (false, true), (true, false), (true, true)] {
+                    let f = Yuv {
+                        w,
+                        h,
+                        y: Plane { data: &yp, stride: w },
+                        u: Plane { data: &up, stride: if nv { cw * 2 } else { cw } },
+                        v: (!nv).then_some(Plane { data: &vp, stride: cw }),
+                        shift: (1, 1),
+                        depth: Depth::U8,
+                        full_range: full,
+                        bt709,
+                    };
+                    for rot in [0, 180] {
+                        let (mut a, mut b) = (vec![0; ow * oh * 4], vec![0; ow * oh * 4]);
+                        convert_with(&f, ow, oh, rot, &mut a, true);
+                        convert_with(&f, ow, oh, rot, &mut b, false);
+                        assert_eq!(a, b, "{w}x{h} -> {ow}x{oh} nv {nv} rot {rot}");
+                    }
+                }
+            }
+        }
     }
 }
