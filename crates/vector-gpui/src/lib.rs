@@ -159,6 +159,8 @@ mod video;
 mod av1;
 mod avis;
 mod formats;
+#[cfg(feature = "bench")]
+pub mod bench;
 mod heif;
 mod yuv;
 

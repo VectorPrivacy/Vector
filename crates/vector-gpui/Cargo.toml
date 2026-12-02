@@ -17,6 +17,11 @@ doctest = false
 name = "vector-gpui"
 path = "src/main.rs"
 
+[[bench]]
+name = "pictures"
+harness = false
+required-features = ["bench"]
+
 [features]
 default = ["video", "tor", "i2p"]
 # Measuring only: every allocation recorded with its stack; `dev:dhat` writes dhat-heap.json.
@@ -36,6 +41,8 @@ fdroid = ["vector-media/fdroid"]
 # Test builds (Android debug APKs, which still compile optimised): a fuller log, kept in a file
 # the phone's Files app can read too.
 test-build = []
+# `cargo bench --features bench --bench pictures -- <files>`: picture decode timings.
+bench = []
 
 [dependencies]
 dhat = { version = "0.3", optional = true }

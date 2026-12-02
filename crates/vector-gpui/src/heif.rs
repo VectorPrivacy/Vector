@@ -477,6 +477,14 @@ impl<'a> Heif<'a> {
     }
 }
 
+/// The primary item's coded data, when it is one coded picture.
+#[cfg(feature = "bench")]
+pub fn primary_unit(file: &[u8]) -> Option<Vec<u8>> {
+    let heif = Heif::parse(file)?;
+    let item = heif.item(heif.primary)?;
+    Some(heif.data(item)?.into_owned())
+}
+
 /// Pictures placed on a filled canvas in order (`iovl`).
 pub struct Overlay {
     pub size: (u32, u32),
