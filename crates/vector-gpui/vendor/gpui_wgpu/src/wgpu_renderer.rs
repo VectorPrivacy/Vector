@@ -240,6 +240,14 @@ struct WgpuRendererCore {
     pathless_frames: u32,
     backdrops: Option<crate::backdrop::Backdrops>,
     frame_size: (u32, u32),
+    /// Where the main pass draws, over what it held, when only part of the frame changed.
+    scissor: Vec<crate::damage::Rect>,
+    /// Redraws only what changed: a CPU rasterizer pays per pixel drawn.
+    limit_redraws: bool,
+    damage: crate::damage::Damage,
+    /// The frame a swap chain is copied from, as its images come back holding anything.
+    canvas: Option<wgpu::Texture>,
+    clear_pipeline: Option<wgpu::RenderPipeline>,
 }
 
 /// GPU resources of a windowed renderer. A surface is only ever configured against the
@@ -480,13 +488,20 @@ impl WgpuRenderer {
         }
 
         // Copying out of the frame is how a backdrop blur reads what lies under it.
+        // Copying into it is how a frame drawn only where it changed reaches it.
         let copy_src = surface_caps.usages.contains(wgpu::TextureUsages::COPY_SRC);
+        let copy_dst = if crate::damage::wanted(adapter) {
+            surface_caps.usages & wgpu::TextureUsages::COPY_DST
+        } else {
+            wgpu::TextureUsages::empty()
+        };
         let surface_config = wgpu::SurfaceConfiguration {
-            usage: if copy_src {
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC
-            } else {
-                wgpu::TextureUsages::RENDER_ATTACHMENT
-            },
+            usage: copy_dst
+                | if copy_src {
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC
+                } else {
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                },
             format: surface_format,
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: clamped_width.max(1),
@@ -1319,14 +1334,13 @@ impl WgpuRenderer {
             .usage
             .contains(wgpu::TextureUsages::COPY_SRC)
             .then_some(&frame.texture);
-        if let Err(error) = core.render_frame(
-            scene,
-            &frame_view,
-            readable,
-            size,
-            premultiplied_alpha,
-            wgpu::Color::TRANSPARENT,
-        ) {
+        let limited = core.limit_redraws && self.surface_config.usage.contains(wgpu::TextureUsages::COPY_DST);
+        let rendered = if limited {
+            core.render_limited(scene, &frame.texture, size, premultiplied_alpha)
+        } else {
+            core.render_frame(scene, &frame_view, readable, size, premultiplied_alpha, wgpu::Color::TRANSPARENT).map(|_| ())
+        };
+        if let Err(error) = rendered {
             log::error!("{error:#}");
             return false;
         }
@@ -1338,9 +1352,10 @@ impl WgpuRenderer {
     }
 
     /// Draws `scene` into `target` instead of the surface, over `clear`: for a window that
-    /// presents its own buffers. Whether it was submitted.
+    /// presents its own buffers. `age` is how many frames ago `target` was last drawn into,
+    /// `None` when unknown, which redraws it whole. Whether it was submitted.
     /// Works with the surface unconfigured too, its swap chain then unused.
-    pub fn draw_into(&mut self, scene: &Scene, target: &wgpu::Texture, clear: wgpu::Color) -> bool {
+    pub fn draw_into(&mut self, scene: &Scene, target: &wgpu::Texture, clear: wgpu::Color, age: Option<usize>) -> bool {
         let (RendererState::Ready { core, .. } | RendererState::Unconfigured { core }) = &mut self.state else {
             return false;
         };
@@ -1352,7 +1367,19 @@ impl WgpuRenderer {
         // The pipelines' blend follows the surface's alpha mode; either way, drawn over a
         // transparent clear, the result is premultiplied.
         let premultiplied = self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
-        match core.render_frame(scene, &view, None, size, premultiplied, clear) {
+        if core.limit_redraws {
+            let key = crate::damage::key(target.format(), premultiplied, clear);
+            core.damage.frame(scene, (size.width.0 as u32, size.height.0 as u32), key, &*core.atlas);
+            match core.damage.since(age) {
+                // The buffer already shows this frame.
+                crate::damage::Region::Nothing => return true,
+                crate::damage::Region::Rects(r) => core.set_scissor(r),
+                crate::damage::Region::All => {}
+            }
+        }
+        let drawn = core.render_frame(scene, &view, None, size, premultiplied, clear);
+        core.scissor.clear();
+        match drawn {
             Ok(_) => true,
             Err(error) => {
                 log::error!("{error:#}");
@@ -1536,6 +1563,11 @@ impl WgpuRendererCore {
             pathless_frames: 0,
             backdrops: None,
             frame_size: (0, 0),
+            scissor: Vec::new(),
+            limit_redraws: crate::damage::wanted(&context.adapter),
+            damage: Default::default(),
+            canvas: None,
+            clear_pipeline: None,
         }
     }
 
@@ -1663,6 +1695,69 @@ impl WgpuRendererCore {
             })
     }
 
+    fn set_scissor(&mut self, rects: Vec<crate::damage::Rect>) {
+        if self.clear_pipeline.is_none() {
+            self.clear_pipeline = Some(crate::damage::clear_pipeline(&self.resources.device, self.target_format));
+        }
+        self.scissor = rects;
+    }
+
+    /// Draws `scene` into the canvas where it differs from the last frame, then copies the
+    /// canvas to `frame`.
+    fn render_limited(
+        &mut self,
+        scene: &Scene,
+        frame: &wgpu::Texture,
+        size: Size<DevicePixels>,
+        premultiplied_alpha: bool,
+    ) -> Result<()> {
+        let (width, height) = (size.width.0 as u32, size.height.0 as u32);
+        let device = self.resources.device.clone();
+        if self
+            .canvas
+            .as_ref()
+            .is_none_or(|c| (c.width(), c.height(), c.format()) != (width, height, frame.format()))
+        {
+            self.canvas = Some(device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("canvas"),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: frame.format(),
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+            self.damage.reset();
+        }
+        let canvas = self.canvas.clone().expect("made above");
+        let key = crate::damage::key(frame.format(), premultiplied_alpha, wgpu::Color::TRANSPARENT);
+        self.damage.frame(scene, (width, height), key, &*self.atlas);
+        let region = self.damage.latest();
+        let view = canvas.create_view(&wgpu::TextureViewDescriptor::default());
+        match region {
+            crate::damage::Region::Nothing => {}
+            crate::damage::Region::Rects(r) => {
+                self.set_scissor(r);
+                let drawn = self.render_frame(scene, &view, Some(&canvas), size, premultiplied_alpha, wgpu::Color::TRANSPARENT);
+                self.scissor.clear();
+                drawn.inspect_err(|_| self.damage.reset())?;
+            }
+            crate::damage::Region::All => {
+                self.render_frame(scene, &view, Some(&canvas), size, premultiplied_alpha, wgpu::Color::TRANSPARENT)
+                    .inspect_err(|_| self.damage.reset())?;
+            }
+        }
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("canvas_copy") });
+        encoder.copy_texture_to_texture(
+            canvas.as_image_copy(),
+            frame.as_image_copy(),
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        );
+        self.resources.queue.submit(std::iter::once(encoder.finish()));
+        Ok(())
+    }
+
     fn record_frame(
         &mut self,
         scene: &Scene,
@@ -1752,7 +1847,7 @@ impl WgpuRendererCore {
                     view: frame_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear_color),
+                        load: if self.scissor.is_empty() { wgpu::LoadOp::Clear(clear_color) } else { wgpu::LoadOp::Load },
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
@@ -1760,139 +1855,59 @@ impl WgpuRendererCore {
                 depth_stencil_attachment: None,
                 ..Default::default()
             });
-
-            for batch in scene.batches() {
-                match batch {
-                    PrimitiveBatch::Quads(range) => self.draw_instances(
-                        &instance_bindings.quads,
-                        &self.resources().pipelines.quads,
-                        instance_range(range),
-                        &mut pass,
-                    ),
-                    PrimitiveBatch::Shadows(range) => self.draw_instances(
-                        &instance_bindings.shadows,
-                        &self.resources().pipelines.shadows,
-                        instance_range(range),
-                        &mut pass,
-                    ),
-                    PrimitiveBatch::Paths(range) => {
-                        let paths = &scene.paths[range];
-                        if paths.is_empty() {
-                            continue;
-                        }
-                        if let Some(rasterized) = paths_rasterized {
-                            if rasterized {
-                                self.draw_paths_from_intermediate(paths, &mut instance_offset, &mut pass)?;
-                            }
-                            continue;
-                        }
-
-                        drop(pass);
-                        let rasterized = self.draw_paths_to_intermediate(
-                            &mut encoder,
-                            paths,
-                            &mut instance_offset,
-                        )?;
-
-                        pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("main_pass_continued"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view: frame_view,
-                                resolve_target: None,
-                                ops: wgpu::Operations {
-                                    load: wgpu::LoadOp::Load,
-                                    store: wgpu::StoreOp::Store,
-                                },
-                                depth_slice: None,
-                            })],
-                            depth_stencil_attachment: None,
-                            ..Default::default()
-                        });
-
-                        if rasterized {
-                            self.draw_paths_from_intermediate(
-                                paths,
-                                &mut instance_offset,
-                                &mut pass,
-                            )?;
-                        }
+            // Paths break the pass to rasterize, so with them the rectangles are drawn as one.
+            if !scene.paths.is_empty() && self.scissor.len() > 1 {
+                let b = self.scissor.iter().fold([u32::MAX, u32::MAX, 0, 0], |b, r| {
+                    [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])]
+                });
+                self.scissor = vec![[b[0], b[1], b[2] - b[0], b[3] - b[1]]];
+            }
+            let rects = if self.scissor.is_empty() { vec![None] } else { self.scissor.iter().copied().map(Some).collect() };
+            for rect in rects {
+                if let Some([x, y, w, h]) = rect {
+                    pass.set_scissor_rect(x, y, w, h);
+                    if let Some(clear) = &self.clear_pipeline {
+                        pass.set_pipeline(clear);
+                        pass.set_blend_constant(clear_color);
+                        pass.draw(0..3, 0..1);
                     }
-                    PrimitiveBatch::Underlines(range) => self.draw_instances(
-                        &instance_bindings.underlines,
-                        &self.resources().pipelines.underlines,
-                        instance_range(range),
-                        &mut pass,
-                    ),
-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                        self.draw_sprites(
-                            &instance_bindings.monochrome_sprites,
-                            texture_id,
-                            &self.resources().pipelines.mono_sprites,
+                }
+
+                for batch in scene.batches() {
+                    match batch {
+                        PrimitiveBatch::Quads(range) => self.draw_instances(
+                            &instance_bindings.quads,
+                            &self.resources().pipelines.quads,
                             instance_range(range),
                             &mut pass,
-                        )?;
-                    }
-                    PrimitiveBatch::SubpixelSprites { texture_id, range } => {
-                        let resources = self.resources();
-                        self.draw_sprites(
-                            &instance_bindings.subpixel_sprites,
-                            texture_id,
-                            resources
-                                .pipelines
-                                .subpixel_sprites
-                                .as_ref()
-                                .unwrap_or(&resources.pipelines.mono_sprites),
+                        ),
+                        PrimitiveBatch::Shadows(range) => self.draw_instances(
+                            &instance_bindings.shadows,
+                            &self.resources().pipelines.shadows,
                             instance_range(range),
                             &mut pass,
-                        )?;
-                    }
-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                        // Runs of holes and plain sprites, each on its own pipeline.
-                        let pipelines = &self.resources().pipelines;
-                        let sprites = &scene.polychrome_sprites[range.clone()];
-                        let mut start = 0;
-                        while start < sprites.len() {
-                            let hole = sprites[start].hole != 0;
-                            let len = sprites[start..].iter().take_while(|s| (s.hole != 0) == hole).count();
-                            let pipeline = match (hole, &pipelines.poly_holes) {
-                                (false, _) => &pipelines.poly_sprites,
-                                (true, Some(holes)) => holes,
-                                (true, None) => {
-                                    start += len;
-                                    continue;
-                                }
-                            };
-                            let at = range.start + start;
-                            self.draw_sprites(
-                                &instance_bindings.polychrome_sprites,
-                                texture_id,
-                                pipeline,
-                                instance_range(at..at + len),
-                                &mut pass,
-                            )?;
-                            start += len;
-                        }
-                    }
-                    // Surfaces are macOS-only for video playback and are not
-                    // implemented by the WGPU renderer.
-                    PrimitiveBatch::Surfaces(_surfaces) => {}
-                    PrimitiveBatch::Backdrops(range) => {
-                        // A surface that can't be copied from leaves the backdrop sharp.
-                        let (Some(frame), Some(backdrops)) = (backdrop_frame, self.backdrops.as_mut()) else {
-                            continue;
-                        };
-                        for backdrop in &scene.backdrops[range] {
-                            // A held blur draws back with the pass whole; only a fresh one breaks it.
-                            if backdrops.held(backdrop) {
-                                backdrops.composite_latest(backdrop, &mut pass);
+                        ),
+                        PrimitiveBatch::Paths(range) => {
+                            let paths = &scene.paths[range];
+                            if paths.is_empty() {
                                 continue;
                             }
+                            if let Some(rasterized) = paths_rasterized {
+                                if rasterized {
+                                    self.draw_paths_from_intermediate(paths, &mut instance_offset, &mut pass)?;
+                                }
+                                continue;
+                            }
+
                             drop(pass);
-                            let (device, queue) = (&self.resources.device, &self.resources.queue);
-                            let composite = backdrops.blur(device, queue, &mut encoder, frame, backdrop, backdrops_drawn);
-                            backdrops_drawn += 1;
+                            let rasterized = self.draw_paths_to_intermediate(
+                                &mut encoder,
+                                paths,
+                                &mut instance_offset,
+                            )?;
+
                             pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                label: Some("main_pass_after_backdrop"),
+                                label: Some("main_pass_continued"),
                                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                                     view: frame_view,
                                     resolve_target: None,
@@ -1905,8 +1920,112 @@ impl WgpuRendererCore {
                                 depth_stencil_attachment: None,
                                 ..Default::default()
                             });
-                            if composite {
-                                backdrops.composite_latest(backdrop, &mut pass);
+                                if let Some([x, y, w, h]) = rect {
+                                    pass.set_scissor_rect(x, y, w, h);
+                                }
+
+                            if rasterized {
+                                self.draw_paths_from_intermediate(
+                                    paths,
+                                    &mut instance_offset,
+                                    &mut pass,
+                                )?;
+                            }
+                        }
+                        PrimitiveBatch::Underlines(range) => self.draw_instances(
+                            &instance_bindings.underlines,
+                            &self.resources().pipelines.underlines,
+                            instance_range(range),
+                            &mut pass,
+                        ),
+                        PrimitiveBatch::MonochromeSprites { texture_id, range } => {
+                            self.draw_sprites(
+                                &instance_bindings.monochrome_sprites,
+                                texture_id,
+                                &self.resources().pipelines.mono_sprites,
+                                instance_range(range),
+                                &mut pass,
+                            )?;
+                        }
+                        PrimitiveBatch::SubpixelSprites { texture_id, range } => {
+                            let resources = self.resources();
+                            self.draw_sprites(
+                                &instance_bindings.subpixel_sprites,
+                                texture_id,
+                                resources
+                                    .pipelines
+                                    .subpixel_sprites
+                                    .as_ref()
+                                    .unwrap_or(&resources.pipelines.mono_sprites),
+                                instance_range(range),
+                                &mut pass,
+                            )?;
+                        }
+                        PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+                            // Runs of holes and plain sprites, each on its own pipeline.
+                            let pipelines = &self.resources().pipelines;
+                            let sprites = &scene.polychrome_sprites[range.clone()];
+                            let mut start = 0;
+                            while start < sprites.len() {
+                                let hole = sprites[start].hole != 0;
+                                let len = sprites[start..].iter().take_while(|s| (s.hole != 0) == hole).count();
+                                let pipeline = match (hole, &pipelines.poly_holes) {
+                                    (false, _) => &pipelines.poly_sprites,
+                                    (true, Some(holes)) => holes,
+                                    (true, None) => {
+                                        start += len;
+                                        continue;
+                                    }
+                                };
+                                let at = range.start + start;
+                                self.draw_sprites(
+                                    &instance_bindings.polychrome_sprites,
+                                    texture_id,
+                                    pipeline,
+                                    instance_range(at..at + len),
+                                    &mut pass,
+                                )?;
+                                start += len;
+                            }
+                        }
+                        // Surfaces are macOS-only for video playback and are not
+                        // implemented by the WGPU renderer.
+                        PrimitiveBatch::Surfaces(_surfaces) => {}
+                        PrimitiveBatch::Backdrops(range) => {
+                            // A surface that can't be copied from leaves the backdrop sharp.
+                            let (Some(frame), Some(backdrops)) = (backdrop_frame, self.backdrops.as_mut()) else {
+                                continue;
+                            };
+                            for backdrop in &scene.backdrops[range] {
+                                // A held blur draws back with the pass whole; only a fresh one breaks it.
+                                if backdrops.held(backdrop) {
+                                    backdrops.composite_latest(backdrop, &mut pass);
+                                    continue;
+                                }
+                                drop(pass);
+                                let (device, queue) = (&self.resources.device, &self.resources.queue);
+                                let composite = backdrops.blur(device, queue, &mut encoder, frame, backdrop, backdrops_drawn);
+                                backdrops_drawn += 1;
+                                pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                    label: Some("main_pass_after_backdrop"),
+                                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                        view: frame_view,
+                                        resolve_target: None,
+                                        ops: wgpu::Operations {
+                                            load: wgpu::LoadOp::Load,
+                                            store: wgpu::StoreOp::Store,
+                                        },
+                                        depth_slice: None,
+                                    })],
+                                    depth_stencil_attachment: None,
+                                    ..Default::default()
+                                });
+                                if let Some([x, y, w, h]) = rect {
+                                    pass.set_scissor_rect(x, y, w, h);
+                                }
+                                if composite {
+                                    backdrops.composite_latest(backdrop, &mut pass);
+                                }
                             }
                         }
                     }

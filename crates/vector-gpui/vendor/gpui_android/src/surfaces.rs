@@ -139,6 +139,8 @@ struct Slot {
     texture: gpui_wgpu::wgpu::Texture,
     target: Target,
     hold: Arc<Hold>,
+    /// The frame last drawn into it, by count of frames drawn.
+    drawn: Option<u64>,
 }
 
 struct Picture {
@@ -189,6 +191,8 @@ pub(crate) struct Surfaces {
     /// From [`picture_swap`].
     swap: bool,
     tally: Arc<Mutex<Tally>>,
+    /// Frames drawn, so a buffer's age is known: it redraws only what changed since.
+    drawn: u64,
 }
 
 struct Completion {
@@ -270,6 +274,7 @@ impl Surfaces {
             moved: false,
             swap: picture_swap(),
             tally: Arc::default(),
+            drawn: 0,
         };
         for _ in 0..3 {
             let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY);
@@ -281,7 +286,7 @@ impl Surfaces {
             let texture = unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) };
             let target = texture.as_ref().ok().and_then(|t| handoff.target(device, t));
             match (texture, target) {
-                (Ok(texture), Some(target)) => this.slots.push(Slot { buffer, texture, target, hold: Arc::default() }),
+                (Ok(texture), Some(target)) => this.slots.push(Slot { buffer, texture, target, hold: Arc::default(), drawn: None }),
                 (texture, _) => {
                     log::error!("surfaces: importing a hardware buffer failed: {:#}", texture.err().unwrap_or_else(|| anyhow::anyhow!("no hand-off")));
                     // SAFETY: ours, its texture gone.
@@ -330,9 +335,14 @@ impl Surfaces {
             log::warn!("surfaces: SurfaceFlinger kept a buffer");
             return false;
         }
-        if !handoff.acquire(&self.device, &slot.target) || !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT) {
+        // This frame is number `drawn + 1`.
+        let age = slot.drawn.map(|d| (self.drawn + 1 - d) as usize);
+        if !handoff.acquire(&self.device, &slot.target) || !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT, age) {
+            slot.drawn = None;
             return false;
         }
+        self.drawn += 1;
+        slot.drawn = Some(self.drawn);
         let Some(fence) = handoff.release(&self.device, &mut slot.target) else {
             return false;
         };

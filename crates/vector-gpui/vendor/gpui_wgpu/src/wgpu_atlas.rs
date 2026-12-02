@@ -33,7 +33,13 @@ struct WgpuAtlasTextures {
     /// Border columns of a padded tile, gathered between writes.
     scratch: Vec<u8>,
     next_texture_generation: u64,
+    /// The tiles last written, newest last, and how many were ever written.
+    writes: std::collections::VecDeque<(AtlasTextureId, gpui::TileId)>,
+    written: u64,
 }
+
+/// Writes remembered for a renderer to learn which sprites changed under it.
+const WRITES_KEPT: usize = 1024;
 
 pub struct WgpuTextureInfo {
     pub view: wgpu::TextureView,
@@ -56,6 +62,8 @@ impl WgpuAtlas {
             storage: WgpuAtlasStorage::default(),
             scratch: Vec::new(),
             next_texture_generation: 0,
+            writes: Default::default(),
+            written: 0,
         })))
     }
 
@@ -85,6 +93,7 @@ impl WgpuAtlas {
     pub fn clear(&self) {
         self.0.lock().clear(|textures| {
             textures.storage = WgpuAtlasStorage::default();
+            textures.forget_writes();
         });
     }
 
@@ -96,6 +105,7 @@ impl WgpuAtlas {
             textures.queue = context.queue.clone();
             textures.color_texture_format = context.color_texture_format();
             textures.storage = WgpuAtlasStorage::default();
+            textures.forget_writes();
         });
     }
 }
@@ -122,6 +132,33 @@ impl PlatformAtlas for WgpuAtlas {
     }
 }
 
+impl crate::damage::Writes for WgpuAtlas {
+    fn writes_since(&self, since: u64) -> (Option<Vec<(AtlasTextureId, gpui::TileId)>>, u64) {
+        let lock = self.0.lock();
+        let t = &lock.backend;
+        let n = t.written.wrapping_sub(since);
+        let tiles = (since <= t.written && n as usize <= t.writes.len())
+            .then(|| t.writes.iter().skip(t.writes.len() - n as usize).copied().collect());
+        (tiles, t.written)
+    }
+}
+
+impl WgpuAtlasTextures {
+    fn wrote(&mut self, tile: &AtlasTile) {
+        if self.writes.len() == WRITES_KEPT {
+            self.writes.pop_front();
+        }
+        self.writes.push_back((tile.texture_id, tile.tile_id));
+        self.written += 1;
+    }
+
+    /// Past what any renderer remembers, so each redraws whole.
+    fn forget_writes(&mut self) {
+        self.writes.clear();
+        self.written += WRITES_KEPT as u64 + 1;
+    }
+}
+
 impl AtlasBackend for WgpuAtlasTextures {
     fn insert(
         &mut self,
@@ -131,6 +168,7 @@ impl AtlasBackend for WgpuAtlasTextures {
     ) -> Result<AtlasTile> {
         let tile = self.allocate(size, kind).context("failed to allocate")?;
         self.upload_texture(tile.texture_id, tile.bounds, bytes);
+        self.wrote(&tile);
         Ok(tile)
     }
 
@@ -141,6 +179,7 @@ impl AtlasBackend for WgpuAtlasTextures {
         bytes: &[u8],
     ) -> Result<AtlasTile> {
         let tile = self.allocate(padded_size(size), kind).context("failed to allocate")?;
+        self.wrote(&tile);
         let Some(texture) = self.storage.get(tile.texture_id) else {
             return Ok(tile);
         };
