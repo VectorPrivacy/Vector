@@ -15,11 +15,10 @@ use windows::Win32::{
     },
 };
 
-/// Whether pictures may play on visuals: `GPUI_MEDIA_LAYERS=1` until the path has been checked
-/// against the window's own drawing on Windows.
+/// Whether pictures may play on visuals: unless `GPUI_MEDIA_LAYERS=0`.
 pub(crate) fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("GPUI_MEDIA_LAYERS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("GPUI_MEDIA_LAYERS").map_or(true, |v| v != "0"))
 }
 
 struct Entry {
