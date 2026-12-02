@@ -50,8 +50,8 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
         (b"GIF8", "gif"),
         (b"BM", "bmp"),
         (&[0x00, 0x00, 0x01, 0x00], "ico"),
-        (b"II*\0", "tiff"),
-        (b"MM\0*", "tiff"),
+        (b"II*\0", "tiff"), // i18n-exempt: magic bytes
+        (b"MM\0*", "tiff"), // i18n-exempt: magic bytes
     ];
     if bytes.len() < 8 {
         return None;

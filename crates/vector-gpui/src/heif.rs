@@ -183,7 +183,7 @@ fn parse_prop(kind: [u8; 4], body: &[u8]) -> Prop<'_> {
     let mut p = || -> Option<Prop<'_>> {
         Some(match &kind {
             b"hvcC" => Prop::Config((Codec::Hevc, body)),
-            b"av1C" => Prop::Config((Codec::Av1, body)),
+            b"av1C" => Prop::Config((Codec::Av1, body)), // i18n-exempt: a box type
             b"ispe" => {
                 c.full()?;
                 Prop::Size(c.u32()?, c.u32()?)

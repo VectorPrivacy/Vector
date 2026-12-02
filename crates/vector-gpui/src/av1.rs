@@ -310,6 +310,7 @@ impl Decoder {
 }
 
 /// A whole AV1 picture from one temporal unit, for a still.
+#[cfg(feature = "bench")]
 pub fn still(data: &[u8], threads: usize) -> Option<Picture> {
     let mut dec = Decoder::new(threads, 1)?;
     dec.send(data)?;
