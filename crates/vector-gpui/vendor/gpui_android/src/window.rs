@@ -46,7 +46,8 @@ impl rwh::HasDisplayHandle for RawWindow {
 fn surface_config(width: i32, height: i32) -> WgpuSurfaceConfig {
     WgpuSurfaceConfig {
         size: size(DevicePixels(width.max(1)), DevicePixels(height.max(1))),
-        transparent: false,
+        // Frames drawn into the window's own buffers punch holes for the pictures below.
+        transparent: crate::surfaces::Surfaces::wanted(),
         // FIFO would block in `get_current_texture` while the surface is being torn down.
         preferred_present_mode: Some(gpui_wgpu::wgpu::PresentMode::Mailbox),
     }
@@ -106,6 +107,8 @@ pub(crate) struct WindowState {
     field: RefCell<Option<Field>>,
     ime_serial: Cell<i32>,
     callbacks: Callbacks,
+    /// Frames handed to SurfaceFlinger in buffers of the window's own: `crate::surfaces`.
+    surfaces: RefCell<Option<crate::surfaces::Surfaces>>,
 }
 
 /// Drawn frames since the last summary line, which comes every few seconds while frames keep
@@ -214,6 +217,7 @@ impl AndroidWindow {
             field: RefCell::new(None),
             ime_serial: Cell::new(0),
             callbacks: Callbacks::default(),
+            surfaces: RefCell::new(None),
         });
         FRAME_WINDOW.with(|w| *w.borrow_mut() = Rc::downgrade(&state));
         Ok(Self(state))
@@ -355,6 +359,7 @@ impl WindowState {
     }
 
     pub(crate) fn detach_surface(&self) {
+        self.surfaces.replace(None);
         self.renderer.borrow_mut().unconfigure_surface();
         self.surface.replace(None);
     }
@@ -363,6 +368,7 @@ impl WindowState {
         if self.surface_size.replace((width, height)) == (width, height) {
             return;
         }
+        self.surfaces.replace(None);
         self.renderer
             .borrow_mut()
             .update_drawable_size(size(DevicePixels(width), DevicePixels(height)));
@@ -548,7 +554,60 @@ impl rwh::HasDisplayHandle for AndroidWindow {
     }
 }
 
+impl WindowState {
+    /// Draws into the window's own buffers when it does: whether it did.
+    fn present_own(&self, renderer: &mut WgpuRenderer, scene: &Scene) -> bool {
+        if !crate::surfaces::Surfaces::wanted() {
+            return false;
+        }
+        self.ensure_surfaces(renderer);
+        self.surfaces.borrow_mut().as_mut().is_some_and(|s| s.present(renderer, scene))
+    }
+
+    fn ensure_surfaces(&self, renderer: &WgpuRenderer) {
+        let mut surfaces = self.surfaces.borrow_mut();
+        let (w, h) = self.surface_size.get();
+        if surfaces.as_ref().is_some_and(|s| s.size() != (w as u32, h as u32)) {
+            *surfaces = None;
+        }
+        if surfaces.is_none() {
+            let window = self.surface.borrow().as_ref().map(|r| r.0.ptr().as_ptr());
+            let device = self.gpu.borrow().as_ref().map(|c| c.device.clone());
+            if let (Some(window), Some(device)) = (window, device) {
+                *surfaces = crate::surfaces::Surfaces::new(window, renderer, &device, w as u32, h as u32);
+            }
+        }
+    }
+}
+
 impl PlatformWindow for AndroidWindow {
+    fn supports_media_layers(&self) -> bool {
+        crate::surfaces::Surfaces::wanted() && gpui_wgpu::hardware_buffers::enabled()
+    }
+
+    fn media_layers_below(&self) -> bool {
+        true
+    }
+
+    fn media_layer_unit(&self) -> f32 {
+        1.0
+    }
+
+    fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {
+        if let Ok(renderer) = self.0.renderer.try_borrow() {
+            self.0.ensure_surfaces(&renderer);
+        }
+        if let Some(s) = self.0.surfaces.borrow_mut().as_mut() {
+            s.set_layers(layers);
+        }
+    }
+
+    fn show_media_frame(&self, id: u64, frame: gpui::MediaFrame<'_>) {
+        if let Some(s) = self.0.surfaces.borrow_mut().as_mut() {
+            s.show(id, frame);
+        }
+    }
+
     fn bounds(&self) -> Bounds<Pixels> {
         Bounds {
             origin: Point::default(),
@@ -715,7 +774,9 @@ impl PlatformWindow for AndroidWindow {
             return;
         }
         let started = Instant::now();
-        renderer.draw(scene);
+        if !self.0.present_own(&mut renderer, scene) {
+            renderer.draw(scene);
+        }
         let counts = [scene.quads.len(), scene.shadows.len(), scene.paths.len(), scene.monochrome_sprites.len(), scene.polychrome_sprites.len()];
         self.0.drawn.set(Some((started.elapsed(), renderer.frame_timing(), counts)));
         static FIRST: std::sync::Once = std::sync::Once::new();

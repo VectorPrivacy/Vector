@@ -478,16 +478,21 @@ impl WgpuContext {
         .using_resolution(adapter.limits())
         .using_alignment(adapter.limits());
 
+        let descriptor = wgpu::DeviceDescriptor {
+            label: Some("gpui_device"),
+            required_features,
+            required_limits,
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            trace: wgpu::Trace::Off,
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+            default_queue: wgpu::QueueDescriptor::default(),
+        };
+        #[cfg(target_os = "android")]
+        if let Some(opened) = crate::hardware_buffers::open_device(adapter, &descriptor) {
+            return Ok((opened.0, opened.1, dual_source_blending, color_atlas_texture_format));
+        }
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("gpui_device"),
-                required_features,
-                required_limits,
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                trace: wgpu::Trace::Off,
-                experimental_features: wgpu::ExperimentalFeatures::disabled(),
-                default_queue: wgpu::QueueDescriptor::default(),
-            })
+            .request_device(&descriptor)
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?;
 
@@ -937,7 +942,8 @@ fn android_powervr() -> bool {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn android_property(key: &std::ffi::CStr) -> String {
+/// A system property, empty when unset.
+pub fn android_property(key: &std::ffi::CStr) -> String {
     use std::ffi::{CStr, c_char, c_int};
     unsafe extern "C" {
         fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;

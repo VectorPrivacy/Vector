@@ -1515,6 +1515,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn media_layers_below(&self) -> bool {
         false
     }
+    /// The device pixels a layer's edges must land on whole multiples of: the compositor's
+    /// coordinate unit.
+    fn media_layer_unit(&self) -> f32 {
+        self.scale_factor()
+    }
     /// The compositor pictures shown over the next frame drawn, replacing the last set: those
     /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}

@@ -13,6 +13,7 @@ mod dispatcher;
 mod display;
 mod keys;
 mod platform;
+mod surfaces;
 mod text_input;
 mod window;
 

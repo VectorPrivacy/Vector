@@ -220,7 +220,8 @@ pub fn offer_notifications() -> Option<Offer> {
 }
 
 /// Test builds: `adb shell setprop debug.vector.fixtures 1` starts on the desktop's fixtures
-/// (no account, no relays), as an app can't be handed `--fixtures`. Their media isn't shipped.
+/// (no account, no relays), as an app can't be handed `--fixtures`. Their media isn't shipped;
+/// `keep` starts on a `fixtures.json` (and its media) already pushed into the cache directory.
 #[cfg(feature = "test-build")]
 pub fn fixtures() -> Option<PathBuf> {
     use std::ffi::{CStr, c_char, c_int};
@@ -234,11 +235,15 @@ pub fn fixtures() -> Option<PathBuf> {
         CStr::from_ptr(value.as_ptr())
     }
     .to_bytes()
-        == b"1";
-    if !on {
+    .to_vec();
+    let path = cache_dir()?.join("fixtures.json");
+    if on == b"keep" && path.exists() {
+        log::info!("debug.vector.fixtures: starting on the fixtures pushed");
+        return Some(path);
+    }
+    if on != b"1" {
         return None;
     }
-    let path = cache_dir()?.join("fixtures.json");
     std::fs::write(&path, include_bytes!("../reference/fixtures.json")).ok()?;
     log::info!("debug.vector.fixtures: starting on fixtures");
     Some(path)

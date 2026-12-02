@@ -2,6 +2,8 @@ mod backdrop;
 mod cosmic_text_system;
 #[cfg(not(target_family = "wasm"))]
 mod gl_quads;
+#[cfg(target_os = "android")]
+pub mod hardware_buffers;
 mod wgpu_atlas;
 mod wgpu_context;
 mod wgpu_renderer;

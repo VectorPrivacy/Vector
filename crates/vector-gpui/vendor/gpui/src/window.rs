@@ -5872,7 +5872,7 @@ impl Window {
             return;
         }
         let below = self.platform_window.media_layers_below();
-        let unit = self.scale_factor();
+        let unit = self.platform_window.media_layer_unit();
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
         let scene = &mut self.rendered_frame.scene;
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();

@@ -1337,6 +1337,34 @@ impl WgpuRenderer {
         true
     }
 
+    /// Draws `scene` into `target` instead of the surface, over `clear`: for a window that
+    /// presents its own buffers. Whether it was submitted.
+    pub fn draw_into(&mut self, scene: &Scene, target: &wgpu::Texture, clear: wgpu::Color) -> bool {
+        let RendererState::Ready { core, .. } = &mut self.state else {
+            return false;
+        };
+        let size = Size {
+            width: DevicePixels(target.width() as i32),
+            height: DevicePixels(target.height() as i32),
+        };
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        // The pipelines' blend follows the surface's alpha mode; either way, drawn over a
+        // transparent clear, the result is premultiplied.
+        let premultiplied = self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
+        match core.render_frame(scene, &view, None, size, premultiplied, clear) {
+            Ok(_) => true,
+            Err(error) => {
+                log::error!("{error:#}");
+                false
+            }
+        }
+    }
+
+    /// The format frames are drawn in.
+    pub fn surface_format(&self) -> wgpu::TextureFormat {
+        self.surface_config.format
+    }
+
     /// The last frame's surface acquire, recording and submit, and present.
     pub fn frame_timing(&self) -> [std::time::Duration; 3] {
         self.frame_timing
