@@ -1091,6 +1091,8 @@ pub(crate) struct AnimatedSprite {
     pub(crate) clock: Rc<Cell<(usize, Option<Instant>)>>,
     /// This copy's frame: copies of one picture share a clock, but each has its own tile.
     pub(crate) shown: usize,
+    /// The frame `tile` holds: behind `shown` while a compositor layer shows the picture.
+    pub(crate) drawn: usize,
     pub(crate) tile: AtlasTile,
     pub(crate) at: Bounds<ScaledPixels>,
     pub(crate) visible: Bounds<Pixels>,
@@ -1396,6 +1398,8 @@ pub struct Window {
     /// with a transparent frame: neither may show under a cover.
     media_opaque: FxHashMap<ImageId, bool>,
     media_alpha: FxHashSet<u64>,
+    /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
+    media_held: FxHashMap<ImageId, usize>,
     /// What each layer's frames have blended into them, as a hash: a change shows its frame again.
     media_covers: FxHashMap<u64, u64>,
     /// The drawn frame's layers are placed: a present of the same scene places none afresh.
@@ -2604,6 +2608,7 @@ impl Window {
             media_layers,
             media_shown: Vec::new(),
             media_opaque: FxHashMap::default(),
+            media_held: FxHashMap::default(),
             media_alpha: FxHashSet::default(),
             media_covers: FxHashMap::default(),
             media_placed: false,
@@ -4331,6 +4336,7 @@ impl Window {
         if !self.media_placed {
             self.media_placed = true;
             self.place_media_layers();
+            self.draw_held_frames();
         }
         self.platform_window.draw(&self.rendered_frame.scene);
         draw_stats::presented(presenting.elapsed());
@@ -5881,6 +5887,7 @@ impl Window {
             for r in &mut self.rendered_frame.animated {
                 r.media = None;
             }
+            self.media_held.clear();
             return;
         }
         if self.platform_window.media_layers_lost() {
@@ -5986,6 +5993,10 @@ impl Window {
             r.media = Some(id);
             r.covered = placed.covered;
             layers.push(placed.layer);
+        }
+        self.media_held.clear();
+        for r in records.iter().filter(|r| r.media.is_some() && r.live.is_none()) {
+            self.media_held.insert(r.data.id, r.drawn);
         }
         self.rendered_frame.animated = records;
         if layers.is_empty() && self.media_shown.is_empty() {
@@ -6607,14 +6618,19 @@ impl Window {
         grayscale: bool,
     ) -> Result<()> {
         let frame_index = clock.get().0;
+        // On a compositor layer the window only punches its hole: the frame its tile already
+        // holds will do, rather than one decoded and uploaded for nothing. Should it come off
+        // the layer, `draw_held_frames` puts its due frame in.
+        let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
         let before = self.next_frame.scene.polychrome_sprites.len();
-        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), frame_index, grayscale)?;
+        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale)?;
         if let Some(sprite) = self.next_frame.scene.polychrome_sprites.get(before) {
             let (tile, at) = (sprite.tile, sprite.bounds);
             self.next_frame.animated.push(AnimatedSprite {
                 data,
                 clock,
                 shown: frame_index,
+                drawn,
                 tile,
                 at,
                 visible: bounds.intersect(&image_bounds),
@@ -6639,6 +6655,7 @@ impl Window {
                 data,
                 clock: Rc::default(),
                 shown: 0,
+                drawn: 0,
                 tile,
                 at,
                 visible: bounds,
@@ -6719,10 +6736,11 @@ impl Window {
                     let sub = sub_tile(tile, r.visible, r.image);
                     swaps.push((r.tile, r.at, sub));
                     r.tile = sub;
+                    let left = std::mem::replace(&mut r.drawn, ix);
                     r.shown = ix;
                     changed = true;
-                    if streams_frames(&data) && !self.anim_left.contains(&(data.id, shown)) {
-                        self.anim_left.push((data.id, shown));
+                    if streams_frames(&data) && !self.anim_left.contains(&(data.id, left)) {
+                        self.anim_left.push((data.id, left));
                     }
                 }
             }
@@ -6756,6 +6774,46 @@ impl Window {
         }
         if let Some(due) = next.filter(|_| held.is_none()) {
             crate::elements::wake_animations_in(self, cx, due);
+        }
+    }
+
+    /// Pictures painted with the frame they held for a layer, now drawn by the window: each
+    /// one's due frame swapped in before the scene is drawn.
+    fn draw_held_frames(&mut self) {
+        let mut swaps: Vec<(AtlasTile, Bounds<ScaledPixels>, AtlasTile)> = Vec::new();
+        let mut records = std::mem::take(&mut self.rendered_frame.animated);
+        for r in &mut records {
+            let count = r.data.frame_count();
+            if r.media.is_some() || r.live.is_some() || count < 2 || r.drawn == r.shown.min(count - 1) {
+                continue;
+            }
+            let frame = r.shown.min(count - 1);
+            if let Ok(Some(tile)) = image_tile(&*self.sprite_atlas, &r.data, frame) {
+                let sub = sub_tile(tile, r.visible, r.image);
+                swaps.push((r.tile, r.at, sub));
+                r.tile = sub;
+                r.drawn = frame;
+            }
+        }
+        self.rendered_frame.animated = records;
+        if swaps.is_empty() {
+            return;
+        }
+        let due = |tile: &AtlasTile, at: &Bounds<ScaledPixels>| {
+            swaps.iter().find(|(shown, where_, _)| shown == tile && where_ == at).map(|s| s.2)
+        };
+        let scene = &mut self.rendered_frame.scene;
+        for sprite in scene.polychrome_sprites.iter_mut() {
+            if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
+                sprite.tile = tile;
+            }
+        }
+        for op in scene.paint_operations.iter_mut() {
+            if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
+                && let Some(tile) = due(&sprite.tile, &sprite.bounds)
+            {
+                sprite.tile = tile;
+            }
         }
     }
 
