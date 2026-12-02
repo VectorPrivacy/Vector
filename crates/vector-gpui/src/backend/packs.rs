@@ -12,7 +12,7 @@ pub const MAX_EMOJI_SOURCE: usize = 16 * 1024 * 1024;
 
 /// What the picker accepts: web formats as they are, and what the image crate reads, as PNG.
 pub const IMPORT_EXTS: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "tiff", "tif", "bmp", "ico", "jxl",
+    "png", "jpg", "jpeg", "gif", "webp", "tiff", "tif", "bmp", "ico", "jxl", "avif", "heic", "heif",
 ];
 
 /// A picked file as the creator will hold it: web-safe bytes, never an SVG.
@@ -23,6 +23,14 @@ pub fn import(path: &std::path::Path) -> Result<Vec<u8>, String> {
         "image/png" | "image/jpeg" | "image/gif" | "image/webp"
     ) {
         return Ok(bytes);
+    }
+    if crate::heif::sniff(&bytes) {
+        let (mut img, _, _) = crate::heif::decode(&bytes, (1024, 1024)).ok_or_else(|| crate::t::packs_image_unreadable().to_string())?;
+        crate::media::swap_red_blue(&mut img);
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| format!("png encode: {e}"))?; // i18n-exempt: developer error
+        return Ok(png);
     }
     let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
         .with_guessed_format()

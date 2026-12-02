@@ -487,13 +487,13 @@ const THUMB_KEY: &str = "search\u{0}";
 
 fn visual(att: &vector_core::types::Attachment) -> bool {
     let ext = att.extension.to_ascii_lowercase();
-    crate::attachments::IMAGES.contains(&ext.as_str()) || crate::video::EXTENSIONS.contains(&ext.as_str())
+    crate::formats::picture(&ext) || crate::video::EXTENSIONS.contains(&ext.as_str())
 }
 
 fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_core::types::Attachment, scale: f32) -> Option<Thumb> {
     use crate::media::{Slot, Source};
     let ext = att.extension.to_ascii_lowercase();
-    let picture = crate::attachments::IMAGES.contains(&ext.as_str());
+    let picture = crate::formats::picture(&ext);
     let video = crate::video::EXTENSIONS.contains(&ext.as_str());
     if !picture && !video {
         return None;

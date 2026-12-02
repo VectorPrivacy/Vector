@@ -54,21 +54,7 @@ fn cache_key(url: &str) -> String {
 }
 
 fn sniff(bytes: &[u8]) -> Option<&'static str> {
-    const SIGS: &[(&[u8], &str)] = &[
-        (&[0x89, b'P', b'N', b'G'], "png"),
-        (&[0xFF, 0xD8, 0xFF], "jpg"),
-        (b"GIF8", "gif"),
-        (&[0xFF, 0x0A], "jxl"),
-        (&[0x00, 0x00, 0x00, 0x0C, b'J', b'X', b'L', b' '], "jxl"),
-    ];
-    if let Some((_, ext)) = SIGS.iter().find(|(sig, _)| bytes.starts_with(sig)) {
-        return Some(ext);
-    }
-    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        return Some("webp");
-    }
-    let head = &bytes[..bytes.len().min(512)];
-    head.windows(4).any(|w| w == b"<svg").then_some("svg")
+    crate::formats::sniff(bytes)
 }
 
 /// An avatar already on disk, without fetching it.
@@ -85,7 +71,7 @@ fn cached(url: &str, kind: Kind) -> Option<String> {
     let dir = cache_dir(kind)?;
     let key = cache_key(url);
     // Every extension the desktop client writes a cache file with.
-    ["jpg", "png", "webp", "gif", "ico", "svg", "bmp", "jxl"]
+    crate::formats::SNIFFED
         .iter()
         .map(|ext| dir.join(format!("{key}.{ext}")))
         .find(|p| vector_core::vcache::readable(p))

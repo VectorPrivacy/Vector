@@ -1121,7 +1121,7 @@ pub fn video_link(token: &str) -> Option<&str> {
 }
 
 pub fn is_image_url(url: &str) -> bool {
-    const EXTS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "jxl", "bmp", "ico", "svg"];
+    const EXTS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "webp", "jxl", "avif", "heic", "bmp", "ico", "svg"];
     let lower = url.to_ascii_lowercase();
     let path = lower.split(['?', '#']).next().unwrap_or("");
     EXTS.iter()

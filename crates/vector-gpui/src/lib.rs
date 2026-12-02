@@ -156,8 +156,10 @@ mod select;
 mod sprite;
 mod stretch;
 mod video;
+mod av1;
+mod avis;
+mod formats;
 mod heif;
-#[cfg(feature = "video")]
 mod yuv;
 
 use std::path::PathBuf;

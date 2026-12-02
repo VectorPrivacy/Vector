@@ -163,10 +163,28 @@ fn rotation(stream: &ffmpeg::format::stream::Stream) -> u16 {
     (((cw / 90.).round() as u16) % 4) * 90
 }
 
+/// A decoded frame: FFmpeg's, or rav1d's for AV1 (FFmpeg's build carries no AV1 decoder).
+enum Pic {
+    Ff(ffmpeg::frame::Video),
+    Av1(crate::av1::Picture),
+}
+
+impl Pic {
+    fn empty() -> Pic {
+        Pic::Ff(ffmpeg::frame::Video::empty())
+    }
+}
+
+enum Dec {
+    Ff(ffmpeg::decoder::Video),
+    /// With the stream's coded size.
+    Av1(crate::av1::Decoder, (u32, u32)),
+}
+
 struct Video {
     src: Source,
     index: usize,
-    decoder: ffmpeg::decoder::Video,
+    decoder: Dec,
     tb: f64,
     rot: u16,
 }
@@ -189,43 +207,88 @@ impl Video {
         let pixels = unsafe { (*params.as_ptr()).width.max(0) as u64 * (*params.as_ptr()).height.max(0) as u64 };
         let fps = f64::from(stream.avg_frame_rate());
         let threads = if threads > 0 { threads } else { playback_threads(pixels, fps) };
-        let mut ctx = ffmpeg::codec::context::Context::from_parameters(params).ok()?;
-        ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: threads });
-        let decoder = ctx.decoder().video().ok()?;
+        let decoder = if params.id() == ffmpeg::codec::Id::AV1 {
+            // SAFETY: as above.
+            let size = unsafe { ((*params.as_ptr()).width.max(0) as u32, (*params.as_ptr()).height.max(0) as u32) };
+            Dec::Av1(crate::av1::Decoder::new(threads, threads)?, size)
+        } else {
+            let mut ctx = ffmpeg::codec::context::Context::from_parameters(params).ok()?;
+            ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: threads });
+            Dec::Ff(ctx.decoder().video().ok()?)
+        };
         Some(Video { src, index, decoder, tb, rot })
     }
 
     fn size(&self) -> (u32, u32) {
-        let (w, h) = (self.decoder.width(), self.decoder.height());
+        let (w, h) = match &self.decoder {
+            Dec::Ff(d) => (d.width(), d.height()),
+            Dec::Av1(_, size) => *size,
+        };
         if self.rot % 180 == 90 { (h, w) } else { (w, h) }
     }
 
-    fn pts(&self, f: &ffmpeg::frame::Video) -> u64 {
-        f.timestamp().map_or(0, |t| (t as f64 * self.tb * 1000.).max(0.) as u64)
+    fn pts(&self, f: &Pic) -> u64 {
+        let t = match f {
+            Pic::Ff(f) => f.timestamp(),
+            Pic::Av1(p) => Some(p.timestamp()).filter(|&t| t != i64::MIN),
+        };
+        t.map_or(0, |t| (t as f64 * self.tb * 1000.).max(0.) as u64)
+    }
+
+    /// A frame out of the decoder, if one is ready.
+    fn receive(&mut self, frame: &mut Pic, eof: bool) -> bool {
+        match &mut self.decoder {
+            Dec::Ff(d) => {
+                if !matches!(frame, Pic::Ff(_)) {
+                    *frame = Pic::empty();
+                }
+                let Pic::Ff(f) = frame else { return false };
+                d.receive_frame(f).is_ok()
+            }
+            Dec::Av1(d, _) => {
+                let p = if eof { d.drain() } else { d.picture().ok().flatten() };
+                p.map(|p| *frame = Pic::Av1(p)).is_some()
+            }
+        }
+    }
+
+    fn send_eof(&mut self) {
+        if let Dec::Ff(d) = &mut self.decoder {
+            let _ = d.send_eof();
+        }
     }
 
     /// Reads on until a frame is out, or None at the end.
-    fn next(&mut self, frame: &mut ffmpeg::frame::Video, eof: &mut bool) -> Option<()> {
+    fn next(&mut self, frame: &mut Pic, eof: &mut bool) -> Option<()> {
         loop {
-            if self.decoder.receive_frame(frame).is_ok() {
+            if self.receive(frame, *eof) {
                 return Some(());
             }
             if *eof {
                 return None;
             }
+            // A full AV1 queue takes nothing more until a picture leaves.
+            if let Dec::Av1(d, _) = &self.decoder
+                && d.waiting()
+            {
+                continue;
+            }
             let mut packet = ffmpeg::Packet::empty();
             match packet.read(&mut self.src.input) {
-                Ok(()) if packet.stream() == self.index => {
-                    let _ = self.decoder.send_packet(&packet);
-                }
+                Ok(()) if packet.stream() == self.index => match &mut self.decoder {
+                    Dec::Ff(d) => {
+                        let _ = d.send_packet(&packet);
+                    }
+                    Dec::Av1(d, _) => {
+                        if let Some(data) = packet.data() {
+                            let _ = d.send_at(data, packet.pts().unwrap_or(i64::MIN));
+                        }
+                    }
+                },
                 Ok(()) => {}
-                Err(ffmpeg::Error::Eof) => {
-                    *eof = true;
-                    let _ = self.decoder.send_eof();
-                }
                 Err(_) => {
                     *eof = true;
-                    let _ = self.decoder.send_eof();
+                    self.send_eof();
                 }
             }
         }
@@ -234,7 +297,10 @@ impl Video {
     fn seek(&mut self, ms: u64) {
         let ts = (ms as i64) * 1000;
         let _ = self.src.input.seek(ts, ..ts + 1);
-        self.decoder.flush();
+        match &mut self.decoder {
+            Dec::Ff(d) => d.flush(),
+            Dec::Av1(d, _) => d.flush(),
+        }
     }
 }
 
@@ -243,8 +309,8 @@ impl Video {
 pub struct Sequence {
     video: Video,
     eof: bool,
-    at: ffmpeg::frame::Video,
-    ahead: Option<ffmpeg::frame::Video>,
+    at: Pic,
+    ahead: Option<Pic>,
     /// A frame's length when the next one gives none: the track's own rate.
     each: u32,
 }
@@ -265,11 +331,11 @@ impl Sequence {
         let video = Video::of(src, index, 2)?;
         let (w, h) = video.size();
         let each = if rate > 0. { (1000. / rate).round().max(1.) as u32 } else { 100 };
-        Some((Sequence { video, eof: false, at: ffmpeg::frame::Video::empty(), ahead: None, each }, w, h, count))
+        Some((Sequence { video, eof: false, at: Pic::empty(), ahead: None, each }, w, h, count))
     }
 
-    fn decoded(&mut self) -> Option<ffmpeg::frame::Video> {
-        let mut f = ffmpeg::frame::Video::empty();
+    fn decoded(&mut self) -> Option<Pic> {
+        let mut f = Pic::empty();
         self.video.next(&mut f, &mut self.eof)?;
         Some(f)
     }
@@ -302,7 +368,11 @@ fn playback_threads(pixels: u64, fps: f64) -> usize {
     if pixels > 1920 * 1088 || fps > 31. { 4 } else { 2 }
 }
 
-fn convert(f: &ffmpeg::frame::Video, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
+fn convert(f: &Pic, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
+    let f = match f {
+        Pic::Ff(f) => f,
+        Pic::Av1(p) => return to_image(&p.yuv()?, target, rot),
+    };
     use ffmpeg::format::Pixel as P;
     let (shift, depth, nv, full) = match f.format() {
         P::YUV420P => ((1, 1), yuv::Depth::U8, false, false),
@@ -337,9 +407,13 @@ fn convert(f: &ffmpeg::frame::Video, target: (u32, u32), rot: u16) -> Option<ima
         full_range: full,
         bt709,
     };
+    to_image(&y, target, rot)
+}
+
+fn to_image(y: &yuv::Yuv, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
     let (ow, oh) = (target.0 as usize, target.1 as usize);
     let mut out = super::frame_buffer(ow * oh * 4);
-    yuv::convert(&y, ow, oh, rot, &mut out);
+    yuv::convert(y, ow, oh, rot, &mut out);
     image::RgbaImage::from_raw(target.0, target.1, out)
 }
 
@@ -362,7 +436,7 @@ pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
     {
         duration = (s.duration().max(0) as f64 * v.tb * 1000.) as u64;
     }
-    let mut frame = ffmpeg::frame::Video::empty();
+    let mut frame = Pic::empty();
     let mut eof = false;
     v.next(&mut frame, &mut eof)?;
     let image = convert(&frame, target((w, h), scale), v.rot)?;
@@ -387,7 +461,7 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     if from > 0 {
         v.seek(from);
     }
-    let mut frame = ffmpeg::frame::Video::empty();
+    let mut frame = Pic::empty();
     loop {
         let mut wanted = None;
         loop {
@@ -617,6 +691,47 @@ mod tests {
             assert!(i.audio && (4900..=5100).contains(&i.duration), "{name}: {}", i.duration);
             let p = i.poster.expect("poster");
             assert_eq!((p.size(0).width.0, p.size(0).height.0), (640, 360), "{name}");
+        }
+    }
+
+    /// AV1 decodes through rav1d, whatever FFmpeg was built with: every frame, in order, and a
+    /// seek lands where it was asked.
+    #[test]
+    fn av1_clips_play_and_seek() {
+        for name in ["clip-av1.mp4", "clip-av1.webm"] {
+            let path = format!("{}/reference/media/{name}", env!("CARGO_MANIFEST_DIR"));
+            let i = info(&path).expect(name);
+            assert_eq!((i.w, i.h), (160, 96), "{name}");
+            assert!((1900..=2100).contains(&i.duration), "{name}: {}", i.duration);
+            let (cmd, cmds) = std::sync::mpsc::channel();
+            let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+            let input = AudioInput::File(path.into());
+            let t = std::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx));
+            let mut seen = Vec::new();
+            loop {
+                match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
+                    Out::Frame { pts, image, .. } => {
+                        assert_eq!(image.dimensions(), (80, 48));
+                        let px = image.get_pixel(40, 24).0;
+                        assert!(px[3] == 255 && px[..3].iter().any(|&c| c > 20), "{name}: {px:?}");
+                        seen.push(pts);
+                    }
+                    Out::End { .. } => break,
+                }
+            }
+            assert_eq!(seen.len(), 20, "{name}: {seen:?}");
+            assert!(seen.windows(2).all(|w| w[1] > w[0]), "{name}: {seen:?}");
+            cmd.send(Cmd::Seek(1000, 1)).unwrap();
+            let pts = loop {
+                match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
+                    Out::Frame { epoch: 1, pts, .. } => break pts,
+                    _ => {}
+                }
+            };
+            assert!((960..=1040).contains(&pts), "{name}: {pts}");
+            cmd.send(Cmd::Stop).unwrap();
+            drop(rx);
+            t.join().unwrap();
         }
     }
 

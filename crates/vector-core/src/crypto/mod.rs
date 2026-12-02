@@ -412,6 +412,11 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "gif" => "image/gif",
         "webp" => "image/webp",
         "jxl" => "image/jxl",
+        "avif" | "avifs" => "image/avif",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "heics" => "image/heic-sequence",
+        "heifs" => "image/heif-sequence",
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
         "ico" => "image/x-icon",
@@ -508,6 +513,11 @@ pub fn extension_from_mime(mime: &str) -> String {
         "image/gif" => "gif",
         "image/webp" => "webp",
         "image/jxl" => "jxl",
+        "image/avif" => "avif",
+        "image/heic" => "heic",
+        "image/heif" => "heif",
+        "image/heic-sequence" => "heics",
+        "image/heif-sequence" => "heifs",
         "image/svg+xml" => "svg",
         "image/bmp" | "image/x-ms-bmp" => "bmp",
         "image/x-icon" | "image/vnd.microsoft.icon" => "ico",
@@ -724,6 +734,12 @@ pub const RECOGNISED_MIMES: &[&str] = &[
     "image/x-icon",
     "image/svg+xml",
     "image/bmp",
+    "image/jxl",
+    "image/avif",
+    "image/heic",
+    "image/heif",
+    "image/heic-sequence",
+    "image/heif-sequence",
     "video/webm",
     "video/x-matroska",
     "video/quicktime",
@@ -783,6 +799,29 @@ pub fn still_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A HEIF picture's mime from its `ftyp` brands: the major brand, then the compatible ones.
+fn iso_picture(bytes: &[u8]) -> Option<&'static str> {
+    let size = u32::from_be_bytes(bytes[..4].try_into().ok()?) as usize;
+    let body = bytes.get(8..size.min(bytes.len()))?;
+    let brands = std::iter::once(body.get(..4)?).chain(body.get(8..).unwrap_or(&[]).chunks_exact(4));
+    let mut seen = None;
+    for b in brands {
+        let mime = match b {
+            b"avif" | b"avis" | b"avio" => return Some("image/avif"),
+            b"heic" | b"heix" | b"heim" | b"heis" => Some("image/heic"),
+            b"hevc" | b"hevx" => Some("image/heic-sequence"),
+            b"mif1" | b"mif2" => Some("image/heif"),
+            b"msf1" => Some("image/heif-sequence"),
+            _ => None,
+        };
+        // A specific brand outranks the generic one, and AV1 outranks HEVC.
+        if mime.is_some() && (seen.is_none() || seen == Some("image/heif") || seen == Some("image/heif-sequence")) {
+            seen = mime;
+        }
+    }
+    seen
+}
+
 pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
     if bytes.len() < 4 {
         return "application/octet-stream";
@@ -807,10 +846,12 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
                 "video/x-matroska"
             }
         }
-        // ISO base media: the brand sits at offset 4, after a size field.
-        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match &bytes[8..12] {
-            b"qt  " => "video/quicktime",
-            _ => "video/mp4",
+        // ISO base media: the brand sits at offset 4, after a size field. HEIF pictures (AVIF,
+        // HEIC) share the container, so their brands are read first.
+        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match iso_picture(bytes) {
+            Some(mime) => mime,
+            None if &bytes[8..12] == b"qt  " => "video/quicktime",
+            None => "video/mp4",
         },
         _ => "application/octet-stream",
     }
@@ -1397,6 +1438,27 @@ mod tests {
         mov.extend_from_slice(b"ftypqt  ");
         assert_eq!(mime_from_magic_bytes(&mov), "video/quicktime");
 
+        let ftyp = |major: &[u8; 4], compat: &[u8]| {
+            let mut b = ((16 + compat.len()) as u32).to_be_bytes().to_vec();
+            b.extend_from_slice(b"ftyp");
+            b.extend_from_slice(major);
+            b.extend_from_slice(&[0; 4]);
+            b.extend_from_slice(compat);
+            b.extend_from_slice(&[0, 0, 0, 8, b'm', b'e', b't', b'a']);
+            b
+        };
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avif", b"mif1miaf")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"miafavifMA1B")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avis", b"msf1")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"heic", b"mif1heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"msf1", b"hevc")), "image/heic-sequence");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"isom", b"iso2avc1mp41")), "video/mp4");
+        for m in ["image/avif", "image/heic", "image/heif", "image/heic-sequence"] {
+            assert!(RECOGNISED_MIMES.contains(&m), "{m}");
+            assert_eq!(mime_from_extension(&extension_from_mime(m)), m);
+        }
+
         let mut webm = vec![0x1A, 0x45, 0xDF, 0xA3];
         webm.extend_from_slice(&[0u8; 20]);
         webm.extend_from_slice(b"webm");
@@ -1439,6 +1501,12 @@ mod tests {
             mkv,
             b"\0\0\0\x14ftypqt  ".to_vec(),
             b"\0\0\0\x20ftypisom".to_vec(),
+            vec![0xFF, 0x0A, 0x00, 0x00],
+            b"\0\0\0\x10ftypavif\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypheic\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmif1\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftyphevc\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmsf1\0\0\0\0".to_vec(),
         ];
         let reachable: std::collections::HashSet<&str> =
             samples.iter().map(|b| mime_from_magic_bytes(b)).collect();

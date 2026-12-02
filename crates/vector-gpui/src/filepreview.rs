@@ -19,12 +19,6 @@ use crate::composer::{CancelInput, InputChanged, SendText, TextInput};
 use crate::message::types::CachedCompressedImage;
 use crate::theme::{INTER, c, white_a};
 
-pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "jxl", "tiff", "tif", "ico"];
-/// Pictures shown before sending but sent as they are: the send pipeline cannot read them.
-#[cfg(feature = "video")]
-const SHOWN_ONLY: &[&str] = &["svg", "heic", "heif", "heics", "heifs"];
-#[cfg(not(feature = "video"))]
-const SHOWN_ONLY: &[&str] = &["svg"];
 const MIN_COMPRESS_SIZE: u64 = 25 * 1024;
 
 pub type Compressed = Shared<Task<Option<CachedCompressedImage>>>;
@@ -177,7 +171,7 @@ impl Node {
 /// `getFileIcon`: the glyph a file without a picture shows.
 pub fn file_icon(ext: &str) -> &'static str {
     match ext {
-        e if IMAGE_EXTS.contains(&e) || SHOWN_ONLY.contains(&e) => "icons/image.svg",
+        e if crate::formats::drawn(e) => "icons/image.svg",
         "mp4" | "webm" | "mov" | "avi" | "mkv" | "m4v" => "icons/film.svg",
         "mp3" | "wav" | "ogg" | "flac" | "m4a" | "aac" => "icons/volume-max.svg",
         "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" | "tgz" | "tbz2" => {
@@ -281,7 +275,7 @@ impl FilePreview {
             stem = stem[8..].to_string();
         }
         let size = crate::backend::pasted::len(&path).unwrap_or(0);
-        let is_image = IMAGE_EXTS.contains(&ext.as_str());
+        let is_image = crate::formats::recompressible(&ext);
         let video = crate::message::offers_video_compression(&ext, size);
         let compress_offered = video || (is_image && size > MIN_COMPRESS_SIZE);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -340,7 +334,7 @@ impl FilePreview {
             shared
         });
 
-        if is_image || SHOWN_ONLY.contains(&ext.as_str()) {
+        if is_image || crate::formats::shown_only(&ext) {
             if !staged {
                 Self::load_image(path.clone(), ext.clone(), cx);
             }
@@ -490,7 +484,7 @@ impl FilePreview {
 
     /// A staged file opened for editing: its picture loads, and keys come here.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.image.is_none() && !self.unpictured && (IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str())) {
+        if self.image.is_none() && !self.unpictured && crate::formats::drawn(&self.ext) {
             Self::load_image(self.path.clone(), self.ext.clone(), cx);
         }
         window.focus(&self.focus, cx);
@@ -826,7 +820,7 @@ impl FilePreview {
             self.stop_compressing();
         }
         // A video encode can run long and the chat shows nothing until it lands.
-        let encoding = compress && !IMAGE_EXTS.contains(&self.ext.as_str()) && self.compressed.as_ref().is_some_and(|c| c.peek().is_none());
+        let encoding = compress && !crate::formats::recompressible(&self.ext) && self.compressed.as_ref().is_some_and(|c| c.peek().is_none());
         if encoding {
             self.held = Some(name);
             cx.notify();
@@ -1112,7 +1106,7 @@ impl Render for FilePreview {
                         )
                         .into_any_element()
                 }
-                None if !self.unpictured && (IMAGE_EXTS.contains(&self.ext.as_str()) || SHOWN_ONLY.contains(&self.ext.as_str())) => {
+                None if !self.unpictured && crate::formats::drawn(&self.ext) => {
                     div().h(px(100.)).into_any_element()
                 }
                 None if let Some(v) = self.clip_view(inner, max_h, cx) => v,
@@ -1213,7 +1207,7 @@ impl Render for FilePreview {
             .flex_col()
             .gap(px(8.))
             .when(self.compress_offered, |d| {
-                let name = if IMAGE_EXTS.contains(&self.ext.as_str()) { t::preview_compress_image() } else { t::preview_compress_video() };
+                let name = if crate::formats::recompressible(&self.ext) { t::preview_compress_image() } else { t::preview_compress_video() };
                 d.child(
                     option(
                         "fp-compress",

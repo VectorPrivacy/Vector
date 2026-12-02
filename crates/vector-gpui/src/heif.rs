@@ -1,8 +1,7 @@
-//! HEIF and HEIC pictures. The container is read here; FFmpeg decodes the HEVC tiles a row of
-//! tiles at a time, and each row is cropped, converted and scaled as it lands, so a 48 MP photo
-//! never sits in memory whole. Sequences play through the animation path (`media`).
-
-#![cfg_attr(not(feature = "video"), allow(dead_code))]
+//! HEIF pictures: HEIC and AVIF. The container is read here; the tiles decode a row of tiles at
+//! a time (HEVC through FFmpeg, AV1 through rav1d), and each row is cropped, converted and scaled
+//! as it lands, so a 48 MP photo never sits in memory whole. Sequences play through the animation
+//! path (`media`).
 
 use std::borrow::Cow;
 
@@ -16,7 +15,7 @@ const AV1: [&[u8; 4]; 3] = [b"avif", b"avis", b"avio"];
 const MAX_PIXELS: u64 = 210_000_000;
 const MAX_ITEMS: usize = 8192;
 
-/// Whether `bytes` open as a HEIF file.
+/// Whether `bytes` open as a HEIF file, AVIF included.
 pub fn sniff(bytes: &[u8]) -> bool {
     let Some(([b'f', b't', b'y', b'p'], body)) = Boxes(bytes).next() else { return false };
     if body.len() < 8 {
@@ -24,7 +23,13 @@ pub fn sniff(bytes: &[u8]) -> bool {
     }
     let brands = || std::iter::once(&body[..4]).chain(body[8..].chunks_exact(4));
     let any = |set: &[&[u8; 4]]| brands().any(|b| set.iter().any(|w| &w[..] == b));
-    any(&HEVC) || any(&GENERIC) && !any(&AV1)
+    any(&HEVC) || any(&GENERIC) || any(&AV1)
+}
+
+/// Whether a HEIF file says it holds AV1: an AVIF.
+pub fn is_avif(bytes: &[u8]) -> bool {
+    let Some(([b'f', b't', b'y', b'p'], body)) = Boxes(bytes).next() else { return false };
+    body.len() >= 8 && std::iter::once(&body[..4]).chain(body[8..].chunks_exact(4)).any(|b| AV1.iter().any(|w| &w[..] == b))
 }
 
 /// Whether the file carries a track as well as (or instead of) items: a sequence or burst.
@@ -32,7 +37,7 @@ pub fn has_track(bytes: &[u8]) -> bool {
     sniff(bytes) && Boxes(bytes).any(|(k, _)| &k == b"moov")
 }
 
-struct Boxes<'a>(&'a [u8]);
+pub(crate) struct Boxes<'a>(pub &'a [u8]);
 
 impl<'a> Iterator for Boxes<'a> {
     type Item = ([u8; 4], &'a [u8]);
@@ -58,10 +63,10 @@ impl<'a> Iterator for Boxes<'a> {
     }
 }
 
-struct Cur<'a>(&'a [u8]);
+pub(crate) struct Cur<'a>(pub &'a [u8]);
 
 impl<'a> Cur<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Option<&'a [u8]> {
         if self.0.len() < n {
             return None;
         }
@@ -69,26 +74,26 @@ impl<'a> Cur<'a> {
         self.0 = b;
         Some(a)
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         Some(self.take(1)?[0])
     }
-    fn u16(&mut self) -> Option<u16> {
+    pub(crate) fn u16(&mut self) -> Option<u16> {
         Some(u16::from_be_bytes(self.take(2)?.try_into().ok()?))
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_be_bytes(self.take(4)?.try_into().ok()?))
     }
-    fn u64(&mut self) -> Option<u64> {
+    pub(crate) fn u64(&mut self) -> Option<u64> {
         Some(u64::from_be_bytes(self.take(8)?.try_into().ok()?))
     }
     /// A FullBox header: its version.
-    fn full(&mut self) -> Option<u8> {
+    pub(crate) fn full(&mut self) -> Option<u8> {
         let v = self.u8()?;
         self.take(3)?;
         Some(v)
     }
     /// An `iloc` field `size` bytes wide.
-    fn sized(&mut self, size: u8) -> Option<u64> {
+    pub(crate) fn sized(&mut self, size: u8) -> Option<u64> {
         match size {
             0 => Some(0),
             4 => self.u32().map(u64::from),
@@ -96,7 +101,7 @@ impl<'a> Cur<'a> {
             _ => None,
         }
     }
-    fn id(&mut self, wide: bool) -> Option<u32> {
+    pub(crate) fn id(&mut self, wide: bool) -> Option<u32> {
         if wide { self.u32() } else { self.u16().map(u32::from) }
     }
 }
@@ -117,9 +122,18 @@ enum Step {
     Crop([u32; 8]),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Codec {
+    Hevc,
+    Av1,
+}
+
+/// A coded picture's decoder configuration (`hvcC` or `av1C`).
+pub type Config<'a> = (Codec, &'a [u8]);
+
 #[derive(Clone, Debug)]
 enum Prop<'a> {
-    Hvcc(&'a [u8]),
+    Config(Config<'a>),
     Size(u32, u32),
     Step(Step),
     Nclx(Nclx),
@@ -159,7 +173,7 @@ pub struct Picture<'a> {
     pub cols: u32,
     pub rows: u32,
     /// Row by row, each with its decoder configuration.
-    pub tiles: Vec<(u32, &'a [u8])>,
+    pub tiles: Vec<(u32, Config<'a>)>,
     steps: Vec<Step>,
     pub nclx: Option<Nclx>,
 }
@@ -168,7 +182,8 @@ fn parse_prop(kind: [u8; 4], body: &[u8]) -> Prop<'_> {
     let mut c = Cur(body);
     let mut p = || -> Option<Prop<'_>> {
         Some(match &kind {
-            b"hvcC" => Prop::Hvcc(body),
+            b"hvcC" => Prop::Config((Codec::Hevc, body)),
+            b"av1C" => Prop::Config((Codec::Av1, body)),
             b"ispe" => {
                 c.full()?;
                 Prop::Size(c.u32()?, c.u32()?)
@@ -351,8 +366,17 @@ impl<'a> Heif<'a> {
         self.props(item).find_map(|p| if let Prop::Size(w, h) = p { Some((*w, *h)) } else { None })
     }
 
-    fn hvcc_of(&self, item: &Item) -> Option<&'a [u8]> {
-        self.props(item).find_map(|p| if let Prop::Hvcc(h) = p { Some(*h) } else { None })
+    /// An `hvc1` or `av01` item's configuration, of the codec its type names.
+    fn config_of(&self, item: &Item) -> Option<Config<'a>> {
+        let codec = match &item.kind {
+            b"hvc1" => Codec::Hevc,
+            b"av01" => Codec::Av1,
+            _ => return None,
+        };
+        self.props(item).find_map(|p| match p {
+            Prop::Config(c) if c.0 == codec => Some(*c),
+            _ => None,
+        })
     }
 
     fn nclx_of(&self, item: &Item) -> Option<Nclx> {
@@ -364,9 +388,9 @@ impl<'a> Heif<'a> {
         let steps = self.props(item).filter_map(|p| if let Prop::Step(s) = p { Some(*s) } else { None }).collect();
         let mut nclx = self.nclx_of(item);
         let (size, tile, cols, rows, tiles) = match &item.kind {
-            b"hvc1" => {
+            b"hvc1" | b"av01" => {
                 let size = self.size_of(item)?;
-                (size, size, 1, 1, vec![(id, self.hvcc_of(item)?)])
+                (size, size, 1, 1, vec![(id, self.config_of(item)?)])
             }
             b"grid" => {
                 let data = self.data(item)?;
@@ -390,9 +414,9 @@ impl<'a> Heif<'a> {
                 let tiles = ids
                     .iter()
                     .map(|&t| {
-                        let it = self.item(t).filter(|it| &it.kind == b"hvc1")?;
+                        let it = self.item(t).filter(|it| it.kind == first.kind)?;
                         (self.size_of(it)? == tile).then_some(())?;
-                        Some((t, self.hvcc_of(it)?))
+                        Some((t, self.config_of(it)?))
                     })
                     .collect::<Option<Vec<_>>>()?;
                 (size, tile, cols, rows, tiles)
@@ -776,31 +800,33 @@ pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool
     image::RgbaImage::from_raw(ow as u32, oh as u32, out).expect("sized to fit")
 }
 
-#[cfg(feature = "video")]
 pub use decode::decode;
 
-/// Built without FFmpeg: HEIF draws as a file.
-#[cfg(not(feature = "video"))]
-pub fn decode(_: &[u8], _: (u32, u32)) -> Option<(image::RgbaImage, u32, u32)> {
-    None
-}
-
-#[cfg(feature = "video")]
 mod decode {
     use super::*;
+    #[cfg(feature = "video")]
     use ffmpeg_next as ffmpeg;
     use rayon::prelude::*;
 
-    /// A tile as FFmpeg decoded it.
+    enum Frame {
+        #[cfg(feature = "video")]
+        Ffmpeg(ffmpeg::frame::Video),
+        Av1(crate::av1::Picture),
+    }
+
+    /// A tile as its decoder left it.
     struct Tile {
-        frame: ffmpeg::frame::Video,
+        frame: Frame,
+        width: usize,
+        height: usize,
         depth: u8,
         /// Chroma subsampling as shifts; None for grey.
         shift: Option<(u8, u8)>,
     }
 
     impl Tile {
-        fn new(frame: ffmpeg::frame::Video) -> Option<Tile> {
+        #[cfg(feature = "video")]
+        fn ffmpeg(frame: ffmpeg::frame::Video) -> Option<Tile> {
             use ffmpeg::format::Pixel as P;
             let (depth, shift) = match frame.format() {
                 P::YUV420P | P::YUVJ420P => (8, Some((1, 1))),
@@ -817,29 +843,78 @@ mod decode {
                 P::GRAY12LE => (12, None),
                 _ => return None,
             };
-            Some(Tile { frame, depth, shift })
+            let (width, height) = (frame.width() as usize, frame.height() as usize);
+            Some(Tile { frame: Frame::Ffmpeg(frame), width, height, depth, shift })
+        }
+
+        fn av1(pic: crate::av1::Picture) -> Option<Tile> {
+            let depth = pic.depth();
+            if !matches!(depth, 8 | 10 | 12) {
+                return None;
+            }
+            let shift = pic.shift();
+            if shift.is_none() && !pic.grey() {
+                return None;
+            }
+            let (width, height) = (pic.width(), pic.height());
+            Some(Tile { frame: Frame::Av1(pic), width, height, depth, shift })
         }
 
         /// The stream's own matrix and range, where it names them.
         fn signalled(&self) -> (Option<u16>, Option<bool>) {
-            use ffmpeg::color::{Range as R, Space as S};
-            let matrix = match self.frame.color_space() {
-                S::RGB => Some(0),
-                S::BT709 => Some(1),
-                S::FCC => Some(4),
-                S::BT470BG => Some(5),
-                S::SMPTE170M => Some(6),
-                S::SMPTE240M => Some(7),
-                S::BT2020NCL => Some(9),
-                S::BT2020CL => Some(10),
-                _ => None,
-            };
-            let full = match self.frame.color_range() {
-                R::JPEG => Some(true),
-                R::MPEG => Some(false),
-                _ => None,
-            };
-            (matrix, full)
+            match &self.frame {
+                #[cfg(feature = "video")]
+                Frame::Ffmpeg(frame) => {
+                    use ffmpeg::color::{Range as R, Space as S};
+                    let matrix = match frame.color_space() {
+                        S::RGB => Some(0),
+                        S::BT709 => Some(1),
+                        S::FCC => Some(4),
+                        S::BT470BG => Some(5),
+                        S::SMPTE170M => Some(6),
+                        S::SMPTE240M => Some(7),
+                        S::BT2020NCL => Some(9),
+                        S::BT2020CL => Some(10),
+                        _ => None,
+                    };
+                    let full = match frame.color_range() {
+                        R::JPEG => Some(true),
+                        R::MPEG => Some(false),
+                        _ => None,
+                    };
+                    (matrix, full)
+                }
+                Frame::Av1(pic) => pic.signalled(),
+            }
+        }
+
+        /// Its planes, chroma empty for grey.
+        fn planes(&self) -> [Plane<'_>; 3] {
+            let none = Plane { data: &[], stride: 0 };
+            match &self.frame {
+                #[cfg(feature = "video")]
+                Frame::Ffmpeg(f) => {
+                    let n = f.planes().min(3);
+                    std::array::from_fn(|i| if i < n { Plane { data: f.data(i), stride: f.stride(i) } } else { none })
+                }
+                Frame::Av1(p) => std::array::from_fn(|i| {
+                    if i > 0 && self.shift.is_none() {
+                        return none;
+                    }
+                    p.plane(i).map_or(none, |(data, stride)| Plane { data, stride })
+                }),
+            }
+        }
+
+        /// Whether every plane holds the rows and columns its size promises.
+        fn whole(&self) -> bool {
+            let planes = self.planes();
+            let bytes = if self.depth > 8 { 2 } else { 1 };
+            let (sx, sy) = self.shift.unwrap_or((0, 0));
+            let fits = |p: &Plane, w: usize, h: usize| h == 0 || (p.stride >= w * bytes && p.data.len() >= (h - 1) * p.stride + w * bytes);
+            fits(&planes[0], self.width, self.height)
+                && (self.shift.is_none()
+                    || (1..3).all(|i| fits(&planes[i], self.width.div_ceil(1 << sx), self.height.div_ceil(1 << sy))))
         }
     }
 
@@ -862,84 +937,169 @@ mod decode {
         }
     }
 
-    /// One HEVC configuration's decoder.
-    struct Hevc {
-        hvcc: Vec<u8>,
-        dec: ffmpeg::decoder::Video,
-        drained: bool,
+    /// One configuration's decoder.
+    enum Dec {
+        #[cfg(feature = "video")]
+        Hevc(ffmpeg::decoder::Video, bool),
+        Av1(crate::av1::Decoder, bool),
     }
 
-    impl Hevc {
-        fn open(hvcc: &[u8]) -> Option<Hevc> {
-            if !crate::video::ffmpeg_ready() {
+    /// What a decoder has for the feed.
+    enum Out1 {
+        Tile(Tile),
+        NotYet,
+        Failed,
+    }
+
+    /// Threads one decoder of tiles uses.
+    fn tile_threads() -> usize {
+        std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8)
+    }
+
+    impl Dec {
+        fn open(config: Config) -> Option<Dec> {
+            Some(match config.0 {
+                #[cfg(feature = "video")]
+                Codec::Hevc => Dec::Hevc(hevc(config.1)?, false),
+                #[cfg(not(feature = "video"))]
+                Codec::Hevc => return None,
+                // Two tiles in flight: each frame thread holds a picture of its own.
+                Codec::Av1 => Dec::Av1(crate::av1::Decoder::new(tile_threads(), 2)?, false),
+            })
+        }
+
+        /// Whether it takes data now.
+        fn ready(&self) -> bool {
+            match self {
+                #[cfg(feature = "video")]
+                Dec::Hevc(..) => true,
+                Dec::Av1(dec, _) => !dec.waiting(),
+            }
+        }
+
+        fn send(&mut self, data: &[u8]) -> Option<()> {
+            match self {
+                #[cfg(feature = "video")]
+                Dec::Hevc(dec, _) => dec.send_packet(&ffmpeg::Packet::copy(data)).ok(),
+                Dec::Av1(dec, _) => dec.send(data),
+            }
+        }
+
+        fn receive(&mut self) -> Out1 {
+            let tile = match self {
+                #[cfg(feature = "video")]
+                Dec::Hevc(dec, _) => {
+                    let mut frame = ffmpeg::frame::Video::empty();
+                    if dec.receive_frame(&mut frame).is_err() {
+                        return Out1::NotYet;
+                    }
+                    Tile::ffmpeg(frame)
+                }
+                Dec::Av1(dec, drained) => {
+                    let pic = if *drained { dec.drain() } else { dec.picture().unwrap_or_default() };
+                    match pic {
+                        Some(p) => Tile::av1(p),
+                        None if *drained => None,
+                        None => return Out1::NotYet,
+                    }
+                }
+            };
+            tile.filter(Tile::whole).map_or(Out1::Failed, Out1::Tile)
+        }
+
+        /// Marks the end of its data; None once it was marked already.
+        fn eof(&mut self) -> Option<()> {
+            match self {
+                #[cfg(feature = "video")]
+                Dec::Hevc(dec, drained) => {
+                    if std::mem::replace(drained, true) {
+                        return None;
+                    }
+                    dec.send_eof().ok()
+                }
+                Dec::Av1(_, drained) => (!std::mem::replace(drained, true)).then_some(()),
+            }
+        }
+    }
+
+    #[cfg(feature = "video")]
+    fn hevc(hvcc: &[u8]) -> Option<ffmpeg::decoder::Video> {
+        if !crate::video::ffmpeg_ready() {
+            return None;
+        }
+        let codec = ffmpeg::decoder::find(ffmpeg::codec::Id::HEVC)?;
+        let mut ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
+        // SAFETY: extradata is FFmpeg-allocated with its padding, and freed with the context.
+        unsafe {
+            let pad = ffmpeg::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize;
+            let buf = ffmpeg::ffi::av_mallocz(hvcc.len() + pad) as *mut u8;
+            if buf.is_null() {
                 return None;
             }
-            let codec = ffmpeg::decoder::find(ffmpeg::codec::Id::HEVC)?;
-            let mut ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
-            // SAFETY: extradata is FFmpeg-allocated with its padding, and freed with the context.
-            unsafe {
-                let pad = ffmpeg::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize;
-                let buf = ffmpeg::ffi::av_mallocz(hvcc.len() + pad) as *mut u8;
-                if buf.is_null() {
-                    return None;
-                }
-                std::ptr::copy_nonoverlapping(hvcc.as_ptr(), buf, hvcc.len());
-                let p = ctx.as_mut_ptr();
-                (*p).extradata = buf;
-                (*p).extradata_size = hvcc.len() as i32;
-            }
-            // Each frame thread holds a tile of its own.
-            let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
-            ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: threads });
-            Some(Hevc { hvcc: hvcc.to_vec(), dec: ctx.decoder().video().ok()?, drained: false })
+            std::ptr::copy_nonoverlapping(hvcc.as_ptr(), buf, hvcc.len());
+            let p = ctx.as_mut_ptr();
+            (*p).extradata = buf;
+            (*p).extradata_size = hvcc.len() as i32;
         }
+        // Each frame thread holds a tile of its own.
+        ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: tile_threads().min(4) });
+        ctx.decoder().video().ok()
     }
 
     /// Tiles out in the order asked, sent ahead so the decoder's threads stay busy.
     struct Feed<'h, 'a> {
         heif: &'h Heif<'a>,
-        order: Vec<(u32, &'a [u8])>,
+        order: Vec<(u32, Config<'a>)>,
         sent: usize,
-        decoders: Vec<Hevc>,
+        decoders: Vec<(Config<'a>, Dec)>,
         /// The decoder each tile in flight went to.
         routed: std::collections::VecDeque<usize>,
     }
 
     impl<'h, 'a> Feed<'h, 'a> {
-        fn new(heif: &'h Heif<'a>, order: Vec<(u32, &'a [u8])>) -> Self {
+        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>) -> Self {
             Feed { heif, order, sent: 0, decoders: Vec::new(), routed: Default::default() }
         }
 
         fn next(&mut self) -> Option<Tile> {
-            loop {
-                let front = self.routed.front().copied().unwrap_or(usize::MAX);
-                if let Some(h) = self.decoders.get_mut(front) {
-                    let mut frame = ffmpeg::frame::Video::empty();
-                    if h.dec.receive_frame(&mut frame).is_ok() {
-                        self.routed.pop_front();
-                        return Tile::new(frame);
+            // Bounds a decoder that neither takes data nor gives a picture.
+            for _ in 0..1 << 16 {
+                let front = self.routed.front().copied();
+                if let Some(f) = front {
+                    match self.decoders[f].1.receive() {
+                        Out1::Tile(t) => {
+                            self.routed.pop_front();
+                            return Some(t);
+                        }
+                        Out1::Failed => return None,
+                        Out1::NotYet => {}
                     }
                 }
-                if let Some(&(id, hvcc)) = self.order.get(self.sent) {
-                    self.sent += 1;
-                    let d = match self.decoders.iter().position(|h| h.hvcc == hvcc) {
-                        Some(d) => d,
-                        None => {
-                            self.decoders.push(Hevc::open(hvcc)?);
-                            self.decoders.len() - 1
+                match self.order.get(self.sent) {
+                    Some(&(id, config)) => {
+                        let d = match self.decoders.iter().position(|(c, _)| *c == config) {
+                            Some(d) => d,
+                            None => {
+                                self.decoders.push((config, Dec::open(config)?));
+                                self.decoders.len() - 1
+                            }
+                        };
+                        if !self.decoders[d].1.ready() {
+                            // Full: only a picture leaving makes room, and the front must give it.
+                            if front != Some(d) {
+                                self.decoders[front?].1.eof()?;
+                            }
+                            continue;
                         }
-                    };
-                    let data = self.heif.data(self.heif.item(id)?)?;
-                    self.decoders[d].dec.send_packet(&ffmpeg::Packet::copy(&data)).ok()?;
-                    self.routed.push_back(d);
-                } else {
-                    let h = self.decoders.get_mut(front)?;
-                    if std::mem::replace(&mut h.drained, true) {
-                        return None;
+                        let data = self.heif.data(self.heif.item(id)?)?;
+                        self.decoders[d].1.send(&data)?;
+                        self.sent += 1;
+                        self.routed.push_back(d);
                     }
-                    h.dec.send_eof().ok()?;
+                    None => self.decoders[front?].1.eof()?,
                 }
             }
+            None
         }
     }
 
@@ -974,7 +1134,7 @@ mod decode {
             let band: Vec<Tile> = (c0..c1).map(|_| feed.next()).collect::<Option<_>>()?;
             let first = &band[0];
             if band.iter().any(|t| {
-                t.depth != first.depth || t.shift != first.shift || (t.frame.width() as usize) < tw || (t.frame.height() as usize) < th
+                t.depth != first.depth || t.shift != first.shift || t.width < tw || t.height < th
             }) {
                 return None;
             }
@@ -982,13 +1142,7 @@ mod decode {
             let (wide, mask) = (first.depth > 8, (1u16 << first.depth) - 1);
             let luma_max = f32::from(mask);
             // Each tile's planes, looked up once: FFmpeg sizes a plane from its format on every ask.
-            let planes: Vec<[Plane; 3]> = band
-                .iter()
-                .map(|t| {
-                    let n = t.frame.planes().min(3);
-                    std::array::from_fn(|i| if i < n { Plane { data: t.frame.data(i), stride: t.frame.stride(i) } } else { Plane { data: &[], stride: 0 } })
-                })
-                .collect();
+            let planes: Vec<[Plane; 3]> = band.iter().map(Tile::planes).collect();
             let (by0, by1) = ((r * th).max(y0), ((r + 1) * th).min(y1));
             let (sx, sy) = first.shift.unwrap_or((0, 0));
             let (ctw, cth) = (tw.div_ceil(1 << sx), th.div_ceil(1 << sy));
@@ -1219,7 +1373,9 @@ mod tests {
         assert!(sniff(&ftyp(b"mif1", b"heic")));
         assert!(sniff(&ftyp(b"isom", b"msf1hevc")));
         assert!(!sniff(&ftyp(b"isom", b"mp41avc1")));
-        assert!(!sniff(&ftyp(b"avif", b"mif1miaf")));
+        assert!(sniff(&ftyp(b"avif", b"mif1miaf")));
+        assert!(is_avif(&ftyp(b"avif", b"mif1miaf")) && is_avif(&ftyp(b"mif1", b"avis")));
+        assert!(!is_avif(&ftyp(b"heic", b"mif1")));
         assert!(!sniff(b"\x00\x00\x00\x08ftyp"));
         assert!(!sniff(&[]));
     }
@@ -1341,7 +1497,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "video")]
     fn fixture(name: &str) -> Vec<u8> {
         std::fs::read(format!("{}/reference/media/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
     }
@@ -1469,5 +1624,155 @@ mod tests {
             }
         }
         println!("worst {worst:.2}");
+    }
+
+    fn near(a: [u8; 4], b: [u8; 4], by: u8) -> bool {
+        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= by)
+    }
+
+    #[test]
+    fn the_avif_grid_shows_as_libavif_shows_it() {
+        let (img, w, h) = decode(&fixture("grid.avif"), (1000, 1000)).unwrap();
+        assert_eq!((w, h, img.width(), img.height()), (120, 112, 120, 112));
+        let at = |x: u32, y: u32| img.get_pixel(x, y).0;
+        for (x, y, bgra) in [
+            (0, 0, [0, 0, 255, 255]),
+            (80, 0, [0, 255, 0, 255]),
+            (0, 80, [255, 0, 0, 255]),
+            (70, 70, [255, 255, 255, 255]),
+            (119, 111, [0, 0, 0, 0]),
+        ] {
+            assert!(near(at(x, y), bgra, 6), "({x}, {y}) is {:?}", at(x, y));
+        }
+        let (small, _, _) = decode(&fixture("grid.avif"), (60, 60)).unwrap();
+        assert_eq!((small.width(), small.height()), (60, 56));
+        assert!(near(small.get_pixel(2, 2).0, [0, 0, 255, 255], 6));
+    }
+
+    /// Mean channel distance between straight BGRA and an RGB reference.
+    fn mean_error(img: &image::RgbaImage, rgb: &image::RgbImage) -> f64 {
+        assert_eq!(img.dimensions(), rgb.dimensions());
+        let sum: u64 = img
+            .pixels()
+            .zip(rgb.pixels())
+            .map(|(a, b)| (0..3).map(|c| u64::from(a.0[2 - c].abs_diff(b.0[c]))).sum::<u64>())
+            .sum();
+        sum as f64 / (img.width() * img.height() * 3) as f64
+    }
+
+    #[test]
+    fn avif_stills_match_libavif() {
+        // Pillow (libavif) at the depths and layouts phones and browsers write: 8-bit 4:2:0
+        // and 10-bit 4:4:4.
+        let photo = decode(&fixture("photo.avif"), (1000, 1000)).unwrap().0;
+        let deep = decode(&fixture("deep.avif"), (1000, 1000)).unwrap().0;
+        let deep_at = |x: u32, y: u32| {
+            let p = deep.get_pixel(x, y).0;
+            [p[2], p[1], p[0]]
+        };
+        for (x, y, rgb) in [(0, 0, [128, 0, 254]), (10, 10, [254, 127, 0]), (50, 30, [0, 55, 64]), (90, 60, [1, 255, 255]), (30, 50, [0, 255, 2])] {
+            let got = deep_at(x, y);
+            assert!(got.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 2), "({x}, {y}) is {got:?}, libavif {rgb:?}");
+        }
+        assert_eq!(photo.dimensions(), (480, 300));
+        let source = image::open(format!("{}/reference/media/photo.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let source = source.resize_exact(480, 300, image::imageops::FilterType::Triangle).into_rgb8();
+        let e = mean_error(&photo, &source);
+        assert!(e < 6., "mean error {e}");
+    }
+
+    /// `AVIF_CORPUS` (a folder of .avif) against `AVIF_REF` (`<name>.png` renders of each by
+    /// libavif): reports each file's mean error, failing past 3.
+    #[test]
+    fn matches_libavif_renders() {
+        let (Ok(corpus), Ok(refs)) = (std::env::var("AVIF_CORPUS"), std::env::var("AVIF_REF")) else { return };
+        let mut worst = 0f64;
+        for entry in std::fs::read_dir(corpus).unwrap().flatten() {
+            let path = entry.path();
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let Ok(reference) = image::open(format!("{refs}/{name}.png")) else { continue };
+            let reference = reference.into_rgb8();
+            let bytes = std::fs::read(&path).unwrap();
+            let Some((img, _, _)) = decode(&bytes, (16384, 16384)) else {
+                eprintln!("{name}: no decode");
+                continue;
+            };
+            if img.dimensions() != reference.dimensions() {
+                eprintln!("{name}: {:?} vs {:?}", img.dimensions(), reference.dimensions());
+                continue;
+            }
+            let e = mean_error(&img, &reference);
+            eprintln!("{name}: {e:.2}");
+            worst = worst.max(e);
+        }
+        assert!(worst < 3., "worst {worst}");
+    }
+
+    #[test]
+    fn damaged_avifs_never_panic() {
+        for name in ["grid.avif", "photo.avif", "deep.avif", "anim.avif"] {
+            let bytes = fixture(name);
+            let mut seed = 0x9E37_79B9u32;
+            for i in 0..300 {
+                let mut b = bytes.clone();
+                for _ in 0..1 + i % 8 {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    let at = seed as usize % b.len();
+                    b[at] = (seed >> 8) as u8;
+                }
+                if i % 10 == 0 {
+                    b.truncate(seed as usize % b.len());
+                }
+                let _ = decode(&b, (256, 256));
+                let _ = crate::media::decode(&b, "avif", (256, 256));
+            }
+        }
+    }
+
+    /// Mutated AV1 units straight into rav1d, one thread and several: none may panic (a caught
+    /// panic marks the decoder dead). `AV1_FUZZ` sets the rounds per unit (default 150).
+    #[test]
+    fn damaged_av1_never_panics() {
+        let rounds = std::env::var("AV1_FUZZ").ok().and_then(|v| v.parse().ok()).unwrap_or(150u32);
+        let mut units = Vec::new();
+        for name in ["photo.avif", "deep.avif", "grid.avif", "anim.avif"] {
+            let bytes = fixture(name);
+            let heif = Heif::parse(&bytes).unwrap();
+            for it in heif.items.iter().filter(|i| &i.kind == b"av01") {
+                units.push((name, heif.data(it).unwrap().into_owned()));
+            }
+        }
+        let mut seed = 0x2545_F491u32;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        for (name, unit) in &units {
+            for round in 0..rounds {
+                let mut b = unit.clone();
+                for _ in 0..1 + next() % 6 {
+                    let at = next() as usize % b.len();
+                    match next() % 3 {
+                        0 => b[at] = next() as u8,
+                        1 => b[at] ^= 1 << (next() % 8),
+                        _ => b[at] = b[at].wrapping_add(1),
+                    }
+                }
+                if next() % 8 == 0 {
+                    b.truncate(next() as usize % b.len());
+                }
+                for threads in [1, 3] {
+                    let mut dec = crate::av1::Decoder::new(threads, threads).unwrap();
+                    let _ = dec.send(&b);
+                    let _ = dec.picture();
+                    let _ = dec.drain();
+                    assert!(!dec.dead(), "{name} round {round}, {threads} threads: rav1d panicked on {:02x?}", &b[..b.len().min(64)]);
+                }
+            }
+        }
     }
 }

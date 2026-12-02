@@ -80,6 +80,9 @@ rqrr = { version = "0.11", default-features = false }
 gif = "0.14"
 libwebp-sys = "0.9"
 rayon = "1.11.0"
+# AV1 (AVIF pictures and sequences, AV1 video): the Rust port of dav1d, its assembly included.
+rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
+libc = "0.2"
 jxl-oxide = { version = "0.12", default-features = false, features = ["image", "rayon"] }
 fast_image_resize = "5.5"
 crc32fast = "1.5"
@@ -177,7 +180,7 @@ gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57
 
 # Its own workspace: GPUI pins dependency versions the main client must not inherit.
 [workspace]
-members = [".", "vendor/jpeg-decoder"]
+members = [".", "vendor/jpeg-decoder", "vendor/rav1d"]
 
 [profile.dev]
 debug = "line-tables-only"
@@ -186,10 +189,17 @@ debug = "line-tables-only"
 opt-level = 3
 debug = false
 
-# A workspace member, so "*" above doesn't reach it.
+# Workspace members, so "*" above doesn't reach them.
 [profile.dev.package.vector-jpeg]
 opt-level = 3
 debug = false
+
+# As it ships: its debug checks record a backtrace per pixel buffer borrow.
+[profile.dev.package.vector-rav1d]
+opt-level = 3
+debug = false
+debug-assertions = false
+overflow-checks = false
 
 [profile.release]
 lto = "fat"

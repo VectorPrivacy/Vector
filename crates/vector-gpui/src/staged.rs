@@ -61,7 +61,7 @@ pub fn thumb(path: &std::path::Path, ext: &str) -> (Option<RenderImage>, Option<
     let video = crate::video::EXTENSIONS.contains(&ext);
     let image = if video {
         crate::video::poster(path, 0.5).and_then(|p| Arc::try_unwrap(p).ok())
-    } else if crate::filepreview::IMAGE_EXTS.contains(&ext) || ["svg", "heic", "heif", "heics", "heifs"].contains(&ext) {
+    } else if crate::formats::drawn(ext) {
         crate::backend::pasted::read(path)
             .ok()
             .and_then(|b| crate::media::decode(&b, ext, (THUMB_PX * 2, THUMB_PX * 2)))

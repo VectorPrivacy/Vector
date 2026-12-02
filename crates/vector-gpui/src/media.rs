@@ -1184,6 +1184,10 @@ fn streamable(bytes: &Arc<Vec<u8>>) -> Option<(u32, u32, usize)> {
     if bytes.starts_with(b"\x89PNG") {
         return ApngCanvas::shape(bytes).filter(|&(_, _, n)| n > 1);
     }
+    if crate::avis::sniff(bytes) {
+        let (_, w, h, count) = crate::avis::Sequence::open(Shared(bytes.clone()))?;
+        return Some((w, h, count));
+    }
     #[cfg(feature = "video")]
     if crate::heif::sniff(bytes) && crate::heif::has_track(bytes) {
         let (_, w, h, count) = crate::video::Sequence::open(Shared(bytes.clone()))?;
@@ -1207,6 +1211,9 @@ fn frame_source(bytes: &Arc<Vec<u8>>) -> Option<Box<dyn FrameSource + '_>> {
     }
     if bytes.starts_with(b"\x89PNG") {
         return Some(Box::new(ApngCanvas::new(bytes)?));
+    }
+    if crate::avis::sniff(bytes) {
+        return Some(Box::new(crate::avis::Sequence::open(Shared(bytes.clone()))?.0));
     }
     #[cfg(feature = "video")]
     if crate::heif::sniff(bytes) {
@@ -1316,6 +1323,20 @@ trait FrameSource {
     /// Whether `take` hands over BGRA already.
     fn bgra(&self) -> bool {
         false
+    }
+}
+
+impl<B: AsRef<[u8]>> FrameSource for crate::avis::Sequence<B> {
+    fn advance(&mut self) -> Option<u32> {
+        crate::avis::Sequence::advance(self)
+    }
+
+    fn take(&mut self, to: Option<(u32, u32)>) -> image::RgbaImage {
+        crate::avis::Sequence::take(self, to)
+    }
+
+    fn bgra(&self) -> bool {
+        true
     }
 }
 
@@ -1651,8 +1672,14 @@ fn png_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
 
 /// A HEIF file: a sequence or burst plays as an animation, else its primary picture shows.
 fn heif(bytes: &[u8], max: (u32, u32), still: bool) -> Option<(RenderImage, u32, u32)> {
-    #[cfg(not(feature = "video"))]
-    let _ = still;
+    if !still
+        && crate::avis::sniff(bytes)
+        && let Some((seq, w, h, _)) = crate::avis::Sequence::open(bytes)
+        && let Some((frames, w, h)) = frames_of(seq, w, h, &|w, h| crate::heif::fit((w, h), max))
+        && frames.len() > 1
+    {
+        return Some((RenderImage::new(frames), w, h));
+    }
     #[cfg(feature = "video")]
     if !still
         && crate::heif::has_track(bytes)

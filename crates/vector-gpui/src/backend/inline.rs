@@ -10,33 +10,9 @@ const MAX_BYTES: usize = 1024 * 1024 * 1024;
 static DOWNLOADS: LazyLock<tokio::sync::Semaphore> =
     LazyLock::new(|| tokio::sync::Semaphore::new(4));
 
-const SIGNATURES: &[(&[u8], &str)] = &[
-    (&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], "png"),
-    (&[0xFF, 0xD8, 0xFF], "jpg"),
-    (&[0xFF, 0x0A], "jxl"),
-    (&[0x00, 0x00, 0x00, 0x0C, b'J', b'X', b'L', b' '], "jxl"),
-    (b"GIF8", "gif"),
-    (b"RIFF", "webp"),
-    (b"BM", "bmp"),
-    (&[0x00, 0x00, 0x01, 0x00], "ico"),
-];
-
 /// The format the bytes are, judged by them alone.
 pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.len() < 8 {
-        return None;
-    }
-    for (sig, ext) in SIGNATURES {
-        if bytes.starts_with(sig) {
-            if *ext == "webp" && (bytes.len() < 12 || &bytes[8..12] != b"WEBP") {
-                continue;
-            }
-            return Some(ext);
-        }
-    }
-    let head = &bytes[..bytes.len().min(512)];
-    (head.windows(4).any(|w| w == b"<svg") || head.windows(5).any(|w| w == b"<?xml"))
-        .then_some("svg")
+    crate::formats::sniff(bytes)
 }
 
 fn cache_dir() -> Option<PathBuf> {
@@ -54,7 +30,7 @@ fn cache_stem(url: &str) -> String {
 
 fn kept(url: &str) -> Option<PathBuf> {
     let (dir, stem) = (cache_dir()?, cache_stem(url));
-    ["png", "jpg", "gif", "webp", "jxl", "bmp", "ico"]
+    crate::formats::SNIFFED
         .iter()
         .map(|e| dir.join(format!("{stem}.{e}")))
         .find(|p| vector_core::vcache::readable(p))

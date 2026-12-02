@@ -20,7 +20,7 @@ pub fn picture() -> Filters {
 
 /// `pack-creator.js`: a pack's emoji and its logo.
 pub fn pack_image() -> Filters {
-    only(crate::t::picker_filter_image(), &["png", "jpg", "jpeg", "gif", "webp", "tiff", "tif", "bmp", "ico"])
+    only(crate::t::picker_filter_image(), crate::backend::packs::IMPORT_EXTS)
 }
 
 /// `select_custom_notification_sound`.

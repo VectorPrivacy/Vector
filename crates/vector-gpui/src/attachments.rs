@@ -17,11 +17,6 @@ use crate::media::{self, Media, Slot, Source, Transfer};
 use crate::theme::*;
 use crate::timeline::{Act, Ctx, DANGER};
 
-pub(crate) const IMAGES: [&str; 15] = [
-    "png", "jpeg", "jpg", "gif", "webp", "jxl", "svg", "bmp", "tiff", "tif", "ico", "heic", "heif", "heics", "heifs",
-];
-/// Pictures that wait behind their blur rather than a file box.
-const BLURRED: [&str; 13] = ["png", "jpeg", "jpg", "gif", "webp", "jxl", "tiff", "tif", "ico", "heic", "heif", "heics", "heifs"];
 
 const BOX_BG: u32 = 0x161616;
 const BOX_BG_HOVER: u32 = 0x1d1d1d;
@@ -178,7 +173,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 }
             }
             Phase::Ready if crate::model3d::supports(&e) => (model(ctx, &mut media, m, att), 6.),
-            Phase::Ready if IMAGES.contains(&e.as_str()) => {
+            Phase::Ready if crate::formats::picture(&e) => {
                 match picture(ctx, &mut media, m, att) {
                     Some(el) => (el, 6.),
                     None => (file_box(ctx, &media, m, att, FileState::Local, None), 6.),
@@ -195,7 +190,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 }
                 (file_box(ctx, &media, m, att, FileState::Local, None), 6.)
             }
-            _ if BLURRED.contains(&e.as_str())
+            _ if crate::formats::blurred(&e)
                 && let Some(el) = blur(ctx, &mut media, m, att, phase, failed.as_deref()) =>
             {
                 (el, 6.)
@@ -228,7 +223,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             && (crate::audio::EXTENSIONS.contains(&e.as_str())
                 || crate::video::EXTENSIONS.contains(&e.as_str())
                 || crate::model3d::supports(&e)
-                || IMAGES.contains(&e.as_str()));
+                || crate::formats::picture(&e));
         let el = if own {
             let group = SharedString::from(format!("att-{}", att.id));
             let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());

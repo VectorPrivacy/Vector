@@ -14,7 +14,6 @@ use vector_core::Message;
 use super::messaging::Callback;
 use crate::message::types::CachedCompressedImage;
 
-const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "jxl", "tiff", "tif", "ico"];
 
 pub(super) struct Prepared {
     pub(super) attachment: vector_core::types::Attachment,
@@ -83,7 +82,7 @@ pub(super) async fn prepare(
         let bytes = Arc::try_unwrap(b).unwrap_or_else(|a| (*a).clone());
         return prepare_bytes(bytes, &name, compress, keep_metadata, precompressed).await;
     }
-    if !IMAGE_EXTS.contains(&extension.as_str()) {
+    if !crate::formats::recompressible(&extension) {
         return prepare_path(path.to_path_buf(), name).await;
     }
     let source = path.to_path_buf();
@@ -143,7 +142,7 @@ async fn prepare_bytes(
         .unwrap_or("bin")
         .to_lowercase();
     let mut extension = sent_as.clone();
-    let is_image = IMAGE_EXTS.contains(&extension.as_str());
+    let is_image = crate::formats::recompressible(&extension);
     let (bytes, img_meta, extension, hash) = tokio::task::spawn_blocking(move || {
         let (bytes, img_meta) = if is_image {
             let processed = crate::message::process_image_for_send(
