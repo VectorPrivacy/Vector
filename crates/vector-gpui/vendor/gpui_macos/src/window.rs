@@ -660,6 +660,7 @@ struct MacWindowState {
     cursor_visible: Arc<AtomicBool>,
     frame_source: FrameSource,
     renderer: renderer::Renderer,
+    media: crate::media_layers::MediaLayers,
     request_frame_callback: Option<Box<dyn FnMut(RequestFrameOptions)>>,
     event_callback: Option<Box<dyn FnMut(PlatformInput) -> gpui::DispatchEventResult>>,
     activate_callback: Option<Box<dyn FnMut(bool)>>,
@@ -1126,6 +1127,7 @@ impl MacWindow {
                     None => FrameSource::DisplayLink(None),
                 },
                 renderer,
+                media: Default::default(),
                 request_frame_callback: None,
                 event_callback: None,
                 activate_callback: None,
@@ -2147,7 +2149,15 @@ impl PlatformWindow for MacWindow {
 
     fn draw(&self, scene: &gpui::Scene) {
         let mut this = self.0.lock();
-        this.renderer.draw(scene);
+        if !this.media.joins_present() {
+            this.renderer.draw(scene);
+        } else {
+            // Presented in the transaction that moves the compositor's pictures with it.
+            let was = this.renderer.presents_with_transaction();
+            this.renderer.set_presents_with_transaction(true);
+            this.renderer.draw(scene);
+            this.renderer.set_presents_with_transaction(was);
+        }
         if !this.path_release_pending && this.renderer.release_idle_path_textures() {
             this.path_release_pending = true;
             let window_state = Rc::downgrade(&self.0);
@@ -2168,6 +2178,23 @@ impl PlatformWindow for MacWindow {
                 })
                 .detach();
         }
+    }
+
+    fn supports_media_layers(&self) -> bool {
+        std::env::var_os("VECTOR_NO_MEDIA_LAYERS").is_none()
+    }
+
+    fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {
+        let mut this = self.0.lock();
+        let scale = this.scale_factor();
+        let this = &mut *this;
+        if let Some(host) = this.renderer.layer() {
+            this.media.set(host, scale, layers);
+        }
+    }
+
+    fn show_media_frame(&self, id: u64, bgra: &[u8]) {
+        self.0.lock().media.show(id, bgra);
     }
 
     // GPUI calls this without waking the frame waker when a window only needs

@@ -87,6 +87,14 @@ impl ImageFrame {
         }
     }
 
+    /// Whether every pixel is opaque.
+    pub fn is_opaque(&self) -> bool {
+        match self {
+            ImageFrame::Bgra(f) => opaque(f.buffer().as_raw()),
+            ImageFrame::Indexed(f) => f.palette.iter().all(|c| c.to_ne_bytes()[3] == 0xff),
+        }
+    }
+
     /// Bytes the frame holds.
     pub fn held_bytes(&self) -> usize {
         match self {
@@ -94,6 +102,11 @@ impl ImageFrame {
             ImageFrame::Indexed(f) => f.indices.len() + f.palette.len() * 4,
         }
     }
+}
+
+/// Whether every BGRA pixel in `bgra` is opaque.
+pub fn opaque(bgra: &[u8]) -> bool {
+    bgra.chunks_exact(4).all(|px| px[3] == 0xff)
 }
 
 /// A frame of at most 256 distinct pixels, one byte each naming its BGRA value in `palette`:
@@ -208,6 +221,11 @@ impl RenderImage {
     /// Bytes the frames hold.
     pub fn held_bytes(&self) -> usize {
         self.data.iter().map(ImageFrame::held_bytes).sum()
+    }
+
+    /// Whether every pixel of every frame is opaque.
+    pub fn is_opaque(&self) -> bool {
+        self.data.iter().all(ImageFrame::is_opaque)
     }
 
     /// Get the size of this image, in pixels.

@@ -41,7 +41,7 @@ use crate::{
     DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, Edges, ExternalDragPayload, Font,
     FontId, FontMetrics, FontRun, ForegroundExecutor, GlyphId, GpuSpecs, Hsla, ImageSource, Keymap,
     LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput, Point, Priority,
-    RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Scene, ShapedGlyph,
+    RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, ScaledPixels, Scene, ShapedGlyph,
     ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window, WindowControlArea,
     hash, point, px, size,
 };
@@ -1275,6 +1275,39 @@ pub enum TextInputStateChange {
     ContentChanged,
 }
 
+/// A picture the system compositor shows over a window's own drawing: its frames go to the
+/// compositor as they are due, so playing one costs the app no render pass.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaLayer {
+    /// Names the layer across frames.
+    pub id: u64,
+    /// Where the picture shows, in device pixels.
+    pub bounds: Bounds<ScaledPixels>,
+    /// The part of the picture shown, as fractions of its frame.
+    pub source: Bounds<f32>,
+    /// What clips it, in device pixels.
+    pub clip: Bounds<ScaledPixels>,
+    /// One rounding for all four corners, in device pixels.
+    pub corner_radius: f32,
+    /// Its opacity.
+    pub opacity: f32,
+    /// Its frames' size in pixels.
+    pub size: Size<DevicePixels>,
+    /// Fills the window draws over it, lowest first, laid over it by the compositor.
+    pub covers: Vec<MediaCover>,
+}
+
+/// A fill drawn over a compositor picture, rasterised as the window draws it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaCover {
+    /// Where it lands, in device pixels of the window.
+    pub bounds: Bounds<DevicePixels>,
+    /// Its pixels' size: one pixel stretched over `bounds` when it is one colour.
+    pub size: Size<DevicePixels>,
+    /// Premultiplied BGRA, `size` pixels.
+    pub pixels: Vec<u8>,
+}
+
 #[expect(missing_docs)]
 pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn bounds(&self) -> Bounds<Pixels>;
@@ -1361,6 +1394,15 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
     fn schedule_frame(&self) {}
+    /// Whether this window can hand pictures to the system compositor: [`MediaLayer`].
+    fn supports_media_layers(&self) -> bool {
+        false
+    }
+    /// The compositor pictures shown over the next frame drawn, replacing the last set: those
+    /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
+    fn set_media_layers(&self, _layers: &[MediaLayer]) {}
+    /// Shows `bgra` (the layer's `size`, straight alpha) in layer `id`, without a present.
+    fn show_media_frame(&self, _id: u64, _bgra: &[u8]) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 

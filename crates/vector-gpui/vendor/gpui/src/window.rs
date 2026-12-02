@@ -13,7 +13,7 @@ use crate::{
     DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
     EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
     Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
-    Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
+    Keystroke, KeystrokeEvent, LayoutId, MediaLayer, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, Path, Pixels,
     PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
     PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams,
@@ -1097,6 +1097,10 @@ pub(crate) struct AnimatedSprite {
     pub(crate) image: Bounds<Pixels>,
     /// A picture someone else steps: [`Window::present_live`] shows whatever it holds now.
     pub(crate) live: Option<LiveImage>,
+    /// The compositor layer showing it, its sprite hidden from the render.
+    pub(crate) media: Option<u64>,
+    /// Its layer has fills laid over it, so only an opaque frame may show there.
+    pub(crate) covered: bool,
 }
 
 /// A picture whose owner swaps it for the next one: [`Window::paint_live_image`].
@@ -1385,6 +1389,15 @@ pub struct Window {
     /// Frames a big animation stepped off, given back at the next step: by then no presented
     /// frame samples them.
     anim_left: Vec<(ImageId, usize)>,
+    /// Whether the platform takes compositor layers, and those it shows now.
+    media_layers: bool,
+    media_shown: Vec<u64>,
+    /// Whether each held animation on a layer is opaque throughout, and the live pictures seen
+    /// with a transparent frame: neither may show under a cover.
+    media_opaque: FxHashMap<ImageId, bool>,
+    media_alpha: FxHashSet<u64>,
+    /// The drawn frame's layers are placed: a present of the same scene places none afresh.
+    media_placed: bool,
     anim_swept: Instant,
     text_system: Rc<WindowTextSystem>,
     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
@@ -1913,6 +1926,7 @@ impl Window {
 
         let display_id = platform_window.display().map(|display| display.id());
         let sprite_atlas = platform_window.sprite_atlas();
+        let media_layers = platform_window.supports_media_layers();
         let mouse_position = platform_window.mouse_position();
         let modifiers = platform_window.modifiers();
         let capslock = platform_window.capslock();
@@ -2585,6 +2599,11 @@ impl Window {
             deferred_drops: Vec::new(),
             anim_painted: FxHashMap::default(),
             anim_left: Vec::new(),
+            media_layers,
+            media_shown: Vec::new(),
+            media_opaque: FxHashMap::default(),
+            media_alpha: FxHashSet::default(),
+            media_placed: false,
             anim_swept: Instant::now(),
             text_system,
             text_rendering_mode: cx.text_rendering_mode.clone(),
@@ -4244,6 +4263,7 @@ impl Window {
         if self.focus != focus_before_listeners {
             self.refresh();
         }
+        self.media_placed = false;
         self.needs_present.set(true);
 
         #[cfg(feature = "profiler")]
@@ -4305,6 +4325,10 @@ impl Window {
         #[cfg(feature = "profiler")]
         let present_start = Instant::now();
         let presenting = Instant::now();
+        if !self.media_placed {
+            self.media_placed = true;
+            self.place_media_layers();
+        }
         self.platform_window.draw(&self.rendered_frame.scene);
         draw_stats::presented(presenting.elapsed());
         #[cfg(feature = "profiler")]
@@ -5821,6 +5845,96 @@ impl Window {
         changed
     }
 
+    /// Hands each animation on screen that nothing draws over to the compositor, its sprite
+    /// hidden from the render: its frames then show with no present. Others draw as before.
+    fn place_media_layers(&mut self) {
+        if !self.media_layers {
+            return;
+        }
+        let mut records = std::mem::take(&mut self.rendered_frame.animated);
+        let scene = &mut self.rendered_frame.scene;
+        let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
+        let mut was_opaque = std::mem::take(&mut self.media_opaque);
+        let mut sources = FxHashSet::default();
+        // (record, sprite, layer id, frame shown, placement)
+        let mut candidates = Vec::new();
+        for (k, r) in records.iter_mut().enumerate() {
+            r.media = None;
+            r.covered = false;
+            if r.live.is_none() && r.data.frame_count() < 2 {
+                continue;
+            }
+            let source = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
+            sources.insert(source);
+            let nth = copies.entry(source).or_default();
+            let id = source.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ *nth;
+            *nth += 1;
+            let Some(ix) = scene.polychrome_sprites.iter().position(|s| s.tile == r.tile && s.bounds == r.at) else {
+                continue;
+            };
+            let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
+            let Some(placed) = crate::media_place::place(scene, ix, id, r.image.scale(1.), r.visible.scale(1.), r.data.size(frame)) else {
+                continue;
+            };
+            // Under a cover a transparent pixel would show the window's fill twice.
+            if placed.covered {
+                let opaque = if r.live.is_some() {
+                    !self.media_alpha.contains(&source) && r.data.is_opaque()
+                } else {
+                    let opaque = was_opaque.remove(&r.data.id).unwrap_or_else(|| r.data.is_opaque());
+                    self.media_opaque.insert(r.data.id, opaque);
+                    opaque
+                };
+                if !opaque {
+                    if r.live.is_some() {
+                        self.media_alpha.insert(source);
+                    }
+                    continue;
+                }
+            }
+            candidates.push((k, ix, id, frame, placed));
+        }
+        self.media_alpha.retain(|s| sources.contains(s));
+        // A picture drawn over another shows as drawn only as a layer stacked above it and
+        // above its covers; each one that falls back can drop those it was drawn over.
+        loop {
+            let on: FxHashSet<usize> = candidates.iter().map(|c| c.1).collect();
+            let before = candidates.len();
+            candidates.retain(|(_, _, _, _, p)| {
+                p.above.iter().all(|u| {
+                    on.contains(u) && p.last_cover.is_none_or(|c| c <= scene.polychrome_sprites[*u].order)
+                })
+            });
+            if candidates.len() == before {
+                break;
+            }
+        }
+        candidates.sort_by_key(|c| (scene.polychrome_sprites[c.1].order, c.1));
+        let mut layers: Vec<MediaLayer> = Vec::with_capacity(candidates.len());
+        let mut fresh: Vec<(u64, Arc<RenderImage>, usize)> = Vec::new();
+        for (k, ix, id, frame, placed) in candidates {
+            let r = &mut records[k];
+            scene.polychrome_sprites[ix].opacity = 0.;
+            if !self.media_shown.contains(&id) {
+                fresh.push((id, r.data.clone(), frame));
+            }
+            r.media = Some(id);
+            r.covered = placed.covered;
+            layers.push(placed.layer);
+        }
+        self.rendered_frame.animated = records;
+        if layers.is_empty() && self.media_shown.is_empty() {
+            return;
+        }
+        self.platform_window.set_media_layers(&layers);
+        for (id, data, frame) in fresh {
+            if let Some(bytes) = data.as_bytes(frame) {
+                self.platform_window.show_media_frame(id, &bytes);
+            }
+        }
+        self.media_shown = layers.iter().map(|l| l.id).collect();
+    }
+
     /// Each live picture whose owner moved on, its new picture's tile swapped in.
     fn swap_live_images(&mut self) -> bool {
         let mut swaps: Vec<(AtlasTile, Bounds<ScaledPixels>, AtlasTile)> = Vec::new();
@@ -5829,6 +5943,21 @@ impl Window {
             let Some(live) = &r.live else { continue };
             let now = live.borrow().clone();
             if Arc::ptr_eq(&now, &r.data) {
+                continue;
+            }
+            if let Some(id) = r.media {
+                if r.covered && !now.is_opaque() {
+                    // Drawn again, it falls back to the window's own drawing.
+                    let source = Rc::as_ptr(live) as usize as u64 | 1 << 63;
+                    self.media_alpha.insert(source);
+                    r.media = None;
+                    self.refresh();
+                    continue;
+                }
+                if let Some(bytes) = now.as_bytes(0) {
+                    self.platform_window.show_media_frame(id, &bytes);
+                }
+                r.data = now;
                 continue;
             }
             if let Ok(Some(tile)) = image_tile(&*self.sprite_atlas, &now, 0) {
@@ -6424,6 +6553,8 @@ impl Window {
                 visible: bounds.intersect(&image_bounds),
                 image: image_bounds,
                 live: None,
+                media: None,
+                covered: false,
             });
         }
         Ok(())
@@ -6446,6 +6577,8 @@ impl Window {
                 visible: bounds,
                 image: bounds,
                 live: Some(live),
+                media: None,
+                covered: false,
             });
         }
         Ok(())
@@ -6497,7 +6630,14 @@ impl Window {
             }
             let shown = r.shown.min(count - 1);
             let (ix, due) = crate::elements::ticked_frame(&r.data, since, tick);
-            if ix != shown {
+            if ix != shown
+                && let Some(id) = r.media
+            {
+                if let Some(bytes) = r.data.as_bytes(ix) {
+                    self.platform_window.show_media_frame(id, &bytes);
+                }
+                r.shown = ix;
+            } else if ix != shown {
                 let data = r.data.clone();
                 if let Ok(Some(tile)) = image_tile(&*self.sprite_atlas, &data, ix) {
                     let sub = sub_tile(tile, r.visible, r.image);
@@ -12483,6 +12623,8 @@ pub mod draw_stats {
 /// and gives the last one back, rather than keeping a tile per frame.
 const STREAM_FRAMES_FROM: usize = 2 << 20;
 
+/// Sprite `ix` as a compositor layer, when the compositor can show it as the render would:
+/// one corner rounding, no fade or rounded clip over it, nothing drawn over it, not grey.
 fn streams_frames(data: &RenderImage) -> bool {
     let s = data.size(0);
     s.width.0.max(0) as usize * s.height.0.max(0) as usize * 4 * data.frame_count() > STREAM_FRAMES_FROM

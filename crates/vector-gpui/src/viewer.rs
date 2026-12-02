@@ -69,8 +69,10 @@ pub struct Viewer {
     settled: bool,
     /// A long animation, played from its bytes at the size the window can show it.
     stream: Option<crate::media::Stream>,
-    /// When a timer already wakes the viewer for its stream's next frame.
-    wake_at: Option<Instant>,
+    /// The stream's shown frame, swapped into the presented frame without redrawing the viewer.
+    live: Option<gpui::LiveImage>,
+    /// A step of the stream is already due.
+    armed: bool,
 }
 
 impl EventEmitter<Closed> for Viewer {}
@@ -130,6 +132,7 @@ impl Viewer {
                     if (w, h) == (v.w, v.h) {
                         v.image = image;
                         v.shown = turned(&v.image, v.turns);
+                        v.live = stream.as_ref().map(|_| std::rc::Rc::new(std::cell::RefCell::new(v.shown.clone())));
                         v.stream = stream;
                         cx.notify();
                     }
@@ -166,11 +169,12 @@ impl Viewer {
             zoomed_at: Some(Instant::now()),
             settled: false,
             stream: None,
-            wake_at: None,
+            live: None,
+            armed: false,
         }
     }
 
-    /// The stream's due frame shown, and a wake set for the next.
+    /// The stream's due frame swapped into the presented frame, and its next step armed.
     fn step_stream(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = self.stream.as_mut() else { return };
         let now = Instant::now();
@@ -180,6 +184,10 @@ impl Viewer {
         if !retired.is_empty() {
             self.image = s.current.clone();
             let old = std::mem::replace(&mut self.shown, turned(&self.image, self.turns));
+            if let Some(live) = &self.live {
+                *live.borrow_mut() = self.shown.clone();
+                window.present_live();
+            }
             if self.turns != 0 {
                 let _ = window.drop_image(old);
             }
@@ -188,20 +196,27 @@ impl Viewer {
             }
         }
         let Some(due) = due else { return };
-        let at = now + due;
-        if self.wake_at.is_some_and(|w| w <= at && w > now) {
+        if std::mem::replace(&mut self.armed, true) {
             return;
         }
-        self.wake_at = Some(at);
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(due).await;
-            this.update(cx, |v, cx| {
-                v.wake_at = None;
-                cx.notify();
+        let me = cx.entity().downgrade();
+        let step = move |window: &mut Window, cx: &mut gpui::App| {
+            me.update(cx, |v, cx| {
+                v.armed = false;
+                v.step_stream(window, cx);
             })
             .ok();
-        })
-        .detach();
+        };
+        // A frame early, so the swap lands on the frame it is due for.
+        match due.checked_sub(std::time::Duration::from_millis(8)) {
+            None => window.on_next_frame(step),
+            Some(wait) => cx
+                .spawn_in(window, async move |_, cx| {
+                    cx.background_executor().timer(wait).await;
+                    cx.update(|window, _| window.on_next_frame(step)).ok();
+                })
+                .detach(),
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -292,6 +307,9 @@ impl Viewer {
     fn rotate(&mut self, cx: &mut Context<Self>) {
         self.turns = (self.turns + 1) % 4;
         self.shown = turned(&self.image, self.turns);
+        if let Some(live) = &self.live {
+            *live.borrow_mut() = self.shown.clone();
+        }
         self.clamp();
         cx.notify();
     }
@@ -427,7 +445,17 @@ impl Render for Viewer {
                     cx.notify();
                 }),
             )
-            .child(img(image).size_full());
+            .child(match self.live.clone() {
+                Some(live) => canvas(
+                    |_, _, _| {},
+                    move |b, _, window, _| {
+                        let _ = window.paint_live_image(b, gpui::Corners::default(), live);
+                    },
+                )
+                .size_full()
+                .into_any_element(),
+                None => img(image).size_full().into_any_element(),
+            });
 
         let tip = shown_for(self.opened, 0.5, 3.0, 0.3);
         let zoom = self

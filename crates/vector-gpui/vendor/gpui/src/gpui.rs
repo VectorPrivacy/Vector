@@ -45,6 +45,7 @@ mod key_dispatch;
 mod keymap;
 mod path_builder;
 mod platform;
+mod media_place;
 mod platform_scheduler;
 mod scene;
 mod shared_uri;
