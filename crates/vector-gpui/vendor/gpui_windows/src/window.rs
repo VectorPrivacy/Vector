@@ -1059,6 +1059,14 @@ impl PlatformWindow for WindowsWindow {
         self.state.renderer.borrow().supports_media_layers()
     }
 
+    fn media_layers_below(&self) -> bool {
+        true
+    }
+
+    fn media_layer_unit(&self) -> f32 {
+        1.0
+    }
+
     fn set_media_layers(&self, layers: &[MediaLayer]) {
         self.state.renderer.borrow_mut().set_media_layers(layers);
     }

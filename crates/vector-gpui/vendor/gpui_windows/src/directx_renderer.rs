@@ -93,6 +93,8 @@ struct DirectXRenderPipelines {
     mono_sprites: PipelineState<MonochromeSprite>,
     subpixel_sprites: PipelineState<SubpixelSprite>,
     poly_sprites: PipelineState<PolychromeSprite>,
+    /// Hole sprites draw with the sprite shaders through this: [`create_blend_state_for_hole`].
+    hole_blend: ID3D11BlendState,
 }
 
 struct DirectXGlobalElements {
@@ -120,6 +122,8 @@ struct DirectComposition {
     comp_device: IDCompositionDevice,
     comp_target: IDCompositionTarget,
     comp_visual: IDCompositionVisual,
+    /// The swap chain, over the pictures' visuals below it.
+    chain_visual: IDCompositionVisual,
 }
 
 impl DirectXRendererDevices {
@@ -357,7 +361,9 @@ impl DirectXRenderer {
         if let Some(composition) = &self.direct_composition
             && (!layers.is_empty() || !self.media.is_empty())
         {
-            self.media.set(&composition.comp_device, &composition.comp_visual, layers).log_err();
+            self.media
+                .set(&composition.comp_device, &composition.comp_visual, &composition.chain_visual, layers)
+                .log_err();
         }
     }
 
@@ -408,7 +414,7 @@ impl DirectXRenderer {
                     self.draw_subpixel_sprites(texture_id, range.start, range.len())
                 }
                 PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                    self.draw_polychrome_sprites(texture_id, range.start, range.len())
+                    self.draw_polychrome_sprites(texture_id, &scene.polychrome_sprites, range)
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Not read back here: the element's own fill draws over a sharp backdrop.
@@ -818,27 +824,39 @@ impl DirectXRenderer {
     fn draw_polychrome_sprites(
         &mut self,
         texture_id: AtlasTextureId,
-        start: usize,
-        len: usize,
+        sprites: &[PolychromeSprite],
+        range: std::ops::Range<usize>,
     ) -> Result<()> {
-        if len == 0 {
+        if range.is_empty() {
             return Ok(());
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         let Some(texture_view) = self.atlas.get_texture_view(texture_id) else {
             return Ok(());
         };
-        self.pipelines.poly_sprites.draw_range_with_texture(
-            &devices.device_context,
-            &texture_view,
-            self.globals
-                .batch_params_buffer
-                .as_ref()
-                .context("batch params buffer missing")?,
-            slice::from_ref(&self.globals.sampler),
-            start as u32,
-            len as u32,
-        )
+        let batch_params = self
+            .globals
+            .batch_params_buffer
+            .as_ref()
+            .context("batch params buffer missing")?;
+        let pipelines = &self.pipelines;
+        // Runs of holes and of pictures, in draw order: each run under its own blend.
+        let mut start = range.start;
+        while start < range.end {
+            let hole = sprites[start].hole != 0;
+            let end = (start..range.end).find(|&i| (sprites[i].hole != 0) != hole).unwrap_or(range.end);
+            pipelines.poly_sprites.draw_range_blended(
+                &devices.device_context,
+                &texture_view,
+                batch_params,
+                slice::from_ref(&self.globals.sampler),
+                start as u32,
+                (end - start) as u32,
+                if hole { &pipelines.hole_blend } else { &pipelines.poly_sprites.blend_state },
+            )?;
+            start = end;
+        }
+        Ok(())
     }
 
     fn draw_surfaces(&mut self, surfaces: &[PaintSurface]) -> Result<()> {
@@ -1025,6 +1043,7 @@ impl DirectXRenderPipelines {
             16,
             create_blend_state(device)?,
         )?;
+        let hole_blend = create_blend_state_for_hole(device)?;
 
         Ok(Self {
             shadow_pipeline,
@@ -1035,6 +1054,7 @@ impl DirectXRenderPipelines {
             mono_sprites,
             subpixel_sprites,
             poly_sprites,
+            hole_blend,
         })
     }
 }
@@ -1044,17 +1064,20 @@ impl DirectComposition {
         let comp_device = get_comp_device(dxgi_device)?;
         let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
         let comp_visual = unsafe { comp_device.CreateVisual() }?;
+        let chain_visual = unsafe { comp_device.CreateVisual() }?;
+        unsafe { comp_visual.AddVisual(&chain_visual, false, None::<&IDCompositionVisual>) }?;
 
         Ok(Self {
             comp_device,
             comp_target,
             comp_visual,
+            chain_visual,
         })
     }
 
     pub fn set_swap_chain(&self, swap_chain: &IDXGISwapChain1) -> Result<()> {
         unsafe {
-            self.comp_visual.SetContent(swap_chain)?;
+            self.chain_visual.SetContent(swap_chain)?;
             self.comp_target.SetRoot(&self.comp_visual)?;
             self.comp_device.Commit()?;
         }
@@ -1270,6 +1293,28 @@ impl<T> PipelineState<T> {
         first_instance: u32,
         instance_count: u32,
     ) -> Result<()> {
+        self.draw_range_blended(
+            device_context,
+            texture,
+            batch_params_buffer,
+            sampler,
+            first_instance,
+            instance_count,
+            &self.blend_state,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_range_blended(
+        &self,
+        device_context: &ID3D11DeviceContext,
+        texture: &[Option<ID3D11ShaderResourceView>],
+        batch_params_buffer: &ID3D11Buffer,
+        sampler: &[Option<ID3D11SamplerState>],
+        first_instance: u32,
+        instance_count: u32,
+        blend_state: &ID3D11BlendState,
+    ) -> Result<()> {
         anyhow::ensure!(
             first_instance as usize + instance_count as usize <= self.buffer_size,
             "DirectX instance range exceeds the {} buffer",
@@ -1282,7 +1327,7 @@ impl<T> PipelineState<T> {
             D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
             &self.vertex,
             &self.fragment,
-            &self.blend_state,
+            blend_state,
         );
         unsafe {
             device_context.PSSetSamplers(0, Some(sampler));
@@ -1527,6 +1572,25 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
     desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
+    unsafe {
+        let mut state = None;
+        device.CreateBlendState(&desc, Some(&mut state))?;
+        Ok(state.unwrap())
+    }
+}
+
+/// Takes the source alpha out of the target's color and alpha alike, adding nothing: a hole a
+/// compositor picture below the window shows through.
+fn create_blend_state_for_hole(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+    let mut desc = D3D11_BLEND_DESC::default();
+    desc.RenderTarget[0].BlendEnable = true.into();
+    desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ZERO;
+    desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
     desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
     desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;

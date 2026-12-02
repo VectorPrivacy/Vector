@@ -1,5 +1,6 @@
-//! Animated pictures as DirectComposition visuals over the window's swap chain: each frame is
-//! written into the visual's surface, and DWM shows it with no render or present of our own.
+//! Animated pictures as DirectComposition visuals below the window's swap chain, through holes
+//! its drawing punches (rounding, masks and whatever is drawn over them included): each frame
+//! is written into the visual's surface, and DWM shows it with no render or present of our own.
 
 use std::collections::HashMap;
 
@@ -25,9 +26,6 @@ struct Entry {
     /// Clipped to the picture's mask.
     outer: IDCompositionVisual,
     outer_clip: IDCompositionRectangleClip,
-    /// Its child is clipped to the picture's rounded bounds and faded by its opacity.
-    inner_clip: IDCompositionRectangleClip,
-    fade: IDCompositionEffectGroup,
     /// The frame, scaled and placed so its shown part fills the bounds.
     content: IDCompositionVisual,
     scale: IDCompositionScaleTransform,
@@ -46,8 +44,15 @@ pub(crate) struct MediaLayers {
 }
 
 impl MediaLayers {
-    /// Replaces the shown layers with `layers`, lowest first; committed with the next present.
-    pub(crate) fn set(&mut self, device: &IDCompositionDevice, root: &IDCompositionVisual, layers: &[MediaLayer]) -> Result<()> {
+    /// Replaces the shown layers with `layers`, lowest first, all below `chain` (the swap
+    /// chain's visual, a child of `root`); committed with the next present.
+    pub(crate) fn set(
+        &mut self,
+        device: &IDCompositionDevice,
+        root: &IDCompositionVisual,
+        chain: &IDCompositionVisual,
+        layers: &[MediaLayer],
+    ) -> Result<()> {
         self.entries.retain(|id, e| {
             let keep = layers.iter().any(|l| l.id == *id);
             if !keep {
@@ -79,8 +84,8 @@ impl MediaLayers {
                     }
                 }
                 for id in &order {
-                    // No reference visual and not "above": in front of every sibling.
-                    root.AddVisual(&self.entries[id].outer, false, None::<&IDCompositionVisual>)?;
+                    // Just behind the swap chain: each one over those before it.
+                    root.AddVisual(&self.entries[id].outer, false, chain)?;
                 }
             }
             self.order = order;
@@ -94,20 +99,14 @@ impl MediaLayers {
         unsafe {
             let outer = device.CreateVisual()?;
             let outer_clip = device.CreateRectangleClip()?;
-            let inner = device.CreateVisual()?;
-            let inner_clip = device.CreateRectangleClip()?;
-            let fade = device.CreateEffectGroup()?;
             let content = device.CreateVisual()?;
             let scale = device.CreateScaleTransform()?;
             outer.SetClip(&outer_clip)?;
-            inner.SetClip(&inner_clip)?;
-            inner.SetEffect(&fade)?;
             content.SetTransform(&scale)?;
             content.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
             content.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD)?;
-            inner.AddVisual(&content, false, None::<&IDCompositionVisual>)?;
-            outer.AddVisual(&inner, false, None::<&IDCompositionVisual>)?;
-            Ok(Entry { outer, outer_clip, inner_clip, fade, content, scale, surface: None, size: (0, 0), covers: Vec::new() })
+            outer.AddVisual(&content, false, None::<&IDCompositionVisual>)?;
+            Ok(Entry { outer, outer_clip, content, scale, surface: None, size: (0, 0), covers: Vec::new() })
         }
     }
 
@@ -174,27 +173,14 @@ fn place(e: &Entry, l: &MediaLayer) -> Result<()> {
     let kx = bw / (l.source.size.width * fw).max(f32::EPSILON);
     let ky = bh / (l.source.size.height * fh).max(f32::EPSILON);
     let (ox, oy) = (bx - l.source.origin.x * fw * kx, by - l.source.origin.y * fh * ky);
-    let c = l.clip;
-    let r = l.corner_radius;
+    // Rounding and opacity are the hole's: the visual shows whole within its bounds and mask.
+    let c = l.clip.intersect(&b);
     // SAFETY: property sets on this layer's own objects.
     unsafe {
         e.outer_clip.SetLeft2(c.origin.x.0)?;
         e.outer_clip.SetTop2(c.origin.y.0)?;
         e.outer_clip.SetRight2(c.origin.x.0 + c.size.width.0)?;
         e.outer_clip.SetBottom2(c.origin.y.0 + c.size.height.0)?;
-        e.inner_clip.SetLeft2(bx)?;
-        e.inner_clip.SetTop2(by)?;
-        e.inner_clip.SetRight2(bx + bw)?;
-        e.inner_clip.SetBottom2(by + bh)?;
-        e.inner_clip.SetTopLeftRadiusX2(r)?;
-        e.inner_clip.SetTopLeftRadiusY2(r)?;
-        e.inner_clip.SetTopRightRadiusX2(r)?;
-        e.inner_clip.SetTopRightRadiusY2(r)?;
-        e.inner_clip.SetBottomLeftRadiusX2(r)?;
-        e.inner_clip.SetBottomLeftRadiusY2(r)?;
-        e.inner_clip.SetBottomRightRadiusX2(r)?;
-        e.inner_clip.SetBottomRightRadiusY2(r)?;
-        e.fade.SetOpacity2(l.opacity.clamp(0., 1.))?;
         e.scale.SetScaleX2(kx)?;
         e.scale.SetScaleY2(ky)?;
         e.content.SetOffsetX2(ox)?;

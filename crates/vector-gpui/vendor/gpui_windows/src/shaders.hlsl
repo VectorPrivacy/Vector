@@ -1301,7 +1301,7 @@ SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentIn
 
 struct PolychromeSprite {
     uint order;
-    uint pad;
+    uint hole;
     AtlasTile tile;
     uint grayscale;
     float opacity;
@@ -1348,12 +1348,17 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     PolychromeSprite sprite = poly_sprites[input.sprite_id];
     float4 sample = t_sprite.Sample(s_sprite, input.tile_position);
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
+    float coverage = sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask, sprite.content_radii, sprite.content_fade);
+    // A hole for a compositor picture below: its coverage comes out of color and alpha alike.
+    if (sprite.hole != 0u) {
+        return float4(0.0, 0.0, 0.0, coverage);
+    }
 
     float4 color = sample;
     if (sprite.grayscale != 0u) {
         float3 grayscale = dot(color.rgb, GRAYSCALE_FACTORS);
         color = float4(grayscale, sample.a);
     }
-    color.a *= sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask, sprite.content_radii, sprite.content_fade);
+    color.a *= coverage;
     return color;
 }
