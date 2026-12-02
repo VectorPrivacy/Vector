@@ -111,6 +111,8 @@ pub struct Invite {
     /// The owner's hex key, as the bundle carries it.
     pub owner: Option<String>,
     pub relays: Vec<String>,
+    /// The bundled logo's encrypted blob ref.
+    pub icon: Option<vector_core::community::CommunityImage>,
     pub received_at: i64,
     pub sent_at: i64,
     pub ends_at: i64,
@@ -124,6 +126,8 @@ impl From<RawInvite> for Invite {
             name: String,
             owner: Option<String>,
             relays: Vec<String>,
+            // Loose, so a malformed logo can't cost the invite its name.
+            icon: Option<serde_json::Value>,
         }
         let b: Bundle = serde_json::from_str(&r.bundle_json).unwrap_or_default();
         Self {
@@ -135,6 +139,7 @@ impl From<RawInvite> for Invite {
             inviter: r.inviter_npub,
             owner: b.owner,
             relays: b.relays,
+            icon: b.icon.and_then(|v| serde_json::from_value(v).ok()),
             received_at: r.received_at,
             sent_at: r.sent_at,
             ends_at: r.ends_at,
@@ -1100,6 +1105,11 @@ impl Store {
         self.communities
             .iter()
             .find(|c| c.channel(channel_id).is_some())
+    }
+
+    /// `npubIsKnown`: someone we've talked with or let in, so their invites show their logo.
+    pub fn knows(&self, npub: &str) -> bool {
+        self.chat(npub).is_some_and(|c| !c.messages.is_empty() && !self.is_request(c))
     }
 
     /// A stranger whose request waits shows no pictures until it's accepted.

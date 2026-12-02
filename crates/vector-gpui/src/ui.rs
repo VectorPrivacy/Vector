@@ -9057,6 +9057,7 @@ fn chat_list(
                 let id = inv.community_id.clone();
                 let (a, b, d) = (id.clone(), id.clone(), id);
                 crate::community::invite_row(
+                    &store,
                     inv,
                     Box::new(cx.listener(move |app, _, window, cx| {
                         app.open_invite_details(d.clone(), window, cx)
@@ -17226,6 +17227,49 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 this.store.borrow_mut().invites =
                     list.into_iter().map(data::Invite::from).collect();
+                this.load_invite_logos(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Each known inviter's bundled logo, decrypted into the Community's art.
+    fn load_invite_logos(&mut self, cx: &mut Context<Self>) {
+        let want: Vec<(String, vector_core::community::CommunityImage)> = {
+            let store = self.store.borrow();
+            store
+                .invites
+                .iter()
+                .filter(|i| store.knows(&i.inviter))
+                .filter(|i| store.art.get(&i.community_id).is_none_or(|a| a.icon.is_none()))
+                .filter_map(|i| Some((i.community_id.clone(), i.icon.clone()?)))
+                .collect()
+        };
+        if want.is_empty() {
+            return;
+        }
+        let rx = backend::run(async move {
+            let mut out = Vec::new();
+            for (id, img) in want {
+                if let Ok(path) = backend::images::community_image(&img, false).await {
+                    out.push((id, path));
+                }
+            }
+            out
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(found) = rx.await else { return };
+            if found.is_empty() {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                let mut store = this.store.borrow_mut();
+                for (id, path) in found {
+                    store.art.entry(id).or_default().icon = Some(path);
+                }
+                drop(store);
                 cx.notify();
             })
             .ok();

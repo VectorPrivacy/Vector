@@ -1304,8 +1304,21 @@ pub fn author_badge(store: &Store, chat_id: &str, npub: &str) -> Option<AnyEleme
 
 type Click = Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static>;
 
+/// A stranger's logo is theirs to choose, so it shows only from someone known.
+fn invite_logo(store: &Store, inv: &crate::data::Invite, size: f32, radius: f32) -> AnyElement {
+    if store.knows(&inv.inviter) {
+        return logo(store, &inv.community_id, size, radius).into_any_element();
+    }
+    img("icons/group-placeholder.svg")
+        .size(px(size))
+        .rounded(px(radius))
+        .flex_shrink_0()
+        .into_any_element()
+}
+
 /// `InviteRow.svelte`: a pending invite, shaped like the Community row it becomes.
 pub fn invite_row(
+    store: &Store,
     inv: &crate::data::Invite,
     open: Click,
     accept: Click,
@@ -1347,12 +1360,7 @@ pub fn invite_row(
         .pr(px(15.))
         .cursor_pointer()
         .on_click(open)
-        .child(
-            crate::pic::img("icons/group-placeholder.svg")
-                .size(px(40.))
-                .rounded(px(7.56))
-                .flex_shrink_0(),
-        )
+        .child(invite_logo(store, inv, 40., 7.56))
         .child(
             div()
                 .w(px(99.))
@@ -1515,11 +1523,7 @@ pub fn invite_details(
                 .flex()
                 .flex_col()
                 .items_center()
-                .child(
-                    img("icons/group-placeholder.svg")
-                        .size(px(72.))
-                        .rounded_full(),
-                )
+                .child(invite_logo(store, inv, 72., 36.))
                 .child(
                     div()
                         .mt(px(12.))
