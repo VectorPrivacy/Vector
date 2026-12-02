@@ -280,3 +280,59 @@ pub fn thread_cpu() -> Vec<(String, f64)> {
 pub fn thread_cpu() -> Vec<(String, f64)> {
     Vec::new()
 }
+
+/// Bytes the UI's copy of the account holds, by owner, as one census line: estimates from
+/// capacities, counting each map entry's key, value and a word of table overhead.
+pub fn store_heap(store: &crate::data::Store) -> String {
+    use std::mem::size_of;
+    use vector_core::stats::DeepSize;
+    let c = |s: &String| s.capacity();
+    let mb = |n: usize| n as f64 / 1048576.;
+    let entry = |k: usize, v: usize| k + v + 8;
+    let (mut about, mut urls, mut names, mut cached, mut other, mut fixed) = (0, 0, 0, 0, 0, 0);
+    for (k, p) in &store.profiles {
+        about += c(&p.about);
+        urls += c(&p.avatar) + c(&p.banner) + c(&p.website);
+        names += c(&p.name) + c(&p.display_name) + c(&p.nickname);
+        cached += c(&p.avatar_cached) + c(&p.banner_cached);
+        other += c(&p.id) + c(&p.lud06) + c(&p.lud16) + c(&p.nip05) + c(&p.status.title) + c(&p.status.purpose) + c(&p.status.url);
+        fixed += entry(size_of::<String>() + c(k), size_of::<vector_core::profile::SlimProfile>());
+    }
+    fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<vector_core::profile::SlimProfile>());
+    let profiles = about + urls + names + cached + other + fixed;
+    let chats: usize = store.chats.iter().map(|ch| {
+        size_of::<vector_core::chat::SerializableChat>() + c(&ch.id)
+            + ch.participants.iter().map(|p| size_of::<String>() + c(p)).sum::<usize>()
+            + ch.messages.capacity() * size_of::<vector_core::Message>()
+            + ch.messages.iter().map(|m| m.deep_size() - size_of::<vector_core::Message>()).sum::<usize>()
+    }).sum();
+    let strs = |v: &Vec<String>| v.capacity() * size_of::<String>() + v.iter().map(c).sum::<usize>();
+    let rosters: usize = store.rosters.iter().map(|(k, (a, b, m))| {
+        entry(c(k), strs(a) + strs(b) + m.iter().map(|(k, v)| entry(c(k) + size_of::<String>(), c(v) + size_of::<String>())).sum::<usize>())
+    }).sum();
+    let nicknames: usize = store.nicknames.iter().map(|(k, m)| entry(c(k), m.iter().map(|(k, v)| entry(c(k) + size_of::<String>(), c(v) + size_of::<String>())).sum::<usize>())).sum();
+    let members: usize = store.communities.iter().map(|cm| strs(&cm.members) + strs(&cm.relays) + cm.channels.len() * size_of::<crate::data::Channel>()).sum();
+    let mutuals: usize = store.mutuals.iter().map(|k| entry(c(k), size_of::<String>())).sum();
+    let system: usize = store.system.values().map(|v| v.capacity() * size_of::<crate::data::SysLine>()).sum();
+    format!(
+        "ui profiles {} {:.1} MB (about {:.1}, urls {:.1}, names {:.1}, cached paths {:.1}, ids+lnurl+nip05+status {:.1}, entries {:.1}) chats {} {:.1} MB rosters {} {:.1} MB nicknames {:.1} MB communities {} {:.1} MB mutuals {:.1} MB system {:.1} MB", // i18n-exempt: diagnostic log
+        store.profiles.len(), mb(profiles), mb(about), mb(urls), mb(names), mb(cached), mb(other), mb(fixed),
+        store.chats.len(), mb(chats), store.rosters.len(), mb(rosters), mb(nicknames),
+        store.communities.len(), mb(members), mb(mutuals), mb(system),
+    )
+}
+
+/// The same for vector-core's account state, if it is free to read now.
+pub fn core_heap() -> String {
+    use vector_core::stats::DeepSize;
+    let Ok(state) = vector_core::STATE.try_lock() else { return "core busy".into() }; // i18n-exempt: diagnostic log
+    let mb = |n: usize| n as f64 / 1048576.;
+    let profiles: usize = state.profiles.capacity() * std::mem::size_of::<vector_core::Profile>()
+        + state.profiles.iter().map(|p| p.deep_size() - std::mem::size_of::<vector_core::Profile>()).sum::<usize>();
+    let chats: usize = state.chats.iter().map(|c| c.deep_size()).sum();
+    let messages: usize = state.chats.iter().map(|c| c.messages.len()).sum();
+    format!(
+        "core profiles {} {:.1} MB chats {} {:.1} MB ({messages} messages) interner {:.1} MB", // i18n-exempt: diagnostic log
+        state.profiles.len(), mb(profiles), state.chats.len(), mb(chats), mb(state.interner.deep_size()),
+    )
+}

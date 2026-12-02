@@ -56,7 +56,6 @@ pub mod compact;
 pub mod state;
 
 // === Debug Stats ===
-#[cfg(any(debug_assertions, feature = "bench"))]
 pub mod stats;
 
 // === Crypto ===

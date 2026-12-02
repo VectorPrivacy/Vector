@@ -17471,6 +17471,10 @@ impl VectorApp {
                     Ok(line) => eprintln!("{line}"),
                     Err(_) => break,
                 }
+                let Ok(gpui_side) = this.update(cx, |app, _| crate::memprobe::store_heap(&app.store.borrow())) else { break };
+                let core_side = crate::memprobe::core_heap();
+                let (pooled, open, _) = vector_core::community::transport::plane_census();
+                eprintln!("heap census: {gpui_side} | {core_side} | planes pooled {pooled} open {open}"); // i18n-exempt: diagnostic log
             }
         })
         .detach();

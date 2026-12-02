@@ -1103,7 +1103,6 @@ impl CompactAttachment {
     }
 
     /// Heap bytes held beyond the struct itself (DeepSize).
-    #[cfg(any(debug_assertions, feature = "bench"))]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.url.len()
             + self.name.len()
@@ -1546,7 +1545,6 @@ impl HeldSpan {
         }
     }
 
-    #[cfg(any(debug_assertions, feature = "bench"))]
     fn heap_bytes(&self) -> usize {
         match self {
             HeldSpan::Color { colors, .. } => colors.heap_bytes(),
@@ -1683,7 +1681,6 @@ impl MessageExtras {
     }
 
     /// Heap bytes held beyond the box itself (DeepSize).
-    #[cfg(any(debug_assertions, feature = "bench"))]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.edits.heap_bytes()
             + self.edits.iter().map(|e| e.content.len()).sum::<usize>()
