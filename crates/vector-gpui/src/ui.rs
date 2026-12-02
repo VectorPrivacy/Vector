@@ -17473,8 +17473,22 @@ impl VectorApp {
                 }
                 let Ok(gpui_side) = this.update(cx, |app, _| crate::memprobe::store_heap(&app.store.borrow())) else { break };
                 let core_side = crate::memprobe::core_heap();
-                let (pooled, open, _) = vector_core::community::transport::plane_census();
-                eprintln!("heap census: {gpui_side} | {core_side} | planes pooled {pooled} open {open}"); // i18n-exempt: diagnostic log
+                let (pooled, open, planes) = vector_core::community::transport::plane_census();
+                let mut plane_relays = 0;
+                for plane in &planes {
+                    plane_relays += plane.relays().await.len();
+                }
+                let relays = match vector_core::nostr_client() {
+                    Some(client) => client.relays().await.len(),
+                    None => 0,
+                };
+                let Ok((md_bytes, md_chats)) = this.update(cx, |_, _| crate::markdown::cache::held()) else { break };
+                // SAFETY: reads the bundled SQLite's process-wide allocation counters.
+                let (sqlite, sqlite_peak) = unsafe { (rusqlite::ffi::sqlite3_memory_used(), rusqlite::ffi::sqlite3_memory_highwater(0)) };
+                eprintln!(
+                    "heap census: {gpui_side} | {core_side} | relays {relays}, planes pooled {pooled} open {open} on {plane_relays} relays | sqlite {:.1} MB (peak {:.1}) | markdown {:.1} MB in {md_chats} chats", // i18n-exempt: diagnostic log
+                    sqlite as f64 / 1048576., sqlite_peak as f64 / 1048576., md_bytes as f64 / 1048576.,
+                );
             }
         })
         .detach();

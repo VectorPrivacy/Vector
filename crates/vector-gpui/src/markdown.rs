@@ -1541,6 +1541,14 @@ pub mod cache {
         (p, h, t, bytes, chats)
     }
 
+    /// The bytes and chats the parse cache holds now.
+    pub fn held() -> (usize, usize) {
+        CACHE.with(|c| {
+            let c = c.borrow();
+            (c.bytes, c.chats.len())
+        })
+    }
+
     fn sorted(revealed: &std::collections::HashSet<u32>) -> Vec<u32> {
         let mut v: Vec<u32> = revealed.iter().copied().collect();
         v.sort_unstable();
