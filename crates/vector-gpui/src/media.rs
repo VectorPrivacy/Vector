@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, RenderImage, WeakEntity};
+use gpui::{App, ImageFrame, RenderImage, WeakEntity};
 use image::{
     DynamicImage, Frame, ImageDecoder, ImageReader, imageops::FilterType,
 };
@@ -967,7 +967,7 @@ fn canvas_fits(w: u32, h: u32) -> bool {
     u64::from(w) * u64::from(h) <= MAX_CANVAS
 }
 
-fn gif_frames(bytes: &[u8], to: impl Fn(u32, u32) -> (u32, u32)) -> Option<(Vec<Frame>, u32, u32)> {
+fn gif_frames(bytes: &[u8], to: impl Fn(u32, u32) -> (u32, u32)) -> Option<(Vec<ImageFrame>, u32, u32)> {
     if bytes.starts_with(b"GIF8") {
         let gif = GifCanvas::new(bytes)?;
         let (w, h) = (gif.canvas.width(), gif.canvas.height());
@@ -1458,7 +1458,7 @@ fn frames_of(
     w: u32,
     h: u32,
     to: &impl Fn(u32, u32) -> (u32, u32),
-) -> Option<(Vec<Frame>, u32, u32)> {
+) -> Option<(Vec<ImageFrame>, u32, u32)> {
     let bgra = frames.bgra();
     let (tw, th) = to(w, h);
     let scale = (tw < w || th < h).then_some((tw.max(1), th.max(1)));
@@ -1467,10 +1467,14 @@ fn frames_of(
         0..=10 => 100,
         v => v,
     };
-    let mut kept: Vec<(image::RgbaImage, u32)> = Vec::new();
+    let mut kept: Vec<ImageFrame> = Vec::new();
     let mut bytes = 0usize;
     let mut stride = 1usize;
     let mut i = 0usize;
+    let delay_of = |f: &ImageFrame| {
+        let (n, d) = f.delay().numer_denom_ms();
+        n / d.max(1)
+    };
     // A damaged frame ends the animation there, as browsers play what decodes.
     while let Some(delay) = frames.advance() {
         let delay = ms(delay);
@@ -1478,35 +1482,32 @@ fn frames_of(
         i += 1;
         if skip {
             if let Some(last) = kept.last_mut() {
-                last.1 += delay;
+                let longer = delay_of(last) + delay;
+                last.set_delay(image::Delay::from_numer_denom_ms(longer, 1));
             }
             continue;
         }
         let buf = frames.take(scale);
-        bytes += buf.len();
-        kept.push((buf, delay));
+        let buf = if bgra { buf } else { to_bgra(buf) };
+        let frame = ImageFrame::compact(Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1)));
+        bytes += frame.held_bytes();
+        kept.push(frame);
         if bytes > ANIMATION_BUDGET && kept.len() > 1 {
             let mut halved = Vec::with_capacity(kept.len() / 2 + 1);
             let mut it = kept.into_iter();
-            while let Some((buf, mut delay)) = it.next() {
-                if let Some((_, d)) = it.next() {
-                    delay += d;
+            while let Some(mut frame) = it.next() {
+                if let Some(next) = it.next() {
+                    let longer = delay_of(&frame) + delay_of(&next);
+                    frame.set_delay(image::Delay::from_numer_denom_ms(longer, 1));
                 }
-                halved.push((buf, delay));
+                halved.push(frame);
             }
             kept = halved;
-            bytes = kept.iter().map(|(b, _)| b.len()).sum();
+            bytes = kept.iter().map(ImageFrame::held_bytes).sum();
             stride *= 2;
         }
     }
-    let frames = kept
-        .into_iter()
-        .map(|(buf, delay)| {
-            let buf = if bgra { buf } else { to_bgra(buf) };
-            Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1))
-        })
-        .collect();
-    Some((frames, w, h))
+    Some((kept, w, h))
 }
 
 /// A GIF for a square tile it covers: no side drawn larger than `side` needs.
@@ -1515,7 +1516,7 @@ pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
         let s = (side as f32 / w.min(h).max(1) as f32).min(1.);
         ((w as f32 * s).round() as u32, (h as f32 * s).round() as u32)
     })?;
-    (!frames.is_empty()).then(|| RenderImage::new(frames))
+    (!frames.is_empty()).then(|| RenderImage::from_frames(frames.into()))
 }
 
 /// A picture as frames no larger than `max`, with its natural size.
@@ -1542,7 +1543,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
         })
         && frames.len() > 1
     {
-        return Some((RenderImage::new(frames), w, h));
+        return Some((RenderImage::from_frames(frames.into()), w, h));
     }
     if ext != "svg" && image::guess_format(bytes).ok() == Some(image::ImageFormat::Jpeg) {
         let need = |w: u32, h: u32| {
@@ -1678,7 +1679,7 @@ fn heif(bytes: &[u8], max: (u32, u32), still: bool) -> Option<(RenderImage, u32,
         && let Some((frames, w, h)) = frames_of(seq, w, h, &|w, h| crate::heif::fit((w, h), max))
         && frames.len() > 1
     {
-        return Some((RenderImage::new(frames), w, h));
+        return Some((RenderImage::from_frames(frames.into()), w, h));
     }
     #[cfg(feature = "video")]
     if !still
@@ -1687,7 +1688,7 @@ fn heif(bytes: &[u8], max: (u32, u32), still: bool) -> Option<(RenderImage, u32,
         && let Some((frames, w, h)) = frames_of(seq, w, h, &|w, h| crate::heif::fit((w, h), max))
         && frames.len() > 1
     {
-        return Some((RenderImage::new(frames), w, h));
+        return Some((RenderImage::from_frames(frames.into()), w, h));
     }
     let (img, w, h) = crate::heif::decode(bytes, max)?;
     Some((RenderImage::new(vec![Frame::new(img)]), w, h))
@@ -1982,6 +1983,107 @@ mod tests {
             assert_eq!(&gif.take(None), e.buffer(), "frame {i}");
         }
         assert_eq!(gif.advance(), None);
+    }
+
+    fn pixels(colours: u32, count: usize) -> Vec<u8> {
+        let mut seed = 0x2545_F491u32;
+        (0..count)
+            .flat_map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                // Every colour at least once, the rest scattered.
+                let c = if (i as u32) < colours { i as u32 } else { seed % colours };
+                (c.wrapping_mul(0x0101_0101) ^ c.wrapping_mul(0x9E37_79B1)).to_ne_bytes()
+            })
+            .collect()
+    }
+
+    fn frame_of(w: u32, h: u32, bgra: Vec<u8>) -> Frame {
+        Frame::from_parts(RgbaImage::from_raw(w, h, bgra).unwrap(), 0, 0, Delay::from_numer_denom_ms(70, 1))
+    }
+
+    #[test]
+    fn an_indexed_frame_expands_to_exactly_its_pixels() {
+        for colours in [1, 2, 255, 256] {
+            let bgra = pixels(colours, 97 * 61);
+            let f = gpui::IndexedFrame::from_bgra(97, 61, &bgra, Delay::from_numer_denom_ms(40, 1)).expect("fits a palette");
+            assert_eq!(f.expand(), bgra, "{colours} colours");
+        }
+    }
+
+    #[test]
+    fn past_256_colours_a_frame_stays_bgra() {
+        let bgra = pixels(257, 64 * 64);
+        assert!(gpui::IndexedFrame::from_bgra(64, 64, &bgra, Delay::from_numer_denom_ms(40, 1)).is_none());
+        let image = gpui::RenderImage::from_frames(vec![gpui::ImageFrame::compact(frame_of(64, 64, bgra.clone()))].into());
+        assert_eq!(image.held_bytes(), bgra.len());
+        assert_eq!(image.as_bytes(0).as_deref(), Some(&bgra[..]));
+    }
+
+    #[test]
+    fn a_compacted_frame_reads_back_its_pixels_from_a_quarter_the_bytes() {
+        let bgra = pixels(200, 128 * 128);
+        let image = gpui::RenderImage::from_frames(vec![gpui::ImageFrame::compact(frame_of(128, 128, bgra.clone()))].into());
+        assert_eq!(image.held_bytes(), 128 * 128 + 200 * 4);
+        assert_eq!(image.as_bytes(0).as_deref(), Some(&bgra[..]));
+        assert_eq!((image.size(0).width.0, image.size(0).height.0), (128, 128));
+        assert_eq!(image.delay(0), Delay::from_numer_denom_ms(70, 1));
+    }
+
+    /// Frames of `colours` distinct pixels each, over halves of the canvas kept between frames,
+    /// so a composite can hold more colours than any one frame.
+    fn halves_gif(w: u16, h: u16, colours: usize) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        {
+            let mut enc = gif::Encoder::new(&mut bytes, w, h, &[]).unwrap();
+            for i in 0..4usize {
+                let fw = w / 2;
+                let mut rgba = vec![0u8; fw as usize * h as usize * 4];
+                for (j, px) in rgba.chunks_exact_mut(4).enumerate() {
+                    let c = (j % colours) as u8;
+                    if j % 11 != 3 {
+                        px.copy_from_slice(&[c, c.wrapping_mul(7).wrapping_add(i as u8 * 50), (i * 60) as u8, 255]);
+                    }
+                }
+                let mut f = gif::Frame::from_rgba_speed(fw, h, &mut rgba, 30);
+                f.left = if i % 2 == 0 { 0 } else { fw };
+                f.dispose = gif::DisposalMethod::Keep;
+                f.delay = 5;
+                enc.write_frame(&f).unwrap();
+            }
+        }
+        bytes
+    }
+
+    fn composited(bytes: &[u8]) -> Vec<Vec<u8>> {
+        use super::FrameSource as _;
+        let mut gif = super::GifCanvas::new(bytes).unwrap();
+        let mut out = Vec::new();
+        while gif.advance().is_some() {
+            out.push(super::to_bgra(gif.take(None)).into_raw());
+        }
+        out
+    }
+
+    #[test]
+    fn a_held_animation_shows_exactly_the_pixels_it_composites_to() {
+        for (colours, indexed) in [(40, true), (200, false)] {
+            let bytes = halves_gif(64, 32, colours);
+            let want = composited(&bytes);
+            let (image, _, _) = super::decode(&bytes, "gif", (64, 32)).unwrap();
+            assert_eq!(image.frame_count(), want.len());
+            for (i, w) in want.iter().enumerate() {
+                assert_eq!(image.as_bytes(i).as_deref(), Some(&w[..]), "{colours} colours, frame {i}");
+            }
+            let full = want.iter().map(Vec::len).sum::<usize>();
+            if indexed {
+                assert!(image.held_bytes() * 3 < full, "{colours} colours: {} of {full} bytes", image.held_bytes());
+            } else {
+                // Two halves of 200 colours each composite past a palette: those stay BGRA.
+                assert!(image.held_bytes() > full / 2, "{colours} colours: {} of {full} bytes", image.held_bytes());
+            }
+        }
     }
 
     #[test]
@@ -2318,7 +2420,7 @@ mod jpeg_tests {
             for p in want.chunks_exact_mut(4) {
                 p.swap(0, 2);
             }
-            let d = mean_diff(got.as_bytes(0).unwrap(), &want);
+            let d = mean_diff(&got.as_bytes(0).unwrap(), &want);
             assert!(d < 3., "{w}x{h} {o:?}: mean difference {d}");
         }
     }
@@ -2610,12 +2712,7 @@ fn idle_for(bytes: usize, idle: std::time::Duration) -> std::time::Duration {
 }
 
 pub fn image_bytes(image: &RenderImage) -> usize {
-    (0..image.frame_count())
-        .map(|i| {
-            let s = image.size(i);
-            s.width.0.max(0) as usize * s.height.0.max(0) as usize * 4
-        })
-        .sum()
+    image.held_bytes()
 }
 
 #[cfg(test)]

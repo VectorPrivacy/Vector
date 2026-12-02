@@ -39,13 +39,134 @@ pub struct RenderImageParams {
     pub frame_index: usize,
 }
 
+/// One frame of a [`RenderImage`]: BGRA pixels, or indices into a palette of them.
+pub enum ImageFrame {
+    /// BGRA pixels.
+    Bgra(Frame),
+    /// At most 256 distinct BGRA pixels, a byte each.
+    Indexed(IndexedFrame),
+}
+
+impl From<Frame> for ImageFrame {
+    fn from(frame: Frame) -> Self {
+        ImageFrame::Bgra(frame)
+    }
+}
+
+impl ImageFrame {
+    /// `frame` held as palette indices when it has at most 256 distinct pixels.
+    pub fn compact(frame: Frame) -> Self {
+        let (w, h) = frame.buffer().dimensions();
+        match IndexedFrame::from_bgra(w, h, frame.buffer().as_raw(), frame.delay()) {
+            Some(indexed) => ImageFrame::Indexed(indexed),
+            None => ImageFrame::Bgra(frame),
+        }
+    }
+
+    /// Width and height in pixels.
+    pub fn dimensions(&self) -> (u32, u32) {
+        match self {
+            ImageFrame::Bgra(f) => f.buffer().dimensions(),
+            ImageFrame::Indexed(f) => (f.width, f.height),
+        }
+    }
+
+    /// How long the frame shows.
+    pub fn delay(&self) -> Delay {
+        match self {
+            ImageFrame::Bgra(f) => f.delay(),
+            ImageFrame::Indexed(f) => f.delay,
+        }
+    }
+
+    /// Shows for `delay` instead.
+    pub fn set_delay(&mut self, delay: Delay) {
+        match self {
+            ImageFrame::Bgra(f) => *f = Frame::from_parts(std::mem::take(f.buffer_mut()), 0, 0, delay),
+            ImageFrame::Indexed(f) => f.delay = delay,
+        }
+    }
+
+    /// Bytes the frame holds.
+    pub fn held_bytes(&self) -> usize {
+        match self {
+            ImageFrame::Bgra(f) => f.buffer().as_raw().len(),
+            ImageFrame::Indexed(f) => f.indices.len() + f.palette.len() * 4,
+        }
+    }
+}
+
+/// A frame of at most 256 distinct pixels, one byte each naming its BGRA value in `palette`:
+/// a quarter of the bytes, expanded to exactly the pixels it was made from when uploaded.
+pub struct IndexedFrame {
+    width: u32,
+    height: u32,
+    delay: Delay,
+    palette: Box<[u32]>,
+    indices: Box<[u8]>,
+}
+
+impl IndexedFrame {
+    /// `bgra` as indices into its own colours, or `None` past 256 of them.
+    pub fn from_bgra(width: u32, height: u32, bgra: &[u8], delay: Delay) -> Option<Self> {
+        const SLOTS: usize = 1024;
+        let count = width as usize * height as usize;
+        if count == 0 || bgra.len() != count * 4 {
+            return None;
+        }
+        // Open addressing at a quarter full at most: short probes.
+        let mut keys = [0u32; SLOTS];
+        let mut vals = [0u16; SLOTS];
+        let mut palette: Vec<u32> = Vec::with_capacity(256);
+        let mut indices = vec![0u8; count];
+        let first = u32::from_ne_bytes([bgra[0], bgra[1], bgra[2], bgra[3]]);
+        let (mut last, mut last_ix) = (!first, 0u8);
+        for (px, out) in bgra.chunks_exact(4).zip(indices.iter_mut()) {
+            let c = u32::from_ne_bytes([px[0], px[1], px[2], px[3]]);
+            if c != last {
+                let mut slot = (c.wrapping_mul(0x9E37_79B1) >> 22) as usize;
+                last_ix = loop {
+                    let v = vals[slot];
+                    if v == 0 {
+                        if palette.len() == 256 {
+                            return None;
+                        }
+                        palette.push(c);
+                        keys[slot] = c;
+                        vals[slot] = palette.len() as u16;
+                        break (palette.len() - 1) as u8;
+                    }
+                    if keys[slot] == c {
+                        break (v - 1) as u8;
+                    }
+                    slot = (slot + 1) & (SLOTS - 1);
+                };
+                last = c;
+            }
+            *out = last_ix;
+        }
+        Some(Self { width, height, delay, palette: palette.into(), indices: indices.into() })
+    }
+
+    /// The BGRA pixels this frame was made from.
+    pub fn expand(&self) -> Vec<u8> {
+        let mut lut = [0u32; 256];
+        lut[..self.palette.len()].copy_from_slice(&self.palette);
+        let mut out = vec![0u8; self.indices.len() * 4];
+        for (px, &i) in out.chunks_exact_mut(4).zip(self.indices.iter()) {
+            px.copy_from_slice(&lut[i as usize].to_ne_bytes());
+        }
+        out
+    }
+}
+
 /// A cached and processed image, in BGRA format
 pub struct RenderImage {
     /// The ID associated with this image
     pub id: ImageId,
     /// The scale factor of this image on render.
     pub(crate) scale_factor: f32,
-    data: SmallVec<[Frame; 1]>,
+    data: SmallVec<[ImageFrame; 1]>,
     /// Only the first frame of an animation was decoded; the source holds more.
     pub(crate) partial: bool,
 }
@@ -61,21 +182,32 @@ impl Eq for RenderImage {}
 impl RenderImage {
     /// Create a new image from the given data.
     pub fn new(data: impl Into<SmallVec<[Frame; 1]>>) -> Self {
+        Self::from_frames(data.into().into_iter().map(ImageFrame::Bgra).collect())
+    }
+
+    /// An image of frames each held BGRA or palette-indexed.
+    pub fn from_frames(data: SmallVec<[ImageFrame; 1]>) -> Self {
         static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
         Self {
             id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
             scale_factor: 1.0,
-            data: data.into(),
+            data,
             partial: false,
         }
     }
 
-    /// Convert this image into a byte slice.
-    pub fn as_bytes(&self, frame_index: usize) -> Option<&[u8]> {
-        self.data
-            .get(frame_index)
-            .map(|frame| frame.buffer().as_raw().as_slice())
+    /// A frame's BGRA pixels: borrowed when held so, expanded from its palette otherwise.
+    pub fn as_bytes(&self, frame_index: usize) -> Option<Cow<'_, [u8]>> {
+        self.data.get(frame_index).map(|frame| match frame {
+            ImageFrame::Bgra(f) => Cow::Borrowed(f.buffer().as_raw().as_slice()),
+            ImageFrame::Indexed(f) => Cow::Owned(f.expand()),
+        })
+    }
+
+    /// Bytes the frames hold.
+    pub fn held_bytes(&self) -> usize {
+        self.data.iter().map(ImageFrame::held_bytes).sum()
     }
 
     /// Get the size of this image, in pixels.
@@ -83,7 +215,7 @@ impl RenderImage {
         self.data
             .get(frame_index)
             .map(|frame| {
-                let (width, height) = frame.buffer().dimensions();
+                let (width, height) = frame.dimensions();
                 size(width.into(), height.into())
             })
             .unwrap_or_default()
@@ -108,9 +240,15 @@ impl RenderImage {
         self.data.len()
     }
 
-    /// The frames' pixel buffers, for a producer to fill again.
+    /// The frames' BGRA pixel buffers, for a producer to fill again.
     pub fn into_buffers(self) -> Vec<Vec<u8>> {
-        self.data.into_iter().map(|f| f.into_buffer().into_raw()).collect()
+        self.data
+            .into_iter()
+            .filter_map(|f| match f {
+                ImageFrame::Bgra(f) => Some(f.into_buffer().into_raw()),
+                ImageFrame::Indexed(_) => None,
+            })
+            .collect()
     }
 }
 
@@ -118,7 +256,7 @@ impl fmt::Debug for RenderImage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ImageData")
             .field("id", &self.id)
-            .field("size", &self.data.first().map(|f| f.buffer().dimensions()))
+            .field("size", &self.data.first().map(|f| f.dimensions()))
             .finish()
     }
 }

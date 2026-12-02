@@ -12140,7 +12140,7 @@ mod inspector_tests {
 fn image_tile(atlas: &dyn PlatformAtlas, data: &RenderImage, ix: usize) -> Result<Option<AtlasTile>> {
     let params = RenderImageParams { image_id: data.id, frame_index: ix };
     atlas.get_or_insert_padded_with(params.into(), &mut || {
-        Ok(data.as_bytes(ix).map(|bytes| (data.size(ix), Cow::Borrowed(bytes))))
+        Ok(data.as_bytes(ix).map(|bytes| (data.size(ix), bytes)))
     })
 }
 
