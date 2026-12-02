@@ -495,6 +495,10 @@ impl WgpuContext {
             .request_device(&descriptor)
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?;
+        #[cfg(target_os = "android")]
+        if adapter.get_info().backend == wgpu::Backend::Gl {
+            crate::hardware_buffers::check_gl(&device);
+        }
 
         Ok((
             device,
