@@ -237,7 +237,12 @@ pub fn run() {
     gpui_apple::display_link::MetalFrameSource::set_preferred(std::env::var("VECTOR_FRAME_PACING").as_deref() == Ok("link"));
     #[cfg(feature = "dhat-heap")]
     {
-        *DHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(dhat::Profiler::builder().trim_backtraces(Some(12)).build());
+        // An app launched by Finder runs in `/`, where the report cannot land.
+        let mut b = dhat::Profiler::builder().trim_backtraces(Some(12));
+        if let Some(path) = std::env::var_os("VECTOR_DHAT_FILE") {
+            b = b.file_name(path);
+        }
+        *DHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(b.build());
     }
     #[cfg(target_os = "linux")]
     vkselect::narrow();
