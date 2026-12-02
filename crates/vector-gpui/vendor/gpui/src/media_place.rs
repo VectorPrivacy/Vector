@@ -129,6 +129,8 @@ pub(crate) fn place(
     image: Bounds<ScaledPixels>,
     shown: Bounds<ScaledPixels>,
     frame_size: crate::Size<DevicePixels>,
+    ink: Option<Bounds<f32>>,
+    pixels: Option<&crate::RenderImage>,
     index: &Index,
 ) -> Option<Placed> {
     let s = &scene.polychrome_sprites[ix];
@@ -190,7 +192,40 @@ pub(crate) fn place(
         size: [frame_size.width.0, frame_size.height.0],
         one_to_one,
     };
-    let Over { covers, above, last_cover } = covers(scene, index, ix, visible, &grid)?;
+    // Over the frame's clear pixels the layer shows the window's drawing beneath it, whatever
+    // that holds: only what lands on its ink, and the texels sampled beside it, counts.
+    let inked = match ink {
+        Some(ink) => {
+            let k = [s.bounds.size.width.0 / source.size.width.max(f32::EPSILON), s.bounds.size.height.0 / source.size.height.max(f32::EPSILON)];
+            let reach = [scale[0] + 1., scale[1] + 1.];
+            let x0 = s.bounds.origin.x.0 + (ink.origin.x - source.origin.x) * k[0] - reach[0];
+            let y0 = s.bounds.origin.y.0 + (ink.origin.y - source.origin.y) * k[1] - reach[1];
+            let x1 = x0 + ink.size.width * k[0] + 2. * reach[0];
+            let y1 = y0 + ink.size.height * k[1] + 2. * reach[1];
+            let b = Bounds { origin: point(ScaledPixels(x0), ScaledPixels(y0)), size: size(ScaledPixels(x1 - x0), ScaledPixels(y1 - y0)) };
+            visible.intersect(&b)
+        }
+        None => visible,
+    };
+    let Over { covers, above, last_cover } = if inked.is_empty() {
+        Over { covers: Vec::new(), above: Vec::new(), last_cover: None }
+    } else {
+        // Drawn only over pixels clear in every frame, the window's drawing shows through the
+        // layer as it would through the picture: the filter's reach of a texel each side counts.
+        let clear = |b: Bounds<ScaledPixels>| {
+            let Some(pixels) = pixels else { return false };
+            if b.is_empty() {
+                return true;
+            }
+            let at = |v: f32, o: f32, k: f32| (v - o) / k.max(f32::EPSILON);
+            let x0 = at(b.origin.x.0, grid.origin[0], grid.scale[0]).floor() as i32 - 1;
+            let y0 = at(b.origin.y.0, grid.origin[1], grid.scale[1]).floor() as i32 - 1;
+            let x1 = at(b.origin.x.0 + b.size.width.0, grid.origin[0], grid.scale[0]).ceil() as i32 + 1;
+            let y1 = at(b.origin.y.0 + b.size.height.0, grid.origin[1], grid.scale[1]).ceil() as i32 + 1;
+            pixels.clear_in(x0, y0, x1, y1)
+        };
+        covers(scene, index, ix, inked, &grid, &clear)?
+    };
     // A fill blended into the frame fades with it.
     if !covers.is_empty() && s.opacity < 1. {
         return no("covered while faded");
@@ -294,19 +329,30 @@ struct Over {
 
 /// What the render draws after sprite `ix` on `area`: plain fills as covers and pictures by
 /// index, or `None` if any of it is something else.
-fn covers(scene: &Scene, index: &Index, ix: usize, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Over> {
+fn covers(
+    scene: &Scene,
+    index: &Index,
+    ix: usize,
+    area: Bounds<ScaledPixels>,
+    grid: &Grid,
+    clear: &dyn Fn(Bounds<ScaledPixels>) -> bool,
+) -> Option<Over> {
     let order = scene.polychrome_sprites[ix].order;
     let lands = |bounds: Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>| bounds.intersect(&mask.bounds).intersects(&area);
+    // Drawn over the picture where it has ink: over clear pixels it shows the same either way.
+    let inks = |bounds: Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>| {
+        lands(bounds, mask) && !clear(bounds.intersect(&mask.bounds).intersect(&area))
+    };
     macro_rules! after {
         ($list:expr, $kind:expr, $later_on_tie:expr) => {
             index.near($kind, area).iter().map(|&i| &$list[i as usize]).any(|p| {
-                (p.order > order || (p.order == order && $later_on_tie)) && lands(p.bounds, &p.content_mask)
+                (p.order > order || (p.order == order && $later_on_tie)) && inks(p.bounds, &p.content_mask)
             })
         };
     }
     let shadows = index.near(Kind::Shadow, area).iter().map(|&i| &scene.shadows[i as usize]).any(|p| {
         let blur = ScaledPixels(p.blur_radius.0 * 2.);
-        p.order > order && lands(p.bounds.dilate(blur), &p.content_mask)
+        p.order > order && inks(p.bounds.dilate(blur), &p.content_mask)
     });
     let other = if shadows {
         Some("shadow over it")
@@ -318,7 +364,10 @@ fn covers(scene: &Scene, index: &Index, ix: usize, area: Bounds<ScaledPixels>, g
         Some("text or icon over it")
     } else if after!(scene.surfaces, Kind::Surface, true) {
         Some("surface over it")
-    } else if after!(scene.backdrops, Kind::Backdrop, true) {
+    } else if index.near(Kind::Backdrop, area).iter().map(|&i| &scene.backdrops[i as usize]).any(|p| {
+        // A backdrop blurs what is under it, the picture's ink beside its clear pixels too.
+        p.order >= order && lands(p.bounds, &p.content_mask)
+    }) {
         Some("backdrop over it")
     } else {
         None

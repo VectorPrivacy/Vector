@@ -1397,6 +1397,8 @@ pub struct Window {
     /// Whether each held animation on a layer is opaque throughout, and the live pictures seen
     /// with a transparent frame: neither may show under a cover.
     media_opaque: FxHashMap<ImageId, bool>,
+    /// Each animation's [`RenderImage::ink`] as fractions of its frame, `None` where it fills it.
+    media_ink: FxHashMap<ImageId, Option<Bounds<f32>>>,
     media_alpha: FxHashSet<u64>,
     /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
     media_held: FxHashMap<ImageId, usize>,
@@ -2617,6 +2619,7 @@ impl Window {
             media_layers,
             media_shown: Vec::new(),
             media_opaque: FxHashMap::default(),
+            media_ink: FxHashMap::default(),
             media_held: FxHashMap::default(),
             media_frames: FxHashMap::default(),
             media_tally: Vec::new(),
@@ -5940,6 +5943,7 @@ impl Window {
         let scene = &mut self.rendered_frame.scene;
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
         let mut was_opaque = std::mem::take(&mut self.media_opaque);
+        let mut was_ink = std::mem::take(&mut self.media_ink);
         let mut sources = FxHashSet::default();
         // (record, sprite, layer id, frame shown, placement)
         let mut candidates = Vec::new();
@@ -5973,8 +5977,16 @@ impl Window {
             let placed = if below {
                 crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
             } else {
+                // What is drawn over only its clear pixels shows the same either way.
+                let ink = if r.live.is_some() {
+                    None
+                } else {
+                    // Copies of one picture share its entry: each looks only once.
+                    *self.media_ink.entry(r.data.id).or_insert_with(|| was_ink.remove(&r.data.id).unwrap_or_else(|| ink_part(&r.data)))
+                };
                 let index = index.get_or_insert_with(|| crate::media_place::Index::new(scene));
-                crate::media_place::place(scene, ix, id, image, shown, size, index)
+                let pixels = r.live.is_none().then_some(&*r.data);
+                crate::media_place::place(scene, ix, id, image, shown, size, ink, pixels, index)
             };
             let Some(placed) = placed else {
                 tally(&mut self.media_tally, crate::media_place::why_not());
@@ -12995,6 +13007,20 @@ pub fn hold_animations(held: bool) {
 /// Where on the shared animation clock a hold stopped it.
 pub fn animations_held() -> Option<Duration> {
     ANIMATIONS_HELD.get()
+}
+
+/// `image`'s ink as fractions of its frame: `None` where it reaches every edge, an empty
+/// rectangle where every pixel is clear.
+fn ink_part(image: &RenderImage) -> Option<Bounds<f32>> {
+    let (w, h) = (image.size(0).width.0 as f32, image.size(0).height.0 as f32);
+    match image.ink() {
+        Some([0, 0, r, b]) if r as f32 == w && b as f32 == h => None,
+        Some([l, t, r, b]) => Some(Bounds {
+            origin: point(l as f32 / w, t as f32 / h),
+            size: size((r - l) as f32 / w, (b - t) as f32 / h),
+        }),
+        None => Some(Bounds::default()),
+    }
 }
 
 fn tally(t: &mut Vec<(&'static str, u32)>, why: &'static str) {

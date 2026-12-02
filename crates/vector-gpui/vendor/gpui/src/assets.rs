@@ -298,6 +298,28 @@ impl RenderImage {
         self.data.iter().map(ImageFrame::held_bytes).sum()
     }
 
+    /// Whether every frame is fully transparent over pixels `[x0, x1) × [y0, y1)`, clamped to
+    /// the frame.
+    pub fn clear_in(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+        self.data.iter().all(|frame| {
+            let (w, h) = frame.dimensions();
+            let (x0, x1) = (x0.clamp(0, w as i32) as usize, x1.clamp(0, w as i32) as usize);
+            let (y0, y1) = (y0.clamp(0, h as i32) as usize, y1.clamp(0, h as i32) as usize);
+            let w = w as usize;
+            match frame {
+                ImageFrame::Bgra(f) => {
+                    let raw = f.buffer().as_raw();
+                    (y0..y1).all(|y| (x0..x1).all(|x| raw[(y * w + x) * 4 + 3] == 0))
+                }
+                ImageFrame::Indexed(f) => (y0..y1).all(|y| {
+                    (x0..x1).all(|x| f.palette[f.indices[y * w + x] as usize].to_ne_bytes()[3] == 0)
+                }),
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                ImageFrame::Yuv(_) => x0 >= x1 || y0 >= y1,
+            }
+        })
+    }
+
     /// The smallest rectangle, in pixels of the first frame, that holds every pixel of every
     /// frame that is not fully transparent, as `[left, top, right, bottom)`; `None` if none is.
     pub fn ink(&self) -> Option<[u32; 4]> {
