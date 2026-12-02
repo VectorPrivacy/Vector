@@ -797,10 +797,35 @@ impl Down {
     pub fn push_rows(&mut self, y: usize, rows: &[f32]) {
         use rayon::prelude::*;
         let width = self.nw * 4;
-        let end = y + rows.len() / width;
+        let n = rows.len() / width;
+        let end = y + n;
+        let store = |line: &mut [u8], row: &[f32]| {
+            for (d, &a) in line.iter_mut().zip(row) {
+                *d = a.clamp(0., 255.).round() as u8;
+            }
+        };
+        if self.taps.identity {
+            let out = &mut self.out[y * width..end * width];
+            if rows.len() >= 1 << 20 {
+                out.par_chunks_mut(width).zip(rows.par_chunks(width)).for_each(|(l, r)| store(l, r));
+            } else {
+                out.chunks_mut(width).zip(rows.chunks(width)).for_each(|(l, r)| store(l, r));
+            }
+            self.next = end;
+            return;
+        }
         let mut reach = self.next;
         while reach < self.nh && self.taps.get(reach).0 < end {
             reach += 1;
+        }
+        // Sharing out pays only when there is a core's worth of output rows of some width; else
+        // a row at a time keeps few output rows open.
+        let wide = reach - self.next >= 8 && width * n >= 1 << 18;
+        if !wide && n > 1 {
+            for (k, row) in rows.chunks_exact(width).enumerate() {
+                self.push_rows(y + k, row);
+            }
+            return;
         }
         while self.open.len() < reach - self.next {
             let mut v = self.spare.pop().unwrap_or_default();
@@ -818,8 +843,6 @@ impl Down {
                 }
             }
         };
-        // Sharing out pays only when there is a core's worth of output rows of some width.
-        let wide = reach - next >= 8 && width * (end - y) >= 1 << 18;
         if wide {
             self.open[..reach - next].par_iter_mut().enumerate().for_each(add);
         } else {
@@ -839,9 +862,7 @@ impl Down {
             }
             let done: Vec<Vec<f32>> = self.open.drain(..fin - self.next).collect();
             for (line, acc) in self.out[self.next * width..fin * width].chunks_exact_mut(width).zip(&done) {
-                for (d, &a) in line.iter_mut().zip(acc) {
-                    *d = a.clamp(0., 255.).round() as u8;
-                }
+                store(line, acc);
             }
             self.spare.extend(done);
             self.next = fin;
@@ -1217,8 +1238,9 @@ mod decode {
                 (a < b).then_some((t, a - t * tw, b - t * tw))
             })
             .collect();
-        let chunk = (CHUNK_BYTES / (nw * 16).max(1)).clamp(16, 1024);
-        let big = w * (y1 - y0) >= PARALLEL_PX;
+        let chunk = (CHUNK_BYTES / (nw * 16).max(1)).clamp(16, 256);
+        // Rows share out from far smaller pictures than decoders do: the pool is already warm.
+        let big = w * (y1 - y0) >= 1 << 16;
         for r in r0..r1 {
             let band: Vec<Tile> = (c0..c1).map(|_| feed.next()).collect::<Option<_>>()?;
             let first = &band[0];
