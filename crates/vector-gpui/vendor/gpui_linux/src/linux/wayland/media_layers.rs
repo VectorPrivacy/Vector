@@ -17,11 +17,11 @@ use super::client::{Globals, WaylandClientStatePtr};
 /// Frames written while the compositor still holds the last two wait for one it lets go.
 const MAX_BUFFERS: usize = 3;
 
-/// Whether pictures may play on subsurfaces: `GPUI_MEDIA_LAYERS=1` until the path has been
-/// checked against the window's own drawing on more compositors.
+/// Whether pictures may play on subsurfaces: where the compositor has them, unless
+/// `GPUI_MEDIA_LAYERS=0` has the window draw them all.
 pub(crate) fn enabled(globals: &Globals) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("GPUI_MEDIA_LAYERS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("GPUI_MEDIA_LAYERS").map_or(true, |v| v != "0"))
         && globals.subcompositor.is_some()
         && globals.viewporter.is_some()
 }
