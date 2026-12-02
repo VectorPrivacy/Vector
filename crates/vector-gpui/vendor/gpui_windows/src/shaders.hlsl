@@ -1344,9 +1344,37 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
     return output;
 }
 
+// Where the four texels the filter mixes are not all opaque, they are mixed premultiplied, as a
+// browser or a compositor does: a clear texel's colour must not bleed a dark fringe into the
+// edge. Opaque texels mix the same either way and keep the sampler's own result.
+float4 premultiplied_filter(float4 sample, float2 uv) {
+    if (sample.a >= 1.0) {
+        return sample;
+    }
+    uint w, h;
+    t_sprite.GetDimensions(w, h);
+    float2 size = float2(w, h);
+    float2 p = uv * size - 0.5;
+    float2 f = frac(p);
+    int2 i0 = int2(floor(p));
+    int2 hi = int2(size) - 1;
+    int2 a = clamp(i0, int2(0, 0), hi);
+    int2 b = clamp(i0 + 1, int2(0, 0), hi);
+    float4 t00 = t_sprite.Load(int3(a.x, a.y, 0));
+    float4 t10 = t_sprite.Load(int3(b.x, a.y, 0));
+    float4 t01 = t_sprite.Load(int3(a.x, b.y, 0));
+    float4 t11 = t_sprite.Load(int3(b.x, b.y, 0));
+    float4 p00 = float4(t00.rgb * t00.a, t00.a);
+    float4 p10 = float4(t10.rgb * t10.a, t10.a);
+    float4 p01 = float4(t01.rgb * t01.a, t01.a);
+    float4 p11 = float4(t11.rgb * t11.a, t11.a);
+    float4 mixed = lerp(lerp(p00, p10, f.x), lerp(p01, p11, f.x), f.y);
+    return mixed.a > 0.0 ? float4(mixed.rgb / mixed.a, mixed.a) : float4(0.0, 0.0, 0.0, 0.0);
+}
+
 float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
     PolychromeSprite sprite = poly_sprites[input.sprite_id];
-    float4 sample = t_sprite.Sample(s_sprite, input.tile_position);
+    float4 sample = premultiplied_filter(t_sprite.Sample(s_sprite, input.tile_position), input.tile_position);
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
     float coverage = sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask, sprite.content_radii, sprite.content_fade);
     // A hole for a compositor picture below: its coverage comes out of color and alpha alike.

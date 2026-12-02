@@ -1616,9 +1616,38 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     return out;
 }
 
+// Where the four texels the filter mixes are not all opaque, they are mixed premultiplied, as a
+// browser or a compositor does: a clear texel's colour must not bleed a dark fringe into the
+// edge. Opaque texels mix the same either way and keep the sampler's own result.
+fn premultiplied_filter(sample: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
+    if (sample.a >= 1.0) {
+        return sample;
+    }
+    let size = vec2<f32>(textureDimensions(t_sprite, 0));
+    let p = uv * size - 0.5;
+    let f = fract(p);
+    let i0 = vec2<i32>(floor(p));
+    let hi = vec2<i32>(size) - vec2<i32>(1);
+    let a = clamp(i0, vec2<i32>(0), hi);
+    let b = clamp(i0 + vec2<i32>(1), vec2<i32>(0), hi);
+    let t00 = textureLoad(t_sprite, vec2<i32>(a.x, a.y), 0);
+    let t10 = textureLoad(t_sprite, vec2<i32>(b.x, a.y), 0);
+    let t01 = textureLoad(t_sprite, vec2<i32>(a.x, b.y), 0);
+    let t11 = textureLoad(t_sprite, vec2<i32>(b.x, b.y), 0);
+    let p00 = vec4<f32>(t00.rgb * t00.a, t00.a);
+    let p10 = vec4<f32>(t10.rgb * t10.a, t10.a);
+    let p01 = vec4<f32>(t01.rgb * t01.a, t01.a);
+    let p11 = vec4<f32>(t11.rgb * t11.a, t11.a);
+    let mixed = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
+    if (mixed.a <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(mixed.rgb / mixed.a, mixed.a);
+}
+
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
-    let sample = textureSample(t_sprite, s_sprite, input.tile_position);
+    let sample = premultiplied_filter(textureSample(t_sprite, s_sprite, input.tile_position), input.tile_position);
     let point = input.position.xy;
     if (all(point > input.solid_rect.xy) && all(point < input.solid_rect.zw)) {
         var color = sample;

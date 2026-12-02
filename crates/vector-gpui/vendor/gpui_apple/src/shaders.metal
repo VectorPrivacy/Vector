@@ -736,6 +736,28 @@ fragment float4 polychrome_sprite_fragment(
                                           min_filter::linear);
   float4 sample =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
+  // Where the four texels the filter mixes are not all opaque, mix them premultiplied, as a
+  // browser or the compositor does: a clear texel's colour must not bleed a dark fringe into
+  // the edge. Opaque texels mix the same either way and keep the sampler's own result.
+  if (sample.a < 1.0) {
+    float2 size = float2(atlas_texture.get_width(), atlas_texture.get_height());
+    float2 p = input.tile_position * size - 0.5;
+    float2 f = fract(p);
+    int2 i0 = int2(floor(p));
+    int2 hi = int2(size) - 1;
+    uint2 a = uint2(clamp(i0, int2(0), hi));
+    uint2 b = uint2(clamp(i0 + 1, int2(0), hi));
+    float4 t00 = atlas_texture.read(uint2(a.x, a.y));
+    float4 t10 = atlas_texture.read(uint2(b.x, a.y));
+    float4 t01 = atlas_texture.read(uint2(a.x, b.y));
+    float4 t11 = atlas_texture.read(uint2(b.x, b.y));
+    float4 p00 = float4(t00.rgb * t00.a, t00.a);
+    float4 p10 = float4(t10.rgb * t10.a, t10.a);
+    float4 p01 = float4(t01.rgb * t01.a, t01.a);
+    float4 p11 = float4(t11.rgb * t11.a, t11.a);
+    float4 mixed = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
+    sample = mixed.a > 0.0 ? float4(mixed.rgb / mixed.a, mixed.a) : float4(0.0);
+  }
   float distance =
       quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
 

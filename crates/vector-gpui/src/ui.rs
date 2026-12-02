@@ -11156,17 +11156,19 @@ impl VectorApp {
                         Some(edge) => d.child(div().id("chat-start").size_full().flex().flex_col().overflow_y_scroll().child(div().my_auto().child(edge))),
                         None => d.child(messages),
                     })
-                    // `.fadeout-bottom-msgs`: rows dim into the composer.
+                    // `.fadeout-bottom-msgs`: rows dim into the composer over its last 8px, where
+                    // its 40px of CSS run from 80%: the clear 32px above are left out, so nothing
+                    // is drawn (dithered) over the rows there.
                     .child(
                         div()
                             .absolute()
                             .bottom_0()
                             .left_0()
                             .right_0()
-                            .h(px(40.))
+                            .h(px(8.))
                             .bg(gpui::linear_gradient(
                                 180.,
-                                gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.8),
+                                gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.),
                                 gpui::linear_color_stop(ca(3, 3, 3, 0.5), 1.),
                             )),
                     )
@@ -11178,11 +11180,12 @@ impl VectorApp {
                                 .top_0()
                                 .left_0()
                                 .right_0()
-                                .h(px(40.))
+                                // The first 8px of its 40px of CSS, to 20%: past them it is clear.
+                                .h(px(8.))
                                 .bg(gpui::linear_gradient(
                                     180.,
                                     gpui::linear_color_stop(ca(3, 3, 3, 0.5), 0.),
-                                    gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.2),
+                                    gpui::linear_color_stop(ca(3, 3, 3, 0.), 1.),
                                 )),
                         )
                     })

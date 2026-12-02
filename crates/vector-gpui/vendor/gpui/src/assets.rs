@@ -298,6 +298,54 @@ impl RenderImage {
         self.data.iter().map(ImageFrame::held_bytes).sum()
     }
 
+    /// The smallest rectangle, in pixels of the first frame, that holds every pixel of every
+    /// frame that is not fully transparent, as `[left, top, right, bottom)`; `None` if none is.
+    pub fn ink(&self) -> Option<[u32; 4]> {
+        let mut ink: Option<[u32; 4]> = None;
+        for frame in &self.data {
+            let (w, h) = frame.dimensions();
+            let clear: Box<dyn Fn(u32, u32) -> bool + '_> = match frame {
+                ImageFrame::Bgra(f) => {
+                    let raw = f.buffer().as_raw();
+                    Box::new(move |x, y| raw[(y as usize * w as usize + x as usize) * 4 + 3] == 0)
+                }
+                ImageFrame::Indexed(f) => {
+                    let mut clear = [false; 256];
+                    for (i, c) in f.palette.iter().enumerate() {
+                        clear[i] = c.to_ne_bytes()[3] == 0;
+                    }
+                    let indices = &f.indices;
+                    Box::new(move |x, y| clear[indices[y as usize * w as usize + x as usize] as usize])
+                }
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                ImageFrame::Yuv(_) => Box::new(|_, _| false),
+            };
+            let row_clear = |y: u32| (0..w).all(|x| clear(x, y));
+            let Some(top) = (0..h).find(|&y| !row_clear(y)) else { continue };
+            let bottom = (top..h).rev().find(|&y| !row_clear(y)).unwrap_or(top) + 1;
+            let [mut l, mut r] = ink.map_or([w, 0], |i| [i[0], i[2]]);
+            for y in top..bottom {
+                if l == 0 && r == w {
+                    break;
+                }
+                if let Some(x) = (0..l).find(|&x| !clear(x, y)) {
+                    l = x;
+                }
+                if let Some(x) = (r..w).rev().find(|&x| !clear(x, y)) {
+                    r = x + 1;
+                }
+            }
+            ink = Some(match ink {
+                Some(i) => [l.min(i[0]), top.min(i[1]), r.max(i[2]), bottom.max(i[3])],
+                None => [l, top, r, bottom],
+            });
+            if ink.is_some_and(|i| i == [0, 0, w, h]) {
+                break;
+            }
+        }
+        ink
+    }
+
     /// Whether every pixel of every frame is opaque.
     pub fn is_opaque(&self) -> bool {
         self.data.iter().all(ImageFrame::is_opaque)
