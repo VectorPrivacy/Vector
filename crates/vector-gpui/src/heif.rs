@@ -809,7 +809,7 @@ impl Down {
             self.open.push(v);
         }
         let (taps, next) = (&self.taps, self.next);
-        self.open[..reach - next].par_iter_mut().enumerate().for_each(|(i, acc)| {
+        let add = |(i, acc): (usize, &mut Vec<f32>)| {
             let (left, ws) = taps.get(next + i);
             for sy in left.max(y)..(left + ws.len()).min(end) {
                 let w = ws[sy - left];
@@ -817,7 +817,14 @@ impl Down {
                     *a += s * w;
                 }
             }
-        });
+        };
+        // Sharing out pays only when there is a core's worth of output rows of some width.
+        let wide = reach - next >= 8 && width * (end - y) >= 1 << 18;
+        if wide {
+            self.open[..reach - next].par_iter_mut().enumerate().for_each(add);
+        } else {
+            self.open[..reach - next].iter_mut().enumerate().for_each(add);
+        }
         let mut fin = self.next;
         while fin < self.nh {
             let (left, ws) = self.taps.get(fin);
@@ -831,11 +838,11 @@ impl Down {
                 self.open.push(vec![0.; width]);
             }
             let done: Vec<Vec<f32>> = self.open.drain(..fin - self.next).collect();
-            self.out[self.next * width..fin * width].par_chunks_mut(width).zip(&done).for_each(|(line, acc)| {
+            for (line, acc) in self.out[self.next * width..fin * width].chunks_exact_mut(width).zip(&done) {
                 for (d, &a) in line.iter_mut().zip(acc) {
                     *d = a.clamp(0., 255.).round() as u8;
                 }
-            });
+            }
             self.spare.extend(done);
             self.next = fin;
         }
@@ -851,7 +858,7 @@ pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool
     let (ow, oh) = if g.rot % 180 == 90 { (h, w) } else { (w, h) };
     use rayon::prelude::*;
     let mut out = vec![0u8; ow * oh * 4];
-    out.par_chunks_mut(ow * 4).enumerate().for_each(|(y, line)| {
+    let turn = |(y, line): (usize, &mut [u8])| {
         for (x, px) in line.chunks_exact_mut(4).enumerate() {
             let x = if g.flip { ow - 1 - x } else { x };
             let (sx, sy) = match g.rot {
@@ -867,7 +874,12 @@ pub fn orient(rgba: &[u8], w: usize, h: usize, g: &Geometry, premultiplied: bool
             };
             px.copy_from_slice(&[un(s[2]), un(s[1]), un(s[0]), s[3]]);
         }
-    });
+    };
+    if ow * oh >= 1 << 20 {
+        out.par_chunks_mut(ow * 4).enumerate().for_each(turn);
+    } else {
+        out.chunks_mut(ow * 4).enumerate().for_each(turn);
+    }
     image::RgbaImage::from_raw(ow as u32, oh as u32, out).expect("sized to fit")
 }
 
@@ -1023,6 +1035,9 @@ mod decode {
         Av1(crate::av1::Decoder),
     }
 
+    /// Pixels below which a picture decodes and converts on one thread.
+    const PARALLEL_PX: usize = 1 << 20;
+
     fn cores() -> usize {
         std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 16)
     }
@@ -1099,12 +1114,17 @@ mod decode {
 
     impl<'h, 'a> Feed<'h, 'a> {
         /// `band` tiles to a row of the picture.
-        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>, band: usize) -> Self {
+        /// `band` tiles to a row of the picture, each `px` pixels.
+        fn new(heif: &'h Heif<'a>, order: Vec<(u32, Config<'a>)>, band: usize, px: usize) -> Self {
             let n = cores();
-            // Whole bands, enough to give every core a tile.
-            let batch = n.div_ceil(band.max(1)) * band.max(1);
-            let batch = batch.min(order.len()).max(1);
-            let each = (n / batch).max(1);
+            // Threads pay for themselves only on big pictures; a small one decodes on its own.
+            let (batch, each) = if px * order.len() < PARALLEL_PX {
+                (1, 1)
+            } else {
+                // Whole bands, enough to give every core a tile.
+                let batch = (n.div_ceil(band.max(1)) * band.max(1)).min(order.len()).max(1);
+                (batch, (px / (PARALLEL_PX / 2)).clamp(1, (n / batch).max(1)))
+            };
             Feed { heif, order, sent: 0, done: Default::default(), pool: Default::default(), batch, each }
         }
 
@@ -1152,8 +1172,12 @@ mod decode {
         Luma,
     }
 
-    /// Source rows converted at once: enough to share out, few enough to stay in cache.
-    const CHUNK: usize = 64;
+    /// Bytes of converted rows held at once: enough to share out, few enough to stay in cache.
+    const CHUNK_BYTES: usize = 4 << 20;
+
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<Scratch> = Default::default();
+    }
 
     /// One worker's lines.
     #[derive(Default)]
@@ -1178,7 +1202,7 @@ mod decode {
             .flat_map(|r| (c0..c1).map(move |c| (r, c)))
             .map(|(r, c)| pic.tiles.get(r * pic.cols as usize + c).copied())
             .collect::<Option<Vec<_>>>()?;
-        let mut feed = Feed::new(heif, order, c1 - c0);
+        let mut feed = Feed::new(heif, order, c1 - c0, tw * th);
         let mut matrix = None;
         // The tile row above's last chroma row, for the luma rows that straddle the seam.
         let mut carry: [Vec<f32>; 2] = Default::default();
@@ -1193,6 +1217,8 @@ mod decode {
                 (a < b).then_some((t, a - t * tw, b - t * tw))
             })
             .collect();
+        let chunk = (CHUNK_BYTES / (nw * 16).max(1)).clamp(16, 1024);
+        let big = w * (y1 - y0) >= PARALLEL_PX;
         for r in r0..r1 {
             let band: Vec<Tile> = (c0..c1).map(|_| feed.next()).collect::<Option<_>>()?;
             let first = &band[0];
@@ -1220,10 +1246,10 @@ mod decode {
             };
             let colour = matches!(out, Out::Colour { .. }) && first.shift.is_some();
             let carried = &carry;
-            for ys in (by0..by1).step_by(CHUNK) {
-                let n = CHUNK.min(by1 - ys);
+            for ys in (by0..by1).step_by(chunk) {
+                let n = chunk.min(by1 - ys);
                 lines.resize(n * nw * 4, 0.);
-                lines.par_chunks_mut(nw * 4).enumerate().for_each_init(Scratch::default, |s, (k, to)| {
+                let convert = |(k, to): (usize, &mut [f32])| SCRATCH.with_borrow_mut(|s| {
                     let y = ys + k;
                     let ly = y - r * th;
                     s.luma.resize(w, 0.);
@@ -1298,6 +1324,11 @@ mod decode {
                         across.apply(&s.line, to);
                     }
                 });
+                if big {
+                    lines.par_chunks_mut(nw * 4).enumerate().for_each(convert);
+                } else {
+                    lines.chunks_mut(nw * 4).enumerate().for_each(convert);
+                }
                 sink(ys - y0, &lines);
             }
             if colour && sy > 0 {
