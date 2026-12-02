@@ -816,7 +816,13 @@ impl MetalRenderer {
         let instance_buffer_pool = self.instance_buffer_pool.clone();
         let frame_resources = Cell::new(Some((writer.finish(), surface_textures)));
         let block = RcBlock::new(
-            move |_: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+            move |done: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+                if gpui::draw_stats::probe_start().is_some() {
+                    // SAFETY: Metal hands the completed command buffer, alive for this call.
+                    let done = unsafe { done.as_ref() };
+                    let gpu = (done.GPUEndTime() - done.GPUStartTime()).max(0.);
+                    gpui::draw_stats::probe("gpu_frame", std::time::Duration::from_secs_f64(gpu));
+                }
                 if let Some((instance_buffer, _surface_textures)) = frame_resources.take() {
                     instance_buffer_pool.lock().release(instance_buffer);
                 }
