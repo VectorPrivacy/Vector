@@ -10,7 +10,7 @@ use ffmpeg_next as ffmpeg;
 use gpui::RenderImage;
 use vector_media::audio_engine::AudioInput;
 
-use super::{Cmd, Info, Out, fit};
+use super::{Cmd, Frame as Pixels, Info, Out, fit};
 use crate::yuv;
 
 /// Whether FFmpeg is up, for decoders outside this module.
@@ -462,6 +462,38 @@ fn playback_threads(pixels: u64, fps: f64) -> usize {
     if pixels > 1920 * 1088 || fps > 31. { 4 } else { 2 }
 }
 
+/// A hardware picture handed on whole, with the taps that convert it at `target`; the taps are
+/// worked out once per picture size and range.
+#[cfg(target_os = "macos")]
+fn gpu_frame(
+    b: &crate::vt::Buffer,
+    look: &Look,
+    target: (u32, u32),
+    rot: u16,
+    cache: &mut Option<((usize, usize, bool), Option<yuv::GpuTaps>)>,
+) -> Option<Pixels> {
+    let (depth, full) = b.layout()?;
+    let full = full || look.full;
+    let pb = b.pixel_buffer();
+    let w = objc2_core_video::CVPixelBufferGetWidth(pb).min(look.size.0 as usize);
+    let h = objc2_core_video::CVPixelBufferGetHeight(pb).min(look.size.1 as usize);
+    let key = (w, h, full);
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        *cache = Some((key, yuv::gpu_taps(w, h, target.0 as usize, target.1 as usize, rot, full, look.bt709)));
+    }
+    let t = cache.as_ref()?.1.as_ref()?;
+    Some(Pixels::Yuv(gpui::YuvFrame {
+        buffer: b.retained(),
+        width: target.0,
+        height: target.1,
+        ten_bit: depth != 8,
+        matrix: t.matrix,
+        y_off: t.y_off,
+        cols: t.cols.clone(),
+        rows: t.rows.clone(),
+    }))
+}
+
 fn convert(f: &Pic, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
     let f = match f {
         Pic::Ff(f) => f,
@@ -566,12 +598,19 @@ pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
 
 /// The decoder thread: frames ahead of the clock until the queue is full, a seek starting a new
 /// generation so stale ones are known on arrival.
-pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) -> Option<()> {
+/// `gpu`: hardware pictures go out as they are, for the GPU to convert as it draws.
+pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>, gpu: bool) -> Option<()> {
     let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
     let (mut v, _) = Video::open(reader, 0)?;
     #[cfg(target_os = "macos")]
     v.use_hardware(size);
     let rot = v.rot;
+    #[cfg(target_os = "macos")]
+    let gpu = gpu && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");
+    #[cfg(target_os = "macos")]
+    let mut taps: Option<((usize, usize, bool), Option<yuv::GpuTaps>)> = None;
+    #[cfg(not(target_os = "macos"))]
+    let _ = gpu;
     let mut epoch = 0u32;
     let mut skip = from;
     let mut eof = false;
@@ -613,7 +652,17 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
         if pts + 34 < skip {
             continue;
         }
-        let Some(image) = convert(&frame, size, rot) else { return None };
+        #[cfg(target_os = "macos")]
+        let image = match &frame {
+            Pic::Vt(b, _, look) if gpu => gpu_frame(b, look, size, rot, &mut taps),
+            _ => None,
+        };
+        #[cfg(not(target_os = "macos"))]
+        let image = None;
+        let image = match image {
+            Some(i) => i,
+            None => Pixels::Rgba(convert(&frame, size, rot)?),
+        };
         let mut msg = Out::Frame { epoch, pts, image };
         loop {
             match out.try_send(msg) {
@@ -823,16 +872,17 @@ mod tests {
             let (cmd, cmds) = std::sync::mpsc::channel();
             let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
             let input = AudioInput::File(path.into());
-            let t = std::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx));
+            let t = std::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx, false));
             let mut seen = Vec::new();
             loop {
                 match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
-                    Out::Frame { pts, image, .. } => {
+                    Out::Frame { pts, image: super::super::Frame::Rgba(image), .. } => {
                         assert_eq!(image.dimensions(), (80, 48));
                         let px = image.get_pixel(40, 24).0;
                         assert!(px[3] == 255 && px[..3].iter().any(|&c| c > 20), "{name}: {px:?}");
                         seen.push(pts);
                     }
+                    Out::Frame { .. } => unreachable!("asked for BGRA"),
                     Out::End { .. } => break,
                 }
             }
@@ -857,10 +907,10 @@ mod tests {
         let input = AudioInput::File(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4").into());
         let (cmd, cmds) = std::sync::mpsc::channel();
         let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-        let t = std::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx));
+        let t = std::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx, false));
         let first = |rx: &Receiver<Out>, want: u32| loop {
             match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
-                Out::Frame { epoch, pts, image } if epoch == want => break (pts, image.dimensions()),
+                Out::Frame { epoch, pts, image: super::super::Frame::Rgba(image) } if epoch == want => break (pts, image.dimensions()),
                 _ => {}
             }
         };
@@ -922,7 +972,7 @@ mod tests {
                 let (cmd, cmds) = std::sync::mpsc::channel();
                 let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
                 let feed = input.clone();
-                let player = std::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx));
+                let player = std::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx, false));
                 for n in 0..8 {
                     match rx.recv_timeout(Duration::from_secs(10)) {
                         Ok(Out::Frame { .. }) if n == 3 => {

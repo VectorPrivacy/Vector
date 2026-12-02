@@ -77,8 +77,15 @@ enum Cmd {
     Stop,
 }
 
+/// A decoded frame: BGRA, or a decoder's picture the GPU converts as it draws.
+enum Frame {
+    Rgba(image::RgbaImage),
+    #[cfg(target_os = "macos")]
+    Yuv(gpui::YuvFrame),
+}
+
 enum Out {
-    Frame { epoch: u32, pts: u64, image: image::RgbaImage },
+    Frame { epoch: u32, pts: u64, image: Frame },
     End { epoch: u32 },
 }
 
@@ -692,7 +699,11 @@ impl Videos {
                     Some(Out::Frame { epoch, .. }) if epoch != p.epoch => {}
                     Some(Out::Frame { pts, image, .. }) if p.fresh || pts <= now => {
                         p.fresh = false;
-                        let fresh = Arc::new(RenderImage::new(vec![image::Frame::new(image)]));
+                        let fresh = Arc::new(match image {
+                            Frame::Rgba(image) => RenderImage::new(vec![image::Frame::new(image)]),
+                            #[cfg(target_os = "macos")]
+                            Frame::Yuv(f) => RenderImage::from_frames(vec![gpui::ImageFrame::Yuv(f)].into()),
+                        });
                         if let Some(old) = c.frame.replace(fresh) {
                             self.retired.push(old);
                         }
@@ -882,7 +893,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         .name("video-decode".into())
         .spawn(move || {
             if let Ok(i) = input.open() {
-                let _ = decode(i, target, from, cmd_rx, tx);
+                let _ = decode(i, target, from, cmd_rx, tx, true);
             }
         })
         .ok()?;

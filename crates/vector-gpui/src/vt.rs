@@ -71,6 +71,17 @@ impl Buffer {
         &self.0
     }
 
+    /// Bit depth and full range for the bi-planar 4:2:0 layouts asked of the decoder.
+    pub fn layout(&self) -> Option<(u8, bool)> {
+        let kind = CVPixelBufferGetPixelFormatType(self.pixel_buffer());
+        KINDS.iter().find(|(k, _, _)| *k == kind).map(|&(_, d, f)| (d, f))
+    }
+
+    /// The retained buffer, for a renderer to read on the GPU.
+    pub fn retained(&self) -> CFRetained<CVPixelBuffer> {
+        self.0.clone()
+    }
+
     /// A BGRA buffer's rows packed into `out`, `width` by `height`; false for any other shape.
     pub fn copy_bgra(&self, width: usize, height: usize, out: &mut [u8]) -> bool {
         let pb = self.pixel_buffer();

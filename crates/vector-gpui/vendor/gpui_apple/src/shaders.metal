@@ -1412,3 +1412,63 @@ fragment float4 backdrop_composite_fragment(
           * saturate(0.5 - backdrop_rrect_sdf(input.at, pass->clip, pass->clip_radii));
   return float4(c.rgb, a);
 }
+
+// A decoder's 4:2:0 picture converted into an atlas tile with the CPU converter's own taps and
+// integer maths (yuv.rs), so each texel is the byte it would have uploaded.
+struct YuvFill {
+  int4 dst;      // the padded tile: origin, size
+  float2 target; // the atlas texture's size
+  int2 out;      // the picture's size in the tile
+  int4 m;        // y, crv, cgu, cgv at 2^12
+  int cbu;
+  int y_off;
+  uint ten;
+  uint pad;
+};
+
+struct YuvFillVertexOutput {
+  float4 position [[position]];
+};
+
+vertex YuvFillVertexOutput yuv_fill_vertex(
+  uint unit_vertex_id [[vertex_id]],
+  constant float2 *unit_vertices [[buffer(0)]],
+  constant YuvFill *fill [[buffer(1)]]
+) {
+  float2 unit = unit_vertices[unit_vertex_id];
+  float2 at = float2(fill->dst.xy) + unit * float2(fill->dst.zw);
+  float2 ndc = at / fill->target * float2(2., -2.) + float2(-1., 1.);
+  return YuvFillVertexOutput{float4(ndc, 0., 1.)};
+}
+
+int yuv_sample(float v, uint ten) {
+  return ten != 0 ? int(rint(v * 65535.)) >> 6 : int(rint(v * 255.)) << 2;
+}
+
+fragment float4 yuv_fill_fragment(
+  YuvFillVertexOutput input [[stage_in]],
+  constant YuvFill *fill [[buffer(1)]],
+  constant uint4 *cols [[buffer(2)]],
+  constant uint4 *rows [[buffer(3)]],
+  texture2d<float, access::read> luma [[texture(0)]],
+  texture2d<float, access::read> chroma [[texture(1)]]
+) {
+  // The border repeats the nearest edge texel, as an uploaded tile's does.
+  int2 t = clamp(int2(floor(input.position.xy)) - fill->dst.xy - 1, int2(0), fill->out - 1);
+  uint4 c = cols[t.x];
+  uint4 r = rows[t.y];
+  int xf = int(c.z), yf = int(r.z);
+  int top = yuv_sample(luma.read(uint2(c.x, r.x)).r, fill->ten) * (256 - xf) +
+            yuv_sample(luma.read(uint2(c.y, r.x)).r, fill->ten) * xf;
+  int bot = yuv_sample(luma.read(uint2(c.x, r.y)).r, fill->ten) * (256 - xf) +
+            yuv_sample(luma.read(uint2(c.y, r.y)).r, fill->ten) * xf;
+  int y = (top * (256 - yf) + bot * yf) >> 16;
+  float2 uv = chroma.read(uint2(c.w, r.w)).rg;
+  int u = yuv_sample(uv.x, fill->ten) - 512;
+  int v = yuv_sample(uv.y, fill->ten) - 512;
+  int yv = (y - fill->y_off) * fill->m.x;
+  int red = clamp((yv + fill->m.y * v) >> 14, 0, 255);
+  int green = clamp((yv - fill->m.z * u - fill->m.w * v) >> 14, 0, 255);
+  int blue = clamp((yv + fill->cbu * u) >> 14, 0, 255);
+  return float4(float(red), float(green), float(blue), 255.) / 255.;
+}

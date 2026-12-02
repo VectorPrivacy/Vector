@@ -26,7 +26,13 @@ impl MetalAtlas {
             monochrome_textures: AtlasTextureList::default(),
             polychrome_textures: AtlasTextureList::default(),
             scratch: Vec::new(),
+            fills: Vec::new(),
         })))
+    }
+
+    /// Tiles waiting for the GPU to convert their pictures into them, for this draw to encode.
+    pub(crate) fn take_fills(&self) -> Vec<YuvFill> {
+        std::mem::take(&mut self.0.lock().backend.fills)
     }
 
     /// Returns the GPU texture backing `id`, or `None` once every tile in it
@@ -48,6 +54,13 @@ struct MetalAtlasTextures {
     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
     /// A small tile padded whole, or a large one's border columns.
     scratch: Vec<u8>,
+    fills: Vec<YuvFill>,
+}
+
+/// A padded tile the GPU writes from a decoder's picture.
+pub(crate) struct YuvFill {
+    pub tile: AtlasTile,
+    pub frame: gpui::YuvFrame,
 }
 
 impl PlatformAtlas for MetalAtlas {
@@ -69,6 +82,22 @@ impl PlatformAtlas for MetalAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         self.0.lock().remove(key);
+    }
+
+    fn get_or_insert_yuv(&self, key: AtlasKey, frame: &gpui::YuvFrame) -> Result<Option<AtlasTile>> {
+        let size = Size { width: DevicePixels(frame.width as i32), height: DevicePixels(frame.height as i32) };
+        if size.width.0 <= 0 || size.height.0 <= 0 {
+            return Ok(None);
+        }
+        self.0.lock().get_or_insert_tile(key, |backend| {
+            let padded = backend.allocate(padded_size(size), AtlasTextureKind::Polychrome)?;
+            backend.fills.push(YuvFill { tile: padded, frame: frame.clone() });
+            let mut tile = padded;
+            tile.bounds.origin.x.0 += 1;
+            tile.bounds.origin.y.0 += 1;
+            tile.bounds.size = size;
+            Ok(Some(tile))
+        })
     }
 }
 
@@ -113,6 +142,8 @@ impl AtlasBackend for MetalAtlasTextures {
 
     fn remove(&mut self, tile: AtlasTile) {
         let id = tile.texture_id;
+        // A tile freed before its conversion ran must not be written once handed to another image.
+        self.fills.retain(|f| f.tile.texture_id != id || f.tile.tile_id != tile.tile_id);
 
         let textures = match id.kind {
             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -196,7 +227,8 @@ impl MetalAtlasTextures {
             }
             AtlasTextureKind::Polychrome => {
                 pixel_format = MTLPixelFormat::BGRA8Unorm;
-                usage = MTLTextureUsage::ShaderRead;
+                // Render target too: decoded video converts straight into its tiles.
+                usage = MTLTextureUsage::ShaderRead | MTLTextureUsage::RenderTarget;
             }
             AtlasTextureKind::Subpixel => unreachable!(),
         }

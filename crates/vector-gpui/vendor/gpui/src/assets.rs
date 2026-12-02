@@ -45,7 +45,34 @@ pub enum ImageFrame {
     Bgra(Frame),
     /// At most 256 distinct BGRA pixels, a byte each.
     Indexed(IndexedFrame),
+    /// A decoder's 4:2:0 picture, converted by the GPU straight into the atlas.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    Yuv(YuvFrame),
 }
+
+/// A bi-planar 4:2:0 picture and how to turn it into `width`×`height` BGRA: the converter's
+/// own taps and matrix, so the GPU writes the texels the CPU would.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[derive(Clone)]
+pub struct YuvFrame {
+    /// Luma, then interleaved CbCr; 8-bit, or 10-bit in the high bits of 16.
+    pub buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
+    pub width: u32,
+    pub height: u32,
+    pub ten_bit: bool,
+    /// `(y, crv, cgu, cgv, cbu)` at 2^12, and the luma offset, both for 10-bit samples.
+    pub matrix: [i32; 5],
+    pub y_off: i32,
+    /// Per output column, then row: both luma taps, the weight in 256ths, the chroma sample.
+    pub cols: std::sync::Arc<[[u32; 4]]>,
+    pub rows: std::sync::Arc<[[u32; 4]]>,
+}
+
+// SAFETY: CoreVideo buffers are reference counted thread-safely and only read once decoded.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+unsafe impl Send for YuvFrame {}
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+unsafe impl Sync for YuvFrame {}
 
 impl From<Frame> for ImageFrame {
     fn from(frame: Frame) -> Self {
@@ -68,6 +95,8 @@ impl ImageFrame {
         match self {
             ImageFrame::Bgra(f) => f.buffer().dimensions(),
             ImageFrame::Indexed(f) => (f.width, f.height),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(f) => (f.width, f.height),
         }
     }
 
@@ -76,6 +105,8 @@ impl ImageFrame {
         match self {
             ImageFrame::Bgra(f) => f.delay(),
             ImageFrame::Indexed(f) => f.delay,
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => Delay::from_numer_denom_ms(0, 1),
         }
     }
 
@@ -84,6 +115,8 @@ impl ImageFrame {
         match self {
             ImageFrame::Bgra(f) => *f = Frame::from_parts(std::mem::take(f.buffer_mut()), 0, 0, delay),
             ImageFrame::Indexed(f) => f.delay = delay,
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => {}
         }
     }
 
@@ -92,6 +125,8 @@ impl ImageFrame {
         match self {
             ImageFrame::Bgra(f) => opaque(f.buffer().as_raw()),
             ImageFrame::Indexed(f) => f.palette.iter().all(|c| c.to_ne_bytes()[3] == 0xff),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => true,
         }
     }
 
@@ -100,6 +135,8 @@ impl ImageFrame {
         match self {
             ImageFrame::Bgra(f) => f.buffer().as_raw().len(),
             ImageFrame::Indexed(f) => f.indices.len() + f.palette.len() * 4,
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => 0,
         }
     }
 }
@@ -212,18 +249,32 @@ impl RenderImage {
 
     /// A frame as held, for a compositor layer to write out in one pass.
     pub fn media_frame(&self, frame_index: usize) -> Option<crate::MediaFrame<'_>> {
-        self.data.get(frame_index).map(|frame| match frame {
-            ImageFrame::Bgra(f) => crate::MediaFrame::Bgra(f.buffer().as_raw().as_slice()),
-            ImageFrame::Indexed(f) => crate::MediaFrame::Indexed { palette: &f.palette, indices: &f.indices },
+        self.data.get(frame_index).and_then(|frame| match frame {
+            ImageFrame::Bgra(f) => Some(crate::MediaFrame::Bgra(f.buffer().as_raw().as_slice())),
+            ImageFrame::Indexed(f) => Some(crate::MediaFrame::Indexed { palette: &f.palette, indices: &f.indices }),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => None,
         })
     }
 
-    /// A frame's BGRA pixels: borrowed when held so, expanded from its palette otherwise.
+    /// A frame's BGRA pixels: borrowed when held so, expanded from its palette otherwise. None
+    /// for one only the GPU converts.
     pub fn as_bytes(&self, frame_index: usize) -> Option<Cow<'_, [u8]>> {
-        self.data.get(frame_index).map(|frame| match frame {
-            ImageFrame::Bgra(f) => Cow::Borrowed(f.buffer().as_raw().as_slice()),
-            ImageFrame::Indexed(f) => Cow::Owned(f.expand()),
+        self.data.get(frame_index).and_then(|frame| match frame {
+            ImageFrame::Bgra(f) => Some(Cow::Borrowed(f.buffer().as_raw().as_slice())),
+            ImageFrame::Indexed(f) => Some(Cow::Owned(f.expand())),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => None,
         })
+    }
+
+    /// The frame as a decoder's picture, where the GPU converts it.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    pub fn yuv(&self, frame_index: usize) -> Option<&YuvFrame> {
+        match self.data.get(frame_index)? {
+            ImageFrame::Yuv(f) => Some(f),
+            _ => None,
+        }
     }
 
     /// Bytes the frames hold.
@@ -272,7 +323,7 @@ impl RenderImage {
             .into_iter()
             .filter_map(|f| match f {
                 ImageFrame::Bgra(f) => Some(f.into_buffer().into_raw()),
-                ImageFrame::Indexed(_) => None,
+                _ => None,
             })
             .collect()
     }

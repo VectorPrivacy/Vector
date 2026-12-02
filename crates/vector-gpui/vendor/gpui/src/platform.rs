@@ -2013,6 +2013,13 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
+    /// A padded tile the GPU fills from `frame` before the next draw samples it; None where the
+    /// atlas cannot convert on the GPU.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    fn get_or_insert_yuv(&self, _key: AtlasKey, _frame: &crate::YuvFrame) -> Result<Option<AtlasTile>> {
+        Ok(None)
+    }
+
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
         false
@@ -2194,6 +2201,22 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                 } else {
                     self.backend.insert(kind, size, &bytes)?
                 };
+                entry.insert(tile);
+                Ok(Some(tile))
+            }
+        }
+    }
+
+    /// The tile under `key`, or the one `insert` makes for it.
+    pub fn get_or_insert_tile(
+        &mut self,
+        key: AtlasKey,
+        insert: impl FnOnce(&mut Backend) -> Result<Option<AtlasTile>>,
+    ) -> Result<Option<AtlasTile>> {
+        match self.tiles_by_key.entry(key) {
+            Entry::Occupied(entry) => Ok(Some(*entry.get())),
+            Entry::Vacant(entry) => {
+                let Some(tile) = insert(&mut self.backend)? else { return Ok(None) };
                 entry.insert(tile);
                 Ok(Some(tile))
             }

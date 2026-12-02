@@ -83,6 +83,29 @@ fn matrix(full: bool, bt709: bool) -> [i32; 5] {
     }
 }
 
+/// What the GPU needs to convert a `w`×`h` bi-planar 4:2:0 frame exactly as [`convert`] does
+/// into `ow`×`oh`: per column then row, both luma taps, the weight and the chroma sample; the
+/// matrix; the luma offset. None for a quarter turn, which only the CPU path walks.
+pub fn gpu_taps(w: usize, h: usize, ow: usize, oh: usize, rot: u16, full: bool, bt709: bool) -> Option<GpuTaps> {
+    if rot == 90 || rot == 270 {
+        return None;
+    }
+    let pack = |t: Vec<Tap>| t.into_iter().map(|t| [t.i0, t.i1, t.f, t.near >> 1]).collect::<Vec<_>>().into();
+    Some(GpuTaps {
+        cols: pack(taps(ow, w, rot == 180)),
+        rows: pack(taps(oh, h, rot == 180)),
+        matrix: matrix(full, bt709),
+        y_off: if full { 0 } else { 64 },
+    })
+}
+
+pub struct GpuTaps {
+    pub cols: std::sync::Arc<[[u32; 4]]>,
+    pub rows: std::sync::Arc<[[u32; 4]]>,
+    pub matrix: [i32; 5],
+    pub y_off: i32,
+}
+
 /// Converts into `out` (BGRA, `ow`×`oh`), turned `rot` degrees clockwise.
 pub fn convert(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8]) {
     convert_with(f, ow, oh, rot, out, true)

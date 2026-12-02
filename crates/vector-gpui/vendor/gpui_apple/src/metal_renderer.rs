@@ -209,6 +209,9 @@ pub struct MetalRenderer {
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    yuv_fill_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// The last video's taps on the GPU: a clip keeps one set while its size holds.
+    yuv_taps: Option<YuvTaps>,
     backdrop_down_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     backdrop_blur_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     backdrop_composite_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -468,6 +471,8 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
         )?;
 
+        let yuv_fill_pipeline_state =
+            build_opaque_pipeline_state(&device, &library, "yuv_fill", "yuv_fill_vertex", "yuv_fill_fragment")?;
         let backdrop_down_pipeline_state =
             build_opaque_pipeline_state(&device, &library, "backdrop_down", "backdrop_vertex", "backdrop_down_fragment")?;
         let backdrop_blur_pipeline_state =
@@ -518,6 +523,8 @@ impl MetalRenderer {
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
+            yuv_fill_pipeline_state,
+            yuv_taps: None,
             backdrop_down_pipeline_state,
             backdrop_blur_pipeline_state,
             backdrop_composite_pipeline_state,
@@ -992,6 +999,7 @@ impl MetalRenderer {
             .commandBuffer()
             .context("creating command buffer")?;
         let alpha = if self.opaque { 1. } else { 0. };
+        self.fill_yuv_tiles(&command_buffer, surface_textures);
 
         // Ending the encoder for a path batch makes the tiled GPU store the frame and load it
         // back, so paths are rasterized up front whenever their batches can share the texture.
@@ -1854,6 +1862,134 @@ impl MetalRenderer {
                 );
             }
         }
+        Ok(())
+    }
+}
+
+struct YuvTaps {
+    cols: Arc<[[u32; 4]]>,
+    rows: Arc<[[u32; 4]]>,
+    buffers: [Retained<ProtocolObject<dyn MTLBuffer>>; 2],
+}
+
+/// One [`crate::metal_atlas::YuvFill`] as the shader reads it.
+#[repr(C)]
+struct YuvFillParams {
+    dst: [i32; 4],
+    target: [f32; 2],
+    out: [i32; 2],
+    m: [i32; 4],
+    cbu: i32,
+    y_off: i32,
+    ten: u32,
+    pad: u32,
+}
+
+impl MetalRenderer {
+    /// Converts the pictures waiting in the atlas into their tiles, ahead of anything that
+    /// samples them. A picture that cannot be read leaves its tile as it was.
+    fn fill_yuv_tiles(
+        &mut self,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        keep: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) {
+        for fill in self.sprite_atlas.take_fills() {
+            if let Err(e) = self.fill_yuv_tile(command_buffer, &fill, keep) {
+                log::warn!("converting a video frame on the GPU: {e:#}");
+            }
+        }
+    }
+
+    fn fill_yuv_tile(
+        &mut self,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+        fill: &crate::metal_atlas::YuvFill,
+        keep: &mut Vec<CFRetained<CVMetalTexture>>,
+    ) -> Result<()> {
+        let Some(texture) = self.sprite_atlas.metal_texture(fill.tile.texture_id) else { return Ok(()) };
+        let f = &fill.frame;
+        let buffer = &*f.buffer;
+        let (luma_format, chroma_format) = if f.ten_bit {
+            (MTLPixelFormat::R16Unorm, MTLPixelFormat::RG16Unorm)
+        } else {
+            (MTLPixelFormat::R8Unorm, MTLPixelFormat::RG8Unorm)
+        };
+        let plane = |plane: usize, format| -> Result<CFRetained<CVMetalTexture>> {
+            let mut out = ptr::null_mut();
+            // SAFETY: a bi-planar buffer, its plane's own size, and a writable output pointer.
+            let status = unsafe {
+                CVMetalTextureCache::create_texture_from_image(
+                    None,
+                    &self.core_video_texture_cache,
+                    buffer,
+                    None,
+                    format,
+                    CVPixelBufferGetWidthOfPlane(buffer, plane),
+                    CVPixelBufferGetHeightOfPlane(buffer, plane),
+                    plane,
+                    ptr::NonNull::from(&mut out),
+                )
+            };
+            anyhow::ensure!(status == kCVReturnSuccess, "plane {plane}: status {status}");
+            let out = ptr::NonNull::new(out).context("plane texture")?;
+            // SAFETY: the successful create call hands over this reference.
+            Ok(unsafe { CFRetained::from_raw(out) })
+        };
+        let (luma, chroma) = (plane(0, luma_format)?, plane(1, chroma_format)?);
+        let luma_tex = CVMetalTextureGetTexture(&luma).context("luma texture")?;
+        let chroma_tex = CVMetalTextureGetTexture(&chroma).context("chroma texture")?;
+        let cached = self.yuv_taps.as_ref().is_some_and(|t| Arc::ptr_eq(&t.cols, &f.cols) && Arc::ptr_eq(&t.rows, &f.rows));
+        if !cached {
+            let device = self.command_queue.device();
+            let taps = |t: &[[u32; 4]]| {
+                // SAFETY: Metal copies the slice using its exact byte length.
+                unsafe {
+                    device.newBufferWithBytes_length_options(
+                        ptr::NonNull::from(t).cast(),
+                        mem::size_of_val(t).max(16),
+                        MTLResourceOptions::StorageModeShared,
+                    )
+                }
+                .context("tap buffer")
+            };
+            let buffers = [taps(&f.cols)?, taps(&f.rows)?];
+            self.yuv_taps = Some(YuvTaps { cols: f.cols.clone(), rows: f.rows.clone(), buffers });
+        }
+        let [cols, rows] = self.yuv_taps.as_ref().map(|t| t.buffers.clone()).context("tap buffers")?;
+        let b = fill.tile.bounds;
+        let target = size(DevicePixels(texture.width() as i32), DevicePixels(texture.height() as i32));
+        let params = YuvFillParams {
+            dst: [b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0],
+            target: [target.width.0 as f32, target.height.0 as f32],
+            out: [f.width as i32, f.height as i32],
+            m: [f.matrix[0], f.matrix[1], f.matrix[2], f.matrix[3]],
+            cbu: f.matrix[4],
+            y_off: f.y_off,
+            ten: f.ten_bit as u32,
+            pad: 0,
+        };
+        let encoder = new_command_encoder_for_texture(command_buffer, &texture, target, None)?;
+        encoder.setRenderPipelineState(&self.yuv_fill_pipeline_state);
+        // SAFETY: the buffers and bytes match the shader's slots and layouts; Metal retains the
+        // buffers and textures, and `keep` holds the CoreVideo wrappers until the GPU is done.
+        unsafe {
+            encoder.setScissorRect(objc2_metal::MTLScissorRect {
+                x: b.origin.x.0.max(0) as usize,
+                y: b.origin.y.0.max(0) as usize,
+                width: b.size.width.0.max(0) as usize,
+                height: b.size.height.0.max(0) as usize,
+            });
+            encoder.setVertexBuffer_offset_atIndex(Some(&self.unit_vertices), 0, 0);
+            encoder.setVertexBytes_length_atIndex(ptr::NonNull::from(&params).cast(), mem::size_of_val(&params), 1);
+            encoder.setFragmentBytes_length_atIndex(ptr::NonNull::from(&params).cast(), mem::size_of_val(&params), 1);
+            encoder.setFragmentBuffer_offset_atIndex(Some(&cols), 0, 2);
+            encoder.setFragmentBuffer_offset_atIndex(Some(&rows), 0, 3);
+            encoder.setFragmentTexture_atIndex(Some(&luma_tex), 0);
+            encoder.setFragmentTexture_atIndex(Some(&chroma_tex), 1);
+            encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, 0, 6);
+        }
+        encoder.endEncoding();
+        keep.extend([luma, chroma]);
         Ok(())
     }
 }

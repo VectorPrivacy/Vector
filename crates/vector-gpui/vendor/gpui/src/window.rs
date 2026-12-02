@@ -12413,6 +12413,10 @@ mod inspector_tests {
 /// sprite then reads the image, never a neighbouring tile or the leftovers of a freed one.
 fn image_tile(atlas: &dyn PlatformAtlas, data: &RenderImage, ix: usize) -> Result<Option<AtlasTile>> {
     let params = RenderImageParams { image_id: data.id, frame_index: ix };
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    if let Some(frame) = data.yuv(ix) {
+        return atlas.get_or_insert_yuv(params.into(), frame);
+    }
     atlas.get_or_insert_padded_with(params.into(), &mut || {
         Ok(data.as_bytes(ix).map(|bytes| (data.size(ix), bytes)))
     })
