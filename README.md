@@ -242,7 +242,7 @@ Vector is free, open-source, and funded entirely by donations. No ads, no tokens
 
 | Currency | Address |
 |----------|---------|
-| Monero (XMR) | `47ENi8rwDxqNYNoCnGhGGGLaE2YbA6B9DVXgUbiewyM1F6G4fFGGGK31Am9RqTz2WddDKoeNwaZSufR9seT7knQ44UPjHF8` |
+| Monero (XMR) | `8C2TWf2rBWyaEk962bEHVdTNf9Qh8hoQJ5LLMks5BjCXaG7V7Z763cEGWhSPqtfPfkfRu264ve8u3ZYkt4RkuY2UGZfh4Tq` |
 | Bitcoin (BTC) | `bc1q70zhkfuej2cl9nhrxwqcnvrzpwm9kqtrth3tmc` |
 | Ethereum (ETH) | `0x20CF19c23fC747C6E88Fee9Adb2d7F5C0Dc59892` |
 
