@@ -172,7 +172,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
         crate::t::member_loading().into()
     };
     let status = if veiled { String::new() } else { p.map(|p| crate::profile::status_title(p)).unwrap_or_default() };
-    let about = if veiled { String::new() } else { p.map(|p| p.about.trim().to_string()).unwrap_or_default() };
+    let about = if veiled { String::new() } else { p.map(|p| p.about().trim().to_string()).unwrap_or_default() };
     let fingerprint = if veiled {
         String::new()
     } else if npub.len() > 16 {
@@ -181,8 +181,8 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
         npub.to_string()
     };
     let banner = p
-        .filter(|p| !veiled && !p.banner_cached.is_empty() && !store.pictures_held(npub))
-        .map(|p| store.media_root.join(&p.banner_cached));
+        .filter(|p| !veiled && !p.banner_cached().is_empty() && !store.pictures_held(npub))
+        .map(|p| store.media_root.join(p.banner_cached()));
     let bot = p.is_some_and(|p| p.bot);
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
 

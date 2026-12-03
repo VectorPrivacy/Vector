@@ -271,7 +271,7 @@ pub type Roster = (Vec<String>, Vec<String>, HashMap<String, String>);
 
 pub struct Store {
     pub my_npub: String,
-    pub profiles: HashMap<String, Box<SlimProfile>>,
+    pub profiles: HashMap<String, Box<UiProfile>>,
     /// Newest activity first, as the chat list orders them.
     pub chats: Vec<SerializableChat>,
     /// Where relative `avatar_cached` paths resolve.
@@ -506,7 +506,7 @@ impl Store {
         );
         let mut store = Self {
             my_npub: f.npub,
-            profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(p))).collect(),
+            profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(UiProfile::from(p)))).collect(),
             chats,
             media_root: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
             frozen_now_ms: Some(f.now),
@@ -865,7 +865,7 @@ impl Store {
             .sort_by_cached_key(|c| std::cmp::Reverse(last_activity(c)));
     }
 
-    pub fn me(&self) -> Option<&SlimProfile> {
+    pub fn me(&self) -> Option<&UiProfile> {
         self.profiles.get(&self.my_npub).map(|p| &**p)
     }
 
@@ -1840,5 +1840,189 @@ mod reposition_tests {
             let ids = |v: &[SerializableChat]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
             assert_eq!(ids(&store.chats), ids(&expect), "after op {i}");
         }
+    }
+}
+
+/// A profile as the UI holds it, for each of the thousands a Community roster names: what most
+/// rows show inline, the rest (often empty) behind one box. Under half a [`SlimProfile`]'s
+/// size for a profile with only a name and picture.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UiProfile {
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub nickname: String,
+    pub avatar: String,
+    pub avatar_cached: String,
+    pub last_updated: u64,
+    pub mine: bool,
+    pub bot: bool,
+    pub is_blocked: bool,
+    pub stream_consent: bool,
+    more: Option<Box<MoreProfile>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct MoreProfile {
+    lud06: Box<str>,
+    lud16: Box<str>,
+    banner: Box<str>,
+    banner_cached: Box<str>,
+    about: Box<str>,
+    website: Box<str>,
+    nip05: Box<str>,
+    status: vector_core::profile::Status,
+}
+
+static NO_STATUS: std::sync::LazyLock<vector_core::profile::Status> = std::sync::LazyLock::new(Default::default);
+
+impl From<SlimProfile> for UiProfile {
+    fn from(p: SlimProfile) -> Self {
+        let more = MoreProfile {
+            lud06: p.lud06.into(),
+            lud16: p.lud16.into(),
+            banner: p.banner.into(),
+            banner_cached: p.banner_cached.into(),
+            about: p.about.into(),
+            website: p.website.into(),
+            nip05: p.nip05.into(),
+            status: p.status,
+        };
+        Self {
+            id: p.id,
+            name: p.name,
+            display_name: p.display_name,
+            nickname: p.nickname,
+            avatar: p.avatar,
+            avatar_cached: p.avatar_cached,
+            last_updated: p.last_updated,
+            mine: p.mine,
+            bot: p.bot,
+            is_blocked: p.is_blocked,
+            stream_consent: p.stream_consent,
+            more: (more != MoreProfile::default()).then(|| Box::new(more)),
+        }
+    }
+}
+
+impl UiProfile {
+    /// One the UI knows nothing of yet.
+    pub fn blank(id: &str, mine: bool) -> Self {
+        Self { id: id.into(), mine, ..Default::default() }
+    }
+
+    pub fn lud06(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.lud06)
+    }
+    pub fn lud16(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.lud16)
+    }
+    pub fn banner(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.banner)
+    }
+    pub fn banner_cached(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.banner_cached)
+    }
+    pub fn about(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.about)
+    }
+    pub fn website(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.website)
+    }
+    pub fn nip05(&self) -> &str {
+        self.more.as_ref().map_or("", |m| &m.nip05)
+    }
+    pub fn status(&self) -> &vector_core::profile::Status {
+        self.more.as_ref().map_or(&*NO_STATUS, |m| &m.status)
+    }
+    fn more_mut(&mut self) -> &mut MoreProfile {
+        self.more.get_or_insert_with(Default::default)
+    }
+    pub fn status_mut(&mut self) -> &mut vector_core::profile::Status {
+        &mut self.more_mut().status
+    }
+    pub fn set_about(&mut self, about: String) {
+        if about.is_empty() && self.more.is_none() {
+            return;
+        }
+        self.more_mut().about = about.into();
+    }
+    pub fn clear_banner(&mut self) {
+        if let Some(m) = &mut self.more {
+            m.banner = Box::default();
+            m.banner_cached = Box::default();
+        }
+    }
+    /// The profile as the core passes it about.
+    pub fn to_slim(&self) -> SlimProfile {
+        SlimProfile {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            display_name: self.display_name.clone(),
+            nickname: self.nickname.clone(),
+            lud06: self.lud06().into(),
+            lud16: self.lud16().into(),
+            banner: self.banner().into(),
+            avatar: self.avatar.clone(),
+            about: self.about().into(),
+            website: self.website().into(),
+            nip05: self.nip05().into(),
+            status: self.status().clone(),
+            last_updated: self.last_updated,
+            mine: self.mine,
+            bot: self.bot,
+            is_blocked: self.is_blocked,
+            avatar_cached: self.avatar_cached.clone(),
+            banner_cached: self.banner_cached().into(),
+            stream_consent: self.stream_consent,
+        }
+    }
+    pub fn set_banner_cached(&mut self, path: String) {
+        if path.is_empty() && self.more.is_none() {
+            return;
+        }
+        self.more_mut().banner_cached = path.into();
+    }
+    /// Heap bytes beyond the struct itself, for the census: about, urls, names, cached paths,
+    /// and the rest (the boxed part's own size included).
+    pub fn heap_parts(&self) -> [usize; 5] {
+        let m = self.more.as_deref();
+        let f = |g: fn(&MoreProfile) -> usize| m.map_or(0, g);
+        [
+            f(|m| m.about.len()),
+            self.avatar.capacity() + f(|m| m.banner.len() + m.website.len()),
+            self.name.capacity() + self.display_name.capacity() + self.nickname.capacity(),
+            self.avatar_cached.capacity() + f(|m| m.banner_cached.len()),
+            self.id.capacity()
+                + f(|m| {
+                    m.lud06.len() + m.lud16.len() + m.nip05.len() + m.status.title.capacity() + m.status.purpose.capacity() + m.status.url.capacity()
+                        + std::mem::size_of::<MoreProfile>()
+                }),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod ui_profile_tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_round_trips_and_only_a_full_one_boxes_the_rest() {
+        let bare = SlimProfile { id: "npub1a".into(), name: "a".into(), avatar: "https://x/a.png".into(), ..Default::default() };
+        let ui = UiProfile::from(bare.clone());
+        assert!(ui.more.is_none());
+        assert_eq!(ui.to_slim(), bare);
+        let mut full = bare.clone();
+        full.about = "hi".into();
+        full.banner_cached = "/b.png".into();
+        full.status.title = "away".into();
+        let mut ui = UiProfile::from(full.clone());
+        assert_eq!((ui.about(), ui.banner_cached(), ui.status().title.as_str()), ("hi", "/b.png", "away"));
+        assert_eq!(ui.to_slim(), full);
+        ui.clear_banner();
+        ui.set_about(String::new());
+        assert_eq!((ui.about(), ui.banner(), ui.banner_cached()), ("", "", ""));
+        // A bare profile is under half the core's shape.
+        assert!(std::mem::size_of::<UiProfile>() * 2 < std::mem::size_of::<SlimProfile>());
     }
 }

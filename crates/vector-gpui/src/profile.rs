@@ -3,7 +3,6 @@
 
 use crate::kit::Tipped as _;
 use std::rc::Rc;
-use vector_core::profile::SlimProfile;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, FontWeight, Hsla, MouseButton, ObjectFit, SharedString, Window, div, px, svg};
@@ -230,10 +229,10 @@ fn small_option(
 }
 
 /// A status as the desktop shows it: white space, line breaks too, runs as one space.
-pub(crate) fn status_title(p: &SlimProfile) -> String {
+pub(crate) fn status_title(p: &crate::data::UiProfile) -> String {
     // Three lines show a few hundred characters; more would only cost layout time each frame.
     const SHOWN: usize = 4096;
-    let title = &p.status.title;
+    let title = &p.status().title;
     let mut end = title.len().min(SHOWN * 2);
     while !title.is_char_boundary(end) {
         end -= 1;
@@ -251,7 +250,7 @@ pub(crate) fn status_title(p: &SlimProfile) -> String {
 
 /// Whether `npub`'s status carries `:shortcode:`s that [`status`] draws.
 pub(crate) fn status_has_emoji(store: &Store, npub: &str) -> bool {
-    store.profiles.get(npub).is_some_and(|p| !p.status.emoji_tags.is_empty())
+    store.profiles.get(npub).is_some_and(|p| !p.status().emoji_tags.is_empty())
 }
 
 /// A status line with the profile's own `:shortcode:`s.
@@ -259,7 +258,7 @@ pub(crate) fn status(store: &Store, npub: &str, look: crate::inline::Look) -> cr
     let media = crate::media::shared();
     let p = store.profiles.get(npub).map(|p| &**p);
     let text = p.map(status_title).unwrap_or_default();
-    let tags = p.map(|p| p.status.emoji_tags.as_slice()).unwrap_or_default();
+    let tags = p.map(|p| p.status().emoji_tags.as_slice()).unwrap_or_default();
     rich(store, Some(&media), &text, tags, look, false).single_line()
 }
 
@@ -306,7 +305,7 @@ pub fn pane(
     let p = match store.profiles.get(&s.npub) {
         Some(p) => p,
         None => {
-            blank = vector_core::SlimProfile { id: s.npub.clone(), mine: s.npub == store.my_npub, ..Default::default() };
+            blank = Box::new(crate::data::UiProfile::blank(&s.npub, s.npub == store.my_npub));
             &blank
         }
     };
@@ -331,11 +330,11 @@ pub fn pane(
         });
     let muted = store.chat(&s.npub).is_some_and(|c| c.muted);
     let editing = s.edit.as_ref().filter(|_| mine);
-    let banner = (!p.banner_cached.is_empty()
+    let banner = (!p.banner_cached().is_empty()
         && !store.pictures_held(&p.id)
         && !editing.is_some_and(|e| e.removed_banner))
-    .then(|| store.media_root.join(&p.banner_cached));
-    let dark = mine || !p.banner.is_empty();
+    .then(|| store.media_root.join(p.banner_cached()));
+    let dark = mine || !p.banner().is_empty();
     let banner_h = if dark { 200. } else { 115. };
 
     // ── header ──
@@ -404,7 +403,7 @@ pub fn pane(
                 )
                 .when(!status.is_empty(), |d| {
                     d.child(div().w_full().flex().justify_center().opacity(0.8).child(
-                        rich(store, Some(media), &status, &p.status.emoji_tags, crate::inline::Look::new(INTER, 14., 21., c(TEXT)), false)
+                        rich(store, Some(media), &status, &p.status().emoji_tags, crate::inline::Look::new(INTER, 14., 21., c(TEXT)), false)
                             .single_line(),
                     ))
                 })
@@ -578,7 +577,7 @@ pub fn pane(
             .items_center()
             .child(banner_box)
             .child(avatar)
-            .child(edit_fields(e, p.banner.trim().is_empty(), on));
+            .child(edit_fields(e, p.banner().trim().is_empty(), on));
         return frame(body, header, true);
     }
 
@@ -631,7 +630,7 @@ pub fn pane(
                 store,
                 Some(media),
                 &status_text,
-                if status.is_empty() { &[] } else { &p.status.emoji_tags },
+                if status.is_empty() { &[] } else { &p.status().emoji_tags },
                 crate::inline::Look::new(INTER, 14., 21., c(TEXT)),
                 false,
             )
@@ -828,7 +827,7 @@ pub fn pane(
         );
     }
 
-    let about = p.about.trim_end().to_string();
+    let about = p.about().trim_end().to_string();
     let placeholder = about.is_empty();
     body = body
         .child(
@@ -1066,9 +1065,9 @@ fn edit_fields(e: &Edit, no_banner: bool, on: &OnAct) -> gpui::Div {
 mod tests {
     use super::*;
 
-    fn with(title: &str) -> SlimProfile {
-        let mut p = SlimProfile::default();
-        p.status.title = title.into();
+    fn with(title: &str) -> crate::data::UiProfile {
+        let mut p = crate::data::UiProfile::default();
+        p.status_mut().title = title.into();
         p
     }
 

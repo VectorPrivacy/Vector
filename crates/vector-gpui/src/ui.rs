@@ -3570,7 +3570,7 @@ impl VectorApp {
                     store.profiles = boot
                         .profiles
                         .into_iter()
-                        .map(|p| (p.id.clone(), Box::new(p)))
+                        .map(|p| (p.id.clone(), Box::new(crate::data::UiProfile::from(p))))
                         .collect();
                     store.chats = boot.chats;
                     store.resort();
@@ -4199,6 +4199,7 @@ impl VectorApp {
             }
             "profile_update" => {
                 if let Ok(p) = serde_json::from_value::<SlimProfile>(payload) {
+                    let p = crate::data::UiProfile::from(p);
                     let mut store = self.store.borrow_mut();
                     let same = store.profiles.get(&p.id).is_some_and(|q| **q == p);
                     let npub = p.id.clone();
@@ -18205,7 +18206,7 @@ impl VectorApp {
                         .centered()
                         .multiline(px(100000.))
                         .keep_on_submit();
-                    i.set_text(&me.about, cx);
+                    i.set_text(me.about(), cx);
                     i
                 });
                 for input in [&name, &bio] {
@@ -18220,7 +18221,7 @@ impl VectorApp {
                     bio,
                     removed_banner: false,
                     snap_name: me.name.trim().to_string(),
-                    snap_about: me.about.trim().to_string(),
+                    snap_about: me.about().trim().to_string(),
                     avatar: None,
                     banner: None,
                 });
@@ -18249,10 +18250,9 @@ impl VectorApp {
                 let (name_changed, about_changed) = (name != e.snap_name, about != e.snap_about);
                 if let Some(me) = self.store.borrow_mut().profiles.get_mut(&npub) {
                     me.name = name.clone();
-                    me.about = about.clone();
+                    me.set_about(about.clone());
                     if e.removed_banner {
-                        me.banner.clear();
-                        me.banner_cached.clear();
+                        me.clear_banner();
                     }
                 }
                 self.show_toast(&t::profile_saved(), cx);
@@ -19895,7 +19895,7 @@ impl VectorApp {
                 .profiles
                 .values()
                 .filter(|p| p.is_blocked)
-                .map(|p| (**p).clone())
+                .map(|p| p.to_slim())
                 .collect();
             fill(self, list);
             return;
@@ -21215,7 +21215,7 @@ impl VectorApp {
     fn fixture_accounts(&self) -> Vec<crate::switcher::Row> {
         let store = self.store.borrow();
         let active = &store.my_npub;
-        let mut others: Vec<&vector_core::SlimProfile> = store
+        let mut others: Vec<&crate::data::UiProfile> = store
             .profiles
             .values()
             .filter(|p| &p.id != active)
@@ -21549,9 +21549,9 @@ impl VectorApp {
             .borrow()
             .profiles
             .get(npub)
-            .map(|p| p.banner_cached.clone());
+            .map(|p| p.banner_cached().to_string());
         if banner && let Some(me) = self.store.borrow_mut().profiles.get_mut(npub) {
-            me.banner_cached = pick.path.to_string_lossy().into_owned();
+            me.set_banner_cached(pick.path.to_string_lossy().into_owned());
         }
         if !self.live {
             return;
@@ -21569,7 +21569,7 @@ impl VectorApp {
                     && let (Some(me), Some(prev)) =
                         (this.store.borrow_mut().profiles.get_mut(&npub), prev)
                 {
-                    me.banner_cached = prev;
+                    me.set_banner_cached(prev);
                 }
                 this.notice(&if banner { t::profile_banner_upload_failed() } else { t::profile_avatar_upload_failed() }, err, cx);
             })
@@ -21839,7 +21839,7 @@ impl VectorApp {
             .store
             .borrow()
             .me()
-            .map(|p| p.status.title.clone())
+            .map(|p| p.status().title.clone())
             .unwrap_or_default();
         let look = crate::composer::Look {
             family: RUBIK,
@@ -21899,7 +21899,7 @@ impl VectorApp {
             .borrow_mut()
             .profiles
             .get_mut(&me)
-            .map(|p| std::mem::replace(&mut p.status.title, status.clone()));
+            .map(|p| std::mem::replace(&mut p.status_mut().title, status.clone()));
         cx.notify();
         if !self.live {
             return;
@@ -21911,7 +21911,7 @@ impl VectorApp {
             }
             this.update(cx, |this, cx| {
                 if let (Some(old), Some(p)) = (old, this.store.borrow_mut().profiles.get_mut(&me)) {
-                    p.status.title = old;
+                    p.status_mut().title = old;
                 }
                 let mut popup = kit::Popup::notice(t::profile_status_failed());
                 popup.text = Some(t::profile_status_failed_text());
@@ -21936,7 +21936,7 @@ impl VectorApp {
         let empty = text.is_empty();
         let none = t::profile_status_none();
         let remaining = STATUS_MAX as i64 - raw.chars().count() as i64;
-        let had = store.me().is_some_and(|p| !p.status.title.is_empty());
+        let had = store.me().is_some_and(|p| !p.status().title.is_empty());
         let card =
             div()
                 .id("status-dialog-card")

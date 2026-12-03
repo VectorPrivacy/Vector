@@ -291,14 +291,11 @@ pub fn store_heap(store: &crate::data::Store) -> String {
     let entry = |k: usize, v: usize| k + v + 8;
     let (mut about, mut urls, mut names, mut cached, mut other, mut fixed) = (0, 0, 0, 0, 0, 0);
     for (k, p) in &store.profiles {
-        about += c(&p.about);
-        urls += c(&p.avatar) + c(&p.banner) + c(&p.website);
-        names += c(&p.name) + c(&p.display_name) + c(&p.nickname);
-        cached += c(&p.avatar_cached) + c(&p.banner_cached);
-        other += c(&p.id) + c(&p.lud06) + c(&p.lud16) + c(&p.nip05) + c(&p.status.title) + c(&p.status.purpose) + c(&p.status.url);
-        fixed += entry(size_of::<String>() + c(k), size_of::<Box<vector_core::profile::SlimProfile>>()) + size_of::<vector_core::profile::SlimProfile>();
+        let [a, u, n, cache, o] = p.heap_parts();
+        (about, urls, names, cached, other) = (about + a, urls + u, names + n, cached + cache, other + o);
+        fixed += entry(size_of::<String>() + c(k), size_of::<Box<crate::data::UiProfile>>()) + size_of::<crate::data::UiProfile>();
     }
-    fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<Box<vector_core::profile::SlimProfile>>());
+    fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<Box<crate::data::UiProfile>>());
     let profiles = about + urls + names + cached + other + fixed;
     let chats: usize = store.chats.iter().map(|ch| {
         size_of::<vector_core::chat::SerializableChat>() + c(&ch.id)
