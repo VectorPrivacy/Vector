@@ -103,7 +103,8 @@ pub mod whisper {
         fn _exit(code: i32) -> !;
     }
 
-    /// At quit: free the context, waiting up to two seconds for a transcription that holds it.
+    /// At quit: stop a running transcription and free the context, waiting up to two seconds
+    /// for the transcription to let go.
     /// One still running then would leave ggml's Metal buffers alive into its exit teardown,
     /// which aborts: the process leaves at once instead (`VECTOR_WHISPER_EXIT_WAIT=0`: neither
     /// waits nor leaves early, as before).
@@ -112,6 +113,8 @@ pub mod whisper {
             unload();
             return;
         }
+        // A transcription stops at its next abort check and lets go.
+        WHISPER_ABORT.store(true, std::sync::atomic::Ordering::Relaxed);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {
             match WHISPER_CTX_CACHE.try_lock() {

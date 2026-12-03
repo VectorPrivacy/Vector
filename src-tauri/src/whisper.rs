@@ -23,6 +23,10 @@ struct CachedWhisperCtx {
 
 static WHISPER_CTX_CACHE: Mutex<Option<CachedWhisperCtx>> = Mutex::new(None);
 
+/// Set at quit: a running transcription stops at whisper.cpp's next abort check, within
+/// milliseconds, and lets go of the context.
+pub static WHISPER_ABORT: AtomicBool = AtomicBool::new(false);
+
 /// Weights and GPU buffers stay resident only through a burst of use.
 const WHISPER_CTX_TTL: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 
@@ -281,6 +285,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
     // --- Phase 3: Parameter setup ---
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
     params.set_print_realtime(false);
     params.set_print_progress(false);
     params.set_print_timestamps(true);
@@ -428,6 +433,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
             let mut retry_params = FullParams::new(
                 SamplingStrategy::BeamSearch { beam_size, patience: 1.0 }
             );
+            retry_params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
             retry_params.set_print_realtime(false);
             retry_params.set_print_progress(false);
             retry_params.set_print_timestamps(true);
