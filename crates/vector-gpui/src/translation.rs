@@ -46,6 +46,8 @@ pub struct Translation {
     pub source: String,
     /// Its writer's other messages, the prior detection leans on.
     writer: vector_translate::Writer,
+    /// Made by the chat's Auto Translate, which shows only a translation or what it needs.
+    pub auto: bool,
     /// Bumped on every change, so the row redraws.
     pub rev: u32,
 }
@@ -66,7 +68,7 @@ impl Translation {
 
 /// What the app should start for a message.
 pub enum Job {
-    Translate { id: String, text: String, writer: vector_translate::Writer, from: Option<String>, to: String },
+    Translate { id: String, text: String, writer: vector_translate::Writer, asked: bool, from: Option<String>, to: String },
     Download { need: Need, progress: Arc<AtomicU32> },
 }
 
@@ -94,9 +96,9 @@ impl Translations {
 
     fn set(&mut self, id: &str, phase: Phase) {
         if let Some(t) = self.by_msg.get_mut(id) {
+            t.hidden = t.auto && !matches!(phase, Phase::Ready { .. } | Phase::Need { .. } | Phase::Downloading { .. });
             t.phase = phase;
             t.open = true;
-            t.hidden = false;
             t.rev = t.rev.wrapping_add(1);
         }
     }
@@ -108,6 +110,7 @@ impl Translations {
             && t.source == text
             && t.to == to
             && !matches!(t.phase, Phase::Failed(_))
+            && (!t.auto || matches!(t.phase, Phase::Ready { .. }))
         {
             t.open = t.hidden;
             t.hidden = !t.hidden;
@@ -116,9 +119,44 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: false, rev: 0 },
         );
-        Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), from: None, to })
+        Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: true, from: None, to })
+    }
+
+    /// Whether Auto Translate has nothing to start for this message.
+    pub fn has(&self, id: &str, text: &str, to: &str) -> bool {
+        self.by_msg.get(id).is_some_and(|t| t.source == text && t.to == to && !(t.auto && t.hidden && matches!(t.phase, Phase::Ready { .. })))
+    }
+
+    /// Auto Translate reaching a message: translated quietly, kept if it already was.
+    pub fn auto(&mut self, id: &str, text: &str, writer: &vector_translate::Writer, to: String) -> Option<Job> {
+        if let Some(t) = self.by_msg.get_mut(id)
+            && t.source == text
+            && t.to == to
+        {
+            if t.auto && t.hidden && matches!(t.phase, Phase::Ready { .. }) {
+                t.hidden = false;
+                t.open = true;
+                t.rev = t.rev.wrapping_add(1);
+            }
+            return None;
+        }
+        self.by_msg.insert(
+            id.to_string(),
+            Translation { phase: Phase::Working, open: true, hidden: true, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: true, rev: 0 },
+        );
+        Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: false, from: None, to })
+    }
+
+    /// Auto Translate turned off: its translations hide, kept for turning it back on.
+    pub fn auto_off<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        for id in ids {
+            if let Some(t) = self.by_msg.get_mut(id).filter(|t| t.auto) {
+                t.hidden = true;
+                t.rev = t.rev.wrapping_add(1);
+            }
+        }
     }
 
     /// The tag: the original, or the translation again.
@@ -132,9 +170,9 @@ impl Translations {
     /// The tag's Retry: the same text again.
     pub fn retry(&mut self, id: &str) -> Option<Job> {
         let t = self.by_msg.get(id)?;
-        let (text, to, writer) = (t.source.clone(), t.to.clone(), t.writer.clone());
+        let (text, to, writer, asked) = (t.source.clone(), t.to.clone(), t.writer.clone(), !t.auto);
         self.set(id, Phase::Working);
-        Some(Job::Translate { id: id.to_string(), text, writer, from: None, to })
+        Some(Job::Translate { id: id.to_string(), text, writer, asked, from: None, to })
     }
 
     /// The tag's Get.
@@ -157,7 +195,7 @@ impl Translations {
             O::Unknown => Phase::Unknown,
             O::Unsupported(l) => Phase::Unsupported(l),
             O::Failed(e) => Phase::Failed(e),
-            // The detector is small and asked for by the tap itself: fetch it straight away.
+            // The detector is small and asked for by the tap, or the chat's Auto Translate.
             O::Missing { need, .. } if need.directions.is_empty() && need.lid => {
                 let progress = Arc::new(AtomicU32::new(0));
                 self.waiting.push(id.to_string());
@@ -172,9 +210,13 @@ impl Translations {
         None
     }
 
-    /// A download ended: what waited on it translates again, or shows why it can't.
+    /// A download ended: what waited on it translates again, or shows why it can't; what was
+    /// waiting to be offered one tries again too.
     pub fn downloaded(&mut self, res: Result<(), String>) -> Vec<Job> {
-        let ids = std::mem::take(&mut self.waiting);
+        let mut ids = std::mem::take(&mut self.waiting);
+        if res.is_ok() {
+            ids.extend(self.by_msg.iter().filter(|(_, t)| matches!(t.phase, Phase::Need { .. })).map(|(id, _)| id.clone()));
+        }
         let mut jobs = Vec::new();
         for id in ids {
             match &res {

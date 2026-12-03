@@ -147,6 +147,7 @@ chat-notes-subtitle = Encrypted Notes to Self
 chat-call = Call
 chat-options = Chat Options
 chat-menu-self-destruct = Self-Destruct Timer
+chat-menu-auto-translate = Auto Translate
 chat-menu-edit-channel = Edit Channel
 chat-menu-wallpaper-change = Change Wallpaper
 chat-menu-wallpaper-remove = Remove Wallpaper

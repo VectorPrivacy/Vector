@@ -50,6 +50,28 @@ pub fn init(dir: Option<PathBuf>) {
     let _ = TR.set(Translator::spawn(store, phone()));
 }
 
+fn auto_key(chat: &str) -> String {
+    format!("translate_auto:{chat}")
+}
+
+/// Where there's no account database (fixtures), Auto Translate's switches live here.
+static AUTO_HELD: Mutex<Option<std::collections::HashMap<String, bool>>> = Mutex::new(None);
+
+/// Whether `chat` translates incoming messages as they arrive: an account setting per chat.
+pub fn auto(chat: &str) -> bool {
+    if let Some(on) = AUTO_HELD.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(chat).copied()) {
+        return on;
+    }
+    vector_core::db::get_sql_setting(auto_key(chat)).ok().flatten().is_some()
+}
+
+pub fn set_auto(chat: &str, on: bool) {
+    let saved = if on { vector_core::db::set_sql_setting(auto_key(chat), "1".into()) } else { vector_core::db::remove_setting(&auto_key(chat)) };
+    if saved.is_err() {
+        AUTO_HELD.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(chat.to_string(), on);
+    }
+}
+
 pub fn translator() -> Option<&'static Translator> {
     TR.get()
 }
@@ -197,11 +219,11 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
 }
 
 /// Translates on the worker, detecting with `writer`'s other messages; the receiver resolves
-/// with the outcome.
-pub fn translate(text: String, writer: vector_translate::Writer, from: Option<String>, to: String) -> futures::channel::oneshot::Receiver<Outcome> {
+/// with the outcome. `asked`: the reader asked, rather than the chat's Auto Translate.
+pub fn translate(text: String, writer: vector_translate::Writer, asked: bool, from: Option<String>, to: String) -> futures::channel::oneshot::Receiver<Outcome> {
     let (tx, rx) = futures::channel::oneshot::channel();
     match translator() {
-        Some(t) => t.translate(text, writer, from, to, Box::new(move |o| {
+        Some(t) => t.translate(text, writer, asked, from, to, Box::new(move |o| {
             let _ = tx.send(o);
         })),
         None => {

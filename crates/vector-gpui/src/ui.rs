@@ -428,6 +428,8 @@ pub struct VectorApp {
     translations: Rc<RefCell<crate::translation::Translations>>,
     /// A model download under way, which the translation cards wait on.
     translate_fetching: bool,
+    /// The open chat's rows changed: Auto Translate looks for new messages on the next render.
+    translate_auto_due: bool,
     translate_ticking: bool,
     channel_editor: Option<crate::chaneditor::ChannelEditor>,
     /// The menus a submenu was opened from, for its row back.
@@ -504,6 +506,7 @@ enum Mode {
 enum MenuAct {
     FoldRail,
     SearchHere,
+    AutoTranslate(String),
     /// The Messages door's catch-up: every unread DM.
     ReadAllDms,
     AddFriend,
@@ -1293,6 +1296,7 @@ impl VectorApp {
             poll_voting: HashSet::new(),
             translations: Default::default(),
             translate_fetching: false,
+            translate_auto_due: false,
             translate_ticking: false,
             channel_editor: None,
             menu_trail: Vec::new(),
@@ -2319,6 +2323,7 @@ impl VectorApp {
                 }
             }
             MenuAct::SelfDestruct(chat) => self.open_self_destruct(chat, at),
+            MenuAct::AutoTranslate(chat) => self.translate_auto_toggle(chat, cx),
             MenuAct::Msg(id, act) => self.message_menu_act(id, act, window, cx),
             MenuAct::ChangeWallpaper(chat) => self.pick_wallpaper(chat, cx),
             MenuAct::RemoveWallpaper(chat) => {
@@ -4430,6 +4435,7 @@ impl VectorApp {
         }
         self.row_keys = self.keys_of(&rows);
         self.rows = Rc::new(rows);
+        self.translate_auto_due = true;
         self.rows.len()
     }
 
@@ -7162,6 +7168,9 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.translate_auto_due) {
+            self.translate_auto_scan(None, cx);
+        }
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
         let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
@@ -10262,6 +10271,11 @@ impl VectorApp {
     fn open_chat_menu(&mut self, chat: String, cx: &mut Context<Self>) {
         let mut items = vec![kit::MenuItem::new(t::search_in_chat(), "search"), kit::MenuItem::new(t::chat_menu_self_destruct(), "clock")];
         let mut acts = vec![MenuAct::SearchHere, MenuAct::SelfDestruct(chat.clone())];
+        if backend::translate::translator().is_some() {
+            let on = backend::translate::auto(&chat);
+            items.push(kit::MenuItem { hint: on.then(|| "\u{2713}".into()), ..kit::MenuItem::new(t::chat_menu_auto_translate(), "globe") });
+            acts.push(MenuAct::AutoTranslate(chat.clone()));
+        }
         let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone());
         if let Some(community) = community
             && self.community_caps(&community).contains("manage_channels")
@@ -11627,6 +11641,10 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
                 app.update(cx, |app, cx| app.load_older(cx)).ok();
             });
         }
+        let (app, rows) = (app.clone(), ev.visible_range.clone());
+        cx.defer(move |cx| {
+            app.update(cx, |app, cx| app.translate_auto_scan(Some(rows), cx)).ok();
+        });
     });
     state
 }

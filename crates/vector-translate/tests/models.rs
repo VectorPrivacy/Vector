@@ -85,7 +85,7 @@ fn translates_directly_and_through_english() {
     let t = Translator::spawn(store, false);
     let ask = |text: &str, to: &str| {
         let (tx, rx) = std::sync::mpsc::channel();
-        t.translate(text.into(), Default::default(), None, to.into(), Box::new(move |o| tx.send(o).unwrap()));
+        t.translate(text.into(), Default::default(), true, None, to.into(), Box::new(move |o| tx.send(o).unwrap()));
         rx.recv().unwrap()
     };
     match ask("Ich habe heute keine Zeit, aber morgen gerne. Schau mal: https://example.com/a", "en") {

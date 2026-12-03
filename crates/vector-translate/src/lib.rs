@@ -177,7 +177,7 @@ pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 pub type Writer = std::sync::Arc<Vec<String>>;
 
 enum Job {
-    Translate { text: String, writer: Writer, from: Option<String>, to: String, reply: Reply },
+    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply },
     Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
     Forget(String),
 }
@@ -198,7 +198,7 @@ impl Translator {
         let at = store.clone();
         std::thread::Builder::new()
             .name("translate".into())
-            .spawn(move || Worker { store: at, phone, lid: None, prior: None, loaded: Vec::new(), cap: if phone { 2 } else { 4 } }.run(rx))
+            .spawn(move || Worker { store: at, phone, lid: None, priors: Vec::new(), loaded: Vec::new(), cap: if phone { 2 } else { 4 } }.run(rx))
             .expect("the translation thread starts");
         Translator { tx, store, phone }
     }
@@ -212,10 +212,10 @@ impl Translator {
     }
 
     /// Translates `text` into `to`, from `from` or the language detected with its writer's other
-    /// messages as the prior (see [`detect`]).
-    /// [`detect`]).
-    pub fn translate(&self, text: String, writer: Writer, from: Option<String>, to: String, reply: Reply) {
-        let _ = self.tx.send(Job::Translate { text, writer, from, to, reply });
+    /// messages as the prior (see [`detect`]). `asked`: the reader asked for this message, so
+    /// doubts it's in their language; an automatic translation takes no such hint.
+    pub fn translate(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply) {
+        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply });
     }
 
     pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
@@ -238,8 +238,8 @@ struct Worker {
     store: Store,
     phone: bool,
     lid: Option<lid::Identifier>,
-    /// The last writer read, and what [`prior`] made of them.
-    prior: Option<(Writer, Option<Vec<f32>>)>,
+    /// The writers read lately, most recent last, and what [`prior`] made of each.
+    priors: Vec<(Writer, Option<Vec<f32>>)>,
     loaded: Vec<Loaded>,
     cap: usize,
 }
@@ -257,7 +257,7 @@ impl Worker {
                     Ok(j) => j,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         self.lid = None;
-                        self.prior = None;
+                        self.priors.clear();
                         self.loaded.clear();
                         continue;
                     }
@@ -265,8 +265,8 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, writer, from, to, reply } => {
-                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, from, &to)))
+                Job::Translate { text, writer, asked, from, to, reply } => {
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to)))
                         .unwrap_or_else(|_| Outcome::Failed("the translation engine stopped".into()));
                     reply(out);
                 }
@@ -290,20 +290,28 @@ impl Worker {
     fn detect(&mut self, text: &str, writer: &Writer, reader: Option<&str>) -> Result<Detected, String> {
         self.identifier()?;
         let id = self.lid.as_ref().unwrap();
-        if !self.prior.as_ref().is_some_and(|(w, _)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
-            self.prior = Some((writer.clone(), prior(id, writer.iter().map(String::as_str))));
-        }
-        Ok(detect(id, text, self.prior.as_ref().and_then(|(_, p)| p.as_deref()), reader))
+        const KEEP: usize = 16;
+        let at = match self.priors.iter().position(|(w, _)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
+            Some(i) => i,
+            None => {
+                if self.priors.len() >= KEEP {
+                    self.priors.remove(0);
+                }
+                self.priors.push((writer.clone(), prior(id, writer.iter().map(String::as_str))));
+                self.priors.len() - 1
+            }
+        };
+        Ok(detect(id, text, self.priors[at].1.as_deref(), reader))
     }
 
-    fn translate(&mut self, text: &str, writer: &Writer, from: Option<String>, to: &str) -> Outcome {
+    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str) -> Outcome {
         let from = match from {
             Some(f) => f,
             None => {
                 if !self.store.has_lid() {
                     return Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } };
                 }
-                match self.detect(text, writer, Some(to)) {
+                match self.detect(text, writer, asked.then_some(to)) {
                     Ok(Detected::Lang(lang, p)) => {
                         if p < SURE && catalog::route(&lang, to, self.phone).is_some_and(|r| r.iter().any(|d| !self.store.installed(d))) {
                             return Outcome::Unknown;

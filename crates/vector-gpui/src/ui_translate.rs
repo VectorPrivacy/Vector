@@ -5,7 +5,29 @@ use gpui::Context;
 
 use super::VectorApp;
 use crate::backend;
+use crate::data::Row;
 use crate::translation::{Act, Job};
+
+/// Who sent `m`: a DM's messages may not name their sender.
+fn sender<'a>(chat: &'a vector_core::chat::SerializableChat, m: &'a vector_core::Message) -> Option<&'a str> {
+    m.npub.as_deref().or((chat.chat_type == vector_core::ChatType::DirectMessage).then_some(chat.id.as_str()))
+}
+
+/// What `who` writes in your DM with them, newest first: the language mix detection leans on.
+/// None without a DM.
+fn writer_of(store: &crate::data::Store, who: &str) -> vector_translate::Writer {
+    const WRITER: usize = 40;
+    let Some(dm) = store.chat(who).filter(|c| c.chat_type == vector_core::ChatType::DirectMessage) else { return Default::default() };
+    std::sync::Arc::new(
+        dm.messages
+            .iter()
+            .rev()
+            .filter(|m| !m.mine && !m.content.trim().is_empty())
+            .take(WRITER)
+            .map(|m| m.content.clone())
+            .collect(),
+    )
+}
 
 impl VectorApp {
     pub(crate) fn translate_act(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
@@ -42,9 +64,8 @@ impl VectorApp {
     }
 
     /// The run of messages `id` sits in, as the timeline groups them (one sender, close
-    /// together), with their text; and, in a DM, that sender's recent messages, for detection.
+    /// together), with their text; and that sender's language mix, from your DM with them.
     fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
-        const WRITER: usize = 40;
         let store = self.store.borrow();
         let find = |c: &str| store.chat(c).filter(|c| c.messages.iter().any(|m| m.id == id));
         let Some(chat) = self.open.as_deref().and_then(find).or_else(|| self.popout.item.as_ref().and_then(|i| find(&i.chat))) else {
@@ -60,30 +81,80 @@ impl VectorApp {
         while hi + 1 < ms.len() && crate::data::collapses(&ms[hi], &ms[hi + 1]) {
             hi += 1;
         }
-        let streak = ms[lo..=hi]
+        let streak: Vec<(String, String)> = ms[lo..=hi]
             .iter()
             .filter(|m| m.id == id || (!m.mine && !m.content.trim().is_empty()))
             .map(|m| (m.id.clone(), m.content.clone()))
             .collect();
-        // A sender's language mix is read per DM only; a Community channel reads the text alone.
-        if chat.chat_type != vector_core::ChatType::DirectMessage {
-            return (streak, Default::default());
+        let writer = sender(chat, &ms[at]).map(|who| writer_of(&store, who)).unwrap_or_default();
+        (streak, writer)
+    }
+
+    /// The chat's ⋯ Auto Translate: on, it translates what's on screen and what arrives.
+    pub(super) fn translate_auto_toggle(&mut self, chat: String, cx: &mut Context<Self>) {
+        let on = !backend::translate::auto(&chat);
+        backend::translate::set_auto(&chat, on);
+        if on {
+            self.translate_auto_scan(None, cx);
+        } else {
+            let store = self.store.borrow();
+            if let Some(c) = store.chat(&chat) {
+                self.translations.borrow_mut().auto_off(c.messages.iter().map(|m| m.id.as_str()));
+            }
         }
-        let who = &ms[at].npub;
-        let writer = ms
-            .iter()
-            .rev()
-            .filter(|m| !m.mine && &m.npub == who && !m.content.trim().is_empty())
-            .take(WRITER)
-            .map(|m| m.content.clone())
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// Auto Translate's pass over the open chat: `rows` on screen, else the newest, newest first.
+    /// Each message is translated once; a pass with nothing new to start reads nothing else.
+    pub(super) fn translate_auto_scan(&mut self, rows: Option<std::ops::Range<usize>>, cx: &mut Context<Self>) {
+        const NEWEST: usize = 30;
+        let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        if backend::translate::translator().is_none() || !backend::translate::auto(&chat) {
+            return;
+        }
+        let to = backend::translate::target();
+        let store = self.store.borrow();
+        let Some(c) = store.chat(&chat) else { return };
+        let indices: Vec<usize> = match rows {
+            Some(r) => self.rows.get(r).unwrap_or_default().iter().rev().filter_map(|row| match row {
+                Row::Message { index, .. } => Some(*index),
+                _ => None,
+            }).collect(),
+            None => (c.messages.len().saturating_sub(NEWEST)..c.messages.len()).rev().collect(),
+        };
+        let tr = self.translations.borrow();
+        let fresh: Vec<usize> = indices
+            .into_iter()
+            .filter(|&i| c.messages.get(i).is_some_and(|m| !m.mine && !m.content.trim().is_empty() && !tr.has(&m.id, &m.content, &to)))
             .collect();
-        (streak, std::sync::Arc::new(writer))
+        drop(tr);
+        if fresh.is_empty() {
+            return;
+        }
+        let mut writers: std::collections::HashMap<&str, vector_translate::Writer> = Default::default();
+        let mut jobs = Vec::new();
+        let mut tr = self.translations.borrow_mut();
+        for i in fresh {
+            let m = &c.messages[i];
+            let writer = match sender(c, m) {
+                Some(who) => writers.entry(who).or_insert_with(|| writer_of(&store, who)).clone(),
+                None => Default::default(),
+            };
+            jobs.extend(tr.auto(&m.id, &m.content, &writer, to.clone()));
+        }
+        drop(tr);
+        drop(store);
+        for job in jobs {
+            self.translate_job(job, cx);
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
     }
 
     fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
-            Job::Translate { id, text, writer, from, to } => {
-                let rx = backend::translate::translate(text, writer, from, to);
+            Job::Translate { id, text, writer, asked, from, to } => {
+                let rx = backend::translate::translate(text, writer, asked, from, to);
                 cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
                     this.update(cx, |this, cx| {
