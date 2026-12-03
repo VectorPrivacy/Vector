@@ -98,6 +98,44 @@ pub mod whisper {
             *cache = None;
         }
     }
+
+    unsafe extern "C" {
+        fn _exit(code: i32) -> !;
+    }
+
+    /// At quit: free the context, waiting up to two seconds for a transcription that holds it.
+    /// One still running then would leave ggml's Metal buffers alive into its exit teardown,
+    /// which aborts: the process leaves at once instead (`VECTOR_WHISPER_EXIT_WAIT=0`: neither
+    /// waits nor leaves early, as before).
+    pub fn release_for_exit() {
+        if std::env::var_os("VECTOR_WHISPER_EXIT_WAIT").is_some_and(|v| v == "0") {
+            unload();
+            return;
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match WHISPER_CTX_CACHE.try_lock() {
+                // Held from here to exit: a transcription still loading its model can't start
+                // ggml after the context is gone.
+                Ok(mut cache) => {
+                    *cache = None;
+                    std::mem::forget(cache);
+                    return;
+                }
+                Err(std::sync::TryLockError::Poisoned(p)) => {
+                    let mut cache = p.into_inner();
+                    *cache = None;
+                    std::mem::forget(cache);
+                    return;
+                }
+                Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                // SAFETY: ends the process, as the quit under way was about to.
+                Err(std::sync::TryLockError::WouldBlock) => unsafe { _exit(0) },
+            }
+        }
+    }
 }
 #[path = "../../../../src-tauri/src/voice.rs"]
 #[allow(dead_code, unexpected_cfgs)]

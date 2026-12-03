@@ -267,6 +267,16 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             answer(json!({ "probes_name_runs_ms": probes, "threads_name_cpu_ms": threads }));
         }
         "media" => answer(json!({ "shown": window.set_media_layers_allowed(rest != "0") })),
+        // A real transcription of a file, for the quit-after-Whisper check.
+        "whisper" => {
+            let input = vector_media::audio_engine::AudioInput::File(rest.into());
+            tauri::async_runtime::spawn(async move {
+                let r = crate::backend::transcribe::transcribe(input).await;
+                eprintln!("[devctl] whisper: {}", r.as_ref().map_or_else(|e| format!("failed {e}"), |_| "done".into())); // i18n-exempt: dev log
+            });
+        }
+        // The app's own quit, as the menu's Quit runs it.
+        "quit" => cx.quit(),
         "overlay" => {
             gpui::set_overlay_layer(rest != "0");
             window.refresh();
