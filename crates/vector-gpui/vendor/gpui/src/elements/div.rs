@@ -54,6 +54,10 @@ const DEFAULT_TOOLTIP_SHOW_DELAY: Duration = Duration::from_millis(500);
 const HOVERABLE_TOOLTIP_HIDE_DELAY: Duration = Duration::from_millis(500);
 
 /// The styling information for a given group.
+
+static ACTIVE_REFRESH: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_ACTIVE_REFRESH").is_some_and(|v| v == "1"));
+
 pub struct GroupStyle {
     /// The identifier for this group.
     pub group: SharedString,
@@ -3592,12 +3596,23 @@ impl Interactivity {
                 .get_or_insert_with(Default::default)
                 .clone();
 
+            // A press changes only this element's active style: none, nothing to redraw; else
+            // its view alone (VECTOR_ACTIVE_REFRESH=1: the whole window on every press, as before).
+            let current_view = window.current_view();
+            let styled = self.active_style.is_some() || self.group_active_style.is_some();
+            let pressed = move |window: &mut Window, cx: &mut App| {
+                if *ACTIVE_REFRESH {
+                    window.refresh();
+                } else if styled {
+                    cx.notify(current_view);
+                }
+            };
             {
                 let active_state = active_state.clone();
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _cx| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && active_state.borrow().is_clicked() {
                         *active_state.borrow_mut() = ElementClickedState::default();
-                        window.refresh();
+                        pressed(window, cx);
                     }
                 });
             }
@@ -3608,7 +3623,7 @@ impl Interactivity {
                     .as_ref()
                     .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
                 let hitbox = hitbox.clone();
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, _cx| {
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && !window.default_prevented() {
                         let group_hovered = active_group_hitbox
                             .is_some_and(|group_hitbox_id| group_hitbox_id.is_hovered(window));
@@ -3618,7 +3633,7 @@ impl Interactivity {
                                 group: group_hovered,
                                 element: element_hovered,
                             };
-                            window.refresh();
+                            pressed(window, cx);
                         }
                     }
                 });

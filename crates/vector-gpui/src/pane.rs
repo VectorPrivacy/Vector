@@ -54,18 +54,23 @@ pub struct Panes {
 impl Panes {
     pub fn new(cx: &mut Context<VectorApp>) -> Self {
         let app = cx.entity().downgrade();
-        let mut pane = || cx.new(|_| Pane { app: app.clone(), build: None });
+        // The hitch census names each by its role.
+        let mut pane = |name: &'static str| {
+            let p = cx.new(|_| Pane { app: app.clone(), build: None });
+            gpui::hitch::name_view(p.entity_id().as_u64(), name);
+            p
+        };
         Self {
-            side: pane(),
-            rail: pane(),
-            chat: pane(),
-            members: pane(),
-            timeline: pane(),
-            overlay: pane(),
-            veil: pane(),
-            chrome: pane(),
-            settings: pane(),
-            start: pane(),
+            side: pane("side"),
+            rail: pane("rail"),
+            chat: pane("chat"),
+            members: pane("members"),
+            timeline: pane("timeline"),
+            overlay: pane("overlay"),
+            veil: pane("veil"),
+            chrome: pane("chrome"),
+            settings: pane("settings"),
+            start: pane("start"),
         }
     }
 }

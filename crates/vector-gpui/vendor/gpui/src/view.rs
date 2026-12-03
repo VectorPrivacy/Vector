@@ -458,7 +458,10 @@ impl<V: View> Element for ViewElement<V> {
             // Stateful path.
             #[cfg(feature = "profiler")]
             let start = window.window_profiler.begin_view();
-            let timed = crate::draw_stats::views_on().then(std::time::Instant::now);
+            let timed = crate::draw_stats::views_on().then(|| {
+                crate::window::hitch::view_enter();
+                std::time::Instant::now()
+            });
             let prepainted = prepaint_view(
                 entity_id,
                 global_id,
@@ -470,7 +473,9 @@ impl<V: View> Element for ViewElement<V> {
                 self.respawn.as_ref(),
             );
             if let Some(at) = timed {
-                crate::draw_stats::view(self.view_type_name, entity_id.as_u64(), 0, at.elapsed());
+                let took = at.elapsed();
+                crate::window::hitch::view_exit(self.view_type_name, entity_id.as_u64(), took);
+                crate::draw_stats::view(self.view_type_name, entity_id.as_u64(), 0, took);
             }
             #[cfg(feature = "profiler")]
             window.window_profiler.end_view(

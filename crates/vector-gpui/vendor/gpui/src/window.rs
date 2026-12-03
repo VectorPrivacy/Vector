@@ -13114,7 +13114,52 @@ pub mod hitch {
         /// Held frames that waited past the budget, by where the hold was asked for: how many,
         /// the longest wait, and the slowest thing that longest one waited on.
         holds: FxHashMap<Option<&'static Location<'static>>, (u32, Duration, String)>,
+        /// Over-budget frames whose prepaint was mostly one view's own (children excluded):
+        /// that view, how many frames, its summed and longest own time, and keyed rows built.
+        views: FxHashMap<&'static str, (u32, Duration, Duration, u64)>,
         since: Option<Instant>,
+    }
+
+    /// The frame under way: each timed view's own prepaint, children excluded, and the keyed
+    /// rows it built rather than replayed.
+    #[derive(Default)]
+    struct FrameViews {
+        stack: Vec<Duration>,
+        own: Vec<(&'static str, u64, Duration)>,
+        keyed_built: u64,
+    }
+
+    thread_local! {
+        static VIEWS: RefCell<FrameViews> = RefCell::new(FrameViews::default());
+        static VIEW_NAMES: RefCell<FxHashMap<u64, &'static str>> = RefCell::new(FxHashMap::default());
+    }
+
+    /// A view the census names by its role (a pane) rather than its type.
+    pub fn name_view(entity: u64, name: &'static str) {
+        VIEW_NAMES.with(|n| n.borrow_mut().insert(entity, name));
+    }
+
+    pub(crate) fn view_enter() {
+        VIEWS.with(|v| v.borrow_mut().stack.push(Duration::ZERO));
+    }
+
+    pub(crate) fn view_exit(name: &'static str, entity: u64, took: Duration) {
+        VIEWS.with(|v| {
+            let mut v = v.borrow_mut();
+            let children = v.stack.pop().unwrap_or_default();
+            if let Some(parent) = v.stack.last_mut() {
+                *parent += took;
+            }
+            let own = took.saturating_sub(children);
+            match v.own.iter_mut().find(|(_, e, _)| *e == entity) {
+                Some(slot) => slot.2 += own,
+                None => v.own.push((name, entity, own)),
+            }
+        });
+    }
+
+    pub(crate) fn keyed_built() {
+        VIEWS.with(|v| v.borrow_mut().keyed_built += 1);
     }
 
     thread_local! {
@@ -13132,6 +13177,7 @@ pub mod hitch {
             return None;
         }
         FRAME.with(|f| *f.borrow_mut() = Some((Instant::now(), [Duration::ZERO; PARTS])));
+        VIEWS.with(|v| *v.borrow_mut() = FrameViews::default());
         Some(FrameGuard)
     }
 
@@ -13176,6 +13222,17 @@ pub mod hitch {
                 if total > t.worst_frame.0 {
                     t.worst_frame = (total, parts);
                 }
+                VIEWS.with(|v| {
+                    let v = v.borrow();
+                    if let Some(&(name, entity, own)) = v.own.iter().max_by_key(|(_, _, d)| *d) {
+                        let name = VIEW_NAMES.with(|n| n.borrow().get(&entity).copied()).unwrap_or(name);
+                        let e = t.views.entry(name).or_default();
+                        e.0 += 1;
+                        e.1 += own;
+                        e.2 = e.2.max(own);
+                        e.3 += v.keyed_built;
+                    }
+                });
             });
         }
     }
@@ -13250,6 +13307,19 @@ pub mod hitch {
                 t.inputs.0,
                 ms(t.inputs.1),
             );
+            if !t.views.is_empty() {
+                let mut views: Vec<_> = t.views.drain().collect();
+                views.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0));
+                let views: Vec<String> = views
+                    .iter()
+                    .take(6)
+                    .map(|(name, (n, sum, worst, built))| {
+                        let name = name.rsplit("::").next().unwrap_or(name);
+                        format!("{name} {n}x avg {} worst {} (rows built {})", ms(*sum / *n), ms(*worst), built / u64::from(*n))
+                    })
+                    .collect();
+                eprintln!("hitch census frames over {over} ms by own prepaint: {}", views.join("; "));
+            }
             if !t.holds.is_empty() {
                 let mut holds: Vec<_> = t.holds.drain().collect();
                 holds.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
@@ -13357,7 +13427,7 @@ pub mod draw_stats {
 
     /// Whether views time their prepaint and paint, for [`views_take`].
     pub fn views_on() -> bool {
-        VIEWS_ON.load(Ordering::Relaxed)
+        VIEWS_ON.load(Ordering::Relaxed) || super::hitch::on()
     }
 
     /// Starts or stops timing each view's prepaint and paint, children included.
@@ -13366,6 +13436,9 @@ pub mod draw_stats {
     }
 
     pub(crate) fn view(name: &'static str, entity: u64, phase: usize, took: std::time::Duration) {
+        if !VIEWS_ON.load(Ordering::Relaxed) {
+            return;
+        }
         let mut v = VIEWS.lock().unwrap_or_else(|e| e.into_inner());
         let at = match v.iter().position(|(n, e, ..)| *n == name && *e == entity) {
             Some(at) => at,
@@ -13398,6 +13471,9 @@ pub mod draw_stats {
     static KEYED_REPLAYED: AtomicU64 = AtomicU64::new(0);
 
     pub(crate) fn keyed(replayed: bool) {
+        if !replayed {
+            super::hitch::keyed_built();
+        }
         if replayed { &KEYED_REPLAYED } else { &KEYED_BUILT }.fetch_add(1, Ordering::Relaxed);
     }
 

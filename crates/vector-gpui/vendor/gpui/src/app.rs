@@ -3263,7 +3263,7 @@ impl App {
     pub(crate) fn settle_held(&mut self) -> bool {
         let Some(deadline) = self.frame_hold.until else { return false };
         let census = crate::window::hitch::on();
-        let mut note = |hold: &mut FrameHold, at: std::time::Instant, what: &dyn Fn() -> String| {
+        let note = |hold: &mut FrameHold, at: std::time::Instant, what: &dyn Fn() -> String| {
             let took = at.elapsed();
             if census && hold.slowest.as_ref().is_none_or(|(d, _)| took > *d) {
                 hold.slowest = Some((took, what()));
