@@ -765,7 +765,9 @@ fn cohort_rule(
     let mut clusters: BTreeMap<String, BTreeMap<[u8; 32], Vec<&MessageSignal>>> = BTreeMap::new();
     for m in corpus {
         let key = normalize::skeleton(&m.text, codes);
-        if key.is_empty() {
+        // "gm", "hello", "welcome": too short to carry a payload, and what a wave of
+        // newcomers says.
+        if key.chars().count() < caps::MIN_SKELETON_LEN {
             continue;
         }
         clusters.entry(key).or_default().entry(m.author.0).or_default().push(m);
