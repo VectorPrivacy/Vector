@@ -3159,6 +3159,11 @@ impl App {
         self.asset_entry::<A>(source).get()
     }
 
+    /// The element arena: bytes held, and bytes of it the last frame used.
+    pub fn element_arena_census(&self) -> (usize, usize) {
+        self.element_arena.borrow().census()
+    }
+
     /// Pictures the asset cache holds decoded (avatars, banners, files by path): how many, their
     /// bytes and frames. For a memory census.
     pub fn image_assets_census(&self) -> (usize, usize, usize) {

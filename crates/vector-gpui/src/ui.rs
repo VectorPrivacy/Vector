@@ -17497,15 +17497,18 @@ impl VectorApp {
                     };
                     let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
                     let (lines, line_bytes) = window.text_system().layout_census();
+                    let (arena, arena_used) = cx.element_arena_census();
                     let store = app.store.borrow();
                     let messages: usize = store.chats.iter().map(|c| c.messages.len()).sum();
                     let reactions: usize = store.chats.iter().flat_map(|c| &c.messages).map(|m| m.reactions.len()).sum();
                     format!(
-                        "memory census: footprint {} MB, malloc in use {} of {} MB, graphics {} MB, gpu atlas {} MB, instances {} MB | pictures: {}; {}; {}; {}; {}; video {} | assets (avatars, banners, files) {assets}x {:.1} MB {asset_frames}f | shaped lines {lines} {:.1} MB | chats {} messages {messages} reactions {reactions} profiles {}", // i18n-exempt: diagnostic log
+                        "memory census: footprint {} MB, malloc in use {} of {} MB, graphics {} MB, gpu atlas {} MB, instances {} MB | pictures: {}; {}; {}; {}; {}; video {} | assets (avatars, banners, files) {assets}x {:.1} MB {asset_frames}f | shaped lines {lines} {:.1} MB | element arena {:.1} MB, last frame {:.1} MB | chats {} messages {messages} reactions {reactions} profiles {}", // i18n-exempt: diagnostic log
                         mem["footprint"], mem["malloc_in_use"], mem["malloc_allocated"], mem["graphics"], mem["gpu_atlas"], mem["gpu_instances"],
                         kind("custom"), kind("images"), kind("thumbs"), kind("linked"), kind("streams"), caches["video_clips"],
                         asset_bytes as f64 / 1048576.,
                         line_bytes as f64 / 1048576.,
+                        arena as f64 / 1048576.,
+                        arena_used as f64 / 1048576.,
                         store.chats.len(),
                         store.profiles.len(),
                     )

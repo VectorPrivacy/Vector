@@ -81,6 +81,11 @@ use crate::util::{
 };
 pub use prompts::*;
 
+/// Animations stepping on screen force a full draw every 30 s only with
+/// `VECTOR_REST_FULL_DRAW=1`: the caches' sweeps count a stepped picture as on screen instead.
+static REST_FULL_DRAW: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_REST_FULL_DRAW").is_some_and(|v| v == "1"));
+
 /// Default window size used when no explicit size is provided.
 pub const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1536.), px(1095.));
 
@@ -6765,7 +6770,7 @@ impl Window {
         if !self.is_window_active()
             || cx.reduce_motion()
             || crate::elements::animations_asleep()
-            || self.last_full_draw.elapsed() > FULL_DRAW_EVERY
+            || (*REST_FULL_DRAW && self.last_full_draw.elapsed() > FULL_DRAW_EVERY)
         {
             self.refresh();
             return;
@@ -7058,6 +7063,11 @@ impl Window {
 
     /// Whether any frame of `data` is in the scene on screen.
     pub fn image_on_screen(&self, data: &RenderImage) -> bool {
+        // A picture stepping on screen (its tile swapped in, or a compositor layer showing it)
+        // is drawn still, with no render to stamp its caches' use.
+        if self.rendered_frame.animated.iter().any(|a| a.data.id == data.id) {
+            return true;
+        }
         let tiles: Vec<AtlasTile> = (0..data.frame_count())
             .filter_map(|frame_index| {
                 let key = RenderImageParams { image_id: data.id, frame_index }.into();

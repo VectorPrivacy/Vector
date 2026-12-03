@@ -85,6 +85,8 @@ pub struct Arena {
     current_chunk_index: usize,
     chunk_size: NonZeroUsize,
     scope_depth: usize,
+    /// Chunks the last cleared frame used.
+    used_last: usize,
 }
 
 impl Drop for Arena {
@@ -103,11 +105,18 @@ impl Arena {
             current_chunk_index: 0,
             chunk_size,
             scope_depth: 0,
+            used_last: 1,
         }
     }
 
     pub fn capacity(&self) -> usize {
         self.chunks.len() * self.chunk_size.get()
+    }
+
+    /// Bytes held (chunks plus the drop list), and bytes of chunks the last cleared frame used.
+    pub fn census(&self) -> (usize, usize) {
+        let held = self.capacity() + self.elements.capacity() * std::mem::size_of::<ArenaElement>();
+        (held, self.used_last * self.chunk_size.get())
     }
 
     /// Marks the start of a scope (e.g. a window draw) whose allocations must stay
@@ -151,6 +160,7 @@ impl Arena {
         self.valid.set(false);
         self.valid = Rc::new(Cell::new(true));
         self.elements.clear();
+        self.used_last = self.current_chunk_index + 1;
         for chunk_index in 0..=self.current_chunk_index {
             self.chunks[chunk_index].reset();
         }

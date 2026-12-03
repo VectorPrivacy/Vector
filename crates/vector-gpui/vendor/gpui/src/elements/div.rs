@@ -4093,7 +4093,9 @@ impl Fade {
         match self.since {
             Some(t) => {
                 let k = (now.saturating_duration_since(t).as_secs_f32() / ease.as_secs_f32().max(1e-3)).min(1.);
-                self.from + (to - self.from) * css_ease(k)
+                // Exactly the end once the ease has run: `from + (to - from)` can round short of it,
+                // and a fade short of its end asks for frames forever.
+                if k >= 1. { to } else { self.from + (to - self.from) * css_ease(k) }
             }
             None => to,
         }
