@@ -705,9 +705,10 @@ pub fn console_report(
         let score = worst.map(|(_, s)| s.confidence).unwrap_or(0);
         let band = worst.map(|(_, s)| s.band).unwrap_or(Band::Clear);
         let proven_score = reports.iter().map(|(_, s)| s.proven).max().unwrap_or(0);
-        // Heuristics alone (a join burst, a quiet newcomer) ask for a look until they reach
-        // Flagged; anything a rule can prove is acted on at once.
-        let actionable = !convictions.is_empty() && (matches!(band, Band::Flagged | Band::Alert) || proven_score > 0);
+        // Below Flagged, only something the member provably posted pre-selects them:
+        // a join burst and the newcomer facts it arms ask for a look.
+        let actionable = (matches!(band, Band::Flagged | Band::Alert) && !convictions.is_empty())
+            || convictions.iter().any(|c| c.basis == Basis::Deterministic && c.citation_count > 0);
         // The console's four verdicts, from the engine's own vocabulary.
         let verdict = if shield == Shield::Protected {
             protected += 1;
@@ -1722,5 +1723,205 @@ mod tests {
         let mut spaced = String::from_utf8(a.clone()).unwrap();
         spaced.push(' ');
         assert_ne!(hash_policy_bytes(&a), hash_policy_bytes(spaced.as_bytes()));
+    }
+}
+
+#[cfg(test)]
+mod raid_scenarios {
+    use super::*;
+    use nostr_sdk::prelude::Keys;
+    use std::collections::BTreeMap;
+
+    const NOW: u64 = 1_800_000_000_000;
+    const MIN: u64 = 60_000;
+    const HOUR: u64 = 3_600_000;
+    const DAY: u64 = 24 * HOUR;
+
+    struct Community {
+        members: Vec<MemberSignal>,
+        facts: BTreeMap<String, MemberFacts>,
+        messages: Vec<MessageSignal>,
+        groups: BTreeMap<String, &'static str>,
+        next: u32,
+    }
+
+    impl Community {
+        fn new() -> Self {
+            Community { members: vec![], facts: BTreeMap::new(), messages: vec![], groups: BTreeMap::new(), next: 0 }
+        }
+
+        fn join(&mut self, group: &'static str, at: u64, lifetime: u64, texts: &[(u64, String)]) {
+            let pk = Keys::generate().public_key();
+            let subject = SubjectId(pk.to_bytes());
+            for (t, text) in texts {
+                self.next += 1;
+                let mut id = [0u8; 32];
+                id[..4].copy_from_slice(&self.next.to_be_bytes());
+                self.messages.push(MessageSignal { id: MessageId(id), author: subject, channel: Hash32([0x0a; 32]), at_ms: *t, text: text.clone(), mentions: 0 });
+            }
+            let first = texts.iter().map(|(t, _)| *t).min().or(if lifetime > 0 { Some(at + HOUR) } else { None });
+            self.members.push(MemberSignal {
+                subject,
+                joined_at_ms: Some(at),
+                roles: vec![],
+                is_staff: false,
+                lifetime_messages: lifetime.max(texts.len() as u64),
+                first_post_ms: first,
+            });
+            let npub = pk.to_bech32().unwrap();
+            self.facts.insert(npub.clone(), MemberFacts::default());
+            self.groups.insert(npub, group);
+        }
+
+        /// `n` regulars spread over `days`, a third of them chatting this week.
+        fn established(&mut self, n: u64, days: u64) {
+            for i in 0..n {
+                let at = NOW - days * DAY + i * (days * DAY / n.max(1));
+                let texts: Vec<(u64, String)> = if i % 3 == 0 {
+                    (0..4).map(|k| (NOW - (k + 1) * 7 * HOUR - i * MIN, format!("regular {i} talking about topic {} today", ["rust", "relays", "music", "nostr"][k as usize]))).collect()
+                } else {
+                    vec![]
+                };
+                self.join("regular", at, 12, &texts);
+            }
+        }
+
+        /// Steady arrivals at `per_day` over the `days` before the recent window.
+        fn steady(&mut self, per_day: u64, days: u64) {
+            let total = per_day * days;
+            let start = NOW - 4 * DAY - days * DAY;
+            for i in 0..total {
+                self.join("steady", start + i * (days * DAY / total), 3, &[]);
+            }
+        }
+
+        /// Returns (group -> (members, unticked)), whether a raid banner shows.
+        fn run(&self) -> (BTreeMap<&'static str, (usize, usize)>, bool) {
+            let owner = Keys::generate().public_key();
+            let signals = Signals {
+                owner: SubjectId(owner.to_bytes()),
+                members: self.members.clone(),
+                messages: self.messages.clone(),
+                channels: vec![Hash32([0x0a; 32])],
+                relays: vec![],
+                requested_from: 0,
+                requested_to: NOW,
+                confirmed_from: 0,
+                confirmed_to: NOW,
+                roster_version: Hash32([0; 32]),
+            };
+            let policy = default_policy();
+            let bytes = serde_json::to_vec(&policy).unwrap();
+            let lp = LoadedPolicy { hash: hash_policy_bytes(&bytes), policy, activated_at: None };
+            let report = evaluate_as(&signals, &[lp], &[], NOW, EvalMode::Admin);
+            let console = console_report(&report, &self.facts, NOW / 1000);
+            let mut out: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+            for m in console["members"].as_array().unwrap() {
+                let g = self.groups[m["npub"].as_str().unwrap()];
+                let e = out.entry(g).or_default();
+                e.0 += 1;
+                if m["verdict"] == "suspect" {
+                    e.1 += 1;
+                }
+            }
+            (out, console["raid_detected"].as_bool().unwrap_or(false))
+        }
+    }
+
+    fn wave(c: &mut Community, group: &'static str, n: u64, start: u64, spacing: u64, say: impl Fn(u64) -> Vec<(u64, String)>) {
+        for i in 0..n {
+            let at = start + i * spacing;
+            c.join(group, at, 0, &say(i).into_iter().map(|(dt, s)| (at + dt, s)).collect::<Vec<_>>());
+        }
+    }
+
+    type Outcome = (BTreeMap<&'static str, (usize, usize)>, bool);
+
+    fn unticked(r: &Outcome, g: &str) -> usize {
+        r.0.get(g).map(|x| x.1).unwrap_or(0)
+    }
+
+    fn community() -> Community {
+        let mut c = Community::new();
+        c.established(300, 200);
+        c
+    }
+
+    fn assert_left_alone(r: &Outcome, g: &str) {
+        assert_eq!(unticked(r, g), 0, "{g}: {r:?}");
+        assert_eq!(unticked(r, "regular"), 0, "{g}: {r:?}");
+        assert!(!r.1, "{g} raised a raid banner: {r:?}");
+    }
+
+    fn greeting(i: u64) -> String {
+        format!("hey all, newcomer {} here from the {} thread", ["one", "two", "three", "four", "five"][(i % 5) as usize], ["damus", "primal", "amethyst"][(i % 3) as usize])
+    }
+
+    #[test]
+    fn a_wave_from_a_popular_post_is_left_alone() {
+        let mut c = community();
+        wave(&mut c, "talking", 25, NOW - 2 * HOUR, 12_000, |i| vec![(2 * MIN, greeting(i))]);
+        assert_left_alone(&c.run(), "talking");
+
+        let mut c = community();
+        wave(&mut c, "silent", 25, NOW - 2 * HOUR, 12_000, |_| vec![]);
+        assert_left_alone(&c.run(), "silent");
+
+        let mut c = community();
+        wave(&mut c, "late", 25, NOW - 30 * HOUR, 12_000, |_| vec![]);
+        assert_left_alone(&c.run(), "late");
+    }
+
+    #[test]
+    fn newcomers_greeting_alike_are_left_alone() {
+        let mut c = community();
+        wave(&mut c, "gm", 25, NOW - 2 * HOUR, 12_000, |i| vec![(MIN, ["gm", "hi", "hello!", "GM!!", "welcome"][(i % 5) as usize].to_string())]);
+        assert_left_alone(&c.run(), "gm");
+
+        let mut c = community();
+        wave(&mut c, "hello", 6, NOW - 2 * HOUR, 30_000, |_| vec![(MIN, "Hello everyone!".to_string())]);
+        assert_left_alone(&c.run(), "hello");
+    }
+
+    #[test]
+    fn a_busy_community_spiking_is_left_alone() {
+        let mut c = community();
+        c.steady(40, 30);
+        wave(&mut c, "spike", 20, NOW - 3 * HOUR, 15_000, |_| vec![]);
+        let r = c.run();
+        assert_left_alone(&r, "spike");
+        assert_eq!(unticked(&r, "steady"), 0);
+    }
+
+    #[test]
+    fn an_old_wave_is_never_raised_again() {
+        let mut c = community();
+        wave(&mut c, "old", 16, NOW - 18 * DAY, 15_000, |_| vec![]);
+        assert_left_alone(&c.run(), "old");
+    }
+
+    #[test]
+    fn a_spam_raid_is_caught_whole() {
+        let mut c = community();
+        wave(&mut c, "raid", 30, NOW - HOUR, 2_000, |i| vec![(30_000, format!("FREE AIRDROP {i} claim now at scamlink dot com"))]);
+        let r = c.run();
+        assert_eq!(unticked(&r, "raid"), 30, "{r:?}");
+        assert_eq!(unticked(&r, "regular"), 0);
+        assert!(r.1, "a spam raid raises the banner");
+
+        // A small one too, and spread over minutes.
+        let mut c = community();
+        wave(&mut c, "raid", 4, NOW - HOUR, 90_000, |_| vec![(10_000, "claim your free airdrop now at scamlink dot com".into())]);
+        let r = c.run();
+        assert_eq!(unticked(&r, "raid"), 4, "{r:?}");
+    }
+
+    #[test]
+    fn a_templated_raid_is_caught() {
+        let mut c = community();
+        wave(&mut c, "raid", 30, NOW - HOUR, 2_000, |i| vec![(30_000, format!("message number {i} with words {}", ["alpha beta", "gamma delta", "epsilon", "zeta eta theta"][(i % 4) as usize]))]);
+        let r = c.run();
+        assert_eq!(unticked(&r, "raid"), 30, "{r:?}");
+        assert!(r.1);
     }
 }

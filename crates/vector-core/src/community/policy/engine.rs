@@ -765,7 +765,9 @@ fn cohort_rule(
     let mut clusters: BTreeMap<String, BTreeMap<[u8; 32], Vec<&MessageSignal>>> = BTreeMap::new();
     for m in corpus {
         let key = normalize::skeleton(&m.text, codes);
-        if key.is_empty() {
+        // "gm", "hello", "welcome": too short to carry a payload, and what a wave of
+        // newcomers says.
+        if key.chars().count() < caps::MIN_SKELETON_LEN {
             continue;
         }
         clusters.entry(key).or_default().entry(m.author.0).or_default().push(m);
@@ -977,9 +979,16 @@ fn join_burst_rule(
         .iter()
         .filter(|m| m.subject != signals.owner)
         .filter_map(|m| m.joined_at_ms.map(|at| (at, m.subject)))
-        .filter(|(at, _)| *at <= now_ms)
         .collect();
     joins.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1 .0.cmp(&b.1 .0)));
+    // Only ever narrows the plain densest-window reading: whatever else changes,
+    // nobody is convicted who that would have spared.
+    let (any_start, any_len) = densest_joins(&joins, gap_secs.saturating_mul(1000));
+    if any_len < min as usize {
+        return;
+    }
+    let plain: BTreeSet<[u8; 32]> = joins[any_start..any_start + any_len].iter().map(|(_, s)| s.0).collect();
+    joins.retain(|(at, _)| *at <= now_ms);
     let gap_ms = gap_secs.min(BURST_MAX_GAP_SECS).saturating_mul(1000);
     let recent_floor = now_ms.saturating_sub(BURST_RECENT_MS);
     let split = joins.partition_point(|(at, _)| *at < recent_floor);
@@ -995,7 +1004,7 @@ fn join_burst_rule(
         size: best_len as u32,
     }];
     for (_, subject) in window {
-        if subject_exempt(subject) || gated(shields, subject, rule, usize::from(rule.pierces_trusted)) {
+        if !plain.contains(&subject.0) || subject_exempt(subject) || gated(shields, subject, rule, usize::from(rule.pierces_trusted)) {
             continue;
         }
         let before = out.convictions.len();
@@ -2236,5 +2245,14 @@ mod tests {
             (0..6000u64).map(|i| (floor - 1 - i * (BURST_BASELINE_MS / 6000), sid((i % 200) as u8))).collect();
         older.sort_by_key(|(at, _)| *at);
         assert!(burst_bar(&older, 300_000, floor, 12) > 12, "a steady stream raises the bar");
+    }
+
+    #[test]
+    fn nobody_is_convicted_whom_the_plain_densest_window_spared() {
+        let floor = NOW - BURST_RECENT_MS;
+        let mut members: Vec<MemberSignal> = (0..3).map(|i| joined_at(i, floor - 100_000 + u64::from(i) * 1_000)).collect();
+        members.extend((0..10).map(|i| joined_at(0x10 + i, floor + 1 + u64::from(i) * 10_000)));
+        members.extend((0..12).map(|i| joined_at(0x40 + i, NOW - HOUR + u64::from(i) * 10_000)));
+        assert_eq!(burst_convicted(members), 0);
     }
 }
