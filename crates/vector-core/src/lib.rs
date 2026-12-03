@@ -1574,17 +1574,34 @@ impl VectorCore {
     /// id tiebreaks inside a same-millisecond burst, giving a total order that
     /// can't skip or re-serve across pages. Local only: sync older history in
     /// from relays first.
+    ///
+    /// STATE holds only a window (after a restart, nothing from before it), so
+    /// the store is read too. STATE's copy of a message wins: it holds what was
+    /// just applied and not yet saved.
     pub async fn get_messages_before(
         &self,
         chat_id: &str,
         before: Option<(u64, &str)>,
         limit: usize,
     ) -> Vec<Message> {
-        let state = state::STATE.lock().await;
-        let Some(chat) = state.get_chat(chat_id) else {
-            return Vec::new();
+        let mut page = {
+            let state = state::STATE.lock().await;
+            match state.get_chat(chat_id) {
+                Some(chat) => page_before(chat.messages.messages(), &state.interner, before, limit),
+                None => Vec::new(),
+            }
         };
-        page_before(chat.messages.messages(), &state.interner, before, limit)
+        let stored = match crate::db::id_cache::get_chat_id_by_identifier(chat_id) {
+            Ok(chat) => crate::db::events::get_messages_before(chat, before, limit).await.unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        let held: std::collections::HashSet<String> = page.iter().map(|m| m.id.clone()).collect();
+        page.extend(stored.into_iter().filter(|m| !held.contains(&m.id)));
+        page.sort_by(|a, b| (a.at, a.id.as_str()).cmp(&(b.at, b.id.as_str())));
+        if page.len() > limit {
+            page.drain(..page.len() - limit);
+        }
+        page
     }
 
     /// Get a profile by npub.
