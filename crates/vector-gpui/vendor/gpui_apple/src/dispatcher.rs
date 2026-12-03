@@ -51,7 +51,7 @@ impl PlatformDispatcher for AppleDispatcher {
     fn dispatch_on_main_thread(&self, runnable: RunnableVariant, _priority: Priority) {
         let context = runnable.into_raw().as_ptr() as *mut c_void;
         unsafe {
-            DispatchQueue::main().exec_async_f(context, trampoline);
+            DispatchQueue::main().exec_async_f(context, main_trampoline);
         }
     }
 
@@ -187,6 +187,20 @@ fn set_audio_thread_priority() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+/// [`trampoline`] on the main thread, a long task counted for the hitch census.
+extern "C" fn main_trampoline(context: *mut c_void) {
+    let runnable =
+        unsafe { Runnable::<RunnableMeta>::from_raw(NonNull::new_unchecked(context as *mut ())) };
+
+    let location = runnable.metadata().location;
+    let spawned = runnable.metadata().spawned;
+    gpui::profiler::update_running_task(spawned, location);
+    let at = std::time::Instant::now();
+    runnable.run();
+    gpui::hitch::task(location, at.elapsed());
+    gpui::profiler::save_task_timing();
 }
 
 extern "C" fn trampoline(context: *mut c_void) {

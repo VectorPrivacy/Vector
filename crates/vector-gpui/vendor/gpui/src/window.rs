@@ -2204,6 +2204,7 @@ impl Window {
                 // force a second, redundant render on the next frame.
                 let force_render =
                     mem::take(&mut deferred_force_render) || request_frame_options.force_render;
+                let _hitch = hitch::frame();
 
                 let power_state = handle
                     .update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()))
@@ -2283,6 +2284,7 @@ impl Window {
 
                 let pending_next_frame_callbacks = next_frame_callbacks.take();
                 if !pending_next_frame_callbacks.is_empty() {
+                    let callbacks_at = Instant::now();
                     handle
                         .update(&mut cx, |_, window, cx| {
                             for callback in pending_next_frame_callbacks {
@@ -2296,6 +2298,7 @@ impl Window {
                             )
                         })
                         .log_err();
+                    hitch::part(hitch::CALLBACKS, callbacks_at.elapsed());
                 }
 
                 let should_draw = invalidator.is_dirty() || force_render;
@@ -2319,7 +2322,11 @@ impl Window {
                 };
                 if hold.is_some() {
                     measure("frame duration", || {
+                        let held_at = Instant::now();
+                        let inner = hitch::parts_sum();
                         draw_held(&handle, &mut cx, force_render);
+                        // The wait alone: the draw within it is counted by its own parts.
+                        hitch::part(hitch::HOLD, held_at.elapsed().saturating_sub(hitch::parts_sum().saturating_sub(inner)));
                     })
                 } else if should_draw {
                     measure("frame duration", || {
@@ -2539,13 +2546,16 @@ impl Window {
         platform_window.on_input({
             let mut cx = cx.to_async();
             Box::new(move |event| {
-                handle
+                let at = Instant::now();
+                let result = handle
                     .update(&mut cx, |_, window, cx| window.dispatch_event(event, cx))
                     .with_context(|| {
                         format!("dispatching input for window {:?}", handle.window_id())
                     })
                     .log_err()
-                    .unwrap_or(DispatchEventResult::default())
+                    .unwrap_or(DispatchEventResult::default());
+                hitch::input(at.elapsed());
+                result
             })
         });
         platform_window.on_hit_test_window_control({
@@ -4404,6 +4414,7 @@ impl Window {
             let probe = draw_stats::probe_start();
             self.place_media_layers();
             draw_stats::probe_since("place_media_layers", probe);
+            hitch::part(hitch::PLACE, presenting.elapsed());
             self.draw_held_frames();
         }
         let overlay = &self.rendered_frame.overlay;
@@ -4412,6 +4423,7 @@ impl Window {
             self.overlay_shown = !overlay.is_empty();
             let at = Instant::now();
             self.platform_window.draw_overlay(self.overlay_shown.then_some(overlay));
+            hitch::part(hitch::OVERLAY, at.elapsed());
             draw_stats::probe_since("overlay_draw", probe);
             // A drawing that waits on the compositor holds every frame behind it.
             if at.elapsed() > Duration::from_millis(20) && draw_stats::probe_start().is_some() {
@@ -4419,7 +4431,9 @@ impl Window {
             }
         }
         let probe = draw_stats::probe_start();
+        let drawing = Instant::now();
         self.platform_window.draw(&self.rendered_frame.scene);
+        hitch::part(hitch::DRAW, drawing.elapsed());
         draw_stats::probe_since("platform_draw", probe);
         draw_stats::presented(presenting.elapsed());
         redraw_census::presented();
@@ -4594,7 +4608,11 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::Paint);
         let paint_at = Instant::now();
         root_element.paint(self, cx);
-        draw_stats::phases([requested_at - phase_at, laid_out_at - requested_at, prepainted_at - laid_out_at, paint_at.elapsed()]);
+        let phases = [requested_at - phase_at, laid_out_at - requested_at, prepainted_at - laid_out_at, paint_at.elapsed()];
+        for (i, took) in phases.iter().enumerate() {
+            hitch::part(hitch::RENDER + i, *took);
+        }
+        draw_stats::phases(phases);
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         self.paint_inspector(inspector_element, cx);
@@ -13011,6 +13029,153 @@ pub mod redraw_census {
             t.draws = 0;
             t.presents = 0;
             t.since = Some(now);
+        });
+        super::hitch::report(Instant::now());
+    }
+}
+
+/// `GPUI_MEDIA_CENSUS=1`: every main-thread stretch over 20 ms, by what it was. Frames (each
+/// section's share), foreground tasks (by where they were spawned) and input dispatch; counts
+/// and times only, printed with the redraw census.
+pub mod hitch {
+    use std::cell::RefCell;
+    use std::panic::Location;
+    use std::time::{Duration, Instant};
+
+    use collections::FxHashMap;
+
+    const OVER: Duration = Duration::from_millis(20);
+
+    /// The parts of a frame, in [`Frame`]'s order.
+    pub const NAMES: [&str; 10] = [
+        "frame callbacks", "render", "layout", "prepaint", "paint", "frame hold", "layer placement",
+        "overlay draw", "platform draw", "other",
+    ];
+    pub const CALLBACKS: usize = 0;
+    pub const RENDER: usize = 1;
+    pub const HOLD: usize = 5;
+    pub const PLACE: usize = 6;
+    pub const OVERLAY: usize = 7;
+    pub const DRAW: usize = 8;
+    const OTHER: usize = 9;
+
+    #[derive(Default)]
+    struct Tally {
+        frames: u32,
+        frame_sum: [Duration; 10],
+        worst_frame: (Duration, [Duration; 10]),
+        tasks: FxHashMap<&'static Location<'static>, (u32, Duration)>,
+        inputs: (u32, Duration),
+        since: Option<Instant>,
+    }
+
+    thread_local! {
+        static FRAME: RefCell<Option<(Instant, [Duration; 10])>> = const { RefCell::new(None) };
+        static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
+    }
+
+    fn on() -> bool {
+        super::redraw_census::on()
+    }
+
+    /// Times one frame callback from here to the guard's drop.
+    pub(crate) fn frame() -> Option<FrameGuard> {
+        if !on() {
+            return None;
+        }
+        FRAME.with(|f| *f.borrow_mut() = Some((Instant::now(), [Duration::ZERO; 10])));
+        Some(FrameGuard)
+    }
+
+    /// `took` spent in part `ix` of the frame under way.
+    pub(crate) fn part(ix: usize, took: Duration) {
+        FRAME.with(|f| {
+            if let Some((_, parts)) = f.borrow_mut().as_mut() {
+                parts[ix] += took;
+            }
+        });
+    }
+
+    /// What the frame under way has counted in its parts so far.
+    pub(crate) fn parts_sum() -> Duration {
+        FRAME.with(|f| f.borrow().as_ref().map_or(Duration::ZERO, |(_, p)| p.iter().sum()))
+    }
+
+    pub(crate) struct FrameGuard;
+
+    impl Drop for FrameGuard {
+        fn drop(&mut self) {
+            let Some((start, mut parts)) = FRAME.with(|f| f.borrow_mut().take()) else { return };
+            let total = start.elapsed();
+            if total < OVER {
+                return;
+            }
+            let known: Duration = parts[..OTHER].iter().sum();
+            parts[OTHER] = total.saturating_sub(known);
+            TALLY.with(|t| {
+                let mut t = t.borrow_mut();
+                t.frames += 1;
+                for (sum, p) in t.frame_sum.iter_mut().zip(parts) {
+                    *sum += p;
+                }
+                if total > t.worst_frame.0 {
+                    t.worst_frame = (total, parts);
+                }
+            });
+        }
+    }
+
+    /// A foreground task that ran `took`, spawned at `at`.
+    pub fn task(at: &'static Location<'static>, took: Duration) {
+        if took < OVER || !on() {
+            return;
+        }
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            let e = t.tasks.entry(at).or_default();
+            e.0 += 1;
+            e.1 = e.1.max(took);
+        });
+    }
+
+    /// An input event whose dispatch took `took`.
+    pub(crate) fn input(took: Duration) {
+        if took < OVER || !on() {
+            return;
+        }
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            t.inputs.0 += 1;
+            t.inputs.1 = t.inputs.1.max(took);
+        });
+    }
+
+    pub(crate) fn report(now: Instant) {
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            let since = *t.since.get_or_insert(now);
+            if now.duration_since(since) < Duration::from_secs(10) {
+                return;
+            }
+            let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.;
+            let parts = |p: &[Duration; 10]| {
+                NAMES.iter().zip(p).filter(|(_, d)| **d >= Duration::from_micros(500)).map(|(n, d)| format!("{n} {}", ms(*d))).collect::<Vec<_>>().join(", ")
+            };
+            let mut tasks: Vec<_> = t.tasks.drain().collect();
+            tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
+            let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
+            eprintln!(
+                "hitch census {:.0}s: frames over 20 ms {} (worst {} ms: {}; all: {}) | tasks over 20 ms: {} | input over 20 ms {} (worst {} ms)",
+                now.duration_since(since).as_secs_f64(),
+                t.frames,
+                ms(t.worst_frame.0),
+                parts(&t.worst_frame.1),
+                parts(&t.frame_sum),
+                if tasks.is_empty() { "none".into() } else { tasks.join("; ") },
+                t.inputs.0,
+                ms(t.inputs.1),
+            );
+            *t = Tally { since: Some(now), ..Tally::default() };
         });
     }
 }
