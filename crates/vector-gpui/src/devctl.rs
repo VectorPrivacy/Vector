@@ -272,6 +272,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             let input = vector_media::audio_engine::AudioInput::File(rest.into());
             tauri::async_runtime::spawn(async move {
                 let r = crate::backend::transcribe::transcribe(input).await;
+                if let Ok(t) = &r {
+                    // The test file's transcript, for loader equivalence checks.
+                    let text: Vec<String> = t.sections.iter().map(|s| format!("{}@{}:{:.4}", s.text, s.at, s.confidence)).collect();
+                    eprintln!("[devctl] transcript: {} | {} | {:.4}", t.language, text.join(" / "), t.confidence); // i18n-exempt: dev log
+                }
                 eprintln!("[devctl] whisper: {}", r.as_ref().map_or_else(|e| format!("failed {e}"), |_| "done".into())); // i18n-exempt: dev log
             });
         }

@@ -95,6 +95,7 @@ pub async fn transcribe(input: vector_media::audio_engine::AudioInput) -> Result
     if let Some(r) = fixture() {
         return Ok(r);
     }
+    whisper::aligned::enable();
     let app = app()?;
     let (model, translate) = choice();
     let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
@@ -130,6 +131,7 @@ pub async fn transcribe_recording() -> Result<String, String> {
     let r = match fixture() {
         Some(r) => r,
         None => {
+            whisper::aligned::enable();
             let app = app()?;
             let (model, _) = choice();
             let audio = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;
