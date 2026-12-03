@@ -100,7 +100,29 @@ pub async fn transcribe(input: vector_media::audio_engine::AudioInput) -> Result
     let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
         .await
         .map_err(|e| e.to_string())??;
-    whisper::transcribe(&app, &model, translate, audio).await.map_err(|e| e.to_string())
+    let r = whisper::transcribe(&app, &model, translate, audio).await.map_err(|e| e.to_string());
+    linger();
+    r
+}
+
+/// The model (about 470 MB at small) stays loaded only through a burst of voice notes: it is let
+/// go once none has used it for this long. `VECTOR_WHISPER_LINGER_SECS` sets it; 0 leaves only
+/// the 3-minute maintenance unload.
+fn linger() {
+    static SECS: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+        std::env::var("VECTOR_WHISPER_LINGER_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60)
+    });
+    let ttl = std::time::Duration::from_secs(*SECS);
+    if ttl.is_zero() {
+        return;
+    }
+    // spawn-detached: a timer over the process-wide model cache, no account state.
+    tokio::spawn(async move {
+        tokio::time::sleep(ttl + std::time::Duration::from_millis(250)).await;
+        if whisper::check_ctx_idle(ttl) {
+            crate::trim::soon();
+        }
+    });
 }
 
 /// Dictation: the recording held for the preview, as one line of text.
@@ -111,7 +133,9 @@ pub async fn transcribe_recording() -> Result<String, String> {
             let app = app()?;
             let (model, _) = choice();
             let audio = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;
-            whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string())?
+            let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
+            linger();
+            r?
         }
     };
     Ok(r.sections.iter().map(|s| s.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" "))

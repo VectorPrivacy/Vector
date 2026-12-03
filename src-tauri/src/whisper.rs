@@ -45,13 +45,18 @@ impl Drop for StampLastUse {
 /// Drop the cached context once it has sat idle past the TTL. Never waits on the
 /// lock: a held lock means a transcription is running.
 pub fn check_ctx_ttl() -> bool {
+    check_ctx_idle(WHISPER_CTX_TTL)
+}
+
+/// [`check_ctx_ttl`] with the caller's own idle limit.
+pub fn check_ctx_idle(ttl: std::time::Duration) -> bool {
     let Ok(mut cache) = WHISPER_CTX_CACHE.try_lock() else { return false };
     if cache.is_none() {
         return false;
     }
     let idle_ms = (WHISPER_EPOCH.elapsed().as_millis() as u64)
         .saturating_sub(WHISPER_LAST_USED_MS.load(Ordering::Relaxed));
-    if idle_ms < WHISPER_CTX_TTL.as_millis() as u64 {
+    if idle_ms < ttl.as_millis() as u64 {
         return false;
     }
     *cache = None;

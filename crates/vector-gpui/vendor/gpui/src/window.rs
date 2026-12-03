@@ -2328,7 +2328,13 @@ impl Window {
                         let inner = hitch::parts_sum();
                         draw_held(&handle, &mut cx, force_render);
                         // The wait alone: the draw within it is counted by its own parts.
-                        hitch::part(hitch::HOLD, held_at.elapsed().saturating_sub(hitch::parts_sum().saturating_sub(inner)));
+                        let waited = held_at.elapsed().saturating_sub(hitch::parts_sum().saturating_sub(inner));
+                        hitch::part(hitch::HOLD, waited);
+                        let _ = cx.update(|cx| {
+                            let site = cx.frame_hold.site.take();
+                            let slowest = cx.frame_hold.slowest.take();
+                            hitch::hold(site, waited, slowest);
+                        });
                     })
                 } else if should_draw {
                     measure("frame duration", || {
@@ -13105,6 +13111,9 @@ pub mod hitch {
         worst_frame: (Duration, [Duration; PARTS]),
         tasks: FxHashMap<&'static Location<'static>, (u32, Duration)>,
         inputs: (u32, Duration),
+        /// Held frames that waited past the budget, by where the hold was asked for: how many,
+        /// the longest wait, and the slowest thing that longest one waited on.
+        holds: FxHashMap<Option<&'static Location<'static>>, (u32, Duration, String)>,
         since: Option<Instant>,
     }
 
@@ -13184,6 +13193,22 @@ pub mod hitch {
         });
     }
 
+    /// A held frame waited `waited` beyond its own drawing; `slowest` is what took longest.
+    pub(crate) fn hold(site: Option<&'static Location<'static>>, waited: Duration, slowest: Option<(Duration, String)>) {
+        if !on() || waited <= budget() {
+            return;
+        }
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            let e = t.holds.entry(site).or_default();
+            e.0 += 1;
+            if waited > e.1 {
+                e.1 = waited;
+                e.2 = slowest.map_or_else(|| "nothing".into(), |(d, what)| format!("{what} {} ms", (d.as_secs_f64() * 1e4).round() / 10.));
+            }
+        });
+    }
+
     /// An input event whose dispatch took `took`.
     pub(crate) fn input(took: Duration) {
         if !on() || took <= budget() {
@@ -13225,6 +13250,19 @@ pub mod hitch {
                 t.inputs.0,
                 ms(t.inputs.1),
             );
+            if !t.holds.is_empty() {
+                let mut holds: Vec<_> = t.holds.drain().collect();
+                holds.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
+                let holds: Vec<String> = holds
+                    .iter()
+                    .take(6)
+                    .map(|(at, (n, worst, what))| {
+                        let at = at.map_or_else(|| "?".into(), |at| format!("{}:{}", at.file(), at.line()));
+                        format!("{at} {n}x worst {} (slowest: {what})", ms(*worst))
+                    })
+                    .collect();
+                eprintln!("hitch census holds over {over} ms: {}", holds.join("; "));
+            }
             *t = Tally { since: Some(now), ..Tally::default() };
         });
     }
@@ -13568,7 +13606,7 @@ fn draw_held(handle: &AnyWindowHandle, cx: &mut crate::AsyncApp, force_render: b
         cx.frame_hold.fresh.clear();
         // Out of time: each runs once more without waiting, so it hands its work back.
         let now = Instant::now();
-        for wait in std::mem::take(&mut cx.frame_hold.waits) {
+        for (wait, _) in std::mem::take(&mut cx.frame_hold.waits) {
             wait(cx, now);
         }
     });

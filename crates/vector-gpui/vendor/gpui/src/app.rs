@@ -3217,7 +3217,7 @@ impl App {
             let entry = CachedLoad::new(future, self);
             self.loading_assets.insert(asset_id, Box::new(entry));
             if self.frame_hold.until.is_some() && A::holds_frame(source) {
-                self.frame_hold.fresh.push((asset_id, settle_asset::<A>));
+                self.frame_hold.fresh.push((asset_id, settle_asset::<A>, std::any::type_name::<A>()));
             }
         }
         self.loading_assets
@@ -3228,7 +3228,11 @@ impl App {
 
     /// The next frame waits up to `budget` for what it starts loading from disk (images by
     /// path, embedded or in memory, never the network), so a page opens complete.
+    #[track_caller]
     pub fn hold_next_frame(&mut self, budget: std::time::Duration) {
+        if crate::window::hitch::on() {
+            self.frame_hold.site.get_or_insert(std::panic::Location::caller());
+        }
         let b = self.frame_hold.asked.get_or_insert(budget);
         *b = (*b).max(budget);
     }
@@ -3246,9 +3250,10 @@ impl App {
 
     /// Wait for work the held frame started, alongside its other loads: `wait` gets the
     /// deadline and returns whether its result landed. Outside a hold it runs at once.
+    #[track_caller]
     pub fn wait_in_hold(&mut self, wait: impl FnOnce(&mut App, std::time::Instant) -> bool + 'static) {
         if self.frame_hold.until.is_some() {
-            self.frame_hold.waits.push(Box::new(wait));
+            self.frame_hold.waits.push((Box::new(wait), std::panic::Location::caller()));
         } else {
             wait(self, std::time::Instant::now());
         }
@@ -3257,15 +3262,26 @@ impl App {
     /// Wait for the held frame's fresh loads; true when anything landed since the last draw.
     pub(crate) fn settle_held(&mut self) -> bool {
         let Some(deadline) = self.frame_hold.until else { return false };
-        for (id, settle) in std::mem::take(&mut self.frame_hold.fresh) {
+        let census = crate::window::hitch::on();
+        let mut note = |hold: &mut FrameHold, at: std::time::Instant, what: &dyn Fn() -> String| {
+            let took = at.elapsed();
+            if census && hold.slowest.as_ref().is_none_or(|(d, _)| took > *d) {
+                hold.slowest = Some((took, what()));
+            }
+        };
+        for (id, settle, name) in std::mem::take(&mut self.frame_hold.fresh) {
+            let at = std::time::Instant::now();
             if settle(self, id, deadline) {
                 self.frame_hold.settled = true;
             }
+            note(&mut self.frame_hold, at, &|| name.rsplit("::").next().unwrap_or(name).to_string());
         }
-        for wait in std::mem::take(&mut self.frame_hold.waits) {
+        for (wait, site) in std::mem::take(&mut self.frame_hold.waits) {
+            let at = std::time::Instant::now();
             if wait(self, deadline) {
                 self.frame_hold.settled = true;
             }
+            note(&mut self.frame_hold, at, &|| format!("{}:{}", site.file(), site.line()));
         }
         std::mem::take(&mut self.frame_hold.settled)
     }
@@ -4085,9 +4101,12 @@ mod test {
 pub(crate) struct FrameHold {
     pub(crate) asked: Option<std::time::Duration>,
     pub(crate) until: Option<std::time::Instant>,
-    pub(crate) fresh: Vec<((TypeId, u64), fn(&mut App, (TypeId, u64), std::time::Instant) -> bool)>,
-    pub(crate) waits: Vec<Box<dyn FnOnce(&mut App, std::time::Instant) -> bool>>,
+    pub(crate) fresh: Vec<((TypeId, u64), fn(&mut App, (TypeId, u64), std::time::Instant) -> bool, &'static str)>,
+    pub(crate) waits: Vec<(Box<dyn FnOnce(&mut App, std::time::Instant) -> bool>, &'static std::panic::Location<'static>)>,
     settled: bool,
+    /// Where the hold was asked for, and the slowest thing it waited on (census only).
+    pub(crate) site: Option<&'static std::panic::Location<'static>>,
+    pub(crate) slowest: Option<(std::time::Duration, String)>,
 }
 
 fn settle_asset<A: Asset>(cx: &mut App, id: (TypeId, u64), deadline: std::time::Instant) -> bool {

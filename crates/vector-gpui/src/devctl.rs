@@ -277,6 +277,24 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         // The app's own quit, as the menu's Quit runs it.
         "quit" => cx.quit(),
+        // A Mini App package opened solo, as the fixtures' VECTOR_XDC does.
+        "xdcopen" => {
+            let path = rest.to_string();
+            crate::miniapp::init(|_| {});
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = crate::miniapp::open(path, "solo".into(), String::new(), None, None).await {
+                    eprintln!("xdcopen: {e}");
+                }
+            });
+        }
+        // Every open Mini App leaves, as its window's close button does.
+        "xdcclose" => {
+            tauri::async_runtime::spawn(async {
+                for label in crate::miniapp::open_labels().await {
+                    crate::miniapp::close(&label);
+                }
+            });
+        }
         "overlay" => {
             gpui::set_overlay_layer(rest != "0");
             window.refresh();

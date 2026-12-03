@@ -624,6 +624,11 @@ pub async fn any_open() -> bool {
     !core::apps().open_instances().await.is_empty()
 }
 
+#[cfg(feature = "devctl")]
+pub async fn open_labels() -> Vec<String> {
+    core::apps().open_instances().await.into_iter().map(|(l, _)| l).collect()
+}
+
 pub fn close(label: &str) {
     host::close(label);
 }
