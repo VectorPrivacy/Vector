@@ -17816,8 +17816,10 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(10)).await;
+                // Walking malloc's zones and asking Metal take milliseconds: off the UI thread.
+                let mem = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
+                gpui::redraw_census::stamp();
                 let line = this.update_in(cx, |app, window, cx| {
-                    let mem = crate::memprobe::mem();
                     let caches = app.media.borrow().dev_caches();
                     let kind = |k: &str| {
                         let c = &caches[k];

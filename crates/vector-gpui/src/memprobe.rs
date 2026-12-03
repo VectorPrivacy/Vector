@@ -64,6 +64,8 @@ pub fn mem() -> serde_json::Value {
     // SAFETY: `info` is task_vm_info's layout and `count` its size in natural_t.
     let kr = unsafe { libc::task_info(libc::mach_task_self(), TASK_VM_INFO, &mut info as *mut _ as libc::task_info_t, &mut count) };
     let mb = |b: i128| (b as f64 / 1048576. * 10.).round() / 10.;
+    // One walk of malloc's zones for both figures.
+    let malloc = malloc_stats();
     let metal = {
         use objc2_metal::MTLDevice as _;
         objc2_metal::MTLCreateSystemDefaultDevice().map(|d| mb(d.currentAllocatedSize() as i128))
@@ -82,8 +84,8 @@ pub fn mem() -> serde_json::Value {
         "neural": mb(info.ledger_tag_neural_footprint as i128),
         "purgeable_nonvolatile": mb(info.ledger_purgeable_nonvolatile as i128),
         "metal_allocated": metal,
-        "malloc_in_use": malloc_in_use().map(|b| mb(b as i128)),
-        "malloc_allocated": malloc_allocated().map(|b| mb(b as i128)),
+        "malloc_in_use": malloc.map(|s| mb(s.0 as i128)),
+        "malloc_allocated": malloc.map(|s| mb(s.1 as i128)),
         "gpu_atlas": mb(gpui_apple::metal_renderer::gpu_bytes::now().0 as i128),
         "gpu_instances": mb(gpui_apple::metal_renderer::gpu_bytes::now().1 as i128),
         "gpu_paths": mb(gpui_apple::metal_renderer::gpu_bytes::now().2 as i128),

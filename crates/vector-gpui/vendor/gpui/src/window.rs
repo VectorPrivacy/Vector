@@ -12921,6 +12921,13 @@ pub mod frame_trace {
 /// presents per second, each cause by the code site that raised it, the animations' layer
 /// outcomes, and the layers' surfaces. Counts and source locations only, never content.
 pub mod redraw_census {
+    /// `census at HH:MM:SSZ`: printed before each report, so its lines can be lined up with
+    /// what else ran then.
+    pub fn stamp() {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+        eprintln!("census at {:02}:{:02}:{:02}Z", secs / 3600, secs / 60 % 60, secs % 60);
+    }
+
     use std::cell::{Cell, RefCell};
     use std::panic::Location;
     use std::time::{Duration, Instant};
@@ -13036,6 +13043,7 @@ pub mod redraw_census {
                 .map(|((cause, at), n)| format!("{cause} {}:{} {:.1}/s", at.file(), at.line(), *n as f64 / secs))
                 .collect();
             let (layers, surfaces, bytes) = t.layers;
+            stamp();
             eprintln!(
                 "redraw census {secs:.0}s: draws {:.1}/s presents {:.1}/s | causes: {} | media: {:?} | layers {layers} surfaces {surfaces} {:.1} MB",
                 t.draws as f64 / secs,
@@ -13293,6 +13301,7 @@ pub mod hitch {
             let mut tasks: Vec<_> = t.tasks.drain().collect();
             tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
             let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
+            super::redraw_census::stamp();
             eprintln!(
                 "hitch census {:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms)",
                 now.duration_since(since).as_secs_f64(),
