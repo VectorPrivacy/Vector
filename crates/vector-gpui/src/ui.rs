@@ -371,6 +371,8 @@ pub struct VectorApp {
     embed_wanted: Option<(String, Option<String>)>,
     /// The pending invite whose details show.
     invite_details: Option<String>,
+    /// Fires at the soonest pending invite's end.
+    invite_expiry: Option<gpui::Task<()>>,
     /// Invite links looked up, by invite key.
     invite_previews: HashMap<String, crate::newchat::Preview>,
     /// The open chat as last scanned for invite links: its id, length and newest message.
@@ -1251,6 +1253,7 @@ impl VectorApp {
             embed_modal: None,
             embed_wanted: None,
             invite_details: None,
+            invite_expiry: None,
             invite_previews: HashMap::new(),
             invite_scan: None,
             adding: None,
@@ -1871,6 +1874,13 @@ impl VectorApp {
                     .first()
                     .map(|i| i.community_id.clone());
             }
+            // VECTOR_INVITE_ENDS=<secs>: every invite ends that long after the fixture clock.
+            if let Some(secs) = std::env::var("VECTOR_INVITE_ENDS").ok().and_then(|s| s.parse::<i64>().ok()) {
+                let mut store = app.store.borrow_mut();
+                let end = (store.now_ms() / 1000) as i64 + secs;
+                store.invites.iter_mut().for_each(|i| i.ends_at = end);
+            }
+            app.arm_invite_expiry(cx);
         }
         // Fixtures: VECTOR_PROCESSING=<text> shows the processing card.
         if let Ok(text) = std::env::var("VECTOR_PROCESSING") {
@@ -2045,6 +2055,10 @@ impl VectorApp {
             this.autolock_activation(active, window, cx);
             if active {
                 this.battery_answered(cx);
+                // A sleeping machine holds the expiry timer back past its end.
+                if this.drop_expired_invites(0, cx) {
+                    this.arm_invite_expiry(cx);
+                }
             }
             // `resume_after_away`: back after a minute or more, the relays are proven, the live
             // subscriptions re-armed and the gap caught up.
@@ -17523,11 +17537,54 @@ impl VectorApp {
                 this.store.borrow_mut().invites =
                     list.into_iter().map(data::Invite::from).collect();
                 this.load_invite_logos(cx);
+                this.drop_expired_invites(0, cx);
+                this.arm_invite_expiry(cx);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Drops invites ended by `at` (or the clock, if later); true when any went.
+    fn drop_expired_invites(&mut self, at: i64, cx: &mut Context<Self>) -> bool {
+        let gone = {
+            let mut store = self.store.borrow_mut();
+            let now = at.max((store.now_ms() / 1000) as i64);
+            let before = store.invites.len();
+            store.invites.retain(|i| i.ends_at == 0 || i.ends_at > now);
+            let gone = store.invites.len() != before;
+            if gone && self.invite_details.as_ref().is_some_and(|id| !store.invites.iter().any(|i| &i.community_id == id)) {
+                self.invite_details = None;
+            }
+            gone
+        };
+        if gone {
+            cx.notify();
+            if self.live {
+                let _ = backend::run(backend::community::purge_expired_invites());
+            }
+        }
+        gone
+    }
+
+    fn arm_invite_expiry(&mut self, cx: &mut Context<Self>) {
+        let (next, now) = {
+            let store = self.store.borrow();
+            let next = store.invites.iter().map(|i| i.ends_at).filter(|&e| e > 0).min();
+            (next, (store.now_ms() / 1000) as i64)
+        };
+        self.invite_expiry = next.map(|end| {
+            let wait = std::time::Duration::from_secs(end.saturating_sub(now).max(0) as u64);
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                this.update(cx, |this, cx| {
+                    this.drop_expired_invites(end, cx);
+                    this.arm_invite_expiry(cx);
+                })
+                .ok();
+            })
+        });
     }
 
     /// Each known inviter's bundled logo, decrypted into the Community's art.
@@ -17581,19 +17638,24 @@ impl VectorApp {
     ) {
         let _ = window;
         self.invite_details = None;
-        let name = {
+        let (name, ends_at, now) = {
             let mut store = self.store.borrow_mut();
-            let name = store
+            let (name, ends_at) = store
                 .invites
                 .iter()
                 .find(|i| i.community_id == community)
-                .map(|i| i.name.clone())
+                .map(|i| (i.name.clone(), i.ends_at))
                 .unwrap_or_default();
             store.invites.retain(|i| i.community_id != community);
-            name
+            (name, ends_at, (store.now_ms() / 1000) as i64)
         };
         cx.notify();
         if !self.live {
+            return;
+        }
+        let ended = move || ends_at != 0 && ends_at <= (vector_core::clock::now_ms() / 1000) as i64;
+        if accept && ends_at != 0 && ends_at <= now {
+            let _ = backend::run(backend::community::purge_expired_invites());
             return;
         }
         if !accept {
@@ -17628,6 +17690,8 @@ impl VectorApp {
                     })
                     .detach();
                 }
+                // An invite that ended while the join ran is simply gone, not a failure.
+                Ok(Err(_)) if ended() => this.reload_invites(cx),
                 Ok(Err(e)) => {
                     this.notice(&t::community_join_refused(), e, cx);
                     this.reload_invites(cx);

@@ -943,6 +943,14 @@ pub async fn pending_invites() -> Vec<crate::data::RawInvite> {
     .await
 }
 
+/// Deletes invites past their end; the list already hides them.
+pub async fn purge_expired_invites() {
+    db::scoped(async move {
+        let _ = db::community::purge_expired_pending_invites();
+    })
+    .await
+}
+
 pub async fn accept_invite(community_id: String) -> Result<(), String> {
     db::scoped(async move {
         VectorCore
