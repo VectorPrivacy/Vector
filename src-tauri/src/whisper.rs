@@ -258,7 +258,8 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
         // Android: CPU-only (Vulkan GPU hangs freeze the entire device via compositor stall)
         // Desktop: try GPU first, fall back to CPU
-        let use_gpu = !cfg!(target_os = "android");
+        // `VECTOR_WHISPER_CPU=1`: the CPU path a failed GPU init falls back to, on purpose.
+        let use_gpu = !cfg!(target_os = "android") && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
         ctx_params.use_gpu(use_gpu);
 
         let ctx = if use_gpu {
