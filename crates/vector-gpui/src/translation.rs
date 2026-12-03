@@ -44,6 +44,8 @@ pub struct Translation {
     pub to: String,
     /// The text it was made from; an edit makes it stale.
     pub source: String,
+    /// Its writer's other messages, the prior detection leans on.
+    writer: vector_translate::Writer,
     /// Bumped on every change, so the row redraws.
     pub rev: u32,
 }
@@ -64,7 +66,7 @@ impl Translation {
 
 /// What the app should start for a message.
 pub enum Job {
-    Translate { id: String, text: String, from: Option<String>, to: String },
+    Translate { id: String, text: String, writer: vector_translate::Writer, from: Option<String>, to: String },
     Download { need: Need, progress: Arc<AtomicU32> },
 }
 
@@ -101,7 +103,7 @@ impl Translations {
 
     /// The menu's Translate, or Hide Translation: a kept translation of the same text shows or
     /// hides; anything else starts over.
-    pub fn toggle(&mut self, id: &str, text: &str, to: String) -> Option<Job> {
+    pub fn toggle(&mut self, id: &str, text: &str, writer: &vector_translate::Writer, to: String) -> Option<Job> {
         if let Some(t) = self.by_msg.get_mut(id)
             && t.source == text
             && t.to == to
@@ -114,9 +116,9 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), rev: 0 },
         );
-        Some(Job::Translate { id: id.to_string(), text: text.to_string(), from: None, to })
+        Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), from: None, to })
     }
 
     /// The tag: the original, or the translation again.
@@ -130,9 +132,9 @@ impl Translations {
     /// The tag's Retry: the same text again.
     pub fn retry(&mut self, id: &str) -> Option<Job> {
         let t = self.by_msg.get(id)?;
-        let (text, to) = (t.source.clone(), t.to.clone());
+        let (text, to, writer) = (t.source.clone(), t.to.clone(), t.writer.clone());
         self.set(id, Phase::Working);
-        Some(Job::Translate { id: id.to_string(), text, from: None, to })
+        Some(Job::Translate { id: id.to_string(), text, writer, from: None, to })
     }
 
     /// The tag's Get.

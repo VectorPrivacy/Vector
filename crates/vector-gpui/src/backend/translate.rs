@@ -196,11 +196,12 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
     Ok(())
 }
 
-/// Translates on the worker; the receiver resolves with the outcome.
-pub fn translate(text: String, from: Option<String>, to: String) -> futures::channel::oneshot::Receiver<Outcome> {
+/// Translates on the worker, detecting with `writer`'s other messages; the receiver resolves
+/// with the outcome.
+pub fn translate(text: String, writer: vector_translate::Writer, from: Option<String>, to: String) -> futures::channel::oneshot::Receiver<Outcome> {
     let (tx, rx) = futures::channel::oneshot::channel();
     match translator() {
-        Some(t) => t.translate(text, from, to, Box::new(move |o| {
+        Some(t) => t.translate(text, writer, from, to, Box::new(move |o| {
             let _ = tx.send(o);
         })),
         None => {

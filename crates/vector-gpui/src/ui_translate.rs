@@ -11,8 +11,21 @@ impl VectorApp {
     pub(crate) fn translate_act(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
         let job = match act {
             Act::Toggle => {
-                let Some(m) = self.message(id) else { return };
-                self.translations.borrow_mut().toggle(id, &m.content, backend::translate::target())
+                let (streak, writer) = self.translate_streak(id);
+                let to = backend::translate::target();
+                let mut tr = self.translations.borrow_mut();
+                let show = !tr.shown(id);
+                let mut jobs = Vec::new();
+                for (m, text) in &streak {
+                    if tr.shown(m) != show {
+                        jobs.extend(tr.toggle(m, text, &writer, to.clone()));
+                    }
+                }
+                drop(tr);
+                for job in jobs {
+                    self.translate_job(job, cx);
+                }
+                None
             }
             Act::Flip => {
                 self.translations.borrow_mut().flip(id);
@@ -28,10 +41,45 @@ impl VectorApp {
         crate::pane::notify(&self.panes.timeline, cx);
     }
 
+    /// The run of messages `id` sits in, as the timeline groups them (one sender, close
+    /// together), with their text; and that sender's recent messages in the chat, for detection.
+    fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
+        const WRITER: usize = 40;
+        let store = self.store.borrow();
+        let find = |c: &str| store.chat(c).filter(|c| c.messages.iter().any(|m| m.id == id));
+        let Some(chat) = self.open.as_deref().and_then(find).or_else(|| self.popout.item.as_ref().and_then(|i| find(&i.chat))) else {
+            return (Vec::new(), Default::default());
+        };
+        let ms = &chat.messages;
+        let Some(at) = ms.iter().position(|m| m.id == id) else { return (Vec::new(), Default::default()) };
+        let mut lo = at;
+        while lo > 0 && crate::data::collapses(&ms[lo - 1], &ms[lo]) {
+            lo -= 1;
+        }
+        let mut hi = at;
+        while hi + 1 < ms.len() && crate::data::collapses(&ms[hi], &ms[hi + 1]) {
+            hi += 1;
+        }
+        let streak = ms[lo..=hi]
+            .iter()
+            .filter(|m| m.id == id || (!m.mine && !m.content.trim().is_empty()))
+            .map(|m| (m.id.clone(), m.content.clone()))
+            .collect();
+        let who = &ms[at].npub;
+        let writer = ms
+            .iter()
+            .rev()
+            .filter(|m| !m.mine && &m.npub == who && !m.content.trim().is_empty())
+            .take(WRITER)
+            .map(|m| m.content.clone())
+            .collect();
+        (streak, std::sync::Arc::new(writer))
+    }
+
     fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
-            Job::Translate { id, text, from, to } => {
-                let rx = backend::translate::translate(text, from, to);
+            Job::Translate { id, text, writer, from, to } => {
+                let rx = backend::translate::translate(text, writer, from, to);
                 cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
                     this.update(cx, |this, cx| {

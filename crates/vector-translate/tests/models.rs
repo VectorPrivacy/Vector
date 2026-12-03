@@ -2,10 +2,11 @@
 //! environment variable names them:
 //!
 //! - `VECTOR_LID_MODEL`: fastText's `lid.176.ftz`. Predictions must match the C++ library's,
-//!   recorded in `lid_oracle.json` by the Python bindings.
+//!   recorded in `lid_oracle.json` by the Python bindings, and short messages
+//!   (`greetings.tsv`) must be told with their writer's usual language (`writers.tsv`).
 //! - `VECTOR_TRANSLATE_STORE`: a store root holding `de-en`, `en-ja` and the identifier.
 
-use vector_translate::{Outcome, Translator, catalog, lid::Identifier, store::Store};
+use vector_translate::{Detected, Outcome, Translator, catalog, detect, lid::Identifier, prior, store::Store};
 
 #[test]
 fn language_id_matches_fasttext() {
@@ -31,6 +32,40 @@ fn language_id_matches_fasttext() {
     }
 }
 
+fn tsv(text: &str) -> Vec<(&str, &str)> {
+    text.lines().filter(|l| !l.starts_with('#')).map(|l| l.split_once('\t').unwrap()).collect()
+}
+
+#[test]
+fn short_messages_lean_on_their_writer() {
+    let Some(path) = std::env::var_os("VECTOR_LID_MODEL") else { return };
+    let id = Identifier::from_bytes(&std::fs::read(path).unwrap()).unwrap();
+    let writers = tsv(include_str!("writers.tsv"));
+    let of = |lang: &str| {
+        let base = if lang.starts_with("zh") { "zh" } else { lang };
+        prior(&id, writers.iter().filter(|(l, _)| *l == base).map(|(_, t)| *t))
+    };
+    let (mut alone, mut leaned, mut total) = (0, 0, 0);
+    for (lang, text) in tsv(include_str!("greetings.tsv")) {
+        let got = detect(&id, text, None);
+        // A weak guess never names a language without models: "Bom dia" isn't Malagasy.
+        assert!(!matches!(got, Detected::Unsupported(_)), "{text}: {got:?}");
+        alone += matches!(&got, Detected::Lang(l, _) if l == lang) as u32;
+        total += 1;
+        let Some(p) = of(lang) else { continue };
+        let got = detect(&id, text, Some(&p));
+        assert!(matches!(&got, Detected::Lang(l, _) if l == lang), "{text} from a {lang} writer: {got:?}");
+        leaned += 1;
+    }
+    assert!(alone * 10 >= total * 7, "{alone} of {total} told alone");
+    assert!(leaned >= 40, "only {leaned} checked against a writer");
+    // A clear sentence keeps its language whatever its writer usually writes.
+    let pt = of("pt").unwrap();
+    for (lang, text) in [("en", "I'm not playing for a while, I need to finish my work first."), ("de", "Ich komme morgen früh vorbei.")] {
+        assert!(matches!(detect(&id, text, Some(&pt)), Detected::Lang(l, _) if l == lang), "{text}");
+    }
+}
+
 #[test]
 fn translates_directly_and_through_english() {
     let Some(root) = std::env::var_os("VECTOR_TRANSLATE_STORE") else { return };
@@ -43,7 +78,7 @@ fn translates_directly_and_through_english() {
     let t = Translator::spawn(store, false);
     let ask = |text: &str, to: &str| {
         let (tx, rx) = std::sync::mpsc::channel();
-        t.translate(text.into(), None, to.into(), Box::new(move |o| tx.send(o).unwrap()));
+        t.translate(text.into(), Default::default(), None, to.into(), Box::new(move |o| tx.send(o).unwrap()));
         rx.recv().unwrap()
     };
     match ask("Ich habe heute keine Zeit, aber morgen gerne. Schau mal: https://example.com/a", "en") {

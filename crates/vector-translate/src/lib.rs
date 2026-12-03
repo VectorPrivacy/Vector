@@ -15,7 +15,13 @@ use catalog::{Direction, FileKind};
 use store::Store;
 
 /// Below this the guess is too weak to act on.
-const MIN_CONFIDENCE: f32 = 0.35;
+const MIN_CONFIDENCE: f32 = 0.3;
+/// A guess this sure may ask for a download, or name a language without models.
+const SURE: f32 = 0.6;
+/// A message this sure on its own counts towards its writer's languages.
+const VOTE: f32 = 0.7;
+/// How much a language its writer never uses keeps of its weight.
+const PRIOR_FLOOR: f32 = 0.1;
 /// Models are dropped after this long unused.
 const IDLE: Duration = Duration::from_secs(180);
 
@@ -81,11 +87,80 @@ fn prose(text: &str) -> String {
     out
 }
 
+/// What detection made of a message.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Detected {
+    Lang(String, f32),
+    /// Nothing to read, or no language stood out.
+    Unknown,
+    /// Surely a language with no models.
+    Unsupported(String),
+}
+
+/// Weighs each label for `text`, as written and in lower case: the identifier learned short
+/// greetings mostly in lower case.
+fn weigh(id: &lid::Identifier, text: &str) -> Option<Vec<f32>> {
+    let flat = text.replace(['\n', '\r'], " ");
+    let mut p = id.probabilities(&flat);
+    let lower = flat.to_lowercase();
+    if lower != flat {
+        for (a, b) in p.iter_mut().zip(id.probabilities(&lower)) {
+            *a = (*a + b) / 2.;
+        }
+    }
+    (p.iter().sum::<f32>() > 0.).then_some(p)
+}
+
+/// The languages someone writes, from their other messages: each one clear on its own is a
+/// vote. `None` when none is clear.
+pub fn prior<'a>(id: &lid::Identifier, messages: impl IntoIterator<Item = &'a str>) -> Option<Vec<f32>> {
+    let mut votes = vec![0f32; id.labels().len()];
+    for m in messages {
+        if let Some(p) = weigh(id, &prose(m))
+            && let Some((i, &top)) = p.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))
+            && top >= VOTE
+        {
+            votes[i] += 1.;
+        }
+    }
+    let n: f32 = votes.iter().sum();
+    (n > 0.).then(|| votes.into_iter().map(|v| v / n).collect())
+}
+
+/// The language of `text`, leaning on its writer's usual languages (see [`prior`]) so short or
+/// slangy lines like "Bom dia" or "vc vem hj?" land where a clear sentence would not move.
+pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>) -> Detected {
+    let prose = prose(text);
+    let Some(mut p) = weigh(id, &prose) else { return Detected::Unknown };
+    if let Some(prior) = prior {
+        for (a, b) in p.iter_mut().zip(prior) {
+            *a *= PRIOR_FLOOR + b;
+        }
+        let sum: f32 = p.iter().sum();
+        p.iter_mut().for_each(|a| *a /= sum);
+    }
+    let lang = |i: usize| model_lang(&id.labels()[i], &prose);
+    let best = |ok: &dyn Fn(usize) -> bool| (0..p.len()).filter(|&i| ok(i)).max_by(|&a, &b| p[a].total_cmp(&p[b]));
+    let Some(top) = best(&|_| true) else { return Detected::Unknown };
+    let ours = best(&|i| catalog::known(&lang(i)));
+    match ours {
+        Some(i) if i == top || p[top] < SURE => {
+            if p[i] >= MIN_CONFIDENCE { Detected::Lang(lang(i), p[i]) } else { Detected::Unknown }
+        }
+        _ if p[top] >= SURE => Detected::Unsupported(lang(top)),
+        _ => Detected::Unknown,
+    }
+}
+
 pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 
+/// A message's writer's other messages, newest first, which [`prior`] reads. Messages of one
+/// writer share it, and the worker reads it once for them all.
+pub type Writer = std::sync::Arc<Vec<String>>;
+
 enum Job {
-    Translate { text: String, from: Option<String>, to: String, reply: Reply },
-    Detect { text: String, reply: Box<dyn FnOnce(Option<(String, f32)>) + Send> },
+    Translate { text: String, writer: Writer, from: Option<String>, to: String, reply: Reply },
+    Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
     Forget(String),
 }
 
@@ -105,7 +180,7 @@ impl Translator {
         let at = store.clone();
         std::thread::Builder::new()
             .name("translate".into())
-            .spawn(move || Worker { store: at, phone, lid: None, loaded: Vec::new(), cap: if phone { 2 } else { 4 } }.run(rx))
+            .spawn(move || Worker { store: at, phone, lid: None, prior: None, loaded: Vec::new(), cap: if phone { 2 } else { 4 } }.run(rx))
             .expect("the translation thread starts");
         Translator { tx, store, phone }
     }
@@ -118,13 +193,15 @@ impl Translator {
         self.phone
     }
 
-    /// Translates `text` into `to`, from `from` or the detected language.
-    pub fn translate(&self, text: String, from: Option<String>, to: String, reply: Reply) {
-        let _ = self.tx.send(Job::Translate { text, from, to, reply });
+    /// Translates `text` into `to`, from `from` or the language detected with its writer's other
+    /// messages as the prior (see [`detect`]).
+    /// [`detect`]).
+    pub fn translate(&self, text: String, writer: Writer, from: Option<String>, to: String, reply: Reply) {
+        let _ = self.tx.send(Job::Translate { text, writer, from, to, reply });
     }
 
-    pub fn detect(&self, text: String, reply: Box<dyn FnOnce(Option<(String, f32)>) + Send>) {
-        let _ = self.tx.send(Job::Detect { text, reply });
+    pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
+        let _ = self.tx.send(Job::Detect { text, writer, reply });
     }
 
     /// Unloads a direction about to be removed.
@@ -143,6 +220,8 @@ struct Worker {
     store: Store,
     phone: bool,
     lid: Option<lid::Identifier>,
+    /// The last writer read, and what [`prior`] made of them.
+    prior: Option<(Writer, Option<Vec<f32>>)>,
     loaded: Vec<Loaded>,
     cap: usize,
 }
@@ -160,6 +239,7 @@ impl Worker {
                     Ok(j) => j,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         self.lid = None;
+                        self.prior = None;
                         self.loaded.clear();
                         continue;
                     }
@@ -167,13 +247,13 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, from, to, reply } => {
-                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, from, &to)))
+                Job::Translate { text, writer, from, to, reply } => {
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, from, &to)))
                         .unwrap_or_else(|_| Outcome::Failed("the translation engine stopped".into()));
                     reply(out);
                 }
-                Job::Detect { text, reply } => {
-                    let got = self.detect(&text).ok().flatten();
+                Job::Detect { text, writer, reply } => {
+                    let got = self.detect(&text, &writer).unwrap_or(Detected::Unknown);
                     reply(got);
                 }
                 Job::Forget(id) => self.loaded.retain(|l| l.id != id),
@@ -189,27 +269,31 @@ impl Worker {
         Ok(self.lid.as_ref().unwrap())
     }
 
-    /// The language of `text` and the model's confidence; `Ok(None)` when there's no prose.
-    fn detect(&mut self, text: &str) -> Result<Option<(String, f32)>, String> {
-        let prose = prose(text);
-        if prose.is_empty() {
-            return Ok(None);
+    fn detect(&mut self, text: &str, writer: &Writer) -> Result<Detected, String> {
+        self.identifier()?;
+        let id = self.lid.as_ref().unwrap();
+        if !self.prior.as_ref().is_some_and(|(w, _)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
+            self.prior = Some((writer.clone(), prior(id, writer.iter().map(String::as_str))));
         }
-        let flat = prose.replace(['\n', '\r'], " ");
-        let guess = self.identifier()?.predict(&flat, 1).into_iter().next();
-        Ok(guess.map(|g| (model_lang(&g.lang, &flat), g.p)))
+        Ok(detect(id, text, self.prior.as_ref().and_then(|(_, p)| p.as_deref())))
     }
 
-    fn translate(&mut self, text: &str, from: Option<String>, to: &str) -> Outcome {
+    fn translate(&mut self, text: &str, writer: &Writer, from: Option<String>, to: &str) -> Outcome {
         let from = match from {
             Some(f) => f,
             None => {
                 if !self.store.has_lid() {
                     return Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } };
                 }
-                match self.detect(text) {
-                    Ok(Some((lang, p))) if p >= MIN_CONFIDENCE => lang,
-                    Ok(_) => return Outcome::Unknown,
+                match self.detect(text, writer) {
+                    Ok(Detected::Lang(lang, p)) => {
+                        if p < SURE && catalog::route(&lang, to, self.phone).is_some_and(|r| r.iter().any(|d| !self.store.installed(d))) {
+                            return Outcome::Unknown;
+                        }
+                        lang
+                    }
+                    Ok(Detected::Unknown) => return Outcome::Unknown,
+                    Ok(Detected::Unsupported(lang)) => return Outcome::Unsupported(lang),
                     Err(e) => return Outcome::Failed(e),
                 }
             }

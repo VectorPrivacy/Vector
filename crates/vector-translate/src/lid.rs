@@ -379,6 +379,20 @@ impl Identifier {
 
     /// The `k` likeliest languages for `text`, most likely first, as fastText's `predict(text, k)`.
     pub fn predict(&self, text: &str, k: usize) -> Vec<Guess> {
+        self.best(text, k).into_iter().map(|(s, i)| Guess { lang: self.labels[i].clone(), p: s.exp() }).collect()
+    }
+
+    /// Every label's probability for `text`, in `labels()` order; all zero for nothing to read.
+    pub fn probabilities(&self, text: &str) -> Vec<f32> {
+        let mut out = vec![0f32; self.labels.len()];
+        for (s, i) in self.best(text, self.labels.len()) {
+            out[i] = s.exp();
+        }
+        out
+    }
+
+    /// The `k` likeliest labels as (log probability, label index), likeliest first.
+    fn best(&self, text: &str, k: usize) -> Vec<(f32, usize)> {
         let rows = self.rows(text);
         if rows.is_empty() || k == 0 {
             return vec![];
@@ -404,7 +418,7 @@ impl Identifier {
         };
         best.sort_by(|a, b| b.0.total_cmp(&a.0));
         best.truncate(k);
-        best.into_iter().map(|(s, i)| Guess { lang: self.labels[i].clone(), p: s.exp() }).collect()
+        best
     }
 
     fn dfs(&self, k: usize, node: usize, score: f32, hidden: &[f32], heap: &mut Vec<(f32, usize)>) {
