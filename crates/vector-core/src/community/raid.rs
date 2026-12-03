@@ -313,23 +313,35 @@ pub fn assess(signals: &[MemberSignals], now_secs: u64, p: &RaidParams) -> RaidR
     let recent_floor_ms = now_secs.saturating_mul(1000).saturating_sub(crate::community::policy::engine::BURST_RECENT_MS);
     let mut joins: Vec<(u64, &str)> = signals
         .iter()
-        .filter(|s| s.joined_at_ms >= recent_floor_ms.max(1) && !s.is_owner)
+        .filter(|s| s.joined_at_ms > 0 && !s.is_owner)
         .map(|s| (s.joined_at_ms, s.npub.as_str()))
         .collect();
     joins.sort_by_key(|(at, _)| *at);
     let gap_ms = p.burst_gap_secs.saturating_mul(1000);
-    let mut best: (usize, usize) = (0, 0); // [start, end) into `joins`
-    let mut start = 0usize;
-    for end in 0..joins.len() {
-        while joins[end].0.saturating_sub(joins[start].0) > gap_ms {
-            start += 1;
+    let densest = |joins: &[(u64, &str)]| -> (usize, usize) {
+        let mut best: (usize, usize) = (0, 0); // [start, end) into `joins`
+        let mut start = 0usize;
+        for end in 0..joins.len() {
+            while joins[end].0.saturating_sub(joins[start].0) > gap_ms {
+                start += 1;
+            }
+            if end + 1 - start > best.1 - best.0 {
+                best = (start, end + 1);
+            }
         }
-        if end + 1 - start > best.1 - best.0 {
-            best = (start, end + 1);
-        }
-    }
+        best
+    };
+    // The recent burst only ever narrows the plain densest-window reading.
+    let any = densest(&joins);
+    let plain: HashSet<&str> = if any.1 - any.0 >= p.min_burst {
+        joins[any.0..any.1].iter().map(|(_, n)| *n).collect()
+    } else {
+        HashSet::new()
+    };
+    joins.retain(|(at, _)| *at >= recent_floor_ms);
+    let best = densest(&joins);
     let burst: HashSet<&str> = if best.1 - best.0 >= p.min_burst {
-        joins[best.0..best.1].iter().map(|(_, n)| *n).collect()
+        joins[best.0..best.1].iter().map(|(_, n)| *n).filter(|n| plain.contains(n)).collect()
     } else {
         HashSet::new()
     };
