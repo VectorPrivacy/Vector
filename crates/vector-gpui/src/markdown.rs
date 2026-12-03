@@ -1354,7 +1354,8 @@ pub fn shortcodes(t: &str) -> Vec<(usize, usize)> {
 }
 
 /// Text that isn't markdown (a bio, a status) as `renderMentions(.., { allowBare })` leaves it:
-/// npubs and our own profile links as pills, emoji and `:shortcode:`s drawn, lines kept.
+/// npubs and our own profile links as pills, emoji and `:shortcode:`s drawn, lines kept. With
+/// `ctx.go`, URLs are also links and Vector links pills, as in a message.
 pub fn plain(src: &str, ctx: &Ctx) -> Vec<Atom> {
     let mut b = Builder {
         ctx,
@@ -1373,6 +1374,10 @@ pub fn plain(src: &str, ctx: &Ctx) -> Vec<Atom> {
     for (i, line) in src.split('\n').enumerate() {
         if i > 0 {
             b.atoms.push(Atom::Break);
+        }
+        if ctx.go.is_some() {
+            b.prose(line);
+            continue;
         }
         let mut hits: Vec<(usize, usize, String)> = find_urls(line)
             .into_iter()
@@ -1652,6 +1657,111 @@ pub mod cache {
             evict(&mut c, chat);
         });
         blocks
+    }
+
+    struct Plain {
+        src: Box<str>,
+        base: Look,
+        theme: u32,
+        read: Read,
+        go: Vec<(Box<str>, Look, Rc<crate::inline::Pill>)>,
+        atoms: Rc<[super::Atom]>,
+    }
+
+    /// Profiles whose bio parses are held; past it the lot is dropped.
+    const PLAIN_HELD: usize = 64;
+
+    thread_local! {
+        static PLAIN: RefCell<HashMap<Box<str>, Vec<Plain>>> = RefCell::new(HashMap::new());
+    }
+
+    /// `super::plain` for `key` (one profile's bio) in `ctx.base`, reused while the text and every
+    /// lookup it made answer as they did. A Vector link's pill is resolved again and compared, as it reads
+    /// the store.
+    pub fn plain(key: &str, src: &str, ctx: &Ctx) -> Rc<[super::Atom]> {
+        let theme = crate::theme::generation();
+        let reused = PLAIN.with(|c| {
+            let c = c.borrow();
+            let e = c.get(key)?.iter().find(|e| e.base == ctx.base)?;
+            (&*e.src == src
+                && e.theme == theme
+                && holds(&e.read, ctx)
+                && e.go.iter().all(|(q, look, was)| ctx.go.and_then(|f| f(q, look)).is_some_and(|now| same_pill(&now, was))))
+            .then(|| e.atoms.clone())
+        });
+        if let Some(atoms) = reused {
+            return atoms;
+        }
+        let read = RefCell::new(Read::default());
+        let pills = RefCell::new(Vec::new());
+        let mention = |q: &str| {
+            let a = ctx.mention.map(|f| f(q)).unwrap_or_default();
+            read.borrow_mut().mention.push((q.into(), a.clone()));
+            a
+        };
+        let mask = |q: &str| {
+            let a = ctx.mask.and_then(|f| f(q));
+            read.borrow_mut().mask.push((q.into(), a.clone()));
+            a
+        };
+        let custom = |q: &str, pt: f32| {
+            let a = ctx.custom.and_then(|f| f(q, pt));
+            read.borrow_mut().custom.push((q.into(), pt, Custom::from(&a)));
+            a
+        };
+        let go = |q: &str, look: &Look| {
+            let a = ctx.go.and_then(|f| f(q, look));
+            if let Some(p) = &a {
+                pills.borrow_mut().push((q.into(), look.clone(), p.clone()));
+            }
+            a
+        };
+        let watched = Ctx {
+            base: ctx.base.clone(),
+            revealed: ctx.revealed,
+            custom: ctx.custom.map(|_| &custom as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
+            now: ctx.now,
+            mention: ctx.mention.map(|_| &mention as &dyn Fn(&str) -> String),
+            tags: ctx.tags,
+            mask: ctx.mask.map(|_| &mask as &dyn Fn(&str) -> Option<String>),
+            colors: ctx.colors,
+            go: ctx.go.map(|_| &go as &dyn Fn(&str, &Look) -> Option<Rc<crate::inline::Pill>>),
+        };
+        let atoms: Rc<[super::Atom]> = super::plain(src, &watched).into();
+        drop(watched);
+        let entry = Plain {
+            src: src.into(),
+            base: ctx.base.clone(),
+            theme,
+            read: read.into_inner(),
+            go: pills.into_inner(),
+            atoms: atoms.clone(),
+        };
+        PLAIN.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() >= PLAIN_HELD && !c.contains_key(key) {
+                c.clear();
+            }
+            let looks = c.entry(key.into()).or_default();
+            looks.retain(|e| e.base != entry.base);
+            looks.push(entry);
+        });
+        atoms
+    }
+
+    fn same_pill(a: &crate::inline::Pill, b: &crate::inline::Pill) -> bool {
+        use crate::inline::Part;
+        a.look == b.look
+            && a.tip == b.tip
+            && a.parts.len() == b.parts.len()
+            && a.parts.iter().zip(&b.parts).all(|pair| match pair {
+                (Part::Icon(x), Part::Icon(y)) => x == y,
+                (Part::Text { text: t1, alpha: a1, strike: s1 }, Part::Text { text: t2, alpha: a2, strike: s2 }) => {
+                    t1 == t2 && a1 == a2 && s1 == s2
+                }
+                (Part::Avatar(gpui::ImageSource::Resource(x)), Part::Avatar(gpui::ImageSource::Resource(y))) => x == y,
+                _ => false,
+            })
     }
 
     /// The least recently opened chats dropped until the rest fit; the chat being drawn stays.
@@ -1997,6 +2107,40 @@ mod cache_tests {
     fn counts() -> (u64, u64) {
         let (parses, reused, ..) = cache::take();
         (parses, reused)
+    }
+
+    #[test]
+    fn a_bio_links_its_urls_and_pills_its_vector_links_until_a_place_is_renamed() {
+        use crate::inline::{Part, Pill, Target};
+        let revealed = HashSet::new();
+        let place = RefCell::new(String::from("Lounge")); // i18n-exempt: fixture
+        let go = |url: &str, look: &Look| {
+            url.contains("/go#").then(|| {
+                Rc::new(Pill {
+                    parts: vec![Part::Text { text: place.borrow().clone().into(), alpha: 1., strike: false }],
+                    look: look.clone(),
+                    tip: None,
+                    target: Target::Link(url.to_string().into()),
+                })
+            })
+        };
+        let ctx = Ctx { base: base(), revealed: &revealed, custom: None, now: 0., mention: None, tags: &[], mask: None, colors: &[], go: Some(&go) };
+        let src = "Join https://vectorapp.io/go#c/ab/cd or see https://example.com/x."; // i18n-exempt: fixture
+        let pill = |atoms: &[Atom]| {
+            atoms.iter().find_map(|a| match a {
+                Atom::Pill(p) => match &p.parts[0] {
+                    Part::Text { text, .. } => Some(text.to_string()),
+                    _ => None,
+                },
+                _ => None,
+            })
+        };
+        let a = cache::plain("npub-a", src, &ctx); // i18n-exempt: fixture
+        assert_eq!(pill(&a).as_deref(), Some("Lounge")); // i18n-exempt: fixture
+        assert!(a.iter().any(|x| matches!(x, Atom::Text { kind: Kind::Link(u), .. } if &**u == "https://example.com/x"))); // i18n-exempt: fixture
+        assert!(Rc::ptr_eq(&a, &cache::plain("npub-a", src, &ctx))); // i18n-exempt: fixture
+        *place.borrow_mut() = String::from("Hall"); // i18n-exempt: fixture
+        assert_eq!(pill(&cache::plain("npub-a", src, &ctx)).as_deref(), Some("Hall")); // i18n-exempt: fixture
     }
 
     #[test]

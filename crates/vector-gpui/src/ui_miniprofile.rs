@@ -67,6 +67,10 @@ impl VectorApp {
                 self.mini_profile = None;
                 self.open_profile(npub, cx);
             }
+            Act::Link(url) => {
+                self.mini_profile = None;
+                self.follow_url(&url, window, cx);
+            }
             Act::RemoveRole(role) => self.mini_set_role(role, false, cx),
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }

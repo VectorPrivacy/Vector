@@ -50,6 +50,8 @@ pub enum Act {
     Close,
     Message(String),
     View(String),
+    /// A link in the bio.
+    Link(String),
     AddRole(Point<Pixels>),
     RemoveRole(String),
 }
@@ -423,21 +425,21 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
                     .text_size(px(12.5))
                     .line_height(px(17.5))
                     .text_color(white_a(0.78))
-                    .max_h(px(17.5 * 4.))
-                    .overflow_hidden()
+                    .w_full()
                     .flex()
-                    .flex_col()
-                    .items_center()
-                    .children(about.split('\n').enumerate().map(|(i, line)| {
+                    .justify_center()
+                    .child({
                         let on = on.clone();
-                        crate::profile::rich(store, None, line, &[], crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)), true)
-                            .id(("mini-profile-about", i))
-                            .on_click(Rc::new(move |t, w, cx| {
-                                if let crate::inline::Target::Mention(npub) = t {
-                                    on(Act::View(npub.to_string()), w, cx)
-                                }
+                        crate::profile::bio(store, None, &m.npub, &about, crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)))
+                            .clamp(4)
+                            .centre()
+                            .id("mini-profile-about")
+                            .on_click(Rc::new(move |t, w, cx| match t {
+                                crate::inline::Target::Mention(npub) => on(Act::View(npub.to_string()), w, cx),
+                                crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                                _ => {}
                             }))
-                    })),
+                    }),
             )
         })
         .children(roles)

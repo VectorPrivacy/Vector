@@ -39,6 +39,8 @@ pub enum Act {
     Badge(Badge),
     /// A mention in the bio: that person's mini profile.
     Mention(String),
+    /// A link in the bio.
+    Link(String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -287,6 +289,36 @@ pub(crate) fn rich(
             mask: Some(&|t: &str| store.stream_mask(t)),
             colors: &[],
             go: None,
+        },
+    );
+    crate::inline::inline(atoms, look)
+}
+
+/// A bio as messages draw it: links clickable, Vector links as pills, npubs as mentions.
+pub(crate) fn bio(
+    store: &Store,
+    media: Option<&std::cell::RefCell<crate::media::Media>>,
+    npub: &str,
+    about: &str,
+    look: crate::inline::Look,
+) -> crate::inline::Inline {
+    let revealed = std::collections::HashSet::new();
+    let custom = media.and_then(|media| crate::timeline::custom_emoji(store, media, &[]));
+    let name_of = |npub: &str| store.name(npub);
+    let go = |url: &str, look: &crate::inline::Look| crate::golinks::pill(store, url, None, look);
+    let atoms = crate::markdown::cache::plain(
+        npub,
+        about,
+        &crate::markdown::Ctx {
+            base: look.clone(),
+            revealed: &revealed,
+            custom: custom.as_ref().map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
+            now: store.now_ms() as f64 / 1000.,
+            mention: Some(&name_of),
+            tags: &[],
+            mask: Some(&|t: &str| store.stream_mask(t)),
+            colors: &[],
+            go: Some(&go),
         },
     );
     crate::inline::inline(atoms, look)
@@ -843,20 +875,14 @@ pub fn pane(
                 .child(if placeholder {
                     t::profile_no_description().into_any_element()
                 } else {
-                    // Line by line, each centred, as `text-align: center` lays the desktop's out.
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .children(about.split('\n').enumerate().map(|(i, line)| {
-                            let on = on.clone();
-                            rich(store, Some(media), line, &[], crate::inline::Look::new(INTER, 14., 24., c(TEXT)), true)
-                                .id(("profile-description", i))
-                                .on_click(Rc::new(move |t, w, cx| {
-                                    if let crate::inline::Target::Mention(npub) = t {
-                                        on(Act::Mention(npub.to_string()), w, cx)
-                                    }
-                                }))
+                    let on = on.clone();
+                    bio(store, Some(media), &s.npub, &about, crate::inline::Look::new(INTER, 14., 24., c(TEXT)))
+                        .centre()
+                        .id("profile-description")
+                        .on_click(Rc::new(move |t, w, cx| match t {
+                            crate::inline::Target::Mention(npub) => on(Act::Mention(npub.to_string()), w, cx),
+                            crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                            _ => {}
                         }))
                         .into_any_element()
                 }),

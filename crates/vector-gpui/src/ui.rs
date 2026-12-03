@@ -18162,6 +18162,7 @@ impl VectorApp {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(who, None, Some(at), cx)
             }
+            Act::Link(url) => self.follow_url(&url, window, cx),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;
