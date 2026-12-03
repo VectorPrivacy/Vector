@@ -172,8 +172,8 @@ impl Poll {
         self.votes.iter().any(|v| v.voter == npub)
     }
 
-    /// Each voter's latest vote, added up. `me` is the viewer's npub.
-    pub fn tally(&self, me: Option<&str>) -> PollTally {
+    /// Each voter's latest vote, in the order they first voted.
+    pub fn ballots(&self) -> Vec<&PollVote> {
         let mut latest: Vec<&PollVote> = Vec::with_capacity(self.votes.len());
         for vote in &self.votes {
             match latest.iter_mut().find(|v| v.voter == vote.voter) {
@@ -182,6 +182,12 @@ impl Poll {
                 None => latest.push(vote),
             }
         }
+        latest
+    }
+
+    /// Each voter's latest vote, added up. `me` is the viewer's npub.
+    pub fn tally(&self, me: Option<&str>) -> PollTally {
+        let latest = self.ballots();
         let mut counts = vec![0u32; self.options.len()];
         for vote in &latest {
             for (i, count) in counts.iter_mut().enumerate() {

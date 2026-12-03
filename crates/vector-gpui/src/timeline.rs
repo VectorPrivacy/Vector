@@ -41,6 +41,8 @@ pub enum Act {
     ReactionHover(String, bool),
     /// A reaction chip right-clicked: who reacted.
     ReactionDetails(String),
+    /// A poll's vote count: who voted for what.
+    PollVoters,
     /// A reaction chip pressed (true) or released; a long press opens its details.
     ReactionPress(String, bool),
     /// Right-click on a message: its menu, at the pointer.
@@ -2511,10 +2513,22 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
     }
     let votes = div()
         .id(SharedString::from(format!("{}-poll-n", m.id)))
+        .relative()
         .text_size(px(12.))
         .text_color(white_a(0.5))
-        .tip(crate::t::poll_visible_note())
-        .child(crate::t::poll_votes(tally.voters as i64));
+        .child(crate::t::poll_votes(tally.voters as i64))
+        .map(|d| {
+            // Results stay hidden until you vote, so the breakdown does too.
+            if !results || tally.voters == 0 {
+                return d.tip(crate::t::poll_visible_note());
+            }
+            let (act, id) = (ctx.on_act.clone(), m.id.clone());
+            d.child(crate::kit::anchor(ctx.anchors, crate::reactpop::poll_key(&m.id)))
+                .cursor_pointer()
+                .hover(|d| d.text_color(white_a(0.85)).underline())
+                .tip(crate::t::poll_see_voters())
+                .on_click(move |_, w, cx| act(&id, Act::PollVoters, w, cx))
+        });
     let foot = div().flex().items_center().justify_between().gap(px(10.)).child(votes).map(|d| {
         if results {
             return d;

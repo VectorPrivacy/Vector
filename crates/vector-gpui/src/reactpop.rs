@@ -27,6 +27,20 @@ impl Pop {
         let key = chip_key(&msg, &emoji);
         Self { msg, emoji, key, size: Rc::default(), scroll: gpui::ScrollHandle::new() }
     }
+
+    /// A poll's voters, against its vote count. Holds no emoji.
+    pub fn poll(msg: String) -> Self {
+        let key = poll_key(&msg);
+        Self { msg, emoji: String::new(), key, size: Rc::default(), scroll: gpui::ScrollHandle::new() }
+    }
+
+    pub fn is_poll(&self) -> bool {
+        self.emoji.is_empty()
+    }
+}
+
+pub fn poll_key(msg: &str) -> SharedString {
+    format!("pv:{msg}").into()
 }
 
 pub fn chip_key(msg: &str, emoji: &str) -> SharedString {
@@ -256,5 +270,87 @@ pub fn details(
                 })),
         )
         .child(div().id("reaction-details-list").overflow_y_scroll().track_scroll(&pop.scroll).max_h(px(200.)).child(rows));
+    Some(shell(pop, place(pop, anchor, pane, 4., false), body, 200))
+}
+
+/// Who voted for each answer of a poll, answer by answer, under the vote count.
+pub fn poll_voters(
+    pop: &Pop,
+    store: &Store,
+    anchor: Bounds<Pixels>,
+    pane: Bounds<Pixels>,
+    on_close: Rc<dyn Fn(&mut Window, &mut App)>,
+) -> Option<AnyElement> {
+    let (chat, msg) = find(store, &pop.msg)?;
+    let poll = msg.poll.as_deref()?;
+    let ballots = poll.ballots();
+    if ballots.is_empty() {
+        return None;
+    }
+    let mut list = div().flex().flex_col().pb(px(4.));
+    for (i, option) in poll.options.iter().enumerate() {
+        let voters: Vec<&str> = ballots.iter().filter(|b| b.picks & (1 << i) != 0).map(|b| b.voter.as_str()).collect();
+        list = list.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(14.))
+                .pt(px(if i == 0 { 4. } else { 10. }))
+                .pb(px(4.))
+                .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(white_a(0.85)).child(option.label.clone()))
+                .child(div().flex_shrink_0().text_size(px(12.)).text_color(white_a(0.45)).child(crate::t::poll_votes(voters.len() as i64))),
+        );
+        if voters.is_empty() {
+            list = list.child(div().px(px(14.)).h(px(28.)).flex().items_center().text_size(px(12.5)).text_color(white_a(0.3)).child(crate::t::poll_no_voters()));
+        }
+        for npub in voters {
+            list = list.child(
+                div()
+                    .h(px(34.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(14.))
+                    .child(div().flex_shrink_0().child(crate::ui::avatar(store, npub, 22.)))
+                    .child(div().min_w_0().truncate().text_size(px(13.)).text_color(c(0xe0e0e0)).child(store.chat_name(npub, chat))),
+            );
+        }
+    }
+    let close = on_close.clone();
+    let body = div()
+        .id("poll-voters")
+        .relative()
+        .occlude()
+        .w(px(260.))
+        .py(px(4.))
+        .bg(c(0x1a1a1a))
+        .border_1()
+        .border_color(white_a(0.08))
+        .rounded(px(12.))
+        .shadow(vec![gpui::BoxShadow {
+            color: ca(0, 0, 0, 0.5),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(32.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .font_family(INTER)
+        .on_mouse_down_out(move |_, w, cx| close(w, cx))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(14.))
+                .pt(px(6.))
+                .pb(px(8.))
+                .border_b_1()
+                .border_color(white_a(0.06))
+                .child(gpui::svg().path("ui/poll.svg").size(px(14.)).text_color(white_a(0.5)))
+                .child(div().min_w_0().truncate().text_size(px(13.)).text_color(white_a(0.55)).child(crate::t::poll_votes(ballots.len() as i64))),
+        )
+        .child(div().id("poll-voters-list").overflow_y_scroll().track_scroll(&pop.scroll).max_h(px(300.)).child(list));
     Some(shell(pop, place(pop, anchor, pane, 4., false), body, 200))
 }

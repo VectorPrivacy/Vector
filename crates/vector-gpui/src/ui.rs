@@ -5159,7 +5159,11 @@ impl VectorApp {
                     })
                     .ok();
                 });
-                out.extend(crate::reactpop::details(pop, store, custom(pop), a, pane, close));
+                if pop.is_poll() {
+                    out.extend(crate::reactpop::poll_voters(pop, store, a, pane, close));
+                } else {
+                    out.extend(crate::reactpop::details(pop, store, custom(pop), a, pane, close));
+                }
             }
         } else if let Some(pop) = &self.reaction_tip {
             if let Some(a) = anchor(pop) {
@@ -5445,6 +5449,11 @@ impl VectorApp {
                     .ok();
                 })
                 .detach();
+            }
+            Act::PollVoters => {
+                self.reaction_tip = None;
+                self.reaction_details = Some(crate::reactpop::Pop::poll(id));
+                cx.notify();
             }
             Act::ReactionDetails(emoji) => {
                 self.rx_gen += 1;

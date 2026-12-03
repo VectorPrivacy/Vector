@@ -39,6 +39,10 @@ poll-votes = { $count ->
    *[other] { $count } votes
 }
 poll-vote = Vote
+# Tooltip on a poll's vote count, which opens who voted for each answer.
+poll-see-voters = See who voted
+# Under an answer in the voter list when nobody picked it.
+poll-no-voters = No votes yet
 poll-voting = Voting...
 poll-ended = Ended
 # How long a poll stays open, as a short span such as "3d" or "5h". $span is that span.
