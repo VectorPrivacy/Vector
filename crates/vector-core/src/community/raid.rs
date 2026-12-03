@@ -17,9 +17,9 @@ use std::collections::{HashMap, HashSet};
 /// so a cohort of that shape needs [`RaidParams::short_text_factor`] times the members.
 const MIN_SKELETON_LEN: usize = 8;
 
-/// A shared line shorter than this is a pleasantry ("thank you", "good morning"), so its
-/// cohort must clear [`RaidParams::short_text_factor`] times the size.
-const COHORT_PAYLOAD_LEN: usize = 12;
+/// A shared line shorter than this is a pleasantry ("hello everyone", "glad to be here"),
+/// so its cohort must clear [`RaidParams::short_text_factor`] times the size.
+const COHORT_PAYLOAD_LEN: usize = 24;
 
 /// Collapse a message to the shape a raid script repeats. Case, punctuation, spacing and
 /// digit variation are all one line of attacker code to randomise, so none of them may
@@ -253,7 +253,7 @@ pub fn assess(signals: &[MemberSignals], now_secs: u64, p: &RaidParams) -> RaidR
     for s in signals {
         for (i, t) in s.texts.iter().enumerate() {
             let sk = skeleton_with(t, &p.known_shortcodes);
-            if sk.is_empty() {
+            if sk.chars().count() < MIN_SKELETON_LEN {
                 continue;
             }
             said.entry(sk.clone()).or_default().push((s.text_secs.get(i).copied().unwrap_or(0), s.npub.as_str()));
@@ -630,15 +630,13 @@ mod tests {
 
     #[test]
     fn short_shared_text_needs_a_bigger_cohort() {
-        // "gm" from four people is a morning, not an attack.
-        let signals: Vec<MemberSignals> =
-            (0..4).map(|i| raider(&format!("npub_{i}"), NOW - 60 + i, "gm")).collect();
-        let r = assess(&signals, NOW, &RaidParams::default());
-        assert_eq!(r.suspects, 0, "min_cohort * short_text_factor = 9 needed for a 2-char skeleton");
-
-        let many: Vec<MemberSignals> =
-            (0..12).map(|i| raider(&format!("npub_{i}"), NOW - 60 + i, "gm")).collect();
-        assert_eq!(assess(&many, NOW, &RaidParams::default()).suspects, 12);
+        let greet = |n: u64, text: &str| -> usize {
+            let signals: Vec<MemberSignals> = (0..n).map(|i| raider(&format!("npub_{i}"), NOW - 60 + i, text)).collect();
+            assess(&signals, NOW, &RaidParams::default()).suspects
+        };
+        assert_eq!(greet(30, "gm"), 0, "too short to carry anything");
+        assert_eq!(greet(5, "Hello everyone!"), 0, "min_cohort * short_text_factor = 9 for a pleasantry");
+        assert_eq!(greet(9, "Hello everyone!"), 9);
     }
 
     #[test]
@@ -710,7 +708,7 @@ mod tests {
         let signals: Vec<MemberSignals> = (0..6)
             .map(|i| {
                 let at = NOW - HOUR + i * 30;
-                let mut r = raider(&format!("npub_r{i}"), at, "free airdrop claim it now");
+                let mut r = raider(&format!("npub_r{i}"), at, "free airdrop, claim it now at scamlink dot com");
                 r.text_secs = vec![at];
                 r
             })
@@ -721,7 +719,7 @@ mod tests {
     #[test]
     fn suspects_sort_ahead_of_everyone_else() {
         let mut signals = vec![regular("npub_old", 400, 900, &["a", "b", "c", "d", "e"])];
-        signals.extend((0..5).map(|i| raider(&format!("npub_r{i}"), NOW - 60, "free airdrop here")));
+        signals.extend((0..5).map(|i| raider(&format!("npub_r{i}"), NOW - 60, "free airdrop here, claim it at scamlink")));
         let r = assess(&signals, NOW, &RaidParams::default());
         assert!(r.members[0].verdict == Verdict::Suspect);
         assert_eq!(r.members.last().unwrap().npub, "npub_old");
