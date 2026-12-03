@@ -428,7 +428,7 @@ fn evaluate_rule(
     exempt_channels: &BTreeSet<[u8; 32]>,
     shields: &BTreeMap<[u8; 32], Shield>,
     lp: &LoadedPolicy,
-    _now_ms: u64,
+    now_ms: u64,
     mode: EvalMode,
 ) -> RuleOutcome {
     let mut out =
@@ -488,7 +488,7 @@ fn evaluate_rule(
                     // Unknown tenure is per-subject unknown — never a conviction.
                     None => out.unknown.push(member.subject),
                     Some(joined) => {
-                        let age = _now_ms.saturating_sub(joined) / 1000;
+                        let age = now_ms.saturating_sub(joined) / 1000;
                         if age < *secs {
                             push_direct(rule, lp, member.subject, &mut out);
                         }
@@ -517,7 +517,7 @@ fn evaluate_rule(
             );
         }
         Match::JoinBurst { gap_secs, min } => {
-            join_burst_rule(rule, signals, shields, lp, &subject_exempt, *gap_secs, *min, &mut out);
+            join_burst_rule(rule, signals, shields, lp, &subject_exempt, *gap_secs, *min, now_ms, &mut out);
         }
     }
     out
@@ -910,31 +910,22 @@ fn keep_densest_burst(authors: &mut BTreeMap<[u8; 32], Vec<&MessageSignal>>, spa
     authors.retain(|_, ms| !ms.is_empty());
 }
 
-/// The densest run of joins inside one window. Deliberately weak alone: a
-/// freshly-posted invite link is SUPPOSED to bring a burst of quiet newcomers,
-/// so this is normally `armed_by` a cohort rule and convicts nobody until
-/// something else already has.
-#[allow(clippy::too_many_arguments)]
-fn join_burst_rule(
-    rule: &Rule,
-    signals: &Signals,
-    shields: &BTreeMap<[u8; 32], Shield>,
-    lp: &LoadedPolicy,
-    subject_exempt: &dyn Fn(&SubjectId) -> bool,
-    gap_secs: u64,
-    min: u32,
-    out: &mut RuleOutcome,
-) {
-    // The owner is never part of a burst, and an unknown join is not evidence
-    // of one.
-    let mut joins: Vec<(u64, SubjectId)> = signals
-        .members
-        .iter()
-        .filter(|m| m.subject != signals.owner)
-        .filter_map(|m| m.joined_at_ms.map(|at| (at, m.subject)))
-        .collect();
-    joins.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1 .0.cmp(&b.1 .0)));
-    let gap_ms = gap_secs.saturating_mul(1000);
+/// Only joins this recent can form a burst: a wave is answered while it lands,
+/// and someone who has sat here quietly for days is a member, not an attack.
+pub const BURST_RECENT_MS: u64 = 72 * 3_600_000;
+/// The widest window a burst may span, whatever a policy asks: a raid lands in
+/// minutes, and a wider net catches an ordinary busy hour.
+pub const BURST_MAX_GAP_SECS: u64 = 600;
+/// How far back the community's normal join rate is read.
+pub const BURST_BASELINE_MS: u64 = 30 * 24 * 3_600_000;
+/// A burst must beat the busiest window the community has ever had by half
+/// again, so growth the community has already seen never reads as a raid.
+const BURST_OVER_PEAK: (u64, u64) = (3, 2);
+/// And it must carry this many times the joins the recent average puts in one window.
+const BURST_OVER_RATE: u64 = 20;
+
+/// The most joins any single `gap_ms` window holds.
+fn densest_joins(joins: &[(u64, SubjectId)], gap_ms: u64) -> (usize, usize) {
     let (mut best_start, mut best_len) = (0usize, 0usize);
     let mut start = 0usize;
     for end in 0..joins.len() {
@@ -948,10 +939,56 @@ fn join_burst_rule(
             best_start = start;
         }
     }
-    if best_len < min as usize {
+    (best_start, best_len)
+}
+
+/// How many joins in one recent window would be abnormal for THIS community:
+/// the policy's floor, half again over its busiest window before now, and well
+/// over its recent average rate, whichever is highest.
+fn burst_bar(older: &[(u64, SubjectId)], gap_ms: u64, recent_floor: u64, min: u32) -> usize {
+    let peak = densest_joins(older, gap_ms).1 as u64;
+    let over_peak = (peak * BURST_OVER_PEAK.0).div_ceil(BURST_OVER_PEAK.1);
+    let base_from = recent_floor.saturating_sub(BURST_BASELINE_MS);
+    let in_baseline = older.iter().filter(|(at, _)| *at >= base_from).count() as u64;
+    let over_rate = (in_baseline * gap_ms * BURST_OVER_RATE).div_ceil(BURST_BASELINE_MS.max(1));
+    (min as u64).max(over_peak).max(over_rate).max(2) as usize
+}
+
+/// The densest run of RECENT joins inside one tight window, measured against the
+/// community's own history. Deliberately weak alone: a freshly-posted invite
+/// link is SUPPOSED to bring a burst of quiet newcomers, so this asks for a look
+/// and never carries anyone to a verdict by itself.
+#[allow(clippy::too_many_arguments)]
+fn join_burst_rule(
+    rule: &Rule,
+    signals: &Signals,
+    shields: &BTreeMap<[u8; 32], Shield>,
+    lp: &LoadedPolicy,
+    subject_exempt: &dyn Fn(&SubjectId) -> bool,
+    gap_secs: u64,
+    min: u32,
+    now_ms: u64,
+    out: &mut RuleOutcome,
+) {
+    // The owner is never part of a burst, and an unknown join is not evidence
+    // of one.
+    let mut joins: Vec<(u64, SubjectId)> = signals
+        .members
+        .iter()
+        .filter(|m| m.subject != signals.owner)
+        .filter_map(|m| m.joined_at_ms.map(|at| (at, m.subject)))
+        .filter(|(at, _)| *at <= now_ms)
+        .collect();
+    joins.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1 .0.cmp(&b.1 .0)));
+    let gap_ms = gap_secs.min(BURST_MAX_GAP_SECS).saturating_mul(1000);
+    let recent_floor = now_ms.saturating_sub(BURST_RECENT_MS);
+    let split = joins.partition_point(|(at, _)| *at < recent_floor);
+    let (older, recent) = joins.split_at(split);
+    let (best_start, best_len) = densest_joins(recent, gap_ms);
+    if best_len == 0 || best_len < burst_bar(older, gap_ms, recent_floor, min) {
         return;
     }
-    let window = &joins[best_start..best_start + best_len];
+    let window = &recent[best_start..best_start + best_len];
     let evidence = vec![Evidence::Burst {
         from: window.first().map(|(at, _)| *at).unwrap_or(0),
         to: window.last().map(|(at, _)| *at).unwrap_or(0),
@@ -2140,5 +2177,64 @@ mod tests {
         let (caught, conf) = wave(20, 60, true);
         assert_eq!(caught, 20);
         assert!(conf >= 75, "a scripted wave only reached {conf}");
+    }
+
+    fn burst_only() -> Rule {
+        Rule {
+            id: "burst".into(),
+            matcher: Match::JoinBurst { gap_secs: 300, min: 12 },
+            tiers: None,
+            severity: Some(Severity::Major),
+            weight: Some(40),
+            pierces_trusted: false,
+            family: None,
+            armed_by: None,
+            exempt: Exempt::default(),
+            enforcement: Enforcement::Advisory,
+        }
+    }
+
+    fn joined_at(b: u8, at_ms: u64) -> MemberSignal {
+        MemberSignal { joined_at_ms: Some(at_ms), ..member(b, None) }
+    }
+
+    fn burst_convicted(members: Vec<MemberSignal>) -> usize {
+        let r = evaluate(&signals(members, vec![]), &[loaded(policy_with(vec![burst_only()]))], &[], NOW);
+        only(&r).subjects.iter().filter(|x| !x.convictions.is_empty()).count()
+    }
+
+    #[test]
+    fn an_old_burst_never_counts() {
+        let eighteen_days = NOW - 18 * 24 * HOUR;
+        let members: Vec<MemberSignal> = (0..16).map(|i| joined_at(i, eighteen_days + u64::from(i) * 10_000)).collect();
+        assert_eq!(burst_convicted(members), 0, "members of eighteen days are not a raid in progress");
+    }
+
+    #[test]
+    fn a_fresh_flood_still_counts() {
+        let members: Vec<MemberSignal> = (0..16).map(|i| joined_at(i, NOW - HOUR + u64::from(i) * 10_000)).collect();
+        assert_eq!(burst_convicted(members), 16);
+    }
+
+    #[test]
+    fn a_burst_must_beat_the_communitys_own_busiest_moment() {
+        let mut members: Vec<MemberSignal> =
+            (0..16).map(|i| joined_at(i, NOW - 10 * 24 * HOUR + u64::from(i) * 10_000)).collect();
+        members.extend((0..16).map(|i| joined_at(0x40 + i, NOW - HOUR + u64::from(i) * 10_000)));
+        assert_eq!(burst_convicted(members.clone()), 0, "the same wave it has had before is normal here");
+        members.extend((0..10).map(|i| joined_at(0x80 + i, NOW - HOUR + u64::from(i) * 5_000)));
+        assert_eq!(burst_convicted(members), 26, "half again over its busiest moment is not");
+    }
+
+    #[test]
+    fn a_burst_must_stand_out_from_a_busy_month() {
+        let floor = NOW - BURST_RECENT_MS;
+        assert_eq!(burst_bar(&[], 300_000, floor, 12), 12);
+        // Two hundred joins a day, evenly spread: twelve in five minutes is under
+        // twenty times the usual rate there.
+        let mut older: Vec<(u64, SubjectId)> =
+            (0..6000u64).map(|i| (floor - 1 - i * (BURST_BASELINE_MS / 6000), sid((i % 200) as u8))).collect();
+        older.sort_by_key(|(at, _)| *at);
+        assert!(burst_bar(&older, 300_000, floor, 12) > 12, "a steady stream raises the bar");
     }
 }

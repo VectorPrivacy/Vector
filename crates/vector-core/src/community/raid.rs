@@ -309,10 +309,11 @@ pub fn assess(signals: &[MemberSignals], now_secs: u64, p: &RaidParams) -> RaidR
     }
     cohorts.sort_by_key(|c| std::cmp::Reverse(c.size));
 
-    // ── Join burst: the densest run of joins within `burst_gap_secs` ─────────
+    // ── Join burst: the densest run of RECENT joins within `burst_gap_secs` ──
+    let recent_floor_ms = now_secs.saturating_mul(1000).saturating_sub(crate::community::policy::engine::BURST_RECENT_MS);
     let mut joins: Vec<(u64, &str)> = signals
         .iter()
-        .filter(|s| s.joined_at_ms > 0 && !s.is_owner)
+        .filter(|s| s.joined_at_ms >= recent_floor_ms.max(1) && !s.is_owner)
         .map(|s| (s.joined_at_ms, s.npub.as_str()))
         .collect();
     joins.sort_by_key(|(at, _)| *at);
@@ -766,5 +767,15 @@ mod tests {
         assert_eq!(r.suspects, 0);
         assert!(!r.raid_detected);
         assert_eq!(r.burst_size, 0);
+    }
+
+    #[test]
+    fn joins_from_weeks_ago_are_never_a_burst() {
+        let then = NOW - 18 * 24 * 3600;
+        let signals: Vec<MemberSignals> =
+            (0..16).map(|i| MemberSignals { npub: format!("npub_{i}"), joined_at_ms: (then + i * 10) * 1000, ..Default::default() }).collect();
+        let r = assess(&signals, NOW, &RaidParams::default());
+        assert_eq!(r.burst_size, 0);
+        assert_eq!(r.suspects, 0);
     }
 }
