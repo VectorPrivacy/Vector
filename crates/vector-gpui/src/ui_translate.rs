@@ -42,7 +42,7 @@ impl VectorApp {
     }
 
     /// The run of messages `id` sits in, as the timeline groups them (one sender, close
-    /// together), with their text; and that sender's recent messages in the chat, for detection.
+    /// together), with their text; and, in a DM, that sender's recent messages, for detection.
     fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
         const WRITER: usize = 40;
         let store = self.store.borrow();
@@ -65,6 +65,10 @@ impl VectorApp {
             .filter(|m| m.id == id || (!m.mine && !m.content.trim().is_empty()))
             .map(|m| (m.id.clone(), m.content.clone()))
             .collect();
+        // A sender's language mix is read per DM only; a Community channel reads the text alone.
+        if chat.chat_type != vector_core::ChatType::DirectMessage {
+            return (streak, Default::default());
+        }
         let who = &ms[at].npub;
         let writer = ms
             .iter()
