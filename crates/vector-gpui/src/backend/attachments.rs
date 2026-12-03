@@ -148,7 +148,7 @@ pub fn paused() -> HashMap<String, (u64, Option<u64>)> {
 }
 
 pub async fn download(chat: String, msg_id: String, attachment_id: String, auto: bool) -> bool {
-    let Some((chat_id, mut message)) = VectorCore.get_message(&msg_id).await else {
+    let Some((chat_id, message)) = VectorCore.get_message(&msg_id).await else {
         return fail(&chat, &msg_id, &attachment_id, "Message not found"); // i18n-exempt: developer error
     };
     let Some(idx) = message
@@ -168,14 +168,31 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
         );
         // Held already (fetched on receipt, or by another message): the row may not know yet.
         if !attachment.resident {
-            let att = &mut message.attachments[idx];
-            att.resident = true;
-            att.verified = true;
-            att.downloading = false;
-            emit(
-                "message_update",
-                json!({ "old_id": message.id, "message": message, "chat_id": chat_id }),
-            );
+            let message = commit(
+                &chat_id,
+                &msg_id,
+                &attachment_id,
+                |att| {
+                    att.set_downloading(false);
+                    att.set_verified(true);
+                },
+                |att| {
+                    att.resident = true;
+                    att.verified = true;
+                    att.downloading = false;
+                },
+                false,
+            )
+            .await;
+            if let Some(mut message) = message {
+                if let Some(att) = message.attachments.iter_mut().find(|a| a.id.eq_ignore_ascii_case(&attachment_id)) {
+                    att.resident = true;
+                }
+                emit(
+                    "message_update",
+                    json!({ "old_id": message.id, "message": message, "chat_id": chat_id }),
+                );
+            }
         }
         return true;
     }
@@ -333,19 +350,11 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
         );
     }
 
-    {
-        let att = &mut message.attachments[idx];
-        att.id = hash.clone();
-        att.downloaded = keep;
-        att.verified = true;
-        att.resident = true;
-        att.downloading = false;
-        att.path = String::new();
-    }
-    STATE
-        .lock()
-        .await
-        .update_attachment(&chat_id, &msg_id, &attachment_id, |att| {
+    let message = commit(
+        &chat_id,
+        &msg_id,
+        &attachment_id,
+        |att| {
             att.set_id(hash32);
             att.set_downloading(false);
             att.set_verified(true);
@@ -353,18 +362,68 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
                 att.set_downloaded(true);
                 att.set_path(String::new());
             }
-        });
+        },
+        |att| {
+            att.id = hash.clone();
+            att.downloaded = keep;
+            att.verified = true;
+            att.resident = true;
+            att.downloading = false;
+            att.path = String::new();
+        },
+        true,
+    )
+    .await;
 
     emit(
         "attachment_download_result",
         json!({ "profile_id": chat, "msg_id": msg_id, "old_id": attachment_id, "id": hash, "success": true, "resident": true, "result": vector_core::media::MediaRef::held(&hash32) }),
     );
-    emit(
-        "message_update",
-        json!({ "old_id": message.id, "message": message, "chat_id": chat_id }),
-    );
-    let _ = db::events::save_message(&chat_id, &message).await;
+    if let Some(mut message) = message {
+        if let Some(att) = message.attachments.iter_mut().find(|a| a.id == hash) {
+            att.resident = true;
+        }
+        emit(
+            "message_update",
+            json!({ "old_id": message.id, "message": message, "chat_id": chat_id }),
+        );
+    }
     true
+}
+
+/// Serialises patch, re-read and save, so one attachment's finish never writes a sibling's
+/// older state back over it.
+static COMMIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Applies one attachment's change to its message as it stands now, not as it stood when the
+/// download began, and returns that message.
+async fn commit(
+    chat_id: &str,
+    msg_id: &str,
+    attachment_id: &str,
+    compact: impl FnOnce(&mut vector_core::compact::CompactAttachment),
+    full: impl FnOnce(&mut vector_core::Attachment),
+    save: bool,
+) -> Option<vector_core::Message> {
+    let _turn = COMMIT.lock().await;
+    let fresh = {
+        let mut state = STATE.lock().await;
+        state.update_attachment(chat_id, msg_id, attachment_id, compact);
+        state.find_message(msg_id).map(|(_, m)| m)
+    };
+    let message = match fresh {
+        Some(m) => m,
+        None => {
+            let (_, mut m) = db::events::get_message_by_id(msg_id).await.ok().flatten()?;
+            let att = m.attachments.iter_mut().find(|a| a.id.eq_ignore_ascii_case(attachment_id))?;
+            full(att);
+            m
+        }
+    };
+    if save {
+        let _ = db::events::save_message(chat_id, &message).await;
+    }
+    Some(message)
 }
 
 /// The bytes behind a downloaded attachment: its held copy, else its file.
@@ -378,4 +437,53 @@ pub async fn bytes(hash: Option<[u8; 32]>, path: String) -> Option<Vec<u8>> {
         return None;
     }
     tokio::fs::read(path).await.ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vector_core::{Attachment, Message};
+
+    fn hex(seed: u8) -> String {
+        format!("{seed:02x}").repeat(32)
+    }
+
+    #[tokio::test]
+    async fn finishing_one_attachment_keeps_a_sibling_that_finished_first() {
+        let peer = "npub1commitsiblingtest";
+        let msg_id = hex(0xa1);
+        let (first, second) = (hex(0xa2), hex(0xa3));
+        let (first_done, second_done) = (hex(0xb2), hex(0xb3));
+        let pending = |id: &str| Attachment { id: id.into(), downloaded: false, ..Default::default() };
+        {
+            let mut state = STATE.lock().await;
+            state.create_dm_chat(peer);
+            let msg = Message {
+                id: msg_id.clone(),
+                at: 1_700_000_000_000,
+                attachments: vec![pending(&first), pending(&second)],
+                ..Default::default()
+            };
+            assert!(state.add_message_to_chat(peer, &msg));
+        }
+        let finish = |old: String, new: String| {
+            let msg_id = msg_id.clone();
+            async move {
+                let hash = vector_core::simd::hex::hex_to_bytes_32(&new);
+                commit(peer, &msg_id, &old, |a| {
+                    a.set_id(hash);
+                    a.set_downloaded(true);
+                }, |a| {
+                    a.id = new.clone();
+                    a.downloaded = true;
+                }, false)
+                .await
+                .expect("message is held")
+            }
+        };
+        finish(first, first_done.clone()).await;
+        let after = finish(second, second_done.clone()).await;
+        let ids: Vec<_> = after.attachments.iter().map(|a| (a.id.clone(), a.downloaded)).collect();
+        assert_eq!(ids, vec![(first_done, true), (second_done, true)]);
+    }
 }
