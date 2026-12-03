@@ -129,9 +129,16 @@ pub fn prior<'a>(id: &lid::Identifier, messages: impl IntoIterator<Item = &'a st
 
 /// The language of `text`, leaning on its writer's usual languages (see [`prior`]) so short or
 /// slangy lines like "Bom dia" or "vc vem hj?" land where a clear sentence would not move.
-pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>) -> Detected {
+/// `reader` is the language translating into: asking means the reader doubts it's theirs, so
+/// it's named only when the text alone leans that way, never on its writer's habits.
+pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, reader: Option<&str>) -> Detected {
     let prose = prose(text);
     let Some(mut p) = weigh(id, &prose) else { return Detected::Unknown };
+    let lang = |i: usize| model_lang(&id.labels()[i], &prose);
+    let alone_top = (0..p.len()).max_by(|&a, &b| p[a].total_cmp(&p[b]));
+    let theirs = |i: usize| reader.is_some_and(|r| lang(i) == r);
+    let reader_alone: f32 = (0..p.len()).filter(|&i| theirs(i)).map(|i| p[i]).sum();
+    let readers_own = alone_top.is_some_and(theirs) || reader_alone >= SURE;
     if let Some(prior) = prior {
         for (a, b) in p.iter_mut().zip(prior) {
             *a *= PRIOR_FLOOR + b;
@@ -139,7 +146,18 @@ pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>) -> Detect
         let sum: f32 = p.iter().sum();
         p.iter_mut().for_each(|a| *a /= sum);
     }
-    let lang = |i: usize| model_lang(&id.labels()[i], &prose);
+    if !readers_own {
+        for i in 0..p.len() {
+            if theirs(i) {
+                p[i] = 0.;
+            }
+        }
+        let sum: f32 = p.iter().sum();
+        if sum <= 0. {
+            return Detected::Unknown;
+        }
+        p.iter_mut().for_each(|a| *a /= sum);
+    }
     let best = |ok: &dyn Fn(usize) -> bool| (0..p.len()).filter(|&i| ok(i)).max_by(|&a, &b| p[a].total_cmp(&p[b]));
     let Some(top) = best(&|_| true) else { return Detected::Unknown };
     let ours = best(&|i| catalog::known(&lang(i)));
@@ -253,7 +271,7 @@ impl Worker {
                     reply(out);
                 }
                 Job::Detect { text, writer, reply } => {
-                    let got = self.detect(&text, &writer).unwrap_or(Detected::Unknown);
+                    let got = self.detect(&text, &writer, None).unwrap_or(Detected::Unknown);
                     reply(got);
                 }
                 Job::Forget(id) => self.loaded.retain(|l| l.id != id),
@@ -269,13 +287,13 @@ impl Worker {
         Ok(self.lid.as_ref().unwrap())
     }
 
-    fn detect(&mut self, text: &str, writer: &Writer) -> Result<Detected, String> {
+    fn detect(&mut self, text: &str, writer: &Writer, reader: Option<&str>) -> Result<Detected, String> {
         self.identifier()?;
         let id = self.lid.as_ref().unwrap();
         if !self.prior.as_ref().is_some_and(|(w, _)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
             self.prior = Some((writer.clone(), prior(id, writer.iter().map(String::as_str))));
         }
-        Ok(detect(id, text, self.prior.as_ref().and_then(|(_, p)| p.as_deref())))
+        Ok(detect(id, text, self.prior.as_ref().and_then(|(_, p)| p.as_deref()), reader))
     }
 
     fn translate(&mut self, text: &str, writer: &Writer, from: Option<String>, to: &str) -> Outcome {
@@ -285,7 +303,7 @@ impl Worker {
                 if !self.store.has_lid() {
                     return Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } };
                 }
-                match self.detect(text, writer) {
+                match self.detect(text, writer, Some(to)) {
                     Ok(Detected::Lang(lang, p)) => {
                         if p < SURE && catalog::route(&lang, to, self.phone).is_some_and(|r| r.iter().any(|d| !self.store.installed(d))) {
                             return Outcome::Unknown;

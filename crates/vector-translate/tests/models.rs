@@ -47,13 +47,13 @@ fn short_messages_lean_on_their_writer() {
     };
     let (mut alone, mut leaned, mut total) = (0, 0, 0);
     for (lang, text) in tsv(include_str!("greetings.tsv")) {
-        let got = detect(&id, text, None);
+        let got = detect(&id, text, None, None);
         // A weak guess never names a language without models: "Bom dia" isn't Malagasy.
         assert!(!matches!(got, Detected::Unsupported(_)), "{text}: {got:?}");
         alone += matches!(&got, Detected::Lang(l, _) if l == lang) as u32;
         total += 1;
         let Some(p) = of(lang) else { continue };
-        let got = detect(&id, text, Some(&p));
+        let got = detect(&id, text, Some(&p), None);
         assert!(matches!(&got, Detected::Lang(l, _) if l == lang), "{text} from a {lang} writer: {got:?}");
         leaned += 1;
     }
@@ -62,7 +62,14 @@ fn short_messages_lean_on_their_writer() {
     // A clear sentence keeps its language whatever its writer usually writes.
     let pt = of("pt").unwrap();
     for (lang, text) in [("en", "I'm not playing for a while, I need to finish my work first."), ("de", "Ich komme morgen früh vorbei.")] {
-        assert!(matches!(detect(&id, text, Some(&pt)), Detected::Lang(l, _) if l == lang), "{text}");
+        assert!(matches!(detect(&id, text, Some(&pt), Some("en")), Detected::Lang(l, _) if l == lang), "{text}");
+    }
+    // Someone who mostly writes English to an English reader: what they ask to translate isn't
+    // English unless it plainly reads so.
+    let mostly_en = prior(&id, writers.iter().filter(|(l, _)| *l == "en").chain(writers.iter().filter(|(l, _)| *l == "pt").take(1)).map(|(_, t)| *t)).unwrap();
+    for (lang, text) in [("pt", "Bom dia"), ("pt", "Pesquisa oq significa tocar"), ("pt", "Acordei passando mal dnv"), ("en", "Thanks a lot, see you later")] {
+        let got = detect(&id, text, Some(&mostly_en), Some("en"));
+        assert!(matches!(&got, Detected::Lang(l, _) if l == lang), "{text} from a mostly English writer: {got:?}");
     }
 }
 
