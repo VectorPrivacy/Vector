@@ -215,7 +215,6 @@ struct OneRelay;
 
 /// A PIN account can't be read without its PIN: a client with no key, on the account's own
 /// network, notices gift wraps for it and says only that something came, as Tauri does.
-#[cfg(target_os = "android")]
 async fn locked_watch() {
     use vector_core::transport::{self, prefs, prelogin};
     let Some(me) = db::get_current_account().ok().and_then(|n| PublicKey::from_bech32(&n).ok()) else {
@@ -244,11 +243,16 @@ async fn locked_watch() {
     let mut seen = std::collections::HashSet::new();
     let mut last: Option<std::time::Instant> = None;
     let mut notes = client.notifications();
-    while let Some(n) = futures::StreamExt::next(&mut notes).await {
+    loop {
         // Signed in: the account's own client takes over.
         if vector_core::my_public_key().is_some() {
             break;
         }
+        let n = match tokio::time::timeout(std::time::Duration::from_secs(2), futures::StreamExt::next(&mut notes)).await {
+            Ok(Some(n)) => n,
+            Ok(None) => break,
+            Err(_) => continue,
+        };
         let ClientNotification::Event { subscription_id, event, .. } = n else { continue };
         if subscription_id != sub || !seen.insert(event.id) {
             continue;
@@ -808,6 +812,24 @@ pub async fn reset() {
     abandon_pending();
     state::set_encryption_enabled(false);
     state::open_processing_gate();
+}
+
+/// Lock the live account in place: its keys, client and decrypted state go as at a switch, the
+/// account stays the one boot opens, and a keyless watch says when something arrives.
+pub async fn lock() -> Result<(), String> {
+    super::security::refuse_if_migrating()?;
+    if !state::is_encryption_enabled_fast() {
+        return Err("only an encrypted account locks".into()); // i18n-exempt: developer error
+    }
+    reset().await;
+    // spawn-detached: watches until any sign-in, then stops; it owns no account state.
+    tokio::spawn(async {
+        // The watch reads the account's relays and network from its database, which boot reopens.
+        if db::read_active_account_file().ok().flatten().is_some_and(|n| opened(&n, &mut None)) {
+            locked_watch().await;
+        }
+    });
+    Ok(())
 }
 
 /// Switch to another account on this device: the next boot opens it.

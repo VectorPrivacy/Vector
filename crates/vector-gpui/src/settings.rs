@@ -224,6 +224,8 @@ pub const STORAGE: [Toggle; 3] = [
 
 pub const CLOCK: Toggle = t("clock_decentralised", t::settings_toggle_clock_decentralised, "clock", Home::Sql(true), "");
 
+pub const AUTO_LOCK_HIDDEN: Toggle = t(crate::autolock::HIDDEN_KEY, t::settings_toggle_auto_lock_hidden, "autoLockHidden", Home::Sql(false), "");
+
 pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
     DISPLAY
         .iter()
@@ -233,6 +235,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(STORAGE.iter())
         .chain(OTHER.iter())
         .chain(std::iter::once(&CLOCK))
+        .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
         .chain(std::iter::once(&RAIL_HIDDEN))
 }
 
@@ -285,6 +288,9 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "encryption" => (t::settings_help_encryption(), t::settings_help_encryption_text()),
         "changePin" => (t::settings_help_change_pin(), t::settings_help_change_pin_text()),
         "unlockMethod" => (t::settings_help_unlock_method(), t::settings_help_unlock_method_text()),
+        "autoLock" => (t::settings_help_auto_lock(), t::settings_help_auto_lock_text()),
+        "autoLockHidden" => (t::settings_help_auto_lock_hidden(), t::settings_help_auto_lock_hidden_text()),
+        "lockNow" => (t::settings_help_lock_now(), t::settings_help_lock_now_text()),
         "changePassword" => (t::settings_help_change_password(), t::settings_help_change_password_text()),
         "exportAccount" => (t::settings_help_export_account(), t::settings_help_export_account_text()),
         "transfer" => (t::settings_help_transfer(), t::settings_help_transfer_text()),
@@ -401,6 +407,8 @@ pub struct Settings {
     /// What notifications also hide while streaming, and the base privacy that already hides.
     pub streamer_notif: String,
     pub notif_privacy: String,
+    /// Auto-lock's timeout in minutes, "0" for Off.
+    pub auto_lock: String,
     /// `notif_sound` as stored: default, techno, none, or `custom:<path>`.
     pub notif_sound: String,
     /// Custom is chosen but no file is picked yet.
@@ -552,6 +560,7 @@ pub enum Act {
     ChangeCredential,
     SwitchUnlock,
     ShowKeys,
+    LockNow,
     Reauthorize,
     Transfer,
     SecAdvanced,
@@ -1398,6 +1407,22 @@ fn notif_privacy() -> &'static [crate::kit::Choice] {
         crate::kit::Choice { value: "hide_sender", label: crate::kit::interned(&t::settings_notif_privacy_hide_sender()) },
         crate::kit::Choice { value: "hide_all", label: crate::kit::interned(&t::settings_notif_privacy_hide_all()) },
     ])
+}
+
+fn auto_lock_choices() -> &'static [crate::kit::Choice] {
+    crate::kit::choices("auto_lock", || {
+        crate::autolock::MINUTES
+            .iter()
+            .map(|&m| crate::kit::Choice {
+                value: crate::kit::interned(&m.to_string()),
+                label: crate::kit::interned(&match m {
+                    0 => t::settings_auto_lock_off(),
+                    m if m % 60 == 0 => t::time_hours(u64::from(m / 60)),
+                    m => t::time_minutes(u64::from(m)),
+                }),
+            })
+            .collect()
+    })
 }
 
 fn sounds() -> &'static [crate::kit::Choice] {
@@ -2677,6 +2702,46 @@ fn signer_card(npub: &str, dot: &str, offline: bool, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+/// Auto-lock: the timeout, hidden locking and Lock Now. Without Local Encryption there is no
+/// PIN to lock behind, so the rows stand greyed out under a note saying so.
+fn auto_lock_rows(s: &Settings, enabled: bool, on: &OnAct) -> AnyElement {
+    let hidden = s.on.get(crate::autolock::HIDDEN_KEY).copied().unwrap_or(false);
+    let switch = toggle(
+        "tg-auto-lock-hidden",
+        hidden,
+        s.flipped.contains(crate::autolock::HIDDEN_KEY),
+        click(on, move || Act::Toggle(crate::autolock::HIDDEN_KEY, !hidden)),
+    );
+    let rows = div()
+        .flex()
+        .flex_col()
+        .child(st_row("auto-lock", t::settings_auto_lock(), "autoLock", dropdown("auto-lock", auto_lock_choices(), &s.auto_lock, s, on), on))
+        .child(toggle_row(
+            "auto-lock-hidden",
+            t::settings_toggle_auto_lock_hidden(),
+            Some(Box::new(click(on, || Act::Help("autoLockHidden")))),
+            switch.into_any_element(),
+            false,
+        ))
+        .child(st_row("lock-now", t::settings_lock_now(), "lockNow", st_btn("lock-now-btn", t::settings_lock_now_btn(), || Act::LockNow, on), on));
+    let mut group = div().flex().flex_col().child(group_label(&t::settings_group_auto_lock(), false));
+    if !enabled {
+        group = group
+            .child(
+                div()
+                    .mb(px(10.))
+                    .text_size(px(13.6))
+                    .line_height(px(19.))
+                    .text_color(white_a(0.45))
+                    .child(t::settings_auto_lock_needs_encryption()),
+            )
+            .child(div().opacity(0.4).block_mouse_except_scroll().child(rows));
+    } else {
+        group = group.child(rows);
+    }
+    group.into_any_element()
+}
+
 fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
     let enabled = s.on.get("encryption").copied().unwrap_or(false);
     let switch = toggle(
@@ -2728,7 +2793,7 @@ fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     // An external signer keeps the identity key off this device, so Export and transfer go.
     if s.signer.is_some() {
-        return col.into_any_element();
+        return col.child(auto_lock_rows(s, enabled, on)).into_any_element();
     }
     col = col.child(st_row(
         "transfer",
@@ -2737,6 +2802,7 @@ fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
         st_btn("transfer-btn", t::settings_transfer_start(), || Act::Transfer, on),
         on,
     ));
+    col = col.child(auto_lock_rows(s, enabled, on));
     col = col.child(advanced_fold(s.sec_advanced, on));
     if s.sec_advanced {
         // `blockedFadeIn`

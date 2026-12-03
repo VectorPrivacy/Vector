@@ -26,6 +26,11 @@ pub fn cancel_all_uploads() {
     FAIL_REASONS.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
+/// An upload of ours is still on its way.
+pub fn uploading() -> bool {
+    !UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
 pub fn cancel_upload(pending_id: &str) {
     if let Some(flag) = UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).get(pending_id) {
         flag.store(true, Ordering::Relaxed);

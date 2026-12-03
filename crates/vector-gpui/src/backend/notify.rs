@@ -202,6 +202,32 @@ pub fn pushed_unknown() {
     );
 }
 
+/// Something arrived for a locked account: that much, and nothing it claims.
+#[cfg(not(target_os = "android"))]
+pub fn pushed_unknown() {
+    if FOCUSED.load(Ordering::Relaxed) {
+        return;
+    }
+    ready();
+    ring();
+    let data = NotificationData {
+        notification_type: vector_media::services::notification_service::NotificationType::DirectMessage,
+        title: crate::t::notify_new_message().into(),
+        body: crate::t::notify_you_have_a_new_message().into(),
+        group_name: None,
+        sender_name: None,
+        avatar_path: None,
+        group_avatar_path: None,
+        chat_id: None,
+        message_id: None,
+        sender_npub: None,
+        expires_at: None,
+    };
+    if let Err(e) = native_notify::show(&data) {
+        log::warn!("notification: {e}");
+    }
+}
+
 /// The name and picture `npub` goes by here; a stranger by the start of their npub.
 #[cfg(target_os = "android")]
 pub async fn known_as(npub: &str) -> (String, Option<String>) {

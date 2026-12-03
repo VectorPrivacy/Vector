@@ -619,6 +619,11 @@ pub async fn end_for_account_swap() {
     }
 }
 
+/// A Mini App window is open: what happens in it never reaches this window's input clock.
+pub async fn any_open() -> bool {
+    !core::apps().open_instances().await.is_empty()
+}
+
 pub fn close(label: &str) {
     host::close(label);
 }

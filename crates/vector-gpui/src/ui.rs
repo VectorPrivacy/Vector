@@ -112,6 +112,14 @@ pub struct VectorApp {
     net_info: Option<&'static str>,
     /// Backed by a live account (else fixtures, for parity renders).
     live: bool,
+    autolock: crate::autolock::Config,
+    /// Since the window went out of sight, while it is.
+    hidden_at: Option<std::time::Instant>,
+    /// The last input before the window lost focus, which focusing it again counts as input.
+    away_input: Option<std::time::Instant>,
+    /// Wakes the auto-lock clock after a change; dropped with the session it watches.
+    autolock_poke: Option<futures::channel::mpsc::UnboundedSender<()>>,
+    locking: bool,
     store: Shared,
     open: Option<SharedString>,
     /// The chat whose media was last in view: leaving it, however, floats what plays.
@@ -757,6 +765,8 @@ mod msgmenu_ops;
 mod timeouts_ops;
 #[path = "ui_secretguard.rs"]
 mod secretguard_ops;
+#[path = "ui_autolock.rs"]
+mod autolock_ops;
 
 impl VectorApp {
     fn base(store: Store, live: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -1076,6 +1086,11 @@ impl VectorApp {
             net_renewed: None,
             net_info: None,
             live,
+            autolock: Default::default(),
+            hidden_at: None,
+            away_input: None,
+            autolock_poke: None,
+            locking: false,
             store,
             open: None,
             media_chat: None,
@@ -1993,6 +2008,14 @@ impl VectorApp {
         app.listen_models(cx);
         app.listen_tray_models(cx);
         app.listen_video(cx);
+        {
+            let me = cx.entity().downgrade();
+            window
+                .observe_window_visibility(move |vis, window, cx| {
+                    me.update(cx, |app, cx| app.autolock_visibility(vis.is_visible(), window, cx)).ok();
+                })
+                .detach();
+        }
         crate::callvideo::announce_caps();
         backend::notify::set_focused(window.is_window_active());
         animation_idle(window.is_window_active());
@@ -2001,6 +2024,7 @@ impl VectorApp {
             let active = window.is_window_active();
             backend::notify::set_focused(active);
             animation_idle(active);
+            this.autolock_activation(active, window, cx);
             if active {
                 this.battery_answered(cx);
             }
@@ -3392,8 +3416,9 @@ impl VectorApp {
         )
     }
 
-    fn logged_in(&mut self, npub: String, _window: &mut Window, cx: &mut Context<Self>) {
+    fn logged_in(&mut self, npub: String, window: &mut Window, cx: &mut Context<Self>) {
         self.store.borrow_mut().my_npub = npub;
+        self.start_autolock(window, cx);
         if let Screen::Login(view) = std::mem::replace(&mut self.screen, Screen::Main) {
             self.login_out = Some((view, std::time::Instant::now()));
         }
@@ -18227,6 +18252,7 @@ impl VectorApp {
                 .map(|s| s.streamer.notif)
                 .unwrap_or_else(|| "none".into()),
             notif_privacy,
+            auto_lock: self.autolock.minutes().to_string(),
             storage: None,
             relays: None,
             servers: None,
@@ -19956,6 +19982,10 @@ impl VectorApp {
             }
             Act::Toggle(key, value) => {
                 let Some(t) = crate::settings::toggle_of(key) else { return };
+                if key == crate::autolock::HIDDEN_KEY {
+                    self.autolock.hidden = value;
+                    autolock_ops::poke(&self.autolock_poke);
+                }
                 if key == "auto_download_enabled" {
                     self.media.borrow_mut().auto_download.on = value;
                 }
@@ -20070,6 +20100,14 @@ impl VectorApp {
                             backend::prefs::set_sql("theme", value.to_string());
                             pack_reload = true;
                         }
+                    }
+                    "auto-lock" => {
+                        s.auto_lock = value.to_string();
+                        if self.live {
+                            backend::prefs::set_sql(crate::autolock::MINUTES_KEY, value.to_string());
+                        }
+                        self.autolock = crate::autolock::Config::from_settings(Some(value), self.autolock.hidden);
+                        autolock_ops::poke(&self.autolock_poke);
                     }
                     "notif-privacy" => {
                         s.notif_privacy = value.to_string();
@@ -20233,6 +20271,7 @@ impl VectorApp {
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),
             Act::ShowKeys => self.security.update(cx, |f, cx| f.show_keys(cx)),
+            Act::LockNow => self.lock_now(true, window, cx),
             Act::Reauthorize if s.signer_offline => self.reauthorize_nip55(cx),
             Act::Reauthorize => self.open_reauth(window, cx),
             Act::Transfer => self.security.update(cx, |f, cx| f.open_transfer(true, cx)),

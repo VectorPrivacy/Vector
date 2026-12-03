@@ -1001,6 +1001,8 @@ pub struct App {
     _ref_counts: Arc<RwLock<EntityRefCounts>>,
 }
 
+static PROMPTS_OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 impl App {
     #[allow(clippy::new_ret_no_self)]
     pub(crate) fn new_app(
@@ -2048,7 +2050,29 @@ impl App {
         &self,
         options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
-        self.platform.prompt_for_paths(options)
+        self.held_prompt(self.platform.prompt_for_paths(options))
+    }
+
+    /// The platform's file prompts still waiting on the user.
+    pub fn prompts_open() -> usize {
+        PROMPTS_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Counts the prompt open until its answer arrives.
+    fn held_prompt<T: 'static>(&self, rx: oneshot::Receiver<T>) -> oneshot::Receiver<T> {
+        use std::sync::atomic::Ordering;
+        let (tx, out) = oneshot::channel();
+        PROMPTS_OPEN.fetch_add(1, Ordering::Relaxed);
+        self.foreground_executor
+            .spawn(async move {
+                let answer = rx.await;
+                PROMPTS_OPEN.fetch_sub(1, Ordering::Relaxed);
+                if let Ok(answer) = answer {
+                    tx.send(answer).ok();
+                }
+            })
+            .detach();
+        out
     }
 
     /// Displays a platform modal for selecting a new path where a file can be saved.
@@ -2062,7 +2086,7 @@ impl App {
         directory: &Path,
         suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
-        self.platform.prompt_for_new_path(directory, suggested_name)
+        self.held_prompt(self.platform.prompt_for_new_path(directory, suggested_name))
     }
 
     /// Reveals the specified path at the platform level, such as in Finder on macOS.

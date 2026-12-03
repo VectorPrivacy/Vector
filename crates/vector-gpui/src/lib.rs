@@ -14,6 +14,7 @@ mod bakes;
 mod banner;
 mod audio;
 mod audit;
+mod autolock;
 mod jxl;
 mod backend;
 mod badge;

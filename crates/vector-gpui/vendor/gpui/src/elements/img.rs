@@ -1434,6 +1434,11 @@ pub fn note_input() {
     LAST_INPUT.with(|t| t.set(Some(Instant::now())));
 }
 
+/// When someone last touched a window, if anyone has since launch.
+pub fn last_input() -> Option<Instant> {
+    LAST_INPUT.with(|t| t.get())
+}
+
 /// How long without input before animated pictures hold their frame.
 pub fn set_animation_idle(after: Duration) {
     IDLE_AFTER.with(|i| i.set(after));

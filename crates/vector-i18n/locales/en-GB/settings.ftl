@@ -37,7 +37,7 @@ settings-section-clock = Clock
 settings-section-storage = Storage
     .keys = storage usage clear auto-download download limit gallery show save keep files unencrypted media video quality compression compress
 settings-section-security = Security
-    .keys = security pin password biometric signer bunker encryption key
+    .keys = security pin password biometric signer bunker encryption key auto-lock autolock lock idle timeout inactivity away hidden minimise
 settings-section-updates = Updates
     .keys = updates version release changelog download install
 settings-section-advanced = Advanced
@@ -60,6 +60,7 @@ settings-group-chat = Chat
 settings-group-composer = Composer
 settings-group-media = Media
 settings-group-chat-list = Chat List
+settings-group-auto-lock = Auto-Lock
 settings-group-appearance = Appearance
 settings-theme = Theme
 
@@ -88,6 +89,7 @@ settings-toggle-auto-download-enabled = Auto-Download Media
 settings-toggle-keep-media = Keep Files on This Device
 settings-toggle-keep-unencrypted = Keep Unencrypted
 settings-toggle-clock-decentralised = Decentralised Clock
+settings-toggle-auto-lock-hidden = Lock When Hidden
 
 ## The (i) beside a row
 
@@ -274,6 +276,11 @@ settings-transfer-start = Start
 settings-security-advanced = Advanced
 settings-private-keys = Private Keys
 settings-private-keys-show = Show
+settings-auto-lock = Lock After
+settings-auto-lock-off = Off
+settings-auto-lock-needs-encryption = Turn on Local Encryption to auto-lock: Vector locks behind your PIN or password.
+settings-lock-now = Lock Vector
+settings-lock-now-btn = Lock Now
 
 ## Updates
 
