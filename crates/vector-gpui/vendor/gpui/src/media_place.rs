@@ -231,10 +231,10 @@ pub(crate) fn place(
         };
         covers(scene, index, ix, inked, &grid, &clear)?
     };
-    // A fill blended into the frame fades with it.
-    if !covers.is_empty() && s.opacity < 1. {
-        return no("covered while faded");
-    }
+    // A fill blended into the frame keeps each pixel's alpha, and the window draws it too: at
+    // the layer's opacity o, fill c (alpha a) over picture S (alpha s) over B shows
+    // o·s·(c + (1-a)·S) + (1 - o·s)·(c + (1-a)·B) = c + (1-a)·(o·s·S + (1 - o·s)·B),
+    // the fill over the faded picture, as the window draws it.
     let covered = !covers.is_empty();
     Some(Placed {
         layer: MediaLayer {
