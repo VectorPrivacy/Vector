@@ -50,6 +50,10 @@ pub mod kind {
     pub const REACTION: u16 = 7;
     /// Delete (NIP-09 shape: `e` names the author's own rumor id).
     pub const DELETE: u16 = 5;
+    /// NIP-88 poll: content = the question, `option` tags the choices.
+    pub const POLL: u16 = crate::polls::KIND_POLL;
+    /// NIP-88 vote: `e` = the poll's rumor id, one `response` per chosen option.
+    pub const POLL_VOTE: u16 = crate::polls::KIND_POLL_VOTE;
     /// Message edit (fields unpinned upstream; Vector: `e` = own message rumor id,
     /// content = replacement text).
     pub const EDIT: u16 = 3302;

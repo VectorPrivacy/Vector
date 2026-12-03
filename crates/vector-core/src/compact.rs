@@ -1654,8 +1654,68 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
+    poll: Option<Box<CompactPoll>>,
     /// The newest edit's text is the message content, held there once
     tail_is_content: bool,
+}
+
+/// A [`crate::polls::Poll`] with its voters interned.
+#[derive(Clone, Debug)]
+struct CompactPoll {
+    multi: bool,
+    ends_at: Option<u64>,
+    /// `(id, label)`
+    options: Box<[(Box<str>, Box<str>)]>,
+    votes: TinyVec<CompactVote>,
+}
+
+#[derive(Clone, Debug)]
+struct CompactVote {
+    id: [u8; 32],
+    voter: u16,
+    picks: u32,
+    at: u64,
+}
+
+impl CompactPoll {
+    fn from_poll(poll: crate::polls::Poll, interner: &mut NpubInterner) -> Self {
+        Self {
+            multi: poll.multi,
+            ends_at: poll.ends_at,
+            options: poll.options.into_iter().map(|o| (o.id.into_boxed_str(), o.label.into_boxed_str())).collect(),
+            votes: poll.votes.iter().map(|v| CompactVote::from_vote(v, interner)).collect(),
+        }
+    }
+
+    fn to_poll(&self, interner: &NpubInterner) -> crate::polls::Poll {
+        crate::polls::Poll {
+            multi: self.multi,
+            ends_at: self.ends_at,
+            options: self.options.iter().map(|(id, label)| crate::polls::PollOption { id: id.to_string(), label: label.to_string() }).collect(),
+            votes: self
+                .votes
+                .iter()
+                .map(|v| crate::polls::PollVote {
+                    id: crate::simd::hex::bytes_to_hex_32(&v.id),
+                    voter: interner.resolve(v.voter).unwrap_or_default().to_string(),
+                    picks: v.picks,
+                    at: v.at,
+                })
+                .collect(),
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.options.len() * std::mem::size_of::<(Box<str>, Box<str>)>()
+            + self.options.iter().map(|(id, label)| id.len() + label.len()).sum::<usize>()
+            + self.votes.heap_bytes()
+    }
+}
+
+impl CompactVote {
+    fn from_vote(vote: &crate::polls::PollVote, interner: &mut NpubInterner) -> Self {
+        Self { id: hex_to_bytes_32(&vote.id), voter: interner.intern(&vote.voter), picks: vote.picks, at: vote.at }
+    }
 }
 
 impl MessageExtras {
@@ -1666,6 +1726,7 @@ impl MessageExtras {
             && self.addressed_bots.is_empty()
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
+            && self.poll.is_none()
     }
 
     fn edit_history(&self, content: &str) -> Vec<EditEntry> {
@@ -1690,6 +1751,7 @@ impl MessageExtras {
             + self.spans.heap_bytes()
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
+            + self.poll.as_ref().map_or(0, |p| std::mem::size_of::<CompactPoll>() + p.heap_bytes())
     }
 }
 
@@ -1823,6 +1885,17 @@ impl CompactMessage {
 
     /// Add a reaction to this message
     /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
+    /// Fold a vote into this message's poll; false when it is no poll or the vote changes nothing.
+    pub fn add_poll_vote(&mut self, vote: crate::polls::PollVote, interner: &mut NpubInterner) -> bool {
+        let Some(poll) = self.extras.as_mut().and_then(|x| x.poll.as_mut()) else { return false };
+        let id = hex_to_bytes_32(&vote.id);
+        if vote.picks == 0 || poll.ends_at.is_some_and(|end| vote.at / 1000 > end) || poll.votes.iter().any(|v| v.id == id) {
+            return false;
+        }
+        poll.votes.push(CompactVote::from_vote(&vote, interner));
+        true
+    }
+
     pub fn add_reaction(&mut self, reaction: Reaction, interner: &mut NpubInterner) -> bool {
         let reaction_id = hex_to_bytes_32(&reaction.id);
         if self.reactions.iter().any(|r| r.id == reaction_id) {
@@ -2328,6 +2401,7 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
+            poll: msg.poll.map(|p| Box::new(CompactPoll::from_poll(*p, interner))),
             tail_is_content,
         };
         Self {
@@ -2390,6 +2464,7 @@ impl CompactMessage {
                 .unwrap_or_default(),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
+            poll: extras.and_then(|x| x.poll.as_deref()).map(|p| Box::new(p.to_poll(interner))),
         }
     }
 }
@@ -3542,6 +3617,7 @@ mod tests {
             writer: true,
             unauthorized: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
+            poll: None,
         }
     }
 
@@ -3606,7 +3682,7 @@ mod tests {
         assert_eq!(std::mem::size_of::<CompactReaction>(), 40);
         assert_eq!(std::mem::size_of::<TinyVec<CompactReaction>>(), 8);
         assert_eq!(std::mem::size_of::<CompactAttachment>(), 144);
-        assert_eq!(std::mem::size_of::<MessageExtras>(), 56);
+        assert_eq!(std::mem::size_of::<MessageExtras>(), 64);
         assert_eq!(std::mem::size_of::<CompactEdit>(), 24);
         assert_eq!(std::mem::size_of::<HeldSpan>(), 32);
     }

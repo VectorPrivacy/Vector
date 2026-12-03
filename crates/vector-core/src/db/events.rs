@@ -414,6 +414,19 @@ pub async fn save_messages_batch_multi(
     .await
 }
 
+/// A stored message's poll, with the vote rows that reference it.
+fn stored_poll(tags: &[Vec<String>], votes: Vec<StoredEvent>) -> Option<Box<crate::polls::Poll>> {
+    let mut poll = crate::polls::Poll::from_tags(tags)?;
+    for vote in votes {
+        let picks = poll.picks_from_tags(&vote.tags);
+        let at = vote.created_at * 1000 + ms_tag(&vote.tags);
+        if let Some(voter) = vote.npub {
+            poll.add_vote(crate::polls::PollVote { id: vote.id, voter, picks, at });
+        }
+    }
+    Some(Box::new(poll))
+}
+
 /// Convert a Message to a StoredEvent.
 fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>) -> StoredEvent {
     let kind = if !message.attachments.is_empty() {
@@ -454,6 +467,10 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     }
     if message.unauthorized {
         tags.push(vec![UNAUTHORIZED_TAG.to_string()]);
+    }
+    // Votes are rows of their own; the description is what the message keeps.
+    if let Some(poll) = &message.poll {
+        tags.extend(poll.describe());
     }
 
     // Bot routing targets (npubs) — persist so the passive "ran /cmd with
@@ -668,8 +685,8 @@ pub async fn delete_event(event_id: &str) -> Result<(), String> {
     ).map_err(|e| format!("Failed to delete event: {}", e))?;
     // An edit row holds the message's text, so it must not outlive the message.
     conn.execute(
-        "DELETE FROM events WHERE reference_id = ?1 AND kind IN (?2, ?3)",
-        rusqlite::params![event_id, event_kind::MESSAGE_EDIT, event_kind::REACTION],
+        "DELETE FROM events WHERE reference_id = ?1 AND kind IN (?2, ?3, ?4)",
+        rusqlite::params![event_id, event_kind::MESSAGE_EDIT, event_kind::REACTION, crate::polls::KIND_POLL_VOTE],
     ).map_err(|e| format!("Failed to delete dependent events: {}", e))?;
     Ok(())
 }
@@ -1603,11 +1620,13 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
 
     let mut reactions_by_msg: HashMap<String, Vec<Reaction>> = HashMap::new();
     let mut edits_by_msg: HashMap<String, Vec<FoldedEdit>> = HashMap::new();
+    let mut votes_by_msg: HashMap<String, Vec<StoredEvent>> = HashMap::new();
 
     crate::crypto::open_batch(|at_rest| {
         for event in related_events {
             if let Some(ref_id) = &event.reference_id {
                 match event.kind {
+                    crate::polls::KIND_POLL_VOTE => votes_by_msg.entry(ref_id.clone()).or_default().push(event),
                     k if k == event_kind::REACTION && crate::types::is_renderable_reaction(&event.content) => {
                         let emoji_url = extract_reaction_emoji_url(&event.tags, &event.content);
                         let reaction = Reaction {
@@ -1702,6 +1721,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
 
         let addressed_bots = extract_bot_tags(&event.tags);
         let expiration = extract_expiration_tag(&event.tags);
+        let poll = stored_poll(&event.tags, votes_by_msg.remove(&event.id).unwrap_or_default());
         messages.push(Message {
             expiration,
             id: event.id, content, replied_to,
@@ -1717,6 +1737,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             role_mentions: crate::community::mentions::from_stored(&event.tags),
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
+            poll,
         });
     }
 
@@ -2152,6 +2173,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
+                poll: stored_poll(&stored_tags, Vec::new()),
             });
         }
     });

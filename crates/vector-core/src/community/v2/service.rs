@@ -282,8 +282,14 @@ pub async fn try_send_chat_message_at<T: Transport + ?Sized>(
     at_ms: u64,
 ) -> Result<String, Unsent> {
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
-    refuse_while_timed_out(community, &author_pk)?;
-    // An honest client posts only where it holds Send Messages (CORD-04 §8).
+    refuse_unless_posting(community, channel_id, &author_pk)?;
+    let rumor = chat::build_message_rumor(author_pk, channel_id, epoch, content, reply_to, emoji, extra_tags, at_ms);
+    publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
+/// An honest client posts only where it holds Send Messages (CORD-04 §8), and not while timed out.
+fn refuse_unless_posting(community: &CommunityV2, channel_id: &ChannelId, author_pk: &PublicKey) -> Result<(), String> {
+    refuse_while_timed_out(community, author_pk)?;
     let roster = crate::db::community::get_community_roles(&crate::simd::hex::bytes_to_hex_32(&community.id().0)).unwrap_or_default();
     let owner = community.owner().ok().map(|o| o.to_hex());
     if roster.everyone.is_some()
@@ -293,8 +299,59 @@ pub async fn try_send_chat_message_at<T: Transport + ?Sized>(
     {
         return Err("you can't send messages in this channel".into());
     }
-    let rumor = chat::build_message_rumor(author_pk, channel_id, epoch, content, reply_to, emoji, extra_tags, at_ms);
+    Ok(())
+}
+
+/// Post a NIP-88 poll (kind 1068) at `at_ms`: `question` is its content, `extra_tags` its
+/// description plus anything a message carries (an expiry). Returns the poll's rumor id.
+pub async fn try_send_poll_at<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    question: &str,
+    extra_tags: Vec<nostr_sdk::prelude::Tag>,
+    at_ms: u64,
+) -> Result<String, Unsent> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_unless_posting(community, channel_id, &author_pk)?;
+    let rumor = chat::build_poll_rumor(author_pk, channel_id, epoch, question, extra_tags, at_ms);
     publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
+/// Vote on a poll (kind 1018). A vote rides like a reaction: anyone who may react votes, except
+/// in a locked Channel, whose writer address only writers reach. One vote each: a member who
+/// already voted is refused. `picks` is a bitmask over the poll's options.
+pub async fn send_poll_vote<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    poll_id_hex: &str,
+    picks: u32,
+) -> Result<String, String> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_while_timed_out(community, &author_pk)?;
+    refuse_unless_reacting(community, channel_id, &author_pk).map_err(|_| "you can't vote in this channel".to_string())?;
+    let resident = crate::state::STATE.lock().await.find_message(poll_id_hex).map(|(_, m)| m);
+    let message = match resident {
+        Some(m) => m,
+        None => crate::db::events::get_message_by_id(poll_id_hex).await.ok().flatten().map(|(_, m)| m).ok_or("that poll isn't here")?,
+    };
+    let poll = message.poll.as_deref().ok_or("that poll isn't here")?;
+    let me = nostr_sdk::prelude::ToBech32::to_bech32(&author_pk).map_err(|e| e.to_string())?;
+    if poll.has_voted(&me) {
+        return Err("you've already voted in this poll".into());
+    }
+    if poll.ended(crate::clock::now_secs()) {
+        return Err("this poll has ended".into());
+    }
+    let picks = if poll.multi { picks } else { picks & picks.wrapping_neg() };
+    let responses = poll.response_tags(picks);
+    if responses.is_empty() {
+        return Err("pick an option first".into());
+    }
+    let at_ms = next_send_ms();
+    let rumor = chat::build_poll_vote_rumor(author_pk, channel_id, epoch, poll_id_hex, responses, message.expiration, at_ms);
+    publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
 
 /// A member timed out doesn't post, edit or react until it ends (CORD-04 §8).
@@ -713,7 +770,7 @@ async fn publish_chat_tracked<T: Transport + ?Sized>(
         }
         // Reactions are left out: one that lands long after the user moved on surprises.
         let kept = !ephemeral
-            && matches!(rumor.kind.as_u16(), super::kind::MESSAGE | super::kind::COMMENT | super::kind::EDIT | super::kind::DELETE);
+            && matches!(rumor.kind.as_u16(), super::kind::MESSAGE | super::kind::COMMENT | super::kind::POLL | super::kind::EDIT | super::kind::DELETE);
         if kept {
             outbox::keep(&rumor_id, &wrap);
         }
@@ -38424,6 +38481,35 @@ mod tests {
             assert!(!crate::db::community::has_wrap_owner(spent).unwrap() && !crate::db::community::has_message_key(spent).unwrap(), "keys spent");
         }
         assert!(crate::community::message_delete::in_plane_delete_expiry(&id, scrubbed).await.is_some(), "so its in-plane delete may leave in time");
+    }
+
+    #[tokio::test]
+    async fn a_poll_takes_one_vote_each_and_both_survive_a_reload() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Polls", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        let channel_hex = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let poll = crate::polls::Poll::compose(&["Tacos", "Sushi", "Pizza"], false, None).unwrap();
+        let id = try_send_poll_at(&bed.relay, &community, &general, "Lunch?", poll.wire_tags("Lunch?"), next_send_ms()).await.unwrap();
+
+        let held = crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| m).expect("the poll echoes into the channel");
+        assert_eq!(held.content, "Lunch?");
+        assert_eq!(held.poll.as_deref().map(|p| p.options.len()), Some(3));
+
+        // Single choice keeps the first pick only.
+        send_poll_vote(&bed.relay, &community, &general, &id, 0b110).await.unwrap();
+        assert!(send_poll_vote(&bed.relay, &community, &general, &id, 0b001).await.is_err(), "one vote each");
+
+        let me = nostr_sdk::prelude::ToBech32::to_bech32(&owner.keys.public_key()).unwrap();
+        let tally = |m: &crate::types::Message| m.poll.as_ref().unwrap().tally(Some(&me));
+        let live = crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| m).unwrap();
+        assert_eq!((tally(&live).voters, tally(&live).mine), (1, Some(0b010)));
+
+        let (chat, stored) = crate::db::events::get_message_by_id(&id).await.unwrap().expect("stored");
+        assert_eq!(chat, channel_hex);
+        assert_eq!(stored.poll.as_ref().map(|p| p.options.clone()), held.poll.as_ref().map(|p| p.options.clone()));
+        assert_eq!(tally(&stored).counts, vec![0, 1, 0], "the vote row folds back in on load");
     }
 
     #[tokio::test]

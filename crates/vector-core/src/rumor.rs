@@ -366,6 +366,7 @@ fn process_text_message(
         role_mentions: crate::community::mentions::from_tags(rumor.tags.iter()),
         writer: false,
         unauthorized: false,
+        poll: None,
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -620,6 +621,7 @@ fn process_file_attachment(
         role_mentions: Vec::new(),
         writer: false,
         unauthorized: false,
+        poll: None,
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))

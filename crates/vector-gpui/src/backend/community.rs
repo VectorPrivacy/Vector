@@ -57,6 +57,7 @@ pub fn summarize(c: &CommunityV2) -> Value {
             "my_permissions": mine.get(&ch.id.0).map(|p| p.to_string()),
             "restricted": ch.restricted(),
             "can_post": vector_core::community::v2::service::can_post(c, &ch.id),
+            "locked": ch.locked(),
             "public_until": ch.public_until(),
         })).collect::<Vec<_>>(),
         "categories": VectorCore::categories_json(c),
@@ -343,33 +344,96 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
             ms,
         )
         .await;
-        match sent {
-            Ok(sent_id) => {
-                let row = {
-                    let mut state = STATE.lock().await;
-                    if sent_id != message_id {
-                        state.remove_message(&message_id);
-                        state.find_message(&sent_id).map(|(_, m)| m)
-                    } else {
-                        state
-                            .update_message(&message_id, |m| m.set_pending(false))
-                            .map(|(_, m)| m)
-                    }
-                };
-                if let Some(msg) = row {
-                    Callback.on_sent(&channel_id, &message_id, &msg);
-                    Callback.on_persist(&channel_id, &msg);
-                }
-                Ok(())
-            }
-            Err(unsent) => {
-                // Failed under the id it was signed with when an epoch rolled since the precompute.
-                if let Some(msg) = vector_core::community::v2::service::mark_unsent(&channel_id, &message_id, &unsent).await {
-                    Callback.on_failed(&channel_id, &message_id, &msg);
-                }
-                Err(unsent.error)
-            }
+        settle_send(&channel_id, &message_id, sent).await
+    })
+    .await
+}
+
+/// Post a poll: `question` over at least two of `labels`, open for `days` (0 = no end).
+pub async fn send_poll(channel_id: String, question: String, labels: Vec<String>, multi: bool, days: u32) -> Result<(), String> {
+    db::scoped(async move {
+        let ends_at = (days > 0).then(|| vector_core::clock::now_secs() + days as u64 * 86_400);
+        let poll = vector_core::polls::Poll::compose(&labels, multi, ends_at).ok_or_else(|| crate::t::poll_needs_two().to_string())?;
+        let community_id = db::community::community_id_for_channel(&channel_id)?
+            .ok_or_else(|| crate::t::community_unknown_channel().to_string())?;
+        let author = vector_core::my_public_key().ok_or("Public key not set")?; // i18n-exempt: developer error
+        let community = load(&community_id)?;
+        let ch = ChannelId(id32(&channel_id)?);
+        let channel = community
+            .channel(&ch)
+            .ok_or_else(|| crate::t::community_channel_not_found().to_string())?;
+        let (_, epoch) = community.channel_secret(channel);
+        let ms = vector_core::clock::now_ms();
+        let mut extra_tags = poll.wire_tags(&question);
+        let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+        if let Some(exp) = expiry {
+            extra_tags.push(Tag::expiration(Timestamp::from_secs(exp)));
         }
+        let rumor = vector_core::community::v2::chat::build_poll_rumor(author, &ch, epoch, &question, extra_tags.clone(), ms);
+        let rumor = vector_core::community::v2::service::outbound_rumor(&community, &ch, rumor);
+        let message_id = rumor.id.ok_or("inner rumor has no id")?.to_hex(); // i18n-exempt: developer error
+        let pending = Message {
+            id: message_id.clone(),
+            content: question.clone(),
+            at: ms,
+            pending: true,
+            mine: true,
+            npub: author.to_bech32().ok(),
+            expiration: expiry,
+            poll: Some(Box::new(poll)),
+            ..Default::default()
+        };
+        STATE.lock().await.add_message_to_chat(&channel_id, &pending);
+        Callback.on_pending(&channel_id, &pending);
+
+        let transport = LiveTransport::with_timeout(Duration::from_secs(12));
+        let sent = vector_core::community::v2::service::try_send_poll_at(&transport, &community, &ch, &question, extra_tags, ms).await;
+        settle_send(&channel_id, &message_id, sent).await
+    })
+    .await
+}
+
+/// A send's pending row becomes the sent message, or the failed one it left behind.
+async fn settle_send(channel_id: &str, message_id: &str, sent: Result<String, vector_core::community::v2::service::Unsent>) -> Result<(), String> {
+    match sent {
+        Ok(sent_id) => {
+            let row = {
+                let mut state = STATE.lock().await;
+                if sent_id != message_id {
+                    state.remove_message(message_id);
+                    state.find_message(&sent_id).map(|(_, m)| m)
+                } else {
+                    state.update_message(message_id, |m| m.set_pending(false)).map(|(_, m)| m)
+                }
+            };
+            if let Some(msg) = row {
+                Callback.on_sent(channel_id, message_id, &msg);
+                Callback.on_persist(channel_id, &msg);
+            }
+            Ok(())
+        }
+        Err(unsent) => {
+            if let Some(msg) = vector_core::community::v2::service::mark_unsent(channel_id, message_id, &unsent).await {
+                Callback.on_failed(channel_id, message_id, &msg);
+            }
+            Err(unsent.error)
+        }
+    }
+}
+
+/// Vote once on the poll `poll_id`: `picks` has bit `i` set for its option `i`.
+pub async fn vote(channel_id: String, poll_id: String, picks: u32) -> Result<(), String> {
+    db::scoped(async move {
+        let community_id = db::community::community_id_for_channel(&channel_id)?
+            .ok_or_else(|| crate::t::community_unknown_channel().to_string())?;
+        let community = load(&community_id)?;
+        let ch = ChannelId(id32(&channel_id)?);
+        let transport = LiveTransport::with_timeout(Duration::from_secs(12));
+        vector_core::community::v2::service::send_poll_vote(&transport, &community, &ch, &poll_id, picks).await?;
+        if let Some((_, msg)) = STATE.lock().await.find_message(&poll_id) {
+            vector_core::traits::emit_message_replaced(&channel_id, &poll_id, &msg);
+        }
+        Ok(())
     })
     .await
 }

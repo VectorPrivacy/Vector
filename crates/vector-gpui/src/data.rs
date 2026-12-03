@@ -190,6 +190,8 @@ pub struct Channel {
     pub view: String,
     pub restricted: bool,
     pub can_post: bool,
+    /// Lockdown: every write, votes too, comes only from writers.
+    pub locked: bool,
     pub my_permissions: Option<String>,
     /// When a Private Channel stopped being public, in ms.
     pub public_until: Option<u64>,
@@ -1024,6 +1026,13 @@ impl Store {
             .and_then(|ch| ch.my_permissions.as_deref())
             .and_then(|p| p.parse::<u64>().ok())
             .is_none_or(|p| p & ADD_REACTIONS != 0)
+    }
+
+    /// Votes ride like reactions, except in a Channel in Lockdown, where only writers vote.
+    pub fn can_vote(&self, chat: &str) -> bool {
+        let Some(community) = self.community_of(chat) else { return false };
+        let locked_out = community.channel(chat).is_some_and(|ch| ch.locked && !ch.can_post);
+        !community.dissolved && !locked_out && self.can_react(chat)
     }
 
     /// `countedReactions`: `m`'s reactions less any by someone who can't react in `chat`.

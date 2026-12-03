@@ -64,6 +64,7 @@ struct Fades {
     status: kit::Linger<Entity<TextInput>>,
     qr: kit::Linger<(std::sync::Arc<gpui::RenderImage>, gpui::FocusHandle)>,
     ccm: kit::Linger<crate::createchannel::CreateChannel>,
+    poll: kit::Linger<crate::pollcompose::PollCompose>,
     moderation: kit::Linger<crate::moderation::Moderation>,
     comm_settings: kit::Linger<crate::commsettings::CommSettings>,
     invite_details: kit::Linger<String>,
@@ -417,6 +418,11 @@ pub struct VectorApp {
     /// The open Community, whose channels replace the chat list.
     community: Option<crate::community::View>,
     create_channel: Option<crate::createchannel::CreateChannel>,
+    poll_compose: Option<crate::pollcompose::PollCompose>,
+    /// Answers picked on a poll card before its Vote is pressed, by poll.
+    poll_picks: HashMap<String, u32>,
+    /// Polls whose vote is on its way.
+    poll_voting: HashSet<String>,
     channel_editor: Option<crate::chaneditor::ChannelEditor>,
     /// The menus a submenu was opened from, for its row back.
     menu_trail: Vec<(Vec<kit::MenuItem>, Vec<MenuAct>)>,
@@ -1273,6 +1279,9 @@ impl VectorApp {
             call_ticking: false,
             community: None,
             create_channel: None,
+            poll_compose: None,
+            poll_picks: HashMap::new(),
+            poll_voting: HashSet::new(),
             channel_editor: None,
             menu_trail: Vec::new(),
             scanner: None,
@@ -5304,6 +5313,12 @@ impl VectorApp {
             Act::Play(p) => self.play_link(id.to_string(), p, cx),
             Act::Jump(target) => self.jump_to_message(target, cx),
             Act::PivxClaim(code) => self.pivx_claim(code, cx),
+            Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
+            Act::PollVote => {
+                if let Some(chat) = self.open.clone() {
+                    self.cast_poll_vote(&chat, &id, window, cx);
+                }
+            }
             Act::Rerun(name) => self.rerun_command(name, window, cx),
             Act::Embed(a) => {
                 let clip = match &a {
@@ -8137,6 +8152,18 @@ impl VectorApp {
                     kit::faded(crate::moderation::view(m, &store, f32::from(window.viewport_size().width), &on, cx), shown, 12)
                 })
             }))
+            .children(self.poll_compose.as_ref().map(|m| {
+                let app = cx.entity().downgrade();
+                let on: crate::pollcompose::OnAct = Rc::new(move |act, window, cx| {
+                    app.update(cx, |app, cx| app.on_poll_compose(act, window, cx)).ok();
+                });
+                crate::pollcompose::view(m, &on, cx).into_any_element()
+            }).or_else(|| {
+                self.fades.poll.fading(window, |m, shown, _| {
+                    let on: crate::pollcompose::OnAct = Rc::new(|_, _, _| {});
+                    kit::faded(crate::pollcompose::view(m, &on, cx), shown, 13)
+                })
+            }))
             .children(self.create_channel.as_ref().map(|m| {
                 let app = cx.entity().downgrade();
                 let on: crate::createchannel::OnAct = Rc::new(move |act, window, cx| {
@@ -10640,6 +10667,7 @@ impl VectorApp {
         let media = self.media.clone();
         let live = self.live;
         let invites = Rc::new(self.invite_previews.clone());
+        let polls = Rc::new((self.poll_picks.clone(), self.poll_voting.clone()));
         let rules: Option<Rc<crate::mentions::Rules>> = store
             .community_of(&id)
             .map(|c| match store.mention_rules.get(&c.community_id) {
@@ -10724,6 +10752,8 @@ impl VectorApp {
                     vw,
                     cursor: cursor.as_deref(),
                     swiped: swiped.as_ref().map(|(id, s)| (id.as_str(), *s)),
+                    poll_picks: &polls.0,
+                    poll_voting: &polls.1,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });
@@ -11253,7 +11283,10 @@ impl VectorApp {
                 &self.mode,
                 staged_tray,
                 self.composer_picker(window),
-                self.attach.map(|o| (o, self.pivx_wallet_view(cx).or_else(|| self.miniapps_view(cx)))),
+                self.attach.map(|o| {
+                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
+                    (o, self.pivx_wallet_view(cx).or_else(|| self.miniapps_view(cx)), polls)
+                }),
                 {
                     let (was, at) = self.attach_turn.get();
                     let at = if was != self.attach.is_some() { Some(std::time::Instant::now()) } else { at };
@@ -11688,7 +11721,7 @@ fn composer(
     mode: &Mode,
     tray: Option<(AnyElement, bool)>,
     picker: Option<(AnyElement, bool, bool)>,
-    attach: Option<(std::time::Instant, Option<AnyElement>)>,
+    attach: Option<(std::time::Instant, Option<AnyElement>, bool)>,
     attach_turned: Option<std::time::Instant>,
     popup: Option<AnyElement>,
     measure: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
@@ -12004,8 +12037,8 @@ fn composer(
                 }),
         )
         .children(crate::recorder::overlays(rec))
-        .when_some(attach.filter(|_| !editing && !locked), |d, (opened, mini)| {
-            d.child(attachment_panel(opened, mini, cx))
+        .when_some(attach.filter(|_| !editing && !locked), |d, (opened, mini, polls)| {
+            d.child(attachment_panel(opened, mini, polls, cx))
         })
         // `.emoji-picker`: 10px above the composer, 16px from the right edge.
         // Under 700px it centres on the window instead.
@@ -12164,10 +12197,12 @@ fn attach_button(open: bool, turned: Option<std::time::Instant>, cx: &mut Contex
         )
 }
 
-/// `.attachment-panel`: File, Folder, Commands and Mini Apps, risen from behind the composer.
+/// `.attachment-panel`: File, Folder, Commands and Mini Apps (and Poll in a Community),
+/// risen from behind the composer.
 fn attachment_panel(
     opened: std::time::Instant,
     mini: Option<AnyElement>,
+    polls: bool,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     if let Some(view) = mini {
@@ -12274,7 +12309,13 @@ fn attachment_panel(
                 .child(
                     item(3, "attach-miniapps", "icons/grid-outline.svg", 22., t::composer_attach_miniapps())
                         .on_click(cx.listener(|app, _, window, cx| app.show_miniapps(window, cx))),
-                ),
+                )
+                .when(polls, |d| {
+                    d.child(
+                        item(4, "attach-poll", "ui/poll.svg", 22., t::composer_attach_poll())
+                            .on_click(cx.listener(|app, _, window, cx| app.open_poll_compose(window, cx))),
+                    )
+                }),
         )
         .into_any_element()
 }
@@ -13613,6 +13654,157 @@ impl VectorApp {
             source: None,
         });
         cx.notify();
+    }
+
+    /// The Create Poll card, for the open channel.
+    fn open_poll_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(channel) = self.open.clone() else { return };
+        self.attach = None;
+        self.mini = None;
+        let question = cx.new(crate::pollcompose::question_input);
+        let answers: Vec<Entity<TextInput>> = (1..=2).map(|n| cx.new(|cx| crate::pollcompose::answer_input(n, cx))).collect();
+        self.watch_poll_input(&question, window, cx);
+        for a in &answers {
+            self.watch_poll_input(a, window, cx);
+        }
+        window.focus(&question.focus_handle(cx), cx);
+        self.poll_compose = Some(crate::pollcompose::PollCompose {
+            channel: channel.to_string(),
+            question,
+            answers,
+            multi: false,
+            days: crate::pollcompose::DEFAULT_DAYS,
+            busy: false,
+            error: None,
+        });
+        cx.notify();
+    }
+
+    /// Enter moves to the next field, and from the last one posts; Escape closes the card.
+    /// Enter moves to the next field; on the last answer it adds one while there's room, then posts.
+    fn watch_poll_input(&mut self, input: &Entity<TextInput>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.subscribe_in(input, window, move |app, input, _: &SendText, window, cx| {
+            let Some(m) = app.poll_compose.as_ref() else { return };
+            let next = if *input == m.question { 0 } else { m.answers.iter().position(|a| a == input).map_or(usize::MAX, |i| i + 1) };
+            match m.answers.get(next) {
+                Some(next) => window.focus(&next.focus_handle(cx), cx),
+                None if m.answers.len() < vector_core::polls::MAX_OPTIONS && !input.read(cx).text().trim().is_empty() => {
+                    app.on_poll_compose(crate::pollcompose::Act::Add, window, cx)
+                }
+                None => app.on_poll_compose(crate::pollcompose::Act::Submit, window, cx),
+            }
+        })
+        .detach();
+        cx.subscribe_in(input, window, |app, _, _: &CancelInput, window, cx| {
+            app.on_poll_compose(crate::pollcompose::Act::Close, window, cx)
+        })
+        .detach();
+        cx.subscribe(input, |app, _, _: &crate::composer::InputChanged, cx| {
+            if let Some(m) = app.poll_compose.as_mut() {
+                m.error = None;
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn on_poll_compose(&mut self, act: crate::pollcompose::Act, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::pollcompose::Act;
+        let Some(m) = self.poll_compose.as_mut() else { return };
+        match act {
+            Act::Close => self.fades.poll.close(self.poll_compose.take()),
+            Act::Multi => m.multi = !m.multi,
+            Act::Days(days) => m.days = days,
+            Act::Add => {
+                if m.answers.len() < vector_core::polls::MAX_OPTIONS {
+                    let n = m.answers.len() + 1;
+                    let input = cx.new(|cx| crate::pollcompose::answer_input(n, cx));
+                    window.focus(&input.focus_handle(cx), cx);
+                    self.watch_poll_input(&input, window, cx);
+                    if let Some(m) = self.poll_compose.as_mut() {
+                        m.answers.push(input);
+                    }
+                }
+            }
+            Act::Remove(i) => {
+                if m.answers.len() > 2 && i < m.answers.len() {
+                    m.answers.remove(i);
+                    for (j, a) in m.answers.iter().enumerate().skip(i) {
+                        a.update(cx, |a, cx| a.set_placeholder(t::poll_answer_placeholder(j as i64 + 1), cx));
+                    }
+                }
+            }
+            Act::Submit => {
+                if !m.valid(cx) || m.busy {
+                    if !m.busy {
+                        m.error = Some(t::poll_needs_two().to_string());
+                    }
+                    cx.notify();
+                    return;
+                }
+                let (channel, question, labels, multi, days) =
+                    (m.channel.clone(), m.question.read(cx).text().trim().to_string(), m.labels(cx), m.multi, m.days);
+                if !self.live {
+                    self.fades.poll.close(self.poll_compose.take());
+                    cx.notify();
+                    return;
+                }
+                m.busy = true;
+                let rx = backend::run(backend::community::send_poll(channel, question, labels, multi, days));
+                cx.spawn_in(window, async move |this, cx| {
+                    let result = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
+                    this.update_in(cx, |this, _, cx| {
+                        match result {
+                            Ok(()) => this.fades.poll.close(this.poll_compose.take()),
+                            Err(e) => {
+                                if let Some(m) = this.poll_compose.as_mut() {
+                                    m.busy = false;
+                                    m.error = Some(e);
+                                }
+                            }
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+
+    /// A poll card's answer tapped: single choice swaps it, multiple choice flips it.
+    fn pick_poll_answer(&mut self, poll: &str, option: usize, multi: bool, cx: &mut Context<Self>) {
+        let bit = 1u32 << option;
+        let picks = self.poll_picks.entry(poll.to_string()).or_default();
+        *picks = if multi { *picks ^ bit } else { bit };
+        cx.notify();
+    }
+
+    /// Cast the picks made on a poll card: once, so the card turns to results.
+    fn cast_poll_vote(&mut self, chat: &str, poll: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picks) = self.poll_picks.get(poll).copied().filter(|p| *p != 0) else { return };
+        if !self.poll_voting.insert(poll.to_string()) {
+            return;
+        }
+        cx.notify();
+        let (chat, poll) = (chat.to_string(), poll.to_string());
+        let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
+        cx.spawn_in(window, async move |this, cx| {
+            let result = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
+            this.update_in(cx, |this, _, cx| {
+                this.poll_voting.remove(&poll);
+                match result {
+                    Ok(()) => {
+                        this.poll_picks.remove(&poll);
+                    }
+                    Err(e) => this.show_toast(&e, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The same modal, asking only for the copy's name.
@@ -16992,6 +17184,10 @@ impl VectorApp {
             || self.embed_modal.take().is_some()
             || self.invite_details.take().is_some()
         {
+            return true;
+        }
+        if let Some(m) = self.poll_compose.take() {
+            self.fades.poll.close(Some(m));
             return true;
         }
         let ccm = self.create_channel.take();

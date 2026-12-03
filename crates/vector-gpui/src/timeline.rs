@@ -95,6 +95,10 @@ pub enum Act {
     Rerun(String),
     /// A PIVX payment's bubble: claim it, by gift code.
     PivxClaim(String),
+    /// A poll's answer tapped, by index, and whether the poll takes several.
+    PollPick(usize, bool),
+    /// A poll's Vote pressed.
+    PollVote,
 }
 
 pub type OnAct = Rc<dyn Fn(&str, Act, &mut Window, &mut App)>;
@@ -221,6 +225,10 @@ pub struct Ctx<'a> {
     pub swiped: Option<(&'a str, Swiped)>,
     /// The message the keyboard is on, while the timeline has focus.
     pub cursor: Option<&'a str>,
+    /// Answers picked on poll cards not voted on yet, by poll.
+    pub poll_picks: &'a HashMap<String, u32>,
+    /// Polls whose vote is on its way.
+    pub poll_voting: &'a HashSet<String>,
 }
 
 /// The open chat's message `id`.
@@ -488,6 +496,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
             .child(content(ctx, m, cmd))
+            .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
             .children(crate::attachments::attachments(ctx, m))
             .children(crate::payaddr::detect(&m.content).map(|coin| {
                 let (act, id) = (ctx.on_act.clone(), m.id.clone());
@@ -2081,7 +2090,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
         }
-        if !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && crate::data::command(m, ctx.commands).is_none() {
+        if !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
         }
         if let Some(att) = crate::attachments::sole_ready(ctx, m) {
@@ -2380,4 +2389,179 @@ mod tests {
         let joined: Vec<String> = a.lines.iter().map(|l| l.iter().map(|(t, _)| t.as_ref()).collect()).collect();
         assert_eq!(joined.join("\n"), code);
     }
+}
+
+/// A NIP-88 poll under its question: answers to pick and a Vote button, or, once voted (or
+/// ended, or out of reach), each answer's share of the voters.
+fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElement {
+    let now = ctx.store.now_ms() / 1000;
+    let ended = poll.ended(now);
+    let tally = poll.tally(Some(&ctx.store.my_npub));
+    let voting = ctx.poll_voting.contains(&m.id);
+    let can_vote = !m.pending && !m.failed && ctx.store.can_vote(&ctx.chat.id);
+    let results = tally.mine.is_some() || ended || !can_vote;
+    let picks = ctx.poll_picks.get(&m.id).copied().unwrap_or(0);
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(white_a(0.5))
+        .child(svg().path("ui/poll.svg").size(px(12.)).text_color(white_a(0.5)))
+        .child(if poll.multi { crate::t::poll_label_multiple() } else { crate::t::poll_label() })
+        .children(poll.ends_at.map(|end| {
+            div().ml_auto().child(if ended {
+                crate::t::poll_ended()
+            } else {
+                crate::t::poll_ends_in(countdown(end.saturating_sub(now)))
+            })
+        }));
+    let mut list = div().flex().flex_col().gap(px(6.));
+    for (i, option) in poll.options.iter().enumerate() {
+        let bit = 1u32 << i;
+        let row_id = SharedString::from(format!("{}-poll-{i}", m.id));
+        let label = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_size(px(14.))
+            .line_height(px(18.))
+            .text_color(c(TEXT))
+            .child(option.label.clone());
+        if results {
+            let mine = tally.mine.is_some_and(|p| p & bit != 0);
+            let pct = tally.percent(i);
+            list = list.child(
+                div()
+                    .id(row_id)
+                    .relative()
+                    .h(px(34.))
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .bg(white_a(0.04))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .w(gpui::relative(pct as f32 / 100.))
+                            .bg(if mine { crate::theme::ta(ACCENT, 0.22) } else { white_a(0.09) }),
+                    )
+                    .child(
+                        div()
+                            .relative()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .px(px(10.))
+                            .child(label)
+                            .when(mine, |d| {
+                                d.child(svg().path("icons/check.svg").size(px(14.)).flex_shrink_0().text_color(c(ACCENT)))
+                            })
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(12.5))
+                                    .text_color(white_a(0.6))
+                                    .child(crate::lang::digits(format!("{pct}%"))),
+                            ),
+                    ),
+            );
+        } else {
+            let on = picks & bit != 0;
+            let (act, id, multi) = (ctx.on_act.clone(), m.id.clone(), poll.multi);
+            let mark = div()
+                .size(px(16.))
+                .flex_shrink_0()
+                .border_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .map(|d| if poll.multi { d.rounded(px(4.)) } else { d.rounded_full() })
+                .when(on, |d| {
+                    d.border_color(c(ACCENT)).bg(c(ACCENT)).child(svg().path("icons/check.svg").size(px(11.)).text_color(c(0x000000)))
+                })
+                .when(!on, |d| d.border_color(white_a(0.35)));
+            list = list.child(
+                div()
+                    .id(row_id)
+                    .h(px(34.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(10.))
+                    .cursor_pointer()
+                    .when(on, |d| d.border_color(crate::theme::ta(ACCENT, 0.6)).bg(crate::theme::ta(ACCENT, 0.08)))
+                    .when(!on, |d| d.border_color(gpui::transparent_black()).bg(white_a(0.06)).hover(|d| d.bg(white_a(0.1))))
+                    .on_click(move |_, w, cx| act(&id, Act::PollPick(i, multi), w, cx))
+                    .child(mark)
+                    .child(label),
+            );
+        }
+    }
+    let votes = div()
+        .id(SharedString::from(format!("{}-poll-n", m.id)))
+        .text_size(px(12.))
+        .text_color(white_a(0.5))
+        .tip(crate::t::poll_visible_note())
+        .child(crate::t::poll_votes(tally.voters as i64));
+    let foot = div().flex().items_center().justify_between().gap(px(10.)).child(votes).map(|d| {
+        if results {
+            return d;
+        }
+        let ready = picks != 0 && !voting;
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        d.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .when(picks == 0, |d| {
+                    d.child(div().text_size(px(12.)).text_color(white_a(0.4)).child(if poll.multi {
+                        crate::t::poll_select_many()
+                    } else {
+                        crate::t::poll_select_one()
+                    }))
+                })
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{}-poll-vote", m.id)))
+                        .h(px(30.))
+                        .px(px(14.))
+                        .rounded(px(8.))
+                        .flex()
+                        .items_center()
+                        .bg(c(PRIMARY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(13.))
+                        .text_color(c(0x000000))
+                        .when(!ready, |d| d.opacity(0.45))
+                        .when(ready, |d| d.cursor_pointer().on_click(move |_, w, cx| act(&id, Act::PollVote, w, cx)))
+                        .child(if voting { crate::t::poll_voting() } else { crate::t::poll_vote() }),
+                ),
+        )
+    });
+    div()
+        .id(SharedString::from(format!("{}-poll", m.id)))
+        .mt(px(6.))
+        .mb(px(2.))
+        .max_w(px(420.))
+        .p(px(12.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(white_a(0.08))
+        .bg(white_a(0.03))
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .child(head)
+        .child(list)
+        .child(foot)
+        .into_any_element()
 }

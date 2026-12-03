@@ -78,7 +78,7 @@ impl VectorApp {
                 });
             }
             let commands = self.command_names();
-            if m.mine && !m.content.is_empty() && m.attachments.is_empty() && crate::data::command(&m, commands.as_deref()).is_none() {
+            if m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(&m, commands.as_deref()).is_none() {
                 rows.push((kit::MenuItem::new(t::msg_edit(), "edit"), act(MsgAct::Act(timeline::Act::Edit))));
             }
         }

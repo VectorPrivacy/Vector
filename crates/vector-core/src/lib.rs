@@ -103,6 +103,7 @@ pub mod emoji_packs;
 pub mod text_color;
 pub mod text_time;
 pub mod text_spans;
+pub mod polls;
 pub mod secrets;
 pub mod emoji_usage;
 pub mod nostr_embed;
@@ -4349,7 +4350,7 @@ impl VectorCore {
                         outcomes.push(outcome);
                         sources.push(i);
                     }
-                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
+                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::PollVote { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
                     None => {}
                 }
             }

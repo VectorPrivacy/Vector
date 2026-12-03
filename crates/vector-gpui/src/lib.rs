@@ -58,6 +58,7 @@ mod cmdform;
 mod commands;
 mod composer;
 mod createchannel;
+mod pollcompose;
 mod createcommunity;
 #[allow(dead_code, clippy::all)]
 mod crop;
