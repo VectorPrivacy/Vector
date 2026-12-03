@@ -1522,6 +1522,29 @@ impl Scene {
         out
     }
 
+    /// A hash of what it draws, for telling a scene drawn again unchanged from a new one. The
+    /// primitives are hashed as the bytes the renderer uploads, as its instance writer reads them.
+    pub fn primitives_hash(&self) -> u64 {
+        use std::hash::Hasher;
+        fn bytes<T>(items: &[T]) -> &[u8] {
+            // SAFETY: plain `repr(C)` instance data, read as bytes as the renderer copies it.
+            unsafe { std::slice::from_raw_parts(items.as_ptr().cast::<u8>(), std::mem::size_of_val(items)) }
+        }
+        let mut h = collections::FxHasher::default();
+        for b in [
+            bytes(&self.shadows),
+            bytes(&self.quads),
+            bytes(&self.underlines),
+            bytes(&self.monochrome_sprites),
+            bytes(&self.subpixel_sprites),
+            bytes(&self.polychrome_sprites),
+        ] {
+            h.write_usize(b.len());
+            h.write(b);
+        }
+        h.finish()
+    }
+
     /// Draws nothing, keeping what was painted for a reused draw to replay.
     pub(crate) fn drop_primitives(&mut self) {
         self.shadows.clear();

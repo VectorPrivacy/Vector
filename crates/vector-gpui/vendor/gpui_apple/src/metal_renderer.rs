@@ -893,8 +893,11 @@ impl MetalRenderer {
                 let first = self.last_draw.is_none_or(|at| at.elapsed() > PATH_TEXTURE_IDLE);
                 let probe = first.then(gpui::draw_stats::probe_start).flatten();
                 self.unshed();
+                let waiting = std::time::Instant::now();
                 let warmed = self.warm.take().and_then(|rx| rx.recv().ok()).and_then(|w| w.1);
-                let Some(drawable) = warmed.or_else(|| layer.nextDrawable()) else {
+                let drawable = warmed.or_else(|| layer.nextDrawable());
+                gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, waiting.elapsed());
+                let Some(drawable) = drawable else {
                     log::error!(
                         "failed to retrieve next drawable, drawable size: {:?}",
                         layer.drawableSize()
@@ -930,7 +933,9 @@ impl MetalRenderer {
         }
         if self.presents_with_transaction {
             command_buffer.commit();
+            let waiting = std::time::Instant::now();
             command_buffer.waitUntilScheduled();
+            gpui::hitch::part(gpui::hitch::PRESENT_WAIT, waiting.elapsed());
             drawable.present();
         } else {
             command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));

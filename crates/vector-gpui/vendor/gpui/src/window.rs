@@ -1450,8 +1450,10 @@ pub struct Window {
     media_placed: bool,
     /// Paint lands in the overlay scene: [`Window::defer_draw_in`].
     painting_overlay: bool,
-    /// The platform shows an overlay layer.
-    overlay_shown: bool,
+    /// When the hitch census last read the display's frame interval.
+    budget_read: Option<Instant>,
+    /// What the platform's overlay layer shows: a hash of the scene drawn there.
+    overlay_shown: Option<u64>,
     anim_swept: Instant,
     text_system: Rc<WindowTextSystem>,
     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
@@ -2680,7 +2682,8 @@ impl Window {
             media_covers: FxHashMap::default(),
             media_placed: false,
             painting_overlay: false,
-            overlay_shown: false,
+            budget_read: None,
+            overlay_shown: None,
             anim_swept: Instant::now(),
             text_system,
             text_rendering_mode: cx.text_rendering_mode.clone(),
@@ -4409,6 +4412,12 @@ impl Window {
         #[cfg(feature = "profiler")]
         let present_start = Instant::now();
         let presenting = Instant::now();
+        if hitch::on() && self.budget_read.is_none_or(|at| at.elapsed() > Duration::from_secs(1)) {
+            self.budget_read = Some(presenting);
+            if let Some(interval) = self.platform_window.display().and_then(|d| d.refresh_interval()) {
+                hitch::set_budget(interval);
+            }
+        }
         if !self.media_placed {
             self.media_placed = true;
             let probe = draw_stats::probe_start();
@@ -4417,12 +4426,15 @@ impl Window {
             hitch::part(hitch::PLACE, presenting.elapsed());
             self.draw_held_frames();
         }
+        // Drawn again only when what it shows changed: each drawing waits on the GPU and makes
+        // the window's present join the compositor's transaction.
         let overlay = &self.rendered_frame.overlay;
-        if !overlay.is_empty() || self.overlay_shown {
+        let shows = (!overlay.is_empty()).then(|| overlay.primitives_hash());
+        if shows != self.overlay_shown {
             let probe = draw_stats::probe_start();
-            self.overlay_shown = !overlay.is_empty();
+            self.overlay_shown = shows;
             let at = Instant::now();
-            self.platform_window.draw_overlay(self.overlay_shown.then_some(overlay));
+            self.platform_window.draw_overlay(shows.is_some().then_some(overlay));
             hitch::part(hitch::OVERLAY, at.elapsed());
             draw_stats::probe_since("overlay_draw", probe);
             // A drawing that waits on the compositor holds every frame behind it.
@@ -13044,37 +13056,64 @@ pub mod hitch {
 
     use collections::FxHashMap;
 
-    const OVER: Duration = Duration::from_millis(20);
+    /// `GPUI_HITCH_MS`, for a closer look than the display's own frame.
+    static FIXED_MS: std::sync::LazyLock<Option<Duration>> =
+        std::sync::LazyLock::new(|| std::env::var("GPUI_HITCH_MS").ok().and_then(|v| v.parse().ok()).map(Duration::from_millis));
+
+    thread_local! {
+        /// The display's frame interval, as the window last read it: 8.3 ms at 120 Hz.
+        static BUDGET: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::from_micros(16_667)) };
+    }
+
+    /// What a frame may take: one refresh of the window's display.
+    fn budget() -> Duration {
+        FIXED_MS.unwrap_or_else(|| BUDGET.get())
+    }
+
+    /// The display's frame interval, read by the window now and then.
+    pub(crate) fn set_budget(interval: Duration) {
+        BUDGET.set(interval);
+    }
 
     /// The parts of a frame, in [`Frame`]'s order.
-    pub const NAMES: [&str; 10] = [
+    pub const NAMES: [&str; 12] = [
         "frame callbacks", "render", "layout", "prepaint", "paint", "frame hold", "layer placement",
-        "overlay draw", "platform draw", "other",
+        "overlay draw", "platform draw", "other", "drawable wait", "present wait",
     ];
-    pub const CALLBACKS: usize = 0;
-    pub const RENDER: usize = 1;
-    pub const HOLD: usize = 5;
-    pub const PLACE: usize = 6;
-    pub const OVERLAY: usize = 7;
-    pub const DRAW: usize = 8;
+    pub(crate) const CALLBACKS: usize = 0;
+    pub(crate) const RENDER: usize = 1;
+    pub(crate) const HOLD: usize = 5;
+    pub(crate) const PLACE: usize = 6;
+    pub(crate) const OVERLAY: usize = 7;
+    pub(crate) const DRAW: usize = 8;
     const OTHER: usize = 9;
+    /// Within platform draw: waiting for a drawable (the display's pacing), and for the GPU to
+    /// schedule a present that joins the compositor's transaction.
+    pub const DRAWABLE_WAIT: usize = 10;
+    pub const PRESENT_WAIT: usize = 11;
+    const PARTS: usize = 12;
 
     #[derive(Default)]
     struct Tally {
         frames: u32,
-        frame_sum: [Duration; 10],
-        worst_frame: (Duration, [Duration; 10]),
+        /// Frames over twice and four times the budget.
+        frames_2x: u32,
+        frames_4x: u32,
+        /// Over-budget frames by their largest part.
+        by_cause: [u32; PARTS],
+        frame_sum: [Duration; PARTS],
+        worst_frame: (Duration, [Duration; PARTS]),
         tasks: FxHashMap<&'static Location<'static>, (u32, Duration)>,
         inputs: (u32, Duration),
         since: Option<Instant>,
     }
 
     thread_local! {
-        static FRAME: RefCell<Option<(Instant, [Duration; 10])>> = const { RefCell::new(None) };
+        static FRAME: RefCell<Option<(Instant, [Duration; PARTS])>> = const { RefCell::new(None) };
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
     }
 
-    fn on() -> bool {
+    pub(crate) fn on() -> bool {
         super::redraw_census::on()
     }
 
@@ -13083,12 +13122,12 @@ pub mod hitch {
         if !on() {
             return None;
         }
-        FRAME.with(|f| *f.borrow_mut() = Some((Instant::now(), [Duration::ZERO; 10])));
+        FRAME.with(|f| *f.borrow_mut() = Some((Instant::now(), [Duration::ZERO; PARTS])));
         Some(FrameGuard)
     }
 
     /// `took` spent in part `ix` of the frame under way.
-    pub(crate) fn part(ix: usize, took: Duration) {
+    pub fn part(ix: usize, took: Duration) {
         FRAME.with(|f| {
             if let Some((_, parts)) = f.borrow_mut().as_mut() {
                 parts[ix] += took;
@@ -13098,7 +13137,7 @@ pub mod hitch {
 
     /// What the frame under way has counted in its parts so far.
     pub(crate) fn parts_sum() -> Duration {
-        FRAME.with(|f| f.borrow().as_ref().map_or(Duration::ZERO, |(_, p)| p.iter().sum()))
+        FRAME.with(|f| f.borrow().as_ref().map_or(Duration::ZERO, |(_, p)| p[..OTHER].iter().sum()))
     }
 
     pub(crate) struct FrameGuard;
@@ -13107,14 +13146,21 @@ pub mod hitch {
         fn drop(&mut self) {
             let Some((start, mut parts)) = FRAME.with(|f| f.borrow_mut().take()) else { return };
             let total = start.elapsed();
-            if total < OVER {
+            let budget = budget();
+            if total <= budget {
                 return;
             }
             let known: Duration = parts[..OTHER].iter().sum();
             parts[OTHER] = total.saturating_sub(known);
+            // The waits are within platform draw: it keeps what is left, its encoding.
+            parts[DRAW] = parts[DRAW].saturating_sub(parts[DRAWABLE_WAIT] + parts[PRESENT_WAIT]);
             TALLY.with(|t| {
                 let mut t = t.borrow_mut();
                 t.frames += 1;
+                t.frames_2x += u32::from(total > budget * 2);
+                t.frames_4x += u32::from(total > budget * 4);
+                let cause = (0..parts.len()).max_by_key(|&i| parts[i]).unwrap_or(OTHER);
+                t.by_cause[cause] += 1;
                 for (sum, p) in t.frame_sum.iter_mut().zip(parts) {
                     *sum += p;
                 }
@@ -13127,7 +13173,7 @@ pub mod hitch {
 
     /// A foreground task that ran `took`, spawned at `at`.
     pub fn task(at: &'static Location<'static>, took: Duration) {
-        if took < OVER || !on() {
+        if !on() || took <= budget() {
             return;
         }
         TALLY.with(|t| {
@@ -13140,7 +13186,7 @@ pub mod hitch {
 
     /// An input event whose dispatch took `took`.
     pub(crate) fn input(took: Duration) {
-        if took < OVER || !on() {
+        if !on() || took <= budget() {
             return;
         }
         TALLY.with(|t| {
@@ -13158,16 +13204,20 @@ pub mod hitch {
                 return;
             }
             let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.;
-            let parts = |p: &[Duration; 10]| {
+            let over = (budget().as_secs_f64() * 1e4).round() / 10.;
+            let parts = |p: &[Duration; PARTS]| {
                 NAMES.iter().zip(p).filter(|(_, d)| **d >= Duration::from_micros(500)).map(|(n, d)| format!("{n} {}", ms(*d))).collect::<Vec<_>>().join(", ")
             };
             let mut tasks: Vec<_> = t.tasks.drain().collect();
             tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
             let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
             eprintln!(
-                "hitch census {:.0}s: frames over 20 ms {} (worst {} ms: {}; all: {}) | tasks over 20 ms: {} | input over 20 ms {} (worst {} ms)",
+                "hitch census {:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms)",
                 now.duration_since(since).as_secs_f64(),
                 t.frames,
+                t.frames_2x,
+                t.frames_4x,
+                NAMES.iter().zip(t.by_cause).filter(|(_, n)| *n > 0).map(|(name, n)| format!("{name} {n}")).collect::<Vec<_>>().join(", "),
                 ms(t.worst_frame.0),
                 parts(&t.worst_frame.1),
                 parts(&t.frame_sum),
