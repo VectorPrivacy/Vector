@@ -423,6 +423,10 @@ pub struct VectorApp {
     poll_picks: HashMap<String, u32>,
     /// Polls whose vote is on its way.
     poll_voting: HashSet<String>,
+    translations: Rc<RefCell<crate::translation::Translations>>,
+    /// A model download under way, which the translation cards wait on.
+    translate_fetching: bool,
+    translate_ticking: bool,
     channel_editor: Option<crate::chaneditor::ChannelEditor>,
     /// The menus a submenu was opened from, for its row back.
     menu_trail: Vec<(Vec<kit::MenuItem>, Vec<MenuAct>)>,
@@ -767,6 +771,8 @@ mod pins_ops;
 mod search_ops;
 #[path = "ui_msgmenu.rs"]
 mod msgmenu_ops;
+#[path = "ui_translate.rs"]
+mod translate_ops;
 #[path = "ui_timeouts.rs"]
 mod timeouts_ops;
 #[path = "ui_secretguard.rs"]
@@ -1282,6 +1288,9 @@ impl VectorApp {
             poll_compose: None,
             poll_picks: HashMap::new(),
             poll_voting: HashSet::new(),
+            translations: Default::default(),
+            translate_fetching: false,
+            translate_ticking: false,
             channel_editor: None,
             menu_trail: Vec::new(),
             scanner: None,
@@ -5319,6 +5328,7 @@ impl VectorApp {
             Act::Jump(target) => self.jump_to_message(target, cx),
             Act::PivxClaim(code) => self.pivx_claim(code, cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
+            Act::Translate(a) => self.translate_act(&id, a, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
                     self.cast_poll_vote(&chat, &id, window, cx);
@@ -10648,6 +10658,7 @@ impl VectorApp {
         let rows = self.rows.clone();
         let msg_index = self.msg_index.clone();
         let revealed = self.revealed.clone();
+        let translations = self.translations.clone();
         let clock = self.started.elapsed().as_secs_f32();
         let app = cx.entity().downgrade();
         let app_media = app.clone();
@@ -10733,6 +10744,7 @@ impl VectorApp {
                     return false;
                 }
                 let revealed = revealed.borrow();
+                let translations = translations.borrow();
                 let fail_reasons = fail_reasons.borrow();
                 let delete_meta = delete_meta.borrow();
                 let ctx = timeline::Ctx {
@@ -10764,6 +10776,7 @@ impl VectorApp {
                     swiped: swiped.as_ref().map(|(id, s)| (id.as_str(), *s)),
                     poll_picks: &polls.0,
                     poll_voting: &polls.1,
+                    translations: &translations,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });
@@ -10896,6 +10909,7 @@ impl VectorApp {
                         let id = chat.messages.get(*index).map(|m| m.id.as_str());
                         id.hash(&mut h);
                         (first, run, shown).hash(&mut h);
+                        id.map(|id| ctx.translations.rev(id)).hash(&mut h);
                         // Hover redraws only the rows it shows on: the one under the pointer and its streak's head.
                         key = (id.is_some() && ctx.hovered == id) as u64 | ((ctx.hover_head == Some(*index)) as u64) << 1;
                     }
@@ -18514,6 +18528,7 @@ impl VectorApp {
             phone: false,
             slim_geo: Default::default(),
             langs: Default::default(),
+            translate: Default::default(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -20085,6 +20100,7 @@ impl VectorApp {
         };
         cx.notify();
         let mut pack_reload = false;
+        let mut translate_add = None;
         match act {
             Act::CopyPlace(cat, anchor) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!(
@@ -20332,6 +20348,17 @@ impl VectorApp {
                         self.media.borrow_mut().auto_download.limit = bytes;
                         if self.live {
                             backend::prefs::set_sql("max_auto_download_bytes", value.to_string());
+                        }
+                    }
+                    "translate-into" => {
+                        backend::translate::set_target(value);
+                        crate::pane::notify(&self.panes.timeline, cx);
+                    }
+                    "translate-add" => {
+                        if s.translate.busy.is_none()
+                            && let Some(need) = backend::translate::need_for(value, &backend::translate::target())
+                        {
+                            translate_add = Some((value, need));
                         }
                     }
                     "notif-sound" if value == "custom" => s.sound_custom = true,
@@ -20620,6 +20647,9 @@ impl VectorApp {
             }
             Act::LanguagesRetry => self.load_languages(true, cx),
             Act::HelpTranslate => self.open_web(crate::lang::TRANSLATE_URL, cx),
+            Act::TranslateRemove(lang) => {
+                backend::translate::remove(lang, &backend::translate::target());
+            }
             Act::Link(key) => self.open_web(match key {
                 "donate" => "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/more/donations",
                 "gitbook" => "https://docs.vectorapp.io",
@@ -20634,6 +20664,9 @@ impl VectorApp {
         }
         if pack_reload {
             self.reload_picker_packs(cx);
+        }
+        if let Some((lang, need)) = translate_add {
+            self.translate_add(lang, need, cx);
         }
     }
 

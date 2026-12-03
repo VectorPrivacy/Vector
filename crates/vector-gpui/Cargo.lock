@@ -3885,6 +3885,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fxtranslate"
+version = "0.5.0"
+dependencies = [
+ "cc",
+ "memmap2",
+]
+
+[[package]]
 name = "g2gen"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13629,6 +13637,7 @@ dependencies = [
  "vector-push",
  "vector-rav1d",
  "vector-tauri-shim",
+ "vector-translate",
  "webkit2gtk",
  "wgpu",
  "windows 0.61.3",
@@ -13779,6 +13788,14 @@ dependencies = [
 [[package]]
 name = "vector-tauri-shim-macros"
 version = "0.1.0"
+
+[[package]]
+name = "vector-translate"
+version = "0.1.0"
+dependencies = [
+ "fxtranslate",
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "version-compare"

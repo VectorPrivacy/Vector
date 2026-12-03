@@ -12,6 +12,7 @@
 //! - `dev:unread:<chat>:<message>`: Mark as Unread from that message, loaded or not
 //! - `dev:idle:<secs>`: how long without input before animations hold their frame (default 300)
 //! - `dev:dump:<message id>`: that message as the timeline holds it, keys and nonces left out
+//! - `dev:translate:<message id>`: the message menu's Translate (or Hide Translation)
 //! - `dev:net:<json>`: stand in for the network status the routing views read
 //! - `dev:typing:<chat>:<npub>`: show that npub typing in that chat, as if a notice arrived
 //! - `dev:move:<x>,<y>` / `dev:click:<x>,<y>` / `dev:rclick:<x>,<y>`: the mouse, in window points;
@@ -286,6 +287,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         })),
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
+        "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),
         "caches" => answer(app.dev_caches()),
         "mem" => answer(crate::memprobe::mem()),
         // What a full pressure relief hands back now, in MB: malloc's free pages it holds.

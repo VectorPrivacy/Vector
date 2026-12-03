@@ -42,6 +42,7 @@ pub mod sound;
 mod standby;
 pub mod storage;
 pub mod transcribe;
+pub mod translate;
 pub mod sync;
 pub mod transfer;
 pub mod transport;

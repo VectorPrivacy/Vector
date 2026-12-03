@@ -1,0 +1,10 @@
+# Vector's copy of fxtranslate 0.5.0
+
+From crates.io (`fxtranslate` 0.5.0, MPL-2.0, https://github.com/gregtatum/translations). Changes:
+
+- aarch64 builds the gemmology kernel twice, plain NEON and i8mm, and picks one at run time.
+  Upstream compiles i8mm only, which faults on CPUs without it (Cortex-A53/A55/A76, Apple M1).
+- x86_64 checks for AVX2 at run time and uses the scalar kernel without it.
+- Model discovery and download (`discovery`, `download`, `net`), the ICU segmenter, the cdylib,
+  examples and tests are dropped: Vector fetches and verifies packs itself.
+- `gemmology_shim.cpp`: `_aligned_malloc`/`_aligned_free` on Windows, which has no `std::aligned_alloc`.

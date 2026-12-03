@@ -1,4 +1,5 @@
-//! Whisper's languages as `Intl.DisplayNames` names them: in English, and in themselves.
+//! Whisper's and the translation models' languages as `Intl.DisplayNames` names them: in
+//! English, and in themselves.
 
 /// (code, English, native); an empty native name means it reads the same or has none.
 const NAMES: &[(&str, &str, &str)] = &[
@@ -63,6 +64,7 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("ms", "Malay", "Melayu"),
     ("mt", "Maltese", "Malti"),
     ("my", "Burmese", "မြန်မာ"),
+    ("nb", "Norwegian Bokmål", "Norsk bokmål"),
     ("ne", "Nepali", "नेपाली"),
     ("nl", "Dutch", "Nederlands"),
     ("nn", "Norwegian Nynorsk", "Norsk nynorsk"),
@@ -94,6 +96,7 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("tl", "Filipino", "Filipino"),
     ("tr", "Turkish", "Türkçe"),
     ("tt", "Tatar", "Татар"),
+    ("ug", "Uyghur", "ئۇيغۇرچە"),
     ("uk", "Ukrainian", "Українська"),
     ("ur", "Urdu", "اردو"),
     ("uz", "Uzbek", "Oʻzbek"),
@@ -102,6 +105,8 @@ const NAMES: &[(&str, &str, &str)] = &[
     ("yo", "Yoruba", "Èdè Yorùbá"),
     ("yue", "Cantonese", "粵語"),
     ("zh", "Chinese", "中文"),
+    ("zh-Hans", "Chinese, Simplified", "简体中文"),
+    ("zh-Hant", "Chinese, Traditional", "繁體中文"),
 ];
 
 /// "Russian (Русский)", or just the English name where the native one reads the same.

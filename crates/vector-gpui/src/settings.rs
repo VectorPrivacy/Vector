@@ -90,6 +90,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             vec![
                 anchor("display", t::settings_section_display, t::settings_section_display_keys),
                 fresh("language", t::settings_section_language, "0.6", t::settings_section_language_keys),
+                fresh("translation", t::settings_section_translation, "0.6", t::settings_section_translation_keys),
             ],
         ),
         cat(
@@ -471,6 +472,16 @@ pub struct Settings {
     pub phone: bool,
     pub slim_geo: Rc<std::cell::RefCell<SlimGeo>>,
     pub langs: LangView,
+    pub translate: TranslateView,
+}
+
+/// The Message Translation section's own state; the rest is read from the models folder.
+#[derive(Default)]
+pub struct TranslateView {
+    /// A language being added, and how far, 0 to 1000.
+    pub busy: Option<(&'static str, std::sync::Arc<std::sync::atomic::AtomicU32>)>,
+    /// Why the last one failed.
+    pub failed: Option<String>,
 }
 
 /// The Language section's own state; the list itself is the index and the installed packs.
@@ -592,6 +603,8 @@ pub enum Act {
     Language(String),
     LanguagesRetry,
     HelpTranslate,
+    /// Remove a language's translation models.
+    TranslateRemove(&'static str),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -1039,6 +1052,168 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .child(div().min_w_0().child(t::language_help_translate())),
         )
         .into_any_element()
+}
+
+fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
+    use crate::backend::translate as tr;
+    if tr::store().is_none() {
+        return div().text_size(px(14.)).text_color(c(0x8a8a8a)).child(t::translate_unsaved()).into_any_element();
+    }
+    let to = tr::target();
+    let size = |n: u64| crate::media::format_bytes_with(n as f64, 0, false);
+    let into = crate::kit::choices("translate-into", || {
+        tr::languages().iter().map(|&l| crate::kit::Choice { value: l, label: crate::kit::interned(&tr::name(l)) }).collect()
+    });
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .child(div().mb(px(14.)).text_size(px(14.)).line_height(px(20.)).text_color(c(0xb2b2b2)).child(t::settings_translate_intro()))
+        .child(line("translate-into", t::settings_translate_into(), None, dropdown("translate-into", into, &to, s, on), on));
+
+    let typical = vector_translate::catalog::direction("de", "en", tr::phone()).map_or(0, |d| d.size());
+    col = col.child(group_label(&t::settings_translate_engine(), false)).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .px(px(12.))
+            .py(px(10.))
+            .rounded(px(8.))
+            .bg(c(0x1b1b1b))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_translate_engine_firefox()))
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(white_a(0.08))
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .text_color(c(0xb2b2b2))
+                                    .child(t::settings_translate_recommended()),
+                            ),
+                    )
+                    .child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0x8a8a8a)).child(t::settings_translate_engine_firefox_detail(size(typical)))),
+            )
+            .child(svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2))),
+    );
+
+    col = col.child(group_label(&t::settings_translate_languages(), false));
+    let ready = tr::ready_from(&to);
+    if ready.is_empty() {
+        col = col.child(div().px(px(12.)).text_size(px(14.)).line_height(px(20.)).text_color(c(0x8a8a8a)).child(t::settings_translate_none()));
+    }
+    let mut list = div().flex().flex_col().gap(px(2.));
+    for lang in ready {
+        let bytes = tr::installed_size(lang, &to).unwrap_or(0);
+        list = list.child(
+            div()
+                .id(SharedString::from(format!("translate-lang-{lang}")))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(12.))
+                .py(px(9.))
+                .rounded(px(8.))
+                .hover(|d| d.bg(c(0x151515)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(tr::name(lang)))
+                        .child(div().text_size(px(13.)).line_height(px(16.)).text_color(c(0x8a8a8a)).child(t::settings_translate_ready(size(bytes)))),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("translate-rm-{lang}")))
+                        .tip(t::settings_translate_remove())
+                        .size(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .flex_shrink_0()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .opacity(0.6)
+                        .hover(|d| d.opacity(1.).bg(white_a(0.06)))
+                        .on_click(click(on, move || Act::TranslateRemove(lang)))
+                        .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff))),
+                ),
+        );
+    }
+    col = col.child(list);
+
+    let add: AnyElement = match &s.translate.busy {
+        Some((lang, p)) => {
+            let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
+            let bytes = tr::need_for(lang, &to).map_or(0, |n| tr::need_bytes(&n));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(div().text_size(px(13.)).text_color(c(0x8a8a8a)).child(t::translate_downloading(tr::name(lang), size(bytes), p / 10)))
+                .child(
+                    div()
+                        .w(px(64.))
+                        .h(px(4.))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .bg(white_a(0.1))
+                        .child(div().h_full().rounded_full().bg(white_a(0.6)).w(px(64. * p as f32 / 1000.))),
+                )
+                .into_any_element()
+        }
+        None => {
+            let choose = crate::kit::Choice { value: "", label: crate::kit::interned(&t::settings_translate_choose()) };
+            let choices: Vec<crate::kit::Choice> = std::iter::once(choose)
+                .chain(tr::languages().iter().copied()
+                .filter(|l| *l != to && tr::installed_size(l, &to).is_none())
+                .filter_map(|l| {
+                    let need = tr::need_for(l, &to)?;
+                    let label = t::settings_translate_add_detail(tr::name(l), size(tr::need_bytes(&need)));
+                    Some(crate::kit::Choice { value: l, label: crate::kit::interned(&label) })
+                }))
+                .collect();
+            div().w(px(230.)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_with(
+                "translate-add",
+                f32::INFINITY,
+                12.,
+                &choices,
+                &[],
+                "",
+                s.open_select == Some("translate-add"),
+                {
+                    let on = on.clone();
+                    move |w, cx| on(Act::Select("translate-add"), w, cx)
+                },
+                {
+                    let on = on.clone();
+                    move |v, w, cx| on(Act::Pick("translate-add", v), w, cx)
+                },
+            ))
+            .into_any_element()
+        }
+    };
+    col = col.child(div().mt(px(10.)).child(line("translate-add", t::settings_translate_add(), None, add, on)));
+    if let Some(e) = &s.translate.failed {
+        col = col.child(div().mt(px(8.)).text_size(px(13.)).text_color(c(0xff5e5e)).child(t::translate_failed(e.as_str())));
+    }
+    col.into_any_element()
 }
 
 fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
@@ -3884,6 +4059,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "voice" => voice_block(s, on),
         "display" => display_block(s, on),
         "language" => language_block(s, on),
+        "translation" => translation_block(s, on),
         "privacy" => privacy_block(s, on),
         "notifications" => notifications_block(s, on),
         "battery" => battery_block(s, on),

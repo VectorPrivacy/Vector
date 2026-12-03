@@ -101,6 +101,7 @@ pub enum Act {
     PollPick(usize, bool),
     /// A poll's Vote pressed.
     PollVote,
+    Translate(crate::translation::Act),
 }
 
 pub type OnAct = Rc<dyn Fn(&str, Act, &mut Window, &mut App)>;
@@ -231,6 +232,7 @@ pub struct Ctx<'a> {
     pub poll_picks: &'a HashMap<String, u32>,
     /// Polls whose vote is on its way.
     pub poll_voting: &'a HashSet<String>,
+    pub translations: &'a crate::translation::Translations,
 }
 
 /// The open chat's message `id`.
@@ -498,6 +500,10 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
             .child(content(ctx, m, cmd))
+            .children(ctx.translations.get(&m.id).and_then(|t| {
+                let key = crate::select::Key { at: m.at, msg: crate::select::msg_hash(&m.id), path: [u16::MAX - 1, 0, 0, 0] };
+                crate::translation::view(m, t, Some(key), ctx.on_act.clone())
+            }))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
             .children(crate::attachments::attachments(ctx, m))
             .children(crate::payaddr::detect(&m.content).map(|coin| {

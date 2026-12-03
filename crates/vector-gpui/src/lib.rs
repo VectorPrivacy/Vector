@@ -142,6 +142,7 @@ mod texttime;
 mod theme;
 mod timeline;
 mod transcript;
+mod translation;
 mod wallpaper;
 mod winstate;
 mod transfer;
@@ -282,8 +283,10 @@ pub fn run() {
         fileclip::purge();
     }
     let packs = fixtures.is_none().then(|| lang::packs_dir(&data_dir));
+    let translation = fixtures.is_none().then(|| data_dir.join("translation"));
     let events = fixtures.is_none().then(|| backend::start(data_dir));
     lang::init(packs);
+    backend::translate::init(translation);
     log::info!("core started");
 
     let os_links = links_tx.clone();

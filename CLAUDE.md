@@ -110,6 +110,14 @@ Live end-to-end checks of SDK bots against real relays (`cargo run -p vector-lab
 scenario runs its roles as child processes, throwaway identities and a throwaway Community, and
 exits non-zero on a failed check. Run it before a crates release.
 
+### Vector Translate (`crates/vector-translate/`)
+
+On-device message translation for the GPUI client: fastText `lid.176` language ID (a Rust port,
+checked against fastText's own output in `tests/models.rs`), Firefox Translations models run by
+a vendored fxtranslate (`vendor/fxtranslate/VECTOR.md` lists the changes), the pinned catalogue
+(`scripts/catalog.py` regenerates it) and the models folder. No network: the client downloads.
+Outgoing messages are never translated; each reader translates the original.
+
 ### Vector Web (`crates/vector-web/`, `web/`)
 
 The same frontend in a browser, over vector-core compiled to wasm32 in a dedicated worker
