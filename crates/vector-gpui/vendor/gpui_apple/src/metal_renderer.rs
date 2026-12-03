@@ -254,7 +254,9 @@ pub struct MetalRenderer {
 }
 
 struct OverlayLayer {
-    layer: Retained<CAMetalLayer>,
+    layer: Retained<objc2_quartz_core::CALayer>,
+    /// Surfaces drawn into in turn: one the compositor may still be reading is not reused.
+    surfaces: Vec<crate::overlay_surface::OverlaySurface>,
     /// Where it sits in the window and its size, in device pixels.
     at: [i32; 4],
     scale: f32,
@@ -576,10 +578,11 @@ impl MetalRenderer {
         })
     }
 
-    /// Shows `scene` in a Metal layer of its own in `parent`, over the window's drawing and the
-    /// pictures below it, sized to what the scene draws; `None` takes the layer and its
-    /// drawables away. `scale` is the window's. The scene holds no paths, surfaces or backdrops.
-    /// Presented with the transaction this run loop turn commits, as the layer's frame moves.
+    /// Shows `scene` in a layer of its own in `parent`, over the window's drawing and the pictures
+    /// below it, sized to what the scene draws; `None` takes the layer and its surfaces away.
+    /// `scale` is the window's. The scene holds no paths, surfaces or backdrops. Drawn into an
+    /// IOSurface the layer shows as its contents, finished before this returns: the new pixels
+    /// and the layer's new frame land together in the transaction this run loop turn commits.
     pub fn draw_overlay(&mut self, parent: &objc2_quartz_core::CALayer, scene: Option<&Scene>, scale: f32) {
         let Some(main) = self.layer.clone() else { return };
         let drawable_size = main.drawableSize();
@@ -597,26 +600,46 @@ impl MetalRenderer {
             return;
         };
         let overlay = self.overlay.get_or_insert_with(|| {
-            let layer = CAMetalLayer::new();
-            layer.setDevice(Some(&self.device));
-            layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-            // SAFETY: a CAMetalLayer's `colorspace` getter and setter, an unretained CGColorSpaceRef
-            // or null: the overlay blends as the window's own drawing does.
-            unsafe {
-                let space: *const std::ffi::c_void = objc2::msg_send![&*main, colorspace];
-                let _: () = objc2::msg_send![&*layer, setColorspace: space];
-            }
-            layer.setOpaque(false);
-            layer.setMaximumDrawableCount(2);
-            layer.setAllowsNextDrawableTimeout(false);
-            layer.setPresentsWithTransaction(true);
+            let layer = objc2_quartz_core::CALayer::new();
             layer.setAnchorPoint(objc2_core_foundation::CGPoint::new(0., 0.));
             // Above the window's pictures, below the overlay's own: [`gpui::MediaLayer::over_overlay`].
             layer.setZPosition(1.);
-            OverlayLayer { layer, at: [0; 4], scale: 0. }
+            OverlayLayer { layer, surfaces: Vec::new(), at: [0; 4], scale: 0. }
         });
-        let in_parent = overlay.layer.superlayer().is_some_and(|p| std::ptr::eq(&*p, parent));
-        if !in_parent {
+        // A surface of this size the compositor no longer reads, or a new one; others go.
+        let dims = (at[2], at[3]);
+        overlay.surfaces.retain(|s| s.size == dims || s.in_use());
+        let pick = match overlay.surfaces.iter().position(|s| s.size == dims && !s.in_use()) {
+            Some(i) => i,
+            None => {
+                // SAFETY: a CAMetalLayer's `colorspace` getter, an unretained CGColorSpaceRef or null.
+                let space: *const std::ffi::c_void = unsafe { objc2::msg_send![&*main, colorspace] };
+                let Some(surface) = crate::overlay_surface::OverlaySurface::new(&self.device, dims.0, dims.1, space) else {
+                    log::error!("no surface for the overlay layer");
+                    return;
+                };
+                overlay.surfaces.push(surface);
+                overlay.surfaces.len() - 1
+            }
+        };
+        let texture = overlay.surfaces[pick].texture.clone();
+        let moved = scene.translated(point(ScaledPixels(-(at[0] as f32)), ScaledPixels(-(at[1] as f32))));
+        let opaque = std::mem::replace(&mut self.opaque, false);
+        let rendered = self.render_frame_in(&moved, &texture, size(DevicePixels(at[2]), DevicePixels(at[3])), true);
+        self.opaque = opaque;
+        let command_buffer = match rendered {
+            Ok(command_buffer) => command_buffer,
+            Err(error) => {
+                log::error!("failed to render the overlay: {error:#}");
+                return;
+            }
+        };
+        command_buffer.commit();
+        // A few hundred pixels square: done in well under a millisecond, and the compositor must
+        // not read the surface before it is.
+        command_buffer.waitUntilCompleted();
+        let Some(overlay) = self.overlay.as_mut() else { return };
+        if !overlay.layer.superlayer().is_some_and(|p| std::ptr::eq(&*p, parent)) {
             parent.addSublayer(&overlay.layer);
         }
         if overlay.at != at || overlay.scale != scale {
@@ -626,29 +649,11 @@ impl MetalRenderer {
                 objc2_core_foundation::CGPoint::new(f64::from(at[0]) / k, f64::from(at[1]) / k),
                 CGSize::new(f64::from(at[2]) / k, f64::from(at[3]) / k),
             ));
-            if overlay.at[2..] != at[2..] {
-                overlay.layer.setDrawableSize(CGSize::new(f64::from(at[2]), f64::from(at[3])));
-            }
             overlay.at = at;
             overlay.scale = scale;
         }
-        let layer = overlay.layer.clone();
-        let Some(drawable) = layer.nextDrawable() else {
-            log::error!("no drawable for the overlay layer");
-            return;
-        };
-        let moved = scene.translated(point(ScaledPixels(-(at[0] as f32)), ScaledPixels(-(at[1] as f32))));
-        let opaque = std::mem::replace(&mut self.opaque, false);
-        let rendered = self.render_frame_in(&moved, &drawable.texture(), size(DevicePixels(at[2]), DevicePixels(at[3])), true);
-        self.opaque = opaque;
-        match rendered {
-            Ok(command_buffer) => {
-                command_buffer.commit();
-                command_buffer.waitUntilScheduled();
-                drawable.present();
-            }
-            Err(error) => log::error!("failed to render the overlay: {error:#}"),
-        }
+        // SAFETY: an IOSurface is a valid layer contents, kept alive by `overlay.surfaces`.
+        unsafe { overlay.layer.setContents(Some(overlay.surfaces[pick].contents())) };
     }
 
     pub fn layer(&self) -> Option<&CAMetalLayer> {

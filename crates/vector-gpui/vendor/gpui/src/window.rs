@@ -4410,8 +4410,13 @@ impl Window {
         if !overlay.is_empty() || self.overlay_shown {
             let probe = draw_stats::probe_start();
             self.overlay_shown = !overlay.is_empty();
+            let at = Instant::now();
             self.platform_window.draw_overlay(self.overlay_shown.then_some(overlay));
             draw_stats::probe_since("overlay_draw", probe);
+            // A drawing that waits on the compositor holds every frame behind it.
+            if at.elapsed() > Duration::from_millis(20) && draw_stats::probe_start().is_some() {
+                draw_stats::probe("overlay_draw_over_20ms", at.elapsed());
+            }
         }
         let probe = draw_stats::probe_start();
         self.platform_window.draw(&self.rendered_frame.scene);
