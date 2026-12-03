@@ -1450,6 +1450,7 @@ impl LoginView {
                                     let reveal = this.reveal;
                                     this.password.update(cx, |p, cx| p.set_masked(!reveal, cx));
                                     window.focus(&this.password.focus_handle(cx), cx);
+                                    cx.notify();
                                 }))
                                 .child(if self.reveal {
                                     svg()

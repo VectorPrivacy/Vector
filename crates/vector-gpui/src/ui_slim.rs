@@ -713,6 +713,7 @@ impl VectorApp {
                             app.leave_community();
                             app.open = None;
                             app.slim.drawer = false;
+                            cx.notify();
                         }
                     }))
                     .child(svg().path("ui/cc-search.svg").size(px(22.)).flex_shrink_0().text_color(white_a(0.55)))
