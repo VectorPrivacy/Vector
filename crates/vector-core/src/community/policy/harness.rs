@@ -705,11 +705,14 @@ pub fn console_report(
         let score = worst.map(|(_, s)| s.confidence).unwrap_or(0);
         let band = worst.map(|(_, s)| s.band).unwrap_or(Band::Clear);
         let proven_score = reports.iter().map(|(_, s)| s.proven).max().unwrap_or(0);
+        // Heuristics alone (a join burst, a quiet newcomer) ask for a look until they reach
+        // Flagged; anything a rule can prove is acted on at once.
+        let actionable = !convictions.is_empty() && (matches!(band, Band::Flagged | Band::Alert) || proven_score > 0);
         // The console's four verdicts, from the engine's own vocabulary.
         let verdict = if shield == Shield::Protected {
             protected += 1;
             "protected"
-        } else if !convictions.is_empty() {
+        } else if actionable {
             suspects += 1;
             "suspect"
         } else if shield == Shield::Trusted {
