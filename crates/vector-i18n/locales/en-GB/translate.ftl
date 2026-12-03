@@ -5,28 +5,28 @@
 msg-translate = Translate
 msg-translate-hide = Hide Translation
 
-## The card under a translated message
+## Beside a message's text, after its translation was asked for
 
 translate-working = Translating…
-# Above a translation. $language is the language it was written in, like "German".
-translate-from = Translated from { $language }
-# Above the offer to download what translating needs.
-translate-on-device = Translated on this device
-# The offer to download a language's models. $from is the message's language and $to the
-# reader's, like "German" and "English".
-translate-need = Translating { $from } into { $to } needs its language model. It's downloaded once and kept on this device, and the messages you translate never leave it.
-translate-need-detect = Translating needs a small language detector, downloaded once and kept on this device.
-# $size is like "37 MB".
-translate-download = Download ({ $size })
+# Hovering a translated message's language tag. $language is what it was written in, like "German".
+translate-from-tip = Translated from { $language }. Click to see the original.
+# Hovering the tag while the original shows. $language is the reader's, like "English".
+translate-back-tip = Show the { $language } translation
+# Offers a language's download. $language is like "Spanish", $size like "37 MB".
+translate-get = Get { $language } · { $size }
+# Offers the small language detector's download. $size is like "1 MB".
+translate-get-detect = Get the language detector · { $size }
+translate-get-tip = Downloaded once and kept on this device. Messages you translate never leave it.
 # $language is like "German", $size like "37 MB", $percent from 0 to 100.
 translate-downloading = Downloading { $language } ({ $size })… { $percent }%
 # $percent is from 0 to 100.
 translate-downloading-detect = Downloading the language detector… { $percent }%
 # $language is like "English".
 translate-same = Already in { $language }
-translate-unknown = Couldn't tell which language this is
+translate-unknown = Language not recognised
 # $language is like "Klingon".
-translate-unsupported = { $language } can't be translated on this device yet
+translate-unsupported = Can't translate { $language } yet
+translate-failed-short = Couldn't translate
 # $error is why.
 translate-failed = Couldn't translate: { $error }
 translate-retry = Retry

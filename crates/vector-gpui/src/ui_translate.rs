@@ -14,6 +14,10 @@ impl VectorApp {
                 let Some(m) = self.message(id) else { return };
                 self.translations.borrow_mut().toggle(id, &m.content, backend::translate::target())
             }
+            Act::Flip => {
+                self.translations.borrow_mut().flip(id);
+                None
+            }
             Act::Download => self.translations.borrow_mut().download(id),
             Act::Retry => self.translations.borrow_mut().retry(id),
         };
@@ -116,7 +120,7 @@ impl VectorApp {
         .detach();
     }
 
-    /// Redraws the cards while they move: a reveal, a spinner, a download's bar.
+    /// Redraws the tags while a download's percentage moves.
     fn translate_tick(&mut self, cx: &mut Context<Self>) {
         if self.translate_ticking {
             return;

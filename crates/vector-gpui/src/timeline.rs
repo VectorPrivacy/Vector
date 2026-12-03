@@ -500,10 +500,6 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
             .child(content(ctx, m, cmd))
-            .children(ctx.translations.get(&m.id).and_then(|t| {
-                let key = crate::select::Key { at: m.at, msg: crate::select::msg_hash(&m.id), path: [u16::MAX - 1, 0, 0, 0] };
-                crate::translation::view(m, t, Some(key), ctx.on_act.clone())
-            }))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
             .children(crate::attachments::attachments(ctx, m))
             .children(crate::payaddr::detect(&m.content).map(|coin| {
@@ -944,7 +940,11 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
     let act = ctx.on_act.clone();
     let click: OnClick = Rc::new(move |t, w, cx| act(&id, Act::Text(t), w, cx));
     let _selectable = crate::select::Scope::enter(m.at, &m.id);
-    let (content, colors) = effects(&m.content, &m.text_spans);
+    let translation = ctx.translations.get(&m.id);
+    let (content, colors) = match translation.and_then(|t| t.text(&m.content)) {
+        Some(text) => (std::borrow::Cow::Borrowed(text), Vec::new()),
+        None => effects(&m.content, &m.text_spans),
+    };
     let mut text = crate::newchat::replace_invite_links(&content, "");
     if let std::borrow::Cow::Owned(s) = crate::packs::strip(&text) {
         text = s.into();
@@ -1010,7 +1010,14 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
             .map(|f| f as &dyn Fn(&str, f32) -> Option<crate::media::Custom>),
     };
     let mut blocks = markdown::cache::parse(&ctx.chat.id, &m.id, text.trim(), &md);
-    let trail = trailing_atoms(m);
+    let mut trail = trailing_atoms(m);
+    if let Some(tag) = translation.and_then(crate::translation::tag) {
+        if trail.is_empty() {
+            trail.push(Atom::Text { text: " ".into(), look: base_look(), kind: Kind::Plain });
+        }
+        trail.push(Atom::Gap(6.));
+        trail.push(tag);
+    }
     if !trail.is_empty() {
         match blocks.last_mut() {
             Some(Block::Para(p)) if p.kind == ParaKind::Text || p.kind == ParaKind::Sub => {

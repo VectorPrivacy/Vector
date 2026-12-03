@@ -1,21 +1,23 @@
 //! A message translated on this device: one translation per message, into the reader's own
-//! language, shown under what was sent. Outgoing messages are never translated: whoever reads
+//! language, shown in place of what was sent with a small tag after it. Outgoing messages are never translated: whoever reads
 //! one translates the original with their own models.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{Duration, Instant};
 
-use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, svg};
+use gpui::SharedString;
 use vector_translate::Need;
 
+use crate::inline::{Atom, Look};
 use crate::theme::*;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Act {
     /// The menu's Translate, or Hide Translation.
     Toggle,
+    /// The tag: the original, or back to the translation.
+    Flip,
     /// Fetch the models the card asks for.
     Download,
     Retry,
@@ -35,25 +37,28 @@ pub enum Phase {
 
 pub struct Translation {
     pub phase: Phase,
+    /// The translation shows, rather than the original.
     pub open: bool,
+    /// Hidden from the menu: no tag either, though the translation is kept.
+    pub hidden: bool,
     pub to: String,
     /// The text it was made from; an edit makes it stale.
     pub source: String,
-    since: Instant,
     /// Bumped on every change, so the row redraws.
     pub rev: u32,
 }
 
 impl Translation {
-    /// 0 shut to 1 open: 0.3s in, 0.2s out, eased.
-    pub fn reveal(&self) -> f32 {
-        let t = self.since.elapsed().as_secs_f32();
-        let ease = |x: f32| 1. - (1. - x).powi(3);
-        if self.open { ease((t / 0.3).min(1.)) } else { 1. - ease((t / 0.2).min(1.)) }
+    pub fn moving(&self) -> bool {
+        !self.hidden && matches!(self.phase, Phase::Downloading { .. })
     }
 
-    pub fn moving(&self) -> bool {
-        self.since.elapsed() < Duration::from_millis(350) || matches!(self.phase, Phase::Working | Phase::Downloading { .. })
+    /// The text to show in place of `content`, while that's what it was made from.
+    pub fn text(&self, content: &str) -> Option<&str> {
+        match &self.phase {
+            Phase::Ready { text, .. } if self.open && !self.hidden && self.source == content => Some(text),
+            _ => None,
+        }
     }
 }
 
@@ -80,64 +85,70 @@ impl Translations {
         self.by_msg.get(id).map_or(0, |t| t.rev.wrapping_add(t.open as u32 * 0x8000_0000))
     }
 
+    /// The menu offers Hide Translation.
     pub fn shown(&self, id: &str) -> bool {
-        self.by_msg.get(id).is_some_and(|t| t.open)
+        self.by_msg.get(id).is_some_and(|t| !t.hidden)
     }
 
-    fn set(&mut self, id: &str, phase: Phase, open: bool) {
+    fn set(&mut self, id: &str, phase: Phase) {
         if let Some(t) = self.by_msg.get_mut(id) {
-            let was = t.open;
             t.phase = phase;
-            t.open = open;
+            t.open = true;
+            t.hidden = false;
             t.rev = t.rev.wrapping_add(1);
-            if was != open {
-                t.since = Instant::now();
-            }
         }
     }
 
-    /// Translate, or hide: a ready translation of the same text opens and shuts; anything else
-    /// starts over.
+    /// The menu's Translate, or Hide Translation: a kept translation of the same text shows or
+    /// hides; anything else starts over.
     pub fn toggle(&mut self, id: &str, text: &str, to: String) -> Option<Job> {
         if let Some(t) = self.by_msg.get_mut(id)
             && t.source == text
             && t.to == to
             && !matches!(t.phase, Phase::Failed(_))
         {
-            t.open = !t.open;
-            t.since = Instant::now();
+            t.open = t.hidden;
+            t.hidden = !t.hidden;
             t.rev = t.rev.wrapping_add(1);
             return None;
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, to: to.clone(), source: text.to_string(), since: Instant::now(), rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), rev: 0 },
         );
         Some(Job::Translate { id: id.to_string(), text: text.to_string(), from: None, to })
     }
 
-    /// The card's Retry: the same text again.
+    /// The tag: the original, or the translation again.
+    pub fn flip(&mut self, id: &str) {
+        if let Some(t) = self.by_msg.get_mut(id) {
+            t.open = !t.open;
+            t.rev = t.rev.wrapping_add(1);
+        }
+    }
+
+    /// The tag's Retry: the same text again.
     pub fn retry(&mut self, id: &str) -> Option<Job> {
         let t = self.by_msg.get(id)?;
         let (text, to) = (t.source.clone(), t.to.clone());
-        self.set(id, Phase::Working, true);
+        self.set(id, Phase::Working);
         Some(Job::Translate { id: id.to_string(), text, from: None, to })
     }
 
-    /// The card's Download.
+    /// The tag's Get.
     pub fn download(&mut self, id: &str) -> Option<Job> {
         let t = self.by_msg.get(id)?;
         let Phase::Need { from, need, bytes } = &t.phase else { return None };
         let (from, need, bytes) = (from.clone(), need.clone(), *bytes);
         let progress = Arc::new(AtomicU32::new(0));
-        self.set(id, Phase::Downloading { from, bytes, progress: progress.clone() }, true);
+        self.set(id, Phase::Downloading { from, bytes, progress: progress.clone() });
         self.waiting.push(id.to_string());
         Some(Job::Download { need, progress })
     }
 
     pub fn landed(&mut self, id: &str, outcome: vector_translate::Outcome, bytes: impl Fn(&Need) -> u64) -> Option<Job> {
         use vector_translate::Outcome as O;
-        let t = self.by_msg.get(id)?;
+        self.by_msg.get(id)?;
         let phase = match outcome {
             O::Done { text, from } => Phase::Ready { text, from },
             O::Same(l) => Phase::Same(l),
@@ -155,8 +166,7 @@ impl Translations {
                 Phase::Need { from, need, bytes: b }
             }
         };
-        let open = t.open;
-        self.set(id, phase, open);
+        self.set(id, phase);
         None
     }
 
@@ -167,7 +177,7 @@ impl Translations {
         for id in ids {
             match &res {
                 Ok(()) => jobs.extend(self.retry(&id)),
-                Err(e) => self.set(&id, Phase::Failed(e.clone()), true),
+                Err(e) => self.set(&id, Phase::Failed(e.clone())),
             }
         }
         jobs
@@ -186,151 +196,71 @@ impl Translations {
     }
 }
 
-fn label(text: SharedString) -> gpui::Div {
-    div().text_size(px(10.8)).line_height(px(15.12)).text_color(white_a(0.34)).child(text)
-}
+/// `Target::Action` for the tag: `translate:<what>`.
+pub const ACTION: &str = "translate:";
 
-fn button(id: SharedString, text: SharedString, on: crate::timeline::OnAct, msg: String, act: Act) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_shrink_0()
-        .px(px(10.))
-        .py(px(4.))
-        .rounded(px(6.))
-        .border_1()
-        .border_color(c(0x363636))
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .text_color(white_a(0.85))
-        .cursor_pointer()
-        .hover(|s| s.bg(white_a(0.07)))
-        .on_click(move |_, w, cx| {
-            cx.stop_propagation();
-            on(&msg, crate::timeline::Act::Translate(act), w, cx)
-        })
-        .child(text)
-}
-
-fn spinner() -> AnyElement {
-    use gpui::AnimationExt as _;
-    svg()
-        .path("icons/loading.svg")
-        .size(px(13.))
-        .flex_shrink_0()
-        .text_color(white_a(0.5))
-        .with_animation("translate-spin", gpui::Animation::new(Duration::from_secs(1)).repeat(), |s, t| {
-            s.with_transformation(gpui::Transformation::rotate(gpui::percentage(t)))
-        })
-        .into_any_element()
+/// What the tag asks for, if anything.
+pub fn parse(action: &str) -> Option<Act> {
+    let act = match action.strip_prefix(ACTION)? {
+        "flip" => Act::Flip,
+        "get" => Act::Download,
+        "retry" => Act::Retry,
+        _ => return None,
+    };
+    Some(act)
 }
 
 fn size(bytes: u64) -> String {
     crate::media::format_bytes_with(bytes as f64, 0, false)
 }
 
-/// The card under a message, while it has one to show.
-pub fn view(m: &vector_core::Message, t: &Translation, select: Option<crate::select::Key>, on: crate::timeline::OnAct) -> Option<AnyElement> {
-    let reveal = t.reveal();
-    if reveal <= 0. {
+/// The tag after a message's text: one small pill holding a globe and its language, or what
+/// translating it waits on.
+pub fn tag(t: &Translation) -> Option<Atom> {
+    use crate::inline::{Part, Pill, Target};
+    if t.hidden {
         return None;
     }
-    if t.moving() {
-        gpui::keyed_volatile();
-    }
-    let id = &m.id;
     let name = |l: &str| crate::backend::translate::name(l);
-    let head = |text: SharedString| div().flex().items_center().gap(px(6.)).child(svg().path("icons/globe.svg").size(px(12.)).flex_shrink_0().text_color(white_a(0.34))).child(label(text));
-    let body: AnyElement = match &t.phase {
-        Phase::Working => div().flex().items_center().gap(px(8.)).child(spinner()).child(label(crate::t::translate_working())).into_any_element(),
-        Phase::Ready { text, from } => {
-            use crate::inline::{Atom, Kind, Look};
-            let base = Look::new(RUBIK, 15., 21., white_a(0.92));
-            let mut atoms = Vec::new();
-            for (i, line) in text.lines().enumerate() {
-                if i > 0 {
-                    atoms.push(Atom::Break);
-                }
-                if !line.is_empty() {
-                    atoms.push(Atom::Text { text: line.to_string().into(), look: base.clone(), kind: Kind::Plain });
-                }
-            }
-            let el = crate::inline::inline(atoms, base).dir_auto().id(SharedString::from(format!("translation-{id}")));
-            let text: AnyElement = match select {
-                Some(k) => el.selectable(k).into_any_element(),
-                None => el.into_any_element(),
-            };
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(head(crate::t::translate_from(name(from))))
-                .child(text)
-                .into_any_element()
-        }
+    let short = |l: &str| crate::langnames::english(l).map_or_else(|| l.to_string(), str::to_string);
+    let (text, tip, what): (SharedString, SharedString, &str) = match &t.phase {
+        Phase::Working => (crate::t::translate_working(), SharedString::default(), ""),
+        Phase::Ready { from, .. } if t.open => (code(from).into(), crate::t::translate_from_tip(name(from)), "flip"),
+        Phase::Ready { .. } => (code(&t.to).into(), crate::t::translate_back_tip(name(&t.to)), "flip"),
         Phase::Need { from, bytes, .. } => {
-            let what: SharedString = match from {
-                Some(l) => crate::t::translate_need(name(l), name(&t.to)),
-                None => crate::t::translate_need_detect(),
+            let text = match from {
+                Some(l) => crate::t::translate_get(short(l), size(*bytes)),
+                None => crate::t::translate_get_detect(size(*bytes)),
             };
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(head(crate::t::translate_on_device()))
-                .child(div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.75)).child(what))
-                .child(
-                    div().flex().child(button(
-                        SharedString::from(format!("translate-dl-{id}")),
-                        crate::t::translate_download(size(*bytes)),
-                        on.clone(),
-                        id.clone(),
-                        Act::Download,
-                    )),
-                )
-                .into_any_element()
+            (text, crate::t::translate_get_tip(), "get")
         }
         Phase::Downloading { from, bytes, progress } => {
-            let p = progress.load(Ordering::Relaxed).min(1000);
-            let what = match from {
-                Some(l) => crate::t::translate_downloading(name(l), size(*bytes), p / 10),
-                None => crate::t::translate_downloading_detect(p / 10),
+            let p = progress.load(Ordering::Relaxed).min(1000) / 10;
+            let text = match from {
+                Some(l) => crate::t::translate_downloading(short(l), size(*bytes), p),
+                None => crate::t::translate_downloading_detect(p),
             };
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(head(what))
-                .child(
-                    div()
-                        .h(px(4.))
-                        .w_full()
-                        .rounded(px(2.))
-                        .bg(white_a(0.1))
-                        .child(div().h_full().rounded(px(2.)).bg(white_a(0.6)).w(gpui::relative(p as f32 / 1000.))),
-                )
-                .into_any_element()
+            (text, crate::t::translate_get_tip(), "")
         }
-        Phase::Same(l) => head(crate::t::translate_same(name(l))).into_any_element(),
-        Phase::Unknown => head(crate::t::translate_unknown()).into_any_element(),
-        Phase::Unsupported(l) => head(crate::t::translate_unsupported(name(l))).into_any_element(),
-        Phase::Failed(e) => div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .child(div().min_w_0().text_size(px(12.)).text_color(c(0xff5e5e)).child(crate::t::translate_failed(e.as_str())))
-            .child(button(SharedString::from(format!("translate-retry-{id}")), crate::t::translate_retry(), on, id.clone(), Act::Retry))
-            .into_any_element(),
+        Phase::Same(l) => (crate::t::translate_same(short(l)), SharedString::default(), ""),
+        Phase::Unknown => (crate::t::translate_unknown(), SharedString::default(), ""),
+        Phase::Unsupported(l) => (crate::t::translate_unsupported(short(l)), SharedString::default(), ""),
+        Phase::Failed(e) => (
+            format!("{} · {}", crate::t::translate_failed_short(), crate::t::translate_retry()).into(),
+            crate::t::translate_failed(e.as_str()),
+            "retry",
+        ),
     };
-    Some(
-        div()
-            .mt(px(8. * reveal))
-            .rounded(px(10.))
-            .bg(ca(0, 0, 0, 0.3))
-            .overflow_hidden()
-            .opacity(reveal.max(0.2))
-            .when(reveal < 1., |d| d.max_h(px(400. * reveal)))
-            .child(div().px(px(14.)).py(px(10. * reveal)).child(body))
-            .into_any_element(),
-    )
+    let dim = t.open || !matches!(t.phase, Phase::Ready { .. });
+    Some(Atom::Pill(std::rc::Rc::new(Pill {
+        parts: vec![Part::Icon("icons/globe.svg"), Part::Text { text, alpha: 1., strike: false }],
+        look: Look::new(RUBIK, 10., 14., white_a(if dim { 0.45 } else { 0.7 })),
+        tip: (!tip.is_empty()).then_some(tip),
+        target: Target::Action(format!("{ACTION}{what}").into()),
+    })))
+}
+
+/// A language's tag: its code without the script, as written in Latin capitals (`ZH`, `DE`).
+fn code(lang: &str) -> String {
+    lang.split('-').next().unwrap_or(lang).to_ascii_uppercase()
 }

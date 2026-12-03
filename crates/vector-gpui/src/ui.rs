@@ -5142,6 +5142,7 @@ impl VectorApp {
                 p.text = Some(text);
                 self.popup = Some((p, PopupAct::Notice));
             }
+            Target::Action(a) if let Some(act) = crate::translation::parse(&a) => self.translate_act(&msg_id, act, cx),
             Target::Action(_) | Target::Seek(_) => {}
         }
     }

@@ -119,6 +119,11 @@ pub fn name(code: &str) -> Option<String> {
     })
 }
 
+/// The English name alone: "Russian".
+pub fn english(code: &str) -> Option<&'static str> {
+    NAMES.iter().find(|(c, _, _)| *c == code).map(|(_, e, _)| *e)
+}
+
 /// A country code as its flag: two regional indicator letters.
 pub fn flag(country: &str) -> Option<String> {
     let cc = country.trim();
