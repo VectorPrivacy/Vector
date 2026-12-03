@@ -5,8 +5,13 @@
 use crate::color::BackgroundTag;
 use crate::{
     Background, Bounds, ColorSpace, ContentMask, DevicePixels, Hsla, MediaCover, MediaLayer, Quad, Scene, ScaledPixels,
-    point, size,
+    Shadow, point, size,
 };
+
+/// Shadows over a picture blend into its frames as covers, as quads do
+/// (`VECTOR_SHADOW_COVERS=0`: a shadow over a picture draws it in the window).
+static SHADOW_COVERS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_SHADOW_COVERS").is_none_or(|v| v != "0"));
 
 /// Past this many pixels a fill drawn over a picture is cheaper left to the GPU.
 const MAX_COVER_PIXELS: i32 = 1 << 18;
@@ -73,7 +78,7 @@ impl Index {
             };
         }
         for (i, p) in scene.shadows.iter().enumerate() {
-            add(Kind::Shadow, i, p.bounds.dilate(ScaledPixels(p.blur_radius.0 * 2.)).intersect(&p.content_mask.bounds));
+            add(Kind::Shadow, i, shadow_drawn(p).intersect(&p.content_mask.bounds));
         }
         each!(scene.paths, Kind::Path);
         each!(scene.underlines, Kind::Underline);
@@ -352,11 +357,13 @@ fn covers(
             })
         };
     }
-    let shadows = index.near(Kind::Shadow, area).iter().map(|&i| &scene.shadows[i as usize]).any(|p| {
-        let blur = ScaledPixels(p.blur_radius.0 * 2.);
-        p.order > order && inks(p.bounds.dilate(blur), &p.content_mask)
-    });
-    let other = if shadows {
+    let shadows: Vec<&Shadow> = index
+        .near(Kind::Shadow, area)
+        .iter()
+        .map(|&i| &scene.shadows[i as usize])
+        .filter(|p| p.order > order && inks(shadow_drawn(p), &p.content_mask))
+        .collect();
+    let other = if !shadows.is_empty() && !*SHADOW_COVERS {
         Some("shadow over it")
     } else if after!(scene.paths, Kind::Path, false) {
         Some("path over it")
@@ -386,14 +393,23 @@ fn covers(
             i != ix && (p.order > order || (p.order == order && i > ix)) && lands(p.bounds, &p.content_mask)
         })
         .collect();
-    // Quads at one order draw in list order, which is the order covers stack in.
+    // Quads at one order draw in list order, which is the order covers stack in; at one
+    // order a batch of shadows draws before the quads.
+    let near = index.near(Kind::Quad, area);
+    let quads = near.iter().map(|&i| &scene.quads[i as usize]).filter(|q| q.order > order && lands(q.bounds, &q.content_mask));
+    let mut fills: Vec<(crate::DrawOrder, u8, usize, Fill)> = shadows.iter().enumerate().map(|(i, p)| (p.order, 0, i, Fill::Shadow(p))).collect();
+    fills.extend(quads.enumerate().map(|(i, q)| (q.order, 1, i, Fill::Quad(q))));
+    fills.sort_unstable_by_key(|f| (f.0, f.1, f.2));
     let mut covers = Vec::new();
     let mut last_cover = None;
-    let near = index.near(Kind::Quad, area);
-    for q in near.iter().map(|&i| &scene.quads[i as usize]).filter(|q| q.order > order && lands(q.bounds, &q.content_mask)) {
-        if let Some(cover) = cover(q, area, grid)? {
+    for (order, _, _, fill) in fills {
+        let cover = match fill {
+            Fill::Quad(q) => cover(q, area, grid)?,
+            Fill::Shadow(p) => shadow_cover(p, area, grid)?,
+        };
+        if let Some(cover) = cover {
             covers.push(cover);
-            last_cover = last_cover.max(Some(q.order));
+            last_cover = last_cover.max(Some(order));
         }
     }
     Some(Over { covers, above, last_cover })
@@ -494,6 +510,134 @@ fn cover(q: &Quad, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<Med
         }
     }
     Some(Some(MediaCover { rect, blend: out }))
+}
+
+enum Fill<'a> {
+    Quad(&'a Quad),
+    Shadow(&'a Shadow),
+}
+
+/// Where the shadow shader draws `p`: its rectangle plus the gaussian's reach, or an inset
+/// shadow's element.
+fn shadow_drawn(p: &Shadow) -> Bounds<ScaledPixels> {
+    if p.inset == 1 { p.element_bounds } else { p.bounds.dilate(ScaledPixels(3. * p.blur_radius.0)) }
+}
+
+/// Shadow `p` where it lands on `area`, evaluated as the shadow shader draws it at each frame
+/// pixel under it; frames shown scaled can't take it, its alpha changing pixel to pixel.
+fn shadow_cover(p: &Shadow, area: Bounds<ScaledPixels>, grid: &Grid) -> Option<Option<MediaCover>> {
+    if !grid.one_to_one {
+        return no("shadow over a scaled frame");
+    }
+    // The vertex stage clips to the mask's rectangle; its rounding and fades come per pixel.
+    let clip = shadow_drawn(p).intersect(&p.content_mask.bounds).intersect(&area);
+    let first = |edge: f32, origin: f32, len: i32| (((edge - origin) - 0.5).ceil() as i32).clamp(0, len);
+    let [ox, oy] = grid.origin;
+    let (x0, x1) = (first(clip.origin.x.0, ox, grid.size[0]), first((clip.origin.x + clip.size.width).0, ox, grid.size[0]));
+    let (y0, y1) = (first(clip.origin.y.0, oy, grid.size[1]), first((clip.origin.y + clip.size.height).0, oy, grid.size[1]));
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w <= 0 || h <= 0 {
+        return Some(None);
+    }
+    if w.saturating_mul(h) > MAX_COVER_PIXELS {
+        return no("cover too big");
+    }
+    let color = rgba(p.color);
+    let mut out = Vec::with_capacity(w as usize * h as usize);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let at = [ox + x as f32 + 0.5, oy + y as f32 + 0.5];
+            let mut c = color;
+            c[3] *= shadow_alpha(p, at) * mask_alpha(at, &p.content_mask);
+            out.push(blend(c));
+        }
+    }
+    let rect = Bounds { origin: point(DevicePixels(x0), DevicePixels(y0)), size: size(DevicePixels(w), DevicePixels(h)) };
+    Some(Some(MediaCover { rect, blend: out }))
+}
+
+/// The shadow shader's coverage at pixel centre `at`, before the mask.
+fn shadow_alpha(p: &Shadow, at: [f32; 2]) -> f32 {
+    let half = [p.bounds.size.width.0 / 2., p.bounds.size.height.0 / 2.];
+    let pt = [at[0] - (p.bounds.origin.x.0 + half[0]), at[1] - (p.bounds.origin.y.0 + half[1])];
+    let r = &p.corner_radii;
+    let corner = match (pt[0] < 0., pt[1] < 0.) {
+        (true, true) => r.top_left.0,
+        (true, false) => r.bottom_left.0,
+        (false, true) => r.top_right.0,
+        (false, false) => r.bottom_right.0,
+    };
+    let sigma = p.blur_radius.0;
+    let mut alpha = if sigma == 0. {
+        (0.5 - quad_sdf(at, &p.bounds, r)).clamp(0., 1.)
+    } else {
+        let (low, high) = (pt[1] - half[1], pt[1] + half[1]);
+        let start = (-3. * sigma).clamp(low, high);
+        let end = (3. * sigma).clamp(low, high);
+        let step = (end - start) / 4.;
+        let mut y = start + step * 0.5;
+        let mut a = 0.;
+        for _ in 0..4 {
+            a += blur_along_x(pt[0], pt[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+            y += step;
+        }
+        a
+    };
+    if p.inset == 1 {
+        alpha = (1. - alpha) * (0.5 - quad_sdf(at, &p.element_bounds, &p.element_corner_radii)).clamp(0., 1.);
+    } else if p.inset == 2 {
+        alpha *= (0.5 + quad_sdf(at, &p.element_bounds, &p.element_corner_radii)).clamp(0., 1.);
+    }
+    alpha
+}
+
+fn gaussian(x: f32, sigma: f32) -> f32 {
+    (-(x * x) / (2. * sigma * sigma)).exp() / ((2. * std::f32::consts::PI).sqrt() * sigma)
+}
+
+fn erf(x: f32) -> f32 {
+    let a = x.abs();
+    let r1 = 1. + (0.278393 + (0.230389 + (0.000972 + 0.078108 * a) * a) * a) * a;
+    let r2 = r1 * r1;
+    let s = if x > 0. { 1. } else if x < 0. { -1. } else { 0. };
+    s - s / (r2 * r2)
+}
+
+fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half: [f32; 2]) -> f32 {
+    let delta = (half[1] - corner - y.abs()).min(0.);
+    let curved = half[0] - corner + (corner * corner - delta * delta).max(0.).sqrt();
+    let k = 0.5f32.sqrt() / sigma;
+    let lo = 0.5 + 0.5 * erf((x - curved) * k);
+    let hi = 0.5 + 0.5 * erf((x + curved) * k);
+    hi - lo
+}
+
+/// The shader's `quad_sdf`.
+fn quad_sdf(at: [f32; 2], b: &Bounds<ScaledPixels>, r: &crate::Corners<ScaledPixels>) -> f32 {
+    let half = [b.size.width.0 / 2., b.size.height.0 / 2.];
+    let c = [at[0] - (b.origin.x.0 + half[0]), at[1] - (b.origin.y.0 + half[1])];
+    let corner = match (c[0] < 0., c[1] < 0.) {
+        (true, true) => r.top_left.0,
+        (true, false) => r.bottom_left.0,
+        (false, true) => r.top_right.0,
+        (false, false) => r.bottom_right.0,
+    };
+    let d = [c[0].abs() - half[0] + corner, c[1].abs() - half[1] + corner];
+    if corner == 0. {
+        return d[0].max(d[1]);
+    }
+    let out = (d[0].max(0.).powi(2) + d[1].max(0.).powi(2)).sqrt();
+    out + d[0].max(d[1]).min(0.) - corner
+}
+
+/// The shader's `mask_alpha`: its fades, and its rounding antialiased.
+fn mask_alpha(at: [f32; 2], mask: &ContentMask<ScaledPixels>) -> f32 {
+    let alpha = fade_alpha(at, mask);
+    let r = &mask.corner_radii;
+    if r.top_left.0 == 0. && r.top_right.0 == 0. && r.bottom_right.0 == 0. && r.bottom_left.0 == 0. {
+        return alpha;
+    }
+    alpha * (0.5 - quad_sdf(at, &mask.bounds, r)).clamp(0., 1.)
 }
 
 /// A shader colour as the blend unit takes it into a render target of 8 bits a channel:
