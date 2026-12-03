@@ -109,6 +109,7 @@ pub mod whisper {
     /// which aborts: the process leaves at once instead (`VECTOR_WHISPER_EXIT_WAIT=0`: neither
     /// waits nor leaves early, as before).
     pub fn release_for_exit() {
+        aligned::abandon();
         if std::env::var_os("VECTOR_WHISPER_EXIT_WAIT").is_some_and(|v| v == "0") {
             unload();
             return;

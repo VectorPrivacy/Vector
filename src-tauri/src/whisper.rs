@@ -827,6 +827,7 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     std::fs::rename(&part_path, &model_path)?;
 
     println!("\nModel downloaded to: {}", model_path.display());
+    aligned::convert_soon(model_path.clone());
 
     Ok(model_path.to_string_lossy().to_string())
 }
@@ -875,21 +876,32 @@ pub mod aligned {
 
     static ENABLED: AtomicBool = AtomicBool::new(false);
     static CONVERTING: AtomicBool = AtomicBool::new(false);
+    /// The part file being written, for a quit to take away.
+    static WRITING: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-    /// A client that loads aligned models turns them on (`VECTOR_WHISPER_ALIGNED=0` keeps them off).
+    /// At quit: a copy still being written is dropped, its original untouched.
+    pub fn abandon() {
+        if let Some(part) = WRITING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = std::fs::remove_file(part);
+        }
+    }
+
+    /// A client that loads aligned models turns them on (`VECTOR_WHISPER_ALIGNED=0` keeps them
+    /// off: no new copies, and an existing copy that replaced its original loads by copying).
+    /// Only where mapping saves memory: Metal on macOS. Repacked CPU weights copy anyway.
     pub fn enable() {
         let off = std::env::var_os("VECTOR_WHISPER_ALIGNED").is_some_and(|v| v == "0");
-        ENABLED.store(!off, Ordering::Relaxed);
+        ENABLED.store(cfg!(target_os = "macos") && !off, Ordering::Relaxed);
     }
 
     pub fn enabled() -> bool {
         ENABLED.load(Ordering::Relaxed)
     }
 
-    /// Whether the aligned copy replaces the original (`VECTOR_WHISPER_ALIGNED_LAYOUT=replace`)
-    /// or sits beside it (the default).
+    /// Whether the aligned copy replaces the original (the default) or sits beside it
+    /// (`VECTOR_WHISPER_ALIGNED_LAYOUT=side`).
     fn replaces() -> bool {
-        std::env::var("VECTOR_WHISPER_ALIGNED_LAYOUT").is_ok_and(|v| v == "replace")
+        !std::env::var("VECTOR_WHISPER_ALIGNED_LAYOUT").is_ok_and(|v| v == "side")
     }
 
     /// `ggml-small-q8_0.bin` -> `ggml-small-q8_0.vwal`.
@@ -907,10 +919,13 @@ pub mod aligned {
     /// The aligned copy of `model` when it exists and still matches its source (by size and
     /// modification time; the content was checked when it was written).
     pub fn usable(model: &Path) -> Option<PathBuf> {
-        if !enabled() {
+        let is_copy = model.extension().is_some_and(|e| e == "vwal");
+        let original = if is_copy { None } else { std::fs::metadata(model).ok() };
+        // With its original gone the copy is the model, whatever the switch says.
+        if original.is_some() && !enabled() {
             return None;
         }
-        let path = path_for(model);
+        let path = if is_copy { model.to_path_buf() } else { path_for(model) };
         let mut f = File::open(&path).ok()?;
         let mut h = [0u8; HEADER as usize];
         f.read_exact(&mut h).ok()?;
@@ -920,11 +935,25 @@ pub mod aligned {
         }
         let src_len = u64::from_le_bytes(h[12..20].try_into().unwrap());
         let src_mtime = i64::from_le_bytes(h[20..28].try_into().unwrap());
-        match std::fs::metadata(model) {
-            Ok(meta) => (meta.len() == src_len && mtime_ns(&meta) == src_mtime).then_some(path),
-            // Replaced: the aligned copy is the model now.
-            Err(_) => replaces().then_some(path),
+        match original {
+            Some(meta) => (meta.len() == src_len && mtime_ns(&meta) == src_mtime).then_some(path),
+            None => Some(path),
         }
+    }
+
+    /// Bytes free on the volume holding `dir`.
+    #[cfg(target_os = "macos")]
+    fn free_bytes(dir: &Path) -> Option<u64> {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: a valid C path and a zeroed out-struct for statvfs to fill.
+        (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn free_bytes(_dir: &Path) -> Option<u64> {
+        None
     }
 
     fn type_size(ttype: i32) -> Option<(u64, u64)> {
@@ -1040,7 +1069,15 @@ pub mod aligned {
     pub fn convert(model: &Path) -> Result<PathBuf, String> {
         let meta = std::fs::metadata(model).map_err(|e| e.to_string())?;
         let path = path_for(model);
+        // The part file needs the model's size, and a margin is left for everything else.
+        let need = meta.len() + (512 << 20);
+        if let Some(free) = path.parent().and_then(free_bytes) {
+            if free < need {
+                return Err(format!("{} MB free, {} MB needed", free >> 20, need >> 20));
+            }
+        }
         let tmp = path.with_extension("vwal.part");
+        *WRITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(tmp.clone());
         let result = (|| -> Result<(), String> {
             let mut src = BufReader::with_capacity(1 << 20, File::open(model).map_err(|e| e.to_string())?);
             let file = File::create(&tmp).map_err(|e| e.to_string())?;
@@ -1090,10 +1127,12 @@ pub mod aligned {
             }
             Ok(())
         })();
+        WRITING.lock().unwrap_or_else(|e| e.into_inner()).take();
         if let Err(e) = result {
             let _ = std::fs::remove_file(&tmp);
             return Err(e);
         }
+        // Only once the copy is in place and verified: a crash before this leaves both.
         if replaces() {
             let _ = std::fs::remove_file(model);
         }
@@ -1122,7 +1161,7 @@ pub mod aligned {
                 b.extend_from_slice(&(tok.len() as u32).to_le_bytes());
                 b.extend_from_slice(tok.as_bytes());
             }
-            for (name, n) in [("encoder.conv1.bias", 5i32), ("x", 3)] {
+            for (name, n) in [("encoder.conv1.bias", 5i32), ("decoder.odd.length.name", 3)] {
                 b.extend_from_slice(&1i32.to_le_bytes());
                 b.extend_from_slice(&(name.len() as i32).to_le_bytes());
                 b.extend_from_slice(&0i32.to_le_bytes());
@@ -1139,14 +1178,17 @@ pub mod aligned {
 
         #[test]
         fn the_copy_pads_tensor_data_and_keeps_every_byte() {
-            let dir = std::env::temp_dir().join(format!("vwal-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("vwal-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let src = legacy(&dir);
+            let original = std::fs::read(&src).unwrap();
             let out = convert(&src).unwrap();
+            // Replaced: the verified copy is the only model left.
+            assert!(!src.exists());
             let a = std::fs::read(&out).unwrap();
             // Each tensor's data begins on a 64-byte offset: find the floats 0.0, 1.25 after names.
-            for name in ["encoder.conv1.bias", "x"] {
+            for name in ["encoder.conv1.bias", "decoder.odd.length.name"] {
                 let at = a.windows(name.len()).position(|w| w == name.as_bytes()).unwrap() + name.len();
                 let data = (at as u64 + ALIGN - 1) / ALIGN * ALIGN;
                 assert!(a[at..data as usize].iter().all(|&z| z == 0));
@@ -1158,13 +1200,13 @@ pub mod aligned {
             let mut h = [0u8; HEADER as usize];
             f.read_exact(&mut h).unwrap();
             assert_eq!(walk(&mut f, HEADER, true, &mut d, &mut |_, _| Ok(())).unwrap(), 2);
-            let want: [u8; 32] = Sha256::digest(std::fs::read(&src).unwrap()).into();
+            let want: [u8; 32] = Sha256::digest(&original).into();
             let got: [u8; 32] = d.finalize().into();
             assert_eq!(got, want);
             assert_eq!(&h[HEADER as usize - 32..], &want);
             ENABLED.store(true, Ordering::Relaxed);
             assert_eq!(usable(&src), Some(out.clone()));
-            // A changed source no longer matches its copy.
+            // A source that comes back changed (a fresh download) no longer matches the copy.
             std::fs::write(&src, b"changed").unwrap();
             assert_eq!(usable(&src), None);
             let _ = std::fs::remove_dir_all(&dir);
@@ -1172,13 +1214,14 @@ pub mod aligned {
 
         #[test]
         fn a_truncated_source_leaves_no_copy() {
-            let dir = std::env::temp_dir().join(format!("vwal-t-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("vwal-t-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let src = legacy(&dir);
             let b = std::fs::read(&src).unwrap();
             std::fs::write(&src, &b[..b.len() - 3]).unwrap();
             assert!(convert(&src).is_err());
+            assert!(src.exists());
             assert!(!path_for(&src).exists());
             assert!(!path_for(&src).with_extension("vwal.part").exists());
             let _ = std::fs::remove_dir_all(&dir);
@@ -1188,12 +1231,20 @@ pub mod aligned {
     /// Converts `model` on a background thread unless an aligned copy is current or one is
     /// being written already. Never on a transcription's own path.
     pub fn convert_soon(model: PathBuf) {
-        if !enabled() || CONVERTING.swap(true, Ordering::AcqRel) {
+        if !enabled() || model.extension().is_some_and(|e| e == "vwal") || CONVERTING.swap(true, Ordering::AcqRel) {
             return;
         }
         if usable(&model).is_some() {
-            // A rewrite cut short (a quit mid-write) leaves its part file: not ours to keep.
+            // A rewrite cut short (a quit mid-write) leaves its part file, and one cut short
+            // between the rename and the delete leaves the original: neither is needed now.
             let _ = std::fs::remove_file(path_for(&model).with_extension("vwal.part"));
+            if replaces() && model.exists() {
+                let _ = std::fs::remove_file(&model);
+            }
+            CONVERTING.store(false, Ordering::Release);
+            return;
+        }
+        if !model.exists() {
             CONVERTING.store(false, Ordering::Release);
             return;
         }

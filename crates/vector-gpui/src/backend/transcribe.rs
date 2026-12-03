@@ -6,6 +6,8 @@ use vector_media::whisper;
 pub const DEFAULT_MODEL: &str = "small";
 
 fn app() -> Result<tauri::AppHandle, String> {
+    // Every model path here (list, download, delete, transcribe) knows aligned copies.
+    whisper::aligned::enable();
     vector_media::TAURI_APP.get().copied().ok_or_else(|| "Audio engine not started".to_string()) // i18n-exempt: developer error
 }
 
@@ -95,9 +97,17 @@ pub async fn transcribe(input: vector_media::audio_engine::AudioInput) -> Result
     if let Some(r) = fixture() {
         return Ok(r);
     }
-    whisper::aligned::enable();
+    let (model, _) = choice();
+    transcribe_with(input, model).await
+}
+
+/// [`transcribe`] with a model named rather than chosen in settings.
+pub async fn transcribe_with(input: vector_media::audio_engine::AudioInput, model: String) -> Result<whisper::TranscriptionResult, String> {
+    if let Some(r) = fixture() {
+        return Ok(r);
+    }
     let app = app()?;
-    let (model, translate) = choice();
+    let (_, translate) = choice();
     let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
         .await
         .map_err(|e| e.to_string())??;
@@ -131,7 +141,6 @@ pub async fn transcribe_recording() -> Result<String, String> {
     let r = match fixture() {
         Some(r) => r,
         None => {
-            whisper::aligned::enable();
             let app = app()?;
             let (model, _) = choice();
             let audio = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;

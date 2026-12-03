@@ -280,6 +280,24 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 eprintln!("[devctl] whisper: {}", r.as_ref().map_or_else(|e| format!("failed {e}"), |_| "done".into())); // i18n-exempt: dev log
             });
         }
+        // wuse:<model>:<file>: a transcription with that model; wdelete:<model> removes it as
+        // settings does; wmodels answers which are downloaded.
+        "wuse" => {
+            if let Some((model, file)) = rest.split_once(':') {
+                let (model, input) = (model.to_string(), vector_media::audio_engine::AudioInput::File(file.into()));
+                tauri::async_runtime::spawn(async move {
+                    let r = crate::backend::transcribe::transcribe_with(input, model).await;
+                    eprintln!("[devctl] whisper: {}", r.as_ref().map_or_else(|e| format!("failed {e}"), |_| "done".into())); // i18n-exempt: dev log
+                });
+            }
+        }
+        "wdelete" => {
+            let model = rest.to_string();
+            tauri::async_runtime::spawn(async move {
+                eprintln!("[devctl] wdelete: {}", crate::backend::transcribe::delete(model).await); // i18n-exempt: dev log
+            });
+        }
+        "wmodels" => answer(json!(crate::backend::transcribe::models().iter().map(|m| json!([m.name, m.downloaded])).collect::<Vec<_>>())),
         // The app's own quit, as the menu's Quit runs it.
         "quit" => cx.quit(),
         // A Mini App package opened solo, as the fixtures' VECTOR_XDC does.

@@ -1,5 +1,5 @@
 diff --git a/src/whisper.cpp b/src/whisper.cpp
-index 0bd3ac7..11ec175 100644
+index 0bd3ac7..833732f 100644
 --- a/src/whisper.cpp
 +++ b/src/whisper.cpp
 @@ -40,6 +40,14 @@
@@ -29,7 +29,7 @@ index 0bd3ac7..11ec175 100644
      // tensors
      int n_loaded;
      std::map<std::string, struct ggml_tensor *> tensors;
-@@ -1518,6 +1531,21 @@ static ggml_backend_buffer_type_t select_weight_buft(const whisper_hparams & hpa
+@@ -1518,6 +1531,34 @@ static ggml_backend_buffer_type_t select_weight_buft(const whisper_hparams & hpa
  //
  // see the convert-pt-to-ggml.py script for details
  //
@@ -44,14 +44,27 @@ index 0bd3ac7..11ec175 100644
 +    size_t          size;
 +    size_t        * pos;
 +    bool            owned_by_mmap;
++    bool            consumed; // the model kept the mapping, or let it go after copying
 +};
++
++static void whisper_aligned_release(void * addr, size_t size, bool owned_by_mmap) {
++#ifdef WHISPER_CAN_MAP
++    if (owned_by_mmap) {
++        munmap(addr, size);
++        return;
++    }
++#endif
++    GGML_UNUSED(size);
++    GGML_UNUSED(owned_by_mmap);
++    free(addr);
++}
 +
 +static thread_local whisper_aligned_source * g_whisper_aligned = nullptr;
 +
  static bool whisper_model_load(struct whisper_model_loader * loader, whisper_context & wctx) {
      WHISPER_LOG_INFO("%s: loading model\n", __func__);
  
-@@ -1528,10 +1556,31 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
+@@ -1528,10 +1569,31 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
      auto & model = wctx.model;
      auto & vocab = wctx.vocab;
  
@@ -83,7 +96,7 @@ index 0bd3ac7..11ec175 100644
          if (magic != GGML_FILE_MAGIC) {
              WHISPER_LOG_ERROR("%s: invalid model data (bad magic)\n", __func__);
              return false;
-@@ -1898,6 +1947,108 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
+@@ -1898,6 +1960,117 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
          ggml_free(ctx);
      }
  
@@ -139,6 +152,9 @@ index 0bd3ac7..11ec175 100644
 +            return false;
 +        }
 +
++        // VECTOR_WHISPER_ALIGNED=0: the weights are copied out, as from a plain model.
++        const char * mode = getenv("VECTOR_WHISPER_ALIGNED");
++        const bool copy_only = mode && strcmp(mode, "0") == 0;
 +        size_t mapped = 0;
 +        for (auto & p : ctx_map) {
 +            ggml_backend_buffer_type_t buft = p.first;
@@ -146,7 +162,7 @@ index 0bd3ac7..11ec175 100644
 +            ggml_backend_dev_t dev = ggml_backend_buft_get_device(buft);
 +            ggml_backend_dev_props props;
 +            bool direct = false;
-+            if (dev && ggml_backend_dev_buffer_type(dev) == buft) {
++            if (!copy_only && dev && ggml_backend_dev_buffer_type(dev) == buft) {
 +                ggml_backend_dev_get_props(dev, &props);
 +                direct = props.caps.buffer_from_host_ptr;
 +            }
@@ -176,9 +192,15 @@ index 0bd3ac7..11ec175 100644
 +            WHISPER_LOG_INFO("%s: %12s total size = %8.2f MB%s\n", __func__, ggml_backend_buffer_name(buf),
 +                    ggml_backend_buffer_get_size(buf) / 1e6, direct ? " (mapped)" : "");
 +        }
-+        model.map_addr = (void *) aligned->addr;
-+        model.map_size = aligned->size;
-+        model.map_owned_by_mmap = aligned->owned_by_mmap;
++        if (mapped > 0) {
++            model.map_addr = (void *) aligned->addr;
++            model.map_size = aligned->size;
++            model.map_owned_by_mmap = aligned->owned_by_mmap;
++        } else {
++            // Every weight was copied: the mapping has nothing left to serve.
++            whisper_aligned_release((void *) aligned->addr, aligned->size, aligned->owned_by_mmap);
++        }
++        aligned->consumed = true;
 +        model.n_loaded = (int) offsets.size();
 +        WHISPER_LOG_INFO("%s: model size    = %7.2f MB (%7.2f MB mapped)\n", __func__, aligned->size / 1e6, mapped / 1e6);
 +
@@ -192,7 +214,7 @@ index 0bd3ac7..11ec175 100644
      // allocate tensors in the backend buffers
      for (auto & p : ctx_map) {
          ggml_backend_buffer_type_t buft = p.first;
-@@ -3978,8 +4129,76 @@ struct whisper_context_params whisper_context_default_params() {
+@@ -3978,8 +4151,73 @@ struct whisper_context_params whisper_context_default_params() {
      return result;
  }
  
@@ -213,7 +235,7 @@ index 0bd3ac7..11ec175 100644
 +    close(fd);
 +    if (addr == MAP_FAILED) return nullptr;
 +    size_t pos = 0;
-+    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, true };
++    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, true, false };
 +#else
 +    FILE * f = fopen(path_model, "rb");
 +    if (!f) return nullptr;
@@ -226,7 +248,7 @@ index 0bd3ac7..11ec175 100644
 +    if (!addr || fread(addr, 1, (size_t) len, f) != (size_t) len) { fclose(f); free(addr); return nullptr; }
 +    fclose(f);
 +    size_t size = (size_t) len, pos = 0;
-+    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, false };
++    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, false, false };
 +#endif
 +    struct cursor { const uint8_t * addr; size_t size; size_t * pos; };
 +    cursor cur = { src.addr, size, &pos };
@@ -247,13 +269,10 @@ index 0bd3ac7..11ec175 100644
 +    g_whisper_aligned = &src;
 +    auto ctx = whisper_init_with_params_no_state(&loader, params);
 +    g_whisper_aligned = nullptr;
-+    if (!ctx || !ctx->model.map_addr) {
-+        if (ctx) whisper_free(ctx);
-+#ifdef WHISPER_CAN_MAP
-+        munmap(addr, size);
-+#else
-+        free(addr);
-+#endif
++    if (!src.consumed) {
++        whisper_aligned_release(addr, size, src.owned_by_mmap);
++    }
++    if (!ctx) {
 +        WHISPER_LOG_ERROR("%s: failed to load aligned model '%s'\n", __func__, path_model);
 +        return nullptr;
 +    }
@@ -269,7 +288,7 @@ index 0bd3ac7..11ec175 100644
  #ifdef _MSC_VER
      // Convert UTF-8 path to wide string (UTF-16) for Windows, resolving character encoding issues.
      std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-@@ -4241,6 +4460,17 @@ void whisper_free(struct whisper_context * ctx) {
+@@ -4241,6 +4479,17 @@ void whisper_free(struct whisper_context * ctx) {
              ggml_backend_buffer_free(buf);
          }
  
