@@ -266,6 +266,10 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             answer(json!({ "probes_name_runs_ms": probes, "threads_name_cpu_ms": threads }));
         }
         "media" => answer(json!({ "shown": window.set_media_layers_allowed(rest != "0") })),
+        "overlay" => {
+            gpui::set_overlay_layer(rest != "0");
+            window.refresh();
+        }
         // The last draw's animations by outcome: layered, or why each fell back.
         // frametrace:1 starts; frametrace:0 answers the frame changes since, stalls past 1.5x a
         // frame's delay, frames skipped, and the longest any frame was held.

@@ -2193,6 +2193,19 @@ impl PlatformWindow for MacWindow {
         *ON.get_or_init(|| std::env::var_os("VECTOR_NO_MEDIA_LAYERS").is_none())
     }
 
+    fn supports_overlay_layer(&self) -> bool {
+        self.supports_media_layers() && self.0.lock().renderer.layer().is_some()
+    }
+
+    fn draw_overlay(&self, scene: Option<&gpui::Scene>) {
+        let mut this = self.0.lock();
+        let scale = this.scale_factor();
+        let this = &mut *this;
+        let Some(host) = this.renderer.layer().map(objc2::Message::retain) else { return };
+        let parent = this.media.overlay_parent(&host);
+        this.renderer.draw_overlay(&parent, scene, scale);
+    }
+
     fn set_media_layers(&self, layers: &[gpui::MediaLayer]) {
         let mut this = self.0.lock();
         let scale = this.scale_factor();

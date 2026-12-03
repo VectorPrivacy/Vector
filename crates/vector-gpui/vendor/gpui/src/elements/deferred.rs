@@ -8,6 +8,8 @@ pub fn deferred(child: impl IntoElement) -> Deferred {
     Deferred {
         child: Some(child.into_any_element()),
         priority: 0,
+        overlay: false,
+        clip: false,
     }
 }
 
@@ -16,6 +18,8 @@ pub fn deferred(child: impl IntoElement) -> Deferred {
 pub struct Deferred {
     child: Option<AnyElement>,
     priority: usize,
+    overlay: bool,
+    clip: bool,
 }
 
 impl Deferred {
@@ -24,6 +28,21 @@ impl Deferred {
     /// with higher values being drawn on top.
     pub fn with_priority(mut self, priority: usize) -> Self {
         self.priority = priority;
+        self
+    }
+
+    /// Paints it in a layer of its own above the window's animated pictures, where the platform
+    /// has one and nothing but other overlays paints over it: a tooltip or toolbar over an
+    /// animation then leaves the animation stepping with no render. Elsewhere it paints as any
+    /// deferred element does. See [`Window::defer_draw_in`].
+    pub fn overlay(mut self) -> Self {
+        self.overlay = true;
+        self
+    }
+
+    /// Clips it to what clips it where it is deferred from, as if painted in place.
+    pub fn keep_clip(mut self) -> Self {
+        self.clip = true;
         self
     }
 }
@@ -62,7 +81,8 @@ impl Element for Deferred {
     ) {
         let child = self.child.take().unwrap();
         let element_offset = window.element_offset();
-        window.defer_draw(child, element_offset, self.priority, None)
+        let mask = self.clip.then(|| window.content_mask());
+        window.defer_draw_in(child, element_offset, self.priority, mask, self.overlay)
     }
 
     fn paint(

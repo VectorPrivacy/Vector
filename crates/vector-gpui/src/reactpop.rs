@@ -109,6 +109,7 @@ fn shell(pop: &Pop, at: (f32, f32), body: gpui::Stateful<gpui::Div>, fade_ms: u6
         ),
     )
     .with_priority(11)
+    .overlay()
     .into_any_element()
 }
 

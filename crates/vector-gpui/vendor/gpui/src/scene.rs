@@ -1428,3 +1428,145 @@ impl PathVertex<Pixels> {
         }
     }
 }
+
+/// A scene drawn into a layer of its own above the window's: [`crate::Window`]'s overlay.
+impl Scene {
+    /// Whether it draws nothing.
+    pub fn is_empty(&self) -> bool {
+        self.shadows.is_empty()
+            && self.quads.is_empty()
+            && self.paths.is_empty()
+            && self.underlines.is_empty()
+            && self.monochrome_sprites.is_empty()
+            && self.subpixel_sprites.is_empty()
+            && self.polychrome_sprites.is_empty()
+            && self.surfaces.is_empty()
+            && self.backdrops.is_empty()
+    }
+
+    /// What only the window's own drawing can draw: paths rasterize through a texture the
+    /// window's size, a backdrop blurs what is under it, a surface needs the frame's video.
+    pub fn needs_window(&self) -> bool {
+        !self.paths.is_empty() || !self.surfaces.is_empty() || !self.backdrops.is_empty()
+    }
+
+    /// The device pixels its primitives can touch, a shadow's gaussian reach included, each
+    /// within its mask.
+    pub fn drawn_bounds(&self) -> Option<Bounds<ScaledPixels>> {
+        let mut out: Option<Bounds<ScaledPixels>> = None;
+        let mut add = |b: Bounds<ScaledPixels>, m: &ContentMask<ScaledPixels>| {
+            let b = b.intersect(&m.bounds);
+            if !b.is_empty() {
+                out = Some(out.map_or(b, |o| o.union(&b)));
+            }
+        };
+        for s in &self.shadows {
+            let reach = if s.inset == 1 { s.element_bounds } else { s.bounds.dilate(ScaledPixels(3. * s.blur_radius.0)) };
+            add(reach, &s.content_mask);
+        }
+        for q in &self.quads {
+            add(q.bounds, &q.content_mask);
+        }
+        for u in &self.underlines {
+            add(u.bounds, &u.content_mask);
+        }
+        for s in &self.monochrome_sprites {
+            // A transformed glyph's bounds are before the transform: its mask holds it.
+            let b = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
+            add(b, &s.content_mask);
+        }
+        for s in &self.subpixel_sprites {
+            let b = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
+            add(b, &s.content_mask);
+        }
+        for s in &self.polychrome_sprites {
+            add(s.bounds, &s.content_mask);
+        }
+        out
+    }
+
+    /// A copy moved by `d`, masks and all, to draw into a layer placed `-d` from the window's
+    /// origin. Paths, surfaces and backdrops stay out: [`Self::needs_window`].
+    pub fn translated(&self, d: Point<ScaledPixels>) -> Scene {
+        let b = |r: Bounds<ScaledPixels>| Bounds { origin: point(r.origin.x + d.x, r.origin.y + d.y), size: r.size };
+        let m = |m: ContentMask<ScaledPixels>| {
+            let mut m = m;
+            m.bounds = b(m.bounds);
+            m.fade.top = m.fade.top + d.y;
+            m.fade.bottom = m.fade.bottom + d.y;
+            m.fade.left = m.fade.left + d.x;
+            m.fade.right = m.fade.right + d.x;
+            m
+        };
+        // p' = R·p + t moved by d as p is: R·(p + d) + t' = p' + d, so t' = t + d - R·d.
+        let t = |x: TransformationMatrix| {
+            let r = x.rotation_scale;
+            let rd = [r[0][0] * d.x.0 + r[0][1] * d.y.0, r[1][0] * d.x.0 + r[1][1] * d.y.0];
+            TransformationMatrix { rotation_scale: r, translation: [x.translation[0] + d.x.0 - rd[0], x.translation[1] + d.y.0 - rd[1]] }
+        };
+        let mut out = Scene::default();
+        out.shadows = self.shadows.iter().map(|s| Shadow { bounds: b(s.bounds), element_bounds: b(s.element_bounds), content_mask: m(s.content_mask), ..*s }).collect();
+        out.quads = self.quads.iter().map(|q| Quad { bounds: b(q.bounds), content_mask: m(q.content_mask), ..*q }).collect();
+        out.underlines = self.underlines.iter().map(|u| Underline { bounds: b(u.bounds), content_mask: m(u.content_mask), ..*u }).collect();
+        out.monochrome_sprites = self
+            .monochrome_sprites
+            .iter()
+            .map(|s| MonochromeSprite { bounds: b(s.bounds), content_mask: m(s.content_mask), transformation: t(s.transformation), ..s.clone() })
+            .collect();
+        out.subpixel_sprites = self
+            .subpixel_sprites
+            .iter()
+            .map(|s| SubpixelSprite { bounds: b(s.bounds), content_mask: m(s.content_mask), transformation: t(s.transformation), ..s.clone() })
+            .collect();
+        out.polychrome_sprites = self.polychrome_sprites.iter().map(|s| PolychromeSprite { bounds: b(s.bounds), content_mask: m(s.content_mask), ..s.clone() }).collect();
+        out
+    }
+
+    /// Draws nothing, keeping what was painted for a reused draw to replay.
+    pub(crate) fn drop_primitives(&mut self) {
+        self.shadows.clear();
+        self.quads.clear();
+        self.paths.clear();
+        self.underlines.clear();
+        self.monochrome_sprites.clear();
+        self.subpixel_sprites.clear();
+        self.polychrome_sprites.clear();
+        self.surfaces.clear();
+        self.backdrops.clear();
+    }
+
+    /// Adds `other`'s primitives, drawn after all of this scene's: an overlay the window draws
+    /// itself after all.
+    pub fn append_over(&mut self, other: &Scene) {
+        let base = [
+            self.shadows.iter().map(|p| p.order).max(),
+            self.quads.iter().map(|p| p.order).max(),
+            self.paths.iter().map(|p| p.order).max(),
+            self.underlines.iter().map(|p| p.order).max(),
+            self.monochrome_sprites.iter().map(|p| p.order).max(),
+            self.subpixel_sprites.iter().map(|p| p.order).max(),
+            self.polychrome_sprites.iter().map(|p| p.order).max(),
+            self.surfaces.iter().map(|p| p.order).max(),
+            self.backdrops.iter().map(|p| p.order).max(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+        .map_or(0, |o| o + 1);
+        self.shadows.extend(other.shadows.iter().map(|p| Shadow { order: p.order + base, ..*p }));
+        self.quads.extend(other.quads.iter().map(|p| Quad { order: p.order + base, ..*p }));
+        let paths = self.paths.len();
+        self.paths.extend(other.paths.iter().enumerate().map(|(i, p)| {
+            let mut p = p.clone();
+            p.order += base;
+            p.id = PathId(paths + i);
+            p
+        }));
+        self.underlines.extend(other.underlines.iter().map(|p| Underline { order: p.order + base, ..*p }));
+        self.monochrome_sprites.extend(other.monochrome_sprites.iter().map(|p| MonochromeSprite { order: p.order + base, ..p.clone() }));
+        self.subpixel_sprites.extend(other.subpixel_sprites.iter().map(|p| SubpixelSprite { order: p.order + base, ..p.clone() }));
+        self.polychrome_sprites.extend(other.polychrome_sprites.iter().map(|p| PolychromeSprite { order: p.order + base, ..p.clone() }));
+        self.surfaces.extend(other.surfaces.iter().map(|p| PaintSurface { order: p.order + base, ..p.clone() }));
+        self.backdrops.extend(other.backdrops.iter().map(|p| Backdrop { order: p.order + base, ..p.clone() }));
+    }
+}

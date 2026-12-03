@@ -2160,6 +2160,11 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         );
     }
     let root = div().absolute().top_0().right_0().child(bar);
+    // In the overlay layer, clipped as in place: animated emoji under the bar or its shadow
+    // keep stepping on their own layers, with no render.
+    if gpui::overlay_layer_enabled() {
+        return Some(gpui::deferred(root).with_priority(2).overlay().keep_clip().into_any_element());
+    }
     Some(root.into_any_element())
 }
 

@@ -81,6 +81,26 @@ use crate::util::{
 };
 pub use prompts::*;
 
+/// Deferred draws marked [`crate::Deferred::overlay`] paint into a layer of their own above the
+/// compositor's pictures, where the platform has one (`VECTOR_OVERLAY_LAYER=0`: in the window's
+/// drawing): a tooltip over an animated picture then leaves it on its layer.
+static OVERLAY_LAYER: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_OVERLAY_LAYER").is_none_or(|v| v != "0"));
+
+/// Overlays painted by the window all the same, for a dev build to compare the two.
+static OVERLAY_HELD_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Off, overlay draws paint in the window's own scene, as where the platform has no layer.
+pub fn set_overlay_layer(on: bool) {
+    OVERLAY_HELD_OFF.store(!on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether overlay draws may go in a layer of their own: off, an element that defers only to
+/// reach the overlay can paint in place instead.
+pub fn overlay_layer_enabled() -> bool {
+    *OVERLAY_LAYER && !OVERLAY_HELD_OFF.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Animations stepping on screen force a full draw every 30 s only with
 /// `VECTOR_REST_FULL_DRAW=1`: the caches' sweeps count a stepped picture as on screen instead.
 static REST_FULL_DRAW: std::sync::LazyLock<bool> =
@@ -1078,6 +1098,10 @@ pub(crate) struct DeferredDraw {
     /// The entities the deferred element accessed while it was last drawn, in
     /// any phase, restored when its prepaint is reused.
     accessed_entities: FxHashSet<EntityId>,
+    /// Painted into the overlay scene where the frame has one: [`crate::Deferred::overlay`].
+    overlay: bool,
+    /// Its `paint_range` is in the overlay scene, where a reuse replays it from.
+    in_overlay: bool,
 }
 
 /// A glow restyled every frame from `level` without a redraw: [`Window::paint_live_shadows`].
@@ -1108,12 +1132,17 @@ pub(crate) struct AnimatedSprite {
     pub(crate) media: Option<u64>,
     /// Its layer has fills laid over it, so only an opaque frame may show there.
     pub(crate) covered: bool,
+    /// Painted into the overlay scene: [`Frame::overlay`].
+    pub(crate) overlay: bool,
 }
 
 /// A picture whose owner swaps it for the next one: [`Window::paint_live_image`].
 pub type LiveImage = Rc<RefCell<Arc<RenderImage>>>;
 
 pub(crate) struct Frame {
+    /// What overlay deferred draws paint, drawn in a layer of its own above the compositor's
+    /// pictures: [`Window::defer_draw_in`].
+    pub(crate) overlay: Scene,
     pub(crate) focus: Option<FocusId>,
     pub(crate) window_active: bool,
     pub(crate) element_states: FxHashMap<(GlobalElementId, TypeId), ElementStateBox>,
@@ -1253,6 +1282,7 @@ impl Frame {
 
     pub(crate) fn new(dispatch_tree: DispatchTree) -> Self {
         Frame {
+            overlay: Scene::default(),
             focus: None,
             window_active: false,
             element_states: FxHashMap::default(),
@@ -1289,6 +1319,7 @@ impl Frame {
         self.mouse_listeners.clear();
         self.dispatch_tree.clear();
         self.scene.clear();
+        self.overlay.clear();
         self.input_handlers.clear();
         self.tooltip_requests.clear();
         self.cursor_styles.clear();
@@ -1368,6 +1399,7 @@ impl Frame {
         }
 
         self.scene.finish();
+        self.overlay.finish();
     }
 }
 
@@ -1416,6 +1448,10 @@ pub struct Window {
     media_covers: FxHashMap<u64, u64>,
     /// The drawn frame's layers are placed: a present of the same scene places none afresh.
     media_placed: bool,
+    /// Paint lands in the overlay scene: [`Window::defer_draw_in`].
+    painting_overlay: bool,
+    /// The platform shows an overlay layer.
+    overlay_shown: bool,
     anim_swept: Instant,
     text_system: Rc<WindowTextSystem>,
     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
@@ -2633,6 +2669,8 @@ impl Window {
             media_census: Vec::new(),
             media_covers: FxHashMap::default(),
             media_placed: false,
+            painting_overlay: false,
+            overlay_shown: false,
             anim_swept: Instant::now(),
             text_system,
             text_rendering_mode: cx.text_rendering_mode.clone(),
@@ -4368,6 +4406,13 @@ impl Window {
             draw_stats::probe_since("place_media_layers", probe);
             self.draw_held_frames();
         }
+        let overlay = &self.rendered_frame.overlay;
+        if !overlay.is_empty() || self.overlay_shown {
+            let probe = draw_stats::probe_start();
+            self.overlay_shown = !overlay.is_empty();
+            self.platform_window.draw_overlay(self.overlay_shown.then_some(overlay));
+            draw_stats::probe_since("overlay_draw", probe);
+        }
         let probe = draw_stats::probe_start();
         self.platform_window.draw(&self.rendered_frame.scene);
         draw_stats::probe_since("platform_draw", probe);
@@ -4502,6 +4547,10 @@ impl Window {
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         let inspector_element = self.prepaint_inspector(_inspector_width, cx);
+        #[cfg(any(feature = "inspector", debug_assertions))]
+        let inspecting = inspector_element.is_some();
+        #[cfg(not(any(feature = "inspector", debug_assertions)))]
+        let inspecting = false;
 
         self.prepaint_deferred_draws(cx);
         if let Some(mut each) = self.each_prepaint.take() {
@@ -4545,7 +4594,14 @@ impl Window {
         #[cfg(any(feature = "inspector", debug_assertions))]
         self.paint_inspector(inspector_element, cx);
 
-        self.paint_deferred_draws(cx);
+        // Whatever paints after the deferred draws sits over them, so it can't be under a layer.
+        let overlay_ok = overlay_layer_enabled()
+            && self.platform_window.supports_overlay_layer()
+            && prompt_element.is_none()
+            && active_drag_element.is_none()
+            && tooltip_element.is_none()
+            && !inspecting;
+        self.paint_deferred_draws(overlay_ok, cx);
 
         if let Some(mut prompt_element) = prompt_element {
             prompt_element.paint(self, cx);
@@ -4754,7 +4810,7 @@ impl Window {
         }
     }
 
-    fn paint_deferred_draws(&mut self, cx: &mut App) {
+    fn paint_deferred_draws(&mut self, overlay_ok: bool, cx: &mut App) {
         assert_eq!(self.element_id_stack.len(), 0);
 
         // Paint all deferred draws in priority order.
@@ -4765,7 +4821,24 @@ impl Window {
 
         let traversal_order = self.deferred_draw_traversal_order();
         let mut deferred_draws = mem::take(&mut self.next_frame.deferred_draws);
-        for deferred_draw_ix in traversal_order {
+        // Only overlay draws with none but overlay draws after them go in the overlay: one
+        // drawn over them by the window would show under the layer.
+        let overlay_from = if overlay_ok {
+            traversal_order.iter().rposition(|&ix| !deferred_draws[ix].overlay).map_or(0, |i| i + 1)
+        } else {
+            traversal_order.len()
+        };
+        for (step, deferred_draw_ix) in traversal_order.into_iter().enumerate() {
+            // Painted into one scene, it may replay what it painted last frame from the other.
+            let into = step >= overlay_from;
+            let from = deferred_draws[deferred_draw_ix].in_overlay;
+            if into {
+                mem::swap(&mut self.next_frame.scene, &mut self.next_frame.overlay);
+            }
+            if from {
+                mem::swap(&mut self.rendered_frame.scene, &mut self.rendered_frame.overlay);
+            }
+            self.painting_overlay = into;
             let deferred_draw = &mut deferred_draws[deferred_draw_ix];
             self.element_id_stack
                 .clone_from(&deferred_draw.element_id_stack);
@@ -4795,10 +4868,32 @@ impl Window {
                 self.reuse_paint(deferred_draw.paint_range.clone());
             }
             let paint_end = self.paint_index();
+            // Replayed pictures go where they are drawn now.
+            for r in &mut self.next_frame.animated[paint_start.animated_index..paint_end.animated_index] {
+                r.overlay = into;
+            }
             deferred_draw.paint_range = paint_start..paint_end;
+            deferred_draw.in_overlay = into;
+            if into {
+                mem::swap(&mut self.next_frame.scene, &mut self.next_frame.overlay);
+            }
+            if from {
+                mem::swap(&mut self.rendered_frame.scene, &mut self.rendered_frame.overlay);
+            }
+            self.painting_overlay = false;
         }
         self.next_frame.deferred_draws = deferred_draws;
         self.element_id_stack.clear();
+        // What a layer of its own can't draw, the window draws over the rest after all.
+        // The overlay keeps its paint operations, which a reused draw replays next frame.
+        if self.next_frame.overlay.needs_window() {
+            let frame = &mut self.next_frame;
+            frame.scene.append_over(&frame.overlay);
+            frame.overlay.drop_primitives();
+            for r in &mut frame.animated {
+                r.overlay = false;
+            }
+        }
     }
 
     fn deferred_draw_traversal_order(&mut self) -> SmallVec<[usize; 8]> {
@@ -5004,6 +5099,8 @@ impl Window {
             prepaint_range: d.prepaint_range.clone(),
             paint_range: d.paint_range.clone(),
             accessed_entities: d.accessed_entities.clone(),
+            overlay: d.overlay,
+            in_overlay: d.in_overlay,
         }));
     }
 
@@ -5072,6 +5169,8 @@ impl Window {
                     prepaint_range: deferred_draw.prepaint_range.clone(),
                     paint_range: deferred_draw.paint_range.clone(),
                     accessed_entities: deferred_draw.accessed_entities.clone(),
+                    overlay: deferred_draw.overlay,
+                    in_overlay: deferred_draw.in_overlay,
                 }),
         );
     }
@@ -5749,6 +5848,19 @@ impl Window {
         priority: usize,
         content_mask: Option<ContentMask<Pixels>>,
     ) {
+        self.defer_draw_in(element, absolute_offset, priority, content_mask, false);
+    }
+
+    /// [`Self::defer_draw`], into the overlay scene when `overlay` and the frame has one: drawn
+    /// in a layer of its own above the compositor's pictures.
+    pub fn defer_draw_in(
+        &mut self,
+        element: AnyElement,
+        absolute_offset: Point<Pixels>,
+        priority: usize,
+        content_mask: Option<ContentMask<Pixels>>,
+        overlay: bool,
+    ) {
         self.invalidator.debug_assert_prepaint();
         let parent_node = self.next_frame.dispatch_tree.active_node_id().unwrap();
         self.next_frame.deferred_draws.push(DeferredDraw {
@@ -5767,6 +5879,8 @@ impl Window {
             prepaint_range: PrepaintStateIndex::default()..PrepaintStateIndex::default(),
             paint_range: PaintIndex::default()..PaintIndex::default(),
             accessed_entities: FxHashSet::default(),
+            overlay,
+            in_overlay: false,
         });
     }
 
@@ -5955,119 +6069,134 @@ impl Window {
         let below = self.platform_window.media_layers_below();
         let unit = self.platform_window.media_layer_unit();
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
-        let scene = &mut self.rendered_frame.scene;
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
         let mut was_ink = std::mem::take(&mut self.media_ink);
-        // (record, sprite, layer id, frame shown, placement)
-        let mut candidates = Vec::new();
-        let mut index: Option<crate::media_place::Index> = None;
-        // Each sprite by where it is drawn: a record finds its own without a scan.
-        let key = |b: &Bounds<ScaledPixels>| [b.origin.x.0.to_bits(), b.origin.y.0.to_bits(), b.size.width.0.to_bits(), b.size.height.0.to_bits()];
-        let mut at: FxHashMap<[u32; 4], smallvec::SmallVec<[usize; 1]>> = FxHashMap::default();
-        if records.iter().any(|r| r.live.is_some() || r.data.frame_count() > 1) {
-            for (i, s) in scene.polychrome_sprites.iter().enumerate() {
-                at.entry(key(&s.bounds)).or_default().push(i);
-            }
-        }
-        for (k, r) in records.iter_mut().enumerate() {
-            r.media = None;
-            r.covered = false;
-            if r.live.is_none() && r.data.frame_count() < 2 {
-                continue;
-            }
-            let source = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
-            let nth = copies.entry(source).or_default();
-            let id = source.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ *nth;
-            *nth += 1;
-            let found = at.get(&key(&r.at)).and_then(|ixs| ixs.iter().copied().find(|&i| scene.polychrome_sprites[i].tile == r.tile));
-            let Some(ix) = found else {
-                tally(&mut self.media_tally, "not drawn");
-                continue;
-            };
-            let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
-            let (image, shown, size) = (r.image.scale(1.), r.visible.scale(1.), r.data.size(frame));
-            let placed = if below {
-                crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
-            } else {
-                // What is drawn over only its clear pixels shows the same either way.
-                let ink = if r.live.is_some() {
-                    None
-                } else {
-                    // Copies of one picture share its entry: each looks only once.
-                    *self.media_ink.entry(r.data.id).or_insert_with(|| was_ink.remove(&r.data.id).unwrap_or_else(|| ink_part(&r.data)))
-                };
-                let index = index.get_or_insert_with(|| crate::media_place::Index::new(scene));
-                let pixels = r.live.is_none().then_some(&*r.data);
-                crate::media_place::place(scene, ix, id, image, shown, size, ink, pixels, index)
-            };
-            let Some(placed) = placed else {
-                tally(&mut self.media_tally, crate::media_place::why_not());
-                self.media_fallbacks.push((crate::media_place::why_not(), r.at));
-                continue;
-            };
-            candidates.push((k, ix, id, frame, placed));
-        }
-        // A picture drawn over another shows as drawn only as a layer stacked above it and
-        // above its covers; each one that falls back can drop those it was drawn over.
-        loop {
-            let on: FxHashSet<usize> = candidates.iter().map(|c| c.1).collect();
-            let before = candidates.len();
-            candidates.retain(|(_, _, _, _, p)| {
-                p.above.iter().all(|u| {
-                    on.contains(u) && p.last_cover.is_none_or(|c| c <= scene.polychrome_sprites[*u].order)
-                })
-            });
-            for _ in candidates.len()..before {
-                tally(&mut self.media_tally, "under a picture drawn by the window");
-            }
-            if candidates.len() == before {
-                break;
-            }
-        }
-        candidates.sort_by_key(|c| (scene.polychrome_sprites[c.1].order, c.1));
-        if below {
-            // A layer below the window shows its whole rectangle through the holes above it:
-            // one under another's would show where the window draws the other's rounding.
-            let mut taken: Vec<Bounds<ScaledPixels>> = Vec::new();
-            candidates.retain(|c| {
-                let l = &c.4.layer;
-                let area = l.bounds.intersect(&l.clip).dilate(ScaledPixels(1.));
-                let free = taken.iter().all(|t| !t.intersects(&area));
-                if free {
-                    taken.push(area);
-                } else {
-                    tally(&mut self.media_tally, "overlaps a layer below");
-                }
-                free
-            });
-        }
-        let mut layers: Vec<MediaLayer> = Vec::with_capacity(candidates.len());
+        let mut layers: Vec<MediaLayer> = Vec::with_capacity(records.len());
         let mut fresh: Vec<(u64, Arc<RenderImage>, usize)> = Vec::new();
         let mut was_covers = std::mem::take(&mut self.media_covers);
-        for (k, ix, id, frame, placed) in candidates {
-            let r = &mut records[k];
+        for r in &mut records {
+            r.media = None;
+            r.covered = false;
+        }
+        // The window's scene, then the overlay's: pictures there show above the overlay layer.
+        let overlay_empty = self.rendered_frame.overlay.is_empty();
+        for pass in [false, true] {
+            let scene = if pass { &mut self.rendered_frame.overlay } else { &mut self.rendered_frame.scene };
+            if pass && (below || overlay_empty) {
+                for r in records.iter().filter(|r| r.overlay) {
+                    if r.live.is_some() || r.data.frame_count() > 1 {
+                        tally(&mut self.media_tally, "in an overlay drawn by the window");
+                    }
+                }
+                continue;
+            }
+            // (record, sprite, layer id, frame shown, placement)
+            let mut candidates = Vec::new();
+            let mut index: Option<crate::media_place::Index> = None;
+            // Each sprite by where it is drawn: a record finds its own without a scan.
+            let key = |b: &Bounds<ScaledPixels>| [b.origin.x.0.to_bits(), b.origin.y.0.to_bits(), b.size.width.0.to_bits(), b.size.height.0.to_bits()];
+            let mut at: FxHashMap<[u32; 4], smallvec::SmallVec<[usize; 1]>> = FxHashMap::default();
+            if records.iter().any(|r| r.live.is_some() || r.data.frame_count() > 1) {
+                for (i, s) in scene.polychrome_sprites.iter().enumerate() {
+                    at.entry(key(&s.bounds)).or_default().push(i);
+                }
+            }
+            for (k, r) in records.iter_mut().enumerate() {
+                if r.overlay != pass || (r.live.is_none() && r.data.frame_count() < 2) {
+                    continue;
+                }
+                let source = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
+                let nth = copies.entry(source).or_default();
+                let id = source.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ *nth;
+                *nth += 1;
+                let found = at.get(&key(&r.at)).and_then(|ixs| ixs.iter().copied().find(|&i| scene.polychrome_sprites[i].tile == r.tile));
+                let Some(ix) = found else {
+                    tally(&mut self.media_tally, "not drawn");
+                    continue;
+                };
+                let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
+                let (image, shown, size) = (r.image.scale(1.), r.visible.scale(1.), r.data.size(frame));
+                let placed = if below {
+                    crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
+                } else {
+                    // What is drawn over only its clear pixels shows the same either way.
+                    let ink = if r.live.is_some() {
+                        None
+                    } else {
+                        // Copies of one picture share its entry: each looks only once.
+                        *self.media_ink.entry(r.data.id).or_insert_with(|| was_ink.remove(&r.data.id).unwrap_or_else(|| ink_part(&r.data)))
+                    };
+                    let index = index.get_or_insert_with(|| crate::media_place::Index::new(scene));
+                    let pixels = r.live.is_none().then_some(&*r.data);
+                    crate::media_place::place(scene, ix, id, image, shown, size, ink, pixels, index)
+                };
+                let Some(placed) = placed else {
+                    tally(&mut self.media_tally, crate::media_place::why_not());
+                    self.media_fallbacks.push((crate::media_place::why_not(), r.at));
+                    continue;
+                };
+                candidates.push((k, ix, id, frame, placed));
+            }
+            // A picture drawn over another shows as drawn only as a layer stacked above it and
+            // above its covers; each one that falls back can drop those it was drawn over.
+            loop {
+                let on: FxHashSet<usize> = candidates.iter().map(|c| c.1).collect();
+                let before = candidates.len();
+                candidates.retain(|(_, _, _, _, p)| {
+                    p.above.iter().all(|u| {
+                        on.contains(u) && p.last_cover.is_none_or(|c| c <= scene.polychrome_sprites[*u].order)
+                    })
+                });
+                for _ in candidates.len()..before {
+                    tally(&mut self.media_tally, "under a picture drawn by the window");
+                }
+                if candidates.len() == before {
+                    break;
+                }
+            }
+            candidates.sort_by_key(|c| (scene.polychrome_sprites[c.1].order, c.1));
             if below {
-                scene.polychrome_sprites[ix].hole = 1;
-            } else {
-                scene.polychrome_sprites[ix].opacity = 0.;
+                // A layer below the window shows its whole rectangle through the holes above it:
+                // one under another's would show where the window draws the other's rounding.
+                let mut taken: Vec<Bounds<ScaledPixels>> = Vec::new();
+                candidates.retain(|c| {
+                    let l = &c.4.layer;
+                    let area = l.bounds.intersect(&l.clip).dilate(ScaledPixels(1.));
+                    let free = taken.iter().all(|t| !t.intersects(&area));
+                    if free {
+                        taken.push(area);
+                    } else {
+                        tally(&mut self.media_tally, "overlaps a layer below");
+                    }
+                    free
+                });
             }
-            let covers = covers_hash(&placed.layer.covers);
-            if !self.media_shown.contains(&id) {
-                frame_trace::forget(id);
+            for (k, ix, id, frame, placed) in candidates {
+                let r = &mut records[k];
+                if below {
+                    scene.polychrome_sprites[ix].hole = 1;
+                } else {
+                    scene.polychrome_sprites[ix].opacity = 0.;
+                }
+                let covers = covers_hash(&placed.layer.covers);
+                if !self.media_shown.contains(&id) {
+                    frame_trace::forget(id);
+                }
+                if !self.media_shown.contains(&id)
+                    || was_covers.remove(&id) != Some(covers)
+                    || self.media_frames.get(&id) != Some(&(r.data.id, frame))
+                {
+                    fresh.push((id, r.data.clone(), frame));
+                }
+                self.media_covers.insert(id, covers);
+                r.media = Some(id);
+                r.covered = placed.covered;
+                tally(&mut self.media_tally, if placed.covered { "layered, covers baked" } else { "layered" });
+                let mut layer = placed.layer;
+                layer.picture = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
+                layer.over_overlay = pass;
+                layers.push(layer);
             }
-            if !self.media_shown.contains(&id)
-                || was_covers.remove(&id) != Some(covers)
-                || self.media_frames.get(&id) != Some(&(r.data.id, frame))
-            {
-                fresh.push((id, r.data.clone(), frame));
-            }
-            self.media_covers.insert(id, covers);
-            r.media = Some(id);
-            r.covered = placed.covered;
-            tally(&mut self.media_tally, if placed.covered { "layered, covers baked" } else { "layered" });
-            let mut layer = placed.layer;
-            layer.picture = r.live.as_ref().map_or(r.data.id.0 as u64, |l| Rc::as_ptr(l) as usize as u64 | 1 << 63);
-            layers.push(layer);
         }
         self.media_held.clear();
         for r in records.iter().filter(|r| r.media.is_some() && r.live.is_none()) {
@@ -6130,17 +6259,19 @@ impl Window {
             return false;
         }
         let due = |tile: &AtlasTile, at: &Bounds<ScaledPixels>| swaps.iter().find(|(shown, w, _)| shown == tile && w == at).map(|s| s.2);
-        let scene = &mut self.rendered_frame.scene;
-        for sprite in scene.polychrome_sprites.iter_mut() {
-            if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
-                sprite.tile = tile;
+        let frame = &mut self.rendered_frame;
+        for scene in [&mut frame.scene, &mut frame.overlay] {
+            for sprite in scene.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
+                    sprite.tile = tile;
+                }
             }
-        }
-        for op in scene.paint_operations.iter_mut() {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-            {
-                sprite.tile = tile;
+            for op in scene.paint_operations.iter_mut() {
+                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
+                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
+                {
+                    sprite.tile = tile;
+                }
             }
         }
         true
@@ -6718,6 +6849,7 @@ impl Window {
                 live: None,
                 media: None,
                 covered: false,
+                overlay: self.painting_overlay,
             });
         }
         Ok(())
@@ -6743,6 +6875,7 @@ impl Window {
                 live: Some(live),
                 media: None,
                 covered: false,
+                overlay: self.painting_overlay,
             });
         }
         Ok(())
@@ -6834,18 +6967,20 @@ impl Window {
             let due = |tile: &AtlasTile, at: &Bounds<ScaledPixels>| {
                 swaps.iter().find(|(shown, where_, _)| shown == tile && where_ == at).map(|s| s.2)
             };
-            let scene = &mut self.rendered_frame.scene;
-            for sprite in scene.polychrome_sprites.iter_mut() {
-                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
-                    sprite.tile = tile;
+            let frame = &mut self.rendered_frame;
+            for scene in [&mut frame.scene, &mut frame.overlay] {
+                for sprite in scene.polychrome_sprites.iter_mut() {
+                    if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
+                        sprite.tile = tile;
+                    }
                 }
-            }
-            // A cached view's next frame replays these recorded copies, not the sprites above.
-            for op in scene.paint_operations.iter_mut() {
-                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                {
-                    sprite.tile = tile;
+                // A cached view's next frame replays these recorded copies, not the sprites above.
+                for op in scene.paint_operations.iter_mut() {
+                    if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
+                        && let Some(tile) = due(&sprite.tile, &sprite.bounds)
+                    {
+                        sprite.tile = tile;
+                    }
                 }
             }
         }
@@ -6886,17 +7021,19 @@ impl Window {
         let due = |tile: &AtlasTile, at: &Bounds<ScaledPixels>| {
             swaps.iter().find(|(shown, where_, _)| shown == tile && where_ == at).map(|s| s.2)
         };
-        let scene = &mut self.rendered_frame.scene;
-        for sprite in scene.polychrome_sprites.iter_mut() {
-            if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
-                sprite.tile = tile;
+        let frame = &mut self.rendered_frame;
+        for scene in [&mut frame.scene, &mut frame.overlay] {
+            for sprite in scene.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
+                    sprite.tile = tile;
+                }
             }
-        }
-        for op in scene.paint_operations.iter_mut() {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-            {
-                sprite.tile = tile;
+            for op in scene.paint_operations.iter_mut() {
+                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
+                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
+                {
+                    sprite.tile = tile;
+                }
             }
         }
     }
@@ -6912,6 +7049,7 @@ impl Window {
             .scene
             .polychrome_sprites
             .iter()
+            .chain(&self.rendered_frame.overlay.polychrome_sprites)
             .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
             .collect();
         for (id, frame_index) in std::mem::take(&mut self.anim_left) {
@@ -7040,6 +7178,7 @@ impl Window {
             .scene
             .polychrome_sprites
             .iter()
+            .chain(&self.rendered_frame.overlay.polychrome_sprites)
             .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
             .collect();
         for (id, frames) in stale {
@@ -7075,7 +7214,7 @@ impl Window {
             })
             .collect();
         !tiles.is_empty()
-            && self.rendered_frame.scene.polychrome_sprites.iter().any(|s| {
+            && self.rendered_frame.scene.polychrome_sprites.iter().chain(&self.rendered_frame.overlay.polychrome_sprites).any(|s| {
                 tiles.iter().any(|t| t.texture_id == s.tile.texture_id && t.tile_id == s.tile.tile_id)
             })
     }

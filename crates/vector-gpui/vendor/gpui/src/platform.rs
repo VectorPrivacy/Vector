@@ -1298,6 +1298,9 @@ pub struct MediaLayer {
     /// The picture it shows: layers showing one picture with the same fills may share its
     /// frames' surfaces.
     pub picture: u64,
+    /// Shown above the overlay layer, where the overlay's own pictures go:
+    /// [`PlatformWindow::draw_overlay`].
+    pub over_overlay: bool,
 }
 
 /// A fill drawn over a compositor picture, blended into each frame shown as the window's
@@ -1530,6 +1533,15 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn media_layers_lost(&self) -> bool {
         false
     }
+    /// Whether this window can show a second drawing in a layer of its own above its
+    /// [`MediaLayer`]s: [`Self::draw_overlay`].
+    fn supports_overlay_layer(&self) -> bool {
+        false
+    }
+    /// Shows `scene` in the overlay layer, over the window's drawing and its pictures (those
+    /// [`MediaLayer::over_overlay`] above it), or hides it with `None`. Called before the
+    /// [`Self::draw`] it goes with. The scene holds no paths, surfaces or backdrops.
+    fn draw_overlay(&self, _scene: Option<&Scene>) {}
     /// The compositor pictures shown over the next frame drawn, replacing the last set: those
     /// missing go, new ones show nothing until [`Self::show_media_frame`]. Lowest first.
     fn set_media_layers(&self, _layers: &[MediaLayer]) {}

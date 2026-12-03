@@ -278,7 +278,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> CGRect {
 
 /// Turns implicit animations off in the transaction this run loop turn commits, which the
 /// Metal present joins when it presents with transactions.
-fn unanimated() {
+pub(crate) fn unanimated() {
     // SAFETY: a CATransaction class method, on the main thread like every layer change here.
     unsafe {
         let _: () = msg_send![class!(CATransaction), setDisableActions: true];
@@ -289,6 +289,32 @@ impl MediaLayers {
     /// Whether the next present must join the transaction that changes the layers.
     pub(crate) fn joins_present(&mut self) -> bool {
         std::mem::take(&mut self.moved) | std::mem::take(&mut self.emptied)
+    }
+
+    /// The layer every picture's sits in over `host`, made on first use and kept to its size:
+    /// the overlay layer goes in it too, between the window's pictures and the overlay's. True
+    /// if it moved.
+    fn root_in(&mut self, host: &CALayer) -> (Retained<CALayer>, bool) {
+        let root = self.root.get_or_insert_with(|| {
+            let root = CALayer::new();
+            root.setGeometryFlipped(true);
+            root.setAnchorPoint(CGPoint::new(0., 0.));
+            host.addSublayer(&root);
+            root
+        });
+        let bounds = host.bounds();
+        let moved = root.frame() != bounds;
+        if moved {
+            root.setFrame(bounds);
+        }
+        (root.clone(), moved)
+    }
+
+    /// [`Self::root_in`] for the overlay layer, whose change joins the next present.
+    pub(crate) fn overlay_parent(&mut self, host: &CALayer) -> Retained<CALayer> {
+        unanimated();
+        self.moved = true;
+        self.root_in(host).0
     }
 
     /// Shows `layers` over `host` (the window's Metal layer) from the next commit, which the
@@ -305,18 +331,8 @@ impl MediaLayers {
         }
         unanimated();
         {
-            let root = self.root.get_or_insert_with(|| {
-                let root = CALayer::new();
-                root.setGeometryFlipped(true);
-                root.setAnchorPoint(CGPoint::new(0., 0.));
-                host.addSublayer(&root);
-                root
-            });
-            let bounds = host.bounds();
-            let root_moved = root.frame() != bounds;
-            if root_moved {
-                root.setFrame(bounds);
-            }
+            let (root, root_moved) = self.root_in(host);
+            let root = &root;
             self.emptied |= layers.is_empty() && !self.entries.is_empty();
             let mut moved = root_moved;
             self.entries.retain(|id, e| {
@@ -361,6 +377,12 @@ impl MediaLayers {
                     f64::from(l.source.size.height),
                     f64::from(l.opacity),
                 ];
+                // The overlay's own pictures sit above the overlay layer (z 1).
+                let z = if l.over_overlay { 2. } else { 0. };
+                if e.clip.zPosition() != z {
+                    e.clip.setZPosition(z);
+                    moved = true;
+                }
                 if placed != e.placed {
                     let p = placed;
                     e.clip.setFrame(rect(p[0], p[1], p[2], p[3]));

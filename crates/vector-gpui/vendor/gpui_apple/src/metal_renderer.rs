@@ -245,10 +245,19 @@ pub struct MetalRenderer {
     path_intermediate_msaa_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
     path_sample_count: u32,
     last_path_frame: Option<std::time::Instant>,
+    /// A second Metal layer over the window's pictures, sized to the overlay scene it shows.
+    overlay: Option<OverlayLayer>,
     /// Offscreen render target reused across `render_scene` calls when
     /// rendering headlessly without reading pixels back.
     #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
     headless_render_target: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
+}
+
+struct OverlayLayer {
+    layer: Retained<CAMetalLayer>,
+    /// Where it sits in the window and its size, in device pixels.
+    at: [i32; 4],
+    scale: f32,
 }
 
 #[repr(C)]
@@ -561,9 +570,85 @@ impl MetalRenderer {
             path_intermediate_msaa_texture: None,
             path_sample_count: PATH_SAMPLE_COUNT,
             last_path_frame: None,
+            overlay: None,
             #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
             headless_render_target: None,
         })
+    }
+
+    /// Shows `scene` in a Metal layer of its own in `parent`, over the window's drawing and the
+    /// pictures below it, sized to what the scene draws; `None` takes the layer and its
+    /// drawables away. `scale` is the window's. The scene holds no paths, surfaces or backdrops.
+    /// Presented with the transaction this run loop turn commits, as the layer's frame moves.
+    pub fn draw_overlay(&mut self, parent: &objc2_quartz_core::CALayer, scene: Option<&Scene>, scale: f32) {
+        let Some(main) = self.layer.clone() else { return };
+        let drawable_size = main.drawableSize();
+        let bounds = scene.and_then(|s| s.drawn_bounds()).map(|b| {
+            let x0 = (b.origin.x.0.floor() as i32).max(0);
+            let y0 = (b.origin.y.0.floor() as i32).max(0);
+            let x1 = (((b.origin.x + b.size.width).0).ceil() as i32).min(drawable_size.width as i32);
+            let y1 = (((b.origin.y + b.size.height).0).ceil() as i32).min(drawable_size.height as i32);
+            [x0, y0, x1 - x0, y1 - y0]
+        });
+        let (Some(scene), Some(at)) = (scene, bounds.filter(|b| b[2] > 0 && b[3] > 0)) else {
+            if let Some(overlay) = self.overlay.take() {
+                overlay.layer.removeFromSuperlayer();
+            }
+            return;
+        };
+        let overlay = self.overlay.get_or_insert_with(|| {
+            let layer = CAMetalLayer::new();
+            layer.setDevice(Some(&self.device));
+            layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+            // SAFETY: a CAMetalLayer's `colorspace` getter and setter, an unretained CGColorSpaceRef
+            // or null: the overlay blends as the window's own drawing does.
+            unsafe {
+                let space: *const std::ffi::c_void = objc2::msg_send![&*main, colorspace];
+                let _: () = objc2::msg_send![&*layer, setColorspace: space];
+            }
+            layer.setOpaque(false);
+            layer.setMaximumDrawableCount(2);
+            layer.setAllowsNextDrawableTimeout(false);
+            layer.setPresentsWithTransaction(true);
+            layer.setAnchorPoint(objc2_core_foundation::CGPoint::new(0., 0.));
+            // Above the window's pictures, below the overlay's own: [`gpui::MediaLayer::over_overlay`].
+            layer.setZPosition(1.);
+            OverlayLayer { layer, at: [0; 4], scale: 0. }
+        });
+        let in_parent = overlay.layer.superlayer().is_some_and(|p| std::ptr::eq(&*p, parent));
+        if !in_parent {
+            parent.addSublayer(&overlay.layer);
+        }
+        if overlay.at != at || overlay.scale != scale {
+            let k = f64::from(scale.max(0.01));
+            overlay.layer.setContentsScale(k);
+            overlay.layer.setFrame(objc2_core_foundation::CGRect::new(
+                objc2_core_foundation::CGPoint::new(f64::from(at[0]) / k, f64::from(at[1]) / k),
+                CGSize::new(f64::from(at[2]) / k, f64::from(at[3]) / k),
+            ));
+            if overlay.at[2..] != at[2..] {
+                overlay.layer.setDrawableSize(CGSize::new(f64::from(at[2]), f64::from(at[3])));
+            }
+            overlay.at = at;
+            overlay.scale = scale;
+        }
+        let layer = overlay.layer.clone();
+        let Some(drawable) = layer.nextDrawable() else {
+            log::error!("no drawable for the overlay layer");
+            return;
+        };
+        let moved = scene.translated(point(ScaledPixels(-(at[0] as f32)), ScaledPixels(-(at[1] as f32))));
+        let opaque = std::mem::replace(&mut self.opaque, false);
+        let rendered = self.render_frame_in(&moved, &drawable.texture(), size(DevicePixels(at[2]), DevicePixels(at[3])), true);
+        self.opaque = opaque;
+        match rendered {
+            Ok(command_buffer) => {
+                command_buffer.commit();
+                command_buffer.waitUntilScheduled();
+                drawable.present();
+            }
+            Err(error) => log::error!("failed to render the overlay: {error:#}"),
+        }
     }
 
     pub fn layer(&self) -> Option<&CAMetalLayer> {
@@ -854,13 +939,29 @@ impl MetalRenderer {
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
-        if scene.backdrops.iter().all(|b| b.held) {
-            self.backdrop_textures = None;
+        self.render_frame_in(scene, texture, viewport_size, false)
+    }
+
+    /// [`Self::render_frame`]; for the overlay layer, leaving the window's backdrop and path
+    /// textures as its own frames left them.
+    fn render_frame_in(
+        &mut self,
+        scene: &Scene,
+        texture: &ProtocolObject<dyn MTLTexture>,
+        viewport_size: Size<DevicePixels>,
+        overlay: bool,
+    ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        if !overlay {
+            if scene.backdrops.iter().all(|b| b.held) {
+                self.backdrop_textures = None;
+            }
+            // A held blur lasts while it is drawn frame after frame; gone a frame, it blurs afresh.
+            self.held_backdrops.retain_mut(|h| std::mem::replace(&mut h.drawn, false));
         }
-        // A held blur lasts while it is drawn frame after frame; gone a frame, it blurs afresh.
-        self.held_backdrops.retain_mut(|h| std::mem::replace(&mut h.drawn, false));
         if scene.paths.is_empty() {
-            self.release_idle_path_textures();
+            if !overlay {
+                self.release_idle_path_textures();
+            }
         } else {
             self.last_path_frame = Some(std::time::Instant::now());
             if self.path_intermediate_texture.is_none() {
