@@ -4,9 +4,10 @@
 //! - `VECTOR_LID_MODEL`: fastText's `lid.176.ftz`. Predictions must match the C++ library's,
 //!   recorded in `lid_oracle.json` by the Python bindings, and short messages
 //!   (`greetings.tsv`) must be told with their writer's usual language (`writers.tsv`).
+//!   Lines reported told wrongly (`reported.tsv`) must stay told right.
 //! - `VECTOR_TRANSLATE_STORE`: a store root holding `de-en`, `en-ja` and the identifier.
 
-use vector_translate::{Detected, Outcome, Translator, catalog, detect, lid::Identifier, prior, store::Store};
+use vector_translate::{Detected, Outcome, Translator, catalog, detect, detect_for, lid::Identifier, prior, store::Store, writes_traditional};
 
 #[test]
 fn language_id_matches_fasttext() {
@@ -73,6 +74,23 @@ fn short_messages_lean_on_their_writer() {
     }
 }
 
+/// Every misdetection someone reported, kept so it stays fixed.
+#[test]
+fn reported_lines_stay_told_right() {
+    let Some(path) = std::env::var_os("VECTOR_LID_MODEL") else { return };
+    let id = Identifier::from_bytes(&std::fs::read(path).unwrap()).unwrap();
+    let writers = tsv(include_str!("writers.tsv"));
+    let known = |l: &str| catalog::known(l);
+    for line in include_str!("reported.tsv").lines().filter(|l| !l.starts_with('#')) {
+        let mut f = line.split('\t');
+        let (want, writer, text) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+        let theirs: Vec<&str> = writers.iter().filter(|(l, _)| *l == writer).map(|(_, t)| *t).collect();
+        let p = prior(&id, theirs.iter().copied());
+        let got = detect_for(&id, text, p.as_deref(), writes_traditional(theirs.iter().copied()), Some("en"), &known);
+        assert!(matches!(&got, Detected::Lang(l, _) if l == want), "{text} from a {writer} writer: {got:?}");
+    }
+}
+
 #[test]
 fn translates_directly_and_through_english() {
     let Some(root) = std::env::var_os("VECTOR_TRANSLATE_STORE") else { return };
@@ -89,7 +107,7 @@ fn translates_directly_and_through_english() {
         rx.recv().unwrap()
     };
     match ask("Ich habe heute keine Zeit, aber morgen gerne. Schau mal: https://example.com/a", "en") {
-        Outcome::Done { text, from } => {
+        Outcome::Done { text, from, .. } => {
             assert_eq!(from, "de");
             assert!(text.contains("tomorrow") && text.ends_with("https://example.com/a"), "{text}");
         }

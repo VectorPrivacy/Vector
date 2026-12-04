@@ -1,0 +1,5 @@
+# Lines reported told wrongly, and what they are: lang<TAB>writer<TAB>text. The writer names a
+# language in writers.tsv whose messages are the prior, or "-" for none.
+zh-Hans	-	喵?
+zh-Hant	zh-Hant	喵?
+zh-Hant	-	圓周率裡的大貓

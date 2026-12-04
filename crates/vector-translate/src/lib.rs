@@ -311,6 +311,21 @@ pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
     !written_in(s) && main_script(out) == Some(s)
 }
 
+/// Whether a writer's Chinese is traditional, from their other messages.
+pub fn writes_traditional<'a>(messages: impl IntoIterator<Item = &'a str> + Clone) -> bool {
+    messages.clone().into_iter().any(traditional) && !messages.into_iter().any(simplified)
+}
+
+/// Everything the worker makes of a message: [`detect_among`], with its writer's Chinese
+/// variant (`hant`, see [`writes_traditional`]) and [`by_script`] where it has nothing.
+pub fn detect_for(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, hant: bool, reader: Option<&str>, known: &dyn Fn(&str) -> bool) -> Detected {
+    match detect_among(id, text, prior, reader, known) {
+        Detected::Unknown => by_script(id.labels(), text, prior, hant, known),
+        Detected::Lang(l, p) if l == "zh-Hans" && hant && !simplified(text) => Detected::Lang("zh-Hant".into(), p),
+        d => d,
+    }
+}
+
 pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 
 /// A message's writer's other messages, newest first, which [`prior`] reads. Messages of one
@@ -560,18 +575,14 @@ impl Worker {
                 if self.priors.len() >= KEEP {
                     self.priors.remove(0);
                 }
-                let hant = writer.iter().any(|m| traditional(m)) && !writer.iter().any(|m| simplified(m));
+                let hant = writes_traditional(writer.iter().map(String::as_str));
                 self.priors.push((writer.clone(), prior(id, writer.iter().map(String::as_str)), hant));
                 self.priors.len() - 1
             }
         };
         let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
         let (_, prior, hant) = &self.priors[at];
-        Ok(match detect_among(id, text, prior.as_deref(), reader, &known) {
-            Detected::Unknown => by_script(id.labels(), text, prior.as_deref(), *hant, &known),
-            Detected::Lang(l, p) if l == "zh-Hans" && *hant && !simplified(text) => Detected::Lang("zh-Hant".into(), p),
-            d => d,
-        })
+        Ok(detect_for(id, text, prior.as_deref(), *hant, reader, &known))
     }
 
     fn hy_on(&self) -> bool {
