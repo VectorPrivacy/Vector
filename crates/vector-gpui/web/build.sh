@@ -15,6 +15,8 @@ mkdir -p web/www/web web/www/icons
 # The browser check, file store, manifest and icons are the Tauri web build's own.
 cp ../../web/storage.js ../../web/preflight.js web/www/web/
 cp web/pool.js web/push.js web/www/web/
+mkdir -p web/www/sounds
+cp ../../src-tauri/resources/sounds/notif-prelude.mp3 ../../src-tauri/resources/sounds/notif-techno.mp3 web/www/sounds/
 # The same service worker at the same scope: it serves stored files and shows pushes, and an
 # existing push subscription belongs to its registration.
 cp ../../web/sw.js web/www/sw.js

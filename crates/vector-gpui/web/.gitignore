@@ -5,3 +5,4 @@ www/*.png
 www/*.ico
 www/manifest.webmanifest
 www/sw.js
+www/sounds/

@@ -181,7 +181,6 @@ fn kaomoji() {
 const WEB_STUBS: &[&str] = &[
     "backend/install",
     "backend/archive",
-    "backend/sound",
     "backend/embedvideo",
     "backend/mediaport",
     "backend/xdcurl",

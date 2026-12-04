@@ -134,10 +134,8 @@ pub mod selfsync;
 #[cfg(not(target_family = "wasm"))]
 pub mod sound;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod sound {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__sound.rs"));
-}
+#[path = "websound.rs"]
+pub mod sound;
 #[cfg(target_os = "android")]
 #[cfg(not(target_family = "wasm"))]
 mod standby;
