@@ -1055,6 +1055,25 @@ impl VectorApp {
             |app, _, e: &crate::security::Event, window, cx| app.on_security(e, window, cx),
         )
         .detach();
+        // Ahead of key bindings, so a focused field's own Escape can't swallow it.
+        {
+            let app = cx.entity().downgrade();
+            let main = window.window_handle();
+            cx.intercept_keystrokes(move |e, window, cx| {
+                let k = &e.keystroke;
+                if k.key != "escape" || k.modifiers.modified() || window.window_handle() != main {
+                    return;
+                }
+                // i18n-exempt: key context names
+                if e.context_stack.iter().any(|c| c.contains("Select") || c.contains("Menu")) {
+                    return;
+                }
+                if app.update(cx, |app, cx| app.escape_fill(cx)).unwrap_or(false) {
+                    cx.stop_propagation();
+                }
+            })
+            .detach();
+        }
         if !live {
             backend::fixture_runtime();
         }
@@ -7506,16 +7525,6 @@ impl VectorApp {
                 // i18n-exempt: key context names
                 if window.context_stack().iter().any(|k| k.contains("Select") || k.contains("Menu")) {
                     return;
-                }
-                // A clip filling the window is the top layer, above whatever holds focus under it.
-                if e.keystroke.key == "escape" {
-                    let full = app.media.borrow().videos.full.clone();
-                    if let Some((att, input)) = full {
-                        app.media.borrow_mut().videos.act(&att, input, crate::video::Act::Fullscreen);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
                 }
                 // Cmd/Ctrl+K searches every chat, Cmd/Ctrl+F the open one, from wherever focus is.
                 let m = &e.keystroke.modifiers;
@@ -17227,6 +17236,29 @@ impl VectorApp {
         false
     }
 
+    /// Leaves whatever fills the window, a clip or the call's picture, unless a layer above it
+    /// keeps Escape for itself.
+    fn escape_fill(&mut self, cx: &mut Context<Self>) -> bool {
+        let full = self.media.borrow().videos.full.clone();
+        if let Some((att, input)) = full {
+            self.media.borrow_mut().videos.act(&att, input, crate::video::Act::Fullscreen);
+        } else if crate::callpics::max_open(&self.call).is_some()
+            && matches!(self.screen, Screen::Main)
+            && self.scanner.is_none()
+            && self.viewer.is_none()
+            && self.model_viewer.is_none()
+            && self.screen_pick.is_none()
+            && self.popup.is_none()
+        {
+            self.call.maximized = None;
+            self.call.max_controls = None;
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
+    }
+
     fn escape_overlay(&mut self) -> bool {
         if let Some(mut s) = self.scanner.take() {
             self.retired_frames.extend(s.frame.take());
@@ -17240,7 +17272,7 @@ impl VectorApp {
             self.close_screen_pick();
             return true;
         }
-        if self.call.maximized.take().is_some() || self.call.pref_open.take().is_some() {
+        if self.call.pref_open.take().is_some() {
             return true;
         }
         if self.menu.take().is_some()

@@ -8329,15 +8329,8 @@ impl Window {
             self.context_stack(),
             cx,
         );
+        // An interceptor that stops the keystroke keeps it from every key listener too.
         if !cx.propagate_event {
-            self.finish_dispatch_key_event(
-                event,
-                Some(&keystroke),
-                input_preference,
-                dispatch_path,
-                self.context_stack(),
-                cx,
-            );
             return;
         }
 
