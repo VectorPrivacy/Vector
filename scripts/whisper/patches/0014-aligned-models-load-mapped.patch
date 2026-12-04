@@ -1,5 +1,5 @@
 diff --git a/src/whisper.cpp b/src/whisper.cpp
-index 0bd3ac7..833732f 100644
+index 0bd3ac7..5065b1a 100644
 --- a/src/whisper.cpp
 +++ b/src/whisper.cpp
 @@ -40,6 +40,14 @@
@@ -214,7 +214,7 @@ index 0bd3ac7..833732f 100644
      // allocate tensors in the backend buffers
      for (auto & p : ctx_map) {
          ggml_backend_buffer_type_t buft = p.first;
-@@ -3978,8 +4151,73 @@ struct whisper_context_params whisper_context_default_params() {
+@@ -3978,8 +4151,101 @@ struct whisper_context_params whisper_context_default_params() {
      return result;
  }
  
@@ -232,8 +232,36 @@ index 0bd3ac7..833732f 100644
 +    }
 +    size_t size = (size_t) st.st_size;
 +    void * addr = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
++    if (addr == MAP_FAILED) { close(fd); return nullptr; }
++    // Off a cold disk, init would fault the weights in a page at a time: when the file isn't in
++    // memory, one sequential read brings it in first, as a whole-file copy would, and
++    // the mapping then finds it there. Warm, only the residency check runs.
++    // VECTOR_WHISPER_WILLNEED=0 leaves it to the faults.
++    const char * willneed = getenv("VECTOR_WHISPER_WILLNEED");
++    if (!willneed || strcmp(willneed, "0") != 0) {
++        // The file's first 8 MB stand for the rest: a whole-file check costs a reload 4 ms.
++        const size_t page = (size_t) getpagesize();
++        const size_t probe = size < (8u << 20) ? size : (8u << 20);
++        std::vector<char> in((probe + page - 1) / page);
++        size_t resident = 0;
++#if defined(__APPLE__)
++        const int ok = mincore((caddr_t) addr, probe, in.data());
++#else
++        const int ok = mincore(addr, probe, (unsigned char *) in.data());
++#endif
++        if (ok == 0) {
++            for (char c : in) resident += (c & 1);
++        }
++        if (resident * 2 < in.size()) {
++            std::vector<uint8_t> chunk(8u << 20);
++            for (off_t at = 0; at < (off_t) size;) {
++                ssize_t got = pread(fd, chunk.data(), chunk.size(), at);
++                if (got <= 0) break;
++                at += got;
++            }
++        }
++    }
 +    close(fd);
-+    if (addr == MAP_FAILED) return nullptr;
 +    size_t pos = 0;
 +    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, true, false };
 +#else
@@ -288,7 +316,7 @@ index 0bd3ac7..833732f 100644
  #ifdef _MSC_VER
      // Convert UTF-8 path to wide string (UTF-16) for Windows, resolving character encoding issues.
      std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-@@ -4241,6 +4479,17 @@ void whisper_free(struct whisper_context * ctx) {
+@@ -4241,6 +4507,17 @@ void whisper_free(struct whisper_context * ctx) {
              ggml_backend_buffer_free(buf);
          }
  
