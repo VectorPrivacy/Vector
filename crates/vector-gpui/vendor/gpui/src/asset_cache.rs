@@ -70,6 +70,10 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
         }
         {
             let mut slot = self.done.slot.lock().unwrap_or_else(|e| e.into_inner());
+            // A browser's UI thread may not block: only a load already done counts.
+            if cfg!(target_family = "wasm") && slot.is_none() {
+                return None;
+            }
             while slot.is_none() {
                 let left = deadline.saturating_duration_since(scheduler::Instant::now());
                 if left.is_zero() {

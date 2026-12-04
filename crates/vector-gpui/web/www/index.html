@@ -11,6 +11,12 @@
 <script type="module">
 Error.stackTraceLimit = 64;
 import init from './pkg/vector-gpui-web.js';
+import { filesFor, idbStore } from './web/storage.js';
+// Loose files (attachments, avatars, picked files) go where the databases do: IndexedDB on
+// the page's thread, memory in a browser that refuses it.
+let level = 'session';
+try { await idbStore.keys(); } catch { level = 'memory'; }
+globalThis.vectorFiles = filesFor(level);
 await init();
 </script>
 </body>

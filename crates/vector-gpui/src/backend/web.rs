@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use futures::channel::mpsc;
 use sqlite_wasm_rs::WasmOsCallback;
+use sqlite_wasm_vfs::relaxed_idb::{self, RelaxedIdbCfg};
 use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder};
 
 use super::{Emitter, SINK, UiEvent, sync};
@@ -19,18 +20,21 @@ pub fn default_data_dir() -> PathBuf {
     PathBuf::from(APP_DATA)
 }
 
-/// Mount OPFS when this thread may (a worker), else keep the databases in memory.
+/// Mount OPFS where this thread may (a worker), else IndexedDB (databases held in memory and
+/// mirrored there), else memory alone.
 async fn mount_storage() -> &'static str {
     let cfg = OpfsSAHPoolCfgBuilder::new().directory("vector-gpui").build();
-    match sahpool::install::<WasmOsCallback>(&cfg, true).await {
-        Ok(pool) => {
-            let _ = pool.reserve_minimum_capacity(POOL_SLOTS).await;
-            "opfs"
-        }
-        Err(_) => {
-            vector_core::db::set_relaxed_durability(true);
-            "memory"
-        }
+    if let Ok(pool) = sahpool::install::<WasmOsCallback>(&cfg, true).await
+        && pool.reserve_minimum_capacity(POOL_SLOTS).await.is_ok()
+    {
+        return "opfs";
+    }
+    // Neither IndexedDB mirroring nor memory syncs to disk, and neither shares memory for WAL.
+    vector_core::db::set_relaxed_durability(true);
+    let idb = RelaxedIdbCfg { vfs_name: "vector-gpui-idb".into(), ..RelaxedIdbCfg::default() };
+    match relaxed_idb::install::<WasmOsCallback>(&idb, true).await {
+        Ok(_) => "indexeddb",
+        Err(_) => "memory",
     }
 }
 

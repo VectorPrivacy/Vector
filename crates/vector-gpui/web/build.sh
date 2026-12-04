@@ -11,5 +11,8 @@ export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-llvm-ar}"
 export CFLAGS_wasm32_unknown_unknown="${CFLAGS_wasm32_unknown_unknown:--matomics -mbulk-memory -mmutable-globals}"
 cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown \
     --no-default-features --profile "$profile" --bin vector-gpui-web
+mkdir -p web/www/web
+# The file store is the Tauri web build's own.
+cp ../../web/storage.js web/www/web/storage.js
 wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-gpui-web.wasm"
 ls -la web/www/pkg/*.wasm
