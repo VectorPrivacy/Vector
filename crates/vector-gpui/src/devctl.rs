@@ -9,6 +9,7 @@
 //! - `dev:bottom`: jump the open timeline to its newest message
 //! - `dev:pin:<digits>`: type a PIN into the lock screen
 //! - `dev:raise`: bring the window to the front
+//! - `dev:fullscreen`: enter or leave full screen (its own Space on macOS)
 //! - `dev:unread:<chat>:<message>`: Mark as Unread from that message, loaded or not
 //! - `dev:idle:<secs>`: how long without input before animations hold their frame (default 300)
 //! - `dev:dump:<message id>`: that message as the timeline holds it, keys and nonces left out
@@ -233,6 +234,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "pin" => app.dev_pin(rest, window, cx),
         "raise" => window.activate_window(),
         "minimize" => window.minimize_window(),
+        "fullscreen" => window.toggle_fullscreen(),
         // On screen above other apps' windows without activating, which macOS refuses a background
         // launch; and its frames timed on glass from now.
         #[cfg(target_os = "macos")]

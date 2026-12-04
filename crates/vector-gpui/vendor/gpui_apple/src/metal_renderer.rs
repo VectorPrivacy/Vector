@@ -50,6 +50,14 @@ pub const PATH_TEXTURE_IDLE: std::time::Duration = std::time::Duration::from_sec
 /// How long a window that drew its last frame keeps its spare drawables.
 pub const DRAWABLES_IDLE: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// `VECTOR_DRAWABLE_GATE=0`: a frame waits for its drawable however long the compositor takes,
+/// and a window out of sight still draws, as before.
+pub static DRAWABLE_GATE: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_DRAWABLE_GATE").is_none_or(|v| v != "0"));
+
+/// The longest a frame waits for the drawable taken off the main thread before it skips.
+const WARM_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
 static SHED: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(|| std::env::var_os("VECTOR_SHED_DRAWABLES").is_none_or(|v| v != "0"));
 
@@ -212,6 +220,8 @@ pub struct MetalRenderer {
     /// A drawable taken off the main thread after a shed pool was asked for a frame.
     warm: Option<std::sync::mpsc::Receiver<Warm>>,
     last_draw: Option<std::time::Instant>,
+    /// The last frame skipped, its drawable still on the way: present it again soon.
+    late: bool,
     is_apple_gpu: bool,
     is_unified_memory: bool,
     presents_with_transaction: bool,
@@ -545,6 +555,7 @@ impl MetalRenderer {
             shed: None,
             warm: None,
             last_draw: None,
+            late: false,
             is_apple_gpu,
             is_unified_memory,
             opaque,
@@ -754,6 +765,11 @@ impl MetalRenderer {
         }
     }
 
+    /// Whether the last frame was skipped for a drawable still on the way; asking clears it.
+    pub fn take_late(&mut self) -> bool {
+        std::mem::take(&mut self.late)
+    }
+
     fn unshed(&mut self) {
         if let (Some(layer), Some(size)) = (&self.layer, self.shed.take()) {
             layer.setDrawableSize(size);
@@ -895,7 +911,22 @@ impl MetalRenderer {
                 self.unshed();
                 let waiting = std::time::Instant::now();
                 let was_warm = self.warm.is_some();
-                let warmed = self.warm.take().and_then(|rx| rx.recv().ok()).and_then(|w| w.1);
+                let warmed = match self.warm.take() {
+                    // A drawable the compositor is slow to give back (a display waking) must not
+                    // hold the main thread: the frame is skipped and presented again soon.
+                    Some(rx) if *DRAWABLE_GATE => match rx.recv_timeout(WARM_WAIT) {
+                        Ok(w) => w.1,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            self.warm = Some(rx);
+                            self.late = true;
+                            gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, waiting.elapsed());
+                            return;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+                    },
+                    Some(rx) => rx.recv().ok().and_then(|w| w.1),
+                    None => None,
+                };
                 let drawable = warmed.or_else(|| layer.nextDrawable());
                 let waited = waiting.elapsed();
                 gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, waited);
