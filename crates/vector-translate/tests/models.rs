@@ -7,7 +7,7 @@
 //!   Lines reported told wrongly (`reported.tsv`) must stay told right.
 //! - `VECTOR_TRANSLATE_STORE`: a store root holding `de-en`, `en-ja` and the identifier.
 
-use vector_translate::{Detected, Outcome, Translator, catalog, detect, detect_for, lid::Identifier, prior, store::Store, writes_traditional};
+use vector_translate::{Detected, Outcome, Translator, catalog, detect, detect_for, lid::Identifier, prior, readers_own, store::Store, writes_traditional};
 
 #[test]
 fn language_id_matches_fasttext() {
@@ -83,10 +83,15 @@ fn reported_lines_stay_told_right() {
     let known = |l: &str| catalog::known(l);
     for line in include_str!("reported.tsv").lines().filter(|l| !l.starts_with('#')) {
         let mut f = line.split('\t');
-        let (want, writer, text) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+        let (want, writer, how, text) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+        if how == "auto" && readers_own(&id, text, "en") {
+            assert_eq!(want, "en", "{text}: left as the reader's own");
+            continue;
+        }
         let theirs: Vec<&str> = writers.iter().filter(|(l, _)| *l == writer).map(|(_, t)| *t).collect();
         let p = prior(&id, theirs.iter().copied());
-        let got = detect_for(&id, text, p.as_deref(), writes_traditional(theirs.iter().copied()), Some("en"), &known);
+        let reader = (how == "asked").then_some("en");
+        let got = detect_for(&id, text, p.as_deref(), writes_traditional(theirs.iter().copied()), reader, &known);
         assert!(matches!(&got, Detected::Lang(l, _) if l == want), "{text} from a {writer} writer: {got:?}");
     }
 }

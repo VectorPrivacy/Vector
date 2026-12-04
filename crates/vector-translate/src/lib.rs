@@ -147,6 +147,25 @@ fn weigh(id: &lid::Identifier, text: &str) -> Option<Vec<f32>> {
     (p.iter().sum::<f32>() > 0.).then_some(p)
 }
 
+/// A message of a word or two: the identifier, trained on sentences, guesses these with a
+/// confidence they don't earn ("wait" reads as French at 0.89).
+pub fn short(text: &str) -> bool {
+    prose(text).split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count() <= 2
+}
+
+/// How much `text` alone leans to `lang`, 0 to 1.
+pub fn lean(id: &lid::Identifier, text: &str, lang: &str) -> f32 {
+    let prose = prose(text);
+    weigh(id, &prose).map_or(0., |p| id.labels().iter().zip(&p).filter(|(l, _)| model_lang(l, &prose) == lang).map(|(_, w)| *w).sum())
+}
+
+/// Whether a short message translated without being asked is best left as the reader's own:
+/// their language is a fair reading of it, so a guess at another isn't worth a translation.
+pub fn readers_own(id: &lid::Identifier, text: &str, reader: &str) -> bool {
+    const FAIR: f32 = 0.05;
+    short(text) && lean(id, text, reader) >= FAIR
+}
+
 /// The languages someone writes, from their other messages: each one clear on its own is a
 /// vote. `None` when none is clear.
 pub fn prior<'a>(id: &lid::Identifier, messages: impl IntoIterator<Item = &'a str>) -> Option<Vec<f32>> {
@@ -616,6 +635,11 @@ impl Worker {
             None => {
                 if !self.store.has_lid() {
                     return Step::Now(Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } });
+                }
+                if !asked && let Ok(id) = self.identifier()
+                    && readers_own(id, text, to)
+                {
+                    return Step::Now(Outcome::Same(to.to_string()));
                 }
                 match self.detect(text, writer, asked.then_some(to), hy) {
                     Ok(Detected::Lang(lang, p)) => {

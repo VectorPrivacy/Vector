@@ -1,5 +1,8 @@
-# Lines reported told wrongly, and what they are: lang<TAB>writer<TAB>text. The writer names a
-# language in writers.tsv whose messages are the prior, or "-" for none.
-zh-Hans	-	喵?
-zh-Hant	zh-Hant	喵?
-zh-Hant	-	圓周率裡的大貓
+# Lines reported told wrongly, and what they are: lang<TAB>writer<TAB>how<TAB>text, read by an
+# English reader. The writer names a language in writers.tsv whose messages are the prior, or "-"
+# for none; how is "asked" (the reader asked) or "auto" (the chat's Auto Translate).
+zh-Hans	-	asked	喵?
+zh-Hant	zh-Hant	asked	喵?
+zh-Hant	-	asked	圓周率裡的大貓
+en	-	auto	wait
+en	en	auto	wait
