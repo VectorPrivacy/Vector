@@ -54,6 +54,7 @@ pub enum Act {
     Transcribe,
     Line(Option<u32>),
     SeekTo(u64),
+    Translate(crate::translation::Act),
     Track(usize),
     Art,
     Close,

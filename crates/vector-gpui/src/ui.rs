@@ -5446,6 +5446,7 @@ impl VectorApp {
             Act::Audio(att, crate::audio::Act::Art | crate::audio::Act::Album(crate::audio::AlbumAct::Art)) => {
                 self.view_art(&att, window, cx)
             }
+            Act::Audio(att, crate::audio::Act::Translate(a)) => self.voice_translate_act(&att, a, cx),
             Act::Audio(att, a) => {
                 if matches!(a, crate::audio::Act::Toggle) {
                     self.yield_popout(crate::popout::Kind::Audio, &att);
@@ -6176,7 +6177,22 @@ impl VectorApp {
                         crate::audio::WorkDone::Probed(att, ms) => media.audio.probed(att, ms),
                         crate::audio::WorkDone::Loaded(att, res) => media.audio.loaded(&att, res),
                         crate::audio::WorkDone::Tags(att, tags) => media.audio.read_tags(att, tags),
-                        crate::audio::WorkDone::Transcribed(att, res) => media.audio.transcribed(&att, res),
+                        crate::audio::WorkDone::Transcribed(att, res) => {
+                            let res = res.map(|v| {
+                                if let Some(t) = v.translated {
+                                    let source = crate::transcript::source(&crate::transcript::sentences(
+                                        v.native.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)),
+                                        &v.native.language,
+                                    ));
+                                    this.translations.borrow_mut().put(&crate::translation::voice_key(&att), source, t.from, t.to, t.text);
+                                    if let Some(ats) = t.ats {
+                                        media.audio.transcripts.set_translated_ats(&att, ats);
+                                    }
+                                }
+                                v.native
+                            });
+                            media.audio.transcribed(&att, res)
+                        }
                     }
                     drop(media);
                     cx.notify();
@@ -10947,6 +10963,11 @@ impl VectorApp {
                         id.hash(&mut h);
                         (first, run, shown).hash(&mut h);
                         id.map(|id| ctx.translations.rev(id)).hash(&mut h);
+                        if let Some(m) = chat.messages.get(*index) {
+                            for a in &m.attachments {
+                                ctx.translations.rev(&crate::translation::voice_key(&a.id)).hash(&mut h);
+                            }
+                        }
                         // Hover redraws only the rows it shows on: the one under the pointer and its streak's head.
                         key = (id.is_some() && ctx.hovered == id) as u64 | ((ctx.hover_head == Some(*index)) as u64) << 1;
                     }

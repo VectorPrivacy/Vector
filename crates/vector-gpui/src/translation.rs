@@ -48,6 +48,8 @@ pub struct Translation {
     writer: vector_translate::Writer,
     /// Made by the chat's Auto Translate, which shows only a translation or what it needs.
     pub auto: bool,
+    /// The language the source is known to be in (a voice note's, from Whisper), so it skips detection.
+    known: Option<String>,
     /// Bumped on every change, so the row redraws.
     pub rev: u32,
 }
@@ -119,9 +121,30 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: false, rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: false, known: None, rev: 0 },
         );
         Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: true, from: None, to })
+    }
+
+    /// The menu's Translate on a voice note's transcript, whose language Whisper told.
+    pub fn toggle_voice(&mut self, id: &str, text: &str, from: String, to: String) -> Option<Job> {
+        let job = self.toggle(id, text, &Default::default(), to)?;
+        if let Some(t) = self.by_msg.get_mut(id) {
+            t.known = Some(from.clone());
+        }
+        Some(match job {
+            Job::Translate { id, text, writer, asked, to, .. } => Job::Translate { id, text, writer, asked, from: Some(from), to },
+            j => j,
+        })
+    }
+
+    /// A translation made elsewhere (a voice note's Auto-Translate), kept and shown as if asked for.
+    pub fn put(&mut self, id: &str, source: String, from: String, to: String, text: String) {
+        let rev = self.by_msg.get(id).map_or(0, |t| t.rev.wrapping_add(1));
+        self.by_msg.insert(
+            id.to_string(),
+            Translation { phase: Phase::Ready { text, from: from.clone() }, open: true, hidden: false, to, source, writer: Default::default(), auto: false, known: Some(from), rev },
+        );
     }
 
     /// Whether Auto Translate has nothing to start for this message.
@@ -144,7 +167,7 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: true, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: true, rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: true, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: true, known: None, rev: 0 },
         );
         Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: false, from: None, to })
     }
@@ -170,9 +193,9 @@ impl Translations {
     /// The tag's Retry: the same text again.
     pub fn retry(&mut self, id: &str) -> Option<Job> {
         let t = self.by_msg.get(id)?;
-        let (text, to, writer, asked) = (t.source.clone(), t.to.clone(), t.writer.clone(), !t.auto);
+        let (text, to, writer, asked, from) = (t.source.clone(), t.to.clone(), t.writer.clone(), !t.auto, t.known.clone());
         self.set(id, Phase::Working);
-        Some(Job::Translate { id: id.to_string(), text, writer, asked, from: None, to })
+        Some(Job::Translate { id: id.to_string(), text, writer, asked, from, to })
     }
 
     /// The tag's Get.
@@ -253,6 +276,11 @@ impl Translations {
         }
         moving
     }
+}
+
+/// Where a voice note's transcript keeps its translation, apart from its message's text.
+pub fn voice_key(att: &str) -> String {
+    format!("voice:{att}")
 }
 
 /// `Target::Action` for the tag: `translate:<what>`.
