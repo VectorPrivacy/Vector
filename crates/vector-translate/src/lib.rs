@@ -59,6 +59,8 @@ pub enum Outcome {
     Unsupported(String),
     Missing { from: Option<String>, need: Need },
     Failed(String),
+    /// The models gave back the text still in its own script: nothing to show as a translation.
+    NoTranslation(String),
 }
 
 /// A language as Firefox's models name it, from fastText's label and the text.
@@ -74,12 +76,32 @@ pub fn model_lang(label: &str, text: &str) -> String {
     }
 }
 
-/// Whether Chinese text uses traditional characters, by its common characters that differ.
+/// Han characters written only in traditional, or only in simplified, Chinese: derived from
+/// OpenCC's character tables (Apache-2.0), each sorted.
+fn variant_only(traditional: bool) -> &'static [char] {
+    static T: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
+    static S: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
+    if traditional {
+        T.get_or_init(|| include_str!("data/hanzi-traditional.txt").chars().collect())
+    } else {
+        S.get_or_init(|| include_str!("data/hanzi-simplified.txt").chars().collect())
+    }
+}
+
+fn script_counts(text: &str) -> (u32, u32) {
+    let (t, s) = (variant_only(true), variant_only(false));
+    text.chars().filter(|c| *c >= '\u{3400}').fold((0, 0), |(nt, ns), c| (nt + t.binary_search(&c).is_ok() as u32, ns + s.binary_search(&c).is_ok() as u32))
+}
+
+/// Whether Chinese text uses traditional characters, by its characters only one variant has.
 fn traditional(text: &str) -> bool {
-    const TRAD: &str = "這們說會個來為國時學對後還過麼樣點開關見經頭動東車話長門問間現聽讓從實應種發與當於無進體錢買賣電業號歡覺認識請謝氣隻麼";
-    const SIMP: &str = "这们说会个来为国时学对后还过么样点开关见经头动东车话长门问间现听让从实应种发与当于无进体钱买卖电业号欢觉认识请谢气只么";
-    let (t, s) = text.chars().fold((0, 0), |(t, s), c| (t + TRAD.contains(c) as u32, s + SIMP.contains(c) as u32));
+    let (t, s) = script_counts(text);
     t > s
+}
+
+fn simplified(text: &str) -> bool {
+    let (t, s) = script_counts(text);
+    s > t
 }
 
 /// Prose of a message, joined, for detection.
@@ -94,6 +116,11 @@ fn prose(text: &str) -> String {
         }
     }
     out
+}
+
+/// Whether a message has words to translate, rather than only emoji, links or punctuation.
+pub fn has_words(text: &str) -> bool {
+    text::split(text).iter().any(|p| matches!(p, text::Piece::Prose(s) if s.chars().any(char::is_alphabetic)))
 }
 
 /// What detection made of a message.
@@ -182,6 +209,106 @@ pub fn detect_among(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, rea
         _ if p[top] >= SURE => Detected::Unsupported(lang(top)),
         _ => Detected::Unknown,
     }
+}
+
+/// What a short line's script says, where the identifier had nothing: Hangul is Korean, kana
+/// Japanese, Han alone Chinese (in the variant its writer uses), and so on. A script several
+/// languages share names one only when its writer's other messages do.
+pub fn by_script(labels: &[String], text: &str, prior: Option<&[f32]>, hant: bool, known: &dyn Fn(&str) -> bool) -> Detected {
+    let prose = prose(text);
+    let mut counts = [0u32; SCRIPTS.len()];
+    let mut letters = 0u32;
+    let mut kana = false;
+    for c in prose.chars().filter(|c| c.is_alphabetic()) {
+        letters += 1;
+        kana |= matches!(c, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}');
+        if let Some(i) = SCRIPTS.iter().position(|s| s.0.iter().any(|r| r.contains(&c))) {
+            counts[i] += 1;
+        }
+    }
+    if kana {
+        counts[1] += std::mem::take(&mut counts[2]);
+    }
+    let Some((i, &n)) = counts.iter().enumerate().max_by_key(|(_, n)| **n) else { return Detected::Unknown };
+    if n == 0 || n * 5 < letters * 3 {
+        return Detected::Unknown;
+    }
+    let (_, langs, default) = SCRIPTS[i];
+    let resolve = |l: &str| -> String {
+        match l {
+            "zh" if hant || traditional(&prose) => "zh-Hant".into(),
+            "zh" => "zh-Hans".into(),
+            l => l.into(),
+        }
+    };
+    let from_prior = prior.and_then(|p| {
+        langs
+            .iter()
+            .filter_map(|l| {
+                let w: f32 = labels.iter().zip(p).filter(|(lab, _)| model_lang(lab, "").split('-').next() == Some(l)).map(|(_, w)| *w).sum();
+                (w > 0.).then_some((*l, w))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(l, _)| l)
+    });
+    let Some(lang) = from_prior.or((default || langs.len() == 1).then(|| langs[0])) else { return Detected::Unknown };
+    let lang = resolve(lang);
+    if known(&lang) { Detected::Lang(lang, SURE) } else { Detected::Unsupported(lang) }
+}
+
+/// Scripts by their letters, the languages written in each (most likely first), and whether the
+/// first stands for the script without a writer's history.
+type Script = (&'static [std::ops::RangeInclusive<char>], &'static [&'static str], bool);
+const SCRIPTS: &[Script] = &[
+    (&['\u{ac00}'..='\u{d7af}', '\u{1100}'..='\u{11ff}', '\u{3130}'..='\u{318f}'], &["ko"], true),
+    (&['\u{3040}'..='\u{30ff}', '\u{31f0}'..='\u{31ff}', '\u{ff66}'..='\u{ff9f}'], &["ja"], true),
+    (&['\u{4e00}'..='\u{9fff}', '\u{3400}'..='\u{4dbf}', '\u{f900}'..='\u{faff}', '\u{20000}'..='\u{2ffff}'], &["zh", "ja"], true),
+    (&['\u{0e00}'..='\u{0e7f}'], &["th"], true),
+    (&['\u{0590}'..='\u{05ff}'], &["he", "yi"], true),
+    (&['\u{0370}'..='\u{03ff}', '\u{1f00}'..='\u{1fff}'], &["el"], true),
+    (&['\u{10a0}'..='\u{10ff}'], &["ka"], true),
+    (&['\u{0530}'..='\u{058f}'], &["hy"], true),
+    (&['\u{1780}'..='\u{17ff}'], &["km"], true),
+    (&['\u{0e80}'..='\u{0eff}'], &["lo"], true),
+    (&['\u{1000}'..='\u{109f}'], &["my"], true),
+    (&['\u{0f00}'..='\u{0fff}'], &["bo"], true),
+    (&['\u{0d80}'..='\u{0dff}'], &["si"], true),
+    (&['\u{1200}'..='\u{139f}'], &["am"], true),
+    (&['\u{0a80}'..='\u{0aff}'], &["gu"], true),
+    (&['\u{0a00}'..='\u{0a7f}'], &["pa"], true),
+    (&['\u{0b80}'..='\u{0bff}'], &["ta"], true),
+    (&['\u{0c00}'..='\u{0c7f}'], &["te"], true),
+    (&['\u{0c80}'..='\u{0cff}'], &["kn"], true),
+    (&['\u{0d00}'..='\u{0d7f}'], &["ml"], true),
+    (&['\u{0b00}'..='\u{0b7f}'], &["or"], true),
+    (&['\u{0980}'..='\u{09ff}'], &["bn", "as"], true),
+    (&['\u{0900}'..='\u{097f}'], &["hi", "mr", "ne"], false),
+    (&['\u{0600}'..='\u{06ff}', '\u{0750}'..='\u{077f}'], &["ar", "fa", "ur", "ps", "ckb", "ug", "sd"], false),
+    (&['\u{0400}'..='\u{04ff}'], &["ru", "uk", "bg", "sr", "be", "mk", "kk", "ky", "tg", "mn", "tt", "ba"], false),
+];
+
+/// The script most of `text`'s letters are in, as an index of [`SCRIPTS`]; Latin and other
+/// scripts it doesn't list count against all.
+fn main_script(text: &str) -> Option<usize> {
+    let mut counts = [0u32; SCRIPTS.len()];
+    let mut letters = 0u32;
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        letters += 1;
+        if let Some(i) = SCRIPTS.iter().position(|s| s.0.iter().any(|r| r.contains(&c))) {
+            counts[i] += 1;
+        }
+    }
+    let (i, &n) = counts.iter().enumerate().max_by_key(|(_, n)| **n)?;
+    (n > 0 && n * 2 > letters).then_some(i)
+}
+
+/// Whether `out` is still mostly in `src`'s script though `to` isn't written in it: a model that
+/// couldn't read its input copies it through.
+pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
+    let Some(s) = main_script(src) else { return false };
+    let base = to.split('-').next().unwrap_or(to);
+    let written_in = |i: usize| SCRIPTS[i].1.contains(&base) || (base == "ja" && matches!(i, 1 | 2));
+    !written_in(s) && main_script(out) == Some(s)
 }
 
 pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
@@ -316,8 +443,9 @@ struct Worker {
     store: Store,
     phone: bool,
     lid: Option<lid::Identifier>,
-    /// The writers read lately, most recent last, and what [`prior`] made of each.
-    priors: Vec<(Writer, Option<Vec<f32>>)>,
+    /// The writers read lately, most recent last, what [`prior`] made of each, and whether their
+    /// Chinese is traditional.
+    priors: Vec<(Writer, Option<Vec<f32>>, bool)>,
     loaded: Vec<Loaded>,
     cap: usize,
     #[cfg(feature = "hy")]
@@ -426,18 +554,24 @@ impl Worker {
         self.identifier()?;
         let id = self.lid.as_ref().unwrap();
         const KEEP: usize = 16;
-        let at = match self.priors.iter().position(|(w, _)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
+        let at = match self.priors.iter().position(|(w, ..)| std::sync::Arc::ptr_eq(w, writer) || **w == **writer) {
             Some(i) => i,
             None => {
                 if self.priors.len() >= KEEP {
                     self.priors.remove(0);
                 }
-                self.priors.push((writer.clone(), prior(id, writer.iter().map(String::as_str))));
+                let hant = writer.iter().any(|m| traditional(m)) && !writer.iter().any(|m| simplified(m));
+                self.priors.push((writer.clone(), prior(id, writer.iter().map(String::as_str)), hant));
                 self.priors.len() - 1
             }
         };
         let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
-        Ok(detect_among(id, text, self.priors[at].1.as_deref(), reader, &known))
+        let (_, prior, hant) = &self.priors[at];
+        Ok(match detect_among(id, text, prior.as_deref(), reader, &known) {
+            Detected::Unknown => by_script(id.labels(), text, prior.as_deref(), *hant, &known),
+            Detected::Lang(l, p) if l == "zh-Hans" && *hant && !simplified(text) => Detected::Lang("zh-Hant".into(), p),
+            d => d,
+        })
     }
 
     fn hy_on(&self) -> bool {
@@ -449,9 +583,10 @@ impl Worker {
 
     #[cfg(feature = "hy")]
     fn hy_job(&self, text: String, from: String, to: String, reply: Reply) {
-        let lang = from.clone();
+        let (lang, src, target) = (from.clone(), text.clone(), to.clone());
         self.hy.submit(from, to, text, Box::new(move |r| {
             reply(match r {
+                Ok(text) if untranslated(&src, &text, &target) => Outcome::NoTranslation(lang),
                 Ok(text) => Outcome::Done { text, from: lang, engine: Engine::Hy },
                 Err(e) => Outcome::Failed(e),
             })
@@ -494,17 +629,40 @@ impl Worker {
             Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
             Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
         };
-        let mut out = text.to_string();
-        for d in &route {
-            let engine = match self.engine(d) {
-                Ok(e) => e,
-                Err(_) if then_hy => return Step::Hy(from),
-                Err(e) => return Step::Now(Outcome::Failed(e)),
+        let out = match self.run_route(&route, text) {
+            Ok(out) => out,
+            Err(_) if then_hy => return Step::Hy(from),
+            Err(e) => return Step::Now(Outcome::Failed(e)),
+        };
+        if untranslated(text, &out, to) {
+            if hy && hy_reads(&from) && hy_reads(to) {
+                return Step::Hy(from);
+            }
+            // Chinese read as the wrong variant passes through its model unread.
+            let other = match from.as_str() {
+                "zh-Hans" => Some("zh-Hant"),
+                "zh-Hant" => Some("zh-Hans"),
+                _ => None,
             };
-            out = translate_pieces(engine, &out, d.to);
+            if let Some(other) = other
+                && let Plan::Firefox(r) | Plan::FirefoxThenHy(r) = plan(&self.store, other, to, self.phone, false)
+                && let Ok(out) = self.run_route(&r, text)
+                && !untranslated(text, &out, to)
+            {
+                return Step::Now(Outcome::Done { text: out, from: other.into(), engine: Engine::Firefox });
+            }
+            return Step::Now(Outcome::NoTranslation(from));
         }
         let done = Outcome::Done { text: out, from: from.clone(), engine: Engine::Firefox };
         if then_hy { Step::Then(done, from) } else { Step::Now(done) }
+    }
+
+    fn run_route(&mut self, route: &[&'static Direction], text: &str) -> Result<String, String> {
+        let mut out = text.to_string();
+        for d in route {
+            out = translate_pieces(self.engine(d)?, &out, d.to);
+        }
+        Ok(out)
     }
 
     fn engine(&mut self, d: &'static Direction) -> Result<&fxtranslate::engine::Engine, String> {
@@ -715,9 +873,40 @@ mod tests {
     }
 
     #[test]
+    fn a_translation_still_in_its_source_script_is_none() {
+        assert!(untranslated("圓周率裡的大貓", "圓周周 裡裡", "en"));
+        assert!(!untranslated("圓周率裡的大貓", "The big cat in pi", "en"));
+        assert!(!untranslated("圓周率裡的大貓", "圆周率里的大猫", "zh-Hans"));
+        assert!(!untranslated("Hello", "Hello", "de"), "Latin to Latin can't be told");
+        assert!(untranslated("안녕하세요", "안녕하세요", "en"));
+        assert!(!untranslated("猫", "ねこ", "ja"));
+    }
+
+    #[test]
+    fn short_lines_fall_back_to_their_script() {
+        let labels: Vec<String> = ["zh", "ja", "ko", "ru", "uk"].iter().map(|s| s.to_string()).collect();
+        let all = |_: &str| true;
+        let lang = |d: Detected| match d {
+            Detected::Lang(l, _) => l,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(lang(by_script(&labels, "喵?", None, false, &all)), "zh-Hans");
+        assert_eq!(lang(by_script(&labels, "喵?", None, true, &all)), "zh-Hant", "the writer's own variant");
+        assert_eq!(lang(by_script(&labels, "猫だ", None, false, &all)), "ja");
+        assert_eq!(lang(by_script(&labels, "ㅋㅋ", None, false, &all)), "ko");
+        assert_eq!(lang(by_script(&labels, "猫", Some(&[0.1, 0.9, 0., 0., 0.]), false, &all)), "ja", "a Japanese writer's kanji");
+        assert_eq!(by_script(&labels, "ага", None, false, &all), Detected::Unknown, "Cyrillic alone names no one language");
+        assert_eq!(lang(by_script(&labels, "ага", Some(&[0., 0., 0., 0.2, 0.8]), false, &all)), "uk");
+        assert_eq!(by_script(&labels, "🐱❤️", None, false, &all), Detected::Unknown);
+        assert_eq!(by_script(&labels, "喵?", None, false, &|_| false), Detected::Unsupported("zh-Hans".into()));
+    }
+
+    #[test]
     fn chinese_script_picks_the_model() {
         assert_eq!(model_lang("zh", "这是我们的国家"), "zh-Hans");
         assert_eq!(model_lang("zh", "這是我們的國家"), "zh-Hant");
+        assert_eq!(model_lang("zh", "圓周率裡的大貓"), "zh-Hant");
+        assert_eq!(model_lang("zh", "圆周率里的大猫"), "zh-Hans");
         assert_eq!(model_lang("no", "hei"), "nb");
         assert_eq!(model_lang("de", "hallo"), "de");
     }

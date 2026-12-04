@@ -97,7 +97,7 @@ impl VectorApp {
             }
         }
         // Only what others wrote: each reader translates the original with their own models.
-        if !m.mine && !m.content.trim().is_empty() && backend::translate::translator().is_some() {
+        if !m.mine && vector_translate::has_words(&m.content) && backend::translate::translator().is_some() {
             let shown = self.translations.borrow().shown(&id);
             let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
             rows.push((item, act(MsgAct::Act(timeline::Act::Translate(crate::translation::Act::Toggle)))));

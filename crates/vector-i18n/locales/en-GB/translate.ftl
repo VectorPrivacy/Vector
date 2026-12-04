@@ -26,6 +26,9 @@ translate-same = Already in { $language }
 translate-unknown = Language not recognised
 # $language is like "Klingon".
 translate-unsupported = Can't translate { $language } yet
+translate-no-translation = No translation found
+# Hovering it. $language is what the message seemed to be in, like "Chinese".
+translate-no-translation-tip = Read as { $language }, but the models couldn't make sense of it. It may be wordplay or a typo.
 translate-failed-short = Couldn't translate
 # $error is why.
 translate-failed = Couldn't translate: { $error }

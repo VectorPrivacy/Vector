@@ -32,6 +32,8 @@ pub enum Phase {
     Same(String),
     Unknown,
     Unsupported(String),
+    /// The models gave nothing back but the text itself.
+    NoTranslation(String),
     Failed(String),
 }
 
@@ -218,6 +220,7 @@ impl Translations {
             O::Unknown => Phase::Unknown,
             O::Unsupported(l) => Phase::Unsupported(l),
             O::Failed(e) => Phase::Failed(e),
+            O::NoTranslation(l) => Phase::NoTranslation(l),
             // The detector is small and asked for by the tap, or the chat's Auto Translate.
             O::Missing { need, .. } if need.directions.is_empty() && need.lid => {
                 let progress = Arc::new(AtomicU32::new(0));
@@ -332,6 +335,7 @@ pub fn tag(t: &Translation) -> Option<Atom> {
         Phase::Same(l) => (crate::t::translate_same(short(l)), SharedString::default(), ""),
         Phase::Unknown => (crate::t::translate_unknown(), SharedString::default(), ""),
         Phase::Unsupported(l) => (crate::t::translate_unsupported(short(l)), SharedString::default(), ""),
+        Phase::NoTranslation(l) => (crate::t::translate_no_translation(), crate::t::translate_no_translation_tip(name(l)), ""),
         Phase::Failed(e) => (
             format!("{} · {}", crate::t::translate_failed_short(), crate::t::translate_retry()).into(),
             crate::t::translate_failed(e.as_str()),

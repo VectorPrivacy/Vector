@@ -154,7 +154,7 @@ impl VectorApp {
         let tr = self.translations.borrow();
         let fresh: Vec<usize> = indices
             .into_iter()
-            .filter(|&i| c.messages.get(i).is_some_and(|m| !m.mine && !m.content.trim().is_empty() && !tr.has(&m.id, &m.content, &to)))
+            .filter(|&i| c.messages.get(i).is_some_and(|m| !m.mine && !tr.has(&m.id, &m.content, &to) && vector_translate::has_words(&m.content)))
             .collect();
         drop(tr);
         if fresh.is_empty() {
