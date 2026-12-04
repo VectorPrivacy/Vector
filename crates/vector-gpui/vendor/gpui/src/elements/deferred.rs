@@ -40,7 +40,8 @@ impl Deferred {
         self
     }
 
-    /// Clips it to what clips it where it is deferred from, as if painted in place.
+    /// Clips it to what clips it where it is deferred from, as if painted in place, the clips
+    /// around a keyed subtree included.
     pub fn keep_clip(mut self) -> Self {
         self.clip = true;
         self
@@ -81,7 +82,7 @@ impl Element for Deferred {
     ) {
         let child = self.child.take().unwrap();
         let element_offset = window.element_offset();
-        let mask = self.clip.then(|| window.content_mask());
+        let mask = self.clip.then(|| window.keyed_clip());
         window.defer_draw_in(child, element_offset, self.priority, mask, self.overlay)
     }
 
