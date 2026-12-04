@@ -1227,7 +1227,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     };
     col = col.child(div().mt(px(10.)).child(line("translate-add", t::settings_translate_add(), None, add, on)));
     if let Some(e) = &s.translate.failed {
-        col = col.child(div().mt(px(8.)).text_size(px(13.)).text_color(c(0xff5e5e)).child(t::translate_failed(e.as_str())));
+        col = col.child(div().mt(px(8.)).text_size(px(13.)).text_color(c(0xff5e5e)).child(t::translate_download_failed(e.as_str())));
     }
     col.into_any_element()
 }
@@ -1246,7 +1246,7 @@ fn hy_card(s: &Settings, on: &OnAct) -> AnyElement {
         _ => None,
     };
     if let Some(e) = &s.translate.hy_failed {
-        note = Some(t::translate_failed(e.as_str()));
+        note = Some(t::translate_download_failed(e.as_str()));
     }
     let remove = || {
         div()

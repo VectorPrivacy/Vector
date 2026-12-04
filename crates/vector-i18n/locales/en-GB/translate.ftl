@@ -32,6 +32,8 @@ translate-no-translation-tip = Read as { $language }, but the models couldn't ma
 translate-failed-short = Couldn't translate
 # $error is why.
 translate-failed = Couldn't translate: { $error }
+# A model's download failed. $error is why.
+translate-download-failed = Couldn't download: { $error }
 translate-retry = Retry
 translate-unsaved = Translation isn't available on this device
 translate-mismatch = The download wasn't the file expected

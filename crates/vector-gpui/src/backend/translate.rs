@@ -304,17 +304,52 @@ async fn fetch(
     Err(last)
 }
 
+/// A large body over a flaky path loses its connection now and then: the rest is asked for from
+/// where it stopped, a few times, before the download fails.
 async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, total: u64) -> Result<(), String> {
+    const RESUMES: u32 = 6;
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
-    let mut resp = client.get(url).send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(resp.status().to_string());
+    let mut resumes = 0;
+    loop {
+        let from = sink.written();
+        let mut req = client.get(url);
+        if from > 0 {
+            req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        let err = match req.send().await {
+            Ok(mut resp) => {
+                let ok = if from > 0 { resp.status() == reqwest::StatusCode::PARTIAL_CONTENT } else { resp.status().is_success() };
+                if !ok {
+                    return Err(resp.status().to_string());
+                }
+                loop {
+                    match resp.chunk().await {
+                        Ok(Some(chunk)) => {
+                            sink.write(&chunk).map_err(|e| e.to_string())?;
+                            progress.store(((done + sink.written()) * 1000 / total).min(999) as u32, Ordering::Relaxed);
+                        }
+                        Ok(None) => return Ok(()),
+                        Err(e) => break e,
+                    }
+                }
+            }
+            Err(e) if from == 0 => return Err(e.to_string()),
+            Err(e) => e,
+        };
+        vector_core::log_debug!("[Translate] {url}: {err} at {} bytes", sink.written());
+        if sink.written() > from {
+            resumes = 0;
+        }
+        resumes += 1;
+        if resumes > RESUMES {
+            return Err(err.to_string());
+        }
+        if err.is_transient() {
+            vector_core::net::wait_after(&err).await?;
+        } else {
+            tokio::time::sleep(std::time::Duration::from_secs(2 * resumes as u64)).await;
+        }
     }
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
-        sink.write(&chunk).map_err(|e| e.to_string())?;
-        progress.store(((done + sink.written()) * 1000 / total).min(999) as u32, Ordering::Relaxed);
-    }
-    Ok(())
 }
 
 /// Translates on the worker, detecting with `writer`'s other messages; the receiver resolves
