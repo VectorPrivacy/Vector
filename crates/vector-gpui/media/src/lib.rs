@@ -284,6 +284,22 @@ pub mod services {
     pub use super::notification_service::{show_notification_generic, strip_content_for_preview, NotificationData};
 }
 
+#[cfg(target_family = "wasm")]
+#[path = "../../../../src-tauri/src/services/notification_data.rs"]
+#[allow(dead_code)]
+#[doc(hidden)]
+pub mod notification_data;
+
+/// The browser's notifications: the shared notification data, shown by the page.
+#[cfg(target_family = "wasm")]
+pub mod services {
+    pub use super::notification_data::{NotificationData, strip_content_for_preview};
+    pub use super::web::native_notify;
+    pub mod notification_service {
+        pub use crate::notification_data::*;
+    }
+}
+
 /// The browser's stand-ins for the native media engine: Vector Web plays, records and
 /// notifies through the page.
 #[cfg(target_family = "wasm")]

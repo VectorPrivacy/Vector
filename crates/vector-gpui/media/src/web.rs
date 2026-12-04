@@ -235,3 +235,98 @@ pub mod calls {
         pub fn set_video_caps(_caps: Vec<String>, _decode: Vec<String>) {}
     }
 }
+
+/// Notifications through the browser: the service worker's where the page has one (an iOS Home
+/// Screen app has no `Notification` constructor), else the page's own. Tagged by chat, so a
+/// newer message from it replaces the older where the browser replaces by tag.
+pub mod native_notify {
+    use std::cell::RefCell;
+
+    use wasm_bindgen::prelude::*;
+
+    use crate::notification_data::NotificationData;
+
+    #[wasm_bindgen(inline_js = r#"
+const shown = new Map();
+let clicked = null;
+async function reg() {
+    try { return await navigator.serviceWorker?.getRegistration(); } catch { return null; }
+}
+export function set_clicked(f) { clicked = f; }
+export async function present(title, body, tag, chat, message, sender) {
+    if (typeof Notification !== 'function' && !navigator.serviceWorker) return;
+    if (globalThis.Notification?.permission !== 'granted') return;
+    const data = { chat, message, sender };
+    const r = await reg();
+    if (r) {
+        await r.showNotification(title, { body, tag, data, icon: '/icon-192.png' });
+        return;
+    }
+    const n = new Notification(title, { body, tag, data, icon: '/icon-192.png' });
+    n.onclick = () => { focus(); n.close(); clicked?.(chat, message); };
+    shown.set(n, data);
+    n.onclose = () => shown.delete(n);
+}
+// Closes what matches `key` in `field` ('chat', 'message', 'sender'), or everything for null.
+export async function close(field, key) {
+    const hit = (d) => field === null || d?.[field] === key;
+    for (const [n, d] of shown) if (hit(d)) { n.close(); shown.delete(n); }
+    const r = await reg();
+    for (const n of (await r?.getNotifications().catch(() => [])) ?? []) if (hit(n.data)) n.close();
+}
+"#)]
+    extern "C" {
+        fn set_clicked(f: &Closure<dyn Fn(String, Option<String>)>);
+        async fn present(title: &str, body: &str, tag: &str, chat: Option<String>, message: Option<String>, sender: Option<String>);
+        async fn close(field: Option<String>, key: &str);
+    }
+
+    thread_local! {
+        static CLICK: RefCell<Option<Closure<dyn Fn(String, Option<String>)>>> = const { RefCell::new(None) };
+    }
+
+    pub fn init<T>(_: &T) {
+        CLICK.with(|c| {
+            let f = Closure::<dyn Fn(String, Option<String>)>::new(|chat: String, message: Option<String>| {
+                if let Some(h) = crate::notify_host::get() {
+                    (h.open)(chat, message, None);
+                }
+            });
+            set_clicked(&f);
+            *c.borrow_mut() = Some(f);
+        });
+    }
+
+    pub fn show(data: &NotificationData) -> Result<(), String> {
+        let (title, body) = (data.title.clone(), data.body.clone());
+        let tag = data.chat_id.clone().unwrap_or_else(|| "vector".into());
+        let (chat, message, sender) = (data.chat_id.clone(), data.message_id.clone(), data.sender_npub.clone());
+        wasm_bindgen_futures::spawn_local(async move { present(&title, &body, &tag, chat, message, sender).await });
+        Ok(())
+    }
+
+    fn close_where(field: Option<&str>, key: &str) {
+        let (field, key) = (field.map(str::to_string), key.to_string());
+        wasm_bindgen_futures::spawn_local(async move { close(field, &key).await });
+    }
+
+    pub fn remove_chat(chat_id: &str) {
+        close_where(Some("chat"), chat_id);
+    }
+
+    pub fn remove_message(message_id: &str) {
+        close_where(Some("message"), message_id);
+    }
+
+    pub fn remove_sender(npub: &str) {
+        close_where(Some("sender"), npub);
+    }
+
+    /// One account is on screen at a time: its going takes every notification with it.
+    pub fn remove_account(_npub: &str) {
+        close_where(None, "");
+    }
+
+    /// No reply field on a browser's notification.
+    pub fn flush_pending_reply() {}
+}

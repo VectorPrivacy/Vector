@@ -113,13 +113,7 @@ pub mod mic {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__mic.rs"));
 }
 pub mod network;
-#[cfg(not(target_family = "wasm"))]
 pub mod notify;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod notify {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__notify.rs"));
-}
 pub mod packs;
 pub mod prefs;
 #[cfg(not(target_family = "wasm"))]

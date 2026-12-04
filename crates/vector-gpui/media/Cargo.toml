@@ -50,6 +50,8 @@ http-body-util = "0.1"
 [target.'cfg(target_family = "wasm")'.dependencies]
 tokio = { version = "1.49.0", features = ["sync", "time", "macros", "rt"] }
 getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 
 [features]
 default = ["whisper"]

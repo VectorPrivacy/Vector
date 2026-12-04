@@ -198,7 +198,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/nip55",
     "backend/translate",
     "backend/storage",
-    "backend/notify",
     "backend/attachments",
     "backend/upload",
     "backend/community_files",

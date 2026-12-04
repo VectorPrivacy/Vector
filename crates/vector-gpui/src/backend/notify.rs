@@ -4,6 +4,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
+#[cfg(target_family = "wasm")]
+use wasm_bindgen::JsCast;
+
 use serde_json::json;
 use vector_core::notify::{self, MessageClass};
 use vector_core::{Message, STATE, VectorCore, db};
@@ -60,6 +63,9 @@ pub fn install() {
 fn init() {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
+        #[cfg(target_family = "wasm")]
+        native_notify::init(&());
+        #[cfg(not(target_family = "wasm"))]
         if let Some(app) = vector_media::TAURI_APP.get() {
             native_notify::init(app);
         }
@@ -309,7 +315,9 @@ pub async fn community(chat_id: &str, msg: &Message) {
 
 /// What the dock or taskbar badge shows: chats that ring for everything, as on desktop.
 pub fn recount() {
+    #[cfg(not(target_family = "wasm"))]
     let Some(rt) = super::RT.get() else { return };
+    #[cfg(not(target_family = "wasm"))]
     let _runtime = rt.enter();
     db::spawn_bound(async {
         if !STATE.lock().await.unread_seeded {
@@ -349,6 +357,39 @@ pub fn account_gone(npub: &str) {
 /// A reply typed into a notification before its account was logged in.
 pub fn logged_in() {
     native_notify::flush_pending_reply();
+}
+
+/// The browser's notification permission: "granted", "denied", "default" (not asked yet) or
+/// "unsupported".
+#[cfg(target_family = "wasm")]
+pub fn web_permission() -> String {
+    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default();
+    if n.is_undefined() {
+        return "unsupported".into();
+    }
+    js_sys::Reflect::get(&n, &"permission".into()).ok().and_then(|p| p.as_string()).unwrap_or_else(|| "unsupported".into())
+}
+
+/// The browser's own prompt. Called straight from a tap: it refuses a prompt without one.
+#[cfg(target_family = "wasm")]
+pub fn web_request_permission() {
+    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default();
+    if let Ok(ask) = js_sys::Reflect::get(&n, &"requestPermission".into())
+        && let Ok(ask) = ask.dyn_into::<js_sys::Function>()
+    {
+        let _ = ask.call0(&n);
+    }
+}
+
+/// Whether to offer notifications in-app now: the browser hasn't been asked, and this account
+/// hasn't been offered before. Marks it offered.
+#[cfg(target_family = "wasm")]
+pub fn web_offer_due() -> bool {
+    if web_permission() != "default" || super::prefs::sql("web_notif_prompted").is_some() {
+        return false;
+    }
+    super::prefs::set_sql("web_notif_prompted", "true".into());
+    true
 }
 
 #[cfg(test)]

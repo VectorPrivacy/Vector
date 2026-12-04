@@ -618,6 +618,9 @@ enum MenuAct {
 }
 
 enum PopupAct {
+    /// The browser's notification prompt, which only a tap may open.
+    #[cfg(target_family = "wasm")]
+    WebNotifications,
     OpenMicSettings,
     MoveRelays { id: String, relays: Vec<String> },
     /// A moderator's hide of someone else's message, once confirmed.
@@ -3522,6 +3525,22 @@ impl VectorApp {
             self.on_transport_view(v, cx);
         }
         self.syncing = true;
+        #[cfg(target_family = "wasm")]
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+            this.update(cx, |this, cx| {
+                if this.popup.is_none() && backend::notify::web_offer_due() {
+                    let mut popup = kit::Popup::notice(t::settings_page_notifications());
+                    popup.text = Some(t::notify_web_offer_text());
+                    popup.confirm = t::notify_web_allow();
+                    popup.cancel = Some(t::dialog_cancel());
+                    this.popup = Some((popup, PopupAct::WebNotifications));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         let _ = backend::run(async {
             sync::fetch_messages(true).await;
             sync::notifs();
@@ -6649,6 +6668,8 @@ impl VectorApp {
             PopupAct::Background => {}
             #[cfg(target_os = "android")]
             PopupAct::Push => self.set_push(true, cx),
+            #[cfg(target_family = "wasm")]
+            PopupAct::WebNotifications => backend::notify::web_request_permission(),
             PopupAct::OpenMicSettings => {
                 if let Err(e) = vector_media::mic_access::open_settings() {
                     self.show_toast(&e, cx);

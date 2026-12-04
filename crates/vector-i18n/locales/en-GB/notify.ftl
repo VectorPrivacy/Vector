@@ -6,6 +6,10 @@ notify-new-message = New Message
 notify-someone = Someone
 # The text of a push whose sender this account can't vouch for.
 notify-you-have-a-new-message = You have a new message
+# Vector Web, once signed in: asks before the browser's own permission prompt.
+notify-web-offer-text = Vector can let you know when messages arrive while it is in the background.<br><br>You can change this later in Settings.
+# The button that goes on to the browser's permission prompt.
+notify-web-allow = Allow
 
 ## The notification menu of a chat, channel or community
 
