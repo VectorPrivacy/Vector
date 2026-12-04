@@ -4,20 +4,82 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, user-scalable=0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#030303">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vector">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <title>Vector</title>
-<style>html,body{margin:0;height:100%;background:#161616;overflow:hidden}</style>
+<style>
+html,body{margin:0;height:100%;background:#161616;overflow:hidden;overscroll-behavior:none}
+/* The app draws every pixel: no page zoom, pull-to-refresh, callout, loupe or tap flash over it. */
+body,canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+<script src="/web/preflight.js"></script>
 </head>
 <body>
 <script type="module">
 Error.stackTraceLimit = 64;
 import init from './pkg/vector-gpui-web.js';
 import { filesFor, idbStore } from './web/storage.js';
-// Loose files (attachments, avatars, picked files) go where the databases do: IndexedDB on
-// the page's thread, memory in a browser that refuses it.
-let level = 'session';
-try { await idbStore.keys(); } catch { level = 'memory'; }
-globalThis.vectorFiles = filesFor(level);
-await init();
+
+const notice = (o) => window.__vectorNotice ? window.__vectorNotice(o) : console.error('[web]', o.title, o.detail || '');
+const reload = { label: 'Reload', run: () => location.reload() };
+let started = false;
+
+// A trap aborts the module mid-update and leaves nothing it held usable: restart.
+const trapped = (e) => e instanceof WebAssembly.RuntimeError || /unreachable|RuntimeError/.test(String(e?.message ?? e));
+let crashed = false;
+function crash(e) {
+    if (crashed) return;
+    crashed = true;
+    const detail = String(e?.message ?? e);
+    notice(started
+        ? { title: 'Vector needs to restart', body: 'It hit an error it can\'t recover from. Reloading starts it fresh.', detail, action: reload }
+        : window.__vectorDiagnoseBoot?.(detail) ?? { title: 'Vector couldn\'t start', detail, action: reload });
+}
+addEventListener('error', (e) => { if (trapped(e.error ?? e.message)) crash(e.error ?? e.message); });
+addEventListener('unhandledrejection', (e) => { if (trapped(e.reason)) crash(e.reason); });
+
+// One tab per origin holds the account: two would each mirror their own copy of the
+// databases into IndexedDB. Another tab may take over, and this one steps aside.
+const channel = new BroadcastChannel('vector-gpui');
+const MOVED = { title: 'Vector moved to another tab', body: 'One tab at a time holds your account. Bring it back here whenever you like.', action: { label: 'Use here', run: takeOver } };
+function takeOver() {
+    channel.postMessage('takeover');
+    navigator.locks.request('vector-gpui-instance', () => { location.replace(location.pathname + location.search.replace(/[?&]moved\b/, '') + location.hash); });
+}
+async function boot() {
+    started = true;
+    // Loose files (attachments, avatars, picked files) go where the databases do: IndexedDB on
+    // the page's thread, memory in a browser that refuses it.
+    let level = 'session';
+    try { await idbStore.keys(); } catch { level = 'memory'; }
+    globalThis.vectorFiles = filesFor(level);
+    try { await init(); } catch (e) { crash(e); }
+}
+async function claim() {
+    if (/[?&]moved\b/.test(location.search)) return notice(MOVED);
+    if (!navigator.locks) return boot();
+    navigator.locks.request('vector-gpui-instance', { ifAvailable: true }, (lock) => {
+        if (!lock) {
+            notice({ title: 'Vector is open in another tab', body: 'One tab at a time holds your account. Use it here and the other tab steps aside.', action: { label: 'Use here', run: takeOver } });
+            return;
+        }
+        channel.onmessage = ({ data }) => {
+            if (data !== 'takeover') return;
+            // IndexedDB commits behind SQLite: give the last writes a moment to land.
+            setTimeout(() => { location.replace(location.pathname + (location.search ? location.search + '&' : '?') + 'moved' + location.hash); }, 600);
+        };
+        boot();
+        return new Promise(() => {});
+    });
+}
+if (!window.__vectorBlocked) claim();
 </script>
 </body>
 </html>

@@ -1,2 +1,6 @@
 www/pkg/
 www/web/
+www/icons/
+www/*.png
+www/*.ico
+www/manifest.webmanifest
