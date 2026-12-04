@@ -221,13 +221,19 @@ fn record_row(file: String, keep: Keep) -> Result<bool, String> {
 pub async fn keep_sealed(plain: &[u8], hash: [u8; 32], mime: &str, origin: Origin) -> Result<(), String> {
     let params = crate::crypto::generate_encryption_params();
     let blob = crate::crypto::encrypt_data(plain, &params)?;
-    let name = fresh_name();
-    let path = dir()?.join(&name);
-    crate::webfiles::write(&path, &blob).await?;
-    let keep = Keep {
+    keep_bytes(&blob, Keep {
         hash, key: params.key.clone(), nonce: params.nonce.clone(), blob_sha256: crate::crypto::sha256_hex(&blob),
         pt_len: plain.len() as u64, mime: mime.to_string(), origin,
-    };
+    })
+    .await
+}
+
+/// Keep a blob already sealed under `keep`'s parameters on the web: a sent file's upload.
+#[cfg(target_arch = "wasm32")]
+pub async fn keep_bytes(blob: &[u8], keep: Keep) -> Result<(), String> {
+    let path = dir()?.join(fresh_name());
+    crate::webfiles::write(&path, blob).await?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
     match record_row(name, keep) {
         Ok(true) => Ok(()),
         other => {
