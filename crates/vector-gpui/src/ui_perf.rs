@@ -1,0 +1,538 @@
+//! Test builds' Performance section (Settings › Danger Zone): a benchmark that drives the client
+//! through its own navigation on the account's own data for about a minute, and the hitch tally
+//! kept in memory since launch. Both end in a report of counts and timings only: no names, ids or
+//! message content, so it can be shared as it is.
+//!
+//! The benchmark is read only. It opens chats, flings a timeline, opens and closes the emoji
+//! picker, switches the list's tabs, slides the drawers, opens a Community and then rests; it
+//! never sends, reacts or changes a setting. Only chats and Communities with nothing unread are
+//! opened, so opening one marks nothing read, and the rail's slide isn't remembered.
+
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AsyncWindowContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
+};
+
+use super::{Screen, VectorApp};
+use crate::theme::c;
+use crate::t;
+
+#[derive(Default)]
+pub(super) struct Perf {
+    running: bool,
+    /// The report on screen.
+    pub(super) report: Option<SharedString>,
+    /// Started by the launch (the emulator smoke): the report goes to the log as well.
+    logged: bool,
+}
+
+/// One stretch of the benchmark: its frames' draw times, presents and the gaps between them.
+struct Stretch {
+    name: &'static str,
+    ran: Duration,
+    draws: usize,
+    /// p95 and worst draw, ms.
+    draw: [f64; 2],
+    over: usize,
+    /// p95 and worst present, ms.
+    present: [f64; 2],
+    /// p95 and worst gap between presents in motion (under 100 ms), ms; and the gaps over one
+    /// and a half frames, a missed refresh.
+    gap: [f64; 2],
+    missed: usize,
+}
+
+fn q(v: &[u32], at: f64) -> f64 {
+    if v.is_empty() { 0. } else { v[((v.len() - 1) as f64 * at).round() as usize] as f64 / 1000. }
+}
+
+/// Starts a stretch: what was drawn before it is dropped.
+fn begin() -> Instant {
+    let _ = gpui::draw_stats::micros_take();
+    Instant::now()
+}
+
+fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
+    let (mut draw, mut present, gap) = gpui::draw_stats::micros_take();
+    let mut gap: Vec<u32> = gap.into_iter().filter(|us| *us < 100_000).collect();
+    draw.sort_unstable();
+    present.sort_unstable();
+    gap.sort_unstable();
+    Stretch {
+        name,
+        ran: from.elapsed(),
+        draws: draw.len(),
+        draw: [q(&draw, 0.95), q(&draw, 1.)],
+        over: draw.iter().filter(|us| **us as f64 / 1000. > budget).count(),
+        present: [q(&present, 0.95), q(&present, 1.)],
+        gap: [q(&gap, 0.95), q(&gap, 1.)],
+        missed: gap.iter().filter(|us| **us as f64 / 1000. > budget * 1.5).count(),
+    }
+}
+
+/// What the benchmark visits, picked before it starts.
+struct Plan {
+    chats: Vec<SharedString>,
+    fling: Option<SharedString>,
+    community: Option<String>,
+    /// Where the window was, to go back to.
+    back: Option<SharedString>,
+    slim: bool,
+    rail: bool,
+}
+
+async fn pause(cx: &mut AsyncWindowContext, ms: u64) {
+    cx.background_executor().timer(Duration::from_millis(ms)).await;
+}
+
+/// The window's refresh interval in ms (16.7 when the display doesn't say).
+fn budget_ms(window: &Window, cx: &gpui::App) -> f64 {
+    window.display(cx).and_then(|d| d.refresh_interval()).map_or(1000. / 60., |d| d.as_secs_f64() * 1e3)
+}
+
+fn device() -> String {
+    #[cfg(target_os = "android")]
+    {
+        let p = |n: &std::ffi::CStr| crate::android::prop(n);
+        format!(
+            "{} {} · Android {} (API {})", // i18n-exempt: diagnostic report
+            p(c"ro.product.manufacturer"),
+            p(c"ro.product.model"),
+            p(c"ro.build.version.release"),
+            p(c"ro.build.version.sdk")
+        ) // i18n-exempt: diagnostic report
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        format!("{} {}", std::env::consts::OS, std::env::consts::ARCH) // i18n-exempt: diagnostic report
+    }
+}
+
+/// The process's memory, the figures that matter on this platform, in MB.
+fn memory(mem: &serde_json::Value) -> String {
+    ["footprint", "graphics", "private", "dirty", "rss"]
+        .iter()
+        .filter_map(|k| mem.get(*k).and_then(|v| v.as_f64()).map(|v| format!("{k} {v:.0}"))) // i18n-exempt: diagnostic report
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+impl VectorApp {
+    /// Test builds: a launch that asked for the benchmark (`share::BENCH_ASKED`) starts it once
+    /// the main screen is up.
+    pub(super) fn perf_arm(window: &mut Window, cx: &mut Context<Self>) {
+        if !cfg!(feature = "test-build") {
+            return;
+        }
+        gpui::hitch::keep();
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                pause(cx, 1000).await;
+                if !crate::share::BENCH_ASKED.load(std::sync::atomic::Ordering::Relaxed) {
+                    continue;
+                }
+                let up = this.update(cx, |app, _| matches!(app.screen, Screen::Main) && !app.store.borrow().chats.is_empty());
+                match up {
+                    Ok(true) => {
+                        crate::share::BENCH_ASKED.store(false, std::sync::atomic::Ordering::Relaxed);
+                        // Settled after launch: the first seconds load more than any benchmark would.
+                        pause(cx, 5000).await;
+                        if this.update_in(cx, |app, window, cx| app.perf_bench(true, window, cx)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(false) => {}
+                    Err(_) => return,
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn perf_plan(&self) -> Plan {
+        let store = self.store.borrow();
+        // Fixtures are never marked read, so any of them will do.
+        let live = self.live;
+        let quiet = |c: &vector_core::chat::SerializableChat| !live || (crate::data::unread_count(c) == 0 && c.unread_from.is_empty());
+        let mut chats: Vec<_> = store
+            .chats
+            .iter()
+            .filter(|c| store.community_of(&c.id).is_none() && store.listed(c) && !store.is_request(c) && quiet(c))
+            .filter_map(|c| c.messages.last().map(|m| (c, m.at)))
+            .collect();
+        chats.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        chats.truncate(6);
+        let fling = chats.iter().max_by_key(|(c, _)| c.messages.len()).map(|(c, _)| SharedString::from(c.id.clone()));
+        let community = store
+            .communities
+            .iter()
+            .filter(|com| com.channels.iter().all(|ch| store.chat(&ch.channel_id).is_none_or(quiet)))
+            .max_by_key(|com| com.members.len())
+            .map(|com| com.community_id.clone());
+        Plan {
+            chats: chats.into_iter().map(|(c, _)| SharedString::from(c.id.clone())).collect(),
+            fling,
+            community,
+            back: self.open.clone(),
+            slim: self.is_slim,
+            rail: self.slim.rail,
+        }
+    }
+
+    /// Settings' Run Benchmark, or a launch that asked for it (`logged`).
+    pub(super) fn perf_bench(&mut self, logged: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.perf.running {
+            self.show_toast(&t::settings_perf_busy(), cx);
+            return;
+        }
+        self.perf.running = true;
+        self.perf.logged = logged;
+        self.perf.report = None;
+        let plan = self.perf_plan();
+        let budget = budget_ms(window, cx);
+        let header = self.perf_header(window, cx);
+        self.show_toast(&t::settings_perf_running(), cx);
+        if self.is_slim {
+            self.slim_home(cx);
+        } else {
+            self.settings = None;
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let mem_before = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
+            let mut out: Vec<Stretch> = Vec::new();
+            let mut skipped: Vec<&'static str> = Vec::new();
+            macro_rules! step {
+                (|$app:ident, $window:ident, $cx:ident| $body:expr) => {
+                    if this.update_in(cx, |$app, $window, $cx| $body).is_err() {
+                        return;
+                    }
+                };
+            }
+            pause(cx, 1500).await;
+
+            // Chats, one after another, back to the list between them on a phone.
+            if plan.chats.is_empty() {
+                skipped.push("chats");
+            } else {
+                let at = begin();
+                for id in &plan.chats {
+                    let id = id.clone();
+                    step!(|app, window, cx| app.open_chat(id, window, cx));
+                    pause(cx, 1100).await;
+                    if plan.slim {
+                        step!(|app, _w, cx| {
+                            app.slim_leave_chat();
+                            cx.notify();
+                        });
+                        pause(cx, 400).await;
+                    }
+                }
+                out.push(measure("chats", at, budget));
+            }
+
+            // A timeline flung up through its history and back, a step every half frame.
+            if let Some(id) = plan.fling.clone() {
+                step!(|app, window, cx| app.open_chat(id, window, cx));
+                pause(cx, 1500).await;
+                let at = begin();
+                let step_ms = (budget / 2.).max(2.);
+                for dy in [-36f32, 36.] {
+                    let until = Instant::now() + Duration::from_secs(3);
+                    while Instant::now() < until {
+                        cx.background_executor().timer(Duration::from_secs_f64(step_ms / 1e3)).await;
+                        step!(|app, _w, cx| {
+                            app.timeline.scroll_by(px(dy));
+                            cx.notify();
+                        });
+                    }
+                }
+                out.push(measure("fling", at, budget));
+
+                // The emoji picker over that chat's composer, opened and closed.
+                let at = begin();
+                for _ in 0..3 {
+                    step!(|app, window, cx| app.toggle_picker(None, window, cx));
+                    pause(cx, 900).await;
+                    step!(|app, window, cx| app.close_picker(window, cx));
+                    pause(cx, 700).await;
+                }
+                out.push(measure("emoji picker", at, budget)); // i18n-exempt: diagnostic report
+            } else {
+                skipped.extend(["fling", "emoji picker"]); // i18n-exempt: diagnostic report
+            }
+
+            // The list's tabs, on a phone.
+            if plan.slim {
+                step!(|app, _w, cx| {
+                    app.slim_leave_chat();
+                    cx.notify();
+                });
+                pause(cx, 600).await;
+                let at = begin();
+                let mut first = None;
+                for i in 0..8 {
+                    step!(|app, _w, cx| {
+                        let tabs = app.slim.filters();
+                        first.get_or_insert(app.slim.filter);
+                        app.slim.filter = tabs[(i + 1) % tabs.len()];
+                        cx.notify();
+                    });
+                    pause(cx, 600).await;
+                }
+                if let Some(first) = first {
+                    step!(|app, _w, cx| {
+                        app.slim.filter = first;
+                        cx.notify();
+                    });
+                }
+                out.push(measure("tabs", at, budget));
+            } else {
+                skipped.push("tabs");
+            }
+
+            // A Community, its channel drawer slid out and back on a phone, then left.
+            if let Some(id) = plan.community.clone() {
+                let at = begin();
+                step!(|app, window, cx| app.open_community(id, window, cx));
+                pause(cx, 3000).await;
+                out.push(measure("community", at, budget));
+                if plan.slim {
+                    let at = begin();
+                    for _ in 0..3 {
+                        step!(|app, _w, cx| app.slim_bench_drawer(true, cx));
+                        pause(cx, 700).await;
+                        step!(|app, _w, cx| app.slim_bench_drawer(false, cx));
+                        pause(cx, 700).await;
+                    }
+                    out.push(measure("drawer", at, budget));
+                }
+                step!(|app, _w, cx| {
+                    if app.is_slim {
+                        app.slim_leave_chat();
+                    } else {
+                        app.leave_community();
+                        app.open = None;
+                    }
+                    cx.notify();
+                });
+                pause(cx, 600).await;
+            } else {
+                skipped.push("community");
+            }
+
+            // The community rail, folded and out again, on a phone.
+            if plan.slim {
+                let at = begin();
+                for _ in 0..3 {
+                    step!(|app, _w, cx| app.slim_bench_rail(!plan.rail, cx));
+                    pause(cx, 700).await;
+                    step!(|app, _w, cx| app.slim_bench_rail(plan.rail, cx));
+                    pause(cx, 700).await;
+                }
+                out.push(measure("rail", at, budget));
+            }
+
+            // Back where it started, then at rest: a still window should draw nothing.
+            let back = plan.back.clone();
+            step!(|app, window, cx| {
+                match back {
+                    Some(id) => app.open_chat(id, window, cx),
+                    None if app.is_slim => app.slim_leave_chat(),
+                    None => {
+                        app.leave_community();
+                        app.open = None;
+                    }
+                }
+                cx.notify();
+            });
+            pause(cx, 1500).await;
+            let at = begin();
+            pause(cx, 10_000).await;
+            out.push(measure("rest", at, budget));
+
+            let mem_after = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
+            let mut lines = header;
+            lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
+            lines.push(String::new());
+            lines.push(format!("benchmark, ms (budget {budget:.2}): draws are CPU, present is the GPU hand-off, gaps are between frames on screen"));  // i18n-exempt: diagnostic report
+            for s in &out {
+                // Two short lines a stretch, so a phone shows each whole.
+                lines.push(format!(
+                    "{:<12}{:>4.1}s {} draws, p95 {:.1} worst {:.1}, over {}", // i18n-exempt: diagnostic report
+                    s.name,
+                    s.ran.as_secs_f64(),
+                    s.draws,
+                    s.draw[0],
+                    s.draw[1],
+                    s.over
+                ));
+                lines.push(format!(
+                    "  present p95 {:.1} worst {:.1}, gap p95 {:.1} worst {:.1}, missed {}", // i18n-exempt: diagnostic report
+                    s.present[0], s.present[1], s.gap[0], s.gap[1], s.missed
+                ));
+            }
+            if !skipped.is_empty() {
+                lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
+            }
+            lines.push(String::new());
+            lines.extend(session_lines());
+            let text = lines.join("\n");
+            this.update(cx, |app, cx| {
+                app.perf.running = false;
+                if app.perf.logged {
+                    for line in text.lines() {
+                        log::info!("perf report: {line}"); // i18n-exempt: diagnostic log
+                    }
+                }
+                app.perf.report = Some(text.into());
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Settings' Session Report: the hitch tally since launch.
+    pub(super) fn perf_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut lines = self.perf_header(window, cx);
+        let mem = crate::memprobe::mem();
+        lines.push(format!("memory MB: {}", memory(&mem))); // i18n-exempt: diagnostic report
+        lines.push(String::new());
+        lines.extend(session_lines());
+        self.perf.report = Some(lines.join("\n").into());
+        cx.notify();
+    }
+
+    /// Version, device, GPU and display: what the numbers were measured on.
+    fn perf_header(&self, window: &Window, cx: &gpui::App) -> Vec<String> {
+        let budget = budget_ms(window, cx);
+        let gpu = window.gpu_specs().map_or_else(
+            || "unknown".to_string(), // i18n-exempt: diagnostic report
+            |g| format!("{} · {} {}{}", g.device_name, g.driver_name, g.driver_info, if g.is_software_emulated { " (software)" } else { "" }), // i18n-exempt: diagnostic report
+        );
+        let size = window.viewport_size();
+        vec![
+            format!("Vector perf report · {} {}", env!("CARGO_PKG_VERSION"), option_env!("GITHUB_SHA").map_or("local", |s| &s[..s.len().min(8)])), // i18n-exempt: diagnostic report
+            format!("device: {}", device()),  // i18n-exempt: diagnostic report
+            format!("gpu: {gpu}"),             // i18n-exempt: diagnostic report
+            format!(
+                "display: {:.0} Hz, budget {budget:.2} ms, window {:.0}x{:.0} pt at {}x, {}", // i18n-exempt: diagnostic report
+                1000. / budget,
+                f32::from(size.width),
+                f32::from(size.height),
+                window.scale_factor(),
+                if self.is_slim { "phone layout" } else { "wide layout" } // i18n-exempt: diagnostic report
+            ),
+        ]
+    }
+
+    pub(super) fn perf_close(&mut self, cx: &mut Context<Self>) {
+        self.perf.report = None;
+        cx.notify();
+    }
+
+    /// The report over everything, scrolling, with Share (Android), Copy and Close.
+    pub(super) fn perf_view(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let text = self.perf.report.clone()?;
+        let app = cx.entity().downgrade();
+        let button = |id: &'static str, label: SharedString, app: WeakEntity<Self>, act: fn(&mut VectorApp, &mut Context<VectorApp>)| {
+            div()
+                .id(id)
+                .h(px(34.))
+                .px(px(16.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .bg(c(0x262626))
+                .border_1()
+                .border_color(c(0x333333))
+                .text_size(px(13.))
+                .text_color(c(0xffffff))
+                .cursor_pointer()
+                .child(label)
+                .on_click(move |_, _, cx| {
+                    app.update(cx, |app, cx| act(app, cx)).ok();
+                })
+        };
+        let lines = text.lines().map(|l| div().min_h(px(14.)).child(SharedString::from(l.to_string()))).collect::<Vec<_>>();
+        let mut buttons = div().flex().justify_end().gap(px(8.)).pt(px(12.));
+        if cfg!(target_os = "android") {
+            buttons = buttons.child(button("perf-share", t::settings_perf_share(), app.clone(), |app, _| {
+                #[cfg(target_os = "android")]
+                if let Some(text) = &app.perf.report {
+                    crate::android::share_text(text);
+                }
+                #[cfg(not(target_os = "android"))]
+                let _ = app;
+            }));
+        }
+        buttons = buttons
+            .child(button("perf-copy", t::settings_perf_copy(), app.clone(), |app, cx| {
+                if let Some(text) = app.perf.report.clone() {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
+                    app.show_toast(&t::settings_perf_copied(), cx);
+                }
+            }))
+            .child(button("perf-close", t::dialog_close(), app, |app, cx| app.perf_close(cx)));
+        Some(
+            div()
+                .id("perf-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(gpui::black().opacity(0.6))
+                .occlude()
+                .child(
+                    div()
+                        .w(gpui::relative(0.94))
+                        .max_w(px(640.))
+                        .max_h(gpui::relative(0.86))
+                        .flex()
+                        .flex_col()
+                        .p(px(14.))
+                        .rounded(px(10.))
+                        .bg(c(0x161616))
+                        .border_1()
+                        .border_color(c(0x333333))
+                        .child(
+                            div()
+                                .pb(px(8.))
+                                .text_size(px(16.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(c(0xffffff))
+                                .child(t::settings_perf_title()),
+                        )
+                        .child(
+                            div()
+                                .id("perf-lines")
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .font_family(crate::theme::MONO)
+                                .text_size(px(11.))
+                                .line_height(px(14.))
+                                .text_color(c(0xdddddd))
+                                .children(lines),
+                        )
+                        .child(buttons),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+/// The hitch census since launch (test builds keep it from the first frame).
+fn session_lines() -> Vec<String> {
+    if !gpui::hitch::counting() {
+        return vec!["hitch census: off (not a test build)".into()]; // i18n-exempt: diagnostic report
+    }
+    let (ran, lines) = gpui::hitch::session();
+    let mut out = vec![format!("since launch ({:.0} min), frames over {:.2} ms:", ran.as_secs_f64() / 60., gpui::hitch::budget_ms())]; // i18n-exempt: diagnostic report
+    out.extend(lines);
+    out
+}

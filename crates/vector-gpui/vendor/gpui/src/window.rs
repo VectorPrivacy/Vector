@@ -13024,6 +13024,10 @@ pub mod redraw_census {
 
     fn tick() {
         if !on() {
+            // Kept in memory only (`hitch::keep`): its tally rolls into the session's.
+            if super::hitch::on() {
+                super::hitch::report(Instant::now());
+            }
             return;
         }
         TALLY.with(|t| {
@@ -13107,7 +13111,7 @@ pub mod hitch {
     pub const PRESENT_WAIT: usize = 11;
     const PARTS: usize = 12;
 
-    #[derive(Default)]
+    #[derive(Default, Clone)]
     struct Tally {
         frames: u32,
         /// Frames over twice and four times the budget.
@@ -13119,6 +13123,9 @@ pub mod hitch {
         worst_frame: (Duration, [Duration; PARTS]),
         tasks: FxHashMap<&'static Location<'static>, (u32, Duration)>,
         inputs: (u32, Duration),
+        /// Frames that waited over 100 ms for a drawable (the display's pacing, or a layer the
+        /// compositor holds every drawable of): how many, and the longest wait.
+        long_waits: (u32, Duration),
         /// Held frames that waited past the budget, by where the hold was asked for: how many,
         /// the longest wait, and the slowest thing that longest one waited on.
         holds: FxHashMap<Option<&'static Location<'static>>, (u32, Duration, String)>,
@@ -13173,10 +13180,141 @@ pub mod hitch {
     thread_local! {
         static FRAME: RefCell<Option<(Instant, [Duration; PARTS])>> = const { RefCell::new(None) };
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
+        /// Every report's tally since counting began, for [`session`].
+        static SESSION: RefCell<Tally> = RefCell::new(Tally::default());
     }
 
+    impl Tally {
+        fn merge(&mut self, o: &Tally) {
+            self.frames += o.frames;
+            self.frames_2x += o.frames_2x;
+            self.frames_4x += o.frames_4x;
+            for (a, b) in self.by_cause.iter_mut().zip(o.by_cause) {
+                *a += b;
+            }
+            for (a, b) in self.frame_sum.iter_mut().zip(o.frame_sum) {
+                *a += b;
+            }
+            if o.worst_frame.0 > self.worst_frame.0 {
+                self.worst_frame = o.worst_frame;
+            }
+            for (at, (n, worst)) in &o.tasks {
+                let e = self.tasks.entry(*at).or_default();
+                e.0 += n;
+                e.1 = e.1.max(*worst);
+            }
+            self.long_waits.0 += o.long_waits.0;
+            self.long_waits.1 = self.long_waits.1.max(o.long_waits.1);
+            self.inputs.0 += o.inputs.0;
+            self.inputs.1 = self.inputs.1.max(o.inputs.1);
+            for (at, (n, worst, what)) in &o.holds {
+                let e = self.holds.entry(*at).or_default();
+                e.0 += n;
+                if *worst > e.1 {
+                    e.1 = *worst;
+                    e.2 = what.clone();
+                }
+            }
+            for (name, (n, sum, worst, built)) in &o.views {
+                let e = self.views.entry(*name).or_default();
+                e.0 += n;
+                e.1 += *sum;
+                e.2 = e.2.max(*worst);
+                e.3 += built;
+            }
+            self.since = match (self.since, o.since) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+        }
+
+        /// The report's lines: frames, then (when any) views and holds. Counts, durations, code
+        /// sites and type names only.
+        fn lines(&self, secs: f64) -> Vec<String> {
+            let t = self;
+            let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.;
+            let over = (budget().as_secs_f64() * 1e4).round() / 10.;
+            let parts = |p: &[Duration; PARTS]| {
+                NAMES.iter().zip(p).filter(|(_, d)| **d >= Duration::from_micros(500)).map(|(n, d)| format!("{n} {}", ms(*d))).collect::<Vec<_>>().join(", ")
+            };
+            let mut tasks: Vec<_> = t.tasks.iter().collect();
+            tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
+            let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
+            let mut out = vec![format!(
+                "hitch census {secs:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms) | drawable waits over 100 ms {} (worst {} ms)",
+                t.frames,
+                t.frames_2x,
+                t.frames_4x,
+                NAMES.iter().zip(t.by_cause).filter(|(_, n)| *n > 0).map(|(name, n)| format!("{name} {n}")).collect::<Vec<_>>().join(", "),
+                ms(t.worst_frame.0),
+                parts(&t.worst_frame.1),
+                parts(&t.frame_sum),
+                if tasks.is_empty() { "none".into() } else { tasks.join("; ") },
+                t.inputs.0,
+                ms(t.inputs.1),
+                t.long_waits.0,
+                ms(t.long_waits.1),
+            )];
+            if !t.views.is_empty() {
+                let mut views: Vec<_> = t.views.iter().collect();
+                views.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0));
+                let views: Vec<String> = views
+                    .iter()
+                    .take(6)
+                    .map(|(name, (n, sum, worst, built))| {
+                        let name = name.rsplit("::").next().unwrap_or(name);
+                        format!("{name} {n}x avg {} worst {} (rows built {})", ms(*sum / *n), ms(*worst), built / u64::from(*n))
+                    })
+                    .collect();
+                out.push(format!("hitch census frames over {over} ms by own prepaint: {}", views.join("; ")));
+            }
+            if !t.holds.is_empty() {
+                let mut holds: Vec<_> = t.holds.iter().collect();
+                holds.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
+                let holds: Vec<String> = holds
+                    .iter()
+                    .take(6)
+                    .map(|(at, (n, worst, what))| {
+                        let at = at.map_or_else(|| "?".into(), |at| format!("{}:{}", at.file(), at.line()));
+                        format!("{at} {n}x worst {} (slowest: {what})", ms(*worst))
+                    })
+                    .collect();
+                out.push(format!("hitch census holds over {over} ms: {}", holds.join("; ")));
+            }
+            out
+        }
+    }
+
+    /// Everything counted since counting began, the last report's tally and the frames since
+    /// it together: how long that was, and the report's lines.
+    pub fn session() -> (Duration, Vec<String>) {
+        let mut all = SESSION.with(|s| s.borrow().clone());
+        TALLY.with(|t| all.merge(&t.borrow()));
+        let secs = all.since.map_or(Duration::ZERO, |s| s.elapsed());
+        let lines = all.lines(secs.as_secs_f64());
+        (secs, lines)
+    }
+
+    static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
     pub(crate) fn on() -> bool {
-        super::redraw_census::on()
+        super::redraw_census::on() || KEPT.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Counts hitches from now on without `GPUI_MEDIA_CENSUS`, in memory only: nothing is
+    /// printed, and [`session`] reads the tally.
+    pub fn keep() {
+        KEPT.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether hitches are counted, by the census or by [`keep`].
+    pub fn counting() -> bool {
+        on()
+    }
+
+    /// The display's frame interval the census measures against, in milliseconds.
+    pub fn budget_ms() -> f64 {
+        budget().as_secs_f64() * 1e3
     }
 
     /// Times one frame callback from here to the guard's drop.
@@ -13215,6 +13353,7 @@ pub mod hitch {
             }
             let known: Duration = parts[..OTHER].iter().sum();
             parts[OTHER] = total.saturating_sub(known);
+            let wait = parts[DRAWABLE_WAIT];
             // The waits are within platform draw: it keeps what is left, its encoding.
             parts[DRAW] = parts[DRAW].saturating_sub(parts[DRAWABLE_WAIT] + parts[PRESENT_WAIT]);
             TALLY.with(|t| {
@@ -13222,6 +13361,10 @@ pub mod hitch {
                 t.frames += 1;
                 t.frames_2x += u32::from(total > budget * 2);
                 t.frames_4x += u32::from(total > budget * 4);
+                if wait > Duration::from_millis(100) {
+                    t.long_waits.0 += 1;
+                    t.long_waits.1 = t.long_waits.1.max(wait);
+                }
                 let cause = (0..parts.len()).max_by_key(|&i| parts[i]).unwrap_or(OTHER);
                 t.by_cause[cause] += 1;
                 for (sum, p) in t.frame_sum.iter_mut().zip(parts) {
@@ -13293,55 +13436,13 @@ pub mod hitch {
             if now.duration_since(since) < Duration::from_secs(10) {
                 return;
             }
-            let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.;
-            let over = (budget().as_secs_f64() * 1e4).round() / 10.;
-            let parts = |p: &[Duration; PARTS]| {
-                NAMES.iter().zip(p).filter(|(_, d)| **d >= Duration::from_micros(500)).map(|(n, d)| format!("{n} {}", ms(*d))).collect::<Vec<_>>().join(", ")
-            };
-            let mut tasks: Vec<_> = t.tasks.drain().collect();
-            tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
-            let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
-            super::redraw_census::stamp();
-            eprintln!(
-                "hitch census {:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms)",
-                now.duration_since(since).as_secs_f64(),
-                t.frames,
-                t.frames_2x,
-                t.frames_4x,
-                NAMES.iter().zip(t.by_cause).filter(|(_, n)| *n > 0).map(|(name, n)| format!("{name} {n}")).collect::<Vec<_>>().join(", "),
-                ms(t.worst_frame.0),
-                parts(&t.worst_frame.1),
-                parts(&t.frame_sum),
-                if tasks.is_empty() { "none".into() } else { tasks.join("; ") },
-                t.inputs.0,
-                ms(t.inputs.1),
-            );
-            if !t.views.is_empty() {
-                let mut views: Vec<_> = t.views.drain().collect();
-                views.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0));
-                let views: Vec<String> = views
-                    .iter()
-                    .take(6)
-                    .map(|(name, (n, sum, worst, built))| {
-                        let name = name.rsplit("::").next().unwrap_or(name);
-                        format!("{name} {n}x avg {} worst {} (rows built {})", ms(*sum / *n), ms(*worst), built / u64::from(*n))
-                    })
-                    .collect();
-                eprintln!("hitch census frames over {over} ms by own prepaint: {}", views.join("; "));
+            if super::redraw_census::on() {
+                super::redraw_census::stamp();
+                for line in t.lines(now.duration_since(since).as_secs_f64()) {
+                    eprintln!("{line}");
+                }
             }
-            if !t.holds.is_empty() {
-                let mut holds: Vec<_> = t.holds.drain().collect();
-                holds.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
-                let holds: Vec<String> = holds
-                    .iter()
-                    .take(6)
-                    .map(|(at, (n, worst, what))| {
-                        let at = at.map_or_else(|| "?".into(), |at| format!("{}:{}", at.file(), at.line()));
-                        format!("{at} {n}x worst {} (slowest: {what})", ms(*worst))
-                    })
-                    .collect();
-                eprintln!("hitch census holds over {over} ms: {}", holds.join("; "));
-            }
+            SESSION.with(|s| s.borrow_mut().merge(&t));
             *t = Tally { since: Some(now), ..Tally::default() };
         });
     }
@@ -13565,6 +13666,13 @@ pub mod draw_stats {
         v.sort_unstable();
         let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize] as f64 / 1000.;
         [at(0.5), at(0.95), at(1.)]
+    }
+
+    /// Each draw's and each present's time in microseconds since the last call (at most 4096
+    /// of each), and the gaps between presents.
+    pub fn micros_take() -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+        let take = |m: &Mutex<Vec<u32>>| std::mem::take(&mut *m.lock().unwrap_or_else(|e| e.into_inner()));
+        (take(&DRAW_MICROS), take(&PRESENT_MICROS), take(&GAP_MICROS))
     }
 
     /// `[p50, p95, max]` milliseconds of draws and of presents since the last call.

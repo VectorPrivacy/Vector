@@ -894,9 +894,26 @@ impl MetalRenderer {
                 let probe = first.then(gpui::draw_stats::probe_start).flatten();
                 self.unshed();
                 let waiting = std::time::Instant::now();
+                let was_warm = self.warm.is_some();
                 let warmed = self.warm.take().and_then(|rx| rx.recv().ok()).and_then(|w| w.1);
                 let drawable = warmed.or_else(|| layer.nextDrawable());
-                gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, waiting.elapsed());
+                let waited = waiting.elapsed();
+                gpui::hitch::part(gpui::hitch::DRAWABLE_WAIT, waited);
+                // A wait this long is the compositor holding every drawable (a window out of
+                // sight, a display asleep or waking): when, and in what state, for the census.
+                if waited > std::time::Duration::from_millis(100) && gpui::redraw_census::on() {
+                    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+                    eprintln!(
+                        "long drawable wait at {:02}:{:02}:{:02}Z: {:.1} ms, {} after a rest of {:.1} s, size {:?}",
+                        secs / 3600,
+                        secs / 60 % 60,
+                        secs % 60,
+                        waited.as_secs_f64() * 1e3,
+                        if was_warm { "warmed off thread" } else { "taken on the main thread" },
+                        self.last_draw.map_or(0., |at| at.elapsed().as_secs_f64()),
+                        layer.drawableSize(),
+                    );
+                }
                 let Some(drawable) = drawable else {
                     log::error!(
                         "failed to retrieve next drawable, drawable size: {:?}",

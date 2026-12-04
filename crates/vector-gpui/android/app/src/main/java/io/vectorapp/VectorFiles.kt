@@ -225,6 +225,24 @@ object VectorFiles {
         }
     }
 
+    /** Share plain text through Android's share sheet (ACTION_SEND, EXTRA_TEXT): no file. */
+    @JvmStatic
+    fun shareText(context: Context, text: String): Boolean {
+        return try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            val chooser = Intent.createChooser(send, Strings.t("android-share", "Share")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /**
      * Put files on the system clipboard as content:// URIs (via the FileProvider)
      * so they paste into apps that accept files. Mirrors [shareFile] but targets

@@ -163,6 +163,8 @@ pub struct VectorApp {
     /// The message whose reaction menu is open.
     picker: Option<String>,
     popup: Option<(kit::Popup, PopupAct)>,
+    /// Test builds: Settings' Performance benchmark and its report.
+    perf: perf_ops::Perf,
     rekey: Option<crate::rekey::Rekey>,
     fail_reasons: Rc<RefCell<HashMap<String, String>>>,
     /// What the hover toolbar's delete offers, by message (`_dmsgDeleteMeta`).
@@ -772,6 +774,8 @@ mod ui_scrollbar;
 mod ui_routing;
 #[path = "ui_pins.rs"]
 mod pins_ops;
+#[path = "ui_perf.rs"]
+mod perf_ops;
 #[path = "ui_search.rs"]
 mod search_ops;
 #[path = "ui_msgmenu.rs"]
@@ -1135,6 +1139,7 @@ impl VectorApp {
             reply_swipe: None,
             picker: None,
             popup: None,
+            perf: Default::default(),
             rekey: None,
             fail_reasons: Rc::default(),
             delete_meta: Rc::default(),
@@ -1512,6 +1517,7 @@ impl VectorApp {
         let mut app = Self::base(store, false, window, cx);
         Self::start_sweeps(window, cx);
         Self::start_memory_census(window, cx);
+        Self::perf_arm(window, cx);
         app.listen_models(cx);
         app.listen_tray_models(cx);
         app.listen_video(cx);
@@ -2083,6 +2089,7 @@ impl VectorApp {
         app.screen = Screen::Booting(std::time::Instant::now());
         Self::start_sweeps(window, cx);
         Self::start_memory_census(window, cx);
+        Self::perf_arm(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let mut held = std::collections::VecDeque::new();
             loop {
@@ -7698,6 +7705,7 @@ impl VectorApp {
         root.children(net_dialog)
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
+            .children(self.perf_view(cx).map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.processing.clone().map(|t| gpui::deferred(kit::processing(t)).with_priority(16)))
             .children(self.rekey.as_ref().map(|r| {
                 if r.animating() {
@@ -20473,6 +20481,8 @@ impl VectorApp {
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::Unblock { npub }));
             }
+            Act::PerfBench => self.perf_bench(false, window, cx),
+            Act::PerfSession => self.perf_session(window, cx),
             Act::CopyLogs => {
                 let log = backend::default_data_dir().join("vector.log");
                 match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {

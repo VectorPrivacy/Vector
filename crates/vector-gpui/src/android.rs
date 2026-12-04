@@ -100,6 +100,48 @@ pub fn send_strings() {
 
 /// Calls a static `VectorBatteryHelper` method taking the context and maybe a flag; a void one
 /// reads as false.
+/// A system property (`ro.product.model`), empty when unset.
+pub fn prop(name: &std::ffi::CStr) -> String {
+    use std::ffi::{CStr, c_char, c_int};
+    unsafe extern "C" {
+        fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+    }
+    let mut value = [0 as c_char; 92];
+    // SAFETY: PROP_VALUE_MAX (92) bytes is the most the call writes, NUL included.
+    unsafe {
+        __system_property_get(name.as_ptr(), value.as_mut_ptr());
+        CStr::from_ptr(value.as_ptr())
+    }
+    .to_string_lossy()
+    .into_owned()
+}
+
+/// Text through the share sheet (ACTION_SEND, EXTRA_TEXT): no file is written.
+pub fn share_text(text: &str) -> bool {
+    use jni::objects::{JClass, JValue};
+    utils::with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let loader = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]).and_then(|v| v.l()).map_err(err)?;
+        let name = env.new_string("io.vectorapp.VectorFiles").map_err(err)?;
+        let class = env
+            .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
+            .and_then(|v| v.l())
+            .map_err(err)?;
+        let text = env.new_string(text).map_err(err)?;
+        let out = env.call_static_method(
+            &JClass::from(class),
+            "shareText",
+            "(Landroid/content/Context;Ljava/lang/String;)Z",
+            &[JValue::Object(ctx), JValue::Object(&text)],
+        );
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(|v| v.z().unwrap_or(false)).map_err(err)
+    })
+    .unwrap_or(false)
+}
+
 fn battery_helper(method: &str, sig: &str, flag: Option<bool>) -> bool {
     use jni::objects::{JClass, JValue};
     utils::with_android_context(|env, ctx| {

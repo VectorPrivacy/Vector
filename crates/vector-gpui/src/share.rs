@@ -49,6 +49,18 @@ pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnShare(
     })
 }
 
+/// Test builds: the launch asked for Settings' performance benchmark, which the window starts
+/// once it is up (`ui_perf.rs`).
+pub static BENCH_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnBench(_env: jni::JNIEnv, _class: jni::objects::JClass) {
+    if cfg!(feature = "test-build") {
+        BENCH_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

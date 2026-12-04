@@ -122,16 +122,19 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             vec![anchor("updates", t::settings_section_updates, t::settings_section_updates_keys)],
         ));
     }
+    let mut danger = vec![anchor("advanced", t::settings_section_advanced, t::settings_section_advanced_keys)];
+    // Test builds: the benchmark and the session's hitch report (`ui_perf.rs`).
+    if cfg!(feature = "test-build") {
+        danger.push(anchor("performance", t::settings_section_performance, t::settings_section_performance_keys));
+    }
+    danger.push(anchor("logs", t::settings_section_logs, t::settings_section_logs_keys));
+    danger.push(anchor("logout", t::settings_section_logout, t::settings_section_logout_keys));
     out.push(Category {
         id: "danger",
         label: t::settings_page_danger,
         icon: "vector_warning",
         danger: true,
-        anchors: vec![
-            anchor("advanced", t::settings_section_advanced, t::settings_section_advanced_keys),
-            anchor("logs", t::settings_section_logs, t::settings_section_logs_keys),
-            anchor("logout", t::settings_section_logout, t::settings_section_logout_keys),
-        ],
+        anchors: danger,
     });
     out
 }
@@ -556,6 +559,9 @@ pub enum Act {
     Pick(&'static str, &'static str),
     Unblock(String),
     CopyLogs,
+    /// Test builds: Performance's two buttons.
+    PerfBench,
+    PerfSession,
     Logout,
     AddRelay,
     AddServer,
@@ -4076,6 +4082,21 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
             t::settings_copy_logs(),
             Some("crashLog"),
             small_button("copy-logs", t::settings_copy_logs_button(), || Act::CopyLogs, on),
+            on,
+        )
+        .into_any_element(),
+        "performance" => line(
+            "performance",
+            t::settings_perf(),
+            None,
+            div()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .gap(px(8.))
+                .child(small_button("perf-run", t::settings_perf_run(), || Act::PerfBench, on))
+                .child(small_button("perf-session", t::settings_perf_session(), || Act::PerfSession, on))
+                .into_any_element(),
             on,
         )
         .into_any_element(),

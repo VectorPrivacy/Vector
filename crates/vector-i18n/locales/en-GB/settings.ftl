@@ -44,6 +44,8 @@ settings-section-updates = Updates
     .keys = updates version release changelog download install
 settings-section-advanced = Advanced
     .keys = advanced mode developer bot ids copy id identifier
+settings-section-performance = Performance
+    .keys = performance benchmark speed frames hitch lag stutter report
 settings-section-logs = Logs
     .keys = copy logs crash debug
 settings-section-logout = Logout
@@ -142,6 +144,19 @@ settings-notif-sound-remove = Remove custom sound
 settings-logout = Logout
 settings-copy-logs = Copy Logs
 settings-copy-logs-button = Copy
+
+## Performance, in test builds only: a benchmark that drives the app for about a minute, and
+## a report of how smoothly it has drawn since it started.
+
+settings-perf = Performance Report
+settings-perf-run = Run Benchmark
+settings-perf-session = Session Report
+settings-perf-running = Benchmark running for about a minute. Hands off until the report shows.
+settings-perf-busy = A benchmark is already running.
+settings-perf-title = Performance Report
+settings-perf-share = Share
+settings-perf-copy = Copy
+settings-perf-copied = Report copied
 
 ## Settings list
 

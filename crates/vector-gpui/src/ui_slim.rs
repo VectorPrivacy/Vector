@@ -146,7 +146,7 @@ impl Slim {
         self.rail && !self.hidden
     }
 
-    fn filters(&self) -> &'static [Filter] {
+    pub(super) fn filters(&self) -> &'static [Filter] {
         if self.rail_out() {
             &[Filter::Messages, Filter::Requests]
         } else {
@@ -181,6 +181,20 @@ impl VectorApp {
         self.slim.rail = open;
         self.slim.rail_p.go(if open { 1. } else { 0. });
         crate::backend::device::set("cc_rail", open.to_string());
+        cx.notify();
+    }
+
+    /// The benchmark's rail, out or folded as a pull would leave it, but not remembered.
+    pub(super) fn slim_bench_rail(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.slim.rail = open;
+        self.slim.rail_p.go(if open { 1. } else { 0. });
+        cx.notify();
+    }
+
+    /// The benchmark's channel drawer, out or back as a pull would leave it.
+    pub(super) fn slim_bench_drawer(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.slim.drawer = open;
+        self.slim.drawer_p.go(if open { 1. } else { 0. });
         cx.notify();
     }
 
@@ -310,7 +324,7 @@ impl VectorApp {
         cx.notify();
     }
 
-    fn slim_leave_chat(&mut self) {
+    pub(super) fn slim_leave_chat(&mut self) {
         self.slim.drawer = false;
         self.slim.drawer_p.set(0.);
         if self.community.is_some() {
@@ -329,7 +343,7 @@ impl VectorApp {
         self.community.as_ref().is_none_or(|v| self.store.borrow().community(&v.id).is_none_or(|c| c.channels.len() <= 1))
     }
 
-    fn slim_home(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn slim_home(&mut self, cx: &mut Context<Self>) {
         self.settings = None;
         self.nexus = None;
         self.profile = None;

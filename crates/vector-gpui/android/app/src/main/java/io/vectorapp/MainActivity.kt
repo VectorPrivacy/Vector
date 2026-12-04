@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Test builds run the benchmark on it; other builds ignore it. */
+        private const val EXTRA_BENCH = "io.vectorapp.BENCH"
         /** The ring's notification was tapped (`answer` false) or answered. */
         @JvmStatic
         external fun nativeOnCallTap(callId: String, npub: String, answer: Boolean)
@@ -69,6 +71,9 @@ class MainActivity : ComponentActivity() {
         /** Another app shared into Vector: the files' copies by path, and any text. */
         @JvmStatic
         external fun nativeOnShare(files: Array<String>, text: String)
+        /** Test builds: run Settings' performance benchmark (`--ez io.vectorapp.BENCH true`). */
+        @JvmStatic
+        external fun nativeOnBench()
     }
 
     /** The desktop client's glue (calls, permissions) holds this activity while it lives. */
@@ -125,6 +130,12 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("chat_id")?.takeIf { it.isNotEmpty() }?.let { chat ->
             intent.removeExtra("chat_id")
             nativeOnNotificationTap(chat)
+            return
+        }
+        if (intent.getBooleanExtra(EXTRA_BENCH, false)) {
+            intent.removeExtra(EXTRA_BENCH)
+            // A library built before the benchmark has no such call: the extra is then ignored.
+            try { nativeOnBench() } catch (_: UnsatisfiedLinkError) {}
             return
         }
         if (shared(intent)) return

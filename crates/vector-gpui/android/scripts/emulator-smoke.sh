@@ -76,4 +76,29 @@ else
   echo "no root on this image: skipped"
 fi
 echo "::endgroup::"
+# Settings' performance benchmark, as the launch extra starts it in a test build, on the
+# fixtures: the report it logs is the one its Share button sends.
+echo "::group::benchmark"
+adb shell am force-stop "$app"
+adb shell setprop debug.vector.fixtures 1 || true
+adb logcat -c
+adb shell am start -W -n "$app/io.vectorapp.MainActivity" --ez io.vectorapp.BENCH true || true
+# Up, five seconds to settle, then about a minute of driving.
+for _ in $(seq 1 36); do
+  sleep 5
+  adb logcat -d | grep -q "perf report: since launch" && break
+done
+adb exec-out screencap -p > "$out/bench.png" || true
+adb logcat -d > "$out/bench-logcat.txt" || true
+grep "perf report:" "$out/bench-logcat.txt" | sed 's/.*perf report: //' || echo "no report"
+echo "pid after benchmark: $(adb shell pidof "$app" || echo none)"
+adb logcat -d -b crash || true
+adb shell setprop debug.vector.fixtures 0 || true
+echo "::endgroup::"
+echo "::group::bench.png"
+echo "SCREEN-BEGIN bench"
+base64 -w0 "$out/bench.png" || true
+echo
+echo "SCREEN-END"
+echo "::endgroup::"
 [ -n "$pid" ]
