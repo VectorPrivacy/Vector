@@ -29,8 +29,16 @@ struct Key {
 }
 
 /// The install's key, read or made once. None until the app's folder is known.
+static KEY: OnceLock<Key> = OnceLock::new();
+
+/// The install's key read by the caller, where the store is async (the browser's) and the key
+/// file can't be read on first use.
+pub fn install_key(bytes: [u8; 32]) {
+    let bytes = Zeroizing::new(bytes);
+    let _ = KEY.set(Key { id: key_id(&bytes), bytes });
+}
+
 fn key() -> Option<&'static Key> {
-    static KEY: OnceLock<Key> = OnceLock::new();
     static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if let Some(key) = KEY.get() {
         return Some(key);
@@ -267,7 +275,12 @@ impl Sealer {
 /// and any other file as it is. A file under a lost key reads as missing, so its caller fetches
 /// it again and the write replaces it.
 pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
-    let mut bytes = Zeroizing::new(std::fs::read(path).map_err(|e| e.to_string())?);
+    unseal(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`read`] for bytes already in hand.
+pub fn unseal(bytes: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
+    let mut bytes = Zeroizing::new(bytes);
     let Some(key) = key() else {
         return if bytes.starts_with(MAGIC) { Err("Vector's cache key isn't available".into()) } else { Ok(bytes) };
     };

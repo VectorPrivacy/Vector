@@ -736,7 +736,7 @@ impl Asset for ImageAssetLoader {
             let mut baked_name: Option<SharedString> = None;
             let decode_from = Instant::now();
             let bytes = match source.clone() {
-                Resource::Path(uri) => fs::read(uri.as_ref())?,
+                Resource::Path(uri) => crate::web_files::read(uri.as_ref()).await?,
                 Resource::Uri(uri) => {
                     use anyhow::Context as _;
                     use futures::AsyncReadExt as _;
@@ -790,7 +790,10 @@ impl Asset for ImageAssetLoader {
                         return Ok(Arc::new(RenderImage::new(smallvec::smallvec![frame])));
                     }
                     baked_name = Some(key);
-                    let data = asset_source.load(&path).ok().flatten();
+                    let data = match crate::web_files::start(&path) {
+                        Some(rx) => rx.await.ok().and_then(Result::ok).map(std::borrow::Cow::Owned),
+                        None => asset_source.load(&path).ok().flatten(),
+                    };
                     if let Some(data) = data {
                         data.into_owned()
                     } else {

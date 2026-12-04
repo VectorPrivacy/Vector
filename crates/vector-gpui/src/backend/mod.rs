@@ -67,13 +67,7 @@ pub mod gifs;
 pub mod gifs {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__gifs.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod images;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod images {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__images.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod inline;
 #[cfg(target_family = "wasm")]

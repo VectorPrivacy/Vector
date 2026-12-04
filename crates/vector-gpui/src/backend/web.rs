@@ -59,8 +59,13 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         vector_core::db::set_app_version(env!("CARGO_PKG_VERSION").to_string());
         vector_core::db::set_download_dir(PathBuf::from("/downloads"));
         super::device::init(Some(data_dir.clone()));
+        let key_dir = data_dir.clone();
         vector_core::VectorCore::init(vector_core::CoreConfig { data_dir, event_emitter: Some(Box::new(Emitter)) })
             .map_err(|e| format!("vector-core init: {e}"))?; // i18n-exempt: developer error
+        cache_key(&key_dir).await;
+        serve_files();
+        // spawn-detached: lists the shared picture cache, keyed by URL; owns no account state.
+        vector_core::rt::spawn(super::images::store::index());
         super::notify::install();
         // spawn-detached: the processor serves whichever account is live, as on desktop.
         vector_core::rt::spawn(vector_core::profile::sync::start_profile_sync_processor(Arc::new(sync::ProfileHandler)));
@@ -79,6 +84,57 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         });
     }
     Ok(rx)
+}
+
+/// The install's Vector Cache key, kept in the browser's store beside the databases.
+async fn cache_key(dir: &std::path::Path) {
+    let path = dir.join("vcache.key");
+    let key: [u8; 32] = match vector_core::webfiles::read(&path).await.ok().and_then(|b| b.try_into().ok()) {
+        Some(key) => key,
+        None => {
+            let key = rand::random::<[u8; 32]>();
+            if let Err(e) = vector_core::webfiles::write(&path, &key).await {
+                vector_core::log_warn!("[Web] cache key not kept: {}", e);
+                return;
+            }
+            key
+        }
+    };
+    vector_core::vcache::install_key(key);
+}
+
+type FileAsk = (PathBuf, futures::channel::oneshot::Sender<Result<Vec<u8>, String>>);
+static FILE_ASKS: std::sync::OnceLock<mpsc::UnboundedSender<FileAsk>> = std::sync::OnceLock::new();
+
+/// Pictures GPUI names by path, read from the browser's store. Asset loads run on worker
+/// threads, and only this thread reaches the store, so each read is posted here.
+fn serve_files() {
+    let (tx, mut rx) = mpsc::unbounded::<FileAsk>();
+    if FILE_ASKS.set(tx).is_err() {
+        return;
+    }
+    // spawn-detached: reads files for the renderer; owns no account state.
+    wasm_bindgen_futures::spawn_local(async move {
+        use futures::StreamExt;
+        while let Some((path, reply)) = rx.next().await {
+            // spawn-detached: one file read; owns no account state.
+            wasm_bindgen_futures::spawn_local(async move {
+                let out = vector_core::webfiles::read(&path)
+                    .await
+                    .and_then(|bytes| vector_core::vcache::unseal(bytes).map(|mut b| std::mem::take(&mut *b)));
+                let _ = reply.send(out);
+            });
+        }
+    });
+    gpui::web_files::set_reader(|name| {
+        let path = name.strip_prefix(crate::pic::SEALED).unwrap_or(name);
+        if !path.starts_with('/') {
+            return None;
+        }
+        let (tx, rx) = futures::channel::oneshot::channel();
+        FILE_ASKS.get()?.unbounded_send((PathBuf::from(path), tx)).ok()?;
+        Some(rx)
+    });
 }
 
 /// Fixtures need nothing started on the web.

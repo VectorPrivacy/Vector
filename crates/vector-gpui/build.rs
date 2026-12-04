@@ -199,7 +199,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/upload",
     "backend/community_files",
     "backend/gifs",
-    "backend/images",
     "backend/inline",
     "backend/unfurl",
     "backend/market",

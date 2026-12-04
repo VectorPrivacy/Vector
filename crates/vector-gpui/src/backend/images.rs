@@ -45,8 +45,52 @@ impl Kind {
 
 fn cache_dir(kind: Kind) -> Option<PathBuf> {
     let dir = db::get_app_data_dir().ok()?.join("cache").join(kind.dir());
+    #[cfg(not(target_family = "wasm"))]
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
+}
+
+/// The browser's store answers asynchronously: what it holds under `cache/` is listed once at
+/// sign-in and kept current here, so a sync "is it cached" stays a lookup.
+#[cfg(target_family = "wasm")]
+pub mod store {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+    use std::sync::{LazyLock, Mutex};
+
+    static HAVE: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
+
+    pub async fn index() {
+        let Ok(root) = vector_core::db::get_app_data_dir().map(|d| d.join("cache")) else { return };
+        let found = vector_core::webfiles::tree(&root, true).await;
+        let mut have = HAVE.lock().unwrap_or_else(|e| e.into_inner());
+        have.extend(found.into_iter().filter(|(_, n)| *n > 0).map(|(name, _)| root.join(name)));
+    }
+
+    pub fn has(path: &Path) -> bool {
+        HAVE.lock().unwrap_or_else(|e| e.into_inner()).contains(path)
+    }
+
+    pub async fn put(path: &Path, plain: &[u8]) -> Result<(), String> {
+        let sealed = vector_core::vcache::seal(plain)?;
+        vector_core::webfiles::write(path, &sealed).await?;
+        HAVE.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf());
+        Ok(())
+    }
+}
+
+fn present(path: &std::path::Path) -> bool {
+    #[cfg(target_family = "wasm")]
+    return store::has(path);
+    #[cfg(not(target_family = "wasm"))]
+    vector_core::vcache::readable(path)
+}
+
+async fn put(path: &std::path::Path, plain: &[u8]) -> Result<(), String> {
+    #[cfg(target_family = "wasm")]
+    return store::put(path, plain).await;
+    #[cfg(not(target_family = "wasm"))]
+    vector_core::vcache::write(path, plain)
 }
 
 fn cache_key(url: &str) -> String {
@@ -74,13 +118,13 @@ fn cached(url: &str, kind: Kind) -> Option<String> {
     crate::formats::SNIFFED
         .iter()
         .map(|ext| dir.join(format!("{key}.{ext}")))
-        .find(|p| vector_core::vcache::readable(p))
+        .find(|p| present(p))
         .map(|p| p.to_string_lossy().into_owned())
 }
 
 async fn fetch(url: &str, max: usize) -> Result<Vec<u8>, String> {
     let client = vector_core::net::shared_http_client();
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
         .await
         .send()
         .await
@@ -94,7 +138,9 @@ async fn fetch(url: &str, max: usize) -> Result<Vec<u8>, String> {
         return Err(TOO_LARGE.into());
     }
     let mut out = Vec::with_capacity(declared);
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    let mut body = resp.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut body).await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
         if out.len() + chunk.len() > max {
             return Err(TOO_LARGE.into());
         }
@@ -142,12 +188,37 @@ fn unavailable_for(reason: &str) -> Option<u64> {
 }
 
 /// The desktop client's marker: a folder beside the pictures, never among them.
+#[cfg(not(target_family = "wasm"))]
 fn unavailable_marker(url: &str, kind: Kind) -> Option<PathBuf> {
     let dir = cache_dir(kind)?.join("unavailable");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir.join(cache_key(url)))
 }
 
+#[cfg(target_family = "wasm")]
+static MARKERS: LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, String>>> = LazyLock::new(Default::default);
+
+#[cfg(target_family = "wasm")]
+fn unavailable(url: &str, kind: Kind) -> Option<String> {
+    let path = cache_dir(kind)?.join("unavailable").join(cache_key(url));
+    let mut markers = MARKERS.lock().unwrap_or_else(|e| e.into_inner());
+    let v: serde_json::Value = serde_json::from_str(markers.get(&path)?).ok()?;
+    let (at, for_secs) = (v.get("at")?.as_u64()?, v.get("for")?.as_u64()?);
+    if vector_core::clock::now_secs().saturating_sub(at) >= for_secs {
+        markers.remove(&path);
+        return None;
+    }
+    Some(v.get("reason")?.as_str()?.to_string())
+}
+
+#[cfg(target_family = "wasm")]
+fn remember_unavailable(url: &str, kind: Kind, reason: &str) {
+    let (Some(for_secs), Some(dir)) = (unavailable_for(reason), cache_dir(kind)) else { return };
+    let marker = serde_json::json!({ "reason": reason, "at": vector_core::clock::now_secs(), "for": for_secs });
+    MARKERS.lock().unwrap_or_else(|e| e.into_inner()).insert(dir.join("unavailable").join(cache_key(url)), marker.to_string());
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn unavailable(url: &str, kind: Kind) -> Option<String> {
     let path = unavailable_marker(url, kind)?;
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
@@ -159,6 +230,7 @@ fn unavailable(url: &str, kind: Kind) -> Option<String> {
     Some(v.get("reason")?.as_str()?.to_string())
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn remember_unavailable(url: &str, kind: Kind, reason: &str) {
     let (Some(for_secs), Some(path)) = (unavailable_for(reason), unavailable_marker(url, kind)) else { return };
     let marker = serde_json::json!({ "reason": reason, "at": vector_core::clock::now_secs(), "for": for_secs });
@@ -191,7 +263,7 @@ async fn cache(url: &str, kind: Kind) -> Result<String, String> {
     let path = cache_dir(kind)
         .ok_or(NO_CACHE)?
         .join(format!("{}.{ext}", cache_key(url)));
-    vector_core::vcache::write(&path, &bytes)?;
+    put(&path, &bytes).await?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -207,7 +279,7 @@ pub async fn cache_profile_images(npub: &str, avatar_url: &str, banner_url: &str
     let avatar = if avatar_url.is_empty() {
         None
     } else {
-        cache(avatar_url, Kind::Avatar).await.ok()
+        cache(avatar_url, Kind::Avatar).await.inspect_err(|e| vector_core::log_debug!("[Images] avatar: {}", e)).ok()
     };
     let banner = if banner_url.is_empty() {
         None
@@ -309,7 +381,17 @@ fn precache_as(url: &str, bytes: &[u8], kind: Kind) {
     } else {
         (bytes, ext)
     };
-    let _ = vector_core::vcache::write(&dir.join(format!("{}.{ext}", cache_key(url))), bytes);
+    let path = dir.join(format!("{}.{ext}", cache_key(url)));
+    #[cfg(not(target_family = "wasm"))]
+    let _ = vector_core::vcache::write(&path, bytes);
+    #[cfg(target_family = "wasm")]
+    {
+        let bytes = bytes.to_vec();
+        // spawn-detached: writes bytes in hand to the shared picture cache, keyed by URL.
+        vector_core::rt::spawn(async move {
+            let _ = store::put(&path, &bytes).await;
+        });
+    }
 }
 
 /// A community's logo or banner: downloaded, decrypted and checked against its committed hash.
@@ -342,6 +424,6 @@ pub async fn community_image(
     let path = cache_dir(kind)
         .ok_or(NO_CACHE)?
         .join(format!("{}.{ext}", cache_key(&image.url)));
-    vector_core::vcache::write(&path, &plain)?;
+    put(&path, &plain).await?;
     Ok(path.to_string_lossy().into_owned())
 }

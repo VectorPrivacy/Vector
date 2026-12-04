@@ -78,6 +78,7 @@ mod hot_reload;
     feature = "bench-support"
 ))]
 pub mod queue;
+pub mod web_files;
 
 #[cfg(any(test, feature = "bench-support"))]
 pub mod randomized_element_tree;

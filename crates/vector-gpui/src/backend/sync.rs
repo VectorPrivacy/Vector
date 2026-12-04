@@ -24,7 +24,13 @@ impl vector_core::ProfileSyncHandler for ProfileHandler {
 
     fn forget_images(&self, images: Vec<vector_core::profile::CachedImage>) {
         for img in images {
+            #[cfg(not(target_family = "wasm"))]
             let _ = std::fs::remove_file(&img.path);
+            // spawn-detached: removes a file from the shared picture cache.
+            #[cfg(target_family = "wasm")]
+            vector_core::rt::spawn(async move {
+                vector_core::webfiles::remove(std::path::Path::new(&img.path)).await;
+            });
         }
     }
 }
