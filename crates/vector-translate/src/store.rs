@@ -71,6 +71,38 @@ impl Store {
         Sink::create(self.path(d, f), f)
     }
 
+    /// Where Hy's model lives: one file, its own folder.
+    #[cfg(feature = "hy")]
+    pub fn hy_path(&self) -> PathBuf {
+        self.root.join("hy").join(crate::hy::FILE.name)
+    }
+
+    #[cfg(feature = "hy")]
+    pub fn has_hy(&self) -> bool {
+        std::fs::metadata(self.hy_path()).is_ok_and(|m| m.len() == crate::hy::FILE.size)
+    }
+
+    #[cfg(feature = "hy")]
+    pub fn hy_sink(&self) -> std::io::Result<Sink> {
+        Sink::create(self.hy_path(), &crate::hy::FILE)
+    }
+
+    /// Removes Hy's folder, and any model a newer build no longer pins.
+    #[cfg(feature = "hy")]
+    pub fn remove_hy(&self) -> std::io::Result<()> {
+        match std::fs::remove_dir_all(self.root.join("hy")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Hy files other than the one pinned, left by an older build.
+    #[cfg(feature = "hy")]
+    pub fn stale_hy(&self) -> Vec<PathBuf> {
+        let Ok(rd) = std::fs::read_dir(self.root.join("hy")) else { return vec![] };
+        rd.flatten().filter(|e| e.file_name() != crate::hy::FILE.name).map(|e| e.path()).collect()
+    }
+
     pub fn lid_sink(&self) -> std::io::Result<Sink> {
         Sink::create(self.lid_path(), &LID)
     }

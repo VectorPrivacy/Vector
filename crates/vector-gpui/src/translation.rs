@@ -190,7 +190,7 @@ impl Translations {
         use vector_translate::Outcome as O;
         self.by_msg.get(id)?;
         let phase = match outcome {
-            O::Done { text, from } => Phase::Ready { text, from },
+            O::Done { text, from, .. } => Phase::Ready { text, from },
             O::Same(l) => Phase::Same(l),
             O::Unknown => Phase::Unknown,
             O::Unsupported(l) => Phase::Unsupported(l),
@@ -208,6 +208,21 @@ impl Translations {
         };
         self.set(id, phase);
         None
+    }
+
+    /// Hy's better version of a translation already showing: swapped in place, shown or not as
+    /// the instant one was. A failure keeps the instant one.
+    pub fn refined(&mut self, id: &str, source: &str, outcome: vector_translate::Outcome) -> bool {
+        let Some(t) = self.by_msg.get_mut(id) else { return false };
+        let vector_translate::Outcome::Done { text, .. } = outcome else { return false };
+        match &mut t.phase {
+            Phase::Ready { text: shown, .. } if t.source == source => {
+                *shown = text;
+                t.rev = t.rev.wrapping_add(1);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// A download ended: what waited on it translates again, or shows why it can't; what was

@@ -9,12 +9,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use vector_translate::catalog::{self, Direction, File};
 use vector_translate::store::{self, Sink, Store};
-use vector_translate::{Need, Translator};
+use vector_translate::{Need, Translator, hy};
 
 pub use vector_translate::Outcome;
 
 /// The device key for the language messages are translated into.
 const TARGET_KEY: &str = "translate_to";
+/// Hy-MT3 switched on: "1".
+const HY_KEY: &str = "translate_hy";
+/// Hy's measured decode speed here, tokens a second.
+const HY_SPEED_KEY: &str = "translate_hy_speed";
 
 static TR: OnceLock<Translator> = OnceLock::new();
 /// Directions installed, and whether the detector is: read from disk once, then kept as
@@ -44,10 +48,90 @@ pub fn init(dir: Option<PathBuf>) {
     });
     let Some(dir) = dir else { return };
     let store = Store::new(dir);
-    for stale in store.stale() {
-        let _ = std::fs::remove_dir_all(stale);
+    for stale in store.stale().into_iter().chain(store.stale_hy()) {
+        let _ = std::fs::remove_dir_all(&stale).or_else(|_| std::fs::remove_file(&stale));
     }
     let _ = TR.set(Translator::spawn(store, phone()));
+    apply_hy();
+}
+
+/// Where Hy would run here, if this device is one it may run on at all.
+pub fn hy_candidate() -> Option<hy::Device> {
+    static C: OnceLock<Option<hy::Device>> = OnceLock::new();
+    *C.get_or_init(|| {
+        if cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "0") {
+            return None;
+        }
+        hy::candidate(super::transcribe::memory_mb(), phone())
+    })
+}
+
+/// How fast Hy measured here, once its model was fetched.
+pub fn hy_fit() -> Option<hy::Fit> {
+    super::device::get(HY_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
+}
+
+pub fn hy_installed() -> bool {
+    store().is_some_and(|s| s.has_hy())
+}
+
+/// Hy switched on here, whether or not it can run yet.
+pub fn hy_wanted() -> bool {
+    super::device::get(HY_KEY).as_deref() == Some("1")
+}
+
+/// Hy is translating.
+pub fn hy_on() -> bool {
+    translator().is_some_and(|t| t.hy())
+}
+
+pub fn set_hy(on: bool) {
+    super::device::set(HY_KEY, if on { "1" } else { "0" });
+    apply_hy();
+}
+
+fn apply_hy() {
+    let Some(tr) = translator() else { return };
+    let config = match (hy_candidate(), hy_wanted() && hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
+        (Some(device), true) => Some(hy::service::Config { path: tr.store().hy_path(), device }),
+        _ => None,
+    };
+    tr.set_hy(config);
+}
+
+/// Fetches Hy's model, measures this device on it, and switches Hy on where it's fast enough.
+pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
+    let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
+    let device = hy_candidate().ok_or_else(|| crate::t::translate_unsaved().to_string())?;
+    if !store.has_hy() {
+        let mut done = 0;
+        fetch(&hy::FILE, &|| store.hy_sink(), Some(hy::url()), &progress, &mut done, hy::FILE.size).await?;
+    }
+    progress.store(1000, Ordering::Relaxed);
+    let (tx, rx) = futures::channel::oneshot::channel();
+    let path = store.hy_path();
+    let measured = std::thread::Builder::new().name("translate-hy-measure".into()).spawn(move || {
+        let _ = tx.send(hy::measure(&path, device));
+    });
+    measured.map_err(|e| e.to_string())?;
+    let speed = rx.await.map_err(|_| crate::t::translate_unsaved().to_string())??;
+    vector_core::log_info!("[Translate] Hy-MT3 decodes {speed:.1} tokens/s here");
+    super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
+    set_hy(hy::Fit::of(speed) != hy::Fit::No);
+    Ok(())
+}
+
+/// Removes Hy's model; the speed measured stays, as it's the device's.
+pub fn hy_remove() {
+    let Some(tr) = translator() else { return };
+    tr.set_hy(None);
+    let _ = tr.store().remove_hy();
+    super::device::set(HY_KEY, "0");
+}
+
+/// Whether `from` can be translated into `to` here, with models to download or without.
+pub fn supported(from: &str, to: &str) -> bool {
+    translator().map_or_else(|| route(from, to).is_some(), |t| t.supported(from, to))
 }
 
 fn auto_key(chat: &str) -> String {
@@ -87,24 +171,39 @@ pub fn phone() -> bool {
 
 /// The language messages translate into: the chosen one, else the app's own.
 pub fn target() -> String {
-    if let Some(t) = super::device::get(TARGET_KEY).filter(|t| catalog::known(t)) {
+    let known = |l: &str| translator().map_or_else(|| catalog::known(l), |t| t.known(l));
+    if let Some(t) = super::device::get(TARGET_KEY).filter(|t| known(t)) {
         return t;
     }
     let ui = vector_i18n::language();
-    if catalog::known(&ui) {
+    if known(&ui) {
         return ui;
     }
     let base = ui.split(['-', '_']).next().unwrap_or("en");
-    if catalog::known(base) { base.to_string() } else { catalog::PIVOT.to_string() }
+    if known(base) { base.to_string() } else { catalog::PIVOT.to_string() }
 }
 
 pub fn set_target(lang: &str) {
     super::device::set(TARGET_KEY, lang);
 }
 
-/// Every language some model reads, by its name, the target excluded.
+/// Every language the Firefox models read.
 pub fn languages() -> &'static [&'static str] {
     catalog::languages()
+}
+
+/// Every language messages may be translated into: Hy's too while it's on.
+pub fn targets() -> &'static [&'static str] {
+    static BOTH: OnceLock<Vec<&'static str>> = OnceLock::new();
+    if !hy_on() {
+        return catalog::languages();
+    }
+    BOTH.get_or_init(|| {
+        let mut v: Vec<&str> = catalog::languages().iter().chain(hy::languages()).copied().collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    })
 }
 
 /// The directions reading `lang` into `to` needs, in order.
@@ -231,6 +330,37 @@ pub fn translate(text: String, writer: vector_translate::Writer, asked: bool, fr
         }
     }
     rx
+}
+
+/// [`translate`], with Hy's better version arriving at the second receiver where it does
+/// better than the instant one; that receiver is cancelled when nothing better is coming.
+pub fn translate_refined(
+    text: String,
+    writer: vector_translate::Writer,
+    asked: bool,
+    to: String,
+) -> (futures::channel::oneshot::Receiver<Outcome>, futures::channel::oneshot::Receiver<Outcome>) {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    let (rtx, rrx) = futures::channel::oneshot::channel();
+    match translator() {
+        Some(t) => t.translate_refined(
+            text,
+            writer,
+            asked,
+            None,
+            to,
+            Box::new(move |o| {
+                let _ = tx.send(o);
+            }),
+            Box::new(move |o| {
+                let _ = rtx.send(o);
+            }),
+        ),
+        None => {
+            let _ = tx.send(Outcome::Failed(crate::t::translate_unsaved().to_string()));
+        }
+    }
+    (rx, rrx)
 }
 
 /// A language's name, as the app shows Whisper's.

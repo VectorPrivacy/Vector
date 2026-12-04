@@ -154,16 +154,29 @@ impl VectorApp {
     fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
             Job::Translate { id, text, writer, asked, from, to } => {
-                let rx = backend::translate::translate(text, writer, asked, from, to);
+                let (rx, better) = match from {
+                    Some(from) => (backend::translate::translate(text.clone(), writer, asked, Some(from), to), None),
+                    None => {
+                        let (rx, better) = backend::translate::translate_refined(text.clone(), writer, asked, to);
+                        (rx, Some(better))
+                    }
+                };
                 cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
-                    this.update(cx, |this, cx| {
+                    let landed = this.update(cx, |this, cx| {
                         let next = this.translations.borrow_mut().landed(&id, outcome, backend::translate::need_bytes);
                         if let Some(job) = next {
                             this.translate_job(job, cx);
                         }
                         this.translate_tick(cx);
                         crate::pane::notify(&this.panes.timeline, cx);
+                    });
+                    let (Ok(()), Some(better)) = (landed, better) else { return };
+                    let Ok(outcome) = better.await else { return };
+                    this.update(cx, |this, cx| {
+                        if this.translations.borrow_mut().refined(&id, &text, outcome) {
+                            crate::pane::notify(&this.panes.timeline, cx);
+                        }
                     })
                     .ok();
                 })

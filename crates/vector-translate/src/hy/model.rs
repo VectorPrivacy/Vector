@@ -1,0 +1,489 @@
+//! Hunyuan-dense on ggml: RMSNorm blocks with grouped-query attention (NeoX RoPE, then a
+//! per-head RMSNorm on Q and K), SwiGLU feed-forward, and the embedding tied as the output.
+
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::path::Path;
+use std::ptr::{null, null_mut};
+
+use whisper_rs_sys as g;
+
+use super::bpe::Bpe;
+
+#[repr(C)]
+struct GgufInitParams {
+    no_alloc: bool,
+    ctx: *mut *mut g::ggml_context,
+}
+
+#[allow(non_camel_case_types)]
+type gguf_context = c_void;
+
+unsafe extern "C" {
+    fn gguf_init_from_file(fname: *const c_char, params: GgufInitParams) -> *mut gguf_context;
+    fn gguf_free(ctx: *mut gguf_context);
+    fn gguf_find_key(ctx: *const gguf_context, key: *const c_char) -> i64;
+    fn gguf_get_val_u32(ctx: *const gguf_context, id: i64) -> u32;
+    fn gguf_get_val_f32(ctx: *const gguf_context, id: i64) -> f32;
+    fn gguf_get_val_str(ctx: *const gguf_context, id: i64) -> *const c_char;
+    fn gguf_get_arr_n(ctx: *const gguf_context, id: i64) -> usize;
+    fn gguf_get_arr_str(ctx: *const gguf_context, id: i64, i: usize) -> *const c_char;
+    fn gguf_get_data_offset(ctx: *const gguf_context) -> usize;
+    fn gguf_find_tensor(ctx: *const gguf_context, name: *const c_char) -> i64;
+    fn gguf_get_tensor_offset(ctx: *const gguf_context, id: i64) -> usize;
+}
+
+type ExtraBufts = unsafe extern "C" fn(g::ggml_backend_dev_t) -> *mut g::ggml_backend_buffer_type_t;
+
+const ROPE_NEOX: i32 = 2;
+const F16_NEG_INF: u16 = 0xFC00;
+/// Tokens of context the cache holds: a long message and its translation.
+pub const N_CTX: usize = 2048;
+
+#[derive(Clone, Copy, Debug)]
+pub struct HParams {
+    pub n_embd: i64,
+    pub n_layer: usize,
+    pub n_head: i64,
+    pub n_head_kv: i64,
+    pub head_dim: i64,
+    pub n_vocab: i64,
+    pub eps: f32,
+    pub rope_base: f32,
+    pub n_ctx_train: i32,
+}
+
+struct Layer {
+    attn_norm: *mut g::ggml_tensor,
+    wq: *mut g::ggml_tensor,
+    wk: *mut g::ggml_tensor,
+    wv: *mut g::ggml_tensor,
+    wo: *mut g::ggml_tensor,
+    q_norm: *mut g::ggml_tensor,
+    k_norm: *mut g::ggml_tensor,
+    ffn_norm: *mut g::ggml_tensor,
+    gate: *mut g::ggml_tensor,
+    up: *mut g::ggml_tensor,
+    down: *mut g::ggml_tensor,
+    k_cache: *mut g::ggml_tensor,
+    v_cache: *mut g::ggml_tensor,
+}
+
+/// Where the model runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Device {
+    Cpu { threads: usize },
+    Gpu,
+}
+
+pub struct Model {
+    pub hp: HParams,
+    pub bpe: Bpe,
+    pub bos: u32,
+    pub eos: u32,
+    pub special_from: u32,
+    pub user: u32,
+    pub assistant: u32,
+    backend: g::ggml_backend_t,
+    pool: *mut g::ggml_threadpool,
+    galloc: g::ggml_gallocr_t,
+    ctxs: Vec<*mut g::ggml_context>,
+    bufs: Vec<g::ggml_backend_buffer_t>,
+    tok_embd: *mut g::ggml_tensor,
+    out_norm: *mut g::ggml_tensor,
+    layers: Vec<Layer>,
+    n_past: usize,
+    pub device: Device,
+    pub weight_bytes: usize,
+}
+
+// The ggml handles are owned by this value and used from one thread at a time.
+unsafe impl Send for Model {}
+
+fn cs(s: &str) -> CString {
+    CString::new(s).unwrap()
+}
+
+impl Model {
+    pub fn load(path: &Path, device: Device) -> Result<Model, String> {
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        // SAFETY: the file is read-only and outlives the map, which is dropped before return.
+        let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
+        let cpath = CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+        let mut meta: *mut g::ggml_context = null_mut();
+        unsafe {
+            let gg = gguf_init_from_file(cpath.as_ptr(), GgufInitParams { no_alloc: true, ctx: &mut meta });
+            if gg.is_null() || meta.is_null() {
+                return Err("not a GGUF file".into());
+            }
+            let r = Self::from_gguf(gg, meta, &map, device);
+            gguf_free(gg);
+            g::ggml_free(meta);
+            r
+        }
+    }
+
+    unsafe fn from_gguf(gg: *mut gguf_context, meta: *mut g::ggml_context, map: &[u8], device: Device) -> Result<Model, String> {
+        unsafe {
+            let key = |k: &str| gguf_find_key(gg, cs(k).as_ptr());
+            let u32k = |k: &str| {
+                let id = key(k);
+                if id < 0 { Err(format!("missing {k}")) } else { Ok(gguf_get_val_u32(gg, id)) }
+            };
+            let f32k = |k: &str| {
+                let id = key(k);
+                if id < 0 { Err(format!("missing {k}")) } else { Ok(gguf_get_val_f32(gg, id)) }
+            };
+            let arch_id = key("general.architecture");
+            if arch_id < 0 || CStr::from_ptr(gguf_get_val_str(gg, arch_id)).to_bytes() != b"hunyuan-dense" {
+                return Err("not a Hunyuan dense model".into());
+            }
+            let a = "hunyuan-dense";
+            let n_embd = u32k(&format!("{a}.embedding_length"))? as i64;
+            let n_head = u32k(&format!("{a}.attention.head_count"))? as i64;
+            let tok_id = key("tokenizer.ggml.tokens");
+            let merge_id = key("tokenizer.ggml.merges");
+            if tok_id < 0 || merge_id < 0 {
+                return Err("no tokenizer".into());
+            }
+            let tokens: Vec<Box<str>> = (0..gguf_get_arr_n(gg, tok_id))
+                .map(|i| CStr::from_ptr(gguf_get_arr_str(gg, tok_id, i)).to_string_lossy().into())
+                .collect();
+            let merges_owned: Vec<String> = (0..gguf_get_arr_n(gg, merge_id))
+                .map(|i| CStr::from_ptr(gguf_get_arr_str(gg, merge_id, i)).to_string_lossy().into_owned())
+                .collect();
+            let merges: Vec<&str> = merges_owned.iter().map(|s| s.as_str()).collect();
+            let hp = HParams {
+                n_embd,
+                n_layer: u32k(&format!("{a}.block_count"))? as usize,
+                n_head,
+                n_head_kv: u32k(&format!("{a}.attention.head_count_kv"))? as i64,
+                head_dim: u32k(&format!("{a}.attention.key_length")).map(|v| v as i64).unwrap_or(n_embd / n_head),
+                n_vocab: tokens.len() as i64,
+                eps: f32k(&format!("{a}.attention.layer_norm_rms_epsilon"))?,
+                rope_base: f32k(&format!("{a}.rope.freq_base"))?,
+                n_ctx_train: u32k(&format!("{a}.context_length"))? as i32,
+            };
+            let special = |name: &str| tokens.iter().position(|t| &**t == name).map(|i| i as u32);
+            let bos = u32k("tokenizer.ggml.bos_token_id")?;
+            let eos = u32k("tokenizer.ggml.eos_token_id")?;
+            let user = special("<｜hy_User｜>").ok_or("no user token")?;
+            let assistant = special("<｜hy_Assistant｜>").ok_or("no assistant token")?;
+            let special_from = bos.min(user).min(assistant).min(eos);
+            let bpe = Bpe::new(tokens, &merges);
+
+            quiet_logs();
+            let mut device = device;
+            let mut backend = null_mut();
+            if device == Device::Gpu {
+                backend = g::ggml_backend_init_by_type(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU, null());
+                if backend.is_null() {
+                    device = Device::Cpu { threads: std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) };
+                }
+            }
+            if backend.is_null() {
+                backend = g::ggml_backend_cpu_init();
+            }
+            if backend.is_null() {
+                return Err("no compute device".into());
+            }
+            let mut pool = null_mut();
+            if let Device::Cpu { threads } = device {
+                let n = threads.max(1) as i32;
+                g::ggml_backend_cpu_set_n_threads(backend, n);
+                // Low priority and no spinning between ops: the UI threads always win the cores.
+                let mut p = g::ggml_threadpool_params_default(n);
+                p.prio = g::ggml_sched_priority_GGML_SCHED_PRIO_LOW;
+                p.poll = 0;
+                pool = g::ggml_threadpool_new(&mut p);
+                if !pool.is_null() {
+                    g::ggml_backend_cpu_set_threadpool(backend, pool);
+                }
+            }
+            let dev = g::ggml_backend_get_device(backend);
+            let plain = g::ggml_backend_get_default_buffer_type(backend);
+            let extra: Vec<g::ggml_backend_buffer_type_t> = if matches!(device, Device::Cpu { .. }) {
+                let reg = g::ggml_backend_dev_backend_reg(dev);
+                let f = g::ggml_backend_reg_get_proc_address(reg, cs("ggml_backend_dev_get_extra_bufts").as_ptr());
+                if f.is_null() {
+                    vec![]
+                } else {
+                    let f: ExtraBufts = std::mem::transmute(f);
+                    let mut p = f(dev);
+                    let mut v = vec![];
+                    while !p.is_null() && !(*p).is_null() {
+                        v.push(*p);
+                        p = p.add(1);
+                    }
+                    v
+                }
+            } else {
+                vec![]
+            };
+
+            // One context per buffer type: the matrices the CPU repacks, and everything else.
+            let n_tensors = {
+                let mut n = 0;
+                let mut t = g::ggml_get_first_tensor(meta);
+                while !t.is_null() {
+                    n += 1;
+                    t = g::ggml_get_next_tensor(meta, t);
+                }
+                n
+            };
+            let mk = || g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * (n_tensors + 8), mem_buffer: null_mut(), no_alloc: true });
+            let mut groups: Vec<(g::ggml_backend_buffer_type_t, *mut g::ggml_context)> = vec![(plain, mk())];
+            let probes: Vec<g::ggml_backend_buffer_t> = extra.iter().map(|&b| g::ggml_backend_buft_alloc_buffer(b, 0)).collect();
+            let mut placed: Vec<(*mut g::ggml_tensor, *mut g::ggml_tensor)> = Vec::with_capacity(n_tensors);
+            let mut t = g::ggml_get_first_tensor(meta);
+            while !t.is_null() {
+                let name = CStr::from_ptr(g::ggml_get_name(t)).to_string_lossy().into_owned();
+                let matrix = name.starts_with("blk.") && name.ends_with(".weight") && (*t).ne[1] > 1;
+                let mut target = 0usize;
+                if matrix {
+                    for (i, &b) in extra.iter().enumerate() {
+                        let probe_ctx = g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * 4, mem_buffer: null_mut(), no_alloc: true });
+                        let w = g::ggml_dup_tensor(probe_ctx, t);
+                        (*w).buffer = probes[i];
+                        let x = g::ggml_new_tensor_2d(probe_ctx, g::ggml_type_GGML_TYPE_F32, (*t).ne[0], 512);
+                        let op = g::ggml_mul_mat(probe_ctx, w, x);
+                        let ok = g::ggml_backend_dev_supports_op(dev, op);
+                        g::ggml_free(probe_ctx);
+                        if ok {
+                            target = match groups.iter().position(|&(gb, _)| gb == b) {
+                                Some(k) => k,
+                                None => {
+                                    groups.push((b, mk()));
+                                    groups.len() - 1
+                                }
+                            };
+                            break;
+                        }
+                    }
+                }
+                let nt = g::ggml_dup_tensor(groups[target].1, t);
+                g::ggml_set_name(nt, g::ggml_get_name(t));
+                placed.push((t, nt));
+                t = g::ggml_get_next_tensor(meta, t);
+            }
+            for p in probes {
+                g::ggml_backend_buffer_free(p);
+            }
+
+            let mut bufs = vec![];
+            let mut ctxs = vec![];
+            for &(b, c) in &groups {
+                if g::ggml_get_first_tensor(c).is_null() {
+                    g::ggml_free(c);
+                    continue;
+                }
+                let buf = g::ggml_backend_alloc_ctx_tensors_from_buft(c, b);
+                if buf.is_null() {
+                    return Err("out of memory for the model".into());
+                }
+                g::ggml_backend_buffer_set_usage(buf, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+                bufs.push(buf);
+                ctxs.push(c);
+            }
+            let base = gguf_get_data_offset(gg);
+            let mut weight_bytes = 0;
+            for &(src, dst) in &placed {
+                let id = gguf_find_tensor(gg, g::ggml_get_name(src));
+                let off = base + gguf_get_tensor_offset(gg, id);
+                let n = g::ggml_nbytes(src);
+                let bytes = map.get(off..off + n).ok_or("truncated model file")?;
+                g::ggml_backend_tensor_set(dst, bytes.as_ptr() as *const c_void, 0, n);
+                weight_bytes += n;
+            }
+            let get = |n: &str| -> Result<*mut g::ggml_tensor, String> {
+                let c = cs(n);
+                ctxs.iter().map(|&c2| g::ggml_get_tensor(c2, c.as_ptr())).find(|t| !t.is_null()).ok_or(format!("missing tensor {n}"))
+            };
+
+            let tok_embd = get("token_embd.weight")?;
+            let out_norm = get("output_norm.weight")?;
+            // The cache: K and V per layer, rows of n_head_kv × head_dim, F16.
+            let kv_dim = hp.head_dim * hp.n_head_kv;
+            let kv_ctx = g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * (2 * hp.n_layer + 4), mem_buffer: null_mut(), no_alloc: true });
+            let mut layers = Vec::with_capacity(hp.n_layer);
+            for l in 0..hp.n_layer {
+                let k_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
+                let v_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
+                let p = |s: &str| get(&format!("blk.{l}.{s}.weight"));
+                layers.push(Layer {
+                    attn_norm: p("attn_norm")?,
+                    wq: p("attn_q")?,
+                    wk: p("attn_k")?,
+                    wv: p("attn_v")?,
+                    wo: p("attn_output")?,
+                    q_norm: p("attn_q_norm")?,
+                    k_norm: p("attn_k_norm")?,
+                    ffn_norm: p("ffn_norm")?,
+                    gate: p("ffn_gate")?,
+                    up: p("ffn_up")?,
+                    down: p("ffn_down")?,
+                    k_cache,
+                    v_cache,
+                });
+            }
+            let kv_buf = g::ggml_backend_alloc_ctx_tensors_from_buft(kv_ctx, plain);
+            if kv_buf.is_null() {
+                return Err("out of memory for the cache".into());
+            }
+            g::ggml_backend_buffer_clear(kv_buf, 0);
+            bufs.push(kv_buf);
+            ctxs.push(kv_ctx);
+
+            let galloc = g::ggml_gallocr_new(plain);
+            Ok(Model {
+                hp,
+                bpe,
+                bos,
+                eos,
+                special_from,
+                user,
+                assistant,
+                backend,
+                pool,
+                galloc,
+                ctxs,
+                bufs,
+                tok_embd,
+                out_norm,
+                layers,
+                n_past: 0,
+                device,
+                weight_bytes,
+            })
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.n_past = 0;
+    }
+
+    pub fn n_past(&self) -> usize {
+        self.n_past
+    }
+
+    /// Feeds `tokens` after what the cache holds and returns the next token's logits.
+    pub fn eval(&mut self, tokens: &[u32], logits: &mut Vec<f32>) -> Result<(), String> {
+        let n = tokens.len();
+        if n == 0 || self.n_past + n > N_CTX {
+            return Err("message too long".into());
+        }
+        let hp = self.hp;
+        let n_kv = self.n_past + n;
+        unsafe {
+            let graph_nodes = 64 * hp.n_layer + 64;
+            let ctx = g::ggml_init(g::ggml_init_params {
+                mem_size: g::ggml_tensor_overhead() * graph_nodes + g::ggml_graph_overhead_custom(graph_nodes, false),
+                mem_buffer: null_mut(),
+                no_alloc: true,
+            });
+            let gf = g::ggml_new_graph_custom(ctx, graph_nodes, false);
+
+            let inp = g::ggml_new_tensor_1d(ctx, g::ggml_type_GGML_TYPE_I32, n as i64);
+            g::ggml_set_input(inp);
+            let pos = g::ggml_new_tensor_1d(ctx, g::ggml_type_GGML_TYPE_I32, n as i64);
+            g::ggml_set_input(pos);
+            let mask = g::ggml_new_tensor_2d(ctx, g::ggml_type_GGML_TYPE_F16, n_kv as i64, n as i64);
+            g::ggml_set_input(mask);
+
+            let (hd, nh, nkv) = (hp.head_dim, hp.n_head, hp.n_head_kv);
+            let kv_dim = hd * nkv;
+            let scale = 1.0 / (hd as f32).sqrt();
+            let f16 = g::ggml_type_GGML_TYPE_F16;
+            let mut x = g::ggml_get_rows(ctx, self.tok_embd, inp);
+            for l in &self.layers {
+                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.attn_norm);
+                let q = g::ggml_reshape_3d(ctx, g::ggml_mul_mat(ctx, l.wq, cur), hd, nh, n as i64);
+                let k = g::ggml_reshape_3d(ctx, g::ggml_mul_mat(ctx, l.wk, cur), hd, nkv, n as i64);
+                let v = g::ggml_mul_mat(ctx, l.wv, cur);
+                let rope = |t| g::ggml_rope_ext(ctx, t, pos, null_mut(), hd as i32, ROPE_NEOX, hp.n_ctx_train, hp.rope_base, 1.0, 0.0, 1.0, 32.0, 1.0);
+                let q = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(q), hp.eps), l.q_norm);
+                let k = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(k), hp.eps), l.k_norm);
+
+                let row = g::ggml_row_size(f16, kv_dim);
+                let k_dst = g::ggml_view_2d(ctx, l.k_cache, kv_dim, n as i64, row, row * self.n_past);
+                let v_dst = g::ggml_view_2d(ctx, l.v_cache, kv_dim, n as i64, row, row * self.n_past);
+                g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, g::ggml_reshape_2d(ctx, k, kv_dim, n as i64), k_dst));
+                g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, v, v_dst));
+
+                let head = g::ggml_row_size(f16, hd);
+                let kk = g::ggml_view_3d(ctx, l.k_cache, hd, n_kv as i64, nkv, row, head, 0);
+                let vv = g::ggml_view_3d(ctx, l.v_cache, hd, n_kv as i64, nkv, row, head, 0);
+                let qq = g::ggml_permute(ctx, q, 0, 2, 1, 3);
+                let att = g::ggml_flash_attn_ext(ctx, qq, kk, vv, mask, scale, 0.0, 0.0);
+                g::ggml_prec_set_acc(att, g::ggml_prec_GGML_PREC_F32);
+                let att = g::ggml_reshape_2d(ctx, att, hd * nh, n as i64);
+                x = g::ggml_add(ctx, g::ggml_mul_mat(ctx, l.wo, att), x);
+
+                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.ffn_norm);
+                let ff = g::ggml_swiglu_split(ctx, g::ggml_mul_mat(ctx, l.gate, cur), g::ggml_mul_mat(ctx, l.up, cur));
+                x = g::ggml_add(ctx, g::ggml_mul_mat(ctx, l.down, ff), x);
+            }
+            let last = g::ggml_view_2d(ctx, x, hp.n_embd, 1, (*x).nb[1], (*x).nb[1] * (n - 1));
+            let last = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, last, hp.eps), self.out_norm);
+            let out = g::ggml_mul_mat(ctx, self.tok_embd, last);
+            g::ggml_set_output(out);
+            g::ggml_build_forward_expand(gf, out);
+
+            if !g::ggml_gallocr_alloc_graph(self.galloc, gf) {
+                g::ggml_free(ctx);
+                return Err("out of memory for the graph".into());
+            }
+            let ids: Vec<i32> = tokens.iter().map(|&t| t as i32).collect();
+            g::ggml_backend_tensor_set(inp, ids.as_ptr() as *const c_void, 0, n * 4);
+            let ps: Vec<i32> = (self.n_past..n_kv).map(|p| p as i32).collect();
+            g::ggml_backend_tensor_set(pos, ps.as_ptr() as *const c_void, 0, n * 4);
+            let mut m = vec![0u16; n_kv * n];
+            for i in 0..n {
+                for j in (self.n_past + i + 1)..n_kv {
+                    m[i * n_kv + j] = F16_NEG_INF;
+                }
+            }
+            g::ggml_backend_tensor_set(mask, m.as_ptr() as *const c_void, 0, m.len() * 2);
+
+            let st = g::ggml_backend_graph_compute(self.backend, gf);
+            if st != g::ggml_status_GGML_STATUS_SUCCESS {
+                g::ggml_free(ctx);
+                return Err(format!("compute failed ({st})"));
+            }
+            logits.resize(hp.n_vocab as usize, 0.0);
+            g::ggml_backend_tensor_get(out, logits.as_mut_ptr() as *mut c_void, 0, logits.len() * 4);
+            g::ggml_free(ctx);
+        }
+        self.n_past += n;
+        Ok(())
+    }
+}
+
+impl Drop for Model {
+    fn drop(&mut self) {
+        unsafe {
+            g::ggml_gallocr_free(self.galloc);
+            for &b in &self.bufs {
+                g::ggml_backend_buffer_free(b);
+            }
+            for &c in &self.ctxs {
+                g::ggml_free(c);
+            }
+            g::ggml_backend_free(self.backend);
+            if !self.pool.is_null() {
+                g::ggml_threadpool_free(self.pool);
+            }
+        }
+    }
+}
+
+/// ggml reports every repacked tensor at info level; only warnings and errors are worth a line.
+fn quiet_logs() {
+    unsafe extern "C" fn log(level: g::ggml_log_level, text: *const std::os::raw::c_char, _: *mut std::os::raw::c_void) {
+        if level >= g::ggml_log_level_GGML_LOG_LEVEL_WARN && level != g::ggml_log_level_GGML_LOG_LEVEL_CONT && !text.is_null() {
+            let t = unsafe { CStr::from_ptr(text) }.to_string_lossy();
+            eprint!("[Hy] {t}");
+        }
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| unsafe { g::ggml_log_set(Some(log), null_mut()) });
+}

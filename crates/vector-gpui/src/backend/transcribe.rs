@@ -166,7 +166,7 @@ pub fn whisper_first(model: &str, lang: &str, to: &str) -> bool {
         return false;
     }
     let from = vector_translate::model_lang(lang, "");
-    WHISPER_FIRST.contains(&lang) || super::translate::route(&from, to).is_none()
+    WHISPER_FIRST.contains(&lang) || !super::translate::supported(&from, to)
 }
 
 async fn translate(text: String, from: &str, to: &str) -> Option<String> {

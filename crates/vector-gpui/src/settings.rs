@@ -485,6 +485,9 @@ pub struct TranslateView {
     pub busy: Option<(&'static str, std::sync::Arc<std::sync::atomic::AtomicU32>)>,
     /// Why the last one failed.
     pub failed: Option<String>,
+    /// Hy's model on its way, 0 to 1000; at 1000 the device is being measured.
+    pub hy_busy: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    pub hy_failed: Option<String>,
 }
 
 /// The Language section's own state; the list itself is the index and the installed packs.
@@ -611,6 +614,9 @@ pub enum Act {
     HelpTranslate,
     /// Remove a language's translation models.
     TranslateRemove(&'static str),
+    /// Fetch Hy-MT3, or remove it.
+    TranslateHyGet,
+    TranslateHyRemove,
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -1067,8 +1073,8 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     let to = tr::target();
     let size = |n: u64| crate::media::format_bytes_with(n as f64, 0, false);
-    let into = crate::kit::choices("translate-into", || {
-        tr::languages().iter().map(|&l| crate::kit::Choice { value: l, label: crate::kit::interned(&tr::name(l)) }).collect()
+    let into = crate::kit::choices(if tr::hy_on() { "translate-into-hy" } else { "translate-into" }, || {
+        tr::targets().iter().map(|&l| crate::kit::Choice { value: l, label: crate::kit::interned(&tr::name(l)) }).collect()
     });
     let mut col = div()
         .flex()
@@ -1115,6 +1121,9 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
             )
             .child(svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2))),
     );
+    if tr::hy_candidate().is_some() {
+        col = col.child(div().mt(px(6.)).child(hy_card(s, on)));
+    }
 
     col = col.child(group_label(&t::settings_translate_languages(), false));
     let ready = tr::ready_from(&to);
@@ -1220,6 +1229,80 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         col = col.child(div().mt(px(8.)).text_size(px(13.)).text_color(c(0xff5e5e)).child(t::translate_failed(e.as_str())));
     }
     col.into_any_element()
+}
+
+/// Hy-MT3's card: get it, watch it arrive and measure, then switch it on or off.
+fn hy_card(s: &Settings, on: &OnAct) -> AnyElement {
+    use crate::backend::translate as tr;
+    use vector_translate::hy::{FILE, Fit};
+    let size = crate::media::format_bytes_with(FILE.size as f64, 1, false);
+    let fit = tr::hy_fit();
+    let installed = tr::hy_installed();
+    let mut note: Option<SharedString> = match fit {
+        Some(Fit::Slower) if installed => Some(t::settings_translate_hy_slower()),
+        Some(Fit::No) => Some(t::settings_translate_hy_too_slow()),
+        _ => None,
+    };
+    if let Some(e) = &s.translate.hy_failed {
+        note = Some(t::translate_failed(e.as_str()));
+    }
+    let remove = || {
+        div()
+            .id("translate-hy-rm")
+            .tip(t::settings_translate_remove())
+            .size(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .opacity(0.6)
+            .hover(|d| d.opacity(1.).bg(white_a(0.06)))
+            .on_click(click(on, || Act::TranslateHyRemove))
+            .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff)))
+    };
+    let control: AnyElement = match &s.translate.hy_busy {
+        Some(p) => {
+            let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
+            let text = if p >= 1000 { t::settings_translate_hy_measuring() } else { t::settings_translate_hy_downloading(p / 10) };
+            div().flex_shrink_0().text_size(px(13.)).text_color(c(0x8a8a8a)).child(text).into_any_element()
+        }
+        None if !installed => small_button("translate-hy-get", t::settings_translate_hy_get(size.clone()), || Act::TranslateHyGet, on),
+        None if fit == Some(Fit::No) => remove().into_any_element(),
+        None => {
+            let value = tr::hy_wanted();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .flex_shrink_0()
+                .child(remove())
+                .child(toggle("tg-translateHy", value, s.flipped.contains("translateHy"), click(on, move || Act::Toggle("translateHy", !value))))
+                .into_any_element()
+        }
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .px(px(12.))
+        .py(px(10.))
+        .rounded(px(8.))
+        .bg(c(0x1b1b1b))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_translate_engine_hy()))
+                .child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0x8a8a8a)).child(t::settings_translate_engine_hy_detail(size)))
+                .when_some(note, |d, n| d.child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0xb2b2b2)).child(n))),
+        )
+        .child(control)
+        .into_any_element()
 }
 
 fn display_block(s: &Settings, on: &OnAct) -> AnyElement {

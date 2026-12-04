@@ -4,6 +4,8 @@
 //! that owns the loaded models.
 
 pub mod catalog;
+#[cfg(feature = "hy")]
+pub mod hy;
 pub mod lid;
 pub mod store;
 pub mod text;
@@ -39,9 +41,16 @@ impl Need {
     }
 }
 
+/// Which models made a translation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Firefox,
+    Hy,
+}
+
 #[derive(Debug, Clone)]
 pub enum Outcome {
-    Done { text: String, from: String },
+    Done { text: String, from: String, engine: Engine },
     /// Already in the language asked for.
     Same(String),
     /// No language could be told with confidence.
@@ -132,6 +141,11 @@ pub fn prior<'a>(id: &lid::Identifier, messages: impl IntoIterator<Item = &'a st
 /// `reader` is the language translating into: asking means the reader doubts it's theirs, so
 /// it's named only when the text alone leans that way, never on its writer's habits.
 pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, reader: Option<&str>) -> Detected {
+    detect_among(id, text, prior, reader, &catalog::known)
+}
+
+/// [`detect`], naming only languages `known` says some engine here reads.
+pub fn detect_among(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, reader: Option<&str>, known: &dyn Fn(&str) -> bool) -> Detected {
     let prose = prose(text);
     let Some(mut p) = weigh(id, &prose) else { return Detected::Unknown };
     let lang = |i: usize| model_lang(&id.labels()[i], &prose);
@@ -160,7 +174,7 @@ pub fn detect(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, reader: O
     }
     let best = |ok: &dyn Fn(usize) -> bool| (0..p.len()).filter(|&i| ok(i)).max_by(|&a, &b| p[a].total_cmp(&p[b]));
     let Some(top) = best(&|_| true) else { return Detected::Unknown };
-    let ours = best(&|i| catalog::known(&lang(i)));
+    let ours = best(&|i| known(&lang(i)));
     match ours {
         Some(i) if i == top || p[top] < SURE => {
             if p[i] >= MIN_CONFIDENCE { Detected::Lang(lang(i), p[i]) } else { Detected::Unknown }
@@ -177,7 +191,7 @@ pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 pub type Writer = std::sync::Arc<Vec<String>>;
 
 enum Job {
-    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply },
+    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, refine: Option<Reply> },
     Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
     Forget(String),
 }
@@ -189,6 +203,8 @@ pub struct Translator {
     tx: mpsc::Sender<Job>,
     store: Store,
     phone: bool,
+    #[cfg(feature = "hy")]
+    hy: hy::service::Service,
 }
 
 impl Translator {
@@ -196,11 +212,57 @@ impl Translator {
     pub fn spawn(store: Store, phone: bool) -> Translator {
         let (tx, rx) = mpsc::channel();
         let at = store.clone();
+        #[cfg(feature = "hy")]
+        let hy = hy::service::Service::default();
+        #[cfg(feature = "hy")]
+        let hy_at = hy.clone();
         std::thread::Builder::new()
             .name("translate".into())
-            .spawn(move || Worker { store: at, phone, lid: None, priors: Vec::new(), loaded: Vec::new(), cap: if phone { 2 } else { 4 } }.run(rx))
+            .spawn(move || {
+                Worker {
+                    store: at,
+                    phone,
+                    lid: None,
+                    priors: Vec::new(),
+                    loaded: Vec::new(),
+                    cap: if phone { 2 } else { 4 },
+                    #[cfg(feature = "hy")]
+                    hy: hy_at,
+                }
+                .run(rx)
+            })
             .expect("the translation thread starts");
-        Translator { tx, store, phone }
+        Translator {
+            tx,
+            store,
+            phone,
+            #[cfg(feature = "hy")]
+            hy,
+        }
+    }
+
+    /// Hy on, with its model and where it runs, or off.
+    #[cfg(feature = "hy")]
+    pub fn set_hy(&self, config: Option<hy::service::Config>) {
+        self.hy.configure(config);
+    }
+
+    /// Whether Hy is on.
+    pub fn hy(&self) -> bool {
+        #[cfg(feature = "hy")]
+        return self.hy.active();
+        #[cfg(not(feature = "hy"))]
+        false
+    }
+
+    /// Whether some engine here can translate `from` into `to`, given its models.
+    pub fn supported(&self, from: &str, to: &str) -> bool {
+        from != to && (catalog::route(from, to, self.phone).is_some() || (self.hy() && hy_reads(from) && hy_reads(to)))
+    }
+
+    /// Whether some engine here reads `lang`.
+    pub fn known(&self, lang: &str) -> bool {
+        catalog::known(lang) || (self.hy() && hy_reads(lang))
     }
 
     pub fn store(&self) -> &Store {
@@ -215,7 +277,14 @@ impl Translator {
     /// messages as the prior (see [`detect`]). `asked`: the reader asked for this message, so
     /// doubts it's in their language; an automatic translation takes no such hint.
     pub fn translate(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply) {
-        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply });
+        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, refine: None });
+    }
+
+    /// [`Translator::translate`], and where Hy does better than the instant Firefox translation
+    /// `reply` gets, Hy's arrives at `refine` some seconds later. `refine` is dropped unrun when
+    /// there's nothing better to come.
+    pub fn translate_refined(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, refine: Reply) {
+        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, refine: Some(refine) });
     }
 
     pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
@@ -226,6 +295,15 @@ impl Translator {
     pub fn forget(&self, d: &Direction) {
         let _ = self.tx.send(Job::Forget(d.id()));
     }
+}
+
+/// What the Firefox worker made of a job.
+enum Step {
+    Now(Outcome),
+    /// Firefox's translation, and Hy's to follow from this language.
+    Then(Outcome, String),
+    /// Hy's alone, from this language.
+    Hy(String),
 }
 
 struct Loaded {
@@ -242,6 +320,53 @@ struct Worker {
     priors: Vec<(Writer, Option<Vec<f32>>)>,
     loaded: Vec<Loaded>,
     cap: usize,
+    #[cfg(feature = "hy")]
+    hy: hy::service::Service,
+}
+
+fn hy_reads(lang: &str) -> bool {
+    #[cfg(feature = "hy")]
+    return hy::knows(lang);
+    #[cfg(not(feature = "hy"))]
+    {
+        let _ = lang;
+        false
+    }
+}
+
+/// How a translation will be made, given what's installed and whether Hy is on.
+#[derive(Debug)]
+enum Plan {
+    Firefox(Vec<&'static Direction>),
+    /// Firefox now, Hy's better one after.
+    FirefoxThenHy(Vec<&'static Direction>),
+    Hy,
+    Missing(Vec<&'static Direction>),
+    Unsupported(String),
+}
+
+fn plan(store: &Store, from: &str, to: &str, phone: bool, hy: bool) -> Plan {
+    let hy_can = hy && hy_reads(from) && hy_reads(to);
+    #[cfg(feature = "hy")]
+    let hy_better = hy_can && hy::better(from, to);
+    #[cfg(not(feature = "hy"))]
+    let hy_better = false;
+    let route = if catalog::known(from) { catalog::route(from, to, phone) } else { None };
+    match route {
+        Some(r) => {
+            let missing: Vec<_> = r.iter().copied().filter(|d| !store.installed(d)).collect();
+            match (missing.is_empty(), hy_better, hy_can) {
+                (true, true, _) => Plan::FirefoxThenHy(r),
+                (true, false, _) => Plan::Firefox(r),
+                (false, _, true) => Plan::Hy,
+                (false, _, false) => Plan::Missing(missing),
+            }
+        }
+        None if hy_can => Plan::Hy,
+        None if !catalog::known(from) && !hy_reads(from) => Plan::Unsupported(from.to_string()),
+        None if !catalog::known(from) && !hy => Plan::Unsupported(from.to_string()),
+        None => Plan::Unsupported(to.to_string()),
+    }
 }
 
 impl Worker {
@@ -265,13 +390,23 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, writer, asked, from, to, reply } => {
+                Job::Translate { text, writer, asked, from, to, reply, refine } => {
                     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to)))
-                        .unwrap_or_else(|_| Outcome::Failed("the translation engine stopped".into()));
-                    reply(out);
+                        .unwrap_or_else(|_| Step::Now(Outcome::Failed("the translation engine stopped".into())));
+                    match out {
+                        Step::Now(o) => reply(o),
+                        Step::Then(o, from) => {
+                            reply(o);
+                            if let Some(refine) = refine {
+                                self.hy_job(text, from, to, refine);
+                            }
+                        }
+                        Step::Hy(from) => self.hy_job(text, from, to, reply),
+                    }
                 }
                 Job::Detect { text, writer, reply } => {
-                    let got = self.detect(&text, &writer, None).unwrap_or(Detected::Unknown);
+                    let hy = self.hy_on();
+                    let got = self.detect(&text, &writer, None, hy).unwrap_or(Detected::Unknown);
                     reply(got);
                 }
                 Job::Forget(id) => self.loaded.retain(|l| l.id != id),
@@ -287,7 +422,7 @@ impl Worker {
         Ok(self.lid.as_ref().unwrap())
     }
 
-    fn detect(&mut self, text: &str, writer: &Writer, reader: Option<&str>) -> Result<Detected, String> {
+    fn detect(&mut self, text: &str, writer: &Writer, reader: Option<&str>, hy: bool) -> Result<Detected, String> {
         self.identifier()?;
         let id = self.lid.as_ref().unwrap();
         const KEEP: usize = 16;
@@ -301,49 +436,75 @@ impl Worker {
                 self.priors.len() - 1
             }
         };
-        Ok(detect(id, text, self.priors[at].1.as_deref(), reader))
+        let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
+        Ok(detect_among(id, text, self.priors[at].1.as_deref(), reader, &known))
     }
 
-    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str) -> Outcome {
+    fn hy_on(&self) -> bool {
+        #[cfg(feature = "hy")]
+        return self.hy.active();
+        #[cfg(not(feature = "hy"))]
+        false
+    }
+
+    #[cfg(feature = "hy")]
+    fn hy_job(&self, text: String, from: String, to: String, reply: Reply) {
+        let lang = from.clone();
+        self.hy.submit(from, to, text, Box::new(move |r| {
+            reply(match r {
+                Ok(text) => Outcome::Done { text, from: lang, engine: Engine::Hy },
+                Err(e) => Outcome::Failed(e),
+            })
+        }));
+    }
+
+    #[cfg(not(feature = "hy"))]
+    fn hy_job(&self, _: String, _: String, _: String, reply: Reply) {
+        reply(Outcome::Failed("Hy is not in this build".into()));
+    }
+
+    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str) -> Step {
+        let hy = self.hy_on();
         let from = match from {
             Some(f) => f,
             None => {
                 if !self.store.has_lid() {
-                    return Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } };
+                    return Step::Now(Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } });
                 }
-                match self.detect(text, writer, asked.then_some(to)) {
+                match self.detect(text, writer, asked.then_some(to), hy) {
                     Ok(Detected::Lang(lang, p)) => {
-                        if p < SURE && catalog::route(&lang, to, self.phone).is_some_and(|r| r.iter().any(|d| !self.store.installed(d))) {
-                            return Outcome::Unknown;
+                        if p < SURE && matches!(plan(&self.store, &lang, to, self.phone, hy), Plan::Missing(_)) {
+                            return Step::Now(Outcome::Unknown);
                         }
                         lang
                     }
-                    Ok(Detected::Unknown) => return Outcome::Unknown,
-                    Ok(Detected::Unsupported(lang)) => return Outcome::Unsupported(lang),
-                    Err(e) => return Outcome::Failed(e),
+                    Ok(Detected::Unknown) => return Step::Now(Outcome::Unknown),
+                    Ok(Detected::Unsupported(lang)) => return Step::Now(Outcome::Unsupported(lang)),
+                    Err(e) => return Step::Now(Outcome::Failed(e)),
                 }
             }
         };
         if from == to {
-            return Outcome::Same(from);
+            return Step::Now(Outcome::Same(from));
         }
-        if !catalog::known(&from) {
-            return Outcome::Unsupported(from);
-        }
-        let Some(route) = catalog::route(&from, to, self.phone) else { return Outcome::Unsupported(to.to_string()) };
-        let missing: Vec<_> = route.iter().copied().filter(|d| !self.store.installed(d)).collect();
-        if !missing.is_empty() {
-            return Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } };
-        }
+        let (route, then_hy) = match plan(&self.store, &from, to, self.phone, hy) {
+            Plan::Firefox(r) => (r, false),
+            Plan::FirefoxThenHy(r) => (r, true),
+            Plan::Hy => return Step::Hy(from),
+            Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
+            Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
+        };
         let mut out = text.to_string();
         for d in &route {
             let engine = match self.engine(d) {
                 Ok(e) => e,
-                Err(e) => return Outcome::Failed(e),
+                Err(_) if then_hy => return Step::Hy(from),
+                Err(e) => return Step::Now(Outcome::Failed(e)),
             };
             out = translate_pieces(engine, &out, d.to);
         }
-        Outcome::Done { text: out, from }
+        let done = Outcome::Done { text: out, from: from.clone(), engine: Engine::Firefox };
+        if then_hy { Step::Then(done, from) } else { Step::Now(done) }
     }
 
     fn engine(&mut self, d: &'static Direction) -> Result<&fxtranslate::engine::Engine, String> {
@@ -512,6 +673,45 @@ mod tests {
     fn full_width_stops_gain_a_space() {
         assert_eq!(space_sentences("戻ります。迎えに来て？"), "戻ります。 迎えに来て？");
         assert_eq!(space_sentences("Hallo. Welt"), "Hallo. Welt");
+    }
+
+    /// A store with `pairs` installed, as sparse files of the pinned sizes.
+    fn store_with(pairs: &[(&str, &str)]) -> Store {
+        let root = std::env::temp_dir().join(format!("vt-plan-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = Store::new(&root);
+        for (f, t) in pairs {
+            let d = catalog::direction(f, t, false).unwrap();
+            std::fs::create_dir_all(store.dir(d)).unwrap();
+            for file in d.files {
+                std::fs::File::create(store.path(d, file)).unwrap().set_len(file.size).unwrap();
+            }
+            store.seal(d).unwrap();
+        }
+        store
+    }
+
+    #[test]
+    fn firefox_alone_without_hy() {
+        let store = store_with(&[("de", "en")]);
+        assert!(matches!(plan(&store, "de", "en", false, false), Plan::Firefox(_)));
+        assert!(matches!(plan(&store, "it", "en", false, false), Plan::Missing(m) if m.len() == 1));
+        assert!(matches!(plan(&store, "sw", "en", false, false), Plan::Unsupported(l) if l == "sw"));
+        let _ = std::fs::remove_dir_all(store.root());
+    }
+
+    #[cfg(feature = "hy")]
+    #[test]
+    fn hy_takes_what_it_wins_and_what_firefox_lacks() {
+        let store = store_with(&[("de", "en"), ("it", "en")]);
+        assert!(matches!(plan(&store, "de", "en", false, true), Plan::FirefoxThenHy(_)), "instant, then Hy's");
+        assert!(matches!(plan(&store, "it", "en", false, true), Plan::Firefox(_)), "a tie stays instant");
+        assert!(matches!(plan(&store, "pl", "en", false, true), Plan::Hy), "a tie not downloaded needs no download");
+        assert!(matches!(plan(&store, "en", "ko", false, true), Plan::Hy));
+        assert!(matches!(plan(&store, "sw", "en", false, true), Plan::Hy), "Hy only");
+        assert!(matches!(plan(&store, "bs", "en", false, true), Plan::Missing(_)), "Firefox only");
+        assert!(matches!(plan(&store, "en", "xx", false, true), Plan::Unsupported(l) if l == "xx"));
+        let _ = std::fs::remove_dir_all(store.root());
     }
 
     #[test]

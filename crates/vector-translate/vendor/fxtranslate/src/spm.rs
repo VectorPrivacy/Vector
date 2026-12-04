@@ -18,9 +18,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-/// The whitespace marker SentencePiece substitutes for spaces (U+2581).
-const SPACE: char = '\u{2581}';
-/// UTF-8 bytes of `SPACE` (U+2581).
+/// UTF-8 bytes of the whitespace marker SentencePiece substitutes for spaces (U+2581).
 const SPACE_BYTES: &[u8] = "\u{2581}".as_bytes();
 
 /// SentencePiece piece types, from the `ModelProto` (`type` enum).
@@ -293,22 +291,28 @@ impl SpmVocab {
             .unwrap_or("")
     }
 
-    /// Decode token ids back to text: concatenate pieces, turn `▁` into spaces,
-    /// strip the leading space, and skip control/unknown pieces.
-    pub fn decode(&self, ids: &[u32]) -> String {
-        let mut out = String::new();
-        for &id in ids {
-            let t = self
-                .types
-                .get(id as usize)
-                .copied()
-                .unwrap_or(PieceType::Normal);
-            if t == PieceType::Control || t == PieceType::Unknown {
-                continue;
-            }
-            out.push_str(self.piece(id));
+    /// The bytes an id contributes to decoded text: none for control and unknown
+    /// pieces, the raw byte for a `<0xNN>` byte-fallback piece, the piece otherwise.
+    fn piece_bytes(&self, id: u32) -> &[u8] {
+        match self.types.get(id as usize).copied().unwrap_or(PieceType::Normal) {
+            PieceType::Control | PieceType::Unknown => &[],
+            PieceType::Byte => match parse_byte_piece(self.piece(id)) {
+                Some(b) => &BYTES[b as usize..b as usize + 1],
+                None => &[],
+            },
+            _ => self.piece(id).as_bytes(),
         }
-        out.replace(SPACE, " ").trim_start().to_string()
+    }
+
+    /// Decode token ids back to text: concatenate pieces (byte-fallback pieces as
+    /// their raw bytes), turn `▁` into spaces, strip the leading space, and skip
+    /// control/unknown pieces. A byte run that is not valid UTF-8 becomes U+FFFD.
+    pub fn decode(&self, ids: &[u32]) -> String {
+        let mut raw = Vec::with_capacity(ids.len() * 4);
+        for &id in ids {
+            raw.extend_from_slice(self.piece_bytes(id));
+        }
+        render(&raw, None).trim_start().to_string()
     }
 
     /// Like [`decode`](Self::decode), but also returns each input id's byte range
@@ -322,46 +326,15 @@ impl SpmVocab {
     /// a piece's range covers exactly the bytes it produced in the final string,
     /// so the ranges tile the output in order.
     pub fn decode_with_offsets(&self, ids: &[u32]) -> (String, Vec<Range<usize>>) {
-        // Build the raw concatenation and each id's byte range within it.
-        let mut raw = String::new();
+        let mut raw = Vec::with_capacity(ids.len() * 4);
         let mut raw_ranges: Vec<Range<usize>> = Vec::with_capacity(ids.len());
         for &id in ids {
             let start = raw.len();
-            let t = self
-                .types
-                .get(id as usize)
-                .copied()
-                .unwrap_or(PieceType::Normal);
-            if !(t == PieceType::Control || t == PieceType::Unknown) {
-                raw.push_str(self.piece(id));
-            }
+            raw.extend_from_slice(self.piece_bytes(id));
             raw_ranges.push(start..raw.len());
         }
-
-        // Rewrite `▁` (3 bytes) → " " (1 byte), building a map from each raw byte
-        // offset to its offset in the converted (pre-trim) string. `conv[b]` =
-        // converted offset of raw byte `b`; length raw.len()+1. Bytes are copied
-        // verbatim (a multi-byte UTF-8 char passes through unchanged), so building
-        // the buffer as bytes and validating once at the end preserves the text.
-        let raw_bytes = raw.as_bytes();
-        let mut converted: Vec<u8> = Vec::with_capacity(raw.len());
         let mut conv = vec![0usize; raw.len() + 1];
-        let mut b = 0usize;
-        while b < raw.len() {
-            conv[b] = converted.len();
-            if raw_bytes[b..].starts_with(SPACE_BYTES) {
-                converted.push(b' ');
-                // The 2 continuation bytes of `▁` map to the same offset.
-                conv[b + 1] = converted.len();
-                conv[b + 2] = converted.len();
-                b += SPACE_BYTES.len();
-            } else {
-                converted.push(raw_bytes[b]);
-                b += 1;
-            }
-        }
-        conv[raw.len()] = converted.len();
-        let converted = String::from_utf8(converted).expect("piece bytes stay valid UTF-8");
+        let converted = render(&raw, Some(&mut conv));
 
         // `trim_start()` drops leading Unicode whitespace; shift every mapped
         // offset left by the trimmed byte count, clamped to the trimmed range so a
@@ -377,6 +350,51 @@ impl SpmVocab {
             .collect();
         (out, ranges)
     }
+}
+
+/// Every byte value once, so a byte piece can lend a one-byte slice.
+static BYTES: [u8; 256] = {
+    let mut a = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        a[i] = i as u8;
+        i += 1;
+    }
+    a
+};
+
+/// Raw decoded bytes to text: `▁` becomes a space, valid UTF-8 is copied, and
+/// each byte that starts no valid char becomes U+FFFD. With `conv`, records the
+/// output offset of every raw byte offset (length `raw.len() + 1`); the bytes
+/// inside one output char share its end offset.
+fn render(raw: &[u8], mut conv: Option<&mut [usize]>) -> String {
+    let mut out: Vec<u8> = Vec::with_capacity(raw.len());
+    let mut b = 0usize;
+    while b < raw.len() {
+        if let Some(c) = conv.as_deref_mut() {
+            c[b] = out.len();
+        }
+        let n = if raw[b..].starts_with(SPACE_BYTES) {
+            out.push(b' ');
+            SPACE_BYTES.len()
+        } else if let Some(n) = utf8_char_len(&raw[b..]) {
+            out.extend_from_slice(&raw[b..b + n]);
+            n
+        } else {
+            out.extend_from_slice("\u{FFFD}".as_bytes());
+            1
+        };
+        if let Some(c) = conv.as_deref_mut() {
+            for k in 1..n {
+                c[b + k] = out.len();
+            }
+        }
+        b += n;
+    }
+    if let Some(c) = conv {
+        c[raw.len()] = out.len();
+    }
+    String::from_utf8(out).expect("render emits only valid UTF-8")
 }
 
 /// The SentencePiece normalizer: the `precompiled_charsmap` (a darts-clone
@@ -721,6 +739,39 @@ mod tests {
         assert_eq!(&text[ranges[3].clone()], " world");
         // Ranges tile the output contiguously in order.
         assert_eq!(ranges[3].end, text.len());
+    }
+
+    #[test]
+    fn decode_byte_pieces_as_bytes() {
+        let mut pieces: Vec<String> = vec!["<ctrl>".into(), "\u{2581}ok".into()];
+        let mut types = vec![PieceType::Control, PieceType::Normal];
+        for b in 0..=255u32 {
+            pieces.push(format!("<0x{b:02X}>"));
+            types.push(PieceType::Byte);
+        }
+        let n = pieces.len();
+        let vocab = SpmVocab {
+            pieces,
+            types,
+            scores: vec![0.0; n],
+            by_piece: HashMap::new(),
+            eos_id: 0,
+            unk_id: 0,
+            max_piece_bytes: 8,
+            min_score: 0.0,
+            normalizer: Normalizer::from_spec(&[]),
+            byte_pieces: Box::new([None; 256]),
+        };
+        let byte = |b: u8| 2 + b as u32;
+        let ids = [1, byte(b' '), byte(b'^'), byte(b'_'), byte(b'^')];
+        assert_eq!(vocab.decode(&ids), "ok ^_^");
+        let heart: Vec<u32> = "\u{2764}".bytes().map(byte).collect();
+        let (text, ranges) = vocab.decode_with_offsets(&heart);
+        assert_eq!(text, "\u{2764}");
+        assert_eq!(text, vocab.decode(&heart));
+        assert_eq!(&text[ranges[0].clone()], "\u{2764}");
+        assert!(ranges[1..].iter().all(|r| r.is_empty() && r.start == text.len()));
+        assert_eq!(vocab.decode(&[1, byte(0xE2)]), "ok\u{FFFD}");
     }
 
     #[test]
