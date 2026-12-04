@@ -144,9 +144,10 @@ fn kind(head: &[u8], key: &Key) -> Kind {
     if head[4..8] != key.id {
         return Kind::Foreign;
     }
-    let mut nonce = [0u8; 12];
-    nonce.copy_from_slice(&head[8..HEADER]);
-    Kind::Sealed(nonce)
+    match head[8..HEADER].try_into() {
+        Ok(nonce) => Kind::Sealed(nonce),
+        Err(_) => Kind::Plain,
+    }
 }
 
 /// Sealed `plain`, ready to write.
