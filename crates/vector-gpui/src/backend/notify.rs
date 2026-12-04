@@ -325,6 +325,8 @@ pub fn recount() {
             STATE.lock().await.unread_seed(counts);
         }
         let total = STATE.lock().await.sum_unread();
+        #[cfg(target_family = "wasm")]
+        super::push::badge(total as u64);
         vector_core::emit_event("unread_total", &json!(total));
     });
 }

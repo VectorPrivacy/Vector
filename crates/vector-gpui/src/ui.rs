@@ -637,7 +637,7 @@ enum PopupAct {
     #[cfg(target_os = "android")]
     Background,
     /// The offer of Notify When Closed after sign-in.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
     Push,
     OpenWeb(String),
     DeleteChannel {
@@ -3534,6 +3534,16 @@ impl VectorApp {
             cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
             this.update(cx, |this, cx| {
                 if this.popup.is_none() && backend::notify::web_offer_due() {
+                    if backend::push::status() == Some(backend::push::Push::Off) {
+                        let mut p = kit::Popup::notice(t::settings_push_offer_title());
+                        p.text = Some(t::settings_push_offer_text());
+                        p.icon = Some("icons/vector_bell.svg");
+                        p.confirm = t::settings_push_allow();
+                        p.cancel = Some(t::settings_push_not_now());
+                        this.popup = Some((p, PopupAct::Push));
+                        cx.notify();
+                        return;
+                    }
                     let mut popup = kit::Popup::notice(t::settings_page_notifications());
                     popup.text = Some(t::notify_web_offer_text());
                     popup.confirm = t::notify_web_allow();
@@ -3545,6 +3555,8 @@ impl VectorApp {
             .ok();
         })
         .detach();
+        #[cfg(target_family = "wasm")]
+        let _ = backend::run(backend::push::signed_in());
         let _ = backend::run(async {
             sync::fetch_messages(true).await;
             sync::notifs();
@@ -3772,14 +3784,25 @@ impl VectorApp {
     }
 
     /// Notify When Closed on or off; an endpoint arrives later as `push_state`.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
     fn set_push(&mut self, on: bool, cx: &mut Context<Self>) {
         if let Some(s) = self.settings.as_mut() {
             s.push = Some(backend::push::Push::Busy);
         }
+        #[cfg(target_os = "android")]
         let rx = backend::run(async move {
             if on { backend::push::enable() } else { backend::push::disable().await }
         });
+        #[cfg(target_family = "wasm")]
+        let rx = {
+            let enabling = on.then(backend::push::enable);
+            backend::run(async move {
+                match enabling {
+                    Some(f) => f.await,
+                    None => backend::push::disable().await,
+                }
+            })
+        };
         cx.spawn(async move |this, cx| {
             let out = rx.await.unwrap_or(Ok(()));
             this.update(cx, |this, cx| {
@@ -6675,7 +6698,7 @@ impl VectorApp {
             PopupAct::Notice => {}
             #[cfg(target_os = "android")]
             PopupAct::Background => {}
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_family = "wasm"))]
             PopupAct::Push => self.set_push(true, cx),
             #[cfg(target_family = "wasm")]
             PopupAct::WebNotifications => backend::notify::web_request_permission(),
@@ -20823,9 +20846,9 @@ impl VectorApp {
             Act::Push(on) => {
                 s.flipped.insert("push");
                 s.push = Some(backend::push::Push::Busy);
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_family = "wasm"))]
                 self.set_push(on, cx);
-                #[cfg(not(target_os = "android"))]
+                #[cfg(not(any(target_os = "android", target_family = "wasm")))]
                 let _ = on;
             }
             Act::BatteryWarning => {

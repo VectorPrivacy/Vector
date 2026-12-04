@@ -105,13 +105,7 @@ pub mod voice {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__voice.rs"));
 }
 pub mod messaging;
-#[cfg(not(target_family = "wasm"))]
 pub mod mic;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod mic {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__mic.rs"));
-}
 pub mod network;
 pub mod notify;
 pub mod packs;
@@ -119,10 +113,8 @@ pub mod prefs;
 #[cfg(not(target_family = "wasm"))]
 pub mod push;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod push {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__push.rs"));
-}
+#[path = "webpush.rs"]
+pub mod push;
 pub mod security;
 #[cfg(not(target_family = "wasm"))]
 pub mod biometric;
