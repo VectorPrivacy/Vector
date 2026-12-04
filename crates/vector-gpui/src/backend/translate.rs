@@ -312,7 +312,7 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
     let mut resumes = 0;
     loop {
         let from = sink.written();
-        let mut req = client.get(url);
+        let mut req = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await;
         if from > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
