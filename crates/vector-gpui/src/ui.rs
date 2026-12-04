@@ -3602,7 +3602,7 @@ impl VectorApp {
                 {
                     let mut store = self.store.borrow_mut();
                     store.my_npub = boot.npub;
-                    store.profiles = boot
+                    *store.profiles.edit() = boot
                         .profiles
                         .into_iter()
                         .map(|p| (p.id.clone(), Box::new(crate::data::UiProfile::from(p))))
@@ -3895,7 +3895,7 @@ impl VectorApp {
             "community_nicknames" if self.live => {
                 if let Some(id) = payload.get("community_id").and_then(Value::as_str) {
                     let named = backend::community::nicknames(id);
-                    self.store.borrow_mut().nicknames.insert(id.to_string(), named);
+                    self.store.borrow_mut().nicknames.edit().insert(id.to_string(), named);
                     self.refresh_rows(false);
                 }
             }
@@ -3911,7 +3911,7 @@ impl VectorApp {
             "profile_nick_changed" => {
                 let id = payload.get("profile_id").and_then(Value::as_str).unwrap_or_default();
                 let nick = payload.get("value").and_then(Value::as_str).unwrap_or_default().to_string();
-                if let Some(p) = self.store.borrow_mut().profiles.get_mut(id) {
+                if let Some(p) = self.store.borrow_mut().profiles.edit().get_mut(id) {
                     p.nickname = nick;
                 }
             }
@@ -4238,7 +4238,7 @@ impl VectorApp {
                     let mut store = self.store.borrow_mut();
                     let same = store.profiles.get(&p.id).is_some_and(|q| **q == p);
                     let npub = p.id.clone();
-                    store.profiles.insert(npub.clone(), Box::new(p));
+                    store.profiles.edit().insert(npub.clone(), Box::new(p));
                     if same {
                         self.scoped = true;
                     } else if npub != store.my_npub {
@@ -7874,7 +7874,7 @@ impl VectorApp {
                                     .child(crate::pane::cached(
                                         &self.panes.members,
                                         gpui::StyleRefinement::default().w(px(240.)).flex_shrink_0().h_full(),
-                                        move |app, _, cx| app.members_pane(&id, cx),
+                                        move |app, window, cx| app.members_pane(&id, window, cx),
                                         cx,
                                     ))
                                     .into_any_element(),
@@ -10454,7 +10454,7 @@ impl VectorApp {
         let me = store.my_npub.clone();
         if lock == "blocked" {
             let Some(frank) = store.profiles.iter().find(|(_, p)| p.name == "frank").map(|(n, _)| n.clone()) else { return };
-            if let Some(p) = store.profiles.get_mut(&frank) {
+            if let Some(p) = store.profiles.edit().get_mut(&frank) {
                 p.is_blocked = true;
             }
             drop(store);
@@ -10603,13 +10603,13 @@ impl VectorApp {
         )
     }
 
-    fn members_pane(&mut self, id: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn members_pane(&mut self, id: &str, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.clone();
         let store = store.borrow();
         let on_community = self.on_community_act(cx);
         match self.community.as_ref().and_then(|v| Some((v, store.community(&v.id)?))) {
             Some((view, com)) => {
-                crate::community::members_panel(&store, id, view, com, &on_community, &self.anchors, cx).into_any_element()
+                crate::community::members_panel(&store, id, view, com, &on_community, &self.anchors, f32::from(window.viewport_size().height), cx).into_any_element()
             }
             None => div().into_any_element(),
         }
@@ -12888,10 +12888,11 @@ impl VectorApp {
             };
             self.community = Some(crate::community::View {
                 id: id.clone(),
-                unlisted,
+                unlisted: unlisted.into(),
                 loading: self.live && members.is_empty(),
-                members,
-                admins,
+                members: members.into(),
+                admins: admins.into(),
+                sorted: Default::default(),
                 panel: !self.live || backend::prefs::sql("ws_members_open").as_deref() != Some("false"),
                 find: crate::search::Search::new(search.clone(), Default::default()),
                 search,
@@ -12901,7 +12902,7 @@ impl VectorApp {
             self.check_raid(id.clone(), cx);
             if self.live {
                 let named = backend::community::nicknames(&id);
-                self.store.borrow_mut().nicknames.insert(id.clone(), named);
+                self.store.borrow_mut().nicknames.edit().insert(id.clone(), named);
                 self.reload_roster(id.clone(), cx);
             }
         }
@@ -12927,14 +12928,21 @@ impl VectorApp {
                 let mut changed = !*QUIET_REFRESH;
                 if let Some(v) = this.community.as_mut().filter(|v| v.id == id) {
                     if let Ok((members, admins, unlisted, graph)) = read {
-                        changed |= v.members != members || v.admins != admins || v.unlisted != unlisted;
+                        changed |= *v.members != members || *v.admins != admins || *v.unlisted != unlisted;
                         this.store
                             .borrow_mut()
                             .rosters
                             .insert(id.clone(), (members.clone(), admins.clone(), unlisted.clone()));
-                        v.members = members;
-                        v.admins = admins;
-                        v.unlisted = unlisted;
+                        // Only a real change counts, so the sorted roster isn't rebuilt for nothing.
+                        if *v.members != members {
+                            *v.members.edit() = members;
+                        }
+                        if *v.admins != admins {
+                            *v.admins.edit() = admins;
+                        }
+                        if *v.unlisted != unlisted {
+                            *v.unlisted.edit() = unlisted;
+                        }
                         if let Some(graph) = graph.as_ref() {
                             let src = {
                                 use std::hash::{Hash, Hasher};
@@ -12944,7 +12952,7 @@ impl VectorApp {
                             };
                             let mut store = this.store.borrow_mut();
                             if store.role_graph_src.get(&id) != Some(&src) || !store.role_graphs.contains_key(&id) {
-                                store.role_graphs.insert(id.clone(), crate::community::Graph::parse(graph));
+                                store.role_graphs.edit().insert(id.clone(), crate::community::Graph::parse(graph));
                                 store.role_graph_src.insert(id.clone(), src);
                                 changed = true;
                             }
@@ -15756,7 +15764,7 @@ impl VectorApp {
     ) {
         if !self.live {
             let mut store = self.store.borrow_mut();
-            let named = store.nicknames.entry(community).or_default();
+            let named = store.nicknames.edit().entry(community).or_default();
             if nick.is_empty() {
                 named.remove(&npub);
             } else {
@@ -15778,7 +15786,7 @@ impl VectorApp {
                 match res {
                     Ok(()) => {
                         let named = backend::community::nicknames(&community);
-                        this.store.borrow_mut().nicknames.insert(community, named);
+                        this.store.borrow_mut().nicknames.edit().insert(community, named);
                     }
                     Err(e) => this.show_toast(&e, cx),
                 }
@@ -18088,7 +18096,7 @@ impl VectorApp {
                     store.hidden_banners = hidden;
                     if let Some((id, n)) = named {
                         changed |= store.nicknames.get(&id) != Some(&n);
-                        store.nicknames.insert(id, n);
+                        store.nicknames.edit().insert(id, n);
                     }
                     changed
                 };
@@ -18356,7 +18364,7 @@ impl VectorApp {
                 let name = e.name.read(cx).text().trim().to_string();
                 let about = e.bio.read(cx).text().trim().to_string();
                 let (name_changed, about_changed) = (name != e.snap_name, about != e.snap_about);
-                if let Some(me) = self.store.borrow_mut().profiles.get_mut(&npub) {
+                if let Some(me) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
                     me.name = name.clone();
                     me.set_about(about.clone());
                     if e.removed_banner {
@@ -21679,7 +21687,7 @@ impl VectorApp {
             .profiles
             .get(npub)
             .map(|p| p.banner_cached().to_string());
-        if banner && let Some(me) = self.store.borrow_mut().profiles.get_mut(npub) {
+        if banner && let Some(me) = self.store.borrow_mut().profiles.edit().get_mut(npub) {
             me.set_banner_cached(pick.path.to_string_lossy().into_owned());
         }
         if !self.live {
@@ -21696,7 +21704,7 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 if banner
                     && let (Some(me), Some(prev)) =
-                        (this.store.borrow_mut().profiles.get_mut(&npub), prev)
+                        (this.store.borrow_mut().profiles.edit().get_mut(&npub), prev)
                 {
                     me.set_banner_cached(prev);
                 }
@@ -21799,7 +21807,7 @@ impl VectorApp {
 
     fn set_blocked_toast(&mut self, npub: String, block: bool, done: SharedString, cx: &mut Context<Self>) {
         if !self.live {
-            if let Some(p) = self.store.borrow_mut().profiles.get_mut(&npub) {
+            if let Some(p) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
                 p.is_blocked = block;
             }
             self.show_toast(&done, cx);
@@ -21813,7 +21821,7 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             let Ok(true) = rx.await else { return };
             this.update(cx, |this, cx| {
-                if let Some(p) = this.store.borrow_mut().profiles.get_mut(&npub) {
+                if let Some(p) = this.store.borrow_mut().profiles.edit().get_mut(&npub) {
                     p.is_blocked = block;
                 }
                 this.show_toast(&done, cx);
@@ -21831,7 +21839,7 @@ impl VectorApp {
             cx.notify();
             return;
         }
-        if let Some(p) = self.store.borrow_mut().profiles.get_mut(&npub) {
+        if let Some(p) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
             p.nickname = nick.clone();
         }
         cx.notify();
@@ -22027,6 +22035,7 @@ impl VectorApp {
             .store
             .borrow_mut()
             .profiles
+            .edit()
             .get_mut(&me)
             .map(|p| std::mem::replace(&mut p.status_mut().title, status.clone()));
         cx.notify();
@@ -22039,7 +22048,7 @@ impl VectorApp {
                 return;
             }
             this.update(cx, |this, cx| {
-                if let (Some(old), Some(p)) = (old, this.store.borrow_mut().profiles.get_mut(&me)) {
+                if let (Some(old), Some(p)) = (old, this.store.borrow_mut().profiles.edit().get_mut(&me)) {
                     p.status_mut().title = old;
                 }
                 let mut popup = kit::Popup::notice(t::profile_status_failed());

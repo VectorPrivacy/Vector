@@ -181,7 +181,7 @@ impl VectorApp {
                 match res {
                     Ok(Ok(())) => {
                         if let Some(v) = this.community.as_mut().filter(|v| v.id == community) {
-                            v.members.retain(|m| *m != npub);
+                            v.members.edit().retain(|m| *m != npub);
                         }
                         this.reload_communities(cx);
                     }

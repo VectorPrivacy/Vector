@@ -269,9 +269,64 @@ impl Community {
 
 pub type Roster = (Vec<String>, Vec<String>, HashMap<String, String>);
 
+/// A field read freely but changed only through [`Watched::edit`], which counts the change: a
+/// view that caches what it derived from the field rebuilds when the count moves.
+#[derive(Default)]
+pub struct Watched<T> {
+    value: T,
+    seq: u64,
+}
+
+impl<T> Watched<T> {
+    pub fn new(value: T) -> Self {
+        Self { value, seq: 0 }
+    }
+
+    /// The field, for a change.
+    pub fn edit(&mut self) -> &mut T {
+        self.seq += 1;
+        &mut self.value
+    }
+
+    /// How many times it has been handed out for a change.
+    pub fn seq(&self) -> u64 {
+        self.seq
+    }
+}
+
+impl<T> std::ops::Deref for Watched<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T: FromIterator<A>, A> FromIterator<A> for Watched<T> {
+    fn from_iter<I: IntoIterator<Item = A>>(iter: I) -> Self {
+        Self::new(T::from_iter(iter))
+    }
+}
+
+impl<T> From<T> for Watched<T> {
+    fn from(value: T) -> Self {
+        Self::new(value)
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Watched<T>
+where
+    &'a T: IntoIterator,
+{
+    type Item = <&'a T as IntoIterator>::Item;
+    type IntoIter = <&'a T as IntoIterator>::IntoIter;
+    fn into_iter(self) -> Self::IntoIter {
+        (&self.value).into_iter()
+    }
+}
+
 pub struct Store {
     pub my_npub: String,
-    pub profiles: HashMap<String, Box<UiProfile>>,
+    pub profiles: Watched<HashMap<String, Box<UiProfile>>>,
     /// Newest activity first, as the chat list orders them.
     pub chats: Vec<SerializableChat>,
     /// Where relative `avatar_cached` paths resolve.
@@ -325,7 +380,7 @@ pub struct Store {
     /// The PIVX price and its currency, once fetched.
     pub pivx_price: Option<(f64, String)>,
     /// Each community's nicknames, npub → name.
-    pub nicknames: HashMap<String, HashMap<String, String>>,
+    pub nicknames: Watched<HashMap<String, HashMap<String, String>>>,
     /// Each community's last roster read: members, admins, unlisted.
     pub rosters: HashMap<String, Roster>,
     /// Where this account's banner bakes live, once known.
@@ -345,7 +400,7 @@ pub struct Store {
     /// Fixtures' members seen posting outside the Guestbook, by community.
     pub fixture_unlisted: HashMap<String, HashMap<String, String>>,
     /// Each community's role graph, once read: roster sections and name colours.
-    pub role_graphs: HashMap<String, crate::community::Graph>,
+    pub role_graphs: Watched<HashMap<String, crate::community::Graph>>,
     /// A hash of the JSON each role graph was parsed from: a read of the same graph parses nothing.
     pub role_graph_src: HashMap<String, u64>,
     /// Each Community's taggable Roles and @everyone rule, once read.
@@ -556,7 +611,7 @@ impl Store {
             pivx: HashMap::new(),
             pivx_bubbles: HashMap::new(),
             pivx_price: None,
-            nicknames: f.nicknames,
+            nicknames: f.nicknames.into(),
             rosters: HashMap::new(),
             banner_bakes: None,
             banner_shown: Default::default(),
@@ -610,7 +665,7 @@ impl Store {
     pub fn live() -> Self {
         Self {
             my_npub: String::new(),
-            profiles: HashMap::new(),
+            profiles: Default::default(),
             chats: Vec::new(),
             media_root: PathBuf::from("/"),
             frozen_now_ms: None,
@@ -640,7 +695,7 @@ impl Store {
             pivx: HashMap::new(),
             pivx_bubbles: HashMap::new(),
             pivx_price: None,
-            nicknames: HashMap::new(),
+            nicknames: Default::default(),
             rosters: HashMap::new(),
             banner_bakes: None,
             banner_shown: Default::default(),
@@ -651,7 +706,7 @@ impl Store {
             react_checked: HashMap::new(),
             unveiled: HashSet::new(),
             fixture_unlisted: HashMap::new(),
-            role_graphs: HashMap::new(),
+            role_graphs: Default::default(),
             role_graph_src: HashMap::new(),
             mention_rules: HashMap::new(),
             art: HashMap::new(),

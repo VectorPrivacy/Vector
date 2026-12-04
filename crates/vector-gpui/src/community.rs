@@ -10,7 +10,7 @@ use gpui::{AnyElement, App, Entity, FontWeight, SharedString, Window, div, px, s
 use crate::pic::img;
 
 use crate::composer::TextInput;
-use crate::data::{Channel, Community, Store};
+use crate::data::{Channel, Community, Store, Watched};
 use crate::t;
 use crate::theme::*;
 
@@ -128,10 +128,12 @@ pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
 /// The open Community and what its panes hold.
 pub struct View {
     pub id: String,
-    pub members: Vec<String>,
-    pub admins: Vec<String>,
+    pub members: Watched<Vec<String>>,
+    pub admins: Watched<Vec<String>>,
     /// Seen posting outside the Guestbook: npub → `no_join` | `departed`. Listed, never counted.
-    pub unlisted: std::collections::HashMap<String, String>,
+    pub unlisted: Watched<std::collections::HashMap<String, String>>,
+    /// The roster sorted and sectioned, kept until what it was made from changes.
+    pub sorted: RosterCache,
     /// No roster yet, cached or read.
     pub loading: bool,
     pub panel: bool,
@@ -1013,6 +1015,41 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
 const MINI_MEMBERS: usize = 5;
 
 /// The roster's sections, filtered by the search, by rank, or why there are none.
+/// What [`roster`] derives from the members, their names and the role graph, kept so a render
+/// reads it rather than sorting a roster of thousands again. `VECTOR_ROSTER_CACHE=0` sorts
+/// every time.
+#[derive(Default)]
+pub struct RosterCache(std::cell::RefCell<Option<(u64, Rc<Sorted>)>>);
+
+/// The members a roster shows, sorted, and its sections with the members in each (indices into
+/// `everyone`).
+pub struct Sorted {
+    everyone: Vec<String>,
+    sections: Vec<(SharedString, Label, Vec<u32>)>,
+}
+
+/// A section's title: a role's own name, or one the app names (read at render, so a change of
+/// language needs no rebuild).
+enum Label {
+    Role(String),
+    Admin,
+    Members,
+}
+
+static ROSTER_CACHE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("VECTOR_ROSTER_CACHE").as_deref() != Ok("0"));
+
+/// Everything the sort and sections read: a change to any of them rebuilds the cache.
+fn roster_key(store: &Store, open: &str, view: &View, com: &Community, query: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (view.members.seq(), view.admins.seq(), view.unlisted.seq()).hash(&mut h);
+    (store.profiles.seq(), store.nicknames.seq(), store.role_graphs.seq(), store.streamer.on).hash(&mut h);
+    (&store.my_npub, &com.community_id, &com.owner_npub, query).hash(&mut h);
+    // A Private Channel scopes the roster to its readers.
+    com.channel(open).filter(|ch| ch.private).map(|ch| &ch.channel_id).hash(&mut h);
+    h.finish()
+}
+
 pub fn roster<E: ParentElement>(
     d: E,
     store: &Store,
@@ -1057,8 +1094,53 @@ pub fn roster<E: ParentElement>(
         let unnamed = !store.stream_hidden(n) && !named(n);
         (tier, unnamed, store.name_in(n, Some(&com.community_id)).to_lowercase())
     };
-    let mut everyone: Vec<&String> = everyone().filter(matches).collect();
-    everyone.sort_by_cached_key(key);
+    let build = || {
+        let mut everyone: Vec<&String> = everyone().filter(matches).collect();
+        everyone.sort_by_cached_key(key);
+        let mut order: Vec<(String, Label)> = Vec::new();
+        if let Some(g) = graph {
+            let mut heads: Vec<&GraphRole> = g.roles.iter().filter(|r| g.heads(r)).collect();
+            heads.sort_by_key(|r| r.position);
+            order.extend(heads.into_iter().map(|r| (format!("sec-role:{}", r.id), Label::Role(r.name.clone()))));
+        }
+        if order.is_empty() && !graph.is_some_and(|g| g.activated) {
+            order.push(("sec-admin".into(), Label::Admin));
+        }
+        order.push(("sec-members".into(), Label::Members));
+        let at: std::collections::HashMap<&str, usize> = order.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
+        let (admin, members) = (at.get("sec-admin").copied(), order.len() - 1);
+        let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); order.len()];
+        for (i, n) in everyone.iter().enumerate() {
+            // A role the graph no longer defines must not drop its holder off the roster.
+            let ix = match graph.and_then(|g| g.highest(n, |r| g.heads(r))) {
+                Some(r) => order.iter().position(|(k, _)| k.strip_prefix("sec-role:") == Some(r.id.as_str())).unwrap_or(members),
+                None if is_admin(n) => admin.unwrap_or(members),
+                None => members,
+            };
+            buckets[ix].push(i as u32);
+        }
+        Sorted {
+            everyone: everyone.into_iter().cloned().collect(),
+            sections: order.into_iter().zip(buckets).map(|((k, l), b)| (SharedString::from(k), l, b)).collect(),
+        }
+    };
+    let probe = gpui::draw_stats::probe_start();
+    let sorted = if *ROSTER_CACHE {
+        let key = roster_key(store, open, view, com, &query);
+        let mut cache = view.sorted.0.borrow_mut();
+        match cache.as_ref() {
+            Some((k, sorted)) if *k == key => sorted.clone(),
+            _ => {
+                let sorted = Rc::new(build());
+                *cache = Some((key, sorted.clone()));
+                sorted
+            }
+        }
+    } else {
+        Rc::new(build())
+    };
+    gpui::draw_stats::probe_since("roster_sort", probe);
+    let everyone: Vec<&String> = sorted.everyone.iter().collect();
     if finding {
         let colour = |n: &str| graph.filter(|g| g.activated).and_then(|g| g.highest(n, |r| r.color != 0)).map(|r| r.color);
         let people = if query.is_empty() || !view.find.parsed.tokens.is_empty() { Vec::new() } else { everyone };
@@ -1073,27 +1155,19 @@ pub fn roster<E: ParentElement>(
         };
         return d.children(crate::search::mini(&view.find, store, open, rows, people.len(), &find));
     }
-    let mut order: Vec<(String, String)> = Vec::new();
-    if let Some(g) = graph {
-        let mut heads: Vec<&GraphRole> = g.roles.iter().filter(|r| g.heads(r)).collect();
-        heads.sort_by_key(|r| r.position);
-        order.extend(heads.into_iter().map(|r| (format!("sec-role:{}", r.id), r.name.clone())));
-    }
-    if order.is_empty() && !graph.is_some_and(|g| g.activated) {
-        order.push(("sec-admin".into(), t::community_section_admin().into()));
-    }
-    order.push(("sec-members".into(), t::community_section_members().into()));
-    let mut buckets: Vec<Vec<&String>> = vec![Vec::new(); order.len()];
-    for n in everyone {
-        // A role the graph no longer defines must not drop its holder off the roster.
-        let want = match graph.and_then(|g| g.highest(n, |r| g.heads(r))) {
-            Some(r) => format!("sec-role:{}", r.id),
-            None if is_admin(n) => "sec-admin".into(),
-            None => "sec-members".into(),
-        };
-        let ix = order.iter().position(|(k, _)| *k == want).unwrap_or(order.len() - 1);
-        buckets[ix].push(n);
-    }
+    let order: Vec<(String, String)> = sorted
+        .sections
+        .iter()
+        .map(|(k, l, _)| {
+            let label = match l {
+                Label::Role(name) => name.clone(),
+                Label::Admin => t::community_section_admin().into(),
+                Label::Members => t::community_section_members().into(),
+            };
+            (k.to_string(), label)
+        })
+        .collect();
+    let buckets: Vec<Vec<&String>> = sorted.sections.iter().map(|(_, _, b)| b.iter().map(|&i| &sorted.everyone[i as usize]).collect()).collect();
     let colour = |n: &str| graph.filter(|g| g.activated).and_then(|g| g.highest(n, |r| r.color != 0)).map(|r| r.color);
     // Rows outside the viewport (plus a screen of slack) are spacers: a big roster otherwise
     // rebuilds and lays out every member on each frame.
@@ -1172,6 +1246,7 @@ pub fn roster<E: ParentElement>(
                 .when(!closed, |d| {
                     d.when(skip > 0, |d| d.child(div().h(px(skip as f32 * row_h))))
                         .children(list.into_iter().skip(skip).take(take).map(|n| {
+                            gpui::draw_stats::probe("roster_row", std::time::Duration::ZERO);
                             member_row(store, &com.community_id, n, owner == Some(n.as_str()), colour(n), view.unlisted.get(n.as_str()).map(String::as_str), on, anchors)
                         }))
                         .when(after > 0, |d| d.child(div().h(px(after as f32 * row_h))))
@@ -1207,8 +1282,8 @@ pub fn roster<E: ParentElement>(
     )
 }
 
-/// How much of the roster its first frame builds, before it knows its height.
-const UNLAID_ROSTER_H: f32 = 1440.;
+/// Rows past the window's height a first frame builds, before the roster knows its own.
+const UNLAID_SLACK: f32 = 120.;
 /// `VECTOR_WINDOWED_ROSTER=0` builds the whole roster until its first layout.
 static WINDOWED_ROSTER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("VECTOR_WINDOWED_ROSTER").as_deref() != Ok("0"));
 
@@ -1220,6 +1295,7 @@ pub fn members_panel(
     com: &Community,
     on: &OnAct,
     anchors: &crate::kit::Anchors,
+    viewport_h: f32,
     cx: &App,
 ) -> impl IntoElement {
     div()
@@ -1272,13 +1348,17 @@ pub fn members_panel(
                 .map(|d| {
                     let height = f32::from(view.scroll.bounds().size.height);
                     let from = -f32::from(view.scroll.offset().y);
-                    // Before its first layout, a roster at the top builds a tall screen's worth, not every member.
+                    // Before its first layout, a roster at the top builds the window's height of rows
+                    // and a little more, not every member: the window below reaches twice `height`.
                     let visible = if height > 0. {
                         Some((from, height))
                     } else {
-                        (*WINDOWED_ROSTER && from == 0.).then_some((0., UNLAID_ROSTER_H))
+                        (*WINDOWED_ROSTER && from == 0.).then_some((0., (viewport_h + UNLAID_SLACK) / 2.))
                     };
-                    roster(d, store, open, view, com, on, anchors, visible, cx)
+                    let probe = gpui::draw_stats::probe_start();
+                    let d = roster(d, store, open, view, com, on, anchors, visible, cx);
+                    gpui::draw_stats::probe_since("roster_build", probe);
+                    d
                 }),
         )
 }
