@@ -108,6 +108,11 @@ pub struct Voice {
     /// The screen on the stage: None picks the first sharer's, an empty one hides it.
     pub focus: Option<String>,
     pub expanded: bool,
+    /// The screen on the stage fills the window.
+    pub full: bool,
+    pub zoom: crate::callpics::Zoom,
+    /// The full view as last laid out.
+    pub zoom_geom: Cell<crate::callpics::Geom>,
     /// How much of the pane the stage takes, as this device last left it.
     pub mode: StageMode,
     /// The stage's width as last laid out, and whether its faces then fit one row.
@@ -404,6 +409,8 @@ impl Voice {
     /// What we want of each member's pictures with `shown` on screen: only what the stage
     /// shows, as every picture costs its sender an upload.
     pub fn wants(&self, shown: Option<&str>, me: &str) -> HashMap<String, (bool, bool)> {
+        // A screen filling the window stays watched whatever pane is open under it.
+        let shown = if self.full { self.session.as_ref().map(|s| s.channel_id.as_str()) } else { shown };
         let Some(ch) = shown.filter(|c| self.in_call(c).is_some()) else {
             return HashMap::new();
         };
@@ -460,6 +467,10 @@ pub enum Act {
     Pick(String),
     HideScreen,
     Expand,
+    /// The stage's screen fills the window, or goes back.
+    Full(bool),
+    /// Pointer input on the full screen's picture.
+    View(crate::callpics::ZoomAct),
     /// The stage's chevron: fold it a step, or open it again.
     Fold,
     /// Where a phone plays the call.
@@ -715,6 +726,14 @@ fn screen(
     div()
         .id("voice-screen")
         .group("voice-screen")
+        .on_click({
+            let on = on.clone();
+            move |e, w, cx| {
+                if e.click_count() == 2 {
+                    on(Act::Full(true), w, cx);
+                }
+            }
+        })
         .relative()
         .mt(px(12.))
         .flex()
@@ -757,6 +776,12 @@ fn screen(
                         .child(label),
                 )
                 .child(btn(
+                    "voice-screen-full",
+                    t::call_fill_window(),
+                    Act::Full(true),
+                    icon("ui/call-max.svg", 16., c(0xffffff)).into_any_element(),
+                ))
+                .child(btn(
                     "voice-screen-size",
                     if voice.expanded { t::voice_smaller() } else { t::voice_bigger() },
                     Act::Expand,
@@ -779,6 +804,79 @@ fn screen(
                 )),
         )
         .into_any_element()
+}
+
+/// The stage's screen filling the window under the title bar, zoomable like a call's picture.
+pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui::Size<Pixels>, chrome: f32, on: &OnAct) -> Option<AnyElement> {
+    if !voice.full {
+        return None;
+    }
+    let channel = voice.session.as_ref()?.channel_id.clone();
+    let viewing = voice.viewing(&channel, me)?;
+    let image = if viewing == me {
+        seen.mine[1].clone()
+    } else {
+        voice.key_of(&viewing).and_then(|k| seen.members.get(&(k.to_string(), 1)).cloned())
+    };
+    let (iw, ih) = image.as_ref().map_or((0., 0.), |i| {
+        let sz = i.size(0);
+        (sz.width.0 as f32, sz.height.0 as f32)
+    });
+    let geom = crate::callpics::Geom { x: 0., y: chrome, w: f32::from(win.width), h: f32::from(win.height) - chrome, iw, ih };
+    voice.zoom_geom.set(geom);
+    let label = if viewing == me { t::voice_your_screen() } else { t::voice_their_screen(store.chat_name(&viewing, &channel)) };
+    let view = on.clone();
+    let view: crate::callpics::OnZoom = Rc::new(move |a, w, cx| view(Act::View(a), w, cx));
+    let (back, restore) = (on.clone(), on.clone());
+    Some(
+        div()
+            .id("voice-full")
+            .absolute()
+            .top(px(chrome))
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .bg(c(0x000000))
+            .occlude()
+            .map(|d| crate::callpics::zoom_view(d, "voice-full-overview", image, geom, voice.zoom, view))
+            .on_click(move |e, w, cx| {
+                if e.click_count() == 2 {
+                    back(Act::Full(false), w, cx);
+                }
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top(px(12.))
+                    .left(px(12.))
+                    .max_w(px(f32::from(win.width) * 0.6))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .rounded_full()
+                    .bg(ca(0, 0, 0, 0.6))
+                    .text_size(px(12.))
+                    .text_color(c(0xdddddd))
+                    .truncate()
+                    .child(label),
+            )
+            .child(
+                div()
+                    .id("voice-full-restore")
+                    .tip(t::voice_restore())
+                    .absolute()
+                    .top(px(12.))
+                    .right(px(12.))
+                    .size(px(32.))
+                    .p(px(6.))
+                    .rounded(px(8.))
+                    .bg(ca(0, 0, 0, 0.85))
+                    .cursor_pointer()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, w, cx| restore(Act::Full(false), w, cx))
+                    .child(svg().path("ui/call-restore.svg").size_full().text_color(c(0xffffff))),
+            )
+            .into_any_element(),
+    )
 }
 
 fn leave_btn(on: &OnAct) -> impl IntoElement {

@@ -164,6 +164,22 @@ impl VectorApp {
             }
             Act::HideScreen => self.voice.focus = Some(String::new()),
             Act::Expand => self.voice.expanded = !self.voice.expanded,
+            Act::Full(on) => {
+                if on {
+                    let me = self.store.borrow().my_npub.clone();
+                    let ch = self.voice.session.as_ref().map(|s| s.channel_id.clone()).unwrap_or_default();
+                    // Held on whoever fills the window, should another start sharing.
+                    self.voice.focus = self.voice.viewing(&ch, &me);
+                }
+                self.voice.full = on && self.voice.focus.as_deref().is_some_and(|f| !f.is_empty());
+                self.voice.zoom = Default::default();
+            }
+            Act::View(a) => {
+                let g = self.voice.zoom_geom.get();
+                if !self.voice.zoom.act(g, a) {
+                    return;
+                }
+            }
             Act::Fold => {
                 self.voice.mode = self.voice.mode.next(self.voice.compact_fits.get());
                 if self.live {

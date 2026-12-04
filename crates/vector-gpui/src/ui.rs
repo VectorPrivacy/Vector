@@ -7542,6 +7542,13 @@ impl VectorApp {
         let slim = self.is_slim;
         let list_full = clamp_list_w(self.list_pref, self.vw, rail_mode.width());
         let popout = self.popout_view(window, cx);
+        if self.voice.full {
+            let me = self.store.borrow().my_npub.clone();
+            let ch = self.voice.session.as_ref().map(|s| s.channel_id.clone());
+            if ch.and_then(|ch| self.voice.viewing(&ch, &me)).is_none() {
+                self.voice.full = false;
+            }
+        }
         let launch = self.launch_view(cx);
         let pick = self.nexus_picker_view(cx);
         let perm = self.perm_prompt_view(cx);
@@ -8149,6 +8156,11 @@ impl VectorApp {
                 });
                 crate::miniprofile::render(m, &store, window.viewport_size(), &self.anchors, &on)
             }))
+            .children({
+                let me = store.my_npub.clone();
+                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, window.viewport_size(), CHROME_H, &self.on_voice_handler(cx))
+                    .map(|e| gpui::deferred(div().absolute().inset_0().child(e)).with_priority(7))
+            })
             .children({
                 // The call's own stage on screen carries the same controls.
                 let on_stage = self.voice.session.as_ref().is_some_and(|s| self.open.as_deref() == Some(s.channel_id.as_str()));
@@ -17278,7 +17290,7 @@ impl VectorApp {
         let full = self.media.borrow().videos.full.clone();
         if let Some((att, input)) = full {
             self.media.borrow_mut().videos.act(&att, input, crate::video::Act::Fullscreen);
-        } else if crate::callpics::max_open(&self.call).is_some()
+        } else if (crate::callpics::max_open(&self.call).is_some() || self.voice.full)
             && matches!(self.screen, Screen::Main)
             && self.scanner.is_none()
             && self.viewer.is_none()
@@ -17286,8 +17298,12 @@ impl VectorApp {
             && self.screen_pick.is_none()
             && self.popup.is_none()
         {
-            self.call.maximized = None;
-            self.call.max_controls = None;
+            if crate::callpics::max_open(&self.call).is_some() {
+                self.call.maximized = None;
+                self.call.max_controls = None;
+            } else {
+                self.voice.full = false;
+            }
         } else {
             return false;
         }
@@ -19457,33 +19473,9 @@ impl VectorApp {
                 self.call.zoom = Default::default();
                 self.call.max_controls = m.map(|_| web_time::Instant::now() + std::time::Duration::from_millis(2500));
             }
-            Act::Zoom(factor, at) => {
+            Act::View(a) => {
                 let g = self.call.zoom_geom.get();
-                let z = g.zoom_at(self.call.zoom, factor, (f32::from(at.x), f32::from(at.y)));
-                if z == self.call.zoom {
-                    return;
-                }
-                self.call.zoom = z;
-            }
-            Act::PanStart(overview, at) => {
-                if self.call.zoom.scale <= 1.001 {
-                    return;
-                }
-                let at = (f32::from(at.x), f32::from(at.y));
-                if overview {
-                    self.call.zoom = self.call.zoom_geom.get().look_at(self.call.zoom, at);
-                }
-                self.call.zoom.drag = Some((overview, at));
-            }
-            Act::PanMove(at) => {
-                let Some((overview, last)) = self.call.zoom.drag else { return };
-                let at = (f32::from(at.x), f32::from(at.y));
-                let g = self.call.zoom_geom.get();
-                let z = if overview { g.look_at(self.call.zoom, at) } else { g.pan(self.call.zoom, (at.0 - last.0, at.1 - last.1)) };
-                self.call.zoom = crate::callpics::Zoom { drag: Some((overview, at)), ..z };
-            }
-            Act::PanEnd => {
-                if self.call.zoom.drag.take().is_none() {
+                if !self.call.zoom.act(g, a) {
                     return;
                 }
             }

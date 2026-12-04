@@ -12,7 +12,7 @@ use gpui::{
     AnyWindowHandle, Bounds, Capslock, DevicePixels, DispatchEventResult, Edges, GpuSpecs,
     KeyDownEvent, KeyUpEvent, Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
     PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
-    Scene, Size, TextInputConfiguration, TextInputStateChange, TouchEvent, TouchId, TouchPhase,
+    Scene, Size, TextInputConfiguration, TextInputStateChange, TouchEvent, TouchId, TouchPhase, PinchEvent,
     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets,
     WindowVisibility, point, px, size,
 };
@@ -86,6 +86,12 @@ pub(crate) struct WindowState {
     visibility: Cell<WindowVisibility>,
     active: Cell<bool>,
     mouse_position: Cell<Point<Pixels>>,
+    /// Fingers down, oldest first, where each last was.
+    fingers: RefCell<Vec<(i32, Point<Pixels>)>>,
+    /// A two-finger pinch in progress: the fingers' last spread.
+    pinch: Cell<Option<f32>>,
+    /// Fingers left from a pinch, swallowed until they lift so they don't tap or pan.
+    after_pinch: RefCell<Vec<i32>>,
     modifiers: Cell<Modifiers>,
     capslock: Cell<bool>,
     frame_pending: Cell<bool>,
@@ -206,6 +212,9 @@ impl AndroidWindow {
             visibility: Cell::new(WindowVisibility::Visible),
             active: Cell::new(true),
             mouse_position: Cell::new(Point::default()),
+            fingers: RefCell::new(Vec::new()),
+            pinch: Cell::new(None),
+            after_pinch: RefCell::new(Vec::new()),
             modifiers: Cell::new(Modifiers::default()),
             capslock: Cell::new(false),
             frame_pending: Cell::new(false),
@@ -449,6 +458,9 @@ impl WindowState {
         };
         let scale = self.scale.get();
         let position = point(px(x / scale), px(y / scale));
+        if self.pinched(id, phase, position) {
+            return;
+        }
         self.mouse_position.set(position);
         self.dispatch(PlatformInput::Touch(TouchEvent {
             id: TouchId(id as u64),
@@ -460,6 +472,76 @@ impl WindowState {
         }));
         if phase == TouchPhase::Ended {
             self.sync_field();
+        }
+    }
+
+    /// Two fingers down become a pinch, reported as [`PinchEvent`]s about their midpoint; the
+    /// first finger's touch is cancelled so it neither taps nor pans. Whether `id`'s touch was
+    /// taken by a pinch.
+    fn pinched(&self, id: i32, phase: TouchPhase, position: Point<Pixels>) -> bool {
+        let mut fingers = self.fingers.borrow_mut();
+        match phase {
+            TouchPhase::Started => fingers.push((id, position)),
+            TouchPhase::Moved => {
+                if let Some(f) = fingers.iter_mut().find(|f| f.0 == id) {
+                    f.1 = position;
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => fingers.retain(|f| f.0 != id),
+        }
+        let pair = (fingers.len() >= 2).then(|| (fingers[0], fingers[1]));
+        drop(fingers);
+        let spread = |(a, b): ((i32, Point<Pixels>), (i32, Point<Pixels>))| {
+            let d = b.1 - a.1;
+            (f32::from(d.x).hypot(f32::from(d.y)), point((a.1.x + b.1.x) / 2., (a.1.y + b.1.y) / 2.))
+        };
+        let pinch = |phase, delta, at: Point<Pixels>| {
+            self.mouse_position.set(at);
+            self.dispatch(PlatformInput::Pinch(PinchEvent { position: at, delta, modifiers: self.modifiers.get(), phase }))
+        };
+        match (self.pinch.get(), pair) {
+            (None, Some(pair)) if phase == TouchPhase::Started => {
+                // Only where something takes pinches: elsewhere a second finger changes nothing.
+                let (d, at) = spread(pair);
+                if pinch(TouchPhase::Started, 0., at).propagate {
+                    return false;
+                }
+                let (first, _) = pair;
+                self.dispatch(PlatformInput::Touch(TouchEvent {
+                    id: TouchId(first.0 as u64),
+                    phase: TouchPhase::Cancelled,
+                    position: first.1,
+                    predicted_position: None,
+                    force: None,
+                    time: Some(Instant::now()),
+                }));
+                self.pinch.set(Some(d));
+                true
+            }
+            (Some(last), Some(pair)) => {
+                if phase == TouchPhase::Moved && (pair.0.0 == id || pair.1.0 == id) {
+                    let (d, at) = spread(pair);
+                    if last > 0. && d > 0. {
+                        self.pinch.set(Some(d));
+                        pinch(TouchPhase::Moved, d / last - 1., at);
+                    }
+                }
+                true
+            }
+            (Some(_), None) => {
+                self.pinch.set(None);
+                pinch(TouchPhase::Ended, 0., self.mouse_position.get());
+                *self.after_pinch.borrow_mut() = self.fingers.borrow().iter().map(|f| f.0).collect();
+                true
+            }
+            (None, _) => {
+                let mut after = self.after_pinch.borrow_mut();
+                let swallowed = after.contains(&id);
+                if swallowed && matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                    after.retain(|&f| f != id);
+                }
+                swallowed
+            }
         }
     }
 

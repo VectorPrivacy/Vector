@@ -517,12 +517,8 @@ pub enum Act {
     Video(usize, bool),
     Maximize(Option<usize>),
     WakeControls,
-    /// The full view's picture zoomed by a factor about a window point.
-    Zoom(f32, Point<Pixels>),
-    /// A press on the full view's picture (false) or its overview (true) at a window point.
-    PanStart(bool, Point<Pixels>),
-    PanMove(Point<Pixels>),
-    PanEnd,
+    /// Pointer input on the full view's picture.
+    View(crate::callpics::ZoomAct),
     /// A picture's quality (false) or frame rate (true), None for adaptive.
     Pref(usize, bool, Option<u32>),
     PrefOpen(Option<(usize, bool)>),

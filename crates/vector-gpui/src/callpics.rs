@@ -2,9 +2,11 @@
 //! filling the window, and each of our pictures' quality controls in the panel.
 
 use crate::kit::Tipped as _;
+use std::rc::Rc;
+use std::sync::Arc;
 use web_time::Instant;
 
-use gpui::{AnyElement, InteractiveElement, SharedString, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled, StyledImage, div, prelude::FluentBuilder, px, svg};
+use gpui::{App, AnyElement, Pixels, Point, RenderImage, Window, InteractiveElement, SharedString, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled, StyledImage, div, prelude::FluentBuilder, px, svg};
 use crate::pic::img;
 
 use crate::call::{Act, Call, OnAct, Quality, Seen, call_btn, dot, label, toggle};
@@ -150,6 +152,133 @@ impl Geom {
         let b = (((self.w - p.x) / p.w).clamp(0., 1.), ((self.h - p.y) / p.h).clamp(0., 1.));
         Placed { x: a.0, y: a.1, w: b.0 - a.0, h: b.1 - a.1 }
     }
+}
+
+/// Pointer input on a zoomable picture.
+#[derive(Clone, Copy, Debug)]
+pub enum ZoomAct {
+    /// Zoomed by a factor about a window point.
+    Zoom(f32, Point<Pixels>),
+    /// A press on the picture (false) or its overview (true) at a window point.
+    PanStart(bool, Point<Pixels>),
+    PanMove(Point<Pixels>),
+    /// Moved by a finger's pan, in pixels.
+    Pan(f32, f32),
+    PanEnd,
+}
+
+pub type OnZoom = Rc<dyn Fn(ZoomAct, &mut Window, &mut App)>;
+
+impl Zoom {
+    /// `a` applied over `g`; whether anything changed.
+    pub fn act(&mut self, g: Geom, a: ZoomAct) -> bool {
+        let at = |p: Point<Pixels>| (f32::from(p.x), f32::from(p.y));
+        let next = match a {
+            ZoomAct::Zoom(factor, p) => g.zoom_at(*self, factor, at(p)),
+            ZoomAct::PanStart(_, _) if self.scale <= 1.001 => return false,
+            ZoomAct::PanStart(overview, p) => {
+                let z = if overview { g.look_at(*self, at(p)) } else { *self };
+                Zoom { drag: Some((overview, at(p))), ..z }
+            }
+            ZoomAct::PanMove(p) => {
+                let Some((overview, last)) = self.drag else { return false };
+                let p = at(p);
+                let z = if overview { g.look_at(*self, p) } else { g.pan(*self, (p.0 - last.0, p.1 - last.1)) };
+                Zoom { drag: Some((overview, p)), ..z }
+            }
+            ZoomAct::Pan(dx, dy) => g.pan(*self, (dx, dy)),
+            ZoomAct::PanEnd => Zoom { drag: None, ..*self },
+        };
+        std::mem::replace(self, next) != next
+    }
+}
+
+/// `el` filled with `image` as `zoom` places it in `geom`, taking the wheel, a pinch and drags,
+/// with an overview of the whole picture while zoomed.
+pub fn zoom_view(el: gpui::Stateful<gpui::Div>, overview_id: &'static str, image: Option<Arc<RenderImage>>, geom: Geom, zoom: Zoom, on: OnZoom) -> gpui::Stateful<gpui::Div> {
+    let zoomed = zoom.scale > 1.001 && geom.usable();
+    let panning = zoom.drag.is_some();
+    let (mv, down, up, up_out, wheel, pinch) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
+    el.overflow_hidden()
+        .when(zoomed, |d| d.cursor(if panning { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand }))
+        .on_mouse_move(move |e, w, cx| {
+            if e.pressed_button == Some(gpui::MouseButton::Left) {
+                mv(ZoomAct::PanMove(e.position), w, cx);
+            }
+        })
+        .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| down(ZoomAct::PanStart(false, e.position), w, cx))
+        .on_mouse_up(gpui::MouseButton::Left, move |_, w, cx| up(ZoomAct::PanEnd, w, cx))
+        .on_mouse_up_out(gpui::MouseButton::Left, move |_, w, cx| up_out(ZoomAct::PanEnd, w, cx))
+        .on_scroll(move |e, w, cx| {
+            if e.source == gpui::ScrollSource::Touch {
+                if zoomed {
+                    cx.stop_propagation();
+                    let d = e.delta.pixel_delta(px(16.));
+                    wheel(ZoomAct::Pan(f32::from(d.x), f32::from(d.y)), w, cx);
+                }
+                return;
+            }
+            let dy = match e.delta {
+                gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+                gpui::ScrollDelta::Lines(l) => l.y * 50.,
+            };
+            if dy != 0. {
+                cx.stop_propagation();
+                wheel(ZoomAct::Zoom((dy * 0.0035).exp().clamp(0.87, 1.15), e.position), w, cx);
+            }
+        })
+        .on_pinch(move |e, w, cx| {
+            cx.stop_propagation();
+            pinch(ZoomAct::Zoom((1. + e.delta).clamp(0.5, 2.), e.position), w, cx);
+        })
+        .children(image.clone().map(|i| {
+            if !geom.usable() {
+                return img(i).absolute().inset_0().size_full().object_fit(ObjectFit::Contain).into_any_element();
+            }
+            let p = geom.place(&zoom);
+            img(i).absolute().left(px(p.x)).top(px(p.y)).w(px(p.w)).h(px(p.h)).object_fit(ObjectFit::Fill).into_any_element()
+        }))
+        .children(image.filter(|_| zoomed).map(|i| {
+            let m = geom.mini();
+            let v = geom.seen(&zoom);
+            let o = on.clone();
+            div()
+                .id(overview_id)
+                .absolute()
+                .left(px(m.x - geom.x))
+                .top(px(m.y - geom.y))
+                .w(px(m.w))
+                .h(px(m.h))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(white_a(0.35))
+                .bg(c(0x000000))
+                .overflow_hidden()
+                .cursor_pointer()
+                .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| {
+                    cx.stop_propagation();
+                    o(ZoomAct::PanStart(true, e.position), w, cx)
+                })
+                .child(img(i).size_full().object_fit(ObjectFit::Fill).opacity(0.75))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(v.x * m.w))
+                        .top(px(v.y * m.h))
+                        .w(px((v.w * m.w).max(4.)))
+                        .h(px((v.h * m.h).max(4.)))
+                        .rounded(px(3.))
+                        .border_2()
+                        .border_color(c(0xffffff))
+                        .shadow(vec![gpui::BoxShadow {
+                            color: ca(0, 0, 0, 0.6),
+                            offset: gpui::point(px(0.), px(0.)),
+                            blur_radius: px(3.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }]),
+                )
+        }))
 }
 
 pub fn max_open(call: &Call) -> Option<usize> {
@@ -331,15 +460,14 @@ pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome
     let geom = Geom { x: 0., y: chrome, w: f32::from(win.width), h: f32::from(win.height) - chrome, iw: iw as f32, ih: ih as f32 };
     call.zoom_geom.set(geom);
     let zoom = call.zoom;
-    let zoomed = zoom.scale > 1.001 && geom.usable();
-    let panning = zoom.drag.is_some();
+    let view = on.clone();
+    let view: OnZoom = Rc::new(move |a, w, cx| view(Act::View(a), w, cx));
     let other = 1 - k;
     let other = call.video_peer[other].then_some(other);
     let controls = call.max_controls.is_some_and(|t| t > Instant::now());
     let quality = call.quality().filter(|q| matches!(q, Quality::Fair | Quality::Poor));
     let (wake, back, swap) = (on.clone(), on.clone(), on.clone());
     let restore = on.clone();
-    let (press, release, release_out, wheel, pinch) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
     let strip = div()
         .absolute()
         .bottom(px(16.))
@@ -374,84 +502,13 @@ pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome
             .bottom_0()
             .bg(c(0x000000))
             .occlude()
-            .overflow_hidden()
-            .when(zoomed, |d| d.cursor(if panning { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand }))
-            .on_mouse_move(move |e, w, cx| {
-                if e.pressed_button == Some(gpui::MouseButton::Left) {
-                    wake(Act::PanMove(e.position), w, cx);
-                }
-                wake(Act::WakeControls, w, cx)
-            })
-            .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| press(Act::PanStart(false, e.position), w, cx))
-            .on_mouse_up(gpui::MouseButton::Left, move |_, w, cx| release(Act::PanEnd, w, cx))
-            .on_mouse_up_out(gpui::MouseButton::Left, move |_, w, cx| release_out(Act::PanEnd, w, cx))
-            .on_scroll(move |e, w, cx| {
-                let dy = match e.delta {
-                    gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
-                    gpui::ScrollDelta::Lines(l) => l.y * 50.,
-                };
-                if dy != 0. {
-                    cx.stop_propagation();
-                    wheel(Act::Zoom((dy * 0.0035).exp().clamp(0.87, 1.15), e.position), w, cx);
-                }
-            })
-            .on_pinch(move |e, w, cx| {
-                cx.stop_propagation();
-                pinch(Act::Zoom((1. + e.delta).clamp(0.5, 2.), e.position), w, cx);
-            })
+            .map(|d| zoom_view(d, "call-max-overview", image, geom, zoom, view))
+            .on_mouse_move(move |_, w, cx| wake(Act::WakeControls, w, cx))
             .on_click(move |e, w, cx| {
                 if e.click_count() == 2 {
                     back(Act::Maximize(None), w, cx);
                 }
             })
-            .children(image.clone().map(|i| {
-                if !geom.usable() {
-                    return img(i).absolute().inset_0().size_full().object_fit(ObjectFit::Contain).into_any_element();
-                }
-                let p = geom.place(&zoom);
-                img(i).absolute().left(px(p.x)).top(px(p.y)).w(px(p.w)).h(px(p.h)).object_fit(ObjectFit::Fill).into_any_element()
-            }))
-            .children(image.filter(|_| zoomed).map(|i| {
-                let m = geom.mini();
-                let v = geom.seen(&zoom);
-                let o = on.clone();
-                div()
-                    .id("call-max-overview")
-                    .absolute()
-                    .left(px(m.x - geom.x))
-                    .top(px(m.y - geom.y))
-                    .w(px(m.w))
-                    .h(px(m.h))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(white_a(0.35))
-                    .bg(c(0x000000))
-                    .overflow_hidden()
-                    .cursor_pointer()
-                    .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| {
-                        cx.stop_propagation();
-                        o(Act::PanStart(true, e.position), w, cx)
-                    })
-                    .child(img(i).size_full().object_fit(ObjectFit::Fill).opacity(0.75))
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(v.x * m.w))
-                            .top(px(v.y * m.h))
-                            .w(px((v.w * m.w).max(4.)))
-                            .h(px((v.h * m.h).max(4.)))
-                            .rounded(px(3.))
-                            .border_2()
-                            .border_color(c(0xffffff))
-                            .shadow(vec![gpui::BoxShadow {
-                                color: ca(0, 0, 0, 0.6),
-                                offset: gpui::point(px(0.), px(0.)),
-                                blur_radius: px(3.),
-                                spread_radius: px(0.),
-                                inset: false,
-                            }]),
-                    )
-            }))
             .children(quality.map(|q| {
                 div()
                     .absolute()
