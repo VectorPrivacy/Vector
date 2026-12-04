@@ -1,6 +1,6 @@
-//! Outbound pictures as JPEG XL. A JPEG is repacked losslessly (libjxl keeps what it needs to
-//! rebuild the original file bit for bit), about a fifth smaller with not a pixel changed; a
-//! still PNG goes as lossless JPEG XL.
+//! Outbound pictures as JPEG XL. A compressed photo is encoded lossy straight from its pixels; a
+//! JPEG is repacked losslessly (libjxl keeps what it needs to rebuild the original file bit for
+//! bit); a still PNG goes as lossless JPEG XL.
 //! GPUI only: the Tauri client keeps sending JPEG until it migrates.
 
 use crate::message::types::CachedCompressedImage;
@@ -40,6 +40,7 @@ unsafe extern "C" {
     fn JxlColorEncodingSetToSRGB(color: *mut ColorEncoding, is_gray: i32);
     fn JxlEncoderSetColorEncoding(enc: *mut c_void, color: *const ColorEncoding) -> JxlEncoderStatus;
     fn JxlEncoderSetFrameLossless(settings: *mut c_void, lossless: i32) -> JxlEncoderStatus;
+    fn JxlEncoderSetFrameDistance(settings: *mut c_void, distance: f32) -> JxlEncoderStatus;
     fn JxlEncoderAddImageFrame(
         settings: *const c_void,
         format: *const PixelFormat,
@@ -218,6 +219,47 @@ pub fn lossless(pixels: &[u8], width: u32, height: u32, alpha: bool) -> Option<V
     e.finish(pixels.len() / 8)
 }
 
+/// Butteraugli distance for compressed photo sends: the same median SSIMULACRA2 as JPEG q85 4:4:4
+/// repacked, about 13% smaller.
+const PHOTO_DISTANCE: f32 = 1.2;
+
+/// 8-bit sRGB RGB pixels as lossy JPEG XL at [`PHOTO_DISTANCE`], effort 7.
+pub fn photo(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    if width == 0 || height == 0 || rgb.len() != width as usize * height as usize * 3 {
+        return None;
+    }
+    let e = Encoder::new()?;
+    // SAFETY: the structs are libjxl's own layouts, initialised by libjxl before use; `rgb`
+    // outlives the call that copies it.
+    unsafe {
+        let mut info = std::mem::MaybeUninit::<BasicInfo>::zeroed();
+        JxlEncoderInitBasicInfo(info.as_mut_ptr());
+        let mut info = info.assume_init();
+        info.xsize = width;
+        info.ysize = height;
+        info.bits_per_sample = 8;
+        info.uses_original_profile = 0;
+        info.num_color_channels = 3;
+        if JxlEncoderSetBasicInfo(e.enc, &info) != SUCCESS {
+            return None;
+        }
+        let mut color = ColorEncoding([0; 256]);
+        JxlColorEncodingSetToSRGB(&mut color, 0);
+        if JxlEncoderSetColorEncoding(e.enc, &color) != SUCCESS {
+            return None;
+        }
+        let settings = e.settings(7)?;
+        if JxlEncoderSetFrameDistance(settings, PHOTO_DISTANCE) != SUCCESS {
+            return None;
+        }
+        let format = PixelFormat { num_channels: 3, data_type: TYPE_UINT8, endianness: 0, align: 0 };
+        if JxlEncoderAddImageFrame(settings, &format, rgb.as_ptr().cast(), rgb.len()) != SUCCESS {
+            return None;
+        }
+    }
+    e.finish(rgb.len() / 16)
+}
+
 /// A still PNG with no metadata to keep, as lossless JPEG XL.
 fn from_png(png: &[u8]) -> Option<Vec<u8>> {
     if vector_core::crypto::animated_format(png).is_some()
@@ -264,6 +306,27 @@ mod tests {
         let mut png = Vec::new();
         image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         assert!(super::from_png(&png).is_some_and(|j| j.len() < png.len()));
+    }
+
+    #[test]
+    fn a_photo_goes_lossy_smaller_than_the_jpeg_it_replaces_and_close_to_its_pixels() {
+        let (w, h) = (640u32, 480u32);
+        let img = image::RgbImage::from_fn(w, h, |x, y| {
+            let n = ((x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)) >> 13) as u8 % 24;
+            image::Rgb([(x * 200 / w) as u8 + n, (y * 200 / h) as u8 + n, (((x + y) / 5) % 200) as u8 + n])
+        });
+        let jxl = super::photo(img.as_raw(), w, h).expect("encodes");
+        let jpeg = crate::shared::image::encode_jpeg(img.as_raw(), w, h, 85).unwrap();
+        let repacked = super::repack_jpeg(&jpeg).unwrap();
+        assert!(jxl.len() < repacked.len(), "{} >= {}", jxl.len(), repacked.len());
+        jxl_oxide::integration::register_image_decoding_hook();
+        let back = image::ImageReader::new(std::io::Cursor::new(&jxl)).with_guessed_format().unwrap().decode().unwrap().to_rgb8();
+        assert_eq!(back.dimensions(), (w, h));
+        let mse = back.as_raw().iter().zip(img.as_raw()).map(|(a, b)| (*a as f64 - *b as f64).powi(2)).sum::<f64>()
+            / img.as_raw().len() as f64;
+        let psnr = 10. * (255f64 * 255. / mse).log10();
+        assert!(psnr > 34., "psnr {psnr:.1}");
+        assert!(super::photo(img.as_raw(), w, h + 1).is_none());
     }
 
     #[test]

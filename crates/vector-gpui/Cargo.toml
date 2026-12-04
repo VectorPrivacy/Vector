@@ -22,6 +22,11 @@ name = "pictures"
 harness = false
 required-features = ["bench"]
 
+[[bench]]
+name = "sends"
+harness = false
+required-features = ["bench"]
+
 [features]
 default = ["video", "tor", "i2p"]
 # Measuring only: every allocation recorded with its stack; `dev:dhat` writes dhat-heap.json.

@@ -123,6 +123,30 @@ impl Drop for Held {
     }
 }
 
+/// A stripped, compressed send's pixels: lossy JPEG XL for an opaque photo, else the desktop
+/// client's choice (PNG for transparency and tiny pictures), which `jxl::outbound` packs after.
+pub(crate) fn encode_photo(img: &::image::DynamicImage) -> Result<crate::shared::image::EncodedImage, String> {
+    use crate::shared::image::{encode_decoded_auto, JPEG_QUALITY_STANDARD, SMALL_IMAGE_THRESHOLD};
+    let (w, h) = (img.width(), img.height());
+    if w >= SMALL_IMAGE_THRESHOLD || h >= SMALL_IMAGE_THRESHOLD {
+        let opaque = match img {
+            ::image::DynamicImage::ImageRgb8(_) => true,
+            i if i.color().has_alpha() => !crate::util::has_alpha_transparency(i.to_rgba8().as_raw()),
+            _ => true,
+        };
+        if opaque {
+            let rgb = match img {
+                ::image::DynamicImage::ImageRgb8(rgb) => std::borrow::Cow::Borrowed(rgb),
+                i => std::borrow::Cow::Owned(i.to_rgb8()),
+            };
+            if let Some(bytes) = crate::jxl::photo(rgb.as_raw(), w, h) {
+                return Ok(crate::shared::image::EncodedImage { bytes, extension: "jxl" });
+            }
+        }
+    }
+    encode_decoded_auto(img, JPEG_QUALITY_STANDARD)
+}
+
 /// The desktop client's send processing, then this client's JPEG XL. Uncompressed, the picture
 /// leaves in its own format: only compressing may change it.
 pub fn process_image_for_send(
