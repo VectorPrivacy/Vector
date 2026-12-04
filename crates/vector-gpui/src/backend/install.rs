@@ -224,7 +224,7 @@ fn verify_with(pubkey: &str, bytes: &[u8], signature: &str) -> Result<(), String
 /// Download and verify the bundle, reporting `(received, total)`; the checked file's path.
 pub async fn download(asset: Asset, progress: impl Fn(u64, u64)) -> Result<PathBuf, String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
-    let mut resp = client.get(&asset.url).send().await.map_err(|e| crate::t::settings_update_download_failed(e.to_string()).to_string())?;
+    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, &asset.url).await.send().await.map_err(|e| crate::t::settings_update_download_failed(e.to_string()).to_string())?;
     if !resp.status().is_success() {
         return Err(crate::t::settings_update_download_http(resp.status().to_string()).to_string());
     }

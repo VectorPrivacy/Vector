@@ -297,7 +297,7 @@ pub async fn download_and_install_update<R: Runtime>(
         };
 
         let client = vector_core::net::build_http_client(std::time::Duration::from_secs(120))?;
-        let resp = client.get(&url).send().await.map_err(|e| format!("update download failed: {e}"))?;
+        let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, &url).await.send().await.map_err(|e| format!("update download failed: {e}"))?;
         if !resp.status().is_success() {
             return Err(format!("update download failed: HTTP {}", resp.status()));
         }

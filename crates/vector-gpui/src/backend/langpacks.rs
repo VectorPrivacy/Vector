@@ -172,7 +172,7 @@ pub async fn refresh() -> Result<Arc<Index>, String> {
 
 async fn from_release() -> Result<String, String> {
     let client = vector_core::net::shared_http_client();
-    let mut resp = client.get(INDEX_URL).send().await.map_err(|e| e.to_string())?;
+    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, INDEX_URL).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(crate::t::language_index_status(resp.status().as_u16()).to_string());
     }
@@ -260,7 +260,7 @@ pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i
 
 async fn fetch(url: &str, entry: &Entry, progress: &AtomicU32) -> Result<Vec<u8>, String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
-    let mut resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(resp.status().to_string());
     }

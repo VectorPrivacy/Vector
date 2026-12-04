@@ -104,7 +104,7 @@ pub async fn check(preview_channel: bool) -> Result<Option<Release>, String> {
         STABLE_MANIFEST
     };
     let client = vector_core::net::shared_http_client();
-    let mut resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(crate::t::settings_update_server_status(resp.status().to_string()).to_string());
     }

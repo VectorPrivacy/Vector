@@ -699,7 +699,7 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     
     for url in &urls {
         println!("Trying to download from: {}", url);
-        match client.get(url).send().await {
+        match vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await {
             Ok(resp) => {
                 if resp.status().is_success() {
                     println!("Successfully connected to {}", url);
@@ -803,8 +803,8 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
                     // A network switch: wait for the new network, then ask for the rest.
                     if e.is_transient() && network_waits < 8 && vector_core::net::wait_after(&e).await.is_ok() {
                         network_waits += 1;
-                        let resumed = client
-                            .get(&urls[0])
+                        let resumed = vector_core::net::proxied_request(&client, reqwest::Method::GET, &urls[0])
+                            .await
                             .header(reqwest::header::RANGE, format!("bytes={downloaded}-"))
                             .send()
                             .await;
