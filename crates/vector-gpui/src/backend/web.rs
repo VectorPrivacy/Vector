@@ -7,34 +7,42 @@ use std::sync::Arc;
 use futures::channel::mpsc;
 use sqlite_wasm_rs::WasmOsCallback;
 use sqlite_wasm_vfs::relaxed_idb::{self, RelaxedIdbCfg};
-use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder};
 
 use super::{Emitter, SINK, UiEvent, sync};
 
 const APP_DATA: &str = "/vector";
 
-/// One slot per database file and per journal; the default six run out by the fifth account.
-const POOL_SLOTS: u32 = 48;
-
 pub fn default_data_dir() -> PathBuf {
     PathBuf::from(APP_DATA)
 }
 
-/// Mount OPFS where this thread may (a worker), else IndexedDB (databases held in memory and
-/// mirrored there), else memory alone.
-async fn mount_storage() -> &'static str {
-    let cfg = OpfsSAHPoolCfgBuilder::new().directory("vector-gpui").build();
-    if let Ok(pool) = sahpool::install::<WasmOsCallback>(&cfg, true).await
-        && pool.reserve_minimum_capacity(POOL_SLOTS).await.is_ok()
-    {
-        return "opfs";
-    }
-    // Neither IndexedDB mirroring nor memory syncs to disk, and neither shares memory for WAL.
+/// How long the browser keeps what Vector stores, as the storage worker found it (`web/pool.js`):
+/// "persistent" (OPFS), "session" (IndexedDB, a private window) or "memory".
+pub fn storage_level() -> String {
+    js_sys::Reflect::get(&js_sys::global(), &"__vectorPool".into())
+        .and_then(|p| js_sys::Reflect::get(&p, &"level".into()))
+        .ok()
+        .and_then(|l| l.as_string())
+        .unwrap_or_else(|| "memory".into())
+}
+
+/// Mount the databases where the Tauri web build keeps them, so either build opens the other's
+/// accounts: its OPFS pool, or IndexedDB in a private window, or memory.
+async fn mount_storage() -> String {
+    let level = storage_level();
+    // Neither the page's mirror nor IndexedDB syncs to disk, and neither shares memory for WAL.
     vector_core::db::set_relaxed_durability(true);
-    let idb = RelaxedIdbCfg { vfs_name: "vector-gpui-idb".into(), ..RelaxedIdbCfg::default() };
-    match relaxed_idb::install::<WasmOsCallback>(&idb, true).await {
-        Ok(_) => "indexeddb",
-        Err(_) => "memory",
+    let mounted = match level.as_str() {
+        "persistent" => super::webvfs::install::<WasmOsCallback>(),
+        "session" => relaxed_idb::install::<WasmOsCallback>(&RelaxedIdbCfg::default(), true)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string()),
+        _ => Ok(()),
+    };
+    match mounted {
+        Ok(()) => level,
+        Err(e) => format!("memory ({level} failed: {e})"),
     }
 }
 
@@ -75,3 +83,15 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
 
 /// Fixtures need nothing started on the web.
 pub fn fixture_runtime() {}
+
+/// The flag vectorapp.io/go's probe reads: this browser has signed in to Vector Web.
+pub fn mark_signed_in() {
+    use wasm_bindgen::JsCast;
+    let global = js_sys::global();
+    let Ok(store) = js_sys::Reflect::get(&global, &"localStorage".into()) else { return };
+    if let Ok(set) = js_sys::Reflect::get(&store, &"setItem".into())
+        && let Ok(set) = set.dyn_into::<js_sys::Function>()
+    {
+        let _ = set.call2(&store, &"vector-web".into(), &"1".into());
+    }
+}

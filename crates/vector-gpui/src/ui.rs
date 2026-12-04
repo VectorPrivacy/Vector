@@ -3526,6 +3526,8 @@ impl VectorApp {
         }
         self.syncing = true;
         #[cfg(target_family = "wasm")]
+        backend::mark_signed_in();
+        #[cfg(target_family = "wasm")]
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
             this.update(cx, |this, cx| {

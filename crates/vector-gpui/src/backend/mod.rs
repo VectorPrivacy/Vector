@@ -205,6 +205,8 @@ pub mod updates;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
+mod webvfs;
+#[cfg(target_family = "wasm")]
 pub use web::*;
 #[cfg(target_family = "wasm")]
 #[allow(unused, clippy::all)]

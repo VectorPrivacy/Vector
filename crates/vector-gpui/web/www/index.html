@@ -25,7 +25,6 @@ body,canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:non
 <script type="module">
 Error.stackTraceLimit = 64;
 import init from './pkg/vector-gpui-web.js';
-import { filesFor, idbStore } from './web/storage.js';
 
 // iOS shrinks the window for the keyboard but keeps laying the page out at full height, then
 // scrolls it to reveal the field: the header leaves the screen. The page is sized to what's
@@ -81,27 +80,56 @@ function crash(e) {
 addEventListener('error', (e) => { if (trapped(e.error ?? e.message)) crash(e.error ?? e.message); });
 addEventListener('unhandledrejection', (e) => { if (trapped(e.reason)) crash(e.reason); });
 
-// One tab per origin holds the account: two would each mirror their own copy of the
-// databases into IndexedDB. Another tab may take over, and this one steps aside.
-const channel = new BroadcastChannel('vector-gpui');
+// One tab per origin holds the account (OPFS's handles are exclusive), shared with the Tauri web
+// build's tabs by the same lock and channel: another tab may take over, and this one steps aside.
+const channel = new BroadcastChannel('vector-web');
 const MOVED = { title: 'Vector moved to another tab', body: 'One tab at a time holds your account. Bring it back here whenever you like.', action: { label: 'Use here', run: takeOver } };
 function takeOver() {
     channel.postMessage('takeover');
-    navigator.locks.request('vector-gpui-instance', () => { location.replace(location.pathname + location.search.replace(/[?&]moved\b/, '') + location.hash); });
+    navigator.locks.request('vector-web-instance', () => { location.replace(location.pathname + location.search.replace(/[?&]moved\b/, '') + location.hash); });
+}
+// The storage worker (web/pool.js) holds OPFS, which the page's thread can't, and reads the
+// databases for the page to hold; files go through it as they come and go.
+function startPool() {
+    return new Promise((resolve, reject) => {
+        const worker = new Worker('/web/pool.js', { type: 'module' });
+        const pending = new Map();
+        let next = 1;
+        const call = (msg, transfer = []) => new Promise((ok, fail) => {
+            const id = next++;
+            pending.set(id, { ok, fail });
+            worker.postMessage({ ...msg, id }, transfer);
+        });
+        worker.onerror = (e) => reject(e?.message || 'The storage worker did not load');
+        worker.onmessage = ({ data }) => {
+            if (data.t === 'ready') {
+                const file = (op) => (...args) => call({ t: 'file', op, args });
+                globalThis.vectorFiles = { write: file('write'), read: file('read'), size: file('size'), remove: file('remove'), list: file('list') };
+                resolve({ level: data.level, dbs: data.dbs, call });
+            } else if (data.t === 'fatal') {
+                reject(data.error);
+            } else if (data.t === 'result') {
+                const p = pending.get(data.id);
+                pending.delete(data.id);
+                if (data.ok) p?.ok(data.value); else p?.fail(data.error);
+            }
+        };
+    });
 }
 async function boot() {
     started = true;
-    // Loose files (attachments, avatars, picked files) go where the databases do: IndexedDB on
-    // the page's thread, memory in a browser that refuses it.
-    let level = 'session';
-    try { await idbStore.keys(); } catch { level = 'memory'; }
-    globalThis.vectorFiles = filesFor(level);
-    try { await init(); } catch (e) { crash(e); }
+    navigator.serviceWorker?.register('/sw.js', { scope: '/' }).catch((e) => console.warn('[web] service worker:', e));
+    try {
+        globalThis.__vectorPool = await startPool();
+        await init();
+        // The databases live in the page from here: the worker's copy of them can go.
+        globalThis.__vectorPool.dbs = [];
+    } catch (e) { crash(e); }
 }
 async function claim() {
     if (/[?&]moved\b/.test(location.search)) return notice(MOVED);
     if (!navigator.locks) return boot();
-    navigator.locks.request('vector-gpui-instance', { ifAvailable: true }, (lock) => {
+    navigator.locks.request('vector-web-instance', { ifAvailable: true }, (lock) => {
         if (!lock) {
             notice({ title: 'Vector is open in another tab', body: 'One tab at a time holds your account. Use it here and the other tab steps aside.', action: { label: 'Use here', run: takeOver } });
             return;
