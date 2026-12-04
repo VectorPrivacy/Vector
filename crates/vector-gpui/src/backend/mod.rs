@@ -46,13 +46,7 @@ pub mod calls {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__calls.rs"));
 }
 pub mod community;
-#[cfg(not(target_family = "wasm"))]
 pub mod community_files;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod community_files {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__community_files.rs"));
-}
 pub mod outbox;
 pub mod device;
 pub mod events;

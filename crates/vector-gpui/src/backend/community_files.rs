@@ -388,6 +388,12 @@ pub(super) async fn upload_all(
     let mut uploaded = Vec::with_capacity(prepared.len());
     for Prepared { mut attachment, plain, mime } in prepared {
         let size = attachment.size;
+        // A reused blob uploads nothing, so the web seals its own copy from these.
+        #[cfg(target_family = "wasm")]
+        let held = match &plain {
+            FileSource::Bytes(b) => Some(Arc::clone(b)),
+            _ => None,
+        };
         let sealed = match vector_core::sending::seal_or_reuse(
             plain,
             &attachment.id,
@@ -415,6 +421,13 @@ pub(super) async fn upload_all(
                     let adopted = vector_core::compact::CompactAttachment::from_attachment(&attachment);
                     let mut state = vector_core::state::STATE.lock().await;
                     state.update_attachment(chat, pending_id, &attachment.id, |a| *a = adopted.clone());
+                }
+                #[cfg(target_family = "wasm")]
+                if let (Some(plain), Ok(hash)) = (held.as_deref(), id32(&attachment.id)) {
+                    attachment.downloaded = vector_core::media::store::holds(&hash)
+                        || vector_core::media::store::keep_sealed(plain, hash, &mime, vector_core::db::media_store::Origin::Sent)
+                            .await
+                            .is_ok();
                 }
                 Callback.on_upload_complete(chat, pending_id, &attachment.id, &attachment.url);
                 if foreign {
@@ -461,6 +474,7 @@ pub(super) async fn upload_all(
         {
             Ok(a) => a,
             Err(e) => {
+                #[cfg(not(target_family = "wasm"))]
                 if !cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
                     vector_core::sending::keep_for_retry(
                         &body,
@@ -476,16 +490,13 @@ pub(super) async fn upload_all(
                 return Err(crate::t::community_upload_failed(e.to_string()).to_string());
             }
         };
-        if vector_core::media::keep_media()
-            && vector_core::sending::keep_sent(
-                &body,
-                &attachment.id,
-                &attachment.key,
-                &attachment.nonce,
-                attachment.size.saturating_sub(16),
-                &mime,
-            )
-        {
+        #[cfg(not(target_family = "wasm"))]
+        let kept = vector_core::media::keep_media()
+            && vector_core::sending::keep_sent(&body, &attachment.id, &attachment.key, &attachment.nonce, attachment.size.saturating_sub(16), &mime);
+        // The web always keeps it: the sender has no file of their own to show it from.
+        #[cfg(target_family = "wasm")]
+        let kept = vector_core::sending::keep_sent(&body, &attachment.id, &attachment.key, &attachment.nonce, attachment.size.saturating_sub(16), &mime).await;
+        if kept {
             attachment.downloaded = true;
         }
         attachment.url = accepted.url.clone();
@@ -542,7 +553,14 @@ pub async fn retry(message_id: String) -> Result<bool, String> {
         };
         let mut prepared = Vec::with_capacity(msg.attachments.len());
         for att in &msg.attachments {
+            #[cfg(not(target_family = "wasm"))]
             let source = vector_core::sending::retry_source(att).ok_or(RETRY_FILE_MISSING)?;
+            // The web keeps no file to retry from: the bytes sent are still in memory.
+            #[cfg(target_family = "wasm")]
+            let source = vector_core::media::held_bytes(&id32(&att.id)?)
+                .await
+                .map(|(b, _)| FileSource::Bytes(Arc::new(b)))
+                .ok_or(RETRY_FILE_MISSING)?;
             let plain_len = att.size.saturating_sub(16);
             prepared.push(stage(source, plain_len, att.id.clone(), att.extension.clone(), att.name.clone(), att.img_meta.clone()));
         }

@@ -68,7 +68,7 @@ fn soft_block(output: &syn::ReturnType) -> syn::Block {
         }
         "Option" => syn::parse_quote!({ None }),
         "Vec" | "String" | "bool" | "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize" | "f32" | "f64"
-        | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString" => syn::parse_quote!({ Default::default() }),
+        | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString" | "Value" => syn::parse_quote!({ Default::default() }),
         _ => stub_block(),
     }
 }
@@ -81,7 +81,7 @@ fn defaultable(t: &syn::Type) -> bool {
             matches!(
                 l.ident.to_string().as_str(),
                 "Option" | "Vec" | "String" | "bool" | "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64"
-                    | "isize" | "f32" | "f64" | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString"
+                    | "isize" | "f32" | "f64" | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString" | "Value"
             )
         }),
         _ => false,
