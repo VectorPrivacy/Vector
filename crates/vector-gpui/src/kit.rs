@@ -7,8 +7,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::lang::LangFonts as _;
 use crate::theme::*;
 
-/// CSS `font-variant-numeric: tabular-nums`: every digit as wide as the others.
 /// `rx`'s value if its sender (on another thread) answers by `deadline`.
+#[cfg(not(target_family = "wasm"))]
 pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, deadline: web_time::Instant) -> Option<T> {
     loop {
         match rx.try_recv() {
@@ -19,6 +19,14 @@ pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, deadline: 
     }
 }
 
+/// The browser's UI thread may not block, and core's futures run on it: only an answer
+/// already in hand counts.
+#[cfg(target_family = "wasm")]
+pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, _deadline: web_time::Instant) -> Option<T> {
+    rx.try_recv().ok().flatten()
+}
+
+/// CSS `font-variant-numeric: tabular-nums`: every digit as wide as the others.
 pub fn tabular() -> gpui::FontFeatures {
     static TNUM: std::sync::LazyLock<gpui::FontFeatures> =
         std::sync::LazyLock::new(|| gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])));

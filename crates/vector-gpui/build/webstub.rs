@@ -57,6 +57,7 @@ fn soft_block(output: &syn::ReturnType) -> syn::Block {
     let syn::Type::Path(p) = &**t else {
         return match &**t {
             syn::Type::Tuple(t) if t.elems.is_empty() => syn::parse_quote!({}),
+            syn::Type::Tuple(t) if t.elems.iter().all(defaultable) => syn::parse_quote!({ Default::default() }),
             _ => stub_block(),
         };
     };
@@ -69,6 +70,21 @@ fn soft_block(output: &syn::ReturnType) -> syn::Block {
         "Vec" | "String" | "bool" | "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize" | "f32" | "f64"
         | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString" => syn::parse_quote!({ Default::default() }),
         _ => stub_block(),
+    }
+}
+
+/// A type whose `Default` is a plain empty value: std scalars, containers and tuples of them.
+fn defaultable(t: &syn::Type) -> bool {
+    match t {
+        syn::Type::Tuple(t) => t.elems.iter().all(defaultable),
+        syn::Type::Path(p) => p.path.segments.last().is_some_and(|l| {
+            matches!(
+                l.ident.to_string().as_str(),
+                "Option" | "Vec" | "String" | "bool" | "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64"
+                    | "isize" | "f32" | "f64" | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "VecDeque" | "SharedString"
+            )
+        }),
+        _ => false,
     }
 }
 
