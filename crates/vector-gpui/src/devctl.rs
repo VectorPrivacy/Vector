@@ -205,7 +205,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "scroll" => {
             let dy = rest.parse::<f32>().unwrap_or(0.);
             app.dev_timeline().scroll_by(px(dy));
-            cx.notify();
+            crate::pane::notify_keyed(&app.panes.timeline, cx);
         }
         // dy,frames: the timeline scrolled by dy on each of the next frames, as a trackpad
         // does, so frame pacing is measured on motion the display drives.
@@ -216,7 +216,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             cx.spawn_in(window, async move |this, cx| {
                 for _ in 0..frames * 2 {
                     cx.background_executor().timer(std::time::Duration::from_micros(4166)).await;
-                    if this.update(cx, |app, cx| { app.dev_timeline().scroll_by(px(dy / 2.)); cx.notify(); }).is_err() {
+                    // As a wheel does: the list's own view moves, nothing else redraws.
+                    if this.update(cx, |app, cx| { app.dev_timeline().scroll_by(px(dy / 2.)); crate::pane::notify_keyed(&app.panes.timeline, cx); }).is_err() {
                         return;
                     }
                 }
