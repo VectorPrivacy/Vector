@@ -12,6 +12,7 @@ use vector_media::{audio_devices, calls, mic_access};
 mod attachments;
 mod bakes;
 mod banner;
+mod fitcache;
 mod audio;
 mod audit;
 mod autolock;
@@ -254,6 +255,7 @@ pub fn run() {
     applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));
     log::info!("starting {}", env!("CARGO_PKG_VERSION"));
     jxl_oxide::integration::register_image_decoding_hook();
+    fitcache::install();
     let fixtures = args.fixtures.as_ref().map(|f| {
         let store = data::Store::from_fixtures(f).unwrap_or_else(|e| {
             eprintln!("fixtures {}: {e}", f.display());

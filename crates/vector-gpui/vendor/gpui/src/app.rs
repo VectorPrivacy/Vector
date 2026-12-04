@@ -3269,17 +3269,35 @@ impl App {
                 hold.slowest = Some((took, what()));
             }
         };
-        for (id, settle, name) in std::mem::take(&mut self.frame_hold.fresh) {
+        let trace = crate::asset_cache::hold_trace::on();
+        let held_from = std::time::Instant::now();
+        let fresh = std::mem::take(&mut self.frame_hold.fresh);
+        let count = fresh.len();
+        for (id, settle, name) in fresh {
             let at = std::time::Instant::now();
             if settle(self, id, deadline) {
                 self.frame_hold.settled = true;
             }
-            note(&mut self.frame_hold, at, &|| name.rsplit("::").next().unwrap_or(name).to_string());
+            let short = name.rsplit("::").next().unwrap_or(name);
+            let what = crate::asset_cache::hold_trace::take(id.1);
+            if trace {
+                eprintln!("hold-trace wait {:08x} {short} {:.1} ms: {}", id.1 as u32, at.elapsed().as_secs_f64() * 1e3, what.as_deref().unwrap_or("not landed"));
+            }
+            note(&mut self.frame_hold, at, &|| match &what {
+                Some(what) => format!("{short} {what}"),
+                None => short.to_string(),
+            });
+        }
+        if trace && count > 0 {
+            eprintln!("hold-trace settled {count} loads in {:.1} ms", held_from.elapsed().as_secs_f64() * 1e3);
         }
         for (wait, site) in std::mem::take(&mut self.frame_hold.waits) {
             let at = std::time::Instant::now();
             if wait(self, deadline) {
                 self.frame_hold.settled = true;
+            }
+            if trace {
+                eprintln!("hold-trace wait {}:{} {:.1} ms", site.file(), site.line(), at.elapsed().as_secs_f64() * 1e3);
             }
             note(&mut self.frame_hold, at, &|| format!("{}:{}", site.file(), site.line()));
         }

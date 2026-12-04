@@ -725,9 +725,16 @@ impl Asset for ImageAssetLoader {
         // let scale_factor = cx.scale_factor();
         let svg_renderer = cx.svg_renderer();
         let asset_source = cx.asset_source().clone();
+        let traced = crate::asset_cache::hold_trace::wanted().then(|| (crate::hash(&source), std::time::Instant::now()));
+        let kind = std::sync::Arc::new(std::sync::Mutex::new(("svg", 0usize)));
         async move {
+            let started = std::time::Instant::now();
+            let kind_in = kind.clone();
+            let result = async {
             let mut fit = None;
             let mut still = false;
+            let mut baked_name: Option<SharedString> = None;
+            let decode_from = Instant::now();
             let bytes = match source.clone() {
                 Resource::Path(uri) => fs::read(uri.as_ref())?,
                 Resource::Uri(uri) => {
@@ -773,6 +780,16 @@ impl Asset for ImageAssetLoader {
                             _ => path,
                         },
                     };
+                    // A still (an animation's first frame) is baked apart from the whole picture.
+                    let key: SharedString = if still { format!("{path}{STILL}").into() } else { path.clone() };
+                    if let (Some((max, square)), Some(cache)) = (fit, FIT_CACHE.get())
+                        && let Some(baked) = cache.get(&key, max, square)
+                    {
+                        *kind_in.lock().unwrap_or_else(|e| e.into_inner()) = ("baked", 0);
+                        let frame = image::Frame::new(baked);
+                        return Ok(Arc::new(RenderImage::new(smallvec::smallvec![frame])));
+                    }
+                    baked_name = Some(key);
                     let data = asset_source.load(&path).ok().flatten();
                     if let Some(data) = data {
                         data.into_owned()
@@ -784,6 +801,10 @@ impl Asset for ImageAssetLoader {
                 }
             };
 
+            *kind_in.lock().unwrap_or_else(|e| e.into_inner()) = (
+                image::guess_format(&bytes).ok().and_then(|f| f.extensions_str().first().copied()).unwrap_or("other"),
+                bytes.len(),
+            );
             if let Ok(format) = image::guess_format(&bytes) {
                 let each = |frame: image::Frame| match fit {
                     Some((max, square)) => fit_frame(frame, max, square),
@@ -798,6 +819,11 @@ impl Asset for ImageAssetLoader {
                     }
                     _ => (decode_static_image(&bytes, format)?.into_iter().map(each).collect(), false),
                 };
+                if let (Some(name), Some((max, square)), false, Some(cache), [frame]) =
+                    (&baked_name, fit, partial, FIT_CACHE.get(), data.as_slice())
+                {
+                    cache.put(name, max, square, bytes.len(), decode_from.elapsed(), frame.buffer());
+                }
                 let mut image = RenderImage::new(data);
                 image.partial = partial;
                 Ok(Arc::new(image))
@@ -825,12 +851,50 @@ impl Asset for ImageAssetLoader {
                 };
                 svg_renderer.render_parsed(&svg, scale).map_err(Into::into)
             }
+            }
+            .await;
+            if let Some((id, asked)) = traced {
+                let what = match &result {
+                    Ok(image) => {
+                        let size = image.size(0);
+                        let (format, bytes) = *kind.lock().unwrap_or_else(|e| e.into_inner());
+                        format!(
+                            "{format} {} KB to {}x{} {}f, queued {:.1} ms, loaded {:.1} ms",
+                            bytes / 1024,
+                            size.width.0,
+                            size.height.0,
+                            image.frame_count(),
+                            started.duration_since(asked).as_secs_f64() * 1e3,
+                            started.elapsed().as_secs_f64() * 1e3,
+                        )
+                    }
+                    Err(_) => format!("failed after {:.1} ms", started.elapsed().as_secs_f64() * 1e3),
+                };
+                crate::asset_cache::hold_trace::note(id, what);
+            }
+            result
         }
     }
 }
 
 /// Suffix on an embedded asset's name, `#fit=N`: decoded pictures are shrunk to fit N pixels.
 pub const FIT: &str = "#fit=";
+
+/// Still pictures kept at the size they're fitted to, so a later load reads a small bake rather
+/// than decoding the source whole. The app owns where and how they're kept.
+pub trait FitCache: Send + Sync {
+    /// `name`'s bake at `max` (cut square or not), if it has a current one.
+    fn get(&self, name: &str, max: u32, square: bool) -> Option<image::RgbaImage>;
+    /// A fitted still of `name` just decoded from `source_bytes` of source.
+    fn put(&self, name: &str, max: u32, square: bool, source_bytes: usize, decode: Duration, image: &image::RgbaImage);
+}
+
+static FIT_CACHE: std::sync::OnceLock<Box<dyn FitCache>> = std::sync::OnceLock::new();
+
+/// Installs the app's [`FitCache`] (once).
+pub fn set_fit_cache(cache: Box<dyn FitCache>) {
+    let _ = FIT_CACHE.set(cache);
+}
 
 /// Like [`FIT`], but first cut to the centred square: for a picture always drawn square or round.
 pub const SQUARE: &str = "#square=";

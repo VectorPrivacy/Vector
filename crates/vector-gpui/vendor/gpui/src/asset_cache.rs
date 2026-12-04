@@ -410,3 +410,42 @@ mod tests {
         }
     }
 }
+
+/// What a held frame's picture loads were, for the census and `VECTOR_HOLD_TRACE=1`: by the
+/// load's source hash, its format, sizes, and where its time went. No names or paths.
+pub mod hold_trace {
+    use collections::FxHashMap;
+    use std::sync::Mutex;
+
+    static INFO: Mutex<Option<FxHashMap<u64, String>>> = Mutex::new(None);
+
+    /// `VECTOR_HOLD_TRACE=1`: every held frame's loads and waits on stderr.
+    pub fn on() -> bool {
+        static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("VECTOR_HOLD_TRACE").is_some_and(|v| v != "0"));
+        *ON
+    }
+
+    /// Whether loads note what they were: for the census or the trace.
+    pub fn wanted() -> bool {
+        on() || crate::redraw_census::on()
+    }
+
+    /// Load `id` was `what` (format, sizes, its queue, read and decode ms, thread).
+    pub fn note(id: u64, what: String) {
+        if on() {
+            eprintln!("hold-trace load {:08x}: {what}", id as u32);
+        }
+        let mut info = INFO.lock().unwrap_or_else(|e| e.into_inner());
+        let map = info.get_or_insert_with(FxHashMap::default);
+        if map.len() > 4096 {
+            map.clear();
+        }
+        map.insert(id, what);
+    }
+
+    /// What load `id` was, once it has finished.
+    pub fn take(id: u64) -> Option<String> {
+        INFO.lock().unwrap_or_else(|e| e.into_inner()).as_mut()?.remove(&id)
+    }
+}
+

@@ -155,6 +155,7 @@ fn clear_caches() {
             let _ = std::fs::remove_dir_all(root.join("cache").join(kind));
         }
     }
+    crate::fitcache::purge();
     super::sound::purge();
 }
 
