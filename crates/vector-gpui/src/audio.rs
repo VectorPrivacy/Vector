@@ -207,6 +207,8 @@ pub enum Act {
     SeekTo(u64),
     /// A lyric line clicked (play from it), or None: the reader scrolled, so hold the view.
     Line(Option<u32>),
+    /// The transcript's translation: the menu's Translate, or its tag.
+    Translate(crate::translation::Act),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -247,32 +249,36 @@ impl Audio {
         }
     }
 
+    /// The transcript lands; a translation made with it comes back with the text it was made
+    /// from, for the app to keep beside its other translations.
     #[cfg(target_family = "wasm")]
-    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) {
+    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) -> Option<(String, crate::backend::transcribe::Translated)> {
         self.transcripts.landed(att, crate::transcript::Phase::Error(res.err().unwrap_or_default()));
+        None
     }
 
     #[cfg(not(target_family = "wasm"))]
-    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) {
-        use crate::transcript::{Phase, Section};
+    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) -> Option<(String, crate::backend::transcribe::Translated)> {
+        use crate::transcript::Phase;
         if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
             self.transcripts.download_done(res.is_ok());
         }
+        let mut translated = None;
         let phase = match res {
-            Ok(crate::backend::transcribe::Voice { native: r, translated }) => Phase::Ready {
-                translated: translated.map(|t| (t.text.trim().to_string(), t.to)),
-                sections: r
-                    .sections
-                    .into_iter()
-                    .map(|s| Section { text: s.text.trim().to_string(), at: s.at.max(0) as u64 })
-                    .filter(|s| !s.text.is_empty())
-                    .collect(),
-                lang: r.lang,
-                language: r.language,
-            },
+            Ok(crate::backend::transcribe::Voice { native: r, translated: t }) => {
+                let sections = crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), &r.language);
+                if let Some(mut t) = t {
+                    if let Some(ats) = t.ats.take() {
+                        self.transcripts.set_translated_ats(att, ats);
+                    }
+                    translated = Some((crate::transcript::source(&sections), t));
+                }
+                Phase::Ready { sections, lang: r.lang, language: r.language }
+            }
             Err(e) => Phase::Error(e),
         };
         self.transcripts.landed(att, phase);
+        translated
     }
 
     /// Read, and found to be music: it has its own words, or none to transcribe.
@@ -335,7 +341,7 @@ impl Audio {
                 self.sheets.entry(att.to_string()).or_default().toggle();
                 None
             }
-            Act::Art => None,
+            Act::Art | Act::Translate(_) => None,
             Act::Line(None) => {
                 self.sheets.entry(att.to_string()).or_default().hold();
                 None
@@ -1582,6 +1588,7 @@ pub fn view(
     sheet: Option<&crate::lyrics::Sheet>,
     all_tracks: bool,
     transcripts: Option<&crate::transcript::Transcripts>,
+    voice_tr: Option<&crate::translation::Translation>,
     narrow_set: &Rc<std::cell::RefCell<HashSet<String>>>,
     select: Option<crate::select::Key>,
     on: Rc<dyn Fn(Act, &mut Window, &mut App)>,
@@ -1723,6 +1730,7 @@ pub fn view(
         let on = on.clone();
         crate::transcript::button(&att.id, transcript, accent, Rc::new(move |w, cx| on(Act::Transcribe, w, cx)))
     });
+    let on_tr = on.clone();
     let transcript_el = transcript.and_then(|t| {
         let on = on.clone();
         crate::transcript::view(
@@ -1732,7 +1740,13 @@ pub fn view(
             p.is_some_and(|p| p.playing),
             accent,
             select,
+            voice_tr,
+            transcripts.and_then(|t| t.translated_ats(&att.id)),
             Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
+            {
+                let on = on_tr.clone();
+                Rc::new(move |a, w, cx| on(Act::Translate(a), w, cx))
+            },
         )
     });
     let middle = if let Some(d) = downloading {

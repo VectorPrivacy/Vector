@@ -116,6 +116,7 @@ impl VectorApp {
             Act::Transcribe => self.audio_act(item.msg, item.att, crate::audio::Act::Transcribe, cx),
             Act::Line(l) => self.audio_act(item.msg, item.att, crate::audio::Act::Line(l), cx),
             Act::SeekTo(ms) => self.audio_act(item.msg, item.att, crate::audio::Act::SeekTo(ms), cx),
+            Act::Translate(a) => self.voice_translate_act(&item.att, a, cx),
             Act::Track(i) => {
                 self.audio_act(item.msg, item.att, crate::audio::Act::Album(crate::audio::AlbumAct::Track(i)), cx)
             }
@@ -463,6 +464,8 @@ impl VectorApp {
         }
         if let Some(t) = transcript {
             let on = on.clone();
+            let translations = self.translations.borrow();
+            let on_tr = on.clone();
             if let Some(v) = crate::transcript::view(
                 &format!("pop-{}", item.att),
                 t,
@@ -470,7 +473,10 @@ impl VectorApp {
                 playing,
                 accent,
                 None,
+                translations.get(&crate::translation::voice_key(&item.att)),
+                media.audio.transcripts.translated_ats(&item.att),
                 Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
+                Rc::new(move |a, w, cx| on_tr(Act::Translate(a), w, cx)),
             ) {
                 panels.push(
                     div()

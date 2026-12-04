@@ -51,10 +51,6 @@ transcript-download-failed = Download Failed
 # $error is why.
 transcript-error = Error: { $error }
 transcript-language = Language Detected:
-# Above a voice message's transcript read into the reader's language; the language's name follows.
-transcript-translation = Translation:
-# Above the transcript as it was spoken, under its translation.
-transcript-original = Original
 transcript-none = No transcription available
 video-sound-stopped = The sound stopped loading
 viewer-scroll-zoom = Scroll to zoom
