@@ -370,7 +370,7 @@ tauri-plugin = { git = "https://github.com/VectorPrivacy/tauri.git", rev = "c231
 # whisper-rs-sys: whisper.cpp 1.9.5 applying ../scripts/whisper/patches (WHISPER_PATCHES in
 # the repo-root .cargo/config.toml), KleidiAI on Android arm64, x86-64-v3 releases. Pinned by rev.
 # Fork: https://github.com/VectorPrivacy/whisper-rs/tree/whisper-1.9.5
-whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "b09328b1722e8fe562cd4dba24537c1ac6d7750d" }
+whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
 # nostr: SecretKey's Drop used non_secure_erase, which the compiler can optimise away; the fork
 # zeroizes with volatile writes. nostr-sdk: its verification cache re-hashes the event ID, and a
 # gift wrap's ID is checked but not its throwaway-key signature (NIP-59; readers verify the seal);

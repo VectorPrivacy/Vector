@@ -20,7 +20,7 @@ memmap2 = { version = "0.9", optional = true }
 hy = ["dep:whisper-rs-sys", "dep:unicode-general-category", "dep:memmap2"]
 
 [patch.crates-io]
-whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "b09328b1722e8fe562cd4dba24537c1ac6d7750d" }
+whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
 
 [dev-dependencies]
 serde_json = "1"
