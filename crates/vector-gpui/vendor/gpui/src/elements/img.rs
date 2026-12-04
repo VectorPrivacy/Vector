@@ -14,7 +14,6 @@ use image::{ImageError, ImageFormat};
 use scheduler::Instant;
 use std::{
     cell::Cell,
-    fs,
     rc::Rc,
     io::{self},
     ops::{Deref, DerefMut},

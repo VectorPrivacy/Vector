@@ -1,5 +1,4 @@
 use std::{
-    fs,
     hash::{Hash, Hasher},
     path::Path,
     sync::{Arc, OnceLock},
