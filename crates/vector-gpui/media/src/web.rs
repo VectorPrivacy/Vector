@@ -54,20 +54,223 @@ pub mod audio_engine {
         pub bins: u8,
     }
 
+    /// The page's players, one `<audio>` each over a blob of the bytes: the same engine
+    /// v0.5.2 ran, so a page that plays there plays here. Main thread only.
+    #[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
+const FPS = 30, BINS = 64, FFT = 1024;
+const players = new Map();
+let next = 1, sink = null, decoder = null;
+export function set_sink(f) { sink = f; }
+function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+        const ang = (-2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+            let cr = 1, ci = 0;
+            for (let k = 0; k < len / 2; k++) {
+                const a = i + k, b = a + len / 2;
+                const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+                re[b] = re[a] - tr; im[b] = im[a] - ti;
+                re[a] += tr; im[a] += ti;
+                [cr, ci] = [cr * wr - ci * wi, cr * wi + ci * wr];
+            }
+        }
+    }
+}
+// Log-spaced bands from 60 Hz to 12 kHz, 0-255 over an 80 dB range: the desktop's bars.
+function waveform(buffer) {
+    const sr = buffer.sampleRate, mono = new Float32Array(buffer.length);
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const d = buffer.getChannelData(c);
+        for (let i = 0; i < d.length; i++) mono[i] += d[i] / buffer.numberOfChannels;
+    }
+    const edges = Array.from({ length: BINS + 1 }, (_, i) => Math.min(FFT / 2, Math.max(1, Math.round((60 * Math.pow(12000 / 60, i / BINS)) / (sr / FFT)))));
+    const hop = sr / FPS, frames = Math.max(1, Math.floor(mono.length / hop));
+    const out = new Uint8Array(frames * BINS), re = new Float64Array(FFT), im = new Float64Array(FFT);
+    for (let f = 0; f < frames; f++) {
+        const start = Math.floor(f * hop);
+        for (let i = 0; i < FFT; i++) {
+            re[i] = (mono[start + i] || 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FFT - 1)));
+            im[i] = 0;
+        }
+        fft(re, im);
+        for (let b = 0; b < BINS; b++) {
+            let peak = 0;
+            for (let k = edges[b]; k <= Math.max(edges[b], edges[b + 1] - 1); k++) peak = Math.max(peak, Math.hypot(re[k], im[k]));
+            const db = 20 * Math.log10(peak / (FFT / 4) + 1e-9);
+            out[f * BINS + b] = Math.max(0, Math.min(255, Math.round(((db + 80) / 80) * 255)));
+        }
+    }
+    let bin = '';
+    for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+    return btoa(bin);
+}
+async function analyse(id, bytes) {
+    try {
+        // Offline: a live context would hold an audio session, which on iOS pauses other apps.
+        decoder ??= new OfflineAudioContext(1, 1, 44100);
+        const buffer = await decoder.decodeAudioData(bytes.buffer);
+        if (!players.has(id)) return;
+        sink?.('audio_duration', JSON.stringify({ id, duration_ms: Math.round(buffer.duration * 1000) }));
+        sink?.('audio_waveform', JSON.stringify({ id, waveform: waveform(buffer), waveform_fps: FPS, bins: BINS }));
+    } catch {}
+}
+function element(url) {
+    return new Promise((resolve, reject) => {
+        const el = new Audio();
+        el.preload = 'metadata';
+        el.onloadedmetadata = () => resolve(el);
+        el.onerror = () => reject('Failed to load audio');
+        el.src = url;
+    });
+}
+const ms = (el) => Math.round((el.currentTime || 0) * 1000);
+const duration = (el) => (Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : 0);
+// Copied out of the module's memory: a Blob refuses a view of shared memory.
+export async function load(view, mime) {
+    const bytes = view.slice();
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    let el;
+    try { el = await element(url); } catch (e) { URL.revokeObjectURL(url); throw e; }
+    el.preload = 'auto';
+    const id = next++;
+    players.set(id, { el, url, used: performance.now() });
+    el.onended = () => sink?.('audio_ended', JSON.stringify({ id }));
+    analyse(id, bytes);
+    return [id, duration(el)];
+}
+export async function probe(view, mime) {
+    const url = URL.createObjectURL(new Blob([view.slice()], { type: mime }));
+    try { return duration(await element(url)); } catch { return 0; } finally { URL.revokeObjectURL(url); }
+}
+export function play(id) {
+    const p = players.get(id);
+    if (!p) return -1;
+    p.used = performance.now();
+    p.el.play().catch(() => {});
+    return ms(p.el);
+}
+export function pause(id) {
+    const p = players.get(id);
+    if (!p) return -1;
+    p.el.pause();
+    return ms(p.el);
+}
+export function position(id) { const p = players.get(id); return p ? ms(p.el) : -1; }
+export function seek(id, at) { const p = players.get(id); if (p) p.el.currentTime = at / 1000; }
+export function volume(id, v) { const p = players.get(id); if (p) p.el.volume = Math.max(0, Math.min(1, v)); }
+export function stop(id) {
+    const p = players.get(id);
+    if (!p) return;
+    p.el.pause();
+    p.el.removeAttribute('src');
+    p.el.load();
+    URL.revokeObjectURL(p.url);
+    players.delete(id);
+}
+export function stop_all() { for (const id of [...players.keys()]) stop(id); }
+// Paused players a minute idle hold their whole file for nothing: a play loads them again.
+export function evict_idle() {
+    let n = 0;
+    const now = performance.now();
+    for (const [id, p] of players) if (p.el.paused && now - p.used > 60000) { stop(id); n++; }
+    return n;
+}
+"#)]
+    extern "C" {
+        #[wasm_bindgen(js_name = set_sink)]
+        fn js_set_sink(f: &wasm_bindgen::JsValue);
+        #[wasm_bindgen(catch, js_name = load)]
+        async fn js_load(view: &[u8], mime: &str) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+        #[wasm_bindgen(js_name = probe)]
+        async fn js_probe(view: &[u8], mime: &str) -> wasm_bindgen::JsValue;
+        #[wasm_bindgen(js_name = play)]
+        fn js_play(id: u32) -> f64;
+        #[wasm_bindgen(js_name = pause)]
+        fn js_pause(id: u32) -> f64;
+        #[wasm_bindgen(js_name = position)]
+        fn js_position(id: u32) -> f64;
+        #[wasm_bindgen(js_name = seek)]
+        fn js_seek(id: u32, at: f64);
+        #[wasm_bindgen(js_name = volume)]
+        fn js_volume(id: u32, v: f32);
+        #[wasm_bindgen(js_name = stop)]
+        fn js_stop(id: u32);
+        #[wasm_bindgen(js_name = stop_all)]
+        fn js_stop_all();
+        #[wasm_bindgen(js_name = evict_idle)]
+        fn js_evict_idle() -> u32;
+    }
+
+
+    const FPS: u8 = 30;
+    const BINS: u8 = 64;
+
+    /// Where the players' `audio_*` events go: set once, from the main thread.
+    pub fn set_sink(sink: fn(&str, serde_json::Value)) {
+        let f = wasm_bindgen::closure::Closure::<dyn Fn(String, String)>::new(move |name: String, json: String| {
+            if let Ok(v) = serde_json::from_str(&json) {
+                sink(&name, v);
+            }
+        });
+        js_set_sink(f.as_ref());
+        f.forget();
+    }
+
+    fn mime_of(input: &AudioInput) -> String {
+        match input {
+            AudioInput::Held(src) => src.mime().to_string(),
+            AudioInput::File(_) => input
+                .extension()
+                .map(|e| vector_core::crypto::mime_from_extension(&e).to_string())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn found(at: f64) -> Result<u64, String> {
+        if at < 0. { Err(super::UNAVAILABLE.into()) } else { Ok(at as u64) }
+    }
+
     pub struct AudioEngine;
+
+    static ENGINE: AudioEngine = AudioEngine;
 
     impl AudioEngine {
         pub fn init() {}
 
         pub fn get() -> Result<&'static AudioEngine, String> {
-            Err(super::UNAVAILABLE.into())
+            Ok(&ENGINE)
         }
 
-        pub fn stop(&self, _id: u32) -> Result<(), String> {
+        /// Load `input` into a player: its bytes must already be in memory.
+        pub async fn load(&self, input: &AudioInput) -> Result<AudioLoadResult, String> {
+            self.load_bytes(input.read_all()?, &mime_of(input)).await
+        }
+
+        pub async fn load_bytes(&self, bytes: Vec<u8>, mime: &str) -> Result<AudioLoadResult, String> {
+            let r = js_load(&bytes, mime).await.map_err(|e| e.as_string().unwrap_or_else(|| "Failed to load audio".into()))?; // i18n-exempt: developer error
+            let r = js_sys::Array::from(&r);
+            Ok(AudioLoadResult {
+                id: r.get(0).as_f64().unwrap_or(0.) as u32,
+                duration_ms: r.get(1).as_f64().unwrap_or(0.) as u64,
+                waveform_fps: FPS,
+                bins: BINS,
+            })
+        }
+
+        pub fn stop(&self, id: u32) -> Result<(), String> {
+            js_stop(id);
             Ok(())
         }
 
         pub fn stop_all(&self) -> Result<(), String> {
+            js_stop_all();
             Ok(())
         }
 
@@ -78,7 +281,7 @@ pub mod audio_engine {
         pub fn set_gain(&self, _g: f32) {}
 
         pub fn evict_idle(&self) -> usize {
-            0
+            js_evict_idle() as usize
         }
 
         pub fn load_from_file(&self, _input: &AudioInput) -> Result<AudioLoadResult, String> {
@@ -89,19 +292,21 @@ pub mod audio_engine {
             Err(super::UNAVAILABLE.into())
         }
 
-        pub fn play(&self, _id: u32) -> Result<u64, String> {
-            Err(super::UNAVAILABLE.into())
+        pub fn play(&self, id: u32) -> Result<u64, String> {
+            found(js_play(id))
         }
 
-        pub fn pause(&self, _id: u32) -> Result<u64, String> {
-            Err(super::UNAVAILABLE.into())
+        pub fn pause(&self, id: u32) -> Result<u64, String> {
+            found(js_pause(id))
         }
 
-        pub fn seek(&self, _id: u32, _position_ms: u64) -> Result<(), String> {
-            Err(super::UNAVAILABLE.into())
+        pub fn seek(&self, id: u32, position_ms: u64) -> Result<(), String> {
+            js_seek(id, position_ms as f64);
+            Ok(())
         }
 
-        pub fn set_volume(&self, _id: u32, _volume: f32) -> Result<(), String> {
+        pub fn set_volume(&self, id: u32, volume: f32) -> Result<(), String> {
+            js_volume(id, volume);
             Ok(())
         }
 
@@ -109,9 +314,15 @@ pub mod audio_engine {
             Err(super::UNAVAILABLE.into())
         }
 
-        pub fn get_position(&self, _id: u32) -> Result<u64, String> {
-            Err(super::UNAVAILABLE.into())
+        pub fn get_position(&self, id: u32) -> Result<u64, String> {
+            found(js_position(id))
         }
+    }
+
+    /// The length a player would report for `input`, read from its bytes in memory.
+    pub async fn probe(input: &AudioInput) -> u64 {
+        let Ok(bytes) = input.read_all() else { return 0 };
+        js_probe(&bytes, &mime_of(input)).await.as_f64().unwrap_or(0.) as u64
     }
 
     pub fn probe_duration(_input: &AudioInput) -> Result<u64, String> {
@@ -120,38 +331,191 @@ pub mod audio_engine {
 }
 
 pub mod voice {
+    use std::sync::Mutex;
+
+    use wasm_bindgen::prelude::*;
+
     pub use super::audio_engine::AudioLoadResult;
+
+    /// The desktop's voice-message rate, so both send the same file.
+    const RATE: u32 = 22000;
 
     pub struct PendingRecording {
         pub samples: Vec<i16>,
         pub source_id: u32,
     }
 
-    pub struct AudioRecorder;
+    impl PendingRecording {
+        pub fn encode_wav(&self) -> Result<Vec<u8>, String> {
+            wav(&self.samples, RATE)
+        }
+    }
 
-    static RECORDER: AudioRecorder = AudioRecorder;
+    fn wav(samples: &[i16], rate: u32) -> Result<Vec<u8>, String> {
+        let len = u32::try_from(samples.len() * 2).ok().filter(|&n| n <= u32::MAX - 36).ok_or("recording too long for WAV")?; // i18n-exempt: developer error
+        let mut out = Vec::with_capacity(44 + len as usize);
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + len).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&rate.to_le_bytes());
+        out.extend_from_slice(&(rate * 2).to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&len.to_le_bytes());
+        for s in samples {
+            out.extend_from_slice(&s.to_le_bytes());
+        }
+        Ok(out)
+    }
+
+    /// Linear resampling: speech, where the rates are close and the band is narrow.
+    fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
+        if from == to || input.is_empty() {
+            return input.to_vec();
+        }
+        let ratio = from as f64 / to as f64;
+        let len = (input.len() as f64 / ratio) as usize;
+        (0..len)
+            .map(|i| {
+                let pos = i as f64 * ratio;
+                let (i0, t) = (pos as usize, (pos - pos.floor()) as f32);
+                let a = input.get(i0).copied().unwrap_or(0.);
+                let b = input.get(i0 + 1).copied().unwrap_or(a);
+                a * (1. - t) + b * t
+            })
+            .collect()
+    }
+
+    #[wasm_bindgen(inline_js = r#"
+let ctx = null, live = null;
+// Inside the press: iOS starts an audio context only from a gesture.
+export function prime() {
+    try {
+        ctx ??= new AudioContext();
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    } catch {}
+}
+export async function start() {
+    // Absent where the browser keeps media from pages (Tor Browser) or outside a secure context.
+    if (!navigator.mediaDevices?.getUserMedia) throw 'This browser keeps the microphone off for websites';
+    let stream;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+        if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') throw 'MIC_DENIED';
+        if (e?.name === 'NotFoundError') throw 'No microphone was found';
+        throw String(e?.message ?? e);
+    }
+    prime();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc);
+    proc.connect(ctx.destination);
+    live?.end();
+    live = {
+        chunks,
+        end() {
+            proc.disconnect();
+            src.disconnect();
+            stream.getTracks().forEach((t) => t.stop());
+        },
+    };
+}
+// The take, joined, and the rate it was captured at.
+export function stop() {
+    const r = live;
+    if (!r) return null;
+    live = null;
+    r.end();
+    const out = new Float32Array(r.chunks.reduce((n, c) => n + c.length, 0));
+    let o = 0;
+    for (const c of r.chunks) { out.set(c, o); o += c.length; }
+    return [out, ctx.sampleRate];
+}
+export function cancel() { live?.end(); live = null; }
+"#)]
+    extern "C" {
+        #[wasm_bindgen(js_name = prime)]
+        fn js_prime();
+        #[wasm_bindgen(catch, js_name = start)]
+        async fn js_start() -> Result<JsValue, JsValue>;
+        #[wasm_bindgen(js_name = stop)]
+        fn js_stop() -> JsValue;
+        #[wasm_bindgen(js_name = cancel)]
+        fn js_cancel();
+    }
+
+    pub struct AudioRecorder {
+        pending: Mutex<Option<PendingRecording>>,
+    }
+
+    static RECORDER: AudioRecorder = AudioRecorder { pending: Mutex::new(None) };
 
     impl AudioRecorder {
         pub fn global() -> &'static AudioRecorder {
             &RECORDER
         }
 
+        /// Wake the page's audio from the press that starts a recording.
+        pub fn prime(&self) {
+            js_prime();
+        }
+
+        /// Start capturing; asks for the microphone the first time.
+        pub async fn start_capture(&self) -> Result<(), String> {
+            self.cancel();
+            js_start().await.map(|_| ()).map_err(|e| e.as_string().unwrap_or_else(|| super::UNAVAILABLE.into()))
+        }
+
         pub fn start(&self) -> Result<(), String> {
             Err(super::UNAVAILABLE.into())
         }
 
-        pub fn cancel(&self) {}
+        pub fn cancel(&self) {
+            js_cancel();
+            let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let (Some(p), Ok(e)) = (pending, super::audio_engine::AudioEngine::get()) {
+                let _ = e.stop(p.source_id);
+            }
+        }
+
+        /// Stop capturing and load the take for its preview.
+        pub async fn finish(&self) -> Result<AudioLoadResult, String> {
+            let take = js_stop();
+            if take.is_null() {
+                return Err("Not recording".into()); // i18n-exempt: developer error
+            }
+            let take = js_sys::Array::from(&take);
+            let captured = js_sys::Float32Array::from(take.get(0)).to_vec();
+            let rate = take.get(1).as_f64().unwrap_or(48000.) as u32;
+            let samples: Vec<i16> = resample(&captured, rate, RATE)
+                .into_iter()
+                .map(|s| (s.clamp(-1., 1.) * 32767.) as i16)
+                .collect();
+            let loaded = super::audio_engine::AudioEngine::get()?.load_bytes(wav(&samples, RATE)?, "audio/wav").await?;
+            *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(PendingRecording { samples, source_id: loaded.id });
+            Ok(loaded)
+        }
 
         pub fn stop(&self) -> Result<AudioLoadResult, String> {
             Err(super::UNAVAILABLE.into())
         }
 
         pub fn take_pending(&self) -> Option<PendingRecording> {
-            None
+            self.pending.lock().unwrap_or_else(|e| e.into_inner()).take()
         }
 
         pub fn pending_for_whisper(&self) -> Result<Vec<f32>, String> {
-            Err(super::UNAVAILABLE.into())
+            let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let p = pending.as_ref().ok_or("No pending recording")?; // i18n-exempt: developer error
+            let floats: Vec<f32> = p.samples.iter().map(|&s| s as f32 / 32768.).collect();
+            Ok(resample(&floats, RATE, 16000))
         }
     }
 }
@@ -163,8 +527,9 @@ pub mod mic_access {
         false
     }
 
+    /// The browser asks when the microphone is first opened; a refusal comes back as [`DENIED`].
     pub async fn require() -> Result<(), String> {
-        Err(DENIED.into())
+        Ok(())
     }
 
     pub fn open_settings() -> Result<(), String> {

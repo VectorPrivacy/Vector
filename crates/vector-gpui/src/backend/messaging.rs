@@ -465,10 +465,7 @@ pub async fn send_voice(receiver: String, replied_to: String) -> Result<(), Stri
         .await
         .map_err(|e| e.to_string())??;
     #[cfg(target_family = "wasm")]
-    let wav: Vec<u8> = {
-        let _ = pending;
-        return Err("Voice messages aren't available on Vector Web yet".into()); // i18n-exempt: developer error
-    };
+    let wav = pending.encode_wav()?;
     if !receiver.starts_with("npub1") {
         return super::community_files::send_voice(receiver, wav, replied_to).await;
     }

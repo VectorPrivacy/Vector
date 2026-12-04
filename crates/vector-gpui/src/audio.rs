@@ -745,7 +745,67 @@ fn smooth(prev: f32, level: f32) -> f32 {
     if target > prev { prev * 0.7 + target * 0.3 } else { prev * 0.85 + target * 0.15 }
 }
 
+/// The input with its bytes in memory: the browser's files and kept media read asynchronously.
+#[cfg(target_family = "wasm")]
+async fn resident(input: &AudioInputSpec) -> Result<AudioInput, String> {
+    let (key, bytes, mime) = match input {
+        AudioInputSpec::Held(h) => {
+            if let Ok(i) = input.open() {
+                return Ok(i);
+            }
+            let (bytes, mime) = vector_core::media::held_bytes(h).await.ok_or_else(|| t::audio_not_found().to_string())?;
+            (*h, bytes, mime)
+        }
+        AudioInputSpec::File(p) | AudioInputSpec::Sealed(p, _) => {
+            let raw = vector_core::webfiles::read(p).await.map_err(|_| t::audio_not_found().to_string())?;
+            let bytes = match input {
+                AudioInputSpec::Sealed(..) => vector_core::vcache::unseal(raw)?.to_vec(),
+                _ => raw,
+            };
+            let mime = match input {
+                AudioInputSpec::Sealed(_, m) => m.to_string(),
+                _ => vector_core::crypto::mime_from_extension(p.extension().and_then(|e| e.to_str()).unwrap_or("")).to_string(),
+            };
+            (vector_core::media::url_key("audio", &p.to_string_lossy()), bytes, mime)
+        }
+        AudioInputSpec::Stream(_) => return input.open(),
+    };
+    vector_core::media::ram::insert(key, bytes, &mime)
+        .map(|e| AudioInput::Held(e))
+        .map_err(|_| t::audio_not_found().to_string())
+}
+
+/// Runs the engine work a player asked for, on the page's thread: its players live there.
+#[cfg(target_family = "wasm")]
+pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    // spawn-detached: reads bytes already chosen and hands them to the page's player.
+    wasm_bindgen_futures::spawn_local(async move {
+        let done = match work {
+            Work::Probe(att, input) => WorkDone::Probed(att, match resident(&input).await {
+                Ok(i) => vector_media::audio_engine::probe(&i).await,
+                Err(_) => 0,
+            }),
+            Work::Load(att, input) => {
+                let res = match (resident(&input).await, engine()) {
+                    (Ok(i), Ok(e)) => e.load(&i).await.map(|r| (r.id, r.duration_ms)),
+                    (Err(e), _) | (_, Err(e)) => Err(e),
+                };
+                WorkDone::Loaded(att, res)
+            }
+            Work::Transcribe(att, _) => WorkDone::Transcribed(att, Err(String::from("not available on Vector Web yet"))), // i18n-exempt: matches the web stubs
+            Work::Tags(att, input) => WorkDone::Tags(
+                att,
+                resident(&input).await.ok().and_then(|i| vector_media::tags::read(&i).ok().flatten()).map(tags_from),
+            ),
+        };
+        let _ = tx.send(done);
+    });
+    rx
+}
+
 /// Runs the engine work a player asked for.
+#[cfg(not(target_family = "wasm"))]
 pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     let (tx, rx) = futures::channel::oneshot::channel();
     crate::thread::spawn(move || {

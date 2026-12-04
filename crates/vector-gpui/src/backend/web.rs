@@ -64,6 +64,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
             .map_err(|e| format!("vector-core init: {e}"))?; // i18n-exempt: developer error
         cache_key(&key_dir).await;
         serve_files();
+        vector_media::audio_engine::set_sink(crate::audio::engine_event);
         gpui::web_files::set_drop_holder(|name, bytes| {
             super::pasted::hold_named(bytes, &vector_core::crypto::sanitize_filename(name))
         });

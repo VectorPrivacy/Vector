@@ -13917,6 +13917,7 @@ dependencies = [
  "iroh",
  "iroh-gossip",
  "jni 0.21.1",
+ "js-sys",
  "libc",
  "lofty",
  "log",

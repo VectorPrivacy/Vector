@@ -22857,6 +22857,13 @@ impl VectorApp {
 
     fn rec_start(&mut self, press: u64, cx: &mut Context<Self>) {
         // The macOS access prompt runs on Tokio's blocking pool, so it asks from the runtime.
+        #[cfg(target_family = "wasm")]
+        let rx = {
+            let rec = vector_media::voice::AudioRecorder::global();
+            rec.prime();
+            backend::run(rec.start_capture())
+        };
+        #[cfg(not(target_family = "wasm"))]
         let rx = backend::run(async {
             vector_media::mic_access::require().await?;
             rec_thread(|| {
@@ -22897,6 +22904,9 @@ impl VectorApp {
 
     fn rec_stop(&mut self, cx: &mut Context<Self>) {
         self.rec.status = t::composer_processing();
+        #[cfg(target_family = "wasm")]
+        let rx = backend::run(vector_media::voice::AudioRecorder::global().finish());
+        #[cfg(not(target_family = "wasm"))]
         let rx = rec_thread(|| vector_media::voice::AudioRecorder::global().stop());
         cx.spawn(async move |this, cx| {
             let done = rx.await.unwrap_or_else(|e| Err(e.to_string()));
