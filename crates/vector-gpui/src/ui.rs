@@ -7259,7 +7259,24 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
         .into_any_element()
 }
 
-#[cfg(not(target_os = "android"))]
+/// Clear of the notch, the status bar and the home indicator. The page itself shrinks to what
+/// the keyboard leaves (web/www/index.html), so the home indicator's inset goes while it is up.
+#[cfg(target_family = "wasm")]
+fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
+    let safe = window.insets().safe_area;
+    let keyboard = js_sys::Reflect::get(&js_sys::global(), &"__vectorKeyboard".into()).is_ok_and(|v| v.is_truthy());
+    div()
+        .size_full()
+        .bg(c(APP_BG))
+        .pt(safe.top)
+        .pr(safe.right)
+        .pb(if keyboard { px(0.) } else { safe.bottom })
+        .pl(safe.left)
+        .child(el)
+        .into_any_element()
+}
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 fn safe_area<E: IntoElement>(el: E, _: &Window) -> E {
     el
 }

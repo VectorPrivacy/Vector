@@ -27,6 +27,42 @@ Error.stackTraceLimit = 64;
 import init from './pkg/vector-gpui-web.js';
 import { filesFor, idbStore } from './web/storage.js';
 
+// iOS shrinks the window for the keyboard but keeps laying the page out at full height, then
+// scrolls it to reveal the field: the header leaves the screen. The page is sized to what's
+// visible and held at the top instead, as Android resizes it, and the app relays out above the
+// keyboard. Measured again once the keyboard's accessory bar has landed.
+(() => {
+    const vv = window.visualViewport;
+    if (!vv || !matchMedia('(pointer: coarse)').matches) return;
+    const root = document.documentElement;
+    let applied = null;
+    function fit() {
+        const keyboard = root.clientHeight - vv.height > 50 || (applied !== null && innerHeight - vv.height > 50);
+        const height = keyboard ? `${vv.height}px` : '';
+        if (height !== applied) {
+            applied = height;
+            globalThis.__vectorKeyboard = keyboard;
+            root.style.height = height;
+            document.body.style.height = height || '';
+        }
+        if (keyboard && (scrollY || vv.offsetTop)) scrollTo(0, 0);
+    }
+    const settles = [0, 0];
+    function refit() {
+        fit();
+        clearTimeout(settles[0]);
+        clearTimeout(settles[1]);
+        settles[0] = setTimeout(fit, 150);
+        settles[1] = setTimeout(fit, 500);
+    }
+    vv.addEventListener('resize', refit);
+    vv.addEventListener('scroll', fit);
+    addEventListener('resize', fit);
+    addEventListener('scroll', fit, { passive: true });
+    addEventListener('focusin', refit);
+    fit();
+})();
+
 const notice = (o) => window.__vectorNotice ? window.__vectorNotice(o) : console.error('[web]', o.title, o.detail || '');
 const reload = { label: 'Reload', run: () => location.reload() };
 let started = false;
