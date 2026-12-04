@@ -9,6 +9,9 @@ fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     Some(&line[start..start + len])
 }
 
+#[path = "build/webstub.rs"]
+mod webstub;
+
 fn main() {
     // ScreenCaptureKit arrives in macOS 12.3: weakly linked, 12.0-12.2 open without native screen audio.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
@@ -16,7 +19,11 @@ fn main() {
     }
     // libjxl, statically linked, for sending JPEG XL. A docs-only check links nothing.
     println!("cargo:rerun-if-env-changed=DOCS_RS");
-    if std::env::var_os("DOCS_RS").is_none() {
+    let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
+    if wasm {
+        webstub::generate(WEB_STUBS);
+    }
+    if std::env::var_os("DOCS_RS").is_none() && !wasm {
         // jpegxl-src asks MSVC for the static CRT; everything else here links the DLL one. A
         // toolchain file's plain variable shadows its cache entry.
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -169,3 +176,21 @@ fn kaomoji() {
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("kaomoji_data.rs");
     std::fs::write(dest, out).unwrap();
 }
+
+/// Modules Vector Web compiles as stand-ins until each is ported to the browser.
+const WEB_STUBS: &[&str] = &[
+    "backend",
+    "callvideo/camera",
+    "callvideo/screen",
+    "callvideo/worker",
+    "miniapp",
+    "av1",
+    "fileclip",
+    "winstate",
+    "paste_md",
+    "jxl",
+    "nexus",
+    "ui_nexus",
+    "ui_publish",
+    "shared__animated_webp=../../../src-tauri/src/shared/animated_webp.rs",
+];

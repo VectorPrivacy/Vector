@@ -1,7 +1,7 @@
 //! `.rekey-progress-overlay`: a long community operation's ring, title and step. It can't be
 //! closed; the operation closes it.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, px, svg};
 

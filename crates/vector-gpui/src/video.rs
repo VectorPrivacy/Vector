@@ -7,7 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::kit::Tipped;
 use gpui::{AnyElement, App, Bounds, CursorStyle, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, SharedString, Window, canvas, div, prelude::*, px, svg};
@@ -817,7 +818,7 @@ fn respeed(c: &mut Clip, input: Option<AudioInputSpec>) {
     p.audio = Arc::new(Mutex::new(None));
     let (slot, track) = (p.audio.clone(), p.track.clone());
     // spawn-detached: stretches samples in hand for the engine; owns no account state.
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         let res = stretched(&track, input.as_ref(), speed, duration);
         if let Ok(mut s) = slot.lock() {
             *s = Some(res);
@@ -877,7 +878,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
     if info.audio {
         let (slot, input, track, duration) = (slot.clone(), input.clone(), track.clone(), info.duration);
         // spawn-detached: decodes bytes in hand into the engine; owns no account state.
-        std::thread::spawn(move || {
+        crate::thread::spawn(move || {
             let res = if (speed - 1.).abs() < 1e-3 {
                 input.open().and_then(|i| load_audio(i, duration))
             } else {
@@ -889,7 +890,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         });
     }
     // spawn-detached: the decoder reads one file and answers only its channel.
-    let decoder = std::thread::Builder::new()
+    let decoder = crate::thread::Builder::new()
         .name("video-decode".into())
         .spawn(move || {
             if let Ok(i) = input.open() {
@@ -946,7 +947,7 @@ fn load_audio(input: AudioInput, duration: u64) -> Result<u32, String> {
 pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     let (tx, rx) = futures::channel::oneshot::channel();
     // spawn-detached: reads the file's header and first frame; owns no account state.
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         let done = match work {
             Work::Probe(att, input, scale) => {
                 let info = input.open().ok().and_then(|i| probe(i, scale));

@@ -22,7 +22,7 @@ impl VectorApp {
                     if n.details.is_some() {
                         n.details = None;
                     }
-                    n.turned = std::time::Instant::now();
+                    n.turned = web_time::Instant::now();
                     n.returning = false;
                     n.scroll.set_offset(gpui::Point::default());
                 }
@@ -273,7 +273,7 @@ impl VectorApp {
 
     pub(super) fn close_nexus(&mut self, cx: &mut Context<Self>) {
         if let Some(n) = self.nexus.take() {
-            let at = std::time::Instant::now();
+            let at = web_time::Instant::now();
             self.nexus_leaving = Some((Box::new(n), at));
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(std::time::Duration::from_millis(170)).await;
@@ -353,11 +353,11 @@ impl VectorApp {
             Act::More => n.more = !n.more,
             Act::Spot(i) => {
                 n.spot = i;
-                n.spot_since = std::time::Instant::now();
+                n.spot_since = web_time::Instant::now();
             }
             Act::SpotHold(on) => {
                 n.spot_held = on;
-                n.spot_since = std::time::Instant::now();
+                n.spot_since = web_time::Instant::now();
             }
             Act::Shelf(key, dir) => {
                 let h = n.shelf(key);
@@ -379,7 +379,7 @@ impl VectorApp {
             }
             Act::ClearSearch => {
                 n.search.update(cx, |s, cx| s.set_text("", cx));
-                n.turned = std::time::Instant::now();
+                n.turned = web_time::Instant::now();
                 n.returning = false;
             }
             Act::EditListing(id) => return self.open_edit_listing(id, window, cx),
@@ -603,7 +603,7 @@ impl VectorApp {
         let count = n.spotlight().len();
         if count > 1 && !n.spot_held && n.spot_since.elapsed().as_secs_f32() >= 7. {
             n.spot = (n.spot + 1) % count;
-            n.spot_since = std::time::Instant::now();
+            n.spot_since = web_time::Instant::now();
         }
         if let Some(wait) = self.nexus_wake()
             && let Some(n) = self.nexus.as_mut()

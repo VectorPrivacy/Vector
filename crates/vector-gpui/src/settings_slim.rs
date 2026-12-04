@@ -90,7 +90,7 @@ fn body(cat: &Category, shown: &[bool], s: &Settings, on: &OnAct) -> AnyElement 
             let want = f32::from(b.size.height).min(f32::from(view.size.height) / 2.);
             let by = (want - below).min(top - f32::from(view.top()) - 10.);
             if by > 0. {
-                g.glide = Some((std::time::Instant::now(), f32::from(scroll.offset().y), by));
+                g.glide = Some((web_time::Instant::now(), f32::from(scroll.offset().y), by));
                 window.request_animation_frame();
             }
         },

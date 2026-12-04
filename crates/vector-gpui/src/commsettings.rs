@@ -148,7 +148,7 @@ pub struct CommSettings {
     pub banner_pick: Option<Pick>,
     pub banner_removed: bool,
     /// A refused close: the bar says why until this passes.
-    pub warn_until: Option<std::time::Instant>,
+    pub warn_until: Option<web_time::Instant>,
 }
 
 pub enum Act {
@@ -230,7 +230,7 @@ impl CommSettings {
 
     pub fn warn(&self) -> bool {
         self.warn_until
-            .is_some_and(|t| std::time::Instant::now() < t)
+            .is_some_and(|t| web_time::Instant::now() < t)
     }
 
     pub fn sections(&self) -> Vec<Category> {

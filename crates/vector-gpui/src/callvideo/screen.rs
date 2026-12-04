@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use vector_core::calls::wire::VideoKind;
 
@@ -247,7 +248,7 @@ pub fn open(target: Target, to: Sender<In>) -> Result<Capture, String> {
     drop(first);
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
-    std::thread::Builder::new()
+    crate::thread::Builder::new()
         .name("screen".into())
         .spawn(move || {
             let Ok(s) = imp::Session::open() else { return };

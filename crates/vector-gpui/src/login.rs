@@ -2,7 +2,7 @@
 //! encryption steps (choose, PIN or password; set up or unlock), painted on the design's frame:
 //! the lockup on top, one centred step, the credits along the bottom, the art behind.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::kit::Tipped as _;
 use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};

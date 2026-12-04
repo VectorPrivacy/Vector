@@ -1,7 +1,8 @@
 //! The chat list's pins, its Archived Chats row and each row's context menu
 //! (`render/chatlist/row.js`, `ArchiveRow.svelte`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{AnyElement, Context, FontWeight, ListOffset, Pixels, Point, Task, div, prelude::*, px, svg};
 

@@ -9,11 +9,11 @@ use crate::theme::*;
 
 /// CSS `font-variant-numeric: tabular-nums`: every digit as wide as the others.
 /// `rx`'s value if its sender (on another thread) answers by `deadline`.
-pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, deadline: std::time::Instant) -> Option<T> {
+pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, deadline: web_time::Instant) -> Option<T> {
     loop {
         match rx.try_recv() {
             Ok(Some(v)) => return Some(v),
-            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_micros(250)),
+            Ok(None) if web_time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_micros(250)),
             _ => return None,
         }
     }
@@ -1097,14 +1097,14 @@ thread_local!(static TWEENS: std::cell::RefCell<std::collections::HashMap<Shared
 struct Tween {
     from: [f32; 6],
     to: [f32; 6],
-    since: std::time::Instant,
+    since: web_time::Instant,
 }
 
 /// `key`'s values eased toward `to` over `secs` with CSS ease-out from wherever they stood when
 /// `to` last changed; the first sight takes `to` as is. Also whether they are still moving.
 fn tween(key: &SharedString, to: [f32; 6], secs: f32) -> ([f32; 6], bool) {
     TWEENS.with_borrow_mut(|all| {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let at = |t: &Tween| -> [f32; 6] {
             let k = bezier(0., 0., 0.58, 1.)(((now - t.since).as_secs_f32() / secs).min(1.));
             std::array::from_fn(|i| t.from[i] + (t.to[i] - t.from[i]) * k)
@@ -1172,7 +1172,7 @@ pub fn emoji_loading(size: f32) -> gpui::Div {
 }
 
 thread_local! {
-    static EASES: std::cell::RefCell<std::collections::HashMap<SharedString, (f32, f32, std::time::Instant)>> = Default::default();
+    static EASES: std::cell::RefCell<std::collections::HashMap<SharedString, (f32, f32, web_time::Instant)>> = Default::default();
     static EASING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -1180,8 +1180,8 @@ thread_local! {
 /// stood when `to` last changed, as CSS retargets one. The first sight takes `to` as is.
 pub fn ease(key: SharedString, to: f32, secs: f32, curve: impl Fn(f32) -> f32) -> f32 {
     EASES.with_borrow_mut(|all| {
-        let now = std::time::Instant::now();
-        let at = |e: &(f32, f32, std::time::Instant)| e.0 + (e.1 - e.0) * curve(((now - e.2).as_secs_f32() / secs).min(1.));
+        let now = web_time::Instant::now();
+        let at = |e: &(f32, f32, web_time::Instant)| e.0 + (e.1 - e.0) * curve(((now - e.2).as_secs_f32() / secs).min(1.));
         let e = all.entry(key).or_insert((to, to, now));
         if e.1 != to {
             *e = (at(e), to, now);
@@ -1271,7 +1271,7 @@ pub struct Settle(std::collections::HashMap<String, Settled>);
 
 enum Settled {
     Loading,
-    At(std::time::Instant),
+    At(web_time::Instant),
     Done,
 }
 
@@ -1283,7 +1283,7 @@ impl Settle {
             return false;
         };
         match seen {
-            Settled::Loading if resolved => *seen = Settled::At(std::time::Instant::now()),
+            Settled::Loading if resolved => *seen = Settled::At(web_time::Instant::now()),
             Settled::At(at) if at.elapsed().as_millis() >= 300 => *seen = Settled::Done,
             _ => {}
         }
@@ -1315,7 +1315,7 @@ impl Settle {
 }
 
 thread_local! {
-    static ROLLS: std::cell::RefCell<std::collections::HashMap<SharedString, (usize, usize, std::time::Instant)>> = Default::default();
+    static ROLLS: std::cell::RefCell<std::collections::HashMap<SharedString, (usize, usize, web_time::Instant)>> = Default::default();
 }
 
 /// Rollers whose key starts with `prefix` show their next count without rolling to it.
@@ -1327,7 +1327,7 @@ pub fn roll_forget(prefix: &str) {
 /// fall) as the new one slides in from the other edge, inside a `line` px clip.
 pub fn roll(key: SharedString, n: usize, line: f32) -> AnyElement {
     const SECS: f32 = 0.34;
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     let (from, to, at) = ROLLS.with_borrow_mut(|all| {
         let e = all.entry(key).or_insert((n, n, now - std::time::Duration::from_secs(1)));
         if e.1 != n {
@@ -1374,7 +1374,7 @@ struct Fade {
     /// 0 to 1.
     t: f32,
     /// The draw before; none until the first frame after the close.
-    at: Option<std::time::Instant>,
+    at: Option<web_time::Instant>,
 }
 
 impl Fade {
@@ -1382,7 +1382,7 @@ impl Fade {
     const STEP_MAX: f32 = 1. / 30.;
 
     fn step(&mut self, secs: f32) -> f32 {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if let Some(at) = self.at {
             self.t += (now - at).as_secs_f32().min(Self::STEP_MAX) / secs;
         }
@@ -1493,7 +1493,7 @@ pub fn veil(shown: f32) -> Option<gpui::Div> {
 pub struct Reveal {
     seen: bool,
     was: bool,
-    at: Option<std::time::Instant>,
+    at: Option<web_time::Instant>,
 }
 
 impl Reveal {
@@ -1507,7 +1507,7 @@ impl Reveal {
         self.seen = true;
         if !self.was {
             self.was = true;
-            self.at = Some(std::time::Instant::now());
+            self.at = Some(web_time::Instant::now());
         }
         let t = self.at.map_or(1., |at| (at.elapsed().as_secs_f32() / secs).min(1.));
         if t < 1. {
@@ -1524,7 +1524,7 @@ impl Reveal {
             return false;
         }
         self.was = true;
-        self.at = Some(std::time::Instant::now());
+        self.at = Some(web_time::Instant::now());
         true
     }
 
@@ -1576,12 +1576,12 @@ pub fn note_press() {
 }
 
 thread_local! {
-    static PRESS_FOCUS: std::cell::RefCell<Option<(std::time::Instant, Option<gpui::FocusHandle>)>> = const { std::cell::RefCell::new(None) };
+    static PRESS_FOCUS: std::cell::RefCell<Option<(web_time::Instant, Option<gpui::FocusHandle>)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// What held focus as the latest press began, before the press moved it.
 pub fn note_press_focus(focus: Option<gpui::FocusHandle>) {
-    PRESS_FOCUS.with(|f| *f.borrow_mut() = Some((std::time::Instant::now(), focus)));
+    PRESS_FOCUS.with(|f| *f.borrow_mut() = Some((web_time::Instant::now(), focus)));
 }
 
 /// [`note_press_focus`]'s handle, if a press just landed; `None` when none did.
@@ -1689,7 +1689,7 @@ pub fn countdown_tip(
         if presses() != at {
             return cx.new(|_| Tip(SharedString::default())).into();
         }
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         cx.new(|cx: &mut gpui::Context<Tip>| {
             cx.spawn(async move |tip, cx| loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(1)).await;

@@ -3,7 +3,7 @@
 //! A pill only changes the view; the card's Use button switches.
 
 use crate::kit::Tipped as _;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::AnimationExt as _;

@@ -9,6 +9,8 @@ fn main() {
         "/../../../src-tauri/csrc/speexdsp"
     ));
     println!("cargo:rerun-if-changed={}", speex.display());
+    let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
+    if !wasm {
     cc::Build::new()
         .include(speex)
         .files(
@@ -29,6 +31,7 @@ fn main() {
         .opt_level(2)
         .warnings(false)
         .compile("speexdsp_calls");
+    }
 
     // audio.rs is mostly Tauri commands; these functions are plain Rust.
     let src = concat!(

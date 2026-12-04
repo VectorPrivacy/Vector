@@ -47,7 +47,7 @@ struct St {
 pub fn open(input: AudioInput, speed: f32, duration_ms: u64) -> Result<Arc<Stretched>, String> {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     // spawn-detached: decodes and stretches one clip's sound; it holds its WAV only weakly.
-    std::thread::Builder::new()
+    crate::thread::Builder::new()
         .name("audio-stretch".into())
         .spawn(move || {
             let reader = match AudioReader::open(&input) {

@@ -725,10 +725,10 @@ impl Asset for ImageAssetLoader {
         // let scale_factor = cx.scale_factor();
         let svg_renderer = cx.svg_renderer();
         let asset_source = cx.asset_source().clone();
-        let traced = crate::asset_cache::hold_trace::wanted().then(|| (crate::hash(&source), std::time::Instant::now()));
+        let traced = crate::asset_cache::hold_trace::wanted().then(|| (crate::hash(&source), scheduler::Instant::now()));
         let kind = std::sync::Arc::new(std::sync::Mutex::new(("svg", 0usize)));
         async move {
-            let started = std::time::Instant::now();
+            let started = scheduler::Instant::now();
             let kind_in = kind.clone();
             let result = async {
             let mut fit = None;

@@ -31,7 +31,7 @@ pub struct Card {
     pub access: SharedString,
     /// The pointer over the card, from its centre, each axis in -1..1.
     pub tilt: Point<f32>,
-    pub opened: std::time::Instant,
+    pub opened: web_time::Instant,
 }
 
 impl Card {
@@ -96,7 +96,7 @@ impl Card {
             tier,
             access,
             tilt: Point::default(),
-            opened: std::time::Instant::now(),
+            opened: web_time::Instant::now(),
         }
     }
 }

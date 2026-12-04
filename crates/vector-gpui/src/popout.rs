@@ -114,7 +114,7 @@ pub struct Popout {
     pub enabled: bool,
     pub scrub: Option<f32>,
     /// When a drag of the box last ended: the release is not a click on what lies under it.
-    moved: Option<std::time::Instant>,
+    moved: Option<web_time::Instant>,
     pub tracks_open: bool,
     /// The box's height as last laid out: panels opening grow it.
     pub measured: std::rc::Rc<std::cell::Cell<f32>>,
@@ -308,7 +308,7 @@ impl Popout {
                         true
                     }
                     Gesture::Move { .. } => {
-                        self.moved = Some(std::time::Instant::now());
+                        self.moved = Some(web_time::Instant::now());
                         self.save();
                         true
                     }

@@ -4,7 +4,8 @@
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFAllocatorNull};
 use objc2_core_media::{
@@ -52,7 +53,7 @@ impl Codec {
 /// Loads the decoders' frameworks, 12-15 ms on the first query, ahead of the first picture.
 pub fn prewarm() {
     // spawn-detached: asks the OS about its decoders; no account state.
-    let _ = std::thread::Builder::new().name("vt-warm".into()).spawn(|| {
+    let _ = crate::thread::Builder::new().name("vt-warm".into()).spawn(|| {
         Codec::Hevc.hardware();
         Codec::Av1.hardware();
     });
@@ -184,7 +185,7 @@ impl Drop for Lease {
         // Invalidating waits on the engine, so the evicted session goes after the lock does.
         let evicted = (pool.len() > KEEP).then(|| pool.remove(0));
         if !REAPING.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            let reaper = std::thread::Builder::new().name("vt-pool".into()).spawn(reap);
+            let reaper = crate::thread::Builder::new().name("vt-pool".into()).spawn(reap);
             if reaper.is_err() {
                 REAPING.store(false, std::sync::atomic::Ordering::Relaxed);
             }

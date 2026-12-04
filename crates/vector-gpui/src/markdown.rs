@@ -1410,7 +1410,7 @@ pub fn parse(src: &str, ctx: &Ctx) -> Vec<Block> {
 
 /// The blocks, and whether they show a time relative to `ctx.now`.
 fn parse_timed(src: &str, ctx: &Ctx) -> (Vec<Block>, bool) {
-    let began = std::time::Instant::now();
+    let began = web_time::Instant::now();
     let mut swaps = Vec::new();
     let chunks = prepare(src, &mut swaps);
     let timed = swaps.iter().any(|s| matches!(s, Swap::Time(..)));

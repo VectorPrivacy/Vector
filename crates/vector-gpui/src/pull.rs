@@ -3,7 +3,8 @@
 
 use gpui::{ScrollEvent, ScrollSource, TouchPhase, Window, px};
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const SETTLE_MS: f32 = 280.;
 /// A release faster than this (px/ms) goes the way it was thrown, wherever it stopped.

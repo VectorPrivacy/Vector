@@ -125,7 +125,7 @@ mod logcat {
             }
             std::fs::File::from_raw_fd(fds[0])
         };
-        let drain = std::thread::Builder::new().name("logcat".into()).spawn(move || {
+        let drain = crate::thread::Builder::new().name("logcat".into()).spawn(move || {
             let mut read = BufReader::new(read);
             let mut line = Vec::with_capacity(256);
             while matches!(read.read_until(b'\n', &mut line), Ok(n) if n > 0) {

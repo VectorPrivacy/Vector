@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
-use std::time::Instant;
+use web_time::Instant;
 
 use serde_json::json;
 use vector_core::{DownloadError, DownloadStep, STATE, VectorCore, db};

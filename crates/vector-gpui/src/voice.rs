@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Bounds, BoxShadow, ObjectFit, Pixels, Point, RenderImage, SharedString, StyledImage, Window, canvas, div, point, px, svg};

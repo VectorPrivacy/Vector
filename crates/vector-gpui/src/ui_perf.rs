@@ -8,7 +8,8 @@
 //! never sends, reacts or changes a setting. Only chats and Communities with nothing unread are
 //! opened, so opening one marks nothing read, and the rail's slide isn't remembered.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AsyncWindowContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,

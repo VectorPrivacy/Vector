@@ -241,7 +241,7 @@ async fn locked_watch() {
         return;
     };
     let mut seen = std::collections::HashSet::new();
-    let mut last: Option<std::time::Instant> = None;
+    let mut last: Option<web_time::Instant> = None;
     let mut notes = client.notifications();
     loop {
         // Signed in: the account's own client takes over.
@@ -262,7 +262,7 @@ async fn locked_watch() {
         }
         // No ledger to tell new mail from a replay: one notice per half minute.
         if last.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30)) {
-            last = Some(std::time::Instant::now());
+            last = Some(web_time::Instant::now());
             super::notify::pushed_unknown();
         }
     }
@@ -902,13 +902,13 @@ pub async fn enter_add_mode(kind: Option<String>, mut opts: Option<serde_json::V
     }
     let Some(k) = Kind::parse(&kind).filter(|k| *k != Kind::Clearnet) else { return Ok(()) };
     // I2P connects after its start returns.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(180);
     loop {
         let v = super::transport::transport_get_state();
         if v.kind == k.as_str() && v.ready {
             return Ok(());
         }
-        if v.kind != k.as_str() || !matches!(v.phase, transport::status::Phase::Starting) || std::time::Instant::now() > deadline {
+        if v.kind != k.as_str() || !matches!(v.phase, transport::status::Phase::Starting) || web_time::Instant::now() > deadline {
             return Err(crate::t::login_net_not_yet(k.label()).to_string());
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;

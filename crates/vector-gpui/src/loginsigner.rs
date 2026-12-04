@@ -3,7 +3,8 @@
 
 use crate::kit::Tipped as _;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use futures::StreamExt;
 use gpui::{AnimationExt, AnyElement, ClipboardItem, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};

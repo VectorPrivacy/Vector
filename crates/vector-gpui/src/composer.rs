@@ -30,7 +30,7 @@ struct Run {
     kind: Keyed,
     from: usize,
     end: usize,
-    at: std::time::Instant,
+    at: web_time::Instant,
     spaced: bool,
 }
 
@@ -127,7 +127,7 @@ pub struct TextInput {
     undo: Vec<(SharedString, Range<usize>)>,
     redo: Vec<(SharedString, Range<usize>)>,
     /// The last edit was typing a word character, and when.
-    typed: Option<std::time::Instant>,
+    typed: Option<web_time::Instant>,
     /// The open undo step that the next keystroke may join.
     run: Option<Run>,
     /// The edit under way is a Backspace or Delete keystroke.
@@ -144,7 +144,7 @@ struct Spelling {
     text: SharedString,
     words: Vec<Range<usize>>,
     /// When the text next gets checked, and whether a wait for it is running.
-    due: Option<std::time::Instant>,
+    due: Option<web_time::Instant>,
     waiting: bool,
     /// The word being typed at this caret was left unmarked, until the caret leaves it.
     held: Option<usize>,
@@ -1251,7 +1251,7 @@ impl TextInput {
     /// Keep the state before an edit for Undo. Typing joins while it runs on from the same spot,
     /// until a space after a word; deleting joins while it eats on from where it was.
     fn remember(&mut self, keyed: Option<(Keyed, Range<usize>, &str)>) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let joins = match (&keyed, self.run) {
             (Some((kind, range, text)), Some(run)) if run.kind == *kind && now.duration_since(run.at).as_millis() < 1000 => match kind {
                 Keyed::Type => range.is_empty() && range.start == run.end && !(text.starts_with(char::is_whitespace) && !run.spaced),
@@ -2399,14 +2399,14 @@ impl TextInput {
             return;
         }
         sp.held = None;
-        sp.due = Some(std::time::Instant::now() + SPELL_WAIT);
+        sp.due = Some(web_time::Instant::now() + SPELL_WAIT);
         if std::mem::replace(&mut sp.waiting, true) {
             return;
         }
         cx.spawn(async move |this, cx| {
             loop {
                 let Ok(Some(due)) = this.update(cx, |t, _| t.spell.as_ref().and_then(|s| s.due)) else { return };
-                let now = std::time::Instant::now();
+                let now = web_time::Instant::now();
                 if due <= now {
                     break;
                 }

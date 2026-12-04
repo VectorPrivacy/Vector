@@ -23,7 +23,7 @@ mod imp {
         WORKER
             .get_or_init(|| {
                 // spawn-detached: process-lifetime allocator housekeeping, no account state.
-                std::thread::Builder::new()
+                crate::thread::Builder::new()
                     .name("malloc-trim".into())
                     .stack_size(64 * 1024)
                     .spawn(|| loop {

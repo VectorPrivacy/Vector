@@ -872,7 +872,7 @@ mod tests {
             let (cmd, cmds) = std::sync::mpsc::channel();
             let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
             let input = AudioInput::File(path.into());
-            let t = std::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx, false));
+            let t = crate::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx, false));
             let mut seen = Vec::new();
             loop {
                 match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
@@ -907,7 +907,7 @@ mod tests {
         let input = AudioInput::File(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4").into());
         let (cmd, cmds) = std::sync::mpsc::channel();
         let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-        let t = std::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx, false));
+        let t = crate::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx, false));
         let first = |rx: &Receiver<Out>, want: u32| loop {
             match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
                 Out::Frame { epoch, pts, image: super::super::Frame::Rgba(image) } if epoch == want => break (pts, image.dimensions()),
@@ -966,13 +966,13 @@ mod tests {
             let path = dir.join(format!("case.{ext}"));
             std::fs::write(&path, &b).unwrap();
             let input = AudioInput::File(path);
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let _ = probe(input.clone(), 1.);
                 let (cmd, cmds) = std::sync::mpsc::channel();
                 let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
                 let feed = input.clone();
-                let player = std::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx, false));
+                let player = crate::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx, false));
                 for n in 0..8 {
                     match rx.recv_timeout(Duration::from_secs(10)) {
                         Ok(Out::Frame { .. }) if n == 3 => {

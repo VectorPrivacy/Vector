@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Vector Web on GPUI: the client for wasm32 with threads, bound into web/www/pkg.
+# `web/build.sh [--release]`, then `node web/serve.mjs web/www`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+profile=dev; dir=debug
+if [[ "${1:-}" == "--release" ]]; then profile=release; dir=release; fi
+export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-clang}"
+export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-llvm-ar}"
+# Shared memory needs every C object built for it too (SQLite).
+export CFLAGS_wasm32_unknown_unknown="${CFLAGS_wasm32_unknown_unknown:--matomics -mbulk-memory -mmutable-globals}"
+cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown \
+    --no-default-features --profile "$profile" --bin vector-gpui-web
+wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-gpui-web.wasm"
+ls -la web/www/pkg/*.wasm

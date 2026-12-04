@@ -60,7 +60,7 @@ pub struct Screen {
     pub back: Option<SharedString>,
     pub more_open: bool,
     /// Copy feedback: (which, when).
-    pub copied: Option<(Act, std::time::Instant)>,
+    pub copied: Option<(Act, web_time::Instant)>,
     pub edit: Option<Edit>,
     /// The account switcher hung from this header: open, and whether in delete mode.
     pub switcher: Option<bool>,

@@ -162,7 +162,7 @@ pub async fn sync_focused(channel_id: String) -> Result<bool, String> {
     {
         let _first = vector_core::community::cache::foreground();
         use vector_core::boot_probe::{dials, foreground_phases};
-        let (asked, dialled, before) = (std::time::Instant::now(), dials(), foreground_phases());
+        let (asked, dialled, before) = (web_time::Instant::now(), dials(), foreground_phases());
         let _ = vector_core::community::cache::in_foreground(db::scoped(VectorCore.sync_community_channel_head(&channel_id, 50))).await;
         let after = foreground_phases();
         vector_core::boot_probe::note_focused(asked.elapsed(), dials() - dialled, (after.0 - before.0, after.1 - before.1, after.2 - before.2));

@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Bounds, FontWeight, MouseButton, Pixels, Window, div, point, px};

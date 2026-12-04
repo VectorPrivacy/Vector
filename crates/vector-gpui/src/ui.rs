@@ -32,7 +32,7 @@ use crate::timeline;
 use chrono::TimeZone;
 
 /// The title strip; Android has none, so what hangs under it starts at the top.
-pub(crate) const CHROME_H: f32 = if cfg!(target_os = "android") { 0. } else { 32. };
+pub(crate) const CHROME_H: f32 = if cfg!(any(target_os = "android", target_family = "wasm")) { 0. } else { 32. };
 pub(crate) const RAIL_W: f32 = 201.;
 /// The collapsed rail, its border included.
 pub(crate) const RAIL_SLIM_W: f32 = 73.;
@@ -74,7 +74,7 @@ struct Fades {
 
 enum Screen {
     /// Finding the account on disk, since then.
-    Booting(std::time::Instant),
+    Booting(web_time::Instant),
     Login(Entity<LoginView>),
     Main,
 }
@@ -108,16 +108,16 @@ pub struct VectorApp {
     net_stranded: bool,
     net_polling: bool,
     /// A new I2P address was asked for: its toast waits until it is in use.
-    net_renewed: Option<std::time::Instant>,
+    net_renewed: Option<web_time::Instant>,
     /// The Tor or I2P explainer, while open.
     net_info: Option<&'static str>,
     /// Backed by a live account (else fixtures, for parity renders).
     live: bool,
     autolock: crate::autolock::Config,
     /// Since the window went out of sight, while it is.
-    hidden_at: Option<std::time::Instant>,
+    hidden_at: Option<web_time::Instant>,
     /// The last input before the window lost focus, which focusing it again counts as input.
-    away_input: Option<std::time::Instant>,
+    away_input: Option<web_time::Instant>,
     /// Wakes the auto-lock clock after a change; dropped with the session it watches.
     autolock_poke: Option<futures::channel::mpsc::UnboundedSender<()>>,
     locking: bool,
@@ -153,7 +153,7 @@ pub struct VectorApp {
     full_redraw_events: std::collections::HashMap<String, u32>,
     /// Fetches the open profile again every 30 s while the window has focus.
     profile_poll: Option<gpui::Task<()>>,
-    started: std::time::Instant,
+    started: web_time::Instant,
     /// What the composer is doing beyond a fresh message.
     mode: Mode,
     /// The row carrying the hover toolbar.
@@ -175,10 +175,10 @@ pub struct VectorApp {
     picker_open: bool,
     /// The picker serves the status dialog's field.
     picker_status: bool,
-    picker_closed: std::time::Instant,
+    picker_closed: web_time::Instant,
     /// The composer's picker: when it last opened, and since when it has been sliding away.
-    picker_in: std::time::Instant,
-    picker_out: Option<std::time::Instant>,
+    picker_in: web_time::Instant,
+    picker_out: Option<web_time::Instant>,
     /// Bumped by each hover, so a stale leave doesn't hide the toolbar.
     hover_gen: u64,
     /// How many of the hovered message's hitboxes (row, toolbar) hold the pointer.
@@ -188,16 +188,16 @@ pub struct VectorApp {
     /// A clip fills the window: whether this app put the window into fullscreen for it.
     video_window_full: Option<bool>,
     /// The attachment panel is open, and since when (its items fade in from then).
-    attach: Option<std::time::Instant>,
-    attach_dismissed: Option<std::time::Instant>,
+    attach: Option<web_time::Instant>,
+    attach_dismissed: Option<web_time::Instant>,
     /// Whether the panel was open when last drawn, and when the plus last turned. The turn runs
     /// from this clock, not element state, so a layout switch doesn't replay it.
-    attach_turn: std::cell::Cell<(bool, Option<std::time::Instant>)>,
+    attach_turn: std::cell::Cell<(bool, Option<web_time::Instant>)>,
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
     /// The Nexus as it fades out after closing (`.nx.closing`).
-    nexus_leaving: Option<(Box<crate::nexus::Nexus>, std::time::Instant)>,
+    nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
     perm_prompt: Option<nexus_ops::PermPrompt>,
     publish: Option<publish_ops::PublishForm>,
@@ -241,7 +241,7 @@ pub struct VectorApp {
     signer_offline_told: bool,
     call_mic_told: Option<String>,
     /// A call answered from its notification, taken up when it rings here, for a while.
-    answer_pending: Option<(String, std::time::Instant)>,
+    answer_pending: Option<(String, web_time::Instant)>,
     jump_miss: Option<(String, SharedString)>,
     /// The window is narrower than widescreen: the slim layout.
     is_slim: bool,
@@ -249,7 +249,7 @@ pub struct VectorApp {
     /// list has no viewport on its first frame.
     timeline_w: RefCell<HashMap<(bool, Option<bool>), f32>>,
     /// When a playing clip's next frame redraw is set for.
-    clip_wake_at: std::cell::Cell<Option<std::time::Instant>>,
+    clip_wake_at: std::cell::Cell<Option<web_time::Instant>>,
     /// The window's width as of this frame, for helpers that don't take a `Window`.
     vw: f32,
     vh: f32,
@@ -297,12 +297,12 @@ pub struct VectorApp {
     /// The draft has text: Send stands where the mic does.
     send_shown: bool,
     /// When typing last flipped the two: the swap runs from this clock, not element state.
-    send_flipped: Option<std::time::Instant>,
+    send_flipped: Option<web_time::Instant>,
     /// The message a jump landed on, and when the flash was first painted: it runs from its
     /// first frame, however late loading and layout make that.
-    jumped: Option<(String, std::time::Instant, Rc<std::cell::Cell<Option<std::time::Instant>>>)>,
+    jumped: Option<(String, web_time::Instant, Rc<std::cell::Cell<Option<web_time::Instant>>>)>,
     /// Someone else's message landing at the bottom of the open chat, sliding in (`.new-anim`).
-    arrived: Option<(String, std::time::Instant)>,
+    arrived: Option<(String, web_time::Instant)>,
     /// Older history is on its way.
     paging: bool,
     /// A jump asked for while the chat's first page loads.
@@ -322,7 +322,7 @@ pub struct VectorApp {
     )>,
     /// The expanded profile, shown in place of the chat.
     profile: Option<crate::profile::Screen>,
-    toast: Option<(SharedString, std::time::Instant)>,
+    toast: Option<(SharedString, web_time::Instant)>,
     /// The Status dialog's field, while it is open.
     status: Option<Entity<TextInput>>,
     /// The QR overlay's code, and what holds focus while it shows.
@@ -330,7 +330,7 @@ pub struct VectorApp {
     /// Closed modals still fading out.
     fades: Fades,
     /// The unlocked login screen, fading out before the app shows (`.fadeout-anim`, 0.5 s).
-    login_out: Option<(Entity<LoginView>, std::time::Instant)>,
+    login_out: Option<(Entity<LoginView>, web_time::Instant)>,
     /// A frame callback is set to step the speaking glows.
     glows_armed: std::cell::Cell<bool>,
     /// A recount of unread is running, and whether another was asked for meanwhile.
@@ -342,9 +342,9 @@ pub struct VectorApp {
     models_armed: std::cell::Cell<bool>,
     /// The account's chats and Communities are in the store: the login's fade may begin.
     booted: bool,
-    login_at: std::time::Instant,
+    login_at: web_time::Instant,
     /// When the app first showed after login: the chat list rises in (`.intro-anim`), the rail fades in.
-    intro: Option<std::time::Instant>,
+    intro: Option<web_time::Instant>,
     /// Wide panes that fade in as they appear: the chat (`.fadein-anim`), a profile (`.fadein-subtle-anim`).
     chat_in: kit::Reveal,
     profile_in: kit::Reveal,
@@ -469,7 +469,7 @@ pub struct VectorApp {
     /// The typing strip's shadow: none while pinned, full a few pixels up the history.
     typing_fade: f32,
     /// When this client last told the open chat it was typing, and the draft's length then.
-    typing_sent: Option<(String, std::time::Instant)>,
+    typing_sent: Option<(String, web_time::Instant)>,
     draft_len: usize,
     secret_guard: Option<crate::secretguard::Guard>,
     /// The next send has been through the secret guard.
@@ -750,10 +750,22 @@ mod moderation_ops;
 mod popout_ops;
 #[path = "ui_miniapps.rs"]
 mod miniapps_ops;
+#[cfg(not(target_family = "wasm"))]
 #[path = "ui_nexus.rs"]
 mod nexus_ops;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod nexus_ops {
+    include!(concat!(env!("OUT_DIR"), "/webstub/ui_nexus.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 #[path = "ui_publish.rs"]
 mod publish_ops;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod publish_ops {
+    include!(concat!(env!("OUT_DIR"), "/webstub/ui_publish.rs"));
+}
 #[path = "ui_pivx.rs"]
 mod pivx_ops;
 #[path = "ui_chatlist.rs"]
@@ -804,7 +816,7 @@ impl VectorApp {
                 font.fallbacks = crate::lang::fallbacks();
                 let mut tab = font.clone();
                 tab.weight = gpui::FontWeight::SEMIBOLD;
-                let at = std::time::Instant::now();
+                let at = web_time::Instant::now();
                 text.prewarm_text("(◕‿◕)", &tab, px(12.)); // i18n-exempt: glyphs, never shown
                 let label = at.elapsed();
                 for run in crate::emoji::kaomoji_glyphs() {
@@ -948,7 +960,7 @@ impl VectorApp {
             |app, _, _: &crate::picker::ShowAgain, window, cx| {
                 if !app.picker_open {
                     app.picker_closed =
-                        std::time::Instant::now() - std::time::Duration::from_secs(1);
+                        web_time::Instant::now() - std::time::Duration::from_secs(1);
                     app.toggle_picker(None, window, cx);
                 }
             },
@@ -1152,7 +1164,7 @@ impl VectorApp {
             scoped: false,
             full_redraw_events: Default::default(),
             profile_poll: None,
-            started: std::time::Instant::now(),
+            started: web_time::Instant::now(),
             mode: Mode::Normal,
             hovered: None,
             reply_swipe: None,
@@ -1228,8 +1240,8 @@ impl VectorApp {
             emoji_picker,
             picker_open: false,
             picker_status: false,
-            picker_closed: std::time::Instant::now(),
-            picker_in: std::time::Instant::now(),
+            picker_closed: web_time::Instant::now(),
+            picker_in: web_time::Instant::now(),
             picker_out: None,
             hover_gen: 0,
             hover_in: 0,
@@ -1261,7 +1273,7 @@ impl VectorApp {
             streams_armed: Default::default(),
             models_armed: Default::default(),
             booted: false,
-            login_at: std::time::Instant::now(),
+            login_at: web_time::Instant::now(),
             intro: None,
             chat_in: kit::Reveal::default(),
             profile_in: kit::Reveal::default(),
@@ -1582,7 +1594,7 @@ impl VectorApp {
         }
         // Fixtures: VECTOR_DOWNGRADE=<version> shows the takeover for an account that version wrote.
         if let Ok(v) = std::env::var("VECTOR_DOWNGRADE") {
-            app.screen = Screen::Booting(std::time::Instant::now());
+            app.screen = Screen::Booting(web_time::Instant::now());
             app.downgrade = Some(crate::downgrade::versions(&vector_core::db::DowngradeBlock { db_schema: 90, supported_schema: 87, last_app_version: Some(v) }));
         }
         // Fixtures: VECTOR_SETTINGS=<category> opens Settings there.
@@ -1854,6 +1866,7 @@ impl VectorApp {
                 "ready" => drop(media.embed_videos.insert(url, VideoState::Ready(crate::audio::AudioInputSpec::File(clip)))),
                 "preview" => drop(media.embed_previews.insert(url, Some(crate::audio::AudioInputSpec::File(clip)))),
                 // With VECTOR_EMBED_STREAM=<https url>: that video, played while it downloads.
+                #[cfg(not(target_family = "wasm"))]
                 "stream" => {
                     static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
                     let rt = RT.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("runtime"));
@@ -1985,7 +1998,7 @@ impl VectorApp {
             }
         }
         if let Ok(which) = std::env::var("VECTOR_PACK_CREATOR") {
-            app.picker_closed = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            app.picker_closed = web_time::Instant::now() - std::time::Duration::from_secs(1);
             app.toggle_picker(None, window, cx);
             let id = (which == "edit")
                 .then(|| {
@@ -2076,7 +2089,7 @@ impl VectorApp {
         crate::callvideo::announce_caps();
         backend::notify::set_focused(window.is_window_active());
         animation_idle(window.is_window_active());
-        let away_since = std::cell::Cell::new(None::<std::time::Instant>);
+        let away_since = std::cell::Cell::new(None::<web_time::Instant>);
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
             backend::notify::set_focused(active);
@@ -2092,7 +2105,7 @@ impl VectorApp {
             // `resume_after_away`: back after a minute or more, the relays are proven, the live
             // subscriptions re-armed and the gap caught up.
             if !active {
-                away_since.set(Some(std::time::Instant::now()));
+                away_since.set(Some(web_time::Instant::now()));
             } else if let Some(at) = away_since.take()
                 && at.elapsed() >= std::time::Duration::from_secs(60)
             {
@@ -2105,7 +2118,7 @@ impl VectorApp {
             }
         })
         .detach();
-        app.screen = Screen::Booting(std::time::Instant::now());
+        app.screen = Screen::Booting(web_time::Instant::now());
         Self::start_sweeps(window, cx);
         Self::start_memory_census(window, cx);
         Self::perf_arm(window, cx);
@@ -2288,7 +2301,7 @@ impl VectorApp {
             mic,
             accounts,
             at_cap,
-            opened: std::time::Instant::now(),
+            opened: web_time::Instant::now(),
             adding: false,
             picking: false,
             selected: 0,
@@ -2433,7 +2446,7 @@ impl VectorApp {
             }
             MenuAct::PackShare(id) => {
                 self.on_pack(crate::packs::Act::Copy(id), cx);
-                self.toast = Some((t::copied_clipboard(), std::time::Instant::now()));
+                self.toast = Some((t::copied_clipboard(), web_time::Instant::now()));
                 self.close_picker(window, cx);
             }
             MenuAct::PackRemove(id) => self.remove_pack(id, cx),
@@ -2454,19 +2467,19 @@ impl VectorApp {
             }
             MenuAct::CopyId(id, done) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(id));
-                self.toast = Some((done, std::time::Instant::now()));
+                self.toast = Some((done, web_time::Instant::now()));
             }
             MenuAct::NexusLink(id) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("https://vectorapp.io/go#nexus/{id}")));
-                self.toast = Some((t::copied_app_link(), std::time::Instant::now()));
+                self.toast = Some((t::copied_app_link(), web_time::Instant::now()));
             }
             MenuAct::Copy(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                self.toast = Some((t::copied(), std::time::Instant::now()));
+                self.toast = Some((t::copied(), web_time::Instant::now()));
             }
             MenuAct::CopyLink(url) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
-                self.toast = Some((t::copied_link(), std::time::Instant::now()));
+                self.toast = Some((t::copied_link(), web_time::Instant::now()));
             }
             MenuAct::NotifyLevel(scope, level) => {
                 let rx = backend::run(backend::prefs::set_notify_level(scope, level));
@@ -3247,7 +3260,7 @@ impl VectorApp {
     fn reboot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::golinks::forget_all();
         let mut fresh = Self::base(Store::live(), true, window, cx);
-        fresh.screen = Screen::Booting(std::time::Instant::now());
+        fresh.screen = Screen::Booting(web_time::Instant::now());
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -3296,7 +3309,7 @@ impl VectorApp {
             // A profile added over another account starts on a clean slate.
             if this.adding.take().is_some() {
                 let mut fresh = Self::base(Store::live(), true, window, cx);
-                fresh.screen = Screen::Booting(std::time::Instant::now());
+                fresh.screen = Screen::Booting(web_time::Instant::now());
                 *this = fresh;
             }
             this.logged_in(e.npub.clone(), window, cx)
@@ -3367,7 +3380,7 @@ impl VectorApp {
                     *dot = if installed { "online" } else { "offline" };
                 }
                 match result {
-                    Ok(()) => this.toast = Some((t::settings_signer_reauthorized(), std::time::Instant::now())),
+                    Ok(()) => this.toast = Some((t::settings_signer_reauthorized(), web_time::Instant::now())),
                     Err(e) => this.popup = Some((kit::Popup::notice(e), PopupAct::Notice)),
                 }
                 cx.notify();
@@ -3483,10 +3496,10 @@ impl VectorApp {
         self.store.borrow_mut().my_npub = npub;
         self.start_autolock(window, cx);
         if let Screen::Login(view) = std::mem::replace(&mut self.screen, Screen::Main) {
-            self.login_out = Some((view, std::time::Instant::now()));
+            self.login_out = Some((view, web_time::Instant::now()));
         }
         self.booted = !self.live;
-        self.login_at = std::time::Instant::now();
+        self.login_at = web_time::Instant::now();
         self.intro = None;
         self.share_arrived(cx);
         if let Some(v) = self.net_initial() {
@@ -3597,7 +3610,7 @@ impl VectorApp {
     /// Events in arrival order until the slice is spent; the rest wait for the next one.
     fn on_events(&mut self, held: &mut std::collections::VecDeque<UiEvent>, window: &mut Window, cx: &mut Context<Self>) {
         const SLICE: std::time::Duration = std::time::Duration::from_millis(4);
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         while let Some(ev) = held.pop_front() {
             self.apply_event(ev, window, cx);
             if began.elapsed() >= SLICE {
@@ -4183,7 +4196,7 @@ impl VectorApp {
                     .detach();
                 }
                 if arrives && self.store.borrow().chat(&chat_id).and_then(|c| c.messages.last()).is_some_and(|m| m.id == changed) {
-                    self.arrived = Some((changed.clone(), std::time::Instant::now()));
+                    self.arrived = Some((changed.clone(), web_time::Instant::now()));
                 }
                 if self.open.as_deref() == Some(chat_id.as_str()) {
                     self.refresh_rows_at(&changed, true);
@@ -4332,7 +4345,7 @@ impl VectorApp {
                 if p < 100. {
                     t.sent_at = None;
                 } else if t.sent_at.is_none() {
-                    t.sent_at = Some(std::time::Instant::now());
+                    t.sent_at = Some(web_time::Instant::now());
                 }
                 drop(media);
                 self.notify_timeline(cx);
@@ -4348,7 +4361,7 @@ impl VectorApp {
                 let mut media = self.media.borrow_mut();
                 let t = media.transfers.entry(id.to_string()).or_default();
                 if t.stage != stage || t.stage_at.is_none() {
-                    t.stage_at = Some(std::time::Instant::now());
+                    t.stage_at = Some(web_time::Instant::now());
                 }
                 t.stage = stage;
                 t.stage_pct = payload.get("progress").and_then(Value::as_f64).map(|p| p as f32);
@@ -4800,7 +4813,7 @@ impl VectorApp {
             (views, pics)
         });
         let mut rx = rx;
-        if let Some(res) = kit::recv_until(&mut rx, std::time::Instant::now() + OPEN_HOLD) {
+        if let Some(res) = kit::recv_until(&mut rx, web_time::Instant::now() + OPEN_HOLD) {
             return self.history_landed(id, Ok(res), cx);
         }
         cx.spawn(async move |this, cx| {
@@ -5112,7 +5125,7 @@ impl VectorApp {
 
     fn jump_missed(&mut self, id: &str) {
         if let Some((_, say)) = self.jump_miss.take_if(|(j, _)| j == id) {
-            self.toast = Some((say, std::time::Instant::now()));
+            self.toast = Some((say, web_time::Instant::now()));
         }
     }
 
@@ -5149,7 +5162,7 @@ impl VectorApp {
             .as_ref()
             .is_none_or(|(j, _, shown)| *j != id || shown.get().is_some_and(|t| t.elapsed().as_secs_f32() >= 1.5))
         {
-            self.jumped = Some((id, std::time::Instant::now(), Default::default()));
+            self.jumped = Some((id, web_time::Instant::now(), Default::default()));
         }
         cx.notify();
     }
@@ -5682,7 +5695,7 @@ impl VectorApp {
             return;
         }
         self.picker_open = true;
-        self.picker_in = std::time::Instant::now();
+        self.picker_in = web_time::Instant::now();
         self.picker_out = None;
         self.picker = target.clone();
         let picker = self.emoji_picker.clone();
@@ -5755,10 +5768,10 @@ impl VectorApp {
         }
         self.picker_open = false;
         if !self.picker_status {
-            self.picker_out = Some(std::time::Instant::now());
+            self.picker_out = Some(web_time::Instant::now());
         }
         self.picker = None;
-        self.picker_closed = std::time::Instant::now();
+        self.picker_closed = web_time::Instant::now();
         self.emoji_picker.update(cx, |p, cx| p.leave_creator(cx));
         let field = if std::mem::take(&mut self.picker_status) {
             self.status.clone()
@@ -6106,7 +6119,7 @@ impl VectorApp {
             window.request_animation_frame();
             return;
         }
-        let at = std::time::Instant::now() + due;
+        let at = web_time::Instant::now() + due;
         if self.clip_wake_at.get().is_some_and(|t| t <= at + std::time::Duration::from_millis(1)) {
             return;
         }
@@ -6319,7 +6332,7 @@ impl VectorApp {
             })
             .detach();
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         {
             let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
             let pick = cx.prompt_for_new_path(&dir, Some(&name));
@@ -6874,7 +6887,7 @@ impl VectorApp {
                 return;
             }
         }
-        self.typing_sent = Some((chat.clone(), std::time::Instant::now()));
+        self.typing_sent = Some((chat.clone(), web_time::Instant::now()));
         let _ = backend::run(async move {
             if !backend::prefs::sql_bools(&[("send_typing_indicators", true)])[0] {
                 return;
@@ -7396,7 +7409,7 @@ impl VectorApp {
             Some(crate::recorder::Due::Idle) => self.rec.idle(),
             None => {}
         }
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         self.staged.retain(|s| !s.spent(now));
         self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged();
         self.sync_wallpaper(cx);
@@ -7626,7 +7639,7 @@ impl VectorApp {
                     // The fade starts once the account is in the store, so the screen it uncovers
                     // is whole; a store that takes too long is uncovered anyway.
                     if !self.booted && self.login_at.elapsed() < BOOT_WAIT {
-                        *at = std::time::Instant::now();
+                        *at = web_time::Instant::now();
                     }
                     let t = at.elapsed().as_secs_f32() / 0.5;
                     if t < 1. {
@@ -7638,7 +7651,7 @@ impl VectorApp {
                     }
                     self.login_out = None;
                 }
-                if self.intro.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32() < 0.5 {
+                if self.intro.get_or_insert_with(web_time::Instant::now).elapsed().as_secs_f32() < 0.5 {
                     window.request_animation_frame();
                 }
             }
@@ -8354,7 +8367,7 @@ fn keyboard_step(back: bool, window: &mut Window, cx: &mut gpui::App) {
 /// The title strip; over the login screens it is only its controls, on the same art. A phone's
 /// window has no strip.
 fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
-    if cfg!(target_os = "android") {
+    if cfg!(any(target_os = "android", target_family = "wasm")) {
         return div();
     }
     let maximized = window.is_maximized();
@@ -10939,7 +10952,7 @@ impl VectorApp {
                     if let Some((_, _, shown)) = &jumped
                         && shown.get().is_none()
                     {
-                        shown.set(Some(std::time::Instant::now()));
+                        shown.set(Some(web_time::Instant::now()));
                     }
                     jumped_here = true;
                 }
@@ -11359,7 +11372,7 @@ impl VectorApp {
                 }),
                 {
                     let (was, at) = self.attach_turn.get();
-                    let at = if was != self.attach.is_some() { Some(std::time::Instant::now()) } else { at };
+                    let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
                     at
                 },
@@ -11795,11 +11808,11 @@ fn composer(
     mode: &Mode,
     tray: Option<(AnyElement, bool)>,
     picker: Option<(AnyElement, bool, bool)>,
-    attach: Option<(std::time::Instant, Option<AnyElement>, bool)>,
-    attach_turned: Option<std::time::Instant>,
+    attach: Option<(web_time::Instant, Option<AnyElement>, bool)>,
+    attach_turned: Option<web_time::Instant>,
     popup: Option<AnyElement>,
     measure: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    send: (bool, Option<std::time::Instant>),
+    send: (bool, Option<web_time::Instant>),
     (timer, send_probe): (Option<u64>, Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>),
     rec: &crate::recorder::Recorder,
     on_rec: crate::recorder::On,
@@ -12134,7 +12147,7 @@ fn composer(
 /// `#chat-input-voice` / `#chat-input-send`: Send for a draft, the mic otherwise, swapped with a
 /// spin (`swapOut` 0.15s, then `swapIn` 0.2s) from when typing last flipped it.
 fn send_or_mic(
-    (send, flipped): (bool, Option<std::time::Instant>),
+    (send, flipped): (bool, Option<web_time::Instant>),
     pending: bool,
     voice_send: bool,
     dictating: bool,
@@ -12243,7 +12256,7 @@ fn keep_turning(cx: &mut Context<VectorApp>) {
 }
 
 /// `#chat-input-file`: the plus, turned to a cross while the panel is open.
-fn attach_button(open: bool, turned: Option<std::time::Instant>, cx: &mut Context<VectorApp>) -> impl IntoElement {
+fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context<VectorApp>) -> impl IntoElement {
     let t = turned.map_or(1., |at| (at.elapsed().as_secs_f32() / 0.4).min(1.));
     if t < 1. {
         keep_turning(cx);
@@ -12274,7 +12287,7 @@ fn attach_button(open: bool, turned: Option<std::time::Instant>, cx: &mut Contex
 /// `.attachment-panel`: File, Folder, Commands and Mini Apps (and Poll in a Community),
 /// risen from behind the composer.
 fn attachment_panel(
-    opened: std::time::Instant,
+    opened: web_time::Instant,
     mini: Option<AnyElement>,
     polls: bool,
     cx: &mut Context<VectorApp>,
@@ -12402,7 +12415,7 @@ impl VectorApp {
         }
         self.attach = None;
         self.mini = None;
-        self.attach_dismissed = Some(std::time::Instant::now());
+        self.attach_dismissed = Some(web_time::Instant::now());
         cx.notify();
     }
 
@@ -12415,9 +12428,9 @@ impl VectorApp {
             Some(_) => None,
             None => {
                 if std::mem::take(&mut self.picker_open) && !self.picker_status {
-                    self.picker_out = Some(std::time::Instant::now());
+                    self.picker_out = Some(web_time::Instant::now());
                 }
-                Some(std::time::Instant::now())
+                Some(web_time::Instant::now())
             }
         };
         cx.notify();
@@ -12587,7 +12600,7 @@ impl VectorApp {
         let send = any || !self.input.read(cx).text().trim().is_empty();
         if send != self.send_shown {
             self.send_shown = send;
-            self.send_flipped = Some(std::time::Instant::now());
+            self.send_flipped = Some(web_time::Instant::now());
         }
         cx.notify();
     }
@@ -12634,7 +12647,7 @@ impl VectorApp {
             blur: None,
             video: false,
             icon: None,
-            added: std::time::Instant::now(),
+            added: web_time::Instant::now(),
             leaving: None,
         });
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xdc")) {
@@ -12660,7 +12673,7 @@ impl VectorApp {
     /// A tile leaves the composer; its slot folds away.
     fn unstage(&mut self, id: u64, cx: &mut Context<Self>) {
         let Some(s) = self.staged.iter_mut().find(|s| s.id == id && s.live()) else { return };
-        s.leaving = Some(std::time::Instant::now());
+        s.leaving = Some(web_time::Instant::now());
         let path = s.preview.update(cx, |p, _| {
             p.discard();
             p.path().to_path_buf()
@@ -12709,7 +12722,7 @@ impl VectorApp {
     /// Words and every staged file as one message. A video still encoding is waited for,
     /// as the single-file preview does.
     fn send_staged(&mut self, receiver: String, text: String, reply: String, cx: &mut Context<Self>) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let mut files = Vec::new();
         for s in self.staged.iter_mut().filter(|s| s.live()) {
             s.leaving = Some(now);
@@ -14664,7 +14677,7 @@ impl VectorApp {
             Act::Back => {
                 if m.roles_dirty(cx) && m.roles.edit.is_some() {
                     m.warn_until =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
+                        Some(web_time::Instant::now() + std::time::Duration::from_millis(2600));
                 } else {
                     self.edit_role(Some(String::new()), cx);
                 }
@@ -15175,7 +15188,7 @@ impl VectorApp {
                 }
                 if m.dirty(cx) {
                     m.warn_until =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(2600));
+                        Some(web_time::Instant::now() + std::time::Duration::from_millis(2600));
                     cx.spawn(async move |this, cx| {
                         cx.background_executor()
                             .timer(std::time::Duration::from_millis(2700))
@@ -15418,7 +15431,7 @@ impl VectorApp {
             Act::ReportCopy => {
                 if let Some(text) = m.report.as_ref().map(|r| r.text.to_string()).filter(|t| !t.is_empty()) {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                    self.toast = Some((t::community_settings_report_copied(), std::time::Instant::now()));
+                    self.toast = Some((t::community_settings_report_copied(), web_time::Instant::now()));
                 }
             }
             Act::Role(a) => return self.on_role(a, window, cx),
@@ -16056,7 +16069,7 @@ impl VectorApp {
         let send = !text.trim().is_empty() || self.has_staged();
         if send != self.send_shown {
             self.send_shown = send;
-            self.send_flipped = Some(std::time::Instant::now());
+            self.send_flipped = Some(web_time::Instant::now());
         }
         if self.update_commands(&text, cx) {
             return;
@@ -16541,7 +16554,7 @@ impl VectorApp {
                     self.open_chat(a.target.into(), window, cx);
                 }
                 if let Some(call) = a.call {
-                    self.answer_pending = Some((call, std::time::Instant::now() + std::time::Duration::from_secs(75)));
+                    self.answer_pending = Some((call, web_time::Instant::now() + std::time::Duration::from_secs(75)));
                     self.answer_if_pending(cx);
                 }
                 if let Some(m) = a.message {
@@ -16553,7 +16566,7 @@ impl VectorApp {
             "go" => match vector_core::golink::GoLink::parse_payload(&a.target) {
                 Some(link) => self.open_go_link(link, window, cx),
                 None => {
-                    self.toast = Some((t::go_broken(), std::time::Instant::now()))
+                    self.toast = Some((t::go_broken(), web_time::Instant::now()))
                 }
             },
             "settings" => self.open_settings_path(&a.target, window, cx),
@@ -16654,7 +16667,7 @@ impl VectorApp {
         };
         self.toast = Some((
             t::community_invite_loading(),
-            std::time::Instant::now(),
+            web_time::Instant::now(),
         ));
         let rx = if self.live {
             backend::run(backend::community::preview_invite(
@@ -16758,7 +16771,7 @@ impl VectorApp {
     }
 
     fn refuse_go(&mut self, text: &str) {
-        self.toast = Some((text.to_string().into(), std::time::Instant::now()));
+        self.toast = Some((text.to_string().into(), web_time::Instant::now()));
     }
 
     /// Downloads stopped part-way on this device, so their boxes offer to resume.
@@ -16987,7 +17000,7 @@ impl VectorApp {
                             "https://vectorapp.io/emojis/pack/{share}"
                         )));
                         this.media.borrow_mut().packs.copied =
-                            Some((naddr, std::time::Instant::now()));
+                            Some((naddr, web_time::Instant::now()));
                         cx.notify();
                     })
                     .ok();
@@ -17062,7 +17075,7 @@ impl VectorApp {
                                 {
                                     this.pack_details = None;
                                     this.toast =
-                                        Some((t::packs_equipped(), std::time::Instant::now()));
+                                        Some((t::packs_equipped(), web_time::Instant::now()));
                                 }
                             }
                             Err(e) => {
@@ -17325,7 +17338,7 @@ impl VectorApp {
                 }
             }
             crate::embeds::State::Failed(err, _) => {
-                self.toast = Some((err.into(), std::time::Instant::now()))
+                self.toast = Some((err.into(), web_time::Instant::now()))
             }
             crate::embeds::State::Loading => {
                 self.embed_wanted = Some((entity, url));
@@ -17342,7 +17355,7 @@ impl VectorApp {
             Act::OpenUrl(url) => self.open_web(&url, cx),
             Act::Copy(text, label) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                self.toast = Some((t::embed_copied(label), std::time::Instant::now()));
+                self.toast = Some((t::embed_copied(label), web_time::Instant::now()));
             }
             Act::Reveal(key) => {
                 if key.is_empty() {
@@ -17543,7 +17556,7 @@ impl VectorApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toast = Some((t::community_joining(name.as_str()), std::time::Instant::now()));
+        self.toast = Some((t::community_joining(name.as_str()), web_time::Instant::now()));
         let rx = backend::run(backend::community::join_by_link(
             crate::newchat::invite_url(&key),
         ));
@@ -17728,7 +17741,7 @@ impl VectorApp {
             let _ = backend::run(backend::community::decline_invite(community));
             return;
         }
-        self.toast = Some((t::community_joining(name.as_str()), std::time::Instant::now()));
+        self.toast = Some((t::community_joining(name.as_str()), web_time::Instant::now()));
         let rx = backend::run(backend::community::accept_invite(community.clone()));
         cx.spawn_in(window, async move |this, cx| {
             let res = rx.await;
@@ -18271,7 +18284,7 @@ impl VectorApp {
                     (npub.clone(), t::profile_npub_copied())
                 };
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                p.copied = Some((act, std::time::Instant::now()));
+                p.copied = Some((act, web_time::Instant::now()));
                 self.show_toast(&done, cx);
                 cx.spawn(async move |this, cx| {
                     cx.background_executor()
@@ -19290,7 +19303,7 @@ impl VectorApp {
             return;
         }
         let ringing = self.call.phase == Some(Phase::Ringing);
-        if !ringing || self.call.outgoing || std::time::Instant::now() > *until {
+        if !ringing || self.call.outgoing || web_time::Instant::now() > *until {
             if !ringing {
                 self.answer_pending = None;
             }
@@ -19418,11 +19431,11 @@ impl VectorApp {
             Act::Video(k, on) => self.set_video(k, on, cx),
             Act::Maximize(m) => {
                 self.call.maximized = m;
-                self.call.max_controls = m.map(|_| std::time::Instant::now() + std::time::Duration::from_millis(2500));
+                self.call.max_controls = m.map(|_| web_time::Instant::now() + std::time::Duration::from_millis(2500));
             }
             Act::WakeControls => {
-                let shown = self.call.max_controls.is_some_and(|t| t > std::time::Instant::now());
-                self.call.max_controls = Some(std::time::Instant::now() + std::time::Duration::from_millis(2500));
+                let shown = self.call.max_controls.is_some_and(|t| t > web_time::Instant::now());
+                self.call.max_controls = Some(web_time::Instant::now() + std::time::Duration::from_millis(2500));
                 if shown {
                     return;
                 }
@@ -21153,7 +21166,7 @@ impl VectorApp {
                         t::create_community_stage_owner(),
                         t::create_community_stage_done(),
                     ];
-                    let t0 = std::time::Instant::now();
+                    let t0 = web_time::Instant::now();
                     loop {
                         cx.background_executor().timer(std::time::Duration::from_millis(120)).await;
                         let p = 0.9 * (1. - (-2.3 * t0.elapsed().as_secs_f32() / 3.5).exp());
@@ -21962,7 +21975,7 @@ impl VectorApp {
 
     fn show_toast(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = &*crate::coretext::say(text);
-        let at = std::time::Instant::now();
+        let at = web_time::Instant::now();
         self.toast = Some((text.to_string().into(), at));
         let hold = (1500 + text.chars().count() as u64 * 40).min(6000);
         cx.spawn(async move |this, cx| {
@@ -22581,7 +22594,7 @@ fn rec_thread<T: Send + 'static>(
 ) -> futures::channel::oneshot::Receiver<T> {
     let (tx, rx) = futures::channel::oneshot::channel();
     // spawn-detached: device I/O on bytes in hand, no account state.
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         let _ = tx.send(f());
     });
     rx

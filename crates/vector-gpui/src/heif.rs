@@ -2034,7 +2034,7 @@ mod tests {
                 let frames = crate::media::decode(&bytes, "heic", (512, 512)).map(|(i, _, _)| i.frame_count());
                 println!("{rel}: a track, plays {frames:?} frames");
             }
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             let ours = decode(&bytes, (1024, 1024));
             let ms = t.elapsed().as_millis();
             let refs: Vec<image::RgbaImage> = std::iter::once(format!("{refs}/corpus_{rel}.png"))

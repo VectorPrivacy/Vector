@@ -4,7 +4,8 @@
 
 use crate::kit::Tipped as _;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, RenderImage, SharedString, Window, div, px, svg};

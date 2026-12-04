@@ -25,6 +25,7 @@ log = { version = "0.4", default-features = false, features = ["std"] }
 parking_lot = "0.12.1"
 profiling = "1"
 raw-window-handle = "0.6"
+web-time = "1.1.0"
 smallvec = { version = "1.6", features = ["union", "const_new"] }
 swash = "0.2.6"
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data"] }
@@ -38,6 +39,10 @@ wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767
 [target.'cfg(target_os = "android")'.dependencies]
 ash = "0.38"
 libc = "0.2"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", default-features = false, features = ["webgl"] }
 
 [target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies]
 wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007" }

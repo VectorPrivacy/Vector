@@ -19,7 +19,7 @@ impl VectorApp {
             npub: npub.clone(),
             community,
             at,
-            opened: std::time::Instant::now(),
+            opened: web_time::Instant::now(),
             roles: None,
             busy: None,
         });

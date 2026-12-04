@@ -1,6 +1,7 @@
 //! Channel Settings and channel deletion, on `VectorApp`.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{Context, Focusable, FontWeight, Window, px};

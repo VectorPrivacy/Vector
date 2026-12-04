@@ -55,7 +55,7 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc", default-features = false, features = ["x11", "wayland", "font-kit"] }
 vector-core = { path = "../vector-core", features = ["calls", "xdc"] }
 vector-i18n = { path = "../vector-i18n" }
-vector-translate = { path = "../vector-translate", features = ["hy"] }
+vector-translate = { path = "../vector-translate" }
 sys-locale = "0.3"
 anyhow = "1"
 unicode-segmentation = "1"
@@ -69,9 +69,7 @@ rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 log = "0.4"
 env_logger = "0.11"
 # The live account: core's runtime and the crates its API speaks in.
-tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
 futures = "0.3"
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
 rand = "0.8"
 base64 = "0.22"
 nostr-sdk = "=0.45.6"
@@ -79,7 +77,6 @@ bip39 = "2.2.2"
 zeroize = "1.8"
 rusqlite = { version = "0.38", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false }
-dirs = "6"
 # The message renderer.
 pulldown-cmark = { version = "0.13", default-features = false }
 unicode-linebreak = "0.1"
@@ -91,10 +88,8 @@ qrcodegen = "1.8"
 rqrr = { version = "0.11", default-features = false }
 # The desktop client's image codecs, compiled from its sources (src/simd.rs, src/shared.rs).
 gif = "0.14"
-libwebp-sys = "0.9"
 rayon = "1.11.0"
 # AV1 (AVIF pictures and sequences, AV1 video): the Rust port of dav1d, its assembly included.
-rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
 libc = "0.2"
 jxl-oxide = { version = "0.12", default-features = false, features = ["image", "rayon"] }
 fast_image_resize = "5.5"
@@ -107,12 +102,8 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # In-app updates: the release key's signature on each bundle.
 minisign-verify = "0.2"
 # Notification sounds: decode, resample, play.
-cpal = "0.16"
 symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "wav", "aiff", "flac", "pcm", "aac", "isomp4", "ogg", "vorbis", "opt-simd"] }
 # Calls, devices and the audio engine: the desktop client's own modules (media/).
-vector-media = { package = "vector-gpui-media", path = "media" }
-tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
-ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-resampling"], optional = true }
 http = "1.3"
 url = "2.5.7"
 # 3D model attachments: parsed here, drawn offscreen on the GPU (src/model3d).
@@ -123,15 +114,46 @@ tobj = { version = "4", default-features = false }
 fbxcel = { version = "0.9", features = ["tree"] }
 pollster = "0.4"
 # Call video: H.264 both ways (the codec WebCodecs peers send), and the camera.
-openh264 = "0.9"
 bytes = "1"
 dom_query = "0.28"
+# The clock: std natively, the browser's on Vector Web, where std's panics.
+web-time = "1"
+# Calls, devices and the audio engine: the desktop client's own modules (media/).
+vector-media = { package = "vector-gpui-media", path = "media" }
+tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
+
+# Native only: the browser build gets these from the page (Vector Web).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
+vector-translate = { path = "../vector-translate", features = ["hy"] }
+tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
+sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+dirs = "6"
+libwebp-sys = "0.9"
+rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
+cpal = "0.16"
+ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-resampling"], optional = true }
+openh264 = "0.9"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+tokio = { version = "1.49.0", features = ["sync", "time", "macros", "rt"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+gpui_web = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
+wasm_thread = { git = "https://github.com/zed-industries/wasm_thread", rev = "0cf96c7708dfb97ccf3da50347e25edcf75d6937", features = ["es_modules"] }
+# The browser has no folder to read assets from at run time, in dev builds too.
+rust-embed = { version = "8", features = ["interpolate-folder-path", "debug-embed"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
 # Screen sharing: X11 read directly; macOS and Windows through xcap.
-[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
+[target.'cfg(not(any(target_os = "linux", target_os = "android", target_family = "wasm")))'.dependencies]
 xcap = "0.9"
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7", default-features = false }
 # The camera; Android's comes through the shell's Camera2 feed.
 nokhwa = { version = "0.10", features = ["input-native"] }
@@ -152,9 +174,15 @@ rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
 default-features = false
 features = ["std", "metal", "gles", "vulkan", "wgsl", "webgpu"]
 
-[target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies.wgpu]
+[target.'cfg(not(any(target_os = "linux", target_os = "freebsd", target_family = "wasm")))'.dependencies.wgpu]
 git = "https://github.com/gfx-rs/wgpu"
 rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
+
+[target.'cfg(target_family = "wasm")'.dependencies.wgpu]
+git = "https://github.com/gfx-rs/wgpu"
+rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007"
+default-features = false
+features = ["std", "wgsl", "webgpu", "webgl"]
 
 # File references on the clipboard, which GPUI writes only as text there.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -180,7 +208,7 @@ raw-window-handle = "0.6"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Elsewhere wry lays the OS webview into a GPUI window of the app's own.
-[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies.wry]
+[target.'cfg(not(any(target_os = "linux", target_os = "android", target_family = "wasm")))'.dependencies.wry]
 version = "=0.57.0"
 default-features = false
 features = ["os-webview"]
@@ -283,6 +311,13 @@ gpui_windows = { path = "vendor/gpui_windows" }
 gpui_wgpu = { path = "vendor/gpui_wgpu" }
 # gpui_platform at the same rev, with Android's platform (vendor/gpui_android, ours).
 gpui_platform = { path = "vendor/gpui_platform" }
+# gpui_web at the same rev, for Vector Web.
+gpui_web = { path = "vendor/gpui_web" }
 
 [build-dependencies]
 jpegxl-src = "0.12"
+# Vector Web stand-ins (build/webstub.rs).
+syn = { version = "2", features = ["full", "visit-mut"] }
+prettyplease = "0.2"
+proc-macro2 = "1"
+quote = "1"

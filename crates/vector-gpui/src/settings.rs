@@ -510,7 +510,7 @@ pub struct SlimGeo {
     /// A category just opened: lift it once its body has a height.
     pub follow: Option<&'static str>,
     /// `(start, offset y at start, distance)` of the lift under way.
-    pub glide: Option<(std::time::Instant, f32, f32)>,
+    pub glide: Option<(web_time::Instant, f32, f32)>,
 }
 
 impl SlimGeo {
@@ -537,7 +537,7 @@ pub struct Donut {
     /// Where it last painted, for hit-testing by angle.
     pub bounds: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     /// When the slices first drew, for `storage-slice-in`.
-    pub since: Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    pub since: Rc<std::cell::Cell<Option<web_time::Instant>>>,
 }
 
 pub struct Blocked {
@@ -1121,6 +1121,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
             )
             .child(svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2))),
     );
+    #[cfg(not(target_family = "wasm"))]
     if tr::hy_candidate().is_some() {
         col = col.child(div().mt(px(6.)).child(hy_card(s, on)));
     }
@@ -1232,6 +1233,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
 }
 
 /// Hy-MT3's card: get it, watch it arrive and measure, then switch it on or off.
+#[cfg(not(target_family = "wasm"))]
 fn hy_card(s: &Settings, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;
     use vector_translate::hy::{FILE, Fit};
@@ -2191,7 +2193,7 @@ fn donut(s: &Settings, on: &OnAct) -> AnyElement {
             }
             let lone = paint.len() == 1;
             let at = since.get().unwrap_or_else(|| {
-                let now = std::time::Instant::now();
+                let now = web_time::Instant::now();
                 since.set(Some(now));
                 now
             });

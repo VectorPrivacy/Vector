@@ -2,7 +2,8 @@
 //! the top of the view and fill word by word; a click on a line plays from there. Plain
 //! lyrics are text to read.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, ScrollHandle, SharedString,

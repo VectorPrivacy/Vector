@@ -197,7 +197,7 @@ mod tests {
             assert_eq!(super::find(&s), find_by_rescanning(&s), "{s:?}");
         }
         let long = "https://".repeat(20_000);
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         assert_eq!(super::find(&long), None);
         assert!(t.elapsed() < std::time::Duration::from_secs(1));
     }

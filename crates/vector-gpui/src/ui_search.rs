@@ -107,7 +107,10 @@ impl VectorApp {
         Some(backend::run(async move {
             let mut builder = builder;
             let tell = |p: f32| progress.store((p * 10_000.) as u32, Ordering::Relaxed);
+            #[cfg(not(target_family = "wasm"))]
             vector_core::search::load_into(&tell, |r| builder.push(r))?;
+            #[cfg(target_family = "wasm")]
+            let _ = &tell;
             Ok::<_, String>(Arc::new(builder.finish()))
         }))
     }

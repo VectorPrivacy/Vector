@@ -5,7 +5,8 @@ use crate::kit::Tipped as _;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Bounds, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, ScrollDelta, ScrollEvent, Window, canvas, div, px, svg};

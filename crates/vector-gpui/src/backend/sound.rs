@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use symphonia::core::audio::SampleBuffer;
@@ -180,7 +181,7 @@ pub fn play(sound: Sound) {
         return;
     }
     // spawn-detached: plays bytes in hand on the audio device; owns no account state.
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         if let Err(e) = play_now(&sound) {
             log::warn!("notification sound: {e}");
         }

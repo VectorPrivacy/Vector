@@ -122,7 +122,7 @@ fn engine() -> &'static Sender<Job> {
     ENGINE.get_or_init(|| {
         let (tx, rx) = channel::<Job>();
         let back = tx.clone();
-        std::thread::Builder::new()
+        crate::thread::Builder::new()
             .name("model3d".into())
             .spawn(move || run(rx, back))
             .ok();
@@ -306,9 +306,9 @@ mod tests {
         mark("90 frames");
         // Long enough for any pool the first frames held, and the frame loop doesn't use, to drain.
         if let Some(secs) = std::env::var("MODEL3D_SPIN").ok().and_then(|v| v.parse::<u64>().ok()) {
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+            let until = web_time::Instant::now() + std::time::Duration::from_secs(secs);
             let mut i = 0;
-            while std::time::Instant::now() < until {
+            while web_time::Instant::now() < until {
                 shot.pivot = glam::Quat::from_rotation_y(i as f32 * 0.05);
                 g.render(&model, &target, &shot).unwrap();
                 std::thread::sleep(std::time::Duration::from_millis(33));
@@ -406,7 +406,7 @@ mod tests {
                 }
             }
             let wraps_before = WRAPS.lock().unwrap_or_else(|e| e.into_inner()).len();
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let Ok(scene) = super::parse(&b, &ext) else { return };
                 let Some(g) = g.as_mut() else { return };
@@ -454,7 +454,7 @@ mod tests {
             if !super::supports(&ext) {
                 continue;
             }
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             let scene = match super::parse(&crate::pic::read(&p).unwrap(), &ext) {
                 Ok(s) => s,
                 Err(e) => {
@@ -469,7 +469,7 @@ mod tests {
             let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
             let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
             let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), pose, morph };
-            let t2 = std::time::Instant::now();
+            let t2 = web_time::Instant::now();
             let px = g.render(&model, &target, &shot).unwrap();
             eprintln!("{}: parse {parsed:?}, frame {:?}, clips {:?}", p.display(), t2.elapsed(), model.scene.clips.iter().map(|c| (&c.name, c.duration)).collect::<Vec<_>>());
             let mut rgba = px;

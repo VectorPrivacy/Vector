@@ -6,7 +6,8 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Condvar, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const CHUNK: u64 = 256 * 1024;
 /// The first request: the header, and for most clips their first seconds.
@@ -842,7 +843,7 @@ mod tests {
         let src: Arc<dyn MediaSource> = s.clone();
         let far = 30 * 1024 * 1024usize;
         let (went, gone) = std::sync::mpsc::channel();
-        let reader = std::thread::spawn(move || {
+        let reader = crate::thread::spawn(move || {
             let mut r = vector_core::media::reader(src);
             r.read_exact(&mut [0u8; 1024]).unwrap();
             went.send(()).unwrap();
@@ -929,7 +930,7 @@ mod tests {
         let src: Arc<dyn MediaSource> = s.clone();
         // Another reader asks far ahead, where the host takes seconds to answer.
         let far = src.clone();
-        let other = std::thread::spawn(move || {
+        let other = crate::thread::spawn(move || {
             let mut r = vector_core::media::reader(far);
             r.seek(SeekFrom::Start(50 * 1024 * 1024)).unwrap();
             r.read_exact(&mut [0u8; 4096]).unwrap();
@@ -957,7 +958,7 @@ mod tests {
         let (went, gone) = std::sync::mpsc::channel();
         // The sound's decoder: it starts where the picture does, then reads to the download's edge.
         let ahead = src.clone();
-        let sound = std::thread::spawn(move || {
+        let sound = crate::thread::spawn(move || {
             let mut r = vector_core::media::reader(ahead);
             r.read_exact(&mut [0u8; 1024]).unwrap();
             went.send(()).unwrap();
@@ -989,7 +990,7 @@ mod tests {
         r.seek(SeekFrom::Start(at)).unwrap();
         r.read_exact(&mut [0u8; 1024]).unwrap();
         // The sound's decoder reads on far away meanwhile.
-        let sound = std::thread::spawn(move || {
+        let sound = crate::thread::spawn(move || {
             let mut r = vector_core::media::reader(src);
             let t0 = Instant::now();
             let mut off = 20 * 1024 * 1024u64;
@@ -1017,7 +1018,7 @@ mod tests {
         r.seek(SeekFrom::Start(2 * 1024 * 1024)).unwrap();
         r.read_exact(&mut [0u8; 1024]).unwrap();
         // The sound's decoder reads lower in the file, then waits at the download's edge.
-        let sound = std::thread::spawn(move || {
+        let sound = crate::thread::spawn(move || {
             let mut r = vector_core::media::reader(src);
             r.read_exact(&mut [0u8; 1024]).unwrap();
             r.seek(SeekFrom::Start(7 * 1024 * 1024)).unwrap();

@@ -39,9 +39,9 @@ pub(super) struct MiniPanel {
     search: Entity<TextInput>,
     apps: Vec<GridApp>,
     loaded: bool,
-    pub(super) opened: std::time::Instant,
+    pub(super) opened: web_time::Instant,
     /// `editMode`: the grid wobbles and each app grows a delete badge.
-    edit: Option<std::time::Instant>,
+    edit: Option<web_time::Instant>,
     /// The click that ends the hold which started edit mode.
     just: bool,
     hold: Option<gpui::Task<()>>,
@@ -81,7 +81,7 @@ impl VectorApp {
             search,
             apps: Vec::new(),
             loaded: !self.live,
-            opened: std::time::Instant::now(),
+            opened: web_time::Instant::now(),
             edit: None,
             just: false,
             hold: None,
@@ -152,7 +152,7 @@ impl VectorApp {
                     this.update(cx, |app, cx| {
                         if let Some(m) = app.mini.as_mut() {
                             m.hold = None;
-                            m.edit = Some(std::time::Instant::now());
+                            m.edit = Some(web_time::Instant::now());
                             m.just = true;
                             cx.notify();
                         }
@@ -769,7 +769,7 @@ impl VectorApp {
 
 fn now_ms() -> u128 {
     // device-clock: an id, never compared with a time.
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis())
 }

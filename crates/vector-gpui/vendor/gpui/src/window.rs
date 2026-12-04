@@ -12917,13 +12917,14 @@ pub mod redraw_census {
     /// `census at HH:MM:SSZ`: printed before each report, so its lines can be lined up with
     /// what else ran then.
     pub fn stamp() {
-        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+        let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
         eprintln!("census at {:02}:{:02}:{:02}Z", secs / 3600, secs / 60 % 60, secs % 60);
     }
 
     use std::cell::{Cell, RefCell};
     use std::panic::Location;
-    use std::time::{Duration, Instant};
+    use scheduler::Instant;
+    use std::time::Duration;
 
     use collections::FxHashMap;
 
@@ -13063,7 +13064,8 @@ pub mod redraw_census {
 pub mod hitch {
     use std::cell::RefCell;
     use std::panic::Location;
-    use std::time::{Duration, Instant};
+    use scheduler::Instant;
+    use std::time::Duration;
 
     use collections::FxHashMap;
 
@@ -13503,7 +13505,7 @@ pub mod hitch {
 pub mod draw_stats {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::Instant;
+    use scheduler::Instant;
 
     static PROBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static PROBES: Mutex<Vec<(&'static str, u64, u64)>> = Mutex::new(Vec::new());

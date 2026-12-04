@@ -687,7 +687,7 @@ pub fn start_relay_monitor(client: &Client) {
                         update_relay_metrics(url.as_str(), |m| m.last_check = Some(now_secs()));
                         continue;
                     }
-                    let start = std::time::Instant::now();
+                    let start = web_time::Instant::now();
                     // An id no event can have: the relay answers with a bare EOSE.
                     let probe_filter = Filter::new().id(EventId::from_byte_array([0; 32]));
                     let budget = vector_core::relay_request_timeout(Duration::from_secs(8));
@@ -723,7 +723,7 @@ pub fn start_relay_monitor(client: &Client) {
     // for good; re-add what's missing and revive what's dead or wedged.
     db::spawn_bound(async {
         let norm = |u: &str| u.trim_end_matches('/').to_ascii_lowercase();
-        let mut pending_since: HashMap<String, std::time::Instant> = HashMap::new();
+        let mut pending_since: HashMap<String, web_time::Instant> = HashMap::new();
         vector_core::rt::time::sleep(Duration::from_secs(8)).await;
         while !db::session_stopped() {
             if let Some(client) = state::nostr_client() {
@@ -765,12 +765,12 @@ pub fn start_relay_monitor(client: &Client) {
                     }
                     let since = *pending_since
                         .entry(key.clone())
-                        .or_insert_with(std::time::Instant::now);
+                        .or_insert_with(web_time::Instant::now);
                     if since.elapsed() >= Duration::from_secs(15) {
                         add_relay_log(url.as_str(), "warn", "Wedged in Pending; forcing reconnect"); // i18n-exempt: relay log, copied for bug reports
                         relay.disconnect();
                         let _ = relay.try_connect().timeout(Duration::from_secs(5)).await;
-                        pending_since.insert(key, std::time::Instant::now());
+                        pending_since.insert(key, web_time::Instant::now());
                     }
                 }
 

@@ -179,7 +179,7 @@ fn prune(dir: &std::path::Path) {
             m.is_file().then(|| {
                 (
                     e.path(),
-                    m.modified().unwrap_or(std::time::UNIX_EPOCH),
+                    m.modified().unwrap_or(web_time::UNIX_EPOCH),
                     m.len(),
                 )
             })

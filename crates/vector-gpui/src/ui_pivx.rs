@@ -2,7 +2,8 @@
 //! panel, its Deposit, Send, Withdraw and Settings dialogs, and the payments shown in chats.
 
 use crate::kit::Tipped as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{AnyElement, Context, Entity, FontWeight, SharedString, Task, Window, div, prelude::*, px, svg};
 use crate::pic::img;

@@ -199,11 +199,11 @@ const ROUTER_GRACE: Duration = Duration::from_secs(10);
 /// down, or that stays silent, needs the user rather than more time: sign-in then continues
 /// blocked, and the Ready listener reconnects once it answers.
 async fn wait_until_ready(session: &vector_core::db::Session) {
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let deadline = start + transport::budget(transport::Op::Startup, Duration::ZERO);
-    let mut silent_since: Option<std::time::Instant> = None;
+    let mut silent_since: Option<web_time::Instant> = None;
     loop {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let left = deadline.saturating_duration_since(web_time::Instant::now());
         if transport::wait_ready(left.min(Duration::from_secs(2))).await.is_ok() || left.is_zero() {
             return;
         }
@@ -214,7 +214,7 @@ async fn wait_until_ready(session: &vector_core::db::Session) {
         match code.as_deref() {
             Some(c) if c.starts_with("sam_") => return,
             Some("router_unreachable") => {
-                if silent_since.get_or_insert_with(std::time::Instant::now).elapsed() >= ROUTER_GRACE {
+                if silent_since.get_or_insert_with(web_time::Instant::now).elapsed() >= ROUTER_GRACE {
                     return;
                 }
             }

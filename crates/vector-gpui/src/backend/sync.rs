@@ -154,13 +154,13 @@ fn watch_unreachable() {
     let Some(pool) = state::nostr_client() else { return };
     db::spawn_bound(async move {
         let grace = vector_core::relay_connect_timeout(Duration::from_secs(30));
-        let deadline = std::time::Instant::now() + grace;
+        let deadline = web_time::Instant::now() + grace;
         loop {
             let relays = pool.relays().await;
             if relays.values().any(|r| r.status() == RelayStatus::Connected) {
                 return;
             }
-            if std::time::Instant::now() >= deadline {
+            if web_time::Instant::now() >= deadline {
                 vector_core::emit_event(
                     "show_toast",
                     &crate::t::network_relays_unreachable(relays.len()),
@@ -252,9 +252,9 @@ pub fn relay_connected(url: String, has_read: bool, has_gossip: bool) {
     if todo.dms_after_sync && after_sync.lock().unwrap_or_else(|e| e.into_inner()).insert(url.clone()) {
         let url = url.clone();
         db::spawn_bound(async move {
-            let deadline = std::time::Instant::now() + Duration::from_secs(15 * 60);
+            let deadline = web_time::Instant::now() + Duration::from_secs(15 * 60);
             while syncing() {
-                if db::session_stopped() || std::time::Instant::now() > deadline {
+                if db::session_stopped() || web_time::Instant::now() > deadline {
                     return;
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;

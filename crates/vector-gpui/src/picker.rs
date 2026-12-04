@@ -60,7 +60,7 @@ struct Gifs {
     loading_more: bool,
     /// Bumped by each new listing, so a slower earlier answer lands nowhere.
     seq: u64,
-    trending: Option<(std::time::Instant, Vec<Gif>)>,
+    trending: Option<(web_time::Instant, Vec<Gif>)>,
     searches: std::collections::VecDeque<(String, Vec<Gif>)>,
     previews: HashMap<String, Preview>,
     thumbs: HashMap<String, Option<Arc<gpui::RenderImage>>>,
@@ -390,7 +390,7 @@ pub struct EmojiPicker {
     rail_seen: Option<Section>,
     rail_chase: bool,
     /// The rail's marker: the tab it left, the tab it shows, and when it moved.
-    marker: (Option<Section>, Option<Section>, Option<std::time::Instant>),
+    marker: (Option<Section>, Option<Section>, Option<web_time::Instant>),
     rail_drag: RailDrag,
 }
 
@@ -613,7 +613,7 @@ impl EmojiPicker {
                 return;
             }
             this.update(cx, |this, _| {
-                this.gifs.trending = Some((std::time::Instant::now(), gifs))
+                this.gifs.trending = Some((web_time::Instant::now(), gifs))
             })
             .ok();
         })
@@ -682,7 +682,7 @@ impl EmojiPicker {
                 match result {
                     Ok(items) if !items.is_empty() => {
                         if query.is_empty() {
-                            g.trending = Some((std::time::Instant::now(), items.clone()));
+                            g.trending = Some((web_time::Instant::now(), items.clone()));
                         } else {
                             if g.searches.len() >= GIF_SEARCHES {
                                 g.searches.pop_front();
@@ -2017,7 +2017,7 @@ impl Render for EmojiPicker {
         // the next, 130ms ease-out; the first one shown is simply there.
         let (_, cur, _) = self.marker;
         if active != cur {
-            self.marker = (cur, active, cur.map(|_| std::time::Instant::now()));
+            self.marker = (cur, active, cur.map(|_| web_time::Instant::now()));
         }
         let (left, shown, at) = self.marker;
         let t = at.map_or(1., |a| (a.elapsed().as_secs_f32() / 0.13).min(1.));

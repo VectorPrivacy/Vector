@@ -2,7 +2,7 @@
 //! left to cancel, drag up to lock, then a preview to play, scrub, delete or send.
 
 use crate::kit::Tipped as _;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, Corners, CursorStyle, HitboxBehavior, InteractiveElement,

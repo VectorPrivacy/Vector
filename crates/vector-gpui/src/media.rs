@@ -43,10 +43,10 @@ pub struct Transfer {
     /// What it is doing while no bytes move ("decrypting", "saving").
     pub stage: Option<String>,
     /// When the stage began, and the stage's own progress, when it reports one.
-    pub stage_at: Option<std::time::Instant>,
+    pub stage_at: Option<web_time::Instant>,
     pub stage_pct: Option<f32>,
     /// When an upload's last byte left: the publish that follows has a full ring and no rate.
-    pub sent_at: Option<std::time::Instant>,
+    pub sent_at: Option<web_time::Instant>,
 }
 
 /// Decoded pictures and resting clips' frames held past which the costliest off screen go at
@@ -229,13 +229,13 @@ pub struct Media {
     /// Realtime sessions, by topic (or `att:<id>` for an app without one).
     pub xdc_live: HashMap<String, XdcLive>,
     /// When each decoded picture was last drawn, so one off screen for long is let go.
-    used: HashMap<(u8, String), std::time::Instant>,
+    used: HashMap<(u8, String), web_time::Instant>,
     /// A decode landed since the last sweep.
     pressed: bool,
     /// Attachments whose bytes couldn't be read or decoded, by how often they were asked again.
     retried: HashMap<String, u8>,
     /// When a row last drew an attachment's or a link's picture.
-    asked: Option<std::time::Instant>,
+    asked: Option<web_time::Instant>,
 }
 
 /// A Mini App session as its card reports it.
@@ -293,7 +293,7 @@ impl Media {
         if hash.is_empty() {
             return None;
         }
-        self.used.insert((0, hash.to_string()), std::time::Instant::now());
+        self.used.insert((0, hash.to_string()), web_time::Instant::now());
         self.thumbs
             .entry(hash.to_string())
             .or_insert_with(|| decode_thumbhash(hash).map(Arc::new))
@@ -307,7 +307,7 @@ impl Media {
 
     /// Pictures cached under `prefix` marked long unused, so the next sweep frees them.
     pub fn let_go(&mut self, prefix: &str) {
-        let Some(then) = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(24 * 3600)) else { return };
+        let Some(then) = web_time::Instant::now().checked_sub(std::time::Duration::from_secs(24 * 3600)) else { return };
         for (key, at) in self.used.iter_mut() {
             if key.0 == 1 && key.1.starts_with(prefix) {
                 *at = then;
@@ -324,7 +324,7 @@ impl Media {
 
     /// Streams the presented frame shows count as seen, though nothing redrew them.
     pub fn mark_streams_seen(&mut self, window: &gpui::Window) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         for (key, s) in self.streams.iter_mut() {
             if self.stream_live.get(key).is_some_and(|l| window.live_shown(l)) {
                 s.seen = now;
@@ -337,7 +337,7 @@ impl Media {
     }
 
     pub fn tick_streams(&mut self, moving: bool) -> Option<std::time::Duration> {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let retired = &mut self.stream_retired;
         let mut next: Option<std::time::Duration> = None;
         let lives = &mut self.stream_live;
@@ -367,7 +367,7 @@ impl Media {
     }
 
     fn image_as(&mut self, key: &str, source: Source, ext: &str, max: (u32, u32), still: bool) -> Slot {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((1, key.to_string()), now);
         if !still && let Some(s) = self.streams.get_mut(key) {
@@ -415,7 +415,7 @@ impl Media {
 
     /// Pictures decoded ahead of the rows that show them.
     pub fn take_linked(&mut self, pics: Vec<(String, Linked)>) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         for (url, l) in pics {
             self.used.insert((2, url.clone()), now);
             self.linked.insert(url, l);
@@ -433,7 +433,7 @@ impl Media {
 
     /// A linked picture; the first ask fetches it.
     pub fn linked(&mut self, url: &str) -> Linked {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((2, url.to_string()), now);
         if let Some(l) = self.linked.get(url) {
@@ -484,7 +484,7 @@ impl Media {
             Clip(String),
         }
         self.pressed = false;
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let mut held = self.decoded_bytes() + self.videos.held();
         let mut stale: Vec<(Held, f64, usize)> = Vec::new();
         for (key, at) in &self.used {
@@ -609,7 +609,7 @@ impl Media {
 
     /// A custom emoji (`icon`: a pack's logo); the first ask fetches it.
     pub fn custom(&mut self, url: &str, icon: bool) -> Custom {
-        self.used.insert((3, url.to_string()), std::time::Instant::now());
+        self.used.insert((3, url.to_string()), web_time::Instant::now());
         if let Some(c) = self.custom.get(url) {
             if matches!(c, Custom::Pending) {
                 gpui::keyed_volatile();
@@ -627,7 +627,7 @@ impl Media {
     pub fn custom_small(&mut self, url: &str) -> Custom {
         if let Some(c @ Custom::Ready(_)) = self.custom.get(url) {
             let c = c.clone();
-            self.used.insert((3, url.to_string()), std::time::Instant::now());
+            self.used.insert((3, url.to_string()), web_time::Instant::now());
             return c;
         }
         self.custom(&format!("{url}{SMALL}"), false) // i18n-exempt: cache key
@@ -718,7 +718,7 @@ fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<
     let (tx, rx) = futures::channel::oneshot::channel();
     let path = w.path.clone();
     // spawn-detached: reads and decodes a fixture file; owns no account state.
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         let _ = tx.send(path.and_then(|p| crate::pic::read(p).ok()).and_then(|b| decode_or_stream(Arc::new(b), &ext, max, still, max)));
     });
     rx
@@ -1281,8 +1281,8 @@ pub struct Stream {
     pub w: u32,
     pub h: u32,
     delay: u32,
-    due: Option<std::time::Instant>,
-    pub seen: std::time::Instant,
+    due: Option<web_time::Instant>,
+    pub seen: web_time::Instant,
 }
 
 impl Stream {
@@ -1290,16 +1290,16 @@ impl Stream {
     pub fn start(bytes: Arc<Vec<u8>>, natural: (u32, u32), to: (u32, u32)) -> Option<Self> {
         let (tx, rx) = std::sync::mpsc::sync_channel(AHEAD);
         // spawn-detached: decodes frames from bytes in hand; ends when the stream is dropped.
-        std::thread::Builder::new()
+        crate::thread::Builder::new()
             .name("anim-stream".into())
             .spawn(move || stream_frames(&bytes, natural, to, &tx))
             .ok()?;
         let (current, delay) = rx.recv().ok()?;
-        Some(Self { frames: rx, current, w: natural.0, h: natural.1, delay, due: None, seen: std::time::Instant::now() })
+        Some(Self { frames: rx, current, w: natural.0, h: natural.1, delay, due: None, seen: web_time::Instant::now() })
     }
 
     /// Steps to the frame now due, while it may move; how long until the next is due.
-    pub fn tick(&mut self, now: std::time::Instant, moving: bool, retired: &mut Vec<Arc<RenderImage>>) -> Option<std::time::Duration> {
+    pub fn tick(&mut self, now: web_time::Instant, moving: bool, retired: &mut Vec<Arc<RenderImage>>) -> Option<std::time::Duration> {
         if !moving {
             self.due = None;
             return None;
@@ -1840,7 +1840,8 @@ mod tests {
     use image::codecs::gif::GifEncoder;
     use image::{Delay, Frame, RgbaImage};
 
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     const IDLE: Duration = Duration::from_secs(90);
 
@@ -2485,7 +2486,7 @@ mod budget_tests {
         assert_eq!((s.w, s.h), (400, 300));
         assert_eq!((s.current.size(0).width.0, s.current.size(0).height.0), (400, 300), "never enlarged, never shrunk");
         let mut retired = Vec::new();
-        let mut now = std::time::Instant::now();
+        let mut now = web_time::Instant::now();
         assert_eq!(s.tick(now, true, &mut retired), Some(std::time::Duration::from_millis(40)));
         for k in 1..=20 {
             now += std::time::Duration::from_millis(40);
@@ -2531,7 +2532,7 @@ mod budget_tests {
     /// Steps `s` through `n` frames at their own pace, returning each frame's delay.
     fn play(s: &mut Stream, n: usize) -> Vec<u32> {
         let mut retired = Vec::new();
-        let mut now = std::time::Instant::now();
+        let mut now = web_time::Instant::now();
         let mut delays = vec![s.delay];
         s.tick(now, true, &mut retired);
         while retired.len() < n {
@@ -2567,7 +2568,7 @@ mod budget_tests {
             let want = to_bgra(held.take(None));
             let mut retired = Vec::new();
             assert_eq!(s.current.as_bytes(0).unwrap(), &*want);
-            let now = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let now = web_time::Instant::now() + std::time::Duration::from_secs(60);
             s.due = Some(now - std::time::Duration::from_millis(1));
             while retired.is_empty() {
                 s.tick(now, true, &mut retired);

@@ -86,7 +86,7 @@ async fn dispatch_dm(receiver: String, content: String, replied_to: String, prep
         let config = super::messaging::file_send_config(&receiver);
         let ms = vector_core::clock::now_ms();
         // device-clock: a local id, never compared with a time.
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let nanos = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_nanos();
         let pending_id = format!("pending-{nanos}");
         let mut pending = Message {
             id: pending_id.clone(),

@@ -2,18 +2,36 @@
 //! that encodes ours and decodes theirs with OpenH264, and the camera. What the UI draws is
 //! the newest picture of each track, already BGRA.
 
+#[cfg(not(target_family = "wasm"))]
 mod camera;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod camera {
+    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__camera.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod screen;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod screen {
+    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__screen.rs"));
+}
 mod vp8;
+#[cfg(not(target_family = "wasm"))]
 mod worker;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod worker {
+    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__worker.rs"));
+}
 pub mod yuv;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::thread::JoinHandle;
-use std::time::Instant;
+use crate::thread::JoinHandle;
+use web_time::Instant;
 
 use bytes::Bytes;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -170,7 +188,7 @@ impl Video {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let fwd = tx.clone();
-        let spawned = std::thread::Builder::new().name("video-link".into()).spawn(move || {
+        let spawned = crate::thread::Builder::new().name("video-link".into()).spawn(move || {
             while let Some(b) = core_rx.blocking_recv() {
                 if fwd.send(In::Link(b)).is_err() {
                     return;
@@ -182,7 +200,7 @@ impl Video {
             return false;
         }
         let w = worker::Worker::new(rx, us_tx, Arc::clone(&self.pics), self.wake.clone());
-        let Ok(handle) = std::thread::Builder::new().name("video".into()).spawn(move || w.run()) else { return false };
+        let Ok(handle) = crate::thread::Builder::new().name("video".into()).spawn(move || w.run()) else { return false };
         self.tx = Some(tx);
         self.worker = Some(handle);
         true

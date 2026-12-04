@@ -1,7 +1,8 @@
 //! Viktor, the empty list's mascot (`bindViktor`): idle on the smile's first frame, the
 //! smile looping while hovered, one exclamation on a click and once to greet.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{Context, SharedString, Task, Window, div, px};

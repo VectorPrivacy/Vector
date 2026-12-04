@@ -270,8 +270,8 @@ pub(super) async fn dispatch(
 
         let ms = vector_core::clock::now_ms();
         // device-clock: a local id, never compared with a time.
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let nanos = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
         let pending_id = format!("pending-{nanos}");

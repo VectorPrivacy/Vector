@@ -106,7 +106,7 @@ fn open_facing(kind: VideoKind, _front: bool, to: Sender<In>) -> Result<Capture,
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     let flag = Arc::clone(&stop);
-    std::thread::Builder::new()
+    crate::thread::Builder::new()
         .name("camera".into())
         .spawn(move || {
             if let Err(e) = permitted() {

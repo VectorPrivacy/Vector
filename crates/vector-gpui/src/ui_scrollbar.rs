@@ -3,7 +3,8 @@
 //! held loads the page there, leaving a gap before the held tail that scrolling down fills.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{Context, Window};
 use vector_core::Message;

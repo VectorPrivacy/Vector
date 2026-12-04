@@ -8,7 +8,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, RenderImage, SharedString, Styled, div, prelude::*, px, svg};
 use crate::pic::img;

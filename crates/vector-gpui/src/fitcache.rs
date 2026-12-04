@@ -164,7 +164,7 @@ impl gpui::FitCache for Bakes {
         let Some(tag) = tag(path, max, square, still) else { return };
         let (path, image) = (path.to_path_buf(), image.clone());
         // spawn-detached: seals and writes one small bake, no account state.
-        let _ = std::thread::Builder::new().name("fit-bake".into()).spawn(move || {
+        let _ = crate::thread::Builder::new().name("fit-bake".into()).spawn(move || {
             let file = bakes::file(&dir, &tag, image.dimensions());
             bakes::store(&file, &image, &tag, 1);
             drop_stale(&dir, &path, Some(&tag));

@@ -509,7 +509,12 @@ impl Store {
     }
 
     pub fn from_fixtures(path: &Path) -> anyhow::Result<Self> {
-        let mut f: Fixtures = serde_json::from_slice(&std::fs::read(path)?)?;
+        Self::from_fixture_json(&std::fs::read(path)?, path.parent().unwrap_or(Path::new(".")))
+    }
+
+    /// The fixture store from its JSON, with its media relative to `root`.
+    pub fn from_fixture_json(json: &[u8], root: &Path) -> anyhow::Result<Self> {
+        let mut f: Fixtures = serde_json::from_slice(json)?;
         let demo = match std::env::var_os("VECTOR_CHATLIST_DEMO") {
             Some(_) => f.chatlist_demo.unwrap_or_default(),
             None => ChatlistDemo::default(),
@@ -557,13 +562,13 @@ impl Store {
         chats.sort_by_key(|c| std::cmp::Reverse(last_activity(c)));
         crate::relayinfo::set_fixture(
             std::mem::take(&mut f.relay_info),
-            path.parent().unwrap_or(Path::new(".")).to_path_buf(),
+            root.to_path_buf(),
         );
         let mut store = Self {
             my_npub: f.npub,
             profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(UiProfile::from(p)))).collect(),
             chats,
-            media_root: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
+            media_root: root.to_path_buf(),
             frozen_now_ms: Some(f.now),
             unread: None,
             mutuals: Default::default(),

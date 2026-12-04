@@ -8,7 +8,9 @@ mod album;
 mod android;
 mod applog;
 mod assets;
-use vector_media::{audio_devices, calls, mic_access};
+#[cfg(not(target_family = "wasm"))]
+use vector_media::calls;
+use vector_media::{audio_devices, mic_access};
 mod attachments;
 mod bakes;
 mod banner;
@@ -16,8 +18,20 @@ mod fitcache;
 mod audio;
 mod audit;
 mod autolock;
+#[cfg(not(target_family = "wasm"))]
 mod jxl;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod jxl {
+    include!(concat!(env!("OUT_DIR"), "/webstub/jxl.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 mod backend;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod backend {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend.rs"));
+}
 mod badge;
 mod badgecard;
 mod call;
@@ -36,6 +50,7 @@ mod pickers;
 mod picked;
 mod edithistory;
 mod textdiff;
+mod thread;
 #[cfg(test)]
 mod atlas_border;
 #[cfg(test)]
@@ -72,7 +87,13 @@ mod chrome;
 mod deeplink;
 mod embeds;
 mod emoji;
+#[cfg(not(target_family = "wasm"))]
 mod fileclip;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod fileclip {
+    include!(concat!(env!("OUT_DIR"), "/webstub/fileclip.rs"));
+}
 mod filepreview;
 mod staged;
 mod highlight;
@@ -103,7 +124,13 @@ mod callvideo;
 mod callpics;
 mod downgrade;
 mod screenpick;
+#[cfg(not(target_family = "wasm"))]
 mod miniapp;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod miniapp {
+    include!(concat!(env!("OUT_DIR"), "/webstub/miniapp.rs"));
+}
 mod mentions;
 #[allow(dead_code, clippy::all)]
 mod message;
@@ -114,10 +141,22 @@ mod netinfo;
 mod routes;
 mod routing;
 mod newchat;
+#[cfg(not(target_family = "wasm"))]
 mod nexus;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod nexus {
+    include!(concat!(env!("OUT_DIR"), "/webstub/nexus.rs"));
+}
 mod packdetails;
 mod packs;
+#[cfg(not(target_family = "wasm"))]
 mod paste_md;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod paste_md {
+    include!(concat!(env!("OUT_DIR"), "/webstub/paste_md.rs"));
+}
 mod pic;
 mod picker;
 mod policies;
@@ -145,7 +184,13 @@ mod timeline;
 mod transcript;
 mod translation;
 mod wallpaper;
+#[cfg(not(target_family = "wasm"))]
 mod winstate;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod winstate {
+    include!(concat!(env!("OUT_DIR"), "/webstub/winstate.rs"));
+}
 mod transfer;
 mod ui;
 mod uploaderr;
@@ -160,7 +205,13 @@ mod select;
 mod sprite;
 mod stretch;
 mod video;
+#[cfg(not(target_family = "wasm"))]
 mod av1;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod av1 {
+    include!(concat!(env!("OUT_DIR"), "/webstub/av1.rs"));
+}
 mod avis;
 mod formats;
 #[cfg(feature = "bench")]
@@ -352,6 +403,7 @@ pub fn run() {
         // Most of Tauri's hovers carry `transition: background-color .15s` and its kin.
         gpui::set_hover_ease(std::time::Duration::from_millis(150));
         cx.on_app_quit(|_| {
+            #[cfg(not(target_family = "wasm"))]
             vector_media::whisper::release_for_exit();
             async {}
         })
@@ -395,6 +447,52 @@ pub fn run() {
         })
         .detach();
     });
+}
+
+/// Vector Web's entry: the client on the fixture store `json`, in the page's one window.
+#[cfg(target_family = "wasm")]
+pub fn run_web(json: &[u8]) {
+    gpui_platform::web_init();
+    let store = data::Store::from_fixture_json(json, std::path::Path::new("fixtures")).expect("fixtures");
+    let open = store.chats.first().map(|c| c.id.clone());
+    lang::init(None);
+    // `?gpu=webgl` or `?gpu=webgpu` pins the backend; otherwise WebGPU, falling back to WebGL2.
+    let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+    let backend = if query.contains("gpu=webgl") {
+        gpui_web::WebBackendPreference::WebGl
+    } else if query.contains("gpu=webgpu") {
+        gpui_web::WebBackendPreference::WebGpu
+    } else {
+        gpui_web::WebBackendPreference::Auto
+    };
+    gpui_platform::application_with_web_backend(backend).with_assets(assets::Assets).run(move |cx: &mut App| {
+        cx.text_system().add_fonts(assets::fonts()).expect("bundled fonts");
+        composer::bind_keys(cx);
+        gpui::set_hover_ease(std::time::Duration::from_millis(150));
+        let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx));
+        let options = WindowOptions { window_bounds: Some(bounds), app_id: Some("io.vectorapp.web".into()), ..Default::default() };
+        if query.contains("probe") {
+            cx.open_window(options, |_, cx| cx.new(|_| GpuProbe)).expect("main window");
+            return;
+        }
+        cx.open_window(options, |window, cx| {
+            window.set_window_title("Vector"); // i18n-exempt: the app's name
+            cx.new(|cx| ui::VectorApp::fixtures(store, open, window, cx))
+        })
+        .expect("main window");
+    });
+}
+
+/// `?probe`: one rectangle and a line of text, to tell the browser's GPU apart from the client.
+#[cfg(target_family = "wasm")]
+struct GpuProbe;
+
+#[cfg(target_family = "wasm")]
+impl gpui::Render for GpuProbe {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement, Styled};
+        gpui::div().size_full().bg(gpui::rgb(0x161616)).text_color(gpui::rgb(0xffffff)).child("probe")
+    }
 }
 
 /// Android's entry, which the activity starts on GPUI's own thread (vendor/gpui_android).

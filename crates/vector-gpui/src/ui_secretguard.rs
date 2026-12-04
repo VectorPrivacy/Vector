@@ -25,7 +25,7 @@ impl VectorApp {
         } else {
             Timer::Offer
         };
-        self.secret_guard = Some(Guard { kind, text, chat, community, place, timer, opened: std::time::Instant::now() });
+        self.secret_guard = Some(Guard { kind, text, chat, community, place, timer, opened: web_time::Instant::now() });
         // The Send Anyway countdown.
         cx.spawn(async move |this, cx| {
             for _ in 0..11 {

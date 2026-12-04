@@ -6,7 +6,7 @@ use crate::kit::Tipped as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, ObjectFit, ScrollHandle, SharedString, Window, div, prelude::*, px, svg};
 use crate::pic::img;

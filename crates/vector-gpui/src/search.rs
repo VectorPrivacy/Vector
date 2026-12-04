@@ -898,7 +898,7 @@ impl Search {
         self.suggest = list;
         self.typing = typing_key(text, caret);
         let query = Query::parse(&self.parsed.words);
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         self.found = match &self.corpus {
             Some(c) => c.search(&query, &filter, LIMIT),
             None => Found::default(),

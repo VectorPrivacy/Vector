@@ -240,11 +240,11 @@ fn deep_and_long_text_parses() {
     .collect();
     let slow = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let out = slow.clone();
-    std::thread::Builder::new()
+    crate::thread::Builder::new()
         .stack_size(8 << 20)
         .spawn(move || {
             for s in &cases {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 all(s, &mut Rng(7));
                 out.lock().unwrap().push((t.elapsed().as_millis(), s.chars().take(12).collect::<String>(), s.len()));
             }

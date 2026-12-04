@@ -4,7 +4,7 @@
 
 use std::f32::consts::TAU;
 use std::sync::LazyLock;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Bounds, Hsla, PathBuilder, Pixels, Window, canvas, point, px};

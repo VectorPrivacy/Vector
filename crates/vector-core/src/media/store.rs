@@ -416,6 +416,12 @@ pub(crate) fn read_exact_at(file: &std::fs::File, mut buf: &mut [u8], mut offset
     Ok(())
 }
 
+/// Browser files have no positional read in std; the browser build reads through `webfiles`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read_exact_at(_file: &std::fs::File, _buf: &mut [u8], _offset: u64) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 /// Check every row against its file. A file missing once is marked; missing twice, its row
 /// goes, since some rows hold the only key there is. Returns the hashes no longer kept.
 #[cfg(not(target_arch = "wasm32"))]

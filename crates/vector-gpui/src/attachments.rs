@@ -6,7 +6,7 @@ use crate::kit::Tipped as _;
 use crate::t;
 use std::f32::consts::TAU;
 use std::sync::LazyLock;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{AnyElement, Bounds, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, canvas, div, point, prelude::*, px, svg};
 use crate::pic::img;

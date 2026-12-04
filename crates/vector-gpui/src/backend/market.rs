@@ -2,7 +2,7 @@
 
 use vector_media::miniapps::marketplace::{self as mk, MARKETPLACE_STATE};
 
-pub use mk::MarketplaceApp;
+pub use vector_core::webxdc::MarketplaceApp;
 
 fn handle() -> Result<tauri::AppHandle, String> {
     vector_media::TAURI_APP.get().copied().ok_or_else(|| crate::t::miniapp_store_not_ready().to_string())

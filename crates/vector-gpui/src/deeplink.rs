@@ -69,7 +69,7 @@ fn listen(data_dir: &Path, tx: UnboundedSender<String>) {
         return;
     };
     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
             serve(stream, &tx);
         }
@@ -100,7 +100,7 @@ fn listen(data_dir: &Path, tx: UnboundedSender<String>) {
         return;
     };
     let _ = std::fs::write(data_dir.join("gpui.port"), addr.port().to_string());
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
             let mut lines = BufReader::new(stream);
             let mut magic = String::new();
@@ -217,7 +217,7 @@ mod shared {
                 let _ = std::fs::remove_file(SOCKET);
                 let listener = UnixListener::bind(SOCKET).ok()?;
                 // spawn-detached: process-lifetime listener, no account state.
-                std::thread::spawn(move || {
+                crate::thread::spawn(move || {
                     for mut stream in listener.incoming().map_while(Result::ok) {
                         let mut s = String::new();
                         if stream.read_to_string(&mut s).is_ok() {
@@ -264,7 +264,7 @@ mod shared {
         std::mem::forget(mutex);
         let _ = TX.set(tx);
         // spawn-detached: the hidden window's message loop, no account state.
-        std::thread::spawn(|| unsafe {
+        crate::thread::spawn(|| unsafe {
             let Ok(module) = GetModuleHandleW(None) else { return };
             let class = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,

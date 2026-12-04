@@ -2,7 +2,7 @@
 //! filling the window, and each of our pictures' quality controls in the panel.
 
 use crate::kit::Tipped as _;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{AnyElement, InteractiveElement, SharedString, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled, StyledImage, div, prelude::FluentBuilder, px, svg};
 use crate::pic::img;

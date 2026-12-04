@@ -1619,13 +1619,13 @@ impl Element for Inline {
     }
 }
 
-thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), std::time::Instant>> = RefCell::default());
+thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), web_time::Instant>> = RefCell::default());
 
 /// A spoiler just clicked open in message `msg`: it eases out of its cover over 0.3 s.
 pub fn reveal(msg: &str, id: u32) {
     REVEALS.with_borrow_mut(|r| {
         r.retain(|_, at| at.elapsed().as_secs_f32() < 1.);
-        r.insert((crate::select::msg_hash(msg), id), std::time::Instant::now());
+        r.insert((crate::select::msg_hash(msg), id), web_time::Instant::now());
     });
 }
 

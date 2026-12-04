@@ -234,10 +234,10 @@ pub struct ChannelEditor {
     pub busy: bool,
     pub error: Option<String>,
     /// A refused close or switch: the bar says why until this passes.
-    pub warn_until: Option<std::time::Instant>,
+    pub warn_until: Option<web_time::Instant>,
     pub warn_switch: bool,
     pub adding: bool,
-    pub add_closed: Option<std::time::Instant>,
+    pub add_closed: Option<web_time::Instant>,
     pub add_query: Entity<TextInput>,
 }
 
@@ -312,7 +312,7 @@ impl ChannelEditor {
     }
 
     pub fn warn(&self) -> bool {
-        self.warn_until.is_some_and(|t| std::time::Instant::now() < t)
+        self.warn_until.is_some_and(|t| web_time::Instant::now() < t)
     }
 
     pub fn valid(&self, cx: &App) -> bool {

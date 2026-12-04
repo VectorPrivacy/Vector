@@ -22,17 +22,35 @@ pub struct WgpuContext {
 }
 
 type Shared = (std::sync::Weak<wgpu::Device>, std::sync::Weak<wgpu::Queue>, Arc<DeviceErrorState>);
+#[cfg(not(target_family = "wasm"))]
 static SHARED: std::sync::Mutex<Option<Shared>> = std::sync::Mutex::new(None);
+
+#[cfg(not(target_family = "wasm"))]
+fn with_shared<R>(f: impl FnOnce(&mut Option<Shared>) -> R) -> Option<R> {
+    SHARED.lock().ok().map(|mut s| f(&mut s))
+}
+
+// Browser GPU objects belong to the thread that made them.
+#[cfg(target_family = "wasm")]
+thread_local! {
+    static SHARED: std::cell::RefCell<Option<Shared>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(target_family = "wasm")]
+fn with_shared<R>(f: impl FnOnce(&mut Option<Shared>) -> R) -> Option<R> {
+    SHARED.with(|s| Some(f(&mut s.borrow_mut())))
+}
 
 /// The device the windows draw with, for the process's other renderers, so they don't bring
 /// up a second one; `None` once it is lost or gone.
 pub fn shared_device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let shared = SHARED.lock().ok()?;
-    let (device, queue, errors) = shared.as_ref()?;
-    if errors.device_lost() {
-        return None;
-    }
-    Some(((*device.upgrade()?).clone(), (*queue.upgrade()?).clone()))
+    with_shared(|shared| {
+        let (device, queue, errors) = shared.as_ref()?;
+        if errors.device_lost() {
+            return None;
+        }
+        Some(((*device.upgrade()?).clone(), (*queue.upgrade()?).clone()))
+    })?
 }
 
 /// Errors reported by wgpu's device-wide callbacks.
@@ -324,9 +342,7 @@ impl WgpuContext {
         );
         let backend = WgpuBackend::Native(adapter.get_info().backend);
         let (device, queue) = (Arc::new(device), Arc::new(queue));
-        if let Ok(mut shared) = SHARED.lock() {
-            *shared = Some((Arc::downgrade(&device), Arc::downgrade(&queue), Arc::clone(&errors)));
-        }
+        with_shared(|shared| *shared = Some((Arc::downgrade(&device), Arc::downgrade(&queue), Arc::clone(&errors))));
 
         Self {
             instance,

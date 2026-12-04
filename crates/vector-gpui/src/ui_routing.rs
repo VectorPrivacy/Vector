@@ -1,7 +1,8 @@
 //! `transport.js` and Tor's half of `settings.js`: the network view the Routing card, the notice
 //! and the welcome screen read, and every action Routing takes on it.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{AppContext, Context, Focusable, Window};
 use serde_json::Value;

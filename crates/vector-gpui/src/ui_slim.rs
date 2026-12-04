@@ -107,7 +107,7 @@ pub(super) struct Slim {
     /// Where the tab bar slides from: the tab last marked.
     bar_from: Option<(Filter, f32, f32)>,
     /// When the bar began its slide; past it, the bar rests in its tab.
-    bar_at: Option<std::time::Instant>,
+    bar_at: Option<web_time::Instant>,
     new_btn: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
 }
 
@@ -1594,7 +1594,7 @@ impl VectorApp {
                         let from = app.slim.active();
                         if let Some(b) = app.slim.tabs.borrow().get(&from) {
                             app.slim.bar_from = Some((f, f32::from(b.left()), f32::from(b.size.width)));
-                            app.slim.bar_at = Some(std::time::Instant::now());
+                            app.slim.bar_at = Some(web_time::Instant::now());
                         }
                         app.slim.filter = f;
                     }

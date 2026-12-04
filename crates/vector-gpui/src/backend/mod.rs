@@ -265,6 +265,17 @@ fn models_home() -> PathBuf {
 /// Run `fut` on core's runtime; the receiver resolves with its output. Like a Tauri command,
 /// the call is unbound: account work it starts binds itself with `db::spawn_bound`. Without a
 /// backend (fixtures) the receiver closes unanswered.
+#[cfg(target_family = "wasm")]
+pub fn run<T: 'static, F: Future<Output = T> + 'static>(fut: F) -> oneshot::Receiver<T> {
+    let (tx, rx) = oneshot::channel();
+    // spawn-detached: an unbound UI call, the equivalent of a Tauri command.
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = tx.send(fut.await);
+    });
+    rx
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub fn run<T, F>(fut: F) -> oneshot::Receiver<T>
 where
     T: Send + 'static,
@@ -278,7 +289,7 @@ where
         });
     } else if cfg!(feature = "devctl") && std::env::var_os("VECTOR_GIF_DIR").is_some() {
         // Fixtures have no runtime; the offline GIF source still needs its futures run.
-        std::thread::spawn(move || {
+        crate::thread::spawn(move || {
             if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
                 let _ = tx.send(rt.block_on(fut));
             }

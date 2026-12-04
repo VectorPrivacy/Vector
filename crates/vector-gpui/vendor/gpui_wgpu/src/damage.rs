@@ -209,7 +209,7 @@ pub struct Damage {
 /// few seconds while frames come.
 #[derive(Default)]
 struct Tally {
-    since: Option<std::time::Instant>,
+    since: Option<web_time::Instant>,
     all: u32,
     part: u32,
     none: u32,
@@ -218,7 +218,7 @@ struct Tally {
 
 impl Tally {
     fn count(&mut self, region: &Region, size: (u32, u32)) {
-        let since = *self.since.get_or_insert_with(std::time::Instant::now);
+        let since = *self.since.get_or_insert_with(web_time::Instant::now);
         let whole = (size.0 as f64 * size.1 as f64).max(1.);
         match region {
             Region::All => {

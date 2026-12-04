@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn a_message_of_bare_schemes_reads_only_the_links_it_uses() {
         let text = "https://".repeat(20_000);
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         assert_eq!(https_urls(&text).take(3).count(), 3);
         assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
     }

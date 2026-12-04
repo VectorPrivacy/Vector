@@ -4,7 +4,7 @@
 
 use crate::kit::Tipped as _;
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::AnimationExt as _;

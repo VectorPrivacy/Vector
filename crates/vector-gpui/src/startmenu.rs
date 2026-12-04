@@ -27,7 +27,7 @@ pub struct StartMenu {
     pub mic: vector_core::calls::settings::MicState,
     pub accounts: Vec<crate::switcher::Row>,
     pub at_cap: bool,
-    pub opened: std::time::Instant,
+    pub opened: web_time::Instant,
     /// Add Pin: the search finds what to pin instead of what to open.
     pub adding: bool,
     /// Accounts: this device's accounts take the pins' place.

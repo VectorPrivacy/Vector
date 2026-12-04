@@ -331,13 +331,13 @@ async fn keep(url: &str, source: &str, dir: &Path, stem: &str, limit: u64, expec
 /// Oldest videos go first once the folder is past its cap, down to 80%.
 fn prune(dir: &Path) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut entries: Vec<(PathBuf, std::time::SystemTime, u64)> = rd
+    let mut entries: Vec<(PathBuf, web_time::SystemTime, u64)> = rd
         .flatten()
         .filter_map(|e| {
             let m = e.metadata().ok()?;
             let p = e.path();
             let video = matches!(p.extension().and_then(|x| x.to_str()), Some("mp4" | "webm" | "mov"));
-            (m.is_file() && video).then(|| (p, m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len()))
+            (m.is_file() && video).then(|| (p, m.modified().unwrap_or(web_time::UNIX_EPOCH), m.len()))
         })
         .collect();
     let mut total: u64 = entries.iter().map(|(_, _, n)| n).sum();

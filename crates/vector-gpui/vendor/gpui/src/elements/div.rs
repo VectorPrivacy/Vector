@@ -4098,12 +4098,12 @@ pub fn set_hover_ease(ease: Duration) {
 struct Fade {
     seen: bool,
     on: bool,
-    since: Option<std::time::Instant>,
+    since: Option<scheduler::Instant>,
     from: f32,
 }
 
 impl Fade {
-    fn at(&self, ease: Duration, now: std::time::Instant) -> f32 {
+    fn at(&self, ease: Duration, now: scheduler::Instant) -> f32 {
         let to = self.on as u8 as f32;
         match self.since {
             Some(t) => {
@@ -4122,7 +4122,7 @@ impl Fade {
 
     /// How far toward hovered it stands; the first frame an element is seen it takes its state as is.
     fn step(&mut self, on: bool, ease: Duration) -> f32 {
-        let now = std::time::Instant::now();
+        let now = scheduler::Instant::now();
         if !self.seen {
             *self = Fade { seen: true, on, since: None, from: 0. };
         } else if on != self.on {

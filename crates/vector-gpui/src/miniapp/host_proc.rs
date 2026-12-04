@@ -60,7 +60,7 @@ fn launch() -> Result<Host, String> {
     let stdin = child.stdin.take().expect("piped stdin");
     let mut stdout = child.stdout.take().expect("piped stdout");
     let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    std::thread::Builder::new()
+    crate::thread::Builder::new()
         .name("miniapp-host".into())
         .spawn(move || {
             while let Ok((msg, body)) = wire::read::<FromHost>(&mut stdout) {
@@ -193,7 +193,7 @@ pub fn on_glib(f: impl FnOnce() + Send + 'static) -> Result<(), String> {
     static CONTEXT: OnceLock<Option<glib::MainContext>> = OnceLock::new();
     let ctx = CONTEXT.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        let spawned = std::thread::Builder::new().name("glib".into()).spawn(move || {
+        let spawned = crate::thread::Builder::new().name("glib".into()).spawn(move || {
             let ctx = glib::MainContext::new();
             let main = glib::MainLoop::new(Some(&ctx), false);
             let _ = ctx.with_thread_default(|| {

@@ -47,11 +47,11 @@ static RENDERS: AtomicU64 = AtomicU64::new(0);
 static RENDER_NANOS: AtomicU64 = AtomicU64::new(0);
 
 /// Times one `VectorApp::render`.
-pub struct Timed(std::time::Instant);
+pub struct Timed(web_time::Instant);
 
 impl Timed {
     pub fn start() -> Self {
-        Self(std::time::Instant::now())
+        Self(web_time::Instant::now())
     }
 }
 
@@ -287,7 +287,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "wvoice" => {
             let input = vector_media::audio_engine::AudioInput::File(rest.into());
             tauri::async_runtime::spawn(async move {
-                let t0 = std::time::Instant::now();
+                let t0 = web_time::Instant::now();
                 match crate::backend::transcribe::voice(input).await {
                     Ok(v) => eprintln!(
                         "[devctl] voice: {} | {} | {:?} | {} ms", // i18n-exempt: dev log

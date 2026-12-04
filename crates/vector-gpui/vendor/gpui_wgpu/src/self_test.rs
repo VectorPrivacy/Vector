@@ -8,7 +8,8 @@ use gpui::{
     TransformationMatrix, hsla, linear_color_stop, linear_gradient, point, px,
 };
 use std::borrow::Cow;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const RUNS: usize = 5;
 

@@ -64,14 +64,14 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
     }
 
     /// Wait for the load until `deadline`; returns the views to notify once it lands.
-    pub(crate) fn settle(&self, deadline: std::time::Instant) -> Option<FxHashSet<EntityId>> {
+    pub(crate) fn settle(&self, deadline: scheduler::Instant) -> Option<FxHashSet<EntityId>> {
         if matches!(&*self.state.borrow(), CachedLoadState::Loaded(_)) {
             return None;
         }
         {
             let mut slot = self.done.slot.lock().unwrap_or_else(|e| e.into_inner());
             while slot.is_none() {
-                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                let left = deadline.saturating_duration_since(scheduler::Instant::now());
                 if left.is_zero() {
                     return None;
                 }

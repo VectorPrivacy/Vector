@@ -2,7 +2,7 @@
 //! for its sender. Keeping it is the easy answer; Send Anyway unlocks after ten seconds.
 
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, SharedString, Window, div, px};

@@ -120,7 +120,7 @@ pub struct ReplySwipe {
     crossings: u32,
     /// Let go: when, the row's offset and the chip's size then, and whether it springs back (a
     /// let-go short of a reply; a reply returns flat, handing off to reply mode).
-    released: Option<(std::time::Instant, f32, f32, bool)>,
+    released: Option<(web_time::Instant, f32, f32, bool)>,
 }
 
 /// What a row draws of a swipe.
@@ -157,7 +157,7 @@ impl ReplySwipe {
     /// Let go (or lost): whether it replies, given whether the message can take one.
     pub fn release(&mut self, let_go: bool, can_reply: bool) -> bool {
         let reply = let_go && self.past && can_reply;
-        self.released = Some((std::time::Instant::now(), self.off, (self.off.abs() / SWIPE_TRIGGER).min(1.), !reply));
+        self.released = Some((web_time::Instant::now(), self.off, (self.off.abs() / SWIPE_TRIGGER).min(1.), !reply));
         self.past = false;
         reply
     }
@@ -1380,7 +1380,7 @@ pub fn stack(blocks: &[Block], key: &str, click: &OnClick, clock: f32, lh: f32) 
 struct CodeScroll {
     handle: gpui::ScrollHandle,
     /// The gesture in hand, while it is the block's: when its last event came.
-    latched: Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    latched: Rc<std::cell::Cell<Option<web_time::Instant>>>,
     /// The thumb held: where the press began and the offset then.
     drag: Rc<std::cell::Cell<Option<(gpui::Pixels, gpui::Pixels)>>>,
     /// The lines a long block builds: what was on screen at the last paint, and a margin.
@@ -1483,7 +1483,7 @@ impl CodeScroll {
     /// belongs to the block until it ends, its up-and-down drift with it, so the chat holds still.
     /// One that opens upright goes on to the chat untouched.
     fn latch(&self, e: &gpui::ScrollWheelEvent, cx: &mut App) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let d = e.delta.pixel_delta(px(19.5));
         let ended = matches!(e.touch_phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled);
         let fresh = e.touch_phase == gpui::TouchPhase::Started || self.latched.get().is_none_or(|t| now - t >= GESTURE_GAP);

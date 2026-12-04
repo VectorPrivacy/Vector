@@ -948,7 +948,7 @@ pub struct App {
     // assets
     pub(crate) loading_assets: FxHashMap<(TypeId, u64), Box<dyn Any>>,
     /// When each cached asset was last asked for, so idle decoded images can be let go.
-    asset_used: FxHashMap<(TypeId, u64), std::time::Instant>,
+    asset_used: FxHashMap<(TypeId, u64), scheduler::Instant>,
     /// Pictures evicted while idle, and their decoded bytes, for the census to see one decoded
     /// again: a picture still shown that eviction took for unused.
     evicted_images: FxHashMap<(TypeId, u64), usize>,
@@ -3208,7 +3208,7 @@ impl App {
 
     pub(crate) fn asset_entry<A: Asset>(&mut self, source: &A::Source) -> &CachedLoad<A::Output> {
         let asset_id = (TypeId::of::<A>(), hash(source));
-        self.asset_used.insert(asset_id, std::time::Instant::now());
+        self.asset_used.insert(asset_id, scheduler::Instant::now());
         if !self.loading_assets.contains_key(&asset_id) {
             if crate::redraw_census::on() {
                 crate::redraw_census::image_load(self.evicted_images.remove(&asset_id));
@@ -3239,7 +3239,7 @@ impl App {
 
     /// While a held frame is being drawn: when it stops waiting. Work the app starts then may
     /// wait until this, apply its result and call [`Self::settled_in_hold`].
-    pub fn frame_hold_deadline(&self) -> Option<std::time::Instant> {
+    pub fn frame_hold_deadline(&self) -> Option<scheduler::Instant> {
         self.frame_hold.until
     }
 
@@ -3251,11 +3251,11 @@ impl App {
     /// Wait for work the held frame started, alongside its other loads: `wait` gets the
     /// deadline and returns whether its result landed. Outside a hold it runs at once.
     #[track_caller]
-    pub fn wait_in_hold(&mut self, wait: impl FnOnce(&mut App, std::time::Instant) -> bool + 'static) {
+    pub fn wait_in_hold(&mut self, wait: impl FnOnce(&mut App, scheduler::Instant) -> bool + 'static) {
         if self.frame_hold.until.is_some() {
             self.frame_hold.waits.push((Box::new(wait), std::panic::Location::caller()));
         } else {
-            wait(self, std::time::Instant::now());
+            wait(self, scheduler::Instant::now());
         }
     }
 
@@ -3263,18 +3263,18 @@ impl App {
     pub(crate) fn settle_held(&mut self) -> bool {
         let Some(deadline) = self.frame_hold.until else { return false };
         let census = crate::window::hitch::on();
-        let note = |hold: &mut FrameHold, at: std::time::Instant, what: &dyn Fn() -> String| {
+        let note = |hold: &mut FrameHold, at: scheduler::Instant, what: &dyn Fn() -> String| {
             let took = at.elapsed();
             if census && hold.slowest.as_ref().is_none_or(|(d, _)| took > *d) {
                 hold.slowest = Some((took, what()));
             }
         };
         let trace = crate::asset_cache::hold_trace::on();
-        let held_from = std::time::Instant::now();
+        let held_from = scheduler::Instant::now();
         let fresh = std::mem::take(&mut self.frame_hold.fresh);
         let count = fresh.len();
         for (id, settle, name) in fresh {
-            let at = std::time::Instant::now();
+            let at = scheduler::Instant::now();
             if settle(self, id, deadline) {
                 self.frame_hold.settled = true;
             }
@@ -3292,7 +3292,7 @@ impl App {
             eprintln!("hold-trace settled {count} loads in {:.1} ms", held_from.elapsed().as_secs_f64() * 1e3);
         }
         for (wait, site) in std::mem::take(&mut self.frame_hold.waits) {
-            let at = std::time::Instant::now();
+            let at = scheduler::Instant::now();
             if wait(self, deadline) {
                 self.frame_hold.settled = true;
             }
@@ -3387,7 +3387,7 @@ impl App {
             TypeId::of::<crate::ImgResourceLoader>(),
             TypeId::of::<crate::AssetLogger<crate::ImageDecoder>>(),
         ];
-        let now = std::time::Instant::now();
+        let now = scheduler::Instant::now();
         let floor = idle / 6;
         let stale: Vec<_> = self
             .asset_used
@@ -4118,16 +4118,16 @@ mod test {
 #[derive(Default)]
 pub(crate) struct FrameHold {
     pub(crate) asked: Option<std::time::Duration>,
-    pub(crate) until: Option<std::time::Instant>,
-    pub(crate) fresh: Vec<((TypeId, u64), fn(&mut App, (TypeId, u64), std::time::Instant) -> bool, &'static str)>,
-    pub(crate) waits: Vec<(Box<dyn FnOnce(&mut App, std::time::Instant) -> bool>, &'static std::panic::Location<'static>)>,
+    pub(crate) until: Option<scheduler::Instant>,
+    pub(crate) fresh: Vec<((TypeId, u64), fn(&mut App, (TypeId, u64), scheduler::Instant) -> bool, &'static str)>,
+    pub(crate) waits: Vec<(Box<dyn FnOnce(&mut App, scheduler::Instant) -> bool>, &'static std::panic::Location<'static>)>,
     settled: bool,
     /// Where the hold was asked for, and the slowest thing it waited on (census only).
     pub(crate) site: Option<&'static std::panic::Location<'static>>,
     pub(crate) slowest: Option<(std::time::Duration, String)>,
 }
 
-fn settle_asset<A: Asset>(cx: &mut App, id: (TypeId, u64), deadline: std::time::Instant) -> bool {
+fn settle_asset<A: Asset>(cx: &mut App, id: (TypeId, u64), deadline: scheduler::Instant) -> bool {
     let Some(views) = cx
         .loading_assets
         .get(&id)

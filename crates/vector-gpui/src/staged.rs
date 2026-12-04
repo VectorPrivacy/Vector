@@ -2,7 +2,7 @@
 //! input, each opened in the file preview to rename it or mark it as a spoiler.
 
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, ImageSource, ObjectFit, RenderImage, SharedString, div, px, svg};

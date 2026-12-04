@@ -4400,6 +4400,7 @@ dependencies = [
  "uuid",
  "vector-jpeg",
  "waker-fn",
+ "web-time",
  "windows 0.62.2",
  "zed-scap",
 ]
@@ -4616,7 +4617,6 @@ dependencies = [
 [[package]]
 name = "gpui_web"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed?rev=f8cfc7ed9e57503def9479138894f3139f5400cc#f8cfc7ed9e57503def9479138894f3139f5400cc"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4637,6 +4637,7 @@ dependencies = [
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm_thread",
  "web-sys",
  "web-time",
 ]
@@ -4663,6 +4664,8 @@ dependencies = [
  "swash",
  "unicode-bidi",
  "unicode-segmentation",
+ "web-sys",
+ "web-time",
  "wgpu",
  "zed-font-kit",
 ]
@@ -10128,6 +10131,7 @@ dependencies = [
  "futures",
  "parking_lot",
  "rand 0.9.5",
+ "wasm_thread",
  "web-time",
 ]
 
@@ -13577,12 +13581,14 @@ dependencies = [
  "ffmpeg-next",
  "flate2",
  "futures",
+ "getrandom 0.3.4",
  "gif",
  "glam",
  "gltf",
  "gpui",
  "gpui_apple",
  "gpui_platform",
+ "gpui_web",
  "gpui_wgpu",
  "gpui_windows",
  "gtk",
@@ -13590,6 +13596,7 @@ dependencies = [
  "image",
  "jni 0.21.1",
  "jpegxl-src",
+ "js-sys",
  "jxl-oxide",
  "libc",
  "libwebp-sys",
@@ -13610,8 +13617,11 @@ dependencies = [
  "openh264",
  "png 0.18.1",
  "pollster 0.4.0",
+ "prettyplease",
+ "proc-macro2",
  "pulldown-cmark",
  "qrcodegen",
+ "quote",
  "rand 0.8.8",
  "raw-window-handle",
  "rayon",
@@ -13624,6 +13634,7 @@ dependencies = [
  "serde_json",
  "simd-adler32",
  "symphonia",
+ "syn 2.0.119",
  "sys-locale",
  "sysinfo 0.31.4",
  "tar",
@@ -13644,6 +13655,11 @@ dependencies = [
  "vector-rav1d",
  "vector-tauri-shim",
  "vector-translate",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm_thread",
+ "web-sys",
+ "web-time",
  "webkit2gtk",
  "wgpu",
  "windows 0.61.3",
@@ -13670,6 +13686,7 @@ dependencies = [
  "fast-thumbhash",
  "futures-util",
  "gdk",
+ "getrandom 0.3.4",
  "glib",
  "gtk",
  "http",
@@ -13969,6 +13986,17 @@ dependencies = [
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "wasm_thread"
+version = "0.3.3"
+source = "git+https://github.com/zed-industries/wasm_thread?rev=0cf96c7708dfb97ccf3da50347e25edcf75d6937#0cf96c7708dfb97ccf3da50347e25edcf75d6937"
+dependencies = [
+ "futures",
+ "js-sys",
+ "wasm-bindgen",
  "web-sys",
 ]
 
@@ -14313,6 +14341,7 @@ dependencies = [
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-linux-android-bsd",
+ "wgpu-core-deps-wasm",
  "wgpu-core-deps-windows",
  "wgpu-hal",
  "wgpu-naga-bridge",
@@ -14338,6 +14367,14 @@ dependencies = [
 
 [[package]]
 name = "wgpu-core-deps-linux-android-bsd"
+version = "30.0.0"
+source = "git+https://github.com/gfx-rs/wgpu?rev=cddb2f5d80dc0009b2ef6767635140cacf90a007#cddb2f5d80dc0009b2ef6767635140cacf90a007"
+dependencies = [
+ "wgpu-hal",
+]
+
+[[package]]
+name = "wgpu-core-deps-wasm"
 version = "30.0.0"
 source = "git+https://github.com/gfx-rs/wgpu?rev=cddb2f5d80dc0009b2ef6767635140cacf90a007#cddb2f5d80dc0009b2ef6767635140cacf90a007"
 dependencies = [

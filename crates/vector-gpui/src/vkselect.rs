@@ -67,7 +67,7 @@ fn fingerprint() -> String {
         if let Ok(entries) = std::fs::read_dir(&d) {
             for e in entries.flatten() {
                 let modified = e.metadata().and_then(|m| m.modified()).ok();
-                let secs = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+                let secs = modified.and_then(|t| t.duration_since(web_time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
                 parts.push(format!("{}@{secs}", e.path().display()));
             }
         }

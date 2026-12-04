@@ -29,7 +29,7 @@ pub mod types {
     #[cfg(target_os = "android")]
     #[allow(clippy::type_complexity)]
     pub static ANDROID_FILE_CACHE: std::sync::LazyLock<
-        std::sync::Mutex<std::collections::HashMap<String, (Arc<Vec<u8>>, String, String, u64, std::time::Instant)>>,
+        std::sync::Mutex<std::collections::HashMap<String, (Arc<Vec<u8>>, String, String, u64, web_time::Instant)>>,
     > = std::sync::LazyLock::new(Default::default);
 }
 
@@ -111,7 +111,7 @@ impl Held {
         types::ANDROID_FILE_CACHE
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(key.to_owned(), (std::sync::Arc::new(bytes), ext, name, size, std::time::Instant::now()));
+            .insert(key.to_owned(), (std::sync::Arc::new(bytes), ext, name, size, web_time::Instant::now()));
         Ok(Self(key.to_owned()))
     }
 }

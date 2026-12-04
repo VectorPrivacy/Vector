@@ -1,7 +1,8 @@
 //! Auto-lock's clock over the live account: input, focus and sight feed it; a lock tears the
 //! account down to its PIN screen as a switch would, keeping it the account boot opens.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use futures::StreamExt as _;
 use gpui::{Context, Window};

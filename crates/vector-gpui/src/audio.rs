@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use web_time::Instant;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
@@ -247,6 +247,12 @@ impl Audio {
         }
     }
 
+    #[cfg(target_family = "wasm")]
+    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) {
+        self.transcripts.landed(att, crate::transcript::Phase::Error(res.err().unwrap_or_default()));
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) {
         use crate::transcript::{Phase, Section};
         if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
@@ -736,7 +742,7 @@ fn smooth(prev: f32, level: f32) -> f32 {
 /// Runs the engine work a player asked for.
 pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     let (tx, rx) = futures::channel::oneshot::channel();
-    std::thread::spawn(move || {
+    crate::thread::spawn(move || {
         let done = match work {
             Work::Probe(att, input) => WorkDone::Probed(
                 att,
@@ -1073,7 +1079,7 @@ mod file_fuzz {
             let path = dir.join(format!("case.{ext}"));
             std::fs::write(&path, &b).unwrap();
             let before = PANICS.load(std::sync::atomic::Ordering::SeqCst);
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             let input = AudioInput::File(path.clone());
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let _ = vector_media::tags::read(&input);

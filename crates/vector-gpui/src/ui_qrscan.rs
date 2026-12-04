@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use crate::t;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -116,7 +117,7 @@ impl VectorApp {
         let (tx, rx) = std::sync::mpsc::channel();
         let (out_tx, mut out_rx) = unbounded();
         let opening = cx.background_spawn(async move { callvideo::open_back_camera(VideoKind::Camera, tx) });
-        std::thread::Builder::new()
+        crate::thread::Builder::new()
             .name("qr-scan".into())
             .spawn(move || pump(rx, out_tx))
             .ok();
