@@ -3366,7 +3366,7 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
         return div().into_any_element();
     };
     let current = v.current();
-    let can_translate = current.is_none_or(|m| m.translate);
+    let can_translate = crate::backend::translate::store().is_some();
     let busy = v.download.is_some();
     let switch = |key: &'static str, value: bool, enabled: bool| {
         toggle(key, value, s.flipped.contains(key), {
@@ -3397,7 +3397,7 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
             .text_size(px(13.))
             .text_color(c(0xFCE459))
             .child(svg().path("icons/vector_warning.svg").size(px(16.)).flex_shrink_0().text_color(c(0xFCE459)))
-            .child(t::settings_voice_no_translate())
+            .child(t::translate_unsaved())
             .mb(px(10.))
     });
     let transcribe = toggle_row(

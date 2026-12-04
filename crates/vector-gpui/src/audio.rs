@@ -247,13 +247,14 @@ impl Audio {
         }
     }
 
-    pub fn transcribed(&mut self, att: &str, res: Result<vector_media::whisper::TranscriptionResult, String>) {
+    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) {
         use crate::transcript::{Phase, Section};
         if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
             self.transcripts.download_done(res.is_ok());
         }
         let phase = match res {
-            Ok(r) => Phase::Ready {
+            Ok(crate::backend::transcribe::Voice { native: r, translated }) => Phase::Ready {
+                translated: translated.map(|t| (t.text.trim().to_string(), t.to)),
                 sections: r
                     .sections
                     .into_iter()
@@ -753,7 +754,7 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
             ),
             Work::Transcribe(att, input) => {
                 let res = input.open().and_then(|i| {
-                    tauri::async_runtime::block_on(crate::backend::transcribe::transcribe(i))
+                    tauri::async_runtime::block_on(crate::backend::transcribe::voice(i))
                 });
                 WorkDone::Transcribed(att, res)
             }
@@ -776,7 +777,7 @@ pub enum WorkDone {
     Probed(String, u64),
     Loaded(String, Result<(u32, u64), String>),
     Tags(String, Option<Tags>),
-    Transcribed(String, Result<vector_media::whisper::TranscriptionResult, String>),
+    Transcribed(String, Result<crate::backend::transcribe::Voice, String>),
 }
 
 fn tags_from(m: vector_media::tags::Meta) -> Tags {

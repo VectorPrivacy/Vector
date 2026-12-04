@@ -283,6 +283,23 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 eprintln!("[devctl] whisper: {}", r.as_ref().map_or_else(|e| format!("failed {e}"), |_| "done".into())); // i18n-exempt: dev log
             });
         }
+        // Auto-Translate's route for a file: its transcript, then what the reader is shown.
+        "wvoice" => {
+            let input = vector_media::audio_engine::AudioInput::File(rest.into());
+            tauri::async_runtime::spawn(async move {
+                let t0 = std::time::Instant::now();
+                match crate::backend::transcribe::voice(input).await {
+                    Ok(v) => eprintln!(
+                        "[devctl] voice: {} | {} | {:?} | {} ms", // i18n-exempt: dev log
+                        v.native.language,
+                        v.native.sections.iter().map(|s| s.text.trim()).collect::<Vec<_>>().join(" "),
+                        v.translated.map(|t| format!("{}: {}", t.to, t.text)),
+                        t0.elapsed().as_millis()
+                    ),
+                    Err(e) => eprintln!("[devctl] voice: failed {e}"), // i18n-exempt: dev log
+                }
+            });
+        }
         // wuse:<model>:<file>: a transcription with that model; wdelete:<model> removes it as
         // settings does; wmodels answers which are downloaded.
         "wuse" => {

@@ -15,7 +15,7 @@ fn setting(key: &str) -> Option<String> {
     vector_core::db::settings::get_sql_setting(key.to_string()).ok().flatten().filter(|v| !v.is_empty())
 }
 
-/// The account's chosen model and whether it translates to English.
+/// The account's chosen model, and whether voice notes are read into the reader's language.
 pub fn choice() -> (String, bool) {
     let model = setting("whisper_model_name").unwrap_or_else(|| DEFAULT_MODEL.to_string());
     let translate = setting("whisper_auto_translate").as_deref() == Some("true");
@@ -38,7 +38,6 @@ pub struct Model {
     /// Megabytes on disk, and of memory it needs to run.
     pub size: usize,
     pub ram: usize,
-    pub translate: bool,
     pub downloaded: bool,
 }
 
@@ -52,7 +51,6 @@ pub fn models() -> Vec<Model> {
             display: m.display_name,
             size: m.size,
             ram: m.ram_required,
-            translate: m.supports_translate,
             downloaded: if fixture {
                 m.name == DEFAULT_MODEL && std::env::var("VECTOR_TRANSCRIPT").is_ok_and(|v| v != "missing")
             } else {
@@ -93,6 +91,7 @@ pub fn cancel_download() {
 }
 
 /// Transcribe a file, downloading the model first if it isn't here.
+#[cfg(feature = "devctl")]
 pub async fn transcribe(input: vector_media::audio_engine::AudioInput) -> Result<whisper::TranscriptionResult, String> {
     if let Some(r) = fixture() {
         return Ok(r);
@@ -102,16 +101,16 @@ pub async fn transcribe(input: vector_media::audio_engine::AudioInput) -> Result
 }
 
 /// [`transcribe`] with a model named rather than chosen in settings.
+#[cfg(feature = "devctl")]
 pub async fn transcribe_with(input: vector_media::audio_engine::AudioInput, model: String) -> Result<whisper::TranscriptionResult, String> {
     if let Some(r) = fixture() {
         return Ok(r);
     }
     let app = app()?;
-    let (_, translate) = choice();
     let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
         .await
         .map_err(|e| e.to_string())??;
-    let r = whisper::transcribe(&app, &model, translate, audio).await.map_err(|e| e.to_string());
+    let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
     linger();
     r
 }
@@ -134,6 +133,96 @@ fn linger() {
             crate::trim::soon();
         }
     });
+}
+
+/// Where a native transcript loses to Whisper's own English on every model that translates:
+/// the Indic scripts small transcribes worst, and two that language ID mistakes (be as ru, af).
+const WHISPER_FIRST: &[&str] = &["af", "be", "bn", "gu", "hi", "kn", "ml", "mr", "te", "ur"];
+
+/// A voice note's transcript in the reader's language.
+pub struct Translated {
+    pub text: String,
+    /// The language it was read into, as the translation models name it.
+    pub to: String,
+}
+
+pub struct Voice {
+    /// What was said, in the language it was said in.
+    pub native: whisper::TranscriptionResult,
+    pub translated: Option<Translated>,
+}
+
+fn joined(r: &whisper::TranscriptionResult) -> String {
+    r.sections.iter().map(|s| s.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+fn translates(model: &str) -> bool {
+    whisper::MODELS.iter().any(|m| m.name == model && m.supports_translate)
+}
+
+/// Whether a voice note in Whisper's `lang` goes through Whisper's own translation first.
+pub fn whisper_first(model: &str, lang: &str, to: &str) -> bool {
+    if lang == "en" || !translates(model) {
+        return false;
+    }
+    let from = vector_translate::model_lang(lang, "");
+    WHISPER_FIRST.contains(&lang) || super::translate::route(&from, to).is_none()
+}
+
+async fn translate(text: String, from: &str, to: &str) -> Option<String> {
+    let rx = super::translate::translate(text, Default::default(), true, Some(from.to_string()), to.to_string());
+    match rx.await.ok()? {
+        super::translate::Outcome::Done { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
+/// A voice note transcribed in its own language and, with Auto-Translate on, read into the
+/// reader's: through the translation models where its transcript is good, else through
+/// Whisper's English. Neither model ready leaves the transcript as it was said.
+pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voice, String> {
+    let (model, on) = choice();
+    let (native, audio) = match fixture() {
+        Some(r) => (r, None),
+        None => {
+            let app = app()?;
+            let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
+                .await
+                .map_err(|e| e.to_string())??;
+            let keep = on.then(|| audio.clone());
+            let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
+            linger();
+            (r?, keep)
+        }
+    };
+    if !on || native.sections.is_empty() {
+        return Ok(Voice { native, translated: None });
+    }
+    let to = super::translate::target();
+    let text = joined(&native);
+    let from = vector_translate::model_lang(&native.language, &text);
+    if from == to || text.is_empty() {
+        return Ok(Voice { native, translated: None });
+    }
+    let first = whisper_first(&model, &native.language, &to);
+    if !first && let Some(t) = translate(text, &from, &to).await {
+        return Ok(Voice { native, translated: Some(Translated { text: t, to }) });
+    }
+    let english = match audio.filter(|_| translates(&model) && native.language != "en") {
+        Some(audio) => {
+            let app = app()?;
+            let r = whisper::transcribe(&app, &model, true, audio).await;
+            linger();
+            r.ok().map(|r| joined(&r)).filter(|t| !t.is_empty())
+        }
+        None => None,
+    };
+    let translated = match english {
+        Some(en) if to == "en" => Some(en),
+        Some(en) => translate(en, "en", &to).await,
+        None => None,
+    };
+    Ok(Voice { native, translated: translated.map(|text| Translated { text, to }) })
 }
 
 /// Dictation: the recording held for the preview, as one line of text.
@@ -166,4 +255,26 @@ fn fixture() -> Option<whisper::TranscriptionResult> {
         language: "ru".into(),
         confidence: 0.9,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whisper_first;
+
+    #[test]
+    fn weak_transcripts_go_through_whisper_english_where_the_model_translates() {
+        assert!(whisper_first("small", "hi", "en"));
+        assert!(whisper_first("large-v3", "ml", "de"));
+        assert!(!whisper_first("small", "de", "en"));
+        assert!(!whisper_first("medium", "ja", "fr"));
+        assert!(!whisper_first("small", "en", "de"));
+        assert!(!whisper_first("tiny", "hi", "en"));
+    }
+
+    #[test]
+    fn languages_without_a_model_go_through_whisper_english() {
+        assert!(whisper_first("small", "sw", "en"));
+        assert!(whisper_first("medium", "cy", "es"));
+        assert!(!whisper_first("tiny", "sw", "en"));
+    }
 }

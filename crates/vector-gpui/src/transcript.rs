@@ -23,7 +23,8 @@ pub struct Section {
 
 pub enum Phase {
     Loading,
-    Ready { sections: Vec<Section>, lang: String, language: String },
+    /// `translated`: the whole transcript in the reader's language, and that language.
+    Ready { sections: Vec<Section>, lang: String, language: String, translated: Option<(String, String)> },
     Error(String),
 }
 
@@ -244,7 +245,7 @@ pub fn view(
     }
     let body: AnyElement = match &t.phase {
         Phase::Error(e) => div().text_color(c(0xff5e5e)).child(crate::t::transcript_error(&**e)).into_any_element(),
-        Phase::Ready { sections, lang, language } => {
+        Phase::Ready { sections, lang, language, translated } => {
             let named = (!language.is_empty() && language != "en" && !lang.is_empty() && lang != "auto")
                 .then(|| crate::langnames::name(language))
                 .flatten();
@@ -276,7 +277,11 @@ pub fn view(
                 div().child(crate::t::transcript_none()).into_any_element()
             } else {
                 use crate::inline::{Atom, Kind, Look, Target};
-                let base = Look::new(crate::theme::RUBIK, 15., 22.5, white_a(0.92));
+                let base = if translated.is_some() {
+                    Look::new(crate::theme::RUBIK, 13., 19.5, white_a(0.55))
+                } else {
+                    Look::new(crate::theme::RUBIK, 15., 22.5, white_a(0.92))
+                };
                 let lit = current(sections, pos, playing);
                 let mut atoms = Vec::with_capacity(sections.len() * 2);
                 for (i, s) in sections.iter().enumerate() {
@@ -307,8 +312,35 @@ pub fn view(
                     None => el.into_any_element(),
                 }
             };
+            let label = |left: SharedString, right: String| {
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(10.))
+                    .mb(px(6.))
+                    .h(px(16.))
+                    .text_size(px(10.8))
+                    .line_height(px(15.12))
+                    .text_color(white_a(0.34))
+                    .child(left)
+                    .child(div().min_w_0().text_color(white_a(0.55)).child(right))
+            };
+            let translation = translated.as_ref().map(|(said, to)| {
+                div()
+                    .child(label(crate::t::transcript_translation(), crate::backend::translate::name(to)))
+                    .child(div().mb(px(10.)).child({
+                        use crate::inline::{Atom, Kind, Look};
+                        let look = Look::new(crate::theme::RUBIK, 15., 22.5, white_a(0.92));
+                        crate::inline::inline(vec![Atom::Text { text: said.clone().into(), look: look.clone(), kind: Kind::Plain }], look)
+                            .dir_auto()
+                            .id(SharedString::from(format!("transcript-tr-{id}")))
+                    }))
+                    .child(label(crate::t::transcript_original(), String::new()))
+            });
             div()
                 .children(lang_row)
+                .children(translation)
                 .child(div().text_size(px(15.)).line_height(px(22.5)).text_color(white_a(0.92)).child(text))
                 .into_any_element()
         }
