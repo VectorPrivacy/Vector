@@ -5979,11 +5979,25 @@ impl Window {
     /// [`Self::present_live`] restyle them from `live.level` each frame without a redraw. `key`
     /// names the glow while its view goes unredrawn: the same key paints the same glow.
     pub fn paint_live_shadows(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, key: u64, live: LiveShadow) {
+        self.paint_live(bounds, corner_radii, key, live, false);
+    }
+
+    /// [`Self::paint_live_shadows`] for inset shadows: each `make` gives must be `inset`, and
+    /// its offset and spread move the hole live as well as its colour and blur.
+    pub fn paint_live_inset_shadows(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, key: u64, live: LiveShadow) {
+        self.paint_live(bounds, corner_radii, key, live, true);
+    }
+
+    fn paint_live(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, key: u64, live: LiveShadow, inset: bool) {
         let tag = ((key ^ (key >> 32)) as u32 & 0x7fff_fffe) | 1;
         let shadows = (live.make)(live.level.get());
         self.live_shadows.insert(tag, (live, self.element_opacity()));
         let first = self.next_frame.scene.paint_operations.len();
-        self.paint_outset_shadows(bounds, corner_radii, &shadows, 2);
+        if inset {
+            self.paint_inset_shadows(bounds, corner_radii, &shadows);
+        } else {
+            self.paint_outset_shadows(bounds, corner_radii, &shadows, 2);
+        }
         let mut nth = 0u32;
         for op in &mut self.next_frame.scene.paint_operations[first..] {
             if let crate::scene::PaintOperation::Primitive(crate::Primitive::Shadow(s)) = op {
@@ -6022,13 +6036,20 @@ impl Window {
             let spread = ScaledPixels(shadow.spread_radius.0 * scale);
             let color = shadow.color.opacity(*opacity);
             let blur = shadow.blur_radius.scale(scale);
-            if s.color != color || s.blur_radius != blur {
+            let at = s.element_bounds + shadow.offset.scale(scale);
+            let inset = s.inset == 1;
+            let bounds = at.dilate(if inset { ScaledPixels(-spread.0) } else { spread });
+            let grow = |r: ScaledPixels| match () {
+                _ if inset => ScaledPixels((r.0 - spread.0).max(0.)),
+                _ if r > ScaledPixels(0.) => ScaledPixels((r.0 + spread.0).max(0.)),
+                _ => r,
+            };
+            if s.color != color || s.blur_radius != blur || s.bounds != bounds {
                 changed = true;
             }
             s.color = color;
             s.blur_radius = blur;
-            s.bounds = s.element_bounds.dilate(spread);
-            let grow = |r: ScaledPixels| if r > ScaledPixels(0.) { ScaledPixels((r.0 + spread.0).max(0.)) } else { r };
+            s.bounds = bounds;
             let r = s.element_corner_radii;
             s.corner_radii = Corners { top_left: grow(r.top_left), top_right: grow(r.top_right), bottom_right: grow(r.bottom_right), bottom_left: grow(r.bottom_left) };
         };

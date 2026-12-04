@@ -122,6 +122,9 @@ pub struct Call {
     levels: (f32, f32),
     /// The peer's speaking glow, eased every frame from their live level.
     pub glow: std::cell::RefCell<crate::voice::Glow>,
+    /// The panel's mic meter, eased every frame from the live level and painted live.
+    pub meter: Rc<Cell<f32>>,
+    meter_at: Cell<Option<Instant>>,
     pub expanded: bool,
     pub pos: Option<Point<Pixels>>,
     pub ended_at: Option<Instant>,
@@ -143,6 +146,10 @@ pub struct Call {
     pub maximized: Option<usize>,
     /// The full view's controls show until then.
     pub max_controls: Option<Instant>,
+    /// How far the full view is zoomed into its picture, and where.
+    pub zoom: crate::callpics::Zoom,
+    /// The full view as last laid out, for turning pointer input into zoom and pan.
+    pub zoom_geom: Cell<crate::callpics::Geom>,
     /// The panel's quality and frame rate per picture; None is adaptive.
     pub prefs: [(Option<u32>, Option<u32>); 2],
     /// The panel's open dropdown: the picture, and whether it is the frame rate.
@@ -180,6 +187,8 @@ impl Default for Call {
             quality: None,
             levels: (0., 0.),
             glow: Default::default(),
+            meter: Rc::default(),
+            meter_at: Cell::new(None),
             expanded: false,
             pos: None,
             ended_at: None,
@@ -195,6 +204,8 @@ impl Default for Call {
             paused_by_peer: false,
             video_stats: [None; 2],
             maximized: None,
+            zoom: Default::default(),
+            zoom_geom: Cell::default(),
             max_controls: None,
             prefs: [(None, None); 2],
             pref_open: None,
@@ -321,7 +332,27 @@ impl Call {
             self.levels.1
         };
         let target = ((level - 0.3) / 0.55).clamp(0., 1.);
-        self.glow.borrow_mut().step(&[("peer".to_string(), target)], Instant::now())
+        let now = Instant::now();
+        let lit = self.glow.borrow_mut().step(&[("peer".to_string(), target)], now);
+        lit | self.tick_meter(live, now)
+    }
+
+    /// Steps the mic meter toward the live level while the panel shows it; whether it moved.
+    fn tick_meter(&self, live: bool, now: Instant) -> bool {
+        let target = if !self.live() || !self.expanded || self.muted || self.mic_off {
+            0.
+        } else if live {
+            vector_core::calls::session::levels_now().map_or(0., |l| l.0)
+        } else {
+            self.levels.0
+        }
+        .clamp(0., 1.);
+        let dt = self.meter_at.replace(Some(now)).map_or(1., |a| now.saturating_duration_since(a).as_secs_f32()).min(1.);
+        let was = self.meter.get();
+        let v = crate::voice::ease_glow(was, target, dt);
+        let v = if (v - target).abs() < 0.002 { target } else { v };
+        self.meter.set(v);
+        v != was
     }
 
     pub fn apply_level(&mut self, l: &Value) {
@@ -486,6 +517,12 @@ pub enum Act {
     Video(usize, bool),
     Maximize(Option<usize>),
     WakeControls,
+    /// The full view's picture zoomed by a factor about a window point.
+    Zoom(f32, Point<Pixels>),
+    /// A press on the full view's picture (false) or its overview (true) at a window point.
+    PanStart(bool, Point<Pixels>),
+    PanMove(Point<Pixels>),
+    PanEnd,
     /// A picture's quality (false) or frame rate (true), None for adaptive.
     Pref(usize, bool, Option<u32>),
     PrefOpen(Option<(usize, bool)>),
@@ -793,42 +830,64 @@ pub(crate) fn toggle(id: &'static str, on_state: bool, act: Act, on: &OnAct) -> 
 }
 
 /// `VoiceMeter`: the gradient spans the track, the level uncovers as much as it reaches.
-fn meter(level: f32, active: bool) -> impl IntoElement {
-    let level = level.clamp(0., 1.);
+/// The track's own colour slides over the full gradient as an inset shadow, so the level moves
+/// every frame in the presented scene with no render.
+fn meter(level: Rc<Cell<f32>>, active: bool) -> impl IntoElement {
+    const TRACK: u32 = 0x1a1a1a;
     div()
+        .relative()
         .flex_1()
         .h(px(8.))
         .rounded(px(4.))
-        .bg(c(0x1a1a1a))
-        .overflow_hidden()
+        .bg(c(TRACK))
         .child(
             div()
-                .h_full()
-                .w(gpui::relative(level))
-                .overflow_hidden()
-                .rounded(px(4.))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                // Short of the cap: an edge pixel the cover only half covers would show it.
+                .right(px(1.5))
+                .flex()
+                .when(!active, |d| d.opacity(0.35))
                 .child(
                     div()
                         .h_full()
-                        .w(gpui::relative(if level > 0. { 1. / level } else { 0. }))
-                        .flex()
-                        .when(!active, |d| d.opacity(0.35))
-                        .child(
-                            div()
-                                .h_full()
-                                .w(gpui::relative(0.8))
-                                .bg(gpui::linear_gradient(
-                                    90.,
-                                    gpui::linear_color_stop(c(0x6ed99e), 0.),
-                                    gpui::linear_color_stop(c(0xf7e470), 1.),
-                                )),
-                        )
-                        .child(div().h_full().flex_1().bg(gpui::linear_gradient(
+                        .w(gpui::relative(0.8))
+                        .rounded_l(px(4.))
+                        .bg(gpui::linear_gradient(
                             90.,
-                            gpui::linear_color_stop(c(0xf7e470), 0.),
-                            gpui::linear_color_stop(c(0xea6662), 1.),
-                        ))),
-                ),
+                            gpui::linear_color_stop(c(0x6ed99e), 0.),
+                            gpui::linear_color_stop(c(0xf7e470), 1.),
+                        )),
+                )
+                .child(div().h_full().flex_1().rounded_r(px(4.)).bg(gpui::linear_gradient(
+                    90.,
+                    gpui::linear_color_stop(c(0xf7e470), 0.),
+                    gpui::linear_color_stop(c(0xea6662), 1.),
+                ))),
+        )
+        .child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |b, _, window, _| {
+                    let width = b.size.width;
+                    let make: Rc<dyn Fn(f32) -> [gpui::BoxShadow; 2]> = Rc::new(move |l| {
+                        let cover = |color| gpui::BoxShadow {
+                            color,
+                            offset: gpui::point(-width * (1. - l.clamp(0., 1.)), px(0.)),
+                            blur_radius: px(0.),
+                            spread_radius: px(0.),
+                            inset: true,
+                        };
+                        [cover(c(TRACK)), cover(gpui::transparent_black())]
+                    });
+                    let key = 0x6d69_635f_6d65_7472;
+                    window.paint_live_inset_shadows(b, gpui::Corners::all(px(4.)), key, gpui::LiveShadow { level: level.clone(), make });
+                },
+            )
+            .absolute()
+            .inset_0(),
         )
 }
 
@@ -1182,7 +1241,7 @@ fn panel(call: &Call, proc_: &Processing, seen: &Seen, on: &OnAct) -> impl IntoE
                     .flex()
                     .items_center()
                     .child(label(t::call_your_voice()))
-                    .child(meter(call.levels.0, live)),
+                    .child(meter(call.meter.clone(), live)),
             )
         })
         .children(crate::callpics::panel_blocks(call, on))
@@ -1469,7 +1528,7 @@ pub fn render(
         gpui::deferred(ring(call, store, on))
             .with_priority(15)
             .into_any_element()
-    } else if let Some(max) = crate::callpics::maximized(call, seen, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on) {
+    } else if let Some(max) = crate::callpics::maximized(call, seen, win, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on) {
         gpui::deferred(div().absolute().inset_0().child(max)).with_priority(7).into_any_element()
     } else {
         gpui::deferred(

@@ -1665,6 +1665,22 @@ impl VectorApp {
         if let Ok(state) = std::env::var("VECTOR_CALL") {
             app.fixture_call(&state, cx);
         }
+        // VECTOR_CALL_TALK=1: mic and peer levels arrive ten a second, as a live call sends them.
+        if std::env::var_os("VECTOR_CALL_TALK").is_some() {
+            cx.spawn_in(window, async move |this, cx| {
+                let start = web_time::Instant::now();
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                    let t = start.elapsed().as_secs_f32();
+                    let level = |f: f32| ((t * f).sin() * 0.5 + 0.5) * ((t * f * 0.37).sin() * 0.3 + 0.7);
+                    let payload = serde_json::json!({ "id": "fixture", "mic": level(5.3), "peer": level(3.1) });
+                    if this.update_in(cx, |app, window, cx| app.on_event(UiEvent::Core("call_level".into(), payload), window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         // VECTOR_VOICE=video with VECTOR_CALL_PICS=1: alice's camera and screen, and our camera.
         if std::env::var("VECTOR_VOICE").as_deref() == Ok("video")
             && std::env::var("VECTOR_CALL_PICS").is_ok()
@@ -3764,7 +3780,7 @@ impl VectorApp {
         &mut self,
         name: &str,
         payload: Value,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let chat_id = payload
@@ -4016,13 +4032,20 @@ impl VectorApp {
                     self.show_toast(&t::call_mic_denied_muted(), cx);
                 }
             }
-            "call_level" | "call_stats" => {
-                if name == "call_level" {
-                    self.call.apply_level(&payload);
-                    self.sync_call_meter();
-                } else {
-                    self.call.apply_stats(&payload);
+            "call_level" => {
+                self.call.apply_level(&payload);
+                self.sync_call_meter();
+                // The glow and the panel's meter follow the level live; only Settings draws it.
+                if self.settings.as_ref().is_some_and(|s| s.audio.is_some()) {
+                    crate::pane::notify(&self.panes.chrome, cx);
                 }
+                if window.is_window_active() && !gpui::animations_asleep() {
+                    self.arm_glows(window, cx);
+                }
+                self.scoped = true;
+            }
+            "call_stats" => {
+                self.call.apply_stats(&payload);
                 crate::pane::notify(&self.panes.chrome, cx);
                 self.scoped = true;
             }
@@ -4208,12 +4231,12 @@ impl VectorApp {
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
             "pivx_payment_received" => self.pivx_received(&payload, cx),
-            "notify_reveal" => _window.activate_window(),
+            "notify_reveal" => window.activate_window(),
             "unread_total" => {
                 let total = payload.as_u64().unwrap_or(0) as u32;
                 if self.badge != total {
                     self.badge = total;
-                    crate::badge::set(_window, total);
+                    crate::badge::set(window, total);
                 }
                 self.scoped = true;
             }
@@ -4226,7 +4249,7 @@ impl VectorApp {
                     call: field("call").filter(|c| !c.is_empty()),
                     account: field("account").filter(|a| !a.is_empty()),
                 };
-                self.take_link(a, _window, cx);
+                self.take_link(a, window, cx);
             }
             "show_toast" => {
                 if let Some(text) = payload.as_str() {
@@ -19431,7 +19454,38 @@ impl VectorApp {
             Act::Video(k, on) => self.set_video(k, on, cx),
             Act::Maximize(m) => {
                 self.call.maximized = m;
+                self.call.zoom = Default::default();
                 self.call.max_controls = m.map(|_| web_time::Instant::now() + std::time::Duration::from_millis(2500));
+            }
+            Act::Zoom(factor, at) => {
+                let g = self.call.zoom_geom.get();
+                let z = g.zoom_at(self.call.zoom, factor, (f32::from(at.x), f32::from(at.y)));
+                if z == self.call.zoom {
+                    return;
+                }
+                self.call.zoom = z;
+            }
+            Act::PanStart(overview, at) => {
+                if self.call.zoom.scale <= 1.001 {
+                    return;
+                }
+                let at = (f32::from(at.x), f32::from(at.y));
+                if overview {
+                    self.call.zoom = self.call.zoom_geom.get().look_at(self.call.zoom, at);
+                }
+                self.call.zoom.drag = Some((overview, at));
+            }
+            Act::PanMove(at) => {
+                let Some((overview, last)) = self.call.zoom.drag else { return };
+                let at = (f32::from(at.x), f32::from(at.y));
+                let g = self.call.zoom_geom.get();
+                let z = if overview { g.look_at(self.call.zoom, at) } else { g.pan(self.call.zoom, (at.0 - last.0, at.1 - last.1)) };
+                self.call.zoom = crate::callpics::Zoom { drag: Some((overview, at)), ..z };
+            }
+            Act::PanEnd => {
+                if self.call.zoom.drag.take().is_none() {
+                    return;
+                }
             }
             Act::WakeControls => {
                 let shown = self.call.max_controls.is_some_and(|t| t > web_time::Instant::now());

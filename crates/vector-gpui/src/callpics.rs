@@ -37,6 +37,121 @@ fn lead(call: &Call) -> Option<usize> {
     }
 }
 
+/// The most the full view zooms into a picture.
+pub const MAX_ZOOM: f32 = 4.;
+/// The overview's longest side.
+const MINI: f32 = 168.;
+const MINI_INSET: f32 = 16.;
+
+/// The full view's zoom: its scale over the fitted picture, and the picture point (0 to 1 on
+/// each axis) at the middle of the view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zoom {
+    pub scale: f32,
+    pub focus: (f32, f32),
+    /// A drag in progress: the overview's (true) or the picture's, and the last point.
+    pub drag: Option<(bool, (f32, f32))>,
+}
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Self { scale: 1., focus: (0.5, 0.5), drag: None }
+    }
+}
+
+/// The full view's area in the window and its picture's natural size.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Geom {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub iw: f32,
+    pub ih: f32,
+}
+
+/// Where a zoomed picture sits in its view: left, top, width and height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Geom {
+    fn usable(&self) -> bool {
+        self.w > 0. && self.h > 0. && self.iw > 0. && self.ih > 0.
+    }
+
+    /// The picture fitted whole into the view, then scaled about `focus`; a side smaller than
+    /// the view centres, a larger one never leaves a gap.
+    pub fn place(&self, z: &Zoom) -> Placed {
+        let fit = (self.w / self.iw).min(self.h / self.ih);
+        let (w, h) = (self.iw * fit * z.scale, self.ih * fit * z.scale);
+        let axis = |view: f32, size: f32, focus: f32| {
+            if size <= view { (view - size) / 2. } else { (view / 2. - focus * size).clamp(view - size, 0.) }
+        };
+        Placed { x: axis(self.w, w, z.focus.0), y: axis(self.h, h, z.focus.1), w, h }
+    }
+
+    /// `z` with its focus pulled back to where the view shows it.
+    fn settle(&self, mut z: Zoom) -> Zoom {
+        let p = self.place(&z);
+        z.focus = ((self.w / 2. - p.x) / p.w, (self.h / 2. - p.y) / p.h);
+        z
+    }
+
+    /// `z` scaled by `factor`, the picture point under `at` (window) staying under it.
+    pub fn zoom_at(&self, z: Zoom, factor: f32, at: (f32, f32)) -> Zoom {
+        if !self.usable() {
+            return z;
+        }
+        let p = self.place(&z);
+        let (cx, cy) = (at.0 - self.x, at.1 - self.y);
+        let u = ((cx - p.x) / p.w, (cy - p.y) / p.h);
+        let scale = (z.scale * factor).clamp(1., MAX_ZOOM);
+        let grow = scale / z.scale;
+        let (w, h) = (p.w * grow, p.h * grow);
+        let (x, y) = (cx - u.0 * w, cy - u.1 * h);
+        self.settle(Zoom { scale, focus: ((self.w / 2. - x) / w, (self.h / 2. - y) / h), drag: z.drag })
+    }
+
+    /// `z` with the picture dragged by `d` pixels.
+    pub fn pan(&self, z: Zoom, d: (f32, f32)) -> Zoom {
+        if !self.usable() {
+            return z;
+        }
+        let p = self.place(&z);
+        self.settle(Zoom { focus: (z.focus.0 - d.0 / p.w, z.focus.1 - d.1 / p.h), ..z })
+    }
+
+    /// The overview's box in the window.
+    pub fn mini(&self) -> Placed {
+        let k = MINI / self.iw.max(self.ih).max(1.);
+        let (w, h) = (self.iw * k, self.ih * k);
+        Placed { x: self.x + self.w - MINI_INSET - w, y: self.y + self.h - MINI_INSET - h, w, h }
+    }
+
+    /// `z` centred on the picture point under `at`, a window point over the overview.
+    pub fn look_at(&self, z: Zoom, at: (f32, f32)) -> Zoom {
+        if !self.usable() {
+            return z;
+        }
+        let m = self.mini();
+        let u = (((at.0 - m.x) / m.w).clamp(0., 1.), ((at.1 - m.y) / m.h).clamp(0., 1.));
+        self.settle(Zoom { focus: u, ..z })
+    }
+
+    /// The part of the picture the view shows, as fractions of it: left, top, width, height.
+    pub fn seen(&self, z: &Zoom) -> Placed {
+        let p = self.place(z);
+        let a = ((-p.x / p.w).clamp(0., 1.), (-p.y / p.h).clamp(0., 1.));
+        let b = (((self.w - p.x) / p.w).clamp(0., 1.), ((self.h - p.y) / p.h).clamp(0., 1.));
+        Placed { x: a.0, y: a.1, w: b.0 - a.0, h: b.1 - a.1 }
+    }
+}
+
 pub fn max_open(call: &Call) -> Option<usize> {
     call.maximized.filter(|&k| call.live() && call.video_peer[k])
 }
@@ -210,14 +325,21 @@ pub fn pictures(call: &Call, store: &Store, seen: &Seen, w: f32, max_h: f32, on:
 }
 
 /// One of their pictures over everything; their other one rides along the bottom.
-pub fn maximized(call: &Call, seen: &Seen, chrome: f32, mic: AnyElement, hangup: AnyElement, on: &OnAct) -> Option<AnyElement> {
+pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome: f32, mic: AnyElement, hangup: AnyElement, on: &OnAct) -> Option<AnyElement> {
     let k = max_open(call)?;
+    let (image, iw, ih) = seen.peer[k].as_ref().map_or((None, 0, 0), |(i, w, h)| (Some(i.clone()), *w, *h));
+    let geom = Geom { x: 0., y: chrome, w: f32::from(win.width), h: f32::from(win.height) - chrome, iw: iw as f32, ih: ih as f32 };
+    call.zoom_geom.set(geom);
+    let zoom = call.zoom;
+    let zoomed = zoom.scale > 1.001 && geom.usable();
+    let panning = zoom.drag.is_some();
     let other = 1 - k;
     let other = call.video_peer[other].then_some(other);
     let controls = call.max_controls.is_some_and(|t| t > Instant::now());
     let quality = call.quality().filter(|q| matches!(q, Quality::Fair | Quality::Poor));
     let (wake, back, swap) = (on.clone(), on.clone(), on.clone());
     let restore = on.clone();
+    let (press, release, release_out, wheel, pinch) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
     let strip = div()
         .absolute()
         .bottom(px(16.))
@@ -252,13 +374,84 @@ pub fn maximized(call: &Call, seen: &Seen, chrome: f32, mic: AnyElement, hangup:
             .bottom_0()
             .bg(c(0x000000))
             .occlude()
-            .on_mouse_move(move |_, w, cx| wake(Act::WakeControls, w, cx))
+            .overflow_hidden()
+            .when(zoomed, |d| d.cursor(if panning { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand }))
+            .on_mouse_move(move |e, w, cx| {
+                if e.pressed_button == Some(gpui::MouseButton::Left) {
+                    wake(Act::PanMove(e.position), w, cx);
+                }
+                wake(Act::WakeControls, w, cx)
+            })
+            .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| press(Act::PanStart(false, e.position), w, cx))
+            .on_mouse_up(gpui::MouseButton::Left, move |_, w, cx| release(Act::PanEnd, w, cx))
+            .on_mouse_up_out(gpui::MouseButton::Left, move |_, w, cx| release_out(Act::PanEnd, w, cx))
+            .on_scroll(move |e, w, cx| {
+                let dy = match e.delta {
+                    gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+                    gpui::ScrollDelta::Lines(l) => l.y * 50.,
+                };
+                if dy != 0. {
+                    cx.stop_propagation();
+                    wheel(Act::Zoom((dy * 0.0035).exp().clamp(0.87, 1.15), e.position), w, cx);
+                }
+            })
+            .on_pinch(move |e, w, cx| {
+                cx.stop_propagation();
+                pinch(Act::Zoom((1. + e.delta).clamp(0.5, 2.), e.position), w, cx);
+            })
             .on_click(move |e, w, cx| {
                 if e.click_count() == 2 {
                     back(Act::Maximize(None), w, cx);
                 }
             })
-            .children(picture(seen, k, ObjectFit::Contain))
+            .children(image.clone().map(|i| {
+                if !geom.usable() {
+                    return img(i).absolute().inset_0().size_full().object_fit(ObjectFit::Contain).into_any_element();
+                }
+                let p = geom.place(&zoom);
+                img(i).absolute().left(px(p.x)).top(px(p.y)).w(px(p.w)).h(px(p.h)).object_fit(ObjectFit::Fill).into_any_element()
+            }))
+            .children(image.filter(|_| zoomed).map(|i| {
+                let m = geom.mini();
+                let v = geom.seen(&zoom);
+                let o = on.clone();
+                div()
+                    .id("call-max-overview")
+                    .absolute()
+                    .left(px(m.x - geom.x))
+                    .top(px(m.y - geom.y))
+                    .w(px(m.w))
+                    .h(px(m.h))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(white_a(0.35))
+                    .bg(c(0x000000))
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| {
+                        cx.stop_propagation();
+                        o(Act::PanStart(true, e.position), w, cx)
+                    })
+                    .child(img(i).size_full().object_fit(ObjectFit::Fill).opacity(0.75))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(v.x * m.w))
+                            .top(px(v.y * m.h))
+                            .w(px((v.w * m.w).max(4.)))
+                            .h(px((v.h * m.h).max(4.)))
+                            .rounded(px(3.))
+                            .border_2()
+                            .border_color(c(0xffffff))
+                            .shadow(vec![gpui::BoxShadow {
+                                color: ca(0, 0, 0, 0.6),
+                                offset: gpui::point(px(0.), px(0.)),
+                                blur_radius: px(3.),
+                                spread_radius: px(0.),
+                                inset: false,
+                            }]),
+                    )
+            }))
             .children(quality.map(|q| {
                 div()
                     .absolute()
@@ -497,4 +690,54 @@ pub fn peer_lines(call: &Call, seen: &Seen) -> Vec<AnyElement> {
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    const G: Geom = Geom { x: 0., y: 40., w: 1600., h: 900., iw: 1920., ih: 1080. };
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.01
+    }
+
+    #[test]
+    fn the_point_under_the_cursor_stays_put() {
+        let at = (1200., 340.);
+        let before = G.place(&Zoom::default());
+        let u = ((at.0 - G.x - before.x) / before.w, (at.1 - G.y - before.y) / before.h);
+        let z = G.zoom_at(Zoom::default(), 2., at);
+        let p = G.place(&z);
+        assert!(close(z.scale, 2.));
+        assert!(close(G.x + p.x + u.0 * p.w, at.0) && close(G.y + p.y + u.1 * p.h, at.1));
+    }
+
+    #[test]
+    fn zoom_stays_between_fit_and_the_cap_and_never_leaves_a_gap() {
+        let mut z = Zoom::default();
+        for _ in 0..40 {
+            z = G.zoom_at(z, 1.15, (1590., 930.));
+        }
+        assert!(close(z.scale, MAX_ZOOM));
+        let p = G.place(&z);
+        assert!(p.x <= 0. && p.x + p.w >= G.w - 0.01 && p.y <= 0. && p.y + p.h >= G.h - 0.01);
+        let z = G.pan(z, (-1e6, -1e6));
+        let p = G.place(&z);
+        assert!(close(p.x + p.w, G.w) && close(p.y + p.h, G.h));
+        let z = G.zoom_at(z, 0.01, (10., 50.));
+        assert!(close(z.scale, 1.) && z == G.settle(Zoom { drag: None, ..z }));
+        assert!(close(G.place(&z).x, 0.) && close(z.focus.0, 0.5));
+    }
+
+    #[test]
+    fn the_overview_shows_and_moves_the_seen_part() {
+        let z = G.zoom_at(Zoom::default(), MAX_ZOOM, (800., 490.));
+        let v = G.seen(&z);
+        assert!(close(v.w, 0.25) && close(v.x, 0.375));
+        let m = G.mini();
+        let z = G.look_at(z, (m.x, m.y + m.h));
+        let v = G.seen(&z);
+        assert!(close(v.x, 0.) && close(v.y + v.h, 1.));
+    }
 }
