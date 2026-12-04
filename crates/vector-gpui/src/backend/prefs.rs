@@ -10,6 +10,7 @@ use vector_core::synced_prefs::{self, IdList, NicknameMap, Pref};
 /// Publish `pref`'s projection behind the caller: the UI has already moved.
 pub fn publish_projection(pref: Pref) {
     // Archiving calls this from the UI thread, outside any runtime.
+    #[cfg(not(target_family = "wasm"))]
     let _runtime = match tokio::runtime::Handle::try_current() {
         Ok(_) => None,
         Err(_) => match super::RT.get() {

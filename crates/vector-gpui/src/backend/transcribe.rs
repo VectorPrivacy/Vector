@@ -107,7 +107,7 @@ pub async fn transcribe_with(input: vector_media::audio_engine::AudioInput, mode
         return Ok(r);
     }
     let app = app()?;
-    let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
+    let audio = vector_core::rt::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
         .await
         .map_err(|e| e.to_string())??;
     let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
@@ -127,8 +127,8 @@ fn linger() {
         return;
     }
     // spawn-detached: a timer over the process-wide model cache, no account state.
-    tokio::spawn(async move {
-        tokio::time::sleep(ttl + std::time::Duration::from_millis(250)).await;
+    vector_core::rt::spawn(async move {
+        vector_core::rt::time::sleep(ttl + std::time::Duration::from_millis(250)).await;
         if whisper::check_ctx_idle(ttl) {
             crate::trim::soon();
         }
@@ -186,7 +186,7 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
         Some(r) => (r, None),
         None => {
             let app = app()?;
-            let audio = tokio::task::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
+            let audio = vector_core::rt::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
                 .await
                 .map_err(|e| e.to_string())??;
             let keep = on.then(|| audio.clone());

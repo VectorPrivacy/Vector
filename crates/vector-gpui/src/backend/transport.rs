@@ -228,7 +228,10 @@ async fn wait_until_ready(session: &vector_core::db::Session) {
 pub fn stop_if_running() {
     if let Some(a) = host::uninstall() {
         // spawn-detached: finishes the uninstalled instance's own shutdown.
+        #[cfg(not(target_family = "wasm"))]
         drop(vector_core::transport::spawn_on(async move { a.transport().shutdown().await }));
+        #[cfg(target_family = "wasm")]
+        vector_core::rt::spawn(async move { a.transport().shutdown().await });
     }
 }
 
@@ -465,6 +468,7 @@ async fn set_kind(kind: String, keep_realtime: Option<bool>) -> Result<Transport
     // anything below can sign.
     vector_core::signer::suspend_bunker().await;
     let saved = transport::prefs::persist_kind(k);
+    #[cfg(not(target_family = "wasm"))]
     if keep_realtime != Some(true) {
         vector_media::miniapps::apps().realtime.end_all_for_switch().await;
     }
@@ -525,7 +529,10 @@ async fn retry(new_identity: bool) -> Result<TransportStateView, String> {
                     switch_relay_transport().await;
                 } else {
                     // spawn-detached: the instance's own router work, on the runtime that owns its sockets; awaited.
+                    #[cfg(not(target_family = "wasm"))]
                     let _ = transport::spawn_on(async move { t.new_identity().await }).await;
+                    #[cfg(target_family = "wasm")]
+                    t.new_identity().await;
                 }
                 None
             }
@@ -839,7 +846,7 @@ pub(crate) async fn tor_data_dirs() -> Result<(std::path::PathBuf, std::path::Pa
     // Never while a service may still be writing the install cache; the copy is MBs of disk I/O.
     if !vector_core::tor::is_active() && !vector_core::tor::is_bootstrapping() && !running_prelogin() {
         let dst = cache.clone();
-        let _ = tokio::task::spawn_blocking(move || vector_core::tor::seed_cache_from_prelogin(&dst)).await;
+        let _ = vector_core::rt::spawn_blocking(move || vector_core::tor::seed_cache_from_prelogin(&dst)).await;
     }
     Ok((state, cache))
 }
@@ -1053,7 +1060,7 @@ pub async fn tor_get_circuits(force_new: Option<bool>) -> Result<CircuitOut, Str
         }
         // Hard cap so the UI can't get stuck on "Building circuit…" if Arti
         // can't find an exit (consensus stale, all candidate exits down, etc.).
-        let (host, hops) = tokio::time::timeout(
+        let (host, hops) = vector_core::rt::time::timeout(
             std::time::Duration::from_secs(20),
             vector_core::tor::current_circuit_hops(),
         )

@@ -368,7 +368,7 @@ impl VectorApp {
             return;
         }
         let chat = chat.clone();
-        let (fut, sent): (std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, String>> + Send>>, f64) = if *quick {
+        let (fut, sent): (backend::BoxFuture<Result<String, String>>, f64) = if *quick {
             let Some(p) = promos.iter().find(|p| p.gift_code == *selected) else {
                 return self.show_toast(&t::pivx_pick_amount_first(), cx);
             };

@@ -1932,7 +1932,7 @@ async fn upload_retrying(bytes: Arc<Vec<u8>>, icon: bool) -> Result<String, Stri
         }
         let wait = 400 * (attempt + 1);
         let _ = crate::backend::run(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(wait)).await
+            vector_core::rt::time::sleep(std::time::Duration::from_millis(wait)).await
         })
         .await;
     }

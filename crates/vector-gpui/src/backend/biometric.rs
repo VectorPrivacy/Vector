@@ -32,7 +32,7 @@ pub async fn status() -> Status {
     #[cfg(target_os = "android")]
     {
         use crate::android::biometric as bio;
-        let (avail, label) = tokio::task::spawn_blocking(|| {
+        let (avail, label) = vector_core::rt::spawn_blocking(|| {
             (bio::availability().unwrap_or_default(), bio::unlock_label().unwrap_or_default())
         })
         .await
@@ -100,10 +100,10 @@ async fn unwrap_current() -> Result<Zeroizing<[u8; 32]>, String> {
         if crate::android::background_sync::is_activity_in_foreground() {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        vector_core::rt::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     // Parks on the prompt's answer.
-    let unwrapped = tokio::task::spawn_blocking(move || bio::unlock_unwrap(&alias, &wrapped))
+    let unwrapped = vector_core::rt::spawn_blocking(move || bio::unlock_unwrap(&alias, &wrapped))
         .await
         .map_err(|e| e.to_string())?;
     unwrapped.map(Zeroizing::new).map_err(|e| match e {
@@ -170,7 +170,7 @@ pub async fn generate_and_wrap(
     drop(secret);
     let alias = alias(npub);
     let to_wrap = key.clone();
-    let wrapped = tokio::task::spawn_blocking(move || bio::enroll_wrap(&alias, &to_wrap))
+    let wrapped = vector_core::rt::spawn_blocking(move || bio::enroll_wrap(&alias, &to_wrap))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| match e {

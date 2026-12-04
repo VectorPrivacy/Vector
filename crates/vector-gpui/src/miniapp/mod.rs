@@ -260,7 +260,7 @@ pub async fn open(
         let Some(_opening) = apps.begin_opening(&label) else {
             return Ok(());
         };
-        let package = tokio::time::timeout(
+        let package = vector_core::rt::time::timeout(
             std::time::Duration::from_secs(15),
             apps.get_or_load_package(&id, path, icon_dir()),
         )
@@ -503,7 +503,7 @@ async fn join(label: &str, channel: u64) -> Result<serde_json::Value, String> {
         let apps = core::apps();
         let instance = apps.get_instance(label).await.ok_or("Mini App instance not found")?; // i18n-exempt: reply to the Mini App's script
         if let Some(mut rx) = apps.take_preconnect_signal(label).await {
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(10), rx.wait_for(|r| *r)).await;
+            let _ = vector_core::rt::time::timeout(std::time::Duration::from_secs(10), rx.wait_for(|r| *r)).await;
         }
         if apps.get_instance(label).await.map(|i| i.instance_id) != Some(instance.instance_id) {
             return Err("Mini App instance not found".to_string()); // i18n-exempt: reply to the Mini App's script
@@ -711,14 +711,14 @@ pub async fn info(file_path: String) -> Result<Info, String> {
     }
     let id = format!("miniapp_{:x}", md5_hash(&file_path));
     let dir = icon_dir();
-    let package = tokio::time::timeout(
+    let package = vector_core::rt::time::timeout(
         std::time::Duration::from_secs(10),
         core::apps().get_or_load_package(&id, path, dir.clone()),
     )
     .await
     .map_err(|_| crate::t::miniapp_read_timeout().to_string())?
     .map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || Info {
+    vector_core::rt::spawn_blocking(move || Info {
         name: crate::kit::one_line(&package.name).into_owned(),
         icon: dir.and_then(|d| package.icon_path(&d)),
         uses_realtime: package.uses_realtime,

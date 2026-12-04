@@ -175,7 +175,7 @@ pub async fn open<R: Ranges>(ranges: R, expected: Option<String>) -> Result<Arc<
     }
     let weak = Arc::downgrade(&s);
     // spawn-detached: fills one web video's byte window; ends when the player lets it go.
-    tokio::spawn(fetch_loop(weak));
+    vector_core::rt::spawn(fetch_loop(weak));
     Ok(s)
 }
 
@@ -477,20 +477,20 @@ async fn fetch_loop<R: Ranges>(weak: Weak<Stream<R>>) {
                     st.next_conn += 1;
                     st.conns.push(Slot { id, chunk: g, used: Instant::now() });
                     // spawn-detached: one connection of a web video; it holds the stream only weakly and ends when the stream or its slot goes.
-                    tokio::spawn(connection(weak.clone(), s.ranges.clone(), id, g));
+                    vector_core::rt::spawn(connection(weak.clone(), s.ranges.clone(), id, g));
                 }
             }
         }
         let moved = s.moved.clone();
         drop(s);
-        let _ = tokio::time::timeout(Duration::from_millis(100), moved.notified()).await;
+        let _ = vector_core::rt::time::timeout(Duration::from_millis(100), moved.notified()).await;
     }
 }
 
 /// One range read on while a reader needs it, storing each chunk as it fills.
 async fn connection<R: Ranges>(weak: Weak<Stream<R>>, ranges: Arc<R>, id: u64, start: u64) {
     let opened = Instant::now();
-    let opening = tokio::time::timeout(NO_PROGRESS, ranges.from(start * CHUNK)).await;
+    let opening = vector_core::rt::time::timeout(NO_PROGRESS, ranges.from(start * CHUNK)).await;
     drop(ranges);
     let mut body = match opening {
         Ok(Ok(body)) => body,
@@ -507,7 +507,7 @@ async fn connection<R: Ranges>(weak: Weak<Stream<R>>, ranges: Arc<R>, id: u64, s
             Want::Read => {}
             Want::Park => {
                 drop(s);
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                vector_core::rt::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
             Want::Close => return s.state.lock().unwrap_or_else(|e| e.into_inner()).conns.retain(|c| c.id != id),
@@ -516,7 +516,7 @@ async fn connection<R: Ranges>(weak: Weak<Stream<R>>, ranges: Arc<R>, id: u64, s
         // One left unread a while may have been closed by the host: that is no failure.
         let parked = used.elapsed() > PARKED;
         let t0 = Instant::now();
-        let piece = tokio::time::timeout(NO_PROGRESS, body.next()).await;
+        let piece = vector_core::rt::time::timeout(NO_PROGRESS, body.next()).await;
         let waited = t0.elapsed();
         used = Instant::now();
         let Some(s) = weak.upgrade() else { return };
@@ -728,7 +728,7 @@ mod tests {
             }
             let part = self.bytes[self.at..end].to_vec();
             if let Some(bps) = self.bps {
-                tokio::time::sleep(Duration::from_secs_f64(part.len() as f64 / bps)).await;
+                vector_core::rt::time::sleep(Duration::from_secs_f64(part.len() as f64 / bps)).await;
             }
             self.pieces.lock().unwrap_or_else(|e| e.into_inner()).push(self.at as u64);
             self.at = end;
@@ -742,23 +742,23 @@ mod tests {
 
         async fn from(&self, start: u64) -> Result<MemBody, String> {
             self.opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            tokio::time::sleep(self.latency).await;
+            vector_core::rt::time::sleep(self.latency).await;
             if let Some((at, extra)) = self.slow_from
                 && start >= at
             {
-                tokio::time::sleep(extra).await;
+                vector_core::rt::time::sleep(extra).await;
             }
             Ok(MemBody { bytes: self.bytes.clone(), at: start as usize, bps: self.bps, served: self.served.clone(), pieces: self.pieces.clone() })
         }
 
         async fn get(&self, start: u64, end: u64) -> Result<Got, String> {
-            tokio::time::sleep(self.latency).await;
+            vector_core::rt::time::sleep(self.latency).await;
             if !self.ranged {
                 return Ok(Got { bytes: Vec::new(), total: Some(self.bytes.len() as u64), ranged: false });
             }
             let part = self.bytes[start as usize..(end as usize).min(self.bytes.len())].to_vec();
             if let Some(bps) = self.bps {
-                tokio::time::sleep(Duration::from_secs_f64(part.len() as f64 / bps)).await;
+                vector_core::rt::time::sleep(Duration::from_secs_f64(part.len() as f64 / bps)).await;
             }
             self.served.fetch_add(part.len() as u64, std::sync::atomic::Ordering::Relaxed);
             Ok(Got { bytes: part, total: Some(self.bytes.len() as u64), ranged: true })

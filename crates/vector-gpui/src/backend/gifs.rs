@@ -139,7 +139,7 @@ pub async fn preview(id: String) -> Option<Vec<u8>> {
         vector_core::crypto::sha256_hex(url.as_bytes())
     ));
     let read = |path: PathBuf| async move {
-        tokio::task::spawn_blocking(move || {
+        vector_core::rt::spawn_blocking(move || {
             vector_core::vcache::read(&path).ok().map(|b| b.to_vec())
         })
         .await
@@ -158,7 +158,7 @@ pub async fn preview(id: String) -> Option<Vec<u8>> {
         return None;
     }
     let (write_path, bytes) = (path.clone(), body);
-    tokio::task::spawn_blocking(move || {
+    vector_core::rt::spawn_blocking(move || {
         let _ = vector_core::vcache::write(&write_path, &bytes);
         prune(&dir);
         bytes

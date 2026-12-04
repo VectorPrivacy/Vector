@@ -712,7 +712,7 @@ fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<
         let (hash, path) = (w.hash, w.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
         return crate::backend::run(async move {
             let b = crate::backend::attachments::bytes(hash, path).await?;
-            tokio::task::spawn_blocking(move || decode_or_stream(Arc::new(b), &ext, max, still, max)).await.ok()?
+            vector_core::rt::spawn_blocking(move || decode_or_stream(Arc::new(b), &ext, max, still, max)).await.ok()?
         });
     }
     let (tx, rx) = futures::channel::oneshot::channel();
@@ -931,7 +931,7 @@ pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashS
     let jobs = urls.into_iter().map(|url| async move {
         let bytes = crate::backend::inline::held_image(&url).await?;
         let ext = crate::backend::inline::sniff(&bytes).unwrap_or("png");
-        let (image, w, h) = tokio::task::spawn_blocking(move || decode(&bytes, ext, LINKED_MAX)).await.ok()??;
+        let (image, w, h) = vector_core::rt::spawn_blocking(move || decode(&bytes, ext, LINKED_MAX)).await.ok()??;
         Some((url, Linked::Ready { image: Arc::new(image), w, h }))
     });
     futures::future::join_all(jobs).await.into_iter().flatten().collect()

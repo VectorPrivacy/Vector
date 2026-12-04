@@ -1,0 +1,61 @@
+//! Core in the browser: no tokio runtime (vector-core's `rt` drives tasks on the event loop),
+//! databases in the browser's SQLite VFS, and the page's storage instead of folders.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use futures::channel::mpsc;
+use sqlite_wasm_rs::WasmOsCallback;
+use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder};
+
+use super::{Emitter, SINK, UiEvent, sync};
+
+const APP_DATA: &str = "/vector";
+
+/// One slot per database file and per journal; the default six run out by the fifth account.
+const POOL_SLOTS: u32 = 48;
+
+pub fn default_data_dir() -> PathBuf {
+    PathBuf::from(APP_DATA)
+}
+
+/// Mount OPFS when this thread may (a worker), else keep the databases in memory.
+async fn mount_storage() -> &'static str {
+    let cfg = OpfsSAHPoolCfgBuilder::new().directory("vector-gpui").build();
+    match sahpool::install::<WasmOsCallback>(&cfg, true).await {
+        Ok(pool) => {
+            let _ = pool.reserve_minimum_capacity(POOL_SLOTS).await;
+            "opfs"
+        }
+        Err(_) => {
+            vector_core::db::set_relaxed_durability(true);
+            "memory"
+        }
+    }
+}
+
+/// Start core: storage, the emitter, the profile processor and the remembered account. Done
+/// before the window opens, so the UI boots onto a ready core as it does natively.
+pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEvent>, String> {
+    let (tx, rx) = mpsc::unbounded();
+    let _ = SINK.set(tx);
+    {
+        let storage = mount_storage().await;
+        vector_core::log_info!("[Web] storage: {storage}");
+        vector_core::requests::enable_shield();
+        vector_core::net::set_app_version(env!("CARGO_PKG_VERSION"));
+        vector_core::db::set_app_version(env!("CARGO_PKG_VERSION").to_string());
+        vector_core::db::set_download_dir(PathBuf::from("/downloads"));
+        super::device::init(Some(data_dir.clone()));
+        vector_core::VectorCore::init(vector_core::CoreConfig { data_dir, event_emitter: Some(Box::new(Emitter)) })
+            .map_err(|e| format!("vector-core init: {e}"))?;
+        // spawn-detached: the processor serves whichever account is live, as on desktop.
+        vector_core::rt::spawn(vector_core::profile::sync::start_profile_sync_processor(Arc::new(sync::ProfileHandler)));
+        // spawn-detached: the sweep expires messages for whichever account is live, as on desktop.
+        vector_core::rt::spawn(vector_core::self_destruct::run_sweeper_loop());
+    }
+    Ok(rx)
+}
+
+/// Fixtures need nothing started on the web.
+pub fn fixture_runtime() {}

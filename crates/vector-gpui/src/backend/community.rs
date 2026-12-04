@@ -128,7 +128,7 @@ pub async fn sync_channel(channel_id: String, before_ms: Option<u64>) -> Result<
     let is_older = before_ms.is_some();
     let Some(_claim) = cache::claim_page_fetch(&channel_id, is_older) else {
         // Not "more remains" at once: a caller paging on would spin while the holder runs.
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        vector_core::rt::time::sleep(Duration::from_millis(300)).await;
         return Ok(false);
     };
     let community_id =
@@ -499,7 +499,13 @@ pub fn request() {
     db::spawn_bound(run());
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rerun() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    Box::pin(run())
+}
+
+#[cfg(target_family = "wasm")]
+fn rerun() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
     Box::pin(run())
 }
 
@@ -525,7 +531,7 @@ pub fn reconnected(relay: String, ours: bool) {
     }
     db::spawn_bound(async move {
         loop {
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            vector_core::rt::time::sleep(Duration::from_millis(1500)).await;
             let (relays, ours) = {
                 let mut p = pending.lock().unwrap_or_else(|e| e.into_inner());
                 (std::mem::take(&mut p.0), std::mem::take(&mut p.1))
@@ -1547,13 +1553,15 @@ pub async fn set_image(
     db::scoped(async move {
         let session = db::current_session();
         let community = load(&community_id)?;
-        let raw = tokio::fs::read(&path)
-            .await
-            .map_err(|e| format!("read image: {e}"))?; // i18n-exempt: developer error
+        #[cfg(not(target_family = "wasm"))]
+        let raw = tokio::fs::read(&path).await;
+        #[cfg(target_family = "wasm")]
+        let raw = std::fs::read(&path);
+        let raw = raw.map_err(|e| format!("read image: {e}"))?; // i18n-exempt: developer error
         if vector_core::svg::looks_like_svg(&raw) {
             return Err(vector_core::community::SVG_REFUSED.into());
         }
-        let (bytes, ext) = tokio::task::spawn_blocking(move || {
+        let (bytes, ext) = vector_core::rt::spawn_blocking(move || {
             crate::backend::upload::prepared(raw, banner, crop)
         })
         .await

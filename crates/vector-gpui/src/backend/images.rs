@@ -182,7 +182,7 @@ async fn cache(url: &str, kind: Kind) -> Result<String, String> {
     let bytes = if ext == "svg" {
         ext = "png";
         let dim = kind.svg_dim();
-        tokio::task::spawn_blocking(move || vector_core::svg::rasterize_png(&bytes, dim))
+        vector_core::rt::spawn_blocking(move || vector_core::svg::rasterize_png(&bytes, dim))
             .await
             .map_err(|e| e.to_string())??
     } else {

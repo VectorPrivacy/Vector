@@ -86,7 +86,7 @@ pub(super) async fn prepare(
         return prepare_path(path.to_path_buf(), name).await;
     }
     let source = path.to_path_buf();
-    let bytes = tokio::task::spawn_blocking(move || {
+    let bytes = vector_core::rt::spawn_blocking(move || {
         vector_core::vcache::read(&source).map(|b| b.to_vec())
     })
     .await
@@ -117,7 +117,7 @@ async fn prepare_path(path: PathBuf, name: String) -> Result<Prepared, String> {
         .unwrap_or("bin")
         .to_lowercase();
     let source = path.clone();
-    let (hash, len) = tokio::task::spawn_blocking(move || vector_core::crypto::stream::hash_file(&source))
+    let (hash, len) = vector_core::rt::spawn_blocking(move || vector_core::crypto::stream::hash_file(&source))
         .await
         .map_err(|e| e.to_string())??;
     if len == 0 {
@@ -143,7 +143,7 @@ async fn prepare_bytes(
         .to_lowercase();
     let mut extension = sent_as.clone();
     let is_image = crate::formats::recompressible(&extension);
-    let (bytes, img_meta, extension, hash) = tokio::task::spawn_blocking(move || {
+    let (bytes, img_meta, extension, hash) = vector_core::rt::spawn_blocking(move || {
         let (bytes, img_meta) = if is_image {
             let processed = crate::message::process_image_for_send(
                 Arc::new(bytes),

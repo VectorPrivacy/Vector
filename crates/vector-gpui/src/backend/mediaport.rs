@@ -155,9 +155,9 @@ pub fn start(delay: Duration) {
         }
         let _done = Done;
         let stopped = || STOP.load(Ordering::Acquire) || !vector_core::db::writes_to_live_account();
-        let at = tokio::time::Instant::now() + delay;
-        while tokio::time::Instant::now() < at && !stopped() {
-            tokio::time::sleep(Duration::from_secs(1)).await;
+        let at = vector_core::rt::time::Instant::now() + delay;
+        while vector_core::rt::time::Instant::now() < at && !stopped() {
+            vector_core::rt::time::sleep(Duration::from_secs(1)).await;
         }
         if stopped() || !vector_core::media::keep_media() {
             return;
@@ -176,7 +176,7 @@ pub async fn stop() -> bool {
         if !MOVING.load(Ordering::Acquire) {
             return true;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        vector_core::rt::time::sleep(Duration::from_millis(100)).await;
     }
     false
 }
@@ -217,7 +217,7 @@ async fn move_in(stopped: &impl Fn() -> bool) {
             settle_owed(move || import::settle_batch(&batch, others.as_ref().as_ref())).await;
         }
         progress(i + 1, files.len(), false);
-        tokio::time::sleep(pace(len)).await;
+        vector_core::rt::time::sleep(pace(len)).await;
     }
     if !owed.is_empty() {
         settle_owed(move || import::settle_batch(&owed, elsewhere.as_ref().as_ref())).await;
@@ -241,7 +241,7 @@ async fn move_out(stopped: &impl Fn() -> bool) {
             Err(_) => break,
         }
         progress(i + 1, kept.len(), true);
-        tokio::time::sleep(pace(len)).await;
+        vector_core::rt::time::sleep(pace(len)).await;
     }
     progress(kept.len(), kept.len(), true);
 }

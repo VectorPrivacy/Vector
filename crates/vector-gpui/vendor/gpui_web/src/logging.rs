@@ -3,8 +3,10 @@ use log::{Level, Log, Metadata, Record};
 struct ConsoleLogger;
 
 impl Log for ConsoleLogger {
-    fn enabled(&self, _metadata: &Metadata) -> bool {
-        true
+    fn enabled(&self, metadata: &Metadata) -> bool {
+        // Shader compilation and the GPU layer log per expression at debug level.
+        let noisy = ["naga", "wgpu", "wgpu_core", "wgpu_hal"].iter().any(|t| metadata.target().starts_with(t));
+        !noisy || metadata.level() <= Level::Warn
     }
 
     fn log(&self, record: &Record) {

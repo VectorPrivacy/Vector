@@ -129,7 +129,7 @@ pub async fn resolve(url: String, msg_id: String, download: bool) -> Result<Opti
         let fallback = lower.rsplit('/').next().unwrap_or("app.xdc").to_string();
         // The opener's own gates, before anything is kept: a latch must never pin a package that
         // can't open.
-        let (bytes, manifest) = tokio::task::spawn_blocking(move || {
+        let (bytes, manifest) = vector_core::rt::spawn_blocking(move || {
             MiniAppPackage::validate_bytes_openable(&bytes).map_err(|e| e.to_string())?;
             let (manifest, _) = MiniAppPackage::load_info_from_bytes(&bytes, &fallback).map_err(|e| e.to_string())?;
             Ok::<_, String>((bytes, manifest))

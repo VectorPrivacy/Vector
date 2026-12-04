@@ -121,6 +121,7 @@ pub async fn remove_failed(message_id: &str, drop_files: bool) -> Result<(), Str
             _ => return Err("Message is not failed or does not exist".into()), // i18n-exempt: developer error
         },
     };
+    #[cfg(not(target_family = "wasm"))]
     if drop_files {
         for att in &msg.attachments {
             vector_core::sending::discard_retry_copy(att);

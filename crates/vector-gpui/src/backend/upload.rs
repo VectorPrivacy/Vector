@@ -44,7 +44,7 @@ pub async fn picture(
         .await
         .map_err(|_| crate::t::profile_image_load_failed().to_string())?;
     picture_ext(&path).ok_or_else(|| crate::t::profile_image_type().to_string())?;
-    let (bytes, ext) = tokio::task::spawn_blocking(move || prepared(bytes, banner, crop))
+    let (bytes, ext) = vector_core::rt::spawn_blocking(move || prepared(bytes, banner, crop))
         .await
         .map_err(|e| e.to_string())??;
     let bytes = Arc::new(bytes);

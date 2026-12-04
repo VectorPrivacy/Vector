@@ -25,13 +25,7 @@ mod jxl;
 mod jxl {
     include!(concat!(env!("OUT_DIR"), "/webstub/jxl.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 mod backend;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod backend {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend.rs"));
-}
 mod badge;
 mod badgecard;
 mod call;
@@ -51,6 +45,8 @@ mod picked;
 mod edithistory;
 mod textdiff;
 mod thread;
+#[cfg(target_family = "wasm")]
+mod webclock;
 #[cfg(test)]
 mod atlas_border;
 #[cfg(test)]
@@ -284,6 +280,7 @@ static ALLOC: dhat::Alloc = dhat::Alloc;
 #[cfg(feature = "dhat-heap")]
 pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::new(None);
 
+#[cfg(not(target_family = "wasm"))]
 pub fn run() {
     trim::cap_arenas();
     // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
@@ -451,13 +448,34 @@ pub fn run() {
 
 /// Vector Web's entry: the client on the fixture store `json`, in the page's one window.
 #[cfg(target_family = "wasm")]
-pub fn run_web(json: &[u8]) {
+pub fn run_web(json: &'static [u8]) {
     gpui_platform::web_init();
-    let store = data::Store::from_fixture_json(json, std::path::Path::new("fixtures")).expect("fixtures");
-    let open = store.chats.first().map(|c| c.id.clone());
     lang::init(None);
-    // `?gpu=webgl` or `?gpu=webgpu` pins the backend; otherwise WebGPU, falling back to WebGL2.
     let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+    if query.contains("fixtures") || query.contains("probe") {
+        let store = data::Store::from_fixture_json(json, std::path::Path::new("fixtures")).expect("fixtures");
+        let open = store.chats.first().map(|c| c.id.clone());
+        launch_web(&query, move |window, cx| ui::VectorApp::fixtures(store, open, window, cx));
+        return;
+    }
+    // spawn-detached: process-lifetime boot; the window opens onto a ready core.
+    wasm_bindgen_futures::spawn_local(async move {
+        let events = match backend::start_web(backend::default_data_dir()).await {
+            Ok(events) => events,
+            Err(e) => {
+                log::error!("Vector Web failed to start: {e}");
+                return;
+            }
+        };
+        backend::translate::init(None);
+        launch_web(&query, move |window, cx| ui::VectorApp::live(events, window, cx));
+    });
+}
+
+/// The page's one window, drawn with the GPU backend `?gpu=webgl|webgpu` pins (else WebGPU,
+/// falling back to WebGL2).
+#[cfg(target_family = "wasm")]
+fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Context<ui::VectorApp>) -> ui::VectorApp + 'static) {
     let backend = if query.contains("gpu=webgl") {
         gpui_web::WebBackendPreference::WebGl
     } else if query.contains("gpu=webgpu") {
@@ -465,19 +483,20 @@ pub fn run_web(json: &[u8]) {
     } else {
         gpui_web::WebBackendPreference::Auto
     };
+    let probe = query.contains("probe");
     gpui_platform::application_with_web_backend(backend).with_assets(assets::Assets).run(move |cx: &mut App| {
         cx.text_system().add_fonts(assets::fonts()).expect("bundled fonts");
         composer::bind_keys(cx);
         gpui::set_hover_ease(std::time::Duration::from_millis(150));
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx));
         let options = WindowOptions { window_bounds: Some(bounds), app_id: Some("io.vectorapp.web".into()), ..Default::default() };
-        if query.contains("probe") {
+        if probe {
             cx.open_window(options, |_, cx| cx.new(|_| GpuProbe)).expect("main window");
             return;
         }
         cx.open_window(options, |window, cx| {
             window.set_window_title("Vector"); // i18n-exempt: the app's name
-            cx.new(|cx| ui::VectorApp::fixtures(store, open, window, cx))
+            cx.new(|cx| build(window, cx))
         })
         .expect("main window");
     });

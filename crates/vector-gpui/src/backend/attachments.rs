@@ -103,7 +103,7 @@ async fn gone_everywhere(att: &vector_core::Attachment) -> bool {
             return false;
         }
         let asked = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send();
-        let Ok(Ok(res)) = tokio::time::timeout(std::time::Duration::from_secs(15), asked).await else {
+        let Ok(Ok(res)) = vector_core::rt::time::timeout(std::time::Duration::from_secs(15), asked).await else {
             return false;
         };
         if !not_on_server(res).await {
@@ -289,7 +289,7 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
     // A stalled link (Tor, I2P) may never report a chunk, so a stop can't wait for one.
     let stopped = async {
         while !active.cancelled() {
-            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            vector_core::rt::time::sleep(std::time::Duration::from_millis(150)).await;
         }
     };
     let got = tokio::select! {

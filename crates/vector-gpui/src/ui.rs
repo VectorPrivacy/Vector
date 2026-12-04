@@ -2600,7 +2600,7 @@ impl VectorApp {
                 if self.live {
                     let rx = backend::run(async move {
                         vector_core::db::scoped(async move {
-                            tokio::task::spawn_blocking(move || backend::mic::set_devices(prefs))
+                            vector_core::rt::spawn_blocking(move || backend::mic::set_devices(prefs))
                                 .await
                                 .map_err(|e| e.to_string())?
                         })
@@ -3149,7 +3149,7 @@ impl VectorApp {
         self.set_updates(|u| u.phase = UpdPhase::Installing);
         // Unpacking a bundle or reading an APK's certificate takes a while.
         let rx = backend::run(async move {
-            tokio::task::spawn_blocking(move || {
+            vector_core::rt::spawn_blocking(move || {
                 backend::install::install(&bundle).and_then(|done| match done {
                     Installed::Restart => backend::install::relaunch().map(|()| None),
                     Installed::Handed(note) => Ok(Some(note)),
@@ -19198,7 +19198,7 @@ impl VectorApp {
             vector_core::db::scoped(async {
                 let settings = backend::mic::audio_settings();
                 let direct = backend::mic::direct();
-                let devices = tokio::task::spawn_blocking(backend::mic::devices)
+                let devices = vector_core::rt::spawn_blocking(backend::mic::devices)
                     .await
                     .unwrap_or_default();
                 (settings, devices, direct)
@@ -19231,7 +19231,7 @@ impl VectorApp {
     fn reload_devices(&mut self, cx: &mut Context<Self>) {
         let rx = backend::run(async {
             vector_core::db::scoped(async {
-                tokio::task::spawn_blocking(backend::mic::devices)
+                vector_core::rt::spawn_blocking(backend::mic::devices)
                     .await
                     .unwrap_or_default()
             })
@@ -20796,7 +20796,7 @@ impl VectorApp {
                 }
                 a.devices.prefs = prefs.clone();
                 if self.live {
-                    let rx = backend::run(async move { vector_core::db::scoped(async move { tokio::task::spawn_blocking(move || backend::mic::set_devices(prefs)).await.map_err(|e| e.to_string())? }).await });
+                    let rx = backend::run(async move { vector_core::db::scoped(async move { vector_core::rt::spawn_blocking(move || backend::mic::set_devices(prefs)).await.map_err(|e| e.to_string())? }).await });
                     cx.spawn(async move |this, cx| {
                         let result = rx.await.unwrap_or(Ok(()));
                         this.update(cx, |this, cx| {

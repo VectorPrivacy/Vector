@@ -49,7 +49,10 @@ pub async fn send(receiver: String, content: String, replied_to: String, files: 
 pub async fn retry_dm(receiver: String, msg: Message) -> Result<(), String> {
     let mut prepared = Vec::with_capacity(msg.attachments.len());
     for att in &msg.attachments {
+        #[cfg(not(target_family = "wasm"))]
         let source = vector_core::sending::retry_source(att).ok_or(community_files::RETRY_FILE_MISSING)?;
+        #[cfg(target_family = "wasm")]
+        let source: vector_core::sending::FileSource = return Err(community_files::RETRY_FILE_MISSING.into());
         let plain_len = att.size.saturating_sub(16);
         prepared.push(community_files::stage(source, plain_len, att.id.clone(), att.extension.clone(), att.name.clone(), att.img_meta.clone()));
     }

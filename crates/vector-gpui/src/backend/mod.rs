@@ -3,54 +3,227 @@
 
 pub mod account;
 pub mod actions;
+#[cfg(not(target_family = "wasm"))]
 pub mod archive;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod archive {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__archive.rs"));
+}
 pub mod pasted;
+#[cfg(not(target_family = "wasm"))]
 pub mod attachments;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod attachments {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__attachments.rs"));
+}
 pub mod chatlist;
 pub mod badges;
 pub mod bunker;
+#[cfg(not(target_family = "wasm"))]
 pub mod embedvideo;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod embedvideo {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__embedvideo.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod stream;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod stream {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__stream.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod xdcurl;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod xdcurl {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__xdcurl.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod calls;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod calls {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__calls.rs"));
+}
 pub mod community;
+#[cfg(not(target_family = "wasm"))]
 pub mod community_files;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod community_files {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__community_files.rs"));
+}
 pub mod outbox;
 pub mod device;
 pub mod events;
+#[cfg(not(target_family = "wasm"))]
 pub mod gifs;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod gifs {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__gifs.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod images;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod images {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__images.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod inline;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod inline {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__inline.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod market;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod market {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__market.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod mediaport;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod mediaport {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__mediaport.rs"));
+}
 pub mod pivx;
 pub mod rail;
+#[cfg(not(target_family = "wasm"))]
 pub mod voice;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod voice {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__voice.rs"));
+}
 pub mod messaging;
+#[cfg(not(target_family = "wasm"))]
 pub mod mic;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod mic {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__mic.rs"));
+}
 pub mod network;
+#[cfg(not(target_family = "wasm"))]
 pub mod notify;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod notify {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__notify.rs"));
+}
 pub mod packs;
 pub mod prefs;
+#[cfg(not(target_family = "wasm"))]
 pub mod push;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod push {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__push.rs"));
+}
 pub mod security;
+#[cfg(not(target_family = "wasm"))]
 pub mod biometric;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod biometric {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__biometric.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod nip55;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod nip55 {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__nip55.rs"));
+}
 pub mod selfsync;
+#[cfg(not(target_family = "wasm"))]
 pub mod sound;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod sound {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__sound.rs"));
+}
 #[cfg(target_os = "android")]
+#[cfg(not(target_family = "wasm"))]
 mod standby;
+#[cfg(target_os = "android")]
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod standby {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__standby.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod storage;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod storage {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__storage.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod transcribe;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod transcribe {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__transcribe.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod translate;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod translate {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__translate.rs"));
+}
 pub mod sync;
 pub mod transfer;
 pub mod transport;
+#[cfg(not(target_family = "wasm"))]
 pub mod unfurl;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod unfurl {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__unfurl.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod install;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod install {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__install.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod langpacks;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod langpacks {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__langpacks.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod updates;
+#[cfg(target_family = "wasm")]
+mod web;
+#[cfg(target_family = "wasm")]
+pub use web::*;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod updates {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__updates.rs"));
+}
+#[cfg(not(target_family = "wasm"))]
 pub mod upload;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+pub mod upload {
+    include!(concat!(env!("OUT_DIR"), "/webstub/backend__upload.rs"));
+}
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -59,8 +232,15 @@ use std::sync::{Arc, OnceLock};
 use futures::channel::{mpsc, oneshot};
 use vector_core::{SerializableChat, SlimProfile};
 
+#[cfg(not(target_family = "wasm"))]
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 static SINK: OnceLock<mpsc::UnboundedSender<UiEvent>> = OnceLock::new();
+
+/// A boxed backend future: `Send` natively, where core runs on a thread pool.
+#[cfg(not(target_family = "wasm"))]
+pub type BoxFuture<T> = std::pin::Pin<Box<dyn Future<Output = T> + Send>>;
+#[cfg(target_family = "wasm")]
+pub type BoxFuture<T> = std::pin::Pin<Box<dyn Future<Output = T>>>;
 
 /// What the backend tells the UI.
 pub enum UiEvent {
@@ -111,6 +291,7 @@ impl vector_core::EventEmitter for Emitter {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Where accounts live: the Tauri client's own folder (its app_data_dir), so either client
 /// resumes the other's accounts. `--data-dir` points it anywhere else.
 pub fn default_data_dir() -> PathBuf {
@@ -123,6 +304,7 @@ pub fn default_data_dir() -> PathBuf {
         .join("io.vectorapp")
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Core and its runtime, once per process: on Android a push can start the process, and open
 /// its account, before there is a window.
 pub(crate) fn core(data_dir: PathBuf) -> &'static tokio::runtime::Runtime {
@@ -167,6 +349,7 @@ pub(crate) fn core(data_dir: PathBuf) -> &'static tokio::runtime::Runtime {
     rt
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Start core: the runtime, the emitter, the profile processor and the remembered account.
 pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
     let (tx, rx) = mpsc::unbounded();
@@ -202,7 +385,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
     ));
     // spawn-detached: housekeeping for whichever account is live, on the desktop's 45 s beat.
     rt.spawn(async {
-        let mut beat = tokio::time::interval(std::time::Duration::from_secs(45));
+        let mut beat = vector_core::rt::time::interval(std::time::Duration::from_secs(45));
         loop {
             beat.tick().await;
             maintenance().await;
@@ -211,6 +394,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
     rx
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Retry profiles that never loaded, then let go of what sat idle: decoded sounds, the
 /// Whisper model, and messages of chats the timeline isn't showing (it pages from the
 /// database, so core keeps only each chat's tail).
@@ -227,6 +411,7 @@ async fn maintenance() {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn engine_sink(event: &str, payload: serde_json::Value) {
     if (event.starts_with("audio_") && event != "audio_devices_changed") || event.starts_with("whisper_") {
         crate::audio::engine_event(event, payload);
@@ -235,6 +420,7 @@ fn engine_sink(event: &str, payload: serde_json::Value) {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Without core (fixtures), the shared audio engine still needs a runtime and its events.
 pub fn fixture_runtime() {
     static AUDIO_RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -252,6 +438,7 @@ pub fn fixture_runtime() {
     let _ = vector_media::TAURI_APP.set(tauri::AppHandle::new(crate::audio::engine_event));
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// The desktop client's local data folder: Whisper models live under it, so one download
 /// serves both clients.
 fn models_home() -> PathBuf {

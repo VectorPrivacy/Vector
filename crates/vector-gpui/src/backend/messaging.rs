@@ -351,7 +351,7 @@ pub async fn send_file(
         .map(|_| ());
     }
     let (ext, file) = (extension.clone(), path.clone());
-    let processed = tokio::task::spawn_blocking(move || {
+    let processed = vector_core::rt::spawn_blocking(move || {
         let bytes = match pasted {
             Some(b) => b,
             None => Arc::new(std::fs::read(&file).map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?),
@@ -398,7 +398,7 @@ fn path_source(path: &std::path::Path) -> Result<vector_core::sending::FileSourc
 /// Media Vector holds (a Mini App kept from a chat), sent from its bytes under `name`.
 pub async fn send_held(receiver: String, hash: [u8; 32], name: String) -> Result<(), String> {
     let src = vector_core::media::open(&hash).ok_or_else(|| crate::t::file_not_on_device().to_string())?;
-    let bytes = tokio::task::spawn_blocking(move || vector_core::media::read_all(&*src))
+    let bytes = vector_core::rt::spawn_blocking(move || vector_core::media::read_all(&*src))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?;
@@ -460,9 +460,15 @@ pub async fn send_voice(receiver: String, replied_to: String) -> Result<(), Stri
         .take_pending()
         .ok_or("No pending recording")?; // i18n-exempt: developer error
     let _ = vector_media::audio_engine::AudioEngine::get().map(|e| e.stop(pending.source_id));
-    let wav = tokio::task::spawn_blocking(move || pending.encode_wav())
+    #[cfg(not(target_family = "wasm"))]
+    let wav = vector_core::rt::spawn_blocking(move || pending.encode_wav())
         .await
         .map_err(|e| e.to_string())??;
+    #[cfg(target_family = "wasm")]
+    let wav: Vec<u8> = {
+        let _ = pending;
+        return Err("Voice messages aren't available on Vector Web yet".into()); // i18n-exempt: developer error
+    };
     if !receiver.starts_with("npub1") {
         return super::community_files::send_voice(receiver, wav, replied_to).await;
     }

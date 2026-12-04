@@ -117,6 +117,7 @@ async fn hydrate() {
         art,
     }));
     db::spawn_bound(super::images::cache_all_profile_images());
+    #[cfg(not(target_family = "wasm"))]
     db::spawn_bound(vector_core::boot_probe::run());
 }
 
@@ -167,7 +168,7 @@ fn watch_unreachable() {
                 );
                 return;
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            vector_core::rt::time::sleep(Duration::from_secs(1)).await;
         }
     });
 }
@@ -257,7 +258,7 @@ pub fn relay_connected(url: String, has_read: bool, has_gossip: bool) {
                 if db::session_stopped() || web_time::Instant::now() > deadline {
                     return;
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                vector_core::rt::time::sleep(Duration::from_secs(2)).await;
             }
             after_sync.lock().unwrap_or_else(|e| e.into_inner()).remove(&url);
             if !db::session_stopped() {

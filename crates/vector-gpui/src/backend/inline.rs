@@ -92,7 +92,7 @@ pub async fn held_image(url: &str) -> Option<Vec<u8>> {
         return Some(bytes);
     }
     let path = kept(url)?;
-    tokio::task::spawn_blocking(move || vector_core::vcache::read(&path).ok().map(|b| b.to_vec()))
+    vector_core::rt::spawn_blocking(move || vector_core::vcache::read(&path).ok().map(|b| b.to_vec()))
         .await
         .ok()
         .flatten()
@@ -115,7 +115,7 @@ pub async fn image(url: String) -> Option<Vec<u8>> {
     // An SVG is kept as the pixels it draws.
     let bytes = if ext == "svg" {
         ext = "png";
-        tokio::task::spawn_blocking(move || vector_core::svg::rasterize_png(&bytes, 2048))
+        vector_core::rt::spawn_blocking(move || vector_core::svg::rasterize_png(&bytes, 2048))
             .await
             .ok()?
             .ok()?
@@ -124,7 +124,7 @@ pub async fn image(url: String) -> Option<Vec<u8>> {
     };
     if vector_core::media::keep_media() {
         let path = cache_dir()?.join(format!("{}.{ext}", cache_stem(&url)));
-        tokio::task::spawn_blocking(move || {
+        vector_core::rt::spawn_blocking(move || {
             vector_core::vcache::write(&path, &bytes)
                 .ok()
                 .map(|_| bytes)

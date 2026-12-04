@@ -187,7 +187,7 @@ pub async fn standby() -> bool {
     if !plain {
         if state::is_encryption_enabled_fast() {
             // spawn-detached: watches until any sign-in, then stops; it owns no account state.
-            tokio::spawn(locked_watch());
+            vector_core::rt::spawn(locked_watch());
         }
         return false;
     }
@@ -248,7 +248,7 @@ async fn locked_watch() {
         if vector_core::my_public_key().is_some() {
             break;
         }
-        let n = match tokio::time::timeout(std::time::Duration::from_secs(2), futures::StreamExt::next(&mut notes)).await {
+        let n = match vector_core::rt::time::timeout(std::time::Duration::from_secs(2), futures::StreamExt::next(&mut notes)).await {
             Ok(Some(n)) => n,
             Ok(None) => break,
             Err(_) => continue,
@@ -768,7 +768,7 @@ pub async fn connect() -> bool {
     super::network::add_configured_relays(&client).await;
     super::network::start_relay_monitor(&client);
     db::spawn_bound(async {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        vector_core::rt::time::sleep(std::time::Duration::from_millis(500)).await;
         super::network::reconcile_dm_relay_list().await;
     });
     true
@@ -823,7 +823,7 @@ pub async fn lock() -> Result<(), String> {
     }
     reset().await;
     // spawn-detached: watches until any sign-in, then stops; it owns no account state.
-    tokio::spawn(async {
+    vector_core::rt::spawn(async {
         // The watch reads the account's relays and network from its database, which boot reopens.
         if db::read_active_account_file().ok().flatten().is_some_and(|n| opened(&n, &mut None)) {
             locked_watch().await;
@@ -911,6 +911,6 @@ pub async fn enter_add_mode(kind: Option<String>, mut opts: Option<serde_json::V
         if v.kind != k.as_str() || !matches!(v.phase, transport::status::Phase::Starting) || web_time::Instant::now() > deadline {
             return Err(crate::t::login_net_not_yet(k.label()).to_string());
         }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        vector_core::rt::time::sleep(std::time::Duration::from_millis(500)).await;
     }
 }

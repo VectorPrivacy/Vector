@@ -136,6 +136,10 @@ ffmpeg-next = { version = "9", default-features = false, features = ["codec", "f
 openh264 = "0.9"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
+# nostr reads time through universal-time, which on wasm needs the binary to supply a clock.
+universal-time = "0.3.1"
+sqlite-wasm-rs = "=0.5.5"
+sqlite-wasm-vfs = "=0.2.0"
 tokio = { version = "1.49.0", features = ["sync", "time", "macros", "rt"] }
 getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 gpui_web = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }

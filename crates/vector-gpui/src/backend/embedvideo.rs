@@ -193,7 +193,7 @@ pub async fn fetch(url: String, size: Option<u64>, sha256: Option<String>, fallb
                     Err(Fail::Dropped(e)) => {
                         last = e;
                         if attempt < MAX_ATTEMPTS {
-                            tokio::time::sleep(std::time::Duration::from_secs(2 * attempt as u64)).await;
+                            vector_core::rt::time::sleep(std::time::Duration::from_secs(2 * attempt as u64)).await;
                         }
                     }
                 }
@@ -206,7 +206,7 @@ pub async fn fetch(url: String, size: Option<u64>, sha256: Option<String>, fallb
     STOP.lock().unwrap_or_else(|e| e.into_inner()).remove(&url);
     if result.is_ok() {
         progress(&url, 100);
-        tokio::task::spawn_blocking(move || prune(&dir));
+        vector_core::rt::spawn_blocking(move || prune(&dir));
     }
     result
 }
@@ -279,7 +279,7 @@ async fn hold(url: &str, source: &str, key: [u8; 32], limit: u64, expected: Opti
     })
     .await?;
     let check = expected.is_some();
-    let (body, hash) = tokio::task::spawn_blocking(move || {
+    let (body, hash) = vector_core::rt::spawn_blocking(move || {
         let hash = check.then(|| vector_core::crypto::sha256_hex(&body));
         (body, hash)
     })

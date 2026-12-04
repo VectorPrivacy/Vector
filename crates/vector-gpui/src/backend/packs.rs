@@ -71,7 +71,7 @@ pub async fn upload(bytes: Arc<Vec<u8>>, icon: bool) -> Result<String, String> {
     }
     let source = bytes.clone();
     let prepared =
-        tokio::task::spawn_blocking(move || prepare_upload_image(&source, UploadImageKind::Emoji))
+        vector_core::rt::spawn_blocking(move || prepare_upload_image(&source, UploadImageKind::Emoji))
             .await
             .map_err(|e| e.to_string())??;
     let mime = upload_mime_for(prepared.extension);
