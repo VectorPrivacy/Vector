@@ -141,9 +141,13 @@ const WHISPER_FIRST: &[&str] = &["af", "be", "bn", "gu", "hi", "kn", "ml", "mr",
 
 /// A voice note's transcript in the reader's language.
 pub struct Translated {
+    /// A line per sentence, as [`crate::transcript::source`] gave them.
     pub text: String,
-    /// The language it was read into, as the translation models name it.
+    /// The language read from, and into, as the translation models name them.
+    pub from: String,
     pub to: String,
+    /// When each line was said, where they aren't the transcript's own sentences (Whisper's English).
+    pub ats: Option<Vec<u64>>,
 }
 
 pub struct Voice {
@@ -152,8 +156,8 @@ pub struct Voice {
     pub translated: Option<Translated>,
 }
 
-fn joined(r: &whisper::TranscriptionResult) -> String {
-    r.sections.iter().map(|s| s.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+fn sentences(r: &whisper::TranscriptionResult) -> Vec<crate::transcript::Section> {
+    crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), &r.language)
 }
 
 fn translates(model: &str) -> bool {
@@ -199,30 +203,32 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
         return Ok(Voice { native, translated: None });
     }
     let to = super::translate::target();
-    let text = joined(&native);
+    let text = crate::transcript::source(&sentences(&native));
     let from = vector_translate::model_lang(&native.language, &text);
     if from == to || text.is_empty() {
         return Ok(Voice { native, translated: None });
     }
-    let first = whisper_first(&model, &native.language, &to);
-    if !first && let Some(t) = translate(text, &from, &to).await {
-        return Ok(Voice { native, translated: Some(Translated { text: t, to }) });
+    if !whisper_first(&model, &native.language, &to)
+        && let Some(t) = translate(text, &from, &to).await
+    {
+        return Ok(Voice { native, translated: Some(Translated { text: t, from, to, ats: None }) });
     }
     let english = match audio.filter(|_| translates(&model) && native.language != "en") {
         Some(audio) => {
             let app = app()?;
             let r = whisper::transcribe(&app, &model, true, audio).await;
             linger();
-            r.ok().map(|r| joined(&r)).filter(|t| !t.is_empty())
+            r.ok()
+                .map(|r| crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), "en"))
+                .filter(|s| !s.is_empty())
         }
         None => None,
     };
-    let translated = match english {
-        Some(en) if to == "en" => Some(en),
-        Some(en) => translate(en, "en", &to).await,
-        None => None,
-    };
-    Ok(Voice { native, translated: translated.map(|text| Translated { text, to }) })
+    let Some(english) = english else { return Ok(Voice { native, translated: None }) };
+    let ats = english.iter().map(|s| s.at).collect();
+    let en = crate::transcript::source(&english);
+    let text = if to == "en" { Some(en) } else { translate(en, "en", &to).await };
+    Ok(Voice { native, translated: text.map(|text| Translated { text, from, to, ats: Some(ats) }) })
 }
 
 /// Dictation: the recording held for the preview, as one line of text.

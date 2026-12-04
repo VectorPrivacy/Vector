@@ -63,6 +63,34 @@ impl VectorApp {
         crate::pane::notify(&self.panes.timeline, cx);
     }
 
+    /// Translate on a voice note's transcript: its sentences, in the language Whisper heard,
+    /// through the same engines as text. The translation is kept with the transcript.
+    pub(crate) fn voice_translate_act(&mut self, att: &str, act: Act, cx: &mut Context<Self>) {
+        let id = crate::translation::voice_key(att);
+        let job = match act {
+            Act::Toggle => {
+                let media = self.media.borrow();
+                let Some(crate::transcript::Phase::Ready { sections, language, .. }) = media.audio.transcripts.get(att).map(|t| &t.phase) else { return };
+                let text = crate::transcript::source(sections);
+                let from = vector_translate::model_lang(language, &text);
+                drop(media);
+                self.translations.borrow_mut().toggle_voice(&id, &text, from, backend::translate::target())
+            }
+            Act::Flip => {
+                self.translations.borrow_mut().flip(&id);
+                None
+            }
+            Act::Download => self.translations.borrow_mut().download(&id),
+            Act::Retry => self.translations.borrow_mut().retry(&id),
+        };
+        if let Some(job) = job {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
     /// The run of messages `id` sits in, as the timeline groups them (one sender, close
     /// together), with their text; and that sender's language mix, from your DM with them.
     fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
@@ -154,13 +182,7 @@ impl VectorApp {
     fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
             Job::Translate { id, text, writer, asked, from, to } => {
-                let (rx, better) = match from {
-                    Some(from) => (backend::translate::translate(text.clone(), writer, asked, Some(from), to), None),
-                    None => {
-                        let (rx, better) = backend::translate::translate_refined(text.clone(), writer, asked, to);
-                        (rx, Some(better))
-                    }
-                };
+                let (rx, better) = backend::translate::translate_refined(text.clone(), writer, asked, from, to);
                 cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
                     let landed = this.update(cx, |this, cx| {
@@ -171,7 +193,9 @@ impl VectorApp {
                         this.translate_tick(cx);
                         crate::pane::notify(&this.panes.timeline, cx);
                     });
-                    let (Ok(()), Some(better)) = (landed, better) else { return };
+                    if landed.is_err() {
+                        return;
+                    }
                     let Ok(outcome) = better.await else { return };
                     this.update(cx, |this, cx| {
                         if this.translations.borrow_mut().refined(&id, &text, outcome) {

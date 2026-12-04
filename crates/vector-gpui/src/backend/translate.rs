@@ -338,6 +338,7 @@ pub fn translate_refined(
     text: String,
     writer: vector_translate::Writer,
     asked: bool,
+    from: Option<String>,
     to: String,
 ) -> (futures::channel::oneshot::Receiver<Outcome>, futures::channel::oneshot::Receiver<Outcome>) {
     let (tx, rx) = futures::channel::oneshot::channel();
@@ -347,7 +348,7 @@ pub fn translate_refined(
             text,
             writer,
             asked,
-            None,
+            from,
             to,
             Box::new(move |o| {
                 let _ = tx.send(o);

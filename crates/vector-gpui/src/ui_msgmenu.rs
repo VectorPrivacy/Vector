@@ -102,6 +102,18 @@ impl VectorApp {
             let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
             rows.push((item, act(MsgAct::Act(timeline::Act::Translate(crate::translation::Act::Toggle)))));
         }
+        // A voice note's transcript translates on its own, apart from any text beside it.
+        if !m.mine && backend::translate::translator().is_some() {
+            let media = self.media.borrow();
+            let voice = m.attachments.iter().find(|a| {
+                media.audio.transcripts.get(&a.id).is_some_and(|t| matches!(&t.phase, crate::transcript::Phase::Ready { sections, .. } if !sections.is_empty()))
+            });
+            if let Some(a) = voice {
+                let shown = self.translations.borrow().shown(&crate::translation::voice_key(&a.id));
+                let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
+                rows.push((item, act(MsgAct::Act(timeline::Act::Audio(a.id.clone(), crate::audio::Act::Translate(crate::translation::Act::Toggle))))));
+            }
+        }
         let later_from_them = {
             let store = self.store.borrow();
             store.chat(&chat).is_some_and(|c| {
