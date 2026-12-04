@@ -13090,6 +13090,7 @@ pub mod hitch {
 
     /// The display's frame interval, read by the window now and then.
     pub(crate) fn set_budget(interval: Duration) {
+        GLASS_BUDGET.store(interval.as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
         BUDGET.set(interval);
     }
 
@@ -13126,6 +13127,8 @@ pub mod hitch {
         /// Frames that waited over 100 ms for a drawable (the display's pacing, or a layer the
         /// compositor holds every drawable of): how many, and the longest wait.
         long_waits: (u32, Duration),
+        /// Frames over budget only by their drawable wait.
+        paced: u32,
         /// Held frames that waited past the budget, by where the hold was asked for: how many,
         /// the longest wait, and the slowest thing that longest one waited on.
         holds: FxHashMap<Option<&'static Location<'static>>, (u32, Duration, String)>,
@@ -13203,6 +13206,7 @@ pub mod hitch {
                 e.0 += n;
                 e.1 = e.1.max(*worst);
             }
+            self.paced += o.paced;
             self.long_waits.0 += o.long_waits.0;
             self.long_waits.1 = self.long_waits.1.max(o.long_waits.1);
             self.inputs.0 += o.inputs.0;
@@ -13241,7 +13245,7 @@ pub mod hitch {
             tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
             let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
             let mut out = vec![format!(
-                "hitch census {secs:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms) | drawable waits over 100 ms {} (worst {} ms)",
+                "hitch census {secs:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms) | drawable waits over 100 ms {} (worst {} ms) | paced by the display {}",
                 t.frames,
                 t.frames_2x,
                 t.frames_4x,
@@ -13254,6 +13258,7 @@ pub mod hitch {
                 ms(t.inputs.1),
                 t.long_waits.0,
                 ms(t.long_waits.1),
+                t.paced,
             )];
             if !t.views.is_empty() {
                 let mut views: Vec<_> = t.views.iter().collect();
@@ -13291,11 +13296,57 @@ pub mod hitch {
         let mut all = SESSION.with(|s| s.borrow().clone());
         TALLY.with(|t| all.merge(&t.borrow()));
         let secs = all.since.map_or(Duration::ZERO, |s| s.elapsed());
-        let lines = all.lines(secs.as_secs_f64());
+        let mut lines = all.lines(secs.as_secs_f64());
+        let s = *GLASS_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        let g = GLASS.lock().unwrap_or_else(|e| e.into_inner());
+        if s.0 + s.1 + g.1 + g.2 > 0 {
+            lines.push(format!("hitch census on glass: refreshes missed in motion {}, frames never shown {}", s.0 + g.1, s.1 + g.2));
+        }
         (secs, lines)
     }
 
     static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// On glass, from the drawables' presented times (any thread): the last frame shown, and
+    /// since the last report the refreshes missed between frames in motion and the frames never
+    /// shown. What the eye sees, apart from how long frames took to make.
+    static GLASS: std::sync::Mutex<(f64, u32, u32)> = std::sync::Mutex::new((0., 0, 0));
+    static GLASS_SESSION: std::sync::Mutex<(u32, u32)> = std::sync::Mutex::new((0, 0));
+    static GLASS_BUDGET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(16_667);
+
+    /// Whether the platform should report frames' presented times.
+    pub fn glass_wanted() -> bool {
+        on()
+    }
+
+    /// A frame reached the display at host-clock second `at` (0: it was never shown).
+    pub fn shown(at: f64) {
+        let refresh = GLASS_BUDGET.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6;
+        let mut g = GLASS.lock().unwrap_or_else(|e| e.into_inner());
+        if at <= 0. {
+            g.2 += 1;
+            return;
+        }
+        let gap = at - g.0;
+        // Frames 100 ms apart or more are a window at rest, not motion.
+        if g.0 > 0. && gap > refresh * 1.5 && gap < 0.1 {
+            g.1 += ((gap / refresh).round() as u32).saturating_sub(1).max(1);
+        }
+        g.0 = at;
+    }
+
+    /// `(missed refreshes, frames never shown)` since the last call, kept for [`session`] too.
+    fn glass_take() -> (u32, u32) {
+        let mut g = GLASS.lock().unwrap_or_else(|e| e.into_inner());
+        let out = (g.1, g.2);
+        g.1 = 0;
+        g.2 = 0;
+        drop(g);
+        let mut s = GLASS_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        s.0 += out.0;
+        s.1 += out.1;
+        out
+    }
 
     pub(crate) fn on() -> bool {
         super::redraw_census::on() || KEPT.load(std::sync::atomic::Ordering::Relaxed)
@@ -13349,6 +13400,12 @@ pub mod hitch {
             let total = start.elapsed();
             let budget = budget();
             if total <= budget {
+                return;
+            }
+            // Over only by up to two refreshes' wait for a drawable: the display pacing the
+            // frame, which the glass tally judges. Counted apart; a longer wait is a stall.
+            if total.saturating_sub(parts[DRAWABLE_WAIT]) <= budget && parts[DRAWABLE_WAIT] <= budget * 2 {
+                TALLY.with(|t| t.borrow_mut().paced += 1);
                 return;
             }
             let known: Duration = parts[..OTHER].iter().sum();
@@ -13436,11 +13493,13 @@ pub mod hitch {
             if now.duration_since(since) < Duration::from_secs(10) {
                 return;
             }
+            let (missed, unseen) = glass_take();
             if super::redraw_census::on() {
                 super::redraw_census::stamp();
                 for line in t.lines(now.duration_since(since).as_secs_f64()) {
                     eprintln!("{line}");
                 }
+                eprintln!("hitch census on glass: refreshes missed in motion {missed}, frames never shown {unseen}");
             }
             SESSION.with(|s| s.borrow_mut().merge(&t));
             *t = Tally { since: Some(now), ..Tally::default() };

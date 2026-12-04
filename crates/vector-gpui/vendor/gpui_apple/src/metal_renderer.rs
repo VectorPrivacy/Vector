@@ -973,9 +973,16 @@ impl MetalRenderer {
             }
         };
 
-        if glass::on() {
-            let handler = RcBlock::new(|d: std::ptr::NonNull<ProtocolObject<dyn objc2_metal::MTLDrawable>>| {
-                glass::shown(unsafe { d.as_ref() }.presentedTime());
+        let (bench, census) = (glass::on(), gpui::hitch::glass_wanted());
+        if bench || census {
+            let handler = RcBlock::new(move |d: std::ptr::NonNull<ProtocolObject<dyn objc2_metal::MTLDrawable>>| {
+                let at = unsafe { d.as_ref() }.presentedTime();
+                if bench {
+                    glass::shown(at);
+                }
+                if census {
+                    gpui::hitch::shown(at);
+                }
             });
             unsafe { drawable.addPresentedHandler(RcBlock::as_ptr(&handler)) };
         }

@@ -147,8 +147,12 @@ impl gpui::FitCache for Bakes {
         };
         let (file, size) = bakes::newest(&dir, &tag)?;
         let image = bakes::load(&file, Some(size))?;
-        // Read now: the last to go when the cap trims.
-        let _ = std::fs::File::options().append(true).open(&file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        // Read now: the last to go when the cap trims. A day's grain is plenty for the cap, and
+        // spares an open its dozens of metadata writes.
+        let stale = std::fs::metadata(&file).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|d| d > Duration::from_secs(86_400)));
+        if stale {
+            let _ = std::fs::File::options().append(true).open(&file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        }
         Some(image)
     }
 
