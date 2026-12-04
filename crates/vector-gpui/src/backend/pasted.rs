@@ -32,6 +32,9 @@ pub fn hold_at(path: PathBuf, bytes: Vec<u8>) {
 fn slot() -> PathBuf {
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_family = "wasm")]
+    return PathBuf::from("/picked").join(format!("pasted-{n}"));
+    #[cfg(not(target_family = "wasm"))]
     super::archive::work_dir().join(format!("pasted-{n}"))
 }
 

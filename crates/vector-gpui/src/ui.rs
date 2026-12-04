@@ -12549,27 +12549,48 @@ impl VectorApp {
     fn pick_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.attach = None;
         cx.notify();
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            filters: None,
-            prompt: None,
-        });
-        let window = window.window_handle();
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
-                return;
-            };
-            let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
-            window
-                .update(cx, |_, window, cx| {
-                    this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx))
-                        .ok();
-                })
-                .ok();
-        })
-        .detach();
+        #[cfg(target_family = "wasm")]
+        {
+            let picking = backend::webpick::files(true, "");
+            let window = window.window_handle();
+            cx.spawn(async move |this, cx| {
+                let paths = picking.await;
+                if paths.is_empty() {
+                    return;
+                }
+                window
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx)).ok();
+                    })
+                    .ok();
+            })
+            .detach();
+            return;
+        }
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: true,
+                filters: None,
+                prompt: None,
+            });
+            let window = window.window_handle();
+            cx.spawn(async move |this, cx| {
+                let Ok(Ok(Some(paths))) = rx.await else {
+                    return;
+                };
+                let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
+                window
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx))
+                            .ok();
+                    })
+                    .ok();
+            })
+            .detach();
+        }
     }
 
     /// A pasted picture is written out first, so it previews and sends as any picked file does.

@@ -11,6 +11,8 @@ pub mod archive {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__archive.rs"));
 }
 pub mod pasted;
+#[cfg(target_family = "wasm")]
+pub mod webpick;
 pub mod attachments;
 pub mod chatlist;
 pub mod badges;
