@@ -139,7 +139,7 @@ pub fn card(id: &str, coin: &Coin, on_pay: impl Fn(String, &mut gpui::Window, &m
                 .cursor_pointer()
                 .active(|s| s.opacity(0.75))
                 .on_click(move |_, w, cx| on_pay(uri.clone(), w, cx))
-                .child(crate::t::pivx_pay()),
+                .child(crate::t::pay_link()),
         )
         .into_any_element()
 }

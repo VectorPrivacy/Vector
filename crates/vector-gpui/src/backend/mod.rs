@@ -95,7 +95,7 @@ pub mod mediaport;
 pub mod mediaport {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__mediaport.rs"));
 }
-pub mod pivx;
+pub mod oldwallet;
 pub mod rail;
 #[cfg(not(target_family = "wasm"))]
 pub mod voice;

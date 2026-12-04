@@ -61,7 +61,7 @@ struct Fixtures {
     #[serde(default)]
     marketplace: Vec<vector_core::webxdc::MarketplaceApp>,
     #[serde(default)]
-    pivx: Option<serde_json::Value>,
+    old_wallet: Option<serde_json::Value>,
     /// Pins and archived chats, which VECTOR_CHATLIST_DEMO=1 applies.
     #[serde(default)]
     chatlist_demo: Option<ChatlistDemo>,
@@ -371,14 +371,12 @@ pub struct Store {
     /// `fetch_emoji_pack_by_naddr`'s answers.
     pub fixture_packs: HashMap<String, vector_core::emoji_packs::EmojiPack>,
     pub fixture_market: Vec<vector_core::webxdc::MarketplaceApp>,
-    /// The wallet's balance, price, promos and chat payments, as the mock answers them.
-    pub fixture_pivx: Option<serde_json::Value>,
-    /// PIVX payments shown in chats, by message id.
-    pub pivx: HashMap<String, PivxPay>,
-    /// Each payment bubble's claim state, by gift code.
-    pub pivx_bubbles: HashMap<String, (PivxPhase, String)>,
-    /// The PIVX price and its currency, once fetched.
-    pub pivx_price: Option<(f64, String)>,
+    /// The retired wallet's keys, codes and chat payments.
+    pub fixture_wallet: Option<serde_json::Value>,
+    /// Payments from the retired wallet, shown in chats as history, by message id.
+    pub payments: HashMap<String, Payment>,
+    /// The account once held a wallet: its keys can still be exported.
+    pub old_wallet: bool,
     /// Each community's nicknames, npub → name.
     pub nicknames: Watched<HashMap<String, HashMap<String, String>>>,
     /// Each community's last roster read: members, admins, unlisted.
@@ -612,10 +610,9 @@ impl Store {
             invite_sight: HashMap::new(),
             fixture_packs: f.packs,
             fixture_market: f.marketplace,
-            fixture_pivx: f.pivx,
-            pivx: HashMap::new(),
-            pivx_bubbles: HashMap::new(),
-            pivx_price: None,
+            old_wallet: f.old_wallet.is_some(),
+            fixture_wallet: f.old_wallet,
+            payments: HashMap::new(),
             nicknames: f.nicknames.into(),
             rosters: HashMap::new(),
             banner_bakes: None,
@@ -696,10 +693,9 @@ impl Store {
             invite_sight: HashMap::new(),
             fixture_packs: HashMap::new(),
             fixture_market: Vec::new(),
-            fixture_pivx: None,
-            pivx: HashMap::new(),
-            pivx_bubbles: HashMap::new(),
-            pivx_price: None,
+            fixture_wallet: None,
+            payments: HashMap::new(),
+            old_wallet: false,
             nicknames: Default::default(),
             rosters: HashMap::new(),
             banner_bakes: None,
@@ -780,8 +776,8 @@ impl Store {
         true
     }
 
-    /// A PIVX payment, as the message it shows as in its chat.
-    pub fn add_pivx(&mut self, chat_id: &str, p: &serde_json::Value) -> bool {
+    /// A payment, as the message it shows as in its chat.
+    pub fn add_payment(&mut self, chat_id: &str, p: &serde_json::Value) -> bool {
         use serde_json::Value;
         let Some(id) = p.get("message_id").and_then(Value::as_str) else { return false };
         let sender = p.get("sender").and_then(Value::as_str).unwrap_or_default();
@@ -790,14 +786,7 @@ impl Store {
         } else {
             nostr_sdk::prelude::PublicKey::from_hex(sender).ok().and_then(|k| nostr_sdk::prelude::ToBech32::to_bech32(&k).ok()).unwrap_or_default()
         };
-        self.pivx.insert(
-            id.to_string(),
-            PivxPay {
-                gift_code: p.get("gift_code").and_then(Value::as_str).unwrap_or_default().to_string(),
-                amount_piv: p.get("amount_piv").and_then(Value::as_f64).unwrap_or(0.),
-                address: p.get("address").and_then(Value::as_str).map(String::from),
-            },
-        );
+        self.payments.insert(id.to_string(), Payment { amount: p.get("amount_piv").and_then(Value::as_f64).unwrap_or(0.) });
         let msg = vector_core::types::Message {
             id: id.to_string(),
             at: p.get("at").and_then(Value::as_u64).unwrap_or(0),
@@ -1842,20 +1831,9 @@ mod tests {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct PivxPay {
-    pub gift_code: String,
-    pub amount_piv: f64,
-    pub address: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PivxPhase {
-    Syncing,
-    Claimable,
-    Claiming,
-    Claimed,
-    Failed,
+#[derive(Clone, Copy, Debug)]
+pub struct Payment {
+    pub amount: f64,
 }
 
 #[cfg(test)]

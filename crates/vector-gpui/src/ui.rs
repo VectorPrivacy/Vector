@@ -201,8 +201,6 @@ pub struct VectorApp {
     launch: Option<miniapps_ops::Launch>,
     perm_prompt: Option<nexus_ops::PermPrompt>,
     publish: Option<publish_ops::PublishForm>,
-    pivx_wallet: Option<pivx_ops::Wallet>,
-    pivx_dialog: Option<pivx_ops::Dialog>,
     file_preview: Option<Entity<crate::filepreview::FilePreview>>,
     /// The avatar cropper, and the picked file it cuts.
     cropper: Option<(Entity<crate::cropper::Cropper>, std::path::PathBuf)>,
@@ -681,6 +679,8 @@ enum PopupAct {
         name: String,
         pivx: bool,
     },
+    /// The retired wallet's notice: Export Keys opens the export.
+    OldWallet,
     /// A multiplayer Mini App launch waiting on consent to connect outside the network.
     RealtimeThen(Box<dyn FnOnce(&mut VectorApp, &mut Context<VectorApp>)>),
     JoinInvite {
@@ -771,8 +771,8 @@ mod publish_ops;
 mod publish_ops {
     include!(concat!(env!("OUT_DIR"), "/webstub/ui_publish.rs"));
 }
-#[path = "ui_pivx.rs"]
-mod pivx_ops;
+#[path = "ui_oldwallet.rs"]
+mod oldwallet_ops;
 #[path = "ui_chatlist.rs"]
 mod chatlist_ops;
 #[path = "ui_qrscan.rs"]
@@ -1262,8 +1262,6 @@ impl VectorApp {
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
-            pivx_wallet: None,
-            pivx_dialog: None,
             publish: None,
             file_preview: None,
             profile: None,
@@ -3528,6 +3526,7 @@ impl VectorApp {
             self.on_transport_view(v, cx);
         }
         self.syncing = true;
+        self.check_old_wallet(cx);
         #[cfg(target_family = "wasm")]
         backend::mark_signed_in();
         #[cfg(target_family = "wasm")]
@@ -4254,7 +4253,7 @@ impl VectorApp {
                 }
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
-            "pivx_payment_received" => self.pivx_received(&payload, cx),
+            "pivx_payment_received" => self.payment_received(&payload, cx),
             "notify_reveal" => window.activate_window(),
             "unread_total" => {
                 let total = payload.as_u64().unwrap_or(0) as u32;
@@ -4812,7 +4811,7 @@ impl VectorApp {
         }
         self.commands.close();
         self.load_commands(false, cx);
-        self.pivx_merge(id.to_string(), cx);
+        self.payments_merge(id.to_string(), cx);
         if self.live {
             self.load_system(id.to_string(), cx);
         }
@@ -5433,7 +5432,7 @@ impl VectorApp {
             Act::Text(t) => self.on_text(id, t, window, cx),
             Act::Play(p) => self.play_link(id.to_string(), p, cx),
             Act::Jump(target) => self.jump_to_message(target, cx),
-            Act::PivxClaim(code) => self.pivx_claim(code, cx),
+            Act::OldWallet => self.show_old_wallet(cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
             Act::Translate(a) => self.translate_act(&id, a, cx),
             Act::PollVote => {
@@ -6861,6 +6860,7 @@ impl VectorApp {
                 self.call_go(then, cx);
             }
             PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, cx),
+            PopupAct::OldWallet => self.show_old_wallet(cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();
@@ -7472,7 +7472,7 @@ impl VectorApp {
             }
         }
         self.revoke_outlived_archives();
-        if self.mini_animating() || self.pivx_animating() || self.archive.animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
+        if self.mini_animating() || self.archive.animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
             window.request_animation_frame();
         }
         match self.rec.due() {
@@ -7601,7 +7601,6 @@ impl VectorApp {
         let pick = self.nexus_picker_view(cx);
         let perm = self.perm_prompt_view(cx);
         let publish = self.publish_view(window, cx);
-        let pivx = self.pivx_dialog_view(window, cx);
         let root = div()
             .track_focus(&self.root_focus)
             .on_action(cx.listener(|_, _: &crate::composer::Tab, window, cx| keyboard_step(false, window, cx)))
@@ -8100,7 +8099,6 @@ impl VectorApp {
             .children(launch)
             .children(pick)
             .children(publish)
-            .children(pivx)
             .children(perm)
             .children(self.toast_view(window))
             .children(
@@ -9709,8 +9707,8 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
     let mine = |body: SharedString| if m.mine { t::chats_preview_mine(body.as_ref()) } else { body };
     let atoms = if m.pending {
         vec![plain(t::chats_preview_sending())]
-    } else if store.pivx.contains_key(&m.id) {
-        vec![plain(mine(t::chats_preview_pivx()))]
+    } else if store.payments.contains_key(&m.id) {
+        vec![plain(mine(t::chats_preview_payment()))]
     } else if m.content.is_empty() && !m.attachments.is_empty() {
         vec![plain(mine(t::chats_preview_sent(data::file_type(&m.attachments[0].extension).1.as_ref())))]
     } else {
@@ -11456,7 +11454,7 @@ impl VectorApp {
                 self.composer_picker(window),
                 self.attach.map(|o| {
                     let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
-                    (o, self.pivx_wallet_view(cx).or_else(|| self.miniapps_view(cx)), polls)
+                    (o, self.miniapps_view(cx), polls)
                 }),
                 {
                     let (was, at) = self.attach_turn.get();

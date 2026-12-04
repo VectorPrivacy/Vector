@@ -3832,49 +3832,30 @@
    "requested_permissions": ""
   }
  ],
- "pivx": {
-  "balance": 42.5,
-  "price": {
-   "currency": "usd",
-   "value": 0.21
-  },
-  "deposit_address": "DLabsktzGMnsK5K9uRTMCF6NoYNY6ET4Bb",
-  "promos": [
+ "old_wallet": {
+  "keys": [
    {
-    "gift_code": "PIVX-7QK2M",
-    "address": "DA1",
-    "balance_piv": 25.0,
-    "status": "confirmed",
-    "created_at": 0
+    "secret": "ddce328ac73ac6582b07692a0cea9fb21709354cecfee9932b654781da0c3708",
+    "address": "D6TDpa1UrU4YjHB5f2SXDhGmvKgFNk1fjh",
+    "amount": 42.5
    },
    {
-    "gift_code": "PIVX-3XN8B",
-    "address": "DA2",
-    "balance_piv": 12.5,
-    "status": "confirmed",
-    "created_at": 0
-   },
-   {
-    "gift_code": "PIVX-9TR4C",
-    "address": "DA3",
-    "balance_piv": 5.0,
-    "status": "confirmed",
-    "created_at": 0
+    "secret": "c70a02899e55dc783d77cd377425bf78737f9b75492dcfca16d7104cc9929eef",
+    "address": "DPANvrJS4m7y6qaT7ZZsjHFaitRkKsD2i8",
+    "amount": 2.5,
+    "sent": true
    }
   ],
-  "currencies": [
-   "AUD",
-   "CAD",
-   "EUR",
-   "GBP",
-   "JPY",
-   "USD"
+  "codes": [
+   {
+    "code": "Vt7QK2MnXa",
+    "amount": 10.0
+   }
   ],
   "payments": [
    {
     "conversation_id": "npub17jjvuhaxxs9rt2jakz6td5c6d7a2vpfr2erqmwc9xajhmqplt03q63stmv",
     "message_id": "b100000000000000000000000000000000000000000000000000000000000000",
-    "gift_code": "PIVX-AB12C",
     "amount_piv": 10.0,
     "sender": "npub17jjvuhaxxs9rt2jakz6td5c6d7a2vpfr2erqmwc9xajhmqplt03q63stmv",
     "is_mine": false,
@@ -3883,7 +3864,6 @@
    {
     "conversation_id": "npub17jjvuhaxxs9rt2jakz6td5c6d7a2vpfr2erqmwc9xajhmqplt03q63stmv",
     "message_id": "b200000000000000000000000000000000000000000000000000000000000000",
-    "gift_code": "PIVX-DE34F",
     "amount_piv": 2.5,
     "sender": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
     "is_mine": true,

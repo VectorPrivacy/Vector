@@ -344,11 +344,11 @@ impl VectorApp {
             );
         }
         // i18n-exempt: English search alias, alongside the translated name
-        let pivx_match = "pivx".contains(&query) || "pivx wallet".contains(&query) || t::miniapp_pivx_wallet().to_lowercase().contains(&query);
-        if if m.pivx_hidden { searching && pivx_match } else { !searching || pivx_match } {
+        let pivx_match = "pivx".contains(&query) || "pivx keys".contains(&query) || t::oldwallet_tile().to_lowercase().contains(&query);
+        if self.store.borrow().old_wallet && if m.pivx_hidden { searching && pivx_match } else { !searching || pivx_match } {
             let i = tiles.len();
             let t = tile(i, "mini-pivx".into(), img("icons/pivx.svg").size(px(38.)).into_any_element(), "PIVX".into(), false);
-            let t = if m.pivx_hidden { t } else { self.editable(t, t::miniapp_pivx_wallet().into(), true, cx) };
+            let t = if m.pivx_hidden { t } else { self.editable(t, t::oldwallet_tile().into(), true, cx) };
             tiles.push(
                 t.on_click(cx.listener(|app, _, _, cx| {
                     cx.stop_propagation();
@@ -357,14 +357,14 @@ impl VectorApp {
                     }
                     if app.mini.as_ref().is_some_and(|m| m.pivx_hidden) {
                         app.set_pivx_hidden(false, cx);
-                        let mut p = crate::kit::Popup::notice(t::miniapp_pivx_restored());
-                        p.text = Some(t::miniapp_pivx_restored_text());
+                        let mut p = crate::kit::Popup::notice(t::oldwallet_restored());
+                        p.text = Some(t::oldwallet_restored_text());
                         p.icon = None;
                         app.popup = Some((p, super::PopupAct::Notice));
                         cx.notify();
                         return;
                     }
-                    app.show_pivx_wallet(cx)
+                    app.show_old_wallet(cx)
                 }))
                 .into_any_element(),
             );

@@ -95,8 +95,8 @@ pub enum Act {
     Model(String, crate::model3d::stage::Act),
     /// An invocation line's command name: the composer takes it, to run again.
     Rerun(String),
-    /// A PIVX payment's bubble: claim it, by gift code.
-    PivxClaim(String),
+    /// A past payment's bubble: the retired wallet's key export.
+    OldWallet,
     /// A poll's answer tapped, by index, and whether the poll takes several.
     PollPick(usize, bool),
     /// A poll's Vote pressed.
@@ -419,8 +419,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         });
 
     let mut body = div().flex_1().min_w_0().pr(px(12.)).flex().flex_col();
-    if let Some(pay) = ctx.store.pivx.get(&m.id) {
-        body = body.child(pivx_bubble(ctx, m, pay));
+    if let Some(pay) = ctx.store.payments.get(&m.id) {
+        body = body.child(payment_bubble(ctx, m, pay));
         return row_shell(ctx, m, gap, gutter, body, pinged, replying, failed, hovered, first);
     }
     if let Some(q) = quote {
@@ -2318,44 +2318,24 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
     }
 }
 
-/// `PivxBubble`: the amount, its fiat line, and the claim state the balance check settles.
-fn pivx_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::PivxPay) -> AnyElement {
-    use crate::data::PivxPhase;
-    let (phase, hint) = match ctx.store.pivx_bubbles.get(&pay.gift_code) {
-        Some((p, h)) => (*p, h.clone()),
-        None => (PivxPhase::Claimable, if m.mine { crate::t::pivx_bubble_reclaim() } else { crate::t::pivx_bubble_claim() }.to_string()),
-    };
-    let fiat = ctx
-        .store
-        .pivx_price
-        .as_ref()
-        .map(|(price, cur)| crate::t::pivx_fiat(pay.amount_piv * price, cur.as_str()));
-    let busy = matches!(phase, PivxPhase::Syncing | PivxPhase::Claiming);
-    let open = !busy && phase != PivxPhase::Claimed;
-    let (act, code) = (ctx.on_act.clone(), pay.gift_code.clone());
+/// A payment from the retired wallet, as history: its amount, and a way to the key export.
+fn payment_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::Payment) -> AnyElement {
+    let act = ctx.on_act.clone();
     let id = m.id.clone();
     div()
-        .id(SharedString::from(format!("{}-pivx", m.id)))
+        .id(SharedString::from(format!("{}-pay", m.id)))
         .flex()
         .items_center()
         .p(px(10.))
         .mt(px(10.))
         .rounded(px(16.))
         .border_1()
-        .border_color(c(0x9530f4))
-        .bg(ca(0x95, 0x30, 0xf4, 0x40 as f32 / 255.))
-        .opacity(match phase {
-            PivxPhase::Syncing => 0.6,
-            PivxPhase::Claiming => 0.7,
-            PivxPhase::Claimed => 0.5,
-            _ => 1.,
-        })
-        .when(open, |d| {
-            d.cursor_pointer()
-                .hover(|s| s.bg(ca(0x95, 0x30, 0xf4, 0x60 as f32 / 255.)))
-                .on_click(move |_, w, cx| act(&id, Act::PivxClaim(code.clone()), w, cx))
-        })
-        .child(img("icons/pivx.svg").h(px(50.)).w(px(50.)).mr(px(10.)).flex_shrink_0())
+        .border_color(white_a(0.12))
+        .bg(white_a(0.04))
+        .cursor_pointer()
+        .hover(|s| s.bg(white_a(0.08)))
+        .on_click(move |_, w, cx| act(&id, Act::OldWallet, w, cx))
+        .child(img("icons/pivx.svg").h(px(50.)).w(px(50.)).mr(px(10.)).flex_shrink_0().opacity(0.6))
         .child(
             div()
                 .ml_auto()
@@ -2368,16 +2348,16 @@ fn pivx_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::PivxPay) -> AnyElement
                         .line_height(px(18.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(TEXT))
-                        .child(crate::t::pivx_amount(pay.amount_piv)),
+                        .child(crate::t::oldwallet_amount(pay.amount)),
                 )
-                .children(fiat.map(|f| div().text_size(px(11.)).line_height(px(13.)).text_color(c(TEXT)).opacity(0.7).child(f)))
                 .child(
                     div()
                         .mt(px(2.))
                         .text_size(px(11.))
                         .line_height(px(15.4))
                         .text_color(c(TEXT))
-                        .child(hint),
+                        .opacity(0.6)
+                        .child(crate::t::oldwallet_bubble_hint()),
                 ),
         )
         .into_any_element()

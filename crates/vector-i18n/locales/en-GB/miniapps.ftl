@@ -24,9 +24,6 @@ miniapp-player = Player
 miniapp-remove-title = Remove App?
 # <b> is bold. $name is the app's name.
 miniapp-remove-text = Are you sure you want to remove <b>{ $name }</b> from your recent Mini Apps?
-miniapp-pivx-wallet = PIVX Wallet
-miniapp-pivx-restored = PIVX Wallet Restored
-miniapp-pivx-restored-text = The PIVX Wallet has been restored to your Mini Apps panel.
 miniapp-back = Back
 miniapp-no-recent = No recent Mini Apps
 miniapp-none-found = No Mini Apps found

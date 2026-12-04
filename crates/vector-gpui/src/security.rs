@@ -67,6 +67,9 @@ struct Keys {
     copies: u32,
 }
 
+#[path = "security_wallet.rs"]
+mod wallet;
+
 struct Migration {
     title: SharedString,
     phase: SharedString,
@@ -81,6 +84,7 @@ pub struct SecurityFlow {
     busy: bool,
     prompt: Option<Prompt>,
     keys: Option<Keys>,
+    wallet: Option<wallet::WalletKeys>,
     migration: Option<Migration>,
     confirm: Option<(kit::Popup, oneshot::Sender<bool>)>,
     pub(crate) xfer: Option<crate::transfer::Xfer>,
@@ -134,6 +138,7 @@ impl SecurityFlow {
             busy: false,
             prompt: None,
             keys: None,
+            wallet: None,
             migration: None,
             confirm: None,
             xfer: None,
@@ -359,6 +364,10 @@ impl SecurityFlow {
         }
         if self.keys.is_some() {
             self.close_keys(cx);
+            return true;
+        }
+        if self.wallet.is_some() {
+            self.close_wallet(cx);
             return true;
         }
         false
@@ -1795,6 +1804,7 @@ impl SecurityFlow {
 impl Render for SecurityFlow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let keys = self.keys_card(window, cx);
+        let wallet = self.wallet_card(window, cx);
         let migration = self.migration_card(window);
         let prompt = self.prompt_card(window, cx);
         let xfer = self.xfer_card(window, cx);
@@ -1815,6 +1825,7 @@ impl Render for SecurityFlow {
             .absolute()
             .inset_0()
             .children(keys)
+            .children(wallet)
             .children(xfer)
             .children(migration)
             .children(prompt)

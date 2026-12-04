@@ -25,7 +25,7 @@ chats-archived-hint = Chat Archived. Pull or scroll past the top of your chats t
 
 chats-preview-file = Sent a file
 chats-preview-sending = Sending...
-chats-preview-pivx = Sent a PIVX Payment
+chats-preview-payment = Sent a PIVX Payment
 # $kind is a file type's name, like "Picture" or "PDF Document".
 chats-preview-sent = Sent a { $kind }
 # Stands in for a community invite link.
