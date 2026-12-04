@@ -75,15 +75,16 @@ constexpr size_t kRegElems = xsimd::batch<int8_t, Arch>::size;
 
 inline size_t round_up(size_t x, size_t m) { return (x + m - 1) / m * m; }
 
-// Aligned allocation sized for SIMD stores. std::aligned_alloc requires the
-// size to be a multiple of the alignment, so round it up; never return null for
-// a zero request.
+// Aligned allocation sized for SIMD stores; never null for a zero request.
+// posix_memalign rather than std::aligned_alloc: Android's bionic has the
+// latter only from API 28.
 inline void *aligned(size_t bytes) {
   size_t n = round_up(bytes ? bytes : 1, 64);
 #ifdef _WIN32
   return _aligned_malloc(n, 64);
 #else
-  return std::aligned_alloc(64, n);
+  void *p = nullptr;
+  return posix_memalign(&p, 64, n) == 0 ? p : nullptr;
 #endif
 }
 
