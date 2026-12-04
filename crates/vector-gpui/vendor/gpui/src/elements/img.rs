@@ -2,7 +2,7 @@ use crate::{
     AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, DispatchPhase,
     Element, ElementId, MotionScopes, MouseMoveEvent,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
-    Interactivity, LayoutId, Length, ObjectFit, Pixels, RenderImage, Resource, SharedString,
+    Interactivity, LayoutId, Length, ObjectFit, Pixels, Position, RenderImage, Resource, SharedString,
     SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image_with, decode_static_image,
     decode_webp_image_with, px,
 };
@@ -394,15 +394,29 @@ impl Element for Img {
 
                             let image_size = data.render_size(frame_index);
 
+                            // An absolute axis pinned at both insets is sized by them, like a div's.
+                            let pinned = |a: &Length, b: &Length| {
+                                style.position == Position::Absolute
+                                    && !matches!(a, Length::Auto)
+                                    && !matches!(b, Length::Auto)
+                            };
+                            let stretch_w = matches!(style.size.width, Length::Auto)
+                                && pinned(&style.inset.left, &style.inset.right);
+                            let stretch_h = matches!(style.size.height, Length::Auto)
+                                && pinned(&style.inset.top, &style.inset.bottom);
+
                             // With both sides given, a ratio would let a min-size of auto outgrow them.
                             if style.aspect_ratio.is_none()
+                                && !(stretch_w && stretch_h)
                                 && (matches!(style.size.width, Length::Auto)
                                     || matches!(style.size.height, Length::Auto))
                             {
                                 style.aspect_ratio = Some(image_size.width / image_size.height);
                             }
 
-                            if let Length::Auto = style.size.width {
+                            if !(stretch_w || stretch_h)
+                                && let Length::Auto = style.size.width
+                            {
                                 style.size.width = match style.size.height {
                                     Length::Definite(DefiniteLength::Absolute(abs_length)) => {
                                         let height_px = abs_length.to_pixels(window.rem_size());
@@ -416,7 +430,9 @@ impl Element for Img {
                                 };
                             }
 
-                            if let Length::Auto = style.size.height {
+                            if !(stretch_w || stretch_h)
+                                && let Length::Auto = style.size.height
+                            {
                                 style.size.height = match style.size.width {
                                     Length::Definite(DefiniteLength::Absolute(abs_length)) => {
                                         let width_px = abs_length.to_pixels(window.rem_size());
