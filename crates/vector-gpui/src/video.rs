@@ -817,7 +817,22 @@ fn respeed(c: &mut Clip, input: Option<AudioInputSpec>) {
     c.loading = playing;
     p.audio = Arc::new(Mutex::new(None));
     let (slot, track) = (p.audio.clone(), p.track.clone());
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = (track, duration);
+        // spawn-detached: loads bytes in hand into the page's engine; owns no account state.
+        wasm_bindgen_futures::spawn_local(async move {
+            let res = match input {
+                Some(i) => web_track(i, speed).await,
+                None => Err("no source".into()), // i18n-exempt: developer error
+            };
+            if let Ok(mut s) = slot.lock() {
+                *s = Some(res);
+            }
+        });
+    }
     // spawn-detached: stretches samples in hand for the engine; owns no account state.
+    #[cfg(not(target_family = "wasm"))]
     crate::thread::spawn(move || {
         let res = stretched(&track, input.as_ref(), speed, duration);
         if let Ok(mut s) = slot.lock() {
@@ -875,6 +890,26 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         AudioInputSpec::Stream(s) => Some(s.clone()),
         _ => None,
     };
+    #[cfg(target_family = "wasm")]
+    {
+        if info.audio {
+            let (slot, input) = (slot.clone(), input.clone());
+            // spawn-detached: loads bytes in hand into the page's engine; owns no account state.
+            wasm_bindgen_futures::spawn_local(async move {
+                let res = web_track(input, speed).await;
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some(res);
+                }
+            });
+        }
+        // spawn-detached: the page's player reads one file and answers only its channel.
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(i) = crate::audio::resident(&input).await {
+                web::decode(i, target, from, cmd_rx, tx).await;
+            }
+        });
+    }
+    #[cfg(not(target_family = "wasm"))]
     if info.audio {
         let (slot, input, track, duration) = (slot.clone(), input.clone(), track.clone(), info.duration);
         // spawn-detached: decodes bytes in hand into the engine; owns no account state.
@@ -890,6 +925,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         });
     }
     // spawn-detached: the decoder reads one file and answers only its channel.
+    #[cfg(not(target_family = "wasm"))]
     let decoder = crate::thread::Builder::new()
         .name("video-decode".into())
         .spawn(move || {
@@ -899,6 +935,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         })
         .ok()?;
     // The picture's reader leads the stream: the sound's can sit lower in the file yet ahead.
+    #[cfg(not(target_family = "wasm"))]
     if let Some(n) = &net {
         n.lead(decoder.thread().id());
     }
@@ -944,6 +981,36 @@ fn load_audio(input: AudioInput, duration: u64) -> Result<u32, String> {
     e.load_from_samples(samples, rate).map(|r| r.id)
 }
 
+#[cfg(target_family = "wasm")]
+pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    // spawn-detached: the page reads the file's header and first frame; owns no account state.
+    wasm_bindgen_futures::spawn_local(async move {
+        let done = match work {
+            Work::Probe(att, input, scale) => {
+                let info = match crate::audio::resident(&input).await {
+                    Ok(i) => web::probe(i, scale).await,
+                    Err(_) => None,
+                };
+                WorkDone::Probed(att, info)
+            }
+        };
+        let _ = tx.send(done);
+    });
+    rx
+}
+
+/// A clip's sound in the page's engine: the player itself keeps the pitch at another speed.
+#[cfg(target_family = "wasm")]
+async fn web_track(input: AudioInputSpec, speed: f32) -> Result<u32, String> {
+    let i = crate::audio::resident(&input).await?;
+    let e = crate::audio::engine()?;
+    let id = e.load_track(&i).await?;
+    e.set_rate(id, speed);
+    Ok(id)
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     let (tx, rx) = futures::channel::oneshot::channel();
     // spawn-detached: reads the file's header and first frame; owns no account state.
@@ -1064,6 +1131,10 @@ pub use ff::{Sequence, ready as ffmpeg_ready};
 
 #[path = "video_stretched.rs"]
 mod stretched;
+
+#[cfg(target_family = "wasm")]
+#[path = "webvideo.rs"]
+mod web;
 
 // ── The player ──────────────────────────────────────────────────────────────────────────
 

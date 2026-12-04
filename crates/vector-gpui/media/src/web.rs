@@ -130,10 +130,10 @@ function element(url) {
         el.src = url;
     });
 }
-const ms = (el) => Math.round((el.currentTime || 0) * 1000);
+const ms = (el) => Math.round(((el.currentTime || 0) * 1000) / (el.playbackRate || 1));
 const duration = (el) => (Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : 0);
 // Copied out of the module's memory: a Blob refuses a view of shared memory.
-export async function load(view, mime) {
+export async function load(view, mime, waves) {
     const bytes = view.slice();
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     let el;
@@ -142,7 +142,7 @@ export async function load(view, mime) {
     const id = next++;
     players.set(id, { el, url, used: performance.now() });
     el.onended = () => sink?.('audio_ended', JSON.stringify({ id }));
-    analyse(id, bytes);
+    if (waves) analyse(id, bytes);
     return [id, duration(el)];
 }
 export async function probe(view, mime) {
@@ -163,7 +163,14 @@ export function pause(id) {
     return ms(p.el);
 }
 export function position(id) { const p = players.get(id); return p ? ms(p.el) : -1; }
-export function seek(id, at) { const p = players.get(id); if (p) p.el.currentTime = at / 1000; }
+// Positions are the track's at its rate, as the desktop's stretched tracks count them.
+export function seek(id, at) { const p = players.get(id); if (p) p.el.currentTime = (at * p.el.playbackRate) / 1000; }
+export function rate(id, r) {
+    const p = players.get(id);
+    if (!p) return;
+    p.el.preservesPitch = true;
+    p.el.playbackRate = r;
+}
 export function volume(id, v) { const p = players.get(id); if (p) p.el.volume = Math.max(0, Math.min(1, v)); }
 export function stop(id) {
     const p = players.get(id);
@@ -187,7 +194,9 @@ export function evict_idle() {
         #[wasm_bindgen(js_name = set_sink)]
         fn js_set_sink(f: &wasm_bindgen::JsValue);
         #[wasm_bindgen(catch, js_name = load)]
-        async fn js_load(view: &[u8], mime: &str) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+        async fn js_load(view: &[u8], mime: &str, waves: bool) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+        #[wasm_bindgen(js_name = rate)]
+        fn js_rate(id: u32, r: f32);
         #[wasm_bindgen(js_name = probe)]
         async fn js_probe(view: &[u8], mime: &str) -> wasm_bindgen::JsValue;
         #[wasm_bindgen(js_name = play)]
@@ -253,8 +262,22 @@ export function evict_idle() {
             self.load_bytes(input.read_all()?, &mime_of(input)).await
         }
 
+        /// A video's sound: no waveform, which would decode the whole file again.
+        pub async fn load_track(&self, input: &AudioInput) -> Result<u32, String> {
+            self.open(input.read_all()?, &mime_of(input), false).await.map(|r| r.id)
+        }
+
         pub async fn load_bytes(&self, bytes: Vec<u8>, mime: &str) -> Result<AudioLoadResult, String> {
-            let r = js_load(&bytes, mime).await.map_err(|e| e.as_string().unwrap_or_else(|| "Failed to load audio".into()))?; // i18n-exempt: developer error
+            self.open(bytes, mime, true).await
+        }
+
+        /// How fast `id` plays, its pitch kept; positions stay in its own time at that rate.
+        pub fn set_rate(&self, id: u32, rate: f32) {
+            js_rate(id, rate);
+        }
+
+        async fn open(&self, bytes: Vec<u8>, mime: &str, waves: bool) -> Result<AudioLoadResult, String> {
+            let r = js_load(&bytes, mime, waves).await.map_err(|e| e.as_string().unwrap_or_else(|| "Failed to load audio".into()))?; // i18n-exempt: developer error
             let r = js_sys::Array::from(&r);
             Ok(AudioLoadResult {
                 id: r.get(0).as_f64().unwrap_or(0.) as u32,

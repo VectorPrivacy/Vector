@@ -747,7 +747,7 @@ fn smooth(prev: f32, level: f32) -> f32 {
 
 /// The input with its bytes in memory: the browser's files and kept media read asynchronously.
 #[cfg(target_family = "wasm")]
-async fn resident(input: &AudioInputSpec) -> Result<AudioInput, String> {
+pub(crate) async fn resident(input: &AudioInputSpec) -> Result<AudioInput, String> {
     let (key, bytes, mime) = match input {
         AudioInputSpec::Held(h) => {
             if let Ok(i) = input.open() {
