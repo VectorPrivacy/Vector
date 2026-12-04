@@ -239,12 +239,12 @@ impl VfsStore<PoolFile, Pool> for PoolStore {
     fn delete_file(vfs: *mut sqlite3_vfs, file: &str) -> VfsResult<()> {
         let pool = unsafe { Self::app_data(vfs) };
         let Some(gone) = pool.files.borrow_mut().remove(file) else {
-            return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file} not found")));
+            return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file} not found"))); // i18n-exempt: SQLite error
         };
         if let PoolFile::Main(_) = gone
             && pool.tx.send(Commit::Delete(file.into())).is_err()
         {
-            return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file}: storage worker gone")));
+            return Err(VfsError::new(SQLITE_IOERR_DELETE, format!("{file}: storage worker gone"))); // i18n-exempt: SQLite error
         }
         Ok(())
     }
@@ -254,7 +254,7 @@ impl VfsStore<PoolFile, Pool> for PoolStore {
         let pool = unsafe { Self::app_data(vfs_file.vfs) };
         match pool.files.borrow().get(name) {
             Some(file) => f(file),
-            None => Err(VfsError::new(SQLITE_IOERR, format!("{name} not found"))),
+            None => Err(VfsError::new(SQLITE_IOERR, format!("{name} not found"))), // i18n-exempt: SQLite error
         }
     }
 
@@ -263,7 +263,7 @@ impl VfsStore<PoolFile, Pool> for PoolStore {
         let pool = unsafe { Self::app_data(vfs_file.vfs) };
         match pool.files.borrow_mut().get_mut(name) {
             Some(file) => f(file),
-            None => Err(VfsError::new(SQLITE_IOERR, format!("{name} not found"))),
+            None => Err(VfsError::new(SQLITE_IOERR, format!("{name} not found"))), // i18n-exempt: SQLite error
         }
     }
 }
@@ -305,13 +305,13 @@ impl SQLiteIoMethods for PoolIoMethods {
                     } else if file.block_size == 0 {
                         file.block_size = size;
                     } else {
-                        return pool.store_err(VfsError::new(SQLITE_ERROR, "page_size cannot be changed".into()));
+                        return pool.store_err(VfsError::new(SQLITE_ERROR, "page_size cannot be changed".into())); // i18n-exempt: SQLite error
                     }
                 }
             }
             SQLITE_FCNTL_SYNC | SQLITE_FCNTL_COMMIT_PHASETWO if !file.sync_queued => {
                 if pool.tx.send(Commit::Sync(name.into())).is_err() {
-                    return pool.store_err(VfsError::new(SQLITE_ERROR, format!("{name}: storage worker gone")));
+                    return pool.store_err(VfsError::new(SQLITE_ERROR, format!("{name}: storage worker gone"))); // i18n-exempt: SQLite error
                 }
                 file.sync_queued = true;
             }

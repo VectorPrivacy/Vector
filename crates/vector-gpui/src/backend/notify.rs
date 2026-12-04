@@ -363,7 +363,7 @@ pub fn logged_in() {
 /// "unsupported".
 #[cfg(target_family = "wasm")]
 pub fn web_permission() -> String {
-    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default();
+    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default(); // i18n-exempt: JS global
     if n.is_undefined() {
         return "unsupported".into();
     }
@@ -373,7 +373,7 @@ pub fn web_permission() -> String {
 /// The browser's own prompt. Called straight from a tap: it refuses a prompt without one.
 #[cfg(target_family = "wasm")]
 pub fn web_request_permission() {
-    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default();
+    let n = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()).unwrap_or_default(); // i18n-exempt: JS global
     if let Ok(ask) = js_sys::Reflect::get(&n, &"requestPermission".into())
         && let Ok(ask) = ask.dyn_into::<js_sys::Function>()
     {

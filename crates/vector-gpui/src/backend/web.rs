@@ -42,7 +42,7 @@ async fn mount_storage() -> String {
     };
     match mounted {
         Ok(()) => level,
-        Err(e) => format!("memory ({level} failed: {e})"),
+        Err(e) => format!("memory ({level} failed: {e})"), // i18n-exempt: storage log
     }
 }
 
@@ -60,7 +60,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         vector_core::db::set_download_dir(PathBuf::from("/downloads"));
         super::device::init(Some(data_dir.clone()));
         vector_core::VectorCore::init(vector_core::CoreConfig { data_dir, event_emitter: Some(Box::new(Emitter)) })
-            .map_err(|e| format!("vector-core init: {e}"))?;
+            .map_err(|e| format!("vector-core init: {e}"))?; // i18n-exempt: developer error
         super::notify::install();
         // spawn-detached: the processor serves whichever account is live, as on desktop.
         vector_core::rt::spawn(vector_core::profile::sync::start_profile_sync_processor(Arc::new(sync::ProfileHandler)));
