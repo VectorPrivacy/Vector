@@ -70,11 +70,16 @@ impl Fit {
     }
 }
 
+/// Threads for Hy on the CPU: two cores left to the UI on desktops, a phone's big cores.
+pub(crate) fn cpu_threads(phone: bool) -> usize {
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    if phone { n.min(4) } else { n.saturating_sub(2).clamp(2, 8) }
+}
+
 /// Where Hy would run here, before measuring: none on devices too small or lacking the
 /// instructions its kernels need, which would never reach [`Fit::Slower`].
 pub fn candidate(memory_mb: u64, phone: bool) -> Option<Device> {
-    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let cpu = Device::Cpu { threads: n.min(if phone { 4 } else { 8 }) };
+    let cpu = Device::Cpu { threads: cpu_threads(phone) };
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         let _ = cpu;

@@ -177,7 +177,7 @@ impl Model {
             if device == Device::Gpu {
                 backend = g::ggml_backend_init_by_type(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU, null());
                 if backend.is_null() {
-                    device = Device::Cpu { threads: std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) };
+                    device = Device::Cpu { threads: super::cpu_threads(false) };
                 }
             }
             if backend.is_null() {
@@ -190,9 +190,10 @@ impl Model {
             if let Device::Cpu { threads } = device {
                 let n = threads.max(1) as i32;
                 g::ggml_backend_cpu_set_n_threads(backend, n);
-                // Low priority and no spinning between ops: the UI threads always win the cores.
+                // No spinning between ops. Normal priority: macOS keeps low-priority threads on
+                // the efficiency cores, 11-300x slower; the thread count leaves cores for the UI.
                 let mut p = g::ggml_threadpool_params_default(n);
-                p.prio = g::ggml_sched_priority_GGML_SCHED_PRIO_LOW;
+                p.prio = g::ggml_sched_priority_GGML_SCHED_PRIO_NORMAL;
                 p.poll = 0;
                 pool = g::ggml_threadpool_new(&mut p);
                 if !pool.is_null() {
