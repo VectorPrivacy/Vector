@@ -137,6 +137,12 @@ fn fail(chat: &str, msg_id: &str, attachment_id: &str, reason: &str) -> bool {
 }
 
 /// The bytes a stopped download left to resume from: (bytes, total).
+#[cfg(target_family = "wasm")]
+fn partial(_attachment_id: &str) -> Option<(u64, Option<u64>)> {
+    None
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn partial(attachment_id: &str) -> Option<(u64, Option<u64>)> {
     let part = vector_core::resume::part_for(attachment_id).ok()?;
     vector_core::resume::read_checkpoint(&part).map(|c| (c.offset, c.total))
@@ -144,6 +150,9 @@ fn partial(attachment_id: &str) -> Option<(u64, Option<u64>)> {
 
 /// Every download of this account stopped part-way, by attachment id.
 pub fn paused() -> HashMap<String, (u64, Option<u64>)> {
+    #[cfg(target_family = "wasm")]
+    return HashMap::new();
+    #[cfg(not(target_family = "wasm"))]
     vector_core::resume::paused().into_iter().map(|(id, c)| (id, (c.offset, c.total))).collect()
 }
 
@@ -276,11 +285,16 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
         !active.cancelled()
     };
     // Files that go to disk anyway fetch through a checkpointed partial, so a stop resumes.
-    let resumable = !vector_core::media::ram::cache().admits(attachment.size) || vector_core::media::keep_media();
+    // The browser's store has no partial files: a stopped download there starts over.
+    let resumable = cfg!(not(target_family = "wasm"))
+        && (!vector_core::media::ram::cache().admits(attachment.size) || vector_core::media::keep_media());
     let fetch = async {
+        #[cfg(not(target_family = "wasm"))]
         if resumable {
-            VectorCore.download_attachment_resumable(&attachment, author.as_deref(), report).await
-        } else {
+            return VectorCore.download_attachment_resumable(&attachment, author.as_deref(), report).await;
+        }
+        let _ = resumable;
+        {
             VectorCore
                 .download_attachment_reporting(&attachment, author.as_deref(), 1024 * 1024 * 1024, report)
                 .await
@@ -322,6 +336,11 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
     let ram = vector_core::media::ram::cache();
     let in_memory = ram.admits(bytes.len() as u64);
     let keep = !in_memory || vector_core::media::keep_media();
+    #[cfg(target_family = "wasm")]
+    if keep && let Err(e) = vector_core::media::store::keep_sealed(&bytes, hash32, mime, vector_core::db::media_store::Origin::Sealed).await {
+        return fail(&chat, &msg_id, &attachment_id, &e);
+    }
+    #[cfg(not(target_family = "wasm"))]
     let bytes = if keep {
         let kept = vector_core::db::blocking_bound(move || {
             let r = vector_core::media::store::keep_sealed(
@@ -436,6 +455,9 @@ pub async fn bytes(hash: Option<[u8; 32]>, path: String) -> Option<Vec<u8>> {
     if path.is_empty() {
         return None;
     }
+    #[cfg(target_family = "wasm")]
+    return vector_core::webfiles::read(std::path::Path::new(&path)).await.ok();
+    #[cfg(not(target_family = "wasm"))]
     tokio::fs::read(path).await.ok()
 }
 

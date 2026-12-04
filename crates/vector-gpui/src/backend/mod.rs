@@ -11,13 +11,7 @@ pub mod archive {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__archive.rs"));
 }
 pub mod pasted;
-#[cfg(not(target_family = "wasm"))]
 pub mod attachments;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod attachments {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__attachments.rs"));
-}
 pub mod chatlist;
 pub mod badges;
 pub mod bunker;
