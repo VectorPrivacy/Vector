@@ -225,6 +225,7 @@ impl VectorApp {
         let balance = self.pivx_wallet.as_ref().and_then(|w| w.balance).unwrap_or(0.);
         if balance >= MAX_BALANCE {
             let mut p = crate::kit::Popup::notice(t::pivx_balance_high_title());
+            // t-args: the cap is the limit.
             p.text = Some(t::pivx_balance_high_text(balance, MAX_BALANCE));
             self.popup = Some((p, super::PopupAct::Notice));
             return cx.notify();

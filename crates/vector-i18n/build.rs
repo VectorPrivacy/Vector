@@ -60,6 +60,12 @@ fn main() {
     for u in &units {
         writeln!(out, "    {},", u.vars.is_empty()).unwrap();
     }
+    writeln!(out, "];\n/// Each generated function that takes two or more values, with its parameters in order.").unwrap();
+    writeln!(out, "pub const PARAMS: &[(&str, &[&str])] = &[").unwrap();
+    for u in units.iter().filter(|u| u.vars.len() >= 2) {
+        let names: Vec<String> = u.vars.keys().map(|v| format!("{:?}", scan::fn_name(v))).collect();
+        writeln!(out, "    ({:?}, &[{}]),", scan::fn_name(&u.id), names.join(", ")).unwrap();
+    }
     writeln!(out, "];\n").unwrap();
     let compiled = compile(&texts);
     plain(&units, &texts, &compiled, &mut out);

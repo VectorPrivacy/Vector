@@ -479,7 +479,8 @@ pub struct Settings {
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
-#[derive(Default)]
+/// The app holds the live copy, so a download outlives the Settings page it started on.
+#[derive(Clone, Default)]
 pub struct TranslateView {
     /// A language being added, and how far, 0 to 1000.
     pub busy: Option<(&'static str, std::sync::Arc<std::sync::atomic::AtomicU32>)>,
@@ -617,6 +618,8 @@ pub enum Act {
     /// Fetch Hy-MT3, or remove it.
     TranslateHyGet,
     TranslateHyRemove,
+    /// Hy-MT3 (true) or Firefox Translations does the translating; the other only stands in.
+    TranslateEngine(bool),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -1083,48 +1086,29 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(line("translate-into", t::settings_translate_into(), None, dropdown("translate-into", into, &to, s, on), on));
 
     let typical = vector_translate::catalog::direction("de", "en", tr::phone()).map_or(0, |d| d.size());
-    col = col.child(group_label(&t::settings_translate_engine(), false)).child(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .px(px(12.))
-            .py(px(10.))
-            .rounded(px(8.))
-            .bg(c(0x1b1b1b))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_translate_engine_firefox()))
-                            .child(
-                                div()
-                                    .px(px(6.))
-                                    .py(px(1.))
-                                    .rounded(px(4.))
-                                    .bg(white_a(0.08))
-                                    .text_size(px(11.))
-                                    .line_height(px(15.))
-                                    .text_color(c(0xb2b2b2))
-                                    .child(t::settings_translate_recommended()),
-                            ),
-                    )
-                    .child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0x8a8a8a)).child(t::settings_translate_engine_firefox_detail(size(typical)))),
-            )
-            .child(svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2))),
-    );
     #[cfg(not(target_family = "wasm"))]
-    if tr::hy_candidate().is_some() {
-        col = col.child(div().mt(px(6.)).child(hy_card(s, on)));
+    let (hy_shown, hy_chosen, hy_recommended) = (
+        tr::hy_candidate().is_some(),
+        tr::hy_chosen() && tr::hy_on(),
+        tr::hy_fit() == Some(vector_translate::hy::Fit::Recommended),
+    );
+    #[cfg(target_family = "wasm")]
+    let (hy_shown, hy_chosen, hy_recommended) = (false, false, false);
+    col = col.child(group_label(&t::settings_translate_engine(), false)).child(engine_row(
+        "translate-engine-firefox",
+        t::settings_translate_engine_firefox(),
+        !hy_recommended,
+        t::settings_translate_engine_firefox_detail(size(typical)),
+        None,
+        hy_shown.then(|| check_mark(!hy_chosen)),
+        (hy_shown && hy_chosen).then_some(false),
+        on,
+    ));
+    #[cfg(not(target_family = "wasm"))]
+    if hy_shown {
+        col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen, hy_recommended, on)));
     }
+
 
     col = col.child(group_label(&t::settings_translate_languages(), false));
     let ready = tr::ready_from(&to);
@@ -1182,7 +1166,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(div().text_size(px(13.)).text_color(c(0x8a8a8a)).child(t::translate_downloading(tr::name(lang), size(bytes), p / 10)))
+                .child(div().text_size(px(13.)).text_color(c(0x8a8a8a)).child(t::translate_downloading(tr::name(lang), p / 10, size(bytes))))
                 .child(
                     div()
                         .w(px(64.))
@@ -1232,9 +1216,76 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     col.into_any_element()
 }
 
-/// Hy-MT3's card: get it, watch it arrive and measure, then switch it on or off.
+/// One engine in the picker; `pick` (Hy or not) switches to it when it's not in use.
+#[allow(clippy::too_many_arguments)]
+fn engine_row(
+    id: &'static str,
+    name: SharedString,
+    recommended: bool,
+    detail: SharedString,
+    note: Option<SharedString>,
+    right: Option<AnyElement>,
+    pick: Option<bool>,
+    on: &OnAct,
+) -> AnyElement {
+    let row = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .px(px(12.))
+        .py(px(10.))
+        .rounded(px(8.))
+        .bg(c(0x1b1b1b))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(name))
+                        .when(recommended, |d| {
+                            d.child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(white_a(0.08))
+                                    .text_size(px(11.))
+                                    .line_height(px(15.))
+                                    .text_color(c(0xb2b2b2))
+                                    .child(t::settings_translate_recommended()),
+                            )
+                        }),
+                )
+                .child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0x8a8a8a)).child(detail))
+                .when_some(note, |d, n| d.child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0xb2b2b2)).child(n))),
+        )
+        .when_some(right, |d, r| d.child(r));
+    match pick {
+        Some(hy) => row.cursor_pointer().hover(|d| d.bg(c(0x222222))).on_click(click(on, move || Act::TranslateEngine(hy))).into_any_element(),
+        None => row.into_any_element(),
+    }
+}
+
+/// The picker's mark: a check on the engine in use, an empty space the same size on the other.
+fn check_mark(chosen: bool) -> AnyElement {
+    if chosen {
+        svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2)).into_any_element()
+    } else {
+        div().size(px(18.)).flex_shrink_0().into_any_element()
+    }
+}
+
+/// Hy-MT3 in the picker: get it, watch it arrive and measure, then pick it or remove it.
 #[cfg(not(target_family = "wasm"))]
-fn hy_card(s: &Settings, on: &OnAct) -> AnyElement {
+fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;
     use vector_translate::hy::{FILE, Fit};
     let size = crate::media::format_bytes_with(FILE.size as f64, 1, false);
@@ -1264,47 +1315,33 @@ fn hy_card(s: &Settings, on: &OnAct) -> AnyElement {
             .on_click(click(on, || Act::TranslateHyRemove))
             .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff)))
     };
-    let control: AnyElement = match &s.translate.hy_busy {
+    let usable = installed && s.translate.hy_busy.is_none() && fit != Some(Fit::No);
+    let right: AnyElement = match &s.translate.hy_busy {
         Some(p) => {
             let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
             let text = if p >= 1000 { t::settings_translate_hy_measuring() } else { t::settings_translate_hy_downloading(p / 10) };
             div().flex_shrink_0().text_size(px(13.)).text_color(c(0x8a8a8a)).child(text).into_any_element()
         }
         None if !installed => small_button("translate-hy-get", t::settings_translate_hy_get(size.clone()), || Act::TranslateHyGet, on),
-        None if fit == Some(Fit::No) => remove().into_any_element(),
-        None => {
-            let value = tr::hy_wanted();
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .flex_shrink_0()
-                .child(remove())
-                .child(toggle("tg-translateHy", value, s.flipped.contains("translateHy"), click(on, move || Act::Toggle("translateHy", !value))))
-                .into_any_element()
-        }
+        None => div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .flex_shrink_0()
+            .child(remove())
+            .when(usable, |d| d.child(check_mark(chosen)))
+            .into_any_element(),
     };
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .px(px(12.))
-        .py(px(10.))
-        .rounded(px(8.))
-        .bg(c(0x1b1b1b))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_translate_engine_hy()))
-                .child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0x8a8a8a)).child(t::settings_translate_engine_hy_detail(size)))
-                .when_some(note, |d, n| d.child(div().text_size(px(13.)).line_height(px(17.)).text_color(c(0xb2b2b2)).child(n))),
-        )
-        .child(control)
-        .into_any_element()
+    engine_row(
+        "translate-engine-hy",
+        t::settings_translate_engine_hy(),
+        recommended,
+        t::settings_translate_engine_hy_detail(size),
+        note,
+        Some(right),
+        (usable && !chosen).then_some(true),
+        on,
+    )
 }
 
 fn display_block(s: &Settings, on: &OnAct) -> AnyElement {

@@ -244,11 +244,12 @@ fn link_title(p: &Peer) -> Option<SharedString> {
         return None;
     }
     let usual = p.rtt_floor_ms > 0 && p.rtt_ms.saturating_sub(p.rtt_floor_ms) >= 50;
+    let usual_ms = p.rtt_floor_ms;
     Some(match (usual, p.direct) {
-        (true, true) => t::voice_path_usual_direct(p.rtt_ms, p.rtt_floor_ms, p.loss_pct),
-        (true, false) => t::voice_path_usual_relay(p.rtt_ms, p.rtt_floor_ms, p.loss_pct),
-        (false, true) => t::voice_path_direct(p.rtt_ms, p.loss_pct),
-        (false, false) => t::voice_path_relay(p.rtt_ms, p.loss_pct),
+        (true, true) => t::voice_path_usual_direct(p.loss_pct, p.rtt_ms, usual_ms),
+        (true, false) => t::voice_path_usual_relay(p.loss_pct, p.rtt_ms, usual_ms),
+        (false, true) => t::voice_path_direct(p.loss_pct, p.rtt_ms),
+        (false, false) => t::voice_path_relay(p.loss_pct, p.rtt_ms),
     })
 }
 

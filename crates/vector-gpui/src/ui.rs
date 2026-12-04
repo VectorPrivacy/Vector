@@ -430,6 +430,8 @@ pub struct VectorApp {
     translations: Rc<RefCell<crate::translation::Translations>>,
     /// A model download under way, which the translation cards wait on.
     translate_fetching: bool,
+    /// Settings' translation downloads, kept while Settings is closed.
+    translate_view: crate::settings::TranslateView,
     /// The open chat's rows changed: Auto Translate looks for new messages on the next render.
     translate_auto_due: bool,
     translate_ticking: bool,
@@ -1335,6 +1337,7 @@ impl VectorApp {
             poll_voting: HashSet::new(),
             translations: Default::default(),
             translate_fetching: false,
+            translate_view: Default::default(),
             translate_auto_due: false,
             translate_ticking: false,
             channel_editor: None,
@@ -18764,7 +18767,7 @@ impl VectorApp {
             phone: false,
             slim_geo: Default::default(),
             langs: Default::default(),
-            translate: Default::default(),
+            translate: self.translate_view.clone(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -20444,9 +20447,9 @@ impl VectorApp {
                 }
                 self.media.borrow_mut().audio.auto_transcribe = None;
             }
-            Act::Toggle("translateHy", value) => {
-                s.flipped.insert("translateHy");
-                backend::translate::set_hy(value);
+            Act::TranslateEngine(hy) => {
+                backend::translate::choose_hy(hy);
+                crate::pane::notify(&self.panes.timeline, cx);
             }
             Act::Toggle(key, value) => {
                 let Some(t) = crate::settings::toggle_of(key) else { return };
@@ -20905,16 +20908,18 @@ impl VectorApp {
                     return;
                 }
                 let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-                s.translate.hy_busy = Some(progress.clone());
-                s.translate.hy_failed = None;
+                self.translate_state(|v| {
+                    v.hy_busy = Some(progress.clone());
+                    v.hy_failed = None;
+                });
                 let rx = backend::run(backend::translate::hy_download(progress));
                 cx.spawn(async move |this, cx| {
                     let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
                     this.update(cx, |this, cx| {
-                        if let Some(s) = this.settings.as_mut() {
-                            s.translate.hy_busy = None;
-                            s.translate.hy_failed = res.err();
-                        }
+                        this.translate_state(|v| {
+                            v.hy_busy = None;
+                            v.hy_failed = res.clone().err();
+                        });
                         cx.notify();
                     })
                     .ok();
@@ -20924,7 +20929,7 @@ impl VectorApp {
                     cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                     let going = this
                         .update(cx, |this, cx| {
-                            let on = this.settings.as_ref().is_some_and(|s| s.translate.hy_busy.is_some());
+                            let on = this.translate_view.hy_busy.is_some();
                             if on {
                                 cx.notify();
                             }

@@ -182,25 +182,16 @@ impl VectorApp {
     fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
             Job::Translate { id, text, writer, asked, from, to } => {
-                let (rx, better) = backend::translate::translate_refined(text.clone(), writer, asked, from, to);
+                let rx = backend::translate::translate(text, writer, asked, from, to);
                 cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
-                    let landed = this.update(cx, |this, cx| {
+                    this.update(cx, |this, cx| {
                         let next = this.translations.borrow_mut().landed(&id, outcome, backend::translate::need_bytes);
                         if let Some(job) = next {
                             this.translate_job(job, cx);
                         }
                         this.translate_tick(cx);
                         crate::pane::notify(&this.panes.timeline, cx);
-                    });
-                    if landed.is_err() {
-                        return;
-                    }
-                    let Ok(outcome) = better.await else { return };
-                    this.update(cx, |this, cx| {
-                        if this.translations.borrow_mut().refined(&id, &text, outcome) {
-                            crate::pane::notify(&this.panes.timeline, cx);
-                        }
                     })
                     .ok();
                 })
@@ -221,9 +212,7 @@ impl VectorApp {
                         for job in jobs {
                             this.translate_job(job, cx);
                         }
-                        if let Some(s) = this.settings.as_mut() {
-                            s.translate.busy = None;
-                        }
+                        this.translate_state(|v| v.busy = None);
                         crate::pane::notify(&this.panes.timeline, cx);
                         cx.notify();
                     })
@@ -239,20 +228,24 @@ impl VectorApp {
         if self.translate_fetching {
             return;
         }
-        let Some(s) = self.settings.as_mut() else { return };
+        if self.settings.is_none() {
+            return;
+        }
         let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-        s.translate.busy = Some((lang, progress.clone()));
-        s.translate.failed = None;
+        self.translate_state(|v| {
+            v.busy = Some((lang, progress.clone()));
+            v.failed = None;
+        });
         self.translate_fetching = true;
         let rx = backend::run(backend::translate::download(need, progress));
         cx.spawn(async move |this, cx| {
             let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
             this.update(cx, |this, cx| {
                 this.translate_fetching = false;
-                if let Some(s) = this.settings.as_mut() {
-                    s.translate.busy = None;
-                    s.translate.failed = res.as_ref().err().cloned();
-                }
+                this.translate_state(|v| {
+                    v.busy = None;
+                    v.failed = res.as_ref().err().cloned();
+                });
                 let jobs = this.translations.borrow_mut().downloaded(res.map(|_| ()));
                 for job in jobs {
                     this.translate_job(job, cx);
@@ -266,7 +259,7 @@ impl VectorApp {
             cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
             let going = this
                 .update(cx, |this, cx| {
-                    let on = this.settings.as_ref().is_some_and(|s| s.translate.busy.is_some());
+                    let on = this.translate_view.busy.is_some();
                     if on {
                         cx.notify();
                     }
@@ -278,6 +271,14 @@ impl VectorApp {
             }
         })
         .detach();
+    }
+
+    /// Changes the translation downloads' state, in the app's copy and the open Settings page's.
+    pub(super) fn translate_state(&mut self, f: impl Fn(&mut crate::settings::TranslateView)) {
+        f(&mut self.translate_view);
+        if let Some(s) = self.settings.as_mut() {
+            f(&mut s.translate);
+        }
     }
 
     /// Redraws the tags while a download's percentage moves.

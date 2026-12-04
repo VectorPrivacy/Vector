@@ -75,28 +75,30 @@ pub fn hy_installed() -> bool {
     store().is_some_and(|s| s.has_hy())
 }
 
-/// Hy switched on here, whether or not it can run yet.
-pub fn hy_wanted() -> bool {
+/// Hy-MT3 picked as the engine here, whether or not it can run yet.
+pub fn hy_chosen() -> bool {
     super::device::get(HY_KEY).as_deref() == Some("1")
 }
 
-/// Hy is translating.
+/// Hy can translate here: as the engine, or standing in where Firefox can't.
 pub fn hy_on() -> bool {
     translator().is_some_and(|t| t.hy())
 }
 
-pub fn set_hy(on: bool) {
+/// Picks Hy-MT3 (true) or Firefox Translations as the engine.
+pub fn choose_hy(on: bool) {
     super::device::set(HY_KEY, if on { "1" } else { "0" });
     apply_hy();
 }
 
 fn apply_hy() {
     let Some(tr) = translator() else { return };
-    let config = match (hy_candidate(), hy_wanted() && hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
+    let config = match (hy_candidate(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
         (Some(device), true) => Some(hy::service::Config { path: tr.store().hy_path(), device }),
         _ => None,
     };
     tr.set_hy(config);
+    tr.set_prefer_hy(hy_chosen());
 }
 
 /// Fetches Hy's model, measures this device on it, and switches Hy on where it's fast enough.
@@ -117,7 +119,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     let speed = rx.await.map_err(|_| crate::t::translate_unsaved().to_string())??;
     vector_core::log_info!("[Translate] Hy-MT3 decodes {speed:.1} tokens/s here");
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
-    set_hy(hy::Fit::of(speed) != hy::Fit::No);
+    choose_hy(hy::Fit::of(speed) != hy::Fit::No);
     Ok(())
 }
 
@@ -125,6 +127,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
     tr.set_hy(None);
+    tr.set_prefer_hy(false);
     let _ = tr.store().remove_hy();
     super::device::set(HY_KEY, "0");
 }
@@ -365,38 +368,6 @@ pub fn translate(text: String, writer: vector_translate::Writer, asked: bool, fr
         }
     }
     rx
-}
-
-/// [`translate`], with Hy's better version arriving at the second receiver where it does
-/// better than the instant one; that receiver is cancelled when nothing better is coming.
-pub fn translate_refined(
-    text: String,
-    writer: vector_translate::Writer,
-    asked: bool,
-    from: Option<String>,
-    to: String,
-) -> (futures::channel::oneshot::Receiver<Outcome>, futures::channel::oneshot::Receiver<Outcome>) {
-    let (tx, rx) = futures::channel::oneshot::channel();
-    let (rtx, rrx) = futures::channel::oneshot::channel();
-    match translator() {
-        Some(t) => t.translate_refined(
-            text,
-            writer,
-            asked,
-            from,
-            to,
-            Box::new(move |o| {
-                let _ = tx.send(o);
-            }),
-            Box::new(move |o| {
-                let _ = rtx.send(o);
-            }),
-        ),
-        None => {
-            let _ = tx.send(Outcome::Failed(crate::t::translate_unsaved().to_string()));
-        }
-    }
-    (rx, rrx)
 }
 
 /// A language's name, as the app shows Whisper's.

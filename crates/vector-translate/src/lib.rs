@@ -10,7 +10,8 @@ pub mod lid;
 pub mod store;
 pub mod text;
 
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use catalog::{Direction, FileKind};
@@ -321,13 +322,18 @@ fn main_script(text: &str) -> Option<usize> {
     (n > 0 && n * 2 > letters).then_some(i)
 }
 
-/// Whether `out` is still mostly in `src`'s script though `to` isn't written in it: a model that
-/// couldn't read its input copies it through.
+/// Whether a third or more of `src`'s letters in its own script are still in `out`, though `to`
+/// isn't written in it: a model that couldn't read its input copies it through, whole or in part.
+/// Letters, not shares of `out`, since one Han character carries a word.
 pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
     let Some(s) = main_script(src) else { return false };
     let base = to.split('-').next().unwrap_or(to);
     let written_in = |i: usize| SCRIPTS[i].1.contains(&base) || (base == "ja" && matches!(i, 1 | 2));
-    !written_in(s) && main_script(out) == Some(s)
+    !written_in(s) && script_letters(out, s) * 3 >= script_letters(src, s)
+}
+
+fn script_letters(text: &str, script: usize) -> u32 {
+    text.chars().filter(|c| c.is_alphabetic() && SCRIPTS[script].0.iter().any(|r| r.contains(c))).count() as u32
 }
 
 /// Whether a writer's Chinese is traditional, from their other messages.
@@ -340,9 +346,38 @@ pub fn writes_traditional<'a>(messages: impl IntoIterator<Item = &'a str> + Clon
 pub fn detect_for(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, hant: bool, reader: Option<&str>, known: &dyn Fn(&str) -> bool) -> Detected {
     match detect_among(id, text, prior, reader, known) {
         Detected::Unknown => by_script(id.labels(), text, prior, hant, known),
-        Detected::Lang(l, p) if l == "zh-Hans" && hant && !simplified(text) => Detected::Lang("zh-Hant".into(), p),
+        Detected::Lang(l, p) => match han_writing(text) {
+            Some(Han { kana: true, .. }) if l.starts_with("zh") => Detected::Lang("ja".into(), p),
+            Some(Han { kana: false, han }) if l == "ja" && han >= JA_WITHOUT_KANA => Detected::Lang(chinese(text, hant), p),
+            _ if l == "zh-Hans" && hant && !simplified(text) => Detected::Lang("zh-Hant".into(), p),
+            _ => Detected::Lang(l, p),
+        },
         d => d,
     }
+}
+
+/// Japanese prose this long always carries kana; the identifier, trained on longer text, still
+/// calls kana-free Chinese Japanese.
+const JA_WITHOUT_KANA: u32 = 4;
+
+struct Han {
+    han: u32,
+    kana: bool,
+}
+
+/// Han characters in `text`'s prose and whether kana is among them; `None` without Han.
+fn han_writing(text: &str) -> Option<Han> {
+    let mut w = Han { han: 0, kana: false };
+    for c in prose(text).chars() {
+        w.kana |= matches!(c, '\u{3040}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}');
+        w.han += matches!(c, '\u{4e00}'..='\u{9fff}' | '\u{3400}'..='\u{4dbf}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{2ffff}') as u32;
+    }
+    (w.han > 0).then_some(w)
+}
+
+/// Chinese text's variant: its own characters first, then what its writer usually writes.
+fn chinese(text: &str, hant: bool) -> String {
+    if traditional(text) || (hant && !simplified(text)) { "zh-Hant".into() } else { "zh-Hans".into() }
 }
 
 pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
@@ -352,7 +387,8 @@ pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 pub type Writer = std::sync::Arc<Vec<String>>;
 
 enum Job {
-    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, refine: Option<Reply> },
+    /// `firefox_only`: Hy already failed this one.
+    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, firefox_only: bool },
     Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
     Forget(String),
 }
@@ -366,6 +402,7 @@ pub struct Translator {
     phone: bool,
     #[cfg(feature = "hy")]
     hy: hy::service::Service,
+    prefer_hy: Arc<AtomicBool>,
 }
 
 impl Translator {
@@ -377,6 +414,8 @@ impl Translator {
         let hy = hy::service::Service::default();
         #[cfg(feature = "hy")]
         let hy_at = hy.clone();
+        let prefer_hy = Arc::new(AtomicBool::new(false));
+        let (prefer_at, again) = (prefer_hy.clone(), tx.clone());
         std::thread::Builder::new()
             .name("translate".into())
             .spawn(move || {
@@ -389,6 +428,8 @@ impl Translator {
                     cap: if phone { 2 } else { 4 },
                     #[cfg(feature = "hy")]
                     hy: hy_at,
+                    prefer_hy: prefer_at,
+                    again,
                 }
                 .run(rx)
             })
@@ -399,7 +440,17 @@ impl Translator {
             phone,
             #[cfg(feature = "hy")]
             hy,
+            prefer_hy,
         }
+    }
+
+    /// Which engine translates where both can: the other is only the fallback.
+    pub fn set_prefer_hy(&self, on: bool) {
+        self.prefer_hy.store(on, Ordering::Relaxed);
+    }
+
+    pub fn prefers_hy(&self) -> bool {
+        self.prefer_hy.load(Ordering::Relaxed)
     }
 
     /// Hy on, with its model and where it runs, or off.
@@ -438,14 +489,7 @@ impl Translator {
     /// messages as the prior (see [`detect`]). `asked`: the reader asked for this message, so
     /// doubts it's in their language; an automatic translation takes no such hint.
     pub fn translate(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply) {
-        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, refine: None });
-    }
-
-    /// [`Translator::translate`], and where Hy does better than the instant Firefox translation
-    /// `reply` gets, Hy's arrives at `refine` some seconds later. `refine` is dropped unrun when
-    /// there's nothing better to come.
-    pub fn translate_refined(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, refine: Reply) {
-        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, refine: Some(refine) });
+        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, firefox_only: false });
     }
 
     pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
@@ -461,9 +505,7 @@ impl Translator {
 /// What the Firefox worker made of a job.
 enum Step {
     Now(Outcome),
-    /// Firefox's translation, and Hy's to follow from this language.
-    Then(Outcome, String),
-    /// Hy's alone, from this language.
+    /// Hy's, from this language.
     Hy(String),
 }
 
@@ -484,6 +526,9 @@ struct Worker {
     cap: usize,
     #[cfg(feature = "hy")]
     hy: hy::service::Service,
+    prefer_hy: Arc<AtomicBool>,
+    /// Back to this worker: Firefox's turn when Hy fails.
+    again: mpsc::Sender<Job>,
 }
 
 fn hy_reads(lang: &str) -> bool {
@@ -500,28 +545,24 @@ fn hy_reads(lang: &str) -> bool {
 #[derive(Debug)]
 enum Plan {
     Firefox(Vec<&'static Direction>),
-    /// Firefox now, Hy's better one after.
-    FirefoxThenHy(Vec<&'static Direction>),
     Hy,
     Missing(Vec<&'static Direction>),
     Unsupported(String),
 }
 
-fn plan(store: &Store, from: &str, to: &str, phone: bool, hy: bool) -> Plan {
+/// One engine per translation: the preferred one where it can, else whichever can.
+fn plan(store: &Store, from: &str, to: &str, phone: bool, hy: bool, prefer_hy: bool) -> Plan {
     let hy_can = hy && hy_reads(from) && hy_reads(to);
-    #[cfg(feature = "hy")]
-    let hy_better = hy_can && hy::better(from, to);
-    #[cfg(not(feature = "hy"))]
-    let hy_better = false;
     let route = if catalog::known(from) { catalog::route(from, to, phone) } else { None };
     match route {
         Some(r) => {
             let missing: Vec<_> = r.iter().copied().filter(|d| !store.installed(d)).collect();
-            match (missing.is_empty(), hy_better, hy_can) {
-                (true, true, _) => Plan::FirefoxThenHy(r),
-                (true, false, _) => Plan::Firefox(r),
-                (false, _, true) => Plan::Hy,
-                (false, _, false) => Plan::Missing(missing),
+            if hy_can && (prefer_hy || !missing.is_empty()) {
+                Plan::Hy
+            } else if missing.is_empty() {
+                Plan::Firefox(r)
+            } else {
+                Plan::Missing(missing)
             }
         }
         None if hy_can => Plan::Hy,
@@ -552,18 +593,12 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, writer, asked, from, to, reply, refine } => {
-                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to)))
+                Job::Translate { text, writer, asked, from, to, reply, firefox_only } => {
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to, firefox_only)))
                         .unwrap_or_else(|_| Step::Now(Outcome::Failed("the translation engine stopped".into())));
                     match out {
                         Step::Now(o) => reply(o),
-                        Step::Then(o, from) => {
-                            reply(o);
-                            if let Some(refine) = refine {
-                                self.hy_job(text, from, to, refine);
-                            }
-                        }
-                        Step::Hy(from) => self.hy_job(text, from, to, reply),
+                        Step::Hy(from) => self.hy_job(text, writer, from, to, reply),
                     }
                 }
                 Job::Detect { text, writer, reply } => {
@@ -611,25 +646,26 @@ impl Worker {
         false
     }
 
+    /// Hy's translation, or on any failure (copied through untranslated included) Firefox's.
     #[cfg(feature = "hy")]
-    fn hy_job(&self, text: String, from: String, to: String, reply: Reply) {
-        let (lang, src, target) = (from.clone(), text.clone(), to.clone());
-        self.hy.submit(from, to, text, Box::new(move |r| {
-            reply(match r {
-                Ok(text) if untranslated(&src, &text, &target) => Outcome::NoTranslation(lang),
-                Ok(text) => Outcome::Done { text, from: lang, engine: Engine::Hy },
-                Err(e) => Outcome::Failed(e),
-            })
+    fn hy_job(&self, text: String, writer: Writer, from: String, to: String, reply: Reply) {
+        let (lang, src, target, again) = (from.clone(), text.clone(), to.clone(), self.again.clone());
+        self.hy.submit(from, to, text, Box::new(move |r| match r {
+            Ok(text) if !untranslated(&src, &text, &target) => reply(Outcome::Done { text, from: lang, engine: Engine::Hy }),
+            _ => {
+                let _ = again.send(Job::Translate { text: src, writer, asked: true, from: Some(lang), to: target, reply, firefox_only: true });
+            }
         }));
     }
 
     #[cfg(not(feature = "hy"))]
-    fn hy_job(&self, _: String, _: String, _: String, reply: Reply) {
+    fn hy_job(&self, _: String, _: Writer, _: String, _: String, reply: Reply) {
         reply(Outcome::Failed("Hy is not in this build".into()));
     }
 
-    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str) -> Step {
-        let hy = self.hy_on();
+    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, firefox_only: bool) -> Step {
+        let hy = self.hy_on() && !firefox_only;
+        let prefer_hy = self.prefer_hy.load(Ordering::Relaxed);
         let from = match from {
             Some(f) => f,
             None => {
@@ -643,7 +679,7 @@ impl Worker {
                 }
                 match self.detect(text, writer, asked.then_some(to), hy) {
                     Ok(Detected::Lang(lang, p)) => {
-                        if p < SURE && matches!(plan(&self.store, &lang, to, self.phone, hy), Plan::Missing(_)) {
+                        if p < SURE && matches!(plan(&self.store, &lang, to, self.phone, hy, prefer_hy), Plan::Missing(_)) {
                             return Step::Now(Outcome::Unknown);
                         }
                         lang
@@ -657,20 +693,20 @@ impl Worker {
         if from == to {
             return Step::Now(Outcome::Same(from));
         }
-        let (route, then_hy) = match plan(&self.store, &from, to, self.phone, hy) {
-            Plan::Firefox(r) => (r, false),
-            Plan::FirefoxThenHy(r) => (r, true),
+        let hy_can = hy && hy_reads(&from) && hy_reads(to);
+        let route = match plan(&self.store, &from, to, self.phone, hy, prefer_hy) {
+            Plan::Firefox(r) => r,
             Plan::Hy => return Step::Hy(from),
             Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
             Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
         };
         let out = match self.run_route(&route, text) {
             Ok(out) => out,
-            Err(_) if then_hy => return Step::Hy(from),
+            Err(_) if hy_can => return Step::Hy(from),
             Err(e) => return Step::Now(Outcome::Failed(e)),
         };
         if untranslated(text, &out, to) {
-            if hy && hy_reads(&from) && hy_reads(to) {
+            if hy_can {
                 return Step::Hy(from);
             }
             // Chinese read as the wrong variant passes through its model unread.
@@ -680,7 +716,7 @@ impl Worker {
                 _ => None,
             };
             if let Some(other) = other
-                && let Plan::Firefox(r) | Plan::FirefoxThenHy(r) = plan(&self.store, other, to, self.phone, false)
+                && let Plan::Firefox(r) = plan(&self.store, other, to, self.phone, false, false)
                 && let Ok(out) = self.run_route(&r, text)
                 && !untranslated(text, &out, to)
             {
@@ -688,8 +724,7 @@ impl Worker {
             }
             return Step::Now(Outcome::NoTranslation(from));
         }
-        let done = Outcome::Done { text: out, from: from.clone(), engine: Engine::Firefox };
-        if then_hy { Step::Then(done, from) } else { Step::Now(done) }
+        Step::Now(Outcome::Done { text: out, from, engine: Engine::Firefox })
     }
 
     fn run_route(&mut self, route: &[&'static Direction], text: &str) -> Result<String, String> {
@@ -887,23 +922,23 @@ mod tests {
     #[test]
     fn firefox_alone_without_hy() {
         let store = store_with(&[("de", "en")]);
-        assert!(matches!(plan(&store, "de", "en", false, false), Plan::Firefox(_)));
-        assert!(matches!(plan(&store, "it", "en", false, false), Plan::Missing(m) if m.len() == 1));
-        assert!(matches!(plan(&store, "sw", "en", false, false), Plan::Unsupported(l) if l == "sw"));
+        assert!(matches!(plan(&store, "de", "en", false, false, false), Plan::Firefox(_)));
+        assert!(matches!(plan(&store, "it", "en", false, false, false), Plan::Missing(m) if m.len() == 1));
+        assert!(matches!(plan(&store, "sw", "en", false, false, false), Plan::Unsupported(l) if l == "sw"));
         let _ = std::fs::remove_dir_all(store.root());
     }
 
     #[cfg(feature = "hy")]
     #[test]
-    fn hy_takes_what_it_wins_and_what_firefox_lacks() {
+    fn one_engine_translates_and_the_other_only_stands_in() {
         let store = store_with(&[("de", "en"), ("it", "en")]);
-        assert!(matches!(plan(&store, "de", "en", false, true), Plan::FirefoxThenHy(_)), "instant, then Hy's");
-        assert!(matches!(plan(&store, "it", "en", false, true), Plan::Firefox(_)), "a tie stays instant");
-        assert!(matches!(plan(&store, "pl", "en", false, true), Plan::Hy), "a tie not downloaded needs no download");
-        assert!(matches!(plan(&store, "en", "ko", false, true), Plan::Hy));
-        assert!(matches!(plan(&store, "sw", "en", false, true), Plan::Hy), "Hy only");
-        assert!(matches!(plan(&store, "bs", "en", false, true), Plan::Missing(_)), "Firefox only");
-        assert!(matches!(plan(&store, "en", "xx", false, true), Plan::Unsupported(l) if l == "xx"));
+        assert!(matches!(plan(&store, "de", "en", false, true, false), Plan::Firefox(_)), "Firefox chosen");
+        assert!(matches!(plan(&store, "de", "en", false, true, true), Plan::Hy), "Hy chosen");
+        assert!(matches!(plan(&store, "pl", "en", false, true, false), Plan::Hy), "Firefox's not downloaded: Hy stands in");
+        assert!(matches!(plan(&store, "sw", "en", false, true, false), Plan::Hy), "Hy only");
+        assert!(matches!(plan(&store, "bs", "en", false, true, true), Plan::Missing(_)), "Firefox only");
+        assert!(matches!(plan(&store, "en", "xx", false, true, true), Plan::Unsupported(l) if l == "xx"));
+        assert!(matches!(plan(&store, "de", "en", false, false, true), Plan::Firefox(_)), "Hy chosen but unable");
         let _ = std::fs::remove_dir_all(store.root());
     }
 
@@ -915,6 +950,9 @@ mod tests {
         assert!(!untranslated("Hello", "Hello", "de"), "Latin to Latin can't be told");
         assert!(untranslated("안녕하세요", "안녕하세요", "en"));
         assert!(!untranslated("猫", "ねこ", "ja"));
+        assert!(untranslated("貓說，抱歉英語不好。", "貓說, 抱歉 English unfavorable.", "en"), "half copied through");
+        assert!(!untranslated("我住在東京，很喜歡。", "I live in Tokyo and love it.", "en"));
+        assert!(!untranslated("Я живу в Москве и работаю в Яндексе.", "I live in Moscow and work at Яндекс.", "en"), "a name kept");
     }
 
     #[test]

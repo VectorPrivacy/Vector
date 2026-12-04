@@ -236,21 +236,6 @@ impl Translations {
         None
     }
 
-    /// Hy's better version of a translation already showing: swapped in place, shown or not as
-    /// the instant one was. A failure keeps the instant one.
-    pub fn refined(&mut self, id: &str, source: &str, outcome: vector_translate::Outcome) -> bool {
-        let Some(t) = self.by_msg.get_mut(id) else { return false };
-        let vector_translate::Outcome::Done { text, .. } = outcome else { return false };
-        match &mut t.phase {
-            Phase::Ready { text: shown, .. } if t.source == source => {
-                *shown = text;
-                t.rev = t.rev.wrapping_add(1);
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// A download ended: what waited on it translates again, or shows why it can't; what was
     /// waiting to be offered one tries again too.
     pub fn downloaded(&mut self, res: Result<(), String>) -> Vec<Job> {
@@ -327,7 +312,7 @@ pub fn tag(t: &Translation) -> Option<Atom> {
         Phase::Downloading { from, bytes, progress } => {
             let p = progress.load(Ordering::Relaxed).min(1000) / 10;
             let text = match from {
-                Some(l) => crate::t::translate_downloading(short(l), size(*bytes), p),
+                Some(l) => crate::t::translate_downloading(short(l), p, size(*bytes)),
                 None => crate::t::translate_downloading_detect(p),
             };
             (text, crate::t::translate_get_tip(), "")
