@@ -296,7 +296,7 @@ async fn fetch(
                 return Ok(());
             }
             Err(e) => {
-                vector_core::log_debug!("[Translate] {url}: {e}");
+                vector_core::log_warn!("[Translate] {url}: {e}");
                 last = e;
             }
         }
@@ -336,7 +336,7 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
             Err(e) if from == 0 => return Err(e.to_string()),
             Err(e) => e,
         };
-        vector_core::log_debug!("[Translate] {url}: {err} at {} bytes", sink.written());
+        vector_core::log_warn!("[Translate] {url}: {err} at {} bytes", sink.written());
         if sink.written() > from {
             resumes = 0;
         }
