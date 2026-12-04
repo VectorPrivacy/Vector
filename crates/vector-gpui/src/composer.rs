@@ -1090,6 +1090,11 @@ impl TextInput {
             return;
         }
         let item = cx.read_from_clipboard();
+        self.paste_item(item, window, cx);
+    }
+
+    /// What a paste brings: a picture or files go to the composer's attachments, text is typed.
+    fn paste_item(&mut self, item: Option<gpui::ClipboardItem>, window: &mut Window, cx: &mut Context<Self>) {
         if item.as_ref().and_then(|i| i.text()).is_none() {
             for entry in item.iter().flat_map(|i| i.entries()) {
                 match entry {
@@ -1430,6 +1435,11 @@ impl TextInput {
 }
 
 impl EntityInputHandler for TextInput {
+    /// The browser's own paste, which carries pictures as well as text.
+    fn paste(&mut self, item: gpui::ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_item(Some(item), window, cx);
+    }
+
     fn text_for_range(
         &mut self,
         range_utf16: Range<usize>,

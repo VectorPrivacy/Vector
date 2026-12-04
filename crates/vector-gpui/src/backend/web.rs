@@ -64,6 +64,9 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
             .map_err(|e| format!("vector-core init: {e}"))?; // i18n-exempt: developer error
         cache_key(&key_dir).await;
         serve_files();
+        gpui::web_files::set_drop_holder(|name, bytes| {
+            super::pasted::hold_named(bytes, &vector_core::crypto::sanitize_filename(name))
+        });
         // spawn-detached: lists the shared picture cache, keyed by URL; owns no account state.
         vector_core::rt::spawn(super::images::store::index());
         super::notify::install();

@@ -684,12 +684,9 @@ impl WebWindowInner {
         })
     }
 
-    /// Browsers only expose dropped files as `File` objects, never as
-    /// filesystem paths, so no `FileDrop` input can be synthesized: GPUI's
-    /// `ExternalPaths` consumers would try to read paths that don't exist.
-    /// The events are still intercepted so the browser doesn't navigate to
-    /// the dropped file. Delivering actual file drops would require plumbing
-    /// `File` contents through a web-specific channel.
+    /// Browsers expose dropped files as `File` objects, never as paths: each is read and handed
+    /// to the app's holder (`gpui::web_files::set_drop_holder`), which answers with the path
+    /// the drop then names. Without a holder the drop is only kept from navigating away.
     fn register_dragover(self: &Rc<Self>) -> EventListenerHandle {
         self.listen("dragover", move |event: JsValue| {
             let event: web_sys::DragEvent = event.unchecked_into();
@@ -698,9 +695,34 @@ impl WebWindowInner {
     }
 
     fn register_drop(self: &Rc<Self>) -> EventListenerHandle {
+        let this = Rc::clone(self);
         self.listen("drop", move |event: JsValue| {
             let event: web_sys::DragEvent = event.unchecked_into();
             event.prevent_default();
+            let Some(holder) = gpui::web_files::drop_holder() else { return };
+            let position = mouse_position_in_element(&event);
+            let Some(list) = event.data_transfer().and_then(|d| d.files()) else { return };
+            let files: Vec<web_sys::File> = (0..list.length()).filter_map(|i| list.get(i)).collect();
+            if files.is_empty() {
+                return;
+            }
+            let this = Rc::clone(&this);
+            wasm_bindgen_futures::spawn_local(async move {
+                let mut paths = smallvec::SmallVec::new();
+                for file in files {
+                    if let Ok(bytes) = crate::platform::read_blob_bytes(&file).await {
+                        paths.push(holder(&file.name(), bytes));
+                    }
+                }
+                if paths.is_empty() {
+                    return;
+                }
+                this.dispatch_input(PlatformInput::FileDrop(gpui::FileDropEvent::Entered {
+                    position,
+                    paths: gpui::ExternalPaths(paths),
+                }));
+                this.dispatch_input(PlatformInput::FileDrop(gpui::FileDropEvent::Submit { position }));
+            });
         })
     }
 
