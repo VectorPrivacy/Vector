@@ -1,0 +1,1032 @@
+//! The FFmpeg side of video: a demuxer over any reader, frames decoded and converted on their
+//! own thread, and the tracks the audio engine cannot read.
+
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
+use std::time::Duration;
+
+use ffmpeg_next as ffmpeg;
+use gpui::RenderImage;
+use vector_media::audio_engine::AudioInput;
+
+use super::{Cmd, Frame as Pixels, Info, Out, fit};
+use crate::yuv;
+
+/// Whether FFmpeg is up, for decoders outside this module.
+pub fn ready() -> bool {
+    init()
+}
+
+fn init() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        let ok = ffmpeg::init().is_ok();
+        ffmpeg::log::set_level(ffmpeg::log::Level::Fatal);
+        ok
+    })
+}
+
+trait ReadSeek: Read + Seek + Send {}
+impl<T: Read + Seek + Send> ReadSeek for T {}
+
+/// A demuxer over any reader: files and held media alike, through FFmpeg's custom IO.
+struct Source {
+    input: std::mem::ManuallyDrop<ffmpeg::format::context::Input>,
+    io: *mut ffmpeg::ffi::AVIOContext,
+    opaque: *mut Box<dyn ReadSeek>,
+}
+
+// SAFETY: the context, its IO and the reader move together and are used by one thread at a time.
+unsafe impl Send for Source {}
+
+impl Drop for Source {
+    fn drop(&mut self) {
+        // SAFETY: the input closes first (it does not own a custom pb), then the pb and its
+        // buffer, then the reader the pb pointed at.
+        unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.input);
+            if !self.io.is_null() {
+                ffmpeg::ffi::av_freep(&mut (*self.io).buffer as *mut *mut u8 as *mut std::ffi::c_void);
+                ffmpeg::ffi::avio_context_free(&mut self.io);
+            }
+            drop(Box::from_raw(self.opaque));
+        }
+    }
+}
+
+unsafe extern "C" fn io_read(opaque: *mut std::ffi::c_void, buf: *mut u8, size: i32) -> i32 {
+    // SAFETY: FFmpeg hands back the reader it was given and a buffer of `size` bytes.
+    let r = unsafe { &mut *(opaque as *mut Box<dyn ReadSeek>) };
+    let out = unsafe { std::slice::from_raw_parts_mut(buf, size.max(0) as usize) };
+    match r.read(out) {
+        Ok(0) => ffmpeg::ffi::AVERROR_EOF,
+        Ok(n) => n as i32,
+        Err(_) => -5,
+    }
+}
+
+unsafe extern "C" fn io_seek(opaque: *mut std::ffi::c_void, offset: i64, whence: i32) -> i64 {
+    // SAFETY: as io_read.
+    let r = unsafe { &mut *(opaque as *mut Box<dyn ReadSeek>) };
+    if whence & ffmpeg::ffi::AVSEEK_SIZE as i32 != 0 {
+        let Ok(here) = r.stream_position() else { return -1 };
+        let size = r.seek(SeekFrom::End(0)).map_or(-1, |s| s as i64);
+        let _ = r.seek(SeekFrom::Start(here));
+        return size;
+    }
+    let to = match whence & !(ffmpeg::ffi::AVSEEK_FORCE as i32) {
+        0 => SeekFrom::Start(offset.max(0) as u64),
+        1 => SeekFrom::Current(offset),
+        2 => SeekFrom::End(offset),
+        _ => return -1,
+    };
+    r.seek(to).map_or(-1, |p| p as i64)
+}
+
+impl Source {
+    fn open(reader: Box<dyn ReadSeek>) -> Option<Source> {
+        if !init() {
+            return None;
+        }
+        const BUF: usize = 64 * 1024;
+        // SAFETY: each FFmpeg allocation is checked, and freed on the failure paths below or by
+        // Drop once the Source owns it.
+        unsafe {
+            let opaque = Box::into_raw(Box::new(reader));
+            let buf = ffmpeg::ffi::av_malloc(BUF) as *mut u8;
+            if buf.is_null() {
+                drop(Box::from_raw(opaque));
+                return None;
+            }
+            let mut io = ffmpeg::ffi::avio_alloc_context(
+                buf,
+                BUF as i32,
+                0,
+                opaque as *mut std::ffi::c_void,
+                Some(io_read),
+                None,
+                Some(io_seek),
+            );
+            if io.is_null() {
+                ffmpeg::ffi::av_free(buf as *mut std::ffi::c_void);
+                drop(Box::from_raw(opaque));
+                return None;
+            }
+            let fail = |mut io: *mut ffmpeg::ffi::AVIOContext| {
+                ffmpeg::ffi::av_freep(&mut (*io).buffer as *mut *mut u8 as *mut std::ffi::c_void);
+                ffmpeg::ffi::avio_context_free(&mut io);
+                drop(Box::from_raw(opaque));
+            };
+            let mut ctx = ffmpeg::ffi::avformat_alloc_context();
+            if ctx.is_null() {
+                fail(io);
+                return None;
+            }
+            (*ctx).pb = io;
+            (*ctx).flags |= ffmpeg::ffi::AVFMT_FLAG_CUSTOM_IO as i32;
+            if ffmpeg::ffi::avformat_open_input(&mut ctx, std::ptr::null(), std::ptr::null(), std::ptr::null_mut()) < 0 {
+                fail(io);
+                return None;
+            }
+            if ffmpeg::ffi::avformat_find_stream_info(ctx, std::ptr::null_mut()) < 0 {
+                ffmpeg::ffi::avformat_close_input(&mut ctx);
+                fail(io);
+                return None;
+            }
+            let input = ffmpeg::format::context::Input::wrap(ctx);
+            io = (*ctx).pb;
+            Some(Source { input: std::mem::ManuallyDrop::new(input), io, opaque })
+        }
+    }
+}
+
+/// Degrees clockwise the file asks the picture be turned.
+fn rotation(stream: &ffmpeg::format::stream::Stream) -> u16 {
+    // SAFETY: reads the stream's own side-data array.
+    let deg = unsafe {
+        let par = stream.parameters().as_ptr();
+        let sd = ffmpeg::ffi::av_packet_side_data_get(
+            (*par).coded_side_data,
+            (*par).nb_coded_side_data,
+            ffmpeg::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX,
+        );
+        if sd.is_null() || (*sd).size < 36 {
+            return 0;
+        }
+        ffmpeg::ffi::av_display_rotation_get((*sd).data as *const i32)
+    };
+    if !deg.is_finite() {
+        return 0;
+    }
+    let cw = (-deg).rem_euclid(360.);
+    (((cw / 90.).round() as u16) % 4) * 90
+}
+
+/// A decoded frame: FFmpeg's, or rav1d's for AV1 (FFmpeg's build carries no AV1 decoder).
+enum Pic {
+    Ff(ffmpeg::frame::Video),
+    Av1(crate::av1::Picture),
+    /// VideoToolbox's and its presentation time: 4:2:0 as decoded, or BGRA already at the size
+    /// asked for where the GPU scales.
+    #[cfg(target_os = "macos")]
+    Vt(crate::vt::Buffer, i64, Look),
+}
+
+impl Pic {
+    fn empty() -> Pic {
+        Pic::Ff(ffmpeg::frame::Video::empty())
+    }
+}
+
+enum Dec {
+    Ff(ffmpeg::decoder::Video),
+    /// With the stream's coded size.
+    Av1(crate::av1::Decoder, (u32, u32)),
+    #[cfg(target_os = "macos")]
+    Vt(Vt),
+}
+
+/// A hardware picture's display size and matrix, from the stream.
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy)]
+struct Look {
+    size: (u32, u32),
+    bt709: bool,
+    full: bool,
+}
+
+/// The hardware decoder, its pictures put back in presentation order: it hands them out in
+/// decode order.
+#[cfg(target_os = "macos")]
+struct Vt {
+    session: crate::vt::Session,
+    size: (u32, u32),
+    /// Pictures decoded and not yet out, by presentation time.
+    held: std::collections::BTreeMap<i64, crate::vt::Buffer>,
+    look: Look,
+    /// How many a picture may wait behind: the stream's reorder depth.
+    depth: usize,
+}
+
+struct Video {
+    src: Source,
+    index: usize,
+    decoder: Dec,
+    tb: f64,
+    rot: u16,
+}
+
+impl Video {
+    /// `threads`: 0 for FFmpeg's choice. A poster wants one: each frame thread holds its own buffers.
+    fn open(reader: Box<dyn ReadSeek>, threads: usize) -> Option<(Video, Option<usize>)> {
+        let src = Source::open(reader)?;
+        let index = src.input.streams().best(ffmpeg::media::Type::Video)?.index();
+        let audio = src.input.streams().best(ffmpeg::media::Type::Audio).map(|s| s.index());
+        Some((Video::of(src, index, threads)?, audio))
+    }
+
+    fn of(src: Source, index: usize, threads: usize) -> Option<Video> {
+        let stream = src.input.stream(index)?;
+        let tb = f64::from(stream.time_base());
+        let rot = rotation(&stream);
+        let params = stream.parameters();
+        // SAFETY: the stream's codec parameters, read while `src` owns them.
+        let pixels = unsafe { (*params.as_ptr()).width.max(0) as u64 * (*params.as_ptr()).height.max(0) as u64 };
+        let fps = f64::from(stream.avg_frame_rate());
+        let threads = if threads > 0 { threads } else { playback_threads(pixels, fps) };
+        let decoder = if params.id() == ffmpeg::codec::Id::AV1 {
+            // SAFETY: as above.
+            let size = unsafe { ((*params.as_ptr()).width.max(0) as u32, (*params.as_ptr()).height.max(0) as u32) };
+            Dec::Av1(crate::av1::Decoder::new(threads, threads)?, size)
+        } else {
+            let mut ctx = ffmpeg::codec::context::Context::from_parameters(params).ok()?;
+            ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: threads });
+            Dec::Ff(ctx.decoder().video().ok()?)
+        };
+        Some(Video { src, index, decoder, tb, rot })
+    }
+
+    fn size(&self) -> (u32, u32) {
+        let (w, h) = match &self.decoder {
+            Dec::Ff(d) => (d.width(), d.height()),
+            Dec::Av1(_, size) => *size,
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => v.size,
+        };
+        if self.rot % 180 == 90 { (h, w) } else { (w, h) }
+    }
+
+    fn pts(&self, f: &Pic) -> u64 {
+        let t = match f {
+            Pic::Ff(f) => f.timestamp(),
+            Pic::Av1(p) => Some(p.timestamp()).filter(|&t| t != i64::MIN),
+            #[cfg(target_os = "macos")]
+            Pic::Vt(_, t, _) => Some(*t),
+        };
+        t.map_or(0, |t| (t as f64 * self.tb * 1000.).max(0.) as u64)
+    }
+
+    /// A frame out of the decoder, if one is ready.
+    fn receive(&mut self, frame: &mut Pic, eof: bool) -> bool {
+        match &mut self.decoder {
+            Dec::Ff(d) => {
+                if !matches!(frame, Pic::Ff(_)) {
+                    *frame = Pic::empty();
+                }
+                let Pic::Ff(f) = frame else { return false };
+                d.receive_frame(f).is_ok()
+            }
+            Dec::Av1(d, _) => {
+                let p = if eof { d.drain() } else { d.picture().ok().flatten() };
+                p.map(|p| *frame = Pic::Av1(p)).is_some()
+            }
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => {
+                if !eof && v.held.len() <= v.depth {
+                    return false;
+                }
+                v.held.pop_first().map(|(t, b)| *frame = Pic::Vt(b, t, v.look)).is_some()
+            }
+        }
+    }
+
+    fn send_eof(&mut self) {
+        if let Dec::Ff(d) = &mut self.decoder {
+            let _ = d.send_eof();
+        }
+    }
+
+    /// Reads on until a frame is out, or None at the end.
+    fn next(&mut self, frame: &mut Pic, eof: &mut bool) -> Option<()> {
+        loop {
+            if self.receive(frame, *eof) {
+                return Some(());
+            }
+            if *eof {
+                return None;
+            }
+            // A full AV1 queue takes nothing more until a picture leaves.
+            if let Dec::Av1(d, _) = &self.decoder
+                && d.waiting()
+            {
+                continue;
+            }
+            let mut packet = ffmpeg::Packet::empty();
+            match packet.read(&mut self.src.input) {
+                Ok(()) if packet.stream() == self.index => match &mut self.decoder {
+                    Dec::Ff(d) => {
+                        let _ = d.send_packet(&packet);
+                    }
+                    Dec::Av1(d, _) => {
+                        if let Some(data) = packet.data() {
+                            let _ = d.send_at(data, packet.pts().unwrap_or(i64::MIN));
+                        }
+                    }
+                    #[cfg(target_os = "macos")]
+                    Dec::Vt(v) => {
+                        if let (Some(data), Some(pts)) = (packet.data(), packet.pts())
+                            && let Some(b) = v.session.decode(data)
+                        {
+                            v.held.insert(pts, b);
+                        }
+                    }
+                },
+                Ok(()) => {}
+                Err(_) => {
+                    *eof = true;
+                    self.send_eof();
+                }
+            }
+        }
+    }
+
+    fn seek(&mut self, ms: u64) {
+        let ts = (ms as i64) * 1000;
+        let _ = self.src.input.seek(ts, ..ts + 1);
+        match &mut self.decoder {
+            Dec::Ff(d) => d.flush(),
+            Dec::Av1(d, _) => d.flush(),
+            #[cfg(target_os = "macos")]
+            Dec::Vt(v) => v.held.clear(),
+        }
+    }
+
+    /// Playback through the hardware decoder where it takes the stream. Its 4:2:0 pictures go
+    /// through the same conversion as FFmpeg's, so they draw identically; `VECTOR_VT_VIDEO=gpu`
+    /// has the GPU scale them to BGRA at `target` instead (the clip unturned only).
+    #[cfg(target_os = "macos")]
+    fn use_hardware(&mut self, target: (u32, u32)) {
+        let mode = std::env::var("VECTOR_VT_VIDEO").unwrap_or_default();
+        let gpu = mode == "gpu" && self.rot == 0;
+        if mode == "0" {
+            return;
+        }
+        let Some(stream) = self.src.input.stream(self.index) else { return };
+        let params = stream.parameters();
+        let codec = match params.id() {
+            ffmpeg::codec::Id::H264 => crate::vt::Codec::H264,
+            ffmpeg::codec::Id::HEVC => crate::vt::Codec::Hevc,
+            ffmpeg::codec::Id::AV1 => crate::vt::Codec::Av1,
+            _ => return,
+        };
+        // SAFETY: the stream's codec parameters and extradata, read while `src` owns them.
+        let (config, size, delay, look) = unsafe {
+            let p = &*params.as_ptr();
+            let config = if p.extradata.is_null() || p.extradata_size <= 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(p.extradata, p.extradata_size as usize)
+            };
+            use ffmpeg::ffi::AVColorSpace as S;
+            let size = (p.width.max(0) as u32, p.height.max(0) as u32);
+            let bt709 = match p.color_space {
+                S::AVCOL_SPC_BT709 | S::AVCOL_SPC_BT2020_NCL | S::AVCOL_SPC_BT2020_CL => true,
+                S::AVCOL_SPC_BT470BG | S::AVCOL_SPC_SMPTE170M => false,
+                _ => size.1 >= 720,
+            };
+            let full = p.color_range == ffmpeg::ffi::AVColorRange::AVCOL_RANGE_JPEG;
+            (config.to_vec(), size, p.video_delay.max(0) as usize, Look { size, bt709, full })
+        };
+        let session = if gpu {
+            crate::vt::Session::scaled(codec, &config, size.0, size.1, target)
+        } else {
+            crate::vt::Session::new(codec, &config, size.0, size.1)
+        };
+        let Some(session) = session else { return };
+        self.decoder = Dec::Vt(Vt { session, size, held: Default::default(), look, depth: delay.max(2) });
+    }
+}
+
+/// A HEIF sequence's track a frame at a time, for the animation path: its delay first, its
+/// pixels only for a frame that is kept.
+pub struct Sequence {
+    video: Video,
+    eof: bool,
+    at: Pic,
+    ahead: Option<Pic>,
+    /// A frame's length when the next one gives none: the track's own rate.
+    each: u32,
+}
+
+impl Sequence {
+    /// The track with the most frames, its size as shown, and how many frames it says it has.
+    pub fn open(bytes: impl AsRef<[u8]> + Send + 'static) -> Option<(Sequence, u32, u32, usize)> {
+        let src = Source::open(Box::new(std::io::Cursor::new(bytes)))?;
+        let (index, count, rate) = src
+            .input
+            .streams()
+            .filter(|s| s.parameters().medium() == ffmpeg::media::Type::Video)
+            .map(|s| (s.index(), s.frames().max(0) as usize, f64::from(s.avg_frame_rate())))
+            .max_by_key(|&(_, n, _)| n)?;
+        if count < 2 {
+            return None;
+        }
+        let video = Video::of(src, index, 2)?;
+        let (w, h) = video.size();
+        let each = if rate > 0. { (1000. / rate).round().max(1.) as u32 } else { 100 };
+        Some((Sequence { video, eof: false, at: Pic::empty(), ahead: None, each }, w, h, count))
+    }
+
+    fn decoded(&mut self) -> Option<Pic> {
+        let mut f = Pic::empty();
+        self.video.next(&mut f, &mut self.eof)?;
+        Some(f)
+    }
+
+    /// The next frame's length in ms; None at the end.
+    pub fn advance(&mut self) -> Option<u32> {
+        let at = match self.ahead.take() {
+            Some(f) => f,
+            None => self.decoded()?,
+        };
+        self.ahead = self.decoded();
+        let delay = match &self.ahead {
+            Some(next) => self.video.pts(next).saturating_sub(self.video.pts(&at)) as u32,
+            None => 0,
+        };
+        self.at = at;
+        Some(if delay == 0 { self.each } else { delay })
+    }
+
+    /// The frame `advance` reached, as straight BGRA at its shown size or `to`.
+    pub fn take(&mut self, to: Option<(u32, u32)>) -> image::RgbaImage {
+        let size = to.unwrap_or_else(|| self.video.size());
+        convert(&self.at, size, self.video.rot).unwrap_or_else(|| image::RgbaImage::new(size.0.max(1), size.1.max(1)))
+    }
+}
+
+/// Each frame thread holds frames of its own: FFmpeg's default of one per core costs ~80 MB a
+/// 1080p clip, and two keep up with 1080p30.
+fn playback_threads(pixels: u64, fps: f64) -> usize {
+    if pixels > 1920 * 1088 || fps > 31. { 4 } else { 2 }
+}
+
+/// A hardware picture handed on whole, with the taps that convert it at `target`; the taps are
+/// worked out once per picture size and range.
+#[cfg(target_os = "macos")]
+fn gpu_frame(
+    b: &crate::vt::Buffer,
+    look: &Look,
+    target: (u32, u32),
+    rot: u16,
+    cache: &mut Option<((usize, usize, bool), Option<yuv::GpuTaps>)>,
+) -> Option<Pixels> {
+    let (depth, full) = b.layout()?;
+    let full = full || look.full;
+    let pb = b.pixel_buffer();
+    let w = objc2_core_video::CVPixelBufferGetWidth(pb).min(look.size.0 as usize);
+    let h = objc2_core_video::CVPixelBufferGetHeight(pb).min(look.size.1 as usize);
+    let key = (w, h, full);
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        *cache = Some((key, yuv::gpu_taps(w, h, target.0 as usize, target.1 as usize, rot, full, look.bt709)));
+    }
+    let t = cache.as_ref()?.1.as_ref()?;
+    Some(Pixels::Yuv(gpui::YuvFrame {
+        buffer: b.retained(),
+        width: target.0,
+        height: target.1,
+        ten_bit: depth != 8,
+        matrix: t.matrix,
+        y_off: t.y_off,
+        cols: t.cols.clone(),
+        rows: t.rows.clone(),
+    }))
+}
+
+fn convert(f: &Pic, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
+    let f = match f {
+        Pic::Ff(f) => f,
+        Pic::Av1(p) => return to_image(&p.yuv()?, target, rot),
+        #[cfg(target_os = "macos")]
+        Pic::Vt(b, _, look) => {
+            let Some(l) = crate::vt::Locked::new(b.clone()) else {
+                let (w, h) = (target.0 as usize, target.1 as usize);
+                let mut out = super::frame_buffer(w * h * 4);
+                return b.copy_bgra(w, h, &mut out).then(|| image::RgbaImage::from_raw(target.0, target.1, out)).flatten();
+            };
+            let plane = |i: usize| yuv::Plane { data: l.plane(i), stride: l.stride(i) };
+            let y = yuv::Yuv {
+                w: l.width.min(look.size.0 as usize),
+                h: l.height.min(look.size.1 as usize),
+                y: plane(0),
+                u: plane(1),
+                v: None,
+                shift: (1, 1),
+                depth: if l.depth == 8 { yuv::Depth::U8 } else { yuv::Depth::High },
+                full_range: l.full || look.full,
+                bt709: look.bt709,
+            };
+            return to_image(&y, target, rot);
+        }
+    };
+    use ffmpeg::format::Pixel as P;
+    let (shift, depth, nv, full) = match f.format() {
+        P::YUV420P => ((1, 1), yuv::Depth::U8, false, false),
+        P::YUVJ420P => ((1, 1), yuv::Depth::U8, false, true),
+        P::YUV422P => ((1, 0), yuv::Depth::U8, false, false),
+        P::YUVJ422P => ((1, 0), yuv::Depth::U8, false, true),
+        P::YUV444P => ((0, 0), yuv::Depth::U8, false, false),
+        P::YUVJ444P => ((0, 0), yuv::Depth::U8, false, true),
+        P::NV12 => ((1, 1), yuv::Depth::U8, true, false),
+        P::YUV420P10LE => ((1, 1), yuv::Depth::Low(10), false, false),
+        P::YUV422P10LE => ((1, 0), yuv::Depth::Low(10), false, false),
+        P::YUV444P10LE => ((0, 0), yuv::Depth::Low(10), false, false),
+        P::YUV420P12LE => ((1, 1), yuv::Depth::Low(12), false, false),
+        P::P010LE => ((1, 1), yuv::Depth::High, true, false),
+        _ => return None,
+    };
+    let full = full || f.color_range() == ffmpeg::color::Range::JPEG;
+    let bt709 = match f.color_space() {
+        ffmpeg::color::Space::BT709 | ffmpeg::color::Space::BT2020NCL | ffmpeg::color::Space::BT2020CL => true,
+        ffmpeg::color::Space::BT470BG | ffmpeg::color::Space::SMPTE170M => false,
+        _ => f.height() >= 720,
+    };
+    let plane = |i: usize| yuv::Plane { data: f.data(i), stride: f.stride(i) };
+    let y = yuv::Yuv {
+        w: f.width() as usize,
+        h: f.height() as usize,
+        y: plane(0),
+        u: plane(1),
+        v: (!nv).then(|| plane(2)),
+        shift,
+        depth,
+        full_range: full,
+        bt709,
+    };
+    to_image(&y, target, rot)
+}
+
+fn to_image(y: &yuv::Yuv, target: (u32, u32), rot: u16) -> Option<image::RgbaImage> {
+    let (ow, oh) = (target.0 as usize, target.1 as usize);
+    let mut out = super::frame_buffer(ow * oh * 4);
+    yuv::convert(y, ow, oh, rot, &mut out);
+    image::RgbaImage::from_raw(target.0, target.1, out)
+}
+
+fn target(size: (u32, u32), scale: f32) -> (u32, u32) {
+    let (w, h) = fit(size.0, size.1);
+    (((w * scale) as u32).clamp(1, size.0.max(1)), ((h * scale) as u32).clamp(1, size.1.max(1)))
+}
+
+pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
+    let _trim = crate::trim::OnDrop;
+    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
+    let (mut v, audio) = Video::open(reader, 1)?;
+    let (w, h) = v.size();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut duration = v.src.input.duration().max(0) as u64 / 1000;
+    if duration == 0
+        && let Some(s) = v.src.input.stream(v.index)
+    {
+        duration = (s.duration().max(0) as f64 * v.tb * 1000.) as u64;
+    }
+    let mut frame = Pic::empty();
+    let mut eof = false;
+    v.next(&mut frame, &mut eof)?;
+    let image = convert(&frame, target((w, h), scale), v.rot)?;
+    Some(Info {
+        w,
+        h,
+        duration,
+        audio: audio.is_some(),
+        poster: Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)]))),
+    })
+}
+
+/// The decoder thread: frames ahead of the clock until the queue is full, a seek starting a new
+/// generation so stale ones are known on arrival.
+/// `gpu`: hardware pictures go out as they are, for the GPU to convert as it draws.
+pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>, gpu: bool) -> Option<()> {
+    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
+    let (mut v, _) = Video::open(reader, 0)?;
+    #[cfg(target_os = "macos")]
+    v.use_hardware(size);
+    let rot = v.rot;
+    #[cfg(target_os = "macos")]
+    let gpu = gpu && gpui::yuv_on_gpu() && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");
+    #[cfg(target_os = "macos")]
+    let mut taps: Option<((usize, usize, bool), Option<yuv::GpuTaps>)> = None;
+    #[cfg(not(target_os = "macos"))]
+    let _ = gpu;
+    let mut epoch = 0u32;
+    let mut skip = from;
+    let mut eof = false;
+    if from > 0 {
+        v.seek(from);
+    }
+    let mut frame = Pic::empty();
+    loop {
+        let mut wanted = None;
+        loop {
+            match cmds.try_recv() {
+                Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return Some(()),
+                Ok(Cmd::Seek(ms, g)) => wanted = Some((ms, g)),
+                Err(TryRecvError::Empty) => break,
+            }
+        }
+        if let Some((ms, g)) = wanted {
+            epoch = g;
+            skip = ms;
+            eof = false;
+            v.seek(ms);
+        }
+        if v.next(&mut frame, &mut eof).is_none() {
+            if out.send(Out::End { epoch }).is_err() {
+                return Some(());
+            }
+            match cmds.recv() {
+                Ok(Cmd::Seek(ms, g)) => {
+                    epoch = g;
+                    skip = ms;
+                    eof = false;
+                    v.seek(ms);
+                    continue;
+                }
+                _ => return Some(()),
+            }
+        }
+        let pts = v.pts(&frame);
+        if pts + 34 < skip {
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        let image = match &frame {
+            Pic::Vt(b, _, look) if gpu => gpu_frame(b, look, size, rot, &mut taps),
+            _ => None,
+        };
+        #[cfg(not(target_os = "macos"))]
+        let image = None;
+        let image = match image {
+            Some(i) => i,
+            None => Pixels::Rgba(convert(&frame, size, rot)?),
+        };
+        let mut msg = Out::Frame { epoch, pts, image };
+        loop {
+            match out.try_send(msg) {
+                Ok(()) => break,
+                Err(TrySendError::Disconnected(_)) => return Some(()),
+                Err(TrySendError::Full(m)) => {
+                    msg = m;
+                    match cmds.recv_timeout(Duration::from_millis(5)) {
+                        Ok(Cmd::Seek(ms, g)) => {
+                            epoch = g;
+                            skip = ms;
+                            eof = false;
+                            v.seek(ms);
+                            break;
+                        }
+                        Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return Some(()),
+                        Err(RecvTimeoutError::Timeout) => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A track FFmpeg reads that the engine's own decoders do not (Opus in WebM): whole, mono, up
+/// to `max` samples.
+pub fn decode_audio(input: &AudioInput, max: usize) -> Result<(Vec<f32>, u32), String> {
+    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open()?));
+    let mut src = Source::open(reader).ok_or("unreadable")?;
+    let stream = src.input.streams().best(ffmpeg::media::Type::Audio).ok_or("no audio")?; // i18n-exempt: developer error
+    let index = stream.index();
+    let ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters()).map_err(|e| e.to_string())?;
+    let mut dec = ctx.decoder().audio().map_err(|e| e.to_string())?;
+    let mut samples = Vec::new();
+    let mut frame = ffmpeg::frame::Audio::empty();
+    let mut rate = 0;
+    let mut drain = |dec: &mut ffmpeg::decoder::Audio, samples: &mut Vec<f32>, rate: &mut u32| {
+        while dec.receive_frame(&mut frame).is_ok() {
+            *rate = frame.rate();
+            mono(&frame, samples);
+        }
+    };
+    let mut packet = ffmpeg::Packet::empty();
+    while samples.len() < max {
+        match packet.read(&mut src.input) {
+            Ok(()) if packet.stream() == index => {
+                let _ = dec.send_packet(&packet);
+                drain(&mut dec, &mut samples, &mut rate);
+            }
+            Ok(()) => {}
+            Err(_) => break,
+        }
+    }
+    if samples.len() < max {
+        let _ = dec.send_eof();
+        drain(&mut dec, &mut samples, &mut rate);
+    }
+    samples.truncate(max);
+    if samples.is_empty() || rate == 0 {
+        return Err("no audio".into()); // i18n-exempt: developer error
+    }
+    Ok((samples, rate))
+}
+
+/// A decoded frame's channels averaged, onto `out`.
+fn mono(frame: &ffmpeg::frame::Audio, out: &mut Vec<f32>) {
+    use ffmpeg::format::Sample;
+    let n = frame.samples();
+    let ch = (frame.channels() as usize).max(1);
+    let planar = frame.is_planar();
+    let get = |c: usize, i: usize| -> f32 {
+        let (plane, at) = if planar { (c, i) } else { (0, i * ch + c) };
+        let d = frame.data(plane);
+        match frame.format() {
+            Sample::F32(_) => f32::from_le_bytes(d[at * 4..at * 4 + 4].try_into().unwrap_or([0; 4])),
+            Sample::I16(_) => i16::from_le_bytes([d[at * 2], d[at * 2 + 1]]) as f32 / 32768.,
+            Sample::I32(_) => i32::from_le_bytes(d[at * 4..at * 4 + 4].try_into().unwrap_or([0; 4])) as f32 / 2147483648.,
+            Sample::F64(_) => f64::from_le_bytes(d[at * 8..at * 8 + 8].try_into().unwrap_or([0; 8])) as f32,
+            _ => 0.,
+        }
+    };
+    out.reserve(n);
+    for i in 0..n {
+        let mut s = 0.;
+        for c in 0..ch {
+            s += get(c, i);
+        }
+        out.push(s / ch as f32);
+    }
+}
+
+/// A clip's sound from any moment on, mono at its own rate, its other tracks never read.
+pub struct AudioReader {
+    src: Source,
+    index: usize,
+    dec: ffmpeg::decoder::Audio,
+    frame: ffmpeg::frame::Audio,
+    tb: f64,
+    rate: u32,
+    eof: bool,
+}
+
+impl AudioReader {
+    pub fn open(input: &AudioInput) -> Result<Self, String> {
+        let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open()?));
+        let mut src = Source::open(reader).ok_or("unreadable")?;
+        let stream = src.input.streams().best(ffmpeg::media::Type::Audio).ok_or("no audio")?; // i18n-exempt: developer error
+        let (index, tb) = (stream.index(), f64::from(stream.time_base()));
+        let ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters()).map_err(|e| e.to_string())?;
+        let dec = ctx.decoder().audio().map_err(|e| e.to_string())?;
+        // A web video's picture would be downloaded only to be dropped.
+        // SAFETY: the format context `src` owns, its streams only flagged.
+        unsafe {
+            let ctx = src.input.as_mut_ptr();
+            for i in 0..(*ctx).nb_streams as usize {
+                if i != index {
+                    (**(*ctx).streams.add(i)).discard = ffmpeg::ffi::AVDiscard::AVDISCARD_ALL;
+                }
+            }
+        }
+        let mut r = AudioReader { src, index, dec, frame: ffmpeg::frame::Audio::empty(), tb, rate: 0, eof: false };
+        // The decoder's own rate can be the core's (HE-AAC doubles it): the first frame's is the one heard.
+        let mut first = Vec::new();
+        r.rate = r.next(&mut first).and(Some(r.frame.rate())).filter(|&x| x > 0).ok_or("no audio")?; // i18n-exempt: developer error
+        Ok(r)
+    }
+
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    pub fn seek(&mut self, ms: u64) {
+        let ts = (ms as i64) * 1000;
+        let _ = self.src.input.seek(ts, ..ts + 1);
+        self.dec.flush();
+        self.eof = false;
+    }
+
+    /// The next frame's samples onto `out`, with its time in seconds where it has one; None at the end.
+    pub fn next(&mut self, out: &mut Vec<f32>) -> Option<Option<f64>> {
+        loop {
+            if self.dec.receive_frame(&mut self.frame).is_ok() {
+                mono(&self.frame, out);
+                return Some(self.frame.timestamp().map(|t| t as f64 * self.tb));
+            }
+            if self.eof {
+                return None;
+            }
+            let mut packet = ffmpeg::Packet::empty();
+            match packet.read(&mut self.src.input) {
+                Ok(()) if packet.stream() == self.index => {
+                    let _ = self.dec.send_packet(&packet);
+                }
+                Ok(()) => {}
+                Err(_) => {
+                    self.eof = true;
+                    let _ = self.dec.send_eof();
+                }
+            }
+        }
+    }
+}
+
+struct Reader(Box<dyn symphonia::core::io::MediaSource>);
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Seek for Reader {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::{Cmd, Out, QUEUE};
+
+    fn info(path: &str) -> Option<Info> {
+        probe(AudioInput::File(path.into()), 2.)
+    }
+
+    #[test]
+    fn reads_the_fixture_clips() {
+        for name in ["clip.mp4", "clip.mkv"] {
+            let i = info(&format!("{}/reference/media/{name}", env!("CARGO_MANIFEST_DIR"))).expect(name);
+            assert_eq!((i.w, i.h), (640, 360), "{name}");
+            assert!(i.audio && (4900..=5100).contains(&i.duration), "{name}: {}", i.duration);
+            let p = i.poster.expect("poster");
+            assert_eq!((p.size(0).width.0, p.size(0).height.0), (640, 360), "{name}");
+        }
+    }
+
+    /// AV1 decodes through rav1d, whatever FFmpeg was built with: every frame, in order, and a
+    /// seek lands where it was asked.
+    #[test]
+    fn av1_clips_play_and_seek() {
+        for name in ["clip-av1.mp4", "clip-av1.webm"] {
+            let path = format!("{}/reference/media/{name}", env!("CARGO_MANIFEST_DIR"));
+            let i = info(&path).expect(name);
+            assert_eq!((i.w, i.h), (160, 96), "{name}");
+            assert!((1900..=2100).contains(&i.duration), "{name}: {}", i.duration);
+            let (cmd, cmds) = std::sync::mpsc::channel();
+            let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+            let input = AudioInput::File(path.into());
+            let t = crate::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx, false));
+            let mut seen = Vec::new();
+            loop {
+                match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
+                    Out::Frame { pts, image: super::super::Frame::Rgba(image), .. } => {
+                        assert_eq!(image.dimensions(), (80, 48));
+                        let px = image.get_pixel(40, 24).0;
+                        assert!(px[3] == 255 && px[..3].iter().any(|&c| c > 20), "{name}: {px:?}");
+                        seen.push(pts);
+                    }
+                    Out::Frame { .. } => unreachable!("asked for BGRA"),
+                    Out::End { .. } => break,
+                }
+            }
+            assert_eq!(seen.len(), 20, "{name}: {seen:?}");
+            assert!(seen.windows(2).all(|w| w[1] > w[0]), "{name}: {seen:?}");
+            cmd.send(Cmd::Seek(1000, 1)).unwrap();
+            let pts = loop {
+                match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
+                    Out::Frame { epoch: 1, pts, .. } => break pts,
+                    _ => {}
+                }
+            };
+            assert!((960..=1040).contains(&pts), "{name}: {pts}");
+            cmd.send(Cmd::Stop).unwrap();
+            drop(rx);
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn decodes_ahead_and_seeks() {
+        let input = AudioInput::File(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4").into());
+        let (cmd, cmds) = std::sync::mpsc::channel();
+        let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+        let t = crate::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx, false));
+        let first = |rx: &Receiver<Out>, want: u32| loop {
+            match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
+                Out::Frame { epoch, pts, image: super::super::Frame::Rgba(image) } if epoch == want => break (pts, image.dimensions()),
+                _ => {}
+            }
+        };
+        let (pts, dims) = first(&rx, 0);
+        assert_eq!((pts, dims), (0, (320, 180)));
+        cmd.send(Cmd::Seek(3000, 1)).unwrap();
+        let (pts, _) = first(&rx, 1);
+        assert!((2960..=3040).contains(&pts), "{pts}");
+        cmd.send(Cmd::Stop).unwrap();
+        drop(rx);
+        t.join().unwrap();
+    }
+
+    /// Videos as other people send them: the fixture clips with random bytes changed, through the
+    /// poster, the player's decoder and both sound readers. `VIDFUZZ_DIR` adds seeds,
+    /// `VIDFUZZ_ITERS` and `VIDFUZZ_SEED` run more, `VIDFUZZ_OUT` keeps what failed.
+    #[test]
+    fn no_damaged_video_panics() {
+        let mut seeds: Vec<(Vec<u8>, String)> = ["clip.mp4", "turned.mov", "clip.mkv"]
+            .iter()
+            .map(|n| (std::fs::read(format!("{}/reference/media/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap(), n.rsplit('.').next().unwrap().to_string()))
+            .collect();
+        if let Ok(dir) = std::env::var("VIDFUZZ_DIR") {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let ext = e.path().extension().and_then(|x| x.to_str()).unwrap_or_default().to_ascii_lowercase();
+                seeds.push((std::fs::read(e.path()).unwrap(), ext));
+            }
+        }
+        let iters: usize = std::env::var("VIDFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+        let mut seed: u64 = std::env::var("VIDFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x5eed_f00d_cafe_d00d);
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let dir = std::env::temp_dir().join(format!("vidfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut failed = Vec::new();
+        for i in 0..iters {
+            let (mut b, ext) = seeds[i % seeds.len()].clone();
+            for _ in 0..1 + next() % 8 {
+                let at = (next() % b.len() as u64) as usize;
+                match next() % 6 {
+                    0 => b[at] = next() as u8,
+                    1 => b[at] = 0xff,
+                    2 => b[at] = 0,
+                    3 if next() % 4 == 0 => b.truncate(at.max(16)),
+                    4 => b[at..].iter_mut().take(4).for_each(|x| *x = 0xff),
+                    _ => b[at] ^= 1 << (next() % 8),
+                }
+            }
+            let path = dir.join(format!("case.{ext}"));
+            std::fs::write(&path, &b).unwrap();
+            let input = AudioInput::File(path);
+            let t = web_time::Instant::now();
+            let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = probe(input.clone(), 1.);
+                let (cmd, cmds) = std::sync::mpsc::channel();
+                let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
+                let feed = input.clone();
+                let player = crate::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx, false));
+                for n in 0..8 {
+                    match rx.recv_timeout(Duration::from_secs(10)) {
+                        Ok(Out::Frame { .. }) if n == 3 => {
+                            let _ = cmd.send(Cmd::Seek(200, 1));
+                        }
+                        Ok(Out::Frame { .. }) => {}
+                        _ => break,
+                    }
+                }
+                let _ = cmd.send(Cmd::Stop);
+                drop(rx);
+                let played = player.join().is_ok();
+                let _ = decode_audio(&input, 48_000 * 4);
+                if let Ok(mut r) = AudioReader::open(&input) {
+                    let mut out = Vec::new();
+                    for n in 0..24 {
+                        if n == 6 {
+                            r.seek(150);
+                        }
+                        if r.next(&mut out).is_none() {
+                            break;
+                        }
+                    }
+                }
+                played
+            }))
+            .unwrap_or(false);
+            if !ok || t.elapsed() > Duration::from_secs(20) {
+                eprintln!("case {i} ({ext}, {} bytes): {}", b.len(), if ok { "stalled" } else { "panicked" });
+                failed.push((ext, b));
+                if failed.len() >= 3 {
+                    break;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Ok(out) = std::env::var("VIDFUZZ_OUT") {
+            for (i, (ext, b)) in failed.iter().enumerate() {
+                std::fs::write(format!("{out}/bad-{i}.{ext}"), b).unwrap();
+            }
+        }
+        assert!(failed.is_empty(), "{} damaged videos panicked or stalled", failed.len());
+    }
+
+    /// `VIDEO_PROBE=a.webm:b.mov cargo test probe_files -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn probe_files() {
+        for p in std::env::var("VIDEO_PROBE").unwrap_or_default().split(':').filter(|p| !p.is_empty()) {
+            let i = info(p);
+            println!("{p}: {:?}", i.map(|i| (i.w, i.h, i.duration, i.audio)));
+            if let Ok((s, rate)) = decode_audio(&AudioInput::File(p.into()), usize::MAX) {
+                println!("  audio {} samples at {rate}", s.len());
+            }
+        }
+    }
+}

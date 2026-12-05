@@ -11803,6 +11803,7 @@ dependencies = [
  "js-sys",
  "libc",
  "libcrux-ml-kem",
+ "memchr",
  "negentropy",
  "noq-proto",
  "nostr",
@@ -12366,7 +12367,7 @@ dependencies = [
 [[package]]
 name = "whisper-rs-sys"
 version = "0.14.1"
-source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=97540c4ce03944e54aa2da3381a64947b4a824cb#97540c4ce03944e54aa2da3381a64947b4a824cb"
+source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=09ad0823b90aba8c43c70369e33caff8816ca64e#09ad0823b90aba8c43c70369e33caff8816ca64e"
 dependencies = [
  "bindgen",
  "cfg-if",
@@ -13132,7 +13133,7 @@ dependencies = [
  "log",
  "serde",
  "thiserror 2.0.18",
- "windows 0.61.1",
+ "windows 0.62.2",
  "windows-core 0.62.2",
 ]
 

@@ -1,0 +1,24 @@
+# Lines reported told wrongly, and what they are: lang<TAB>writer<TAB>how<TAB>text, read by an
+# English reader. The writer names a language in writers.tsv whose messages are the prior, or "-"
+# for none; how is "asked" (the reader asked) or "auto" (the chat's Auto Translate).
+zh-Hans	-	asked	喵?
+zh-Hant	zh-Hant	asked	喵?
+zh-Hant	-	asked	圓周率裡的大貓
+en	-	auto	wait
+en	en	auto	wait
+zh-Hant	-	asked	貓說，抱歉英語不好。
+zh-Hant	-	auto	貓說，抱歉英語不好。
+zh-Hant	zh-Hant	auto	貓說，抱歉英語不好。
+pt	pt	asked	si?
+pt	pt	auto	si?
+pt	pt	auto	beleza
+pt	pt	auto	to chegando
+es	es	auto	jajaja
+nl	nl	auto	lekker
+de	de	auto	voll krass
+ko	-	auto	ㅋㅋㅋ
+ko	ko	auto	밥 먹었어?
+en	-	auto	lol
+pt	pt	asked	me manda o link
+pt	pt	asked	pfv me liga
+es	es	asked	q onda

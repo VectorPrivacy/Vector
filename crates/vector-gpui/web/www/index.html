@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, user-scalable=0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#030303">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vector">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Vector</title>
+<style>
+html,body{margin:0;height:100%;background:#161616;overflow:hidden;overscroll-behavior:none}
+/* The app draws every pixel: no page zoom, pull-to-refresh, callout, loupe or tap flash over it. */
+body,canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+<script src="/web/preflight.js"></script>
+<script src="/web/push.js"></script>
+<script src="/web/calls.js"></script>
+<script src="/web/whisper.js"></script>
+<script src="/web/miniapps.js"></script>
+</head>
+<body>
+<script type="module">
+Error.stackTraceLimit = 64;
+import init from './pkg/vector-gpui-web.js';
+
+// iOS shrinks the window for the keyboard but keeps laying the page out at full height, then
+// scrolls it to reveal the field: the header leaves the screen. The page is sized to what's
+// visible and held at the top instead, as Android resizes it, and the app relays out above the
+// keyboard. Measured again once the keyboard's accessory bar has landed.
+(() => {
+    const vv = window.visualViewport;
+    if (!vv || !matchMedia('(pointer: coarse)').matches) return;
+    const root = document.documentElement;
+    let applied = null;
+    function fit() {
+        const keyboard = root.clientHeight - vv.height > 50 || (applied !== null && innerHeight - vv.height > 50);
+        const height = keyboard ? `${vv.height}px` : '';
+        if (height !== applied) {
+            applied = height;
+            globalThis.__vectorKeyboard = keyboard;
+            root.style.height = height;
+            document.body.style.height = height || '';
+        }
+        if (keyboard && (scrollY || vv.offsetTop)) scrollTo(0, 0);
+    }
+    const settles = [0, 0];
+    function refit() {
+        fit();
+        clearTimeout(settles[0]);
+        clearTimeout(settles[1]);
+        settles[0] = setTimeout(fit, 150);
+        settles[1] = setTimeout(fit, 500);
+    }
+    vv.addEventListener('resize', refit);
+    vv.addEventListener('scroll', fit);
+    addEventListener('resize', fit);
+    addEventListener('scroll', fit, { passive: true });
+    addEventListener('focusin', refit);
+    // With the keyboard up, iOS pans the whole page under a drag, and fit() snaps it back.
+    addEventListener('touchmove', (e) => { if (applied && e.cancelable && e.touches.length === 1) e.preventDefault(); }, { passive: false });
+    fit();
+})();
+
+// A Home Screen app on iOS runs to the bottom of the glass, under the home indicator: the app
+// keeps clear of the display's corners. Radii are the displays' own, in points.
+(() => {
+    if (!(navigator.standalone === true && matchMedia('(pointer: coarse)').matches)) return;
+    const RADII = {
+        '375x812': 44, '414x896': 41.5, '390x844': 47.33, '428x926': 53.33,
+        '393x852': 55, '430x932': 55, '402x874': 62, '440x956': 62, '420x912': 62,
+    };
+    const w = Math.min(screen.width, screen.height);
+    const h = Math.max(screen.width, screen.height);
+    globalThis.__vectorFloor = w === 414 && h === 896 && devicePixelRatio === 3 ? 39 : RADII[`${w}x${h}`] ?? (h >= 812 ? 34 : 0);
+})();
+
+// Shared memory reserves its whole maximum up front, which iOS can refuse: a smaller one is
+// tried before giving up.
+async function initWasm() {
+    const Memory = WebAssembly.Memory;
+    WebAssembly.Memory = function (desc) {
+        if (!desc?.shared) return new Memory(desc);
+        for (let max = desc.maximum; ; max >>= 1) {
+            try {
+                return new Memory({ ...desc, maximum: max });
+            } catch (e) {
+                if (!(e instanceof RangeError) || max >> 1 < Math.max(desc.initial, 8192)) throw e;
+                console.warn('[web] shared memory of', max / 16, 'MiB refused; trying', max / 32);
+            }
+        }
+    };
+    WebAssembly.Memory.prototype = Memory.prototype;
+    try {
+        await init();
+    } finally {
+        WebAssembly.Memory = Memory;
+    }
+}
+
+const notice = (o) => window.__vectorNotice ? window.__vectorNotice(o) : console.error('[web]', o.title, o.detail || '');
+const reload = { label: 'Reload', run: () => location.reload() };
+let started = false;
+
+// A trap aborts the module mid-update and leaves nothing it held usable: restart.
+const trapped = (e) => e instanceof WebAssembly.RuntimeError || /unreachable|RuntimeError/.test(String(e?.message ?? e));
+let crashed = false;
+function crash(e) {
+    if (crashed) return;
+    crashed = true;
+    const detail = String(e?.message ?? e);
+    notice(started
+        ? { title: 'Vector needs to restart', body: 'It hit an error it can\'t recover from. Reloading starts it fresh.', detail, action: reload }
+        : window.__vectorDiagnoseBoot?.(detail) ?? { title: 'Vector couldn\'t start', detail, action: reload });
+}
+addEventListener('error', (e) => { if (trapped(e.error ?? e.message)) crash(e.error ?? e.message); });
+addEventListener('unhandledrejection', (e) => { if (trapped(e.reason)) crash(e.reason); });
+
+// One tab per origin holds the account (OPFS's handles are exclusive), shared with the Tauri web
+// build's tabs by the same lock and channel: another tab may take over, and this one steps aside.
+const channel = new BroadcastChannel('vector-web');
+const MOVED = { title: 'Vector moved to another tab', body: 'One tab at a time holds your account. Bring it back here whenever you like.', action: { label: 'Use here', run: takeOver } };
+function takeOver() {
+    channel.postMessage('takeover');
+    navigator.locks.request('vector-web-instance', () => { location.replace(location.pathname + location.search.replace(/[?&]moved\b/, '') + location.hash); });
+}
+// The storage worker (web/pool.js) holds OPFS, which the page's thread can't, and reads the
+// databases for the page to hold; files go through it as they come and go.
+function startPool() {
+    return new Promise((resolve, reject) => {
+        const worker = new Worker('/web/pool.js', { type: 'module' });
+        const pending = new Map();
+        let next = 1;
+        const call = (msg, transfer = []) => new Promise((ok, fail) => {
+            const id = next++;
+            pending.set(id, { ok, fail });
+            worker.postMessage({ ...msg, id }, transfer);
+        });
+        worker.onerror = (e) => reject(e?.message || 'The storage worker did not load');
+        worker.onmessage = ({ data }) => {
+            if (data.t === 'ready') {
+                const file = (op) => (...args) => call({ t: 'file', op, args });
+                globalThis.vectorFiles = { write: file('write'), read: file('read'), size: file('size'), remove: file('remove'), list: file('list') };
+                resolve({ level: data.level, dbs: data.dbs, call });
+            } else if (data.t === 'fatal') {
+                reject(data.error);
+            } else if (data.t === 'result') {
+                const p = pending.get(data.id);
+                pending.delete(data.id);
+                if (data.ok) p?.ok(data.value); else p?.fail(data.error);
+            }
+        };
+    });
+}
+async function boot() {
+    started = true;
+    navigator.serviceWorker?.register('/sw.js', { scope: '/' }).catch((e) => console.warn('[web] service worker:', e));
+    // Asks the browser not to evict the account's storage under pressure. WebKit and Chromium
+    // decide without asking; Firefox would prompt for it out of nowhere, so it isn't asked.
+    if (!window.__vectorEnv?.firefox) navigator.storage?.persist?.().catch(() => {});
+    try {
+        globalThis.__vectorPool = await startPool();
+        await initWasm();
+        // The databases live in the page from here: the worker's copy of them can go.
+        globalThis.__vectorPool.dbs = [];
+    } catch (e) { crash(e); }
+}
+async function claim() {
+    if (/[?&]moved\b/.test(location.search)) return notice(MOVED);
+    if (!navigator.locks) return boot();
+    navigator.locks.request('vector-web-instance', { ifAvailable: true }, (lock) => {
+        if (!lock) {
+            notice({ title: 'Vector is open in another tab', body: 'One tab at a time holds your account. Use it here and the other tab steps aside.', action: { label: 'Use here', run: takeOver } });
+            return;
+        }
+        channel.onmessage = ({ data }) => {
+            if (data !== 'takeover') return;
+            // IndexedDB commits behind SQLite: give the last writes a moment to land.
+            setTimeout(() => { location.replace(location.pathname + (location.search ? location.search + '&' : '?') + 'moved' + location.hash); }, 600);
+        };
+        boot();
+        return new Promise(() => {});
+    });
+}
+// Beyond what the browser check asks of v0.5.2's build: threads need shared memory, which needs
+// cross-origin isolation, and the build uses WebAssembly SIMD (Safari 16.4).
+function threadsBlocked() {
+    const simd = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+    let hasSimd = false;
+    try { hasSimd = WebAssembly.validate(new Uint8Array(simd)); } catch (_) {}
+    const env = window.__vectorEnv || {};
+    if (!hasSimd) {
+        const where = env.ios ? 'iOS' : env.safari ? 'Safari' : 'your browser';
+        return { title: `Update ${where} to use Vector`, body: env.ios || env.safari ? `Vector Web needs ${where} 16.4 or newer.` : 'Vector Web runs in current versions of Chrome, Firefox and Safari.', detail: 'Missing: WebAssembly SIMD' };
+    }
+    if (typeof SharedArrayBuffer !== 'function' || !globalThis.crossOriginIsolated) {
+        return { title: 'Vector couldn\'t start', body: 'This page wasn\'t served with the isolation Vector needs. Reloading may fix it.', detail: 'Not cross-origin isolated', action: reload };
+    }
+    return null;
+}
+if (!window.__vectorBlocked) {
+    const blocked = threadsBlocked();
+    if (blocked) notice(blocked); else claim();
+}
+</script>
+</body>
+</html>

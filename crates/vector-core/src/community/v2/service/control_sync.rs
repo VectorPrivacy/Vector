@@ -257,9 +257,17 @@ fn save<H: Held + ?Sized>(community: &CommunityV2, view: &H, relays: &[String], 
     state.walls.retain(|r, _| relays.contains(r));
     state.ghosts.retain(|r, _| relays.contains(r));
     state.heal.retain(|r, _| relays.contains(r));
-    if let Ok(value) = serde_json::to_string(&state) {
-        let _ = crate::db::settings::set_sql_setting(view.state_key(&cid_hex), value);
+    keep_state(view.state_key(&cid_hex), &state);
+}
+
+/// Writes `state` under `key` unless the row already says it: a pass that learned nothing new,
+/// most of a boot's passes, leaves the row as it was. Whether it wrote.
+fn keep_state(key: String, state: &State) -> bool {
+    let Ok(value) = serde_json::to_string(state) else { return false };
+    if crate::db::settings::get_sql_setting(key.clone()).ok().flatten().as_deref() == Some(value.as_str()) {
+        return false;
     }
+    crate::db::settings::set_sql_setting(key, value).is_ok()
 }
 
 struct Passes;
@@ -930,6 +938,23 @@ mod tests {
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &[]), &["a", "b"]), Some(500));
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &["b"]), &["a", "b"]), None, "b compared its whole set");
         assert_eq!(wall(state(&[("a", Some(900)), ("b", Some(500))], &["b"]), &["a"]), Some(900), "which counts while b answers");
+    }
+
+    #[tokio::test]
+    async fn a_pass_that_learned_nothing_writes_nothing() {
+        let (_tmp, _guard) = crate::db::community::test_db();
+        let mut s = state(&[("a", Some(900))], &["a"]);
+        assert!(keep_state("ctl_reads:x".into(), &s), "a first pass writes");
+        load_raw("ctl_reads:x");
+        let (_, runs) = crate::boot_probe::counting_statements(|| assert!(!keep_state("ctl_reads:x".into(), &s)));
+        assert_eq!(runs, 0, "an unchanged state, once read, costs no statement");
+        s.paged("b", Some(100), false);
+        assert!(keep_state("ctl_reads:x".into(), &s), "a changed one is written");
+        assert_eq!(load_raw("ctl_reads:x"), serde_json::to_string(&s).ok());
+    }
+
+    fn load_raw(key: &str) -> Option<String> {
+        crate::db::settings::get_sql_setting(key.into()).ok().flatten()
     }
 
     #[test]

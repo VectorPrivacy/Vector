@@ -56,7 +56,6 @@ pub mod compact;
 pub mod state;
 
 // === Debug Stats ===
-#[cfg(any(debug_assertions, feature = "bench"))]
 pub mod stats;
 
 // === Crypto ===
@@ -104,6 +103,7 @@ pub mod emoji_packs;
 pub mod text_color;
 pub mod text_time;
 pub mod text_spans;
+pub mod polls;
 pub mod secrets;
 pub mod emoji_usage;
 pub mod nostr_embed;
@@ -114,6 +114,9 @@ pub mod deep_link;
 pub mod golink;
 pub mod badges;
 pub mod history_gaps;
+pub mod boot_probe;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod resume;
 pub mod bot_interface;
 pub mod webxdc;
 pub mod webxdc_permissions;
@@ -125,7 +128,6 @@ pub mod tor;
 pub mod i2p;
 pub mod transport;
 pub mod svg;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod vcache;
 
 /// NIP-42 authenticator.
@@ -447,6 +449,7 @@ pub mod requests;
 
 // === Message Deletion (NIP-09 against retained gift-wraps) ===
 pub mod deletion;
+pub mod search;
 pub mod early;
 pub mod self_destruct;
 pub mod transfer;
@@ -3004,6 +3007,24 @@ impl VectorCore {
         Ok((count, warnings))
     }
 
+    /// The newest page of a channel alone, ingested as soon as it lands: what a reader opening it
+    /// waits on, ahead of the deeper catch-up [`sync_community_channel_page`](Self::sync_community_channel_page) does.
+    pub async fn sync_community_channel_head(&self, channel_id: &str, limit: usize) -> Result<BackfillCount> {
+        let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        let ch_id = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        let keyless = crate::db::community::load_community_v2(&id)
+            .map_err(VectorError::Other)?
+            .and_then(|c| c.channel(&ch_id).map(|ch| ch.private && ch.key.is_none()))
+            .unwrap_or(true);
+        if keyless {
+            return Ok(BackfillCount::default());
+        }
+        Ok(Self::v2_backfill_channel_counted(
+            &id, channel_id, limit, 1, None, None,
+            crate::community::transport::Evidence::Fast, 12,
+        ).await)
+    }
+
     /// Fill the hole in a channel's held history that a scroll up from `before_ms` is about to
     /// cross, with the relay pages from its top down. The count of messages that arrived; 0 when
     /// there is no hole there, or the relays can't be reached (it stays for the next scroll).
@@ -4328,7 +4349,7 @@ impl VectorCore {
                         outcomes.push(outcome);
                         sources.push(i);
                     }
-                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
+                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::PollVote { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
                     None => {}
                 }
             }

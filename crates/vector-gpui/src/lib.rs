@@ -1,0 +1,543 @@
+//! The client: `run` opens it, from `main.rs` on the desktop and `gpui_android_main` on Android.
+
+#[macro_use]
+extern crate vector_core;
+
+mod album;
+#[cfg(target_os = "android")]
+mod android;
+mod applog;
+mod assets;
+use vector_media::calls;
+use vector_media::{audio_devices, mic_access};
+mod attachments;
+mod bakes;
+mod banner;
+mod fitcache;
+mod audio;
+mod audit;
+mod autolock;
+#[cfg(not(target_family = "wasm"))]
+mod jxl;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod jxl {
+    include!(concat!(env!("OUT_DIR"), "/webstub/jxl.rs"));
+}
+mod backend;
+mod badge;
+mod badgecard;
+mod tray;
+mod call;
+mod chaneditor;
+mod commsettings;
+mod coretext;
+mod community;
+mod rail;
+mod thumbhash;
+mod voice;
+mod miniprofile;
+mod pings;
+mod pins;
+mod search;
+mod pickers;
+mod picked;
+mod edithistory;
+mod textdiff;
+mod thread;
+#[cfg(target_family = "wasm")]
+mod webclock;
+#[cfg(test)]
+mod atlas_border;
+#[cfg(test)]
+mod scene_cull;
+#[cfg(test)]
+mod textfuzz;
+#[cfg(test)]
+mod tree_audit;
+mod payaddr;
+mod reactpop;
+mod rekey;
+mod route;
+mod share;
+mod tilt;
+mod relayinfo;
+mod golinks;
+mod scrollbar;
+mod serverinfo;
+mod secretguard;
+mod cmdform;
+mod commands;
+mod composer;
+mod createchannel;
+mod pollcompose;
+mod createcommunity;
+#[allow(dead_code, clippy::all)]
+mod crop;
+mod cropper;
+mod data;
+mod dates;
+mod rangepick;
+mod decorate;
+mod chrome;
+mod deeplink;
+mod embeds;
+mod emoji;
+#[cfg(not(target_family = "wasm"))]
+mod fileclip;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod fileclip {
+    include!(concat!(env!("OUT_DIR"), "/webstub/fileclip.rs"));
+}
+mod filepreview;
+mod staged;
+mod highlight;
+#[cfg(test)]
+mod i18n_audit;
+mod inline;
+mod invite;
+mod kit;
+mod linkcard;
+mod login;
+mod markdown;
+mod marks;
+mod lang;
+mod langnames;
+mod lyrics;
+mod media;
+mod spell;
+mod profilewatch;
+mod pull;
+mod untrack;
+mod memprobe;
+mod model3d;
+mod nearview;
+mod trim;
+#[cfg(target_os = "linux")]
+mod vkselect;
+mod callvideo;
+mod callpics;
+mod downgrade;
+mod screenpick;
+#[cfg(not(target_family = "wasm"))]
+mod miniapp;
+#[cfg(target_family = "wasm")]
+#[path = "miniapp/web.rs"]
+mod miniapp;
+mod mentions;
+#[allow(dead_code, clippy::all)]
+mod message;
+mod moderation;
+mod netdialog;
+mod netglyph;
+mod netinfo;
+mod routes;
+mod routing;
+mod newchat;
+#[cfg(not(target_family = "wasm"))]
+mod nexus;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod nexus {
+    include!(concat!(env!("OUT_DIR"), "/webstub/nexus.rs"));
+}
+mod packdetails;
+mod packs;
+#[cfg(not(target_family = "wasm"))]
+mod paste_md;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod paste_md {
+    include!(concat!(env!("OUT_DIR"), "/webstub/paste_md.rs"));
+}
+mod pic;
+mod picker;
+mod policies;
+mod popout;
+mod preview;
+mod profile;
+mod qr;
+mod recorder;
+mod roles;
+mod security;
+mod settings;
+#[allow(dead_code, unused_imports, unsafe_op_in_unsafe_fn, clippy::all)]
+mod shared;
+mod scan;
+mod shortcodes;
+#[allow(dead_code, unused_imports, unsafe_op_in_unsafe_fn, clippy::all)]
+mod simd;
+mod startmenu;
+mod switcher;
+mod textcolor;
+mod t;
+mod texttime;
+mod theme;
+mod timeline;
+mod transcript;
+mod translation;
+mod wallpaper;
+#[cfg(not(target_family = "wasm"))]
+mod winstate;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod winstate {
+    include!(concat!(env!("OUT_DIR"), "/webstub/winstate.rs"));
+}
+mod transfer;
+mod ui;
+mod uploaderr;
+#[allow(dead_code)]
+mod util;
+mod viewer;
+mod viktor;
+#[cfg(feature = "devctl")]
+mod devctl;
+mod pane;
+mod select;
+mod sprite;
+mod stretch;
+mod video;
+#[cfg(not(target_family = "wasm"))]
+mod av1;
+#[cfg(target_family = "wasm")]
+#[allow(unused, clippy::all)]
+mod av1 {
+    include!(concat!(env!("OUT_DIR"), "/webstub/av1.rs"));
+}
+mod avis;
+mod formats;
+#[cfg(feature = "bench")]
+pub mod bench;
+mod heif;
+#[cfg(any(target_os = "macos", test))]
+mod headers;
+#[cfg(target_os = "macos")]
+mod vt;
+mod yuv;
+
+use std::path::PathBuf;
+
+use gpui::{App, Bounds, WindowBounds, WindowDecorations, WindowOptions, prelude::*, px, size};
+
+/// `vector-gpui [--data-dir <dir>] [--fixtures [<file>]] [--open <npub>] [--size <w>x<h>]`
+///
+/// A live account by default; `--fixtures` renders the parity fixtures offline instead.
+struct Args {
+    fixtures: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    open: Option<String>,
+    size: (f32, f32),
+    sized: bool,
+}
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/reference/fixtures.json");
+
+fn args() -> Args {
+    let mut a = Args {
+        fixtures: None,
+        data_dir: None,
+        open: None,
+        size: (1200., 760.),
+        sized: false,
+    };
+    let mut it = std::env::args().skip(1).peekable();
+    while let Some(flag) = it.next() {
+        match flag.as_str() {
+            "--fixtures" => {
+                let file = it.next_if(|v| !v.starts_with("--")).map(PathBuf::from);
+                a.fixtures = Some(file.unwrap_or_else(|| PathBuf::from(FIXTURES)));
+            }
+            "--data-dir" => a.data_dir = it.next().map(PathBuf::from),
+            "--open" => a.open = it.next(),
+            "--size" => {
+                a.sized = true;
+                if let Some((w, h)) = it
+                    .next()
+                    .and_then(|s| s.split_once('x').map(|(w, h)| (w.parse(), h.parse())))
+                    && let (Ok(w), Ok(h)) = (w, h)
+                {
+                    a.size = (w, h);
+                }
+            }
+            _ => {}
+        }
+    }
+    #[cfg(all(target_os = "android", feature = "test-build"))]
+    if a.fixtures.is_none() {
+        a.fixtures = android::fixtures();
+    }
+    a
+}
+
+#[cfg(feature = "dhat-heap")]
+#[global_allocator]
+static ALLOC: dhat::Alloc = dhat::Alloc;
+
+#[cfg(feature = "dhat-heap")]
+pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::new(None);
+
+#[cfg(not(target_family = "wasm"))]
+pub fn run() {
+    trim::cap_arenas();
+    // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
+    // CAMetalDisplayLink's five and 30 MB less at 1200×800; `VECTOR_FRAME_PACING=link` keeps the latter.
+    #[cfg(target_os = "macos")]
+    gpui_apple::display_link::MetalFrameSource::set_preferred(std::env::var("VECTOR_FRAME_PACING").as_deref() == Ok("link"));
+    #[cfg(feature = "dhat-heap")]
+    {
+        // An app launched by Finder runs in `/`, where the report cannot land.
+        let mut b = dhat::Profiler::builder().trim_backtraces(Some(12));
+        if let Some(path) = std::env::var_os("VECTOR_DHAT_FILE") {
+            b = b.file_name(path);
+        }
+        *DHAT.lock().unwrap_or_else(|e| e.into_inner()) = Some(b.build());
+    }
+    #[cfg(target_os = "linux")]
+    vkselect::narrow();
+    let args = args();
+    // A fixture run without its own data dir keeps out of the real account's log.
+    applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));
+    log::info!("starting {}", env!("CARGO_PKG_VERSION"));
+    jxl_oxide::integration::register_image_decoding_hook();
+    fitcache::install();
+    let fixtures = args.fixtures.as_ref().map(|f| {
+        let store = data::Store::from_fixtures(f).unwrap_or_else(|e| {
+            eprintln!("fixtures {}: {e}", f.display());
+            std::process::exit(2)
+        });
+        let open = args.open.clone().or_else(|| {
+            std::env::var("VECTOR_OPEN_FIRST")
+                .ok()
+                .and(store.chats.first().map(|c| c.id.clone()))
+        });
+        (store, open)
+    });
+    let (links_tx, mut links) = futures::channel::mpsc::unbounded::<String>();
+    for url in deeplink::from_args() {
+        links_tx.unbounded_send(url).ok();
+    }
+    let data_dir = args
+        .data_dir
+        .clone()
+        .unwrap_or_else(backend::default_data_dir);
+    // A devctl build listens in fixture mode too, so its window can be driven.
+    let listens = fixtures.is_none() || cfg!(feature = "devctl");
+    if listens && !deeplink::claim(&data_dir, &deeplink::from_args(), links_tx.clone()) {
+        return;
+    }
+    if fixtures.is_none() {
+        fileclip::purge();
+    }
+    let packs = fixtures.is_none().then(|| lang::packs_dir(&data_dir));
+    let translation = fixtures.is_none().then(|| data_dir.join("translation"));
+    let events = fixtures.is_none().then(|| backend::start(data_dir));
+    lang::init(packs);
+    backend::translate::init(translation);
+    log::info!("core started");
+
+    let os_links = links_tx.clone();
+    let app = gpui_platform::application().with_assets(assets::Assets);
+    // The Dock icon, or launching the app again, while the window waits in the tray.
+    app.on_reopen(tray::reopen);
+    app.on_open_urls(move |urls| {
+        for url in urls {
+            os_links.unbounded_send(url).ok();
+        }
+    });
+    app.run(move |cx: &mut App| {
+        cx.text_system()
+            .add_fonts(assets::fonts())
+            .expect("bundled fonts");
+        composer::bind_keys(cx);
+        miniapp::attach(cx);
+        log::info!("launched: opening the window");
+        let min = size(px(385.), px(575.));
+        let remember = fixtures.is_none() && !args.sized;
+        let (window_bounds, display_id) = if remember {
+            winstate::restore(size(px(args.size.0), px(args.size.1)), min, cx)
+        } else {
+            (WindowBounds::Windowed(Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx)), None)
+        };
+        let window = cx
+            .open_window(
+                WindowOptions {
+                    window_bounds: Some(window_bounds),
+                    display_id,
+                    titlebar: chrome::titlebar(),
+                    window_decorations: Some(WindowDecorations::Client),
+                    window_min_size: Some(min),
+                    app_id: Some("io.vectorapp.gpui".into()),
+                    // A bench window behind others is inactive: paced as the focused one it stands for.
+                    #[cfg(feature = "devctl")]
+                    inactive_frame_interval: std::env::var_os("VECTOR_BENCH_ACTIVE").is_none().then_some(std::time::Duration::from_micros(33_333)),
+                    ..Default::default()
+                },
+                |window, cx| {
+                    window.set_window_title("Vector"); // i18n-exempt: the app's name
+                    chrome::hide_native_controls(window);
+                    window.on_window_should_close(cx, tray::should_close);
+                    cx.new(|cx| match (fixtures, events) {
+                        (Some((store, open)), _) => {
+                            ui::VectorApp::fixtures(store, open, window, cx)
+                        }
+                        (None, Some(events)) => ui::VectorApp::live(events, window, cx),
+                        (None, None) => unreachable!(),
+                    })
+                },
+            )
+            .expect("main window");
+        log::info!("window open");
+        cx.activate(true);
+        tray::start(window, cx);
+        // Closing the main window ends the app: nothing else can bring it back.
+        let main = window.window_id();
+        cx.on_window_closed(move |cx, id| {
+            if id == main {
+                cx.quit();
+            }
+        })
+        .detach();
+        // Most of Tauri's hovers carry `transition: background-color .15s` and its kin.
+        gpui::set_hover_ease(std::time::Duration::from_millis(150));
+        cx.on_app_quit(|_| {
+            #[cfg(not(target_family = "wasm"))]
+            vector_media::whisper::release_for_exit();
+            async {}
+        })
+        .detach();
+        if remember {
+            winstate::enable();
+            window
+                .update(cx, |_, window, cx| {
+                    let generation = std::rc::Rc::new(std::cell::Cell::new(0u64));
+                    cx.observe_window_bounds(window, move |_, window, cx| {
+                        let now = generation.get() + 1;
+                        generation.set(now);
+                        let generation = generation.clone();
+                        cx.spawn_in(window, async move |_, cx| {
+                            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                            if generation.get() == now {
+                                cx.update(|window, cx| winstate::save(window, cx)).ok();
+                            }
+                        })
+                        .detach();
+                    })
+                    .detach();
+                })
+                .ok();
+        }
+        let _keep = links_tx;
+        cx.spawn(async move |cx| {
+            use futures::StreamExt;
+            while let Some(url) = links.next().await {
+                let ok = window.update(cx, |app, window, cx| {
+                    if url.is_empty() {
+                        tray::show(window, cx);
+                    } else {
+                        app.deep_link(&url, window, cx);
+                    }
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    });
+}
+
+/// Vector Web's entry: the client on the fixture store `json`, in the page's one window.
+#[cfg(target_family = "wasm")]
+pub fn run_web(json: &'static [u8]) {
+    gpui_platform::web_init();
+    lang::init(None);
+    let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+    if query.contains("fixtures") || query.contains("probe") {
+        let store = data::Store::from_fixture_json(json, std::path::Path::new("fixtures")).expect("fixtures");
+        let open = store.chats.first().map(|c| c.id.clone());
+        launch_web(&query, move |window, cx| ui::VectorApp::fixtures(store, open, window, cx));
+        return;
+    }
+    // spawn-detached: process-lifetime boot; the window opens onto a ready core.
+    wasm_bindgen_futures::spawn_local(async move {
+        let events = match backend::start_web(backend::default_data_dir()).await {
+            Ok(events) => events,
+            Err(e) => {
+                log::error!("Vector Web failed to start: {e}");
+                return;
+            }
+        };
+        backend::translate::init(None);
+        launch_web(&query, move |window, cx| ui::VectorApp::live(events, window, cx));
+    });
+}
+
+/// The page's one window, drawn with the GPU backend `?gpu=webgl|webgpu` pins (else WebGPU,
+/// falling back to WebGL2).
+#[cfg(target_family = "wasm")]
+fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Context<ui::VectorApp>) -> ui::VectorApp + 'static) {
+    let backend = if query.contains("gpu=webgl") {
+        gpui_web::WebBackendPreference::WebGl
+    } else if query.contains("gpu=webgpu") {
+        gpui_web::WebBackendPreference::WebGpu
+    } else {
+        gpui_web::WebBackendPreference::Auto
+    };
+    let probe = query.contains("probe");
+    gpui_platform::application_with_web_backend(backend).with_assets(assets::Assets).run(move |cx: &mut App| {
+        cx.text_system().add_fonts(assets::fonts()).expect("bundled fonts");
+        composer::bind_keys(cx);
+        gpui_web::set_a11y_enable_label(&t::a11y_web_enable());
+        gpui::set_hover_ease(std::time::Duration::from_millis(150));
+        let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx));
+        let options = WindowOptions { window_bounds: Some(bounds), app_id: Some("io.vectorapp.web".into()), ..Default::default() };
+        if probe {
+            cx.open_window(options, |_, cx| cx.new(|_| GpuProbe)).expect("main window");
+            return;
+        }
+        cx.open_window(options, |window, cx| {
+            window.set_window_title("Vector"); // i18n-exempt: the app's name
+            cx.new(|cx| build(window, cx))
+        })
+        .expect("main window");
+    });
+}
+
+/// `?probe`: one rectangle and a line of text, to tell the browser's GPU apart from the client.
+#[cfg(target_family = "wasm")]
+struct GpuProbe;
+
+#[cfg(target_family = "wasm")]
+impl gpui::Render for GpuProbe {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement, Styled};
+        gpui::div().size_full().bg(gpui::rgb(0x161616)).text_color(gpui::rgb(0xffffff)).child("probe")
+    }
+}
+
+/// Android's entry, which the activity starts on GPUI's own thread (vendor/gpui_android).
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub fn gpui_android_main() {
+    // Unset, the temporary folder is one apps can't write to.
+    if let Some(cache) = android::cache_dir() {
+        // SAFETY: before the client starts a thread of its own.
+        unsafe { std::env::set_var("TMPDIR", cache) };
+        // Copies of what the picker chose: nothing reads them after the run that picked them.
+        let _ = std::fs::remove_dir_all(cache.join("picked"));
+        // Test builds time the GPU once per build: the log then says where frame time goes.
+        #[cfg(feature = "test-build")]
+        {
+            let marker = cache.join(format!("gpu-self-test-{}", option_env!("GITHUB_SHA").unwrap_or("local")));
+            if !marker.exists() && std::fs::write(&marker, b"").is_ok() {
+                // SAFETY: as above.
+                unsafe { std::env::set_var("VECTOR_GPU_SELF_TEST", "1") };
+            }
+        }
+    }
+    // An Amber account signs through the signer app from its first event.
+    android::external_signer::register();
+    run();
+}

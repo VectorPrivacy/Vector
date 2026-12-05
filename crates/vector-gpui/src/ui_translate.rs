@@ -1,0 +1,318 @@
+//! Message translation from the timeline: the menu's Translate, the card's buttons, and the
+//! jobs they start on the translation worker and the network.
+
+use gpui::Context;
+
+use super::VectorApp;
+use crate::backend;
+use crate::data::Row;
+use crate::translation::{Act, Job};
+
+/// Who sent `m`: a DM's messages may not name their sender.
+fn sender<'a>(chat: &'a vector_core::chat::SerializableChat, m: &'a vector_core::Message) -> Option<&'a str> {
+    m.npub.as_deref().or((chat.chat_type == vector_core::ChatType::DirectMessage).then_some(chat.id.as_str()))
+}
+
+/// What `who` writes in your DM with them, newest first: the language mix detection leans on.
+/// None without a DM.
+fn writer_of(store: &crate::data::Store, who: &str) -> vector_translate::Writer {
+    const WRITER: usize = 40;
+    let Some(dm) = store.chat(who).filter(|c| c.chat_type == vector_core::ChatType::DirectMessage) else { return Default::default() };
+    std::sync::Arc::new(
+        dm.messages
+            .iter()
+            .rev()
+            .filter(|m| !m.mine && !m.content.trim().is_empty())
+            .take(WRITER)
+            .map(|m| m.content.clone())
+            .collect(),
+    )
+}
+
+impl VectorApp {
+    pub(crate) fn translate_act(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
+        let job = match act {
+            Act::Toggle => {
+                let (streak, writer) = self.translate_streak(id);
+                let to = backend::translate::target();
+                let mut tr = self.translations.borrow_mut();
+                let show = !tr.shown(id);
+                let mut jobs = Vec::new();
+                for (m, text) in &streak {
+                    if tr.shown(m) != show {
+                        jobs.extend(tr.toggle(m, text, &writer, to.clone()));
+                    }
+                }
+                drop(tr);
+                for job in jobs {
+                    self.translate_job(job, cx);
+                }
+                None
+            }
+            Act::Flip => {
+                self.translations.borrow_mut().flip(id);
+                None
+            }
+            Act::Download => self.translations.borrow_mut().download(id),
+            Act::Retry => self.translations.borrow_mut().retry(id),
+        };
+        if let Some(job) = job {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// Translate on a voice note's transcript: its sentences, in the language Whisper heard,
+    /// through the same engines as text. The translation is kept with the transcript.
+    pub(crate) fn voice_translate_act(&mut self, att: &str, act: Act, cx: &mut Context<Self>) {
+        let id = crate::translation::voice_key(att);
+        let job = match act {
+            Act::Toggle => {
+                let media = self.media.borrow();
+                let Some(crate::transcript::Phase::Ready { sections, language, .. }) = media.audio.transcripts.get(att).map(|t| &t.phase) else { return };
+                let text = crate::transcript::source(sections);
+                let from = vector_translate::model_lang(language, &text);
+                drop(media);
+                self.translations.borrow_mut().toggle_voice(&id, &text, from, backend::translate::target())
+            }
+            Act::Flip => {
+                self.translations.borrow_mut().flip(&id);
+                None
+            }
+            Act::Download => self.translations.borrow_mut().download(&id),
+            Act::Retry => self.translations.borrow_mut().retry(&id),
+        };
+        if let Some(job) = job {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// The run of messages `id` sits in, as the timeline groups them (one sender, close
+    /// together), with their text; and that sender's language mix, from your DM with them.
+    fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
+        let store = self.store.borrow();
+        let find = |c: &str| store.chat(c).filter(|c| c.messages.iter().any(|m| m.id == id));
+        let Some(chat) = self.open.as_deref().and_then(find).or_else(|| self.popout.item.as_ref().and_then(|i| find(&i.chat))) else {
+            return (Vec::new(), Default::default());
+        };
+        let ms = &chat.messages;
+        let Some(at) = ms.iter().position(|m| m.id == id) else { return (Vec::new(), Default::default()) };
+        let mut lo = at;
+        while lo > 0 && crate::data::collapses(&ms[lo - 1], &ms[lo]) {
+            lo -= 1;
+        }
+        let mut hi = at;
+        while hi + 1 < ms.len() && crate::data::collapses(&ms[hi], &ms[hi + 1]) {
+            hi += 1;
+        }
+        let streak: Vec<(String, String)> = ms[lo..=hi]
+            .iter()
+            .filter(|m| m.id == id || (!m.mine && !m.content.trim().is_empty()))
+            .map(|m| (m.id.clone(), m.content.clone()))
+            .collect();
+        let writer = sender(chat, &ms[at]).map(|who| writer_of(&store, who)).unwrap_or_default();
+        (streak, writer)
+    }
+
+    /// The chat's ⋯ Auto Translate: on, it translates what's on screen and what arrives.
+    pub(super) fn translate_auto_toggle(&mut self, chat: String, cx: &mut Context<Self>) {
+        let on = !backend::translate::auto(&chat);
+        backend::translate::set_auto(&chat, on);
+        if on {
+            self.translate_auto_scan(None, cx);
+        } else {
+            let store = self.store.borrow();
+            if let Some(c) = store.chat(&chat) {
+                self.translations.borrow_mut().auto_off(c.messages.iter().map(|m| m.id.as_str()));
+            }
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// Auto Translate's pass over the open chat: `rows` on screen, else the newest, newest first.
+    /// Each message is translated once; a pass with nothing new to start reads nothing else.
+    pub(super) fn translate_auto_scan(&mut self, rows: Option<std::ops::Range<usize>>, cx: &mut Context<Self>) {
+        const NEWEST: usize = 30;
+        let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        if backend::translate::translator().is_none() || !backend::translate::auto(&chat) {
+            return;
+        }
+        let to = backend::translate::target();
+        let store = self.store.borrow();
+        let Some(c) = store.chat(&chat) else { return };
+        let indices: Vec<usize> = match rows {
+            Some(r) => self.rows.get(r).unwrap_or_default().iter().rev().filter_map(|row| match row {
+                Row::Message { index, .. } => Some(*index),
+                _ => None,
+            }).collect(),
+            None => (c.messages.len().saturating_sub(NEWEST)..c.messages.len()).rev().collect(),
+        };
+        let tr = self.translations.borrow();
+        let fresh: Vec<usize> = indices
+            .into_iter()
+            .filter(|&i| c.messages.get(i).is_some_and(|m| !m.mine && !tr.has(&m.id, &m.content, &to) && vector_translate::has_words(&m.content)))
+            .collect();
+        drop(tr);
+        if fresh.is_empty() {
+            return;
+        }
+        let mut writers: std::collections::HashMap<&str, vector_translate::Writer> = Default::default();
+        let mut jobs = Vec::new();
+        let mut tr = self.translations.borrow_mut();
+        for i in fresh {
+            let m = &c.messages[i];
+            let writer = match sender(c, m) {
+                Some(who) => writers.entry(who).or_insert_with(|| writer_of(&store, who)).clone(),
+                None => Default::default(),
+            };
+            jobs.extend(tr.auto(&m.id, &m.content, &writer, to.clone()));
+        }
+        drop(tr);
+        drop(store);
+        for job in jobs {
+            self.translate_job(job, cx);
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
+        match job {
+            Job::Translate { id, text, writer, asked, from, to } => {
+                let rx = backend::translate::translate(text, writer, asked, from, to);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(crate::translation::SLOW).await;
+                    this.update(cx, |this, cx| {
+                        if this.translations.borrow_mut().mark_slow() {
+                            crate::pane::notify(&this.panes.timeline, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                cx.spawn(async move |this, cx| {
+                    let Ok(outcome) = rx.await else { return };
+                    this.update(cx, |this, cx| {
+                        let next = this.translations.borrow_mut().landed(&id, outcome, backend::translate::need_bytes);
+                        if let Some(job) = next {
+                            this.translate_job(job, cx);
+                        }
+                        this.translate_tick(cx);
+                        crate::pane::notify(&this.panes.timeline, cx);
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+            Job::Download { need, progress } => {
+                // One download at a time: what else waits translates again when it lands.
+                if self.translate_fetching {
+                    return;
+                }
+                self.translate_fetching = true;
+                let rx = backend::run(backend::translate::download(need, progress));
+                cx.spawn(async move |this, cx| {
+                    let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
+                    this.update(cx, |this, cx| {
+                        this.translate_fetching = false;
+                        let jobs = this.translations.borrow_mut().downloaded(res);
+                        for job in jobs {
+                            this.translate_job(job, cx);
+                        }
+                        this.translate_state(|v| v.busy = None);
+                        crate::pane::notify(&this.panes.timeline, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// Settings' Add a Language: fetch what reading it into the reader's language needs.
+    pub(super) fn translate_add(&mut self, lang: &'static str, need: vector_translate::Need, cx: &mut Context<Self>) {
+        if self.translate_fetching {
+            return;
+        }
+        if self.settings.is_none() {
+            return;
+        }
+        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        self.translate_state(|v| {
+            v.busy = Some((lang, progress.clone()));
+            v.failed = None;
+        });
+        self.translate_fetching = true;
+        let rx = backend::run(backend::translate::download(need, progress));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
+            this.update(cx, |this, cx| {
+                this.translate_fetching = false;
+                this.translate_state(|v| {
+                    v.busy = None;
+                    v.failed = res.as_ref().err().cloned();
+                });
+                let jobs = this.translations.borrow_mut().downloaded(res.map(|_| ()));
+                for job in jobs {
+                    this.translate_job(job, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+            let going = this
+                .update(cx, |this, cx| {
+                    let on = this.translate_view.busy.is_some();
+                    if on {
+                        cx.notify();
+                    }
+                    on
+                })
+                .unwrap_or(false);
+            if !going {
+                break;
+            }
+        })
+        .detach();
+    }
+
+    /// Changes the translation downloads' state, in the app's copy and the open Settings page's.
+    pub(super) fn translate_state(&mut self, f: impl Fn(&mut crate::settings::TranslateView)) {
+        f(&mut self.translate_view);
+        if let Some(s) = self.settings.as_mut() {
+            f(&mut s.translate);
+        }
+    }
+
+    /// Redraws the tags while a download's percentage moves.
+    fn translate_tick(&mut self, cx: &mut Context<Self>) {
+        if self.translate_ticking {
+            return;
+        }
+        self.translate_ticking = true;
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(33)).await;
+            let going = this
+                .update(cx, |this, cx| {
+                    let moving = this.translations.borrow_mut().tick();
+                    crate::pane::notify(&this.panes.timeline, cx);
+                    if !moving {
+                        this.translate_ticking = false;
+                    }
+                    moving
+                })
+                .unwrap_or(false);
+            if !going {
+                break;
+            }
+        })
+        .detach();
+    }
+}

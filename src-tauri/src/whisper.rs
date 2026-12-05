@@ -23,6 +23,10 @@ struct CachedWhisperCtx {
 
 static WHISPER_CTX_CACHE: Mutex<Option<CachedWhisperCtx>> = Mutex::new(None);
 
+/// Set at quit: a running transcription stops at whisper.cpp's next abort check, within
+/// milliseconds, and lets go of the context.
+pub static WHISPER_ABORT: AtomicBool = AtomicBool::new(false);
+
 /// Weights and GPU buffers stay resident only through a burst of use.
 const WHISPER_CTX_TTL: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 
@@ -41,13 +45,18 @@ impl Drop for StampLastUse {
 /// Drop the cached context once it has sat idle past the TTL. Never waits on the
 /// lock: a held lock means a transcription is running.
 pub fn check_ctx_ttl() -> bool {
+    check_ctx_idle(WHISPER_CTX_TTL)
+}
+
+/// [`check_ctx_ttl`] with the caller's own idle limit.
+pub fn check_ctx_idle(ttl: std::time::Duration) -> bool {
     let Ok(mut cache) = WHISPER_CTX_CACHE.try_lock() else { return false };
     if cache.is_none() {
         return false;
     }
     let idle_ms = (WHISPER_EPOCH.elapsed().as_millis() as u64)
         .saturating_sub(WHISPER_LAST_USED_MS.load(Ordering::Relaxed));
-    if idle_ms < WHISPER_CTX_TTL.as_millis() as u64 {
+    if idle_ms < ttl.as_millis() as u64 {
         return false;
     }
     *cache = None;
@@ -224,7 +233,9 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
     // --- Phase 1: Model path resolution (downloads if needed) ---
     let t0 = Instant::now();
-    let model_path = download_whisper_model(handle, model_name).await?;
+    let source_path = download_whisper_model(handle, model_name).await?;
+    let model_path = aligned::usable(std::path::Path::new(&source_path))
+        .map_or_else(|| source_path.clone(), |p| p.to_string_lossy().to_string());
     let t_model_load = t0.elapsed();
 
     // --- Phase 2: Context acquisition (cached or fresh) ---
@@ -247,7 +258,8 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
         // Android: CPU-only (Vulkan GPU hangs freeze the entire device via compositor stall)
         // Desktop: try GPU first, fall back to CPU
-        let use_gpu = !cfg!(target_os = "android");
+        // `VECTOR_WHISPER_CPU=1`: the CPU path a failed GPU init falls back to, on purpose.
+        let use_gpu = !cfg!(target_os = "android") && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
         ctx_params.use_gpu(use_gpu);
 
         let ctx = if use_gpu {
@@ -281,6 +293,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
     // --- Phase 3: Parameter setup ---
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
     params.set_print_realtime(false);
     params.set_print_progress(false);
     params.set_print_timestamps(true);
@@ -428,6 +441,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
             let mut retry_params = FullParams::new(
                 SamplingStrategy::BeamSearch { beam_size, patience: 1.0 }
             );
+            retry_params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
             retry_params.set_print_realtime(false);
             retry_params.set_print_progress(false);
             retry_params.set_print_timestamps(true);
@@ -507,6 +521,10 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
     println!("[Whisper]   confidence: {:.1}% | lang: {}", overall_confidence * 100.0, lang_str);
     println!("[Whisper] ----------------------------------------");
 
+    if model_path == source_path {
+        aligned::convert_soon(source_path.into());
+    }
+
     Ok(TranscriptionResult {
         sections,
         lang: lang_str.to_string(),
@@ -523,6 +541,14 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 /// 
 /// # Returns
 /// * `bool` - true if the model is already downloaded, false otherwise
+/// Where models live: the app's local data `whisper` folder (`VECTOR_WHISPER_DIR` for test copies).
+fn models_dir<R: Runtime>(handle: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+    if let Some(dir) = std::env::var_os("VECTOR_WHISPER_DIR") {
+        return Ok(dir.into());
+    }
+    handle.path().app_local_data_dir().map(|d| d.join("whisper")).map_err(|e| format!("Failed to resolve data directory: {e}"))
+}
+
 pub fn is_model_downloaded<R: Runtime>(handle: &AppHandle<R>, model_name: &str) -> bool {
     let model = match MODELS.iter().find(|m| m.name == model_name) {
         Some(m) => m,
@@ -531,11 +557,12 @@ pub fn is_model_downloaded<R: Runtime>(handle: &AppHandle<R>, model_name: &str) 
     // Note: Whisper models use app_local_data_dir (AppData\Local on Windows)
     // while user data uses app_data_dir (AppData\Roaming). This is intentional
     // as large AI models are better suited to Local (cache-like) storage.
-    let models_dir = match handle.path().app_local_data_dir() {
-        Ok(dir) => dir.join("whisper"),
+    let models_dir = match models_dir(handle) {
+        Ok(dir) => dir,
         Err(_) => return false,
     };
-    models_dir.join(model.filename).exists()
+    let path = models_dir.join(model.filename);
+    path.exists() || aligned::usable(&path).is_some()
 }
 
 /// Information about a Whisper model and its download status
@@ -561,11 +588,22 @@ pub async fn delete_whisper_model<R: Runtime>(handle: AppHandle<R>, model_name: 
         Some(m) => m,
         None => return false,
     };
-    let models_dir = match handle.path().app_local_data_dir() {
-        Ok(dir) => dir.join("whisper"),
+    let models_dir = match models_dir(&handle) {
+        Ok(dir) => dir,
         Err(_) => return false,
     };
     let model_path = models_dir.join(model.filename);
+    let aligned_path = aligned::path_for(&model_path);
+    {
+        let mut cache = WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.as_ref().is_some_and(|c| c.model_path == aligned_path.to_string_lossy()) {
+            *cache = None;
+        }
+    }
+    let had_aligned = std::fs::remove_file(&aligned_path).is_ok();
+    if !model_path.exists() {
+        return had_aligned;
+    }
 
     if model_path.exists() {
         // Evict cached context if it references this model (frees GPU/RAM before file delete)
@@ -626,14 +664,17 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
         .find(|m| m.name == model_name)
         .ok_or_else(|| format!("Unknown model: {}", model_name))?;
 
-    let models_dir = handle.path().app_local_data_dir()
-        .map_err(|e| format!("Failed to resolve data directory: {e}"))?
-        .join("whisper");
+    let models_dir = models_dir(handle)?;
     std::fs::create_dir_all(&models_dir)?;
 
     let model_filename = model_def.filename;
     let model_path = models_dir.join(model_filename);
 
+    if !model_path.exists() {
+        if let Some(p) = aligned::usable(&model_path) {
+            return Ok(p.to_string_lossy().to_string());
+        }
+    }
     if model_path.exists() {
         println!("Using cached model: {}", model_path.display());
         return Ok(model_path.to_string_lossy().to_string());
@@ -658,7 +699,7 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     
     for url in &urls {
         println!("Trying to download from: {}", url);
-        match client.get(url).send().await {
+        match vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await {
             Ok(resp) => {
                 if resp.status().is_success() {
                     println!("Successfully connected to {}", url);
@@ -762,8 +803,8 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
                     // A network switch: wait for the new network, then ask for the rest.
                     if e.is_transient() && network_waits < 8 && vector_core::net::wait_after(&e).await.is_ok() {
                         network_waits += 1;
-                        let resumed = client
-                            .get(&urls[0])
+                        let resumed = vector_core::net::proxied_request(&client, reqwest::Method::GET, &urls[0])
+                            .await
                             .header(reqwest::header::RANGE, format!("bytes={downloaded}-"))
                             .send()
                             .await;
@@ -786,6 +827,7 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     std::fs::rename(&part_path, &model_path)?;
 
     println!("\nModel downloaded to: {}", model_path.display());
+    aligned::convert_soon(model_path.clone());
 
     Ok(model_path.to_string_lossy().to_string())
 }
@@ -810,5 +852,424 @@ mod tests {
         assert_eq!(performance_cores(&[1024, 1024, 836, 836, 836, 836, 836, 836], 0.6), None);
         assert_eq!(performance_cores(&[1024; 8], 0.6), None);
         assert_eq!(performance_cores(&[], 0.6), None);
+    }
+}
+
+/// Models rewritten so their weights can be mapped rather than copied: whisper.cpp (patch 0014)
+/// maps the whole file and Metal reads the weights where they lie, so a loaded model costs
+/// clean file pages instead of ~1x its size in heap. The rewrite keeps every byte of the
+/// original in order and only pads each tensor's data to a 64-byte offset, behind a header
+/// naming the source it came from.
+pub mod aligned {
+    use sha2::{Digest, Sha256};
+    use std::fs::File;
+    use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const MAGIC: u32 = 0x4c41_5756; // "VWAL"
+    const VERSION: u32 = 1;
+    const ALIGN: u64 = 64;
+    const GGML_MAGIC: u32 = 0x6767_6d6c;
+    /// magic, version, alignment, source size, source mtime, source SHA-256.
+    const HEADER: u64 = 4 + 4 + 4 + 8 + 8 + 32;
+
+    static ENABLED: AtomicBool = AtomicBool::new(false);
+    static CONVERTING: AtomicBool = AtomicBool::new(false);
+    /// The part file being written, for a quit to take away.
+    static WRITING: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+    /// At quit: a copy still being written is dropped, its original untouched.
+    pub fn abandon() {
+        if let Some(part) = WRITING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = std::fs::remove_file(part);
+        }
+    }
+
+    /// A client that loads aligned models turns them on (`VECTOR_WHISPER_ALIGNED=0` keeps them
+    /// off: no new copies, and an existing copy that replaced its original loads by copying).
+    /// Only where mapping saves memory: Metal on macOS. Repacked CPU weights copy anyway.
+    pub fn enable() {
+        let off = std::env::var_os("VECTOR_WHISPER_ALIGNED").is_some_and(|v| v == "0");
+        ENABLED.store(cfg!(target_os = "macos") && !off, Ordering::Relaxed);
+    }
+
+    pub fn enabled() -> bool {
+        ENABLED.load(Ordering::Relaxed)
+    }
+
+    /// Whether the aligned copy replaces the original (the default) or sits beside it
+    /// (`VECTOR_WHISPER_ALIGNED_LAYOUT=side`).
+    fn replaces() -> bool {
+        !std::env::var("VECTOR_WHISPER_ALIGNED_LAYOUT").is_ok_and(|v| v == "side")
+    }
+
+    /// `ggml-small-q8_0.bin` -> `ggml-small-q8_0.vwal`.
+    pub fn path_for(model: &Path) -> PathBuf {
+        model.with_extension("vwal")
+    }
+
+    fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
+        meta.modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as i64)
+    }
+
+    /// The aligned copy of `model` when it exists and still matches its source (by size and
+    /// modification time; the content was checked when it was written).
+    pub fn usable(model: &Path) -> Option<PathBuf> {
+        let is_copy = model.extension().is_some_and(|e| e == "vwal");
+        let original = if is_copy { None } else { std::fs::metadata(model).ok() };
+        // With its original gone the copy is the model, whatever the switch says.
+        if original.is_some() && !enabled() {
+            return None;
+        }
+        let path = if is_copy { model.to_path_buf() } else { path_for(model) };
+        let mut f = File::open(&path).ok()?;
+        let mut h = [0u8; HEADER as usize];
+        f.read_exact(&mut h).ok()?;
+        let u32_at = |i: usize| u32::from_le_bytes(h[i..i + 4].try_into().unwrap());
+        if u32_at(0) != MAGIC || u32_at(4) != VERSION || u32_at(8) as u64 != ALIGN {
+            return None;
+        }
+        let src_len = u64::from_le_bytes(h[12..20].try_into().unwrap());
+        let src_mtime = i64::from_le_bytes(h[20..28].try_into().unwrap());
+        match original {
+            Some(meta) => (meta.len() == src_len && mtime_ns(&meta) == src_mtime).then_some(path),
+            None => Some(path),
+        }
+    }
+
+    /// Bytes free on the volume holding `dir`.
+    #[cfg(target_os = "macos")]
+    fn free_bytes(dir: &Path) -> Option<u64> {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: a valid C path and a zeroed out-struct for statvfs to fill.
+        (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn free_bytes(_dir: &Path) -> Option<u64> {
+        None
+    }
+
+    fn type_size(ttype: i32) -> Option<(u64, u64)> {
+        // (block size in elements, bytes per block) of the ggml types Whisper models use.
+        Some(match ttype {
+            0 => (1, 4),
+            1 => (1, 2),
+            2 => (32, 18),
+            3 => (32, 20),
+            6 => (32, 22),
+            7 => (32, 24),
+            8 => (32, 34),
+            9 => (32, 36),
+            10 => (256, 84),
+            11 => (256, 110),
+            12 => (256, 144),
+            13 => (256, 176),
+            14 => (256, 210),
+            15 => (256, 292),
+            30 => (1, 2), // BF16
+            _ => return None,
+        })
+    }
+
+    /// Reads a model's stream from `pos`: every byte of the original goes to the digest and to
+    /// `out` (flagged at each tensor's first data bytes). With `padded`, the stream is an aligned
+    /// copy's and the padding before each tensor's data is skipped. Returns the tensor count.
+    fn walk<R: Read>(
+        src: &mut R,
+        mut pos: u64,
+        padded: bool,
+        digest: &mut Sha256,
+        out: &mut dyn FnMut(&[u8], bool) -> std::io::Result<()>,
+    ) -> Result<usize, String> {
+        fn take<R: Read>(
+            src: &mut R,
+            padded: bool,
+            n: usize,
+            data: bool,
+            pos: &mut u64,
+            digest: &mut Sha256,
+            out: &mut dyn FnMut(&[u8], bool) -> std::io::Result<()>,
+        ) -> Result<Vec<u8>, String> {
+            if data && padded {
+                let pad = ((ALIGN - *pos % ALIGN) % ALIGN) as usize;
+                let mut skip = [0u8; ALIGN as usize];
+                src.read_exact(&mut skip[..pad]).map_err(|e| e.to_string())?;
+                *pos += pad as u64;
+            }
+            let mut b = vec![0u8; n];
+            src.read_exact(&mut b).map_err(|e| e.to_string())?;
+            *pos += n as u64;
+            digest.update(&b);
+            out(&b, data).map_err(|e| e.to_string())?;
+            Ok(b)
+        }
+        let i32_of = |b: &[u8]| i32::from_le_bytes(b[..4].try_into().unwrap());
+        if u32::from_le_bytes(take(src, padded, 4, false, &mut pos, digest, out)?[..4].try_into().unwrap()) != GGML_MAGIC {
+            return Err("not a ggml model".into());
+        }
+        let _hparams = take(src, padded, 11 * 4, false, &mut pos, digest, out)?;
+        let n_mel = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?) as usize;
+        let n_fft = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?) as usize;
+        let _filters = take(src, padded, n_mel * n_fft * 4, false, &mut pos, digest, out)?;
+        let n_vocab = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
+        for _ in 0..n_vocab.max(0) {
+            let len = u32::from_le_bytes(take(src, padded, 4, false, &mut pos, digest, out)?[..4].try_into().unwrap()) as usize;
+            if len > 0 {
+                take(src, padded, len, false, &mut pos, digest, out)?;
+            }
+        }
+        let mut tensors = 0;
+        loop {
+            let mut first = [0u8; 4];
+            let got = src.read(&mut first).map_err(|e| e.to_string())?;
+            if got == 0 {
+                break;
+            }
+            if got < 4 {
+                src.read_exact(&mut first[got..]).map_err(|e| e.to_string())?;
+            }
+            pos += 4;
+            digest.update(first);
+            out(&first, false).map_err(|e| e.to_string())?;
+            let n_dims = i32_of(&first);
+            let length = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
+            let ttype = i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?);
+            if !(0..=4).contains(&n_dims) || !(1..=512).contains(&length) {
+                return Err("bad tensor header".into());
+            }
+            let mut elements: u64 = 1;
+            for _ in 0..n_dims {
+                elements *= i32_of(&take(src, padded, 4, false, &mut pos, digest, out)?).max(0) as u64;
+            }
+            take(src, padded, length as usize, false, &mut pos, digest, out)?;
+            let (blk, bytes) = type_size(ttype).ok_or_else(|| format!("unknown tensor type {ttype}"))?;
+            let mut left = elements / blk * bytes;
+            let mut first_chunk = true;
+            while left > 0 {
+                let n = left.min(1 << 20) as usize;
+                take(src, padded, n, first_chunk, &mut pos, digest, out)?;
+                first_chunk = false;
+                left -= n as u64;
+            }
+            tensors += 1;
+        }
+        Ok(tensors)
+    }
+
+    /// Writes the aligned copy of `model` beside it: to a temporary file, synced, read back and
+    /// checked against the source's digest, then renamed into place. Any failure leaves only
+    /// the original. Returns the aligned path.
+    pub fn convert(model: &Path) -> Result<PathBuf, String> {
+        let meta = std::fs::metadata(model).map_err(|e| e.to_string())?;
+        let path = path_for(model);
+        // The part file needs the model's size, and a margin is left for everything else.
+        let need = meta.len() + (512 << 20);
+        if let Some(free) = path.parent().and_then(free_bytes) {
+            if free < need {
+                return Err(format!("{} MB free, {} MB needed", free >> 20, need >> 20));
+            }
+        }
+        let tmp = path.with_extension("vwal.part");
+        *WRITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(tmp.clone());
+        let result = (|| -> Result<(), String> {
+            let mut src = BufReader::with_capacity(1 << 20, File::open(model).map_err(|e| e.to_string())?);
+            let file = File::create(&tmp).map_err(|e| e.to_string())?;
+            let mut w = BufWriter::with_capacity(1 << 20, file);
+            let mut header = Vec::with_capacity(HEADER as usize);
+            header.extend_from_slice(&MAGIC.to_le_bytes());
+            header.extend_from_slice(&VERSION.to_le_bytes());
+            header.extend_from_slice(&(ALIGN as u32).to_le_bytes());
+            header.extend_from_slice(&meta.len().to_le_bytes());
+            header.extend_from_slice(&mtime_ns(&meta).to_le_bytes());
+            header.extend_from_slice(&[0u8; 32]);
+            w.write_all(&header).map_err(|e| e.to_string())?;
+            let mut at = HEADER;
+            let mut digest = Sha256::new();
+            walk(&mut src, 0, false, &mut digest, &mut |b, data| {
+                if data {
+                    let pad = (ALIGN - at % ALIGN) % ALIGN;
+                    w.write_all(&[0u8; ALIGN as usize][..pad as usize])?;
+                    at += pad;
+                }
+                w.write_all(b)?;
+                at += b.len() as u64;
+                Ok(())
+            })?;
+            let sha: [u8; 32] = digest.finalize().into();
+            let mut file = w.into_inner().map_err(|e| e.to_string())?;
+            file.seek(SeekFrom::Start(HEADER - 32)).map_err(|e| e.to_string())?;
+            file.write_all(&sha).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            drop(file);
+            // Read back: the original's bytes, padding left out, must hash the same.
+            let mut back = BufReader::with_capacity(1 << 20, File::open(&tmp).map_err(|e| e.to_string())?);
+            let mut h = [0u8; HEADER as usize];
+            back.read_exact(&mut h).map_err(|e| e.to_string())?;
+            if h[HEADER as usize - 32..] != sha {
+                return Err("header digest mismatch".into());
+            }
+            let mut check = Sha256::new();
+            walk(&mut back, HEADER, true, &mut check, &mut |_, _| Ok(()))?;
+            let back_sha: [u8; 32] = check.finalize().into();
+            if back_sha != sha {
+                return Err("read-back digest mismatch".into());
+            }
+            std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+            if let Some(dir) = path.parent().and_then(|d| File::open(d).ok()) {
+                let _ = dir.sync_all();
+            }
+            Ok(())
+        })();
+        WRITING.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        // Only once the copy is in place and verified: a crash before this leaves both.
+        if replaces() {
+            let _ = std::fs::remove_file(model);
+        }
+        Ok(path)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A legacy model: header, a 2x3 mel bank, two tokens, an odd-length tensor name so the
+        /// data starts unaligned, and two F32 tensors.
+        fn legacy(dir: &Path) -> PathBuf {
+            let mut b = Vec::new();
+            b.extend_from_slice(&GGML_MAGIC.to_le_bytes());
+            for v in [51865i32, 1500, 384, 6, 4, 448, 384, 6, 4, 80, 1] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            b.extend_from_slice(&2i32.to_le_bytes());
+            b.extend_from_slice(&3i32.to_le_bytes());
+            for f in [0.5f32, 1.0, 1.5, 2.0, 2.5, 3.0] {
+                b.extend_from_slice(&f.to_le_bytes());
+            }
+            b.extend_from_slice(&2i32.to_le_bytes());
+            for tok in ["a", "bcd"] {
+                b.extend_from_slice(&(tok.len() as u32).to_le_bytes());
+                b.extend_from_slice(tok.as_bytes());
+            }
+            for (name, n) in [("encoder.conv1.bias", 5i32), ("decoder.odd.length.name", 3)] {
+                b.extend_from_slice(&1i32.to_le_bytes());
+                b.extend_from_slice(&(name.len() as i32).to_le_bytes());
+                b.extend_from_slice(&0i32.to_le_bytes());
+                b.extend_from_slice(&n.to_le_bytes());
+                b.extend_from_slice(name.as_bytes());
+                for i in 0..n {
+                    b.extend_from_slice(&(i as f32 * 1.25).to_le_bytes());
+                }
+            }
+            let p = dir.join("ggml-test.bin");
+            std::fs::write(&p, b).unwrap();
+            p
+        }
+
+        #[test]
+        fn the_copy_pads_tensor_data_and_keeps_every_byte() {
+            let dir = std::env::temp_dir().join(format!("vwal-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let src = legacy(&dir);
+            let original = std::fs::read(&src).unwrap();
+            let out = convert(&src).unwrap();
+            // Replaced: the verified copy is the only model left.
+            assert!(!src.exists());
+            let a = std::fs::read(&out).unwrap();
+            // Each tensor's data begins on a 64-byte offset: find the floats 0.0, 1.25 after names.
+            for name in ["encoder.conv1.bias", "decoder.odd.length.name"] {
+                let at = a.windows(name.len()).position(|w| w == name.as_bytes()).unwrap() + name.len();
+                let data = (at as u64 + ALIGN - 1) / ALIGN * ALIGN;
+                assert!(a[at..data as usize].iter().all(|&z| z == 0));
+                assert_eq!(&a[data as usize + 4..data as usize + 8], &1.25f32.to_le_bytes());
+            }
+            // The original's bytes, padding left out, hash as the source does.
+            let mut d = Sha256::new();
+            let mut f = BufReader::new(File::open(&out).unwrap());
+            let mut h = [0u8; HEADER as usize];
+            f.read_exact(&mut h).unwrap();
+            assert_eq!(walk(&mut f, HEADER, true, &mut d, &mut |_, _| Ok(())).unwrap(), 2);
+            let want: [u8; 32] = Sha256::digest(&original).into();
+            let got: [u8; 32] = d.finalize().into();
+            assert_eq!(got, want);
+            assert_eq!(&h[HEADER as usize - 32..], &want);
+            ENABLED.store(true, Ordering::Relaxed);
+            assert_eq!(usable(&src), Some(out.clone()));
+            // A source that comes back changed (a fresh download) no longer matches the copy.
+            std::fs::write(&src, b"changed").unwrap();
+            assert_eq!(usable(&src), None);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_truncated_source_leaves_no_copy() {
+            let dir = std::env::temp_dir().join(format!("vwal-t-{}-{:?}", std::process::id(), std::time::SystemTime::now()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let src = legacy(&dir);
+            let b = std::fs::read(&src).unwrap();
+            std::fs::write(&src, &b[..b.len() - 3]).unwrap();
+            assert!(convert(&src).is_err());
+            assert!(src.exists());
+            assert!(!path_for(&src).exists());
+            assert!(!path_for(&src).with_extension("vwal.part").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Converts `model` on a background thread unless an aligned copy is current or one is
+    /// being written already. Never on a transcription's own path.
+    pub fn convert_soon(model: PathBuf) {
+        if !enabled() || model.extension().is_some_and(|e| e == "vwal") || CONVERTING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if usable(&model).is_some() {
+            // A rewrite cut short (a quit mid-write) leaves its part file, and one cut short
+            // between the rename and the delete leaves the original: neither is needed now.
+            let _ = std::fs::remove_file(path_for(&model).with_extension("vwal.part"));
+            if replaces() && model.exists() {
+                let _ = std::fs::remove_file(&model);
+            }
+            CONVERTING.store(false, Ordering::Release);
+            return;
+        }
+        if !model.exists() {
+            CONVERTING.store(false, Ordering::Release);
+            return;
+        }
+        // spawn-detached: rewrites one model file, no account state.
+        let spawned = std::thread::Builder::new().name("whisper-align".into()).spawn(move || {
+            // This thread alone in the background band: its IO and CPU yield to the app's.
+            #[cfg(target_os = "macos")]
+            {
+                extern "C" {
+                    fn setpriority(which: i32, who: u32, prio: i32) -> i32;
+                }
+                const PRIO_DARWIN_THREAD: i32 = 3;
+                const PRIO_DARWIN_BG: i32 = 0x1000;
+                // SAFETY: affects only the calling thread.
+                unsafe { setpriority(PRIO_DARWIN_THREAD, 0, PRIO_DARWIN_BG) };
+            }
+            let t = std::time::Instant::now();
+            match convert(&model) {
+                Ok(p) => println!("[Whisper] aligned copy written in {:?}: {}", t.elapsed(), p.display()),
+                Err(e) => println!("[Whisper] aligned copy not written: {e}"),
+            }
+            CONVERTING.store(false, Ordering::Release);
+        });
+        if spawned.is_err() {
+            CONVERTING.store(false, Ordering::Release);
+        }
     }
 }

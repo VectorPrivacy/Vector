@@ -1,0 +1,32 @@
+[package]
+name = "vector-translate"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "On-device message translation: language identification and Firefox Translations models"
+
+# Its own root until it joins the crates workspace with the GPUI client.
+[workspace]
+
+[dependencies]
+fxtranslate = { path = "vendor/fxtranslate", default-features = false, features = ["fast"] }
+sha2 = "0.10"
+# Hy-MT3 runs on the ggml that whisper.cpp already links, so no second copy ships.
+whisper-rs-sys = { version = "0.14.1", optional = true }
+unicode-general-category = { version = "1", optional = true }
+memmap2 = { version = "0.9", optional = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-time = "1"
+
+[features]
+hy = ["dep:whisper-rs-sys", "dep:unicode-general-category", "dep:memmap2"]
+
+[patch.crates-io]
+whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.dev.package."*"]
+opt-level = 3

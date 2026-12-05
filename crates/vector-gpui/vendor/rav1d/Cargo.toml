@@ -1,0 +1,39 @@
+[package]
+name = "vector-rav1d"
+authors = ["Rav1d Developers", "Prossimo"]
+version = "1.1.0"
+edition = "2021"
+rust-version = "1.79"
+description = "rav1d 1.1.0 (the Rust port of dav1d) whose API unwinds a panic to its caller, hardened against damaged streams"
+license = "BSD-2-Clause"
+publish = false
+
+[lib]
+name = "rav1d"
+path = "lib.rs"
+
+[dependencies]
+assert_matches = "1.5.0"
+atomig = { version = "0.4.0", features = ["derive"] }
+bitflags = "2.4.0"
+cfg-if = "1.0.0"
+libc = "0.2"
+parking_lot = "0.12.2"
+paste = "1.0.14"
+raw-cpuid = "11.0.1"
+strum = { version = "0.26", features = ["derive"] }
+to_method = "1.1.0"
+zerocopy = { version = "0.7.32", features = ["derive"] }
+
+[build-dependencies]
+cc = "1.0.79"
+nasm-rs = { version = "0.3", features = ["parallel"] }
+
+[features]
+default = ["asm", "asm_arm64_dotprod", "asm_arm64_i8mm", "asm_arm64_sve2", "bitdepth_8", "bitdepth_16"]
+asm = []
+asm_arm64_dotprod = ["asm"]
+asm_arm64_i8mm = ["asm"]
+asm_arm64_sve2 = ["asm"]
+bitdepth_8 = []
+bitdepth_16 = []

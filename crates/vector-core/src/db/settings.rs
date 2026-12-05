@@ -1,24 +1,54 @@
 //! Settings key-value store operations.
 
+struct SettingsKey;
+
+/// This session's copy of the settings it has read: a row's copy is current until that row is
+/// written through these helpers, and every copy until the table is written any other way.
+#[derive(Default)]
+struct SettingsCopy {
+    inner: std::sync::Mutex<(u64, std::collections::HashMap<String, (u64, Option<String>)>)>,
+}
+
+fn settings_copy() -> std::sync::Arc<SettingsCopy> {
+    super::current_session().scoped::<SettingsKey, SettingsCopy>()
+}
+
 /// Get a SQL setting by key.
 pub fn get_sql_setting(key: String) -> Result<Option<String>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let result: Option<String> = conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        rusqlite::params![key],
-        |row| row.get(0),
-    ).ok();
-    Ok(result)
+    Ok(get_sql_setting_strict(&key).ok().flatten())
 }
 
 /// A setting where a failed read is an error, not an absent row: for rows whose absence means
 /// something, like the key derivation's.
 pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
+    use super::changes::{SETTINGS, key_gen};
     use rusqlite::OptionalExtension;
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
-        .optional()
-        .map_err(|e| format!("read {key}: {e}"))
+    use std::sync::atomic::Ordering::Relaxed;
+    let copy = settings_copy();
+    let (table, row) = (SETTINGS.load(Relaxed), key_gen(key));
+    {
+        let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 != table {
+            *g = (table, Default::default());
+        }
+        if let Some((at, v)) = g.1.get(key) {
+            if *at == row {
+                return Ok(v.clone());
+            }
+        }
+    }
+    let v: Option<String> = {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
+            .optional()
+            .map_err(|e| format!("read {key}: {e}"))?
+    };
+    let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+    // A write that landed while it was read leaves it uncopied.
+    if g.0 == table && SETTINGS.load(Relaxed) == table && key_gen(key) == row {
+        g.1.insert(key.to_string(), (row, v.clone()));
+    }
+    Ok(v)
 }
 
 /// Rows only the key and migration code may change: a write or delete through the generic
@@ -40,11 +70,12 @@ pub const SECRET_SETTINGS: &[&str] = &[
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
+    super::changes::writing_setting(&key, || conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
         rusqlite::params![key, value],
-    ).map_err(|e| format!("Failed to set setting: {}", e))?;
+    )).map_err(|e| format!("Failed to set setting: {}", e))?;
     Ok(())
 }
 
@@ -53,20 +84,21 @@ pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
 /// read-modify-write window would let a stale or concurrent writer regress
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
+    super::changes::writing_setting(&key, || conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value
          WHERE CAST(excluded.value AS INTEGER) > CAST(value AS INTEGER)",
         rusqlite::params![key, value.to_string()],
-    ).map_err(|e| format!("Failed to advance setting: {}", e))?;
+    )).map_err(|e| format!("Failed to advance setting: {}", e))?;
     Ok(())
 }
 
 /// Remove a setting by key.
 pub fn remove_setting(key: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key])
+    super::changes::writing_setting(key, || conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key]))
         .map_err(|e| format!("Failed to remove setting: {}", e))?;
     Ok(())
 }

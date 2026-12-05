@@ -74,7 +74,7 @@ pub(crate) async fn seal_history_at<T: Transport + ?Sized>(transport: &T, commun
                     return;
                 }
                 // A reaction its author couldn't make no reader counts, so none is kept.
-                if kind == super::super::kind::REACTION && !roster.channel_permissions(Some(&owner), &author, &hex(&ch.id.0), ch.private).contains(Permissions::ADD_REACTIONS) {
+                if matches!(kind, super::super::kind::REACTION | super::super::kind::POLL_VOTE) && !roster.channel_permissions(Some(&owner), &author, &hex(&ch.id.0), ch.private).contains(Permissions::ADD_REACTIONS) {
                     return;
                 }
                 if matches!(writing::sort_arrival(judge.as_ref(), event, None), writing::Arrival::Stands(_)) {

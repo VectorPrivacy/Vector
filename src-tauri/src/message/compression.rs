@@ -70,11 +70,12 @@ fn fitted(bytes: &[u8]) -> Result<::image::DynamicImage, String> {
     fit_for_send(bytes)
 }
 
-/// A fitted image as the compressed send (PNG or JPEG by content) with its preview metadata.
+/// A fitted image as the compressed send (the client's photo codec, or PNG by content) with its
+/// preview metadata.
 fn encode_for_send(img: &::image::DynamicImage) -> Result<(Vec<u8>, &'static str, Option<ImageMetadata>), String> {
     let img_meta = crate::util::generate_thumbhash_from_image(img)
         .map(|thumbhash| ImageMetadata { thumbhash, width: img.width(), height: img.height() });
-    let encoded = crate::shared::image::encode_decoded_auto(img, crate::shared::image::JPEG_QUALITY_STANDARD)?;
+    let encoded = super::encode_photo(img)?;
     Ok((encoded.bytes, encoded.extension, img_meta))
 }
 
@@ -184,8 +185,12 @@ pub(crate) fn prepare_outbound_image(
     let (out_bytes, out_ext): (Vec<u8>, &'static str) = if !compress && extension.eq_ignore_ascii_case("png") {
         (crate::shared::image::encode_png(resized.to_rgba8().as_raw(), aw, ah)?, "png")
     } else {
-        let quality = if compress { JPEG_QUALITY_STANDARD } else { JPEG_QUALITY_HIGH };
-        let encoded = crate::shared::image::encode_decoded_auto(&resized, quality)?;
+        let encoded = if compress && !keep_metadata {
+            super::encode_photo(&resized)?
+        } else {
+            let quality = if compress { JPEG_QUALITY_STANDARD } else { JPEG_QUALITY_HIGH };
+            crate::shared::image::encode_decoded_auto(&resized, quality)?
+        };
         (encoded.bytes, encoded.extension)
     };
     let mut out_bytes = out_bytes;

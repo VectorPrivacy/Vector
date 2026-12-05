@@ -1,0 +1,573 @@
+// Vector Web on GPUI: Mini App windows over the canvas. Each app runs in a sandboxed iframe on an
+// origin of its own, `<partition>.xdc.<vector host>`, served by v0.5.2 Vector Web's host (`__vector/`,
+// from web/xdc/); this side hands it the package and relays the webxdc bridge to the client.
+(() => {
+    'use strict';
+
+    const CSS = `.xdc-window {
+    position: fixed;
+    width: 480px;
+    height: 640px;
+    min-width: 320px;
+    min-height: 360px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    display: flex;
+    flex-direction: column;
+    background: #0a0a0a;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    resize: both;
+}
+.xdc-window.xdc-max {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    resize: none;
+}
+.xdc-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 37px;
+    padding: 0 4px 0 10px;
+    flex-shrink: 0;
+    background: #141414;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e5e5e5;
+    font: 600 13px system-ui, sans-serif;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+.xdc-dragging .xdc-bar { cursor: grabbing; }
+.xdc-dragging .xdc-frame { pointer-events: none; }
+.xdc-icon { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+.xdc-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xdc-btn {
+    all: unset;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: #bdbdbd;
+    cursor: pointer;
+}
+.xdc-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.xdc-close:hover { background: #c0392b; }
+.xdc-frame { flex: 1; width: 100%; border: 0; background: #0a0a0a; }
+
+/* Why an app can't run, in place of the app: the popup's icon, title and line. */
+.xdc-failure {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 28px 24px;
+    background: #0a0a0a;
+    text-align: center;
+    overflow-y: auto;
+}
+.xdc-failure img { width: 76px; height: 76px; margin-bottom: 6px; }
+.xdc-failure h2 { margin: 0; font-size: 20px; line-height: 26px; }
+.xdc-failure p {
+    margin: 0;
+    max-width: 320px;
+    color: #9a9a9a;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.xdc-failure .xdc-failure-detail {
+    color: #5f5f5f;
+    font-size: 12px;
+    word-break: break-word;
+}
+.xdc-failure-close { margin-top: 14px; }
+/* Full screen on touch devices and narrow screens: no frame, a floating exit chip. */
+.xdc-window.xdc-immersive {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none;
+    max-height: none;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    resize: none;
+    background: #000;
+}
+.xdc-immersive .xdc-bar { display: none; }
+.xdc-chip {
+    all: unset;
+    box-sizing: border-box;
+    display: none;
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    right: calc(env(safe-area-inset-right, 0px) + 12px);
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(14, 14, 16, 0.8);
+    border: 1.5px solid rgba(89, 252, 179, 0.5);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    opacity: 0.55;
+    transition: opacity 0.25s ease, transform 0.12s ease;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: pointer;
+    z-index: 1;
+}
+.xdc-chip svg { width: 16px; height: 16px; }
+.xdc-immersive .xdc-chip { display: grid; }
+.xdc-chip.xdc-chip-active { opacity: 1; }
+.xdc-chip:active { transform: scale(0.92); }
+.xdc-chip:focus-visible { outline: 2px solid #59fcb3; outline-offset: 2px; }
+.xdc-window { z-index: 1000; color: #e5e5e5; font: 14px system-ui, -apple-system, sans-serif; }
+.xdc-failure-close { all: unset; margin-top: 14px; padding: 8px 18px; border-radius: 8px; background: #262626; color: #fff; cursor: pointer; }
+.xdc-failure-close:hover { background: #333; }
+`;
+
+    // label -> { el, frame, origin, port, info, bytes, href }
+    const windows = new Map();
+    let zTop = 1000;
+    let cascade = 0;
+    let api = null;
+    let copy = {};
+
+    const appOrigin = (partition) => `${location.protocol}//${partition}.xdc.${location.host}`;
+
+    // Each app's localStorage and IndexedDB, kept in this page's own storage by partition:
+    // Safari keeps an app frame's storage only for the session, its origin being another
+    // than this page's however same-site, so the app's origin can come up empty.
+    const KEPT_MAX = { local: 10_000_000, idb: 32_000_000 };
+    let keptDb = null;
+    function keptStore(name, mode, fn) {
+        keptDb ||= new Promise((resolve, reject) => {
+            const req = indexedDB.open('vector-xdc-kept', 2);
+            req.onupgradeneeded = () => {
+                for (const s of ['local', 'idb']) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        return keptDb.then((db) => new Promise((resolve, reject) => {
+            const tx = db.transaction(name, mode);
+            const req = fn(tx.objectStore(name));
+            tx.oncomplete = () => resolve(req.result);
+            tx.onerror = () => reject(tx.error);
+        }));
+    }
+    const keptGet = (name, partition) => keptStore(name, 'readonly', (s) => s.get(partition)).catch(() => null);
+
+    // Roughly how many bytes a kept value holds, stopping once past `limit`.
+    function sizeOf(value, limit) {
+        let size = 0;
+        const seen = new Set();
+        const walk = (v) => {
+            if (size > limit) return;
+            if (typeof v === 'string') size += v.length * 2;
+            else if (v === null || typeof v !== 'object') size += 8;
+            else if (seen.has(v)) return;
+            else if (v instanceof Blob) size += v.size;
+            else if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) size += v.byteLength;
+            else {
+                seen.add(v);
+                const items = v instanceof Map ? [...v.keys(), ...v.values()] : v instanceof Set ? [...v] : Object.values(v);
+                for (const item of items) walk(item);
+            }
+        };
+        walk(value);
+        return size;
+    }
+    const keepable = {
+        local: (d) => d && typeof d === 'object' && !Array.isArray(d) && Object.values(d).every((v) => typeof v === 'string'),
+        idb: (d) => d?.v === 1 && Array.isArray(d.dbs),
+    };
+    async function keep(name, partition, data) {
+        if (!keepable[name](data)) return;
+        // A database the app didn't open this time is as Vector last kept it, unless deleted.
+        if (name === 'idb') {
+            const fresh = new Set(data.dbs.map((d) => d.name));
+            const gone = new Set(Array.isArray(data.deleted) ? data.deleted : []);
+            const prev = await keptGet('idb', partition);
+            const kept = (prev?.dbs || []).filter((d) => !fresh.has(d.name) && !gone.has(d.name));
+            data = { v: 1, dbs: [...data.dbs, ...kept] };
+        }
+        if (sizeOf(data, KEPT_MAX[name]) > KEPT_MAX[name]) return;
+        await keptStore(name, 'readwrite', (s) => s.put(data, partition)).catch(() => {});
+    }
+
+    function focus(w) {
+        w.el.style.zIndex = String(++zTop);
+    }
+
+    async function close(label) {
+        const w = windows.get(label);
+        if (!w) return;
+        windows.delete(label);
+        // Gone from sight at once; the frame stays a moment to hand over its last saves.
+        w.el.style.visibility = 'hidden';
+        w.el.style.pointerEvents = 'none';
+        if (w.port) {
+            await Promise.race([
+                new Promise((resolve) => { w.flushed = resolve; w.port.postMessage({ t: 'flush' }); }),
+                new Promise((resolve) => setTimeout(resolve, 2000)),
+            ]);
+        }
+        try { w.port?.close(); } catch { /* already closed */ }
+        w.el.remove();
+        api?.closed(label);
+    }
+
+    // Both title bar glyphs drawn on one 12px grid, so the buttons match.
+    const SVG = 'http://www.w3.org/2000/svg';
+    function icon(kind) {
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('viewBox', '0 0 12 12');
+        svg.setAttribute('width', '12');
+        svg.setAttribute('height', '12');
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS(SVG, kind === 'max' ? 'rect' : 'path');
+        if (kind === 'max') {
+            for (const [k, v] of Object.entries({ x: 1.5, y: 1.5, width: 9, height: 9, rx: 1.5 })) shape.setAttribute(k, v);
+        } else {
+            shape.setAttribute('d', 'M2 2L10 10M10 2L2 10');
+        }
+        shape.setAttribute('fill', 'none');
+        shape.setAttribute('stroke', 'currentColor');
+        shape.setAttribute('stroke-width', '1.5');
+        shape.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(shape);
+        return svg;
+    }
+
+    function makeWindow(info) {
+        if (!document.getElementById('xdc-style')) {
+            const style = document.createElement('style');
+            style.id = 'xdc-style';
+            style.textContent = CSS;
+            document.head.appendChild(style);
+        }
+        const el = document.createElement('div');
+        el.className = 'xdc-window';
+        const bar = document.createElement('div');
+        bar.className = 'xdc-bar';
+        if (info.icon_data) {
+            const img = document.createElement('img');
+            img.className = 'xdc-icon';
+            img.src = info.icon_data;
+            img.alt = '';
+            bar.appendChild(img);
+        }
+        const title = document.createElement('span');
+        title.className = 'xdc-title';
+        title.textContent = info.name || copy.unnamed;
+        bar.appendChild(title);
+        const max = document.createElement('button');
+        max.type = 'button';
+        max.className = 'xdc-btn';
+        max.title = copy.maximize;
+        max.appendChild(icon('max'));
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'xdc-btn xdc-close';
+        x.title = copy.close;
+        x.appendChild(icon('close'));
+        bar.append(max, x);
+
+        const frame = document.createElement('iframe');
+        frame.className = 'xdc-frame';
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-modals');
+        frame.setAttribute('allow', info.allow || '');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.title = info.name || copy.unnamed;
+
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'xdc-chip';
+        chip.setAttribute('aria-label', copy.exit);
+        chip.appendChild(icon('close'));
+
+        el.append(bar, frame, chip);
+        const offset = (cascade++ % 6) * 28;
+        el.style.left = `${Math.max(8, (innerWidth - 480) / 2 + offset)}px`;
+        el.style.top = `${Math.max(8, (innerHeight - 640) / 2 + offset)}px`;
+        document.body.appendChild(el);
+
+        el.addEventListener('pointerdown', () => focus({ el }), true);
+        // The canvas below takes keys from the document: keep the app's own.
+        for (const t of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'wheel']) el.addEventListener(t, (e) => e.stopPropagation());
+        max.onclick = () => el.classList.toggle('xdc-max');
+        x.onclick = () => close(info.label);
+        drag(el, bar);
+        floatingClose(chip, () => close(info.label));
+        el.classList.toggle('xdc-immersive', immersive());
+        return { el, frame };
+    }
+
+    // Touch devices and narrow screens run apps full screen, as the native apps do:
+    // no frame, just a floating exit chip that can be moved out of the game's way.
+    const immersive = () => matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+    addEventListener('resize', () => {
+        const on = immersive();
+        for (const w of windows.values()) w.el.classList.toggle('xdc-immersive', on);
+    });
+
+    // The chip, as in the Android overlay: dim until touched, a tap exits, a drag moves
+    // it, and on release it glides to the nearest of the four edges.
+    function floatingClose(chip, onClose) {
+        const MARGIN = 12;
+        const SLOP = 6;
+        let fade = null;
+        let glide = null;
+        let down = null;
+        let dragging = false;
+
+        // Edges clear of the notch and home indicator.
+        const insets = () => {
+            const s = getComputedStyle(chip.parentElement);
+            return {
+                top: parseFloat(s.paddingTop) || 0, right: parseFloat(s.paddingRight) || 0,
+                bottom: parseFloat(s.paddingBottom) || 0, left: parseFloat(s.paddingLeft) || 0,
+            };
+        };
+        const clamp = (x, y) => {
+            const i = insets();
+            return [
+                Math.max(i.left + MARGIN, Math.min(x, innerWidth - i.right - chip.offsetWidth - MARGIN)),
+                Math.max(i.top + MARGIN, Math.min(y, innerHeight - i.bottom - chip.offsetHeight - MARGIN)),
+            ];
+        };
+        const pos = () => { const r = chip.getBoundingClientRect(); return [r.left, r.top]; };
+        const place = (x, y) => {
+            const [cx, cy] = clamp(x, y);
+            chip.style.left = `${cx}px`;
+            chip.style.top = `${cy}px`;
+            chip.style.right = 'auto';
+        };
+        const wake = () => {
+            chip.classList.add('xdc-chip-active');
+            clearTimeout(fade);
+            fade = setTimeout(() => chip.classList.remove('xdc-chip-active'), 2500);
+        };
+        const nearestEdge = () => {
+            const i = insets();
+            const [x, y] = pos();
+            const w = chip.offsetWidth;
+            const h = chip.offsetHeight;
+            const d = { l: x - i.left, r: innerWidth - i.right - (x + w), t: y - i.top, b: innerHeight - i.bottom - (y + h) };
+            const m = Math.min(d.l, d.r, d.t, d.b);
+            if (m === d.l) return [0, y];
+            if (m === d.r) return [innerWidth, y];
+            if (m === d.t) return [x, 0];
+            return [x, innerHeight];
+        };
+        const glideTo = (tx, ty) => {
+            cancelAnimationFrame(glide);
+            const [sx, sy] = pos();
+            const [ex, ey] = clamp(tx, ty);
+            let start = null;
+            const step = (ts) => {
+                start ??= ts;
+                const t = Math.min(1, (ts - start) / 240);
+                const e = 1 - (1 - t) ** 3;
+                place(sx + (ex - sx) * e, sy + (ey - sy) * e);
+                if (t < 1) glide = requestAnimationFrame(step);
+            };
+            glide = requestAnimationFrame(step);
+        };
+
+        chip.addEventListener('pointerdown', (e) => {
+            cancelAnimationFrame(glide);
+            chip.setPointerCapture(e.pointerId);
+            const [ox, oy] = pos();
+            down = { px: e.clientX, py: e.clientY, ox, oy };
+            dragging = false;
+            wake();
+            e.preventDefault();
+        });
+        chip.addEventListener('pointermove', (e) => {
+            if (!down) return;
+            const dx = e.clientX - down.px;
+            const dy = e.clientY - down.py;
+            if (!dragging && dx * dx + dy * dy > SLOP * SLOP) dragging = true;
+            if (dragging) { place(down.ox + dx, down.oy + dy); wake(); }
+        });
+        chip.addEventListener('pointerup', () => {
+            if (!down) return;
+            const wasDrag = dragging;
+            down = null;
+            dragging = false;
+            if (wasDrag) glideTo(...nearestEdge());
+            else onClose();
+        });
+        chip.addEventListener('pointercancel', () => {
+            if (down && dragging) glideTo(...nearestEdge());
+            down = null;
+            dragging = false;
+        });
+        // Keyboard users get a plain button.
+        chip.addEventListener('click', (e) => { if (e.detail === 0) onClose(); });
+        addEventListener('resize', () => { if (chip.style.left) place(...pos()); });
+        requestAnimationFrame(wake);
+    }
+
+    // Dragging by the title bar; the frame would swallow the pointer mid-drag.
+    function drag(el, bar) {
+        bar.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button') || el.classList.contains('xdc-max')) return;
+            const startX = e.clientX - el.offsetLeft;
+            const startY = e.clientY - el.offsetTop;
+            bar.setPointerCapture(e.pointerId);
+            el.classList.add('xdc-dragging');
+            const move = (m) => {
+                el.style.left = `${Math.min(innerWidth - 80, Math.max(-el.offsetWidth + 80, m.clientX - startX))}px`;
+                el.style.top = `${Math.min(innerHeight - 40, Math.max(0, m.clientY - startY))}px`;
+            };
+            const up = () => {
+                el.classList.remove('xdc-dragging');
+                bar.removeEventListener('pointermove', move);
+                bar.removeEventListener('pointerup', up);
+                bar.removeEventListener('pointercancel', up);
+            };
+            bar.addEventListener('pointermove', move);
+            bar.addEventListener('pointerup', up);
+            bar.addEventListener('pointercancel', up);
+        });
+    }
+
+    // SharedArrayBuffer is a precise timer, so a threaded app may run only where its frame
+    // gets a process apart from this page and the worker holding the keys: desktop
+    // Chromium, which origin-keys the Origin-Agent-Cluster frames. Firefox and mobile
+    // browsers keep same-site frames in this page's process.
+    const isolatesFrames = () => navigator.userAgentData?.mobile === false;
+
+    // An app that can't run says why where it would have shown, in the popup's design.
+    function showFailure(w, { kind, detail }) {
+        const [t, l] = kind === 'browser' ? [copy.oldBrowser, copy.oldBrowserHint] : [copy.failed, copy.failedHint];
+        w.failure?.remove();
+        const el = document.createElement('div');
+        el.className = 'xdc-failure';
+        el.setAttribute('role', 'alert');
+        const img = document.createElement('img');
+        img.src = '/icons/vector_warning.svg';
+        img.alt = '';
+        const title = document.createElement('h2');
+        title.textContent = t;
+        const line = document.createElement('p');
+        line.textContent = l;
+        el.append(img, title, line);
+        if (detail) {
+            const why = document.createElement('p');
+            why.className = 'xdc-failure-detail';
+            why.textContent = String(detail).slice(0, 300);
+            el.append(why);
+        }
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'xdc-failure-close';
+        done.textContent = copy.close;
+        done.onclick = () => close(w.info.label);
+        el.append(done);
+        w.frame.hidden = true;
+        w.frame.after(el);
+        w.failure = el;
+    }
+
+    // The package goes over once the origin's host page is ready for it.
+    async function deliver(w) {
+        const bytes = w.bytes.buffer;
+        w.bytes = null;
+        if (!bytes) return;
+        const meta = { selfAddr: w.info.self_addr, selfName: w.info.self_name, policy: w.info.policy };
+        const [local, idb] = await Promise.all([keptGet('local', w.info.partition), keptGet('idb', w.info.partition)]);
+        w.frame.contentWindow.postMessage({ t: 'xdc-load', bytes, meta, href: w.href, local, idb }, w.origin, [bytes]);
+    }
+
+    // The app page asked for its bridge: a fresh port per page load.
+    function connect(w) {
+        try { w.port?.close(); } catch { /* replaced */ }
+        const ch = new MessageChannel();
+        w.port = ch.port1;
+        w.port.onmessage = ({ data }) => {
+            switch (data?.t) {
+                case 'rt-join': api?.rtJoin(w.info.label); break;
+                case 'rt-send': if (data.data instanceof Uint8Array) api?.rtSend(w.info.label, data.data); break;
+                case 'rt-leave': api?.rtLeave(w.info.label); break;
+                // Saves are written in arrival order; `flushed` follows the app's last one.
+                case 'ls-save':
+                case 'idb-save':
+                    w.saving = (w.saving || Promise.resolve()).then(() => keep(data.t === 'ls-save' ? 'local' : 'idb', w.info.partition, data.data));
+                    break;
+                case 'flushed':
+                    (w.saving || Promise.resolve()).then(() => w.flushed?.());
+                    break;
+            }
+        };
+        w.frame.contentWindow.postMessage({ t: 'xdc-port' }, w.origin, [ch.port2]);
+    }
+
+    addEventListener('message', (e) => {
+        for (const w of windows.values()) {
+            if (e.source !== w.frame.contentWindow || e.origin !== w.origin) continue;
+            if (e.data?.t === 'xdc-host-ready') deliver(w);
+            else if (e.data?.t === 'xdc-hello') connect(w);
+            else if (e.data?.t === 'xdc-error') showFailure(w, e.data);
+            return;
+        }
+    });
+
+    globalThis.__vectorMiniApps = {
+        /** `api`: { closed, rtJoin, rtSend, rtLeave }; `strings`: the window's words. */
+        setApi(a, strings) { api = a; copy = JSON.parse(strings); },
+        /** Why apps can't open here: 'worker' or 'host', else null. */
+        check() {
+            if (!('serviceWorker' in navigator)) return 'worker';
+            // App origins are subdomains of Vector's host, which an IP address has none of.
+            const host = location.hostname;
+            if (/^[\d.]+$/.test(host) || host.includes(':') || host.startsWith('[')) return 'host';
+            return null;
+        },
+        canIsolate: () => self.crossOriginIsolated && isolatesFrames(),
+        /** `info`: the window's description as JSON; `bytes`: the package. */
+        open(info, bytes, href) {
+            info = JSON.parse(info);
+            const origin = appOrigin(info.partition);
+            const { el, frame } = makeWindow(info);
+            const w = { el, frame, origin, port: null, info, bytes, href: href ?? null };
+            windows.set(info.label, w);
+            focus(w);
+            frame.src = `${origin}/__vector/host.html`;
+        },
+        focus(label, href) {
+            const w = windows.get(label);
+            if (!w) return;
+            focus(w);
+            if (href && href.startsWith('/')) w.frame.src = w.origin + href;
+        },
+        close,
+        /** One realtime delivery: `event` is data (with `bytes`), connected, peerJoined, peerLeft or lagged. */
+        deliver(label, event, data, bytes) {
+            const w = windows.get(label);
+            if (!w?.port) return;
+            if (event === 'data' && bytes) w.port.postMessage({ t: 'rt-data', data: bytes }, [bytes.buffer]);
+        },
+        any: () => windows.size > 0,
+    };
+})();

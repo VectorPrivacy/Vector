@@ -1,0 +1,587 @@
+//! On Vulkan, API 29+ (`debug.vector.ahb` 0 turns it off): the window draws into hardware
+//! buffers of its own and hands them to SurfaceFlinger in an `ASurfaceTransaction`, with each
+//! animated picture on a surface below it, through holes the drawing punches. A picture's frames
+//! then show in a transaction of their own, with no render of the window.
+
+use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_int, c_void};
+use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use gpui::{MediaFrame, MediaLayer, Scene};
+use gpui_wgpu::WgpuRenderer;
+use gpui_wgpu::hardware_buffers::{self, Handoff, Target};
+use ndk_sys::{AHardwareBuffer, AHardwareBuffer_Desc, ANativeWindow, ARect};
+
+type Sc = c_void;
+type Txn = c_void;
+type Stats = c_void;
+
+/// The API 29 surface calls, looked up at run time so the library still loads on API 26.
+struct Api {
+    create_from_window: unsafe extern "C" fn(*mut ANativeWindow, *const c_char) -> *mut Sc,
+    release: unsafe extern "C" fn(*mut Sc),
+    txn_create: unsafe extern "C" fn() -> *mut Txn,
+    txn_delete: unsafe extern "C" fn(*mut Txn),
+    txn_apply: unsafe extern "C" fn(*mut Txn),
+    set_buffer: unsafe extern "C" fn(*mut Txn, *mut Sc, *mut AHardwareBuffer, c_int),
+    set_visibility: unsafe extern "C" fn(*mut Txn, *mut Sc, i8),
+    set_z_order: unsafe extern "C" fn(*mut Txn, *mut Sc, i32),
+    set_transparency: unsafe extern "C" fn(*mut Txn, *mut Sc, i8),
+    set_geometry: unsafe extern "C" fn(*mut Txn, *mut Sc, *const ARect, *const ARect, i32),
+    reparent: unsafe extern "C" fn(*mut Txn, *mut Sc, *mut Sc),
+    on_complete: unsafe extern "C" fn(*mut Txn, *mut c_void, unsafe extern "C" fn(*mut c_void, *mut Stats)),
+    latch_time: unsafe extern "C" fn(*mut Stats) -> i64,
+    release_fence: unsafe extern "C" fn(*mut Stats, *mut Sc) -> c_int,
+}
+
+fn api() -> Option<&'static Api> {
+    static API: OnceLock<Option<Api>> = OnceLock::new();
+    API.get_or_init(|| {
+        // SAFETY: libandroid is always loaded; each symbol is cast to its NDK signature.
+        unsafe {
+            let lib = libc::dlopen(c"libandroid.so".as_ptr(), libc::RTLD_NOW | libc::RTLD_NOLOAD);
+            if lib.is_null() {
+                return None;
+            }
+            let sym = |name: &CStr| {
+                let p = libc::dlsym(lib, name.as_ptr());
+                (!p.is_null()).then_some(p)
+            };
+            Some(Api {
+                create_from_window: std::mem::transmute(sym(c"ASurfaceControl_createFromWindow")?),
+                release: std::mem::transmute(sym(c"ASurfaceControl_release")?),
+                txn_create: std::mem::transmute(sym(c"ASurfaceTransaction_create")?),
+                txn_delete: std::mem::transmute(sym(c"ASurfaceTransaction_delete")?),
+                txn_apply: std::mem::transmute(sym(c"ASurfaceTransaction_apply")?),
+                set_buffer: std::mem::transmute(sym(c"ASurfaceTransaction_setBuffer")?),
+                set_visibility: std::mem::transmute(sym(c"ASurfaceTransaction_setVisibility")?),
+                set_z_order: std::mem::transmute(sym(c"ASurfaceTransaction_setZOrder")?),
+                set_transparency: std::mem::transmute(sym(c"ASurfaceTransaction_setBufferTransparency")?),
+                set_geometry: std::mem::transmute(sym(c"ASurfaceTransaction_setGeometry")?),
+                reparent: std::mem::transmute(sym(c"ASurfaceTransaction_reparent")?),
+                on_complete: std::mem::transmute(sym(c"ASurfaceTransaction_setOnComplete")?),
+                latch_time: std::mem::transmute(sym(c"ASurfaceTransactionStats_getLatchTime")?),
+                release_fence: std::mem::transmute(sym(c"ASurfaceTransactionStats_getPreviousReleaseFenceFd")?),
+            })
+        }
+    })
+    .as_ref()
+}
+
+const FORMAT_RGBA8: u32 = 1;
+const USAGE_CPU_WRITE_OFTEN: u64 = 3 << 4;
+const USAGE_GPU_SAMPLED: u64 = 1 << 8;
+const USAGE_GPU_COLOR_OUTPUT: u64 = 1 << 9;
+const USAGE_COMPOSER_OVERLAY: u64 = 1 << 11;
+
+fn allocate(width: u32, height: u32, usage: u64) -> Option<*mut AHardwareBuffer> {
+    let desc = AHardwareBuffer_Desc { width, height, layers: 1, format: FORMAT_RGBA8, usage, stride: 0, rfu0: 0, rfu1: 0 };
+    let mut buffer = std::ptr::null_mut();
+    // SAFETY: a plain allocation, released by the owner.
+    let ok = unsafe { ndk_sys::AHardwareBuffer_allocate(&desc, &mut buffer) } == 0;
+    (ok && !buffer.is_null()).then_some(buffer)
+}
+
+/// Whether pictures, BGRA, are swapped into the RGBA buffers' order. The emulator's composer
+/// shows CPU-written buffers the other way round: `debug.vector.ahb_swap` 0 turns it off there.
+fn picture_swap() -> bool {
+    hardware_buffers::android_property(c"debug.vector.ahb_swap") != "0"
+}
+
+/// Waits for SurfaceFlinger to let go of a buffer: almost always already done.
+fn wait(fence: Option<OwnedFd>) {
+    if let Some(fd) = fence {
+        let mut p = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: one live descriptor.
+        unsafe { libc::poll(&mut p, 1, 100) };
+    }
+}
+
+/// Whether SurfaceFlinger holds a buffer, and the fence that signals once it lets go.
+#[derive(Default)]
+struct Hold {
+    state: Mutex<(bool, Option<OwnedFd>)>,
+    freed: Condvar,
+}
+
+impl Hold {
+    fn take(&self) {
+        self.state.lock().unwrap().0 = true;
+    }
+
+    fn give_back(&self, fence: Option<OwnedFd>) {
+        *self.state.lock().unwrap() = (false, fence);
+        self.freed.notify_all();
+    }
+
+    fn is_held(&self) -> bool {
+        self.state.lock().unwrap().0
+    }
+
+    /// Waits up to `limit` for the buffer to come back, then for its fence: whether it did.
+    fn wait_free(&self, limit: Duration) -> bool {
+        let state = self.state.lock().unwrap();
+        let (mut state, _) = self.freed.wait_timeout_while(state, limit, |s| s.0).unwrap();
+        if state.0 {
+            return false;
+        }
+        let fence = state.1.take();
+        drop(state);
+        wait(fence);
+        true
+    }
+}
+
+struct Slot {
+    buffer: *mut AHardwareBuffer,
+    texture: gpui_wgpu::wgpu::Texture,
+    target: Target,
+    hold: Arc<Hold>,
+    /// The frame last drawn into it, by count of frames drawn.
+    drawn: Option<u64>,
+}
+
+struct Picture {
+    buffer: *mut AHardwareBuffer,
+    hold: Arc<Hold>,
+}
+
+struct Layer {
+    sc: *mut Sc,
+    size: (u32, u32),
+    buffers: Vec<Picture>,
+    /// The buffer on the surface.
+    shown: Option<usize>,
+    geometry: Option<(ARect, ARect)>,
+}
+
+/// Measured per second and logged.
+#[derive(Default)]
+struct Tally {
+    frames: u32,
+    draw: Duration,
+    draw_max: Duration,
+    latch_ns: i64,
+    latch_max_ns: i64,
+    latched: u32,
+    pictures: u32,
+    picture: Duration,
+    /// Picture frames dropped with every buffer still held.
+    skipped: u32,
+    /// Waits for SurfaceFlinger to let go of the next window buffer.
+    waits: u32,
+    since: Option<Instant>,
+}
+
+pub(crate) struct Surfaces {
+    api: &'static Api,
+    main: *mut Sc,
+    slots: Vec<Slot>,
+    next: usize,
+    /// The slot on the main surface.
+    shown: Option<usize>,
+    handoff: Option<Handoff>,
+    device: gpui_wgpu::wgpu::Device,
+    window: *mut ANativeWindow,
+    layers: HashMap<u64, Layer>,
+    gone: Vec<Layer>,
+    moved: bool,
+    /// From [`picture_swap`].
+    swap: bool,
+    tally: Arc<Mutex<Tally>>,
+    /// Frames drawn, so a buffer's age is known: it redraws only what changed since.
+    drawn: u64,
+}
+
+struct Completion {
+    submitted: Instant,
+    sc: *mut Sc,
+    /// The buffer this transaction took off `sc`.
+    previous: Option<Arc<Hold>>,
+    /// For the window's frames.
+    tally: Option<Arc<Mutex<Tally>>>,
+}
+
+unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
+    // SAFETY: the box handed to `setOnComplete`, called once.
+    let c = unsafe { Box::from_raw(context.cast::<Completion>()) };
+    let Some(api) = api() else { return };
+    // SAFETY: `stats` is live for this call; the fence is ours to close.
+    let (latch, fence) = unsafe { ((api.latch_time)(stats), (api.release_fence)(stats, c.sc)) };
+    // SAFETY: a descriptor SurfaceFlinger handed over, or none.
+    let fence = (fence >= 0).then(|| unsafe { std::os::fd::FromRawFd::from_raw_fd(fence) });
+    if let Some(previous) = &c.previous {
+        previous.give_back(fence);
+    }
+    let Some(tally) = &c.tally else { return };
+    if latch <= 0 {
+        return;
+    }
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: CLOCK_MONOTONIC, the clock the latch time is on.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    let now_ns = now.tv_sec * 1_000_000_000 + now.tv_nsec;
+    let since_submit = c.submitted.elapsed().as_nanos() as i64;
+    // Latch relative to the submit: how long after it the frame reached the screen's next pass.
+    let latency = since_submit - (now_ns - latch).max(0);
+    let mut t = tally.lock().unwrap();
+    t.latched += 1;
+    t.latch_ns += latency;
+    t.latch_max_ns = t.latch_max_ns.max(latency);
+}
+
+/// Applies a transaction, with `completion` told when it is done.
+///
+/// # Safety
+/// `t` is a live transaction, deleted here.
+unsafe fn apply(api: &Api, t: *mut Txn, completion: Completion) {
+    // SAFETY: the box is handed back to `completed`, called once per transaction.
+    unsafe {
+        (api.on_complete)(t, Box::into_raw(Box::new(completion)).cast(), completed);
+        (api.txn_apply)(t);
+        (api.txn_delete)(t);
+    }
+}
+
+impl Surfaces {
+    /// Whether the window draws this way, where the device can: Vulkan opened with the
+    /// extensions, which [`hardware_buffers::enabled`] answers.
+    pub(crate) fn wanted() -> bool {
+        hardware_buffers::wanted()
+    }
+
+    pub(crate) fn new(window: *mut ANativeWindow, renderer: &WgpuRenderer, device: &gpui_wgpu::wgpu::Device, width: u32, height: u32) -> Option<Self> {
+        if !hardware_buffers::enabled() {
+            return None;
+        }
+        let api = api()?;
+        let started = Instant::now();
+        let format = renderer.surface_format();
+        let handoff = Handoff::new(device)?;
+        let mut this = Self {
+            api,
+            main: std::ptr::null_mut(),
+            slots: Vec::new(),
+            next: 0,
+            shown: None,
+            handoff: None,
+            device: device.clone(),
+            window,
+            layers: HashMap::new(),
+            gone: Vec::new(),
+            moved: false,
+            swap: picture_swap(),
+            tally: Arc::default(),
+            drawn: 0,
+        };
+        for _ in 0..3 {
+            let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY);
+            let Some(buffer) = buffer else {
+                handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
+                return None;
+            };
+            // SAFETY: allocated just above for GPU color output, at this size, kept with the texture.
+            let texture = unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) };
+            let target = texture.as_ref().ok().and_then(|t| handoff.target(device, t));
+            match (texture, target) {
+                (Ok(texture), Some(target)) => this.slots.push(Slot { buffer, texture, target, hold: Arc::default(), drawn: None }),
+                (texture, _) => {
+                    log::error!("surfaces: importing a hardware buffer failed: {:#}", texture.err().unwrap_or_else(|| anyhow::anyhow!("no hand-off")));
+                    // SAFETY: ours, its texture gone.
+                    unsafe { ndk_sys::AHardwareBuffer_release(buffer) };
+                    handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
+                    return None;
+                }
+            }
+        }
+        this.handoff = Some(handoff);
+        // SAFETY: the window is the activity's live surface.
+        this.main = unsafe { (api.create_from_window)(window, c"gpui".as_ptr()) };
+        if this.main.is_null() {
+            return None;
+        }
+        // SAFETY: a transaction on our own surface.
+        unsafe {
+            let t = (api.txn_create)();
+            (api.set_z_order)(t, this.main, 1);
+            (api.set_transparency)(t, this.main, 1);
+            (api.set_visibility)(t, this.main, 1);
+            (api.txn_apply)(t);
+            (api.txn_delete)(t);
+        }
+        log::info!("surfaces: 3 buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
+        Some(this)
+    }
+
+    pub(crate) fn size(&self) -> (u32, u32) {
+        let t = &self.slots[0].texture;
+        (t.width(), t.height())
+    }
+
+    /// Draws `scene` into the next buffer and shows it, with the pictures' moves since the
+    /// last frame in the same transaction. False when it couldn't, the window then drawing
+    /// through its swap chain.
+    pub(crate) fn present(&mut self, renderer: &mut WgpuRenderer, scene: &Scene) -> bool {
+        let started = Instant::now();
+        let Some(handoff) = &self.handoff else { return false };
+        let ix = self.next;
+        let slot = &mut self.slots[ix];
+        if slot.hold.is_held() {
+            self.tally.lock().unwrap().waits += 1;
+        }
+        if !slot.hold.wait_free(Duration::from_millis(250)) {
+            log::warn!("surfaces: SurfaceFlinger kept a buffer");
+            return false;
+        }
+        // This frame is number `drawn + 1`.
+        let age = slot.drawn.map(|d| (self.drawn + 1 - d) as usize);
+        if !handoff.acquire(&self.device, &slot.target) || !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT, age) {
+            slot.drawn = None;
+            return false;
+        }
+        self.drawn += 1;
+        slot.drawn = Some(self.drawn);
+        let Some(fence) = handoff.release(&self.device, &mut slot.target) else {
+            return false;
+        };
+        slot.hold.take();
+        let previous = self.shown.replace(ix).map(|p| self.slots[p].hold.clone());
+        let api = self.api;
+        // SAFETY: a transaction on our own surfaces; the fence's ownership passes to it.
+        unsafe {
+            let t = (api.txn_create)();
+            (api.set_buffer)(t, self.main, self.slots[ix].buffer, fence.into_raw_fd());
+            if std::mem::take(&mut self.moved) {
+                for layer in self.layers.values_mut() {
+                    if let Some((src, dst)) = &layer.geometry {
+                        (api.set_geometry)(t, layer.sc, src, dst, 0);
+                        (api.set_visibility)(t, layer.sc, 1);
+                    }
+                }
+                for layer in &self.gone {
+                    (api.reparent)(t, layer.sc, std::ptr::null_mut());
+                }
+            }
+            apply(api, t, Completion { submitted: Instant::now(), sc: self.main, previous, tally: Some(self.tally.clone()) });
+        }
+        for layer in self.gone.drain(..) {
+            release_layer(api, layer);
+        }
+        self.next = (self.next + 1) % self.slots.len();
+        let took = started.elapsed();
+        let mut t = self.tally.lock().unwrap();
+        t.frames += 1;
+        t.draw += took;
+        t.draw_max = t.draw_max.max(took);
+        log_tally(&mut t);
+        true
+    }
+
+    pub(crate) fn set_layers(&mut self, layers: &[MediaLayer]) {
+        let ids: Vec<u64> = self.layers.keys().copied().filter(|id| !layers.iter().any(|l| l.id == *id)).collect();
+        for id in ids {
+            self.gone.extend(self.layers.remove(&id));
+        }
+        for l in layers {
+            let size = (l.size.width.0.max(1) as u32, l.size.height.0.max(1) as u32);
+            let layer = match self.layers.entry(l.id) {
+                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    // SAFETY: a sibling of the main surface on the same window.
+                    let sc = unsafe { (self.api.create_from_window)(self.window, c"gpui-media".as_ptr()) };
+                    if sc.is_null() {
+                        continue;
+                    }
+                    // SAFETY: our own new surface, below the main one, hidden until the window's
+                    // frame that punches its hole places it.
+                    unsafe {
+                        let t = (self.api.txn_create)();
+                        (self.api.set_z_order)(t, sc, 0);
+                        (self.api.set_transparency)(t, sc, 2);
+                        (self.api.set_visibility)(t, sc, 0);
+                        (self.api.txn_apply)(t);
+                        (self.api.txn_delete)(t);
+                    }
+                    e.insert(Layer { sc, size, buffers: Vec::new(), shown: None, geometry: None })
+                }
+            };
+            if layer.size != size {
+                layer.size = size;
+                layer.shown = None;
+                for b in layer.buffers.drain(..) {
+                    // SAFETY: ours; the surface holds its own reference to any shown.
+                    unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
+                }
+            }
+            let geometry = geometry(l);
+            if layer.geometry.as_ref().map(corners) != Some(corners(&geometry)) {
+                layer.geometry = Some(geometry);
+                self.moved = true;
+            }
+        }
+        if !self.gone.is_empty() {
+            self.moved = true;
+        }
+    }
+
+    /// Writes `frame` into a buffer of layer `id` that SurfaceFlinger doesn't hold, and shows it.
+    pub(crate) fn show(&mut self, id: u64, frame: MediaFrame<'_>) {
+        let started = Instant::now();
+        let Some(layer) = self.layers.get_mut(&id) else { return };
+        let (w, h) = layer.size;
+        let free = match layer.buffers.iter().position(|b| !b.hold.is_held()) {
+            Some(i) => i,
+            None if layer.buffers.len() < 3 => match allocate(w, h, USAGE_CPU_WRITE_OFTEN | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY) {
+                Some(buffer) => {
+                    layer.buffers.push(Picture { buffer, hold: Arc::default() });
+                    layer.buffers.len() - 1
+                }
+                None => return,
+            },
+            None => {
+                self.tally.lock().unwrap().skipped += 1;
+                return;
+            }
+        };
+        let picture = &layer.buffers[free];
+        picture.hold.wait_free(Duration::ZERO);
+        let buffer = picture.buffer;
+        let mut desc = AHardwareBuffer_Desc { width: 0, height: 0, layers: 0, format: 0, usage: 0, stride: 0, rfu0: 0, rfu1: 0 };
+        let mut at: *mut c_void = std::ptr::null_mut();
+        // SAFETY: our buffer, which SurfaceFlinger has let go of, locked for CPU writes for the
+        // length of the copy.
+        unsafe {
+            ndk_sys::AHardwareBuffer_describe(buffer, &mut desc);
+            if ndk_sys::AHardwareBuffer_lock(buffer, USAGE_CPU_WRITE_OFTEN, -1, std::ptr::null(), &mut at) != 0 || at.is_null() {
+                return;
+            }
+            let stride = desc.stride as usize * 4;
+            let dst = std::slice::from_raw_parts_mut(at.cast::<u8>(), stride * h as usize);
+            frame.write_premultiplied(&[], w as usize, h as usize, dst, stride);
+            if self.swap {
+                for row in dst.chunks_exact_mut(stride) {
+                    for px in row[..w as usize * 4].chunks_exact_mut(4) {
+                        px.swap(0, 2);
+                    }
+                }
+            }
+            ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
+            picture.hold.take();
+            let previous = layer.shown.replace(free).map(|p| layer.buffers[p].hold.clone());
+            let t = (self.api.txn_create)();
+            (self.api.set_buffer)(t, layer.sc, buffer, -1);
+            apply(self.api, t, Completion { submitted: started, sc: layer.sc, previous, tally: None });
+        }
+        let mut t = self.tally.lock().unwrap();
+        t.pictures += 1;
+        t.picture += started.elapsed();
+        log_tally(&mut t);
+    }
+}
+
+fn release_layer(api: &Api, layer: Layer) {
+    // SAFETY: off screen, by a transaction already applied.
+    unsafe { (api.release)(layer.sc) };
+    for b in layer.buffers {
+        // SAFETY: ours; SurfaceFlinger keeps its own reference while it needs one.
+        unsafe { ndk_sys::AHardwareBuffer_release(b.buffer) };
+    }
+}
+
+fn corners((s, d): &(ARect, ARect)) -> [i32; 8] {
+    [s.left, s.top, s.right, s.bottom, d.left, d.top, d.right, d.bottom]
+}
+
+fn geometry(l: &MediaLayer) -> (ARect, ARect) {
+    let b = l.bounds;
+    let v = b.intersect(&l.clip);
+    let (fw, fh) = (l.size.width.0 as f32, l.size.height.0 as f32);
+    let (kx, ky) = (l.source.size.width * fw / b.size.width.0.max(1.), l.source.size.height * fh / b.size.height.0.max(1.));
+    let (sx0, sy0) = (l.source.origin.x * fw, l.source.origin.y * fh);
+    // Geometry takes whole buffer pixels, so a clip that cuts a pixel can't be shown exactly.
+    // The whole picture can, the window's opaque drawing around the hole hiding what is clipped.
+    let whole = |x: f32| (x - x.round()).abs() < 1e-3;
+    let (sx1, sy1) = (sx0 + l.source.size.width * fw, sy0 + l.source.size.height * fh);
+    let (bx1, by1) = (b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0);
+    if [sx0, sy0, sx1, sy1, b.origin.x.0, b.origin.y.0, bx1, by1].into_iter().all(whole) {
+        let r = |l: f32, t: f32, r: f32, b: f32| ARect { left: l.round() as i32, top: t.round() as i32, right: r.round() as i32, bottom: b.round() as i32 };
+        return (r(sx0, sy0, sx1, sy1), r(b.origin.x.0, b.origin.y.0, bx1, by1));
+    }
+    let src = ARect {
+        left: (sx0 + (v.origin.x.0 - b.origin.x.0) * kx).round() as i32,
+        top: (sy0 + (v.origin.y.0 - b.origin.y.0) * ky).round() as i32,
+        right: (sx0 + (v.origin.x.0 + v.size.width.0 - b.origin.x.0) * kx).round() as i32,
+        bottom: (sy0 + (v.origin.y.0 + v.size.height.0 - b.origin.y.0) * ky).round() as i32,
+    };
+    let dst = ARect {
+        left: v.origin.x.0.round() as i32,
+        top: v.origin.y.0.round() as i32,
+        right: (v.origin.x.0 + v.size.width.0).round() as i32,
+        bottom: (v.origin.y.0 + v.size.height.0).round() as i32,
+    };
+    (src, dst)
+}
+
+fn log_tally(t: &mut Tally) {
+    let since = *t.since.get_or_insert_with(Instant::now);
+    if since.elapsed() < Duration::from_secs(2) {
+        return;
+    }
+    let ms = |d: Duration| d.as_secs_f64() * 1e3;
+    log::info!(
+        "surfaces: {} frames, draw+present avg {:.2} max {:.2} ms, {} waited on a buffer; latch after submit avg {:.2} max {:.2} ms ({}); {} picture frames, avg {:.3} ms each, {} dropped",
+        t.frames,
+        if t.frames > 0 { ms(t.draw) / t.frames as f64 } else { 0. },
+        ms(t.draw_max),
+        t.waits,
+        if t.latched > 0 { t.latch_ns as f64 / 1e6 / t.latched as f64 } else { 0. },
+        t.latch_max_ns as f64 / 1e6,
+        t.latched,
+        t.pictures,
+        if t.pictures > 0 { ms(t.picture) / t.pictures as f64 } else { 0. },
+        t.skipped,
+    );
+    *t = Tally { since: Some(Instant::now()), ..Tally::default() };
+}
+
+impl Drop for Surfaces {
+    fn drop(&mut self) {
+        let api = self.api;
+        let layers: Vec<Layer> = self.layers.drain().map(|(_, l)| l).chain(self.gone.drain(..)).collect();
+        // SAFETY: our surfaces, taken off screen before they are released.
+        unsafe {
+            let t = (api.txn_create)();
+            for layer in &layers {
+                (api.reparent)(t, layer.sc, std::ptr::null_mut());
+            }
+            if !self.main.is_null() {
+                (api.reparent)(t, self.main, std::ptr::null_mut());
+            }
+            (api.txn_apply)(t);
+            (api.txn_delete)(t);
+        }
+        for layer in layers {
+            release_layer(api, layer);
+        }
+        if !self.main.is_null() {
+            // SAFETY: ours, off screen.
+            unsafe { (api.release)(self.main) };
+        }
+        let mut buffers = Vec::new();
+        let mut targets = Vec::new();
+        for slot in self.slots.drain(..) {
+            drop(slot.texture);
+            buffers.push(slot.buffer);
+            targets.push(slot.target);
+        }
+        if let Some(handoff) = self.handoff.take() {
+            handoff.destroy(&self.device, targets);
+        }
+        for b in buffers {
+            // SAFETY: ours; the imported memory keeps its own reference until wgpu frees it.
+            unsafe { ndk_sys::AHardwareBuffer_release(b) };
+        }
+    }
+}

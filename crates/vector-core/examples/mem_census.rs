@@ -208,7 +208,7 @@ fn main() {
             if rng.pct(3) {
                 let title = rng.text(20, 70);
                 let desc = rng.text(60, 200);
-                m.preview_metadata = Some(SiteMetadata {
+                m.preview_metadata = Some(Box::new(SiteMetadata {
                     domain: "github.com".into(),
                     og_title: Some(title.clone()),
                     og_description: Some(desc.clone()),
@@ -218,7 +218,7 @@ fn main() {
                     title: Some(title),
                     description: Some(desc),
                     favicon: Some("https://github.githubassets.com/favicons/favicon.svg".into()),
-                });
+                }));
             }
             if rng.pct(2) {
                 let first = rng.text(8, 120);

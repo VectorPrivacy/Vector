@@ -922,6 +922,9 @@ impl Session {
             self.readers_out.fetch_add(1, Ordering::Relaxed);
         }
         drop(pool);
+        if !pooled {
+            crate::boot_probe::note(&crate::boot_probe::DB_PASSING_READS);
+        }
         match create_connection(&path) {
             Ok(conn) => Ok(ConnectionGuard::new(conn, self.clone(), pooled)),
             Err(e) => {
@@ -974,6 +977,7 @@ impl Session {
         let path = self.path()?;
         self.writers_out.fetch_add(1, Ordering::Relaxed);
         drop(slot);
+        crate::boot_probe::note(&crate::boot_probe::DB_OWN_WRITES);
         match create_connection(&path) {
             Ok(conn) => Ok(WriteConnectionGuard::new(conn, self.clone())),
             Err(e) => {
@@ -1201,7 +1205,6 @@ pub struct ConnectionGuard {
     pooled: bool,
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that keeps other reads waiting.
-    #[cfg(debug_assertions)]
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
 }
 
@@ -1214,7 +1217,6 @@ impl ConnectionGuard {
             session,
             pooled,
             _not_send: std::marker::PhantomData,
-            #[cfg(debug_assertions)]
             taken: (web_time::Instant::now(), std::panic::Location::caller()),
         }
     }
@@ -1231,8 +1233,11 @@ impl DerefMut for ConnectionGuard {
 
 /// Readers a session pools. The boot burst asks for more at once; they wait their turn.
 const MAX_READERS: usize = 8;
-/// How long a read waits for a pooled reader before opening a passing one.
-const READER_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+/// How long a read waits for a pooled reader before opening a passing one. A passing connection
+/// on a large database reads the schema and maps the file anew, so a busy pool is waited out.
+const READER_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// A connection held this long keeps others waiting: the startup census names where.
+const SLOW_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long a write waits for the writer before opening a connection of its own.
 const WRITER_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -1284,6 +1289,7 @@ fn page_cache_bytes(conn: &rusqlite::Connection) -> i32 {
 
 fn trim_for_idle(conn: &rusqlite::Connection) {
     if page_cache_bytes(conn) > IDLE_CACHE_BYTES {
+        crate::boot_probe::note(&crate::boot_probe::DB_TRIMS);
         let _ = conn.release_memory();
     }
 }
@@ -1291,18 +1297,20 @@ fn trim_for_idle(conn: &rusqlite::Connection) {
 impl Drop for ConnectionGuard {
     fn drop(&mut self) {
         READERS_HERE.with(|n| n.set(n.get().saturating_sub(1)));
-        #[cfg(debug_assertions)]
-        {
-            let held = self.taken.0.elapsed();
-            if held >= READER_WAIT {
-                crate::log_warn!("[DB] reader held {} ms from {}", held.as_millis(), self.taken.1);
-            }
+        let held = self.taken.0.elapsed();
+        if held >= SLOW_HOLD {
+            crate::boot_probe::note_slow_hold(false, self.taken.1, held);
+            #[cfg(debug_assertions)]
+            crate::log_warn!("[DB] reader held {} ms from {}", held.as_millis(), self.taken.1);
         }
         let Some(conn) = self.conn.take() else { return };
         if !self.pooled {
             return;
         }
-        trim_for_idle(&conn);
+        // Only the last reader home trims: amid a burst, a released cache is read back at once.
+        if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) <= 1 {
+            trim_for_idle(&conn);
+        }
         let mut pool = self.session.read_pool.lock().unwrap_or_else(|e| e.into_inner());
         // fetch_update: its rename, try_update, is newer than the toolchains Vector builds with.
         #[allow(deprecated)]
@@ -1324,7 +1332,6 @@ pub struct WriteConnectionGuard {
     session: Arc<Session>,
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that makes other writes wait.
-    #[cfg(debug_assertions)]
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
 }
 
@@ -1336,7 +1343,6 @@ impl WriteConnectionGuard {
             conn: Some(conn),
             session,
             _not_send: std::marker::PhantomData,
-            #[cfg(debug_assertions)]
             taken: (web_time::Instant::now(), std::panic::Location::caller()),
         }
     }
@@ -1354,15 +1360,16 @@ impl DerefMut for WriteConnectionGuard {
 impl Drop for WriteConnectionGuard {
     fn drop(&mut self) {
         WRITERS_HERE.with(|n| n.set(n.get().saturating_sub(1)));
-        #[cfg(debug_assertions)]
-        {
-            let held = self.taken.0.elapsed();
-            if held >= WRITER_WAIT {
-                crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
-            }
+        let held = self.taken.0.elapsed();
+        if held >= SLOW_HOLD {
+            crate::boot_probe::note_slow_hold(true, self.taken.1, held);
+            #[cfg(debug_assertions)]
+            crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
         }
         if let Some(conn) = self.conn.take() {
-            trim_for_idle(&conn);
+            if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                trim_for_idle(&conn);
+            }
             let mut spare = None;
             {
                 let mut slot = self.session.write_conn.lock().unwrap_or_else(|e| e.into_inner());
@@ -1509,19 +1516,160 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
+    conn.trace_v2(rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e| {
+        if let rusqlite::trace::TraceEvent::Profile(stmt, took) = e {
+            crate::boot_probe::note_sql(&stmt.sql(), took);
+        }
+    }));
+    // A write moves its table's count at once and again as it commits, so a read that copied the
+    // rows meanwhile, before the commit showed them, is not kept either.
+    let touched = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let seen = touched.clone();
+    conn.update_hook(Some(move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
+        seen.fetch_or(changes::note(table), std::sync::atomic::Ordering::Relaxed);
+    }))
+    .map_err(|e| format!("Failed to watch writes: {e}"))?;
+    conn.commit_hook(Some(move || {
+        changes::committed(touched.swap(0, std::sync::atomic::Ordering::Relaxed));
+        false
+    }))
+    .map_err(|e| format!("Failed to watch commits: {e}"))?;
 
-    // Memory-mapped reads skip a copy and a syscall per page. 64-bit only: each pooled connection
-    // maps the file separately, which a 32-bit address space can't spare.
-    #[cfg(target_pointer_width = "64")]
-    let _ = conn.execute_batch("PRAGMA mmap_size=268435456;");
+    // No memory-mapped reads: each pooled connection maps the file on its own, and the system
+    // counts the pages every mapping touched once per mapping (nine connections over a 460 MB
+    // database: 1.2 GB resident, against 180 MB read through the page cache), for 0.06 ms a page.
 
     Ok(conn)
+}
+
+/// Writes seen to the tables a cache of the session copies, counted as SQLite makes them on any
+/// connection, so a copy knows it went stale without each write path telling it.
+pub(crate) mod changes {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    pub static SETTINGS: AtomicU64 = AtomicU64::new(0);
+    pub static CONTROL_WRAPS: AtomicU64 = AtomicU64::new(0);
+    /// A Community's own row, its channels or its writer ledgers.
+    pub static COMMUNITY: AtomicU64 = AtomicU64::new(0);
+    pub static EPOCH_KEYS: AtomicU64 = AtomicU64::new(0);
+
+    thread_local! {
+        /// The settings row this thread's write names, while the settings helpers write it, and
+        /// the rows written by this thread since its last commit.
+        static NAMED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+        static PENDING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Each settings row's own count, for writes that name their row.
+    static KEY_GENS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, u64>>> = std::sync::LazyLock::new(Default::default);
+
+    pub fn key_gen(key: &str) -> u64 {
+        KEY_GENS.lock().unwrap_or_else(|e| e.into_inner()).get(key).copied().unwrap_or(0)
+    }
+
+    fn bump_key(key: &str) {
+        *KEY_GENS.lock().unwrap_or_else(|e| e.into_inner()).entry(key.to_string()).or_default() += 1;
+    }
+
+    /// `write` changes the settings row `key` alone: only that row's copy is dropped. Counted as
+    /// it writes and again as it commits, so a read meanwhile isn't kept.
+    pub fn writing_setting<T>(key: &str, write: impl FnOnce() -> T) -> T {
+        NAMED.with(|n| *n.borrow_mut() = Some(key.to_string()));
+        let out = write();
+        NAMED.with(|n| *n.borrow_mut() = None);
+        out
+    }
+
+    /// Counts a write to `table`; the bit it names, for the commit to count again.
+    pub(super) fn note(table: &str) -> u8 {
+        if table == "settings" {
+            if let Some(key) = NAMED.with(|n| n.borrow().clone()) {
+                bump_key(&key);
+                PENDING.with(|p| p.borrow_mut().push(key));
+                return 0;
+            }
+        }
+        match table {
+            "settings" => {
+                SETTINGS.fetch_add(1, Relaxed);
+                1
+            }
+            "community_control_wraps" => {
+                CONTROL_WRAPS.fetch_add(1, Relaxed);
+                2
+            }
+            "communities" | "community_channels" | "community_writers" => {
+                COMMUNITY.fetch_add(1, Relaxed);
+                4
+            }
+            "community_epoch_keys" => {
+                EPOCH_KEYS.fetch_add(1, Relaxed);
+                8
+            }
+            _ => 0,
+        }
+    }
+
+    pub(super) fn committed(tables: u8) {
+        for key in PENDING.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+            bump_key(&key);
+        }
+        if tables & 1 != 0 {
+            SETTINGS.fetch_add(1, Relaxed);
+        }
+        if tables & 2 != 0 {
+            CONTROL_WRAPS.fetch_add(1, Relaxed);
+        }
+        if tables & 4 != 0 {
+            COMMUNITY.fetch_add(1, Relaxed);
+        }
+        if tables & 8 != 0 {
+            EPOCH_KEYS.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// A copy of reads from one table, kept while nothing has written to it.
+    pub struct Copy<K, V> {
+        inner: std::sync::Mutex<(u64, std::collections::HashMap<K, V>)>,
+    }
+
+    impl<K, V> Default for Copy<K, V> {
+        fn default() -> Self {
+            Self { inner: std::sync::Mutex::new((u64::MAX, std::collections::HashMap::new())) }
+        }
+    }
+
+    impl<K: std::hash::Hash + Eq, V: Clone> Copy<K, V> {
+        /// The value for `key`, read once and kept until `counter` moves.
+        pub fn get(&self, counter: &AtomicU64, key: K, read: impl FnOnce() -> Result<V, String>) -> Result<V, String> {
+            let at = counter.load(Relaxed);
+            {
+                let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if g.0 != at {
+                    *g = (at, std::collections::HashMap::new());
+                }
+                if let Some(v) = g.1.get(&key) {
+                    return Ok(v.clone());
+                }
+            }
+            let v = read()?;
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            // A write that landed while it was read leaves it uncopied.
+            if g.0 == at && counter.load(Relaxed) == at {
+                g.1.insert(key, v.clone());
+            }
+            Ok(v)
+        }
+    }
 }
 
 /// Get a READ connection (headless-safe — no AppHandle).
 #[track_caller]
 pub fn get_db_connection_guard_static() -> Result<ConnectionGuard, String> {
-    current_session().acquire_read()
+    let asked = web_time::Instant::now();
+    let conn = current_session().acquire_read();
+    crate::boot_probe::note_db(&crate::boot_probe::DB_READS, asked);
+    conn
 }
 
 /// Process-wide serialization lock for tests that install into the global DB pool.
@@ -1535,7 +1683,10 @@ pub(crate) static DB_TEST_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(()
 /// Get the WRITE connection (headless-safe — no AppHandle).
 #[track_caller]
 pub fn get_write_connection_guard_static() -> Result<WriteConnectionGuard, String> {
-    current_session().acquire_write()
+    let asked = web_time::Instant::now();
+    let conn = current_session().acquire_write();
+    crate::boot_probe::note_db(&crate::boot_probe::DB_WRITES, asked);
+    conn
 }
 
 // ============================================================================
@@ -2013,6 +2164,61 @@ mod pool_generation_tests {
         assert!(waited < READER_WAIT, "woken by the return: {waited:?}");
         assert_eq!(session.read_pool.lock().unwrap().len(), MAX_READERS, "the pool never grew past its cap");
         assert_eq!(session.readers_out.load(std::sync::atomic::Ordering::Relaxed), 0, "every reader counted home");
+    }
+
+    /// Not a check: many threads reading a large database at once, as a catch-up does.
+    /// `cargo nextest run -p vector-core read_storm --run-ignored only --no-capture`
+    #[test]
+    #[ignore]
+    #[cfg(unix)]
+    fn read_storm() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let dir = tempfile::tempdir().unwrap();
+        let session = Session::bound(dir.path().join("storm.db"));
+        {
+            let w = session.acquire_write().unwrap();
+            w.execute_batch("CREATE TABLE t(id INTEGER PRIMARY KEY, chat INTEGER, body BLOB); CREATE INDEX t_chat ON t(chat);").unwrap();
+            w.execute_batch("BEGIN").unwrap();
+            let body = vec![7u8; 2048];
+            for i in 0..120_000i64 {
+                w.execute("INSERT INTO t(chat, body) VALUES (?1, ?2)", rusqlite::params![i % 1000, body]).unwrap();
+            }
+            w.execute_batch("COMMIT").unwrap();
+        }
+        fn usage() -> (f64, f64, i64, i64) {
+            let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+            unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+            let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+            (t(u.ru_utime), t(u.ru_stime), u.ru_minflt as i64, (u.ru_nvcsw + u.ru_nivcsw) as i64)
+        }
+        let (p0, t0) = (crate::boot_probe::DB_PASSING_READS.load(Relaxed), crate::boot_probe::DB_TRIMS.load(Relaxed));
+        let (u0, s0, f0, c0) = usage();
+        let started = std::time::Instant::now();
+        let threads: Vec<_> = (0..32)
+            .map(|k| {
+                let s = session.clone();
+                std::thread::spawn(move || {
+                    for i in 0..400i64 {
+                        let r = s.acquire_read().unwrap();
+                        let _: i64 = r.query_row("SELECT sum(length(body)) FROM t WHERE chat = ?1", [(i * 37 + k) % 1000], |row| row.get(0)).unwrap();
+                        if i % 8 == 0 {
+                            let w = s.acquire_write().unwrap();
+                            w.execute("UPDATE t SET chat = chat WHERE id = ?1", [i * 32 + k]).unwrap();
+                        }
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let (u1, s1, f1, c1) = usage();
+        println!(
+            "storm: {:?} user {:.2}s sys {:.2}s faults {} switches {} passing reads {} trims {}",
+            started.elapsed(), u1 - u0, s1 - s0, f1 - f0, c1 - c0,
+            crate::boot_probe::DB_PASSING_READS.load(Relaxed) - p0,
+            crate::boot_probe::DB_TRIMS.load(Relaxed) - t0,
+        );
     }
 
     #[test]
@@ -2578,3 +2784,4 @@ mod downgrade_tests {
         assert!(!exists, "a blocked open must not write to the database");
     }
 }
+

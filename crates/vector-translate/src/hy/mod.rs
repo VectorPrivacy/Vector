@@ -1,0 +1,247 @@
+//! Tencent Hy-MT3 1.8B (Apache-2.0): one model for every pair of its 102 languages, run on the
+//! ggml whisper.cpp already links. Slower than the Firefox models and far larger, so it is
+//! offered only where a device proves fast enough, and only for directions it translates better.
+
+mod bpe;
+mod langs;
+mod model;
+pub mod service;
+
+use std::path::Path;
+use std::time::Instant;
+
+pub use langs::LANGUAGES;
+pub use bpe::Bpe;
+pub use model::{Device, Model};
+
+/// Vector's Q4_0 build of Tencent's model (Q4_0 runs KleidiAI's kernels on Android), pinned by
+/// hash. Blossom servers are asked for it by that hash first.
+pub const FILE: crate::catalog::File = crate::catalog::File {
+    kind: crate::catalog::FileKind::Model,
+    name: "Hy-MT3-1.8B-Q4_0.gguf",
+    size: 1_076_850_784,
+    sha256: "1262b7b2d59479efe3947cc696490825651d899f568e20383ba81b549d4d9be4",
+    path: "VectorPrivacy/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_0.gguf",
+};
+
+/// Where [`FILE`] is published.
+pub fn url() -> String {
+    format!("https://huggingface.co/{}", FILE.path)
+}
+
+/// Decode speed on this device, in tokens a second: loads the model once and runs
+/// [`Hy::calibrate`].
+pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
+    Hy::load(path, device)?.calibrate()
+}
+
+/// Directions the Firefox models translate as well as Hy (within 0.3 COMET on WMT24++), so the
+/// instant one stands.
+pub const FIREFOX_AS_GOOD: &[(&str, &str)] = &[("it", "en"), ("pl", "en")];
+
+/// Whether Hy should translate `from` into `to` when the Firefox models can too.
+pub fn better(from: &str, to: &str) -> bool {
+    code(from).is_some() && code(to).is_some() && !FIREFOX_AS_GOOD.contains(&(from, to))
+}
+
+/// Whether Hy reads `lang` at all.
+pub fn knows(lang: &str) -> bool {
+    code(lang).is_some()
+}
+
+/// How a device fared in [`Hy::calibrate`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    Recommended,
+    /// Usable, with a few seconds a message.
+    Slower,
+    No,
+}
+
+impl Fit {
+    pub fn of(tokens_per_sec: f32) -> Fit {
+        if tokens_per_sec >= 15. {
+            Fit::Recommended
+        } else if tokens_per_sec >= 8. {
+            Fit::Slower
+        } else {
+            Fit::No
+        }
+    }
+}
+
+/// Threads for Hy on the CPU: two cores left to the UI on desktops, a phone's big cores.
+pub fn cpu_threads(phone: bool) -> usize {
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    if phone { n.min(4) } else { n.saturating_sub(2).clamp(2, 8) }
+}
+
+/// Free GPU memory Hy needs: weights, cache and working space, with room to spare.
+const GPU_FREE: usize = 2 << 30;
+
+/// The devices Hy may run on here, a GPU first, for [`measure`] to choose between once the
+/// model is fetched; none where it would be too slow or short of memory.
+pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
+    let cpu = Device::Cpu { threads: cpu_threads(phone) };
+    let mut out = Vec::new();
+    if memory_mb < if phone { 6 * 1024 } else { 8 * 1024 } {
+        return out;
+    }
+    // Apple's GPU shares memory with the CPU and beats it: measured 183 vs 135 tok/s.
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        out.push(Device::Gpu);
+        return out;
+    }
+    if model::gpu().is_some_and(|(_, free)| free >= GPU_FREE) {
+        out.push(Device::Gpu);
+    }
+    #[cfg(target_arch = "x86_64")]
+    let fast_cpu = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+    #[cfg(target_arch = "aarch64")]
+    let fast_cpu = std::arch::is_aarch64_feature_detected!("dotprod");
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let fast_cpu = false;
+    if fast_cpu {
+        out.push(cpu);
+    }
+    out
+}
+
+/// Where Hy would run here before anything is measured, if it may run at all.
+pub fn candidate(memory_mb: u64, phone: bool) -> Option<Device> {
+    devices(memory_mb, phone).first().copied()
+}
+
+/// Hy-MT3's code for one of Vector's, if it has the language.
+pub fn code(lang: &str) -> Option<&'static str> {
+    let l = match lang {
+        "zh-Hans" => "zh",
+        "zh-Hant" => "zh-TR",
+        other => other,
+    };
+    LANGUAGES.iter().find(|(c, _, _)| *c == l).map(|(c, _, _)| *c)
+}
+
+/// Vector's codes for every language Hy reads.
+pub fn languages() -> &'static [&'static str] {
+    static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut v: Vec<&str> = LANGUAGES
+            .iter()
+            .map(|(c, _, _)| match *c {
+                "zh" => "zh-Hans",
+                "zh-TR" => "zh-Hant",
+                c => c,
+            })
+            .collect();
+        v.sort_unstable();
+        v
+    })
+}
+
+fn names(code: &str) -> Option<(&'static str, &'static str)> {
+    LANGUAGES.iter().find(|(c, _, _)| *c == code).map(|(_, en, zh)| (*en, *zh))
+}
+
+/// Tencent's default translation prompt, in Chinese when Chinese is on either side, naming the
+/// language translated from: left to guess, the model misreads short lines ("takk" as "call").
+pub fn prompt(from: &str, to: &str, text: &str) -> Option<String> {
+    let (from, to) = (code(from)?, code(to)?);
+    let ((src_en, src_zh), (en, zh)) = (names(from)?, names(to)?);
+    Some(if from.starts_with("zh") || to.starts_with("zh") {
+        format!("将以下{src_zh}文本翻译为{zh}，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}")
+    } else {
+        format!("Translate the following {src_en} text into {en}. Note that you should only output the translated result without any additional explanation:\n\n{text}")
+    })
+}
+
+const REPEAT_PENALTY: f32 = 1.05;
+const REPEAT_WINDOW: usize = 64;
+
+pub struct Hy {
+    model: Model,
+    logits: Vec<f32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Timing {
+    pub prompt_tokens: usize,
+    pub out_tokens: usize,
+    pub prefill_ms: f64,
+    pub decode_ms: f64,
+}
+
+impl Hy {
+    pub fn load(path: &Path, device: Device) -> Result<Hy, String> {
+        Ok(Hy { model: Model::load(path, device)?, logits: Vec::new() })
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    /// `text` from `from` into `to`, greedy, as Tencent's recommended decoding without sampling.
+    pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
+        let p = prompt(from, to, text).ok_or("language not supported")?;
+        let m = &mut self.model;
+        let mut ids = vec![m.bos, m.user];
+        m.bpe.encode(&p, &mut ids);
+        ids.push(m.assistant);
+        let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
+        if budget < 8 {
+            return Err("message too long".into());
+        }
+        m.reset();
+        let t0 = Instant::now();
+        m.eval(&ids, &mut self.logits)?;
+        let prefill = t0.elapsed();
+        let mut out: Vec<u32> = Vec::new();
+        let t1 = Instant::now();
+        for _ in 0..budget {
+            let window = ids.iter().chain(out.iter()).rev().take(REPEAT_WINDOW);
+            for &t in window {
+                let l = &mut self.logits[t as usize];
+                *l = if *l > 0.0 { *l / REPEAT_PENALTY } else { *l * REPEAT_PENALTY };
+            }
+            let next = argmax(&self.logits);
+            if next == m.eos || next >= m.special_from {
+                break;
+            }
+            out.push(next);
+            m.eval(&[next], &mut self.logits)?;
+        }
+        let timing = Timing { prompt_tokens: ids.len(), out_tokens: out.len(), prefill_ms: prefill.as_secs_f64() * 1e3, decode_ms: t1.elapsed().as_secs_f64() * 1e3 };
+        Ok((m.bpe.decode(&out, m.special_from).trim().to_string(), timing))
+    }
+
+    /// Decode speed in tokens a second, from a short fixed run: what the device gate measures.
+    pub fn calibrate(&mut self) -> Result<f32, String> {
+        let m = &mut self.model;
+        let mut ids = vec![m.bos, m.user];
+        m.bpe.encode("Translate the following text into German:\n\nGood morning, how are you today?", &mut ids);
+        ids.push(m.assistant);
+        m.reset();
+        m.eval(&ids, &mut self.logits)?;
+        let mut next = argmax(&self.logits);
+        let t = Instant::now();
+        const STEPS: usize = 16;
+        for _ in 0..STEPS {
+            m.eval(&[next], &mut self.logits)?;
+            next = argmax(&self.logits).min(m.special_from - 1);
+        }
+        Ok(STEPS as f32 / t.elapsed().as_secs_f32())
+    }
+}
+
+fn argmax(v: &[f32]) -> u32 {
+    let mut best = 0;
+    for (i, &x) in v.iter().enumerate() {
+        if x > v[best] {
+            best = i;
+        }
+    }
+    best as u32
+}
+
+#[cfg(test)]
+mod tests;

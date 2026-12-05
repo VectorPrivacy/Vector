@@ -1,0 +1,70 @@
+### Translating messages on this device, from a message's menu and in Settings.
+
+## A message's menu
+
+msg-translate = Translate
+msg-translate-hide = Hide Translation
+
+## Beside a message's text, after its translation was asked for
+
+translate-working = Translating…
+# Hovering a translated message's language tag. $language is what it was written in, like "German".
+translate-from-tip = Translated from { $language }. Click to see the original.
+# Hovering the tag while the original shows. $language is the reader's, like "English".
+translate-back-tip = Show the { $language } translation
+# Offers a language's download. $language is like "Spanish", $size like "37 MB".
+translate-get = Get { $language } · { $size }
+# Offers the small language detector's download. $size is like "1 MB".
+translate-get-detect = Get the language detector · { $size }
+translate-get-tip = Downloaded once and kept on this device. Messages you translate never leave it.
+# $language is like "German", $size like "37 MB", $percent from 0 to 100.
+translate-downloading = Downloading { $language } ({ $size })… { $percent }%
+# $percent is from 0 to 100.
+translate-downloading-detect = Downloading the language detector… { $percent }%
+# $language is like "English".
+translate-same = Already in { $language }
+translate-unknown = Language not recognised
+# $language is like "Klingon".
+translate-unsupported = Can't translate { $language } yet
+translate-no-translation = No translation found
+# Hovering it. $language is what the message seemed to be in, like "Chinese".
+translate-no-translation-tip = Read as { $language }, but the models couldn't make sense of it. It may be wordplay or a typo.
+translate-failed-short = Couldn't translate
+# $error is why.
+translate-failed = Couldn't translate: { $error }
+# A model's download failed. $error is why.
+translate-download-failed = Couldn't download: { $error }
+translate-retry = Retry
+translate-unsaved = Translation isn't available on this device
+translate-mismatch = The download wasn't the file expected
+
+## Settings > Appearance > Message Translation
+
+settings-translate-intro = Messages are translated on this device: nothing you translate is sent anywhere. Each language is downloaded once.
+settings-translate-into = Translate Messages Into
+settings-translate-engine = Engine
+# Firefox Translations is the name of Mozilla's translation models; keep it as it is.
+settings-translate-engine-firefox = Firefox Translations
+# Under the engine's name. $size is like "37 MB".
+settings-translate-engine-firefox-detail = Fast and light, about { $size } a language. Made by Mozilla for Firefox.
+settings-translate-recommended = Recommended
+settings-translate-languages = Downloaded Languages
+settings-translate-none = None yet. Translate a message, or add a language here.
+# Under a downloaded language. $size is like "37 MB".
+settings-translate-ready = Ready · { $size }
+settings-translate-remove = Remove
+settings-translate-add = Add a Language
+# $language is like "German", $size like "37 MB".
+settings-translate-add-detail = { $language } · { $size }
+settings-translate-choose = Choose a Language
+# Hy-MT3 is the name of Tencent's translation model; keep it as it is.
+settings-translate-engine-hy = Hy-MT3
+# Under the engine's name. $size is like "1.3 GB".
+settings-translate-engine-hy-detail = Better translations in 102 languages, a moment slower. One download of { $size }, made by Tencent.
+settings-translate-hy-slower = Works on this device, but slowly.
+settings-translate-hy-too-slow = This device is too slow for it.
+# $size is like "1.3 GB".
+settings-translate-hy-get = Get · { $size }
+# $percent is from 0 to 100.
+settings-translate-hy-downloading = Downloading… { $percent }%
+settings-translate-hy-measuring = Checking this device's speed…

@@ -394,6 +394,18 @@ pub fn converge_server_root_epoch(community_id: &str, epoch: u64, new_root: &[u8
 /// returned epoch (`#z` OR-set) so cross-epoch history isn't stranded. Sorted in Rust (not SQL):
 /// epoch is a u64 stored as i64, so a SQL `ORDER BY` would mis-order epochs >= 2^63.
 pub fn held_epoch_keys(community_id: &str, scope_id: &str) -> Result<Vec<(Epoch, [u8; 32])>, String> {
+    // Locked, the sealed keys can't open: nothing read then is kept.
+    if crate::state::is_encryption_enabled_fast() && !crate::state::ENCRYPTION_KEY.has_key() {
+        return read_epoch_keys(community_id, scope_id);
+    }
+    let copy = super::current_session().scoped::<EpochKeysKey, EpochKeysCopy>();
+    copy.get(&super::changes::EPOCH_KEYS, (community_id.to_string(), scope_id.to_string()), || read_epoch_keys(community_id, scope_id))
+}
+
+struct EpochKeysKey;
+type EpochKeysCopy = super::changes::Copy<(String, String), Vec<(Epoch, [u8; 32])>>;
+
+fn read_epoch_keys(community_id: &str, scope_id: &str) -> Result<Vec<(Epoch, [u8; 32])>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare("SELECT epoch, key FROM community_epoch_keys WHERE community_id = ?1 AND scope_id = ?2")
@@ -436,16 +448,7 @@ pub fn history_views(community_id: &str, channel_id: &str) -> Result<Vec<(Epoch,
 /// The held key for one specific `(scope, epoch)`, or `None` if not held. The open path uses this to
 /// select the decryption key by the inbound event's `epoch` tag.
 pub fn held_epoch_key(community_id: &str, scope_id: &str, epoch: u64) -> Result<Option<[u8; 32]>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let blob: Option<Vec<u8>> = conn
-        .query_row(
-            "SELECT key FROM community_epoch_keys WHERE community_id = ?1 AND scope_id = ?2 AND epoch = ?3",
-            params![community_id, scope_id, epoch as i64],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| format!("held epoch key: {e}"))?;
-    blob.map(|b| dec_key(&b)).transpose()
+    Ok(held_epoch_keys(community_id, scope_id)?.into_iter().find(|(e, _)| e.0 == epoch).map(|(_, k)| k))
 }
 
 /// Retain the ephemeral signing key of a message I published, so I can later
@@ -1286,6 +1289,24 @@ fn activity_sql(placeholders: &str) -> String {
     format!("SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub IS NOT NULL AND npub != '' GROUP BY chat_id, kind, npub")
 }
 
+/// A Community's member activity table, filled from its history and marked filled, in one
+/// write. Rows the triggers wrote meanwhile keep the newer time.
+fn fill_member_activity(community_id: &str, chat_ints: &[i64], placeholders: &str) -> Result<(), String> {
+    let conn = super::get_write_connection_guard_static()?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let sql = format!(
+        "INSERT INTO community_member_activity (community_id, npub, last_at) \
+         SELECT ?, npub, last_at FROM ({}) WHERE true \
+         ON CONFLICT (community_id, npub) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)",
+        activity_sql(placeholders).replacen("SELECT npub, MAX(created_at)", "SELECT npub, MAX(created_at) AS last_at", 1)
+    );
+    let args = std::iter::once(rusqlite::types::Value::Text(community_id.to_string())).chain(chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)));
+    tx.execute(&sql, rusqlite::params_from_iter(args)).map_err(|e| e.to_string())?;
+    tx.execute("INSERT OR IGNORE INTO community_member_activity (community_id, npub, last_at) VALUES (?1, '', 0)", [community_id])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// The authors with a post that is no sign of membership, one indexed read per kind of sign.
 /// Binds the Channel rows once per sign.
 fn flagged_sql(placeholders: &str, strict: bool) -> String {
@@ -1299,20 +1320,171 @@ fn flagged_sql(placeholders: &str, strict: bool) -> String {
 pub(crate) const HELD_POST: &str = "instr(tags, '[\"unauthorized\"]') > 0";
 pub(crate) const WRITER_POST: &str = "instr(tags, '[\"writer\"]') > 0";
 
+/// A presence event's `["event-type", n]`: Some(true) for a join, Some(false) for a leave.
+fn presence_kind(tags_json: &str) -> Option<bool> {
+    match crate::event_json::first_tag_value(tags_json, "event-type")?.as_deref() {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        _ => None,
+    }
+}
+
 /// `strict`: Grants stamped 0 rather than now, and a post at a writer address no sign of
 /// presence, since a writer who left still holds a key to post there.
-fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec<(String, u64)>, String> {
-    let grant_stamp = if strict { 0 } else { now_secs() as u64 };
-    /// Cap on rendered members — bounds a presence-flood (fresh-identity 3306 spam) from
-    /// growing the list / profile-fetch fan-out without limit.
-    const COMMUNITY_MEMBER_CAP: usize = 500;
-    use std::collections::HashMap;
-
-    // The owner is seeded by `fold_members`, which derives it from the community id.
-    if !community_held(&CommunityId(hex_id_to_32(community_id)?))? {
-        return Ok(Vec::new());
+/// Each author's newest sign of presence in a Community's channels, and their newest leave:
+/// read from its history and kept for the session until the Community's activity generation
+/// moves (any post, presence line or flag in its channels, or a channel added or dropped).
+fn observed_activity(community_id: &str, strict: bool) -> Result<std::sync::Arc<Observed>, String> {
+    let generation = activity_generation(community_id)?;
+    let copies = super::current_session().scoped::<ObservedKey, std::sync::Mutex<std::collections::HashMap<(String, bool), (i64, std::sync::Arc<Observed>)>>>();
+    if let Some((at, kept)) = copies.lock().unwrap_or_else(|e| e.into_inner()).get(&(community_id.to_string(), strict)) {
+        if *at == generation {
+            return Ok(kept.clone());
+        }
     }
+    let read = match stored_observed(community_id, strict, generation) {
+        Some(kept) => std::sync::Arc::new(kept),
+        None => {
+            let read = read_observed_activity(community_id, strict)?;
+            store_observed(community_id, strict, generation, &read);
+            std::sync::Arc::new(read)
+        }
+    };
+    copies.lock().unwrap_or_else(|e| e.into_inner()).insert((community_id.to_string(), strict), (generation, read.clone()));
+    Ok(read)
+}
 
+/// The fold stored at `generation`, if the Community hasn't moved since.
+fn stored_observed(community_id: &str, strict: bool, generation: i64) -> Option<Observed> {
+    use rusqlite::OptionalExtension;
+    let conn = super::get_db_connection_guard_static().ok()?;
+    let data: Vec<u8> = conn
+        .prepare_cached("SELECT data FROM community_observed WHERE community_id = ?1 AND strict = ?2 AND gen = ?3")
+        .and_then(|mut s| s.query_row(params![community_id, strict, generation], |r| r.get(0)).optional())
+        .ok()??;
+    drop(conn);
+    observed_from_bytes(&data)
+}
+
+/// Folds while a sync moves the Community come every few seconds: only the first of a stretch
+/// is stored, since a later login reads it back only if nothing moved after it.
+fn store_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) {
+    struct StoredAt;
+    type Stored = std::sync::Mutex<std::collections::HashMap<(String, bool), web_time::Instant>>;
+    let stored = super::current_session().scoped::<StoredAt, Stored>();
+    let key = (community_id.to_string(), strict);
+    if stored.lock().unwrap_or_else(|e| e.into_inner()).get(&key).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+        return;
+    }
+    if write_observed(community_id, strict, generation, observed) {
+        stored.lock().unwrap_or_else(|e| e.into_inner()).insert(key, web_time::Instant::now());
+    }
+}
+
+fn write_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) -> bool {
+    let Ok(conn) = super::get_write_connection_guard_static() else { return false };
+    conn.execute(
+        "INSERT OR REPLACE INTO community_observed (community_id, strict, gen, data) VALUES (?1, ?2, ?3, ?4)",
+        params![community_id, strict, generation, observed_to_bytes(observed)],
+    )
+    .is_ok()
+}
+
+/// Two author maps as bytes: per map a count, then per author a 32-byte key (or a length-prefixed
+/// name for one that isn't a key) and its time, all integers LEB128.
+fn observed_to_bytes((active, left): &Observed) -> Vec<u8> {
+    fn uleb(out: &mut Vec<u8>, mut n: u64) {
+        loop {
+            let b = (n & 0x7f) as u8;
+            n >>= 7;
+            if n == 0 {
+                out.push(b);
+                return;
+            }
+            out.push(b | 0x80);
+        }
+    }
+    let mut out = Vec::with_capacity(1 + (active.len() + left.len()) * 38);
+    out.push(1);
+    for map in [active, left] {
+        uleb(&mut out, map.len() as u64);
+        for (npub, at) in map {
+            match PublicKey::parse(npub).ok().filter(|pk| pk.to_bech32().ok().as_deref() == Some(npub.as_str())) {
+                Some(pk) => {
+                    out.push(0);
+                    out.extend_from_slice(&pk.to_bytes());
+                }
+                None => {
+                    out.push(1);
+                    uleb(&mut out, npub.len() as u64);
+                    out.extend_from_slice(npub.as_bytes());
+                }
+            }
+            uleb(&mut out, *at);
+        }
+    }
+    out
+}
+
+fn observed_from_bytes(bytes: &[u8]) -> Option<Observed> {
+    fn uleb(b: &mut &[u8]) -> Option<u64> {
+        let mut n = 0u64;
+        for shift in (0..64).step_by(7) {
+            let (&byte, rest) = b.split_first()?;
+            *b = rest;
+            n |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Some(n);
+            }
+        }
+        None
+    }
+    let (&1, mut b) = bytes.split_first()? else { return None };
+    let mut maps: [std::collections::HashMap<String, u64>; 2] = Default::default();
+    for map in &mut maps {
+        let n = uleb(&mut b)? as usize;
+        map.reserve(n.min(1 << 16));
+        for _ in 0..n {
+            let (&tag, rest) = b.split_first()?;
+            b = rest;
+            let npub = match tag {
+                0 => {
+                    let (key, rest) = (b.get(..32)?, b.get(32..)?);
+                    b = rest;
+                    PublicKey::from_slice(key).ok()?.to_bech32().ok()?
+                }
+                1 => {
+                    let len = uleb(&mut b)? as usize;
+                    let (name, rest) = (b.get(..len)?, b.get(len..)?);
+                    b = rest;
+                    String::from_utf8(name.to_vec()).ok()?
+                }
+                _ => return None,
+            };
+            map.insert(npub, uleb(&mut b)?);
+        }
+    }
+    b.is_empty().then(|| { let [a, l] = maps; (a, l) })
+}
+
+struct ObservedKey;
+
+/// (newest activity, newest leave) by author.
+type Observed = (std::collections::HashMap<String, u64>, std::collections::HashMap<String, u64>);
+
+/// Read before the history it stands for, so a write landing between the two leaves the copy
+/// older than the generation, never newer.
+fn activity_generation(community_id: &str) -> Result<i64, String> {
+    use rusqlite::OptionalExtension;
+    let conn = super::get_db_connection_guard_static()?;
+    conn.prepare_cached("SELECT gen FROM community_activity_gen WHERE community_id = ?1")
+        .and_then(|mut s| s.query_row([community_id], |r| r.get(0)).optional())
+        .map(|g| g.unwrap_or(0))
+        .map_err(|e| e.to_string())
+}
+
+fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, String> {
+    use std::collections::HashMap;
     let chat_ints = community_chat_row_ids(community_id)?;
 
     // APPLICATION_SPECIFIC (30078) is the kind for presence/system events; everything else in a
@@ -1328,21 +1500,29 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
     // No channel has any events yet (e.g. fresh community) → skip the activity queries; the owner + roster
     // are still surfaced by the post-filter re-assert below.
     if !chat_ints.is_empty() {
-    let conn = super::get_db_connection_guard_static()?;
+    let mut conn = super::get_db_connection_guard_static()?;
     let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
 
     {
-        // Each author's newest across Channels and kinds is taken here.
-        let mut stmt = conn.prepare(&activity_sql(&placeholders)).map_err(|e| e.to_string())?;
+        // Each author's newest across Channels and kinds: the table the events triggers keep,
+        // filled from the history once.
+        let filled: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM community_member_activity WHERE community_id = ?1 AND npub = '')", [community_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if !filled {
+            drop(conn);
+            fill_member_activity(community_id, &chat_ints, &placeholders)?;
+            conn = super::get_db_connection_guard_static()?;
+        }
+        let mut stmt = conn
+            .prepare_cached("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''")
+            .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(rusqlite::params_from_iter(chat_ints.iter()), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64))
-            })
+            .query_map([community_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
             .map_err(|e| e.to_string())?;
         for row in rows {
             let (npub, at) = row.map_err(|e| e.to_string())?;
-            let newest = active.entry(npub).or_insert(at);
-            *newest = (*newest).max(at);
+            active.insert(npub, at);
         }
     }
 
@@ -1353,15 +1533,27 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
         let mut stmt = conn.prepare(&flagged_sql(&placeholders, strict)).map_err(|e| e.to_string())?;
         let binds = chat_ints.iter().chain(chat_ints.iter().filter(|_| strict));
         let flagged: Vec<String> = stmt.query_map(rusqlite::params_from_iter(binds), |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
-        let sql = format!("SELECT MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub = ? AND NOT {excluded}");
-        for npub in flagged {
+        drop(stmt);
+        if !flagged.is_empty() {
+            // Every flagged author's newest post that is a sign, in one read rather than one each.
+            let sql = format!(
+                "SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
+                 AND npub IN (SELECT value FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
+            );
             let mut args: Vec<rusqlite::types::Value> = chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)).collect();
-            args.push(npub.clone().into());
-            let newest: Option<i64> = conn.query_row(&sql, rusqlite::params_from_iter(args), |r| r.get(0)).map_err(|e| e.to_string())?;
-            match newest {
-                Some(at) => active.insert(npub, at.max(0) as u64),
-                None => active.remove(&npub),
-            };
+            args.push(serde_json::to_string(&flagged).map_err(|e| e.to_string())?.into());
+            let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+            let newest: HashMap<String, u64> = stmt
+                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
+                .map_err(|e| e.to_string())?
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?;
+            for npub in flagged {
+                match newest.get(&npub) {
+                    Some(at) => active.insert(npub, *at),
+                    None => active.remove(&npub),
+                };
+            }
         }
     }
 
@@ -1374,37 +1566,49 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(rusqlite::params_from_iter(chat_ints.iter()), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64, r.get::<_, String>(2)?))
+                // SystemEventType: 1 = MemberJoined, 0 = MemberLeft (carried in an ["event-type", n] tag).
+                let etype = match r.get_ref(2)? {
+                    rusqlite::types::ValueRef::Text(b) if let Ok(tags) = std::str::from_utf8(b) => presence_kind(tags),
+                    _ => presence_kind(&r.get::<_, String>(2)?),
+                };
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64, etype))
             })
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
-        // The reader goes back before every presence event's tags are parsed.
         drop(stmt);
         drop(conn);
-        for (npub, at, tags_json) in rows {
-            // SystemEventType: 1 = MemberJoined, 0 = MemberLeft (carried in an ["event-type", n] tag).
-            let etype = serde_json::from_str::<Vec<Vec<String>>>(&tags_json)
-                .ok()
-                .and_then(|tags| {
-                    tags.into_iter()
-                        .find(|t| t.first().map(|s| s == "event-type").unwrap_or(false))
-                        .and_then(|t| t.into_iter().nth(1))
-                });
-            match etype.as_deref() {
-                Some("1") => {
+        for (npub, at, etype) in rows {
+            match etype {
+                Some(true) => {
                     let e = active.entry(npub).or_insert(0);
                     if at > *e { *e = at; }
                 }
-                Some("0") => {
+                Some(false) => {
                     let e = left.entry(npub).or_insert(0);
                     if at > *e { *e = at; }
                 }
-                _ => {}
+                None => {}
             }
         }
     }
     }
+    Ok((active, left))
+}
+
+fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec<(String, u64)>, String> {
+    let grant_stamp = if strict { 0 } else { now_secs() as u64 };
+    /// Cap on rendered members — bounds a presence-flood (fresh-identity 3306 spam) from
+    /// growing the list / profile-fetch fan-out without limit.
+    const COMMUNITY_MEMBER_CAP: usize = 500;
+
+    // The owner is seeded by `fold_members`, which derives it from the community id.
+    if !community_held(&CommunityId(hex_id_to_32(community_id)?))? {
+        return Ok(Vec::new());
+    }
+
+    let observed = observed_activity(community_id, strict)?;
+    let (active, left) = (&observed.0, &observed.1);
 
     // Events store bech32, so compare on bech32.
     let banned: std::collections::HashSet<String> = banned_set(community_id)
@@ -1415,8 +1619,9 @@ fn member_activity(community_id: &str, capped: bool, strict: bool) -> Result<Vec
 
     // Member iff active, not banned, and last activity is at-or-after the last leave.
     let mut out: Vec<(String, u64)> = active
-        .into_iter()
-        .filter(|(npub, at)| !banned.contains(npub) && left.get(npub).is_none_or(|l| at >= l))
+        .iter()
+        .filter(|(npub, at)| !banned.contains(*npub) && left.get(*npub).is_none_or(|l| *at >= l))
+        .map(|(npub, at)| (npub.clone(), *at))
         .collect();
 
     // RE-ASSERT authorized members AFTER the activity/leave filter: the proven owner + every
@@ -2745,12 +2950,17 @@ pub fn community_image(community_id: &str, banner: bool) -> Result<Option<crate:
 
 /// Whether the community is held locally.
 pub fn community_held(id: &CommunityId) -> Result<bool, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT 1 FROM communities WHERE community_id = ?1", params![id.to_hex()], |_| Ok(()))
-        .optional()
-        .map(|row| row.is_some())
-        .map_err(|e| e.to_string())
+    let copy = super::current_session().scoped::<HeldKey, super::changes::Copy<[u8; 32], bool>>();
+    copy.get(&super::changes::COMMUNITY, id.0, || {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT 1 FROM communities WHERE community_id = ?1", params![id.to_hex()], |_| Ok(()))
+            .optional()
+            .map(|row| row.is_some())
+            .map_err(|e| e.to_string())
+    })
 }
+
+struct HeldKey;
 
 /// The persisted CORD-02 §6 stash riding a community row: the vsk-0 fields
 /// Vector doesn't drive but must republish verbatim on its own edits.
@@ -2990,7 +3200,20 @@ pub fn presence_lines_shown_in(channel_id: &str) -> Result<bool, String> {
 }
 
 /// Load a v2 community by id, or `None` if absent / not a v2 community.
+struct CommunityCopyKey;
+type CommunityCopy = super::changes::Copy<[u8; 32], Option<crate::community::v2::community::CommunityV2>>;
+
+/// A held Community as its rows say, opened once a session until one of its rows is written.
 pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2::community::CommunityV2>, String> {
+    // Locked, its sealed rows can't open: nothing read then is kept.
+    if crate::state::is_encryption_enabled_fast() && !crate::state::ENCRYPTION_KEY.has_key() {
+        return read_community_v2(id);
+    }
+    let copy = super::current_session().scoped::<CommunityCopyKey, CommunityCopy>();
+    copy.get(&super::changes::COMMUNITY, id.0, || read_community_v2(id))
+}
+
+fn read_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2::community::CommunityV2>, String> {
     use crate::community::v2::community::{ChannelV2, CommunityV2};
     use crate::community::v2::control::CommunityIdentity;
     let conn = super::get_db_connection_guard_static()?;
@@ -3034,13 +3257,13 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
 
     // One vault read for the whole row set.
     let dk = |o: &mut crate::crypto::AtRestOpener, b: &[u8]| to_32(&o.open_blob_or_keep(b));
-    let dt = |o: &mut crate::crypto::AtRestOpener, s: &str| o.open_or_keep(s.to_string());
+    let dt = |o: &mut crate::crypto::AtRestOpener, s: String| o.open_or_keep(s);
     crate::crypto::open_batch(|o| {
         let community_root = dk(o, &root_blob)?;
-        let owner_xonly = parse_hex32(&dt(o, &owner_pk_e))?;
-        let owner_salt = parse_hex32(&dt(o, &owner_salt_e))?;
+        let owner_xonly = parse_hex32(&dt(o, owner_pk_e))?;
+        let owner_salt = parse_hex32(&dt(o, owner_salt_e))?;
         let identity = CommunityIdentity { community_id: *id, owner_xonly, owner_salt };
-        let relays: Vec<String> = serde_json::from_str(&dt(o, &relays_e)).unwrap_or_default();
+        let relays: Vec<String> = serde_json::from_str(&dt(o, relays_e)).unwrap_or_default();
 
         let mut channels = Vec::new();
         {
@@ -3069,12 +3292,12 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
                 // Unparseable stash degrades to empty — the fold re-persists the
                 // authoritative value on its next pass.
                 let ch_stash: ChannelMetaStash = ch_stash_e
-                    .map(|s| dt(o, &s))
+                    .map(|s| dt(o, s))
                     .and_then(|j| serde_json::from_str(&j).ok())
                     .unwrap_or_default();
                 channels.push(ChannelV2 {
                     id: ChannelId(hex_id_to_32(&ch_hex)?),
-                    name: dt(o, &name_e),
+                    name: dt(o, name_e),
                     private,
                     // A public channel derives from the root — drop the placeholder. A
                     // PRIVATE channel stored with the root value is the KEYLESS placeholder
@@ -3102,7 +3325,7 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
             for row in rows {
                 let (ch_hex, content) = row.map_err(|e| e.to_string())?;
                 let Some(ch) = channels.iter_mut().find(|c| crate::simd::hex::bytes_to_hex_32(&c.id.0) == ch_hex) else { continue };
-                ch.writers = crate::community::v2::writers::Ledger::parse(&dt(o, &content)).filter(|l| l.channel == ch.id.0);
+                ch.writers = crate::community::v2::writers::Ledger::parse(&dt(o, content)).filter(|l| l.channel == ch.id.0);
             }
         }
         // The held set keeps these resident; push-growth leaves up to half unused.
@@ -3111,13 +3334,13 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
         // Unparseable image JSON degrades to no-image rather than failing the load —
         // the fold re-persists the authoritative value on its next pass.
         let icon = icon_e
-            .map(|s| dt(o, &s))
+            .map(|s| dt(o, s))
             .and_then(|j| serde_json::from_str::<crate::community::v2::control::ImageRef>(&j).ok());
         let banner = banner_e
-            .map(|s| dt(o, &s))
+            .map(|s| dt(o, s))
             .and_then(|j| serde_json::from_str::<crate::community::v2::control::ImageRef>(&j).ok());
         let stash: CommunityMetaStash = stash_e
-            .map(|s| dt(o, &s))
+            .map(|s| dt(o, s))
             .and_then(|j| serde_json::from_str(&j).ok())
             .unwrap_or_default();
 
@@ -3125,9 +3348,7 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
         // address degrades to the legacy view, and a secret that no longer derives
         // to the held address is dropped to read-only rather than signing at an
         // address nobody reads.
-        let control_pk = control_pk_e
-            .as_deref()
-            .and_then(|e| nostr_sdk::prelude::PublicKey::from_hex(&dt(o, e)).ok());
+        let control_pk = control_pk_e.and_then(|e| nostr_sdk::prelude::PublicKey::from_hex(&dt(o, e)).ok());
         let control_root = match (control_pk, control_root_b) {
             (Some(pk), Some(blob)) => dk(o, &blob).ok().filter(|cr| {
                 crate::community::v2::derive::control_signer_group_key(cr, id, Epoch(root_epoch as u64)).pk() == pk
@@ -3141,8 +3362,8 @@ pub fn load_community_v2(id: &CommunityId) -> Result<Option<crate::community::v2
             root_epoch: Epoch(root_epoch as u64),
             control_pk,
             control_root,
-            name: dt(o, &name_e),
-            description: desc_e.map(|d| dt(o, &d)),
+            name: dt(o, name_e),
+            description: desc_e.map(|d| dt(o, d)),
             icon,
             banner,
             meta_custom: stash.custom,
@@ -3326,7 +3547,7 @@ fn read_guestbook(community_id: &str) -> Result<(Vec<crate::community::v2::guest
         rows.filter_map(|r| r.ok()).filter_map(|(id, body)| Some((id.try_into().ok()?, body))).collect()
     };
     let events = crate::crypto::open_batch(|o| {
-        rows.into_iter().filter_map(|(id, body)| crate::community::v2::guestbook::event_from_body(id, &o.open_blob_or_keep(&body))).collect()
+        rows.into_iter().filter_map(|(id, body)| crate::community::v2::guestbook::event_from_body(id, &o.open_blob_owned(body))).collect()
     });
     Ok((events, cursor.max(0) as u64))
 }
@@ -3523,6 +3744,35 @@ fn guestbook_moved_on(community_id: &str) {
 mod tests {
     use super::*;
 
+    /// Not a check: every Community's member activity read against a database copy named by
+    /// VECTOR_BENCH_DB, timed. Prints durations only.
+    #[tokio::test]
+    #[ignore]
+    async fn member_activity_on_a_copy() {
+        let Some(path) = std::env::var_os("VECTOR_BENCH_DB") else { return };
+        let session = crate::db::Session::bound(path.into());
+        crate::db::with_session(session, async {
+            let ids: Vec<String> = {
+                let conn = crate::db::get_db_connection_guard_static().unwrap();
+                let mut stmt = conn.prepare("SELECT community_id FROM communities").unwrap();
+                stmt.query_map([], |r| r.get(0)).unwrap().flatten().collect()
+            };
+            for pass in 0..2 {
+                for strict in [false, true] {
+                    let t = std::time::Instant::now();
+                    let mut slowest = std::time::Duration::ZERO;
+                    for id in &ids {
+                        let one = std::time::Instant::now();
+                        let _ = if strict { community_member_activity_strict(id) } else { community_member_activity(id) };
+                        slowest = slowest.max(one.elapsed());
+                    }
+                    println!("pass {pass} strict {strict}: {} communities in {:?}, slowest {:?}", ids.len(), t.elapsed(), slowest);
+                }
+            }
+        })
+        .await;
+    }
+
     static TEST_COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
     /// A unique, syntactically-valid test npub per call (bech32 charset, correct
@@ -3540,7 +3790,7 @@ mod tests {
         format!("npub1{}", std::str::from_utf8(&payload).unwrap())
     }
 
-    fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    pub(super) fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
         let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
         crate::db::close_database();
         // Per-account row-id caches survive close_database; clear them so a stale entry from a prior
@@ -3646,6 +3896,319 @@ mod tests {
         save_line(&general, 4, MemberJoined, &npub).await;
         save_community_v2(&c).unwrap();
         assert_eq!(kept_in(&welcome), 3);
+    }
+
+    /// Not a check: member activity on a Community with a long history, read whole as before and
+    /// from the table, and what the triggers add to storing posts.
+    /// `cargo nextest run -p vector-core member_activity_at_scale --run-ignored only --no-capture`
+    #[tokio::test]
+    #[ignore]
+    async fn member_activity_at_scale() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Large");
+        let seed = crate::types::Message { id: "seed".into(), content: "x".into(), at: 1000, npub: Some(Keys::generate().public_key().to_bech32().unwrap()), ..Default::default() };
+        crate::db::events::save_message(&general, &seed).await.unwrap();
+        let fill = |rows: i64, triggers: bool| {
+            let conn = crate::db::get_write_connection_guard_static().unwrap();
+            if !triggers {
+                conn.execute_batch("DROP TRIGGER community_member_activity_insert;").unwrap();
+            }
+            let t = std::time::Instant::now();
+            conn.execute(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) \
+                 INSERT INTO events (id, kind, chat_id, user_id, content, tags, created_at, received_at, mine, pending, failed, npub) \
+                 SELECT lower(hex(randomblob(32))), kind, chat_id, user_id, content || hex(randomblob(300)), tags, created_at + i, received_at, 0, 0, 0, 'npub1member' || (i % 2000) \
+                 FROM events, n WHERE id = 'seed'",
+                [rows],
+            )
+            .unwrap();
+            t.elapsed()
+        };
+        let with = fill(150_000, true);
+        let without = fill(150_000, false);
+        println!("insert 150k posts: with triggers {with:?}, without {without:?}");
+        let chats = community_chat_row_ids(&cid).unwrap();
+        let placeholders = chats.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let t = std::time::Instant::now();
+            let mut stmt = conn.prepare(&activity_sql(&placeholders)).unwrap();
+            let n = stmt.query_map(rusqlite::params_from_iter(chats.iter()), |_| Ok(())).unwrap().count();
+            println!("whole-history read (before, every session): {:?} for {n} groups", t.elapsed());
+        }
+        {
+            let conn = crate::db::get_write_connection_guard_static().unwrap();
+            conn.execute("DELETE FROM community_member_activity WHERE community_id = ?1", [&cid]).unwrap();
+        }
+        let t = std::time::Instant::now();
+        let first = community_member_activity_capped(&cid, false).unwrap().len();
+        println!("first read, fills the table once: {:?} ({first} members)", t.elapsed());
+        let t = std::time::Instant::now();
+        community_member_activity_capped(&cid, false).unwrap();
+        println!("later reads, from the table: {:?}", t.elapsed());
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE events SET tags = '[[\"unauthorized\"]]' WHERE rowid % 20 = 0", []).unwrap();
+        // The census's rate: 183 asks in a boot, the history read each time and kept.
+        let t = std::time::Instant::now();
+        for _ in 0..183 {
+            read_observed_activity(&cid, false).unwrap();
+        }
+        println!("183 asks, read each time: {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        for _ in 0..183 {
+            community_member_activity_capped(&cid, false).unwrap();
+        }
+        println!("183 asks, kept: {:?}", t.elapsed());
+        // A later login: the fold read back from its stored row instead of the history.
+        let generation = activity_generation(&cid).unwrap();
+        let t = std::time::Instant::now();
+        let folded = read_observed_activity(&cid, false).unwrap();
+        println!("a login's first fold, from the history: {:?}", t.elapsed());
+        write_observed(&cid, false, generation, &folded);
+        let t = std::time::Instant::now();
+        let back = stored_observed(&cid, false, generation).unwrap();
+        println!("a login's first fold, read back: {:?} ({} members, {} bytes)", t.elapsed(), back.0.len(), observed_to_bytes(&back).len());
+    }
+
+    /// The session's copies of settings, Communities and Control wrap ids follow every write:
+    /// through the helpers, through raw SQL, and one a reader copied before its commit.
+    #[tokio::test]
+    async fn read_copies_follow_every_write() {
+        use crate::db::settings::{get_sql_setting, set_sql_setting};
+        let (_tmp, _guard) = init_test_db();
+        set_sql_setting("copy_probe".into(), "one".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("one"));
+        set_sql_setting("copy_probe".into(), "two".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("two"), "through the helper");
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE settings SET value = 'three' WHERE key = 'copy_probe'", []).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("three"), "through raw SQL");
+        {
+            // Read (and copied) while a write sits uncommitted: the commit still shows.
+            let w = crate::db::get_write_connection_guard_static().unwrap();
+            w.execute_batch("BEGIN; UPDATE settings SET value = 'four' WHERE key = 'copy_probe';").unwrap();
+            assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("three"));
+            w.execute_batch("COMMIT;").unwrap();
+        }
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("four"), "after the commit");
+
+        // A row written through the helpers drops that row's copy alone.
+        set_sql_setting("copy_other".into(), "kept".into()).unwrap();
+        assert_eq!(get_sql_setting("copy_other".into()).unwrap().as_deref(), Some("kept"));
+        set_sql_setting("copy_probe".into(), "five".into()).unwrap();
+        let (_, runs) = crate::boot_probe::counting_statements(|| {
+            assert_eq!(get_sql_setting("copy_other".into()).unwrap().as_deref(), Some("kept"));
+        });
+        assert_eq!(runs, 0, "another row's write keeps this row's copy");
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("five"));
+        crate::db::settings::remove_setting("copy_probe").unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap(), None, "a removed row");
+        crate::db::settings::advance_u64_setting("copy_probe".into(), 7).unwrap();
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("7"), "an advanced row");
+        {
+            // A helper write inside a transaction: the row's copy waits for the commit too.
+            let w = crate::db::get_write_connection_guard_static().unwrap();
+            w.execute_batch("BEGIN;").unwrap();
+            crate::db::changes::writing_setting("copy_probe", || w.execute("UPDATE settings SET value = '8' WHERE key = 'copy_probe'", []).unwrap());
+            assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("7"));
+            w.execute_batch("COMMIT;").unwrap();
+        }
+        assert_eq!(get_sql_setting("copy_probe".into()).unwrap().as_deref(), Some("8"), "after that commit");
+
+        let (mut c, cid, _) = saved_v2("Before");
+        let id = c.identity.community_id;
+        assert_eq!(load_community_v2(&id).unwrap().unwrap().name, "Before");
+        c.name = "After".into();
+        save_community_v2(&c).unwrap();
+        assert_eq!(load_community_v2(&id).unwrap().unwrap().name, "After", "a renamed Community");
+        assert!(community_held(&id).unwrap());
+        crate::db::get_write_connection_guard_static().unwrap().execute("DELETE FROM communities WHERE community_id = ?1", [id.to_hex()]).unwrap();
+        assert!(!community_held(&id).unwrap(), "a left Community");
+        save_community_v2(&c).unwrap();
+        assert!(community_held(&id).unwrap(), "and joined again");
+
+        let view = [9u8; 32];
+        assert!(control_wrap_ids(&cid, &view).unwrap().is_empty());
+        store_control_wraps(&cid, &view, 0, 100, &[([1u8; 32], 50, Some(vec![1, 2, 3]))]).unwrap();
+        assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 1, "a stored Control wrap");
+        assert_eq!(control_wrap_counts(&cid, &view).unwrap().0, 1);
+        store_control_wraps(&cid, &view, 0, 100, &[([2u8; 32], 60, Some(vec![4, 5]))]).unwrap();
+        assert_eq!(control_wrap_counts(&cid, &view).unwrap(), (2, 0, 5), "counts after another wrap");
+
+        assert_eq!(held_epoch_key(&cid, "scope", 1).unwrap(), None);
+        store_epoch_key(&cid, "scope", 1, &[7u8; 32]).unwrap();
+        assert_eq!(held_epoch_key(&cid, "scope", 1).unwrap(), Some([7u8; 32]), "a stored epoch key");
+        store_epoch_key(&cid, "scope", 2, &[8u8; 32]).unwrap();
+        assert_eq!(held_epoch_keys(&cid, "scope").unwrap().len(), 2, "and the next epoch's");
+    }
+
+    /// The census's repeat reads at the rates a real boot showed, read each time and through the
+    /// session copies.
+    /// `cargo nextest run -p vector-core read_copies_at_census_rates --run-ignored only --no-capture`
+    #[tokio::test]
+    #[ignore]
+    async fn read_copies_at_census_rates() {
+        use crate::db::settings::{get_sql_setting, set_sql_setting};
+        let (_tmp, _guard) = init_test_db();
+        let keys: Vec<String> = (0..40).map(|i| format!("bench_key_{i}")).collect();
+        for k in &keys {
+            set_sql_setting(k.clone(), "v".into()).unwrap();
+        }
+        let (c, cid, _) = saved_v2("Bench");
+        let id = c.identity.community_id;
+        let view = [7u8; 32];
+        let wraps: Vec<_> = (0..200u8).map(|i| ([i; 32], 50 + i as u64, Some(vec![1, 2, 3]))).collect();
+        store_control_wraps(&cid, &view, 0, 1000, &wraps).unwrap();
+        let (settings, communities, controls) = (9_200, 2_600, 3_400);
+        let read_setting = |k: &str| -> Option<String> {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            conn.query_row("SELECT value FROM settings WHERE key = ?1", [k], |r| r.get(0)).ok()
+        };
+        let (each, each_runs) = crate::boot_probe::counting_statements(|| {
+            for i in 0..settings { read_setting(&keys[i % keys.len()]); }
+            for _ in 0..communities { read_community_v2(&id).unwrap(); }
+            for _ in 0..controls { read_control_wrap_ids(&cid, &view).unwrap(); }
+        });
+        let (copied, copied_runs) = crate::boot_probe::counting_statements(|| {
+            for i in 0..settings { get_sql_setting(keys[i % keys.len()].clone()).unwrap(); }
+            for _ in 0..communities { load_community_v2(&id).unwrap(); }
+            for _ in 0..controls { control_wrap_ids(&cid, &view).unwrap(); }
+        });
+        println!(
+            "{settings} settings + {communities} Community loads + {controls} Control wrap reads: \
+             read each time {each:?} in {each_runs} statements, copied {copied:?} in {copied_runs}"
+        );
+    }
+
+    /// The member activity table holds what a read of the whole history finds, as posts land
+    /// and are deleted, before and after it is first filled.
+    #[tokio::test]
+    async fn member_activity_table_matches_the_history() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Busy");
+        let (a, b) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let post = |id: &str, secs: u64, who: &str| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(who.to_string()), ..Default::default()
+        };
+        let from_history = || -> std::collections::BTreeMap<String, u64> {
+            let chats = community_chat_row_ids(&cid).unwrap();
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let placeholders = chats.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+            let mut stmt = conn.prepare(&activity_sql(&placeholders)).unwrap();
+            let mut out = std::collections::BTreeMap::new();
+            for row in stmt.query_map(rusqlite::params_from_iter(chats.iter()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap() {
+                let (n, at) = row.unwrap();
+                let e = out.entry(n).or_insert(at);
+                *e = (*e).max(at);
+            }
+            out
+        };
+        let in_table = || -> std::collections::BTreeMap<String, u64> {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            let mut stmt = conn.prepare("SELECT npub, last_at FROM community_member_activity WHERE community_id = ?1 AND npub != ''").unwrap();
+            stmt.query_map([&cid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))).unwrap().map(Result::unwrap).collect()
+        };
+        crate::db::events::save_message(&general, &post("a1", 100, &a)).await.unwrap();
+        crate::db::events::save_message(&general, &post("b1", 200, &b)).await.unwrap();
+        // Read once: filled from the history.
+        community_member_activity(&cid).unwrap();
+        assert_eq!(in_table(), from_history());
+        // New posts after the fill are kept by the triggers.
+        crate::db::events::save_message(&general, &post("a2", 300, &a)).await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert_eq!(in_table().get(&a), Some(&300));
+        // Deleting a member's newest post falls back to their one before it; their last, to none.
+        crate::db::events::delete_event("a2").await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert_eq!(in_table().get(&a), Some(&100));
+        crate::db::events::delete_event("b1").await.unwrap();
+        assert_eq!(in_table(), from_history());
+        assert!(!in_table().contains_key(&b));
+    }
+
+    #[test]
+    fn observed_activity_bytes_round_trip() {
+        let key = Keys::generate().public_key().to_bech32().unwrap();
+        let mut active = std::collections::HashMap::new();
+        active.insert(key.clone(), 1_700_000_000u64);
+        active.insert("not-a-key".to_string(), 0);
+        let mut left = std::collections::HashMap::new();
+        left.insert(key.clone(), u64::MAX);
+        let observed = (active, left);
+        let bytes = observed_to_bytes(&observed);
+        assert_eq!(observed_from_bytes(&bytes), Some(observed.clone()));
+        assert!(bytes.len() < 2 * (1 + 32 + 10) + 20, "{} bytes", bytes.len());
+        assert_eq!(observed_from_bytes(&bytes[..bytes.len() - 1]), None, "a truncated row is not read");
+        assert_eq!(observed_from_bytes(&observed_to_bytes(&Default::default())), Some(Default::default()));
+    }
+
+    /// The fold is stored against the Community's activity count, read back while it holds, and
+    /// not once the Community moves.
+    #[tokio::test]
+    async fn a_stored_fold_is_read_back_until_the_community_moves() {
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Stored");
+        let a = Keys::generate().public_key().to_bech32().unwrap();
+        let post = |id: &str, secs: u64| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(a.clone()), ..Default::default()
+        };
+        crate::db::events::save_message(&general, &post("s1", 100)).await.unwrap();
+        let generation = activity_generation(&cid).unwrap();
+        let folded = observed_activity(&cid, false).unwrap();
+        assert_eq!(stored_observed(&cid, false, generation).as_ref(), Some(&*folded), "stored as folded");
+        crate::db::events::save_message(&general, &post("s2", 200)).await.unwrap();
+        let moved = activity_generation(&cid).unwrap();
+        assert_ne!(moved, generation);
+        assert_eq!(stored_observed(&cid, false, moved), None, "a moved Community folds again");
+        delete_community_v2_for_test(&cid);
+        assert_eq!(stored_observed(&cid, false, generation), None, "and a left one keeps nothing");
+    }
+
+    fn delete_community_v2_for_test(cid: &str) {
+        crate::db::get_write_connection_guard_static().unwrap().execute("DELETE FROM communities WHERE community_id = ?1", [cid]).unwrap();
+    }
+
+    /// The session's copy of a Community's member activity matches a fresh read of its history
+    /// after every kind of change that can move it, and a change elsewhere keeps it.
+    #[tokio::test]
+    async fn kept_member_activity_follows_every_change() {
+        use crate::stored_event::SystemEventType::{MemberJoined, MemberLeft};
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Watched");
+        let (_o, other_cid, other) = saved_v2("Elsewhere");
+        let (a, b) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let post = |id: &str, secs: u64, who: &str| crate::types::Message {
+            id: id.into(), content: "x".into(), at: secs * 1000, npub: Some(who.to_string()), ..Default::default()
+        };
+        let current = |strict: bool| {
+            let kept = observed_activity(&cid, strict).unwrap();
+            let fresh = read_observed_activity(&cid, strict).unwrap();
+            assert_eq!(*kept, fresh, "strict {strict}");
+            kept
+        };
+        let same = |was: &std::sync::Arc<Observed>| std::sync::Arc::ptr_eq(was, &observed_activity(&cid, false).unwrap());
+
+        crate::db::events::save_message(&general, &post("a1", 100, &a)).await.unwrap();
+        let first = current(false);
+        current(true);
+        assert!(same(&first), "nothing changed: the copy is kept");
+
+        crate::db::events::save_message(&other, &post("o1", 150, &b)).await.unwrap();
+        assert!(same(&first), "a post in another Community keeps it");
+        let _ = other_cid;
+
+        crate::db::events::save_message(&general, &post("b1", 200, &b)).await.unwrap();
+        assert!(current(false).0.contains_key(&b), "a post");
+        save_line(&general, 1, MemberJoined, &a).await;
+        save_line(&general, 2, MemberLeft, &b).await;
+        assert!(current(false).1.contains_key(&b), "a presence line");
+        crate::db::get_write_connection_guard_static().unwrap()
+            .execute("UPDATE events SET tags = ?1 WHERE id = 'b1'", ["[[\"unauthorized\"]]"]).unwrap();
+        current(false);
+        current(true);
+        crate::db::events::delete_event("a1").await.unwrap();
+        current(false);
+        current(true);
     }
 
     #[tokio::test]
@@ -5539,11 +6102,11 @@ mod tests {
             content: "the message itself".into(),
             at: 1_700_000_000_000,
             mine: true,
-            preview_metadata: Some(crate::types::SiteMetadata {
+            preview_metadata: Some(Box::new(crate::types::SiteMetadata {
                 domain: "example.com".into(), og_title: Some("A title".into()), og_description: None,
                 og_image: None, og_url: Some("https://example.com/a".into()), og_type: None,
                 title: None, description: None, favicon: None,
-            }),
+            })),
             attachments: vec![crate::types::Attachment {
                 id: "b2".repeat(32), key: "c3".repeat(32), nonce: "d4".repeat(16), extension: "jpg".into(),
                 name: "passport.jpg".into(), url: "https://blossom.example/x.jpg".into(), size: 42,
@@ -5624,8 +6187,7 @@ mod tests {
             before.4,
             (vec![(Epoch(0), v2.community_root)], vec![(Epoch(0), [0x62; 32])], vec![("e1".to_string(), 5, r#"{"action":"message_delete"}"#.to_string())])
         );
-        // File captions are stored but not shown again yet; the view still carries the rest.
-        assert_eq!(before.5, vec![(String::new(), dm.preview_metadata.clone(), dm.attachments.clone())]);
+        assert_eq!(before.5, vec![(dm.content.clone(), dm.preview_metadata.clone(), dm.attachments.clone())]);
         assert_eq!(before.6.as_deref(), Some("still sending"));
         assert_eq!(before.7, (vec![banned.to_hex()], vec!["d8".repeat(32)], 1, Some(1)), "the banned author stays hidden");
         let sealed: (String, String, String) = crate::db::get_db_connection_guard_static().unwrap().query_row(
@@ -5902,7 +6464,7 @@ fn held_author_retractions(conn: &rusqlite::Connection, community_id: &str, chan
     Ok(crate::crypto::open_batch(|o| {
         rows.into_iter()
             .filter_map(|(seq, channel, body)| {
-                let (author, since, generation, until) = author_owed_from_body(&o.open_blob_or_keep(&body))?;
+                let (author, since, generation, until) = author_owed_from_body(&o.open_blob_owned(body))?;
                 Some(AuthorOwed { seq, channel, author, since, generation, until })
             })
             .collect()
@@ -6077,7 +6639,7 @@ fn read_departures(conn: &rusqlite::Connection, community_id: &str) -> Result<De
         rows.filter_map(|r| r.ok()).collect()
     };
     let held: std::collections::BTreeMap<PublicKey, (i64, Vec<crate::community::v2::guestbook::Span>)> = crate::crypto::open_batch(|o| {
-        rows.into_iter().filter_map(|(seq, body)| departure_from_body(&o.open_blob_or_keep(&body)).map(|(member, owed)| (member, (seq, owed)))).collect()
+        rows.into_iter().filter_map(|(seq, body)| departure_from_body(&o.open_blob_owned(body)).map(|(member, owed)| (member, (seq, owed)))).collect()
     });
     let rows = held.values().map(|(seq, _)| *seq).collect();
     Ok(DeparturesSeen { spans: std::sync::Arc::new(held.into_iter().map(|(member, (_, owed))| (member, owed.into())).collect()), rows })
@@ -6322,19 +6884,34 @@ pub fn hold_wrap(community_id: &str, channel_id: &str, wrap_id: &str, wrap: &str
 /// A stored Control wrap: its id, its own timestamp (seconds), and its body unless it was refused.
 pub type ControlWrapRow = ([u8; 32], u64, Option<Vec<u8>>);
 
-/// Every wrap id held for `view`, the refused ones too, each with its timestamp.
+struct ControlWrapIdsKey;
+type ControlWrapIdsCopy = super::changes::Copy<(String, [u8; 32]), Vec<([u8; 32], u64)>>;
+
+/// Every wrap id held for `view`, the refused ones too, each with its timestamp; read once
+/// a session until a Control wrap is stored.
 pub fn control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
+    let copy = super::current_session().scoped::<ControlWrapIdsKey, ControlWrapIdsCopy>();
+    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_ids(community_id, view))
+}
+
+fn read_control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare_cached("SELECT wrap_id, created_at FROM community_control_wraps WHERE community_id = ?1 AND view = ?2")
         .map_err(|e| format!("control wrap ids: {e}"))?;
     let rows = stmt
-        .query_map(params![community_id, &view[..]], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)?)))
+        .query_map(params![community_id, &view[..]], |r| {
+            let id = match r.get_ref(0)?.as_blob() {
+                Ok(b) => <[u8; 32]>::try_from(b).ok(),
+                Err(_) => <[u8; 32]>::try_from(r.get::<_, Vec<u8>>(0)?).ok(),
+            };
+            Ok((id, r.get::<_, i64>(1)?))
+        })
         .map_err(|e| format!("control wrap ids: {e}"))?;
     let mut out = Vec::new();
     for row in rows {
         let (id, at) = row.map_err(|e| format!("control wrap ids: {e}"))?;
-        out.push((id.try_into().map_err(|_| "control wrap ids: a wrap id is not 32 bytes".to_string())?, at.max(0) as u64));
+        out.push((id.ok_or_else(|| "control wrap ids: a wrap id is not 32 bytes".to_string())?, at.max(0) as u64));
     }
     Ok(out)
 }
@@ -6390,7 +6967,7 @@ pub fn control_wrap_page(community_id: &str, view: &[u8; 32], below: Option<(u64
     };
     crate::crypto::open_batch(|o| {
         rows.into_iter()
-            .map(|(id, at, body)| Ok((id.try_into().map_err(|_| "control wrap page: a wrap id is not 32 bytes".to_string())?, at.max(0) as u64, o.open_blob_or_keep(&body))))
+            .map(|(id, at, body)| Ok((id.try_into().map_err(|_| "control wrap page: a wrap id is not 32 bytes".to_string())?, at.max(0) as u64, o.open_blob_owned(body))))
             .collect()
     })
 }
@@ -6409,11 +6986,19 @@ pub fn control_wrap_bodies(community_id: &str, view: &[u8; 32], ids: &[[u8; 32]]
             }
         }
     }
-    crate::crypto::open_batch(|o| Ok(sealed.iter().map(|body| o.open_blob_or_keep(body)).collect()))
+    crate::crypto::open_batch(|o| Ok(sealed.into_iter().map(|body| o.open_blob_owned(body)).collect()))
 }
 
 /// What `view` holds: bodies, refusals, and the bodies' bytes as stored.
 pub fn control_wrap_counts(community_id: &str, view: &[u8; 32]) -> Result<(usize, usize, usize), String> {
+    let copy = super::current_session().scoped::<ControlWrapCountsKey, ControlWrapCountsCopy>();
+    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_counts(community_id, view))
+}
+
+struct ControlWrapCountsKey;
+type ControlWrapCountsCopy = super::changes::Copy<(String, [u8; 32]), (usize, usize, usize)>;
+
+fn read_control_wrap_counts(community_id: &str, view: &[u8; 32]) -> Result<(usize, usize, usize), String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
         "SELECT COUNT(wrap), COUNT(*) - COUNT(wrap), COALESCE(SUM(length(wrap)), 0) FROM community_control_wraps WHERE community_id = ?1 AND view = ?2",
@@ -6670,4 +7255,10 @@ pub fn get_community_pins(community_id: &str, channel_id: &str) -> Result<Option
         .optional()
         .map_err(|e| format!("get pins: {e}"))?;
     Ok(row.map(|(content, version)| (dec_txt(&content), version)))
+}
+
+/// A fresh test account's database, for tests elsewhere in the crate.
+#[cfg(test)]
+pub(crate) fn test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    tests::init_test_db()
 }
