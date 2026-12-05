@@ -236,6 +236,9 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "pin" => app.dev_pin(rest, window, cx),
         "raise" => window.activate_window(),
         "minimize" => window.minimize_window(),
+        "hide" => crate::tray::hide(window, cx),
+        "show" => crate::tray::show(window, cx),
+        "tray" => answer(json!({ "ready": crate::tray::ready(), "hidden": window.is_window_hidden() })),
         "fullscreen" => window.toggle_fullscreen(),
         // On screen above other apps' windows without activating, which macOS refuses a background
         // launch; and its frames timed on glass from now.

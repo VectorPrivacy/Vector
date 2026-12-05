@@ -2008,6 +2008,7 @@ impl PlatformWindow for MacWindow {
         }
         let closed = lock.closed.clone();
         let state = Rc::downgrade(&self.0);
+        let asked = std::time::Instant::now();
         lock.foreground_executor
             .spawn(async move {
                 let Some(window_state) = state.upgrade() else { return };
@@ -2018,6 +2019,7 @@ impl PlatformWindow for MacWindow {
                 if !lock.hidden {
                     return;
                 }
+                let began = std::time::Instant::now();
                 // Drawn and presented in the transaction that orders the window in, so the
                 // compositor never shows what the layer held from before it was hidden.
                 lock.last_touch = Some(std::time::Instant::now());
@@ -2034,6 +2036,11 @@ impl PlatformWindow for MacWindow {
                 lock.unpresented = false;
                 let window = lock.native_window;
                 drop(lock);
+                log::info!(
+                    "window shown: first frame drawn in {:.1} ms, {:.1} ms after the ask",
+                    began.elapsed().as_secs_f64() * 1e3,
+                    asked.elapsed().as_secs_f64() * 1e3
+                );
                 unsafe {
                     let window = &*window.cast::<NSWindow>();
                     window.makeKeyAndOrderFront(None);

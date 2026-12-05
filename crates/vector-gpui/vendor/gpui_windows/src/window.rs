@@ -968,12 +968,14 @@ impl PlatformWindow for WindowsWindow {
             return self.activate();
         }
         let this = self.0.clone();
+        let asked = std::time::Instant::now();
         self.0
             .executor
             .spawn(async move {
                 if !this.state.hidden.replace(false) {
                     return;
                 }
+                let began = std::time::Instant::now();
                 let hwnd = this.hwnd;
                 // Cloaked, the window is shown and drawn but not composited: it appears with its
                 // first new frame, never the one the compositor kept from before it hid.
@@ -1007,6 +1009,11 @@ impl PlatformWindow for WindowsWindow {
                     let _ = DwmFlush();
                 }
                 cloak(false);
+                log::info!(
+                    "window shown: first frame composed in {:.1} ms, {:.1} ms after the ask",
+                    began.elapsed().as_secs_f64() * 1e3,
+                    asked.elapsed().as_secs_f64() * 1e3
+                );
                 crate::platform::wake_vsync();
                 // A tray click lets this process take the foreground.
                 unsafe {
