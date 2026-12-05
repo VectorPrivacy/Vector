@@ -1039,7 +1039,6 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
 /// Members listed above the messages while the pane searches.
 const MINI_MEMBERS: usize = 5;
 
-/// The roster's sections, filtered by the search, by rank, or why there are none.
 /// What [`roster`] derives from the members, their names and the role graph, kept so a render
 /// reads it rather than sorting a roster of thousands again. `VECTOR_ROSTER_CACHE=0` sorts
 /// every time.
@@ -1075,6 +1074,7 @@ fn roster_key(store: &Store, open: &str, view: &View, com: &Community, query: &s
     h.finish()
 }
 
+/// The roster's sections, filtered by the search, by rank, or why there are none.
 pub fn roster<E: ParentElement>(
     d: E,
     store: &Store,
