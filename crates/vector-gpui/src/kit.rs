@@ -2176,14 +2176,20 @@ fn menu_slider(
         .into_any_element()
 }
 
+fn at_key(at: gpui::Point<gpui::Pixels>) -> usize {
+    (f32::from(at.x).to_bits() as usize) << 32 ^ f32::from(at.y).to_bits() as usize
+}
+
 /// `ContextMenu.svelte`: rows at the press, kept inside the window. A press elsewhere closes it.
+/// Rows that would run past the window scroll under any leading Back row and headers.
 pub fn context_menu(
     at: gpui::Point<gpui::Pixels>,
     items: &[MenuItem],
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
     on_slide: impl Fn(usize, f32, &mut Window, &mut App) + 'static,
     sliding: std::rc::Rc<std::cell::Cell<Option<usize>>>,
-    keys: Option<(gpui::FocusHandle, std::rc::Rc<std::cell::Cell<usize>>)>,
+    keys: Option<(gpui::FocusHandle, std::rc::Rc<std::cell::Cell<usize>>, gpui::ScrollHandle)>,
+    room: gpui::Pixels,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let on_pick = std::rc::Rc::new(on_pick);
@@ -2195,10 +2201,16 @@ pub fn context_menu(
         .filter(|(_, i)| !matches!(i.kind, MenuKind::Divider | MenuKind::Header) && i.slider.is_none() && !i.disabled)
         .map(|(ix, _)| ix)
         .collect();
-    let hi = keys.as_ref().map_or(usize::MAX, |(_, hi)| hi.get());
+    let hi = keys.as_ref().map_or(usize::MAX, |(_, hi, _)| hi.get());
+    // A submenu's way back and its leading labels stay put while the rows below them scroll.
+    let pinned = items.iter().take_while(|i| matches!(i.kind, MenuKind::Back | MenuKind::Header)).count();
+    let scroll = keys.as_ref().map(|(_, _, s)| s.clone());
     let mut list = div()
         .id("context-menu")
         .role(gpui::Role::Menu)
+        .flex()
+        .flex_col()
+        .max_h((room - px(16.)).max(px(0.)))
         .min_w(px(160.))
         .max_w(px(320.))
         .bg(c(0x1e1e1e))
@@ -2216,14 +2228,17 @@ pub fn context_menu(
         .occlude()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation());
-    if let Some((focus, hi)) = keys {
+    if let Some((focus, hi, scroll)) = keys {
         let (pick, close, steps) = (on_pick.clone(), on_close.clone(), steps.clone());
         let subs: std::rc::Rc<[(bool, bool)]> = items.iter().map(|i| (i.kind == MenuKind::Sub, i.kind == MenuKind::Back)).collect();
         // i18n-exempt: key context
         list = list.track_focus(&focus).key_context("Menu").on_key_down(move |e, w, cx| {
             let at = steps.iter().position(|&ix| ix == hi.get());
             let n = steps.len();
-            let go = |to: usize| hi.set(steps[to]);
+            let go = |to: usize| {
+                hi.set(steps[to]);
+                scroll.scroll_to_item(steps[to].saturating_sub(pinned));
+            };
             match e.keystroke.key.as_str() {
                 _ if n == 0 => {
                     if e.keystroke.key == "escape" {
@@ -2252,14 +2267,15 @@ pub fn context_menu(
             w.refresh();
         });
     }
+    let mut rows: Vec<AnyElement> = Vec::with_capacity(items.len());
     for (ix, item) in items.iter().enumerate() {
         match item.kind {
             MenuKind::Divider => {
-                list = list.child(div().h(px(1.)).my(px(4.)).bg(white_a(0.06)));
+                rows.push(div().h(px(1.)).my(px(4.)).bg(white_a(0.06)).into_any_element());
                 continue;
             }
             MenuKind::Header => {
-                list = list.child(
+                rows.push(
                     div()
                         .pt(px(9.))
                         .pb(px(4.))
@@ -2268,14 +2284,15 @@ pub fn context_menu(
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(c(0x6f6f6f))
                         .whitespace_nowrap()
-                        .child(spaced(item.label.to_uppercase(), 0.66)),
+                        .child(spaced(item.label.to_uppercase(), 0.66))
+                        .into_any_element(),
                 );
                 continue;
             }
             _ => {}
         }
         if let Some((value, shown)) = &item.slider {
-            list = list.child(menu_slider(ix, *value, item.label.clone(), shown.clone(), on_slide.clone(), sliding.clone()));
+            rows.push(menu_slider(ix, *value, item.label.clone(), shown.clone(), on_slide.clone(), sliding.clone()));
             continue;
         }
         let pick = on_pick.clone();
@@ -2309,7 +2326,7 @@ pub fn context_menu(
                     .clone()
                     .map(|h| div().ml(px(6.)).opacity(0.5).text_size(px(11.9)).child(h)),
             );
-        list = list.child(
+        rows.push(
             div()
                 .id(("ctx", ix))
                 .role(if item.checked { gpui::Role::MenuItemCheckBox } else { gpui::Role::MenuItem })
@@ -2376,9 +2393,18 @@ pub fn context_menu(
                             .flex_shrink_0()
                             .text_color(color)
                     }))
-                }),
+                })
+                .into_any_element(),
         );
     }
+    let rest = rows.split_off(pinned);
+    let tail = div()
+        .id(("context-menu-rows", at_key(at)))
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .when_some(scroll, |d, s| d.track_scroll(&s))
+        .children(rest);
+    let list = list.children(rows.into_iter().map(|r| div().flex_shrink_0().child(r))).child(tail);
     let (c1, c2) = (on_close.clone(), on_close);
     gpui::deferred(
         div()

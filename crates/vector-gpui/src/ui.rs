@@ -7237,6 +7237,7 @@ struct MenuKeys {
     key: u64,
     focus: gpui::FocusHandle,
     hi: Rc<std::cell::Cell<usize>>,
+    scroll: gpui::ScrollHandle,
     back_to: Option<gpui::FocusHandle>,
 }
 
@@ -7256,13 +7257,14 @@ impl VectorApp {
             (Some(key), Some(k)) => {
                 k.key = key;
                 k.hi.set(usize::MAX);
+                k.scroll = gpui::ScrollHandle::new();
             }
             (Some(key), None) => {
                 let focus = cx.focus_handle();
                 let back_to = kit::take_press_focus().unwrap_or_else(|| window.focused(cx));
                 let take = focus.clone();
                 window.defer(cx, move |w, cx| w.focus(&take, cx));
-                self.menu_keys = Some(MenuKeys { key, focus, hi: Rc::new(std::cell::Cell::new(usize::MAX)), back_to });
+                self.menu_keys = Some(MenuKeys { key, focus, hi: Rc::new(std::cell::Cell::new(usize::MAX)), scroll: gpui::ScrollHandle::new(), back_to });
             }
             (None, Some(_)) => {
                 let k = self.menu_keys.take().expect("matched Some");
@@ -8387,7 +8389,8 @@ impl VectorApp {
                         slide.update(cx, |app, cx| app.on_menu_slide(ix, v, cx)).ok();
                     },
                     self.menu_sliding.clone(),
-                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone())),
+                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone())),
+                    window.viewport_size().height,
                     move |_, cx| {
                         close
                             .update(cx, |app, cx| {
