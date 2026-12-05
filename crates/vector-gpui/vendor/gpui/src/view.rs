@@ -623,6 +623,9 @@ fn prepaint_view(
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && element_state.cache_key.zoom == zoom
                     && !window.refreshing
+                    // A reused drawing reports no accessibility nodes, and the browser's mirror
+                    // drops what an update leaves out: there the tree is built whole.
+                    && !(cfg!(target_family = "wasm") && window.a11y.is_active())
                     && (given.is_some() || element_state.drawn + 1 == draw_count)
                 {
                     let base = element_state.prepaint_range.start.clone();

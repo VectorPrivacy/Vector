@@ -19,6 +19,11 @@ window-close = Close
 # Opens the online docs.
 help = Help
 
+## Vector Web: a hidden button, first on the page, that a screen reader finds. The browser
+## can't say whether one runs, so Vector draws for it only once asked.
+
+a11y-web-enable = Enable screen reader support
+
 ## Shown where an action's answer never came back, because the app's background half stopped
 
 backend-stopped = Backend stopped

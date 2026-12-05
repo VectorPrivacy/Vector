@@ -484,6 +484,7 @@ fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Cont
     gpui_platform::application_with_web_backend(backend).with_assets(assets::Assets).run(move |cx: &mut App| {
         cx.text_system().add_fonts(assets::fonts()).expect("bundled fonts");
         composer::bind_keys(cx);
+        gpui_web::set_a11y_enable_label(&t::a11y_web_enable());
         gpui::set_hover_ease(std::time::Duration::from_millis(150));
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx));
         let options = WindowOptions { window_bounds: Some(bounds), app_id: Some("io.vectorapp.web".into()), ..Default::default() };

@@ -895,6 +895,14 @@ impl PlatformWindow for WebWindow {
         WindowBackgroundAppearance::Opaque
     }
 
+    fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
+        crate::a11y::init(callbacks);
+    }
+
+    fn a11y_tree_update(&self, tree_update: gpui::accesskit::TreeUpdate) {
+        crate::a11y::update(tree_update, self.inner.state.borrow().scale_factor);
+    }
+
     fn set_title(&mut self, title: &str) {
         self.inner.state.borrow_mut().title = title.to_owned();
         if let Some(document) = self.inner.browser_window.document() {
