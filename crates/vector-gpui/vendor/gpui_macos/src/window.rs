@@ -655,6 +655,8 @@ struct MacWindowState {
     /// The last input or activation: a window someone is using is drawn whatever AppKit says
     /// of its sight, so a missed "back in sight" can't leave it stale.
     last_touch: Option<std::time::Instant>,
+    /// Off screen by `hide`: ordered out, its link stopped and its drawables let go.
+    hidden: bool,
     foreground_executor: ForegroundExecutor,
     background_executor: BackgroundExecutor,
     native_window: *mut AnyObject,
@@ -1127,6 +1129,7 @@ impl MacWindow {
                 path_release_pending: false,
                 unpresented: false,
                 last_touch: None,
+                hidden: false,
                 foreground_executor,
                 background_executor,
                 native_window,
@@ -1983,6 +1986,77 @@ impl PlatformWindow for MacWindow {
                 }
             })
             .detach();
+    }
+
+    fn hide(&self) {
+        let mut lock = self.0.lock();
+        if lock.hidden {
+            return;
+        }
+        lock.hidden = true;
+        lock.stop_display_link();
+        let window = lock.native_window;
+        // Unlocked: ordering out the key window resigns it at once, and that handler locks.
+        drop(lock);
+        unsafe { (*window.cast::<NSWindow>()).orderOut(None) };
+        let mut lock = self.0.lock();
+        lock.renderer.shed_drawables();
+        lock.renderer.release_idle_path_textures();
+    }
+
+    fn show(&self) {
+        let lock = self.0.lock();
+        if !lock.hidden {
+            drop(lock);
+            return self.activate();
+        }
+        let closed = lock.closed.clone();
+        let state = Rc::downgrade(&self.0);
+        let asked = std::time::Instant::now();
+        lock.foreground_executor
+            .spawn(async move {
+                let Some(window_state) = state.upgrade() else { return };
+                if closed.load(Ordering::Acquire) {
+                    return;
+                }
+                let mut lock = window_state.lock();
+                if !lock.hidden {
+                    return;
+                }
+                let began = std::time::Instant::now();
+                // Drawn and presented in the transaction that orders the window in, so the
+                // compositor never shows what the layer held from before it was hidden.
+                lock.last_touch = Some(std::time::Instant::now());
+                lock.renderer.prewarm();
+                if let Some(mut callback) = lock.request_frame_callback.take() {
+                    lock.renderer.set_presents_with_transaction(true);
+                    drop(lock);
+                    callback(RequestFrameOptions { require_presentation: true, ..Default::default() });
+                    lock = window_state.lock();
+                    lock.request_frame_callback = Some(callback);
+                    lock.renderer.set_presents_with_transaction(false);
+                }
+                lock.hidden = false;
+                lock.unpresented = false;
+                let window = lock.native_window;
+                drop(lock);
+                log::info!(
+                    "window shown: first frame drawn in {:.1} ms, {:.1} ms after the ask",
+                    began.elapsed().as_secs_f64() * 1e3,
+                    asked.elapsed().as_secs_f64() * 1e3
+                );
+                unsafe {
+                    let window = &*window.cast::<NSWindow>();
+                    window.makeKeyAndOrderFront(None);
+                    let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+                    let _: () = msg_send![app, activateIgnoringOtherApps: Bool::YES];
+                }
+            })
+            .detach();
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.0.lock().hidden
     }
 
     fn minimize(&self) {

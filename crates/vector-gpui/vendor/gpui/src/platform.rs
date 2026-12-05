@@ -1486,6 +1486,20 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_title(&mut self, title: &str);
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance);
     fn minimize(&self);
+    /// Takes the window off screen and out of the taskbar without closing it: no frames are
+    /// requested while hidden, and the platform may let go of its drawables.
+    fn hide(&self) {
+        self.minimize();
+    }
+    /// Brings back a window [`Self::hide`] took away. Its first frame is drawn, from the state
+    /// as it is now, before the window is seen; then it is raised and focused.
+    fn show(&self) {
+        self.activate();
+    }
+    /// Whether [`Self::hide`] holds the window off screen.
+    fn is_hidden(&self) -> bool {
+        false
+    }
     fn zoom(&self);
     fn toggle_fullscreen(&self);
     fn is_fullscreen(&self) -> bool;

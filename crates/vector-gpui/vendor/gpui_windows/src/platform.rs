@@ -441,6 +441,7 @@ impl WindowsPlatform {
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
+                let _ = VSYNC_THREAD.set(std::thread::current());
                 let vsync_provider = VSyncProvider::new();
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
@@ -463,12 +464,14 @@ impl WindowsPlatform {
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
                     };
+                    let mut any_shown = false;
                     for hwnd in all_windows.read().iter() {
                         unsafe {
+                            let shown = IsWindowVisible(hwnd.as_raw()).as_bool()
+                                && !IsIconic(hwnd.as_raw()).as_bool();
+                            any_shown |= shown;
                             if let Some(signal_at) = signal_at {
-                                if IsWindowVisible(hwnd.as_raw()).as_bool()
-                                    && !IsIconic(hwnd.as_raw()).as_bool()
-                                {
+                                if shown {
                                     hwnd.frame_signal.record(signal_at, signal_source);
                                 } else {
                                     // Hidden windows may not consume WM_PAINT until shown again.
@@ -480,9 +483,25 @@ impl WindowsPlatform {
                                 .log_err();
                         }
                     }
+                    drop(all_windows);
+                    // Nothing on screen draws: sleep until a window shows (`wake_vsync`). The
+                    // timeout only bounds a missed wake.
+                    if !any_shown {
+                        std::thread::park_timeout(std::time::Duration::from_secs(1));
+                    }
                 }
             })
             .unwrap();
+    }
+}
+
+/// The thread pacing every window's frames, which sleeps while none is on screen.
+static VSYNC_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+/// A window may be on screen again: frames resume from the next vsync.
+pub(crate) fn wake_vsync() {
+    if let Some(thread) = VSYNC_THREAD.get() {
+        thread.unpark();
     }
 }
 
@@ -753,6 +772,7 @@ impl Platform for WindowsPlatform {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
         });
+        wake_vsync();
 
         Ok(Box::new(window))
     }

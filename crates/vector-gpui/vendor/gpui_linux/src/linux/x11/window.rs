@@ -283,6 +283,8 @@ pub struct X11WindowState {
     /// Owned by the client's `WindowRef`, which combines the mapped state with
     /// `VisibilityNotify`; this is the last value it reported.
     visibility: WindowVisibility,
+    /// Unmapped by `hide`, until `show` maps it again.
+    withdrawn: bool,
     hovered: bool,
     force_render_after_recovery: bool,
     fullscreen: bool,
@@ -842,6 +844,7 @@ impl X11WindowState {
                 active: false,
                 // The window is not mapped until the client sees `MapNotify`.
                 visibility: WindowVisibility::Hidden,
+                withdrawn: false,
                 hovered: false,
                 force_render_after_recovery: false,
                 fullscreen: false,
@@ -1545,6 +1548,48 @@ impl PlatformWindow for X11Window {
             )
             .log_err();
         xcb_flush(&self.0.xcb);
+    }
+
+    fn hide(&self) {
+        let root = {
+            let mut state = self.0.state.borrow_mut();
+            if std::mem::replace(&mut state.withdrawn, true) {
+                return;
+            }
+            state.x_root_window
+        };
+        self.0.xcb.unmap_window(self.0.x_window).log_err();
+        // ICCCM withdrawal: the synthetic unmap tells the window manager it is gone, not iconic.
+        let event = xproto::UnmapNotifyEvent {
+            response_type: xproto::UNMAP_NOTIFY_EVENT,
+            sequence: 0,
+            event: root,
+            window: self.0.x_window,
+            from_configure: false,
+        };
+        self.0
+            .xcb
+            .send_event(
+                false,
+                root,
+                xproto::EventMask::SUBSTRUCTURE_REDIRECT | xproto::EventMask::SUBSTRUCTURE_NOTIFY,
+                event,
+            )
+            .log_err();
+        xcb_flush(&self.0.xcb);
+    }
+
+    fn show(&self) {
+        if !std::mem::replace(&mut self.0.state.borrow_mut().withdrawn, false) {
+            return self.activate();
+        }
+        // Unmapped, the server kept nothing of the window: it draws afresh once mapped.
+        self.0.xcb.map_window(self.0.x_window).log_err();
+        self.activate();
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.0.state.borrow().withdrawn
     }
 
     fn request_attention(&self) {

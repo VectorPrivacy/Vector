@@ -1541,6 +1541,8 @@ pub struct Window {
     pub(crate) keyed_outer: Vec<ContentMask<Pixels>>,
     /// Counts draws, so a keyed record knows whether the last frame is the one it was made in.
     pub(crate) draw_count: u64,
+    /// The draw that brings a hidden window back: what changed off screen shows settled in it.
+    shown_draw: Cell<u64>,
     /// How deep in keyed subtrees' own drawing this is, and the frames they asked for.
     pub(crate) keyed_depth: usize,
     pub(crate) keyed_asks: Cell<u64>,
@@ -2758,6 +2760,7 @@ impl Window {
             notified: FxHashSet::default(),
             keyed_outer: Vec::new(),
             draw_count: 0,
+            shown_draw: Cell::new(u64::MAX),
             keyed_depth: 0,
             keyed_asks: Cell::new(0),
             view_slots: Vec::new(),
@@ -8896,7 +8899,39 @@ impl Window {
 
     /// Focus the current window and bring it to the foreground at the platform level.
     pub fn activate_window(&self) {
-        self.platform_window.activate();
+        if self.platform_window.is_hidden() {
+            self.show_window();
+        } else {
+            self.platform_window.activate();
+        }
+    }
+
+    /// Takes the window off screen and out of the taskbar, still open: it draws nothing until
+    /// [`Self::show_window`] (or [`Self::activate_window`]) brings it back.
+    pub fn hide_window(&self) {
+        self.platform_window.hide();
+    }
+
+    /// Brings a hidden window back, raised and focused, its first frame drawn before it shows.
+    pub fn show_window(&self) {
+        if self.platform_window.is_hidden() {
+            self.shown_draw.set(self.draw_count + 1);
+        }
+        if self.invalidator.not_drawing() {
+            self.invalidator.set_dirty(true);
+        }
+        self.platform_window.show();
+    }
+
+    /// Whether this draw is the one [`Self::show_window`] brings the window back with. Changes
+    /// made while it was hidden land settled here: a transition or entrance would replay them.
+    pub fn is_first_shown_frame(&self) -> bool {
+        self.shown_draw.get() == self.draw_count
+    }
+
+    /// Whether [`Self::hide_window`] holds the window off screen.
+    pub fn is_window_hidden(&self) -> bool {
+        self.platform_window.is_hidden()
     }
 
     /// Requests that the operating system draw attention to this window.
