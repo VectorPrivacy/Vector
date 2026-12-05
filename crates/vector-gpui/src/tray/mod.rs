@@ -104,6 +104,11 @@ pub(crate) trait Backend {
     fn update(&mut self, look: &Look);
     /// Whether a tray host shows the icon now: hiding the window is only safe while one does.
     fn shown(&self) -> bool;
+    /// Picks the menu item titled `label` as a click would; dev builds drive the menu with it.
+    #[cfg(feature = "devctl")]
+    fn press(&self, _label: &str) -> bool {
+        false
+    }
 }
 
 struct State {
@@ -188,6 +193,21 @@ pub fn set_unread(count: u32) {
     if changed {
         sync();
     }
+}
+
+/// `dev:traymenu:<open|quit>`: that menu item, picked through the OS's own menu.
+#[cfg(feature = "devctl")]
+pub fn dev_press(which: &str) -> bool {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let (Some(b), Some(look)) = (s.backend.as_ref(), s.look.as_ref()) else { return false };
+        let label = match which {
+            "open" => &look.open,
+            "quit" => &look.quit,
+            _ => return false,
+        };
+        b.press(label)
+    })
 }
 
 /// Whether the tray can take the window now: on, and a host showing the icon.

@@ -1995,7 +1995,11 @@ impl PlatformWindow for MacWindow {
         }
         lock.hidden = true;
         lock.stop_display_link();
-        lock.native_window().orderOut(None);
+        let window = lock.native_window;
+        // Unlocked: ordering out the key window resigns it at once, and that handler locks.
+        drop(lock);
+        unsafe { (*window.cast::<NSWindow>()).orderOut(None) };
+        let mut lock = self.0.lock();
         lock.renderer.shed_drawables();
         lock.renderer.release_idle_path_textures();
     }

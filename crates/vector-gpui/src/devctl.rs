@@ -11,6 +11,7 @@
 //! - `dev:raise`: bring the window to the front
 //! - `dev:hide` / `dev:show`: into the system tray and back, as its close and its icon do;
 //!   `dev:tray` says whether the tray can take the window and whether it is hidden
+//! - `dev:traymenu:<open|quit>`: pick that tray menu item through the OS's menu
 //! - `dev:fullscreen`: enter or leave full screen (its own Space on macOS)
 //! - `dev:unread:<chat>:<message>`: Mark as Unread from that message, loaded or not
 //! - `dev:idle:<secs>`: how long without input before animations hold their frame (default 300)
@@ -34,7 +35,7 @@
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
 //! - `dev:a11y`: the accessibility tree a screen reader would get, built from the next frames on
 //! - `dev:oldwallet`: open the retired wallet's key export
-//! - `dev:shot`: the window as `$TMPDIR/vector-devctl.png` (macOS and Windows)
+//! - `dev:shot` (`dev:shot:tray`: the menu bar item): the window as `$TMPDIR/vector-devctl.png` (macOS and Windows)
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -240,7 +241,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "minimize" => window.minimize_window(),
         "hide" => crate::tray::hide(window, cx),
         "show" => crate::tray::show(window, cx),
-        "tray" => answer(json!({ "ready": crate::tray::ready(), "hidden": window.is_window_hidden() })),
+        "tray" => answer(json!({ "ready": crate::tray::ready(), "hidden": window.is_window_hidden(), "style": crate::tray::style().value() })),
+        "traymenu" => answer(json!({ "pressed": crate::tray::dev_press(rest) })),
         "fullscreen" => window.toggle_fullscreen(),
         // On screen above other apps' windows without activating, which macOS refuses a background
         // launch; and its frames timed on glass from now.
@@ -527,7 +529,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             }),
             Err(e) => answer(json!({ "error": e })),
         },
-        "shot" => answer(shot()),
+        "shot" => answer(shot(rest == "tray")),
         "a11y" => {
             window.force_a11y_active();
             window.on_next_frame(|window, _| {
@@ -565,15 +567,18 @@ fn later(window: &mut Window, cx: &mut Context<VectorApp>, f: impl FnOnce(&mut W
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn shot() -> serde_json::Value {
+fn shot(tray: bool) -> serde_json::Value {
     let me = std::process::id();
+    let area = |w: &xcap::Window| w.width().unwrap_or(0) * w.height().unwrap_or(0);
     let path = std::env::temp_dir().join("vector-devctl.png");
     let found = xcap::Window::all()
         .map_err(|e| e.to_string())
         .and_then(|ws| {
             ws.into_iter()
                 .filter(|w| w.pid().ok() == Some(me) && !w.is_minimized().unwrap_or(false))
-                .max_by_key(|w| w.width().unwrap_or(0) * w.height().unwrap_or(0))
+                // The menu bar item is the process's own small window at the top of the screen.
+                .filter(|w| !tray || w.height().unwrap_or(0) <= 40)
+                .max_by_key(|w| if tray { u32::MAX - area(w) } else { area(w) })
                 .ok_or_else(|| "no window of this process".to_string())
         })
         .and_then(|w| w.capture_image().map_err(|e| e.to_string()))
@@ -585,11 +590,11 @@ fn shot() -> serde_json::Value {
 }
 
 #[cfg(target_os = "linux")]
-fn shot() -> serde_json::Value {
+fn shot(_: bool) -> serde_json::Value {
     json!({ "error": "on Linux, capture with the X server (import -window)" })
 }
 
 #[cfg(target_os = "android")]
-fn shot() -> serde_json::Value {
+fn shot(_: bool) -> serde_json::Value {
     json!({ "error": "on Android, capture with adb exec-out screencap" })
 }

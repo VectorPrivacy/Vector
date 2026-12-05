@@ -142,6 +142,24 @@ impl Backend for Tray {
     fn shown(&self) -> bool {
         true
     }
+
+    #[cfg(feature = "devctl")]
+    fn press(&self, label: &str) -> bool {
+        // SAFETY: AppKit on the main thread; the menu is the item's own.
+        unsafe {
+            let menu: *mut AnyObject = msg_send![&*self.item, menu];
+            if menu.is_null() {
+                return false;
+            }
+            let title = ns(label);
+            let index: isize = msg_send![menu, indexOfItemWithTitle: &*title];
+            if index < 0 {
+                return false;
+            }
+            let _: () = msg_send![menu, performActionForItemAtIndex: index];
+            true
+        }
+    }
 }
 
 impl Drop for Tray {
