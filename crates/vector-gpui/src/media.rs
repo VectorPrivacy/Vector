@@ -1186,6 +1186,21 @@ pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: 
     decode_as(&bytes, ext, max, still).map(|(i, w, h)| Picture::Held(i, w, h))
 }
 
+/// `max` for a small preview of an animation: shrunk further, down to `floor` on its shorter
+/// side, until every frame fits [`ANIMATION_BUDGET`], so none is dropped to make room.
+pub fn preview_max(bytes: &Arc<Vec<u8>>, max: (u32, u32), floor: u32) -> (u32, u32) {
+    let Some((w, h, count)) = streamable(bytes) else { return max };
+    let (tw, th) = within_max((w, h), max);
+    let held = tw as f64 * th as f64 * 4. * count as f64;
+    if held <= ANIMATION_BUDGET as f64 {
+        return max;
+    }
+    let shrink = (ANIMATION_BUDGET as f64 / held).sqrt();
+    let short = tw.min(th) as f64;
+    let s = shrink.max(f64::from(floor) / short).min(1.);
+    (((tw as f64 * s).floor() as u32).max(1), ((th as f64 * s).floor() as u32).max(1))
+}
+
 /// `(w, h)` shrunk to fit `max`, never enlarged.
 fn within_max((w, h): (u32, u32), max: (u32, u32)) -> (u32, u32) {
     let s = (max.0 as f32 / w.max(1) as f32).min(max.1 as f32 / h.max(1) as f32).min(1.);
@@ -1320,6 +1335,72 @@ impl Stream {
             // The decoder is a frame behind: look again shortly.
             Err(std::sync::mpsc::TryRecvError::Empty) => Some(std::time::Duration::from_millis(4)),
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        }
+    }
+}
+
+/// A stream shown outside the chat's media cache: it steps itself on the window, swapping its
+/// frame in the presented scene, until it is dropped.
+pub struct Player {
+    stream: std::cell::RefCell<Stream>,
+    pub live: gpui::LiveImage,
+    armed: std::cell::Cell<bool>,
+}
+
+impl Player {
+    pub fn new(stream: Stream) -> std::rc::Rc<Self> {
+        let live = std::rc::Rc::new(std::cell::RefCell::new(stream.current.clone()));
+        std::rc::Rc::new(Self { stream: std::cell::RefCell::new(stream), live, armed: std::cell::Cell::new(false) })
+    }
+
+    /// Keeps it stepping; call on each draw, as a paused window stops it.
+    pub fn arm(self: &std::rc::Rc<Self>, window: &mut gpui::Window, cx: &mut App) {
+        if !self.armed.replace(true) {
+            Self::step_in(std::rc::Rc::downgrade(self), std::time::Duration::ZERO, window, cx);
+        }
+    }
+
+    /// The live frame, painted at `bounds` and stepped without a redraw.
+    pub fn element(&self, corner: gpui::Pixels) -> gpui::Canvas<()> {
+        let live = self.live.clone();
+        gpui::canvas(|_, _, _| {}, move |b, _, window, _| {
+            let _ = window.paint_live_image(b, gpui::Corners::all(corner), live);
+        })
+    }
+
+    fn step_in(player: std::rc::Weak<Self>, due: std::time::Duration, window: &mut gpui::Window, cx: &mut App) {
+        let step = move |window: &mut gpui::Window, cx: &mut App| {
+            let Some(p) = player.upgrade() else { return };
+            let moving = window.is_window_active() && !gpui::animations_asleep() && gpui::animations_held().is_none();
+            let mut retired = Vec::new();
+            let next = {
+                let mut s = p.stream.borrow_mut();
+                let next = s.tick(web_time::Instant::now(), moving, &mut retired);
+                if !retired.is_empty() {
+                    *p.live.borrow_mut() = s.current.clone();
+                }
+                next
+            };
+            if !retired.is_empty() {
+                window.present_live();
+            }
+            for old in retired {
+                let _ = window.drop_image(old);
+            }
+            match next {
+                Some(due) => Self::step_in(player, due, window, cx),
+                None => p.armed.set(false),
+            }
+        };
+        // A frame early, so the swap lands on the frame it is due for.
+        match due.checked_sub(std::time::Duration::from_millis(8)) {
+            None => window.on_next_frame(step),
+            Some(wait) => window
+                .spawn(cx, async move |cx| {
+                    cx.background_executor().timer(wait).await;
+                    cx.update(|window, _| window.on_next_frame(step)).ok();
+                })
+                .detach(),
         }
     }
 }
@@ -1564,6 +1645,14 @@ thread_local! {
 /// The window draws at `scale` device pixels per point.
 pub fn set_scale(scale: f32) {
     SCALE.set(scale);
+}
+
+/// The window's device pixels per point, 2 until it first draws.
+pub fn scale() -> f32 {
+    match SCALE.get() {
+        s if s > 0. => s,
+        _ => 2.,
+    }
 }
 
 /// A box of `pt` points as [`Media::custom_text`] fills it: whole device pixels.
@@ -2454,6 +2543,18 @@ mod budget_tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn a_small_preview_shrinks_rather_than_drop_frames() {
+        let bytes = Arc::new(gif(400, 300, 300, 4));
+        let max = preview_max(&bytes, (256, 256), 32);
+        assert!(max.0 < 256, "shrunk past the box: {max:?}");
+        let (image, _, _) = decode(&bytes, "gif", max).unwrap();
+        assert_eq!(image.frame_count(), 300, "no frame dropped");
+        let delays: u32 = (0..300).map(|i| image.delay(i).numer_denom_ms().0).sum();
+        assert_eq!(delays, 300 * 40, "every frame at its own delay");
+        assert_eq!(preview_max(&Arc::new(gif(40, 30, 3, 4)), (256, 256), 32), (256, 256), "one that fits keeps the box");
     }
 
     #[test]
