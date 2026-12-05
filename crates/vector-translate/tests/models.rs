@@ -136,7 +136,11 @@ fn translates_directly_and_through_english() {
         rx.recv().unwrap()
     };
     // An abbreviation the model doesn't know comes back as it was: that's no translation.
-    assert!(matches!(from_de("hdl"), Outcome::NoTranslation(l) if l == "de"), "{:?}", from_de("hdl"));
+    assert!(matches!(from_de("hdf"), Outcome::NoTranslation(l) if l == "de"), "{:?}", from_de("hdf"));
+    match from_de("hdl") {
+        Outcome::Done { text, .. } => assert!(text.to_lowercase().contains("love"), "{text}"),
+        o => panic!("{o:?}"),
+    }
     match from_de("gute nacht") {
         Outcome::Done { text, .. } => assert!(text.to_lowercase().contains("good night"), "{text}"),
         o => panic!("{o:?}"),

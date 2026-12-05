@@ -3,6 +3,7 @@
 //! the files a [`Need`] names into the [`store::Store`], and translation runs on one worker thread
 //! that owns the loaded models.
 
+pub mod abbrev;
 pub mod catalog;
 #[cfg(feature = "hy")]
 pub mod hy;
@@ -602,8 +603,8 @@ impl Translator {
 /// What the Firefox worker made of a job.
 enum Step {
     Now(Outcome),
-    /// Hy's, from this language.
-    Hy(String),
+    /// Hy's, from this language, of this text.
+    Hy(String, String),
 }
 
 struct Loaded {
@@ -714,7 +715,7 @@ impl Worker {
                         .unwrap_or_else(|_| Step::Now(Outcome::Failed("the translation engine stopped".into())));
                     match out {
                         Step::Now(o) => reply(o),
-                        Step::Hy(from) => self.hy_job(text, writer, from, to, reply),
+                        Step::Hy(from, text) => self.hy_job(text, writer, from, to, reply),
                     }
                 }
                 Job::Detect { text, writer, reply } => {
@@ -789,6 +790,7 @@ impl Worker {
     fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, firefox_only: bool) -> Step {
         let hy = self.hy_on() && !firefox_only;
         let prefer_hy = self.prefer_hy.load(Ordering::Relaxed);
+        let mut sure = true;
         let from = match from {
             Some(f) => f,
             None => {
@@ -806,6 +808,7 @@ impl Worker {
                         if p < SURE && matches!(plan(&self.store, &lang, to, self.phone, hy, prefer_hy), Plan::Missing(_)) {
                             return Step::Now(Outcome::Unknown);
                         }
+                        sure = p >= SURE;
                         lang
                     }
                     Ok(Detected::Unknown) => return Step::Now(Outcome::Unknown),
@@ -817,21 +820,32 @@ impl Worker {
         if from == to {
             return Step::Now(Outcome::Same(from));
         }
+        // Shorthand is another language's word, or none: written out only when the language is
+        // certain, or the written-out line reads as that language for certain.
+        let mut expanded = abbrev::expand(&from, text);
+        if !sure
+            && expanded != text
+            && !matches!(self.detect(&expanded, writer, asked.then_some(to), hy), Ok(Detected::Lang(ref l, p)) if *l == from && p >= SURE)
+        {
+            expanded = text.into();
+        }
+        let text = expanded.as_ref();
+        let hy_step = |from: String| Step::Hy(from, text.to_string());
         let hy_can = hy && hy_reads(&from) && hy_reads(to);
         let route = match plan(&self.store, &from, to, self.phone, hy, prefer_hy) {
             Plan::Firefox(r) => r,
-            Plan::Hy => return Step::Hy(from),
+            Plan::Hy => return hy_step(from),
             Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
             Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
         };
         let out = match self.run_route(&route, text) {
             Ok(out) => out,
-            Err(_) if hy_can => return Step::Hy(from),
+            Err(_) if hy_can => return hy_step(from),
             Err(e) => return Step::Now(Outcome::Failed(e)),
         };
         if failed_output(text, &out, to) {
             if hy_can {
-                return Step::Hy(from);
+                return hy_step(from);
             }
             // Chinese read as the wrong variant passes through its model unread.
             let other = match from.as_str() {
