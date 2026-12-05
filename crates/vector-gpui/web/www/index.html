@@ -63,8 +63,46 @@ import init from './pkg/vector-gpui-web.js';
     addEventListener('resize', fit);
     addEventListener('scroll', fit, { passive: true });
     addEventListener('focusin', refit);
+    // With the keyboard up, iOS pans the whole page under a drag, and fit() snaps it back.
+    addEventListener('touchmove', (e) => { if (applied && e.cancelable && e.touches.length === 1) e.preventDefault(); }, { passive: false });
     fit();
 })();
+
+// A Home Screen app on iOS runs to the bottom of the glass, under the home indicator: the app
+// keeps clear of the display's corners. Radii are the displays' own, in points.
+(() => {
+    if (!(navigator.standalone === true && matchMedia('(pointer: coarse)').matches)) return;
+    const RADII = {
+        '375x812': 44, '414x896': 41.5, '390x844': 47.33, '428x926': 53.33,
+        '393x852': 55, '430x932': 55, '402x874': 62, '440x956': 62, '420x912': 62,
+    };
+    const w = Math.min(screen.width, screen.height);
+    const h = Math.max(screen.width, screen.height);
+    globalThis.__vectorFloor = w === 414 && h === 896 && devicePixelRatio === 3 ? 39 : RADII[`${w}x${h}`] ?? (h >= 812 ? 34 : 0);
+})();
+
+// Shared memory reserves its whole maximum up front, which iOS can refuse: a smaller one is
+// tried before giving up.
+async function initWasm() {
+    const Memory = WebAssembly.Memory;
+    WebAssembly.Memory = function (desc) {
+        if (!desc?.shared) return new Memory(desc);
+        for (let max = desc.maximum; ; max >>= 1) {
+            try {
+                return new Memory({ ...desc, maximum: max });
+            } catch (e) {
+                if (!(e instanceof RangeError) || max >> 1 < Math.max(desc.initial, 8192)) throw e;
+                console.warn('[web] shared memory of', max / 16, 'MiB refused; trying', max / 32);
+            }
+        }
+    };
+    WebAssembly.Memory.prototype = Memory.prototype;
+    try {
+        await init();
+    } finally {
+        WebAssembly.Memory = Memory;
+    }
+}
 
 const notice = (o) => window.__vectorNotice ? window.__vectorNotice(o) : console.error('[web]', o.title, o.detail || '');
 const reload = { label: 'Reload', run: () => location.reload() };
@@ -123,9 +161,12 @@ function startPool() {
 async function boot() {
     started = true;
     navigator.serviceWorker?.register('/sw.js', { scope: '/' }).catch((e) => console.warn('[web] service worker:', e));
+    // Asks the browser not to evict the account's storage under pressure. WebKit and Chromium
+    // decide without asking; Firefox would prompt for it out of nowhere, so it isn't asked.
+    if (!window.__vectorEnv?.firefox) navigator.storage?.persist?.().catch(() => {});
     try {
         globalThis.__vectorPool = await startPool();
-        await init();
+        await initWasm();
         // The databases live in the page from here: the worker's copy of them can go.
         globalThis.__vectorPool.dbs = [];
     } catch (e) { crash(e); }
@@ -147,7 +188,26 @@ async function claim() {
         return new Promise(() => {});
     });
 }
-if (!window.__vectorBlocked) claim();
+// Beyond what the browser check asks of v0.5.2's build: threads need shared memory, which needs
+// cross-origin isolation, and the build uses WebAssembly SIMD (Safari 16.4).
+function threadsBlocked() {
+    const simd = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+    let hasSimd = false;
+    try { hasSimd = WebAssembly.validate(new Uint8Array(simd)); } catch (_) {}
+    const env = window.__vectorEnv || {};
+    if (!hasSimd) {
+        const where = env.ios ? 'iOS' : env.safari ? 'Safari' : 'your browser';
+        return { title: `Update ${where} to use Vector`, body: env.ios || env.safari ? `Vector Web needs ${where} 16.4 or newer.` : 'Vector Web runs in current versions of Chrome, Firefox and Safari.', detail: 'Missing: WebAssembly SIMD' };
+    }
+    if (typeof SharedArrayBuffer !== 'function' || !globalThis.crossOriginIsolated) {
+        return { title: 'Vector couldn\'t start', body: 'This page wasn\'t served with the isolation Vector needs. Reloading may fix it.', detail: 'Not cross-origin isolated', action: reload };
+    }
+    return null;
+}
+if (!window.__vectorBlocked) {
+    const blocked = threadsBlocked();
+    if (blocked) notice(blocked); else claim();
+}
 </script>
 </body>
 </html>

@@ -2099,9 +2099,28 @@ impl VectorApp {
         app.listen_video(cx);
         {
             let me = cx.entity().downgrade();
+            #[cfg(target_family = "wasm")]
+            let hidden_since = std::cell::Cell::new(None::<web_time::Instant>);
             window
                 .observe_window_visibility(move |vis, window, cx| {
                     me.update(cx, |app, cx| app.autolock_visibility(vis.is_visible(), window, cx)).ok();
+                    // A phone freezes a hidden page's sockets without closing them: back after
+                    // a moment, each relay proves itself and the gap is fetched.
+                    #[cfg(target_family = "wasm")]
+                    if !vis.is_visible() {
+                        hidden_since.set(Some(web_time::Instant::now()));
+                    } else if let Some(at) = hidden_since.take()
+                        && at.elapsed() >= std::time::Duration::from_secs(2)
+                    {
+                        let away = at.elapsed().as_millis() as u64;
+                        let _ = backend::run(async move {
+                            let Some(client) = vector_core::state::nostr_client() else { return };
+                            if away >= 30_000 {
+                                vector_core::community::transport::clear_plane_pool();
+                            }
+                            vector_core::live_subs::revive(&client, away, true).await;
+                        });
+                    }
                 })
                 .detach();
         }
@@ -6409,6 +6428,20 @@ impl VectorApp {
             })
             .detach();
         }
+        #[cfg(target_family = "wasm")]
+        {
+            let rx = backend::run(async move {
+                backend::attachments::bytes(Some(hash), String::new()).await.ok_or(t::msg_file_gone().to_string())
+            });
+            cx.spawn(async move |this, cx| match rx.await {
+                Ok(Ok(bytes)) => backend::webpick::save(&name, &bytes),
+                Ok(Err(e)) => {
+                    this.update(cx, |this, cx| this.notice(&t::msg_save_failed(), e, cx)).ok();
+                }
+                Err(_) => {}
+            })
+            .detach();
+        }
         #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         {
             let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
@@ -7323,13 +7356,16 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
 #[cfg(target_family = "wasm")]
 fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
     let safe = window.insets().safe_area;
-    let keyboard = js_sys::Reflect::get(&js_sys::global(), &"__vectorKeyboard".into()).is_ok_and(|v| v.is_truthy());
+    let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
+    let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
+    // A Home Screen app runs under the home indicator: the floor clears the display's corners.
+    let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
     div()
         .size_full()
         .bg(c(APP_BG))
         .pt(safe.top)
         .pr(safe.right)
-        .pb(if keyboard { px(0.) } else { safe.bottom })
+        .pb(if keyboard { px(0.) } else { safe.bottom.max(floor) })
         .pl(safe.left)
         .child(el)
         .into_any_element()
