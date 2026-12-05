@@ -9510,7 +9510,7 @@ fn chat_list(
                     app.archive_scrolled(forced);
                 }))
                 .child(
-                    list(state, move |i, window, cx| {
+                    list(state, move |i, _, _| {
                         let Some(row) = rows.get(i).copied() else {
                             return div().into_any_element();
                         };
@@ -9521,9 +9521,6 @@ fn chat_list(
                         let Some(chat) = st.chats.get(idx) else {
                             return div().into_any_element();
                         };
-                        if !st.typers(&chat.id).is_empty() {
-                            gpui::wake_window_in(window, cx, BREATH);
-                        }
                         let id = gpui::ElementId::NamedInteger("chat-row".into(), slim_ops::str_hash(&chat.id));
                         let chat_id = chat.id.clone();
                         // Its "2m"-style time ages with the clock, which notifies nothing.
@@ -9531,8 +9528,12 @@ fn chat_list(
                         drop(st);
                         let (store, open, view, pin_keys) = (store.clone(), open.clone(), view.clone(), pin_keys.clone());
                         // A row redraws when the list's data changes; a scroll only moves its last drawing.
-                        let row = gpui::keyed(id, minute, gpui::StyleRefinement::default().w(px(list_w() - 9.)).h(px(ROW_PITCH)), move |_, _| {
+                        let row = gpui::keyed(id, minute, gpui::StyleRefinement::default().w(px(list_w() - 9.)).h(px(ROW_PITCH)), move |window, cx| {
                             let store = store.borrow();
+                            // Inside the row, so its breath redraws this row alone.
+                            if !store.typers(&chat_id).is_empty() {
+                                gpui::wake_window_in(window, cx, BREATH);
+                            }
                             match store.chats.get(idx).filter(|c| c.id == chat_id) {
                                 Some(chat) => wide_chat_row(&store, chat, open.as_deref(), archived, &view, &pin_keys),
                                 None => div().into_any_element(),

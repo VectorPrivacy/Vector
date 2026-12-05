@@ -1496,8 +1496,9 @@ thread_local! {
     static WAKES: std::cell::RefCell<collections::FxHashMap<(crate::WindowId, bool), Instant>> =
         Default::default();
     /// The views each window's pending redraw serves: only they re-render, so cached views
-    /// elsewhere keep their frame.
-    static WAKE_VIEWS: std::cell::RefCell<collections::FxHashMap<crate::WindowId, collections::FxHashMap<crate::EntityId, Instant>>> =
+    /// elsewhere keep their frame. `true` once a wake for the view was asked outside a keyed
+    /// subtree: its data changed, so every keyed subtree in it draws again.
+    static WAKE_VIEWS: std::cell::RefCell<collections::FxHashMap<crate::WindowId, collections::FxHashMap<crate::EntityId, (Instant, bool)>>> =
         Default::default();
 }
 
@@ -1630,10 +1631,17 @@ fn wake(window: &mut Window, cx: &mut App, due: Duration, redraw: bool) {
     let key = (window.window_handle().window_id(), redraw);
     if redraw {
         let view = window.current_view();
+        // Asked from inside a keyed subtree, as an animation frame is: that subtree draws again
+        // and the rest of the view replays.
+        let keyed = window.keyed_depth > 0;
+        if keyed {
+            window.keyed_asks.set(window.keyed_asks.get() + 1);
+        }
         WAKE_VIEWS.with(|v| {
             let mut v = v.borrow_mut();
-            let due = v.entry(key.0).or_default().entry(view).or_insert(at);
-            *due = (*due).min(at);
+            let due = v.entry(key.0).or_default().entry(view).or_insert((at, false));
+            due.0 = due.0.min(at);
+            due.1 |= !keyed;
         });
     }
     arm(window, cx, key, at);
@@ -1676,14 +1684,18 @@ fn arm(window: &mut Window, cx: &mut App, key: (crate::WindowId, bool), at: Inst
                         let Some(views) = v.get_mut(&key.0) else {
                             return (Vec::new(), None);
                         };
-                        let due: Vec<_> = views.iter().filter(|(_, t)| **t <= at).map(|(id, _)| *id).collect();
-                        for id in &due {
+                        let due: Vec<_> = views.iter().filter(|(_, t)| t.0 <= at).map(|(id, t)| (*id, t.1)).collect();
+                        for (id, _) in &due {
                             views.remove(id);
                         }
-                        (due, views.values().min().copied())
+                        (due, views.values().map(|t| t.0).min())
                     });
-                    for view in due {
-                        cx.notify(view);
+                    for (view, data) in due {
+                        if data {
+                            cx.notify(view);
+                        } else {
+                            cx.notify_motion(view);
+                        }
                     }
                     if let Some(next) = next {
                         arm(window, cx, key, next);
