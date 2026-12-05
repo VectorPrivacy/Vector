@@ -4275,12 +4275,13 @@ impl VectorApp {
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
             "pivx_payment_received" => self.payment_received(&payload, cx),
-            "notify_reveal" => window.activate_window(),
+            "notify_reveal" => crate::tray::show(window, cx),
             "unread_total" => {
                 let total = payload.as_u64().unwrap_or(0) as u32;
                 if self.badge != total {
                     self.badge = total;
                     crate::badge::set(window, total);
+                    crate::tray::set_unread(total);
                 }
                 self.scoped = true;
             }
@@ -8490,15 +8491,12 @@ fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
             .text_color(white_a(0.7))
             .hover(move |s| s.bg(c(hover)).text_color(c(0xffffff)))
             .window_control_area(area)
-            // macOS has no hit-test for control areas: the click acts here.
-            .when(cfg!(target_os = "macos"), |d| {
+            // Only Windows hit-tests control areas: elsewhere the click acts here.
+            .when(!cfg!(windows), |d| {
                 d.on_click(move |_, window, cx| match area {
                     WindowControlArea::Min => window.minimize_window(),
                     WindowControlArea::Max => window.zoom_window(),
-                    WindowControlArea::Close => {
-                        crate::winstate::save(window, cx);
-                        window.remove_window();
-                    }
+                    WindowControlArea::Close => crate::tray::close(window, cx),
                     WindowControlArea::Drag => {}
                 })
             })
@@ -16643,7 +16641,7 @@ impl VectorApp {
 
     /// An action from outside the window: taken now, or once an account is open.
     fn take_link(&mut self, a: vector_core::deep_link::DeepLinkAction, window: &mut Window, cx: &mut Context<Self>) {
-        window.activate_window();
+        crate::tray::show(window, cx);
         if matches!(self.screen, Screen::Main) {
             self.open_deep_link(a, window, cx);
         } else {
@@ -20542,7 +20540,12 @@ impl VectorApp {
                 s.on.insert(key, value);
                 s.flipped.insert(key);
                 match t.home {
-                    Home::Device(yes, no, _) => backend::device::set(key, if value { yes } else { no }),
+                    Home::Device(yes, no, _) => {
+                        backend::device::set(key, if value { yes } else { no });
+                        if key == crate::tray::ENABLED_KEY {
+                            crate::tray::sync();
+                        }
+                    }
                     Home::Sql(_) if self.live => backend::prefs::set_sql(key, value.to_string()),
                     Home::Synced if self.live => {
                         use vector_core::synced_prefs as sp;
@@ -20630,6 +20633,10 @@ impl VectorApp {
                         if self.live {
                             backend::prefs::set_sql(crate::message::video_compression::QUALITY_SETTING, value.to_string());
                         }
+                    }
+                    "tray-icon" => {
+                        backend::device::set(crate::tray::STYLE_KEY, value);
+                        crate::tray::sync();
                     }
                     "auto-limit" => {
                         let bytes: u64 = value.parse().unwrap_or(10_485_760);

@@ -8898,7 +8898,30 @@ impl Window {
 
     /// Focus the current window and bring it to the foreground at the platform level.
     pub fn activate_window(&self) {
-        self.platform_window.activate();
+        if self.platform_window.is_hidden() {
+            self.show_window();
+        } else {
+            self.platform_window.activate();
+        }
+    }
+
+    /// Takes the window off screen and out of the taskbar, still open: it draws nothing until
+    /// [`Self::show_window`] (or [`Self::activate_window`]) brings it back.
+    pub fn hide_window(&self) {
+        self.platform_window.hide();
+    }
+
+    /// Brings a hidden window back, raised and focused, its first frame drawn before it shows.
+    pub fn show_window(&self) {
+        if self.invalidator.not_drawing() {
+            self.invalidator.set_dirty(true);
+        }
+        self.platform_window.show();
+    }
+
+    /// Whether [`Self::hide_window`] holds the window off screen.
+    pub fn is_window_hidden(&self) -> bool {
+        self.platform_window.is_hidden()
     }
 
     /// Requests that the operating system draw attention to this window.

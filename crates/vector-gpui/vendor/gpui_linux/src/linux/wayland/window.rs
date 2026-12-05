@@ -129,6 +129,8 @@ pub struct WaylandWindowState {
     maximized: bool,
     /// `Hidden` while the `xdg_toplevel` `suspended` state (xdg-shell v6) is set.
     visibility: WindowVisibility,
+    /// Unmapped by `hide` (a null buffer committed), until `show` maps it again.
+    hidden: bool,
     tiling: Tiling,
     window_bounds: Bounds<Pixels>,
     client: WaylandClientStatePtr,
@@ -634,6 +636,7 @@ impl WaylandWindowState {
             fullscreen: false,
             maximized: false,
             visibility: WindowVisibility::Visible,
+            hidden: false,
             tiling: Tiling::default(),
             window_bounds: options.bounds,
             in_progress_configure: None,
@@ -1895,6 +1898,42 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn request_attention(&self) {}
+
+    fn hide(&self) {
+        let mut state = self.borrow_mut();
+        if state.hidden || state.surface_state.xdg_surface().is_none() {
+            drop(state);
+            return self.minimize();
+        }
+        state.hidden = true;
+        // A null buffer unmaps the toplevel; no frames are asked for until it is configured again.
+        self.0.frame_loop.set(FrameLoop::Unconfigured);
+        state.pending_frame_callback = None;
+        state.surface.attach(None, 0, 0);
+        state.surface.commit();
+        let changed = std::mem::replace(&mut state.visibility, WindowVisibility::Hidden) != WindowVisibility::Hidden;
+        drop(state);
+        if changed {
+            self.0.report_visibility(WindowVisibility::Hidden);
+        }
+    }
+
+    fn show(&self) {
+        let mut state = self.borrow_mut();
+        if !std::mem::replace(&mut state.hidden, false) {
+            drop(state);
+            return self.activate();
+        }
+        // The initial commit again: the compositor configures the toplevel, and its first
+        // frame is drawn from the state as it is then.
+        state.surface.commit();
+        drop(state);
+        self.activate();
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.borrow().hidden
+    }
 
     fn is_active(&self) -> bool {
         self.borrow().active

@@ -62,6 +62,8 @@ pub struct WindowsWindowState {
     pub last_reported_capslock: Cell<Option<Capslock>>,
     pub hovered: Cell<bool>,
     pub last_visibility: Cell<Option<WindowVisibility>>,
+    /// Off screen by `hide`, its swap chain shrunk to a pixel.
+    pub hidden: Cell<bool>,
     pub direct_manipulation: DirectManipulationHandler,
 
     pub renderer: RefCell<DirectXRenderer>,
@@ -178,6 +180,7 @@ impl WindowsWindowState {
             last_reported_capslock: Cell::new(last_reported_capslock),
             hovered: Cell::new(hovered),
             last_visibility: Cell::new(None),
+            hidden: Cell::new(false),
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),
             click_state,
@@ -944,6 +947,79 @@ impl PlatformWindow for WindowsWindow {
 
     fn minimize(&self) {
         unsafe { ShowWindowAsync(self.0.hwnd, SW_MINIMIZE).ok().log_err() };
+    }
+
+    fn hide(&self) {
+        if self.state.hidden.replace(true) {
+            return;
+        }
+        unsafe {
+            let _ = ShowWindow(self.0.hwnd, SW_HIDE);
+        }
+        self.state
+            .renderer
+            .borrow_mut()
+            .resize(size(DevicePixels(1), DevicePixels(1)))
+            .log_err();
+    }
+
+    fn show(&self) {
+        if !self.state.hidden.get() {
+            return self.activate();
+        }
+        let this = self.0.clone();
+        self.0
+            .executor
+            .spawn(async move {
+                if !this.state.hidden.replace(false) {
+                    return;
+                }
+                let hwnd = this.hwnd;
+                // Cloaked, the window is shown and drawn but not composited: it appears with its
+                // first new frame, never the one the compositor kept from before it hid.
+                let cloak = |on: bool| unsafe {
+                    let value = BOOL::from(on);
+                    DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_CLOAK,
+                        &value as *const _ as *const _,
+                        std::mem::size_of_val(&value) as u32,
+                    )
+                    .log_err();
+                };
+                cloak(true);
+                unsafe {
+                    let mut rect = RECT::default();
+                    if GetClientRect(hwnd, &mut rect).is_ok() {
+                        this.state
+                            .renderer
+                            .borrow_mut()
+                            .resize(size(
+                                DevicePixels(rect.right - rect.left),
+                                DevicePixels(rect.bottom - rect.top),
+                            ))
+                            .log_err();
+                    }
+                    let _ = ShowWindow(hwnd, SW_SHOWNA);
+                }
+                this.draw_window(hwnd, false);
+                unsafe {
+                    let _ = DwmFlush();
+                }
+                cloak(false);
+                crate::platform::wake_vsync();
+                // A tray click lets this process take the foreground.
+                unsafe {
+                    let _ = SetForegroundWindow(hwnd);
+                    SetActiveWindow(hwnd).ok();
+                    SetFocus(Some(hwnd)).ok();
+                }
+            })
+            .detach();
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.state.hidden.get()
     }
 
     fn zoom(&self) {

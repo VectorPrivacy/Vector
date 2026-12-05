@@ -28,6 +28,7 @@ mod jxl {
 mod backend;
 mod badge;
 mod badgecard;
+mod tray;
 mod call;
 mod chaneditor;
 mod commsettings;
@@ -341,6 +342,8 @@ pub fn run() {
 
     let os_links = links_tx.clone();
     let app = gpui_platform::application().with_assets(assets::Assets);
+    // The Dock icon, or launching the app again, while the window waits in the tray.
+    app.on_reopen(tray::reopen);
     app.on_open_urls(move |urls| {
         for url in urls {
             os_links.unbounded_send(url).ok();
@@ -377,6 +380,7 @@ pub fn run() {
                 |window, cx| {
                     window.set_window_title("Vector"); // i18n-exempt: the app's name
                     chrome::hide_native_controls(window);
+                    window.on_window_should_close(cx, tray::should_close);
                     cx.new(|cx| match (fixtures, events) {
                         (Some((store, open)), _) => {
                             ui::VectorApp::fixtures(store, open, window, cx)
@@ -389,6 +393,7 @@ pub fn run() {
             .expect("main window");
         log::info!("window open");
         cx.activate(true);
+        tray::start(window, cx);
         // Closing the main window ends the app: nothing else can bring it back.
         let main = window.window_id();
         cx.on_window_closed(move |cx, id| {
@@ -432,7 +437,7 @@ pub fn run() {
             while let Some(url) = links.next().await {
                 let ok = window.update(cx, |app, window, cx| {
                     if url.is_empty() {
-                        window.activate_window();
+                        tray::show(window, cx);
                     } else {
                         app.deep_link(&url, window, cx);
                     }

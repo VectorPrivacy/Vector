@@ -13844,6 +13844,7 @@ dependencies = [
  "rayon",
  "regex",
  "reqwest",
+ "resvg 0.46.0",
  "rqrr",
  "rsqlite-vfs",
  "rusqlite",
@@ -13890,6 +13891,7 @@ dependencies = [
  "zbus 5.19.0",
  "zeroize",
  "zip",
+ "zvariant",
 ]
 
 [[package]]

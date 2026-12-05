@@ -228,6 +228,9 @@ pub const STORAGE: [Toggle; 3] = [
 
 pub const CLOCK: Toggle = t("clock_decentralised", t::settings_toggle_clock_decentralised, "clock", Home::Sql(true), "");
 
+/// Closing the window tucks Vector into the system tray instead of quitting.
+pub const TRAY: Toggle = t(crate::tray::ENABLED_KEY, t::settings_toggle_minimize_to_tray, "minimizeToTray", Home::Device("true", "false", true), "tray");
+
 pub const AUTO_LOCK_HIDDEN: Toggle = t(crate::autolock::HIDDEN_KEY, t::settings_toggle_auto_lock_hidden, "autoLockHidden", Home::Sql(false), "");
 
 pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
@@ -241,6 +244,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(std::iter::once(&CLOCK))
         .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
         .chain(std::iter::once(&RAIL_HIDDEN))
+        .chain(std::iter::once(&TRAY))
 }
 
 pub fn toggle_of(key: &str) -> Option<&'static Toggle> {
@@ -274,6 +278,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "sendTyping" => (t::settings_help_send_typing(), t::settings_help_send_typing_text()),
         "proxyMedia" => (t::settings_help_proxy_media(), t::settings_help_proxy_media_text()),
         "privateClipboard" => (t::settings_help_private_clipboard(), t::settings_help_private_clipboard_text()),
+        "minimizeToTray" => (t::settings_help_minimize_to_tray(), t::settings_help_minimize_to_tray_text()),
         "torMultiCircuit" => (t::settings_help_tor_multi_circuit(), t::settings_help_tor_multi_circuit_text()),
         "torExternal" => (t::settings_help_tor_external(), t::settings_help_tor_external_text()),
         "torBridges" => (t::settings_help_tor_bridges(), t::settings_help_tor_bridges_text()),
@@ -827,6 +832,7 @@ fn group_name(id: &str) -> SharedString {
         "composer" => t::settings_group_composer(),
         "media" => t::settings_group_media(),
         "chat-list" => t::settings_group_chat_list(),
+        "tray" => t::settings_group_tray(),
         _ => SharedString::default(),
     }
 }
@@ -1380,7 +1386,50 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
         }
         col = col.child(row(s, t.key, on, true));
     }
+    if crate::tray::SUPPORTED {
+        col = col.child(tray_block(s, on));
+    }
     col.into_any_element()
+}
+
+fn tray_styles() -> &'static [crate::kit::Choice] {
+    crate::kit::choices("tray_styles", || vec![
+        crate::kit::Choice { value: "mono", label: crate::kit::interned(&t::settings_tray_icon_mono()) },
+        crate::kit::Choice { value: "colour", label: crate::kit::interned(&t::settings_tray_icon_colour()) },
+    ])
+}
+
+/// System Tray: Minimise to Tray, and the icon's look while it is on.
+fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let enabled = s.on.get(TRAY.key).copied().unwrap_or(true);
+    let select = crate::kit::select_with(
+        "tray-icon",
+        150.,
+        12.,
+        tray_styles(),
+        &[],
+        crate::tray::style().value(),
+        enabled && s.open_select == Some("tray-icon"),
+        {
+            let on = on.clone();
+            move |w, cx| on(Act::Select("tray-icon"), w, cx)
+        },
+        {
+            let on = on.clone();
+            move |v, w, cx| on(Act::Pick("tray-icon", v), w, cx)
+        },
+    );
+    div()
+        .flex()
+        .flex_col()
+        .child(group_label(&group_name("tray"), false))
+        .child(row(s, TRAY.key, on, true))
+        .child(
+            div()
+                .when(!enabled, |d| d.opacity(0.45).block_mouse_except_scroll())
+                .child(line("tray-icon", t::settings_tray_icon(), None, select, on)),
+        )
+        .into_any_element()
 }
 
 fn privacy_block(s: &Settings, on: &OnAct) -> AnyElement {

@@ -160,6 +160,8 @@ xcap = "0.9"
 
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7", default-features = false }
+# The tray icon, drawn from the logo's SVG (the resvg GPUI already links).
+resvg = { version = "0.46", default-features = false }
 # The camera; Android's comes through the shell's Camera2 feed.
 nokhwa = { version = "0.10", features = ["input-native"] }
 
@@ -210,7 +212,7 @@ objc2-video-toolbox = { version = "=0.3.2", default-features = false, features =
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"
 raw-window-handle = "0.6"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Elsewhere wry lays the OS webview into a GPUI window of the app's own.
 [target.'cfg(not(any(target_os = "linux", target_os = "android", target_family = "wasm")))'.dependencies.wry]
@@ -225,6 +227,7 @@ gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 x11rb = { version = "0.13", features = ["randr"] }
 zbus = { version = "5.19", features = ["blocking-api"] }
+zvariant = "5.15"
 libc = "0.2"
 # The windows' own device, which 3D models draw with too.
 gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
