@@ -14,7 +14,7 @@ fn prompts_follow_tencents_templates() {
 #[ignore]
 fn translates_with_the_real_model() {
     let Ok(path) = std::env::var("HY_MODEL") else { return };
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = super::cpu_threads(false);
     let mut hy = Hy::load(Path::new(&path), Device::Cpu { threads }).unwrap();
     let (out, t) = hy.translate("en", "pt", "Good morning, how are you today?").unwrap();
     eprintln!("{out:?} {t:?}");
