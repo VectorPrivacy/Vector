@@ -13950,6 +13950,7 @@ dependencies = [
  "vector-tauri-shim",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-time",
  "webkit2gtk",
  "whisper-rs",
  "windows 0.61.3",

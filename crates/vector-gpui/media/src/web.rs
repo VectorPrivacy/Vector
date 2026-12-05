@@ -619,8 +619,94 @@ pub mod calls {
         }
     }
 
+    /// The page's half (`web/calls.js`): microphone and speaker worklets, Opus through WebCodecs.
+    pub mod page {
+        use std::future::Future;
+
+        use wasm_bindgen::closure::Closure;
+        use wasm_bindgen::prelude::*;
+
+        use crate::web_calls as engine;
+
+        #[wasm_bindgen]
+        extern "C" {
+            #[wasm_bindgen(js_namespace = __vectorCalls, js_name = setApi)]
+            fn set_api(api: &JsValue);
+            #[wasm_bindgen(js_namespace = __vectorCalls, js_name = prepare)]
+            fn js_prepare(settings: &str) -> js_sys::Promise;
+            #[wasm_bindgen(js_namespace = __vectorCalls, js_name = release)]
+            fn js_release();
+        }
+
+        fn put(obj: &js_sys::Object, name: &str, f: JsValue) {
+            let _ = js_sys::Reflect::set(obj, &JsValue::from_str(name), &f);
+        }
+
+        /// Hands the page the engine's entry points and the engine the page's.
+        pub(super) fn install() {
+            let calls = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("__vectorCalls")).unwrap_or(JsValue::UNDEFINED);
+            if calls.is_undefined() {
+                return;
+            }
+            let api = js_sys::Object::new();
+            put(&api, "frame", Closure::<dyn Fn(js_sys::Uint8Array, bool)>::new(|b: js_sys::Uint8Array, ok| engine::call_audio_frame(&b.to_vec(), ok)).into_js_value());
+            put(&api, "level", Closure::<dyn Fn(bool, f32)>::new(engine::call_audio_level).into_js_value());
+            put(&api, "pull", Closure::<dyn Fn(u32) -> JsValue>::new(engine::call_audio_pull).into_js_value());
+            put(&api, "ready", Closure::<dyn Fn(JsValue)>::new(|e: JsValue| engine::call_audio_ready(e.as_string())).into_js_value());
+            put(&api, "starved", Closure::<dyn Fn(u32)>::new(engine::call_audio_starved).into_js_value());
+            put(&api, "voiceLevel", Closure::<dyn Fn(u32, f32)>::new(engine::voice_audio_level).into_js_value());
+            put(&api, "voicePull", Closure::<dyn Fn(u32) -> JsValue>::new(engine::voice_audio_pull).into_js_value());
+            put(&api, "setMic", Closure::<dyn Fn(bool)>::new(engine::voice_set_mic).into_js_value());
+            put(&api, "away", Closure::<dyn Fn(bool)>::new(away).into_js_value());
+            set_api(&api);
+            if let Ok(sink) = js_sys::Reflect::get(&calls, &JsValue::from_str("sink")) {
+                engine::set_call_sink(sink.unchecked_into());
+            }
+        }
+
+        /// Off screen: the peer is told to wait rather than hang up.
+        fn away(hidden: bool) {
+            // spawn-detached: an unbound UI call, the equivalent of a Tauri command.
+            wasm_bindgen_futures::spawn_local(async move {
+                if super::session::snapshot().is_some() {
+                    let _ = vector_core::db::scoped(super::session::set_away(hidden)).await;
+                }
+                vector_core::db::scoped(async move { vector_core::calls::voice::set_away(hidden) }).await;
+            });
+        }
+
+        /// Called inside the tap that places, answers or joins: the audio context starts now,
+        /// the microphone opens after. A refusal comes back as `MIC_DENIED`.
+        pub fn prepare() -> impl Future<Output = Result<(), String>> {
+            let settings = serde_json::to_string(&vector_core::calls::settings::load()).unwrap_or_default();
+            let ready = js_prepare(&settings);
+            async move {
+                wasm_bindgen_futures::JsFuture::from(ready)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| e.as_string().unwrap_or_else(|| "The microphone did not start".into())) // i18n-exempt: developer error
+            }
+        }
+
+        /// The microphone off, for a call that never connected.
+        pub fn release() {
+            js_release();
+        }
+    }
+
     pub mod session {
-        pub fn set_video_caps(_caps: Vec<String>, _decode: Vec<String>) {}
+        pub use vector_core::calls::session::*;
+
+        pub fn install() {
+            crate::web_calls::install();
+            super::page::install();
+        }
+
+        pub async fn mic_test_start() -> Result<(), String> {
+            Err(super::super::UNAVAILABLE.into())
+        }
+
+        pub fn mic_test_stop() {}
     }
 }
 

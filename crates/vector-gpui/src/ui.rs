@@ -4063,6 +4063,10 @@ impl VectorApp {
             }
             "call_state" => {
                 self.call.apply_state(&payload);
+                #[cfg(target_family = "wasm")]
+                if self.call.phase == Some(crate::call::Phase::Ended) {
+                    backend::calls::ended();
+                }
                 self.answer_if_pending(cx);
                 self.call_started(cx);
                 self.sync_call_meter();
@@ -19743,7 +19747,7 @@ impl VectorApp {
 
     fn call_cmd(
         &self,
-        fut: impl std::future::Future<Output = Result<(), String>> + Send + 'static,
+        fut: impl std::future::Future<Output = Result<(), String>> + backend::MaybeSend + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.live {

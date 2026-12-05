@@ -3,6 +3,7 @@
 use crate::calls::session;
 
 /// Ring `npub`; the rest arrives as `call_state` events. A refused microphone still places it, muted.
+#[cfg(not(target_family = "wasm"))]
 pub async fn start(npub: String) -> Result<(), String> {
     crate::mic_access::ask().await;
     vector_core::db::scoped(session::start(npub, false))
@@ -10,9 +11,41 @@ pub async fn start(npub: String) -> Result<(), String> {
         .map(|_| ())
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub async fn accept() -> Result<(), String> {
     crate::mic_access::ask().await;
     vector_core::db::scoped(session::accept()).await
+}
+
+/// Ring `npub`. Called inside the tap: the browser starts audio only there, so the page's
+/// microphone and speaker open before the call is placed.
+#[cfg(target_family = "wasm")]
+pub fn start(npub: String) -> impl std::future::Future<Output = Result<(), String>> {
+    let audio = vector_media::calls::page::prepare();
+    with_audio(audio, async move { vector_core::db::scoped(session::start(npub, false)).await.map(|_| ()) })
+}
+
+#[cfg(target_family = "wasm")]
+pub fn accept() -> impl std::future::Future<Output = Result<(), String>> {
+    let audio = vector_media::calls::page::prepare();
+    with_audio(audio, async move { vector_core::db::scoped(session::accept()).await })
+}
+
+/// `go` once the page's audio is up; anything that fails takes the microphone back.
+#[cfg(target_family = "wasm")]
+async fn with_audio(audio: impl std::future::Future<Output = Result<(), String>>, go: impl std::future::Future<Output = Result<(), String>>) -> Result<(), String> {
+    use vector_media::calls::page;
+    if let Err(e) = audio.await {
+        page::release();
+        return Err(if e == crate::mic_access::DENIED { crate::t::call_mic_off().to_string() } else { e });
+    }
+    go.await.inspect_err(|_| page::release())
+}
+
+/// A call that ended before its audio ran still holds the microphone the tap opened.
+#[cfg(target_family = "wasm")]
+pub fn ended() {
+    vector_media::calls::page::release();
 }
 
 pub async fn reject() -> Result<(), String> {

@@ -65,6 +65,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         cache_key(&key_dir).await;
         serve_files();
         vector_media::audio_engine::set_sink(crate::audio::engine_event);
+        crate::calls::session::install();
         gpui::web_files::set_drop_holder(|name, bytes| {
             super::pasted::hold_named(bytes, &vector_core::crypto::sanitize_filename(name))
         });

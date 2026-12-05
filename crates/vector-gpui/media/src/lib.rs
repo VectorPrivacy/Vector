@@ -290,6 +290,12 @@ pub mod services {
     }
 }
 
+/// The call engine Vector Web has run since v0.5.2: datagrams, jitter buffer and rate ladder in
+/// Rust, Opus through WebCodecs and the microphone and speaker on AudioWorklets in the page.
+#[cfg(target_family = "wasm")]
+#[path = "../../../vector-web/src/calls.rs"]
+#[allow(dead_code)]
+pub mod web_calls;
 /// The browser's stand-ins for the native media engine: Vector Web plays, records and
 /// notifies through the page.
 #[cfg(target_family = "wasm")]

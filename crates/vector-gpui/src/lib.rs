@@ -8,7 +8,6 @@ mod album;
 mod android;
 mod applog;
 mod assets;
-#[cfg(not(target_family = "wasm"))]
 use vector_media::calls;
 use vector_media::{audio_devices, mic_access};
 mod attachments;

@@ -38,13 +38,7 @@ pub mod xdcurl;
 pub mod xdcurl {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__xdcurl.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod calls;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod calls {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__calls.rs"));
-}
 pub mod community;
 pub mod community_files;
 pub mod outbox;
@@ -431,6 +425,16 @@ pub fn run<T: 'static, F: Future<Output = T> + 'static>(fut: F) -> oneshot::Rece
     });
     rx
 }
+
+/// `Send` where the work runs on another thread; the page runs everything on its own.
+#[cfg(not(target_family = "wasm"))]
+pub trait MaybeSend: Send {}
+#[cfg(not(target_family = "wasm"))]
+impl<T: Send> MaybeSend for T {}
+#[cfg(target_family = "wasm")]
+pub trait MaybeSend {}
+#[cfg(target_family = "wasm")]
+impl<T> MaybeSend for T {}
 
 #[cfg(not(target_family = "wasm"))]
 pub fn run<T, F>(fut: F) -> oneshot::Receiver<T>

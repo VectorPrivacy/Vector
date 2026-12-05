@@ -188,7 +188,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/transcribe",
     "backend/biometric",
     "backend/stream",
-    "backend/calls",
     "backend/voice",
     "backend/standby",
     "backend/updates",
