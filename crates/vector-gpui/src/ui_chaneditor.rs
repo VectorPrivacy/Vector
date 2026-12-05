@@ -249,7 +249,7 @@ impl VectorApp {
                 if !live {
                     m.private = want;
                     let (com, ch) = (m.community.clone(), m.channel.clone());
-                    if let Some(c) = self.store.borrow_mut().communities.iter_mut().find(|c| c.community_id == com)
+                    if let Some(c) = self.store.borrow_mut().communities.edit().iter_mut().find(|c| c.community_id == com)
                         && let Some(ch) = c.channels.iter_mut().find(|x| x.channel_id == ch)
                     {
                         ch.private = want;
@@ -366,7 +366,7 @@ impl VectorApp {
                     let (com, ch, target, draft) = (m.community.clone(), m.channel.clone(), m.target.clone(), m.draft);
                     if let Some(d) = details.as_ref() {
                         let mut store = self.store.borrow_mut();
-                        if let Some(c) = store.communities.iter_mut().find(|c| c.community_id == com) {
+                        if let Some(c) = store.communities.edit().iter_mut().find(|c| c.community_id == com) {
                             if d.category {
                                 if let Some(k) = c.categories.iter_mut().find(|k| k.category_id == ch) {
                                     k.name = d.name.clone();
@@ -446,7 +446,7 @@ impl VectorApp {
         };
         if !self.live {
             let mut store = self.store.borrow_mut();
-            if let Some(c) = store.communities.iter_mut().find(|c| c.community_id == community) {
+            if let Some(c) = store.communities.edit().iter_mut().find(|c| c.community_id == community) {
                 if category {
                     c.categories.retain(|k| k.category_id != channel);
                     for ch in c.channels.iter_mut().filter(|ch| ch.category_id.as_deref() == Some(channel.as_str())) {

@@ -324,11 +324,40 @@ where
     }
 }
 
+/// An id's place in a list, valid while the list's [`Watched::seq`] holds.
+#[derive(Default)]
+struct Index {
+    seq: Option<u64>,
+    at: HashMap<Box<str>, u32>,
+}
+
+impl Index {
+    /// The first place `id` holds (as a front-to-back search finds it), rebuilt from `ids` when
+    /// the list has changed since.
+    fn find<'a, I: Iterator<Item = (&'a str, usize)>>(&mut self, seq: u64, id: &str, ids: impl FnOnce() -> I) -> Option<usize> {
+        if self.seq != Some(seq) {
+            self.at.clear();
+            for (key, ix) in ids() {
+                self.at.entry(key.into()).or_insert(ix as u32);
+            }
+            self.seq = Some(seq);
+        }
+        self.at.get(id).map(|&ix| ix as usize)
+    }
+}
+
+#[derive(Default)]
+struct Lookup {
+    chats: std::cell::RefCell<Index>,
+    communities: std::cell::RefCell<Index>,
+    channels: std::cell::RefCell<Index>,
+}
+
 pub struct Store {
     pub my_npub: String,
     pub profiles: Watched<HashMap<String, Box<UiProfile>>>,
     /// Newest activity first, as the chat list orders them.
-    pub chats: Vec<SerializableChat>,
+    pub chats: Watched<Vec<SerializableChat>>,
     /// Where relative `avatar_cached` paths resolve.
     pub media_root: PathBuf,
     /// A frozen clock for reproducible renders; `None` follows the wall clock.
@@ -338,7 +367,7 @@ pub struct Store {
     pub unread: Option<HashMap<String, u32>>,
     /// Request senders a Community we hold counts as a member: their pictures show.
     pub mutuals: std::collections::HashSet<String>,
-    pub communities: Vec<Community>,
+    pub communities: Watched<Vec<Community>>,
     pub invites: Vec<Invite>,
     /// The fixtures' Audit Log, as `get_community_audit_log` answers.
     pub fixture_audit: Option<serde_json::Value>,
@@ -415,6 +444,8 @@ pub struct Store {
     pub history_limited: std::collections::HashSet<String>,
     /// Why YouTube refused to play a card's video here, by message: it then opens on YouTube.
     pub player_refused: HashMap<String, String>,
+    /// Where each chat, community and channel sits, rebuilt after a change to its list.
+    lookup: Lookup,
     /// Pinned chat-list rows in pin order: a DM's npub or a community's id.
     pub pinned: Vec<String>,
     /// Archived DMs: chat id → the newest message time when archived.
@@ -565,14 +596,14 @@ impl Store {
         let mut store = Self {
             my_npub: f.npub,
             profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(UiProfile::from(p)))).collect(),
-            chats,
+            chats: chats.into(),
             media_root: root.to_path_buf(),
             frozen_now_ms: Some(f.now),
             unread: None,
             mutuals: Default::default(),
             communities: match std::env::var_os("VECTOR_RAIL_DEMO") {
                 Some(_) => f.communities.into_iter().chain(f.rail_demo).collect(),
-                None => f.communities,
+                None => f.communities.into(),
             },
             invites: f.invites.into_iter().map(Invite::from).collect(),
             fixture_audit: f.audit,
@@ -635,6 +666,7 @@ impl Store {
             players_off: std::env::var_os("VECTOR_PLAYERS").is_none(),
             history_limited: Default::default(),
             player_refused: HashMap::new(),
+            lookup: Lookup::default(),
             // Fixtures: VECTOR_STREAMER=1 goes live under the mock's seed.
             streamer: {
                 let mut st = Streamer::default();
@@ -668,12 +700,12 @@ impl Store {
         Self {
             my_npub: String::new(),
             profiles: Default::default(),
-            chats: Vec::new(),
+            chats: Watched::default(),
             media_root: PathBuf::from("/"),
             frozen_now_ms: None,
             unread: Some(HashMap::new()),
             mutuals: Default::default(),
-            communities: Vec::new(),
+            communities: Watched::default(),
             invites: Vec::new(),
             fixture_audit: None,
             fixture_sync_report: None,
@@ -716,6 +748,7 @@ impl Store {
             players_off: false,
             history_limited: Default::default(),
             player_refused: HashMap::new(),
+            lookup: Lookup::default(),
             pinned: Vec::new(),
             archived: HashMap::new(),
             rail: Default::default(),
@@ -872,7 +905,9 @@ impl Store {
     }
 
     pub fn chat(&self, id: &str) -> Option<&SerializableChat> {
-        self.chats.iter().find(|c| c.id == id)
+        let chats = &self.chats;
+        let ix = self.lookup.chats.borrow_mut().find(chats.seq(), id, || chats.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)));
+        ix.and_then(|i| chats.get(i))
     }
 
     /// A DM opens before its first message: an empty chat until one lands.
@@ -880,20 +915,20 @@ impl Store {
         if self.chat(npub).is_none() {
             let mut interner = vector_core::compact::NpubInterner::new();
             let chat = vector_core::chat::Chat::new_dm(npub.to_string(), &mut interner);
-            self.chats.push(chat.to_serializable(&interner));
+            self.chats.edit().push(chat.to_serializable(&interner));
             self.resort();
         }
     }
 
     pub fn chat_mut(&mut self, id: &str) -> Option<&mut SerializableChat> {
-        self.chats.iter_mut().find(|c| c.id == id)
+        self.chats.edit().iter_mut().find(|c| c.id == id)
     }
 
     /// Where `resort` would move this one chat, the rest already in order: a sync's burst of
     /// messages walks a few chats each instead of every chat's every message.
     fn reposition(&mut self, chat_id: &str) {
         let Some(i) = self.chats.iter().position(|c| c.id == chat_id) else { return };
-        let chat = self.chats.remove(i);
+        let chat = self.chats.edit().remove(i);
         let key = last_activity(&chat);
         let (mut lo, mut hi) = (0, self.chats.len());
         while lo < hi {
@@ -905,12 +940,13 @@ impl Store {
                 hi = mid;
             }
         }
-        self.chats.insert(lo, chat);
+        self.chats.edit().insert(lo, chat);
     }
 
     pub fn resort(&mut self) {
         // One key per chat: each is a walk of its messages.
         self.chats
+            .edit()
             .sort_by_cached_key(|c| std::cmp::Reverse(last_activity(c)));
     }
 
@@ -1049,7 +1085,9 @@ impl Store {
     }
 
     pub fn community(&self, id: &str) -> Option<&Community> {
-        self.communities.iter().find(|c| c.community_id == id)
+        let coms = &self.communities;
+        let ix = self.lookup.communities.borrow_mut().find(coms.seq(), id, || coms.iter().enumerate().map(|(i, c)| (c.community_id.as_str(), i)));
+        ix.and_then(|i| coms.get(i))
     }
 
     /// The Community a channel chat belongs to.
@@ -1164,9 +1202,11 @@ impl Store {
     }
 
     pub fn community_of(&self, channel_id: &str) -> Option<&Community> {
-        self.communities
-            .iter()
-            .find(|c| c.channel(channel_id).is_some())
+        let coms = &self.communities;
+        let ix = self.lookup.channels.borrow_mut().find(coms.seq(), channel_id, || {
+            coms.iter().enumerate().flat_map(|(i, c)| c.channels.iter().map(move |ch| (ch.channel_id.as_str(), i)))
+        });
+        ix.and_then(|i| coms.get(i))
     }
 
     /// `npubIsKnown`: someone we've talked with or let in, so their invites show their logo.
@@ -1841,11 +1881,60 @@ mod reposition_tests {
     use super::*;
 
     #[test]
+    fn a_lookup_finds_what_a_search_from_the_front_finds() {
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let check = |store: &Store| {
+            for c in store.chats.iter() {
+                let front = store.chats.iter().find(|x| x.id == c.id).unwrap();
+                assert!(std::ptr::eq(store.chat(&c.id).unwrap(), front));
+            }
+            assert!(store.chat("nobody").is_none());
+            assert!(store.community_of("nowhere").is_none());
+            for com in store.communities.iter() {
+                let front = store.communities.iter().find(|c| c.community_id == com.community_id).unwrap();
+                assert!(std::ptr::eq(store.community(&com.community_id).unwrap(), front));
+                for ch in &com.channels {
+                    let front = store.communities.iter().find(|c| c.channel(&ch.channel_id).is_some()).unwrap();
+                    assert!(std::ptr::eq(store.community_of(&ch.channel_id).unwrap(), front));
+                }
+            }
+        };
+        assert!(!store.communities.is_empty() && store.communities[0].channels.len() > 1);
+        check(&store);
+        let mut late = store.chats[0].clone();
+        late.id = "late".into();
+        store.chats.edit().push(late);
+        assert!(store.chat("late").is_some());
+        check(&store);
+        let gone = store.chats[0].id.clone();
+        store.chats.edit().retain(|c| c.id != gone);
+        assert!(store.chat(&gone).is_none());
+        check(&store);
+        store.chats.edit().reverse();
+        check(&store);
+        let mut fresh = store.communities[0].clone();
+        fresh.community_id = "fresh".into();
+        for ch in fresh.channels.iter_mut() {
+            ch.channel_id = format!("fresh-{}", ch.channel_id);
+        }
+        let first = fresh.channels[0].channel_id.clone();
+        store.communities.edit().push(fresh);
+        assert_eq!(store.community_of(&first).map(|c| c.community_id.as_str()), Some("fresh"));
+        check(&store);
+        let moved = store.communities[0].channels[1].channel_id.clone();
+        store.communities.edit()[0].channels.remove(1);
+        assert!(store.community_of(&moved).is_none());
+        check(&store);
+        store.communities.edit().clear();
+        assert!(store.community_of(&first).is_none() && store.community("fresh").is_none());
+    }
+
+    #[test]
     fn a_moved_chat_lands_where_a_full_resort_puts_it() {
         use vector_core::types::Message;
         let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let template = store.chats[0].clone();
-        store.chats.clear();
+        store.chats.edit().clear();
         let mut seed = 0x9e3779b97f4a7c15u64;
         let mut rand = move |n: u64| {
             seed ^= seed << 13;
@@ -1859,7 +1948,7 @@ mod reposition_tests {
             chat.created_at = rand(5);
             chat.messages = (0..rand(4)).map(|i| Message { id: format!("m{c}-{i}"), at: rand(8) * 1000, ..Default::default() }).collect();
             chat.messages.sort_by_key(|m| m.at);
-            store.chats.push(chat);
+            store.chats.edit().push(chat);
         }
         store.resort();
         for i in 0..2000u64 {

@@ -3689,9 +3689,9 @@ impl VectorApp {
                         .into_iter()
                         .map(|p| (p.id.clone(), Box::new(crate::data::UiProfile::from(p))))
                         .collect();
-                    store.chats = boot.chats;
+                    *store.chats.edit() = boot.chats;
                     store.resort();
-                    store.communities = boot.communities.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+                    *store.communities.edit() = boot.communities.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
                     store.hidden_banners = boot.hidden_banners;
                     store.art.extend(boot.art);
                 }
@@ -4018,7 +4018,7 @@ impl VectorApp {
             "voice_state" | "voice_levels" | "voice_presence" => self.voice_event(name, &payload, cx),
             "channel_purged" => {
                 if let Some(ch) = payload.get("channel_id").and_then(Value::as_str) {
-                    self.store.borrow_mut().chats.retain(|c| c.id != ch);
+                    self.store.borrow_mut().chats.edit().retain(|c| c.id != ch);
                     self.history_done.remove(ch);
                     if self.open.as_deref() == Some(ch) {
                         self.open = None;
@@ -4258,7 +4258,7 @@ impl VectorApp {
                         this.update(cx, |this, cx| {
                             let mut store = this.store.borrow_mut();
                             if store.chat(&chat.id).is_none() {
-                                store.chats.push(chat);
+                                store.chats.edit().push(chat);
                                 store.resort();
                             }
                             cx.notify();
@@ -6738,6 +6738,7 @@ impl VectorApp {
                     self.store
                         .borrow_mut()
                         .communities
+                        .edit()
                         .retain(|c| c.community_id != id);
                     self.leave_community();
                     return;
@@ -10592,7 +10593,7 @@ impl VectorApp {
             self.open_chat(frank.into(), window, cx);
             return;
         }
-        for c in &mut store.communities {
+        for c in store.communities.edit().iter_mut() {
             match lock {
                 "dissolved" => c.dissolved = true,
                 "perms" => c.channels.iter_mut().for_each(|ch| ch.my_permissions = Some("0".into())),
@@ -10792,7 +10793,7 @@ impl VectorApp {
                     chat_badge: store
                         .chats
                         .iter()
-                        .filter(|c| store.listed(c) && !store.is_request(c) && store.community_of(&c.id).is_none() && store.unread_count(c) > 0)
+                        .filter(|c| store.listed(c) && store.unread_count(c) > 0 && !store.is_request(c))
                         .count(),
                     update_dot: false,
                     on: Rc::new(move |id, window, cx| {
@@ -13197,7 +13198,7 @@ impl VectorApp {
                     {
                         let mut store = this.store.borrow_mut();
                         if store.chat(&chat.id).is_none() {
-                            store.chats.push(chat);
+                            store.chats.edit().push(chat);
                             store.resort();
                         }
                     }
@@ -13401,7 +13402,7 @@ impl VectorApp {
         store
             .chats
             .iter()
-            .filter(|c| store.listed(c) && c.id != me && store.community_of(&c.id).is_none() && store.unread_count(c) > 0)
+            .filter(|c| store.listed(c) && c.id != me && store.unread_count(c) > 0)
             .map(|c| c.id.clone())
             .collect()
     }
@@ -17716,7 +17717,7 @@ impl VectorApp {
                                 .filter_map(|v| serde_json::from_value(v).ok())
                                 .collect();
                             this.update_in(cx, |this, window, cx| {
-                                this.store.borrow_mut().communities = list;
+                                *this.store.borrow_mut().communities.edit() = list;
                                 this.open_community(id, window, cx);
                                 cx.notify();
                             })
@@ -17896,7 +17897,7 @@ impl VectorApp {
                         this.update_in(cx, |this, window, cx| {
                             // Kicked or banned before the join landed: the community is gone again.
                             let landed = list.iter().any(|c| c.community_id == community);
-                            this.store.borrow_mut().communities = list;
+                            *this.store.borrow_mut().communities.edit() = list;
                             if landed {
                                 this.open_community(community, window, cx);
                             } else {
@@ -18170,7 +18171,7 @@ impl VectorApp {
         let Some(cid) = self.community.as_ref().map(|v| v.id.clone()) else { return };
         let (category, index) = {
             let mut store = self.store.borrow_mut();
-            let Some(com) = store.communities.iter_mut().find(|c| c.community_id == cid) else { return };
+            let Some(com) = store.communities.edit().iter_mut().find(|c| c.community_id == cid) else { return };
             let Some(from) = com.channels.iter().position(|c| c.channel_id == moved) else { return };
             let (category, index) = match &at {
                 DropAt::Into(cat) => (Some(cat.clone()), 0),
@@ -18209,7 +18210,7 @@ impl VectorApp {
         let Some(cid) = self.community.as_ref().map(|v| v.id.clone()) else { return };
         let index = {
             let mut store = self.store.borrow_mut();
-            let Some(com) = store.communities.iter_mut().find(|c| c.community_id == cid) else { return };
+            let Some(com) = store.communities.edit().iter_mut().find(|c| c.community_id == cid) else { return };
             let Some(from) = com.categories.iter().position(|k| k.category_id == moved) else { return };
             let k = com.categories.remove(from);
             let Some(t) = com.categories.iter().position(|k| k.category_id == target) else {
@@ -18275,8 +18276,8 @@ impl VectorApp {
                 // A refresh that read back what is shown redraws nothing.
                 let changed = {
                     let mut store = this.store.borrow_mut();
-                    let mut changed = store.communities != list || store.hidden_banners != hidden;
-                    store.communities = list;
+                    let mut changed = *store.communities != list || store.hidden_banners != hidden;
+                    *store.communities.edit() = list;
                     store.hidden_banners = hidden;
                     if let Some((id, n)) = named {
                         changed |= store.nicknames.get(&id) != Some(&n);
