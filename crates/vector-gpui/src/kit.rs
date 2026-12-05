@@ -977,7 +977,7 @@ impl StateBar {
         let target = [shown as u8 as f32, long as u8 as f32, rgba.r, rgba.g, rgba.b, rgba.a];
         let key = self.key.clone();
         gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
-            let ([o, l, r, g, b, a], moving) = tween(&key, target, 0.13, window.is_first_shown_frame());
+            let ([o, l, r, g, b, a], moving) = tween(&key, target, 0.13, window.is_first_shown_frame() || gpui::animations_asleep());
             if moving {
                 window.request_animation_frame();
             }
@@ -1109,8 +1109,8 @@ struct Tween {
 }
 
 /// `key`'s values eased toward `to` over `secs` with CSS ease-out from wherever they stood when
-/// `to` last changed; the first sight, or a `settled` one, takes `to` as is. Also whether they
-/// are still moving.
+/// `to` last changed; the first sight, or a `settled` one (no frames would follow to ease it),
+/// takes `to` as is. Also whether they are still moving.
 fn tween(key: &SharedString, to: [f32; 6], secs: f32, settled: bool) -> ([f32; 6], bool) {
     TWEENS.with_borrow_mut(|all| {
         let now = web_time::Instant::now();
