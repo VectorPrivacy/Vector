@@ -10741,7 +10741,7 @@ impl VectorApp {
         let on_community = self.on_community_act(cx);
         match self.community.as_ref().and_then(|v| Some((v, store.community(&v.id)?))) {
             Some((view, com)) => {
-                crate::community::members_panel(&store, id, view, com, &on_community, &self.anchors, f32::from(window.viewport_size().height), cx).into_any_element()
+                crate::community::members_panel(&store, &self.store, id, view, com, &on_community, &self.anchors, f32::from(window.viewport_size().height), cx).into_any_element()
             }
             None => div().into_any_element(),
         }

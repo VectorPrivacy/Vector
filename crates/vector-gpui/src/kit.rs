@@ -1965,8 +1965,11 @@ pub type Anchors = std::rc::Rc<std::cell::RefCell<std::collections::HashMap<Shar
 /// Records its parent's bounds under `key` as it paints.
 pub fn anchor(anchors: &Anchors, key: SharedString) -> impl IntoElement {
     let anchors = anchors.clone();
-    gpui::canvas(move |b, _, _| {
-        anchors.borrow_mut().insert(key, b);
+    // Through `place`, so a keyed row replayed elsewhere moves its anchor with it.
+    gpui::canvas(move |b, window, _| {
+        window.place(b, std::rc::Rc::new(move |b| {
+            anchors.borrow_mut().insert(key.clone(), b);
+        }));
     }, |_, _, _, _| {})
     .absolute()
     .inset_0()

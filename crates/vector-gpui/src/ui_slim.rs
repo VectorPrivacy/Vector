@@ -1288,6 +1288,7 @@ impl VectorApp {
         let roster = crate::community::roster(
             div().id("group-overview-members").p(px(6.)).rounded(px(8.)).border_1().border_color(ca(57, 57, 57, 0.5)),
             store,
+            &self.store,
             chat,
             view,
             com,

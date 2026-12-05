@@ -901,6 +901,31 @@ fn status_line(text: &str) -> AnyElement {
         .into_any_element()
 }
 
+/// A roster row drawn again only when the roster's data changes: a hover or a scroll replays it.
+fn keyed_member_row(
+    shared: &std::rc::Rc<std::cell::RefCell<Store>>,
+    cid: &str,
+    npub: &str,
+    owner: bool,
+    colour: Option<u32>,
+    unlisted: Option<&str>,
+    on: &OnAct,
+    anchors: &crate::kit::Anchors,
+) -> impl IntoElement {
+    use std::hash::{Hash, Hasher};
+    let slim = crate::theme::is_slim();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (owner, colour, unlisted, slim).hash(&mut h);
+    let id = gpui::ElementId::Name(SharedString::from(format!("member-row-{npub}")));
+    let style = gpui::StyleRefinement::default().w_full().h(px(if slim { 46. } else { 40. }));
+    let (shared, cid, npub, unlisted, on, anchors) =
+        (shared.clone(), cid.to_string(), npub.to_string(), unlisted.map(str::to_string), on.clone(), anchors.clone());
+    gpui::keyed(id, h.finish(), style, move |_, _| {
+        gpui::draw_stats::probe("roster_row", std::time::Duration::ZERO);
+        member_row(&shared.borrow(), &cid, &npub, owner, colour, unlisted.as_deref(), &on, &anchors).into_any_element()
+    })
+}
+
 fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<u32>, unlisted: Option<&str>, on: &OnAct, anchors: &crate::kit::Anchors) -> impl IntoElement {
     let status = store
         .profiles
@@ -1053,6 +1078,7 @@ fn roster_key(store: &Store, open: &str, view: &View, com: &Community, query: &s
 pub fn roster<E: ParentElement>(
     d: E,
     store: &Store,
+    shared: &std::rc::Rc<std::cell::RefCell<Store>>,
     open: &str,
     view: &View,
     com: &Community,
@@ -1246,8 +1272,7 @@ pub fn roster<E: ParentElement>(
                 .when(!closed, |d| {
                     d.when(skip > 0, |d| d.child(div().h(px(skip as f32 * row_h))))
                         .children(list.into_iter().skip(skip).take(take).map(|n| {
-                            gpui::draw_stats::probe("roster_row", std::time::Duration::ZERO);
-                            member_row(store, &com.community_id, n, owner == Some(n.as_str()), colour(n), view.unlisted.get(n.as_str()).map(String::as_str), on, anchors)
+                            keyed_member_row(shared, &com.community_id, n, owner == Some(n.as_str()), colour(n), view.unlisted.get(n.as_str()).map(String::as_str), on, anchors)
                         }))
                         .when(after > 0, |d| d.child(div().h(px(after as f32 * row_h))))
                 })
@@ -1290,6 +1315,7 @@ static WINDOWED_ROSTER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 
 /// `#group-overview`: the search over the roster.
 pub fn members_panel(
     store: &Store,
+    shared: &std::rc::Rc<std::cell::RefCell<Store>>,
     open: &str,
     view: &View,
     com: &Community,
@@ -1356,7 +1382,7 @@ pub fn members_panel(
                         (*WINDOWED_ROSTER && from == 0.).then_some((0., (viewport_h + UNLAID_SLACK) / 2.))
                     };
                     let probe = gpui::draw_stats::probe_start();
-                    let d = roster(d, store, open, view, com, on, anchors, visible, cx);
+                    let d = roster(d, store, shared, open, view, com, on, anchors, visible, cx);
                     gpui::draw_stats::probe_since("roster_build", probe);
                     d
                 }),
