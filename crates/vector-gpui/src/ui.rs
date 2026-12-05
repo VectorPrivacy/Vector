@@ -9485,10 +9485,12 @@ fn chat_list(
                         let chat_id = chat.id.clone();
                         // Its "2m"-style time ages with the clock, which notifies nothing.
                         let minute = data::ago_key(st.now_ms(), chat.messages.last().map_or(0, |m| m.at));
+                        // Opening a chat moves the open-row bar, which a replay would leave behind.
+                        let key = minute ^ u64::from(open.as_deref() == Some(chat.id.as_str())) << 63;
                         drop(st);
                         let (store, open, view, pin_keys) = (store.clone(), open.clone(), view.clone(), pin_keys.clone());
                         // A row redraws when the list's data changes; a scroll only moves its last drawing.
-                        let row = gpui::keyed(id, minute, gpui::StyleRefinement::default().w(px(list_w() - 9.)).h(px(ROW_PITCH)), move |_, _| {
+                        let row = gpui::keyed(id, key, gpui::StyleRefinement::default().w(px(list_w() - 9.)).h(px(ROW_PITCH)), move |_, _| {
                             let store = store.borrow();
                             match store.chats.get(idx).filter(|c| c.id == chat_id) {
                                 Some(chat) => wide_chat_row(&store, chat, open.as_deref(), archived, &view, &pin_keys),
