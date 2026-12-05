@@ -4792,7 +4792,7 @@ impl Window {
             traversal_order.sort_by_key(|ix| self.next_frame.deferred_draws[*ix].priority);
 
             for deferred_draw_ix in traversal_order {
-                let (element, parent_node, current_view, rem_size, absolute_offset, prepaint_range, opacity, zoom, muted) = {
+                let (element, parent_node, current_view, rem_size, absolute_offset, prepaint_range, opacity, zoom, muted, content_mask) = {
                     let deferred_draw = &mut self.next_frame.deferred_draws[deferred_draw_ix];
                     self.element_id_stack
                         .clone_from(&deferred_draw.element_id_stack);
@@ -4808,6 +4808,7 @@ impl Window {
                         deferred_draw.opacity,
                         deferred_draw.zoom,
                         deferred_draw.input_muted,
+                        deferred_draw.content_mask.clone(),
                     )
                 };
                 self.next_frame.dispatch_tree.set_active_node(parent_node);
@@ -4816,13 +4817,16 @@ impl Window {
                 if let Some(mut element) = element {
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
-                            window.with_rem_size(Some(rem_size), |window| {
-                                window.with_absolute_element_offset(absolute_offset, |window| {
-                                    let opacity = (opacity < 1.).then_some(opacity);
-                                    window.with_zoom_state(zoom, |window| {
-                                        window.with_input_muted(muted, |window| {
-                                            window.with_element_opacity(opacity, |window| element.prepaint(window, cx))
-                                        })
+                            // Hit areas take the clip its painting does.
+                            window.with_content_mask(content_mask, |window| {
+                                window.with_rem_size(Some(rem_size), |window| {
+                                    window.with_absolute_element_offset(absolute_offset, |window| {
+                                        let opacity = (opacity < 1.).then_some(opacity);
+                                        window.with_zoom_state(zoom, |window| {
+                                            window.with_input_muted(muted, |window| {
+                                                window.with_element_opacity(opacity, |window| element.prepaint(window, cx))
+                                            })
+                                        });
                                     });
                                 });
                             });
