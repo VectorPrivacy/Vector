@@ -36,14 +36,14 @@ struct Size {
 
 // SAFETY: laid out as CGSize, two doubles.
 unsafe impl Encode for Size {
-    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]); // i18n-exempt: ABI and type encoding names
 }
 
-extern "C-unwind" fn open(_: &AnyObject, _: Sel, _: *mut AnyObject) {
+extern "C-unwind" fn open(_: &AnyObject, _: Sel, _: *mut AnyObject) { // i18n-exempt: ABI and type encoding names
     send(Event::Open);
 }
 
-extern "C-unwind" fn quit(_: &AnyObject, _: Sel, _: *mut AnyObject) {
+extern "C-unwind" fn quit(_: &AnyObject, _: Sel, _: *mut AnyObject) { // i18n-exempt: ABI and type encoding names
     send(Event::Quit);
 }
 
@@ -54,8 +54,8 @@ fn target_class() -> &'static AnyClass {
         let mut decl = ClassBuilder::new(c"VectorTrayTarget", class!(NSObject)).expect("VectorTrayTarget");
         // SAFETY: the signatures match the selectors' (an action takes its sender).
         unsafe {
-            decl.add_method(sel!(trayOpen:), open as extern "C-unwind" fn(_, Sel, *mut AnyObject));
-            decl.add_method(sel!(trayQuit:), quit as extern "C-unwind" fn(_, Sel, *mut AnyObject));
+            decl.add_method(sel!(trayOpen:), open as extern "C-unwind" fn(_, Sel, *mut AnyObject)); // i18n-exempt: ABI and type encoding names
+            decl.add_method(sel!(trayQuit:), quit as extern "C-unwind" fn(_, Sel, *mut AnyObject)); // i18n-exempt: ABI and type encoding names
         }
         decl.register() as *const AnyClass as usize
     });

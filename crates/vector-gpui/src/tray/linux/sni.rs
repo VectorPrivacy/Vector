@@ -33,7 +33,7 @@ struct Item {
 impl Item {
     #[zbus(property)]
     fn category(&self) -> &str {
-        "Communications"
+        "Communications" // i18n-exempt: StatusNotifierItem protocol value
     }
 
     #[zbus(property)]
@@ -48,7 +48,7 @@ impl Item {
 
     #[zbus(property)]
     fn status(&self) -> &str {
-        "Active"
+        "Active" // i18n-exempt: StatusNotifierItem protocol value
     }
 
     #[zbus(property)]

@@ -150,7 +150,7 @@ pub(super) fn run(rx: Receiver<Command>, events: UnboundedSender<Event>, shown: 
         return;
     }
     let _ = conn.change_property32(xproto::PropMode::REPLACE, window, atoms.xembed_info, atoms.xembed_info, &[0, 1]);
-    let _ = conn.change_property8(xproto::PropMode::REPLACE, window, xproto::AtomEnum::WM_CLASS, xproto::AtomEnum::STRING, b"vector\0Vector\0");
+    let _ = conn.change_property8(xproto::PropMode::REPLACE, window, xproto::AtomEnum::WM_CLASS, xproto::AtomEnum::STRING, b"vector\0Vector\0"); // i18n-exempt: X11 WM_CLASS
     // Learns of a tray appearing later through MANAGER on the root.
     let _ = conn.change_window_attributes(screen.root, &xproto::ChangeWindowAttributesAux::new().event_mask(xproto::EventMask::STRUCTURE_NOTIFY));
     let shared = Arc::new(Shared { conn, root: screen.root, window, depth, atoms, size: Mutex::new((24, 24)), look: Mutex::new(None) });
