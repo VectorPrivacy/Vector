@@ -166,11 +166,17 @@ fn translates(model: &str) -> bool {
 
 /// Whether a voice note in Whisper's `lang` goes through Whisper's own translation first.
 pub fn whisper_first(model: &str, lang: &str, to: &str) -> bool {
-    if lang == "en" || !translates(model) {
+    let from = vector_translate::model_lang(lang, "");
+    through_whisper(model, lang, super::translate::hy_translates(&from, to), super::translate::supported(&from, to))
+}
+
+/// Whisper's English beats Firefox on the transcripts in [`WHISPER_FIRST`], not Hy, so a chosen Hy
+/// takes them; a language no engine here reads goes through Whisper's English either way.
+fn through_whisper(model: &str, lang: &str, hy: bool, supported: bool) -> bool {
+    if lang == "en" || !translates(model) || hy {
         return false;
     }
-    let from = vector_translate::model_lang(lang, "");
-    WHISPER_FIRST.contains(&lang) || !super::translate::supported(&from, to)
+    WHISPER_FIRST.contains(&lang) || !supported
 }
 
 async fn translate(text: String, from: &str, to: &str) -> Option<String> {
@@ -265,7 +271,7 @@ fn fixture() -> Option<whisper::TranscriptionResult> {
 
 #[cfg(test)]
 mod tests {
-    use super::whisper_first;
+    use super::{through_whisper, whisper_first};
 
     #[test]
     fn weak_transcripts_go_through_whisper_english_where_the_model_translates() {
@@ -282,5 +288,12 @@ mod tests {
         assert!(whisper_first("small", "sw", "en"));
         assert!(whisper_first("medium", "cy", "es"));
         assert!(!whisper_first("tiny", "sw", "en"));
+    }
+
+    #[test]
+    fn a_chosen_hy_translates_transcripts_itself() {
+        assert!(through_whisper("small", "hi", false, true), "Firefox: Whisper's English first");
+        assert!(!through_whisper("small", "hi", true, true), "Hy chosen: Hy reads the Hindi");
+        assert!(!through_whisper("small", "sw", true, false), "Hy reads what Firefox lacks");
     }
 }

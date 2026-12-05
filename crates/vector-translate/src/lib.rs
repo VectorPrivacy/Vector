@@ -201,8 +201,12 @@ pub fn detect_among(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, rea
     let reader_alone: f32 = (0..p.len()).filter(|&i| theirs(i)).map(|i| p[i]).sum();
     let readers_own = alone_top.is_some_and(theirs) || reader_alone >= SURE;
     if let Some(prior) = prior {
+        // A word or two is guessed with confidence it doesn't earn: the writer's habits weigh
+        // twice as much against it.
+        let short = short(&prose);
         for (a, b) in p.iter_mut().zip(prior) {
-            *a *= PRIOR_FLOOR + b;
+            let w = PRIOR_FLOOR + b;
+            *a *= if short { w * w } else { w };
         }
         let sum: f32 = p.iter().sum();
         p.iter_mut().for_each(|a| *a /= sum);
@@ -451,6 +455,11 @@ impl Translator {
 
     pub fn prefers_hy(&self) -> bool {
         self.prefer_hy.load(Ordering::Relaxed)
+    }
+
+    /// Whether `from` into `to` goes to Hy: it's chosen, on, and reads both.
+    pub fn hy_translates(&self, from: &str, to: &str) -> bool {
+        self.hy() && self.prefers_hy() && hy_reads(from) && hy_reads(to)
     }
 
     /// Hy on, with its model and where it runs, or off.

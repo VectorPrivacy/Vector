@@ -54,6 +54,10 @@ pub struct Translation {
     known: Option<String>,
     /// Bumped on every change, so the row redraws.
     pub rev: u32,
+    /// When it started translating, while it is.
+    since: Option<web_time::Instant>,
+    /// Translating for longer than [`SLOW`]: Auto Translate shows it's waiting.
+    slow: bool,
 }
 
 impl Translation {
@@ -76,6 +80,9 @@ pub enum Job {
     Download { need: Need, progress: Arc<AtomicU32> },
 }
 
+/// How long an automatic translation runs before its message shows it's waiting.
+pub const SLOW: std::time::Duration = std::time::Duration::from_millis(200);
+
 #[derive(Default)]
 pub struct Translations {
     by_msg: HashMap<String, Translation>,
@@ -86,6 +93,24 @@ pub struct Translations {
 impl Translations {
     pub fn get(&self, id: &str) -> Option<&Translation> {
         self.by_msg.get(id)
+    }
+
+    /// Marks automatic translations running past [`SLOW`]; whether any changed.
+    pub fn mark_slow(&mut self) -> bool {
+        let mut any = false;
+        for t in self.by_msg.values_mut() {
+            if !t.slow && matches!(t.phase, Phase::Working) && t.since.is_some_and(|s| s.elapsed() >= SLOW) {
+                t.slow = true;
+                t.rev = t.rev.wrapping_add(1);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// An automatic translation still running past [`SLOW`], which has no tag of its own yet.
+    pub fn waiting(&self, id: &str) -> bool {
+        self.by_msg.get(id).is_some_and(|t| t.slow && t.hidden && matches!(t.phase, Phase::Working))
     }
 
     /// The row's part of its redraw key.
@@ -101,6 +126,8 @@ impl Translations {
     fn set(&mut self, id: &str, phase: Phase) {
         if let Some(t) = self.by_msg.get_mut(id) {
             t.hidden = t.auto && !matches!(phase, Phase::Ready { .. } | Phase::Need { .. } | Phase::Downloading { .. });
+            t.since = matches!(phase, Phase::Working).then(web_time::Instant::now);
+            t.slow = false;
             t.phase = phase;
             t.open = true;
             t.rev = t.rev.wrapping_add(1);
@@ -123,7 +150,7 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: false, known: None, rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: false, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: false, known: None, rev: 0, since: Some(web_time::Instant::now()), slow: false },
         );
         Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: true, from: None, to })
     }
@@ -145,7 +172,7 @@ impl Translations {
         let rev = self.by_msg.get(id).map_or(0, |t| t.rev.wrapping_add(1));
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Ready { text, from: from.clone() }, open: true, hidden: false, to, source, writer: Default::default(), auto: false, known: Some(from), rev },
+            Translation { phase: Phase::Ready { text, from: from.clone() }, open: true, hidden: false, to, source, writer: Default::default(), auto: false, known: Some(from), rev, since: None, slow: false },
         );
     }
 
@@ -169,7 +196,7 @@ impl Translations {
         }
         self.by_msg.insert(
             id.to_string(),
-            Translation { phase: Phase::Working, open: true, hidden: true, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: true, known: None, rev: 0 },
+            Translation { phase: Phase::Working, open: true, hidden: true, to: to.clone(), source: text.to_string(), writer: writer.clone(), auto: true, known: None, rev: 0, since: Some(web_time::Instant::now()), slow: false },
         );
         Some(Job::Translate { id: id.to_string(), text: text.to_string(), writer: writer.clone(), asked: false, from: None, to })
     }

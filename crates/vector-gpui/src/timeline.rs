@@ -1017,15 +1017,17 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
         }
         trail.push(Atom::Gap(6.));
         trail.push(tag);
+    } else if ctx.translations.waiting(&m.id) {
+        trail.push(Atom::Ring(None));
     }
     if !trail.is_empty() {
-        match blocks.last_mut() {
-            Some(Block::Para(p)) if p.kind == ParaKind::Text || p.kind == ParaKind::Sub => {
+        match last_para(&mut blocks) {
+            Some(p) => {
                 let mut atoms: Vec<Atom> = p.atoms.iter().cloned().collect();
                 atoms.extend(trail);
                 p.atoms = atoms.into();
             }
-            _ => blocks.push(Block::Para(Para {
+            None => blocks.push(Block::Para(Para {
                 atoms: trail.into(),
                 base: base_look(),
                 kind: ParaKind::Text,
@@ -1778,6 +1780,17 @@ pub fn countdown(secs: u64) -> String {
 }
 
 /// `(edited)` (and later marks) at the end of the text's last line.
+/// The paragraph a message's text ends on, inside a closing quote, list item or heading too, so
+/// marks after it sit on its last line; `None` when it ends on code, a table or a rule.
+fn last_para(blocks: &mut [Block]) -> Option<&mut Para> {
+    match blocks.last_mut()? {
+        Block::Para(p) => Some(p),
+        Block::Quote(inner) => last_para(inner),
+        Block::List { items, .. } => last_para(items.last_mut()?),
+        _ => None,
+    }
+}
+
 fn trailing_atoms(m: &Message) -> Vec<Atom> {
     let mut out = Vec::new();
     if m.edited {

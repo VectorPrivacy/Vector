@@ -184,6 +184,16 @@ impl VectorApp {
             Job::Translate { id, text, writer, asked, from, to } => {
                 let rx = backend::translate::translate(text, writer, asked, from, to);
                 cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(crate::translation::SLOW).await;
+                    this.update(cx, |this, cx| {
+                        if this.translations.borrow_mut().mark_slow() {
+                            crate::pane::notify(&this.panes.timeline, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                cx.spawn(async move |this, cx| {
                     let Ok(outcome) = rx.await else { return };
                     this.update(cx, |this, cx| {
                         let next = this.translations.borrow_mut().landed(&id, outcome, backend::translate::need_bytes);

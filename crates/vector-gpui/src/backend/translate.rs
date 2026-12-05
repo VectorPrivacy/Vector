@@ -132,6 +132,11 @@ pub fn hy_remove() {
     super::device::set(HY_KEY, "0");
 }
 
+/// Whether `from` into `to` goes to Hy-MT3 here, chosen and able.
+pub fn hy_translates(from: &str, to: &str) -> bool {
+    translator().is_some_and(|t| t.hy_translates(from, to))
+}
+
 /// Whether `from` can be translated into `to` here, with models to download or without.
 pub fn supported(from: &str, to: &str) -> bool {
     translator().map_or_else(|| route(from, to).is_some(), |t| t.supported(from, to))
