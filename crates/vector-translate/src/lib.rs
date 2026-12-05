@@ -1011,6 +1011,31 @@ fn best_cased(engine: &fxtranslate::engine::Engine, src: &str) -> String {
     if score2 > score { out2 } else { out }
 }
 
+/// `out` without the emoji `src` doesn't have: a model that sees the whole message invents them.
+pub(crate) fn drop_new_emoji(src: &str, out: &str) -> String {
+    let pict = |c: &char| matches!(*c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF);
+    let mut have: Vec<char> = src.chars().filter(pict).collect();
+    if out.chars().filter(pict).all(|c| have.contains(&c)) {
+        return out.to_string();
+    }
+    let mut kept = String::with_capacity(out.len());
+    let mut chars = out.chars().peekable();
+    while let Some(c) = chars.next() {
+        if pict(&c) {
+            if let Some(i) = have.iter().position(|h| *h == c) {
+                have.swap_remove(i);
+            } else {
+                while chars.peek().is_some_and(|n| matches!(*n as u32, 0xFE0F | 0x200D | 0x1F3FB..=0x1F3FF)) {
+                    chars.next();
+                }
+                continue;
+            }
+        }
+        kept.push(c);
+    }
+    kept.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// `out` without emoji: prose reaches the models without any, so each one is invented.
 fn without_emoji(out: &str) -> std::borrow::Cow<'_, str> {
     let pict = |c: char| matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0xFE0F | 0x200D);
@@ -1114,6 +1139,13 @@ mod tests {
         assert!(!failed_output("haha ja ja ja", "haha ja ja ja ok", "en"));
         assert!(!failed_output("Tom kommt", "Tom is coming", "en"));
         assert!(!failed_output("🎉", "🎉", "en"), "nothing to translate");
+    }
+
+    #[test]
+    fn emoji_the_source_lacks_are_dropped() {
+        assert_eq!(drop_new_emoji("好的～明天见", "Alright~ See you tomorrow ❤️"), "Alright~ See you tomorrow");
+        assert_eq!(drop_new_emoji("Danke 🎉", "Thanks 🎉"), "Thanks 🎉");
+        assert_eq!(drop_new_emoji("Hallo\nWelt", "Hello\nWorld"), "Hello\nWorld");
     }
 
     #[test]

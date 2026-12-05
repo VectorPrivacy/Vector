@@ -134,14 +134,15 @@ fn names(code: &str) -> Option<(&'static str, &'static str)> {
     LANGUAGES.iter().find(|(c, _, _)| *c == code).map(|(_, en, zh)| (*en, *zh))
 }
 
-/// Tencent's default translation prompt: in Chinese when Chinese is on either side.
+/// Tencent's default translation prompt, in Chinese when Chinese is on either side, naming the
+/// language translated from: left to guess, the model misreads short lines ("takk" as "call").
 pub fn prompt(from: &str, to: &str, text: &str) -> Option<String> {
     let (from, to) = (code(from)?, code(to)?);
-    let (en, zh) = names(to)?;
+    let ((src_en, src_zh), (en, zh)) = (names(from)?, names(to)?);
     Some(if from.starts_with("zh") || to.starts_with("zh") {
-        format!("将以下文本翻译为{zh}，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}")
+        format!("将以下{src_zh}文本翻译为{zh}，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}")
     } else {
-        format!("Translate the following text into {en}. Note that you should only output the translated result without any additional explanation:\n\n{text}")
+        format!("Translate the following {src_en} text into {en}. Note that you should only output the translated result without any additional explanation:\n\n{text}")
     })
 }
 

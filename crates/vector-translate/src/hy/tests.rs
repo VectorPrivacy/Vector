@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn prompts_follow_tencents_templates() {
-    assert!(prompt("en", "pt", "hi").unwrap().starts_with("Translate the following text into Portuguese."));
-    assert!(prompt("zh-Hans", "en", "你好").unwrap().starts_with("将以下文本翻译为英语"));
-    assert!(prompt("en", "zh-Hant", "hi").unwrap().starts_with("将以下文本翻译为繁体中文"));
+    assert!(prompt("en", "pt", "hi").unwrap().starts_with("Translate the following English text into Portuguese."));
+    assert!(prompt("zh-Hans", "en", "你好").unwrap().starts_with("将以下中文文本翻译为英语"));
+    assert!(prompt("en", "zh-Hant", "hi").unwrap().starts_with("将以下英语文本翻译为繁体中文"));
     assert!(prompt("en", "xx", "hi").is_none());
     assert_eq!(LANGUAGES.len(), 102);
 }

@@ -131,6 +131,11 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
 /// The whole message in one pass, so a sentence around a link or mention keeps its sense; if the
 /// model altered anything that must pass through, each prose piece alone instead.
 pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
+    let squeezed = crate::squeeze(text);
+    Ok(crate::drop_new_emoji(text, &whole_or_pieces(hy, from, to, &squeezed)?))
+}
+
+fn whole_or_pieces(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
     let pieces = text::split(text);
     let keeps: Vec<&str> = pieces.iter().filter_map(|p| match p {
         text::Piece::Keep(s) if !s.trim().is_empty() => Some(s.trim()),
