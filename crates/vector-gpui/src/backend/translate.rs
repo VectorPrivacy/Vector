@@ -23,6 +23,9 @@ const HY_KEY: &str = "translate_hy";
 /// Hy's measured decode speed here, tokens a second.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 const HY_SPEED_KEY: &str = "translate_hy_speed";
+/// Where Hy measured fastest here: `gpu` or `cpu`.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+const HY_DEVICE_KEY: &str = "translate_hy_device";
 
 static TR: OnceLock<Translator> = OnceLock::new();
 /// Directions installed, and whether the detector is: read from disk once, then kept as
@@ -121,9 +124,20 @@ pub fn choose_hy(on: bool) {
 }
 
 #[cfg(not(target_family = "wasm"))]
+/// Where Hy runs here: the device measured fastest, else the first it may run on.
+fn hy_device() -> Option<hy::Device> {
+    let first = hy_candidate()?;
+    Some(match super::device::get(HY_DEVICE_KEY).as_deref() {
+        Some("gpu") => hy::Device::Gpu,
+        Some("cpu") => hy::Device::Cpu { threads: hy::cpu_threads(phone()) },
+        _ => first,
+    })
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn apply_hy() {
     let Some(tr) = translator() else { return };
-    let config = match (hy_candidate(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
+    let config = match (hy_device(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
         (Some(device), true) => Some(hy::service::Config { path: tr.store().hy_path(), device }),
         _ => None,
     };
@@ -135,7 +149,8 @@ fn apply_hy() {
 /// Fetches Hy's model, measures this device on it, and switches Hy on where it's fast enough.
 pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
-    let device = hy_candidate().ok_or_else(|| crate::t::translate_unsaved().to_string())?;
+    hy_candidate().ok_or_else(|| crate::t::translate_unsaved().to_string())?;
+    let devices = hy::devices(super::transcribe::memory_mb(), phone());
     if !store.has_hy() {
         let mut done = 0;
         fetch(&hy::FILE, &|| store.hy_sink(), Some(hy::url()), &progress, &mut done, hy::FILE.size).await?;
@@ -144,11 +159,20 @@ pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     let (tx, rx) = futures::channel::oneshot::channel();
     let path = store.hy_path();
     let measured = std::thread::Builder::new().name("translate-hy-measure".into()).spawn(move || {
-        let _ = tx.send(hy::measure(&path, device));
+        let speeds: Vec<(hy::Device, Result<f32, String>)> = devices.into_iter().map(|d| (d, hy::measure(&path, d))).collect();
+        let _ = tx.send(speeds);
     });
     measured.map_err(|e| e.to_string())?;
-    let speed = rx.await.map_err(|_| crate::t::translate_unsaved().to_string())??;
-    vector_core::log_info!("[Translate] Hy-MT3 decodes {speed:.1} tokens/s here");
+    let speeds = rx.await.map_err(|_| crate::t::translate_unsaved().to_string())?;
+    for (d, s) in &speeds {
+        vector_core::log_info!("[Translate] Hy-MT3 on {d:?}: {s:?} tokens/s");
+    }
+    let (device, speed) = speeds
+        .into_iter()
+        .filter_map(|(d, s)| s.ok().map(|s| (d, s)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .ok_or_else(|| crate::t::translate_unsaved().to_string())?;
+    super::device::set(HY_DEVICE_KEY, if device == hy::Device::Gpu { "gpu" } else { "cpu" });
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
     choose_hy(hy::Fit::of(speed) != hy::Fit::No);
     Ok(())

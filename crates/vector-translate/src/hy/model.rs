@@ -94,6 +94,10 @@ pub struct Model {
     n_past: usize,
     pub device: Device,
     pub weight_bytes: usize,
+    /// The weights it reads in place from the file rather than a copy.
+    pub mapped: bool,
+    /// Kept while `bufs` point into it; dropped after them.
+    _map: Option<memmap2::Mmap>,
 }
 
 // The ggml handles are owned by this value and used from one thread at a time.
@@ -106,7 +110,8 @@ fn cs(s: &str) -> CString {
 impl Model {
     pub fn load(path: &Path, device: Device) -> Result<Model, String> {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        // SAFETY: the file is read-only and outlives the map, which is dropped before return.
+        // SAFETY: the model file is only ever replaced whole, never written in place; the map
+        // lives as long as the weights that may point into it.
         let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
         let cpath = CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
         let mut meta: *mut g::ggml_context = null_mut();
@@ -115,14 +120,14 @@ impl Model {
             if gg.is_null() || meta.is_null() {
                 return Err("not a GGUF file".into());
             }
-            let r = Self::from_gguf(gg, meta, &map, device);
+            let r = Self::from_gguf(gg, meta, map, device);
             gguf_free(gg);
             g::ggml_free(meta);
             r
         }
     }
 
-    unsafe fn from_gguf(gg: *mut gguf_context, meta: *mut g::ggml_context, map: &[u8], device: Device) -> Result<Model, String> {
+    unsafe fn from_gguf(gg: *mut gguf_context, meta: *mut g::ggml_context, map: memmap2::Mmap, device: Device) -> Result<Model, String> {
         unsafe {
             let key = |k: &str| gguf_find_key(gg, cs(k).as_ptr());
             let u32k = |k: &str| {
@@ -175,7 +180,9 @@ impl Model {
             let mut device = device;
             let mut backend = null_mut();
             if device == Device::Gpu {
-                backend = g::ggml_backend_init_by_type(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU, null());
+                if let Some((d, _)) = gpu() {
+                    backend = g::ggml_backend_dev_init(d, null());
+                }
                 if backend.is_null() {
                     device = Device::Cpu { threads: super::cpu_threads(false) };
                 }
@@ -270,11 +277,44 @@ impl Model {
                 g::ggml_backend_buffer_free(p);
             }
 
+            let base = gguf_get_data_offset(gg);
+            let at = |src: *mut g::ggml_tensor| -> Result<(usize, usize), String> {
+                let off = base + gguf_get_tensor_offset(gg, gguf_find_tensor(gg, g::ggml_get_name(src)));
+                let n = g::ggml_nbytes(src);
+                if off + n > map.len() { Err("truncated model file".into()) } else { Ok((off, n)) }
+            };
+            // A GPU that reads host memory (Apple's unified memory) uses the weights where they
+            // lie in the file's pages: nothing copied, and a reload after an idle unload is the
+            // page cache. The CPU repacks most matrices anyway, so it copies.
+            let mut props: g::ggml_backend_dev_props = std::mem::zeroed();
+            g::ggml_backend_dev_get_props(dev, &mut props);
+            let mapped = if device == Device::Gpu && props.caps.buffer_from_host_ptr {
+                let largest = placed.iter().map(|&(src, _)| g::ggml_nbytes(src)).max().unwrap_or(0);
+                let b = g::ggml_backend_dev_buffer_from_host_ptr(dev, map.as_ptr() as *mut c_void, map.len(), largest);
+                (!b.is_null()).then_some(b)
+            } else {
+                None
+            };
             let mut bufs = vec![];
             let mut ctxs = vec![];
+            let mut weight_bytes = 0;
             for &(b, c) in &groups {
                 if g::ggml_get_first_tensor(c).is_null() {
                     g::ggml_free(c);
+                    continue;
+                }
+                ctxs.push(c);
+                if b == plain && let Some(m) = mapped {
+                    let mut t = g::ggml_get_first_tensor(c);
+                    while !t.is_null() {
+                        let src = placed.iter().find(|&&(_, d)| d == t).map(|&(s, _)| s).ok_or("lost a tensor")?;
+                        let (off, n) = at(src)?;
+                        if g::ggml_backend_tensor_alloc(m, t, map.as_ptr().add(off) as *mut c_void) != g::ggml_status_GGML_STATUS_SUCCESS {
+                            return Err("could not map the model".into());
+                        }
+                        weight_bytes += n;
+                        t = g::ggml_get_next_tensor(c, t);
+                    }
                     continue;
                 }
                 let buf = g::ggml_backend_alloc_ctx_tensors_from_buft(c, b);
@@ -283,17 +323,18 @@ impl Model {
                 }
                 g::ggml_backend_buffer_set_usage(buf, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
                 bufs.push(buf);
-                ctxs.push(c);
+                let mut t = g::ggml_get_first_tensor(c);
+                while !t.is_null() {
+                    let src = placed.iter().find(|&&(_, d)| d == t).map(|&(s, _)| s).ok_or("lost a tensor")?;
+                    let (off, n) = at(src)?;
+                    g::ggml_backend_tensor_set(t, map.as_ptr().add(off) as *const c_void, 0, n);
+                    weight_bytes += n;
+                    t = g::ggml_get_next_tensor(c, t);
+                }
             }
-            let base = gguf_get_data_offset(gg);
-            let mut weight_bytes = 0;
-            for &(src, dst) in &placed {
-                let id = gguf_find_tensor(gg, g::ggml_get_name(src));
-                let off = base + gguf_get_tensor_offset(gg, id);
-                let n = g::ggml_nbytes(src);
-                let bytes = map.get(off..off + n).ok_or("truncated model file")?;
-                g::ggml_backend_tensor_set(dst, bytes.as_ptr() as *const c_void, 0, n);
-                weight_bytes += n;
+            if let Some(m) = mapped {
+                g::ggml_backend_buffer_set_usage(m, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+                bufs.push(m);
             }
             let get = |n: &str| -> Result<*mut g::ggml_tensor, String> {
                 let c = cs(n);
@@ -354,6 +395,8 @@ impl Model {
                 n_past: 0,
                 device,
                 weight_bytes,
+                mapped: mapped.is_some(),
+                _map: mapped.is_some().then_some(map),
             })
         }
     }
@@ -474,6 +517,18 @@ impl Drop for Model {
                 g::ggml_threadpool_free(self.pool);
             }
         }
+    }
+}
+
+/// The GPU Hy would run on, a discrete one before an integrated one, and its free memory.
+pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize)> {
+    unsafe {
+        let devs: Vec<g::ggml_backend_dev_t> = (0..g::ggml_backend_dev_count()).map(|i| g::ggml_backend_dev_get(i)).collect();
+        let of = |kind| devs.iter().copied().find(|&d| g::ggml_backend_dev_type(d) == kind);
+        let d = of(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU).or_else(|| of(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU))?;
+        let (mut free, mut total) = (0usize, 0usize);
+        g::ggml_backend_dev_memory(d, &mut free, &mut total);
+        Some((d, free))
     }
 }
 
