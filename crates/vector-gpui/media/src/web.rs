@@ -543,6 +543,132 @@ export function cancel() { live?.end(); live = null; }
     }
 }
 
+/// Whisper in the page's workers (`web/whisper.js`), under the native module's names.
+pub mod whisper {
+    use std::sync::Mutex;
+    use wasm_bindgen::prelude::*;
+
+    #[derive(serde::Deserialize, Clone)]
+    pub struct TranscriptionSection {
+        pub text: String,
+        pub at: i64,
+        pub confidence: f32,
+    }
+
+    #[derive(serde::Deserialize, Clone)]
+    pub struct TranscriptionResult {
+        pub sections: Vec<TranscriptionSection>,
+        pub lang: String,
+        pub language: String,
+        pub confidence: f32,
+    }
+
+    pub struct WhisperModel {
+        pub name: &'static str,
+        pub display_name: &'static str,
+        pub acft: bool,
+        pub size: usize,
+        pub ram_required: usize,
+        pub supports_translate: bool,
+    }
+
+    /// Android's pair: the browser runs Whisper on a phone's budget.
+    pub const MODELS: [WhisperModel; 2] = [
+        WhisperModel { name: "base", display_name: "Good Quality - Fast", acft: true, size: 74, ram_required: 400, supports_translate: false },
+        WhisperModel { name: "small", display_name: "Best Quality - Moderate", acft: true, size: 244, ram_required: 770, supports_translate: true },
+    ];
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = __vectorWhisper, js_name = downloaded)]
+        async fn js_downloaded() -> JsValue;
+        #[wasm_bindgen(js_namespace = __vectorWhisper, js_name = setProgress)]
+        fn js_set_progress(f: &js_sys::Function);
+        #[wasm_bindgen(catch, js_namespace = __vectorWhisper, js_name = download)]
+        async fn js_download(name: &str) -> Result<JsValue, JsValue>;
+        #[wasm_bindgen(js_namespace = __vectorWhisper, js_name = cancel)]
+        async fn js_cancel();
+        #[wasm_bindgen(js_namespace = __vectorWhisper, js_name = remove)]
+        async fn js_remove(name: &str) -> JsValue;
+        #[wasm_bindgen(catch, js_namespace = __vectorWhisper, js_name = transcribe)]
+        async fn js_transcribe(name: &str, bytes: Option<Vec<u8>>, pcm: Option<Vec<f32>>, translate: bool, acft: bool) -> Result<JsValue, JsValue>;
+        #[wasm_bindgen(js_namespace = __vectorWhisper, js_name = memory)]
+        fn js_memory() -> f64;
+    }
+
+    /// What the page holds whole, read once and kept as downloads and deletes change it.
+    static DOWNLOADED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    fn message(e: JsValue) -> String {
+        e.dyn_ref::<js_sys::Error>().map(|e| String::from(e.message())).or_else(|| e.as_string()).unwrap_or_default()
+    }
+
+    /// Download progress arrives as the native `whisper_download_progress` event, through `sink`.
+    pub async fn install(sink: fn(&str, serde_json::Value)) {
+        let f = Closure::<dyn Fn(String)>::new(move |json: String| {
+            if let Ok(v) = serde_json::from_str(&json) {
+                sink("whisper_download_progress", v);
+            }
+        });
+        js_set_progress(f.as_ref().unchecked_ref());
+        f.forget();
+        refresh().await;
+    }
+
+    async fn refresh() {
+        let names: Vec<String> = names(js_downloaded().await);
+        *DOWNLOADED.lock().unwrap_or_else(|e| e.into_inner()) = names;
+    }
+
+    fn names(v: JsValue) -> Vec<String> {
+        js_sys::Array::from(&v).iter().filter_map(|n| n.as_string()).collect()
+    }
+
+    pub fn is_model_downloaded(model: &str) -> bool {
+        DOWNLOADED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|m| m == model)
+    }
+
+    pub async fn download(model: &str) -> Result<(), String> {
+        let r = js_download(model).await.map(|_| ()).map_err(message);
+        refresh().await;
+        r
+    }
+
+    pub async fn cancel_download() {
+        js_cancel().await;
+    }
+
+    pub async fn delete(model: &str) -> bool {
+        let gone = js_remove(model).await.as_bool().unwrap_or(false);
+        refresh().await;
+        gone
+    }
+
+    /// Megabytes, or 0 where the browser won't say.
+    pub fn memory_mb() -> u64 {
+        js_memory() as u64
+    }
+
+    /// The audio the page decodes: a file's bytes, or samples already 16 kHz mono.
+    #[derive(Clone)]
+    pub enum Audio {
+        File(Vec<u8>),
+        Pcm(Vec<f32>),
+    }
+
+    pub async fn transcribe(model: &str, translate: bool, audio: Audio) -> Result<TranscriptionResult, String> {
+        let acft = MODELS.iter().any(|m| m.name == model && m.acft);
+        let translate = translate && MODELS.iter().any(|m| m.name == model && m.supports_translate);
+        let (bytes, pcm) = match audio {
+            Audio::File(b) => (Some(b), None),
+            Audio::Pcm(p) => (None, Some(p)),
+        };
+        let json = js_transcribe(model, bytes, pcm, translate, acft).await.map_err(message)?;
+        refresh().await;
+        serde_json::from_str(&json.as_string().unwrap_or_default()).map_err(|e| e.to_string())
+    }
+}
+
 pub mod mic_access {
     pub const DENIED: &str = "MIC_DENIED";
 

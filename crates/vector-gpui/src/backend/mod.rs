@@ -130,13 +130,7 @@ pub mod storage;
 pub mod storage {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__storage.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod transcribe;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod transcribe {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__transcribe.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod translate;
 #[cfg(target_family = "wasm")]

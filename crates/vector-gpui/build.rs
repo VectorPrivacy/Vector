@@ -185,7 +185,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/mediaport",
     "backend/xdcurl",
     "backend/langpacks",
-    "backend/transcribe",
     "backend/biometric",
     "backend/stream",
     "backend/voice",

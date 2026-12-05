@@ -22812,7 +22812,10 @@ impl VectorApp {
                 }
                 self.rec.dictating = true;
                 let source = self.rec.source;
+                #[cfg(not(target_family = "wasm"))]
                 let rx = rec_thread(|| tauri::async_runtime::block_on(backend::transcribe::transcribe_recording()));
+                #[cfg(target_family = "wasm")]
+                let rx = backend::run(backend::transcribe::transcribe_recording());
                 cx.spawn(async move |this, cx| {
                     let res = rx.await.unwrap_or_else(|e| Err(e.to_string()));
                     this.update_in(cx, |app, window, cx| {

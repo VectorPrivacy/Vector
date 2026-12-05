@@ -251,13 +251,6 @@ impl Audio {
 
     /// The transcript lands; a translation made with it comes back with the text it was made
     /// from, for the app to keep beside its other translations.
-    #[cfg(target_family = "wasm")]
-    pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) -> Option<(String, crate::backend::transcribe::Translated)> {
-        self.transcripts.landed(att, crate::transcript::Phase::Error(res.err().unwrap_or_default()));
-        None
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     pub fn transcribed(&mut self, att: &str, res: Result<crate::backend::transcribe::Voice, String>) -> Option<(String, crate::backend::transcribe::Translated)> {
         use crate::transcript::Phase;
         if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
@@ -793,7 +786,10 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
                 };
                 WorkDone::Loaded(att, res)
             }
-            Work::Transcribe(att, _) => WorkDone::Transcribed(att, Err(String::from("not available on Vector Web yet"))), // i18n-exempt: matches the web stubs
+            Work::Transcribe(att, input) => WorkDone::Transcribed(att, match resident(&input).await {
+                Ok(i) => crate::backend::transcribe::voice(i).await,
+                Err(e) => Err(e),
+            }),
             Work::Tags(att, input) => WorkDone::Tags(
                 att,
                 resident(&input).await.ok().and_then(|i| vector_media::tags::read(&i).ok().flatten()).map(tags_from),

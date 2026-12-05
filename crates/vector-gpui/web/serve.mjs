@@ -7,8 +7,11 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 http.createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
-    const file = path.join(root, p);
-    if (!file.startsWith(root) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    // Voice models live outside the build, as on the server: WHISPER_MODELS=<dir>.
+    const models = process.env.WHISPER_MODELS && p.startsWith('/models/whisper/');
+    const base = models ? path.resolve(process.env.WHISPER_MODELS) : root;
+    const file = path.join(base, models ? p.slice('/models/whisper/'.length) : p);
+    if (!file.startsWith(base) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, {
         'Content-Type': types[path.extname(file)] || 'application/octet-stream',
         'Cross-Origin-Opener-Policy': 'same-origin',

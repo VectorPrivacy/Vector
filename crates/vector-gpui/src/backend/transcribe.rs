@@ -1,10 +1,11 @@
 //! Whisper on the desktop client's module: the account's model choice, the download, and a
-//! transcription of an attachment off the UI thread.
+//! transcription of an attachment off the UI thread. Vector Web runs it in the page's workers.
 
 use vector_media::whisper;
 
 pub const DEFAULT_MODEL: &str = "small";
 
+#[cfg(not(target_family = "wasm"))]
 fn app() -> Result<tauri::AppHandle, String> {
     // Every model path here (list, download, delete, transcribe) knows aligned copies.
     whisper::aligned::enable();
@@ -26,8 +27,18 @@ pub fn auto_transcribe() -> bool {
     setting("whisper_auto_transcribe").as_deref() == Some("true")
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn is_downloaded(model: &str) -> bool {
+    app().is_ok_and(|a| whisper::is_model_downloaded(&a, model))
+}
+
+#[cfg(target_family = "wasm")]
+fn is_downloaded(model: &str) -> bool {
+    whisper::is_model_downloaded(model)
+}
+
 pub fn downloaded(model: &str) -> bool {
-    fixture().is_some() || app().is_ok_and(|a| whisper::is_model_downloaded(&a, model))
+    fixture().is_some() || is_downloaded(model)
 }
 
 /// A model as the Voice page lists it.
@@ -43,7 +54,6 @@ pub struct Model {
 
 pub fn models() -> Vec<Model> {
     let fixture = fixture().is_some();
-    let app = app().ok();
     whisper::MODELS
         .iter()
         .map(|m| Model {
@@ -54,7 +64,7 @@ pub fn models() -> Vec<Model> {
             downloaded: if fixture {
                 m.name == DEFAULT_MODEL && std::env::var("VECTOR_TRANSCRIPT").is_ok_and(|v| v != "missing")
             } else {
-                app.as_ref().is_some_and(|a| whisper::is_model_downloaded(a, m.name))
+                is_downloaded(m.name)
             },
         })
         .collect()
@@ -65,20 +75,41 @@ pub fn memory_mb() -> u64 {
     if fixture().is_some() {
         return 2048;
     }
+    device_mb()
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn device_mb() -> u64 {
     let mut sys = sysinfo::System::new();
     sys.refresh_memory();
     sys.total_memory() / (1024 * 1024)
+}
+
+/// A browser that won't say is trusted with every model.
+#[cfg(target_family = "wasm")]
+fn device_mb() -> u64 {
+    match whisper::memory_mb() {
+        0 => u64::MAX,
+        mb => mb,
+    }
 }
 
 pub fn set(key: &'static str, value: impl ToString) {
     let _ = vector_core::db::settings::set_sql_setting(key.to_string(), value.to_string());
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub async fn download(model: String) -> Result<(), String> {
     let app = app()?;
     whisper::download_whisper_model(&app, &model).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
+#[cfg(target_family = "wasm")]
+pub async fn download(model: String) -> Result<(), String> {
+    whisper::download(&model).await
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub async fn delete(model: String) -> bool {
     match app() {
         Ok(app) => whisper::delete_whisper_model(app, model).await,
@@ -86,8 +117,51 @@ pub async fn delete(model: String) -> bool {
     }
 }
 
+#[cfg(target_family = "wasm")]
+pub async fn delete(model: String) -> bool {
+    whisper::delete(&model).await
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub fn cancel_download() {
     tauri::async_runtime::spawn(whisper::cancel_whisper_download());
+}
+
+#[cfg(target_family = "wasm")]
+pub fn cancel_download() {
+    // spawn-detached: the page's download worker, no account state.
+    wasm_bindgen_futures::spawn_local(whisper::cancel_download());
+}
+
+/// The audio Whisper reads: samples decoded here, or on the web the file the page decodes.
+#[cfg(not(target_family = "wasm"))]
+type Audio = Vec<f32>;
+#[cfg(target_family = "wasm")]
+type Audio = whisper::Audio;
+
+#[cfg(not(target_family = "wasm"))]
+async fn audio(input: vector_media::audio_engine::AudioInput) -> Result<Audio, String> {
+    vector_core::rt::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_family = "wasm")]
+async fn audio(input: vector_media::audio_engine::AudioInput) -> Result<Audio, String> {
+    input.read_all().map(whisper::Audio::File)
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::TranscriptionResult, String> {
+    let app = app()?;
+    let r = whisper::transcribe(&app, model, translate, audio).await.map_err(|e| e.to_string());
+    linger();
+    r
+}
+
+#[cfg(target_family = "wasm")]
+async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::TranscriptionResult, String> {
+    whisper::transcribe(model, translate, audio).await
 }
 
 /// Transcribe a file, downloading the model first if it isn't here.
@@ -106,18 +180,13 @@ pub async fn transcribe_with(input: vector_media::audio_engine::AudioInput, mode
     if let Some(r) = fixture() {
         return Ok(r);
     }
-    let app = app()?;
-    let audio = vector_core::rt::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
-        .await
-        .map_err(|e| e.to_string())??;
-    let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
-    linger();
-    r
+    run(&model, false, audio(input).await?).await
 }
 
 /// The model (about 470 MB at small) stays loaded only through a burst of voice notes: it is let
 /// go once none has used it for this long. `VECTOR_WHISPER_LINGER_SECS` sets it; 0 leaves only
 /// the 3-minute maintenance unload.
+#[cfg(not(target_family = "wasm"))]
 fn linger() {
     static SECS: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
         std::env::var("VECTOR_WHISPER_LINGER_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60)
@@ -195,14 +264,9 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
     let (native, audio) = match fixture() {
         Some(r) => (r, None),
         None => {
-            let app = app()?;
-            let audio = vector_core::rt::spawn_blocking(move || vector_media::audio::decode_for_whisper(&input))
-                .await
-                .map_err(|e| e.to_string())??;
+            let audio = audio(input).await?;
             let keep = on.then(|| audio.clone());
-            let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
-            linger();
-            (r?, keep)
+            (run(&model, false, audio).await?, keep)
         }
     };
     if !on || native.sections.is_empty() {
@@ -221,9 +285,7 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
     }
     let english = match audio.filter(|_| translates(&model) && native.language != "en") {
         Some(audio) => {
-            let app = app()?;
-            let r = whisper::transcribe(&app, &model, true, audio).await;
-            linger();
+            let r = run(&model, true, audio).await;
             r.ok()
                 .map(|r| crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), "en"))
                 .filter(|s| !s.is_empty())
@@ -242,12 +304,11 @@ pub async fn transcribe_recording() -> Result<String, String> {
     let r = match fixture() {
         Some(r) => r,
         None => {
-            let app = app()?;
             let (model, _) = choice();
-            let audio = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;
-            let r = whisper::transcribe(&app, &model, false, audio).await.map_err(|e| e.to_string());
-            linger();
-            r?
+            let pcm = vector_media::voice::AudioRecorder::global().pending_for_whisper()?;
+            #[cfg(target_family = "wasm")]
+            let pcm = whisper::Audio::Pcm(pcm);
+            run(&model, false, pcm).await?
         }
     };
     Ok(r.sections.iter().map(|s| s.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" "))
