@@ -70,6 +70,7 @@ pub fn style() -> Style {
 pub enum Event {
     /// The icon itself was clicked.
     Activate,
+    /// The window item: opens the window, or hides it while it shows.
     Open,
     Quit,
 }
@@ -80,6 +81,7 @@ pub struct Look {
     pub style: Style,
     pub unread: u32,
     pub title: String,
+    /// The window item: Open while hidden, Hide while shown.
     pub open: String,
     pub quit: String,
     /// The disabled line naming the unread count; empty when there is none.
@@ -87,12 +89,12 @@ pub struct Look {
 }
 
 impl Look {
-    fn now(unread: u32) -> Look {
+    fn now(unread: u32, hidden: bool) -> Look {
         Look {
             style: style(),
             unread,
             title: t::tray_title().to_string(),
-            open: t::tray_open().to_string(),
+            open: if hidden { t::tray_open() } else { t::tray_hide() }.to_string(),
             quit: t::tray_quit().to_string(),
             unread_line: if unread > 0 { t::tray_unread(unread).to_string() } else { String::new() },
         }
@@ -116,11 +118,12 @@ struct State {
     backend: Option<Box<dyn Backend>>,
     look: Option<Look>,
     unread: u32,
+    hidden: bool,
     events: Option<UnboundedSender<Event>>,
 }
 
 thread_local! {
-    static STATE: RefCell<State> = const { RefCell::new(State { window: None, backend: None, look: None, unread: 0, events: None }) };
+    static STATE: RefCell<State> = const { RefCell::new(State { window: None, backend: None, look: None, unread: 0, hidden: false, events: None }) };
 }
 
 fn create(events: UnboundedSender<Event>) -> Option<Box<dyn Backend>> {
@@ -178,7 +181,7 @@ pub fn sync() {
             s.backend = create(events);
             s.look = None;
         }
-        let look = Look::now(s.unread);
+        let look = Look::now(s.unread, s.hidden);
         if s.look.as_ref() != Some(&look) {
             if let Some(b) = s.backend.as_mut() {
                 b.update(&look);
@@ -233,6 +236,22 @@ pub fn close(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// The strip's minimise: into the tray when it can take the window.
+pub fn minimize(window: &mut Window, cx: &mut App) {
+    if ready() {
+        hide(window, cx);
+    } else {
+        window.minimize_window();
+    }
+}
+
+fn set_hidden(hidden: bool) {
+    let changed = STATE.with(|s| std::mem::replace(&mut s.borrow_mut().hidden, hidden) != hidden);
+    if changed {
+        sync();
+    }
+}
+
 pub fn hide(window: &mut Window, cx: &mut App) {
     if window.is_window_hidden() {
         return;
@@ -240,6 +259,7 @@ pub fn hide(window: &mut Window, cx: &mut App) {
     crate::winstate::save(window, cx);
     log::info!("tray: window hidden");
     window.hide_window();
+    set_hidden(true);
     // No Dock icon or app switcher entry while only the menu bar item stands for the app.
     #[cfg(target_os = "macos")]
     cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
@@ -252,6 +272,7 @@ pub fn show(window: &mut Window, cx: &mut App) {
         log::info!("tray: window shown");
         cx.hold_next_frame(SHOW_HOLD);
         window.show_window();
+        set_hidden(false);
     } else {
         window.activate_window();
     }
@@ -259,6 +280,7 @@ pub fn show(window: &mut Window, cx: &mut App) {
 
 fn on_event(event: Event, window: &mut Window, cx: &mut App) {
     match event {
+        Event::Open if !window.is_window_hidden() && ready() => hide(window, cx),
         Event::Activate | Event::Open => show(window, cx),
         Event::Quit => {
             crate::winstate::save(window, cx);

@@ -8539,11 +8539,12 @@ fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
             .justify_center()
             .text_color(white_a(0.7))
             .hover(move |s| s.bg(c(hover)).text_color(c(0xffffff)))
-            .window_control_area(area)
+            // Minimise acts here on Windows too, so it can go to the tray instead.
+            .when(area != WindowControlArea::Min, |d| d.window_control_area(area))
             // Only Windows hit-tests control areas: elsewhere the click acts here.
-            .when(!cfg!(windows), |d| {
+            .when(!cfg!(windows) || area == WindowControlArea::Min, |d| {
                 d.on_click(move |_, window, cx| match area {
-                    WindowControlArea::Min => window.minimize_window(),
+                    WindowControlArea::Min => crate::tray::minimize(window, cx),
                     WindowControlArea::Max => window.zoom_window(),
                     WindowControlArea::Close => crate::tray::close(window, cx),
                     WindowControlArea::Drag => {}
