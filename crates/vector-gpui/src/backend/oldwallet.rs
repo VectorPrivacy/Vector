@@ -3,13 +3,11 @@
 
 use vector_core::crypto::sha256::digest;
 use vector_core::db;
-use vector_core::state;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Mainnet WIF version byte (`SECRET_KEY` in the chain's params).
 const WIF_VERSION: u8 = 212;
 const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; // i18n-exempt: Base58 alphabet
-const NOTICE_SEEN: &str = "wallet_retired_seen";
 
 pub struct Key {
     pub address: String,
@@ -98,14 +96,6 @@ pub fn present() -> bool {
         .unwrap_or(false)
 }
 
-pub fn notice_due() -> bool {
-    db::settings::get_sql_setting(NOTICE_SEEN.into()).ok().flatten().is_none()
-}
-
-pub fn notice_seen() {
-    let _ = db::settings::set_sql_setting(NOTICE_SEEN.into(), "1".into());
-}
-
 /// A chat's payments as the timeline merges them: id, amount, sender, side and time.
 pub fn chat_payments(chat: &str) -> Vec<serde_json::Value> {
     let events = db::events::get_pivx_payments_for_chat(chat).unwrap_or_default();
@@ -124,12 +114,8 @@ pub fn chat_payments(chat: &str) -> Vec<serde_json::Value> {
 }
 
 /// Every key the wallet stored and every code received in a chat that it never took in.
-/// An encrypted account proves its credential first, as the identity export does.
-pub async fn export(credential: Option<Zeroizing<String>>) -> Result<Export, String> {
+pub async fn export() -> Result<Export, String> {
     let session = db::current_session();
-    if state::is_encryption_enabled_fast() {
-        super::security::prove(credential).await?;
-    }
     let (rows, payments) = {
         let conn = db::get_db_connection_guard_static()?;
         let mut stmt = conn

@@ -679,8 +679,6 @@ enum PopupAct {
         name: String,
         pivx: bool,
     },
-    /// The retired wallet's notice: Export Keys opens the export.
-    OldWallet,
     /// A multiplayer Mini App launch waiting on consent to connect outside the network.
     RealtimeThen(Box<dyn FnOnce(&mut VectorApp, &mut Context<VectorApp>)>),
     JoinInvite {
@@ -6883,7 +6881,6 @@ impl VectorApp {
                 self.call_go(then, cx);
             }
             PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, cx),
-            PopupAct::OldWallet => self.show_old_wallet(cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();

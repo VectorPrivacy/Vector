@@ -7,23 +7,10 @@ oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDi
 # Under a past payment; opens the key export.
 oldwallet-bubble-hint = Wallet retired - tap for your keys
 
-## The notice shown once to accounts that had a wallet
-
-oldwallet-notice-title = PIVX Wallet Retired
-# <b> is bold, <br> a line break.
-oldwallet-notice-text = Vector no longer has a built-in wallet. <b>Your funds are untouched.</b><br><br>Export your keys and import them into any PIVX wallet. You can find them again under Mini Apps.
-oldwallet-notice-export = Export Keys
-oldwallet-notice-later = Later
-
 ## The export card
 
-oldwallet-ask = Export Wallet Keys?
 oldwallet-title = Wallet Keys
-oldwallet-enter = Export Wallet Keys
-oldwallet-lead-pin = Enter your PIN to show your wallet keys.
-oldwallet-lead-password = Enter your password to show your wallet keys.
 oldwallet-warning = Anyone with these keys can spend what's on them. Only import them into a wallet you trust, and never share them.
-oldwallet-proceed = Show Keys
 oldwallet-total = Last known balance
 oldwallet-keys = Keys
 oldwallet-copy-all = Copy All

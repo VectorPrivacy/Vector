@@ -1,11 +1,10 @@
-//! The retired wallet: past payments as chat history, the once-only notice, and the way to
-//! its key export (`security::SecurityFlow::show_wallet_keys`).
+//! The retired wallet: past payments as chat history, and the way to its key export
+//! (`security::SecurityFlow::show_wallet_keys`).
 
 use gpui::Context;
 use serde_json::Value;
 
 use super::{VectorApp, backend};
-use crate::t;
 
 impl VectorApp {
     /// The key export, over whatever is on screen.
@@ -14,28 +13,18 @@ impl VectorApp {
         self.security.update(cx, |f, cx| f.show_wallet_keys(fixture, cx));
     }
 
-    /// Whether the account had a wallet, read once per sign-in; the notice for one that did.
+    /// Whether the account had a wallet, read once per sign-in: only then does its tile show.
     pub(super) fn check_old_wallet(&mut self, cx: &mut Context<Self>) {
         if !self.live {
             return;
         }
-        let rx = backend::run(async { (backend::oldwallet::present(), backend::oldwallet::notice_due()) });
+        let rx = backend::run(async { backend::oldwallet::present() });
         cx.spawn(async move |this, cx| {
-            let Ok((present, due)) = rx.await else { return };
-            if !present {
+            if !rx.await.unwrap_or(false) {
                 return;
             }
             this.update(cx, |this, cx| {
                 this.store.borrow_mut().old_wallet = true;
-                if due && this.popup.is_none() {
-                    let mut p = crate::kit::Popup::notice(t::oldwallet_notice_title());
-                    p.icon = Some("icons/pivx.svg");
-                    p.text = Some(t::oldwallet_notice_text());
-                    p.confirm = t::oldwallet_notice_export();
-                    p.cancel = Some(t::oldwallet_notice_later());
-                    this.popup = Some((p, super::PopupAct::OldWallet));
-                    let _ = backend::run(async { backend::oldwallet::notice_seen() });
-                }
                 cx.notify();
             })
             .ok();

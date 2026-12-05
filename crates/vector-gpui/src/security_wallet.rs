@@ -1,5 +1,5 @@
-//! The retired wallet's key export: a warning, the account's credential where it has one,
-//! then each key as WIF with a QR code, the codes received in chats, and import steps.
+//! The retired wallet's key export: each key as WIF with a QR code, the codes received in
+//! chats, and import steps. Read-only and offline.
 
 use std::sync::Arc;
 
@@ -14,8 +14,7 @@ pub(super) enum Copied {
 }
 
 pub(super) struct WalletKeys {
-    proceed: Option<oneshot::Sender<bool>>,
-    export: Option<Export>,
+    export: Export,
     /// The key whose QR code shows, and its picture.
     qr: Option<(usize, Arc<gpui::RenderImage>)>,
     copied: Option<(Copied, u32)>,
@@ -38,17 +37,13 @@ impl SecurityFlow {
     }
 
     pub(super) fn close_wallet(&mut self, cx: &mut Context<Self>) {
-        if let Some(w) = self.wallet.take()
-            && let Some(tx) = w.proceed
-        {
-            let _ = tx.send(false);
-        }
+        self.wallet = None;
         cx.notify();
     }
 
     fn copy_wallet(&mut self, what: Copied, cx: &mut Context<Self>) {
         let Some(w) = self.wallet.as_mut() else { return };
-        let Some(e) = w.export.as_ref() else { return };
+        let e = &w.export;
         let text = Zeroizing::new(match what {
             Copied::Key(i) => e.keys.get(i).map(|k| k.wif.to_string()).unwrap_or_default(),
             Copied::Code(i) => e.codes.get(i).map(|c| c.code.to_string()).unwrap_or_default(),
@@ -81,7 +76,7 @@ impl SecurityFlow {
         let Some(w) = self.wallet.as_mut() else { return };
         if w.qr.as_ref().is_some_and(|(at, _)| *at == i) {
             w.qr = None;
-        } else if let Some(k) = w.export.as_ref().and_then(|e| e.keys.get(i)) {
+        } else if let Some(k) = w.export.keys.get(i) {
             w.qr = crate::qr::image(&k.wif, (QR_SIDE * scale).round() as u32).map(|img| (i, img));
         }
         cx.notify();
@@ -96,25 +91,10 @@ impl SecurityFlow {
                 me.update(cx, |f, cx| f.close_wallet(cx)).ok();
             }
         };
-        let title = if w.export.is_some() { t::oldwallet_title() } else { t::oldwallet_ask() };
-        let mut card = card("wallet-card").child(head("icons/key.svg", title, Some(Box::new(close.clone()))));
-        let Some(e) = w.export.as_ref() else {
-            let me = me.clone();
-            card = card.child(lead(t::oldwallet_warning(), false)).child(
-                actions()
-                    .child(button("wallet-proceed", t::oldwallet_proceed(), false, true, move |_, _, cx| {
-                        me.update(cx, |f, cx| {
-                            if let Some(tx) = f.wallet.as_mut().and_then(|w| w.proceed.take()) {
-                                let _ = tx.send(true);
-                            }
-                            cx.notify();
-                        })
-                        .ok();
-                    }))
-                    .child(button("wallet-cancel", t::dialog_cancel(), true, true, close)),
-            );
-            return Some(overlay("wallet-overlay", 12, card));
-        };
+        let e = &w.export;
+        let mut card = card("wallet-card")
+            .child(head("icons/key.svg", t::oldwallet_title(), Some(Box::new(close.clone()))))
+            .child(lead(t::oldwallet_warning(), false));
         let scale = window.scale_factor();
         let done = |what: Copied| w.copied.is_some_and(|(c, _)| c == what);
         let pill = |id: SharedString, label: SharedString, glyph: &'static str, on: bool, what: Copied| {
@@ -253,7 +233,7 @@ impl SecurityFlow {
             .child(section(t::oldwallet_how()))
             .child(lead_rich(&t::oldwallet_how_mpw()))
             .child(lead_rich(&t::oldwallet_how_core()));
-        let tall = (f32::from(window.viewport_size().height) - 260.).max(200.);
+        let tall = (f32::from(window.viewport_size().height) - 320.).max(200.);
         card = card
             .child(div().id("wallet-scroll").max_h(px(tall)).overflow_y_scroll().child(body))
             .child(actions().child(button("wallet-done", t::security_keys_done(), false, true, close)));
@@ -262,53 +242,20 @@ impl SecurityFlow {
 }
 
 async fn show_wallet_keys(this: &This, fixture: Option<serde_json::Value>, cx: &mut AsyncApp) {
-    let (tx, rx) = oneshot::channel();
-    let opened = this.update(cx, |f, cx| {
-        f.wallet = Some(WalletKeys { proceed: Some(tx), export: None, qr: None, copied: None, copies: 0 });
-        cx.notify();
-    });
-    if opened.is_err() || !rx.await.unwrap_or(false) {
-        return;
-    }
     let live = this.read_with(cx, |f, _| f.live).unwrap_or(false);
-    let first: Result<Export, String> = if live {
-        backend::run(backend::oldwallet::export(None)).await.unwrap_or_else(|_| Err("cancelled".into()))
+    let result: Result<Export, String> = if live {
+        backend::run(backend::oldwallet::export()).await.unwrap_or_else(|_| Err("cancelled".into()))
     } else {
         Ok(backend::oldwallet::fixture(&fixture.unwrap_or_default()))
     };
-    let result = match first {
-        Err(e) if e == REQUIRED => {
-            let kind = kind(this, cx);
-            with_current(
-                this,
-                cx,
-                &t::oldwallet_enter(),
-                by(&kind, t::oldwallet_lead_pin, t::oldwallet_lead_password).into(),
-                |cred| backend::run(backend::oldwallet::export(Some(cred))),
-            )
-            .await
-        }
-        other => other.map(Some),
-    };
     match result {
-        Ok(Some(export)) => {
+        Ok(export) => {
             this.update(cx, |f, cx| {
-                if let Some(w) = f.wallet.as_mut() {
-                    w.export = Some(export);
-                }
+                f.wallet = Some(WalletKeys { export, qr: None, copied: None, copies: 0 });
                 cx.notify();
             })
             .ok();
         }
-        Ok(None) => {
-            this.update(cx, |f, cx| f.close_wallet(cx)).ok();
-        }
-        Err(e) if e == CANCELLED => {
-            this.update(cx, |f, cx| f.close_wallet(cx)).ok();
-        }
-        Err(e) => {
-            this.update(cx, |f, cx| f.close_wallet(cx)).ok();
-            notice(this, cx, &t::oldwallet_failed(), e).await;
-        }
+        Err(e) => notice(this, cx, &t::oldwallet_failed(), e).await,
     }
 }
