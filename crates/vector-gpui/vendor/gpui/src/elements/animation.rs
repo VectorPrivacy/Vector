@@ -383,10 +383,18 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
         cx: &mut App,
     ) -> (crate::LayoutId, Self::RequestLayoutState) {
         window.with_element_state(global_id.unwrap(), |state, window| {
-            let mut state = state.unwrap_or_else(|| AnimationState {
-                start: cx.background_executor().now(),
-                animation_ix: 0,
-                delayed_frame_pending: Rc::new(Cell::new(false)),
+            let mut state = state.unwrap_or_else(|| {
+                let now = cx.background_executor().now();
+                // Begun off screen: shown already played out, as a page left open would be.
+                let last = self.animations.len() - 1;
+                if window.is_first_shown_frame() && self.animations.iter().all(|a| a.oneshot) {
+                    return AnimationState {
+                        start: now.checked_sub(self.animations[last].duration).unwrap_or(now),
+                        animation_ix: last,
+                        delayed_frame_pending: Rc::new(Cell::new(false)),
+                    };
+                }
+                AnimationState { start: now, animation_ix: 0, delayed_frame_pending: Rc::new(Cell::new(false)) }
             });
             let (animation_ix, delta, done) = if cx.reduce_motion() {
                 let animation_ix = self.animations.len() - 1;

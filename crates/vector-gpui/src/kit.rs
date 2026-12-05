@@ -977,7 +977,7 @@ impl StateBar {
         let target = [shown as u8 as f32, long as u8 as f32, rgba.r, rgba.g, rgba.b, rgba.a];
         let key = self.key.clone();
         gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
-            let ([o, l, r, g, b, a], moving) = tween(&key, target, 0.13);
+            let ([o, l, r, g, b, a], moving) = tween(&key, target, 0.13, window.is_first_shown_frame());
             if moving {
                 window.request_animation_frame();
             }
@@ -1109,8 +1109,9 @@ struct Tween {
 }
 
 /// `key`'s values eased toward `to` over `secs` with CSS ease-out from wherever they stood when
-/// `to` last changed; the first sight takes `to` as is. Also whether they are still moving.
-fn tween(key: &SharedString, to: [f32; 6], secs: f32) -> ([f32; 6], bool) {
+/// `to` last changed; the first sight, or a `settled` one, takes `to` as is. Also whether they
+/// are still moving.
+fn tween(key: &SharedString, to: [f32; 6], secs: f32, settled: bool) -> ([f32; 6], bool) {
     TWEENS.with_borrow_mut(|all| {
         let now = web_time::Instant::now();
         let at = |t: &Tween| -> [f32; 6] {
@@ -1118,7 +1119,9 @@ fn tween(key: &SharedString, to: [f32; 6], secs: f32) -> ([f32; 6], bool) {
             std::array::from_fn(|i| t.from[i] + (t.to[i] - t.from[i]) * k)
         };
         let t = all.entry(key.clone()).or_insert(Tween { from: to, to, since: now });
-        if t.to != to {
+        if settled {
+            *t = Tween { from: to, to, since: now.checked_sub(std::time::Duration::from_secs_f32(secs)).unwrap_or(now) };
+        } else if t.to != to {
             let from = at(t);
             *t = Tween { from, to, since: now };
         }
