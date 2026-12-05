@@ -16,6 +16,26 @@ pub const MAX_SEALED_RUMOR_BYTES: usize = 28_672;
 /// The largest plaintext one NIP-44 layer carries in a fitting event (~55,060 encoded).
 pub const MAX_LAYER_PLAINTEXT_BYTES: usize = 40_960;
 
+/// The most a message's words may take once JSON-escaped, leaving the rest of the sealed
+/// rumor's budget to its tags (reply, mentions, attachments' imeta).
+pub const MAX_TEXT_BYTES: usize = 24_576;
+
+/// The bytes `s` takes as a JSON string body, as serde_json escapes it.
+pub fn json_escaped_len(s: &str) -> usize {
+    s.bytes()
+        .map(|b| match b {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 2,
+            0..0x20 => 6,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// Whether `text` can travel as a message's words; past this it goes as a file instead.
+pub fn text_fits(text: &str) -> bool {
+    text.len() <= MAX_TEXT_BYTES && json_escaped_len(text) <= MAX_TEXT_BYTES
+}
+
 /// The refusal a user sees: what they sent is too big for any relay to take.
 pub fn too_large(bytes: usize) -> String {
     format!("Too large to send: {} once encrypted, relays take at most 64 KB", crate::crypto::format_bytes(bytes as u64))
@@ -99,6 +119,25 @@ mod tests {
         assert!(check_rumor(&over).is_err());
         let wrap = GiftWrapBuilder::new(them.public_key(), over).finalize(&me).unwrap();
         assert!(check(&wrap).is_err(), "one byte past the ceiling must not fit");
+    }
+
+    #[test]
+    fn escaped_length_matches_serde() {
+        for s in ["", "plain", "a\"b\\c", "line\nnext\r\ttab", "\u{1}\u{8}\u{c}\u{1f}", "ünï 🐱 «»"] {
+            assert_eq!(json_escaped_len(s) + 2, serde_json::to_string(s).unwrap().len(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn words_at_the_text_budget_still_seal_with_a_reply_and_mentions() {
+        let me = Keys::generate();
+        let them = Keys::generate();
+        let content = "\"".repeat(MAX_TEXT_BYTES / 2);
+        assert!(text_fits(&content) && !text_fits(&format!("{content}x")));
+        let mut tags = vec![Tag::public_key(them.public_key()), Tag::parse(["e", &"0".repeat(64), "", "reply"]).unwrap()];
+        tags.extend((0..20).map(|_| Tag::public_key(Keys::generate().public_key())));
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, content).tags(tags).finalize_unsigned_with_id(me.public_key());
+        assert!(check_rumor(&rumor).is_ok(), "{} bytes", rumor.as_json().len());
     }
 
     #[test]
