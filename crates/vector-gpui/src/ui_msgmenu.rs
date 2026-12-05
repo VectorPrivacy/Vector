@@ -279,12 +279,14 @@ impl VectorApp {
     /// A downloaded file's place on disk, or a stored one saved where the user picks.
     pub(super) fn copy_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {
         let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
-        let path = if a.path.is_empty() {
+        // A held attachment's path names where it would be saved, not a file: its bytes go instead.
+        let path = if a.path.is_empty() || a.resident {
             String::new()
         } else {
             let p = std::path::PathBuf::from(&a.path);
             let p = if p.is_absolute() { p } else { self.store.borrow().media_root.join(p) };
-            std::path::absolute(&p).unwrap_or(p).to_string_lossy().into_owned()
+            let p = std::path::absolute(&p).unwrap_or(p);
+            if p.is_file() { p.to_string_lossy().into_owned() } else { String::new() }
         };
         let hash = vector_core::simd::hex::hex_to_bytes_32_checked(&a.id);
         let ext = a.extension.to_ascii_lowercase();

@@ -64,6 +64,8 @@ pub struct FilePreview {
     size: u64,
     /// The picture and its natural size; None draws the file's icon.
     image: Option<(Arc<RenderImage>, u32, u32)>,
+    /// An animation too long to hold whole plays from its bytes, every frame on time.
+    player: Option<std::rc::Rc<crate::media::Player>>,
     /// Its decode failed, as an invalid SVG's does: the icon stands in.
     unpictured: bool,
     icon: &'static str,
@@ -94,6 +96,11 @@ pub struct FilePreview {
     /// A crop is being made: the picture shows dimmed until it lands.
     cropping: bool,
 }
+
+/// The card's widest, in points.
+const CARD_W: f32 = 520.;
+/// The most a picture here decodes to, in device pixels.
+const PREVIEW_MAX: (u32, u32) = (1600, 1600);
 
 /// Pictures the cropper can cut and re-encode as they are (animations frame by frame).
 const CROPPABLE: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
@@ -366,6 +373,7 @@ impl FilePreview {
             ext,
             size,
             image: None,
+            player: None,
             unpictured: false,
             spoiler,
             blur: None,
@@ -456,19 +464,30 @@ impl FilePreview {
     }
 
     fn load_image(file: PathBuf, e: String, cx: &mut Context<Self>) {
+        // A streamed animation decodes each frame at no more than the card draws it.
+        let stream_max = (((CARD_W - 32.) * crate::media::scale()).ceil() as u32, PREVIEW_MAX.1);
         cx.spawn(async move |this, cx| {
             let decoded = cx
                 .background_executor()
                 .spawn(async move {
                     crate::backend::pasted::read(&file)
                         .ok()
-                        .and_then(|b| crate::media::decode(&b, &e, (1600, 1600)))
+                        .and_then(|b| crate::media::decode_or_stream(Arc::new(b), &e, PREVIEW_MAX, false, stream_max))
                 })
                 .await;
             this.update(cx, |p, cx| {
+                let decoded = match decoded {
+                    Some(crate::media::Picture::Held(image, w, h)) => Some((Arc::new(image), w, h)),
+                    Some(crate::media::Picture::Stream(s)) => {
+                        let first = (s.current.clone(), s.w, s.h);
+                        p.player = Some(crate::media::Player::new(s));
+                        Some(first)
+                    }
+                    None => None,
+                };
                 match decoded {
                     Some((image, w, h)) => {
-                        p.image = Some((Arc::new(image), w, h));
+                        p.image = Some((image, w, h));
                         if p.spoiler {
                             p.make_blur(cx);
                         }
@@ -567,6 +586,7 @@ impl FilePreview {
         }
         self.forget_clip();
         self.image = None;
+        self.player = None;
         self.blur = None;
         cx.emit(Event::Done);
     }
@@ -619,6 +639,7 @@ impl FilePreview {
             ext: "zip".into(),
             size: 0,
             image: None,
+            player: None,
             unpictured: false,
             icon: "icons/folder.svg",
             spoiler: false,
@@ -924,9 +945,12 @@ fn option(
 impl Render for FilePreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (vw, vh) = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
-        let card_w = 520f32.min(vw - 32.);
+        let card_w = CARD_W.min(vw - 32.);
         let inner = card_w - 32.;
         let max_h = vh * 0.55;
+        if let Some(player) = self.player.clone().filter(|_| !self.spoiler) {
+            player.arm(window, cx);
+        }
         let content = match &self.zip {
             Some(Zip::Running(pct)) => {
                 let p = pct.load(Ordering::Relaxed);
@@ -1051,7 +1075,10 @@ impl Render for FilePreview {
                         .h(px(dh))
                         .rounded(px(12.))
                         .overflow_hidden()
-                        .child(img(shown).size_full().object_fit(gpui::ObjectFit::Fill))
+                        .child(match self.player.as_ref().filter(|_| !self.spoiler) {
+                            Some(player) => player.element(px(12.)).size_full().into_any_element(),
+                            None => img(shown).size_full().object_fit(gpui::ObjectFit::Fill).into_any_element(),
+                        })
                         .when(self.cropping, |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(0.5))))
                         .when(self.spoiler && dw >= 80. && dh >= 60., |d| {
                             d.child(
