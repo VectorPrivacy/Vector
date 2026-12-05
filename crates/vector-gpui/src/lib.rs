@@ -122,10 +122,8 @@ mod screenpick;
 #[cfg(not(target_family = "wasm"))]
 mod miniapp;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod miniapp {
-    include!(concat!(env!("OUT_DIR"), "/webstub/miniapp.rs"));
-}
+#[path = "miniapp/web.rs"]
+mod miniapp;
 mod mentions;
 #[allow(dead_code, clippy::all)]
 mod message;

@@ -637,13 +637,30 @@ impl VectorApp {
                 let Some(id) = app.market.clone() else {
                     return self.realtime_gate(app.src.clone(), move |this, cx| this.play_solo(app.src, cx), cx);
                 };
-                self.perm_gate(
+                self.app_perm_gate(
                     backend::market::Ask::App(id),
                     move |this, cx| this.realtime_gate(app.src.clone(), move |this, cx| this.play_solo(app.src, cx), cx),
                     cx,
                 );
             }
         }
+    }
+
+    /// A first launch's permission prompt, then `then`. Vector Web has no App Store listings yet,
+    /// so nothing to prompt from there.
+    pub(super) fn app_perm_gate(
+        &mut self,
+        ask: backend::market::Ask,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = ask;
+            then(self, cx)
+        }
+        #[cfg(not(target_family = "wasm"))]
+        self.perm_gate(ask, then, cx)
     }
 
     /// `inviteMiniAppToChat`'s consents: permissions, then the network, before anything is sent.
@@ -653,7 +670,7 @@ impl VectorApp {
             this.realtime_gate(app.src.clone(), move |this, cx| this.invite_miniapp(app, chat, cx), cx)
         };
         match market {
-            Some(id) => self.perm_gate(backend::market::Ask::App(id), go, cx),
+            Some(id) => self.app_perm_gate(backend::market::Ask::App(id), go, cx),
             None => go(self, cx),
         }
     }

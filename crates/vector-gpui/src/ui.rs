@@ -1654,6 +1654,7 @@ impl VectorApp {
             }
         }
         // Fixtures: VECTOR_XDC=<package> launches it solo, through the real host and bridge.
+        #[cfg(not(target_family = "wasm"))]
         if let Ok(path) = std::env::var("VECTOR_XDC") {
             crate::miniapp::init(|_| {});
             tauri::async_runtime::spawn(async move {
@@ -6529,7 +6530,7 @@ impl VectorApp {
             ..Default::default()
         };
         let src = r.path.to_string_lossy().into_owned();
-        self.perm_gate(
+        self.app_perm_gate(
             backend::market::Ask::File(src.clone()),
             move |this, cx| this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg, src, att, cx), cx),
             cx,
@@ -6555,7 +6556,7 @@ impl VectorApp {
             (None, Some(h)) => vector_core::media::MediaRef::held(&h),
             (None, None) => return self.show_toast(&t::miniapp_gone(), cx),
         };
-        self.perm_gate(
+        self.app_perm_gate(
             backend::market::Ask::File(src.clone()),
             move |this, cx| {
                 this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg_id, src, att, cx), cx)

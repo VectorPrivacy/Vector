@@ -19,6 +19,18 @@ miniapp-unknown-file = Unknown file
 # The title of the window a Mini App plays media in, when the app gives none.
 miniapp-player = Player
 
+## Vector Web: each app runs in a frame over the page.
+
+miniapp-web-no-worker = Mini Apps need a service worker, which this private browser doesn't allow
+miniapp-web-ip-host = Mini Apps need Vector opened by a host name, not an IP address
+# $name is the app's name.
+miniapp-web-isolated = { $name } needs Chrome, Edge or another Chromium browser on a computer, or the Vector app
+miniapp-web-exit = Exit Mini App
+miniapp-web-old-browser = Your browser needs an update
+miniapp-web-old-browser-hint = Mini Apps run in the latest Firefox, Chrome and Safari.
+miniapp-web-failed = This Mini App couldn't start
+miniapp-web-failed-hint = Close it and open it again.
+
 ## The Mini Apps panel
 
 miniapp-remove-title = Remove App?

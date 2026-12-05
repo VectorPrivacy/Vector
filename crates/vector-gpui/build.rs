@@ -200,7 +200,6 @@ const WEB_STUBS: &[&str] = &[
     "callvideo/camera",
     "callvideo/screen",
     "callvideo/worker",
-    "miniapp",
     "av1",
     "fileclip",
     "winstate",

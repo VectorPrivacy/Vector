@@ -14,8 +14,10 @@ cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown
 mkdir -p web/www/web web/www/icons
 # The browser check, file store, manifest and icons are the Tauri web build's own.
 cp ../../web/storage.js ../../web/preflight.js web/www/web/
-cp web/pool.js web/push.js web/calls.js web/whisper.js ../../web/calls-worklet.js ../../src-tauri/src/calls/ended.wav web/www/web/
+cp web/pool.js web/push.js web/calls.js web/whisper.js web/miniapps.js ../../web/calls-worklet.js ../../src-tauri/src/calls/ended.wav web/www/web/
 mkdir -p web/www/web/whisper && cp -r ../../web/whisper/. web/www/web/whisper/
+# Mini App origins' host page, service worker and bridge: v0.5.2 Vector Web's own.
+mkdir -p web/www/__vector && cp -r ../../web/xdc/. web/www/__vector/
 mkdir -p web/www/sounds
 cp ../../src-tauri/resources/sounds/notif-prelude.mp3 ../../src-tauri/resources/sounds/notif-techno.mp3 web/www/sounds/
 # The same service worker at the same scope: it serves stored files and shows pushes, and an

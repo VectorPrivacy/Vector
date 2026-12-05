@@ -296,6 +296,11 @@ pub mod services {
 #[path = "../../../vector-web/src/calls.rs"]
 #[allow(dead_code)]
 pub mod web_calls;
+/// Vector Web's Mini App core: packages, permissions and realtime channels for the page's frames.
+#[cfg(target_family = "wasm")]
+pub mod web_miniapps;
+#[cfg(target_family = "wasm")]
+use web_miniapps::emitter;
 /// The browser's stand-ins for the native media engine: Vector Web plays, records and
 /// notifies through the page.
 #[cfg(target_family = "wasm")]
