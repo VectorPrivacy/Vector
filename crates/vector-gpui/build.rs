@@ -191,7 +191,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/standby",
     "backend/updates",
     "backend/nip55",
-    "backend/translate",
     "backend/storage",
     "backend/upload",
     "backend/gifs",

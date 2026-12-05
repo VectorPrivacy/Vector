@@ -12,7 +12,12 @@ pub mod text;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+// std's clock panics on wasm32.
+#[cfg(not(target_family = "wasm"))]
+use std::time::Instant;
+#[cfg(target_family = "wasm")]
+use web_time::Instant;
 
 use catalog::{Direction, FileKind};
 use store::Store;
@@ -412,6 +417,13 @@ pub struct Translator {
 impl Translator {
     /// `phone` picks Firefox's Android builds where they exist and keeps one pair loaded.
     pub fn spawn(store: Store, phone: bool) -> Translator {
+        Self::spawn_with(store, phone, |work| {
+            std::thread::Builder::new().name("translate".into()).spawn(work).expect("the translation thread starts");
+        })
+    }
+
+    /// [`Translator::spawn`] on a thread `start` makes: a browser's comes from its own workers.
+    pub fn spawn_with(store: Store, phone: bool, start: impl FnOnce(Box<dyn FnOnce() + Send>)) -> Translator {
         let (tx, rx) = mpsc::channel();
         let at = store.clone();
         #[cfg(feature = "hy")]
@@ -420,9 +432,7 @@ impl Translator {
         let hy_at = hy.clone();
         let prefer_hy = Arc::new(AtomicBool::new(false));
         let (prefer_at, again) = (prefer_hy.clone(), tx.clone());
-        std::thread::Builder::new()
-            .name("translate".into())
-            .spawn(move || {
+        start(Box::new(move || {
                 Worker {
                     store: at,
                     phone,
@@ -436,8 +446,7 @@ impl Translator {
                     again,
                 }
                 .run(rx)
-            })
-            .expect("the translation thread starts");
+            }));
         Translator {
             tx,
             store,
@@ -581,6 +590,25 @@ fn plan(store: &Store, from: &str, to: &str, phone: bool, hy: bool, prefer_hy: b
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn recv_timeout(rx: &mpsc::Receiver<Job>, wait: Duration) -> Result<Job, mpsc::RecvTimeoutError> {
+    rx.recv_timeout(wait)
+}
+
+/// std's timed wait reads the clock wasm32 lacks: there the worker looks in on a short sleep.
+#[cfg(target_family = "wasm")]
+fn recv_timeout(rx: &mpsc::Receiver<Job>, wait: Duration) -> Result<Job, mpsc::RecvTimeoutError> {
+    let until = Instant::now() + wait;
+    loop {
+        match rx.try_recv() {
+            Ok(j) => return Ok(j),
+            Err(mpsc::TryRecvError::Disconnected) => return Err(mpsc::RecvTimeoutError::Disconnected),
+            Err(mpsc::TryRecvError::Empty) if Instant::now() >= until => return Err(mpsc::RecvTimeoutError::Timeout),
+            Err(mpsc::TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(25)),
+        }
+    }
+}
+
 impl Worker {
     fn run(mut self, rx: mpsc::Receiver<Job>) {
         loop {
@@ -590,7 +618,7 @@ impl Worker {
                     Err(_) => return,
                 }
             } else {
-                match rx.recv_timeout(IDLE) {
+                match recv_timeout(&rx, IDLE) {
                     Ok(j) => j,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         self.lid = None;
@@ -622,7 +650,7 @@ impl Worker {
 
     fn identifier(&mut self) -> Result<&lid::Identifier, String> {
         if self.lid.is_none() {
-            let bytes = std::fs::read(self.store.lid_path()).map_err(|e| e.to_string())?;
+            let bytes = self.store.disk().read(&self.store.lid_path()).map_err(|e| e.to_string())?;
             self.lid = Some(lid::Identifier::from_bytes(&bytes).map_err(|e| e.to_string())?);
         }
         Ok(self.lid.as_ref().unwrap())
@@ -766,9 +794,16 @@ fn load(store: &Store, d: &'static Direction) -> Result<fxtranslate::engine::Eng
         Some(_) => (path(FileKind::Vocab)?, path(FileKind::Vocab)?),
         None => (path(FileKind::SrcVocab)?, path(FileKind::TrgVocab)?),
     };
-    let lex = fxtranslate::shortlist::Shortlist::load(path(FileKind::Lex)?).map_err(|e| e.to_string())?;
-    let engine = fxtranslate::engine::Engine::load_mmapped(path(FileKind::Model)?, src, trg)?;
-    Ok(engine.with_shortlist(lex))
+    let disk = store.disk();
+    let read = |p: std::path::PathBuf| disk.read(&p).map_err(|e| e.to_string());
+    let lex = fxtranslate::shortlist::Shortlist::from_bytes(&read(path(FileKind::Lex)?)?);
+    if disk.maps() {
+        return Ok(fxtranslate::engine::Engine::load_mmapped(path(FileKind::Model)?, src, trg)?.with_shortlist(lex));
+    }
+    let shared = src == trg;
+    let src = read(src)?;
+    let trg = if shared { src.clone() } else { read(trg)? };
+    Ok(fxtranslate::engine::Engine::from_bytes(&read(path(FileKind::Model)?)?, &src, &trg)?.with_shortlist(lex))
 }
 
 /// Each prose piece through the model; everything else as it was.

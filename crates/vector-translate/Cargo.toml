@@ -16,6 +16,9 @@ whisper-rs-sys = { version = "0.14.1", optional = true }
 unicode-general-category = { version = "1", optional = true }
 memmap2 = { version = "0.9", optional = true }
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-time = "1"
+
 [features]
 hy = ["dep:whisper-rs-sys", "dep:unicode-general-category", "dep:memmap2"]
 

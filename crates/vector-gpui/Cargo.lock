@@ -14042,6 +14042,7 @@ dependencies = [
  "memmap2",
  "sha2 0.10.9",
  "unicode-general-category",
+ "web-time",
  "whisper-rs-sys",
 ]
 

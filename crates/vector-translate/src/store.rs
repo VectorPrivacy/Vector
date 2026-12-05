@@ -3,6 +3,7 @@
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -20,18 +21,121 @@ pub const LID_URL: &str = "https://dl.fbaipublicfiles.com/fasttext/supervised-mo
 
 const READY: &str = "ready";
 
+/// Where the folder lives: the filesystem natively, a client's own store where it has none.
+pub trait Disk: Send + Sync + 'static {
+    fn len(&self, path: &Path) -> Option<u64>;
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
+    fn write(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()>;
+    fn remove_file(&self, path: &Path);
+    /// Removes `dir` and everything under it; absent is fine.
+    fn remove_dir(&self, dir: &Path) -> std::io::Result<()>;
+    /// Names directly inside `dir`.
+    fn list(&self, dir: &Path) -> Vec<String>;
+    /// A file written as it arrives, in place only once committed.
+    fn part(&self, path: &Path) -> std::io::Result<Box<dyn Part>>;
+    /// Whether a model can be mapped from its path rather than read into memory.
+    fn maps(&self) -> bool {
+        false
+    }
+}
+
+pub trait Part: Send {
+    fn write(&mut self, chunk: &[u8]) -> std::io::Result<()>;
+    fn commit(self: Box<Self>) -> std::io::Result<()>;
+}
+
+/// `std::fs`.
+pub struct StdDisk;
+
+struct StdPart {
+    tmp: PathBuf,
+    path: PathBuf,
+    file: Option<std::io::BufWriter<std::fs::File>>,
+}
+
+impl Part for StdPart {
+    fn write(&mut self, chunk: &[u8]) -> std::io::Result<()> {
+        self.file.as_mut().map_or(Ok(()), |f| f.write_all(chunk))
+    }
+
+    fn commit(mut self: Box<Self>) -> std::io::Result<()> {
+        if let Some(mut f) = self.file.take() {
+            f.flush()?;
+        }
+        std::fs::rename(&self.tmp, &self.path)
+    }
+}
+
+impl Drop for StdPart {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.tmp);
+    }
+}
+
+impl Disk for StdDisk {
+    fn len(&self, path: &Path) -> Option<u64> {
+        std::fs::metadata(path).ok().map(|m| m.len())
+    }
+
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        std::fs::read(path)
+    }
+
+    fn write(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        std::fs::write(path, bytes)
+    }
+
+    fn remove_file(&self, path: &Path) {
+        let _ = std::fs::remove_file(path);
+    }
+
+    fn remove_dir(&self, dir: &Path) -> std::io::Result<()> {
+        match std::fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    fn list(&self, dir: &Path) -> Vec<String> {
+        let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+        rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+    }
+
+    fn part(&self, path: &Path) -> std::io::Result<Box<dyn Part>> {
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        let tmp = path.with_extension("part");
+        let file = std::io::BufWriter::with_capacity(256 << 10, std::fs::File::create(&tmp)?);
+        Ok(Box::new(StdPart { tmp, path: path.to_path_buf(), file: Some(file) }))
+    }
+
+    fn maps(&self) -> bool {
+        true
+    }
+}
+
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
+    disk: Arc<dyn Disk>,
 }
 
 impl Store {
     pub fn new(root: impl Into<PathBuf>) -> Store {
-        Store { root: root.into() }
+        Store::with_disk(root, Arc::new(StdDisk))
+    }
+
+    pub fn with_disk(root: impl Into<PathBuf>, disk: Arc<dyn Disk>) -> Store {
+        Store { root: root.into(), disk }
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn disk(&self) -> &dyn Disk {
+        &*self.disk
     }
 
     pub fn dir(&self, d: &Direction) -> PathBuf {
@@ -46,29 +150,36 @@ impl Store {
         self.root.join(LID.name)
     }
 
+    fn whole(&self, path: &Path, f: &File) -> bool {
+        self.disk.len(path) == Some(f.size)
+    }
+
+    fn mark(&self, dir: &Path) -> Option<String> {
+        self.disk.read(&dir.join(READY)).ok().map(|v| String::from_utf8_lossy(&v).trim().to_string())
+    }
+
     pub fn has_lid(&self) -> bool {
-        std::fs::metadata(self.lid_path()).is_ok_and(|m| m.len() == LID.size)
+        self.whole(&self.lid_path(), &LID)
     }
 
     /// Whether every file of `d` is here, at the version the catalogue pins.
     pub fn installed(&self, d: &Direction) -> bool {
-        std::fs::read_to_string(self.dir(d).join(READY)).is_ok_and(|v| v.trim() == d.version)
-            && d.files.iter().all(|f| std::fs::metadata(self.path(d, f)).is_ok_and(|m| m.len() == f.size))
+        self.mark(&self.dir(d)).is_some_and(|v| v == d.version) && d.files.iter().all(|f| self.whole(&self.path(d, f), f))
     }
 
     /// Every direction installed here.
     pub fn installed_all(&self) -> Vec<&'static Direction> {
-        DIRECTIONS.iter().filter(|d| self.dir(d).join(READY).exists() && self.installed(d)).collect()
+        DIRECTIONS.iter().filter(|d| self.disk.len(&self.dir(d).join(READY)).is_some() && self.installed(d)).collect()
     }
 
     /// The files of `d` still to fetch.
     pub fn missing(&self, d: &'static Direction) -> Vec<&'static File> {
-        d.files.iter().filter(|f| !std::fs::metadata(self.path(d, f)).is_ok_and(|m| m.len() == f.size)).collect()
+        d.files.iter().filter(|f| !self.whole(&self.path(d, f), f)).collect()
     }
 
     /// Where to write one file of `d` as it arrives.
     pub fn sink(&self, d: &Direction, f: &'static File) -> std::io::Result<Sink> {
-        Sink::create(self.path(d, f), f)
+        Sink::create(&*self.disk, &self.path(d, f), f)
     }
 
     /// Where Hy's model lives: one file, its own folder.
@@ -79,68 +190,63 @@ impl Store {
 
     #[cfg(feature = "hy")]
     pub fn has_hy(&self) -> bool {
-        std::fs::metadata(self.hy_path()).is_ok_and(|m| m.len() == crate::hy::FILE.size)
+        self.whole(&self.hy_path(), &crate::hy::FILE)
     }
 
     #[cfg(feature = "hy")]
     pub fn hy_sink(&self) -> std::io::Result<Sink> {
-        Sink::create(self.hy_path(), &crate::hy::FILE)
+        Sink::create(&*self.disk, &self.hy_path(), &crate::hy::FILE)
     }
 
     /// Removes Hy's folder, and any model a newer build no longer pins.
     #[cfg(feature = "hy")]
     pub fn remove_hy(&self) -> std::io::Result<()> {
-        match std::fs::remove_dir_all(self.root.join("hy")) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        }
+        self.disk.remove_dir(&self.root.join("hy"))
     }
 
     /// Hy files other than the one pinned, left by an older build.
     #[cfg(feature = "hy")]
     pub fn stale_hy(&self) -> Vec<PathBuf> {
-        let Ok(rd) = std::fs::read_dir(self.root.join("hy")) else { return vec![] };
-        rd.flatten().filter(|e| e.file_name() != crate::hy::FILE.name).map(|e| e.path()).collect()
+        let dir = self.root.join("hy");
+        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name).map(|n| dir.join(n)).collect()
     }
 
     pub fn lid_sink(&self) -> std::io::Result<Sink> {
-        Sink::create(self.lid_path(), &LID)
+        Sink::create(&*self.disk, &self.lid_path(), &LID)
     }
 
     /// Marks `d` complete once all its files are in.
     pub fn seal(&self, d: &Direction) -> std::io::Result<()> {
-        let _ = std::fs::remove_file(self.dir(d).join(READY));
-        if d.files.iter().any(|f| !std::fs::metadata(self.path(d, f)).is_ok_and(|m| m.len() == f.size)) {
+        let mark = self.dir(d).join(READY);
+        self.disk.remove_file(&mark);
+        if d.files.iter().any(|f| !self.whole(&self.path(d, f), f)) {
             return Err(std::io::Error::other("incomplete"));
         }
-        std::fs::write(self.dir(d).join(READY), d.version)
+        self.disk.write(&mark, d.version.as_bytes())
     }
 
     pub fn remove(&self, d: &Direction) -> std::io::Result<()> {
-        match std::fs::remove_dir_all(self.dir(d)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        }
+        self.disk.remove_dir(&self.dir(d))
     }
 
     /// Folders of directions the catalogue no longer pins, or at an old version.
     pub fn stale(&self) -> Vec<PathBuf> {
-        let Ok(rd) = std::fs::read_dir(self.root.join("firefox")) else { return vec![] };
-        rd.flatten()
-            .filter(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                !DIRECTIONS.iter().any(|d| d.id() == name && std::fs::read_to_string(e.path().join(READY)).map_or(true, |v| v.trim() == d.version))
+        let root = self.root.join("firefox");
+        self.disk
+            .list(&root)
+            .into_iter()
+            .map(|name| root.join(name))
+            .filter(|dir| {
+                let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                !DIRECTIONS.iter().any(|d| d.id() == name && self.mark(dir).is_none_or(|v| v == d.version))
             })
-            .map(|e| e.path())
             .collect()
     }
 }
 
 /// One file being written: hashed as it goes, and moved into place only if it matches.
 pub struct Sink {
-    tmp: PathBuf,
-    path: PathBuf,
-    file: std::io::BufWriter<std::fs::File>,
+    part: Option<Box<dyn Part>>,
     hash: Sha256,
     written: u64,
     want: &'static File,
@@ -163,13 +269,8 @@ impl std::fmt::Display for SinkError {
 }
 
 impl Sink {
-    fn create(path: PathBuf, want: &'static File) -> std::io::Result<Sink> {
-        if let Some(p) = path.parent() {
-            std::fs::create_dir_all(p)?;
-        }
-        let tmp = path.with_extension("part");
-        let file = std::io::BufWriter::with_capacity(256 << 10, std::fs::File::create(&tmp)?);
-        Ok(Sink { tmp, path, file, hash: Sha256::new(), written: 0, want })
+    fn create(disk: &dyn Disk, path: &Path, want: &'static File) -> std::io::Result<Sink> {
+        Ok(Sink { part: Some(disk.part(path)?), hash: Sha256::new(), written: 0, want })
     }
 
     pub fn written(&self) -> u64 {
@@ -182,23 +283,22 @@ impl Sink {
             return Err(SinkError::TooLong);
         }
         self.hash.update(chunk);
-        self.file.write_all(chunk).map_err(|e| SinkError::Io(e.to_string()))
+        match self.part.as_mut() {
+            Some(p) => p.write(chunk).map_err(|e| SinkError::Io(e.to_string())),
+            None => Ok(()),
+        }
     }
 
     pub fn finish(mut self) -> Result<(), SinkError> {
-        self.file.flush().map_err(|e| SinkError::Io(e.to_string()))?;
         let sum = std::mem::take(&mut self.hash).finalize();
         let hex: String = sum.iter().map(|b| format!("{b:02x}")).collect();
         if self.written != self.want.size || hex != self.want.sha256 {
             return Err(SinkError::Mismatch);
         }
-        std::fs::rename(&self.tmp, &self.path).map_err(|e| SinkError::Io(e.to_string()))
-    }
-}
-
-impl Drop for Sink {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.tmp);
+        match self.part.take() {
+            Some(p) => p.commit().map_err(|e| SinkError::Io(e.to_string())),
+            None => Ok(()),
+        }
     }
 }
 
@@ -225,19 +325,19 @@ mod tests {
     fn a_file_lands_only_when_its_hash_matches() {
         let root = tmp();
         let path = root.join("x.bin");
-        let mut s = Sink::create(path.clone(), &FILE).unwrap();
+        let mut s = Sink::create(&StdDisk, &path, &FILE).unwrap();
         s.write(b"hel").unwrap();
         s.write(b"lo").unwrap();
         s.finish().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"hello");
 
         let other = root.join("y.bin");
-        let mut s = Sink::create(other.clone(), &FILE).unwrap();
+        let mut s = Sink::create(&StdDisk, &other, &FILE).unwrap();
         s.write(b"jello").unwrap();
         assert_eq!(s.finish(), Err(SinkError::Mismatch));
         assert!(!other.exists() && !other.with_extension("part").exists());
 
-        let mut s = Sink::create(other.clone(), &FILE).unwrap();
+        let mut s = Sink::create(&StdDisk, &other, &FILE).unwrap();
         assert_eq!(s.write(b"hello!"), Err(SinkError::TooLong));
         drop(s);
         assert!(!other.with_extension("part").exists(), "an abandoned download leaves nothing");

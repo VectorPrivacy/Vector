@@ -9,15 +9,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use vector_translate::catalog::{self, Direction, File};
 use vector_translate::store::{self, Sink, Store};
-use vector_translate::{Need, Translator, hy};
+#[cfg(not(target_family = "wasm"))]
+use vector_translate::hy;
+use vector_translate::{Need, Translator};
 
 pub use vector_translate::Outcome;
 
 /// The device key for the language messages are translated into.
 const TARGET_KEY: &str = "translate_to";
 /// Hy-MT3 switched on: "1".
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 const HY_KEY: &str = "translate_hy";
 /// Hy's measured decode speed here, tokens a second.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 const HY_SPEED_KEY: &str = "translate_hy_speed";
 
 static TR: OnceLock<Translator> = OnceLock::new();
@@ -48,13 +52,33 @@ pub fn init(dir: Option<PathBuf>) {
     });
     let Some(dir) = dir else { return };
     let store = Store::new(dir);
-    for stale in store.stale().into_iter().chain(store.stale_hy()) {
+    #[cfg(not(target_family = "wasm"))]
+    let stale_hy = store.stale_hy();
+    #[cfg(target_family = "wasm")]
+    let stale_hy = Vec::new();
+    for stale in store.stale().into_iter().chain(stale_hy) {
         let _ = std::fs::remove_dir_all(&stale).or_else(|_| std::fs::remove_file(&stale));
     }
     let _ = TR.set(Translator::spawn(store, phone()));
     apply_hy();
 }
 
+/// The browser's models folder, `translate/` in the page's file store, read before the worker
+/// starts on one of the page's threads.
+#[cfg(target_family = "wasm")]
+pub async fn init_web() {
+    let disk = webdisk::WebDisk::open(std::path::Path::new("translate")).await;
+    let store = Store::with_disk("translate", std::sync::Arc::new(disk));
+    for stale in store.stale() {
+        let _ = store.disk().remove_dir(&stale);
+    }
+    let _ = TR.set(Translator::spawn_with(store, phone(), |work| {
+        // spawn-detached: the translation worker owns only models, no account state.
+        crate::thread::spawn(work);
+    }));
+}
+
+#[cfg(not(target_family = "wasm"))]
 /// Where Hy would run here, if this device is one it may run on at all.
 pub fn hy_candidate() -> Option<hy::Device> {
     static C: OnceLock<Option<hy::Device>> = OnceLock::new();
@@ -66,31 +90,37 @@ pub fn hy_candidate() -> Option<hy::Device> {
     })
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// How fast Hy measured here, once its model was fetched.
 pub fn hy_fit() -> Option<hy::Fit> {
     super::device::get(HY_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub fn hy_installed() -> bool {
     store().is_some_and(|s| s.has_hy())
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Hy-MT3 picked as the engine here, whether or not it can run yet.
 pub fn hy_chosen() -> bool {
     super::device::get(HY_KEY).as_deref() == Some("1")
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Hy can translate here: as the engine, or standing in where Firefox can't.
 pub fn hy_on() -> bool {
     translator().is_some_and(|t| t.hy())
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Picks Hy-MT3 (true) or Firefox Translations as the engine.
 pub fn choose_hy(on: bool) {
     super::device::set(HY_KEY, if on { "1" } else { "0" });
     apply_hy();
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn apply_hy() {
     let Some(tr) = translator() else { return };
     let config = match (hy_candidate(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
@@ -101,6 +131,7 @@ fn apply_hy() {
     tr.set_prefer_hy(hy_chosen());
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Fetches Hy's model, measures this device on it, and switches Hy on where it's fast enough.
 pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
@@ -123,6 +154,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Removes Hy's model; the speed measured stays, as it's the device's.
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
@@ -132,9 +164,34 @@ pub fn hy_remove() {
     super::device::set(HY_KEY, "0");
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Whether `from` into `to` goes to Hy-MT3 here, chosen and able.
 pub fn hy_translates(from: &str, to: &str) -> bool {
     translator().is_some_and(|t| t.hy_translates(from, to))
+}
+
+#[cfg(target_family = "wasm")]
+pub fn hy_on() -> bool {
+    false
+}
+
+#[cfg(target_family = "wasm")]
+pub fn choose_hy(_: bool) {}
+
+#[cfg(target_family = "wasm")]
+fn apply_hy() {}
+
+#[cfg(target_family = "wasm")]
+pub async fn hy_download(_: Arc<AtomicU32>) -> Result<(), String> {
+    Err(crate::t::translate_unsaved().to_string())
+}
+
+#[cfg(target_family = "wasm")]
+pub fn hy_remove() {}
+
+#[cfg(target_family = "wasm")]
+pub fn hy_translates(_: &str, _: &str) -> bool {
+    false
 }
 
 /// Whether `from` can be translated into `to` here, with models to download or without.
@@ -206,6 +263,9 @@ pub fn targets() -> &'static [&'static str] {
     if !hy_on() {
         return catalog::languages();
     }
+    #[cfg(target_family = "wasm")]
+    return BOTH.get_or_init(Vec::new);
+    #[cfg(not(target_family = "wasm"))]
     BOTH.get_or_init(|| {
         let mut v: Vec<&str> = catalog::languages().iter().chain(hy::languages()).copied().collect();
         v.sort_unstable();
@@ -264,7 +324,7 @@ pub async fn download(need: Need, progress: Arc<AtomicU32>) -> Result<(), String
 
     let mut done = 0u64;
     if need.lid && !store.has_lid() {
-        fetch(&store::LID, &|| store.lid_sink(), Some(store::LID_URL.to_string()), &progress, &mut done, total).await?;
+        fetch(&store::LID, &|| store.lid_sink(), Some(lid_url()), &progress, &mut done, total).await?;
         with_ready(|r| r.1 = true);
     }
     for d in need.directions {
@@ -276,6 +336,15 @@ pub async fn download(need: Need, progress: Arc<AtomicU32>) -> Result<(), String
     }
     progress.store(1000, Ordering::Relaxed);
     Ok(())
+}
+
+/// fastText's own host sends no CORS headers, so the browser takes the copy Vector Web serves.
+fn lid_url() -> String {
+    #[cfg(target_family = "wasm")]
+    if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
+        return format!("{origin}/models/translate/{}", store::LID.name);
+    }
+    store::LID_URL.to_string()
 }
 
 /// One file, from the first source that has it whole.
@@ -325,19 +394,21 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
         let err = match req.send().await {
-            Ok(mut resp) => {
+            Ok(resp) => {
                 let ok = if from > 0 { resp.status() == reqwest::StatusCode::PARTIAL_CONTENT } else { resp.status().is_success() };
                 if !ok {
                     return Err(resp.status().to_string());
                 }
+                use futures::StreamExt as _;
+                let mut body = resp.bytes_stream();
                 loop {
-                    match resp.chunk().await {
-                        Ok(Some(chunk)) => {
+                    match body.next().await {
+                        Some(Ok(chunk)) => {
                             sink.write(&chunk).map_err(|e| e.to_string())?;
                             progress.store(((done + sink.written()) * 1000 / total).min(999) as u32, Ordering::Relaxed);
                         }
-                        Ok(None) => return Ok(()),
-                        Err(e) => break e,
+                        None => return Ok(()),
+                        Some(Err(e)) => break e,
                     }
                 }
             }
@@ -355,7 +426,7 @@ async fn fetch_one(url: &str, sink: &mut Sink, progress: &AtomicU32, done: u64, 
         if err.is_transient() {
             vector_core::net::wait_after(&err).await?;
         } else {
-            tokio::time::sleep(std::time::Duration::from_secs(2 * resumes as u64)).await;
+            vector_core::rt::time::sleep(std::time::Duration::from_secs(2 * resumes as u64)).await;
         }
     }
 }
@@ -378,4 +449,186 @@ pub fn translate(text: String, writer: vector_translate::Writer, asked: bool, fr
 /// A language's name, as the app shows Whisper's.
 pub fn name(lang: &str) -> String {
     crate::langnames::name(lang).unwrap_or_else(|| lang.to_string())
+}
+
+/// The models folder in the page's file store. The page's thread may never wait, so sizes and
+/// the small `ready` marks are known up front and writes land in the background; the worker's
+/// thread may, so a model it loads is read by the page while it waits.
+#[cfg(target_family = "wasm")]
+mod webdisk {
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex, MutexGuard};
+
+    use futures::StreamExt as _;
+    use vector_core::webfiles;
+    use vector_translate::store::{Disk, Part};
+
+    /// Kept in memory once read: the `ready` marks.
+    const SMALL: usize = 4096;
+
+    enum Op {
+        Read(PathBuf, std::sync::mpsc::Sender<std::io::Result<Vec<u8>>>),
+        Write(PathBuf, Arc<Vec<u8>>),
+        Remove(PathBuf),
+    }
+
+    struct Inner {
+        /// Every file under the folder, by size.
+        sizes: Mutex<HashMap<PathBuf, u64>>,
+        /// Small files, and large ones until their write lands.
+        held: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
+        ops: futures::channel::mpsc::UnboundedSender<Op>,
+    }
+
+    thread_local! {
+        static PAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// A lock the page's thread takes without ever waiting on the futex it may not use.
+    fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+        loop {
+            match m.try_lock() {
+                Ok(g) => return g,
+                Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
+            }
+        }
+    }
+
+    #[derive(Clone)]
+    pub struct WebDisk(Arc<Inner>);
+
+    impl WebDisk {
+        pub async fn open(root: &Path) -> WebDisk {
+            PAGE.with(|p| p.set(true));
+            let mut sizes = HashMap::new();
+            let mut held = HashMap::new();
+            for (name, size) in webfiles::tree(root, true).await {
+                let path = root.join(&name);
+                if name.ends_with(".part") {
+                    webfiles::remove(&path).await;
+                    continue;
+                }
+                if (size as usize) <= SMALL
+                    && let Ok(bytes) = webfiles::read(&path).await
+                {
+                    held.insert(path.clone(), Arc::new(bytes));
+                }
+                sizes.insert(path, size);
+            }
+            let (tx, mut rx) = futures::channel::mpsc::unbounded::<Op>();
+            let disk = WebDisk(Arc::new(Inner { sizes: Mutex::new(sizes), held: Mutex::new(held), ops: tx }));
+            let weak = Arc::downgrade(&disk.0);
+            // spawn-detached: the device's models folder, no account state.
+            wasm_bindgen_futures::spawn_local(async move {
+                while let Some(op) = rx.next().await {
+                    match op {
+                        Op::Read(path, reply) => {
+                            let r = webfiles::read(&path).await.map_err(std::io::Error::other);
+                            let _ = reply.send(r);
+                        }
+                        Op::Write(path, bytes) => {
+                            if let Err(e) = webfiles::write(&path, &bytes).await {
+                                vector_core::log_warn!("[Translate] {e}");
+                            }
+                            if bytes.len() > SMALL
+                                && let Some(d) = weak.upgrade()
+                            {
+                                let mut held = lock(&d.held);
+                                if held.get(&path).is_some_and(|b| Arc::ptr_eq(b, &bytes)) {
+                                    held.remove(&path);
+                                }
+                            }
+                        }
+                        Op::Remove(path) => {
+                            webfiles::remove(&path).await;
+                        }
+                    }
+                }
+            });
+            disk
+        }
+
+        fn send(&self, op: Op) {
+            let _ = self.0.ops.unbounded_send(op);
+        }
+    }
+
+    struct WebPart {
+        disk: WebDisk,
+        path: PathBuf,
+        bytes: Vec<u8>,
+    }
+
+    impl Part for WebPart {
+        fn write(&mut self, chunk: &[u8]) -> std::io::Result<()> {
+            self.bytes.extend_from_slice(chunk);
+            Ok(())
+        }
+
+        fn commit(self: Box<Self>) -> std::io::Result<()> {
+            let WebPart { disk, path, bytes } = *self;
+            disk.write(&path, &bytes)
+        }
+    }
+
+    impl Disk for WebDisk {
+        fn len(&self, path: &Path) -> Option<u64> {
+            lock(&self.0.sizes).get(path).copied()
+        }
+
+        fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+            if let Some(b) = lock(&self.0.held).get(path) {
+                return Ok(b.to_vec());
+            }
+            if !lock(&self.0.sizes).contains_key(path) {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+            if PAGE.with(|p| p.get()) {
+                return Err(std::io::ErrorKind::WouldBlock.into());
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.send(Op::Read(path.to_path_buf(), tx));
+            rx.recv().map_err(|_| std::io::Error::from(std::io::ErrorKind::BrokenPipe))?
+        }
+
+        fn write(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+            let bytes = Arc::new(bytes.to_vec());
+            lock(&self.0.held).insert(path.to_path_buf(), bytes.clone());
+            lock(&self.0.sizes).insert(path.to_path_buf(), bytes.len() as u64);
+            self.send(Op::Write(path.to_path_buf(), bytes));
+            Ok(())
+        }
+
+        fn remove_file(&self, path: &Path) {
+            lock(&self.0.held).remove(path);
+            if lock(&self.0.sizes).remove(path).is_some() {
+                self.send(Op::Remove(path.to_path_buf()));
+            }
+        }
+
+        fn remove_dir(&self, dir: &Path) -> std::io::Result<()> {
+            let gone: Vec<PathBuf> = lock(&self.0.sizes).keys().filter(|p| p.starts_with(dir)).cloned().collect();
+            for p in gone {
+                self.remove_file(&p);
+            }
+            Ok(())
+        }
+
+        fn list(&self, dir: &Path) -> Vec<String> {
+            let mut names: Vec<String> = lock(&self.0.sizes)
+                .keys()
+                .filter_map(|p| p.strip_prefix(dir).ok()?.components().next())
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            names.sort_unstable();
+            names.dedup();
+            names
+        }
+
+        fn part(&self, path: &Path) -> std::io::Result<Box<dyn Part>> {
+            Ok(Box::new(WebPart { disk: self.clone(), path: path.to_path_buf(), bytes: Vec::new() }))
+        }
+    }
 }
