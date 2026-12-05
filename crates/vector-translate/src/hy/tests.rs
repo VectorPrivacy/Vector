@@ -41,3 +41,29 @@ fn the_service_translates_newest_first() {
     svc.configure(None);
     assert!(!svc.active());
 }
+
+/// Needs the model, as above: how long a load takes once its file is in the page cache, and
+/// the memory the process holds after it.
+#[test]
+#[ignore]
+fn reloads_quickly() {
+    let Ok(path) = std::env::var("HY_MODEL") else { return };
+    // Linux: resident pages. macOS: the physical footprint Activity Monitor shows.
+    let rss = || -> String {
+        if let Some(p) = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok()) {
+            return format!("{} MB", p * 4096 >> 20);
+        }
+        let out = std::process::Command::new("vmmap").args(["--summary", &std::process::id().to_string()]).output();
+        out.ok()
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().find(|l| l.starts_with("Physical footprint:")).map(|l| l.trim_start_matches("Physical footprint:").trim().to_string()))
+            .unwrap_or_default()
+    };
+    let device = if std::env::var_os("HY_GPU").is_some() { Device::Gpu } else { Device::Cpu { threads: 4 } };
+    for round in 0..3 {
+        let t = std::time::Instant::now();
+        let mut hy = Hy::load(Path::new(&path), device).unwrap();
+        let load = t.elapsed();
+        let (out, took) = hy.translate("en", "de", "Good night!").unwrap();
+        eprintln!("round {round}: load {load:?}, first translation {took:?} ({out}), memory {}", rss());
+    }
+}

@@ -71,36 +71,45 @@ impl Fit {
 }
 
 /// Threads for Hy on the CPU: two cores left to the UI on desktops, a phone's big cores.
-pub(crate) fn cpu_threads(phone: bool) -> usize {
+pub fn cpu_threads(phone: bool) -> usize {
     let n = std::thread::available_parallelism().map_or(4, |n| n.get());
     if phone { n.min(4) } else { n.saturating_sub(2).clamp(2, 8) }
 }
 
-/// Where Hy would run here, before measuring: none on devices too small or lacking the
-/// instructions its kernels need, which would never reach [`Fit::Slower`].
-pub fn candidate(memory_mb: u64, phone: bool) -> Option<Device> {
+/// Free GPU memory Hy needs: weights, cache and working space, with room to spare.
+const GPU_FREE: usize = 2 << 30;
+
+/// The devices Hy may run on here, a GPU first, for [`measure`] to choose between once the
+/// model is fetched; none where it would be too slow or short of memory.
+pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     let cpu = Device::Cpu { threads: cpu_threads(phone) };
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        let _ = cpu;
-        return (memory_mb >= 8 * 1024).then_some(Device::Gpu);
+    let mut out = Vec::new();
+    if memory_mb < if phone { 6 * 1024 } else { 8 * 1024 } {
+        return out;
+    }
+    // Apple's GPU shares memory with the CPU and beats it: measured 183 vs 135 tok/s.
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        out.push(Device::Gpu);
+        return out;
+    }
+    if model::gpu().is_some_and(|(_, free)| free >= GPU_FREE) {
+        out.push(Device::Gpu);
     }
     #[cfg(target_arch = "x86_64")]
-    {
-        let _ = phone;
-        let ok = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
-        return (ok && memory_mb >= 8 * 1024).then_some(cpu);
+    let fast_cpu = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+    #[cfg(target_arch = "aarch64")]
+    let fast_cpu = std::arch::is_aarch64_feature_detected!("dotprod");
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let fast_cpu = false;
+    if fast_cpu {
+        out.push(cpu);
     }
-    #[cfg(all(target_arch = "aarch64", not(target_os = "macos")))]
-    {
-        let ok = std::arch::is_aarch64_feature_detected!("dotprod");
-        return (ok && memory_mb >= if phone { 6 * 1024 } else { 8 * 1024 }).then_some(cpu);
-    }
-    #[allow(unreachable_code)]
-    {
-        let _ = (memory_mb, phone, cpu);
-        None
-    }
+    out
+}
+
+/// Where Hy would run here before anything is measured, if it may run at all.
+pub fn candidate(memory_mb: u64, phone: bool) -> Option<Device> {
+    devices(memory_mb, phone).first().copied()
 }
 
 /// Hy-MT3's code for one of Vector's, if it has the language.
