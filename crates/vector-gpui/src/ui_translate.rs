@@ -133,7 +133,8 @@ impl VectorApp {
         crate::pane::notify(&self.panes.timeline, cx);
     }
 
-    /// Auto Translate's pass over the open chat: `rows` on screen, else the newest, newest first.
+    /// Auto Translate's pass over the open chat: `rows`, else those on screen, else the newest
+    /// (a timeline not laid out yet), newest first.
     /// Each message is translated once; a pass with nothing new to start reads nothing else.
     pub(super) fn translate_auto_scan(&mut self, rows: Option<std::ops::Range<usize>>, cx: &mut Context<Self>) {
         const NEWEST: usize = 30;
@@ -144,7 +145,7 @@ impl VectorApp {
         let to = backend::translate::target();
         let store = self.store.borrow();
         let Some(c) = store.chat(&chat) else { return };
-        let indices: Vec<usize> = match rows {
+        let indices: Vec<usize> = match rows.or_else(|| self.timeline.visible_range()) {
             Some(r) => self.rows.get(r).unwrap_or_default().iter().rev().filter_map(|row| match row {
                 Row::Message { index, .. } => Some(*index),
                 _ => None,

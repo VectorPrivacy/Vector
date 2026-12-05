@@ -548,6 +548,14 @@ impl ListState {
         self.0.borrow_mut().scroll_handler = Some(Box::new(handler))
     }
 
+    /// The items on screen as of the last layout; `None` before the list has been laid out.
+    pub fn visible_range(&self) -> Option<Range<usize>> {
+        let state = self.0.borrow();
+        let bounds = state.last_layout_bounds?;
+        let range = StateInner::visible_range(&state.items, bounds.size.height, &state.logical_scroll_top());
+        Some(range.start..range.end.min(state.items.summary().count))
+    }
+
     /// Get the current scroll offset, in terms of the list's items.
     pub fn logical_scroll_top(&self) -> ListOffset {
         self.0.borrow().logical_scroll_top()
