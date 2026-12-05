@@ -2176,8 +2176,10 @@ fn menu_slider(
         .into_any_element()
 }
 
+/// Both coordinates folded in, whatever width `usize` has (32 bits on the web).
 fn at_key(at: gpui::Point<gpui::Pixels>) -> usize {
-    (f32::from(at.x).to_bits() as usize) << 32 ^ f32::from(at.y).to_bits() as usize
+    let k = (f32::from(at.x).to_bits() as u64) << 32 | f32::from(at.y).to_bits() as u64;
+    k as usize ^ (k >> 32) as usize
 }
 
 /// `ContextMenu.svelte`: rows at the press, kept inside the window. A press elsewhere closes it.
