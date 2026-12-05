@@ -4063,6 +4063,10 @@ impl VectorApp {
             }
             "call_state" => {
                 self.call.apply_state(&payload);
+                // A call coming in brings the window out of the tray, where it can be answered.
+                if self.call.phase == Some(crate::call::Phase::Ringing) && !self.call.outgoing && window.is_window_hidden() {
+                    crate::tray::show(window, cx);
+                }
                 self.answer_if_pending(cx);
                 self.call_started(cx);
                 self.sync_call_meter();

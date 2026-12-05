@@ -39,6 +39,7 @@ pub struct Picture {
 
 impl Picture {
     /// ARGB32 in network byte order, as StatusNotifierItem's IconPixmap carries it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn argb_be(&self) -> Vec<u8> {
         self.rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect()
     }

@@ -9,6 +9,8 @@
 //! - `dev:bottom`: jump the open timeline to its newest message
 //! - `dev:pin:<digits>`: type a PIN into the lock screen
 //! - `dev:raise`: bring the window to the front
+//! - `dev:hide` / `dev:show`: into the system tray and back, as its close and its icon do;
+//!   `dev:tray` says whether the tray can take the window and whether it is hidden
 //! - `dev:fullscreen`: enter or leave full screen (its own Space on macOS)
 //! - `dev:unread:<chat>:<message>`: Mark as Unread from that message, loaded or not
 //! - `dev:idle:<secs>`: how long without input before animations hold their frame (default 300)
