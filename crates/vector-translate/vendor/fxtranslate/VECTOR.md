@@ -8,3 +8,7 @@ From crates.io (`fxtranslate` 0.5.0, MPL-2.0, https://github.com/gregtatum/trans
 - Model discovery and download (`discovery`, `download`, `net`), the ICU segmenter, the cdylib,
   examples and tests are dropped: Vector fetches and verifies packs itself.
 - `gemmology_shim.cpp`: `_aligned_malloc`/`_aligned_free` on Windows, which has no `std::aligned_alloc`.
+- `Engine::translate_scored` / `greedy_scored`: the mean log-probability of the chosen tokens, so
+  a caller can keep the reading the model is surer of. The greedy loop gathers the shortlist's
+  int8 output rows and prepared bias once per sentence and multiplies them with the SIMD kernel,
+  where upstream re-gathered them (and re-decoded the full bias) on every step for a scalar dot.

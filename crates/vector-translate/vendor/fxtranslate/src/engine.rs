@@ -443,6 +443,20 @@ impl Engine {
     /// Greedy decode: encode the source, then argmax the tied projection each
     /// step, carrying SSRU cell state, until EOS or the length cap.
     pub fn greedy(&self, src_ids: &[u32]) -> Vec<u32> {
+        self.greedy_scored(src_ids).0
+    }
+
+    /// Like [`translate`](Engine::translate), with the mean log-probability the model gave each
+    /// token it chose, end of sentence included: how sure it was of the whole.
+    pub fn translate_scored(&self, text: &str) -> (String, f32) {
+        let src_ids = self.src_vocab.encode_with_eos(text);
+        let (out_ids, score) = self.greedy_scored(&src_ids);
+        (self.trg_vocab.decode(&out_ids), score)
+    }
+
+    /// [`greedy`](Engine::greedy), with the mean log-probability of the tokens chosen. The
+    /// shortlist's output rows are gathered once per sentence, not once per step.
+    pub fn greedy_scored(&self, src_ids: &[u32]) -> (Vec<u32>, f32) {
         let d = self.config.dim_emb;
         let seq = src_ids.len();
         let context = self.encode(src_ids);
@@ -462,20 +476,92 @@ impl Engine {
             .as_ref()
             .map(|s| s.candidates(src_ids, self.shared_vocab));
 
+        let restricted = candidates.as_deref().and_then(|c| self.restrict(c));
         let mut out = Vec::new();
+        let mut logp = 0f32;
         let mut prev = eos; // Seeded with EOS, but `embed_into` discards the embedding at
                             // position 0 (marian zero-pads the shifted target embeddings there), so
                             // the seed id only matters from step 1 on.
         for step in 0..max_len {
             let top = self.decode_step(prev, step, &context, seq, &mut cells);
-            let next = self.project_argmax(&top, candidates.as_deref());
+            let (next, lp) = match &restricted {
+                Some(r) => self.project_restricted(&top, r),
+                None => {
+                    let logits = self.project(&top);
+                    let next = match candidates.as_deref() {
+                        Some(c) => argmax_restricted(&logits, c),
+                        None => argmax(&logits),
+                    };
+                    let lse = match candidates.as_deref() {
+                        Some(c) => log_sum_exp(c.iter().map(|&i| logits[i as usize])),
+                        None => log_sum_exp(logits.iter().copied()),
+                    };
+                    (next, logits[next as usize] - lse)
+                }
+            };
+            logp += lp;
             if next == eos {
-                break;
+                return (out, logp / (step + 1) as f32);
             }
             out.push(next);
             prev = next;
         }
-        out
+        let n = out.len().max(1) as f32;
+        (out, logp / n)
+    }
+
+    /// The int8 output projection's rows and prepared bias for one sentence's shortlist, or
+    /// `None` for a model without an int8 projection.
+    fn restrict(&self, candidates: &[u32]) -> Option<Restricted> {
+        let qwemb = self.weights.output_wemb_qmult()?;
+        let d = self.config.dim_emb;
+        let n = candidates.len();
+        let qa = self.weights.output_qa();
+        let unquant = 1.0 / (qa * qwemb);
+        let bias_full = self
+            .weights
+            .f32("decoder_ff_logit_out_b")
+            .unwrap_or_else(|| vec![0.0; self.weights.output_vocab()]);
+        let mut b = vec![0i8; n * d];
+        let mut raw_bias = vec![0.0f32; n];
+        for (j, &c) in candidates.iter().enumerate() {
+            self.weights.output_wemb_int8_row(c, &mut b[j * d..(j + 1) * d]);
+            raw_bias[j] = bias_full[c as usize];
+        }
+        let bias = ops::prepare_bias(&b, n, d, &raw_bias, unquant);
+        #[cfg(fast_gemm)]
+        let packed = crate::gemm::PreparedB::new(&b, n, d);
+        Some(Restricted {
+            candidates: candidates.to_vec(),
+            b,
+            bias,
+            unquant,
+            qa,
+            #[cfg(fast_gemm)]
+            packed,
+        })
+    }
+
+    /// The best candidate for decoder state `h` and its log-probability among the candidates;
+    /// the same choice as [`project_int8`](Engine::project_int8).
+    fn project_restricted(&self, h: &[f32], r: &Restricted) -> (u32, f32) {
+        let d = self.config.dim_emb;
+        let n = r.candidates.len();
+        let a = ops::prepare_a(h, r.qa);
+        #[cfg(fast_gemm)]
+        let logits = match &r.packed {
+            Some(p) => p.matmul(&a, 1, r.unquant, &r.bias),
+            None => ops::intgemm_affine(&a, 1, d, &r.b, n, r.unquant, &r.bias),
+        };
+        #[cfg(not(fast_gemm))]
+        let logits = ops::intgemm_affine(&a, 1, d, &r.b, n, r.unquant, &r.bias);
+        let mut best = 0usize;
+        for j in 1..n {
+            if logits[j] > logits[best] {
+                best = j;
+            }
+        }
+        (r.candidates[best], logits[best] - log_sum_exp(logits.iter().copied()))
     }
 
     /// Acceptance probe for shortlist-as-draft speculative decoding (notes/21).
@@ -1946,6 +2032,23 @@ impl Utf16Map {
 }
 
 /// Index of the maximum element (first on ties).
+/// A sentence's shortlist with its output projection gathered (see `Engine::restrict`).
+struct Restricted {
+    candidates: Vec<u32>,
+    b: Vec<i8>,
+    bias: Vec<f32>,
+    unquant: f32,
+    qa: f32,
+    /// `b` in the SIMD kernel's layout, where its width allows.
+    #[cfg(fast_gemm)]
+    packed: Option<crate::gemm::PreparedB>,
+}
+
+fn log_sum_exp(v: impl Iterator<Item = f32> + Clone) -> f32 {
+    let max = v.clone().fold(f32::NEG_INFINITY, f32::max);
+    max + v.map(|x| (x - max).exp()).sum::<f32>().ln()
+}
+
 fn argmax(v: &[f32]) -> u32 {
     let mut best = 0usize;
     for i in 1..v.len() {

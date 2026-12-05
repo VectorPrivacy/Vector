@@ -140,24 +140,65 @@ pub enum Detected {
 }
 
 /// Weighs each label for `text`, as written and in lower case: the identifier learned short
-/// greetings mostly in lower case.
+/// greetings mostly in lower case. In a script many languages share, a guess resting on few of the
+/// model's words and n-grams is flattened in proportion, and one resting on none is flat: what's
+/// left is the label tree's own lean (English, the commonest), not the text's. A script of one or
+/// two languages is evidence enough on its own, and rules out languages not written in it.
 fn weigh(id: &lid::Identifier, text: &str) -> Option<Vec<f32>> {
-    let flat = text.replace(['\n', '\r'], " ");
-    let mut p = id.probabilities(&flat);
+    let flat = squeeze(text).replace(['\n', '\r'], " ");
+    if !flat.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    let (mut p, mut n) = id.probabilities_and_evidence(&flat);
     let lower = flat.to_lowercase();
     if lower != flat {
-        for (a, b) in p.iter_mut().zip(id.probabilities(&lower)) {
+        let (q, m) = id.probabilities_and_evidence(&lower);
+        for (a, b) in p.iter_mut().zip(q) {
             *a = (*a + b) / 2.;
         }
+        n = n.max(m);
     }
-    (p.iter().sum::<f32>() > 0.).then_some(p)
+    let sum: f32 = p.iter().sum();
+    if sum <= 0. {
+        return None;
+    }
+    if let Some(i) = main_script(&flat).filter(|&i| distinctive(i)) {
+        if n == 0 {
+            return None;
+        }
+        for (a, l) in p.iter_mut().zip(id.labels()) {
+            if !written_in(i, &model_lang(l, "")) {
+                *a = 0.;
+            }
+        }
+        let sum: f32 = p.iter().sum();
+        if sum <= 0. {
+            return None;
+        }
+        p.iter_mut().for_each(|a| *a /= sum);
+        return Some(p);
+    }
+    let (n, k, even) = (n as f32, EVIDENCE_HALF, 1. / p.len() as f32);
+    p.iter_mut().for_each(|a| *a = (n * *a / sum + k * even) / (n + k));
+    Some(p)
 }
+
+/// Rows of evidence at which a guess keeps half its weight.
+const EVIDENCE_HALF: f32 = 4.;
 
 /// A message of a word or two: the identifier, trained on sentences, guesses these with a
 /// confidence they don't earn ("wait" reads as French at 0.89).
 pub fn short(text: &str) -> bool {
     prose(text).split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count() <= 2
 }
+
+/// Whether the identifier holds few of `text`'s words and n-grams, however many words it has.
+fn thin(id: &lid::Identifier, text: &str) -> bool {
+    !main_script(text).is_some_and(distinctive) && id.evidence(text).max(id.evidence(&text.to_lowercase())) <= THIN
+}
+
+/// Evidence rows at or below which a line is read as thin.
+const THIN: usize = 6;
 
 /// How much `text` alone leans to `lang`, 0 to 1.
 pub fn lean(id: &lid::Identifier, text: &str, lang: &str) -> f32 {
@@ -167,9 +208,33 @@ pub fn lean(id: &lid::Identifier, text: &str, lang: &str) -> f32 {
 
 /// Whether a short message translated without being asked is best left as the reader's own:
 /// their language is a fair reading of it, so a guess at another isn't worth a translation.
-pub fn readers_own(id: &lid::Identifier, text: &str, reader: &str) -> bool {
+/// Weighed with its writer's languages, so "beleza" from someone who writes Portuguese isn't left
+/// as English for the English its letters could pass for.
+pub fn readers_own(id: &lid::Identifier, text: &str, reader: &str, prior: Option<&[f32]>) -> bool {
     const FAIR: f32 = 0.05;
-    short(text) && lean(id, text, reader) >= FAIR
+    let prose = prose(text);
+    if !short(&prose) {
+        return false;
+    }
+    let Some(mut p) = weigh(id, &prose) else { return false };
+    if let Some(prior) = prior {
+        lean_on(id, &prose, &mut p, prior);
+    }
+    id.labels().iter().zip(&p).filter(|(l, _)| model_lang(l, &prose) == reader).map(|(_, w)| *w).sum::<f32>() >= FAIR
+}
+
+/// `p` weighed by its writer's languages, normalised. A line the identifier holds little of is
+/// guessed with confidence it doesn't earn: the writer's habits weigh twice as much against it.
+fn lean_on(id: &lid::Identifier, prose: &str, p: &mut [f32], prior: &[f32]) {
+    let short = short(prose) || thin(id, prose);
+    for (a, b) in p.iter_mut().zip(prior) {
+        let w = PRIOR_FLOOR + b;
+        *a *= if short { w * w } else { w };
+    }
+    let sum: f32 = p.iter().sum();
+    if sum > 0. {
+        p.iter_mut().for_each(|a| *a /= sum);
+    }
 }
 
 /// The languages someone writes, from their other messages: each one clear on its own is a
@@ -206,15 +271,7 @@ pub fn detect_among(id: &lid::Identifier, text: &str, prior: Option<&[f32]>, rea
     let reader_alone: f32 = (0..p.len()).filter(|&i| theirs(i)).map(|i| p[i]).sum();
     let readers_own = alone_top.is_some_and(theirs) || reader_alone >= SURE;
     if let Some(prior) = prior {
-        // A word or two is guessed with confidence it doesn't earn: the writer's habits weigh
-        // twice as much against it.
-        let short = short(&prose);
-        for (a, b) in p.iter_mut().zip(prior) {
-            let w = PRIOR_FLOOR + b;
-            *a *= if short { w * w } else { w };
-        }
-        let sum: f32 = p.iter().sum();
-        p.iter_mut().for_each(|a| *a /= sum);
+        lean_on(id, &prose, &mut p, prior);
     }
     if !readers_own {
         for i in 0..p.len() {
@@ -331,14 +388,36 @@ fn main_script(text: &str) -> Option<usize> {
     (n > 0 && n * 2 > letters).then_some(i)
 }
 
+/// Whether `out` is no translation of `src`: still in its script (see [`untranslated`]), its words
+/// handed back unchanged, empty, or stuck repeating a word. The models do each with words they
+/// don't know, which chat abbreviations mostly are.
+pub fn failed_output(src: &str, out: &str, to: &str) -> bool {
+    let words = |t: &str| -> Vec<String> { prose(t).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().any(char::is_alphabetic)).map(str::to_lowercase).collect() };
+    let (sw, ow) = (words(src), words(out));
+    if sw.is_empty() {
+        return false;
+    }
+    let stuck = |w: &[String]| w.windows(3).any(|x| x[0] == x[1] && x[1] == x[2]);
+    untranslated(src, out, to) || ow.is_empty() || sw == ow || (stuck(&ow) && !stuck(&sw))
+}
+
 /// Whether a third or more of `src`'s letters in its own script are still in `out`, though `to`
 /// isn't written in it: a model that couldn't read its input copies it through, whole or in part.
 /// Letters, not shares of `out`, since one Han character carries a word.
 pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
     let Some(s) = main_script(src) else { return false };
-    let base = to.split('-').next().unwrap_or(to);
-    let written_in = |i: usize| SCRIPTS[i].1.contains(&base) || (base == "ja" && matches!(i, 1 | 2));
-    !written_in(s) && script_letters(out, s) * 3 >= script_letters(src, s)
+    !written_in(s, to) && script_letters(out, s) * 3 >= script_letters(src, s)
+}
+
+/// Whether `lang` is written in [`SCRIPTS`]`[script]`; Japanese is written in Han and kana.
+fn written_in(script: usize, lang: &str) -> bool {
+    let base = lang.split('-').next().unwrap_or(lang);
+    SCRIPTS[script].1.contains(&base) || (base == "ja" && matches!(script, 1 | 2))
+}
+
+/// A script of one or two languages, which names its language without the identifier.
+fn distinctive(script: usize) -> bool {
+    SCRIPTS[script].1.len() <= 2
 }
 
 fn script_letters(text: &str, script: usize) -> u32 {
@@ -657,6 +736,15 @@ impl Worker {
     }
 
     fn detect(&mut self, text: &str, writer: &Writer, reader: Option<&str>, hy: bool) -> Result<Detected, String> {
+        let at = self.writer(writer)?;
+        let id = self.lid.as_ref().unwrap();
+        let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
+        let (_, prior, hant) = &self.priors[at];
+        Ok(detect_for(id, text, prior.as_deref(), *hant, reader, &known))
+    }
+
+    /// Where `writer`'s prior is in [`Worker::priors`], read now if it isn't.
+    fn writer(&mut self, writer: &Writer) -> Result<usize, String> {
         self.identifier()?;
         let id = self.lid.as_ref().unwrap();
         const KEEP: usize = 16;
@@ -671,9 +759,7 @@ impl Worker {
                 self.priors.len() - 1
             }
         };
-        let known = |l: &str| catalog::known(l) || (hy && hy_reads(l));
-        let (_, prior, hant) = &self.priors[at];
-        Ok(detect_for(id, text, prior.as_deref(), *hant, reader, &known))
+        Ok(at)
     }
 
     fn hy_on(&self) -> bool {
@@ -688,7 +774,7 @@ impl Worker {
     fn hy_job(&self, text: String, writer: Writer, from: String, to: String, reply: Reply) {
         let (lang, src, target, again) = (from.clone(), text.clone(), to.clone(), self.again.clone());
         self.hy.submit(from, to, text, Box::new(move |r| match r {
-            Ok(text) if !untranslated(&src, &text, &target) => reply(Outcome::Done { text, from: lang, engine: Engine::Hy }),
+            Ok(text) if !failed_output(&src, &text, &target) => reply(Outcome::Done { text, from: lang, engine: Engine::Hy }),
             _ => {
                 let _ = again.send(Job::Translate { text: src, writer, asked: true, from: Some(lang), to: target, reply, firefox_only: true });
             }
@@ -709,8 +795,9 @@ impl Worker {
                 if !self.store.has_lid() {
                     return Step::Now(Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } });
                 }
-                if !asked && let Ok(id) = self.identifier()
-                    && readers_own(id, text, to)
+                if !asked
+                    && let Ok(at) = self.writer(writer)
+                    && readers_own(self.lid.as_ref().unwrap(), text, to, self.priors[at].1.as_deref())
                 {
                     return Step::Now(Outcome::Same(to.to_string()));
                 }
@@ -742,7 +829,7 @@ impl Worker {
             Err(_) if hy_can => return Step::Hy(from),
             Err(e) => return Step::Now(Outcome::Failed(e)),
         };
-        if untranslated(text, &out, to) {
+        if failed_output(text, &out, to) {
             if hy_can {
                 return Step::Hy(from);
             }
@@ -755,7 +842,7 @@ impl Worker {
             if let Some(other) = other
                 && let Plan::Firefox(r) = plan(&self.store, other, to, self.phone, false, false)
                 && let Ok(out) = self.run_route(&r, text)
-                && !untranslated(text, &out, to)
+                && !failed_output(text, &out, to)
             {
                 return Step::Now(Outcome::Done { text: out, from: other.into(), engine: Engine::Firefox });
             }
@@ -847,16 +934,90 @@ fn translate_prose(engine: &fxtranslate::engine::Engine, s: &str) -> String {
     let outs: Vec<String> = units
         .iter()
         .map(|u| {
-            let src = u.of(s);
-            let out = if engine.src_ids(src).len() <= fxtranslate::segment::CONTEXT_WINDOW {
-                engine.translate(src)
-            } else {
+            let src = squeeze(u.of(s));
+            let src = src.as_ref();
+            let out = if engine.src_ids(src).len() > fxtranslate::segment::CONTEXT_WINDOW {
                 engine.translate_long(src)
+            } else {
+                best_cased(engine, src)
             };
-            capitalise_like(src, drop_repeats(src, &out))
+            capitalise_like(src, drop_repeats(src, &without_emoji(&out)))
         })
         .collect();
     fxtranslate::segment::reassemble(s, &units, &outs)
+}
+
+/// Letters held for emphasis ("holaaaa", "siiiim") said once: the models read the stretched word
+/// as a new one. Runs of four or more only, so a word's own triple letters stay; a word of one
+/// letter repeated ("kkkk") is left as it is.
+pub fn squeeze(s: &str) -> std::borrow::Cow<'_, str> {
+    let run = |w: &str| {
+        let mut it = w.chars().peekable();
+        let mut longest = 0;
+        while let Some(c) = it.next() {
+            let mut n = 1;
+            while it.peek() == Some(&c) {
+                it.next();
+                n += 1;
+            }
+            if c.is_alphabetic() {
+                longest = longest.max(n);
+            }
+        }
+        longest
+    };
+    let one_letter = |w: &str| w.chars().filter(|c| c.is_alphabetic()).collect::<std::collections::BTreeSet<_>>().len() <= 1;
+    if !s.split_whitespace().any(|w| run(w) >= 4 && !one_letter(w)) {
+        return s.into();
+    }
+    let mut out = String::with_capacity(s.len());
+    for (i, w) in s.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if run(w) < 4 || one_letter(w) {
+            out.push_str(w);
+            continue;
+        }
+        let chars: Vec<char> = w.chars().collect();
+        let mut j = 0;
+        while j < chars.len() {
+            let c = chars[j];
+            let mut k = j;
+            while k < chars.len() && chars[k] == c {
+                k += 1;
+            }
+            let n = if c.is_alphabetic() && k - j >= 4 { 1 } else { k - j };
+            out.extend(std::iter::repeat_n(c, n));
+            j = k;
+        }
+    }
+    out.into()
+}
+
+/// A short line typed in lower case, translated as written and with a sentence's capital, keeping
+/// whichever the model is surer of: the models learned from edited text, and read "gute nacht" or
+/// "привіт" worse than "Gute nacht" or "Привіт", though not always.
+fn best_cased(engine: &fxtranslate::engine::Engine, src: &str) -> String {
+    const SHORT: usize = 8;
+    let (out, score) = engine.translate_scored(src);
+    let mut c = src.chars();
+    let Some(first) = c.next().filter(|f| f.is_lowercase()) else { return out };
+    if src.split_whitespace().count() > SHORT {
+        return out;
+    }
+    let capital: String = first.to_uppercase().chain(c).collect();
+    let (out2, score2) = engine.translate_scored(&capital);
+    if score2 > score { out2 } else { out }
+}
+
+/// `out` without emoji: prose reaches the models without any, so each one is invented.
+fn without_emoji(out: &str) -> std::borrow::Cow<'_, str> {
+    let pict = |c: char| matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0xFE0F | 0x200D);
+    if !out.chars().any(pict) {
+        return out.into();
+    }
+    out.chars().filter(|&c| !pict(c)).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").into()
 }
 
 /// A sentence starts with a capital when its source did, or had no case to go by.
@@ -936,6 +1097,33 @@ mod tests {
     }
 
     #[test]
+    fn stretched_words_are_said_once() {
+        assert_eq!(squeeze("holaaaaaa q tal"), "hola q tal");
+        assert_eq!(squeeze("siiiim claroooo"), "sim claro");
+        assert_eq!(squeeze("Schifffahrt kkkkkk"), "Schifffahrt kkkkkk");
+        assert_eq!(squeeze("ㅋㅋㅋㅋ 555555"), "ㅋㅋㅋㅋ 555555");
+    }
+
+    #[test]
+    fn copies_and_stutters_are_no_translation() {
+        assert!(failed_output("vlw mano tmj", "vlw mano tmj", "en"));
+        assert!(failed_output("Tkt", "tkt", "en"));
+        assert!(failed_output("eyvallah", "ey ey ey ey", "en"));
+        assert!(failed_output("ừ", "", "en"));
+        assert!(!failed_output("Ja ja ja!", "Yes yes yes!", "en"));
+        assert!(!failed_output("haha ja ja ja", "haha ja ja ja ok", "en"));
+        assert!(!failed_output("Tom kommt", "Tom is coming", "en"));
+        assert!(!failed_output("🎉", "🎉", "en"), "nothing to translate");
+    }
+
+    #[test]
+    fn invented_emoji_are_dropped() {
+        assert_eq!(without_emoji("😊😊"), "");
+        assert_eq!(without_emoji("See you tomorrow. 🙂 Bye"), "See you tomorrow. Bye");
+        assert_eq!(without_emoji("Fine"), "Fine");
+    }
+
+    #[test]
     fn caseless_sources_start_with_a_capital() {
         assert_eq!(capitalise_like("ありがとう！", "thank you!".into()), "Thank you!");
         assert_eq!(capitalise_like("iPhone kaputt", "iPhone broken".into()), "iPhone broken");
@@ -991,7 +1179,7 @@ mod tests {
         assert!(untranslated("圓周率裡的大貓", "圓周周 裡裡", "en"));
         assert!(!untranslated("圓周率裡的大貓", "The big cat in pi", "en"));
         assert!(!untranslated("圓周率裡的大貓", "圆周率里的大猫", "zh-Hans"));
-        assert!(!untranslated("Hello", "Hello", "de"), "Latin to Latin can't be told");
+        assert!(!untranslated("Hello", "Hello", "de"), "Latin to Latin can't be told by script");
         assert!(untranslated("안녕하세요", "안녕하세요", "en"));
         assert!(!untranslated("猫", "ねこ", "ja"));
         assert!(untranslated("貓說，抱歉英語不好。", "貓說, 抱歉 English unfavorable.", "en"), "half copied through");

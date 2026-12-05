@@ -1,0 +1,558 @@
+# Short chat lines and what they are: lang<TAB>class<TAB>text, \n for a newline. lang "-" is nothing
+# to translate; class "lookW" lines can be told only with their writer's other messages; "sent"
+# lines are each language's writer history. Read by chat_lines_hold_their_marks.
+en	tiny	wait
+en	tiny	lol
+en	tiny	ok
+en	tiny	omw
+en	tiny	brb
+en	tiny	ty
+en	tiny	nvm
+en	tiny	yep
+en	tiny	nope
+en	tiny	same
+en	tiny	true
+en	tiny	bet
+en	tiny	sounds good
+en	tiny	got it
+en	tiny	no way
+en	tiny	me too
+en	tiny	see ya
+en	tiny	good night
+en	tiny	hold on
+en	tiny	why not
+en	short	are you coming tonight?
+en	short	im so tired rn
+en	short	send me the link
+en	short	that was hilarious
+en	short	can't make it sorry
+en	short	where r u
+en	short	idk tbh
+en	short	did u eat yet
+en	slang	ngl that slaps
+en	slang	bro is cooked 💀
+en	slang	fr fr no cap
+en	slang	lowkey hungry
+en	slang	its giving main character
+en	slang	imo its mid
+en	emoji	lmao 😂😂😂
+en	emoji	love you ❤️
+en	emoji	on my way 🚗
+en	emoji	happy birthday!! 🎉🎂
+en	mention	@alice are you free tomorrow?
+en	mention	thanks @bob!
+en	url	check this out https://example.com/video
+en	url	https://github.com/vectorprivacy/vector look at this
+en	quote	"see you there" he said
+en	sent	I'm heading out now, text me if you need anything from the store.
+en	sent	The meeting got moved to Thursday afternoon, does that still work for you?
+pt	tiny	oi
+pt	tiny	obg
+pt	tiny	valeu
+pt	tiny	blz
+pt	tiny	beleza
+pt	tiny	bom dia
+pt	tiny	boa noite
+pt	tiny	tudo bem?
+pt	tiny	saudade
+pt	tiny	nossa
+pt	tiny	sim
+pt	tiny	não
+pt	tiny	claro
+pt	tiny	tmj
+pt	tiny	kkkkkk
+pt	short	vc vem hj?
+pt	short	to chegando
+pt	short	pq vc nao respondeu
+pt	short	tô morrendo de fome
+pt	short	bora jogar mais tarde
+pt	short	q horas vc sai?
+pt	short	me manda o link
+pt	short	acabei de acordar
+pt	abbr	vlw mano tmj
+pt	abbr	blz, flw
+pt	abbr	sdds de vc
+pt	abbr	cmg ou sem mim?
+pt	abbr	td bem cntg?
+pt	abbr	n sei mds
+pt	abbr	vdd kkkk
+pt	abbr	tbm acho
+pt	abbr	pfv me liga
+pt	abbr	fds vou viajar
+pt	slang	mano que isso kkkkk
+pt	slang	ta suave
+pt	slang	deu ruim
+pt	slang	que mico
+pt	slang	bagulho doido
+pt	emoji	te amo ❤️❤️
+pt	emoji	parabéns!! 🎉
+pt	emoji	kkkkk 😂
+pt	mention	@joao vc vai hoje?
+pt	url	olha isso https://example.com/x
+pt	mix	bora fazer um call amanhã
+pt	mix	mano o game tá muito bugado
+pt	sent	Amanhã eu vou na casa da minha avó, quer ir junto?
+pt	sent	Não consegui terminar o trabalho ainda, te aviso quando acabar.
+es	tiny	hola
+es	tiny	gracias
+es	tiny	vale
+es	tiny	buenas
+es	tiny	qué tal
+es	tiny	jajaja
+es	tiny	claro
+es	tiny	de nada
+es	tiny	buenas noches
+es	tiny	nos vemos
+es	tiny	ya voy
+es	tiny	qué pasa
+es	short	dónde estás?
+es	short	no puedo hoy lo siento
+es	short	te llamo luego
+es	short	que hora es
+es	short	ya llegué a casa
+es	short	tengo mucho sueño
+es	abbr	xq no vienes
+es	abbr	tqm amiga
+es	abbr	q onda
+es	abbr	ntp
+es	abbr	xfa avísame
+es	slang	qué chido
+es	slang	está padrísimo
+es	slang	tío qué guay
+es	slang	ni modo
+es	slang	che boludo
+es	emoji	feliz cumple!! 🎂
+es	emoji	jajaja 😂😂
+es	mention	@maria vienes mañana?
+es	mix	vamos al mall después del work
+es	sent	Mañana tengo que trabajar temprano, así que no puedo salir esta noche.
+es	sent	¿Has visto la nueva serie? Me la recomendaron mucho.
+fr	tiny	salut
+fr	tiny	merci
+fr	tiny	coucou
+fr	tiny	bisous
+fr	tiny	d'accord
+fr	tiny	bonne nuit
+fr	tiny	à plus
+fr	tiny	ça va?
+fr	tiny	grave
+fr	tiny	ouais
+fr	short	t'es où?
+fr	short	j'arrive dans 5 min
+fr	short	on se voit demain
+fr	short	je suis crevé
+fr	abbr	slt cv?
+fr	abbr	mdr
+fr	abbr	jsp
+fr	abbr	tkt
+fr	abbr	stp rappelle moi
+fr	abbr	bjr
+fr	slang	c'est chelou
+fr	slang	wesh frère
+fr	slang	c'est ouf
+fr	emoji	bisous ❤️
+fr	emoji	mdrrr 😂
+fr	mention	@paul tu viens ce soir?
+fr	mix	on fait un meeting demain
+fr	sent	Je suis désolé, je ne pourrai pas venir ce soir parce que je travaille tard.
+de	tiny	hallo
+de	tiny	danke
+de	tiny	tschüss
+de	tiny	genau
+de	tiny	klar
+de	tiny	gute nacht
+de	tiny	bis dann
+de	tiny	na und
+de	tiny	stimmt
+de	tiny	moin
+de	short	wo bist du?
+de	short	bin gleich da
+de	short	hab keine zeit heute
+de	short	kommst du mit?
+de	short	ich bin so müde
+de	abbr	vllt morgen
+de	abbr	kp
+de	abbr	hdl
+de	abbr	lg
+de	slang	alter was geht
+de	slang	voll krass
+de	slang	digga ehrlich
+de	emoji	alles gute 🎉
+de	mention	@lena kommst du?
+de	mix	lass mal ein meeting machen
+de	sent	Ich habe heute leider keine Zeit, aber wir können uns morgen treffen.
+it	tiny	ciao
+it	tiny	grazie
+it	tiny	dai
+it	tiny	boh
+it	tiny	buonanotte
+it	tiny	va bene
+it	tiny	figurati
+it	short	dove sei?
+it	short	arrivo tra poco
+it	short	non posso stasera
+it	abbr	nn lo so
+it	abbr	cmq va bene
+it	abbr	tvb
+it	abbr	xke no
+it	slang	che figata
+it	emoji	auguri!! 🎉
+it	sent	Stasera vado a cena con i miei amici, vuoi venire anche tu?
+nl	tiny	hoi
+nl	tiny	dankjewel
+nl	tiny	doei
+nl	tiny	lekker
+nl	tiny	klopt
+nl	short	waar ben je?
+nl	short	ik kom zo
+nl	short	heb geen zin
+nl	abbr	idd
+nl	abbr	wss morgen
+nl	slang	gezellig man
+nl	sent	Zullen we morgen samen boodschappen doen in de stad?
+pl	tiny	cześć
+pl	tiny	dzięki
+pl	tiny	spoko
+pl	tiny	dobranoc
+pl	tiny	nara
+pl	short	gdzie jesteś?
+pl	short	zaraz będę
+pl	short	nie mam czasu
+pl	abbr	nwm
+pl	abbr	jj
+pl	slang	ale jazda
+pl	sent	Jutro idę do pracy wcześniej, więc nie mogę długo siedzieć.
+ru	tiny	привет
+ru	tiny	спасибо
+ru	tiny	пока
+ru	tiny	ага
+ru	tiny	ладно
+ru	tiny	норм
+ru	tiny	спокойной ночи
+ru	short	ты где?
+ru	short	скоро буду
+ru	short	я так устал
+ru	abbr	спс
+ru	abbr	пж
+ru	abbr	хз
+ru	slang	кринж
+ru	slang	ахахах
+ru	emoji	с днём рождения 🎂
+ru	translit	privet kak dela
+ru	sent	Я сегодня очень устал на работе, поэтому лягу спать пораньше.
+uk	tiny	привіт
+uk	tiny	дякую
+uk	tiny	бувай
+uk	tiny	добраніч
+uk	short	ти де?
+uk	short	скоро буду вдома
+uk	short	що робиш?
+uk	sent	Сьогодні я дуже втомився на роботі, тому ляжу спати раніше.
+ja	kana	ありがとう
+ja	kana	おはよう
+ja	kana	おやすみ
+ja	kana	うん
+ja	kana	そうだね
+ja	kana	まじで？
+ja	kana	すごい！
+ja	kana	ちょっと待って
+ja	kana	いいよ
+ja	kana	わかった
+ja	kana	なるほど
+ja	kana	やばい
+ja	short	今どこ？
+ja	short	もうすぐ着く
+ja	short	今日は無理
+ja	short	明日会える？
+ja	short	お疲れ様です
+ja	short	了解です
+ja	short	笑笑
+ja	han	了解
+ja	han	草
+ja	emoji	ありがと〜😊
+ja	emoji	おめでとう🎉
+ja	mix	ミーティングは3時からね
+ja	mention	@yuki 明日来る？
+ja	sent	今日は仕事が忙しかったので、早めに寝ようと思います。
+zh-Hans	hans	你好
+zh-Hans	hans	谢谢
+zh-Hans	hans	好的
+zh-Hans	hans	哈哈哈
+zh-Hans	hans	晚安
+zh-Hans	hans	没问题
+zh-Hans	hans	你在哪
+zh-Hans	hans	我马上到
+zh-Hans	hans	今天不行
+zh-Hans	hans	吃饭了吗
+zh-Hans	hans	真的假的
+zh-Hans	hans	这个怎么样
+zh-Hans	hans	发给我
+zh-Hans	hans	对
+zh-Hans	hans	嗯嗯
+zh-Hans	slang	绝绝子
+zh-Hans	slang	yyds
+zh-Hans	slang	666
+zh-Hans	emoji	生日快乐🎂
+zh-Hans	mix	明天开会记得带laptop
+zh-Hans	mention	@小明 你明天来吗
+zh-Hans	url	看这个 https://example.com/a
+zh-Hans	sent	我今天工作很累，所以想早点睡觉。
+zh-Hant	hant	謝謝
+zh-Hant	hant	你們好
+zh-Hant	hant	沒問題
+zh-Hant	hant	晚安
+zh-Hant	hant	我馬上到
+zh-Hant	hant	今天不行
+zh-Hant	hant	真的假的
+zh-Hant	hant	這個怎麼樣
+zh-Hant	hant	發給我
+zh-Hant	hant	對
+zh-Hant	hant	哈哈哈
+zh-Hant	hant	好喔
+zh-Hant	hant	我在開會
+zh-Hant	hant	點解
+zh-Hant	emoji	生日快樂🎂
+zh-Hant	mix	明天開會記得帶laptop
+zh-Hant	sent	我今天工作很累，所以想早點睡覺。
+ko	tiny	안녕
+ko	tiny	고마워
+ko	tiny	ㅋㅋㅋ
+ko	tiny	ㅇㅇ
+ko	tiny	네
+ko	tiny	잘자
+ko	short	어디야?
+ko	short	곧 도착해
+ko	short	오늘은 안돼
+ko	short	밥 먹었어?
+ko	abbr	ㄱㅅ
+ko	abbr	ㅇㅋ
+ko	emoji	생일 축하해 🎂
+ko	mix	내일 meeting 있어
+ko	sent	오늘 일이 너무 많아서 일찍 자려고 해.
+ar	tiny	مرحبا
+ar	tiny	شكرا
+ar	tiny	تمام
+ar	tiny	يلا
+ar	tiny	ههههه
+ar	tiny	ان شاء الله
+ar	short	وين انت؟
+ar	short	جاي بعد شوي
+ar	short	ما اقدر اليوم
+ar	emoji	كل عام وانت بخير 🎉
+ar	arabizi	ana jay ba3d shway
+ar	sent	أنا متعب جداً اليوم، لذلك سأنام مبكراً.
+fa	tiny	سلام
+fa	tiny	مرسی
+fa	tiny	ممنون
+fa	short	کجایی؟
+fa	short	الان میام
+fa	sent	امروز خیلی خسته‌ام، برای همین زود می‌خوابم.
+ur	tiny	شکریہ
+ur	short	آپ کہاں ہیں؟
+ur	sent	میں آج بہت تھکا ہوا ہوں، اس لیے جلدی سو جاؤں گا۔
+he	tiny	שלום
+he	tiny	תודה
+he	tiny	סבבה
+he	short	איפה אתה?
+he	short	אני כבר מגיע
+he	sent	אני מאוד עייף היום, אז אלך לישון מוקדם.
+tr	tiny	merhaba
+tr	tiny	teşekkürler
+tr	tiny	tamam
+tr	tiny	eyvallah
+tr	tiny	iyi geceler
+tr	short	neredesin?
+tr	short	geliyorum şimdi
+tr	short	bugün olmaz
+tr	abbr	slm nbr
+tr	abbr	tmm
+tr	abbr	tşk
+tr	sent	Bugün işte çok yoruldum, bu yüzden erken yatacağım.
+vi	tiny	xin chào
+vi	tiny	cảm ơn
+vi	tiny	ừ
+vi	tiny	chúc ngủ ngon
+vi	short	bạn đang ở đâu?
+vi	short	mình tới liền
+vi	abbr	ko bt
+vi	abbr	dc r
+vi	abbr	cx dc
+vi	sent	Hôm nay tôi làm việc rất mệt nên sẽ đi ngủ sớm.
+id	tiny	makasih
+id	tiny	oke deh
+id	tiny	selamat pagi
+id	tiny	wkwkwk
+id	short	kamu di mana?
+id	short	aku otw
+id	abbr	gpp
+id	abbr	bsk aja
+id	abbr	yg mana
+id	slang	anjir gokil
+id	sent	Hari ini aku capek banget di kantor, jadi mau tidur lebih awal.
+hi	tiny	नमस्ते
+hi	tiny	धन्यवाद
+hi	tiny	हाँ
+hi	short	तुम कहाँ हो?
+hi	short	मैं आ रहा हूँ
+hi	hinglish	kya kar rahe ho
+hi	hinglish	main aa raha hu
+hi	sent	आज मैं काम पर बहुत थक गया, इसलिए जल्दी सो जाऊँगा।
+th	tiny	สวัสดี
+th	tiny	ขอบคุณ
+th	tiny	555
+th	short	อยู่ไหน
+th	short	กำลังไป
+th	sent	วันนี้ทำงานเหนื่อยมาก เลยจะนอนเร็ว
+el	tiny	γεια
+el	tiny	ευχαριστώ
+el	tiny	καληνύχτα
+el	short	πού είσαι;
+el	short	έρχομαι τώρα
+el	sent	Σήμερα κουράστηκα πολύ στη δουλειά, γι' αυτό θα κοιμηθώ νωρίς.
+sv	tiny	hej
+sv	tiny	tack
+sv	tiny	hejdå
+sv	tiny	god natt
+sv	short	var är du?
+sv	short	jag kommer snart
+sv	abbr	mvh
+sv	sent	Jag är väldigt trött efter jobbet idag, så jag lägger mig tidigt.
+da	tiny	tak
+da	tiny	hej hej
+da	tiny	godnat
+da	short	hvor er du?
+da	short	jeg kommer nu
+da	sent	Jeg er meget træt efter arbejdet i dag, så jeg går tidligt i seng.
+nb	tiny	takk
+nb	tiny	ha det
+nb	tiny	god natt
+nb	short	hvor er du?
+nb	short	jeg kommer snart
+nb	sent	Jeg er veldig sliten etter jobben i dag, så jeg legger meg tidlig.
+fi	tiny	moi
+fi	tiny	kiitos
+fi	tiny	hyvää yötä
+fi	tiny	joo
+fi	short	missä olet?
+fi	short	tulen kohta
+fi	sent	Olen tänään todella väsynyt töiden jälkeen, joten menen aikaisin nukkumaan.
+cs	tiny	ahoj
+cs	tiny	díky
+cs	tiny	dobrou noc
+cs	short	kde jsi?
+cs	short	hned jsem tam
+cs	sent	Dneska jsem po práci strašně unavený, takže půjdu brzy spát.
+sk	tiny	ďakujem
+sk	short	kde si?
+sk	sent	Dnes som po práci veľmi unavený, tak pôjdem skoro spať.
+ro	tiny	mersi
+ro	tiny	noapte bună
+ro	short	unde ești?
+ro	short	vin imediat
+ro	sent	Sunt foarte obosit azi după muncă, așa că mă culc devreme.
+hu	tiny	szia
+hu	tiny	köszi
+hu	tiny	jó éjt
+hu	short	hol vagy?
+hu	short	mindjárt ott vagyok
+hu	sent	Ma nagyon fáradt vagyok a munka után, ezért korán lefekszem.
+tl	tiny	salamat
+tl	tiny	sige
+tl	short	nasaan ka?
+tl	short	papunta na ako
+tl	taglish	sige, text mo lang ako later
+tl	sent	Pagod na pagod ako sa trabaho ngayon kaya matutulog ako nang maaga.
+ca	tiny	gràcies
+ca	tiny	bon dia
+ca	short	on ets?
+ca	sent	Avui estic molt cansat de la feina, així que aniré a dormir aviat.
+hr	tiny	hvala
+hr	short	gdje si?
+hr	sent	Danas sam jako umoran od posla pa ću rano na spavanje.
+bg	tiny	благодаря
+bg	short	къде си?
+bg	sent	Днес съм много уморен от работа, затова ще си легна рано.
+sr	tiny	хвала
+sr	short	где си?
+sr	sent	Данас сам веома уморан од посла, па ћу рано да легнем.
+es	lookW	si
+es	lookW	no
+pt	lookW	sim sim
+en	lookW	no
+it	lookW	si
+en	lookW	ok
+de	lookW	ok
+fr	lookW	ok
+pt	lookW	ok
+es	lookW	ok
+en	lookW	hi
+en	lookW	ha
+de	lookW	ja
+nl	lookW	ja
+sv	lookW	ja
+pl	lookW	tak
+da	lookW	tak
+en	lookW	super
+de	lookW	super
+fr	lookW	super
+en	lookW	bye
+en	lookW	haha
+pt	lookW	haha
+de	lookW	so
+en	lookW	so
+es	lookW	bueno
+it	lookW	bene
+pt	lookW	bem
+fr	lookW	non
+it	lookW	no grazie
+en	lookW	nice
+pt	lookW	top
+de	lookW	alles gut
+en	lookW	ciao
+it	lookW	ciao
+es	lookW	chao
+en	lookW	hello
+en	lookW	wow
+en	lookW	nah
+en	lookW	yo
+es	lookW	ya
+de	lookW	na
+en	lookW	merci
+fr	lookW	merci
+nl	lookW	dank
+en	lookW	ah ok
+tr	lookW	tamam
+en	lookW	sorry
+de	lookW	sorry
+es	mix	ok pero mañana sí
+pt	mix	sorry mano, não deu
+de	mix	sorry, ich hab's vergessen
+fr	mix	ok mais demain alors
+en	mix	that's so chido lol
+en	mix	merci beaucoup, see you tomorrow
+de	mix	das ist so cringe
+pt	mix	o deadline é amanhã
+es	mix	el meeting es a las 3
+it	mix	ok ci vediamo dopo il lunch
+nl	mix	we hebben morgen een call
+pl	mix	mam meeting o 3
+en	mix	thanks, gracias!
+tr	mix	toplantı yarın saat 3'te ok?
+ru	mix	окей, давай завтра
+-	noise	😂😂😂
+-	noise	👍
+-	noise	https://example.com/x
+-	noise	123
+-	noise	???
+-	noise	@bob
+-	noise	:)
+-	noise	xD
+-	noise	ok 👍
+-	noise	hmm
+en	quote	> are you coming?\nyes I'll be there
+pt	quote	> vc vem?\nsim, tô chegando
+de	quote	**wichtig**: morgen um 8
+es	quote	"nos vemos mañana" dijo
+fr	quote	`npm install` marche pas chez moi
+en	code	run `cargo build` then restart it
+de	code	mach mal `git pull` bitte

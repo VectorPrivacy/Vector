@@ -377,6 +377,12 @@ impl Identifier {
         rows
     }
 
+    /// Input rows `text` maps to besides the end-of-sentence one: zero when no word or n-gram of
+    /// it was kept by the model.
+    pub fn evidence(&self, text: &str) -> usize {
+        self.rows(text).len().saturating_sub(self.eos_rows())
+    }
+
     /// The `k` likeliest languages for `text`, most likely first, as fastText's `predict(text, k)`.
     pub fn predict(&self, text: &str, k: usize) -> Vec<Guess> {
         self.best(text, k).into_iter().map(|(s, i)| Guess { lang: self.labels[i].clone(), p: s.exp() }).collect()
@@ -384,21 +390,34 @@ impl Identifier {
 
     /// Every label's probability for `text`, in `labels()` order; all zero for nothing to read.
     pub fn probabilities(&self, text: &str) -> Vec<f32> {
+        self.probabilities_and_evidence(text).0
+    }
+
+    /// [`probabilities`](Self::probabilities) and [`evidence`](Self::evidence) from one pass.
+    pub fn probabilities_and_evidence(&self, text: &str) -> (Vec<f32>, usize) {
+        let rows = self.rows(text);
         let mut out = vec![0f32; self.labels.len()];
-        for (s, i) in self.best(text, self.labels.len()) {
+        for (s, i) in self.best_of(&rows, self.labels.len()) {
             out[i] = s.exp();
         }
-        out
+        (out, rows.len().saturating_sub(self.eos_rows()))
+    }
+
+    fn eos_rows(&self) -> usize {
+        self.subwords[self.words[EOS.as_bytes()] as usize].len()
     }
 
     /// The `k` likeliest labels as (log probability, label index), likeliest first.
     fn best(&self, text: &str, k: usize) -> Vec<(f32, usize)> {
-        let rows = self.rows(text);
+        self.best_of(&self.rows(text), k)
+    }
+
+    fn best_of(&self, rows: &[i32], k: usize) -> Vec<(f32, usize)> {
         if rows.is_empty() || k == 0 {
             return vec![];
         }
         let mut hidden = vec![0f32; self.dim];
-        for &i in &rows {
+        for &i in rows {
             self.input.add_row(&mut hidden, i as usize);
         }
         let inv = 1. / rows.len() as f32;

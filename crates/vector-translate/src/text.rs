@@ -128,6 +128,39 @@ fn emoji(c: char) -> bool {
     matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0x2300..=0x23FF | 0xFE0E | 0xFE0F | 0x200D | 0x20E3 | 0xE0020..=0xE007F)
 }
 
+/// Characters emoticons and kaomoji are drawn with, beyond sentence punctuation.
+fn face(c: char) -> bool {
+    matches!(c, '^' | '_' | '<' | '>' | '=' | '*' | '\\' | '/' | '|' | '＼' | '／' | '＾' | '＿' | '¯' | '°' | '´' | '･' | '・' | '∀' | '◕' | '‿')
+        || matches!(c as u32, 0x2190..=0x2BFF)
+}
+
+fn markless(c: char) -> bool {
+    !c.is_alphanumeric() && !c.is_whitespace() && !emoji(c)
+}
+
+/// An emoticon or kaomoji starting at `rest`: a run of marks with at least one drawing character,
+/// two or more long, across single letters inside it once drawn ("(^o^)"), which a model would
+/// only garble.
+fn emoticon(rest: &str) -> Option<usize> {
+    let chars: Vec<(usize, char)> = rest.char_indices().collect();
+    let mut end = 0;
+    let (mut n, mut drawn, mut j) = (0, false, 0);
+    while j < chars.len() {
+        let c = chars[j].1;
+        if markless(c) {
+            n += 1;
+            drawn |= face(c);
+            end = chars.get(j + 1).map_or(rest.len(), |x| x.0);
+            j += 1;
+        } else if c.is_alphabetic() && drawn && markless(chars[j - 1].1) && chars.get(j + 1).is_some_and(|x| markless(x.1)) {
+            j += 1;
+        } else {
+            break;
+        }
+    }
+    (n >= 2 && drawn && markless(chars[0].1)).then_some(end)
+}
+
 /// The length of a piece to keep that starts at byte `i`.
 fn kept_at(s: &str, i: usize) -> Option<usize> {
     let rest = &s[i..];
@@ -139,6 +172,11 @@ fn kept_at(s: &str, i: usize) -> Option<usize> {
         let ticks = rest.bytes().take_while(|&c| c == b'`').count();
         let close = &rest[..ticks];
         return rest[ticks..].find(close).map(|at| at + 2 * ticks);
+    }
+    if (i == 0 || !s[..i].chars().next_back().is_some_and(markless))
+        && let Some(len) = emoticon(rest)
+    {
+        return Some(len);
     }
     if b == b':' {
         let name = rest[1..].bytes().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'+')).count();
@@ -200,6 +238,14 @@ mod tests {
         let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
         assert_eq!(prose, ["Titel hier", "Zitat"]);
         assert!(split("🎉🎉 !!").iter().all(|p| matches!(p, Keep(_))));
+        let prose = |t: &str| split(t).iter().filter_map(|p| if let Prose(s) = p { Some(s.to_string()) } else { None }).collect::<Vec<_>>();
+        assert_eq!(prose("Das ist toll ^_^"), ["Das ist toll"]);
+        assert_eq!(prose("ありがとう(^^)"), ["ありがとう"]);
+        assert_eq!(prose("了解です＼(^o^)／"), ["了解です"]);
+        assert_eq!(prose("jajaja ¯\\_(ツ)_/¯ qué se le va a hacer"), ["jajaja", "qué se le va a hacer"]);
+        assert_eq!(prose("Wirklich?! Nein... (ja)"), ["Wirklich?! Nein... (ja)"]);
+        assert_eq!(prose("12,50 € (inkl. MwSt.)"), ["12,50 € (inkl. MwSt.)"]);
+        assert_eq!(prose("snake_case und `x`"), ["snake_case und"]);
         let p = split("Wir gehen 🎄 auf den Markt 👍🏽!");
         let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
         assert_eq!(prose, ["Wir gehen", "auf den Markt"]);
