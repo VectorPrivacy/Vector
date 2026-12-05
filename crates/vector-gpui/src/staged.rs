@@ -32,6 +32,8 @@ pub struct Staged {
     pub video: bool,
     /// A Mini App's own icon, read from its package as the chat reads it.
     pub icon: Option<std::path::PathBuf>,
+    /// A text file's opening lines, drawn in place of its icon.
+    pub snippet: Option<SharedString>,
     pub added: Instant,
     pub leaving: Option<Instant>,
 }
@@ -79,6 +81,77 @@ pub fn thumb(path: &std::path::Path, ext: &str) -> (Option<RenderImage>, Option<
         crate::media::decode_thumbhash(&hash)
     });
     (image, blur, video)
+}
+
+const TEXT_EXTS: [&str; 9] = ["txt", "log", "md", "csv", "json", "toml", "yaml", "yml", "xml"];
+const SNIPPET_BYTES: usize = 480;
+const SNIPPET_LINES: usize = 7;
+
+/// A text file's first lines, for its tile; `None` for anything that isn't readable text.
+pub fn snippet(path: &std::path::Path, ext: &str) -> Option<SharedString> {
+    if !TEXT_EXTS.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+        return None;
+    }
+    let head = match crate::backend::pasted::get(path) {
+        Some(b) => b[..b.len().min(SNIPPET_BYTES)].to_vec(),
+        None => {
+            use std::io::Read as _;
+            let mut buf = Vec::with_capacity(SNIPPET_BYTES);
+            std::fs::File::open(path).ok()?.take(SNIPPET_BYTES as u64).read_to_end(&mut buf).ok()?;
+            buf
+        }
+    };
+    let text = match std::str::from_utf8(&head) {
+        Ok(t) => t,
+        // A character cut by the byte limit is fine; bytes that never were UTF-8 are not text.
+        Err(e) if e.error_len().is_none() => std::str::from_utf8(&head[..e.valid_up_to()]).ok()?,
+        Err(_) => return None,
+    };
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.trim_end().replace('\t', "  ").chars().filter(|c| !c.is_control()).take(48).collect::<String>())
+        .skip_while(|l| l.is_empty())
+        .take(SNIPPET_LINES)
+        .collect();
+    let joined = lines.join("\n");
+    (!joined.trim().is_empty()).then(|| joined.into())
+}
+
+/// A text file's tile: its opening lines, small, over its extension.
+fn text_face(snippet: SharedString, ext: &str) -> gpui::Div {
+    div()
+        .size_full()
+        .relative()
+        .overflow_hidden()
+        .rounded(px(8.))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .px(px(5.))
+                .pt(px(4.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .font_family(crate::theme::MONO)
+                .text_size(px(5.5))
+                .line_height(px(7.))
+                .text_color(white_a(0.5))
+                .child(snippet),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom(px(3.))
+                .left(px(5.))
+                .px(px(3.))
+                .rounded(px(3.))
+                .bg(c(0x141414))
+                .text_size(px(8.))
+                .line_height(px(11.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(white_a(0.7))
+                .child(SharedString::from(ext.to_uppercase())),
+        )
 }
 
 /// A file with no picture: its type's icon over its extension.
@@ -152,6 +225,9 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
                 .rounded(px(8.))
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
+            (None, None) if s.snippet.is_some() && !is_model => {
+                text_face(s.snippet.clone().unwrap_or_default(), &ext).into_any_element()
+            }
             (None, None) => {
                 let under = match backdrop {
                     Some(b) => crate::pic::img(b).absolute().inset_0().size(px(TILE)).rounded(px(8.)).into_any_element(),
@@ -300,5 +376,19 @@ mod tests {
     fn a_video_tile_shows_its_first_frame() {
         let (image, _, video) = thumb(&media("clip.mp4"), "mp4");
         assert!(image.is_some() && video);
+    }
+
+    #[test]
+    fn a_held_text_tile_shows_its_opening_lines() {
+        let path = crate::backend::pasted::hold_named(format!("\n\nfirst\tline\nsecond é{}", "x".repeat(4000)).into_bytes(), "pasted_text.txt");
+        let snip = snippet(&path, "txt").expect("text");
+        assert!(snip.starts_with("first  line\nsecond é"));
+        assert!(snip.lines().all(|l| l.chars().count() <= 48));
+        crate::backend::pasted::forget(&path);
+
+        let bin = crate::backend::pasted::hold_named(vec![0xff, 0xfe, 0x00, 0x41], "blob.txt");
+        assert!(snippet(&bin, "txt").is_none());
+        assert!(snippet(&bin, "png").is_none());
+        crate::backend::pasted::forget(&bin);
     }
 }

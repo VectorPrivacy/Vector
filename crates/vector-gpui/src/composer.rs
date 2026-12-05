@@ -104,6 +104,8 @@ pub struct TextInput {
     /// Enter keeps the text (a login field's caller reads and clears it).
     clear_on_submit: bool,
     submit_empty: bool,
+    /// A paste too long to send as words is handed over as [`Pasted::LongText`].
+    long_paste_as_file: bool,
     /// Draws stock emoji as Twemoji art, as the rich composer does.
     twemoji: bool,
     /// Typing and pasting stop at this many characters.
@@ -1126,6 +1128,10 @@ impl TextInput {
         if let Some(text) = item.and_then(|item| item.text()) {
             let text = if self.multiline.is_some() {
                 let text = text.replace("\r\n", "\n");
+                if self.long_paste_as_file && !vector_core::event_size::text_fits(&text) {
+                    cx.emit(Pasted::LongText(text));
+                    return;
+                }
                 // Styled copies keep their styling as markdown, so what shows here is what sends.
                 crate::paste_md::clipboard_html()
                     .and_then(|html| crate::paste_md::html_to_markdown(&html, &text))
@@ -1290,7 +1296,7 @@ impl TextInput {
     }
 
     /// Text the app puts in, an undo step of its own.
-    fn write(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn write(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.alone = true;
         self.replace_text_in_range(None, text, window, cx);
     }
@@ -2358,6 +2364,8 @@ pub enum Pasted {
     Paths(Vec<std::path::PathBuf>),
     /// A file copied under Private Clipboard, straight from memory.
     Held { bytes: Vec<u8>, name: String },
+    /// Text too long for one message, to go as a file.
+    LongText(String),
 }
 
 impl EventEmitter<SendText> for TextInput {}
@@ -2388,6 +2396,7 @@ impl TextInput {
             look: Look::default(),
             clear_on_submit: true,
             submit_empty: false,
+            long_paste_as_file: false,
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
@@ -2703,6 +2712,11 @@ impl TextInput {
 
     pub fn submit_empty(mut self) -> Self {
         self.submit_empty = true;
+        self
+    }
+
+    pub fn long_paste_as_file(mut self) -> Self {
+        self.long_paste_as_file = true;
         self
     }
 

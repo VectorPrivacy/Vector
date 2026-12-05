@@ -56,6 +56,9 @@ fn clamp_list_w(want: f32, vw: f32, rail: f32) -> f32 {
     want.min(300.).min((vw - rail - 380.).max(200.)).max(200.).round()
 }
 const ROW_PITCH: f32 = 54.;
+/// The file a paste too long for one message travels as, and the one for typed words.
+const PASTED_TEXT: &str = "pasted_text.txt";
+const TYPED_TEXT: &str = "message.txt";
 
 type Shared = Rc<RefCell<Store>>;
 
@@ -835,7 +838,8 @@ impl VectorApp {
                 .held()
                 .twemoji()
                 .decorated()
-                .spellchecked();
+                .spellchecked()
+                .long_paste_as_file();
             let names = Rc::downgrade(&store);
             t.set_npub_labels(Rc::new(move |npub: &str| {
                 names
@@ -7147,6 +7151,11 @@ impl VectorApp {
             Mode::Reply { id, .. } => id.clone(),
             _ => String::new(),
         };
+        if bot.is_none() && !vector_core::event_size::text_fits(&text) {
+            let path = backend::pasted::hold_named(text.into_bytes(), TYPED_TEXT);
+            let file = backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None };
+            return self.send_staged_with(id.to_string(), String::new(), reply, Some(file), cx);
+        }
         if self.has_staged() && bot.is_none() {
             return self.send_staged(id.to_string(), text, reply, cx);
         }
@@ -12678,7 +12687,7 @@ impl VectorApp {
         }
     }
 
-    /// A pasted picture is written out first, so it previews and sends as any picked file does.
+    /// A pasted picture or long text is held in memory, so it previews and sends as any picked file does.
     fn on_paste(
         &mut self,
         pasted: &crate::composer::Pasted,
@@ -12691,6 +12700,11 @@ impl VectorApp {
             }
             crate::composer::Pasted::Image { bytes, ext } => backend::pasted::hold(bytes.clone(), ext),
             crate::composer::Pasted::Held { bytes, name } => backend::pasted::hold_named(bytes.clone(), name),
+            // An edit can't carry a file: its words stay words.
+            crate::composer::Pasted::LongText(text) if matches!(self.mode, Mode::Edit { .. }) => {
+                return self.input.update(cx, |i, cx| i.write(text, window, cx));
+            }
+            crate::composer::Pasted::LongText(text) => backend::pasted::hold_named(text.clone().into_bytes(), PASTED_TEXT),
         };
         self.open_file_preview(path, window, cx);
     }
@@ -12791,15 +12805,19 @@ impl VectorApp {
 
     fn load_staged_thumb(&mut self, id: u64, file: std::path::PathBuf, ext: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let (thumb, blur, video) = cx
+            let (thumb, blur, video, snippet) = cx
                 .background_executor()
-                .spawn(async move { crate::staged::thumb(&file, &ext) })
+                .spawn(async move {
+                    let (thumb, blur, video) = crate::staged::thumb(&file, &ext);
+                    (thumb, blur, video, crate::staged::snippet(&file, &ext))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(s) = this.staged.iter_mut().chain(this.drafts.values_mut().flat_map(|d| d.staged.iter_mut())).find(|s| s.id == id) {
                     s.thumb = thumb.map(Arc::new);
                     s.blur = blur.map(Arc::new);
                     s.video = video;
+                    s.snippet = snippet;
                     cx.notify();
                 }
             })
@@ -12862,6 +12880,7 @@ impl VectorApp {
             blur: None,
             video: false,
             icon: None,
+            snippet: None,
             added: web_time::Instant::now(),
             leaving: None,
         });
@@ -12937,8 +12956,13 @@ impl VectorApp {
     /// Words and every staged file as one message. A video still encoding is waited for,
     /// as the single-file preview does.
     fn send_staged(&mut self, receiver: String, text: String, reply: String, cx: &mut Context<Self>) {
+        self.send_staged_with(receiver, text, reply, None, cx)
+    }
+
+    /// As [`Self::send_staged`], with words too long for a message riding first as a file.
+    fn send_staged_with(&mut self, receiver: String, text: String, reply: String, words: Option<backend::outbox::Outgoing>, cx: &mut Context<Self>) {
         let now = web_time::Instant::now();
-        let mut files = Vec::new();
+        let mut files: Vec<_> = words.into_iter().map(|o| (o, None)).collect();
         for s in self.staged.iter_mut().filter(|s| s.live()) {
             s.leaving = Some(now);
             let p = s.preview.read(cx);
