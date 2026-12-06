@@ -299,7 +299,8 @@ impl Element for Keyed {
         }
         window.with_element_state::<KeyedState, _>(id.unwrap(), |state, window| {
             let mut state = state.expect("a keyed subtree prepaints before it paints");
-            let outer = state.outer.clone();
+            // This frame's clip as painted: a scroller's edge fade joins its mask only in paint.
+            let outer = window.content_mask();
             window.keyed_paint(outer, |window| {
                 let start = window.paint_index();
                 match draw {
