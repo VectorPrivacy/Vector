@@ -449,10 +449,10 @@ impl Platform for AndroidPlatform {
     fn prompt_for_new_path(
         &self,
         _directory: &Path,
-        _suggested_name: Option<&str>,
+        suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
         let (tx, rx) = oneshot::channel();
-        let _ = tx.send(Err(anyhow!("The Android save dialog is not wired yet")));
+        bridge::save_file(suggested_name.unwrap_or("file"), tx);
         rx
     }
 

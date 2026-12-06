@@ -6419,17 +6419,35 @@ impl VectorApp {
         let Some(hash) = vector_core::simd::hex::hex_to_bytes_32_checked(&id) else {
             return;
         };
-        // A phone has no save dialog to point anywhere else.
+        // Show in Gallery sends pictures and videos straight to the public folder; anything else
+        // asks where.
         #[cfg(target_os = "android")]
         {
-            let rx = backend::run(backend::mediaport::save_public(hash, name));
+            let public = backend::run(backend::mediaport::saves_public(hash, name.clone()));
             cx.spawn(async move |this, cx| {
-                let Ok(result) = rx.await else { return };
-                this.update(cx, |this, cx| match result {
-                    Ok(folder) => this.show_toast(&t::msg_saved_to(folder), cx),
-                    Err(e) => this.notice(&t::msg_save_failed(), e, cx),
-                })
-                .ok();
+                if public.await.unwrap_or(false) {
+                    let rx = backend::run(backend::mediaport::save_public(hash, name));
+                    let Ok(result) = rx.await else { return };
+                    this.update(cx, |this, cx| match result {
+                        Ok(folder) => this.show_toast(&t::msg_saved_to(folder), cx),
+                        Err(e) => this.notice(&t::msg_save_failed(), e, cx),
+                    })
+                    .ok();
+                    return;
+                }
+                let Ok(pick) = this.update(cx, |_, cx| cx.prompt_for_new_path(std::path::Path::new(""), Some(&name))) else { return };
+                let uri = match pick.await {
+                    Ok(Ok(Some(uri))) => uri.to_string_lossy().into_owned(),
+                    Ok(Err(e)) => {
+                        this.update(cx, |this, cx| this.notice(&t::msg_save_failed(), e.to_string(), cx)).ok();
+                        return;
+                    }
+                    _ => return,
+                };
+                let rx = backend::run(backend::mediaport::save_document(hash, uri));
+                if let Ok(Err(e)) = rx.await {
+                    this.update(cx, |this, cx| this.notice(&t::msg_save_failed(), e, cx)).ok();
+                }
             })
             .detach();
         }
@@ -9774,7 +9792,13 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
     }
     let look = crate::inline::Look::new(RUBIK, size, line, color);
     let Some(m) = chat.messages.last() else {
-        return crate::inline::inline(Vec::new(), look).into_any_element();
+        let text = match chat.metadata.get_member_count() {
+            _ if !group => t::chats_preview_start(),
+            Some(n) => t::chats_preview_members(n),
+            None => t::chats_preview_empty(),
+        };
+        let atom = crate::inline::Atom::Text { text, look: look.clone(), kind: crate::inline::Kind::Plain };
+        return crate::inline::inline(vec![atom], look).into_any_element();
     };
     let plain = |text: SharedString| crate::inline::Atom::Text { text, look: look.clone(), kind: crate::inline::Kind::Plain };
     let mine = |body: SharedString| if m.mine { t::chats_preview_mine(body.as_ref()) } else { body };
@@ -18753,6 +18777,8 @@ impl VectorApp {
         } else {
             None
         };
+        #[cfg(target_os = "android")]
+        on.insert("gallery_shown", !vector_media::android::storage::gallery_hidden());
         on.insert("advanced", synced.as_ref().is_some_and(|s| s.advanced));
         on.insert("players", !self.store.borrow().players_off);
         on.insert(
@@ -20615,6 +20641,22 @@ impl VectorApp {
                             })
                         });
                         self.settle_toggle(key, rx, cx);
+                    }
+                    #[cfg(target_os = "android")]
+                    Home::Native => {
+                        let rx = backend::run(backend::mediaport::set_gallery_shown(value));
+                        cx.spawn(async move |this, cx| {
+                            if let Ok(Err(e)) = rx.await {
+                                this.update(cx, |this, cx| {
+                                    if let Some(s) = this.settings.as_mut() {
+                                        s.on.insert(key, !value);
+                                    }
+                                    this.show_toast(&e, cx);
+                                })
+                                .ok();
+                            }
+                        })
+                        .detach();
                     }
                     Home::Profile if self.live => {
                         let rx = backend::run(async move {

@@ -94,6 +94,8 @@ settings-toggle-notif-mute-everyone = Mute @Everyone Pings
 settings-toggle-auto-download-enabled = Auto-Download Media
 settings-toggle-keep-media = Keep Files on This Device
 settings-toggle-keep-unencrypted = Keep Unencrypted
+# Android: whether saved pictures and videos appear in the phone's gallery app.
+settings-toggle-gallery = Show in Gallery
 settings-toggle-clock-decentralised = Decentralised Clock
 settings-toggle-auto-lock-hidden = Lock When Hidden
 settings-toggle-minimize-to-tray = Minimise to Tray

@@ -28,6 +28,8 @@ msg-save-file = Save File
 # Dimmed beside a second copy row that keeps the message's formatting marks.
 msg-copy-markdown = (markdown)
 msg-reveal = Reveal in folder
+# A phone's file items: hand the file to another app through the share sheet.
+msg-share = Share
 msg-mark-unread = Mark as Unread
 msg-copy-link = Copy Link
 

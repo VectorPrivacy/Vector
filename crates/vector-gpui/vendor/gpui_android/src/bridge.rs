@@ -483,6 +483,42 @@ fn answer_pick(id: jint, result: anyhow::Result<Option<Vec<std::path::PathBuf>>>
     }
 }
 
+type SaveTo = futures::channel::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>;
+
+static SAVES: Mutex<Vec<(jint, SaveTo)>> = Mutex::new(Vec::new());
+
+/// The system's save picker (ACTION_CREATE_DOCUMENT). The answer is the document's `content://`
+/// URI as a path: the caller writes it through the content resolver, never the file system.
+pub(crate) fn save_file(name: &str, answer: SaveTo) {
+    static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    SAVES.lock().unwrap_or_else(|e| e.into_inner()).push((id, answer));
+    let asked = with_env(|env, class| {
+        let name = env.new_string(name)?;
+        env.call_static_method(class, "saveFile", "(ILjava/lang/String;)V", &[id.into(), (&name).into()]).map(drop)
+    });
+    if asked.is_none() {
+        answer_save(id, Err(anyhow::anyhow!("The save picker could not open")));
+    }
+}
+
+fn answer_save(id: jint, result: anyhow::Result<Option<std::path::PathBuf>>) {
+    let mut saves = SAVES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = saves.iter().position(|(i, _)| *i == id) {
+        let _ = saves.swap_remove(at).1.send(result);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_gpui_Bridge_nativeSaveTo<'l>(mut env: JNIEnv<'l>, _class: JClass<'l>, id: jint, uri: JString<'l>) {
+    if uri.is_null() {
+        answer_save(id, Ok(None));
+        return;
+    }
+    let uri = env.get_string(&uri).map(String::from).ok();
+    answer_save(id, Ok(uri.map(std::path::PathBuf::from)));
+}
+
 /// The picker closed: `paths` null when cancelled.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_vectorapp_gpui_Bridge_nativePicked<'l>(

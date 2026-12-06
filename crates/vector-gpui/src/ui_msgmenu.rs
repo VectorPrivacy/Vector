@@ -17,6 +17,8 @@ pub(super) enum MsgAct {
     Link,
     File(String),
     CopyFile(String),
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    HandOut(String, bool),
     Delete { limited: bool, attachments: bool },
     Hide,
 }
@@ -53,14 +55,24 @@ impl VectorApp {
             .and_then(|att| m.attachments.iter().find(|a| a.id == att))
             .filter(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty()))
         {
-            rows.push(if a.resident {
-                (kit::MenuItem::new(crate::attachments::save_label(a), "download"), act(MsgAct::File(a.id.clone())))
+            // A phone has no folder to reveal: Open and Share hand the file to another app.
+            if cfg!(target_os = "android") {
+                rows.push((kit::MenuItem::new(t::dialog_open(), "file-search"), act(MsgAct::HandOut(a.id.clone(), false))));
+                rows.push((kit::MenuItem::new(t::msg_share(), "share"), act(MsgAct::HandOut(a.id.clone(), true))));
+                if a.resident {
+                    rows.push((kit::MenuItem::new(crate::attachments::save_label(a), "download"), act(MsgAct::File(a.id.clone()))));
+                }
+                rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
             } else {
-                (kit::MenuItem::new(t::msg_reveal(), "file-search"), act(MsgAct::File(a.id.clone())))
-            });
-            rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
-            if !a.resident {
-                rows.push((kit::MenuItem::new(t::dialog_open(), "external"), act(MsgAct::Act(timeline::Act::OpenFile(a.id.clone())))));
+                rows.push(if a.resident {
+                    (kit::MenuItem::new(crate::attachments::save_label(a), "download"), act(MsgAct::File(a.id.clone())))
+                } else {
+                    (kit::MenuItem::new(t::msg_reveal(), "file-search"), act(MsgAct::File(a.id.clone())))
+                });
+                rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
+                if !a.resident {
+                    rows.push((kit::MenuItem::new(t::dialog_open(), "external"), act(MsgAct::Act(timeline::Act::OpenFile(a.id.clone())))));
+                }
             }
             rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
         }
@@ -204,6 +216,7 @@ impl VectorApp {
             }
             MsgAct::File(att) => self.reveal_attachment(id, att, cx),
             MsgAct::CopyFile(att) => self.copy_attachment(id, att, cx),
+            MsgAct::HandOut(att, share) => self.hand_out_attachment(id, att, share, cx),
             MsgAct::Delete { limited, attachments } => {
                 let mut p = kit::Popup::notice(if limited { t::msg_delete_limited_title() } else { t::msg_delete_title() });
                 p.icon = Some("icons/vector_warning.svg");
@@ -327,6 +340,43 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// A phone's Open or Share: the file as another app can read it, plain for this launch only.
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+    pub(super) fn hand_out_attachment(&mut self, msg: String, att: String, share: bool, cx: &mut Context<Self>) {
+        #[cfg(target_os = "android")]
+        {
+            let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
+            if a.extension.eq_ignore_ascii_case("xdc") && !share {
+                return self.open_file(msg, att, cx);
+            }
+            let path = if a.path.is_empty() || a.resident {
+                String::new()
+            } else {
+                let p = std::path::PathBuf::from(&a.path);
+                let p = if p.is_absolute() { p } else { self.store.borrow().media_root.join(p) };
+                if p.is_file() { p.to_string_lossy().into_owned() } else { String::new() }
+            };
+            let plain = !path.is_empty() && !vector_core::vcache::is_sealed(std::path::Path::new(&path));
+            let hash = vector_core::simd::hex::hex_to_bytes_32_checked(&a.id);
+            let name = crate::fileclip::named(&a.name, &a.id, &a.extension.to_ascii_lowercase());
+            let rx = crate::backend::run(async move {
+                let file = if plain { std::path::PathBuf::from(path) } else { crate::fileclip::materialize(hash, path, name).await? };
+                let file = file.to_string_lossy().into_owned();
+                let storage = |f: &str| if share { vector_media::android::storage::share_file(f) } else { vector_media::android::storage::open_file(f) };
+                match storage(&file)? {
+                    true => Ok(()),
+                    false => Err(t::msg_file_gone().to_string()),
+                }
+            });
+            cx.spawn(async move |this, cx| {
+                if let Ok(Err(e)) = rx.await {
+                    this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                }
+            })
+            .detach();
+        }
     }
 
     pub(super) fn reveal_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {

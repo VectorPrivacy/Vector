@@ -134,6 +134,9 @@ settings-help-logout = Logout
 # $folder is where the files are saved.
 settings-help-keep-unencrypted = Keep Unencrypted
     .text = What Vector keeps is saved as normal files in { $folder }, so other apps and backups can open them.<br><br>Anyone with access to this device's files can open them too.
+# $folder is the public folder saved pictures and videos go to.
+settings-help-gallery = Show in Gallery
+    .text = Pictures and videos you Save go straight to { $folder } and appear in your gallery.<br><br>Off: Vector asks where to save each file, and hides its folder from the gallery.
 settings-help-web-previews = Web Previews
     .text = When enabled, Vector will <b>automatically fetch and display previews</b> for links shared in messages.
 # Follows settings-help-web-previews.text. $network is the network chosen in Settings, such as Tor or I2P.

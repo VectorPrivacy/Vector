@@ -59,6 +59,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The save picker GPUI has open; 0 is none. */
+    private var saveId = 0
+    private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = saveId
+        saveId = 0
+        Bridge.nativeSaveTo(id, result.data?.data?.takeIf { result.resultCode == RESULT_OK }?.toString())
+    }
+
+    fun saveFile(id: Int, name: String) {
+        if (saveId != 0) Bridge.nativeSaveTo(saveId, null)
+        saveId = id
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        try {
+            saver.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            saveId = 0
+            Bridge.nativeSaveTo(id, null)
+        }
+    }
+
     companion object {
         /** Test builds run the benchmark on it; other builds ignore it. */
         private const val EXTRA_BENCH = "io.vectorapp.BENCH"
