@@ -15,6 +15,9 @@ use vector_core::synced_prefs::{self, ArchiveMap, IdList, NicknameMap, NotifyMap
 /// caller's return: these are triggered by user actions whose UI has already
 /// updated, and a slow relay must not hold the action open.
 pub fn publish_projection(pref: Pref) {
+    if matches!(pref, Pref::Blocks | Pref::Mutes | Pref::Nicknames | Pref::Notify) {
+        synced_prefs::mark_edited(pref);
+    }
     vector_core::db::spawn_bound(async move {
         let Some(client) = vector_core::state::nostr_client() else { return };
         // Never publish a list we have not reconciled: this device's local state
@@ -105,6 +108,11 @@ pub async fn hydrate_prefs() {
             Pref::Settings => settings_changed(was_live, &SyncedSettings::from_json(&json)),
         }
     }
+    // Edits a quit cut off before they reached the relays.
+    for pref in synced_prefs::unsent_projections() {
+        publish_projection(pref);
+    }
+    vector_core::pinned_chats::republish_if_unsent(&client).await;
 }
 
 /// A sibling device changed one of the lists: mirror it onto local state.

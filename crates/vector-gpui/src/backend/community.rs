@@ -1642,7 +1642,9 @@ pub fn hidden_banners() -> Vec<String> {
 }
 
 pub fn set_banner_hidden(community_id: &str, hidden: bool) -> Result<Vec<String>, String> {
-    vector_core::synced_prefs::set_banner_hidden(community_id, hidden).map(|l| l.ids)
+    let ids = vector_core::synced_prefs::set_banner_hidden(community_id, hidden)?.ids;
+    super::prefs::publish_projection(vector_core::synced_prefs::Pref::Banners);
+    Ok(ids)
 }
 
 /// `get_channel_permissions`: a channel's or Category's overwrites, read locally.
