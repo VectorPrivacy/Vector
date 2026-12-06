@@ -181,6 +181,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 }
             }
             Phase::Ready => {
+                if e == "xdc" {
+                    crate::miniapp::warm_soon();
+                }
                 if e == "xdc" && !media.xdc.contains_key(&att.id) {
                     media.xdc.insert(att.id.clone(), None);
                     let src = match source(ctx, att) {
@@ -910,6 +913,7 @@ pub fn xdc_url_card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         return None;
     }
     let url = crate::backend::xdcurl::find(&m.content)?.to_string();
+    crate::miniapp::warm_soon();
     let key = xdc_url_key(&m.id, &url);
     let mut media = ctx.media.borrow_mut();
     let state = match media.xdc_urls.get(&key) {

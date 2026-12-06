@@ -354,6 +354,47 @@ pub fn destroy(label: &str) {
     with(label.to_string(), |_, window, _| window.remove_window());
 }
 
+#[cfg(target_os = "macos")]
+pub fn warm_soon() {
+    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("VECTOR_XDC_WARM").is_some_and(|v| v != "0"))
+        || ASKED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    let _ = on_ui(|cx| {
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(Duration::from_millis(1500)).await;
+            let _ = cx.update(|_| warm_webkit());
+        })
+        .detach();
+    });
+}
+
+/// A webview made and dropped: WebKit sets up its process pool and default store once a process.
+#[cfg(target_os = "macos")]
+fn warm_webkit() {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    let (Some(config), Some(view)) = (AnyClass::get(c"WKWebViewConfiguration"), AnyClass::get(c"WKWebView")) else {
+        return;
+    };
+    let at = std::time::Instant::now();
+    // SAFETY: on the main thread; both classes are WebKit's, each object is released once.
+    unsafe {
+        let config: *mut AnyObject = msg_send![config, new];
+        let frame = objc2_foundation::NSRect::ZERO;
+        let made: *mut AnyObject = msg_send![view, alloc];
+        let made: *mut AnyObject = msg_send![made, initWithFrame: frame, configuration: config];
+        if !made.is_null() {
+            let _: () = msg_send![made, release];
+        }
+        let _: () = msg_send![config, release];
+    }
+    log::debug!("webkit warmed in {:?}", at.elapsed());
+}
+
 pub fn close(label: &str) {
     with(label.to_string(), |page, window, cx| page.leave(window, cx));
 }

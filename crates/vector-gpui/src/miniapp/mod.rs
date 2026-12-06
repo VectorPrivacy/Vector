@@ -633,6 +633,13 @@ pub fn close(label: &str) {
     host::close(label);
 }
 
+/// `VECTOR_XDC_WARM=1`: WebKit's one-time setup, about 90 ms on GPUI's thread, runs at a quiet
+/// moment after a Mini App comes into view instead of inside the first open.
+pub fn warm_soon() {
+    #[cfg(target_os = "macos")]
+    host::warm_soon();
+}
+
 /// A peer's realtime signal, from a DM or a Community channel: core persists it and dials the
 /// peer into our session; the lobby follows who is playing now.
 pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr: Option<&str>, event_id: &str, created_at: u64) {

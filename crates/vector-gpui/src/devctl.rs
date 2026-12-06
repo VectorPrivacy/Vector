@@ -329,6 +329,10 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         // The app's own quit, as the menu's Quit runs it.
         "quit" => cx.quit(),
         // A Mini App package opened solo, as the fixtures' VECTOR_XDC does.
+        "xdcwarm" => {
+            crate::miniapp::init(|_| {});
+            crate::miniapp::warm_soon();
+        }
         "xdcopen" => {
             let path = rest.to_string();
             crate::miniapp::init(|_| {});
