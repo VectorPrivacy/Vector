@@ -33,6 +33,8 @@ pub struct Transcript {
     pub open: bool,
     /// When `open` last changed, for the slide.
     since: Instant,
+    /// The card's natural height as last laid out, which the slide runs to.
+    height: Rc<std::cell::Cell<f32>>,
 }
 
 impl Transcript {
@@ -88,7 +90,7 @@ impl Transcripts {
             _ => {
                 self.by_att.insert(
                     att.to_string(),
-                    Transcript { phase: Phase::Loading, open: false, since: Instant::now() },
+                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), height: Default::default() },
                 );
                 Some(Job { att: att.to_string() })
             }
@@ -104,7 +106,7 @@ impl Transcripts {
     }
 
     pub fn landed(&mut self, att: &str, phase: Phase) {
-        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now() });
+        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), height: Default::default() });
     }
 
     pub fn progress(&mut self, pct: u32) {
@@ -292,7 +294,7 @@ pub fn view(
                 )
             });
             if sections.is_empty() {
-                return Some(card(reveal, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
+                return Some(card(reveal, &t.height, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
             }
             use crate::inline::{Atom, Kind, Look, Target};
             let src = source(sections);
@@ -356,18 +358,39 @@ pub fn view(
         }
         Phase::Loading => return None,
     };
-    Some(card(reveal, body))
+    Some(card(reveal, &t.height, body))
 }
 
-fn card(reveal: f32, body: AnyElement) -> AnyElement {
+fn card(reveal: f32, height: &Rc<std::cell::Cell<f32>>, body: AnyElement) -> AnyElement {
+    let probe = height.clone();
+    let inner = div()
+        .relative()
+        .flex_shrink_0()
+        .px(px(14.))
+        .py(px(12.))
+        .child(body)
+        .child(
+            gpui::canvas(
+                move |b, window, _| {
+                    let h = f32::from(b.size.height);
+                    if probe.replace(h) != h {
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        );
     div()
         .mt(px(10. * reveal))
         .rounded(px(10.))
         .bg(ca(0, 0, 0, 0.3))
         .overflow_hidden()
         .opacity(reveal.max(0.2))
-        .when(reveal < 1., |d| d.max_h(px(400. * reveal)))
-        .child(div().px(px(14.)).py(px(12. * reveal)).child(body))
+        // The natural height scaled, so the slide ends where the content does and follows it as it grows.
+        .when(reveal < 1., |d| d.h(px(height.get() * reveal)))
+        .child(inner)
         .into_any_element()
 }
 
