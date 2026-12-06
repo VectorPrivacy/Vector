@@ -29,6 +29,7 @@ pub fn count(store: &Store, chat: &SerializableChat) -> usize {
     let me = store.my_npub.as_str();
     let from = chat.unread_from.as_str();
     let msgs = &chat.messages;
+    let tag = format!("@{me}");
     let mut pings = 0;
     for i in (0..msgs.len()).rev() {
         let m = &msgs[i];
@@ -55,7 +56,7 @@ pub fn count(store: &Store, chat: &SerializableChat) -> usize {
             continue;
         }
         let text = vector_core::types::outside_code(&m.content);
-        let mentioned = !me.is_empty() && text.contains(&format!("@{me}"));
+        let mentioned = !me.is_empty() && text.contains(tag.as_str());
         let everyone = group
             && chat.everyone_pings
             && text.match_indices("@everyone").any(|(i, _)| {
