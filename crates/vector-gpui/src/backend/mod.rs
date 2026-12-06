@@ -303,32 +303,29 @@ pub(crate) fn core(data_dir: PathBuf) -> &'static tokio::runtime::Runtime {
 
 #[cfg(not(target_family = "wasm"))]
 /// Start core: the runtime, the emitter, the profile processor and the remembered account.
+/// Call it on the UI thread, which it leaves inside the runtime.
 pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
     let (tx, rx) = mpsc::unbounded();
     let _ = SINK.set(tx);
     let rt = core(data_dir);
+    // A sync core call made from the UI thread may spawn.
+    std::mem::forget(rt.enter());
     tauri::set_local_data_dir(models_home());
     if let Ok(dir) = vector_core::db::get_app_data_dir() {
         tauri::set_data_dir(dir.clone());
     }
     let _ = vector_media::TAURI_APP.set(tauri::AppHandle::new(engine_sink));
     notify::install();
-    {
-        let _guard = rt.enter();
-        // Calls take the engine as they find it and register for device changes once, here.
-        vector_media::audio_engine::AudioEngine::init();
-        crate::calls::session::install();
-    }
+    // Calls take the engine as they find it and register for device changes once, here.
+    vector_media::audio_engine::AudioEngine::init();
+    crate::calls::session::install();
     crate::miniapp::init(|n| match n {
         crate::miniapp::Notice::Failed(e) => emit("show_toast", serde_json::Value::String(e)),
         crate::miniapp::Notice::Refused(msg, code) => emit("player_refused", serde_json::json!({ "msg": msg, "code": code })),
         crate::miniapp::Notice::Browse(url) => emit("player_browse", serde_json::Value::String(url)),
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => {}
     });
-    {
-        let _guard = rt.enter();
-        transport::spawn_ready_listener();
-    }
+    transport::spawn_ready_listener();
     // spawn-detached: the sweep expires messages for whichever account is live, as on desktop.
     rt.spawn(vector_core::self_destruct::run_sweeper_loop());
     // spawn-detached: the processor serves whichever account is live, as on desktop.

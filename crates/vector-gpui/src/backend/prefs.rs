@@ -9,15 +9,10 @@ use vector_core::synced_prefs::{self, IdList, NicknameMap, Pref};
 
 /// Publish `pref`'s projection behind the caller: the UI has already moved.
 pub fn publish_projection(pref: Pref) {
-    // Archiving calls this from the UI thread, outside any runtime.
-    #[cfg(not(target_family = "wasm"))]
-    let _runtime = match tokio::runtime::Handle::try_current() {
-        Ok(_) => None,
-        Err(_) => match super::RT.get() {
-            Some(rt) => Some(rt.enter()),
-            None => return,
-        },
-    };
+    // Fixtures run without core.
+    if !vector_core::rt::can_spawn() {
+        return;
+    }
     db::spawn_bound(async move {
         let Some(client) = vector_core::state::nostr_client() else {
             return;

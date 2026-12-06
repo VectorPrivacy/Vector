@@ -470,4 +470,47 @@ mod tests {
         // Playout resumed at the jump target, not at the frame it was on.
         assert!(j.next.unwrap() > 65537);
     }
+
+    /// A hostile or broken peer picks every header field; playout must never panic or grow.
+    /// The caller's clock is milliseconds since the call began, so it stays far below 2^63.
+    #[test]
+    fn no_hostile_stream_panics_the_buffer() {
+        let iters: u64 = std::env::var("JITTERFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(200);
+        let mut x: u64 = std::env::var("JITTERFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15);
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for _ in 0..iters {
+            let stats = MediaStats::default();
+            let mut j = Jitter::default();
+            let (mut seq, mut ts, mut now, mut plc) = (rnd() as u16, rnd() as u32, rnd() >> (14 + rnd() % 50), 0u32);
+            for _ in 0..2_000 {
+                let r = rnd();
+                match r % 8 {
+                    0 => seq = rnd() as u16,
+                    1 => ts = rnd() as u32,
+                    2 => now = now.saturating_add(rnd() >> (30 + rnd() % 34)),
+                    3 => now = now.saturating_sub(rnd() % 10_000),
+                    _ => {
+                        seq = seq.wrapping_add((r >> 8) as u16 % 4);
+                        ts = ts.wrapping_add(((r >> 24) % 60) as u32);
+                        now = now.saturating_add((r >> 32) % 40);
+                    }
+                }
+                if r & (1 << 40) != 0 {
+                    j.push(seq, ts, r & (1 << 41) != 0, &[r as u8], now, &stats);
+                }
+                if r & (1 << 42) != 0 {
+                    plc = match j.pop(plc, now, &stats) {
+                        Pop::Conceal => plc + 1,
+                        _ => 0,
+                    };
+                }
+                assert!(j.buffered() <= MAX_DEPTH);
+            }
+        }
+    }
 }

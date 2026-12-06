@@ -29,7 +29,7 @@ impl Active {
     fn cancelled(&self) -> bool {
         ACTIVE
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get(&self.0)
             .copied()
             .unwrap_or(false)
@@ -51,7 +51,7 @@ pub fn any_running() -> bool {
 pub fn cancel_all() {
     ACTIVE
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .values_mut()
         .for_each(|stop| *stop = true);
 }
@@ -60,7 +60,7 @@ pub fn cancel_all() {
 pub fn cancel(attachment_id: &str) -> bool {
     match ACTIVE
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .get_mut(&attachment_id.to_ascii_lowercase())
     {
         Some(stop) => {

@@ -481,7 +481,7 @@ async fn commit_with(
     let nsec = Zeroizing::new(
         PENDING_NSEC
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .clone()
             .ok_or("No pending key")?, // i18n-exempt: developer error
     );

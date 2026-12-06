@@ -46,7 +46,7 @@ impl SendCallback for Callback {
         if !msg.attachments.is_empty() {
             UPLOAD_CANCEL
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .insert(msg.id.clone(), Arc::new(AtomicBool::new(false)));
         }
         vector_core::traits::emit_message_new(chat_id, msg);
@@ -103,14 +103,14 @@ impl SendCallback for Callback {
     fn on_failed_reason(&self, _chat_id: &str, old_id: &str, reason: &str) {
         FAIL_REASONS
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(old_id.to_string(), reason.to_string());
     }
 
     fn on_failed(&self, chat_id: &str, old_id: &str, msg: &Message) {
         let cancelled = UPLOAD_CANCEL
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .remove(old_id)
             .is_some_and(|f| f.load(Ordering::Relaxed));
         if cancelled {
