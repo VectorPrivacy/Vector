@@ -2435,6 +2435,40 @@ pub fn context_menu(
 
 #[cfg(test)]
 mod tests {
+    /// A modal's backdrop must take every press, hover and scroll from what it covers.
+    #[test]
+    fn every_modal_backdrop_occludes() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src];
+        let mut leaks = Vec::new();
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let lines: Vec<&str> = text.lines().collect();
+                for (i, line) in lines.iter().enumerate() {
+                    let Some(rest) = line.trim().strip_prefix(".id(\"") else { continue };
+                    let Some(name) = rest.split('"').next() else { continue };
+                    if !["-overlay", "-backdrop", "-scrim", "-dim", "-modal"].iter().any(|s| name.ends_with(s)) {
+                        continue;
+                    }
+                    let near = &lines[i.saturating_sub(3)..(i + 26).min(lines.len())];
+                    if !near.iter().any(|l| l.contains(".occlude()") || l.contains(".block_mouse_except_scroll()")) {
+                        leaks.push(format!("{}:{} {name}", path.display(), i + 1));
+                    }
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "backdrops that let input through to what they cover:\n{}", leaks.join("\n"));
+    }
+
     #[test]
     fn a_name_shows_on_one_line_as_a_page_shows_it() {
         use std::borrow::Cow;

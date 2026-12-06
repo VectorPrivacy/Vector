@@ -1324,6 +1324,7 @@ impl Render for FilePreview {
             .track_focus(&self.focus)
             .absolute()
             .inset_0()
+            .occlude()
             .font_family(INTER)
             .bg(gpui::black().opacity(0.7))
             .backdrop_blur_once(px(6.))

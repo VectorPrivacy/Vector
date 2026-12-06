@@ -702,6 +702,7 @@ impl Render for Cropper {
             .track_focus(&self.focus)
             .absolute()
             .inset_0()
+            .occlude()
             .flex()
             .items_center()
             .justify_center()

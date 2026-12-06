@@ -1624,6 +1624,7 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
         .id("stm-dim")
         .absolute()
         .inset_0()
+        .occlude()
         .bg(ca(0, 0, 0, 0.6))
         .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
             close(Act::Close, w, cx)
