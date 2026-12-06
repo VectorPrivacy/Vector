@@ -539,33 +539,21 @@ pub async fn hydrate_all(client: &Client) -> Vec<(Pref, String)> {
     let Some(my_pk) = crate::state::my_public_key() else { return Vec::new() };
     let mut applied = Vec::new();
     for pref in ALL_PREFS {
-        // The layouts are the lists that can hold edits the relays have never
-        // seen: their publish is debounced, so a quit mid-drag leaves the newer
-        // copy here. Applying the relay's older one would undo it.
-        if pref.is_layout() && layout_is_dirty(pref) {
-            mark_hydrated(pref);
-            schedule_layout_publish(pref);
-            continue;
-        }
         let fetched = match fetch_raw(client, my_pk, pref).await {
             Ok(fetched) => fetched,
+            // An edit made here is newer than any copy this device read, so it goes out regardless.
+            Err(_) if pref != Pref::Settings && is_unsent(pref) => {
+                mark_hydrated(pref);
+                if pref.is_layout() {
+                    schedule_layout_publish(pref);
+                }
+                continue;
+            }
             Err(e) => {
                 crate::log_warn!("[SyncedPrefs] reading {} failed, left unpublishable: {e}", pref.d_tag());
                 continue;
             }
         };
-        if pref == Pref::Archive {
-            match fetched.map(|copy| adopt_archive(&copy.json, copy.created_at).map(|took| (copy, took))) {
-                Some(Ok((copy, true))) => {
-                    mark_hydrated(pref);
-                    applied.push((pref, copy.json));
-                }
-                // Nothing stored, or older than what this device holds: ours stands.
-                None | Some(Ok((_, false))) => mark_hydrated(pref),
-                Some(Err(e)) => crate::log_warn!("[SyncedPrefs] adopting {} failed: {e}", pref.d_tag()),
-            }
-            continue;
-        }
         if pref == Pref::Settings {
             match adopt_settings(fetched.as_ref()) {
                 Ok(adopted) => {
@@ -579,23 +567,32 @@ pub async fn hydrate_all(client: &Client) -> Vec<(Pref, String)> {
             }
             continue;
         }
-        match fetched {
-            // A relay that missed our last publish still serves the one before it.
-            Some(copy) if pref.is_layout() && !adopts_layout_copy(pref, copy.created_at) => mark_hydrated(pref),
-            Some(copy) => {
-                if save_local_raw(pref, &copy.json).is_ok() {
-                    if pref.is_layout() {
-                        set_layout_seen(pref, copy.created_at);
-                    }
-                    mark_hydrated(pref);
-                    applied.push((pref, copy.json));
+        match fetched.map(|copy| adopt(pref, &copy.json, copy.created_at).map(|took| (copy, took))) {
+            Some(Ok((copy, true))) => {
+                mark_hydrated(pref);
+                applied.push((pref, copy.json));
+            }
+            // Nothing stored, or no newer than what this device holds: ours stands, and goes out
+            // if the relays never got it. Projections are rebuilt by the caller (`unsent_projections`).
+            None | Some(Ok((_, false))) => {
+                mark_hydrated(pref);
+                if pref.is_layout() && is_unsent(pref) {
+                    schedule_layout_publish(pref);
                 }
             }
-            // No stored copy: nothing to preserve, so this device may publish.
-            None => mark_hydrated(pref),
+            Some(Err(e)) => crate::log_warn!("[SyncedPrefs] adopting {} failed: {e}", pref.d_tag()),
         }
     }
     applied
+}
+
+/// Lists past hydration that hold an edit the relays may lack: the caller rebuilds and publishes
+/// each, since blocks, mutes, nicknames and notify levels are projections of state it owns.
+pub fn unsent_projections() -> Vec<Pref> {
+    ALL_PREFS
+        .into_iter()
+        .filter(|&p| p != Pref::Settings && !p.is_layout() && is_hydrated(p) && is_unsent(p))
+        .collect()
 }
 
 /// Raw JSON of a list's local mirror. Callers parse into whichever shape the
@@ -634,6 +631,8 @@ pub fn set_banner_hidden(community_id: &str, hidden: bool) -> Result<IdList, Str
     if !is_hydrated(Pref::Banners) {
         return Err("Still syncing your settings, try again in a moment".to_string());
     }
+    let lock = prefs_lock();
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = load_hidden_banners();
     if hidden {
         list.add(community_id)?;
@@ -641,26 +640,12 @@ pub fn set_banner_hidden(community_id: &str, hidden: bool) -> Result<IdList, Str
         list.remove(community_id);
     }
     save_local_raw(Pref::Banners, &list.to_json())?;
+    stamp_edit(Pref::Banners);
     Ok(list)
 }
 
 pub fn load_archive() -> ArchiveMap {
     load_local_raw(Pref::Archive).map(|s| ArchiveMap::from_json(&s)).unwrap_or_default()
-}
-
-/// Serialises every read-modify-write of the archive: commands run on several threads.
-struct ArchiveLock;
-
-fn archive_lock() -> std::sync::Arc<std::sync::Mutex<()>> {
-    crate::db::current_session().scoped::<ArchiveLock, _>()
-}
-
-fn archive_seen() -> u64 {
-    crate::db::settings::get_sql_setting(ARCHIVE_SEEN_KEY.to_string())
-        .ok()
-        .flatten()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0)
 }
 
 /// Archive a chat as of `at` (`Some`) or bring it back (`None`), committed locally. The caller
@@ -669,7 +654,7 @@ pub fn set_archived(chat_id: &str, at: Option<u64>) -> Result<ArchiveMap, String
     if !is_hydrated(Pref::Archive) {
         return Err("Still syncing your settings, try again in a moment".to_string());
     }
-    let lock = archive_lock();
+    let lock = prefs_lock();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = load_archive();
     match at {
@@ -679,6 +664,7 @@ pub fn set_archived(chat_id: &str, at: Option<u64>) -> Result<ArchiveMap, String
         }
     }
     save_local_raw(Pref::Archive, &map.to_json())?;
+    stamp_edit(Pref::Archive);
     Ok(map)
 }
 
@@ -687,7 +673,7 @@ pub fn set_archived(chat_id: &str, at: Option<u64>) -> Result<ArchiveMap, String
 /// change; publishing it from every device the message reaches would race them against each other.
 /// The bool says whether anything changed.
 pub fn revoke_archive(chat_id: &str, active_at: u64) -> Result<(ArchiveMap, bool), String> {
-    let lock = archive_lock();
+    let lock = prefs_lock();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = load_archive();
     if !map.revoke(chat_id, active_at) {
@@ -695,36 +681,6 @@ pub fn revoke_archive(chat_id: &str, active_at: u64) -> Result<(ArchiveMap, bool
     }
     save_local_raw(Pref::Archive, &map.to_json())?;
     Ok((map, true))
-}
-
-/// Take a relay copy signed at `created_at` unless this device already holds a newer one: a relay
-/// that was down can replay a week-old copy, and adopting it would bring back what was since
-/// unarchived and drop what was since archived.
-fn adopt_archive(json: &str, created_at: u64) -> Result<bool, String> {
-    let lock = archive_lock();
-    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
-    if created_at < archive_seen() {
-        return Ok(false);
-    }
-    save_local_raw(Pref::Archive, json)?;
-    crate::db::settings::set_sql_setting(ARCHIVE_SEEN_KEY.to_string(), created_at.to_string())?;
-    Ok(true)
-}
-
-/// The archive to publish and the `created_at` to sign it with: after every copy this device has
-/// seen, since relays keep the lower id when two copies tie on a second.
-fn claim_archive_publish(now: u64) -> Result<(String, u64), String> {
-    let lock = archive_lock();
-    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
-    let at = now.max(archive_seen() + 1);
-    crate::db::settings::set_sql_setting(ARCHIVE_SEEN_KEY.to_string(), at.to_string())?;
-    Ok((load_archive().to_json(), at))
-}
-
-async fn publish_archive(client: &Client) -> Result<(), String> {
-    let my_pk = crate::state::my_public_key().ok_or_else(|| "Not logged in".to_string())?;
-    let (json, at) = claim_archive_publish(crate::clock::timestamp().as_secs())?;
-    send_list(client, my_pk, Pref::Archive, &json, Some(at)).await
 }
 
 pub fn load_settings() -> SyncedSettings {
@@ -1048,12 +1004,8 @@ pub async fn publish_raw(client: &Client, pref: Pref, json: &str) -> Result<(), 
     if pref == Pref::Settings {
         return publish_settings(client, false).await.map(|_| ());
     }
-    if pref == Pref::Archive {
-        return publish_archive(client).await;
-    }
-    let my_pk = crate::state::my_public_key().ok_or_else(|| "Not logged in".to_string())?;
-    save_local_raw(pref, json)?;
-    send_list(client, my_pk, pref, json, None).await
+    // The archive goes out as the mirror holds it: its entries are edited there, under the lock.
+    publish_local(client, pref, (pref != Pref::Archive).then_some(json)).await
 }
 
 async fn send_list(
@@ -1098,33 +1050,17 @@ pub async fn ingest_remote(my_pk: &PublicKey, event: &Event) -> Option<(Pref, St
         }
         return adopted.json.map(|json| (pref, json));
     }
-    if pref == Pref::Archive {
-        return match adopt_archive(&json, event.created_at.as_secs()) {
-            Ok(true) => {
-                mark_hydrated(pref);
-                Some((pref, json))
-            }
-            Ok(false) => None,
-            Err(e) => {
-                crate::log_warn!("[SyncedPrefs] persisting {} failed: {e}", pref.d_tag());
-                None
-            }
-        };
+    match adopt(pref, &json, event.created_at.as_secs()) {
+        Ok(true) => {
+            mark_hydrated(pref);
+            Some((pref, json))
+        }
+        Ok(false) => None,
+        Err(e) => {
+            crate::log_warn!("[SyncedPrefs] persisting {} failed: {e}", pref.d_tag());
+            None
+        }
     }
-    let created_at = event.created_at.as_secs();
-    if pref.is_layout() && !adopts_layout_copy(pref, created_at) {
-        mark_hydrated(pref);
-        return None;
-    }
-    if let Err(e) = save_local_raw(pref, &json) {
-        crate::log_warn!("[SyncedPrefs] persisting {} failed: {e}", pref.d_tag());
-        return None;
-    }
-    if pref.is_layout() {
-        set_layout_seen(pref, created_at);
-    }
-    mark_hydrated(pref);
-    Some((pref, json))
 }
 
 // ============================================================================
@@ -1158,51 +1094,11 @@ impl Pref {
     fn is_layout(self) -> bool {
         matches!(self, Pref::Rail | Pref::Start)
     }
-    fn dirty_key(self) -> &'static str {
-        if self == Pref::Start { START_DIRTY_KEY } else { RAIL_DIRTY_KEY }
-    }
-    fn seen_key(self) -> &'static str {
-        if self == Pref::Start { START_SEEN_KEY } else { RAIL_SEEN_KEY }
-    }
-}
-
-/// Whether a relay's copy of a layout replaces ours. Never over unsent edits, which are
-/// newer than any copy out there and publish regardless; nor when it is no newer than one
-/// we hold, since relays replay what they kept, in no order, and our own echo among it.
-fn adopts_layout_copy(pref: Pref, created_at: u64) -> bool {
-    !layout_is_dirty(pref) && created_at > layout_seen(pref)
-}
-
-/// The newest copy of a layout this device has adopted or published.
-fn layout_seen(pref: Pref) -> u64 {
-    crate::db::settings::get_sql_setting(pref.seen_key().to_string())
-        .ok()
-        .flatten()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0)
-}
-
-fn set_layout_seen(pref: Pref, at: u64) {
-    if at > layout_seen(pref) {
-        let _ = crate::db::settings::set_sql_setting(pref.seen_key().to_string(), at.to_string());
-    }
 }
 
 /// Whether a layout holds edits the relays have not seen.
 pub fn layout_is_dirty(pref: Pref) -> bool {
-    pref.is_layout()
-        && crate::db::settings::get_sql_setting(pref.dirty_key().to_string())
-        .ok()
-        .flatten()
-        .as_deref()
-        == Some("1")
-}
-
-fn set_layout_dirty(pref: Pref, dirty: bool) {
-    let _ = crate::db::settings::set_sql_setting(
-        pref.dirty_key().to_string(),
-        if dirty { "1" } else { "0" }.to_string(),
-    );
+    pref.is_layout() && is_unsent(pref)
 }
 
 /// Commit an arrangement: on disk now, on the relays once the dragging stops.
@@ -1213,8 +1109,12 @@ pub fn save_layout_debounced(pref: Pref, layout: &crate::rail_layout::RailLayout
     if !pref.is_layout() {
         return Err(format!("{} is not a layout", pref.d_tag()));
     }
-    save_local_raw(pref, &layout.to_json())?;
-    set_layout_dirty(pref, true);
+    {
+        let lock = prefs_lock();
+        let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        save_local_raw(pref, &layout.to_json())?;
+        stamp_edit(pref);
+    }
     schedule_layout_publish(pref);
     Ok(())
 }
@@ -1241,24 +1141,162 @@ pub async fn flush_rail() {
 }
 
 pub async fn flush_layout(pref: Pref) {
-    if !layout_is_dirty(pref) || !is_hydrated(pref) {
+    if !is_unsent(pref) || !is_hydrated(pref) {
         return;
     }
-    let (Some(client), Some(my_pk)) = (crate::state::nostr_client(), crate::state::my_public_key()) else { return };
-    let generation = layout_gen(pref).load(std::sync::atomic::Ordering::Relaxed);
-    let Some(json) = load_local_raw(pref) else { return };
-    // Dated after every copy we hold, so ours is the newest wherever it lands.
-    let at = crate::clock::timestamp().as_secs().max(layout_seen(pref) + 1);
-    match send_list(&client, my_pk, pref, &json, Some(at)).await {
-        // An edit made while this copy was out is still unsent; its own timer sends it.
-        Ok(()) => {
-            set_layout_seen(pref, at);
-            if layout_gen(pref).load(std::sync::atomic::Ordering::Relaxed) == generation {
-                set_layout_dirty(pref, false);
-            }
-        }
-        Err(e) => crate::log_warn!("[SyncedPrefs] {} publish deferred: {e}", pref.d_tag()),
+    let Some(client) = crate::state::nostr_client() else { return };
+    if let Err(e) = publish_local(&client, pref, None).await {
+        crate::log_warn!("[SyncedPrefs] {} publish deferred: {e}", pref.d_tag());
     }
+}
+
+// ============================================================================
+// Newest wins, and no edit is lost
+// ============================================================================
+
+/// Serialises every list's read-modify-writes, adoptions and publish claims: commands run on
+/// several threads.
+struct PrefsLock;
+
+fn prefs_lock() -> std::sync::Arc<std::sync::Mutex<()>> {
+    crate::db::current_session().scoped::<PrefsLock, _>()
+}
+
+/// Bumped by every local edit of a list, so a publish that lands after a newer edit leaves it unsent.
+#[derive(Default)]
+struct EditGens([std::sync::atomic::AtomicU64; ALL_PREFS.len()]);
+
+fn edit_gen(pref: Pref) -> u64 {
+    crate::db::current_session().scoped::<EditGens, EditGens>().0[pref as usize].load(std::sync::atomic::Ordering::SeqCst)
+}
+
+impl Pref {
+    /// The newest `created_at` this device holds a copy for: adopted, published, or edited here.
+    fn seen_key(self) -> &'static str {
+        match self {
+            Pref::Blocks => "synced_blocks_seen",
+            Pref::Mutes => "synced_mutes_seen",
+            Pref::Nicknames => "synced_nicknames_seen",
+            Pref::Notify => "synced_notify_seen",
+            Pref::Rail => RAIL_SEEN_KEY,
+            Pref::Start => START_SEEN_KEY,
+            Pref::Banners => "synced_banners_seen",
+            Pref::Archive => ARCHIVE_SEEN_KEY,
+            Pref::Settings => SETTINGS_SEEN_KEY,
+        }
+    }
+    /// Set from a local edit until a publish of it lands; persisted, so a quit is recovered at login.
+    fn unsent_key(self) -> &'static str {
+        match self {
+            Pref::Blocks => "synced_blocks_dirty",
+            Pref::Mutes => "synced_mutes_dirty",
+            Pref::Nicknames => "synced_nicknames_dirty",
+            Pref::Notify => "synced_notify_dirty",
+            Pref::Rail => RAIL_DIRTY_KEY,
+            Pref::Start => START_DIRTY_KEY,
+            Pref::Banners => "synced_banners_dirty",
+            Pref::Archive => "synced_archive_dirty",
+            Pref::Settings => "synced_settings_dirty",
+        }
+    }
+}
+
+fn seen(pref: Pref) -> u64 {
+    crate::db::settings::get_sql_setting(pref.seen_key().to_string())
+        .ok()
+        .flatten()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
+fn raise_seen(pref: Pref, at: u64) -> Result<(), String> {
+    if at > seen(pref) {
+        crate::db::settings::set_sql_setting(pref.seen_key().to_string(), at.to_string())?;
+    }
+    Ok(())
+}
+
+/// Whether `pref` holds a local edit the relays may lack.
+pub fn is_unsent(pref: Pref) -> bool {
+    crate::db::settings::get_sql_setting(pref.unsent_key().to_string()).ok().flatten().as_deref() == Some("1")
+}
+
+fn set_unsent(pref: Pref, unsent: bool) -> Result<(), String> {
+    crate::db::settings::set_sql_setting(pref.unsent_key().to_string(), if unsent { "1" } else { "0" }.to_string())
+}
+
+/// Record a local edit of a projection (blocks, mutes, nicknames, notify levels) before its
+/// publish is spawned, so neither a quit nor a relay replaying an older copy can undo it.
+/// Nothing is recorded before the relay copy is read: this device's view is not the whole list yet.
+pub fn mark_edited(pref: Pref) {
+    if pref == Pref::Settings || !is_hydrated(pref) {
+        return;
+    }
+    let lock = prefs_lock();
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    stamp_edit(pref);
+}
+
+/// Date an edit after every copy this device holds and hold it as unsent. The caller holds the lock.
+fn stamp_edit(pref: Pref) {
+    let at = crate::clock::timestamp().as_secs().max(seen(pref) + 1);
+    if let Err(e) = raise_seen(pref, at).and_then(|_| set_unsent(pref, true)) {
+        crate::log_warn!("[SyncedPrefs] recording an edit of {} failed: {e}", pref.d_tag());
+    }
+    crate::db::current_session().scoped::<EditGens, EditGens>().0[pref as usize]
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Take a relay copy signed at `created_at` unless this device holds one at least as new: relays
+/// replay what they kept, in no order, our own echo among it, and a relay that was down can serve
+/// a week-old copy. A sibling's copy newer than an unsent edit here wins over it.
+fn adopt(pref: Pref, json: &str, created_at: u64) -> Result<bool, String> {
+    let lock = prefs_lock();
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if created_at <= seen(pref) {
+        return Ok(false);
+    }
+    save_local_raw(pref, json)?;
+    raise_seen(pref, created_at)?;
+    set_unsent(pref, false)?;
+    Ok(true)
+}
+
+/// The document to publish, the `created_at` to sign it with and the edit it carries. Signed after
+/// every copy this device holds, since relays keep the lower id when two tie on a second. `json`
+/// replaces the local mirror first; `None` sends the mirror as it stands.
+fn claim(pref: Pref, json: Option<&str>, now: u64) -> Result<(String, u64, u64), String> {
+    let lock = prefs_lock();
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(json) = json {
+        save_local_raw(pref, json)?;
+    }
+    let doc = match pref {
+        Pref::Archive => load_archive().to_json(),
+        _ => load_local_raw(pref).ok_or_else(|| format!("nothing to publish for {}", pref.d_tag()))?,
+    };
+    let at = now.max(seen(pref) + 1);
+    raise_seen(pref, at)?;
+    set_unsent(pref, true)?;
+    Ok((doc, at, edit_gen(pref)))
+}
+
+/// The relays have the copy claimed at edit generation `generation`: unsent no more, unless the
+/// list was edited again meanwhile.
+fn published(pref: Pref, generation: u64) {
+    let lock = prefs_lock();
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if edit_gen(pref) == generation {
+        let _ = set_unsent(pref, false);
+    }
+}
+
+async fn publish_local(client: &Client, pref: Pref, json: Option<&str>) -> Result<(), String> {
+    let my_pk = crate::state::my_public_key().ok_or_else(|| "Not logged in".to_string())?;
+    let (doc, at, generation) = claim(pref, json, crate::clock::timestamp().as_secs())?;
+    send_list(client, my_pk, pref, &doc, Some(at)).await?;
+    published(pref, generation);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1332,9 +1370,10 @@ mod tests {
     fn archiving_waits_for_the_relay_copy_but_forgetting_does_not() {
         let (_tmp, _guard) = init_test_db();
         assert!(set_archived("npub1a", Some(10)).is_err(), "would publish over the other devices' archive");
-        assert!(adopt_archive(r#"{"v":1,"chats":{"npub1a":10}}"#, 100).unwrap());
+        assert!(adopt(Pref::Archive, r#"{"v":1,"chats":{"npub1a":10}}"#, 100).unwrap());
         let (map, changed) = revoke_archive("npub1a", 11).unwrap();
         assert!(changed && map.chats.is_empty(), "an outlived entry goes without the relay copy");
+        assert!(!is_unsent(Pref::Archive), "and leaves nothing to publish");
         mark_hydrated(Pref::Archive);
         assert_eq!(set_archived("npub1a", Some(20)).unwrap().at("npub1a"), Some(20));
         let (_, changed) = revoke_archive("npub1a", 15).unwrap();
@@ -1342,15 +1381,60 @@ mod tests {
     }
 
     #[test]
-    fn an_older_archive_copy_never_replaces_a_newer_one() {
+    fn an_older_copy_never_replaces_a_newer_one() {
         let (_tmp, _guard) = init_test_db();
-        assert!(adopt_archive(r#"{"v":1,"chats":{"npub1p":1}}"#, 200).unwrap());
-        assert!(!adopt_archive(r#"{"v":1,"chats":{"npub1x":1}}"#, 150).unwrap(), "a relay replaying last week");
-        assert_eq!(load_archive().at("npub1p"), Some(1));
-        assert!(load_archive().at("npub1x").is_none());
-        let (_, at) = claim_archive_publish(100).unwrap();
-        assert!(at > 200, "our publish lands after every copy we hold");
-        assert!(!adopt_archive(r#"{"v":1,"chats":{}}"#, at - 1).unwrap(), "nor does one signed before ours");
+        for pref in [Pref::Archive, Pref::Blocks, Pref::Banners, Pref::Start] {
+            assert!(adopt(pref, r#"{"v":1}"#, 200).unwrap());
+            assert!(!adopt(pref, r#"{"v":2}"#, 150).unwrap(), "a relay replaying last week");
+            assert!(!adopt(pref, r#"{"v":2}"#, 200).unwrap(), "our own echo changes nothing");
+            assert_eq!(load_local_raw(pref).as_deref(), Some(r#"{"v":1}"#));
+            let (_, at, _) = claim(pref, None, 100).unwrap();
+            assert!(at > 200, "our publish lands after every copy we hold");
+            assert!(!adopt(pref, r#"{"v":3}"#, at - 1).unwrap(), "nor does one signed before ours");
+        }
+        assert!(adopt(Pref::Rail, r#"{"v":1}"#, 60).unwrap(), "each list keeps its own");
+    }
+
+    #[test]
+    fn an_unsent_archive_outlives_a_relaunch_and_the_relay_copy_before_it() {
+        let (_tmp, _guard) = init_test_db();
+        let now = crate::clock::timestamp().as_secs();
+        assert!(adopt(Pref::Archive, r#"{"v":1,"chats":{}}"#, now - 60).unwrap());
+        mark_hydrated(Pref::Archive);
+        set_archived("npub1a", Some(5)).unwrap();
+        assert!(is_unsent(Pref::Archive), "held until a publish lands");
+        // The quit lost the publish; the next login reads the copy from before the archive.
+        assert!(!adopt(Pref::Archive, r#"{"v":1,"chats":{}}"#, now - 60).unwrap());
+        assert_eq!(load_archive().at("npub1a"), Some(5));
+        assert_eq!(unsent_projections(), vec![Pref::Archive], "and republishes it");
+        let (doc, _, generation) = claim(Pref::Archive, None, now).unwrap();
+        assert_eq!(ArchiveMap::from_json(&doc).at("npub1a"), Some(5));
+        published(Pref::Archive, generation);
+        assert!(!is_unsent(Pref::Archive));
+    }
+
+    #[test]
+    fn an_edit_during_a_publish_stays_unsent_and_a_newer_sibling_copy_wins() {
+        let (_tmp, _guard) = init_test_db();
+        mark_hydrated(Pref::Blocks);
+        mark_edited(Pref::Blocks);
+        let (_, at, generation) = claim(Pref::Blocks, Some(r#"{"v":1,"ids":["a"]}"#), 0).unwrap();
+        mark_edited(Pref::Blocks);
+        published(Pref::Blocks, generation);
+        assert!(is_unsent(Pref::Blocks), "the second edit has not gone out");
+        assert!(adopt(Pref::Blocks, r#"{"v":1,"ids":["b"]}"#, at + 60).unwrap(), "a sibling's later edit");
+        assert!(!is_unsent(Pref::Blocks), "supersedes ours: newest wins");
+        assert!(unsent_projections().is_empty());
+    }
+
+    #[test]
+    fn nothing_is_held_unsent_before_the_relay_copy_is_read() {
+        let (_tmp, _guard) = init_test_db();
+        mark_edited(Pref::Mutes);
+        assert!(!is_unsent(Pref::Mutes), "this device's view is not the whole list yet");
+        assert!(adopt(Pref::Mutes, r#"{"v":1,"ids":["x"]}"#, 100).unwrap());
+        mark_edited(Pref::Settings);
+        assert!(!is_unsent(Pref::Settings), "settings keep their own intent");
     }
 
     #[test]
@@ -1536,19 +1620,14 @@ mod tests {
         assert!(!layout_is_dirty(Pref::Blocks));
     }
 
-    #[test]
-    fn a_layout_takes_only_a_newer_copy_and_never_over_unsent_edits() {
+    #[tokio::test]
+    async fn a_layout_edit_is_dated_after_every_copy_held() {
         let (_tmp, _guard) = init_test_db();
-        assert!(adopts_layout_copy(Pref::Start, 100), "a first copy is taken");
-        set_layout_seen(Pref::Start, 100);
-        assert!(!adopts_layout_copy(Pref::Start, 100), "our own echo changes nothing");
-        assert!(!adopts_layout_copy(Pref::Start, 90), "a relay replaying the copy before");
-        assert!(adopts_layout_copy(Pref::Start, 101));
-        set_layout_seen(Pref::Start, 50);
-        assert!(!adopts_layout_copy(Pref::Start, 99), "what we have seen only moves forward");
-        assert!(adopts_layout_copy(Pref::Rail, 60), "each layout keeps its own");
-        set_layout_dirty(Pref::Start, true);
-        assert!(!adopts_layout_copy(Pref::Start, 999), "unsent edits outrank any copy");
+        assert!(adopt(Pref::Start, r#"{"v":1,"nodes":[]}"#, 100).unwrap());
+        edit_layout(Pref::Start, |l| crate::start_menu::pin(l, "nexus").map(|_| ())).unwrap();
+        assert!(layout_is_dirty(Pref::Start));
+        assert!(!adopt(Pref::Start, r#"{"v":1,"nodes":[]}"#, 101).unwrap(), "a copy from before the drag");
+        assert!(load_start().contains("nexus"));
     }
 
     #[test]

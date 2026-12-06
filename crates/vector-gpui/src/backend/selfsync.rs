@@ -101,6 +101,11 @@ async fn hydrate() {
     for (pref, json) in synced_prefs::hydrate_all(&client).await {
         apply(pref, &json).await;
     }
+    // Edits a quit cut off before they reached the relays.
+    for pref in synced_prefs::unsent_projections() {
+        super::prefs::publish_projection(pref);
+    }
+    pinned_chats::republish_if_unsent(&client).await;
 }
 
 async fn ingest_prefs(event: Event) {

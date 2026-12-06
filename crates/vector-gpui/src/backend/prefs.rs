@@ -9,6 +9,9 @@ use vector_core::synced_prefs::{self, IdList, NicknameMap, Pref};
 
 /// Publish `pref`'s projection behind the caller: the UI has already moved.
 pub fn publish_projection(pref: Pref) {
+    if matches!(pref, Pref::Blocks | Pref::Mutes | Pref::Nicknames | Pref::Notify) {
+        synced_prefs::mark_edited(pref);
+    }
     // Archiving calls this from the UI thread, outside any runtime.
     #[cfg(not(target_family = "wasm"))]
     let _runtime = match tokio::runtime::Handle::try_current() {
@@ -74,7 +77,9 @@ pub fn publish_projection(pref: Pref) {
                 drop(state);
                 m.to_json()
             }
-            _ => return,
+            Pref::Banners | Pref::Archive => synced_prefs::load_local_raw(pref).unwrap_or_default(),
+            Pref::Rail | Pref::Start => return synced_prefs::flush_layout(pref).await,
+            Pref::Settings => return,
         };
         if let Err(e) = synced_prefs::publish_raw(&client, pref, &json).await {
             eprintln!("[SyncedPrefs] publishing {} failed: {e}", pref.d_tag());
