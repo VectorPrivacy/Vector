@@ -442,7 +442,7 @@ impl EmojiPicker {
                 return;
             }
             this.query = text.trim().to_string();
-            this.rebuild();
+            this.rebuild_top();
             cx.notify();
         })
         .detach();
@@ -496,7 +496,7 @@ impl EmojiPicker {
         self.used = Rc::new(used);
         self.search.update(cx, |s, cx| s.clear(window, cx));
         self.query.clear();
-        self.rebuild();
+        self.rebuild_top();
         window.focus(&self.search.read(cx).focus_handle(cx), cx);
         cx.notify();
     }
@@ -588,7 +588,7 @@ impl EmojiPicker {
             let text = self.search.read(cx).text().trim().to_string();
             if text != self.query {
                 self.query = text;
-                self.rebuild();
+                self.rebuild_top();
             }
         }
         cx.notify();
@@ -1375,9 +1375,41 @@ impl EmojiPicker {
                 self.collapsed.contains(&Section::All),
             );
         }
+        let anchor = self.anchor();
         self.starts = starts;
         self.list = ListState::new(items.len(), ListAlignment::Top, px(OVERDRAW));
         self.items = Rc::new(items);
+        if let Some((s, rel, offset_in_item)) = anchor {
+            self.restore(s, rel, offset_in_item);
+        }
+    }
+
+    /// A rebuild that starts at the top: a new search shows its first match.
+    fn rebuild_top(&mut self) {
+        self.rebuild();
+        self.list.scroll_to(ListOffset::default());
+    }
+
+    /// Where the list is scrolled, as its section and the row within it, so packs or usage
+    /// landing late keep the rows on screen rather than jumping.
+    fn anchor(&self) -> Option<(Section, usize, gpui::Pixels)> {
+        let top = self.list.logical_scroll_top();
+        let (s, start) = self.starts.iter().rev().find(|(_, start)| *start <= top.item_ix)?;
+        Some((*s, top.item_ix - start, top.offset_in_item))
+    }
+
+    fn restore(&mut self, s: Section, rel: usize, offset_in_item: gpui::Pixels) {
+        let Some(at) = self.starts.iter().position(|(x, _)| *x == s) else {
+            return;
+        };
+        let start = self.starts[at].1;
+        let end = self.starts.get(at + 1).map_or(self.items.len(), |(_, e)| *e);
+        let item_ix = (start + rel).min(end.saturating_sub(1)).max(start);
+        let offset_in_item = if item_ix == start + rel { offset_in_item } else { px(0.) };
+        if item_ix == 0 && offset_in_item == px(0.) {
+            return;
+        }
+        self.list.scroll_to(ListOffset { item_ix, offset_in_item });
     }
 
     fn active(&self) -> Option<Section> {
@@ -1418,9 +1450,7 @@ impl EmojiPicker {
         if !self.collapsed.remove(&s) {
             self.collapsed.insert(s);
         }
-        let top = self.list.logical_scroll_top();
         self.rebuild();
-        self.list.scroll_to(top);
         cx.notify();
     }
 
