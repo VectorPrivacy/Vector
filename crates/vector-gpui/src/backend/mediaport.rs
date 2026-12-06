@@ -251,13 +251,11 @@ async fn move_out(stopped: &impl Fn() -> bool) {
 #[cfg(target_os = "android")]
 pub async fn save_public(hash: [u8; 32], name: String) -> Result<String, String> {
     let dir = vector_core::db::get_public_dir();
-    let at = dir.clone();
-    let path = vector_core::db::blocking_bound(move || place_plain(&hash, &name, &at)).await??.0;
+    let path = vector_core::db::blocking_bound(move || place_plain(&hash, &name, &dir)).await??.0;
     let spelled = path.to_string_lossy().into_owned();
     vector_core::db::saved::mark(&spelled)?;
     vector_media::android::storage::scan_file(&spelled);
-    let dir = dir.to_string_lossy();
-    Ok(["/Download", "/Android"].iter().find_map(|s| dir.find(s)).map_or(dir.to_string(), |i| dir[i + 1..].to_string()))
+    Ok(public_folder())
 }
 
 /// A kept file made plain in the public folder: its rows point at that copy, then the store lets
@@ -308,7 +306,6 @@ fn file_name(name: &str, hex: &str, mime: &str) -> String {
 
 /// A chunk at a time, beside `dest` first, then into place: never whole in memory.
 fn copy_out(src: &dyn vector_core::media::MediaSource, dest: &Path) -> Result<(), String> {
-    use std::io::Write;
     let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let tmp = dest.with_file_name(format!(".{name}.{:08x}.saving", rand::random::<u32>()));
     let result = (|| -> std::io::Result<()> {
@@ -317,16 +314,7 @@ fn copy_out(src: &dyn vector_core::media::MediaSource, dest: &Path) -> Result<()
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut out = std::io::BufWriter::with_capacity(1 << 20, options.open(&tmp)?);
-        let mut buf = zeroize::Zeroizing::new(vec![0u8; 1 << 20]);
-        let mut at = 0u64;
-        while at < src.len() {
-            let n = src.read_at(at, &mut buf)?;
-            if n == 0 {
-                return Err(std::io::ErrorKind::UnexpectedEof.into());
-            }
-            out.write_all(&buf[..n])?;
-            at += n as u64;
-        }
+        write_out(src, &mut out)?;
         out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         std::fs::rename(&tmp, dest)
     })();
@@ -334,6 +322,65 @@ fn copy_out(src: &dyn vector_core::media::MediaSource, dest: &Path) -> Result<()
         let _ = std::fs::remove_file(&tmp);
         crate::t::file_save_failed(e.to_string()).to_string()
     })
+}
+
+fn write_out(src: &dyn vector_core::media::MediaSource, out: &mut impl std::io::Write) -> std::io::Result<()> {
+    let mut buf = zeroize::Zeroizing::new(vec![0u8; 1 << 20]);
+    let mut at = 0u64;
+    while at < src.len() {
+        let n = src.read_at(at, &mut buf)?;
+        if n == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        out.write_all(&buf[..n])?;
+        at += n as u64;
+    }
+    Ok(())
+}
+
+/// Whether a phone's Save goes straight to the public folder: Show in Gallery is on and the file
+/// is a picture or video, by the name it is saved under or else the type it was held as.
+#[cfg(target_os = "android")]
+pub async fn saves_public(hash: [u8; 32], name: String) -> bool {
+    vector_core::db::blocking_bound(move || {
+        if vector_media::android::storage::gallery_hidden() {
+            return false;
+        }
+        let mime = match Path::new(&name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) {
+            Some(e) => vector_core::crypto::mime_from_extension(&e).to_string(),
+            None => vector_core::media::open(&hash).map(|s| s.mime().to_string()).unwrap_or_default(),
+        };
+        mime.starts_with("image/") || mime.starts_with("video/")
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// A kept file written into the document the save picker made (`content://`).
+#[cfg(target_os = "android")]
+pub async fn save_document(hash: [u8; 32], uri: String) -> Result<(), String> {
+    use vector_media::android::storage;
+    vector_core::db::blocking_bound(move || {
+        let src = vector_core::media::open(&hash).ok_or_else(|| crate::t::file_not_on_device().to_string())?;
+        let written = storage::open_for_write(&uri).and_then(|file| {
+            let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
+            write_out(&*src, &mut out)
+                .and_then(|()| out.into_inner().map_err(|e| e.into_error())?.sync_all())
+                .map_err(|e| crate::t::file_save_failed(e.to_string()).to_string())
+        });
+        storage::finish_write(&uri);
+        if written.is_err() {
+            storage::delete_document(&uri);
+        }
+        written
+    })
+    .await?
+}
+
+/// Show in Gallery: Vector's public folders hidden from the gallery or shown again.
+#[cfg(target_os = "android")]
+pub async fn set_gallery_shown(on: bool) -> Result<(), String> {
+    vector_core::db::blocking_bound(move || vector_media::android::storage::set_gallery_hidden(!on)).await?
 }
 
 /// Loaded messages show a kept file from its plain copy.
@@ -383,6 +430,12 @@ pub async fn set_keep_unencrypted(on: bool) -> Result<(), String> {
 /// Where kept-unencrypted files go, as the user's file manager names it.
 pub fn public_folder() -> String {
     let dir = vector_core::db::get_public_dir();
+    #[cfg(target_os = "android")]
+    {
+        let dir = dir.to_string_lossy();
+        return ["/Download", "/Android"].iter().find_map(|s| dir.find(s)).map_or(dir.to_string(), |i| dir[i + 1..].to_string());
+    }
+    #[cfg(not(target_os = "android"))]
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .and_then(|home| dir.strip_prefix(home).ok().map(Path::to_path_buf))

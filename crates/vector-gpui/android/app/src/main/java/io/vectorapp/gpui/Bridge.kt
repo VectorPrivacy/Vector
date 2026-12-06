@@ -68,6 +68,8 @@ object Bridge {
     @JvmStatic external fun nativeImeAction(action: Int)
     /** The picker for `id` closed: its files' cached copies, or null when cancelled. */
     @JvmStatic external fun nativePicked(id: Int, paths: Array<String>?)
+    /** The save picker for `id` closed: the document's content:// URI, or null when cancelled. */
+    @JvmStatic external fun nativeSaveTo(id: Int, uri: String?)
 
     /** GPUI's accessibility tree, served as virtual views of `host` (gpui_android/src/a11y.rs). */
     @JvmStatic external fun nativeA11yNode(host: View, id: Int): AccessibilityNodeInfo?
@@ -105,6 +107,13 @@ object Bridge {
         main.post {
             val activity = activity.get()
             if (activity == null) nativePicked(id, null) else activity.pickFiles(id, multiple, extensions)
+        }
+    }
+
+    @JvmStatic fun saveFile(id: Int, name: String) {
+        main.post {
+            val activity = activity.get()
+            if (activity == null) nativeSaveTo(id, null) else activity.saveFile(id, name)
         }
     }
 

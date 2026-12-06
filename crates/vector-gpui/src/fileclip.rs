@@ -68,6 +68,9 @@ pub async fn materialize(hash: Option<[u8; 32]>, path: String, name: String) -> 
 }
 
 fn root() -> Result<PathBuf, String> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::android::cache_dir().ok_or_else(|| crate::t::clip_no_cache().to_string())?.join("exports"));
+    #[cfg(not(target_os = "android"))]
     Ok(dirs::cache_dir().ok_or_else(|| crate::t::clip_no_cache().to_string())?.join("io.vectorapp.gpui").join("exports"))
 }
 
@@ -158,7 +161,17 @@ pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     FileList.write_clipboard(&paths[..]).map_err(|e| crate::t::clip_write_failed(e.to_string()).to_string())
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "macos", windows)))]
+#[cfg(target_os = "android")]
+pub fn write(paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
+    let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    match vector_media::android::storage::clipboard_copy_files(&paths) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(crate::t::clip_rejected().into()),
+        Err(e) => Err(crate::t::clip_write_failed(e).to_string()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "macos", windows, target_os = "android")))]
 pub fn write(_paths: Vec<PathBuf>, _cx: &mut gpui::App) -> Result<(), String> {
     Err(crate::t::clip_unsupported().into())
 }

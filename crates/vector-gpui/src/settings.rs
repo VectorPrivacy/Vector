@@ -157,6 +157,8 @@ pub enum Home {
     Synced,
     /// A field of our own profile.
     Profile,
+    /// Read from and written to the platform itself.
+    Native,
 }
 
 pub struct Toggle {
@@ -226,6 +228,9 @@ pub const STORAGE: [Toggle; 3] = [
     t("keep_unencrypted", t::settings_toggle_keep_unencrypted, "keepUnencrypted", Home::Sql(false), ""),
 ];
 
+/// Android: Vector's public folders show in the gallery (no `.nomedia` marker).
+pub const GALLERY: Toggle = t("gallery_shown", t::settings_toggle_gallery, "gallery", Home::Native, "");
+
 pub const CLOCK: Toggle = t("clock_decentralised", t::settings_toggle_clock_decentralised, "clock", Home::Sql(true), "");
 
 /// Closing the window tucks Vector into the system tray instead of quitting.
@@ -240,6 +245,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(std::iter::once(&PLAYERS))
         .chain(NOTIFY.iter())
         .chain(STORAGE.iter())
+        .chain(std::iter::once(&GALLERY))
         .chain(OTHER.iter())
         .chain(std::iter::once(&CLOCK))
         .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
@@ -270,6 +276,10 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "notifPrivacy" => (t::settings_help_notif_privacy(), t::settings_help_notif_privacy_text()),
         "clock" => (t::settings_help_clock(), t::settings_help_clock_text()),
         "keepMedia" => (t::settings_help_keep_media(), t::settings_help_keep_media_text()),
+        "gallery" => (
+            t::settings_help_gallery(),
+            t::settings_help_gallery_text(crate::backend::mediaport::public_folder().to_string()),
+        ),
         "keepUnencrypted" => (
             t::settings_help_keep_unencrypted(),
             t::settings_help_keep_unencrypted_text(crate::backend::mediaport::public_folder().to_string()),
@@ -2524,6 +2534,7 @@ fn storage_block(s: &Settings, on: &OnAct) -> AnyElement {
         // The next group's 15px top margin outweighs the line's 10.
         .child(div().mt(px(5.)).child(row(s, "keep_media", on, false)))
         .when(shows_plain(s), |d| d.child(div().mt(px(5.)).child(row(s, "keep_unencrypted", on, false))))
+        .when(cfg!(target_os = "android"), |d| d.child(div().mt(px(5.)).child(row(s, "gallery_shown", on, false))))
         .when(crate::message::video_compression::available(), |d| {
             let select = crate::kit::select_with(
                 "video-quality",

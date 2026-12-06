@@ -23,6 +23,14 @@ chats-archived-hint = Chat Archived. Pull or scroll past the top of your chats t
 
 ## A chat's preview line: its last message
 
+# A chat with no messages yet: a DM, then a group (its member count when known, else nothing).
+chats-preview-start = Start a conversation
+chats-preview-empty = No messages yet
+# $count: how many members the group has.
+chats-preview-members = { $count ->
+    [one] { $count } Member
+   *[other] { $count } Members
+}
 chats-preview-file = Sent a file
 chats-preview-sending = Sending...
 chats-preview-payment = Sent a PIVX Payment
