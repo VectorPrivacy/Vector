@@ -5255,6 +5255,12 @@ impl Window {
             && !self.rendered_entity_stack.iter().any(|view| self.data_dirty.contains(view))
     }
 
+    /// Whether keyed subtrees built now may replay their last drawing; when not, plain elements
+    /// draw the same for less.
+    pub fn keyed_replays(&self) -> bool {
+        self.keyed_may_replay()
+    }
+
     /// Whether a cached view redrawn for this frame redraws the cached views inside it too:
     /// only when it was notified itself. One redrawn for holding a notified view renders as it
     /// did, so what it hands the views inside is unchanged.

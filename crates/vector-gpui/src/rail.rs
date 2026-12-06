@@ -14,6 +14,8 @@ use crate::community::{Act, OnAct, logo};
 use crate::data::{Community, Store};
 use crate::theme::*;
 
+type Shared = std::rc::Rc<std::cell::RefCell<Store>>;
+
 pub enum Row<'a> {
     Item(&'a Community),
     Folder {
@@ -179,12 +181,26 @@ impl Render for Ghost {
 }
 
 /// Where a drop lands in each band of a row: above, onto, below.
+#[derive(Debug)]
 struct Zones {
     before: RailDrop,
     into: Option<RailDrop>,
     after: RailDrop,
     /// A row inside a folder: a folder never lands here.
     child: bool,
+}
+
+impl Zones {
+    fn hash_into(&self, h: &mut impl std::hash::Hasher) {
+        struct Feed<'a, H>(&'a mut H);
+        impl<H: std::hash::Hasher> std::fmt::Write for Feed<'_, H> {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                self.0.write(s.as_bytes());
+                Ok(())
+            }
+        }
+        let _ = std::fmt::Write::write_fmt(&mut Feed(h), format_args!("{self:?}"));
+    }
 }
 
 fn anchor(row: &Row) -> RailAnchor {
@@ -206,6 +222,8 @@ fn before(row: Option<&Row>) -> RailDrop {
 /// The strip's rows. `active` is the open Community; `open` the folders this device holds open.
 pub fn render(
     store: &Store,
+    shared: &Shared,
+    replays: bool,
     layout: &RailLayout,
     open: &HashSet<String>,
     active: Option<&str>,
@@ -213,11 +231,7 @@ pub fn render(
     on: &OnAct,
 ) -> AnyElement {
     let rows = rows(store, layout);
-    let unread = |c: &Community| {
-        c.channels
-            .iter()
-            .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| store.unread_count(chat) > 0))
-    };
+    let unread = |c: &Community| community_unread(store, c);
     let mut list = div();
     for (ix, row) in rows.iter().enumerate() {
         let next = before(rows.get(ix + 1));
@@ -232,7 +246,7 @@ pub fn render(
                     child: false,
                 };
                 let open_now = active == Some(com.community_id.as_str());
-                list = list.child(item(store, com, open_now, !open_now && unread(com), 8., voice.get(&com.community_id).copied(), zones, on));
+                list = list.child(keyed_item(store, shared, replays, com, open_now, unread(com), 8., voice.get(&com.community_id).copied(), zones, on));
             }
             Row::Folder { id, name, hue, members } => {
                 let is_open = open.contains(id);
@@ -301,7 +315,7 @@ pub fn render(
                             child: true,
                         };
                         let open_now = active == Some(com.community_id.as_str());
-                        let row = item(store, com, open_now, !open_now && unread(com), 4., voice.get(&com.community_id).copied(), zones, on);
+                        let row = keyed_item(store, shared, replays, com, open_now, unread(com), 4., voice.get(&com.community_id).copied(), zones, on);
                         body = body.child(div().opacity(f.fade).child(row));
                     }
                     band = band.child(fold_body(id, f.size, body));
@@ -407,9 +421,34 @@ fn row_shell(id: SharedString, inset: f32) -> gpui::Stateful<gpui::Div> {
         .hover(|d| d.bg(white_a(0.045)))
 }
 
+/// [`item`] drawn again only when what it shows changes: a hover or a chat list change replays it.
 #[allow(clippy::too_many_arguments)]
-fn item(store: &Store, com: &Community, open: bool, unread: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
-    let unread = unread && !community_muted(store, com);
+fn keyed_item(store: &Store, shared: &Shared, replays: bool, com: &Community, open: bool, fresh: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
+    use std::hash::{Hash, Hasher};
+    let id = SharedString::from(format!("rail-k-{}", com.community_id));
+    if !replays {
+        return div().id(id).child(item(store, com, open, fresh, inset, voice, zones, on)).into_any_element();
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (&com.community_id, &com.name, store.icon(&com.community_id), open, fresh, voice, inset.to_bits()).hash(&mut h);
+    (community_muted(store, com), !open && pinged(store, com)).hash(&mut h);
+    zones.hash_into(&mut h);
+    let (shared, cid, on) = (shared.clone(), com.community_id.clone(), on.clone());
+    gpui::keyed(id, h.finish(), gpui::StyleRefinement::default().w_full().h(px(31.)), move |_, _| {
+        let store = shared.borrow();
+        match store.communities.iter().find(|c| c.community_id == cid) {
+            Some(com) => item(&store, com, open, fresh, inset, voice, zones, &on),
+            None => div().into_any_element(),
+        }
+    })
+    .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)]
+/// `fresh`: anything new in any of its channels, whether or not it is open.
+fn item(store: &Store, com: &Community, open: bool, fresh: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
+    let muted = community_muted(store, com);
+    let unread = !open && fresh && !muted;
     let id = com.community_id.clone();
     let source = RailDrag::Item { key: id.clone() };
     let group = SharedString::from(format!("rail-c-{id}"));
@@ -434,7 +473,7 @@ fn item(store: &Store, com: &Community, open: bool, unread: bool, inset: f32, vo
         }
     })
     .child(logo(store, &com.community_id, 26., 4.9))
-    .child(toned_name(com.name.clone().into(), group, open, community_unread(store, com), community_muted(store, com)))
+    .child(toned_name(com.name.clone().into(), group, open, fresh, muted))
     .children(voice.map(voice_badge));
     draggable(el, source, Look::Row(com.name.clone().into(), store.icon(&com.community_id)), zones, on)
 }

@@ -3768,7 +3768,7 @@ impl VectorApp {
             cx.notify();
         } else {
             crate::pane::notify(&self.panes.side, cx);
-            crate::pane::notify(&self.panes.rail, cx);
+            crate::pane::notify_keyed(&self.panes.rail, cx);
         }
     }
 
@@ -8776,6 +8776,8 @@ fn nav_tabs(nav: &Navbar, slim: bool) -> impl IntoElement {
 #[allow(clippy::too_many_arguments)]
 fn rail(
     store: &Store,
+    shared: &Shared,
+    replays: bool,
     folders: &HashSet<String>,
     open: Option<&SharedString>,
     active: Option<&str>,
@@ -8997,7 +8999,7 @@ fn rail(
         .pb(px(6.))
         .child(div().mx(px(16.)).h(px(1.)).bg(c(DIVIDER)))
         .child(div().pt(px(16.)).child(rail_label(t::rail_communities())))
-        .child(crate::rail::render(store, &store.rail, folders, active, voice, on_c))
+        .child(crate::rail::render(store, shared, replays, &store.rail, folders, active, voice, on_c))
         .child(
             div()
                 .id("rail-create-community")
@@ -10797,6 +10799,8 @@ impl VectorApp {
         let on_community = self.on_community_act(cx);
         rail(
             &store,
+            &self.store,
+            window.keyed_replays(),
             &self.rail_open,
             self.open.as_ref(),
             self.community.as_ref().map(|v| v.id.as_str()),
