@@ -29,6 +29,8 @@ pub const SAMPLE_RATE: u32 = vector_media::ENGINE_RATE;
 /// Samples in one 20 ms frame, per channel: stereo has twice as many, interleaved.
 pub const FRAME: usize = vector_media::FRAME;
 pub use vector_media::{DEFAULT_KBPS, MAX_KBPS, MIN_KBPS};
+#[cfg(feature = "video")]
+pub use vector_media::video::{VideoFrames, VideoKind, VideoShare, VideoSource};
 
 /// One 20 ms frame someone said.
 #[derive(Debug, Clone)]
@@ -221,6 +223,52 @@ impl VoiceCall {
         } else {
             Err(VectorError::Other("this call has ended".into()))
         }
+    }
+
+    /// Share `source` into this call as the bot's camera, with its sound as the bot's voice when
+    /// [`VideoSource::with_audio`] is on (the default for files and URLs). A camera keeps motion
+    /// smooth, so it suits videos, streams, games and avatars. Needs Video here. Video goes to one
+    /// call at a time: the one most recently joined. Stop it with [`VideoShare::stop`] or by
+    /// dropping it.
+    ///
+    /// ```no_run
+    /// # async fn f(call: vector_sdk::voice::VoiceCall) -> vector_sdk::Result<()> {
+    /// use vector_sdk::voice::VideoSource;
+    /// let share = call.share_video(VideoSource::file("trailer.mp4", false)).await?;
+    /// while !share.ended() { tokio::time::sleep(std::time::Duration::from_secs(1)).await; }
+    /// # Ok(()) }
+    /// ```
+    #[cfg(feature = "video")]
+    pub async fn share_video(&self, source: VideoSource) -> Result<VideoShare> {
+        self.share_as(source, VideoKind::Camera).await
+    }
+
+    /// Share `source` as a shared screen instead of a camera: sharper text at fewer frames a
+    /// second, for a desktop, code or a document. Same rules as [`share_video`](Self::share_video).
+    #[cfg(feature = "video")]
+    pub async fn share_screen(&self, source: VideoSource) -> Result<VideoShare> {
+        self.share_as(source, VideoKind::Screen).await
+    }
+
+    /// Share `source` as the camera or the screen.
+    #[cfg(feature = "video")]
+    pub async fn share_as(&self, source: VideoSource, kind: VideoKind) -> Result<VideoShare> {
+        self.ours()?;
+        vector_media::video::share(&self.channel_id, &source, kind).await.map_err(VectorError::Other)
+    }
+
+    /// Share pictures this program draws itself (an avatar, a game, a renderer) as the bot's
+    /// camera: push each to the returned [`VideoFrames`]. Same rules as [`share_video`](Self::share_video).
+    #[cfg(feature = "video")]
+    pub async fn share_frames(&self, width: u32, height: u32) -> Result<(VideoShare, VideoFrames)> {
+        self.share_frames_as(width, height, VideoKind::Camera).await
+    }
+
+    /// [`share_frames`](Self::share_frames) as the camera or the screen.
+    #[cfg(feature = "video")]
+    pub async fn share_frames_as(&self, width: u32, height: u32, kind: VideoKind) -> Result<(VideoShare, VideoFrames)> {
+        self.ours()?;
+        vector_media::video::share_frames(&self.channel_id, width, height, kind).await.map_err(VectorError::Other)
     }
 
     /// Leave the call. Others the bot is in carry on, and so does a newer call in this channel.
