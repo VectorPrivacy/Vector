@@ -60,10 +60,12 @@ fn detect(args: &[String]) {
     let known = |l: &str| catalog::known(l);
     let t0 = Instant::now();
     for l in lines.iter().filter(|l| l.class != "hist") {
-        let base = if l.lang.starts_with("zh") { "zh" } else { l.lang.as_str() };
+        // `en@pt`: an English line from someone who writes Portuguese.
+        let (gold, who) = l.lang.split_once('@').unwrap_or((&l.lang, &l.lang));
+        let base = if who.starts_with("zh") { "zh" } else { who };
         let own: Vec<&str> = hist
             .iter()
-            .filter(|(k, _)| k.as_str() == l.lang || (base == "zh" && k.starts_with("zh") && (l.lang == "zh" || **k == l.lang)))
+            .filter(|(k, _)| k.as_str() == who || (base == "zh" && k.starts_with("zh") && (who == "zh" || k.as_str() == who)))
             .flat_map(|(_, v)| v.iter().map(String::as_str))
             .filter(|t| *t != l.text)
             .collect();
@@ -78,7 +80,7 @@ fn detect(args: &[String]) {
         writeln!(
             out,
             "{}",
-            json!({"lang": l.lang, "class": l.class, "text": l.text, "alone": show(&alone), "prior": show(&leaned), "auto": auto, "pt_reader": show(&pt_reader), "raw": top})
+            json!({"lang": gold, "class": l.class, "text": l.text, "alone": show(&alone), "prior": show(&leaned), "auto": auto, "pt_reader": show(&pt_reader), "raw": top})
         )
         .unwrap();
     }

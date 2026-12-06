@@ -227,6 +227,7 @@ pub fn readers_own(id: &lid::Identifier, text: &str, reader: &str, prior: Option
 /// `p` weighed by its writer's languages, normalised. A line the identifier holds little of is
 /// guessed with confidence it doesn't earn: the writer's habits weigh twice as much against it.
 fn lean_on(id: &lid::Identifier, prose: &str, p: &mut [f32], prior: &[f32]) {
+    let unread = if short(prose) { unread_share(id, prose) } else { 0. };
     let short = short(prose) || thin(id, prose);
     for (a, b) in p.iter_mut().zip(prior) {
         let w = PRIOR_FLOOR + b;
@@ -236,18 +237,62 @@ fn lean_on(id: &lid::Identifier, prose: &str, p: &mut [f32], prior: &[f32]) {
     if sum > 0. {
         p.iter_mut().for_each(|a| *a /= sum);
     }
+    if unread > 0. {
+        for (a, b) in p.iter_mut().zip(prior) {
+            *a = (1. - unread) * *a + unread * b;
+        }
+    }
+}
+
+/// Words of short lines, read together, that count as one clear message's vote.
+const POOLED_VOTE_WORDS: usize = 8;
+
+/// The least weight a language needs, in short lines read together, to take a share of a vote.
+const POOLED_SHARE: f32 = 0.1;
+
+/// The share of `prose`'s words the identifier holds nothing of: its guess rests on the rest
+/// alone, so each such word is, for all it knows, in its writer's usual language.
+fn unread_share(id: &lid::Identifier, prose: &str) -> f32 {
+    let (mut words, mut unread) = (0u32, 0u32);
+    for w in prose.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| w.chars().any(char::is_alphabetic)) {
+        words += 1;
+        if id.evidence(w) == 0 && id.evidence(&w.to_lowercase()) == 0 {
+            unread += 1;
+        }
+    }
+    if words == 0 { 0. } else { unread as f32 / words as f32 }
 }
 
 /// The languages someone writes, from their other messages: each one clear on its own is a
 /// vote. `None` when none is clear.
 pub fn prior<'a>(id: &lid::Identifier, messages: impl IntoIterator<Item = &'a str>) -> Option<Vec<f32>> {
     let mut votes = vec![0f32; id.labels().len()];
+    let top = |p: &[f32]| p.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1));
+    // Lines too short to vote alone are read together: someone who writes only short lines
+    // still writes a language.
+    let mut pooled = String::new();
     for m in messages {
-        if let Some(p) = weigh(id, &prose(m))
-            && let Some((i, &top)) = p.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))
-            && top >= VOTE
-        {
-            votes[i] += 1.;
+        let prose = prose(m);
+        match weigh(id, &prose).as_deref().and_then(top) {
+            Some((i, p)) if p >= VOTE => votes[i] += 1.,
+            _ => {
+                pooled.push_str(&prose);
+                pooled.push('\n');
+            }
+        }
+    }
+    // Read together they vote by their weights, a share per language they could be; only for
+    // someone with no clear line, as blurred votes beside clear ones only blur them.
+    let words = pooled.split_whitespace().count();
+    if words >= POOLED_VOTE_WORDS
+        && votes.iter().all(|v| *v == 0.)
+        && let Some(p) = weigh(id, &pooled)
+    {
+        let n = (words / POOLED_VOTE_WORDS) as f32;
+        for (v, p) in votes.iter_mut().zip(p) {
+            if p >= POOLED_SHARE {
+                *v += n * p;
+            }
         }
     }
     let n: f32 = votes.iter().sum();
