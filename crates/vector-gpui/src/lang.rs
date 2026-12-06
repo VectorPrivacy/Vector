@@ -46,6 +46,92 @@ pub fn fallbacks() -> Option<gpui::FontFallbacks> {
     chain.1.clone()
 }
 
+/// Han fonts for what one line says, installed as GPUI's text fallbacks: kana is Japanese and
+/// Hangul Korean whatever the app's language; bare Han follows the app's, then the system's,
+/// CJK language, and where neither has one, the Chinese its characters are written in.
+pub fn text_fallbacks(text: &str) -> Option<gpui::FontFallbacks> {
+    let han = text_han(text, app_han, system_han)?;
+    static CHAINS: [std::sync::OnceLock<gpui::FontFallbacks>; 5] = [const { std::sync::OnceLock::new() }; 5];
+    Some(CHAINS[han as usize].get_or_init(|| gpui::FontFallbacks::from_fonts(han_fonts(han).iter().map(|f| f.to_string()).collect())).clone())
+}
+
+fn app_han() -> Option<Han> {
+    static APP: std::sync::Mutex<(u64, Option<Han>)> = std::sync::Mutex::new((u64::MAX, None));
+    let generation = vector_i18n::generation();
+    let mut app = APP.lock().unwrap_or_else(|e| e.into_inner());
+    if app.0 != generation {
+        *app = (generation, han(&vector_i18n::language()));
+    }
+    app.1
+}
+
+/// The first CJK language among the system's preferred ones.
+fn system_han() -> Option<Han> {
+    static SYSTEM: std::sync::OnceLock<Option<Han>> = std::sync::OnceLock::new();
+    *SYSTEM.get_or_init(|| {
+        let env = std::env::var("VECTOR_LOCALE").ok();
+        match env {
+            Some(v) => han(v.split([':', '.', '@']).next().unwrap_or("")),
+            None => sys_locale::get_locales().find_map(|t| han(t.split(['.', '@']).next().unwrap_or(""))),
+        }
+    })
+}
+
+fn text_han(text: &str, app: impl FnOnce() -> Option<Han>, system: impl FnOnce() -> Option<Han>) -> Option<Han> {
+    // Everything CJK is U+2E80 and up: three-byte leads E2 (only U+2E80..U+2FFF), E3..ED, EF, or a
+    // supplementary-plane F0. ASCII and the scripts below that are passed over without decoding.
+    if !text.bytes().any(|b| matches!(b, 0xE2..=0xED | 0xEF | 0xF0)) {
+        return None;
+    }
+    let (mut cjk, mut hangul, mut trad, mut simp) = (false, false, 0u32, 0u32);
+    for c in text.chars() {
+        match c as u32 {
+            0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F => return Some(Han::Ja),
+            0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => hangul = true,
+            0x2E80..=0x2FFF | 0x3000..=0x303F | 0x3190..=0x31EF | 0x3200..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF65 | 0x20000..=0x3FFFF => {
+                cjk = true;
+                if c as u32 >= 0x4E00 {
+                    let (t, s) = variant_sets();
+                    trad += t.binary_search(&c).is_ok() as u32;
+                    simp += s.binary_search(&c).is_ok() as u32;
+                }
+            }
+            _ => {}
+        }
+    }
+    if hangul {
+        return Some(Han::Ko);
+    }
+    if !cjk {
+        return None;
+    }
+    let written = (trad != simp).then_some(if trad > simp { Han::Tc } else { Han::Sc });
+    match app().or_else(system) {
+        Some(Han::Hk) if written != Some(Han::Sc) => Some(Han::Hk),
+        Some(h @ (Han::Sc | Han::Tc | Han::Hk)) => Some(written.unwrap_or(h)),
+        Some(h) => Some(h),
+        None => Some(written.unwrap_or(Han::Sc)),
+    }
+}
+
+fn variant_sets() -> &'static (Vec<char>, Vec<char>) {
+    static SETS: std::sync::OnceLock<(Vec<char>, Vec<char>)> = std::sync::OnceLock::new();
+    SETS.get_or_init(|| {
+        let sorted = |s: &str| {
+            let mut v: Vec<char> = s.chars().collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        (sorted(TRAD_ONLY), sorted(SIMP_ONLY))
+    })
+}
+
+/// The commonest characters each Chinese writes one way and the other another: enough of a
+/// line's own to tell which forms its reader expects.
+const TRAD_ONLY: &str = "們個這說來時會對為國學東車馬長門開關見聽語話讀書寫電視機場氣條給還過進現點後問題經濟發樣麼歡謝愛無讓認識覺頭買賣錢號網頁區應該從邊裡體實際種論當師幫備專業類義務辦處總統選線雖興變親隻屬廣陽陰顏飯館醫藥鳥魚";
+const SIMP_ONLY: &str = "们个这说来时会对为国学东车马长门开关见听语话读书写电视机场气条给还过进现点问题经济发样么欢谢爱无让认识觉头买卖钱号网页区应该从边体实际种论当师帮备专业类义务办处总统选线虽兴变亲属广阳阴颜饭馆医药鸟鱼";
+
 /// [`fallbacks`] on an element whose text doesn't inherit the window's: tooltips, drag ghosts.
 pub trait LangFonts: gpui::Styled + Sized {
     fn lang_fonts(mut self) -> Self {
@@ -57,6 +143,7 @@ pub trait LangFonts: gpui::Styled + Sized {
 impl<T: gpui::Styled> LangFonts for T {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
 enum Han {
     Ja,
     Ko,
@@ -138,6 +225,7 @@ pub fn init(packs: Option<PathBuf>) {
     };
     vector_i18n::set_system_locale(&locale, hour12);
     gpui::set_mirrored_icons(MIRRORED_ICONS);
+    gpui::set_text_fallbacks(text_fallbacks);
     for e in packs.as_ref().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
         if e.path().extension().is_some_and(|x| x == PACK_EXT)
             && let Ok(bytes) = std::fs::read(e.path())
@@ -238,6 +326,32 @@ fn system_hour12() -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_picks_its_own_han_forms() {
+        let none = || None;
+        let ja = || Some(Han::Ja);
+        let sc = || Some(Han::Sc);
+        let hk = || Some(Han::Hk);
+        assert_eq!(text_han("hello", none, none), None);
+        assert_eq!(text_han("Привет, café", none, none), None);
+        assert_eq!(text_han("→ ✓ “quoted” €5", none, none), None);
+        assert_eq!(text_han("東京でカフェに行きました", none, none), Some(Han::Ja));
+        assert_eq!(text_han("東京でカフェ", sc, sc), Some(Han::Ja));
+        assert_eq!(text_han("ｶﾌｪ", none, none), Some(Han::Ja));
+        assert_eq!(text_han("안녕하세요 大韓民國", none, none), Some(Han::Ko));
+        assert_eq!(text_han("我们今天去学校", none, none), Some(Han::Sc));
+        assert_eq!(text_han("我們今天去學校", none, none), Some(Han::Tc));
+        assert_eq!(text_han("今天天气很好", ja, none), Some(Han::Ja));
+        assert_eq!(text_han("了解", none, ja), Some(Han::Ja));
+        assert_eq!(text_han("了解", none, none), Some(Han::Sc));
+        assert_eq!(text_han("我們今天去學校", sc, none), Some(Han::Tc));
+        assert_eq!(text_han("我們今天去學校", hk, none), Some(Han::Hk));
+        assert_eq!(text_han("我们今天去学校", hk, none), Some(Han::Sc));
+        assert_eq!(text_han("今天", hk, none), Some(Han::Hk));
+        assert_eq!(text_han("OK。", none, none), Some(Han::Sc));
+        assert_eq!(text_han("𠮷野家", ja, none), Some(Han::Ja));
+    }
 
     #[test]
     fn han_forms_follow_the_tag() {

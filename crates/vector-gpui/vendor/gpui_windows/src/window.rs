@@ -1167,14 +1167,8 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
-        let scale_factor = self.state.scale_factor.get();
-        let caret_position = POINT {
-            x: (bounds.origin.x.as_f32() * scale_factor) as i32,
-            y: (bounds.origin.y.as_f32() * scale_factor) as i32
-                + ((bounds.size.height.as_f32() * scale_factor) as i32 / 2),
-        };
-
-        self.0.update_ime_position(self.0.hwnd, caret_position);
+        let caret = crate::events::caret_rect(bounds, self.state.scale_factor.get());
+        self.0.update_ime_position(self.0.hwnd, caret);
     }
 
     fn play_system_bell(&self) {

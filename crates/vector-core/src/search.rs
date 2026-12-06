@@ -256,6 +256,15 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// Full-width Latin, digits and the ideographic space as their ASCII forms: CJK keyboards type both.
+fn full_width_ascii(ch: char) -> Option<char> {
+    match ch {
+        '\u{3000}' => Some(' '),
+        '\u{FF01}'..='\u{FF5E}' => char::from_u32(ch as u32 - 0xFEE0),
+        _ => None,
+    }
+}
+
 /// [`fold`], appending to `out`; `map` gets, per folded byte, the source byte it came from.
 fn fold_into(text: &str, out: &mut String, mut map: Option<&mut Vec<u32>>) {
     for (at, ch) in text.char_indices() {
@@ -263,6 +272,11 @@ fn fold_into(text: &str, out: &mut String, mut map: Option<&mut Vec<u32>>) {
         if ch.is_ascii() {
             // NUL separates documents.
             out.push(if ch == '\0' { ' ' } else { ch.to_ascii_lowercase() });
+        } else if let Some(narrow) = full_width_ascii(ch) {
+            out.push(narrow.to_ascii_lowercase());
+        } else if ('\u{3040}'..='\u{30FF}').contains(&ch) {
+            // Kana voicing marks change the word (か/が), unlike an accent.
+            out.push(ch);
         } else {
             unicode_normalization::char::decompose_canonical(ch, |d| {
                 if !unicode_normalization::char::is_combining_mark(d) {
@@ -951,6 +965,21 @@ mod tests {
         let c = corpus();
         assert_eq!(ids(&find(&c, "CAFE")), ["m4", "m2"]);
         assert_eq!(ids(&find(&c, "blueprints")), ["m4", "m3"]);
+    }
+
+    #[test]
+    fn cjk_folds_width_but_keeps_kana_voicing() {
+        assert_eq!(fold("ｉＰｈｏｎｅ　１５"), "iphone 15");
+        assert_eq!(fold("がっこう"), "がっこう");
+        assert_ne!(fold("がいこく"), fold("かいこく"));
+        assert_eq!(fold("東京タワー"), "東京タワー");
+        let mut c = Corpus::new();
+        add(&mut c, rec("chan", "j1", Some("npub1b"), false, 1000, "新しいｉＰｈｏｎｅを買った"));
+        add(&mut c, rec("chan", "j2", Some("npub1b"), false, 2000, "我们明天去北京"));
+        assert_eq!(ids(&find(&c, "iphone")), ["j1"]);
+        assert_eq!(ids(&find(&c, "新しい")), ["j1"]);
+        assert_eq!(ids(&find(&c, "北京")), ["j2"]);
+        assert!(find(&c, "新しぃ").hits.is_empty());
     }
 
     #[test]

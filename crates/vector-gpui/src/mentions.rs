@@ -64,19 +64,26 @@ pub struct Popup {
 /// The `sigil` the caret is typing after: at the start or after whitespace, no space since.
 pub fn trigger(text: &str, caret: usize, sigil: char) -> Option<(usize, &str)> {
     let before = text.get(..caret)?;
+    // CJK keyboards type the full-width sigil, and CJK text puts no space before it.
+    let wide = char::from_u32(sigil as u32 + 0xFEE0).filter(|_| sigil.is_ascii_graphic());
     for (i, ch) in before.char_indices().rev() {
-        if ch == sigil {
+        if ch == sigil || Some(ch) == wide {
             return before[..i]
                 .chars()
                 .next_back()
-                .is_none_or(char::is_whitespace)
-                .then(|| (i, &before[i + 1..]));
+                .is_none_or(|c| c.is_whitespace() || is_cjk(c))
+                .then(|| (i, &before[i + ch.len_utf8()..]));
         }
         if ch.is_whitespace() {
             return None;
         }
     }
     None
+}
+
+/// Ideographs, kana, Hangul and CJK punctuation: scripts written without spaces between words.
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xA960..=0xA97F | 0xAC00..=0xD7FF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
 }
 
 /// `getMentionCandidates`: who in this chat can be tagged, most recently active (spoken or
@@ -406,11 +413,15 @@ mod tests {
     use super::{resolve, trigger};
 
     #[test]
-    fn an_at_opens_only_after_space_or_at_the_start() {
+    fn an_at_opens_after_a_space_cjk_or_at_the_start() {
         assert_eq!(trigger("@al", 3, '@'), Some((0, "al")));
         assert_eq!(trigger("hi @al", 6, '@'), Some((3, "al")));
         assert_eq!(trigger("me@al", 5, '@'), None);
         assert_eq!(trigger("hi @al x", 8, '@'), None);
+        assert_eq!(trigger("こんにちは@太郎", 22, '@'), Some((15, "太郎")));
+        assert_eq!(trigger("你好＠小明", 15, '@'), Some((6, "小明")));
+        assert_eq!(trigger("＃雑談", 9, '#'), Some((0, "雑談")));
+        assert_eq!(trigger("mail＠al", 9, '@'), None);
     }
 
     #[test]

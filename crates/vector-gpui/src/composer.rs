@@ -85,6 +85,8 @@ pub struct TextInput {
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
     last_layout: Option<Layout>,
+    /// The content `last_layout` was drawn for.
+    last_content: SharedString,
     last_bounds: Option<Bounds<Pixels>>,
     /// Wraps and takes newlines, scrolling past this height.
     multiline: Option<Pixels>,
@@ -239,6 +241,12 @@ struct Sub {
     display: Range<usize>,
     src: Option<gpui::ImageSource>,
     label: Option<SharedString>,
+}
+
+/// How many leading bytes `a` and `b` share, at a char boundary.
+fn common_prefix(a: &str, b: &str) -> usize {
+    let n = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
+    (0..=n).rev().find(|&i| a.is_char_boundary(i) && b.is_char_boundary(i)).unwrap_or(0)
 }
 
 /// Each `@npub1…` mention outside code, as `cmpTokenize` finds them.
@@ -1425,8 +1433,6 @@ impl TextInput {
         self.selected_range = 0..0;
         self.selection_reversed = false;
         self.marked_range = None;
-        self.last_layout = None;
-        self.last_bounds = None;
         self.is_selecting = false;
         window.notify_text_input_changed(&self.focus_handle);
         cx.emit(InputChanged);
@@ -1595,10 +1601,21 @@ impl EntityInputHandler for TextInput {
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let layout = self.last_layout.as_ref()?;
-        if self.look.masked || layout.text != self.content {
+        if self.look.masked {
             return None;
         }
         let range = self.range_from_utf16(&range_utf16);
+        // An IME asks as soon as it marks text, before the next paint: what precedes the edit
+        // is drawn where it was, so the composition's start can still be placed.
+        let range = if self.last_content == self.content {
+            range
+        } else if range.start <= common_prefix(&self.last_content, &self.content) {
+            range.start..range.start
+        } else {
+            return None;
+        };
+        let origin = self.last_bounds.map_or(bounds.origin, |b| b.origin);
+        let range = self.to_display(range.start)..self.to_display(range.end);
         if layout.has_bidi() {
             let spans = layout.spans(range.clone(), px(0.));
             let (x0, x1, y) = match (spans.first(), spans.iter().rfind(|s| s.2 == spans[0].2)) {
@@ -1608,13 +1625,13 @@ impl EntityInputHandler for TextInput {
                     (p.x, p.x, p.y)
                 }
             };
-            return Some(Bounds::from_corners(bounds.origin + point(x0, y), bounds.origin + point(x1, y + layout.line_height)));
+            return Some(Bounds::from_corners(origin + point(x0, y), origin + point(x1, y + layout.line_height)));
         }
         let (a, b) = (layout.position(range.start), layout.position(range.end));
         let b = if b.y == a.y { b } else { point(a.x, a.y) };
         Some(Bounds::from_corners(
-            bounds.origin + a,
-            bounds.origin + point(b.x, a.y + layout.line_height),
+            origin + a,
+            origin + point(b.x, a.y + layout.line_height),
         ))
     }
 
@@ -1638,10 +1655,10 @@ impl EntityInputHandler for TextInput {
     ) -> Option<usize> {
         let local = self.last_bounds?.localize(&point)?;
         let layout = self.last_layout.as_ref()?;
-        if layout.text != self.content {
+        if self.last_content != self.content || self.look.masked {
             return None;
         }
-        Some(self.offset_to_utf16(layout.index_at(local)))
+        Some(self.offset_to_utf16(self.from_display(layout.index_at(local))))
     }
 }
 
@@ -2152,6 +2169,7 @@ impl Element for TextElement {
         });
         let scrolled = self.input.update(cx, |input, _| {
             input.last_layout = Some(layout);
+            input.last_content = input.content.clone();
             input.last_bounds = Some(bounds);
             // Keep the caret in view of a scrolled field.
             if input.reveal && input.multiline.is_some() {
@@ -2357,6 +2375,7 @@ impl TextInput {
             selection_reversed: false,
             marked_range: None,
             last_layout: None,
+            last_content: SharedString::default(),
             last_bounds: None,
             hscroll: Default::default(),
             multiline: None,
@@ -2793,10 +2812,10 @@ impl TextInput {
     /// Where a content offset is drawn, in window coordinates, as of the last paint.
     pub fn x_at(&self, offset: usize) -> Option<Pixels> {
         let (bounds, layout) = (self.last_bounds?, self.last_layout.as_ref()?);
-        if layout.text != self.content {
+        if self.last_content != self.content || self.content.is_empty() {
             return None;
         }
-        Some(bounds.origin.x + layout.position(offset).x)
+        Some(bounds.origin.x + layout.position(self.to_display(offset)).x)
     }
 
     /// The caret's byte offset.

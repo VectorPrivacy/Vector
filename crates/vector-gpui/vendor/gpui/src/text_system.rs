@@ -55,6 +55,19 @@ pub const SUBPIXEL_VARIANTS_Y: u8 = 1;
 // Leave enough room below the underline for its stroke while keeping it below the baseline.
 const UNDERLINE_DESCENT_OFFSET_FACTOR: f32 = 0.618;
 
+static TEXT_FALLBACKS: std::sync::OnceLock<fn(&str) -> Option<FontFallbacks>> =
+    std::sync::OnceLock::new();
+
+/// Fallback fonts chosen from what a line says, overriding each run's own: one ideograph is
+/// drawn differently in Japanese, Korean and each Chinese, and a font can't know which it is.
+pub fn set_text_fallbacks(pick: fn(&str) -> Option<FontFallbacks>) {
+    TEXT_FALLBACKS.set(pick).ok();
+}
+
+fn text_fallbacks(text: &str) -> Option<FontFallbacks> {
+    TEXT_FALLBACKS.get().and_then(|pick| pick(text))
+}
+
 /// Returns the vertical offset used to paint an underline within a line.
 pub fn underline_y_offset(line_height: Pixels, ascent: Pixels, descent: Pixels) -> Pixels {
     let padding_top = (line_height - ascent - descent) / 2.;
@@ -740,6 +753,7 @@ impl WindowTextSystem {
 
         let mut process_line = |line_text: SharedString, line_start, line_end| {
             font_runs.clear();
+            let hint = text_fallbacks(&line_text);
 
             let mut decoration_runs = <Vec<DecorationRun>>::new();
             let mut run_start = line_start;
@@ -770,7 +784,7 @@ impl WindowTextSystem {
                     true
                 };
 
-                let font_id = self.resolve_font(&run.font);
+                let font_id = self.resolve_font_for(&run.font, hint.as_ref());
                 if let Some(font_run) = font_runs.last_mut()
                     && font_id == font_run.font_id
                     && !decoration_changed
@@ -881,7 +895,7 @@ impl WindowTextSystem {
         Text: AsRef<str>,
         SharedString: From<Text>,
     {
-        let font_runs = self.font_runs(runs);
+        let font_runs = self.font_runs(text.as_ref(), runs);
         let layout = self
             .line_layout_cache
             .layout_line(text, font_size, &font_runs, force_width);
@@ -889,7 +903,18 @@ impl WindowTextSystem {
         layout
     }
 
-    fn font_runs(&self, runs: &[TextRun]) -> Vec<FontRun> {
+    fn resolve_font_for(&self, font: &Font, hint: Option<&FontFallbacks>) -> FontId {
+        match hint {
+            Some(fallbacks) if font.fallbacks.as_ref() != Some(fallbacks) => self.resolve_font(&Font {
+                fallbacks: Some(fallbacks.clone()),
+                ..font.clone()
+            }),
+            _ => self.resolve_font(font),
+        }
+    }
+
+    fn font_runs(&self, text: &str, runs: &[TextRun]) -> Vec<FontRun> {
+        let hint = text_fallbacks(text);
         let mut last_run = None::<&TextRun>;
         let mut font_runs = self.font_runs_buffer.take();
         font_runs.clear();
@@ -908,7 +933,7 @@ impl WindowTextSystem {
                 true
             };
 
-            let font_id = self.resolve_font(&run.font);
+            let font_id = self.resolve_font_for(&run.font, hint.as_ref());
             if let Some(font_run) = font_runs.last_mut()
                 && font_id == font_run.font_id
                 && !decoration_changed

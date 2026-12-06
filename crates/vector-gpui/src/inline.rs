@@ -645,15 +645,35 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
             }
         }
     }
-    // A text atom that opens with a space lets the previous segment break.
+    // A text atom that opens with a space lets the previous segment break, and so does a join
+    // UAX #14 breaks without one: between ideographs, kana and most CJK punctuation.
     for k in 1..segs.len() {
-        if let Atom::Text { text, .. } = &atoms[segs[k].atom] {
-            if segs[k].range.start == 0 && text.starts_with(char::is_whitespace) {
+        if let Atom::Text { text, kind, .. } = &atoms[segs[k].atom] {
+            if segs[k].range.start != 0 {
+                continue;
+            }
+            if text.starts_with(char::is_whitespace) {
+                segs[k - 1].brk = true;
+            } else if let Atom::Text { text: before, kind: was, .. } = &atoms[segs[k - 1].atom]
+                && !matches!(kind, Kind::Time(_))
+                && !matches!(was, Kind::Time(_))
+                && segs[k - 1].range.end == before.len()
+                && breaks_between(before, text)
+            {
                 segs[k - 1].brk = true;
             }
         }
     }
     segs
+}
+
+/// Whether UAX #14 breaks where `before` meets `after`, from the characters either side.
+fn breaks_between(before: &str, after: &str) -> bool {
+    let tail = before.char_indices().rev().nth(1).map_or(0, |(i, _)| i);
+    let head = after.char_indices().nth(2).map_or(after.len(), |(i, _)| i);
+    let joined = [&before[tail..], &after[..head]].concat();
+    let join = before.len() - tail;
+    unicode_linebreak::linebreaks(&joined).any(|(at, _)| at == join)
 }
 
 /// `segs[a..b]`, split where it overflows `limit`: graphemes, as `overflow-wrap: anywhere`.
@@ -2122,5 +2142,24 @@ mod rtl_tests {
         let order = [x(10), x(8), x(5), x(6), x(2), x(0)];
         assert!(order.windows(2).all(|w| w[0] < w[1]), "\u{5d3} \u{5d2} a b \u{5d1} \u{5d0} at {order:?}");
         assert!(x(10) > -0.5 && f32::from(line.width) >= x(0), "line off its 0..{:?} span: {order:?}", line.width);
+    }
+}
+
+#[cfg(test)]
+mod cjk_tests {
+    use super::breaks_between;
+
+    #[test]
+    fn styled_pieces_join_as_the_text_would_break() {
+        assert!(breaks_between("これは", "太字"));
+        assert!(breaks_between("今天", "很好"));
+        assert!(breaks_between("終わり。", "次"));
+        assert!(!breaks_between("太字", "。"));
+        assert!(!breaks_between("「", "引用"));
+        assert!(!breaks_between("引用", "」です"));
+        assert!(!breaks_between("ミーティング", "ー"));
+        assert!(!breaks_between("bold", "face"));
+        assert!(!breaks_between("word", ","));
+        assert!(breaks_between("Vector", "は"));
     }
 }

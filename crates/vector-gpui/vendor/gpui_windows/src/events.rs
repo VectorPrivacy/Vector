@@ -642,27 +642,23 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn retrieve_caret_position(&self) -> Option<POINT> {
+    fn retrieve_caret_position(&self) -> Option<RECT> {
         self.with_input_handler_and_scale_factor(|input_handler, scale_factor| {
             let caret_range = input_handler.selected_text_range(false)?;
-            let caret_position = input_handler.bounds_for_range(caret_range.range)?;
-            Some(POINT {
-                // logical to physical
-                x: (caret_position.origin.x.as_f32() * scale_factor) as i32,
-                y: (caret_position.origin.y.as_f32() * scale_factor) as i32
-                    + ((caret_position.size.height.as_f32() * scale_factor) as i32 / 2),
-            })
+            let caret = input_handler.bounds_for_range(caret_range.range)?;
+            Some(caret_rect(caret, scale_factor))
         })
     }
 
     fn handle_ime_position(&self, handle: HWND) -> Option<isize> {
-        if let Some(caret_position) = self.retrieve_caret_position() {
-            self.update_ime_position(handle, caret_position);
+        if let Some(caret) = self.retrieve_caret_position() {
+            self.update_ime_position(handle, caret);
         }
         Some(0)
     }
 
-    pub(crate) fn update_ime_position(&self, handle: HWND, caret_position: POINT) {
+    /// `caret` is the caret's line box in physical pixels.
+    pub(crate) fn update_ime_position(&self, handle: HWND, caret: RECT) {
         let Some(ctx) = ImeContext::get(handle) else {
             return;
         };
@@ -671,18 +667,25 @@ impl WindowsWindowInner {
                 *ctx,
                 &COMPOSITIONFORM {
                     dwStyle: CFS_POINT,
-                    ptCurrentPos: caret_position,
+                    ptCurrentPos: POINT {
+                        x: caret.left,
+                        y: (caret.top + caret.bottom) / 2,
+                    },
                     ..Default::default()
                 },
             )
             .ok()
             .log_err();
-
+            // Below the line, flipped above by the IME when the screen has no room: never over it.
             ImmSetCandidateWindow(
                 *ctx,
                 &CANDIDATEFORM {
-                    dwStyle: CFS_CANDIDATEPOS,
-                    ptCurrentPos: caret_position,
+                    dwStyle: CFS_EXCLUDE,
+                    ptCurrentPos: POINT {
+                        x: caret.left,
+                        y: caret.bottom,
+                    },
+                    rcArea: caret,
                     ..Default::default()
                 },
             )
@@ -1833,5 +1836,17 @@ fn notify_frame_changed(handle: HWND) {
                 | SWP_NOZORDER,
         )
         .log_err();
+    }
+}
+
+/// A logical caret box as a physical rectangle.
+pub(crate) fn caret_rect(caret: Bounds<Pixels>, scale_factor: f32) -> RECT {
+    let left = (caret.origin.x.as_f32() * scale_factor) as i32;
+    let top = (caret.origin.y.as_f32() * scale_factor) as i32;
+    RECT {
+        left,
+        top,
+        right: left + ((caret.size.width.as_f32() * scale_factor) as i32).max(1),
+        bottom: top + (caret.size.height.as_f32() * scale_factor) as i32,
     }
 }
