@@ -56,9 +56,20 @@ impl VideoSource {
         Self { input, audio: true }
     }
 
-    /// A live stream: `rtmp://`, `srt://`, `rtsp://`, an HLS playlist, a camera device.
+    /// A stream or a file on the web: `rtmp://`, `srt://`, `rtsp://`, an HLS playlist, a camera device,
+    /// or an `http(s)://` link to a video file. Web links are read at their own speed, like files:
+    /// otherwise ffmpeg would download as fast as it can and queue the whole soundtrack at once.
     pub fn url(url: impl Into<String>) -> Self {
-        Self { input: vec!["-i".into(), url.into()], audio: true }
+        let url = url.into();
+        let lower = url.to_ascii_lowercase();
+        let web_file = (lower.starts_with("http://") || lower.starts_with("https://"))
+            && !lower.split(['?', '#']).next().unwrap_or("").ends_with(".m3u8");
+        let mut input = Vec::new();
+        if web_file {
+            input.push("-re".to_string());
+        }
+        input.extend(["-i".to_string(), url]);
+        Self { input, audio: true }
     }
 
     /// An X11 display, such as an Xvfb virtual screen (`":99"`).
@@ -596,6 +607,8 @@ mod tests {
         assert!(!VideoSource::parse(":99").audio);
         assert_eq!(VideoSource::parse("srt://0.0.0.0:9000").input, ["-i", "srt://0.0.0.0:9000"]);
         assert_eq!(VideoSource::parse("clip.mp4").input, ["-re", "-i", "clip.mp4"]);
+        assert_eq!(VideoSource::parse("https://cdn.example/v.mp4?x=1").input, ["-re", "-i", "https://cdn.example/v.mp4?x=1"]);
+        assert_eq!(VideoSource::parse("https://cdn.example/live.m3u8").input, ["-i", "https://cdn.example/live.m3u8"]);
         assert!(VideoSource::parse("clip.mp4").audio);
     }
 
