@@ -422,4 +422,46 @@ mod tests {
     fn plain_text_names_nobody() {
         assert_eq!(count_mentions("just a normal message @everyone"), 0);
     }
+
+    /// Members write the text and moderators the patterns; no pairing may panic.
+    #[test]
+    fn no_text_or_pattern_panics_a_matcher() {
+        use super::super::document::Normalize;
+        use super::super::normalize::{apply, EmojiCodes};
+        const ATOMS: &[&str] = &[
+            "", " ", "*", "**", ":", "::", "a", "ab", "free", ".", "/", "@", "://", "https://", "http://x.io",
+            "é", "e\u{301}", "ß", "İ", "ﬁ", "\u{200b}", "\u{feff}", "👍🏽", "🏳️‍🌈", "日本", "ا", "\u{202e}", "x.io",
+            "xn--", "a.b.c", "#", "?", "%", "-", "_", ":vector_logo:", ":x", "\n", "\t", "Ⅻ", "ǅ", "\u{1F1E6}",
+        ];
+        let codes = EmojiCodes::from_policy([&"vector_logo".to_string()]);
+        let mut x: u64 = std::env::var("POLICYFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x2545_f491_4f6c_dd1d);
+        let iters: usize = std::env::var("POLICYFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(3_000);
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x as usize
+        };
+        let word = |n: usize, rnd: &mut dyn FnMut() -> usize| (0..n).map(|_| ATOMS[rnd() % ATOMS.len()]).collect::<String>();
+        for _ in 0..iters {
+            let text = word(rnd() % 24, &mut rnd);
+            let pats: Vec<String> = (0..rnd() % 4).map(|_| word(rnd() % 4, &mut rnd)).collect();
+            let values: Vec<String> = (0..rnd() % 3).map(|_| word(rnd() % 3, &mut rnd)).collect();
+            for n in [Normalize::None, Normalize::Fold, Normalize::Skeleton] {
+                let t = apply(&text, n, &codes);
+                let folded: Vec<String> = pats.iter().map(|p| apply(p, n, &codes)).collect();
+                let hits = keyword_hits(&t, &folded);
+                for h in &hits {
+                    assert!(t.is_char_boundary(h.start) && t.is_char_boundary(h.end) && h.start <= h.end);
+                }
+                for kind in [ExemptKind::Literal, ExemptKind::Wildcard, ExemptKind::Domain] {
+                    let ex = ExemptPatterns { kind: Some(kind), values: values.clone() };
+                    let _ = cancel_exempt_hits(&t, hits.clone(), &[&ex]);
+                    let _ = link_hits(&t, &folded, &[&ex]);
+                }
+            }
+            let _ = extract_domains(&text);
+            let _ = count_mentions(&text);
+        }
+    }
 }
