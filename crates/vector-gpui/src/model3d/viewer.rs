@@ -23,6 +23,8 @@ pub enum Event {
 pub enum FileAction {
     Reveal,
     Save,
+    /// A phone hands the file to another app.
+    Share,
 }
 
 pub struct ModelViewer {
@@ -404,10 +406,23 @@ impl Render for ModelViewer {
         if let Some(f) = self.file {
             controls = controls.child(
                 round_button("model-viewer-file")
-                    .tip(if f == FileAction::Reveal { "Show in folder" } else { "Save" })
+                    .tip(match f {
+                        FileAction::Reveal => gpui::SharedString::from("Show in folder"),
+                        FileAction::Save => gpui::SharedString::from("Save"),
+                        FileAction::Share => crate::t::msg_share(),
+                    })
                     .p(px(9.))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::File)))
-                    .child(svg().path(if f == FileAction::Reveal { "ui/mv-reveal.svg" } else { "ui/mv-save.svg" }).size_full().text_color(c(0xffffff))),
+                    .child(
+                        svg()
+                            .path(match f {
+                                FileAction::Reveal => "ui/mv-reveal.svg",
+                                FileAction::Save => "ui/mv-save.svg",
+                                FileAction::Share => "ui/mv-share.svg",
+                            })
+                            .size_full()
+                            .text_color(c(0xffffff)),
+                    ),
             );
         }
         controls = controls.child(

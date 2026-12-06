@@ -6138,7 +6138,12 @@ impl VectorApp {
     fn open_model(&mut self, msg: String, att_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(att) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id)) else { return };
         let Some(src) = self.model_src(&att) else { return };
-        let file = Some(if att.resident { crate::model3d::viewer::FileAction::Save } else { crate::model3d::viewer::FileAction::Reveal });
+        use crate::model3d::viewer::FileAction;
+        let file = Some(match () {
+            _ if cfg!(target_os = "android") => FileAction::Share,
+            _ if att.resident => FileAction::Save,
+            _ => FileAction::Reveal,
+        });
         let ext = att.extension.to_ascii_lowercase();
         let viewer = cx.new(|cx| crate::model3d::viewer::ModelViewer::new(src, &ext, att.name.clone(), file, window, cx));
         cx.subscribe_in(&viewer, window, |app, _, e: &crate::model3d::viewer::Event, window, cx| match e {
@@ -6155,7 +6160,11 @@ impl VectorApp {
             }
             crate::model3d::viewer::Event::File => {
                 if let Some((_, msg, att)) = app.model_viewer.clone() {
-                    app.reveal_attachment(msg, att, cx);
+                    if cfg!(target_os = "android") {
+                        app.hand_out_attachment(msg, att, true, cx);
+                    } else {
+                        app.reveal_attachment(msg, att, cx);
+                    }
                 }
             }
         })
