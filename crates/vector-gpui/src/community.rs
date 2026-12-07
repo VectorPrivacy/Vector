@@ -442,6 +442,7 @@ pub fn sidebar(
     (voice, on_voice, anchors): (&crate::voice::Voice, &crate::voice::OnAct, &crate::kit::Anchors),
     width: f32,
     slim: bool,
+    back: bool,
 ) -> AnyElement {
     let row = |ch: &Channel| {
         let open = open == Some(ch.channel_id.as_str());
@@ -470,6 +471,30 @@ pub fn sidebar(
         .on_mouse_down(gpui::MouseButton::Right, {
             let on = on.clone();
             move |_, w, cx| on(Act::HeadMenu, w, cx)
+        })
+        // `.chatlist-community-head-back`: the slim layout's way to the list with no rail beside it.
+        .when(back, |d| {
+            d.child(
+                div()
+                    .id("chatlist-community-head-back")
+                    .aria_label(t::slim_back())
+                    .w(px(52.))
+                    .h_full()
+                    .ml(px(-12.))
+                    .mr(px(-10.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click({
+                        let on = on.clone();
+                        move |_, w, cx| {
+                            cx.stop_propagation();
+                            on(Act::Home, w, cx)
+                        }
+                    })
+                    .child(icon("icons/chevron-left.svg", 22., white_a(0.75))),
+            )
         })
         .child(logo(store, &com.community_id, 36., 11.))
         .child(

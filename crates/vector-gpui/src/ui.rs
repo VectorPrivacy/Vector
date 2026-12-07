@@ -10741,6 +10741,7 @@ impl VectorApp {
                 (&self.voice, &self.on_voice_handler(cx), &self.anchors),
                 list_w(),
                 false,
+                false,
             )
             .into_any_element(),
             None => chat_list(
@@ -18646,8 +18647,18 @@ impl VectorApp {
                 .detach();
             }
             Act::More => {
+                if p.more_closed.take().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
+                    return;
+                }
                 p.more_open = !p.more_open;
                 cx.notify();
+            }
+            Act::CloseMore => {
+                if p.more_open {
+                    p.more_open = false;
+                    p.more_closed = Some(web_time::Instant::now());
+                    cx.notify();
+                }
             }
             Act::Nickname => {
                 p.more_open = false;

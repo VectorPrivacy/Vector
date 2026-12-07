@@ -2461,10 +2461,12 @@ pub fn context_menu(
         .children(rest);
     let list = list.children(rows.into_iter().map(|r| div().flex_shrink_0().child(r))).child(tail);
     let (c1, c2) = (on_close.clone(), on_close);
+    // A press outside only dismisses: what lies under it doesn't take the same press.
     gpui::deferred(
         div()
             .absolute()
             .inset_0()
+            .occlude()
             .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| c1(w, cx))
             .on_mouse_down(gpui::MouseButton::Right, move |_, w, cx| c2(w, cx))
             .child(

@@ -23,6 +23,7 @@ pub enum Act {
     CopyNpub,
     Qr,
     More,
+    CloseMore,
     Nickname,
     Block,
     Edit,
@@ -59,6 +60,8 @@ pub struct Screen {
     /// The chat to return to.
     pub back: Option<SharedString>,
     pub more_open: bool,
+    /// When a press outside last closed it, so the same press on its button doesn't reopen it.
+    pub more_closed: Option<web_time::Instant>,
     /// Copy feedback: (which, when).
     pub copied: Option<(Act, web_time::Instant)>,
     pub edit: Option<Edit>,
@@ -101,6 +104,7 @@ impl Screen {
             npub,
             back,
             more_open: false,
+            more_closed: None,
             copied: None,
             edit: None,
             switcher: None,
@@ -785,7 +789,7 @@ pub fn pane(
                                 spread_radius: px(0.),
                                 inset: false,
                             }])
-                            .on_mouse_down_out(move |_, w, cx| close(Act::More, w, cx))
+                            .on_mouse_down_out(move |_, w, cx| close(Act::CloseMore, w, cx))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .child(item(
                                 "profile-more-nickname",

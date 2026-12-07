@@ -827,6 +827,7 @@ impl VectorApp {
                     (&self.voice, &self.on_voice_handler(cx), &self.anchors),
                     pane_w,
                     true,
+                    !self.slim.rail_out(),
                 ))
                 .into_any_element(),
             // A cached pane: scrolling the list redraws it alone.
@@ -937,50 +938,61 @@ impl VectorApp {
             .border_r(px(1.5))
             .border_color(c(EDGE))
             .rounded_tr(px(14.))
-            .overflow_y_scroll()
-            .restrict_scroll_to_axis()
-            .child(div().pt(px(10.)).child(door))
-            .child(div().mt(px(16.)).mx(px(14.)).mb(px(4.)).h(px(1.5)).flex_shrink_0().bg(c(EDGE)))
-            .child(tiles)
+            // The Messages door and its rule hold still; only what is below them scrolls.
+            .child(div().flex_shrink_0().pt(px(10.)).child(door))
+            .child(div().mt(px(16.)).mx(px(14.)).h(px(1.5)).flex_shrink_0().bg(c(EDGE)))
             .child(
                 div()
-                    .id("cc-rail-add")
-                    .tip(t::rail_create_community())
-                    .mt(px(5.))
-                    .size(px(45.))
-                    .flex_shrink_0()
-                    .mx_auto()
-                    .rounded(px(8.5))
-                    .bg(white_a(0.05))
-                    .hover(|s| s.bg(white_a(0.1)))
+                    .id("cc-rail-scroll")
+                    .flex_1()
+                    .min_h_0()
                     .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|app, _, window, cx| app.open_create_community(window, cx)))
-                    .child(svg().path("ui/plus-thin.svg").size(px(22.)).text_color(c(PRIMARY))),
-            )
-            .child(
-                div()
-                    .id("cc-rail-fold")
-                    .group("cc-rail-fold")
-                    .tip(t::slim_hide_communities())
-                    .mt(px(13.))
-                    .w(px(45.))
-                    .h(px(36.))
-                    .flex_shrink_0()
-                    .mx_auto()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|app, _, _, cx| app.slim_set_rail(false, cx)))
+                    .flex_col()
+                    .pt(px(4.))
+                    .overflow_y_scroll()
+                    .restrict_scroll_to_axis()
+                    .edge_fade(px(24.))
+                    .child(tiles)
                     .child(
-                        svg()
-                            .path("icons/chevron-double-left.svg")
-                            .size(px(20.))
-                            .text_color(white_a(0.45))
-                            .group_hover("cc-rail-fold", |s| s.text_color(c(0xffffff))),
+                        div()
+                            .id("cc-rail-add")
+                            .tip(t::rail_create_community())
+                            .mt(px(5.))
+                            .size(px(45.))
+                            .flex_shrink_0()
+                            .mx_auto()
+                            .rounded(px(8.5))
+                            .bg(white_a(0.05))
+                            .hover(|s| s.bg(white_a(0.1)))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|app, _, window, cx| app.open_create_community(window, cx)))
+                            .child(svg().path("ui/plus-thin.svg").size(px(22.)).text_color(c(PRIMARY))),
+                    )
+                    .child(
+                        div()
+                            .id("cc-rail-fold")
+                            .group("cc-rail-fold")
+                            .tip(t::slim_hide_communities())
+                            .mt(px(13.))
+                            .w(px(45.))
+                            .h(px(36.))
+                            .flex_shrink_0()
+                            .mx_auto()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|app, _, _, cx| app.slim_set_rail(false, cx)))
+                            .child(
+                                svg()
+                                    .path("icons/chevron-double-left.svg")
+                                    .size(px(20.))
+                                    .text_color(white_a(0.45))
+                                    .group_hover("cc-rail-fold", |s| s.text_color(c(0xffffff))),
+                            ),
                     ),
             )
             .into_any_element()
@@ -1164,7 +1176,8 @@ impl VectorApp {
                             .when(rule, |d| d.pb(px(8.)).border_b_1().border_color(white_a(0.06)).mb(px(6.)))
                             .into_any_element()
                     })
-                    .size_full(),
+                    .size_full()
+                    .edge_fade(px(24.)),
                 ),
             )
             .into_any_element()
