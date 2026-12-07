@@ -292,7 +292,7 @@ mod tests {
     }
 
     fn init() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
-        crate::db::community::tests::init_test_db()
+        crate::db::community::init_test_db()
     }
 
     #[test]

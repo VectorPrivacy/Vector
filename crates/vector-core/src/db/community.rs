@@ -3741,7 +3741,10 @@ fn guestbook_moved_on(community_id: &str) {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub(crate) use tests::init_test_db;
+
+#[cfg(test)]
+mod tests {
     use super::*;
 
     /// Not a check: every Community's member activity read against a database copy named by

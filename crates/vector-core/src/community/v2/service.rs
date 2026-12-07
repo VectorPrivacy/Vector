@@ -366,7 +366,7 @@ pub async fn send_xdc_info<T: Transport + ?Sized>(
 ) -> Result<String, String> {
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
     refuse_while_timed_out(community, &author_pk)?;
-    refuse_unless_reacting(community, channel_id, &author_pk).map_err(|_| "you can't play in this channel".to_string())?;
+    refuse_unless_reacting(community, channel_id, &author_pk).map_err(|_| "you can't play in this channel".to_string())?; // i18n-exempt: reply to the Mini App's script
     let at_ms = next_send_ms();
     let rumor = chat::build_xdc_info_rumor(author_pk, channel_id, epoch, app_id_hex, body, expiration, at_ms);
     publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
