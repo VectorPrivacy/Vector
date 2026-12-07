@@ -35,6 +35,7 @@ fn push(sink: &Sink, listener: &Listener, list: Vec<Value>) {
     }
 }
 
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub fn registered(label: &str) -> bool {
     windows().contains_key(label)
 }
