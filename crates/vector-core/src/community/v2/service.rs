@@ -18073,6 +18073,37 @@ mod tests {
         assert_eq!(texts(&stateless), texts(&all));
     }
 
+    #[tokio::test]
+    async fn an_inspection_reads_the_same_newest_posts_however_many_it_asks_for() {
+        // Fifteen posts a second over two seconds: a 20-wrap page splits the older second, and
+        // the relay's tie order within it has nothing to do with the posts' own ms.
+        let (_tmp, _guard, owner) = init_test_db();
+        let relay = MemoryRelay::new();
+        let community = create_community(&relay, "Cutoff", vec!["wss://r".into()], None).await.unwrap();
+        let general = community.channels[0].id;
+        let group = channel_group_key(&community.community_root, &general, community.root_epoch);
+        for i in 0..30u64 {
+            let secs = 5_000 + i / 15;
+            let rumor = chat::build_message_rumor(owner.public_key(), &general, community.root_epoch, &format!("post {i}"), None, &[], vec![], secs * 1000 + i);
+            let (wrap, _) = chat::seal_chat_rumor(&rumor, &group, &owner, Timestamp::from_secs(secs), false).unwrap();
+            relay.publish(&wrap, &community.relays).await.unwrap();
+        }
+        let bundle = bundle_of(&community, BundleAudience::Link, None, None, None);
+        let read = |count: usize, channels: &[&str]| MessageRead { count, channels: channels.iter().map(|c| c.to_string()).collect() };
+        let texts = |seen: &Inspection| seen.messages.iter().map(|m| m.content.clone()).collect::<Vec<_>>();
+        let newest = |n: u64| (30 - n..30).map(|i| format!("post {i}")).collect::<Vec<_>>();
+
+        let twenty = inspect_bundle(&relay, &bundle, None, Some(&read(20, &[]))).await.unwrap();
+        assert_eq!(texts(&twenty), newest(20));
+        let forty = inspect_bundle(&relay, &bundle, None, Some(&read(40, &[]))).await.unwrap();
+        assert_eq!(texts(&forty)[10..], texts(&twenty)[..]);
+
+        // One Channel named twice, by name and by id, reads once.
+        let id = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let twice = inspect_bundle(&relay, &bundle, None, Some(&read(10, &["general", &id]))).await.unwrap();
+        assert_eq!(texts(&twice), newest(10));
+    }
+
     fn link_signer_of(url: &str) -> String {
         invite::parse_invite_link(url).unwrap().link_signer.to_hex()
     }
