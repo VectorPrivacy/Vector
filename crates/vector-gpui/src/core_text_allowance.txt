@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (2711 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (2769 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -47,6 +47,7 @@ community/v2/service/sealing.rs 9
 community/v2/service/tests/control_sync.rs 10
 community/v2/service/tests/paged_walks.rs 6
 community/v2/service/tests/relay_reads.rs 3
+community/v2/service/tests/xdc_state.rs 14
 community/v2/service/writing.rs 31
 community/v2/stream.rs 18
 crypto/chachapoly/mod.rs 1
@@ -75,11 +76,12 @@ db/nip17_keys.rs 26
 db/notify.rs 14
 db/profiles.rs 5
 db/saved.rs 5
-db/schema.rs 204
+db/schema.rs 206
 db/settings.rs 53
 db/v1_purge.rs 4
 db/webfs.rs 7
 db/wrappers.rs 10
+db/xdc_state.rs 22
 deletion.rs 19
 dm_catchup.rs 6
 emoji_packs.rs 74
@@ -118,7 +120,7 @@ push.rs 12
 relay_info.rs 1
 resume.rs 11
 rt.rs 1
-rumor.rs 19
+rumor.rs 20
 secrets.rs 1
 sending.rs 21
 signer.rs 11
@@ -153,3 +155,8 @@ xdc/mesh.rs 6
 xdc/session.rs 8
 xdc/signal.rs 4
 xdc/wire.rs 2
+xdc_state/app.rs 8
+xdc_state/dm.rs 5
+xdc_state/instance.rs 4
+xdc_state/keys.rs 1
+xdc_state/sync.rs 1

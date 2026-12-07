@@ -132,6 +132,16 @@ pub enum RumorProcessingResult {
         /// "audio" or "video": what kind of call the offer is for.
         media: Option<String>,
     },
+    /// A Mini App's info, summary, document and notify (CORD-XDC §7)
+    XdcInfo {
+        event_id: String,
+        app_id: String,
+        body: crate::xdc_state::InfoBody,
+        sender_npub: String,
+        is_mine: bool,
+        at_ms: u64,
+        expiration: Option<u64>,
+    },
     /// Unknown event type - stored for future compatibility
     /// The frontend will render this as "Unknown Event" placeholder
     UnknownEvent(StoredEvent),
@@ -235,6 +245,9 @@ pub fn process_rumor(
         // File attachments
         k if k.as_u16() == 15 => {
             process_file_attachment(rumor, context, download_dir)
+        }
+        k if k.as_u16() == crate::xdc_state::kind::INFO => {
+            process_xdc_info(rumor, context)
         }
         // Message edits
         k if k.as_u16() == event_kind::MESSAGE_EDIT => {
@@ -367,6 +380,7 @@ fn process_text_message(
         writer: false,
         unauthorized: false,
         poll: None,
+        xdc_info: None,
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -622,6 +636,7 @@ fn process_file_attachment(
         writer: false,
         unauthorized: false,
         poll: None,
+        xdc_info: None,
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))
@@ -718,6 +733,21 @@ fn process_reaction(
     };
 
     Ok(RumorProcessingResult::Reaction(reaction))
+}
+
+/// A Mini App's chat-visible fields (CORD-XDC §7) for the app message its `e` tag names.
+fn process_xdc_info(rumor: RumorEvent, context: RumorContext) -> Result<RumorProcessingResult, String> {
+    let app_id = unique_event_ref(&rumor).ok_or("Mini App info without its app message")?;
+    let body: crate::xdc_state::InfoBody = serde_json::from_str(&rumor.content).map_err(|e| e.to_string())?;
+    Ok(RumorProcessingResult::XdcInfo {
+        event_id: rumor.id.to_hex(),
+        app_id,
+        body,
+        sender_npub: rumor.pubkey.to_bech32().map_err(|e| e.to_string())?,
+        is_mine: context.is_mine,
+        at_ms: extract_millisecond_timestamp(&rumor),
+        expiration: extract_nip40_expiration(&rumor),
+    })
 }
 
 /// Process a message edit rumor

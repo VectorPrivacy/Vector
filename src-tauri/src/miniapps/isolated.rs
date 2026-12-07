@@ -576,7 +576,8 @@ async fn handle(ctx: &HostContext, req: Request<Incoming>) -> Response<Full<Byte
     };
     if path == "/webxdc.js" {
         let (npub, name) = super::scheme::get_user_info().await;
-        let js = super::scheme::generate_webxdc_bridge_js(&npub, &name);
+        let flags = super::scheme::bridge_flags(&instance).await;
+        let js = super::scheme::generate_webxdc_bridge_js(&npub, &name, flags);
         return ok(js.into_bytes(), "text/javascript", "", head_only);
     }
 
@@ -605,7 +606,8 @@ async fn handle(ctx: &HostContext, req: Request<Incoming>) -> Response<Full<Byte
         // A Permissions Policy binds to the document, so grants are read once per page load.
         let granted = crate::db::get_miniapp_granted_permissions(&instance.package.hash_hex()).unwrap_or_default();
         let (npub, name) = super::scheme::get_user_info().await;
-        let html = super::scheme::inject_webxdc_script(&data, &npub, &name);
+        let flags = super::scheme::bridge_flags(&instance).await;
+        let html = super::scheme::inject_webxdc_script(&data, &npub, &name, flags);
         return ok(html, &mime, &granted, head_only);
     }
     ok(data, &mime, "", head_only)

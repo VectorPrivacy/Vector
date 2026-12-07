@@ -472,6 +472,9 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     if let Some(poll) = &message.poll {
         tags.extend(poll.describe());
     }
+    if let Some(info) = &message.xdc_info {
+        tags.push(info.to_tag());
+    }
 
     // Bot routing targets (npubs) — persist so the passive "ran /cmd with
     // Bot" render survives a reload.
@@ -1738,6 +1741,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
             poll,
+            xdc_info: crate::xdc_state::InfoLine::from_tags(event.tags.iter().map(Vec::as_slice)).map(Box::new),
         });
     }
 
@@ -2174,6 +2178,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
                 poll: stored_poll(&stored_tags, Vec::new()),
+                xdc_info: crate::xdc_state::InfoLine::from_tags(stored_tags.iter().map(Vec::as_slice)).map(Box::new),
             });
         }
     });

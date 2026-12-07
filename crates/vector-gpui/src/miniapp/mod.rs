@@ -13,6 +13,9 @@ use vector_media::miniapps::{self as core, realtime, state};
 #[path = "host_proc.rs"]
 mod host;
 
+mod xdc;
+pub use xdc::{imported, ImportFilter};
+
 #[cfg(target_os = "linux")]
 mod wire;
 
@@ -83,6 +86,10 @@ pub enum Notice {
     /// YouTube refused to play message `.0`'s video here, with its error code.
     Refused(String, i64),
     Browse(String),
+    /// `sendToChat`: stage `text` and `file` in chat `chat` (the one on screen when empty).
+    SendToChat { chat: String, text: Option<String>, file: Option<PathBuf> },
+    /// `importFiles`: a picker whose choice goes to [`imported`] under `id`.
+    ImportFiles { id: u64, filter: ImportFilter },
 }
 
 /// The link cards' player window: the loopback page that frames the video, at `size`.
@@ -412,18 +419,33 @@ struct Call {
 }
 
 #[derive(Deserialize)]
+struct ChatFile {
+    name: String,
+    base64: String,
+}
+
+fn channel_id(channel: Option<&serde_json::Value>) -> Option<u64> {
+    channel
+        .and_then(|c| c.as_str())
+        .and_then(|c| c.strip_prefix("__CHANNEL__:")) // i18n-exempt: reply to the Mini App's script
+        .and_then(|c| c.parse::<u64>().ok())
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum MiniAppCall {
     GetUpdates {
-        #[allow(dead_code)]
-        last_known_serial: u32,
+        #[serde(default)]
+        last_known_serial: u64,
     },
     SendUpdate {
-        #[allow(dead_code)]
         update: serde_json::Value,
-        #[allow(dead_code)]
-        description: String,
     },
+    SendToChat {
+        text: Option<String>,
+        file: Option<ChatFile>,
+    },
+    ImportFiles(ImportFilter),
     JoinRealtimeChannel,
     LeaveRealtimeChannel,
     SendRealtimeData {
@@ -462,8 +484,30 @@ async fn dispatch(
 ) -> Result<serde_json::Value, String> {
     let apps = core::apps();
     match call {
-        MiniAppCall::GetUpdates { .. } => Ok(serde_json::Value::String("[]".into())),
-        MiniAppCall::SendUpdate { .. } => Ok(serde_json::Value::Null),
+        MiniAppCall::GetUpdates { last_known_serial } => {
+            xdc_ready(label).await?;
+            xdc::get_updates(label, last_known_serial, channel_id(channel))
+        }
+        MiniAppCall::SendUpdate { update } => {
+            xdc_ready(label).await?;
+            xdc::send_update(label, update)
+        }
+        MiniAppCall::SendToChat { text, file } => {
+            use base64::Engine;
+            let instance = apps.get_instance(label).await.ok_or("Could not find Mini App instance")?; // i18n-exempt: reply to the Mini App's script
+            let file = match file {
+                Some(f) => {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(f.base64).map_err(|e| e.to_string())?;
+                    let name = vector_core::crypto::sanitize_filename(&f.name);
+                    Some(crate::backend::pasted::hold_named(bytes, &name))
+                }
+                None => None,
+            };
+            let chat = if instance.chat_id == "solo" { String::new() } else { instance.chat_id.clone() };
+            notify(Notice::SendToChat { chat, text: text.filter(|t| !t.is_empty()), file });
+            Ok(serde_json::Value::Null)
+        }
+        MiniAppCall::ImportFiles(filter) => Ok(xdc::import_files(filter, |id, filter| notify(Notice::ImportFiles { id, filter })).await),
         MiniAppCall::GrantedPermissions => {
             let instance = apps
                 .get_instance(label)
@@ -487,14 +531,30 @@ async fn dispatch(
                 .map_err(|e| e.to_string())
         }
         MiniAppCall::JoinRealtimeChannel => {
-            let id = channel
-                .and_then(|c| c.as_str())
-                .and_then(|c| c.strip_prefix("__CHANNEL__:")) // i18n-exempt: reply to the Mini App's script
-                .and_then(|c| c.parse::<u64>().ok())
-                .ok_or("joining needs a channel")?; // i18n-exempt: reply to the Mini App's script
+            let id = channel_id(channel).ok_or("joining needs a channel")?; // i18n-exempt: reply to the Mini App's script
             join(label, id).await
         }
     }
+}
+
+/// Window `label`'s state, joined on its first call.
+async fn xdc_ready(label: &str) -> Result<(), String> {
+    if xdc::registered(label) {
+        return Ok(());
+    }
+    let instance = core::apps().get_instance(label).await.ok_or("Mini App instance not found")?; // i18n-exempt: reply to the Mini App's script
+    let solo = instance.chat_id.is_empty() || instance.chat_id == "solo";
+    let opened = match solo {
+        true => None,
+        false => vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await.ok(),
+    };
+    let to = label.to_string();
+    xdc::register(
+        label,
+        opened,
+        Arc::new(move |id, list| host::eval(&to, format!("window.__vectorIpc.chan({id}, {list})"))), // i18n-exempt: reply to the Mini App's script
+    );
+    Ok(())
 }
 
 /// `miniapp_join_realtime_channel`: the window's session delivers to its JS channel from now.
@@ -582,6 +642,7 @@ async fn start_realtime(
 /// `teardown_window`: the instance, its session (announcing the departure), our lobby seat.
 async fn teardown(label: &str) {
     let apps = core::apps();
+    xdc::close(label);
     let Some(instance) = apps.get_instance(label).await else {
         return;
     };
@@ -631,6 +692,13 @@ pub async fn open_labels() -> Vec<String> {
 
 pub fn close(label: &str) {
     host::close(label);
+}
+
+/// The instance's app message expired or was deleted: its windows close.
+pub fn close_instance(topic: Option<&str>, message_id: Option<&str>) {
+    for label in xdc::labels_of(topic, message_id) {
+        host::close(&label);
+    }
 }
 
 /// `VECTOR_XDC_WARM=1`: WebKit's one-time setup, about 90 ms on GPUI's thread, runs at a quiet

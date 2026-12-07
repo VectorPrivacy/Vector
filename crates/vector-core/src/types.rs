@@ -77,6 +77,9 @@ pub struct Message {
     /// A NIP-88 poll: the content is its question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poll: Option<Box<crate::polls::Poll>>,
+    /// A Mini App's info line (CORD-XDC §7): the content is its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -804,6 +807,7 @@ mod tests {
             writer: false,
             unauthorized: false,
             poll: None,
+            xdc_info: None,
         };
 
         let json = serde_json::to_string(&msg).expect("serialize should succeed");

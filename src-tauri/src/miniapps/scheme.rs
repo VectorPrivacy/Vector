@@ -7,7 +7,7 @@ use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
 use nostr_sdk::prelude::ToBech32;
 use std::sync::OnceLock;
 
-use super::state::MiniAppsState;
+use super::state::{MiniAppInstance, MiniAppsState};
 use crate::STATE;
 
 fn csp() -> Cow<'static, str> {
@@ -116,7 +116,8 @@ async fn handle_miniapp_request<R: tauri::Runtime>(
     if path == "/webxdc.js" {
         // Get user's npub and display name for selfAddr and selfName
         let (user_npub, user_display_name) = get_user_info().await;
-        return serve_webxdc_js(&user_npub, &user_display_name);
+        let flags = bridge_flags(&instance).await;
+        return serve_webxdc_js(&user_npub, &user_display_name, flags);
     }
 
     let file = if path == "/" || path.is_empty() { "index.html".to_string() } else { path.trim_start_matches('/').to_string() };
@@ -144,10 +145,28 @@ async fn handle_miniapp_request<R: tauri::Runtime>(
         // A Permissions Policy binds to the document, so grants are read once per page load.
         let granted = crate::db::get_miniapp_granted_permissions(&instance.package.hash_hex()).unwrap_or_default();
         let (user_npub, user_display_name) = get_user_info().await;
-        let injected = inject_webxdc_script(&data, &user_npub, &user_display_name);
+        let flags = bridge_flags(&instance).await;
+        let injected = inject_webxdc_script(&data, &user_npub, &user_display_name, flags);
         return respond(http::StatusCode::OK, &mime_type, injected, &granted);
     }
     respond(http::StatusCode::OK, &mime_type, data, "")
+}
+
+/// `webxdc.isAppSender` and `webxdc.isBroadcast` for an instance, fixed for the page's life.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BridgeFlags {
+    pub app_sender: bool,
+    pub broadcast: bool,
+}
+
+pub(super) async fn bridge_flags(instance: &MiniAppInstance) -> BridgeFlags {
+    if instance.chat_id.is_empty() || instance.chat_id == "solo" {
+        return BridgeFlags { app_sender: true, broadcast: false };
+    }
+    match vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await {
+        Ok(o) => BridgeFlags { app_sender: o.is_app_sender, broadcast: o.is_broadcast },
+        Err(_) => BridgeFlags::default(),
+    }
 }
 
 /// Get the current user's npub and display name
@@ -192,15 +211,15 @@ pub(super) async fn get_user_info() -> (String, String) {
 
 /// Serve the webxdc.js bridge script
 /// Delegates to the canonical `generate_webxdc_bridge_js` to avoid maintaining two copies.
-fn serve_webxdc_js(user_npub: &str, user_display_name: &str) -> http::Response<Cow<'static, [u8]>> {
-    let js = generate_webxdc_bridge_js(user_npub, user_display_name);
+fn serve_webxdc_js(user_npub: &str, user_display_name: &str, flags: BridgeFlags) -> http::Response<Cow<'static, [u8]>> {
+    let js = generate_webxdc_bridge_js(user_npub, user_display_name, flags);
     respond(http::StatusCode::OK, "text/javascript", js.into_bytes(), "")
 }
 
 /// Inject the webxdc.js script inline into HTML content
 /// This ensures window.webxdc is available before any other scripts run
 /// If the HTML already includes webxdc.js, we skip injection to avoid duplicates
-pub(super) fn inject_webxdc_script(html_data: &[u8], user_npub: &str, user_display_name: &str) -> Vec<u8> {
+pub(super) fn inject_webxdc_script(html_data: &[u8], user_npub: &str, user_display_name: &str, flags: BridgeFlags) -> Vec<u8> {
     let html_str = String::from_utf8_lossy(html_data);
     
     // Check if the HTML already includes webxdc.js - if so, don't inject
@@ -212,7 +231,7 @@ pub(super) fn inject_webxdc_script(html_data: &[u8], user_npub: &str, user_displ
     }
     
     // Generate the inline webxdc script
-    let webxdc_script = generate_webxdc_bridge_js(user_npub, user_display_name);
+    let webxdc_script = generate_webxdc_bridge_js(user_npub, user_display_name, flags);
     
     // Try to inject after <head> tag, or at the start of the document
     let injected = if let Some(head_pos) = html_lower.find("<head>") {
@@ -247,7 +266,7 @@ pub(super) fn inject_webxdc_script(html_data: &[u8], user_npub: &str, user_displ
 
 /// Generate the canonical webxdc.js bridge script (used by both serve and inline injection).
 /// All console.log/warn calls stripped from hot paths — only console.error for actual failures.
-pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str) -> String {
+pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str, flags: BridgeFlags) -> String {
     format!(r#"
 (function() {{
     'use strict';
@@ -262,7 +281,7 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
     var selfName = {self_name};
 
     var updateListener = null;
-    var lastKnownSerial = 0;
+    var updateChannel = null;
     var realtimeChannel = null;
     var realtimeListener = null;
     var tauriChannel = null;
@@ -277,44 +296,90 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
         }}
     }}
 
+    function call(op, extra) {{
+        return new Promise(function(resolve, reject) {{
+            waitForTauri(function() {{
+                var args = {{ call: Object.assign({{ op: op }}, extra && extra.call) }};
+                if (extra && extra.channel) args.channel = extra.channel;
+                window.__TAURI__.core.invoke('miniapp_call', args).then(resolve).catch(reject);
+            }});
+        }});
+    }}
+
+    function deliver(list) {{
+        if (!updateListener || !list) return;
+        for (var i = 0; i < list.length; i++) {{
+            try {{ updateListener(list[i]); }} catch (e) {{ console.error('[webxdc] update listener threw:', e); }}
+        }}
+    }}
+
+    function toBase64(bytes) {{
+        var s = '';
+        for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return btoa(s);
+    }}
+
+    function fileToBase64(file) {{
+        if (file.base64 !== undefined) return Promise.resolve(file.base64);
+        if (file.plainText !== undefined) return Promise.resolve(toBase64(new TextEncoder().encode(file.plainText)));
+        if (file.blob !== undefined) return file.blob.arrayBuffer().then(function(b) {{ return toBase64(new Uint8Array(b)); }});
+        return Promise.reject(new Error('sendToChat: file needs one of base64, plainText or blob'));
+    }}
+
     window.webxdc = {{
         selfAddr: selfAddr,
         selfName: selfName,
+        sendUpdateInterval: 1000,
+        sendUpdateMaxSize: {max_size},
+        isAppSender: {app_sender},
+        isBroadcast: {broadcast},
 
         setUpdateListener: function(listener, serial) {{
             updateListener = listener;
-            lastKnownSerial = serial || 0;
-            waitForTauri(function() {{
-                window.__TAURI__.core.invoke('miniapp_call', {{
-                    call: {{ op: 'get_updates', last_known_serial: lastKnownSerial }}
-                }}).then(function(updates) {{
-                    if (updates && updateListener) {{
-                        var parsed = JSON.parse(updates);
-                        parsed.forEach(function(update) {{ updateListener(update); }});
+            return new Promise(function(resolve) {{
+                waitForTauri(function() {{
+                    if (!updateChannel) {{
+                        updateChannel = new window.__TAURI__.core.Channel();
+                        updateChannel.onmessage = function(list) {{ deliver(typeof list === 'string' ? JSON.parse(list) : list); }};
                     }}
-                }}).catch(function(err) {{
-                    console.error('[webxdc] Failed to get updates:', err);
+                    call('get_updates', {{ call: {{ last_known_serial: serial || 0 }}, channel: updateChannel }}).then(function(updates) {{
+                        deliver(typeof updates === 'string' ? JSON.parse(updates) : updates);
+                        resolve();
+                    }}).catch(function(err) {{
+                        console.error('[webxdc] Failed to get updates:', err);
+                        resolve();
+                    }});
                 }});
             }});
-            return Promise.resolve();
+        }},
+
+        getAllUpdates: function() {{
+            console.warn('[webxdc] getAllUpdates() is deprecated; use setUpdateListener()');
+            return call('get_updates', {{ call: {{ last_known_serial: 0 }} }}).then(function(u) {{ return typeof u === 'string' ? JSON.parse(u) : u; }});
         }},
 
         sendUpdate: function(update, description) {{
-            return new Promise(function(resolve, reject) {{
-                waitForTauri(function() {{
-                    window.__TAURI__.core.invoke('miniapp_call', {{
-                        call: {{ op: 'send_update', update: update, description: description || '' }}
-                    }}).then(resolve).catch(reject);
+            return call('send_update', {{ call: {{ update: update, description: description || '' }} }}).then(function() {{}});
+        }},
+
+        sendToChat: function(message) {{
+            if (!message || (!message.file && !message.text)) return Promise.reject(new Error('sendToChat: needs a file or text'));
+            var file = message.file;
+            var prepared = file ? fileToBase64(file).then(function(b64) {{ return {{ name: file.name, base64: b64 }}; }}) : Promise.resolve(null);
+            return prepared.then(function(f) {{
+                return call('send_to_chat', {{ call: {{ text: message.text || null, subject: message.subject || null, html: message.html || null, file: f }} }});
+            }}).then(function() {{}});
+        }},
+
+        importFiles: function(filter) {{
+            filter = filter || {{}};
+            return call('import_files', {{ call: {{ extensions: filter.extensions || [], mime_types: filter.mimeTypes || [], multiple: !!filter.multiple }} }}).then(function(files) {{
+                return (files || []).map(function(f) {{
+                    var bin = atob(f.base64), bytes = new Uint8Array(bin.length);
+                    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    return new File([bytes], f.name, {{ type: f.mime || '' }});
                 }});
             }});
-        }},
-
-        sendToChat: function() {{
-            return Promise.reject(new Error('Not implemented'));
-        }},
-
-        importFiles: function() {{
-            return Promise.reject(new Error('Not implemented'));
         }},
 
         joinRealtimeChannel: function() {{
@@ -415,6 +480,9 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
 "#,
         self_addr = serde_json::to_string(user_npub).unwrap_or_else(|_| "\"unknown\"".to_string()),
         self_name = serde_json::to_string(user_display_name).unwrap_or_else(|_| "\"Unknown\"".to_string()),
+        app_sender = flags.app_sender,
+        broadcast = flags.broadcast,
+        max_size = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE,
     )
 }
 

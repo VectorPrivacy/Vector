@@ -124,3 +124,4 @@ community-unnamed = Community
 picker-filter-images = Images
 picker-filter-image = Image
 picker-filter-audio = Audio Files
+picker-filter-files = Files

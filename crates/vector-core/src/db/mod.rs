@@ -32,6 +32,7 @@ pub mod notify;
 pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
+pub mod xdc_state;
 #[cfg(target_arch = "wasm32")]
 use webfs::{clear_active_account_file_in, list_account_npubs_in, read_active_account_file_in, write_active_account_file_in};
 

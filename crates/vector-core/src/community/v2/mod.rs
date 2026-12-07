@@ -54,6 +54,8 @@ pub mod kind {
     pub const POLL: u16 = crate::polls::KIND_POLL;
     /// NIP-88 vote: `e` = the poll's rumor id, one `response` per chosen option.
     pub const POLL_VOTE: u16 = crate::polls::KIND_POLL_VOTE;
+    /// A Mini App's chat-visible fields of one send flush (CORD-XDC §7).
+    pub const XDC_INFO: u16 = crate::xdc_state::kind::INFO;
     /// Message edit (fields unpinned upstream; Vector: `e` = own message rumor id,
     /// content = replacement text).
     pub const EDIT: u16 = 3302;

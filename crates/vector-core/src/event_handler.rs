@@ -1076,7 +1076,7 @@ pub async fn commit_prepared_event(
             // message's save, so its wrapper must never be ledgered before its row lands (a
             // ledgered-but-unpersisted message reads as "have" and is never re-delivered).
             // Message wrappers ledger inside commit_dm_message / the batch-flush transaction.
-            if !matches!(result, RumorProcessingResult::TextMessage(_) | RumorProcessingResult::FileAttachment(_)) {
+            if !matches!(result, RumorProcessingResult::TextMessage(_) | RumorProcessingResult::FileAttachment(_) | RumorProcessingResult::XdcInfo { .. }) {
                 let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
             }
 
@@ -1170,6 +1170,9 @@ pub async fn commit_prepared_event(
                     false
                 }
                 RumorProcessingResult::LeaveRequest { .. } => false,
+                RumorProcessingResult::XdcInfo { event_id, app_id, body, sender_npub, is_mine: from_me, at_ms, expiration } => {
+                    commit_xdc_info(&contact, &event_id, &app_id, &body, sender_npub, from_me, at_ms, expiration, is_new, &wrapper_event_id, wrapper_event_id_bytes, wrapper_created_at, handler).await
+                }
                 RumorProcessingResult::WebxdcPeerAdvertisement { event_id, topic_id, node_addr, sender_npub, created_at } => {
                     handler.on_webxdc_signal(&contact, &sender_npub, &topic_id, Some(&node_addr), &event_id, created_at);
                     false
@@ -1552,6 +1555,58 @@ async fn commit_edit(
         }
     }
     true
+}
+
+/// Apply a Mini App's chat fields in a DM or group: the card, notifications, and its info line
+/// (a new row, or an edit of this sender's line when that is the newest message).
+#[allow(clippy::too_many_arguments)]
+async fn commit_xdc_info(
+    contact: &str,
+    event_id: &str,
+    app_id: &str,
+    body: &crate::xdc_state::InfoBody,
+    sender_npub: String,
+    is_mine: bool,
+    at_ms: u64,
+    expiration: Option<u64>,
+    is_new: bool,
+    wrapper_event_id: &str,
+    wrapper_event_id_bytes: [u8; 32],
+    wrapper_created_at: u64,
+    handler: &dyn InboundEventHandler,
+) -> bool {
+    use crate::xdc_state::info;
+    info::apply_card(contact, app_id, body);
+    if let Some(me) = crate::state::my_public_key().and_then(|pk| nostr_sdk::prelude::ToBech32::to_bech32(&pk).ok()) {
+        info::emit_notifications(contact, app_id, &sender_npub, body, &me);
+    }
+    let last = {
+        let st = crate::state::STATE.lock().await;
+        st.get_chat(contact).and_then(|c| c.messages.last()).map(|m| m.to_message(&st.interner))
+    };
+    let from = info::From { author_npub: sender_npub.clone(), mine: is_mine, at_ms, wrapper_id: Some(wrapper_event_id.to_string()), expiration };
+    match info::line_of(body, app_id, &from, last.as_ref()) {
+        Some(info::Line::New(msg)) => commit_dm_message(msg, contact, is_mine, is_new, wrapper_event_id, wrapper_event_id_bytes, wrapper_created_at, handler, false).await,
+        Some(info::Line::Overwrite { target, text, at }) => {
+            let mut event = crate::stored_event::StoredEventBuilder::new()
+                .id(event_id.to_string())
+                .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                .content(text.clone())
+                .tags((at % 1000 > 0).then(|| vec!["ms".to_string(), (at % 1000).to_string()]).into_iter().collect())
+                .reference_id(Some(target.clone()))
+                .created_at(at / 1000)
+                .mine(is_mine)
+                .npub(Some(sender_npub))
+                .build();
+            let done = commit_edit(&mut event, contact, &target, &text, at, Vec::new(), Vec::new(), wrapper_event_id, is_mine, handler).await;
+            let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
+            done
+        }
+        None => {
+            let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
+            false
+        }
+    }
 }
 
 /// Commit a NIP-09 cooperative deletion request.

@@ -439,6 +439,44 @@ fn apply_chat_to_state_in(
                 .build();
             Some(ChatPersist::Updated { message, edit_event: Some(Box::new(vote_event)) })
         }
+        ChatEvent::XdcInfo { opened, target, body } => {
+            let rumor_id = opened.rumor_id.to_hex();
+            if is_stored(&rumor_id) {
+                return None;
+            }
+            let app_id = crate::simd::hex::bytes_to_hex_32(target);
+            crate::xdc_state::info::apply_card(channel_id, &app_id, body);
+            let author = opened.author.to_bech32().ok()?;
+            let Ok(me) = my_pubkey.to_bech32();
+            crate::xdc_state::info::emit_notifications(channel_id, &app_id, &author, body, &me);
+            let last = state.get_chat(channel_id).and_then(|c| c.messages.last()).map(|m| m.to_message(&state.interner));
+            let from = crate::xdc_state::info::From::opened(opened, my_pubkey)?;
+            let line = crate::xdc_state::info::line_of(body, &app_id, &from, last.as_ref())?;
+            match line {
+                crate::xdc_state::info::Line::New(msg) => {
+                    if is_stored(&msg.id) {
+                        return None;
+                    }
+                    state.ensure_community_chat(channel_id);
+                    state.add_message_to_chat(channel_id, &msg);
+                    Some(ChatPersist::New(msg))
+                }
+                crate::xdc_state::info::Line::Overwrite { target, text, at } => {
+                    let (_c, message) = state.update_message_with(&target, |m, i| m.apply_edit(text.clone(), at, Vec::new(), Vec::new(), i))?;
+                    let edit_event = crate::stored_event::StoredEventBuilder::new()
+                        .id(rumor_id)
+                        .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                        .content(text)
+                        .tags((at % 1000 > 0).then(|| vec!["ms".to_string(), (at % 1000).to_string()]).into_iter().collect())
+                        .reference_id(Some(target))
+                        .created_at(at / 1000)
+                        .mine(opened.author == *my_pubkey)
+                        .npub(Some(author))
+                        .build();
+                    Some(ChatPersist::Updated { message, edit_event: Some(Box::new(edit_event)) })
+                }
+            }
+        }
         ChatEvent::Typing { .. } | ChatEvent::Webxdc { .. } | ChatEvent::VoicePresence { .. } | ChatEvent::VoiceDirective { .. } => None,
     }
 }

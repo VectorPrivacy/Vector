@@ -73,6 +73,8 @@ pub enum Act {
     RevealMedia(String),
     /// A file on this device: show it, or save a held one.
     OpenFile(String),
+    /// An app's info line: open app message `.0`'s Mini App at `.1`.
+    OpenApp(String, Option<String>),
     /// A downloaded attachment's toolbar buttons: reveal it (or save a held one), or copy it.
     RevealFile(String),
     CopyFile(String),

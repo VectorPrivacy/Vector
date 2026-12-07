@@ -2499,3 +2499,8 @@ mod tests {
         assert_eq!(pass_after - pass_before, 1);
     }
 }
+
+/// The inbox relays `pubkey` advertises (kind 10050), cached; empty when unknown or refused.
+pub async fn inbox_of(client: &Client, pubkey: &PublicKey) -> Vec<String> {
+    get_or_fetch_inbox_relays(client, pubkey).await.relays.into_iter().filter(|r| crate::transport::refusal(r).is_none()).collect()
+}

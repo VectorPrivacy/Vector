@@ -495,7 +495,14 @@
         const bytes = w.bytes.buffer;
         w.bytes = null;
         if (!bytes) return;
-        const meta = { selfAddr: w.info.self_addr, selfName: w.info.self_name, policy: w.info.policy };
+        const meta = {
+            selfAddr: w.info.self_addr,
+            selfName: w.info.self_name,
+            policy: w.info.policy,
+            appSender: !!w.info.app_sender,
+            broadcast: !!w.info.broadcast,
+            sendUpdateMaxSize: w.info.send_update_max_size,
+        };
         const [local, idb] = await Promise.all([keptGet('local', w.info.partition), keptGet('idb', w.info.partition)]);
         w.frame.contentWindow.postMessage({ t: 'xdc-load', bytes, meta, href: w.href, local, idb }, w.origin, [bytes]);
     }
@@ -510,6 +517,7 @@
                 case 'rt-join': api?.rtJoin(w.info.label); break;
                 case 'rt-send': if (data.data instanceof Uint8Array) api?.rtSend(w.info.label, data.data); break;
                 case 'rt-leave': api?.rtLeave(w.info.label); break;
+                case 'call': api?.call(w.info.label, JSON.stringify({ id: data.id, op: data.op, args: data.args })); break;
                 // Saves are written in arrival order; `flushed` follows the app's last one.
                 case 'ls-save':
                 case 'idb-save':
@@ -534,7 +542,7 @@
     });
 
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, rtJoin, rtSend, rtLeave }; `strings`: the window's words. */
+        /** `api`: { closed, rtJoin, rtSend, rtLeave, call }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -567,6 +575,7 @@
             const w = windows.get(label);
             if (!w?.port) return;
             if (event === 'data' && bytes) w.port.postMessage({ t: 'rt-data', data: bytes }, [bytes.buffer]);
+            else if ((event === 'reply' || event === 'updates') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
         },
         any: () => windows.size > 0,
     };
