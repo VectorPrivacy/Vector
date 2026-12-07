@@ -86,7 +86,7 @@ pub fn save(name: &str, bytes: &[u8]) {
 }
 
 /// Opens the picker now (inside the tap), then answers with each file held in memory.
-pub fn files(multiple: bool, accept: &str) -> impl std::future::Future<Output = Vec<PathBuf>> {
+pub fn files(multiple: bool, accept: &str) -> impl std::future::Future<Output = Vec<PathBuf>> + use<> {
     let picking = wasm_bindgen_futures::JsFuture::from(pick(multiple, accept));
     async move {
         let Ok(list) = picking.await else { return Vec::new() };

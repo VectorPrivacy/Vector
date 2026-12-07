@@ -513,6 +513,10 @@
                 const pcm = toStereo48k(data);
                 data.close();
                 peer.last = pcm;
+                if (call) {
+                    call.rx++;
+                    for (let i = 0; i < pcm.length; i++) call.peak = Math.max(call.peak, Math.abs(pcm[i]));
+                }
                 api.voiceLevel(peer.slot, level(pcm));
                 const job = peer.decoding.shift();
                 if (!job) return;

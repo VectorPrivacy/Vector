@@ -477,8 +477,11 @@ impl Platform for WebPlatform {
 
     fn prompt_for_paths(
         &self,
-        _options: PathPromptOptions,
+        options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        if let Some(prompt) = gpui::web_files::path_prompt() {
+            return prompt(&options);
+        }
         let (tx, rx) = oneshot::channel();
         tx.send(Err(anyhow::anyhow!(
             "prompt_for_paths is not supported on the web"

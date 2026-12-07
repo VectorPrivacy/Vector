@@ -70,6 +70,11 @@ fn sealed(source: ImageSource, n: u32, fit: &str) -> ImageSource {
 
 /// A file's plaintext: a sealed cache file opened, anything else as it is.
 pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
+    // A browser pick is held in memory under its path.
+    #[cfg(target_family = "wasm")]
+    if let Some(b) = crate::backend::pasted::get(path.as_ref()) {
+        return Ok(std::sync::Arc::unwrap_or_clone(b));
+    }
     vector_core::vcache::read(path.as_ref())
         .map(|mut b| std::mem::take(&mut *b))
         .map_err(std::io::Error::other)

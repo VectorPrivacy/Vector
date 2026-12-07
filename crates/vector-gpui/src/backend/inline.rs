@@ -50,7 +50,7 @@ async fn fetch(url: &str) -> Result<Vec<u8>, String> {
         Some(vector_core::net::transfer_stall()),
         true,
     )?;
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
         .await
         .send()
         .await
@@ -64,7 +64,9 @@ async fn fetch(url: &str) -> Result<Vec<u8>, String> {
     }
     let mut body = Vec::with_capacity(total.unwrap_or(0).min(MAX_BYTES as u64) as usize);
     let mut last = -1;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
         if body.len() + chunk.len() > MAX_BYTES {
             return Err("too large".into()); // i18n-exempt: developer error
         }
@@ -122,7 +124,8 @@ pub async fn image(url: String) -> Option<Vec<u8>> {
     } else {
         bytes
     };
-    if vector_core::media::keep_media() {
+    // The browser's store is async OPFS, so its pictures stay in memory.
+    if cfg!(not(target_family = "wasm")) && vector_core::media::keep_media() {
         let path = cache_dir()?.join(format!("{}.{ext}", cache_stem(&url)));
         vector_core::rt::spawn_blocking(move || {
             vector_core::vcache::write(&path, &bytes)

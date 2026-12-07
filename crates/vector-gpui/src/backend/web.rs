@@ -76,6 +76,26 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         gpui::web_files::set_drop_holder(|name, bytes| {
             super::pasted::hold_named(bytes, &vector_core::crypto::sanitize_filename(name))
         });
+        gpui::web_files::set_path_prompt(|options| {
+            let (tx, rx) = futures::channel::oneshot::channel();
+            if !options.files {
+                let _ = tx.send(Ok(None));
+                return rx;
+            }
+            let accept: Vec<String> = options
+                .filters
+                .iter()
+                .flatten()
+                .flat_map(|(_, exts)| exts.iter().map(|e| format!(".{e}")))
+                .collect();
+            let picking = super::webpick::files(options.multiple, &accept.join(","));
+            // spawn-detached: hands the picked files back; owns no account state.
+            wasm_bindgen_futures::spawn_local(async move {
+                let paths = picking.await;
+                let _ = tx.send(Ok((!paths.is_empty()).then_some(paths)));
+            });
+            rx
+        });
         // spawn-detached: lists the shared picture cache, keyed by URL; owns no account state.
         vector_core::rt::spawn(super::images::store::index());
         super::notify::install();

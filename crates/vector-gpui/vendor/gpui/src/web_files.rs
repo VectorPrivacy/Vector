@@ -44,3 +44,20 @@ pub fn set_drop_holder(holder: DropHolder) {
 pub fn drop_holder() -> Option<DropHolder> {
     DROP_HOLDER.get().copied()
 }
+
+/// Opens a file picker for the options, inside the tap that asked, and answers with each
+/// picked file held where a path would be.
+pub type PathPrompt =
+    fn(&crate::PathPromptOptions) -> oneshot::Receiver<anyhow::Result<Option<Vec<std::path::PathBuf>>>>;
+
+static PATH_PROMPT: OnceLock<PathPrompt> = OnceLock::new();
+
+/// Called once at startup by an app that can hold picked files where they have no path.
+pub fn set_path_prompt(prompt: PathPrompt) {
+    let _ = PATH_PROMPT.set(prompt);
+}
+
+/// The app's file picker, if it set one.
+pub fn path_prompt() -> Option<PathPrompt> {
+    PATH_PROMPT.get().copied()
+}

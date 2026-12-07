@@ -40,6 +40,11 @@ pub async fn picture(
     banner: bool,
     crop: Option<CropRect>,
 ) -> Result<String, String> {
+    #[cfg(target_family = "wasm")]
+    let bytes = super::pasted::read(&path)
+        .map(std::sync::Arc::unwrap_or_clone)
+        .map_err(|_| crate::t::profile_image_load_failed().to_string())?;
+    #[cfg(not(target_family = "wasm"))]
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|_| crate::t::profile_image_load_failed().to_string())?;

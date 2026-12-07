@@ -21,7 +21,7 @@ pub struct Gif {
 
 async fn fetch(url: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
     let client = vector_core::net::build_http_client(std::time::Duration::from_secs(20))?;
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url)
         .await
         .send()
         .await
@@ -30,7 +30,9 @@ async fn fetch(url: &str, max: usize) -> Result<Option<Vec<u8>>, String> {
         return Ok(None);
     }
     let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
         if body.len() + chunk.len() > max {
             return Ok(None);
         }
@@ -117,6 +119,7 @@ pub fn original_url(id: &str) -> String {
     format!("{SERVICE}/media/{id}/original.gif")
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn preview_dir() -> Option<PathBuf> {
     let dir = vector_core::db::get_app_data_dir()
         .ok()?
@@ -133,6 +136,14 @@ pub async fn preview(id: String) -> Option<Vec<u8>> {
         return std::fs::read(dir.join(format!("{id}.gif"))).ok();
     }
     let url = original_url(&encode(&id));
+    #[cfg(target_family = "wasm")]
+    return held_preview(url).await;
+    #[cfg(not(target_family = "wasm"))]
+    kept_preview(url).await
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn kept_preview(url: String) -> Option<Vec<u8>> {
     let dir = preview_dir()?;
     let path = dir.join(format!(
         "{}.gif",
@@ -167,7 +178,26 @@ pub async fn preview(id: String) -> Option<Vec<u8>> {
     .ok()
 }
 
+/// The browser's store is async OPFS: a preview is held in memory with the media budget.
+#[cfg(target_family = "wasm")]
+async fn held_preview(url: String) -> Option<Vec<u8>> {
+    let key = vector_core::media::url_key("gif-preview", &url);
+    if vector_core::media::resident(&key)
+        && let Some((bytes, _)) = vector_core::media::held_bytes(&key).await
+    {
+        return Some(bytes);
+    }
+    let _permit = PREVIEW_LANE.acquire().await.ok()?;
+    let body = fetch(&url, PREVIEW_MAX).await.ok()??;
+    if !body.starts_with(b"GIF8") {
+        return None;
+    }
+    let _ = vector_core::media::ram::insert(key, body.clone(), "image/gif");
+    Some(body)
+}
+
 /// Oldest previews go first once the folder is past its cap, down to 80%.
+#[cfg(not(target_family = "wasm"))]
 fn prune(dir: &std::path::Path) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;

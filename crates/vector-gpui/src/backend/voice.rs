@@ -6,7 +6,22 @@ use serde_json::Value;
 use vector_core::calls::voice;
 use vector_core::db;
 
+/// Join a voice Channel's call, leaving any other. Called inside the tap: the browser starts
+/// audio only there. A refused microphone still joins, hearing everyone.
+#[cfg(target_family = "wasm")]
+pub fn join(community_id: String, channel_id: String) -> impl std::future::Future<Output = Result<Value, String>> {
+    let audio = vector_media::calls::page::prepare();
+    async move {
+        let _ = audio.await;
+        let state = db::scoped(async move { voice::join(&community_id, &channel_id).await })
+            .await
+            .inspect_err(|_| vector_media::calls::page::release())?;
+        serde_json::to_value(state).map_err(|e| e.to_string())
+    }
+}
+
 /// Join a voice Channel's call, leaving any other.
+#[cfg(not(target_family = "wasm"))]
 pub async fn join(community_id: String, channel_id: String) -> Result<Value, String> {
     crate::mic_access::ask().await;
     let state = db::scoped(async move { voice::join(&community_id, &channel_id).await }).await?;

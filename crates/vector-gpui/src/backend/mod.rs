@@ -44,21 +44,9 @@ pub mod community_files;
 pub mod outbox;
 pub mod device;
 pub mod events;
-#[cfg(not(target_family = "wasm"))]
 pub mod gifs;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod gifs {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__gifs.rs"));
-}
 pub mod images;
-#[cfg(not(target_family = "wasm"))]
 pub mod inline;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod inline {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__inline.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod market;
 #[cfg(target_family = "wasm")]
@@ -75,13 +63,7 @@ pub mod mediaport {
 }
 pub mod oldwallet;
 pub mod rail;
-#[cfg(not(target_family = "wasm"))]
 pub mod voice;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod voice {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__voice.rs"));
-}
 pub mod messaging;
 pub mod mic;
 pub mod network;
@@ -135,13 +117,7 @@ pub mod translate;
 pub mod sync;
 pub mod transfer;
 pub mod transport;
-#[cfg(not(target_family = "wasm"))]
 pub mod unfurl;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod unfurl {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__unfurl.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod install;
 #[cfg(target_family = "wasm")]
@@ -169,13 +145,7 @@ pub use web::*;
 pub mod updates {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__updates.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod upload;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod upload {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__upload.rs"));
-}
 
 use std::future::Future;
 use std::path::PathBuf;

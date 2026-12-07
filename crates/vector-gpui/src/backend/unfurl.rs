@@ -179,14 +179,16 @@ async fn fetch_head(url: &str, direct: bool) -> Result<SiteMetadata, String> {
         Err(_) => format!("{}/", url.trim_end_matches('/')),
     };
     const MAX_HEAD: usize = 512 * 1024;
-    let mut response = client(15, direct)?
+    let response = client(15, direct)?
         .get(url)
         .header("Range", "bytes=0-32768") // i18n-exempt: HTTP header
         .send()
         .await
         .map_err(|e| e.to_string())?;
     let mut html = Vec::new();
-    while let Some(data) = response.chunk().await.map_err(|e| e.to_string())? {
+    let mut stream = response.bytes_stream();
+    while let Some(data) = futures::StreamExt::next(&mut stream).await {
+        let data = data.map_err(|e| e.to_string())?;
         let from = html.len().saturating_sub(6);
         html.extend_from_slice(&data);
         if let Some(end) = html_meta::find_closing_head(&html, from) {
