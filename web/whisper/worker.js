@@ -77,6 +77,13 @@ async function openModel(file) {
     };
 }
 
+/** whisper.cpp's alignment-heads preset for the model in `file`, which times each token (DTW). */
+function alignmentHeads(file) {
+    if (/(^|[^a-z])small/.test(file)) return 8;
+    if (/(^|[^a-z])base/.test(file)) return 6;
+    return 0;
+}
+
 async function useModel(file) {
     const rt = await getRuntime();
     if (loaded === file) return rt;
@@ -86,7 +93,7 @@ async function useModel(file) {
     }
     rt.reader = await openModel(file);
     try {
-        if (!(await call(rt, 'vw_init', 'number', ['number', 'number'], [1, rt.flash ? 1 : 0]))) {
+        if (!(await call(rt, 'vw_init', 'number', ['number', 'number', 'number'], [1, rt.flash ? 1 : 0, alignmentHeads(file)]))) {
             throw new Error('The voice model failed to load');
         }
     } finally {
@@ -127,7 +134,11 @@ async function transcribe(job) {
             if (rc !== 0) throw new Error(`Transcription failed (${rc})`);
             const segments = [];
             for (let i = 0; i < M._vw_n_segments(); i++) {
-                segments.push({ text: M.UTF8ToString(M._vw_segment_text(i)), t0: M._vw_segment_t0(i), p: M._vw_segment_p(i) });
+                const tokens = [];
+                for (let k = 0, n = M._vw_pieces(i); k < n; k++) {
+                    tokens.push({ text: M.UTF8ToString(M._vw_piece_text(k)), at: M._vw_piece_at(k) * 10 });
+                }
+                segments.push({ text: M.UTF8ToString(M._vw_segment_text(i)), t0: M._vw_segment_t0(i), p: M._vw_segment_p(i), tokens });
             }
             const id = M._vw_lang_id();
             return summarize(segments, id, id >= 0 ? M.UTF8ToString(M._vw_lang_str(id)) : '');

@@ -69,6 +69,59 @@ pub struct TranscriptionSection {
     pub text: String,
     pub at: i64, // millisecond timestamp
     pub confidence: f32, // average token probability (0.0-1.0)
+    /// The text's tokens as spoken, in order: a word or part of one each.
+    pub tokens: Vec<TimedText>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct TimedText {
+    /// With the space before it, as the segment's text has it.
+    pub text: String,
+    /// Milliseconds, where the cross-attention alignment (DTW) puts its start.
+    pub at: i64,
+}
+
+/// The alignment heads that time each token (DTW); each model has its own. Flash attention
+/// can't give them, so a model timed this way runs without it.
+fn alignment_heads(model: &str) -> Option<whisper_rs::DtwModelPreset> {
+    use whisper_rs::DtwModelPreset as P;
+    Some(match model {
+        "tiny" => P::Tiny,
+        "base" => P::Base,
+        "small" => P::Small,
+        "medium" => P::Medium,
+        "large-v3" => P::LargeV3,
+        _ => return None,
+    })
+}
+
+/// A segment's text tokens with their times; bytes of one character split across tokens stay
+/// together.
+fn timed_tokens(seg: &whisper_rs::WhisperSegment, eot: whisper_rs::WhisperTokenId, dtw: bool) -> Vec<TimedText> {
+    let mut out = Vec::new();
+    let mut held: Vec<u8> = Vec::new();
+    let mut held_at = 0i64;
+    for t in 0..seg.n_tokens() {
+        let Some(tok) = seg.get_token(t) else { continue };
+        let data = tok.token_data();
+        if data.id >= eot {
+            continue;
+        }
+        let Ok(bytes) = tok.to_bytes() else { continue };
+        if held.is_empty() {
+            let cs = if dtw && data.t_dtw >= 0 { data.t_dtw } else { data.t0 };
+            held_at = cs * 10;
+        }
+        held.extend_from_slice(bytes);
+        if let Ok(text) = std::str::from_utf8(&held) {
+            out.push(TimedText { text: text.to_string(), at: held_at });
+            held.clear();
+        }
+    }
+    if !held.is_empty() {
+        out.push(TimedText { text: String::from_utf8_lossy(&held).into_owned(), at: held_at });
+    }
+    out
 }
 
 #[derive(Serialize, Clone)]
@@ -254,7 +307,14 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
 
         // Different model or first run — create new context
         let mut ctx_params = WhisperContextParameters::default();
-        ctx_params.flash_attn(true);
+        let heads = alignment_heads(model_name);
+        ctx_params.flash_attn(heads.is_none());
+        if let Some(model_preset) = heads.clone() {
+            ctx_params.dtw_parameters(whisper_rs::DtwParameters {
+                mode: whisper_rs::DtwMode::ModelPreset { model_preset },
+                ..Default::default()
+            });
+        }
 
         // Android: CPU-only (Vulkan GPU hangs freeze the entire device via compositor stall)
         // Desktop: try GPU first, fall back to CPU
@@ -271,7 +331,13 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
                 Err(gpu_err) => {
                     println!("[Whisper] GPU init failed ({}), falling back to CPU", gpu_err);
                     let mut cpu_params = WhisperContextParameters::default();
-                    cpu_params.flash_attn(true);
+                    cpu_params.flash_attn(heads.is_none());
+                    if let Some(model_preset) = heads.clone() {
+                        cpu_params.dtw_parameters(whisper_rs::DtwParameters {
+                            mode: whisper_rs::DtwMode::ModelPreset { model_preset },
+                            ..Default::default()
+                        });
+                    }
                     cpu_params.use_gpu(false);
                     WhisperContext::new_with_params(&model_path, cpu_params)?
                 }
@@ -335,6 +401,8 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
     // Minimum confidence threshold — below this, retry with different strategy
     const MIN_CONFIDENCE: f32 = 0.40;
 
+    let eot = cached.ctx.token_eot();
+    let dtw = alignment_heads(model_name).is_some();
     // Helper: extract results from a completed whisper state
     let extract_results = |state: &whisper_rs::WhisperState| -> (Vec<TranscriptionSection>, f32, &'static str, &'static str) {
         let num_segments = state.full_n_segments();
@@ -393,6 +461,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
                     text: segment,
                     at: start_time * 10,
                     confidence: avg_prob,
+                    tokens: timed_tokens(&seg, eot, dtw),
                 });
             }
         }

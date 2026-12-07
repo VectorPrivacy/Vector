@@ -259,7 +259,7 @@ impl Audio {
         let mut translated = None;
         let phase = match res {
             Ok(crate::backend::transcribe::Voice { native: r, translated: t }) => {
-                let sections = crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), &r.language);
+                let sections = crate::backend::transcribe::sentences(&r);
                 if let Some(mut t) = t {
                     if let Some(ats) = t.ats.take() {
                         self.transcripts.set_translated_ats(att, ats);

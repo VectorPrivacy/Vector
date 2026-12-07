@@ -215,8 +215,9 @@ pub struct Translated {
     /// The language read from, and into, as the translation models name them.
     pub from: String,
     pub to: String,
-    /// When each line was said, where they aren't the transcript's own sentences (Whisper's English).
-    pub ats: Option<Vec<u64>>,
+    /// The lines it was made from and when each was said, where they aren't the transcript's own
+    /// sentences (Whisper's English).
+    pub ats: Option<Vec<crate::transcript::Section>>,
 }
 
 pub struct Voice {
@@ -225,8 +226,18 @@ pub struct Voice {
     pub translated: Option<Translated>,
 }
 
-fn sentences(r: &whisper::TranscriptionResult) -> Vec<crate::transcript::Section> {
-    crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), &r.language)
+/// A transcript as sentences, read in `lang`.
+pub fn sentences_in(r: &whisper::TranscriptionResult, lang: &str) -> Vec<crate::transcript::Section> {
+    let pieces = r.sections.iter().map(|s| crate::transcript::Piece {
+        text: &s.text,
+        at: s.at.max(0) as u64,
+        tokens: s.tokens.iter().map(|t| (t.text.as_str(), t.at.max(0) as u64)).collect(),
+    });
+    crate::transcript::sentences(pieces, lang)
+}
+
+pub fn sentences(r: &whisper::TranscriptionResult) -> Vec<crate::transcript::Section> {
+    sentences_in(r, &r.language)
 }
 
 fn translates(model: &str) -> bool {
@@ -287,16 +298,15 @@ pub async fn voice(input: vector_media::audio_engine::AudioInput) -> Result<Voic
         Some(audio) => {
             let r = run(&model, true, audio).await;
             r.ok()
-                .map(|r| crate::transcript::sentences(r.sections.iter().map(|s| (s.text.as_str(), s.at.max(0) as u64)), "en"))
+                .map(|r| sentences_in(&r, "en"))
                 .filter(|s| !s.is_empty())
         }
         None => None,
     };
     let Some(english) = english else { return Ok(Voice { native, translated: None }) };
-    let ats = english.iter().map(|s| s.at).collect();
     let en = crate::transcript::source(&english);
     let text = if to == "en" { Some(en) } else { translate(en, "en", &to).await };
-    Ok(Voice { native, translated: text.map(|text| Translated { text, from, to, ats: Some(ats) }) })
+    Ok(Voice { native, translated: text.map(|text| Translated { text, from, to, ats: Some(english) }) })
 }
 
 /// Dictation: the recording held for the preview, as one line of text.
@@ -317,7 +327,7 @@ pub async fn transcribe_recording() -> Result<String, String> {
 /// `VECTOR_TRANSCRIPT`: a canned transcript for reference renders, which have no model.
 fn fixture() -> Option<whisper::TranscriptionResult> {
     std::env::var_os("VECTOR_TRANSCRIPT")?;
-    let section = |at: i64, text: &str| whisper::TranscriptionSection { text: text.into(), at, confidence: 0.9 };
+    let section = |at: i64, text: &str| whisper::TranscriptionSection { text: text.into(), at, confidence: 0.9, tokens: Vec::new() };
     Some(whisper::TranscriptionResult {
         sections: vec![
             section(0, "Привет, это Ана."),

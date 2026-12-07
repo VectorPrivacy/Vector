@@ -553,6 +553,14 @@ pub mod whisper {
         pub text: String,
         pub at: i64,
         pub confidence: f32,
+        #[serde(default)]
+        pub tokens: Vec<TimedText>,
+    }
+
+    #[derive(serde::Deserialize, Clone)]
+    pub struct TimedText {
+        pub text: String,
+        pub at: i64,
     }
 
     #[derive(serde::Deserialize, Clone)]

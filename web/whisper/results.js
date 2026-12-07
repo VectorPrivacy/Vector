@@ -45,14 +45,15 @@ export function repeats(sections) {
 }
 
 /**
- * One pass's result. `segments`: [{ text, t0 (centiseconds), p (mean token probability) }].
+ * One pass's result. `segments`: [{ text, t0 (centiseconds), p (mean token probability),
+ * tokens: [{ text, at (ms) }] }].
  */
 export function summarize(segments, langId, language) {
     const sections = [];
     for (const s of segments) {
         const trimmed = s.text.trim();
         if (!trimmed || trimmed === ',' || trimmed === '.' || trimmed === '[BLANK_AUDIO]') continue;
-        sections.push({ text: s.text, at: s.t0 * 10, confidence: s.p });
+        sections.push({ text: s.text, at: s.t0 * 10, confidence: s.p, tokens: s.tokens ?? [] });
     }
     let confidence = sections.length ? sections.reduce((sum, s) => sum + s.confidence, 0) / sections.length : 0;
     // A loop can be confidently wrong: zero it so the retries run.

@@ -16,10 +16,27 @@ use gpui::{
 use crate::theme::*;
 
 /// What a transcription produced; mirrors `whisper::TranscriptionResult`.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Section {
     pub text: String,
     pub at: u64,
+    /// When each timed piece of `text` was said, in order.
+    pub times: Vec<Timed>,
+}
+
+/// A piece of a section's text (its bytes `off..off + len`) and when it was said.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timed {
+    pub off: u32,
+    pub len: u32,
+    pub ms: u64,
+}
+
+/// One of Whisper's pieces of text: when it starts, and its tokens with theirs.
+pub struct Piece<'a> {
+    pub text: &'a str,
+    pub at: u64,
+    pub tokens: Vec<(&'a str, u64)>,
 }
 
 pub enum Phase {
@@ -188,9 +205,9 @@ pub struct Download {
 #[derive(Default)]
 pub struct Transcripts {
     by_att: HashMap<String, Transcript>,
-    /// When each line of a translation was said, where it was made from other lines than the
+    /// The lines a translation was made from, with their timings, where they aren't the
     /// transcript's own (Whisper's English).
-    ats: HashMap<String, Vec<u64>>,
+    ats: HashMap<String, Vec<Section>>,
     pub download: Option<Download>,
 }
 
@@ -231,11 +248,11 @@ impl Transcripts {
         self.by_att.iter_mut()
     }
 
-    pub fn translated_ats(&self, att: &str) -> Option<&[u64]> {
+    pub fn translated_ats(&self, att: &str) -> Option<&[Section]> {
         self.ats.get(att).map(Vec::as_slice)
     }
 
-    pub fn set_translated_ats(&mut self, att: &str, ats: Vec<u64>) {
+    pub fn set_translated_ats(&mut self, att: &str, ats: Vec<Section>) {
         self.ats.insert(att.to_string(), ats);
     }
 
@@ -321,24 +338,40 @@ fn words(line: &str) -> Vec<(&str, bool)> {
     out
 }
 
-/// When each word is spoken: each line's span shared out by its words' lengths, the last line
-/// running to `end`, or at the pace of the lines before it when that's unknown.
-fn word_ats(lines: &[Vec<(&str, bool)>], ats: &[u64], end: u64) -> Vec<u64> {
+/// How long the last timed piece of a line is taken to last, where nothing follows it.
+const LAST_PIECE_MS: u64 = 350;
+
+/// When each word is spoken. A line said as `timing`'s own text takes its pieces' times, a word
+/// starting part way into a piece that far into it; any other (a translation) shares out the
+/// span its source was spoken over by word length, as does a line with no times, running to the
+/// next line or `end`, or at the pace of the lines before when that's unknown.
+fn word_ats(texts: &[&str], lines: &[Vec<(&str, bool)>], timing: &[Section], end: u64) -> Vec<u64> {
     let weight = |w: &str| w.chars().count() as f32 + 1.;
     let weights: Vec<f32> = lines.iter().map(|l| l.iter().map(|(w, _)| weight(w)).sum()).collect();
     let (mut spoken, mut said) = (0., 0.);
-    for i in 1..lines.len().min(ats.len()) {
-        spoken += ats[i].saturating_sub(ats[i - 1]) as f32;
+    for i in 1..lines.len().min(timing.len()) {
+        spoken += timing[i].at.saturating_sub(timing[i - 1].at) as f32;
         said += weights[i - 1];
     }
     let pace = if said > 0. && spoken > 0. { spoken / said } else { 65. };
     let mut out = Vec::with_capacity(lines.iter().map(Vec::len).sum());
     for (i, line) in lines.iter().enumerate() {
-        let Some(&start) = ats.get(i) else {
+        let Some(src) = timing.get(i) else {
             out.extend(std::iter::repeat_n(u64::MAX, line.len()));
             continue;
         };
-        let stop = ats.get(i + 1).copied().unwrap_or(end);
+        let next = timing.get(i + 1).map_or(end, |s| s.at);
+        if !src.times.is_empty() && texts.get(i).is_some_and(|t| *t == src.text) {
+            let base = texts[i].as_ptr() as usize;
+            for (w, _) in line {
+                out.push(piece_at(&src.times, (w.as_ptr() as usize - base) as u32, next));
+            }
+            continue;
+        }
+        let (start, stop) = match (src.times.first(), src.times.last()) {
+            (Some(a), Some(b)) => (a.ms.max(src.at), (b.ms + LAST_PIECE_MS).min(next.max(b.ms))),
+            _ => (src.at, next),
+        };
         let span = if stop > start { (stop - start) as f32 } else { weights[i] * pace };
         let mut gone = 0.;
         for (w, _) in line {
@@ -346,7 +379,25 @@ fn word_ats(lines: &[Vec<(&str, bool)>], ats: &[u64], end: u64) -> Vec<u64> {
             gone += weight(w);
         }
     }
+    // Alignment can put a piece a little before the one ahead of it.
+    let mut floor = 0;
+    for at in out.iter_mut().filter(|a| **a != u64::MAX) {
+        floor = (*at).max(floor);
+        *at = floor;
+    }
     out
+}
+
+/// When the byte at `off` was said: its piece's time, or that far between it and the next.
+fn piece_at(times: &[Timed], off: u32, next_line: u64) -> u64 {
+    let j = times.partition_point(|t| t.off <= off);
+    let Some(p) = j.checked_sub(1).map(|j| times[j]) else { return times[0].ms };
+    let into = off.saturating_sub(p.off);
+    if into == 0 || into >= p.len {
+        return p.ms;
+    }
+    let after = times.get(j).map_or((p.ms + LAST_PIECE_MS).min(next_line.max(p.ms)), |t| t.ms.max(p.ms));
+    p.ms + ((after - p.ms) as f32 * into as f32 / p.len as f32) as u64
 }
 
 /// The index of the section under the playhead, while playing.
@@ -465,7 +516,7 @@ pub fn view(
     duration: u64,
     select: Option<crate::select::Key>,
     tr: Option<&crate::translation::Translation>,
-    tr_ats: Option<&[u64]>,
+    tr_ats: Option<&[Section]>,
     follow: &Follow,
     on_seek: Rc<dyn Fn(u64, &mut Window, &mut App)>,
     on_translate: Rc<dyn Fn(crate::translation::Act, &mut Window, &mut App)>,
@@ -515,20 +566,21 @@ pub fn view(
             let src = source(sections);
             let translated = tr.and_then(|t| t.text(&src));
             let tag = tr.filter(|t| t.source == src).and_then(crate::translation::tag);
-            let section_ats: Rc<[u64]> = sections.iter().map(|s| s.at).collect();
             // A line per sentence when the translation kept them, so playback lights both.
             let lines: Option<Vec<&str>> = translated.map(|t| t.split('\n').collect());
-            let line_ats: Option<Rc<[u64]>> = lines.as_ref().and_then(|l| match tr_ats {
-                Some(a) if a.len() == l.len() => Some(a.into()),
-                _ if l.len() == sections.len() => Some(section_ats.clone()),
+            let line_ats: Option<&[Section]> = lines.as_ref().and_then(|l| match tr_ats {
+                Some(a) if a.len() == l.len() => Some(a),
+                _ if l.len() == sections.len() => Some(sections.as_slice()),
                 _ => None,
             });
             // Read along: past words bright, the spoken one on a pill gliding word to word, the
             // rest dimmed while it plays (or sits paused part way).
             let active = playing || (pos > 0 && (duration == 0 || pos < duration));
-            let paragraph = |key: &str, texts: Vec<&str>, ats: Option<Rc<[u64]>>, base: Look, tag: Option<Atom>, sel: Option<crate::select::Key>| {
-                let split: Vec<Vec<(&str, bool)>> = texts.iter().map(|t| words(t.trim())).collect();
-                let word_ats: Option<Rc<[u64]>> = ats.as_deref().map(|a| word_ats(&split, a, duration).into());
+            let paragraph = |key: &str, texts: Vec<&str>, timing: Option<&[Section]>, base: Look, tag: Option<Atom>, sel: Option<crate::select::Key>| {
+                let texts: Vec<&str> = texts.iter().map(|t| t.trim()).collect();
+                let split: Vec<Vec<(&str, bool)>> = texts.iter().map(|t| words(t)).collect();
+                let word_ats: Option<Rc<[u64]>> = timing.map(|t| word_ats(&texts, &split, t, duration).into());
+                let ats: Option<Vec<u64>> = timing.map(|t| t.iter().map(|s| s.at).collect());
                 follow.lit.set(ats.as_deref().and_then(|a| current(a, pos, active)));
                 let lit = word_ats.as_deref().and_then(|a| current(a, pos, active));
                 let fade = follow.speak(lit);
@@ -606,7 +658,7 @@ pub fn view(
             let originals: Vec<&str> = sections.iter().map(|s| s.text.as_str()).collect();
             let body = match lines {
                 Some(lines) => div().children(lang_row).child(paragraph("transcript-tr", lines, line_ats, big, tag, select)),
-                None => div().children(lang_row).child(paragraph("transcript", originals, Some(section_ats), big, tag, select)),
+                None => div().children(lang_row).child(paragraph("transcript", originals, Some(sections.as_slice()), big, tag, select)),
             };
             body.into_any_element()
         }
@@ -658,16 +710,17 @@ const ENDS: [char; 9] = ['.', '!', '?', '\u{2026}', '\u{3002}', '\u{FF01}', '\u{
 /// Past this, a sentence with no end in sight breaks at its next piece.
 const LONGEST: usize = 180;
 
-/// Whisper's pieces (about 30 characters each) as sentences, each timed by its first piece.
-/// Casual speech often comes back unpunctuated, each new sentence only capitalised: those get
-/// their full stop, so neither the reader nor a translation model sees run-ons.
-pub fn sentences<'a>(pieces: impl IntoIterator<Item = (&'a str, u64)>, lang: &str) -> Vec<Section> {
+/// Whisper's pieces (about 30 characters each) as sentences, each timed by its first piece and
+/// keeping its tokens' times. Casual speech often comes back unpunctuated, each new sentence only
+/// capitalised: those get their full stop, so neither the reader nor a translation model sees
+/// run-ons.
+pub fn sentences<'a>(pieces: impl IntoIterator<Item = Piece<'a>>, lang: &str) -> Vec<Section> {
     // German capitalises every noun, so a capital there starts nothing.
     let capitals_start = !matches!(lang, "de" | "lb");
     let mut out: Vec<Section> = Vec::new();
     let mut open = false;
-    for (text, at) in pieces {
-        let text = text.trim();
+    for Piece { text: raw, at, tokens } in pieces {
+        let text = raw.trim();
         if text.is_empty() {
             continue;
         }
@@ -675,21 +728,51 @@ pub fn sentences<'a>(pieces: impl IntoIterator<Item = (&'a str, u64)>, lang: &st
         let capital = capitals_start
             && first.chars().next().is_some_and(char::is_uppercase)
             && !matches!(first.trim_end_matches([',', '.', '!', '?']), "I" | "I'm" | "I'll" | "I've" | "I'd"); // i18n-exempt: words the speech is matched against
+        let lead = raw.len() - raw.trim_start().len();
         match out.last_mut() {
             Some(last) if open && !(capital || last.text.len() > LONGEST) => {
                 last.text.push(' ');
+                let base = last.text.len();
                 last.text.push_str(text);
+                last.times.extend(timed(raw, lead, text.len(), &tokens, base));
             }
             Some(last) if open && capital => {
                 if last.text.ends_with(',') {
                     last.text.pop();
                 }
                 last.text.push('.');
-                out.push(Section { text: text.to_string(), at });
+                out.push(Section { text: text.to_string(), at, times: timed(raw, lead, text.len(), &tokens, 0) });
             }
-            _ => out.push(Section { text: text.to_string(), at }),
+            _ => out.push(Section { text: text.to_string(), at, times: timed(raw, lead, text.len(), &tokens, 0) }),
         }
         open = !text.ends_with(ENDS);
+    }
+    out
+}
+
+/// A piece's tokens placed in its trimmed text (`lead` bytes in, `len` long), which starts `base`
+/// bytes into its sentence. Tokens that don't spell the piece out are left untimed.
+fn timed(raw: &str, lead: usize, len: usize, tokens: &[(&str, u64)], base: usize) -> Vec<Timed> {
+    let mut rest = raw;
+    for (tok, _) in tokens {
+        match rest.strip_prefix(tok) {
+            Some(r) => rest = r,
+            None => return Vec::new(),
+        }
+    }
+    if !rest.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(tokens.len());
+    let mut at = 0;
+    for &(tok, ms) in tokens {
+        let start = at + (tok.len() - tok.trim_start().len());
+        let stop = (at + tok.trim_end().len()).max(start);
+        at += tok.len();
+        let (start, stop) = (start.max(lead) - lead, stop.saturating_sub(lead).min(len));
+        if stop > start {
+            out.push(Timed { off: (base + start) as u32, len: (stop - start) as u32, ms });
+        }
     }
     out
 }
@@ -720,6 +803,10 @@ pub fn supported(att: &vector_core::Attachment, tags_read: bool, music: bool) ->
 mod tests {
     use super::*;
 
+    fn untimed<'a>(pieces: impl IntoIterator<Item = (&'a str, u64)>) -> Vec<Piece<'a>> {
+        pieces.into_iter().map(|(text, at)| Piece { text, at, tokens: Vec::new() }).collect()
+    }
+
     fn texts(s: &[Section]) -> Vec<&str> {
         s.iter().map(|s| s.text.as_str()).collect()
     }
@@ -727,26 +814,26 @@ mod tests {
     #[test]
     fn unpunctuated_speech_gets_its_sentences_back() {
         let pieces = [("Então, eu vou falar aqui", 0), (" Deixa eu só ler aqui", 1500), (" o que você mandou", 2600), (" O seu sonho foi muito fofo", 4000)];
-        let s = sentences(pieces, "pt");
+        let s = sentences(untimed(pieces), "pt");
         assert_eq!(texts(&s), ["Então, eu vou falar aqui.", "Deixa eu só ler aqui o que você mandou.", "O seu sonho foi muito fofo"]);
         assert_eq!(s.iter().map(|s| s.at).collect::<Vec<_>>(), [0, 1500, 4000]);
     }
 
     #[test]
     fn punctuation_and_the_english_i_are_kept() {
-        let s = sentences([("I think so.", 0), ("I'm sure", 900), (" I will go", 1800)], "en");
+        let s = sentences(untimed([("I think so.", 0), ("I'm sure", 900), (" I will go", 1800)]), "en");
         assert_eq!(texts(&s), ["I think so.", "I'm sure I will go"]);
     }
 
     #[test]
     fn german_nouns_start_no_sentence() {
-        let s = sentences([("ich habe einen", 0), (" Hund gesehen", 900)], "de");
+        let s = sentences(untimed([("ich habe einen", 0), (" Hund gesehen", 900)]), "de");
         assert_eq!(texts(&s), ["ich habe einen Hund gesehen"]);
     }
 
     #[test]
     fn portuguese_names_its_country_by_its_words() {
-        let say = |t: &str| vec![Section { text: t.into(), at: 0 }];
+        let say = |t: &str| vec![Section { text: t.into(), ..Default::default() }];
         assert_eq!(portuguese_country(&say("A gente tava numa viagem, você sabe")), "BR");
         assert_eq!(portuguese_country(&say("Estou a ver o comboio, tu vens?")), "PT");
         assert_eq!(portuguese_country(&say("Bom dia")), "BR");
@@ -792,14 +879,60 @@ mod read_along_tests {
         assert_eq!(words("买了 iPhone了"), [("买", false), ("了", false), ("iPhone", true), ("了", false)]);
     }
 
+    fn at(at: u64, text: &str) -> Section {
+        Section { text: text.into(), at, times: Vec::new() }
+    }
+
+    fn ats(texts: &[&str], timing: &[Section], end: u64) -> Vec<u64> {
+        let lines: Vec<_> = texts.iter().map(|t| words(t)).collect();
+        word_ats(texts, &lines, timing, end)
+    }
+
     #[test]
-    fn words_share_their_line_by_length_and_the_last_runs_to_the_end() {
-        let lines = vec![words("aaa bbbbbbb"), words("cc")];
-        let at = word_ats(&lines, &[1000, 3000], 4000);
-        assert_eq!(at, [1000, 1666, 3000]);
+    fn untimed_words_share_their_line_by_length_and_the_last_runs_to_the_end() {
+        assert_eq!(ats(&["aaa bbbbbbb", "cc"], &[at(1000, "aaa bbbbbbb"), at(3000, "cc")], 4000), [1000, 1666, 3000]);
         // An unknown length: the last line goes at the pace of the ones before.
-        let lines = vec![words("aaa bbbbbbb"), words("ccc ddd")];
-        assert_eq!(word_ats(&lines, &[0, 1200], 0), [0, 400, 1200, 1600]);
+        assert_eq!(ats(&["aaa bbbbbbb", "ccc ddd"], &[at(0, "x"), at(1200, "y")], 0), [0, 400, 1200, 1600]);
+    }
+
+    fn whisper(pieces: &[(&'static str, u64, &[(&'static str, u64)])]) -> Vec<Section> {
+        let pieces = pieces.iter().map(|&(text, at, tokens)| Piece { text, at, tokens: tokens.to_vec() });
+        sentences(pieces, "en")
+    }
+
+    #[test]
+    fn spoken_words_take_their_tokens_times_and_a_pause_holds() {
+        let s = whisper(&[
+            (" Hey, it's me.", 60, &[(" Hey", 120), (",", 360), (" it", 660), ("'s", 740), (" me", 900), (".", 1360)]),
+            (" So I picked up the sourdough", 6000, &[(" So", 6240), (" I", 6320), (" picked", 6540), (" up", 6740), (" the", 6860), (" sour", 7120), ("d", 7260), ("ough", 7260)]),
+        ]);
+        assert_eq!(s.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Hey, it's me.", "So I picked up the sourdough"]);
+        let texts: Vec<&str> = s.iter().map(|s| s.text.as_str()).collect();
+        // \"So\" waits out the silence after \"me.\" rather than starting where the piece does.
+        assert_eq!(ats(&texts, &s, 9000), [120, 660, 900, 6240, 6320, 6540, 6740, 6860, 7120]);
+    }
+
+    #[test]
+    fn a_character_part_way_into_its_token_is_said_that_far_in() {
+        let s = whisper(&[("我们走吧", 0, &[("我们", 1000), ("走", 1400), ("吧", 1600)])]);
+        let texts = [s[0].text.as_str()];
+        assert_eq!(ats(&texts, &s, 3000), [1000, 1200, 1400, 1600]);
+    }
+
+    #[test]
+    fn tokens_that_dont_spell_the_text_leave_it_estimated() {
+        let s = whisper(&[(" one two", 0, &[(" one", 100), (" tw", 500)])]);
+        assert!(s[0].times.is_empty());
+    }
+
+    #[test]
+    fn a_translation_is_spread_over_the_speech_of_its_line() {
+        let s = whisper(&[
+            (" Hey there.", 0, &[(" Hey", 500), (" there", 900), (".", 1200)]),
+            (" Bye.", 5000, &[(" Bye", 5100), (".", 5400)]),
+        ]);
+        // The pause after line one isn't spoken: its words fit in 500..1550, not 500..5000.
+        assert_eq!(ats(&["Hallo du da.", "Tschüss."], &s, 6000), [500, 984, 1226, 5100]);
     }
 
     #[test]
