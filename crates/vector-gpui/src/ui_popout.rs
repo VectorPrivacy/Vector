@@ -163,6 +163,16 @@ impl VectorApp {
     pub(crate) fn popout_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let item = self.popout.item.clone()?;
         let win = Self::win(window);
+        {
+            let mut m = self.media.borrow_mut();
+            if let Some(sh) = m.audio.transcripts.get(&item.att).map(|t| t.pop.scroll.clone()) {
+                let b = sh.bounds();
+                let by = |d: f32| crate::transcript::Follow::scroll_by(&sh, d);
+                if m.audio.follow(true, Some(&item.att), f32::from(b.top()), f32::from(b.bottom()), by) {
+                    window.request_animation_frame();
+                }
+            }
+        }
         let media = self.media.borrow();
         // A clip that played to its end leaves on its own.
         if item.kind == Kind::Video
@@ -475,15 +485,25 @@ impl VectorApp {
                 None,
                 translations.get(&crate::translation::voice_key(&item.att)),
                 media.audio.transcripts.translated_ats(&item.att),
+                &t.pop,
                 Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
                 Rc::new(move |a, w, cx| on_tr(Act::Translate(a), w, cx)),
             ) {
+                let att = item.att.clone();
                 panels.push(
                     div()
                         .id("popout-transcript")
                         .mt(px(10.))
                         .max_h(px(180.))
                         .overflow_y_scroll()
+                        .track_scroll(&t.pop.scroll)
+                        .on_scroll_wheel(move |_, _, _| {
+                            if let Ok(mut m) = crate::media::shared().try_borrow_mut()
+                                && let Some(t) = m.audio.transcripts.get_mut(&att)
+                            {
+                                t.pop.hold();
+                            }
+                        })
                         .text_size(px(14.4))
                         .child(v)
                         .into_any_element(),

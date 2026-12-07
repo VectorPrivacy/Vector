@@ -5230,6 +5230,7 @@ impl VectorApp {
     }
 
     fn land_on(&mut self, ix: usize, id: String, cx: &mut Context<Self>) {
+        self.media.borrow_mut().audio.hold_chat_transcripts();
         let view = self.timeline.viewport_bounds();
         match self.timeline.bounds_for_item(ix) {
             // Already in full view: only the highlight.
@@ -7482,6 +7483,14 @@ impl VectorApp {
         self.video_tick(window, cx);
         if self.media.borrow_mut().audio.tick() || self.rec.animating() {
             window.request_animation_frame();
+        }
+        {
+            let tl = self.timeline.clone();
+            let view = tl.viewport_bounds();
+            let glide = |d: f32| tl.scroll_by(px(d));
+            if self.media.borrow_mut().audio.follow(false, None, f32::from(view.top()), f32::from(view.bottom()), glide) {
+                window.request_animation_frame();
+            }
         }
         self.catch_up_read(window, cx);
         if self.media.borrow_mut().pressed() {
@@ -11876,7 +11885,12 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
         }
         let (app, rows) = (app.clone(), ev.visible_range.clone());
         cx.defer(move |cx| {
-            app.update(cx, |app, cx| app.translate_auto_scan(Some(rows), cx)).ok();
+            app.update(cx, |app, cx| {
+                // The reader's scroll holds the transcripts where they put them.
+                app.media.borrow_mut().audio.hold_chat_transcripts();
+                app.translate_auto_scan(Some(rows), cx)
+            })
+            .ok();
         });
     });
     state

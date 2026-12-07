@@ -38,6 +38,9 @@ impl VectorApp {
             }
             return;
         }
+        if matches!(ev, Ev::Down(_) | Ev::Wheel(_)) || (matches!(ev, Ev::Move(_)) && self.bar.dragging) {
+            self.media.borrow_mut().audio.hold_chat_transcripts();
+        }
         let bar = &mut self.bar;
         let th = bar.track_h();
         match ev {

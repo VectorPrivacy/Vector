@@ -35,6 +35,100 @@ pub struct Transcript {
     since: Instant,
     /// The card's natural height as last laid out, which the slide runs to.
     height: Rc<std::cell::Cell<f32>>,
+    /// The spoken line kept in view, in the timeline and in the pop-out.
+    pub chat: Follow,
+    pub pop: Follow,
+}
+
+/// How long a scroll, a jump or a click on a line keeps the view where the reader put it.
+pub const HOLD: Duration = Duration::from_secs(4);
+const GLIDE_MS: f32 = 450.;
+/// Where the spoken line settles, as a share of the view's height from its top.
+const SETTLE: f32 = 0.3;
+
+/// Keeps the spoken line in view: a glide to it each time a new one lights, unless the reader
+/// scrolled or jumped within [`HOLD`].
+pub struct Follow {
+    /// The view's own scroller, where it has one (the pop-out's).
+    pub scroll: gpui::ScrollHandle,
+    /// The lit line as last painted.
+    mark: Rc<std::cell::Cell<Option<crate::inline::Mark>>>,
+    /// Which line that is.
+    lit: std::cell::Cell<Option<usize>>,
+    followed: Option<usize>,
+    held_until: Option<Instant>,
+    /// Started, the whole distance, and how much of it is scrolled.
+    glide: Option<(Instant, f32, f32)>,
+}
+
+impl Default for Follow {
+    fn default() -> Self {
+        Follow {
+            scroll: gpui::ScrollHandle::new(),
+            mark: Default::default(),
+            lit: Default::default(),
+            followed: None,
+            held_until: None,
+            glide: None,
+        }
+    }
+}
+
+impl Follow {
+    /// `by` for [`Follow::step`] on [`Follow::scroll`].
+    pub fn scroll_by(scroll: &gpui::ScrollHandle, d: f32) {
+        let max = f32::from(scroll.max_offset().y).max(0.);
+        let y = (-f32::from(scroll.offset().y) + d).clamp(0., max);
+        scroll.set_offset(gpui::point(px(0.), px(-y)));
+    }
+
+    pub fn hold(&mut self) {
+        self.held_until = Some(Instant::now() + HOLD);
+        self.glide = None;
+    }
+
+    /// One frame over a view spanning `top..bottom` in window pixels; `by` scrolls the content
+    /// up by that many pixels. True while gliding.
+    pub fn step(&mut self, playing: bool, top: f32, bottom: f32, mut by: impl FnMut(f32)) -> bool {
+        let mark = self.mark.take();
+        let held = self.held_until.is_some_and(|t| Instant::now() < t);
+        if let Some(d) = follow_by(mark, self.lit.get(), self.followed, playing, held, top, bottom) {
+            self.followed = self.lit.get();
+            self.glide = (d.abs() >= 1.).then(|| (Instant::now(), d, 0.));
+        }
+        if !playing {
+            self.followed = None;
+        }
+        if let Some((t, total, done)) = &mut self.glide {
+            let x = (t.elapsed().as_secs_f32() * 1000. / GLIDE_MS).min(1.);
+            let want = *total * (1. - (1. - x).powi(3));
+            by(want - *done);
+            *done = want;
+            if x >= 1. {
+                self.glide = None;
+            }
+        }
+        self.glide.is_some()
+    }
+}
+
+/// How far to scroll so a newly lit line settles in a `top..bottom` view, when its paragraph is
+/// on screen and the reader isn't holding the view.
+fn follow_by(
+    mark: Option<crate::inline::Mark>,
+    lit: Option<usize>,
+    followed: Option<usize>,
+    playing: bool,
+    held: bool,
+    top: f32,
+    bottom: f32,
+) -> Option<f32> {
+    let m = mark?;
+    let h = bottom - top;
+    if !playing || held || lit.is_none() || lit == followed || h <= 0. || m.box_bottom <= top || m.box_top >= bottom {
+        return None;
+    }
+    Some(m.top - (top + h * SETTLE))
 }
 
 impl Transcript {
@@ -90,11 +184,19 @@ impl Transcripts {
             _ => {
                 self.by_att.insert(
                     att.to_string(),
-                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), height: Default::default() },
+                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), height: Default::default(), chat: Follow::default(), pop: Follow::default() },
                 );
                 Some(Job { att: att.to_string() })
             }
         }
+    }
+
+    pub fn get_mut(&mut self, att: &str) -> Option<&mut Transcript> {
+        self.by_att.get_mut(att)
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&String, &mut Transcript)> {
+        self.by_att.iter_mut()
     }
 
     pub fn translated_ats(&self, att: &str) -> Option<&[u64]> {
@@ -106,7 +208,7 @@ impl Transcripts {
     }
 
     pub fn landed(&mut self, att: &str, phase: Phase) {
-        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), height: Default::default() });
+        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), height: Default::default(), chat: Follow::default(), pop: Follow::default() });
     }
 
     pub fn progress(&mut self, pct: u32) {
@@ -252,6 +354,7 @@ pub fn view(
     select: Option<crate::select::Key>,
     tr: Option<&crate::translation::Translation>,
     tr_ats: Option<&[u64]>,
+    follow: &Follow,
     on_seek: Rc<dyn Fn(u64, &mut Window, &mut App)>,
     on_translate: Rc<dyn Fn(crate::translation::Act, &mut Window, &mut App)>,
 ) -> Option<AnyElement> {
@@ -310,6 +413,8 @@ pub fn view(
             });
             let paragraph = |key: &str, texts: Vec<&str>, ats: Option<Rc<[u64]>>, base: Look, tag: Option<Atom>, sel: Option<crate::select::Key>| {
                 let lit = ats.as_deref().and_then(|a| current(a, pos, playing));
+                follow.lit.set(lit);
+                let mut marked = None;
                 let mut atoms = Vec::with_capacity(texts.len() * 2 + 1);
                 for (i, text) in texts.iter().enumerate() {
                     if i > 0 {
@@ -317,6 +422,7 @@ pub fn view(
                     }
                     let mut look = base.clone();
                     if lit == Some(i) {
+                        marked = Some(atoms.len());
                         look.color = accent;
                         look.bg = Some(accent.opacity(0.16));
                     }
@@ -327,8 +433,11 @@ pub fn view(
                     atoms.extend([Atom::Gap(4.), tag]);
                 }
                 let (on_seek, on_translate) = (on_seek.clone(), on_translate.clone());
-                let el = crate::inline::inline(atoms, base)
-                    .dir_auto()
+                let mut el = crate::inline::inline(atoms, base).dir_auto();
+                if let Some(at) = marked {
+                    el = el.report_mark(at, follow.mark.clone());
+                }
+                let el = el
                     .id(SharedString::from(format!("{key}-{id}")))
                     .on_click(Rc::new(move |t, w, cx| match t {
                         Target::Seek(i) => {
@@ -496,5 +605,33 @@ mod tests {
         assert_eq!(portuguese_country(&say("A gente tava numa viagem, você sabe")), "BR");
         assert_eq!(portuguese_country(&say("Estou a ver o comboio, tu vens?")), "PT");
         assert_eq!(portuguese_country(&say("Bom dia")), "BR");
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use crate::inline::Mark;
+
+    fn mark(top: f32) -> Option<Mark> {
+        Some(Mark { top, bottom: top + 22., box_top: 100., box_bottom: 900. })
+    }
+
+    #[test]
+    fn a_new_line_settles_near_the_top() {
+        let d = follow_by(mark(700.), Some(5), Some(4), true, false, 0., 1000.).unwrap();
+        assert_eq!(d, 400.);
+    }
+
+    #[test]
+    fn the_reader_holds_the_view() {
+        assert_eq!(follow_by(mark(700.), Some(5), Some(4), true, true, 0., 1000.), None);
+        assert_eq!(follow_by(mark(700.), Some(5), Some(5), true, false, 0., 1000.), None);
+        assert_eq!(follow_by(mark(700.), Some(5), None, false, false, 0., 1000.), None);
+    }
+
+    #[test]
+    fn a_card_scrolled_away_is_left_alone() {
+        assert_eq!(follow_by(mark(700.), Some(5), None, true, false, 950., 1900.), None);
     }
 }

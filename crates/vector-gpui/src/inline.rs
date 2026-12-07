@@ -305,6 +305,17 @@ pub struct Inline {
     centre: bool,
     /// Its pictures hold their first frame until their row is hovered (`data-motion="hover"`).
     held: bool,
+    /// Told where this atom's lines sit as painted.
+    mark: Option<(usize, Rc<std::cell::Cell<Option<Mark>>>)>,
+}
+
+/// Where an atom's lines and the whole paragraph were painted, in window pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub top: f32,
+    pub bottom: f32,
+    pub box_top: f32,
+    pub box_bottom: f32,
 }
 
 pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
@@ -322,6 +333,7 @@ pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
         dir_auto: false,
         centre: false,
         held: false,
+        mark: None,
     }
 }
 
@@ -388,6 +400,12 @@ impl Inline {
     /// Selectable, as this paragraph of a message.
     pub fn selectable(mut self, key: crate::select::Key) -> Self {
         self.select = Some(key);
+        self
+    }
+
+    /// `cell` learns where atom `atom` is each time this paints.
+    pub fn report_mark(mut self, atom: usize, cell: Rc<std::cell::Cell<Option<Mark>>>) -> Self {
+        self.mark = Some((atom, cell));
         self
     }
 
@@ -1451,6 +1469,19 @@ impl Element for Inline {
         cx: &mut App,
     ) {
         let s = laid.borrow();
+        if let Some((atom, cell)) = &self.mark {
+            let y0 = f32::from(bounds.origin.y);
+            let mut hit = s.lines.iter().filter(|l| l.items.iter().any(|p| p.atom == *atom));
+            if let Some(first) = hit.next() {
+                let last = hit.last().unwrap_or(first);
+                cell.set(Some(Mark {
+                    top: y0 + first.top,
+                    bottom: y0 + last.top + last.height,
+                    box_top: y0,
+                    box_bottom: f32::from(bounds.bottom()),
+                }));
+            }
+        }
         let mask = window.content_mask().bounds;
         let shown = |line: &Line| {
             let top = bounds.origin.y + px(line.top);
