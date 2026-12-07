@@ -473,6 +473,8 @@ pub enum Act {
     Share(bool),
     /// A sharer's tile tapped: their screen on the stage, or off it.
     Pick(String),
+    /// A sharer's face in the folded stage tapped: the stage opens on their screen.
+    Watch(String),
     HideScreen,
     Expand,
     /// The stage's screen fills the window, or goes back.
@@ -587,6 +589,18 @@ pub fn members(voice: &Voice, store: &Store, community: &str, channel: &str, on:
         );
     }
     list.into_any_element()
+}
+
+/// A face's small recording dot while they share their screen.
+fn live_dot(size: f32) -> gpui::Div {
+    div()
+        .size(px(size + 4.))
+        .rounded_full()
+        .bg(c(BADGE_RING))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().size(px(size)).rounded_full().bg(c(crate::call::DANGER)))
 }
 
 fn live_tag(size: f32, line: f32, pad: f32) -> impl IntoElement {
@@ -1211,7 +1225,7 @@ fn face(
     camera: Option<(f32, f32)>,
     community: &str,
     channel: &str,
-    pick: bool,
+    pick: Option<Act>,
     on: &OnAct,
     anchors: &crate::kit::Anchors,
 ) -> gpui::Stateful<gpui::Div> {
@@ -1223,7 +1237,7 @@ fn face(
         .relative()
         .flex_shrink_0()
         .cursor_pointer()
-        .on_click(click(on, if pick { Act::Pick(p.npub.clone()) } else { Act::Profile(p.npub.clone(), community.to_string(), key.clone()) }))
+        .on_click(click(on, pick.unwrap_or_else(|| Act::Profile(p.npub.clone(), community.to_string(), key.clone()))))
         .on_mouse_down(gpui::MouseButton::Right, menu(on, community, channel, &p.npub))
         .map(|d| match picture {
             Some((image, (w, h))) => d
@@ -1362,10 +1376,13 @@ pub fn stage(
                 .children(people.iter().take(shown).map(|p| {
                     let pending = session.is_some() && !connected(&p.npub);
                     let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
+                    let live = voice.sharing(p, me);
+                    let watch = (session.is_some() && live).then(|| Act::Watch(p.npub.clone()));
                     gpui::zoom(
-                        face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, false, on, anchors)
+                        face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, watch, on, anchors)
                             .tip(name_of(&p.npub))
-                            .when(pending, |d| d.opacity(0.5)),
+                            .when(pending, |d| d.opacity(0.5))
+                            .when(live, |d| d.child(live_dot(9.).absolute().top(px(-2.)).right(px(-2.)))),
                     )
                     .scale(0.92 + 0.08 * t)
                     .opacity(t)
@@ -1523,7 +1540,7 @@ pub fn stage(
                                     .child(name_of(&p.npub)),
                             ),
                         None => d
-                            .child(face(store, voice, seen, p, me, tr.avatar, None, community, channel, picks, on, anchors))
+                            .child(face(store, voice, seen, p, me, tr.avatar, None, community, channel, picks.then(|| Act::Pick(p.npub.clone())), on, anchors))
                             .child(name)
                             .children(note.map(|n| div().mt(px(-6.)).text_size(px(10.)).text_color(white_a(0.4)).child(n))),
                     })

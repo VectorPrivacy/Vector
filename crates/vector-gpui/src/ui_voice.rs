@@ -195,6 +195,10 @@ impl VectorApp {
                     npub
                 });
             }
+            Act::Watch(npub) => {
+                self.voice.focus = Some(npub);
+                self.voice.mode = crate::voice::StageMode::Expanded;
+            }
             Act::HideScreen => self.voice.focus = Some(String::new()),
             Act::Expand => self.voice.expanded = !self.voice.expanded,
             Act::Full(on) => {
