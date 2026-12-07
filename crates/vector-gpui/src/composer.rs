@@ -907,6 +907,19 @@ impl TextInput {
         self.replace_text_in_range(None, "", window, cx)
     }
 
+    /// A press in the padding around the field: as a press on its nearest line.
+    pub fn press_beside(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(b) = self.last_bounds else { return };
+        if b.contains(&event.position) {
+            return;
+        }
+        let mut e = event.clone();
+        e.position.x = e.position.x.clamp(b.left(), b.right() - px(1.));
+        e.position.y = e.position.y.clamp(b.top() + px(1.), b.bottom() - px(1.));
+        window.focus(&self.focus_handle, cx);
+        self.on_mouse_down(&e, window, cx);
+    }
+
     fn on_mouse_down(
         &mut self,
         event: &MouseDownEvent,

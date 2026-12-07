@@ -96,6 +96,28 @@ fn sort_stable<T>(items: &mut [T], keys: &mut Vec<(u64, u32)>, key: impl Fn(&T) 
 
 #[expect(missing_docs)]
 impl Scene {
+    /// Pixels each kind of primitive covers, clipped to its mask and the target, in targets:
+    /// quads, shadows, glyphs, pictures (and surfaces), paths, backdrops.
+    pub fn fill(&self, target: Size<ScaledPixels>) -> [f32; 6] {
+        let screen = Bounds { origin: Point::default(), size: target };
+        let whole = (target.width.0 * target.height.0).max(1.);
+        let area = |b: &Bounds<ScaledPixels>, m: &ContentMask<ScaledPixels>| {
+            let v = b.intersect(&m.bounds).intersect(&screen);
+            (v.size.width.0.max(0.) * v.size.height.0.max(0.)) / whole
+        };
+        let mut out = [0f32; 6];
+        out[0] = self.quads.iter().map(|q| area(&q.bounds, &q.content_mask)).sum::<f32>()
+            + self.underlines.iter().map(|u| area(&u.bounds, &u.content_mask)).sum::<f32>();
+        out[1] = self.shadows.iter().map(|s| area(&s.bounds.dilate(s.blur_radius * 2.), &s.content_mask)).sum();
+        out[2] = self.monochrome_sprites.iter().map(|g| area(&g.bounds, &g.content_mask)).sum::<f32>()
+            + self.subpixel_sprites.iter().map(|g| area(&g.bounds, &g.content_mask)).sum::<f32>();
+        out[3] = self.polychrome_sprites.iter().map(|p| area(&p.bounds, &p.content_mask)).sum::<f32>()
+            + self.surfaces.iter().map(|p| area(&p.bounds, &p.content_mask)).sum::<f32>();
+        out[4] = self.paths.iter().map(|p| area(&p.bounds, &p.content_mask)).sum();
+        out[5] = self.backdrops.iter().map(|b| area(&b.bounds, &b.content_mask)).sum();
+        out
+    }
+
     pub fn clear(&mut self) {
         self.paint_operations.clear();
         self.primitive_bounds.clear();

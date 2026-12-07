@@ -1521,6 +1521,7 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
+    input_locked: bool,
     touch_gestures: TouchGestureRecognizer,
     touch_scroll_moved: Option<Bounds<Pixels>>,
     touch_prediction_enabled: bool,
@@ -2743,6 +2744,7 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
+            input_locked: false,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -7776,7 +7778,20 @@ impl Window {
 
     /// Dispatch a mouse, keyboard, or touch event on the window.
     #[profiling::function]
+    /// Drops every input event while locked: pointer, touch, keys and scrolls alike.
+    pub fn lock_input(&mut self, locked: bool) {
+        self.input_locked = locked;
+    }
+
+    /// Whether [`Self::lock_input`] holds the window.
+    pub fn input_locked(&self) -> bool {
+        self.input_locked
+    }
+
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
+        if self.input_locked {
+            return DispatchEventResult { propagate: false, default_prevented: true };
+        }
         // Input wakes held animations onto the shared clock.
         if crate::elements::animations_asleep() {
             self.refresh();
@@ -8967,7 +8982,7 @@ impl Window {
         let handle = self.handle;
         let mut cx = cx.to_async();
         self.platform_window.set_back_handler(Box::new(move || {
-            handle.update(&mut cx, |_, window, cx| f(window, cx)).log_err();
+            handle.update(&mut cx, |_, window, cx| if !window.input_locked { f(window, cx) }).log_err();
         }));
         self.platform_window.set_back_enabled(true);
     }
@@ -13896,6 +13911,23 @@ pub mod draw_stats {
     /// How many platform draws since the last call, and their parts' summed time.
     pub fn present_parts_take() -> (u32, [std::time::Duration; 3]) {
         std::mem::take(&mut *PRESENT_PARTS.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    static FILL: Mutex<(u32, [f64; 7])> = Mutex::new((0, [0.; 7]));
+
+    /// A drawn frame's [`crate::Scene::fill`], and the share of the target it redrew.
+    pub fn fill(kinds: [f32; 6], redrawn: f32) {
+        let mut f = FILL.lock().unwrap_or_else(|e| e.into_inner());
+        f.0 += 1;
+        for (sum, v) in f.1.iter_mut().zip(kinds.into_iter().chain([redrawn])) {
+            *sum += f64::from(v);
+        }
+    }
+
+    /// Mean per frame since the last call of each [`fill`] figure, and how many frames.
+    pub fn fill_take() -> (u32, [f64; 7]) {
+        let (n, sums) = std::mem::take(&mut *FILL.lock().unwrap_or_else(|e| e.into_inner()));
+        (n, sums.map(|v| if n == 0 { 0. } else { v / f64::from(n) }))
     }
 
     static KEYBOARD: Mutex<Vec<(std::time::Duration, std::time::Duration)>> = Mutex::new(Vec::new());

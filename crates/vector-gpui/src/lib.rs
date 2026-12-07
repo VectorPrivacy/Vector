@@ -113,6 +113,7 @@ mod memprobe;
 mod model3d;
 mod nearview;
 mod trim;
+mod handoff;
 #[cfg(target_os = "linux")]
 mod vkselect;
 mod callvideo;
@@ -287,6 +288,7 @@ pub fn run() {
     // A fixture run without its own data dir keeps out of the real account's log.
     applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));
     log::info!("starting {}", env!("CARGO_PKG_VERSION"));
+    handoff::apply_at_launch();
     jxl_oxide::integration::register_image_decoding_hook();
     fitcache::install();
     let fixtures = args.fixtures.as_ref().map(|f| {

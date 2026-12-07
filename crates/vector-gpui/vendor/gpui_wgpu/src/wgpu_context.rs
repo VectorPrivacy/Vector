@@ -962,8 +962,30 @@ fn android_powervr() -> bool {
 }
 
 #[cfg(target_os = "android")]
-/// A system property, empty when unset.
+static PROPERTY_DEFAULTS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// What [`android_property`] gives for `key` while the system leaves it unset: an app's own
+/// choice, set before its first window, that `setprop` still overrides.
+#[cfg(target_os = "android")]
+pub fn set_android_property_default(key: &str, value: &str) {
+    let mut d = PROPERTY_DEFAULTS.lock().unwrap_or_else(|e| e.into_inner());
+    d.retain(|(k, _)| k != key);
+    d.push((key.to_string(), value.to_string()));
+}
+
+#[cfg(target_os = "android")]
+/// A system property, empty when unset (or the app's default for it).
 pub fn android_property(key: &std::ffi::CStr) -> String {
+    let set = system_property(key);
+    if !set.is_empty() {
+        return set;
+    }
+    let key = key.to_string_lossy();
+    PROPERTY_DEFAULTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()).unwrap_or_default()
+}
+
+#[cfg(target_os = "android")]
+fn system_property(key: &std::ffi::CStr) -> String {
     use std::ffi::{CStr, c_char, c_int};
     unsafe extern "C" {
         fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
