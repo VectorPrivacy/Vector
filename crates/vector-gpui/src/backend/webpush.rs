@@ -83,6 +83,13 @@ async fn write_state() {
     let _ = settle(call("writeState", &[state.to_string().into()])).await;
 }
 
+/// Rewrites what the service worker shows, as after Streamer Mode went live.
+pub fn refresh_state() {
+    if push::device().is_some() {
+        vector_core::db::spawn_bound(write_state());
+    }
+}
+
 /// Starts the browser's subscribe before returning: iOS allows it only within the tap.
 pub fn enable() -> impl Future<Output = Result<(), String>> {
     let started = call("enable", &[]);

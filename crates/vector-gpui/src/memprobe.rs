@@ -95,7 +95,27 @@ pub fn mem() -> serde_json::Value {
     })
 }
 
-#[cfg(not(target_os = "macos"))]
+/// The module's linear memory (it only grows) and the page's JavaScript heap where the browser
+/// reports one.
+#[cfg(target_family = "wasm")]
+pub fn mem() -> serde_json::Value {
+    use wasm_bindgen::JsCast;
+    let mb = |b: f64| (b / 1048576. * 10.).round() / 10.;
+    let linear = wasm_bindgen::memory()
+        .dyn_into::<js_sys::WebAssembly::Memory>()
+        .ok()
+        .and_then(|m| js_sys::Reflect::get(&m.buffer(), &"byteLength".into()).ok()) // i18n-exempt: JS property
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.);
+    let js = js_sys::Reflect::get(&js_sys::global(), &"performance".into()) // i18n-exempt: JS global
+        .and_then(|p| js_sys::Reflect::get(&p, &"memory".into())) // i18n-exempt: JS property
+        .and_then(|m| js_sys::Reflect::get(&m, &"usedJSHeapSize".into())) // i18n-exempt: JS property
+        .ok()
+        .and_then(|v| v.as_f64());
+    serde_json::json!({ "wasm": mb(linear), "js": js.map(mb) })
+}
+
+#[cfg(not(any(target_os = "macos", target_family = "wasm")))]
 pub fn mem() -> serde_json::Value {
     let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     let kb = |key: &str| rollup.lines().filter(|l| l.starts_with(key)).filter_map(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()).sum::<f64>();

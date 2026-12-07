@@ -404,3 +404,23 @@ where
     }
     rx
 }
+
+/// Whether this device can record: a browser keeps the microphone off outside a secure context,
+/// and Tor Browser leaves it out entirely.
+#[cfg(target_family = "wasm")]
+pub fn mic_available() -> bool {
+    thread_local! {
+        static AVAILABLE: bool = {
+            use js_sys::Reflect;
+            let nav = Reflect::get(&js_sys::global(), &"navigator".into()).unwrap_or_default();
+            let media = Reflect::get(&nav, &"mediaDevices".into()).unwrap_or_default();
+            media.is_object() && Reflect::get(&media, &"getUserMedia".into()).is_ok_and(|f| f.is_function())
+        };
+    }
+    AVAILABLE.with(|a| *a)
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn mic_available() -> bool {
+    true
+}

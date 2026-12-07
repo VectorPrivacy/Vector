@@ -798,8 +798,11 @@ mod autolock_ops;
 impl VectorApp {
     fn base(store: Store, live: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         // No bundled font draws the kaomoji (the picker's tab label among them); the system's
-        // first search for fonts that do cost ~20 ms inside the picker's first frame.
+        // first search for fonts that do cost ~20 ms inside the picker's first frame. The web has
+        // no system fonts to search, and a worker holding the text system traps the page's thread.
+        #[cfg(not(target_family = "wasm"))]
         let (text, ex) = (cx.text_system().clone(), cx.background_executor().clone());
+        #[cfg(not(target_family = "wasm"))]
         ex.clone()
             .spawn(async move {
                 ex.timer(std::time::Duration::from_secs(2)).await;
@@ -4168,7 +4171,17 @@ impl VectorApp {
                     .cloned()
                     .and_then(|v| serde_json::from_value::<vector_core::synced_prefs::StreamerSettings>(v).ok())
                 {
+                    let went_live = view.on && !self.store.borrow().streamer.on;
                     self.store.borrow_mut().streamer.set(&view);
+                    // A browser's shown notifications outlive the page: going live clears them,
+                    // and the service worker learns to hide what comes next.
+                    #[cfg(target_family = "wasm")]
+                    if went_live && self.live {
+                        backend::notify::account_gone("");
+                        backend::push::refresh_state();
+                    }
+                    #[cfg(not(target_family = "wasm"))]
+                    let _ = went_live;
                 }
             }
             "wallpaper_updated" => {
@@ -7355,6 +7368,8 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_family = "wasm")]
+        self.mirror_place();
         if std::mem::take(&mut self.translate_auto_due) {
             self.translate_auto_scan(None, cx);
         }
@@ -12309,7 +12324,7 @@ fn composer(
                         cx.listener(|app, _, window, cx| app.toggle_picker(None, window, cx)),
                     ),
                 ))
-                .when(!locked && (!hides_mic || previewing), |d| {
+                .when(!locked && (!hides_mic || previewing) && (send.0 || previewing || backend::mic_available()), |d| {
                     d.child(send_or_mic(
                         (send.0 || previewing, send.1),
                         rec.state == R::Pending,
@@ -16796,6 +16811,42 @@ impl VectorApp {
         ));
         self.popup = Some((popup, PopupAct::OpenWeb(url.to_string())));
         cx.notify();
+    }
+
+    /// The address bar says where the app is, in the deep-link grammar, so a reload or a shared
+    /// address opens the same place. Replaced, never pushed: Back is the app's own step.
+    #[cfg(target_family = "wasm")]
+    fn mirror_place(&self) {
+        // i18n-exempt: deep-link paths
+        let place = if !matches!(self.screen, Screen::Main) {
+            String::new()
+        } else if let Some(p) = &self.profile {
+            format!("profile/{}", p.npub)
+        } else if let Some(s) = &self.settings {
+            if s.cat.is_empty() { "settings".into() } else { format!("settings/{}", s.cat) }
+        } else if let Some(n) = &self.nexus {
+            n.details.as_ref().map_or_else(|| "nexus".into(), |app| format!("nexus/{app}"))
+        } else if let Some(c) = &self.community {
+            match &self.open {
+                Some(channel) => format!("go/c/{}/{channel}", c.id),
+                None => format!("go/c/{}", c.id),
+            }
+        } else if let Some(chat) = self.open.as_ref().filter(|c| c.starts_with("npub1")) {
+            format!("dm/{chat}")
+        } else if self.requests_tab {
+            "requests".into()
+        } else {
+            String::new()
+        };
+        // Compared with the live address: Back lands on an entry holding an older one.
+        let Some(w) = web_sys::window() else { return };
+        if w.location().hash().ok().as_deref().map(|h| h.strip_prefix('#').unwrap_or(h)) == Some(place.as_str()) {
+            return;
+        }
+        let (Ok(path), Ok(search), Ok(history)) = (w.location().pathname(), w.location().search(), w.history()) else { return };
+        let url = if place.is_empty() { format!("{path}{search}") } else { format!("{path}{search}#{place}") };
+        let state = history.state().unwrap_or(wasm_bindgen::JsValue::NULL);
+        let _ = history.replace_state_with_url(&state, "", Some(&url));
     }
 
     /// A link from the OS: held until an account is open.

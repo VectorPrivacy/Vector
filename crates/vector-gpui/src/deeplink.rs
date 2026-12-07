@@ -8,7 +8,17 @@ use std::path::Path;
 
 use futures::channel::mpsc::UnboundedSender;
 
+/// The place in the address bar a page opened at.
+#[cfg(target_family = "wasm")]
+pub fn from_args() -> Vec<String> {
+    let hash = web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default();
+    let Some(place) = hash.strip_prefix('#').filter(|p| !p.is_empty()) else { return Vec::new() };
+    let url = format!("{}{place}", vector_core::deep_link::WEB_BASE);
+    vector_core::deep_link::parse_deep_link(&url).map(|_| url).into_iter().collect()
+}
+
 /// The launch arguments that are Vector links.
+#[cfg(not(target_family = "wasm"))]
 pub fn from_args() -> Vec<String> {
     std::env::args()
         .skip(1)

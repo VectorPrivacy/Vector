@@ -484,11 +484,46 @@ fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Cont
             cx.open_window(options, |_, cx| cx.new(|_| GpuProbe)).expect("main window");
             return;
         }
-        cx.open_window(options, |window, cx| {
-            window.set_window_title("Vector"); // i18n-exempt: the app's name
-            cx.new(|cx| build(window, cx))
+        // The place in the address bar, read before the window's first frame rewrites it.
+        let (tx, mut links) = futures::channel::mpsc::unbounded::<String>();
+        for url in deeplink::from_args() {
+            tx.unbounded_send(url).ok();
+        }
+        let window = cx
+            .open_window(options, |window, cx| {
+                window.set_window_title("Vector"); // i18n-exempt: the app's name
+                cx.new(|cx| build(window, cx))
+            })
+            .expect("main window");
+        // And whenever one is typed or followed.
+        // Back is the app's own step (`on_system_back`): the address it lands on is a stale one,
+        // not a place to open.
+        let on_hash = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+            let back_at = web_sys::window()
+                .and_then(|w| js_sys::Reflect::get(&w, &"__gpuiBackAt".into()).ok())
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.);
+            if js_sys::Date::now() - back_at < 250. {
+                return;
+            }
+            for url in deeplink::from_args() {
+                tx.unbounded_send(url).ok();
+            }
+        });
+        if let Some(w) = web_sys::window() {
+            use wasm_bindgen::JsCast;
+            let _ = w.add_event_listener_with_callback("hashchange", on_hash.as_ref().unchecked_ref());
+        }
+        on_hash.forget();
+        cx.spawn(async move |cx| {
+            use futures::StreamExt;
+            while let Some(url) = links.next().await {
+                if window.update(cx, |app, window, cx| app.deep_link(&url, window, cx)).is_err() {
+                    break;
+                }
+            }
         })
-        .expect("main window");
+        .detach();
     });
 }
 

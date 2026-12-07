@@ -123,8 +123,8 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
         ));
     }
     let mut danger = vec![anchor("advanced", t::settings_section_advanced, t::settings_section_advanced_keys)];
-    // Test builds: the benchmark and the session's hitch report (`ui_perf.rs`).
-    if cfg!(feature = "test-build") {
+    // Test builds and the web: the benchmark and the session's hitch report (`ui_perf.rs`).
+    if cfg!(any(feature = "test-build", target_family = "wasm")) {
         danger.push(anchor("performance", t::settings_section_performance, t::settings_section_performance_keys));
     }
     danger.push(anchor("logs", t::settings_section_logs, t::settings_section_logs_keys));

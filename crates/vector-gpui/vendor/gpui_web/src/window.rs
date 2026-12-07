@@ -91,6 +91,9 @@ pub(crate) struct WebWindowInner {
     /// takes it, and Back pops it into the app's back handler.
     pub(crate) back_enabled: Cell<bool>,
     pub(crate) back_armed: Cell<bool>,
+    /// `history.length` once our entry was pushed: a popstate that changed it is a new
+    /// navigation (a typed fragment), not Back.
+    back_len: Cell<u32>,
     /// Cleared when the app had nowhere to go back to, so the next Back leaves the page.
     pub(crate) back_rearm: Cell<bool>,
     /// Polls focus while it sits in an iframe, since nothing reports it leaving one.
@@ -238,6 +241,7 @@ impl WebWindow {
             touch_tap_candidate: Cell::new(None),
             back_enabled: Cell::new(false),
             back_armed: Cell::new(false),
+            back_len: Cell::new(0),
             back_rearm: Cell::new(true),
             focus_poll: Cell::new(None),
             focus_tick: RefCell::new(None),
@@ -452,6 +456,7 @@ impl WebWindowInner {
             let _ = js_sys::Reflect::set(&state, &"gpuiBack".into(), &JsValue::TRUE);
             if push.call3(&history, &state, &JsValue::from_str(""), &JsValue::UNDEFINED).is_ok() {
                 self.back_armed.set(true);
+                self.back_len.set(history_len(&history));
             }
         }
     }
@@ -462,6 +467,13 @@ impl WebWindowInner {
             if !this.back_armed.replace(false) {
                 return;
             }
+            let history = js_sys::Reflect::get(this.browser_window.as_ref(), &"history".into()).unwrap_or_default();
+            if history_len(&history) != this.back_len.get() {
+                this.arm_back();
+                return;
+            }
+            // The app reads this to tell a Back from a typed address.
+            let _ = js_sys::Reflect::set(this.browser_window.as_ref(), &"__gpuiBackAt".into(), &JsValue::from_f64(js_sys::Date::now()));
             this.back_rearm.set(true);
             this.with_callback(|callbacks| &mut callbacks.back, |callback| callback());
             if this.back_rearm.get() {
@@ -802,6 +814,10 @@ fn document_visibility(browser_window: &web_sys::Window) -> WindowVisibility {
     } else {
         WindowVisibility::Hidden
     }
+}
+
+fn history_len(history: &JsValue) -> u32 {
+    js_sys::Reflect::get(history, &"length".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.) as u32
 }
 
 fn ios_standalone(browser_window: &web_sys::Window) -> bool {

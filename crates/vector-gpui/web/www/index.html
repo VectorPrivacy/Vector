@@ -165,12 +165,20 @@ async function boot() {
     // Asks the browser not to evict the account's storage under pressure. WebKit and Chromium
     // decide without asking; Firefox would prompt for it out of nowhere, so it isn't asked.
     if (!window.__vectorEnv?.firefox) navigator.storage?.persist?.().catch(() => {});
+    // Android Chromium runs WebAssembly without its optimiser when JIT is off for the site: it
+    // works, slowly, and a long load is the only sign.
+    const env = window.__vectorEnv || {};
+    const slowStart = env.android && env.chromium ? setTimeout(() => {
+        if (!crashed) window.__vectorHint?.('Still loading? Allowing JavaScript JIT for this site (icon left of the address > Permissions) makes Vector much faster.');
+    }, 10000) : 0;
     try {
         globalThis.__vectorPool = await startPool();
         await initWasm();
+        clearTimeout(slowStart);
+        window.__vectorUnhint?.();
         // The databases live in the page from here: the worker's copy of them can go.
         globalThis.__vectorPool.dbs = [];
-    } catch (e) { crash(e); }
+    } catch (e) { clearTimeout(slowStart); window.__vectorUnhint?.(); crash(e); }
 }
 async function claim() {
     if (/[?&]moved\b/.test(location.search)) return notice(MOVED);

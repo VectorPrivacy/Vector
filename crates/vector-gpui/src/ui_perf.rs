@@ -112,7 +112,16 @@ fn device() -> String {
             p(c"ro.build.version.sdk")
         ) // i18n-exempt: diagnostic report
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_family = "wasm")]
+    {
+        let ua = js_sys::Reflect::get(&js_sys::global(), &"navigator".into()) // i18n-exempt: JS global
+            .and_then(|n| js_sys::Reflect::get(&n, &"userAgent".into())) // i18n-exempt: JS property
+            .ok()
+            .and_then(|v| v.as_string())
+            .unwrap_or_default();
+        format!("wasm32 · {ua}") // i18n-exempt: diagnostic report
+    }
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     {
         format!("{} {}", std::env::consts::OS, std::env::consts::ARCH) // i18n-exempt: diagnostic report
     }
@@ -120,7 +129,7 @@ fn device() -> String {
 
 /// The process's memory, the figures that matter on this platform, in MB.
 fn memory(mem: &serde_json::Value) -> String {
-    ["footprint", "graphics", "private", "dirty", "rss"]
+    ["footprint", "graphics", "private", "dirty", "rss", "wasm", "js"]
         .iter()
         .filter_map(|k| mem.get(*k).and_then(|v| v.as_f64()).map(|v| format!("{k} {v:.0}"))) // i18n-exempt: diagnostic report
         .collect::<Vec<_>>()
@@ -131,6 +140,10 @@ impl VectorApp {
     /// Test builds: a launch that asked for the benchmark (`share::BENCH_ASKED`) starts it once
     /// the main screen is up.
     pub(super) fn perf_arm(window: &mut Window, cx: &mut Context<Self>) {
+        // The web's Session Report is its diagnostics panel: hitches are kept from launch.
+        if cfg!(target_family = "wasm") {
+            gpui::hitch::keep();
+        }
         if !cfg!(feature = "test-build") {
             return;
         }
