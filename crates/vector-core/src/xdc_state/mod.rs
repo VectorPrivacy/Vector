@@ -7,6 +7,8 @@
 //! own encryption key. Only the fields Delta Chat shows in the chat (info, summary, document,
 //! notify) ride the chat itself ([`rules`]).
 
+pub mod blobs;
+pub mod instance;
 pub mod keys;
 pub mod rules;
 pub mod sync;
@@ -169,13 +171,21 @@ pub fn new_uid() -> String {
 #[serde(untagged)]
 pub enum EntryBody {
     Inline(Vec<Update>),
-    Blob { blob: String, size: u64 },
+    Blob { blobs: Vec<BlobPart>, size: u64 },
+}
+
+/// One encrypted Blossom blob of an entry or pack, opened like an attachment.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct BlobPart {
+    pub url: String,
+    pub key: String,
+    pub nonce: String,
 }
 
 /// A pack entry's content (CORD-XDC §5).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PackBody {
-    pub blobs: Vec<String>,
+    pub blobs: Vec<BlobPart>,
     pub count: u64,
     pub through: String,
     pub through_at: u64,
@@ -220,8 +230,8 @@ mod tests {
     fn entry_bodies_parse_in_both_forms() {
         let inline: EntryBody = serde_json::from_str(r#"[{"uid":"a","ms":1,"payload":2}]"#).unwrap();
         assert!(matches!(inline, EntryBody::Inline(ref v) if v.len() == 1));
-        let blob: EntryBody = serde_json::from_str(r#"{"blob":"ab","size":9}"#).unwrap();
-        assert_eq!(blob, EntryBody::Blob { blob: "ab".into(), size: 9 });
+        let blob: EntryBody = serde_json::from_str(r#"{"blobs":[{"url":"u","key":"k","nonce":"n"}],"size":9}"#).unwrap();
+        assert_eq!(blob, EntryBody::Blob { blobs: vec![BlobPart { url: "u".into(), key: "k".into(), nonce: "n".into() }], size: 9 });
     }
 
     #[test]

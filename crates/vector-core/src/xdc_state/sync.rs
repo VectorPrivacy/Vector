@@ -24,7 +24,7 @@ pub struct Fetched {
 /// An entry whose updates live in a Blossom blob, still to be downloaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlobEntry {
-    pub blob: String,
+    pub blobs: Vec<super::BlobPart>,
     pub size: u64,
     pub author: PublicKey,
     pub wrap_id: String,
@@ -63,7 +63,7 @@ pub fn open_entries(events: &[Event], planes: &[GroupKey]) -> Read {
                 wrap_id: wrap_id.clone(),
                 wrap_at,
             })),
-            Ok(EntryBody::Blob { blob, size }) => out.blobs.push(BlobEntry { blob, size, author: opened.author, wrap_id: wrap_id.clone(), wrap_at }),
+            Ok(EntryBody::Blob { blobs, size }) => out.blobs.push(BlobEntry { blobs, size, author: opened.author, wrap_id: wrap_id.clone(), wrap_at }),
             Err(_) => {}
         }
     }
@@ -207,7 +207,7 @@ mod tests {
         let relay = MemoryRelay::new();
         let me = Keys::generate();
         let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
-        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Blob { blob: "ab".repeat(32), size: 70_000 }, 5_000, None).await.unwrap();
+        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Blob { blobs: vec![super::super::BlobPart { url: "https://b/x".into(), key: "k".into(), nonce: "n".into() }], size: 70_000 }, 5_000, None).await.unwrap();
         let got = read(&relay, &relays(), &[plane], &[]).await.unwrap();
         assert!(got.updates.is_empty());
         assert_eq!(got.blobs.len(), 1);

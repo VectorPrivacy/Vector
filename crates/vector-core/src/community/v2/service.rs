@@ -16972,6 +16972,7 @@ mod tests {
     mod control_sync;
     mod paged_walks;
     mod relay_reads;
+    mod xdc_state;
     use crate::community::roles::{MemberGrant, Permissions, Role, RoleScope};
 
     /// A distinct npub-shaped account-dir name (bech32 charset) per counter.
