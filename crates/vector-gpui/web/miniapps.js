@@ -501,6 +501,7 @@
             policy: w.info.policy,
             appSender: !!w.info.app_sender,
             broadcast: !!w.info.broadcast,
+            sendUpdateMaxSize: w.info.send_update_max_size,
         };
         const [local, idb] = await Promise.all([keptGet('local', w.info.partition), keptGet('idb', w.info.partition)]);
         w.frame.contentWindow.postMessage({ t: 'xdc-load', bytes, meta, href: w.href, local, idb }, w.origin, [bytes]);

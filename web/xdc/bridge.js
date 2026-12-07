@@ -365,7 +365,7 @@
         selfAddr: META.selfAddr,
         selfName: META.selfName,
         sendUpdateInterval: 1000,
-        sendUpdateMaxSize: 22806528,
+        sendUpdateMaxSize: META.sendUpdateMaxSize,
         isAppSender: !!META.appSender,
         isBroadcast: !!META.broadcast,
         setUpdateListener(fn, serial) {

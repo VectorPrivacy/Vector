@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use nostr_sdk::prelude::{Event, EventId, PublicKey, Tag, Timestamp};
 
-use super::{kind, EntryBody, Update, INLINE_MAX};
+use super::{entry_content, kind, Update};
 use crate::community::transport::{Query, ReconcileFail, Transport};
 use crate::community::v2::derive::GroupKey;
 use crate::community::v2::stream::{self, SealForm, KIND_WRAP};
@@ -21,21 +21,10 @@ pub struct Fetched {
     pub wrap_at: u64,
 }
 
-/// An entry whose updates live in a Blossom blob, still to be downloaded.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BlobEntry {
-    pub blobs: Vec<super::BlobPart>,
-    pub size: u64,
-    pub author: PublicKey,
-    pub wrap_id: String,
-    pub wrap_at: u64,
-}
-
-/// What a read found: updates to judge and store, blobs to fetch, and every wrap looked at.
+/// What a read found: updates to judge and store, and every wrap looked at.
 #[derive(Default, Debug)]
 pub struct Read {
     pub updates: Vec<Fetched>,
-    pub blobs: Vec<BlobEntry>,
     pub seen: Vec<(String, u64)>,
 }
 
@@ -56,15 +45,8 @@ pub fn open_entries(events: &[Event], planes: &[GroupKey]) -> Read {
         if opened.rumor.kind.as_u16() != kind::STATE {
             continue;
         }
-        match serde_json::from_str::<EntryBody>(&opened.rumor.content) {
-            Ok(EntryBody::Inline(updates)) => out.updates.extend(updates.into_iter().map(|update| Fetched {
-                update,
-                author: opened.author,
-                wrap_id: wrap_id.clone(),
-                wrap_at,
-            })),
-            Ok(EntryBody::Blob { blobs, size }) => out.blobs.push(BlobEntry { blobs, size, author: opened.author, wrap_id: wrap_id.clone(), wrap_at }),
-            Err(_) => {}
+        if let Ok(updates) = serde_json::from_str::<Vec<Update>>(&opened.rumor.content) {
+            out.updates.extend(updates.into_iter().map(|update| Fetched { update, author: opened.author, wrap_id: wrap_id.clone(), wrap_at }));
         }
     }
     out
@@ -111,17 +93,7 @@ async fn reconciled<T: Transport + ?Sized>(t: &T, relays: &[String], query: &Que
     Some(need)
 }
 
-/// An entry's rumor content: the updates inline, or the blob that holds them.
-pub fn entry_content(body: &EntryBody) -> Result<String, String> {
-    serde_json::to_string(body).map_err(|e| e.to_string())
-}
-
-/// Whether `updates` fit one inline entry.
-pub fn fits_inline(updates: &[Update]) -> bool {
-    serde_json::to_vec(updates).map(|v| v.len() <= INLINE_MAX).unwrap_or(false)
-}
-
-/// Seal `body` as `author` and publish it on `plane`. `expires` is the app message's NIP-40
+/// Seal `updates` as `author` and publish it on `plane`. `expires` is the app message's NIP-40
 /// expiry, mirrored so relays drop the log with the app. The wrap names the author's CORD-01
 /// owner key, so the author can delete it later. Returns the wrap's id and `created_at`.
 pub async fn publish<T: Transport + ?Sized, S: crate::signer::VectorSigner + ?Sized>(
@@ -130,11 +102,11 @@ pub async fn publish<T: Transport + ?Sized, S: crate::signer::VectorSigner + ?Si
     signer: &S,
     author: PublicKey,
     plane: &GroupKey,
-    body: &EntryBody,
+    updates: &[Update],
     at_ms: u64,
     expires: Option<u64>,
 ) -> Result<(String, u64), String> {
-    let rumor = stream::build_rumor_ms(kind::STATE, author, &entry_content(body)?, Vec::new(), at_ms);
+    let rumor = stream::build_rumor_ms(kind::STATE, author, &entry_content(updates)?, Vec::new(), at_ms);
     let rumor_id = rumor.id.ok_or("rumor has no id")?;
     let owner = crate::community::message_delete::own_wrap_owner(&author, &plane.pk(), &rumor_id);
     let extra: Vec<Tag> = expires.map(|e| Tag::expiration(Timestamp::from_secs(e))).into_iter().collect();
@@ -174,7 +146,7 @@ mod tests {
         let me = Keys::generate();
         let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
         let other = derive::xdc_state_group_key(&[1; 32], &[3; 32]);
-        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Inline(vec![up("a", 1000), up("b", 1001)]), 5_000, None).await.unwrap();
+        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[up("a", 1000), up("b", 1001)], 5_000, None).await.unwrap();
         let got = read(&relay, &relays(), std::slice::from_ref(&plane), &[]).await.unwrap();
         assert_eq!(got.updates.iter().map(|f| f.update.uid.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert!(got.updates.iter().all(|f| f.author == me.public_key()));
@@ -186,8 +158,8 @@ mod tests {
         let relay = MemoryRelay::new();
         let me = Keys::generate();
         let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
-        let first = publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Inline(vec![up("a", 1)]), 5_000, None).await.unwrap();
-        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Inline(vec![up("b", 2)]), 6_000, None).await.unwrap();
+        let first = publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[up("a", 1)], 5_000, None).await.unwrap();
+        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[up("b", 2)], 6_000, None).await.unwrap();
         let got = read(&relay, &relays(), std::slice::from_ref(&plane), &[first]).await.unwrap();
         assert_eq!(got.updates.iter().map(|f| f.update.uid.as_str()).collect::<Vec<_>>(), ["b"]);
     }
@@ -197,21 +169,9 @@ mod tests {
         let relay = MemoryRelay::new();
         let me = Keys::generate();
         let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
-        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Inline(vec![up("a", 1)]), 5_000, Some(99_999)).await.unwrap();
+        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[up("a", 1)], 5_000, Some(99_999)).await.unwrap();
         let wraps = relay.fetch(&plane_query(std::slice::from_ref(&plane)), &relays()).await.unwrap();
         assert_eq!(wraps[0].tags.expiration().map(|t| t.as_secs()), Some(99_999));
-    }
-
-    #[tokio::test]
-    async fn a_blob_entry_is_handed_back_to_fetch() {
-        let relay = MemoryRelay::new();
-        let me = Keys::generate();
-        let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
-        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &EntryBody::Blob { blobs: vec![super::super::BlobPart { url: "https://b/x".into(), key: "k".into(), nonce: "n".into() }], size: 70_000 }, 5_000, None).await.unwrap();
-        let got = read(&relay, &relays(), &[plane], &[]).await.unwrap();
-        assert!(got.updates.is_empty());
-        assert_eq!(got.blobs.len(), 1);
-        assert_eq!(got.blobs[0].size, 70_000);
     }
 
     #[test]
@@ -223,11 +183,20 @@ mod tests {
         assert_eq!(v.iter().map(|f| f.update.uid.as_str()).collect::<Vec<_>>(), ["z", "a", "b"]);
     }
 
-    #[test]
-    fn inline_stops_where_nip44_would() {
-        assert!(fits_inline(&[up("a", 1)]));
-        let mut big = up("a", 1);
-        big.payload = serde_json::Value::String("x".repeat(INLINE_MAX));
-        assert!(!fits_inline(&[big]));
+    #[tokio::test]
+    async fn an_entry_at_the_limit_fits_the_64_kb_relays_take() {
+        let relay = MemoryRelay::new();
+        let me = Keys::generate();
+        let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
+        let mut u = up("a", 9_999_999_999_999);
+        u.uid = super::super::new_uid();
+        u.payload = serde_json::Value::String(String::new());
+        let room = super::super::ENTRY_MAX - (serde_json::to_string(&entry_content(std::slice::from_ref(&u)).unwrap()).unwrap().len());
+        u.payload = serde_json::Value::String("x".repeat(room));
+        assert!(super::super::entry_fits(std::slice::from_ref(&u)));
+        publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[u], 9_999_999_999_999, Some(9_999_999_999)).await.unwrap();
+        let wraps = relay.fetch(&plane_query(std::slice::from_ref(&plane)), &relays()).await.unwrap();
+        use nostr_sdk::prelude::*;
+        assert!(wraps[0].as_json().len() <= 65_536);
     }
 }

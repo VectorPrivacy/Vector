@@ -8,7 +8,6 @@
 //! notify) ride the chat itself ([`rules`]).
 
 pub mod app;
-pub mod blobs;
 pub mod dm;
 pub mod info;
 pub mod instance;
@@ -24,19 +23,18 @@ use std::collections::BTreeMap;
 pub mod kind {
     /// A batch of updates on an instance's log plane.
     pub const STATE: u16 = 3330;
-    /// A pointer to packed updates in Blossom, on the log plane.
-    pub const PACK: u16 = 3331;
     /// The chat-visible fields of a send flush, on the Chat Plane or a DM.
     pub const INFO: u16 = 3333;
 }
 
 /// `webxdc.sendUpdateInterval`: Delta Chat's, its 3-per-3 s send bucket's spacing.
 pub const SEND_UPDATE_INTERVAL_MS: u64 = 1000;
-/// `webxdc.sendUpdateMaxSize`: Delta Chat's `RECOMMENDED_FILE_SIZE`.
-pub const SEND_UPDATE_MAX_SIZE: usize = 22_806_528;
-/// An entry whose updates serialise past this rides Blossom instead: NIP-44 caps a plaintext at
-/// 65,535 bytes and the seal nests one inside another.
-pub const INLINE_MAX: usize = 48_000;
+/// The most an entry's content may take once escaped into its rumor, so the wrap stays within the
+/// 64 KB relays accept (measured: 28,456 still fits; NIP-44 pads in steps).
+pub const ENTRY_MAX: usize = 28_000;
+/// `webxdc.sendUpdateMaxSize`: any update this size or under fits one entry, whatever it holds,
+/// as escaping at most doubles its JSON. Larger ones are sent when they still fit.
+pub const SEND_UPDATE_MAX_SIZE: usize = (ENTRY_MAX - 2) / 2 - 100;
 /// Delta Chat truncates an info line at about this many characters.
 pub const INFO_MAX_CHARS: usize = 50;
 /// Delta Chat truncates summary and document at about this many characters.
@@ -137,7 +135,7 @@ impl std::fmt::Display for UpdateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             UpdateError::NoPayload => write!(f, "update.payload is required"), // i18n-exempt: reply to the Mini App's script
-            UpdateError::TooLarge(n) => write!(f, "update is {n} bytes, over sendUpdateMaxSize ({SEND_UPDATE_MAX_SIZE})"), // i18n-exempt: reply to the Mini App's script
+            UpdateError::TooLarge(n) => write!(f, "update is {n} bytes, too large for one Nostr event (sendUpdateMaxSize is {SEND_UPDATE_MAX_SIZE})"), // i18n-exempt: reply to the Mini App's script
         }
     }
 }
@@ -163,8 +161,8 @@ impl Update {
             summary: text_field(update, "summary"),
             notify: notify.filter(|m| !m.is_empty()),
         };
-        let size = serde_json::to_vec(&out).map(|v| v.len()).unwrap_or(usize::MAX);
-        if size > SEND_UPDATE_MAX_SIZE {
+        if !entry_fits(std::slice::from_ref(&out)) {
+            let size = serde_json::to_vec(&out).map(|v| v.len()).unwrap_or(usize::MAX);
             return Err(UpdateError::TooLarge(size));
         }
         Ok(out)
@@ -212,29 +210,17 @@ pub fn new_uid() -> String {
     crate::simd::base64::URL_SAFE_NO_PAD.encode_to_string(b)
 }
 
-/// An entry's content: its updates inline, or a Blossom blob holding them.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(untagged)]
-pub enum EntryBody {
-    Inline(Vec<Update>),
-    Blob { blobs: Vec<BlobPart>, size: u64 },
+/// An entry's rumor content: its updates as a JSON array.
+pub fn entry_content(updates: &[Update]) -> Result<String, String> {
+    serde_json::to_string(updates).map_err(|e| e.to_string())
 }
 
-/// One encrypted Blossom blob of an entry or pack, opened like an attachment.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct BlobPart {
-    pub url: String,
-    pub key: String,
-    pub nonce: String,
-}
-
-/// A pack entry's content (CORD-XDC §5).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PackBody {
-    pub blobs: Vec<BlobPart>,
-    pub count: u64,
-    pub through: String,
-    pub through_at: u64,
+/// Whether `updates` fit one entry. Serialised JSON holds no control characters, so escaping it
+/// into the rumor adds one byte per quote or backslash and the two quotes around it.
+pub fn entry_fits(updates: &[Update]) -> bool {
+    let Ok(json) = entry_content(updates) else { return false };
+    let escapes = json.bytes().filter(|b| matches!(b, b'"' | b'\\')).count();
+    json.len() + escapes + 2 <= ENTRY_MAX
 }
 
 /// The instance an app message names: its 32-byte topic.
@@ -267,17 +253,25 @@ mod tests {
     }
 
     #[test]
-    fn an_update_over_the_max_size_is_refused() {
-        let big = "a".repeat(SEND_UPDATE_MAX_SIZE);
-        assert!(matches!(Update::from_app(&serde_json::json!({"payload": big}), 0), Err(UpdateError::TooLarge(_))));
+    fn any_update_up_to_the_max_size_fits_one_entry_even_all_quotes() {
+        let at_max = |fill: &str| {
+            let probe = serde_json::json!({ "payload": "", "info": "i", "summary": "s" });
+            let base = serde_json::to_string(&probe).unwrap().len();
+            let each = serde_json::to_string(fill).unwrap().len() - 2;
+            let payload = fill.repeat((SEND_UPDATE_MAX_SIZE - base) / each);
+            serde_json::json!({ "payload": payload, "info": "i", "summary": "s" })
+        };
+        for fill in ["x", "\"", "\\"] {
+            let app = at_max(fill);
+            assert!(serde_json::to_string(&app).unwrap().len() <= SEND_UPDATE_MAX_SIZE);
+            assert!(Update::from_app(&app, u64::MAX).is_ok(), "{fill:?} at sendUpdateMaxSize must fit");
+        }
     }
 
     #[test]
-    fn entry_bodies_parse_in_both_forms() {
-        let inline: EntryBody = serde_json::from_str(r#"[{"uid":"a","ms":1,"payload":2}]"#).unwrap();
-        assert!(matches!(inline, EntryBody::Inline(ref v) if v.len() == 1));
-        let blob: EntryBody = serde_json::from_str(r#"{"blobs":[{"url":"u","key":"k","nonce":"n"}],"size":9}"#).unwrap();
-        assert_eq!(blob, EntryBody::Blob { blobs: vec![BlobPart { url: "u".into(), key: "k".into(), nonce: "n".into() }], size: 9 });
+    fn an_update_too_large_for_one_event_is_refused() {
+        let big = "a".repeat(ENTRY_MAX);
+        assert!(matches!(Update::from_app(&serde_json::json!({"payload": big}), 0), Err(UpdateError::TooLarge(_))));
     }
 
     #[test]

@@ -330,7 +330,7 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
         selfAddr: selfAddr,
         selfName: selfName,
         sendUpdateInterval: 1000,
-        sendUpdateMaxSize: 22806528,
+        sendUpdateMaxSize: {max_size},
         isAppSender: {app_sender},
         isBroadcast: {broadcast},
 
@@ -482,6 +482,7 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
         self_name = serde_json::to_string(user_display_name).unwrap_or_else(|_| "\"Unknown\"".to_string()),
         app_sender = flags.app_sender,
         broadcast = flags.broadcast,
+        max_size = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE,
     )
 }
 

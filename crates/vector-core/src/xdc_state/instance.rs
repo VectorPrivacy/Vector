@@ -7,7 +7,7 @@ use nostr_sdk::prelude::PublicKey;
 
 use super::keys;
 use super::sync::{self, Fetched};
-use super::{topic_bytes, EntryBody, Update};
+use super::{entry_fits, topic_bytes, Update};
 use crate::community::roles::{CommunityRoles, Permissions};
 use crate::community::transport::Transport;
 use crate::community::v2::community::CommunityV2;
@@ -84,23 +84,7 @@ impl Log {
     pub async fn pull<T: Transport + ?Sized>(&self, t: &T) -> Result<Vec<Stored>, String> {
         let first = !store::has_any(&self.topic)?;
         let held = store::held_wraps(&self.topic)?;
-        let mut read = sync::read(t, &self.relays, &self.planes, &held).await?;
-        let mut opened_blobs: HashSet<String> = HashSet::new();
-        for b in std::mem::take(&mut read.blobs) {
-            if !self.judge.may_write(&b.author.to_hex()) {
-                continue;
-            }
-            match super::blobs::download(&b.blobs, b.size).await {
-                Ok(updates) => {
-                    read.updates.extend(updates.into_iter().map(|update| Fetched { update, author: b.author, wrap_id: b.wrap_id.clone(), wrap_at: b.wrap_at }));
-                    opened_blobs.insert(b.wrap_id.clone());
-                }
-                Err(crate::error::DownloadError::Unusable(_)) => {
-                    opened_blobs.insert(b.wrap_id.clone());
-                }
-                Err(_) => read.blobs.push(b),
-            }
-        }
+        let read = sync::read(t, &self.relays, &self.planes, &held).await?;
         let mut fresh = self.accepted(read.updates);
         if first {
             sync::order_first_read(&mut fresh);
@@ -112,10 +96,7 @@ impl Log {
             .map(|(f, a)| Incoming { update: &f.update, author: a, wrap: Some((f.wrap_id.as_str(), f.wrap_at)) })
             .collect();
         let stored = store::store(&self.topic, &incoming)?;
-        // A blob entry left unread (unreachable now) stays unseen, so the next pull offers it again.
-        let pending: HashSet<&str> = read.blobs.iter().map(|b| b.wrap_id.as_str()).collect();
-        let seen: Vec<(String, u64)> = read.seen.into_iter().filter(|(id, _)| !pending.contains(id.as_str())).collect();
-        store::note_seen(&self.topic, &seen)?;
+        store::note_seen(&self.topic, &read.seen)?;
         Ok(stored)
     }
 
@@ -138,13 +119,8 @@ impl Log {
         }
         let plane = self.planes.first().ok_or("no plane to write")?;
         let mut sent = 0;
-        for batch in inline_batches(unsent) {
-            let body = if sync::fits_inline(&batch) {
-                EntryBody::Inline(batch.clone())
-            } else {
-                super::blobs::upload(signer.clone(), crate::state::get_blossom_servers(), &batch).await?
-            };
-            let (wrap, at) = sync::publish(t, &self.relays, signer, me, plane, &body, at_ms, expires).await?;
+        for batch in batches(unsent) {
+            let (wrap, at) = sync::publish(t, &self.relays, signer, me, plane, &batch, at_ms, expires).await?;
             let uids: Vec<String> = batch.iter().map(|u| u.uid.clone()).collect();
             store::mark_sent(&self.topic, &uids, &wrap, at)?;
             sent += uids.len();
@@ -157,14 +133,14 @@ fn derive_current(roots: &keys::ChannelRoots, topic: &[u8; 32]) -> GroupKey {
     crate::community::v2::derive::xdc_state_group_key(&roots.current.root, topic)
 }
 
-/// Split updates, in order, into runs that each fit one inline entry; an update too large on its
-/// own stands alone.
-pub fn inline_batches(updates: Vec<Update>) -> Vec<Vec<Update>> {
+/// Split updates, in order, into runs that each fit one entry; every update fits alone, as
+/// `sendUpdate` refuses any that doesn't.
+pub fn batches(updates: Vec<Update>) -> Vec<Vec<Update>> {
     let mut out: Vec<Vec<Update>> = Vec::new();
     let mut cur: Vec<Update> = Vec::new();
     for u in updates {
         cur.push(u);
-        if !sync::fits_inline(&cur) && cur.len() > 1 {
+        if !entry_fits(&cur) && cur.len() > 1 {
             let last = cur.pop().expect("just pushed");
             out.push(std::mem::take(&mut cur));
             cur.push(last);
@@ -199,18 +175,11 @@ mod tests {
     }
 
     #[test]
-    fn batches_keep_order_and_fit_inline() {
-        let v = vec![up("a", 20_000), up("b", 20_000), up("c", 20_000), up("d", 10)];
-        let b = inline_batches(v);
+    fn batches_keep_order_and_each_fits_one_entry() {
+        let v = vec![up("a", 12_000), up("b", 12_000), up("c", 12_000), up("d", 10)];
+        let b = batches(v);
         let uids: Vec<Vec<&str>> = b.iter().map(|b| b.iter().map(|u| u.uid.as_str()).collect()).collect();
         assert_eq!(uids, vec![vec!["a", "b"], vec!["c", "d"]]);
-        assert!(b.iter().all(|b| sync::fits_inline(b)));
-    }
-
-    #[test]
-    fn an_oversized_update_stands_alone() {
-        let b = inline_batches(vec![up("a", 10), up("big", 60_000), up("c", 10)]);
-        let uids: Vec<Vec<&str>> = b.iter().map(|b| b.iter().map(|u| u.uid.as_str()).collect()).collect();
-        assert_eq!(uids, vec![vec!["a"], vec!["big"], vec!["c"]]);
+        assert!(b.iter().all(|b| entry_fits(b)));
     }
 }

@@ -254,6 +254,7 @@ pub async fn open(
     let mut info = p.info;
     info["app_sender"] = opened.as_ref().is_none_or(|o| o.is_app_sender).into();
     info["broadcast"] = opened.as_ref().is_some_and(|o| o.is_broadcast).into();
+    info["send_update_max_size"] = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE.into();
     if let Ok(mut c) = CHATS.lock() {
         c.insert(p.label.clone(), if solo { String::new() } else { chat_id.clone() });
     }
