@@ -228,6 +228,10 @@ struct WgpuRendererCore {
     path_globals_offset: u64,
     gamma_offset: u64,
     instance_data_capacity: u64,
+    /// On GL, the instance textures or buffers earlier frames wrote, oldest first, with their
+    /// capacities. A tiler draws a frame behind, so writing what it still reads stalls or makes
+    /// the driver copy it; each frame writes the one read longest ago.
+    instance_spares: std::collections::VecDeque<(InstanceData, u64)>,
     max_instance_data_size: u64,
     instance_data_alignment: u64,
     uses_webgl_instance_data: bool,
@@ -1415,6 +1419,7 @@ impl WgpuRendererCore {
         let queue = Arc::clone(&context.queue);
         let rendering_params = RenderingParameters::new(&context.adapter, target_format);
         let uses_webgl_instance_data = context.uses_webgl_instance_data();
+        gpui::draw_stats::set_instance_transport(uses_webgl_instance_data);
         let dual_source_blending =
             context.supports_dual_source_blending() && !uses_webgl_instance_data;
         let bind_group_layouts = Self::create_bind_group_layouts(&device, uses_webgl_instance_data);
@@ -1561,6 +1566,7 @@ impl WgpuRendererCore {
             target_format,
             max_texture_size,
             pathless_frames: 0,
+            instance_spares: std::collections::VecDeque::new(),
             backdrops: None,
             frame_size: (0, 0),
             scissor: Vec::new(),
@@ -2050,6 +2056,7 @@ impl WgpuRendererCore {
         scene: &Scene,
         instance_offset: &mut u64,
     ) -> Result<InstanceBindings> {
+        self.rotate_instance_texture();
         Ok(InstanceBindings {
             quads: self.write_instance_binding(
                 "quads_bind_group",
@@ -2489,6 +2496,36 @@ impl WgpuRendererCore {
             );
             break;
         }
+    }
+
+    /// On GL, this frame's instances go where no frame in flight reads.
+    fn rotate_instance_texture(&mut self) {
+        const SPARES: usize = 2;
+        // Vulkan, Metal and DX12 order buffer writes against the frames in flight themselves.
+        if self.adapter_info.backend != wgpu::Backend::Gl {
+            return;
+        }
+        let capacity = self.instance_data_capacity;
+        let spare = if self.instance_spares.len() >= SPARES { self.instance_spares.pop_front() } else { None };
+        let (data, next_capacity) = match spare {
+            Some(spare) if spare.1 >= capacity => spare,
+            _ if self.uses_webgl_instance_data => {
+                let max_texture_dimension = self.resources.device.limits().max_texture_dimension_2d;
+                Self::create_instance_texture(&self.resources.device, capacity, max_texture_dimension)
+            }
+            _ => {
+                let buffer = self.resources.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("instance_buffer"),
+                    size: capacity,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                (InstanceData::Storage(buffer), capacity)
+            }
+        };
+        let old = std::mem::replace(&mut self.resources.instance_data, data);
+        self.instance_spares.push_back((old, capacity));
+        self.instance_data_capacity = next_capacity;
     }
 
     fn grow_instance_data(&mut self, required: u64) -> Result<()> {

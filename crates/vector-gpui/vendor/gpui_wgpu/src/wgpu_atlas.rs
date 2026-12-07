@@ -328,6 +328,7 @@ impl WgpuAtlasTextures {
 }
 
 fn write_tile(queue: &wgpu::Queue, texture: &WgpuAtlasTexture, bounds: Bounds<DevicePixels>, data: &[u8]) {
+    gpui::draw_stats::uploaded(data.len());
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture.texture,

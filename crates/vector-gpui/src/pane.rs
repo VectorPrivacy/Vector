@@ -49,6 +49,8 @@ pub struct Panes {
     pub settings: Entity<Pane>,
     /// The start menu over everything.
     pub start: Entity<Pane>,
+    /// The phone's drawer over a channel: its slides move its last drawing.
+    pub drawer: Entity<Pane>,
 }
 
 impl Panes {
@@ -71,6 +73,7 @@ impl Panes {
             chrome: pane("chrome"),
             settings: pane("settings"),
             start: pane("start"),
+            drawer: pane("drawer"),
         }
     }
 }
@@ -84,6 +87,18 @@ pub fn cached(
 ) -> AnyElement {
     pane.update(cx, |p, _| p.build = Some(Rc::new(build)));
     AnyView::from(pane.clone()).cached(style).into_any_element()
+}
+
+/// [`cached`] for a pane that moves: a frame that only moves it by whole device pixels replays
+/// its last drawing there.
+pub fn sliding(
+    pane: &Entity<Pane>,
+    style: StyleRefinement,
+    build: impl Fn(&mut VectorApp, &mut Window, &mut Context<VectorApp>) -> AnyElement + 'static,
+    cx: &mut Context<VectorApp>,
+) -> AnyElement {
+    pane.update(cx, |p, _| p.build = Some(Rc::new(build)));
+    AnyView::from(pane.clone()).cached(style).slides().into_any_element()
 }
 
 /// Redraw `pane` alone; off screen, GPUI falls back to redrawing the window.

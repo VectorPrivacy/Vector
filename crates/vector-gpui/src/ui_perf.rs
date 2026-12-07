@@ -43,6 +43,8 @@ struct Stretch {
     /// and a half frames, a missed refresh.
     gap: [f64; 2],
     missed: usize,
+    /// Texture writes from the CPU, and their MB.
+    uploads: (u64, f64),
 }
 
 fn q(v: &[u32], at: f64) -> f64 {
@@ -52,6 +54,7 @@ fn q(v: &[u32], at: f64) -> f64 {
 /// Starts a stretch: what was drawn before it is dropped.
 fn begin() -> Instant {
     let _ = gpui::draw_stats::micros_take();
+    let _ = gpui::draw_stats::uploads_take();
     Instant::now()
 }
 
@@ -70,6 +73,10 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
         present: [q(&present, 0.95), q(&present, 1.)],
         gap: [q(&gap, 0.95), q(&gap, 1.)],
         missed: gap.iter().filter(|us| **us as f64 / 1000. > budget * 1.5).count(),
+        uploads: {
+            let (n, bytes) = gpui::draw_stats::uploads_take();
+            (n, bytes as f64 / 1e6)
+        },
     }
 }
 
@@ -246,7 +253,8 @@ impl VectorApp {
                         cx.background_executor().timer(Duration::from_secs_f64(step_ms / 1e3)).await;
                         step!(|app, _w, cx| {
                             app.timeline.scroll_by(px(dy));
-                            cx.notify();
+                            // As a finger's scroll: the timeline moves, nothing else changes.
+                            crate::pane::notify_keyed(&app.panes.timeline, cx);
                         });
                     }
                 }
@@ -374,6 +382,7 @@ impl VectorApp {
                     "  present p95 {:.1} worst {:.1}, gap p95 {:.1} worst {:.1}, missed {}", // i18n-exempt: diagnostic report
                     s.present[0], s.present[1], s.gap[0], s.gap[1], s.missed
                 ));
+                lines.push(format!("  uploads {} ({:.1} MB)", s.uploads.0, s.uploads.1)); // i18n-exempt: diagnostic report
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
@@ -437,6 +446,15 @@ impl VectorApp {
                 f32::from(size.height),
                 window.scale_factor(),
                 if self.is_slim { "phone layout" } else { "wide layout" } // i18n-exempt: diagnostic report
+            ),
+            format!(
+                "accessibility tree: {}, instances: {}", // i18n-exempt: diagnostic report
+                if window.a11y_active() { "on (no replay)" } else { "off" }, // i18n-exempt: diagnostic report
+                match gpui::draw_stats::instance_transport() {
+                    Some(true) => "texture",   // i18n-exempt: diagnostic report
+                    Some(false) => "storage",  // i18n-exempt: diagnostic report
+                    None => "unknown",         // i18n-exempt: diagnostic report
+                }
             ),
         ]
     }

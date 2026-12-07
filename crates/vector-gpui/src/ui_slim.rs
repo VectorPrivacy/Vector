@@ -447,12 +447,15 @@ impl VectorApp {
             // Under a drawer, the drawer's slide is the chat's entrance.
             let t = if p > 0. || drawer { 1. } else { kit::bezier(0.22, 1., 0.36, 1.)(entrance) };
             let back = cx.listener(|app, _: &gpui::ClickEvent, _, cx| app.slim_back(cx));
+            let scale = window.scale_factor();
+            // On whole device pixels, so a frame that only moved the chat replays its drawing.
+            let snap = move |v: f32| (v * scale).round() / scale;
             let chat = div()
                 .flex_1()
                 .min_h_0()
                 .w_full()
                 .relative()
-                .left(px(width * 0.35 * (1. - t)))
+                .left(px(snap(width * 0.35 * (1. - t))))
                 .flex()
                 .on_scroll(cx.listener(|app, e: &gpui::ScrollEvent, window, cx| {
                     // A pull that slid the details sheet off its start carries on over the chat.
@@ -462,7 +465,7 @@ impl VectorApp {
                         app.drawer_scroll(e, true, window, cx)
                     }
                 }))
-                .child(self.chat_cached(id, cx))
+                .child(self.chat_cached_as(id, t < 1., cx))
                 .child(
                     // .nav-back-btn
                     div()
@@ -526,8 +529,27 @@ impl VectorApp {
             // only the drawer moves. A flat chat's is the whole list, the tab bar rising with
             // it on the way to leave.
             let span = width - if flat { 0. } else { DRAWER_PEEK };
-            let header = self.slim_header(store, window, cx);
-            let body = self.slim_body(store, span, on_community, window, cx);
+            let on = on_community.clone();
+            let col = crate::pane::sliding(
+                &self.panes.drawer,
+                gpui::StyleRefinement::default().size_full(),
+                move |app, window, cx| {
+                    let store = app.store.clone();
+                    let store = store.borrow();
+                    let header = app.slim_header(&store, window, cx);
+                    let body = app.slim_body(&store, span, &on, window, cx);
+                    div()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
+                        .child(header)
+                        .child(body)
+                        .into_any_element()
+                },
+                cx,
+            );
+            // A flat chat's drawer is the list, the tab bar rising with it on the way to leave.
             let col = div()
                 .flex_1()
                 .min_h_0()
@@ -535,12 +557,11 @@ impl VectorApp {
                 .flex()
                 .flex_col()
                 .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
-                .child(header)
-                .child(body)
+                .child(div().flex_1().min_h_0().w_full().flex().child(col))
                 .when(flat && drawer, |d| {
-                    d.child(div().flex_shrink_0().relative().top(px(NAV_H * (1. - p))).child(self.slim_navbar(store, cx)))
+                    d.child(div().flex_shrink_0().relative().top(px(snap(NAV_H * (1. - p)))).child(self.slim_navbar(store, cx)))
                 });
-            let left = (p - 1.) * (span + DRAWER_SHADOW);
+            let left = snap((p - 1.) * (span + DRAWER_SHADOW));
             // Translucent fill is what a tiled phone GPU pays for: the shade covers only what the
             // drawer leaves showing, and its shadow is a strip at the edge, not a blurred box.
             let edge = div()

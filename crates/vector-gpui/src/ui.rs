@@ -10812,22 +10812,28 @@ impl VectorApp {
     }
 
     pub(super) fn chat_cached(&mut self, id: SharedString, cx: &mut Context<Self>) -> AnyElement {
-        crate::pane::cached(
-            &self.panes.chat,
-            gpui::StyleRefinement::default().flex_1().min_w_0().h_full(),
-            move |app, window, cx| {
-                app.locate_go_pills(cx);
-                let store = app.store.clone();
-                let store = store.borrow();
-                let on_community = app.on_community_act(cx);
-                div()
-                    .size_full()
-                    .flex()
-                    .child(app.chat_pane(&store, id.clone(), &on_community, window, cx))
-                    .into_any_element()
-            },
-            cx,
-        )
+        self.chat_cached_as(id, false, cx)
+    }
+
+    /// The chat pane, `sliding` while it moves in.
+    pub(super) fn chat_cached_as(&mut self, id: SharedString, sliding: bool, cx: &mut Context<Self>) -> AnyElement {
+        let style = gpui::StyleRefinement::default().flex_1().min_w_0().h_full();
+        let build = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            app.locate_go_pills(cx);
+            let store = app.store.clone();
+            let store = store.borrow();
+            let on_community = app.on_community_act(cx);
+            div()
+                .size_full()
+                .flex()
+                .child(app.chat_pane(&store, id.clone(), &on_community, window, cx))
+                .into_any_element()
+        };
+        if sliding {
+            crate::pane::sliding(&self.panes.chat, style, build, cx)
+        } else {
+            crate::pane::cached(&self.panes.chat, style, build, cx)
+        }
     }
 
     fn members_pane(&mut self, id: &str, window: &Window, cx: &mut Context<Self>) -> AnyElement {
