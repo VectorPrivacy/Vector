@@ -12345,7 +12345,10 @@ fn composer(
                         .opacity(back)
                         .when(busy, |d| d.absolute().invisible().size_0())
                         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
-                            field.update(cx, |f, cx| f.press_beside(e, window, cx));
+                            // Ahead of any focusable ancestor's own focus on press.
+                            if field.update(cx, |f, cx| f.press_beside(e, window, cx)) {
+                                window.prevent_default();
+                            }
                         })
                         .child(input)
                 }))

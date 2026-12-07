@@ -7778,8 +7778,13 @@ impl Window {
 
     /// Dispatch a mouse, keyboard, or touch event on the window.
     #[profiling::function]
-    /// Drops every input event while locked: pointer, touch, keys and scrolls alike.
-    pub fn lock_input(&mut self, locked: bool) {
+    /// Drops every input event while locked: pointer, touch, keys and scrolls alike. The
+    /// pointer leaves first, so no hover holds while the window moves under it.
+    pub fn lock_input(&mut self, locked: bool, cx: &mut App) {
+        if locked && !self.input_locked {
+            let away = MouseMoveEvent { position: point(px(-1.), px(-1.)), pressed_button: None, modifiers: Modifiers::default() };
+            self.dispatch_input(PlatformInput::MouseMove(away), cx);
+        }
         self.input_locked = locked;
     }
 

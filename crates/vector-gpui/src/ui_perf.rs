@@ -230,7 +230,7 @@ impl VectorApp {
         // Counted from here in builds that don't keep the census from launch.
         gpui::hitch::keep();
         window.blur(cx);
-        window.lock_input(true);
+        window.lock_input(true, cx);
         let stages: Vec<fn() -> SharedString> = {
             let mut v: Vec<fn() -> SharedString> = vec![t::settings_perf_stage_chats];
             if plan.fling.is_some() {
@@ -475,7 +475,7 @@ impl VectorApp {
             lines.extend(session_lines());
             let text = lines.join("\n");
             this.update_in(cx, |app, window, cx| {
-                window.lock_input(false);
+                window.lock_input(false, cx);
                 app.perf.stage = None;
                 app.perf.running = false;
                 if app.perf.logged {
