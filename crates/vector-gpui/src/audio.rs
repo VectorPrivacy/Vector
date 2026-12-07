@@ -368,6 +368,10 @@ impl Audio {
                 None
             }
             Act::SeekTo(ms) => {
+                if let Some(t) = self.transcripts.get_mut(att) {
+                    t.chat.hold();
+                    t.pop.hold();
+                }
                 let p = self.player_mut(msg, att);
                 if let Some(a) = p.album.as_mut() {
                     a.seeked(ms);
@@ -651,6 +655,28 @@ impl Audio {
     }
 
     /// One frame of the bars; true while any still moves.
+    /// One frame of each open transcript keeping its spoken line in a view spanning
+    /// `top..bottom`, `pop` picking the pop-out's over the timeline's. True while one glides.
+    pub fn follow(&mut self, pop: bool, only: Option<&str>, top: f32, bottom: f32, mut by: impl FnMut(f32)) -> bool {
+        let mut moving = false;
+        for (att, t) in self.transcripts.iter_mut() {
+            if !t.open || only.is_some_and(|o| o != att) {
+                continue;
+            }
+            let playing = self.players.get(att).is_some_and(|p| p.playing);
+            let f = if pop { &mut t.pop } else { &mut t.chat };
+            moving |= f.step(playing, top, bottom, &mut by);
+        }
+        moving
+    }
+
+    /// The reader moved the timeline: its transcripts stay where they were put for a while.
+    pub fn hold_chat_transcripts(&mut self) {
+        for (_, t) in self.transcripts.iter_mut() {
+            t.chat.hold();
+        }
+    }
+
     pub fn tick(&mut self) -> bool {
         let mut moving = self.transcripts.tick();
         let mut steps = Vec::new();
@@ -1798,6 +1824,7 @@ pub fn view(
             select,
             voice_tr,
             transcripts.and_then(|t| t.translated_ats(&att.id)),
+            &t.chat,
             Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
             {
                 let on = on_tr.clone();

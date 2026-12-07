@@ -128,24 +128,26 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
     }
 }
 
-/// The whole message in one pass, so a sentence around a link or mention keeps its sense; if the
-/// model altered anything that must pass through, each prose piece alone instead.
+/// A one-line message in one pass, so a sentence around a link or mention keeps its sense; if the
+/// model altered anything that must pass through, each prose piece alone instead. Lines always go
+/// one by one: the model joins them, and a transcript's lines are its sentences' timings.
 pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
     let squeezed = crate::squeeze(text);
-    Ok(crate::drop_new_emoji(text, &whole_or_pieces(hy, from, to, &squeezed)?))
+    let out = whole_or_pieces(|body| Ok(hy.translate(from, to, body)?.0), &squeezed)?;
+    Ok(crate::drop_new_emoji(text, &out))
 }
 
-fn whole_or_pieces(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
+fn whole_or_pieces(mut model: impl FnMut(&str) -> Result<String, String>, text: &str) -> Result<String, String> {
     let pieces = text::split(text);
-    let keeps: Vec<&str> = pieces.iter().filter_map(|p| match p {
-        text::Piece::Keep(s) if !s.trim().is_empty() => Some(s.trim()),
-        _ => None,
-    }).collect();
     if !pieces.iter().any(|p| matches!(p, text::Piece::Prose(s) if s.chars().any(char::is_alphanumeric))) {
         return Ok(text.to_string());
     }
-    if !keeps.iter().any(|k| k.contains('\n')) {
-        let whole = around(text, |body| Ok(hy.translate(from, to, body)?.0))?;
+    if !text.trim().contains('\n') {
+        let keeps: Vec<&str> = pieces.iter().filter_map(|p| match p {
+            text::Piece::Keep(s) if !s.trim().is_empty() => Some(s.trim()),
+            _ => None,
+        }).collect();
+        let whole = around(text, &mut model)?;
         if keeps.iter().all(|k| whole.contains(k)) {
             return Ok(whole);
         }
@@ -155,15 +157,50 @@ fn whole_or_pieces(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<Stri
         match p {
             text::Piece::Keep(s) => out.push_str(s),
             text::Piece::Prose(s) if !s.chars().any(char::is_alphanumeric) => out.push_str(s),
-            text::Piece::Prose(s) => out.push_str(&around(s, |body| Ok(hy.translate(from, to, body)?.0))?),
+            text::Piece::Prose(s) => out.push_str(&around(s, &mut model)?),
         }
     }
     Ok(out)
 }
 
 /// `f` of `s` trimmed, with its leading and trailing space put back: the model trims its answer.
+/// A line comes back one line.
 fn around(s: &str, f: impl FnOnce(&str) -> Result<String, String>) -> Result<String, String> {
     let lead = &s[..s.len() - s.trim_start().len()];
     let trail = &s[s.trim_end().len()..];
-    Ok(format!("{lead}{}{trail}", f(s.trim())?))
+    let out = f(s.trim())?;
+    let out = if out.contains(['\n', '\r']) { out.split_whitespace().collect::<Vec<_>>().join(" ") } else { out };
+    Ok(format!("{lead}{out}{trail}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_or_pieces;
+
+    /// Stands in for a model that runs sentences together across line breaks.
+    fn joins_lines(body: &str) -> Result<String, String> {
+        Ok(format!("[{}]", body.split_whitespace().collect::<Vec<_>>().join(" ")))
+    }
+
+    #[test]
+    fn a_line_per_line_comes_back() {
+        let src = "Então, vou falar aqui.\nDeixa eu só ler o que você mandou.\nSeu sonho foi muito fofo.";
+        let out = whole_or_pieces(joins_lines, src).unwrap();
+        assert_eq!(out.lines().count(), 3, "{out}");
+        assert_eq!(out.lines().next(), Some("[Então, vou falar aqui.]"));
+    }
+
+    #[test]
+    fn a_line_split_by_the_model_stays_one() {
+        let out = whole_or_pieces(|b| Ok(b.replace(". ", ".\n")), "Primeiro. Depois.\nE então.").unwrap();
+        assert_eq!(out, "Primeiro. Depois.\nE então.");
+    }
+
+    #[test]
+    fn one_line_goes_whole() {
+        let mut calls = 0;
+        let out = whole_or_pieces(|b| { calls += 1; joins_lines(b) }, "olha isso https://example.com agora").unwrap();
+        assert_eq!(calls, 1);
+        assert!(out.contains("https://example.com"), "{out}");
+    }
 }
