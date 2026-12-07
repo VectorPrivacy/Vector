@@ -1820,7 +1820,7 @@ pub fn view(
             t,
             p.map_or(0, |p| p.position()),
             p.is_some_and(|p| p.playing),
-            accent,
+            duration,
             select,
             voice_tr,
             transcripts.and_then(|t| t.translated_ats(&att.id)),

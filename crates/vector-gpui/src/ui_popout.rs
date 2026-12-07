@@ -481,7 +481,7 @@ impl VectorApp {
                 t,
                 pos,
                 playing,
-                accent,
+                duration,
                 None,
                 translations.get(&crate::translation::voice_key(&item.att)),
                 media.audio.transcripts.translated_ats(&item.att),

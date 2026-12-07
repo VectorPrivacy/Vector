@@ -94,6 +94,7 @@ mod highlight;
 #[cfg(test)]
 mod i18n_audit;
 mod inline;
+mod spring;
 mod invite;
 mod kit;
 mod linkcard;

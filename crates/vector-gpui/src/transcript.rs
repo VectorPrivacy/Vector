@@ -59,6 +59,12 @@ pub struct Follow {
     held_until: Option<Instant>,
     /// Started, the whole distance, and how much of it is scrolled.
     glide: Option<(Instant, f32, f32)>,
+    /// The read-along pill behind the spoken word.
+    pill: Rc<std::cell::RefCell<crate::spring::Glide>>,
+    /// The spoken word, the one before it, and when it changed, for their colours' fade.
+    word: std::cell::Cell<Option<usize>>,
+    was: std::cell::Cell<Option<usize>>,
+    since: std::cell::Cell<Instant>,
 }
 
 impl Default for Follow {
@@ -70,6 +76,10 @@ impl Default for Follow {
             followed: None,
             held_until: None,
             glide: None,
+            pill: Default::default(),
+            word: Default::default(),
+            was: Default::default(),
+            since: std::cell::Cell::new(Instant::now()),
         }
     }
 }
@@ -110,7 +120,26 @@ impl Follow {
         }
         self.glide.is_some()
     }
+
+    /// Whether the pill or a word's colour is still on its way.
+    fn animating(&self) -> bool {
+        self.since.get().elapsed().as_secs_f32() < FADE + 0.02 || self.pill.borrow().moving()
+    }
+
+    /// Notes the spoken word; how far its colour fade has run, 0 to 1.
+    fn speak(&self, word: Option<usize>) -> f32 {
+        if word != self.word.get() {
+            self.was.set(self.word.replace(word));
+            self.since.set(Instant::now());
+        }
+        let x = (self.since.get().elapsed().as_secs_f32() / FADE).min(1.);
+        // CSS `ease`, near enough.
+        x * x * (3. - 2. * x)
+    }
 }
+
+/// How long a word takes to change colour as the pill reaches or leaves it.
+const FADE: f32 = 0.18;
 
 /// How far to scroll so a newly lit line settles in a `top..bottom` view, when its paragraph is
 /// on screen and the reader isn't holding the view.
@@ -140,7 +169,10 @@ impl Transcript {
     }
 
     pub fn moving(&self) -> bool {
-        self.since.elapsed() < Duration::from_millis(400) || matches!(self.phase, Phase::Loading)
+        self.since.elapsed() < Duration::from_millis(400)
+            || matches!(self.phase, Phase::Loading)
+            || self.chat.animating()
+            || self.pop.animating()
     }
 }
 
@@ -235,6 +267,86 @@ impl Transcripts {
         }
         self.download.is_some() || self.by_att.values().any(|t| t.moving())
     }
+}
+
+const READ: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 1., a: 0.92 };
+const UNREAD: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 1., a: 0.45 };
+const PILL: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 1., a: 1. };
+const ON_PILL: gpui::Hsla = gpui::Hsla { h: 0., s: 0., l: 0., a: 1. };
+
+fn mix(a: gpui::Hsla, b: gpui::Hsla, t: f32) -> gpui::Hsla {
+    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+    let l = |x: f32, y: f32| x + (y - x) * t;
+    gpui::Rgba { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }.into()
+}
+
+/// A line's words as the read-along steps through them, each with whether a space goes before
+/// it. Scripts written without spaces go a character at a time, punctuation riding with the one
+/// before.
+fn words(line: &str) -> Vec<(&str, bool)> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let unspaced = |c: char| {
+        matches!(c, '\u{0E00}'..='\u{0EFF}' | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}' | '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}')
+    };
+    let mut out = Vec::new();
+    for token in line.split_whitespace() {
+        if !token.chars().any(unspaced) {
+            out.push((token, !out.is_empty()));
+            continue;
+        }
+        let base = token.as_ptr() as usize - line.as_ptr() as usize;
+        let mut piece: Option<(usize, usize, bool)> = None;
+        let mut first = true;
+        for (i, g) in token.grapheme_indices(true) {
+            let mark = g.chars().all(|c| !c.is_alphanumeric());
+            let cjk = g.chars().any(unspaced);
+            match &mut piece {
+                Some((_, end, last_cjk)) if mark || (!cjk && !*last_cjk) => {
+                    *end = i + g.len();
+                    *last_cjk &= mark;
+                }
+                _ => {
+                    if let Some((a, b, _)) = piece.take() {
+                        out.push((&line[base + a..base + b], first && !out.is_empty()));
+                        first = false;
+                    }
+                    piece = Some((i, i + g.len(), cjk));
+                }
+            }
+        }
+        if let Some((a, b, _)) = piece {
+            out.push((&line[base + a..base + b], first && !out.is_empty()));
+        }
+    }
+    out
+}
+
+/// When each word is spoken: each line's span shared out by its words' lengths, the last line
+/// running to `end`, or at the pace of the lines before it when that's unknown.
+fn word_ats(lines: &[Vec<(&str, bool)>], ats: &[u64], end: u64) -> Vec<u64> {
+    let weight = |w: &str| w.chars().count() as f32 + 1.;
+    let weights: Vec<f32> = lines.iter().map(|l| l.iter().map(|(w, _)| weight(w)).sum()).collect();
+    let (mut spoken, mut said) = (0., 0.);
+    for i in 1..lines.len().min(ats.len()) {
+        spoken += ats[i].saturating_sub(ats[i - 1]) as f32;
+        said += weights[i - 1];
+    }
+    let pace = if said > 0. && spoken > 0. { spoken / said } else { 65. };
+    let mut out = Vec::with_capacity(lines.iter().map(Vec::len).sum());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(&start) = ats.get(i) else {
+            out.extend(std::iter::repeat_n(u64::MAX, line.len()));
+            continue;
+        };
+        let stop = ats.get(i + 1).copied().unwrap_or(end);
+        let span = if stop > start { (stop - start) as f32 } else { weights[i] * pace };
+        let mut gone = 0.;
+        for (w, _) in line {
+            out.push(start + (span * gone / weights[i].max(1.)) as u64);
+            gone += weight(w);
+        }
+    }
+    out
 }
 
 /// The index of the section under the playhead, while playing.
@@ -350,7 +462,7 @@ pub fn view(
     t: &Transcript,
     pos: u64,
     playing: bool,
-    accent: gpui::Hsla,
+    duration: u64,
     select: Option<crate::select::Key>,
     tr: Option<&crate::translation::Translation>,
     tr_ats: Option<&[u64]>,
@@ -411,29 +523,62 @@ pub fn view(
                 _ if l.len() == sections.len() => Some(section_ats.clone()),
                 _ => None,
             });
+            // Read along: past words bright, the spoken one on a pill gliding word to word, the
+            // rest dimmed while it plays (or sits paused part way).
+            let active = playing || (pos > 0 && (duration == 0 || pos < duration));
             let paragraph = |key: &str, texts: Vec<&str>, ats: Option<Rc<[u64]>>, base: Look, tag: Option<Atom>, sel: Option<crate::select::Key>| {
-                let lit = ats.as_deref().and_then(|a| current(a, pos, playing));
-                follow.lit.set(lit);
+                let split: Vec<Vec<(&str, bool)>> = texts.iter().map(|t| words(t.trim())).collect();
+                let word_ats: Option<Rc<[u64]>> = ats.as_deref().map(|a| word_ats(&split, a, duration).into());
+                follow.lit.set(ats.as_deref().and_then(|a| current(a, pos, active)));
+                let lit = word_ats.as_deref().and_then(|a| current(a, pos, active));
+                let fade = follow.speak(lit);
+                let was = follow.was.get();
+                let dim = follow.pill.borrow().shown();
+                // A replayed row would keep the old colours: draw again as they fade, and when
+                // the next word starts.
+                let again = if fade < 1. {
+                    Some(Duration::ZERO)
+                } else if playing {
+                    let next = word_ats.as_deref().and_then(|a| a.get(lit.map_or(0, |l| l + 1)).copied());
+                    next.filter(|&at| at != u64::MAX).map(|at| Duration::from_millis(at.saturating_sub(pos)))
+                } else {
+                    None
+                };
+                let unread = mix(READ, UNREAD, dim);
                 let mut marked = None;
-                let mut atoms = Vec::with_capacity(texts.len() * 2 + 1);
-                for (i, text) in texts.iter().enumerate() {
-                    if i > 0 {
-                        atoms.extend([Atom::Gap(1.), Atom::Text { text: " ".into(), look: base.clone(), kind: Kind::Plain }, Atom::Gap(1.)]);
+                let mut pill = None;
+                let mut atoms = Vec::with_capacity(split.iter().map(|l| l.len() * 2).sum::<usize>() + 2);
+                let mut w = 0;
+                for (i, line) in split.iter().enumerate() {
+                    for (j, &(word, spaced)) in line.iter().enumerate() {
+                        if spaced || (j == 0 && i > 0) {
+                            atoms.push(Atom::Text { text: " ".into(), look: base.clone(), kind: Kind::Plain });
+                        }
+                        let after = match lit {
+                            Some(l) if w < l => READ,
+                            _ => unread,
+                        };
+                        let color = if lit == Some(w) {
+                            pill = Some(atoms.len());
+                            mix(unread, ON_PILL, fade.min(dim))
+                        } else if was == Some(w) {
+                            mix(ON_PILL, after, fade)
+                        } else {
+                            after
+                        };
+                        if j == 0 && follow.lit.get() == Some(i) {
+                            marked = Some(atoms.len());
+                        }
+                        let kind = if word_ats.is_some() { Kind::Seek(w as u32) } else { Kind::Plain };
+                        atoms.push(Atom::Text { text: word.to_string().into(), look: Look { color, ..base.clone() }, kind });
+                        w += 1;
                     }
-                    let mut look = base.clone();
-                    if lit == Some(i) {
-                        marked = Some(atoms.len());
-                        look.color = accent;
-                        look.bg = Some(accent.opacity(0.16));
-                    }
-                    let kind = if ats.is_some() { Kind::Seek(i as u32) } else { Kind::Plain };
-                    atoms.push(Atom::Text { text: text.trim().to_string().into(), look, kind });
                 }
                 if let Some(tag) = tag {
                     atoms.extend([Atom::Gap(4.), tag]);
                 }
                 let (on_seek, on_translate) = (on_seek.clone(), on_translate.clone());
-                let mut el = crate::inline::inline(atoms, base).dir_auto();
+                let mut el = crate::inline::inline(atoms, base).dir_auto().glide(pill, follow.pill.clone(), PILL).again_in(again);
                 if let Some(at) = marked {
                     el = el.report_mark(at, follow.mark.clone());
                 }
@@ -441,7 +586,7 @@ pub fn view(
                     .id(SharedString::from(format!("{key}-{id}")))
                     .on_click(Rc::new(move |t, w, cx| match t {
                         Target::Seek(i) => {
-                            if let Some(&at) = ats.as_deref().and_then(|a| a.get(i as usize)) {
+                            if let Some(&at) = word_ats.as_deref().and_then(|a| a.get(i as usize)) {
                                 on_seek(at, w, cx)
                             }
                         }
@@ -457,7 +602,7 @@ pub fn view(
                     None => el.into_any_element(),
                 }
             };
-            let big = Look::new(crate::theme::RUBIK, 15., 22.5, white_a(0.92));
+            let big = Look { weight: gpui::FontWeight::SEMIBOLD, ..Look::new(crate::theme::INTER, 15., 22.5, READ) };
             let originals: Vec<&str> = sections.iter().map(|s| s.text.as_str()).collect();
             let body = match lines {
                 Some(lines) => div().children(lang_row).child(paragraph("transcript-tr", lines, line_ats, big, tag, select)),
@@ -633,5 +778,34 @@ mod follow_tests {
     #[test]
     fn a_card_scrolled_away_is_left_alone() {
         assert_eq!(follow_by(mark(700.), Some(5), None, true, false, 950., 1900.), None);
+    }
+}
+
+#[cfg(test)]
+mod read_along_tests {
+    use super::*;
+
+    #[test]
+    fn spaced_words_and_unspaced_characters() {
+        assert_eq!(words("Make the thing, then"), [("Make", false), ("the", true), ("thing,", true), ("then", true)]);
+        assert_eq!(words("我们走吧。"), [("我", false), ("们", false), ("走", false), ("吧。", false)]);
+        assert_eq!(words("买了 iPhone了"), [("买", false), ("了", false), ("iPhone", true), ("了", false)]);
+    }
+
+    #[test]
+    fn words_share_their_line_by_length_and_the_last_runs_to_the_end() {
+        let lines = vec![words("aaa bbbbbbb"), words("cc")];
+        let at = word_ats(&lines, &[1000, 3000], 4000);
+        assert_eq!(at, [1000, 1666, 3000]);
+        // An unknown length: the last line goes at the pace of the ones before.
+        let lines = vec![words("aaa bbbbbbb"), words("ccc ddd")];
+        assert_eq!(word_ats(&lines, &[0, 1200], 0), [0, 400, 1200, 1600]);
+    }
+
+    #[test]
+    fn the_spoken_word_is_the_last_one_begun() {
+        let at = [0, 400, 1200, 1600];
+        assert_eq!(current(&at, 1300, true), Some(2));
+        assert_eq!(current(&at, 1300, false), None);
     }
 }

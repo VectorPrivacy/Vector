@@ -307,6 +307,10 @@ pub struct Inline {
     held: bool,
     /// Told where this atom's lines sit as painted.
     mark: Option<(usize, Rc<std::cell::Cell<Option<Mark>>>)>,
+    /// A highlight gliding to this atom, painted under the text in this colour.
+    glide: Option<(Option<usize>, Rc<RefCell<crate::spring::Glide>>, Hsla)>,
+    /// Draws afresh this long after it paints (zero: next frame), even where its row replays.
+    again: Option<std::time::Duration>,
 }
 
 /// Where an atom's lines and the whole paragraph were painted, in window pixels.
@@ -334,6 +338,8 @@ pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
         centre: false,
         held: false,
         mark: None,
+        glide: None,
+        again: None,
     }
 }
 
@@ -406,6 +412,17 @@ impl Inline {
     /// `cell` learns where atom `atom` is each time this paints.
     pub fn report_mark(mut self, atom: usize, cell: Rc<std::cell::Cell<Option<Mark>>>) -> Self {
         self.mark = Some((atom, cell));
+        self
+    }
+
+    /// `glide` slides behind atom `atom` (fading out on `None`), a pill of `color`.
+    pub fn glide(mut self, atom: Option<usize>, glide: Rc<RefCell<crate::spring::Glide>>, color: Hsla) -> Self {
+        self.glide = Some((atom, glide, color));
+        self
+    }
+
+    pub fn again_in(mut self, due: Option<std::time::Duration>) -> Self {
+        self.again = due;
         self
     }
 
@@ -1510,6 +1527,14 @@ impl Element for Inline {
                 window.paint_quad(fill(Bounds::new(bounds.origin + r.origin, r.size), crate::theme::ta(crate::theme::ACCENT, 0.28)));
             }
         }
+        if let Some((atom, glide, color)) = &self.glide {
+            paint_glide(&self.atoms, &s, *atom, glide, *color, bounds, window);
+        }
+        match self.again {
+            Some(d) if d.is_zero() => window.request_animation_frame(),
+            Some(d) => gpui::wake_window_in(window, cx, d),
+            None => {}
+        }
         for line in s.lines.iter().filter(|l| shown(l)) {
             // Boxes first, so text paints over them.
             let mut k = 0;
@@ -1685,6 +1710,54 @@ impl Element for Inline {
 thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), web_time::Instant>> = RefCell::default());
 
 /// A spoiler just clicked open in message `msg`: it eases out of its cover over 0.3 s.
+/// How far the glide reaches past each side of its word, and its height, in ems.
+const GLIDE_PAD: f32 = 0.16;
+const GLIDE_H: f32 = 1.3;
+const GLIDE_RADIUS: f32 = 0.34;
+
+fn paint_glide(
+    atoms: &[Atom],
+    s: &Laid,
+    atom: Option<usize>,
+    glide: &RefCell<crate::spring::Glide>,
+    color: Hsla,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    let aim = atom.and_then(|a| {
+        let Atom::Text { look, .. } = atoms.get(a)? else {
+            return None;
+        };
+        let line = s.lines.iter().find(|l| l.items.iter().any(|p| p.atom == a))?;
+        let (x0, x1) = line
+            .items
+            .iter()
+            .filter(|p| p.atom == a)
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(x0, x1), p| (x0.min(p.x), x1.max(p.x + p.lead + p.width + p.tail)));
+        let m = metrics(look, window);
+        let mid = line.baseline - look.rise - (m.ascent - m.descent) / 2.;
+        let em = look.size;
+        Some((em, [x0 - em * GLIDE_PAD, x1 + em * GLIDE_PAD, mid - em * GLIDE_H / 2.]))
+    });
+    let mut g = glide.borrow_mut();
+    if let Some((em, _)) = aim {
+        g.em = em;
+    }
+    g.aim(aim.map(|(_, b)| b));
+    if g.advance(web_time::Instant::now()) {
+        window.request_animation_frame();
+    }
+    let shown = g.shown();
+    let (x, y, w) = g.rect();
+    if shown > 0.001 && w > 0. {
+        let em = g.em;
+        window.paint_quad(
+            fill(Bounds::new(bounds.origin + point(px(x), px(y)), size(px(w), px(em * GLIDE_H))), color.opacity(shown))
+                .corner_radii(Corners::all(px(em * GLIDE_RADIUS))),
+        );
+    }
+}
+
 pub fn reveal(msg: &str, id: u32) {
     REVEALS.with_borrow_mut(|r| {
         r.retain(|_, at| at.elapsed().as_secs_f32() < 1.);
