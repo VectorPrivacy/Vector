@@ -1710,10 +1710,8 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
         let (drag, record, on) = (voice.drag.clone(), voice.pill.clone(), on.clone());
         canvas(
             move |b, _, _| record.set(Some(b)),
+            // Always listening: a press lands between paints, and its release must still end it.
             move |_, _, window, _| {
-                if drag.get().is_none() {
-                    return;
-                }
                 let (d, o) = (drag.clone(), on.clone());
                 window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, w, cx| {
                     let Some(mut g) = d.get() else { return };
