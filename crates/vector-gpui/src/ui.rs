@@ -17564,6 +17564,10 @@ impl VectorApp {
             Screen::Login(login) => return login.clone().update(cx, |l, cx| l.back_step(window, cx)),
             Screen::Booting(_) => return false,
         }
+        if self.search.as_ref().is_some_and(|s| !s.closing) {
+            self.search_escape(window, cx);
+            return true;
+        }
         if self.slim.details.is_some() {
             self.slim_close_details(cx);
         } else if self.profile.is_some() {

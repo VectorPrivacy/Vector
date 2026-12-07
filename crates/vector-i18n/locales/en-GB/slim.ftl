@@ -12,8 +12,6 @@ slim-new = New
 slim-back = Back
 slim-hide-communities = Hide communities
 slim-show-communities = Show communities
-# $query is what was typed.
-slim-no-match = No chats match "{ $query }"
 slim-communities-empty = Communities you join live here.
 
 ## A community channel's header buttons

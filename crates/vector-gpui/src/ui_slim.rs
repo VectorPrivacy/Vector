@@ -8,12 +8,11 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{AnimationExt, Focusable};
-use gpui::{AnyElement, Bounds, Context, Entity, FontWeight, ListAlignment, ListState, Pixels, SharedString, Window, div, list, px, svg};
+use gpui::{AnyElement, Bounds, Context, FontWeight, ListAlignment, ListState, Pixels, SharedString, Window, div, list, px, svg};
 use crate::pic::img;
 use vector_core::chat::SerializableChat;
 
 use super::{MenuAct, VectorApp, avatar, preview_line_at, slim_badge};
-use crate::composer::TextInput;
 use crate::data::{self, Community, Store};
 use crate::kit;
 use crate::pull::{self, Step};
@@ -31,6 +30,11 @@ const SURFACE: u32 = 0x171717;
 const EDGE: u32 = 0x474747;
 const RAIL_W: f32 = 68.;
 const HEADER_H: f32 = 52.;
+/// The header's account button (picture and caret), and the back arrow that takes its place.
+const ACCOUNT_W: f32 = 48.;
+const BACK_W: f32 = 36.;
+/// The scanner and New buttons, with their gaps.
+const BUTTONS_W: f32 = 84.;
 const NAV_H: f32 = 65.;
 const GUTTER: f32 = 16.;
 /// A list row and the gap under it.
@@ -100,7 +104,8 @@ pub(super) struct Slim {
     edge_claim: Option<(f32, f32)>,
     /// The channel whose community details slide over it.
     pub details: Option<String>,
-    pub search: Option<Entity<TextInput>>,
+    /// Where the header ends, for search docked in it to open below.
+    pub(super) header_bottom: Rc<std::cell::Cell<f32>>,
     pub(super) list: ListState,
     keys: RefCell<Vec<Item>>,
     tabs: Rc<RefCell<HashMap<Filter, Bounds<Pixels>>>>,
@@ -131,7 +136,7 @@ impl Slim {
             tab_probe: Rc::default(),
             edge_claim: None,
             details: None,
-            search: None,
+            header_bottom: Rc::default(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             keys: RefCell::new(Vec::new()),
             tabs: Rc::default(),
@@ -174,6 +179,29 @@ fn community_latest<'a>(store: &'a Store, com: &Community) -> Option<(&'a Serial
         .filter_map(|ch| store.chat(&ch.channel_id))
         .filter_map(|chat| chat.messages.last().map(|m| (chat, m.at)))
         .max_by_key(|(_, at)| *at)
+}
+
+/// Every chat and Community the list could show, named, with when each was last active: what
+/// docked search matches its words against.
+pub(super) fn slim_places(store: &Store) -> Vec<(crate::search::Place, String, u64)> {
+    let mut out = Vec::new();
+    for chat in store.chats.iter().filter(|c| store.listed(c)) {
+        out.push((crate::search::Place::Chat(chat.id.clone()), store.name(&chat.id), data::last_activity(chat)));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for com in store.communities.iter().filter(|c| seen.insert(c.community_id.clone())) {
+        let at = community_latest(store, com).map_or(0, |(_, at)| at);
+        out.push((crate::search::Place::Community(com.community_id.clone()), com.name.clone(), at));
+    }
+    out
+}
+
+/// A place as the list draws it.
+pub(super) fn place_row(store: &Store, place: &crate::search::Place) -> Option<gpui::Stateful<gpui::Div>> {
+    match place {
+        crate::search::Place::Chat(id) => store.chat(id).map(|chat| slim_row(store, chat)),
+        crate::search::Place::Community(id) => store.community(id).map(|com| community_row(store, com)),
+    }
 }
 
 impl VectorApp {
@@ -296,18 +324,6 @@ impl VectorApp {
         self.slim.edge_claim = span;
         #[cfg(target_os = "android")]
         crate::android::claim_left_edge(span);
-    }
-
-    fn slim_query(&self, cx: &gpui::App) -> String {
-        self.slim_raw_query(cx).to_lowercase()
-    }
-
-    fn slim_raw_query(&self, cx: &gpui::App) -> String {
-        self.slim
-            .search
-            .as_ref()
-            .map(|s| s.read(cx).text().trim().to_string())
-            .unwrap_or_default()
     }
 
     /// Out of the chat on screen: a community of many channels to its drawer, else the list,
@@ -653,32 +669,13 @@ impl VectorApp {
         }
     }
 
-    /// `.cc-header`: your account, search, the scanner and the New menu.
+    /// `.cc-header`: your account, search, the scanner and the New menu. Searching, the field
+    /// is the search's own: the account gives way to a back arrow and the buttons fold away.
     fn slim_header(&mut self, store: &Store, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let search = match &self.slim.search {
-            Some(s) => s.clone(),
-            None => {
-                let s = cx.new(|cx| {
-                    TextInput::new(t::slim_search(), cx).with_look(crate::composer::Look {
-                        family: INTER,
-                        weight: FontWeight::NORMAL,
-                        size: px(15.),
-                        line_height: px(24.),
-                        color: c(0xffffff),
-                        placeholder: white_a(0.55),
-                        ..Default::default()
-                    })
-                });
-                cx.subscribe_in(&s, window, |app, _, _: &crate::composer::InputChanged, _, cx| {
-                    app.slim.list.scroll_to(gpui::ListOffset::default());
-                    cx.notify();
-                })
-                .detach();
-                self.slim.search = Some(s.clone());
-                s
-            }
-        };
-        let typed = !search.read(cx).text().is_empty();
+        self.search_settle(window, cx);
+        let docked = self.search.as_mut().filter(|s| s.docked).map(|s| (s.shown.get(window), s.input.clone()));
+        let p = docked.as_ref().map_or(0., |(p, _)| *p);
+        let typed = docked.as_ref().is_some_and(|(_, i)| !i.read(cx).text().is_empty());
         let me = store.my_npub.clone();
         let btn = |id: &'static str, icon: &'static str| {
             div()
@@ -694,35 +691,86 @@ impl VectorApp {
                 .hover(|s| s.bg(white_a(0.06)).text_color(c(0xffffff)))
                 .child(svg().path(icon).size(px(24.)).text_color(white_a(0.85)))
         };
+        let field: AnyElement = match &docked {
+            Some((_, input)) => div().flex_1().min_w_0().child(input.clone()).into_any_element(),
+            None => div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(15.))
+                .line_height(px(24.))
+                .text_color(white_a(0.55))
+                .truncate()
+                .child(t::slim_search())
+                .into_any_element(),
+        };
+        // The account and back arrow share a slot that narrows to the arrow; the buttons fold to nothing.
+        let left_w = ACCOUNT_W + (BACK_W - ACCOUNT_W) * p;
+        let right_w = BUTTONS_W * (1. - p);
+        let probe = self.slim.header_bottom.clone();
         div()
             .h(px(HEADER_H))
             .flex_shrink_0()
-            .pl(px(12.))
+            .relative()
+            .pl(px(12. - 6. * p))
             .pr(px(10.))
             .flex()
             .items_center()
-            .gap(px(8.))
             .bg(c(SURFACE))
+            .child(gpui::canvas(move |b, _, _| probe.set(f32::from(b.bottom())), |_, _, _, _| {}).absolute().size_full())
             .child(
                 div()
-                    .id("cc-account")
-                    .aria_label(t::slim_switch_profile())
+                    .w(px(left_w))
                     .h(px(40.))
-                    .pr(px(2.))
-                    .flex()
-                    .items_center()
-                    .gap(px(5.))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|app, _, _, cx| {
-                        if app.switcher.is_some() {
-                            app.switcher = None;
-                            cx.notify();
-                        } else {
-                            app.open_switcher(cx);
-                        }
-                    }))
-                    .child(avatar(store, &me, 32.))
-                    .child(svg().path("ui/cc-caret.svg").w(px(9.)).h(px(6.)).text_color(white_a(0.75))),
+                    .flex_shrink_0()
+                    .relative()
+                    .child(
+                        div()
+                            .id("cc-account")
+                            .aria_label(t::slim_switch_profile())
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .h(px(40.))
+                            .pr(px(2.))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .cursor_pointer()
+                            .opacity(1. - p)
+                            .when(p > 0., |d| d.left(px(-12. * p)))
+                            .when(p < 0.5, |d| {
+                                d.on_click(cx.listener(|app, _, _, cx| {
+                                    if app.switcher.is_some() {
+                                        app.switcher = None;
+                                        cx.notify();
+                                    } else {
+                                        app.open_switcher(cx);
+                                    }
+                                }))
+                            })
+                            .child(avatar(store, &me, 32.))
+                            .child(svg().path("ui/cc-caret.svg").w(px(9.)).h(px(6.)).text_color(white_a(0.75))),
+                    )
+                    .when(p > 0., |d| {
+                        d.child(
+                            div()
+                                .id("cc-search-back")
+                                .aria_label(t::search_close())
+                                .absolute()
+                                .left_0()
+                                .top(px(2.))
+                                .size(px(36.))
+                                .rounded(px(9.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .opacity(p)
+                                .hover(|s| s.bg(white_a(0.06)))
+                                .on_click(cx.listener(|app, _, window, cx| app.on_search(crate::search::Act::Close, window, cx)))
+                                .child(svg().path("icons/chevron-left.svg").size(px(22.)).text_color(white_a(0.85))),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -730,7 +778,7 @@ impl VectorApp {
                     .flex_1()
                     .min_w_0()
                     .h(px(36.))
-                    .ml(px(4.))
+                    .ml(px(12. - 4. * p))
                     .pl(px(10.))
                     .pr(px(6.))
                     .flex()
@@ -738,21 +786,11 @@ impl VectorApp {
                     .gap(px(8.))
                     .rounded(px(9.))
                     .border_1()
-                    .border_color(white_a(0.12))
+                    .border_color(white_a(0.12 + 0.1 * p))
                     .cursor_text()
-                    .on_click(cx.listener(|app, _, window, cx| {
-                        if let Some(s) = &app.slim.search {
-                            window.focus(&s.focus_handle(cx), cx);
-                        }
-                        if app.open.is_some() || app.community.is_some() {
-                            app.leave_community();
-                            app.open = None;
-                            app.slim.drawer = false;
-                            cx.notify();
-                        }
-                    }))
+                    .on_click(cx.listener(|app, _, window, cx| app.slim_open_search(window, cx)))
                     .child(svg().path("ui/cc-search.svg").size(px(22.)).flex_shrink_0().text_color(white_a(0.55)))
-                    .child(div().flex_1().min_w_0().child(search))
+                    .child(field)
                     .when(typed, |d| {
                         d.child(
                             div()
@@ -766,30 +804,57 @@ impl VectorApp {
                                 .justify_center()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|app, _, window, cx| {
-                                    if let Some(s) = &app.slim.search {
-                                        s.update(cx, |t, cx| t.clear(window, cx));
-                                    }
-                                    window.blur(cx);
-                                    cx.notify();
+                                    cx.stop_propagation();
+                                    app.search_clear(window, cx);
                                 }))
                                 .child(svg().path("ui/cc-clear.svg").size(px(16.)).text_color(white_a(0.6))),
                         )
                     }),
             )
-            .child(btn("cc-scan", "ui/cc-scan.svg").aria_label(t::slim_scan()).on_click(cx.listener(|app, _, window, cx| {
-                app.open_qr_scanner(window, cx);
-            })))
             .child(
-                btn("cc-new", "ui/cc-plus.svg")
-                    .aria_label(t::slim_new())
-                    .ml(px(-4.))
-                    .on_click(cx.listener(|app, _, _, cx| app.slim_new_menu(cx)))
-                    .child({
-                        let probe = self.slim.new_btn.clone();
-                        gpui::canvas(move |b, _, _| probe.set(Some(b)), |_, _, _, _| {}).absolute().size_full()
-                    }),
+                div()
+                    .w(px(right_w))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .w(px(BUTTONS_W))
+                            .pl(px(8.))
+                            .flex()
+                            .items_center()
+                            .opacity(1. - p)
+                            .child(btn("cc-scan", "ui/cc-scan.svg").aria_label(t::slim_scan()).on_click(cx.listener(|app, _, window, cx| {
+                                app.open_qr_scanner(window, cx);
+                            })))
+                            .child(
+                                btn("cc-new", "ui/cc-plus.svg")
+                                    .aria_label(t::slim_new())
+                                    .ml(px(4.))
+                                    .on_click(cx.listener(|app, _, _, cx| app.slim_new_menu(cx)))
+                                    .child({
+                                        let probe = self.slim.new_btn.clone();
+                                        gpui::canvas(move |b, _, _| probe.set(Some(b)), |_, _, _, _| {}).absolute().size_full()
+                                    }),
+                            ),
+                    ),
             )
             .into_any_element()
+    }
+
+    /// The header's field opens search over everything, from the list.
+    pub(super) fn slim_open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.as_ref().is_some_and(|s| s.docked && !s.closing) {
+            if let Some(s) = &self.search {
+                window.focus(&s.input.focus_handle(cx), cx);
+            }
+            return;
+        }
+        if self.open.is_some() || self.community.is_some() {
+            self.leave_community();
+            self.open = None;
+            self.slim.drawer = false;
+        }
+        self.open_search(false, window, cx);
     }
 
     /// `.cc-body`: the rail beside the pane, which is the filtered list or a community.
@@ -801,14 +866,12 @@ impl VectorApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let query = self.slim_query(cx);
-        let p = if self.slim.hidden || !query.is_empty() { 0. } else { self.slim.rail_p.get(window) };
+        let p = if self.slim.hidden { 0. } else { self.slim.rail_p.get(window) };
         let rail = p > 0.;
         let pane_w = width - RAIL_W * p;
         let community = self
             .community
             .as_ref()
-            .filter(|_| query.is_empty())
             .and_then(|v| Some((v, store.community(&v.id)?)));
         let pane: AnyElement = match community {
             Some((view, com)) => div()
@@ -835,11 +898,10 @@ impl VectorApp {
                 &self.panes.side,
                 gpui::StyleRefinement::default().flex_1().min_w_0().h_full(),
                 |app, window, cx| {
-                    let query = app.slim_query(cx);
                     let store = app.store.clone();
                     let store = store.borrow();
                     // The pane's root fills it, so the list grows into a flex row as it does in place.
-                    div().size_full().flex().child(app.slim_pane(&store, &query, window, cx)).into_any_element()
+                    div().size_full().flex().child(app.slim_pane(&store, window, cx)).into_any_element()
                 },
                 cx,
             ),
@@ -998,9 +1060,8 @@ impl VectorApp {
             .into_any_element()
     }
 
-    /// The list's pane: the filters (or, searching, every match) over the rows.
-    fn slim_pane(&mut self, store: &Store, query: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let searching = !query.is_empty();
+    /// The list's pane: the filters over the rows.
+    fn slim_pane(&mut self, store: &Store, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let filter = self.slim.active();
         let mut items: Vec<(Item, u64)> = Vec::new();
         let mut archived: Vec<(String, u64)> = Vec::new();
@@ -1019,17 +1080,12 @@ impl VectorApp {
             if unread {
                 dots.insert(if request { Filter::Requests } else { Filter::Messages }, true);
             }
-            let name_hit = || store.name(&chat.id).to_lowercase().contains(query);
-            let keep = if searching {
-                name_hit()
-            } else {
-                match filter {
-                    Filter::Requests => request,
-                    Filter::Messages | Filter::All => !request,
-                    Filter::Communities => false,
-                }
+            let keep = match filter {
+                Filter::Requests => request,
+                Filter::Messages | Filter::All => !request,
+                Filter::Communities => false,
             };
-            if keep && !searching && store.is_archived(chat) {
+            if keep && store.is_archived(chat) {
                 archived.push((chat.id.clone(), at));
             } else if keep {
                 items.push((Item::Chat(chat.id.clone()), at));
@@ -1042,11 +1098,7 @@ impl VectorApp {
             if community_unread(store, com) {
                 dots.insert(Filter::Communities, true);
             }
-            let keep = if searching {
-                com.name.to_lowercase().contains(query)
-            } else {
-                matches!(filter, Filter::All | Filter::Communities)
-            };
+            let keep = matches!(filter, Filter::All | Filter::Communities);
             if keep {
                 let at = community_latest(store, com).map(|(_, at)| at).unwrap_or(0);
                 items.push((Item::Community(com.community_id.clone()), at));
@@ -1089,7 +1141,7 @@ impl VectorApp {
                 self.slim.list.remeasure_items(0..1);
             }
         }
-        let tabs = (!searching).then(|| self.slim_tabs(filter, &dots, window, cx));
+        let tabs = self.slim_tabs(filter, &dots, window, cx);
         let note = |text: String| {
             div()
                 .mx(px(24.))
@@ -1101,16 +1153,10 @@ impl VectorApp {
                 .child(text)
                 .into_any_element()
         };
-        let empty = items.is_empty().then(|| {
-            if searching {
-                note(t::slim_no_match(self.slim_raw_query(cx)).into())
-            } else {
-                match filter {
-                    Filter::Requests => note(t::chats_requests_empty().into()),
-                    Filter::Communities => note(t::slim_communities_empty().into()),
-                    Filter::All | Filter::Messages => super::get_started(f32::from(window.viewport_size().width) - 14., cx).into_any_element(),
-                }
-            }
+        let empty = items.is_empty().then(|| match filter {
+            Filter::Requests => note(t::chats_requests_empty().into()),
+            Filter::Communities => note(t::slim_communities_empty().into()),
+            Filter::All | Filter::Messages => super::get_started(f32::from(window.viewport_size().width) - 14., cx).into_any_element(),
         });
         let items = Rc::new(items);
         let archive_row = Rc::new(std::cell::RefCell::new(archive_row));
@@ -1122,7 +1168,7 @@ impl VectorApp {
             .h_full()
             .flex()
             .flex_col()
-            .children(tabs)
+            .child(tabs)
             .children(empty)
             .child(
                 div()

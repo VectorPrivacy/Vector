@@ -835,6 +835,59 @@ pub struct Search {
     drawn: std::cell::RefCell<std::collections::HashMap<u32, Rc<[Atom]>>>,
     /// Attachments of results the open chats don't hold, by message: None while read.
     pub atts: std::collections::HashMap<String, Option<Vec<vector_core::types::Attachment>>>,
+    /// Docked in a slim window's header, whose field it takes over: no field of its own, and
+    /// chats named by the words listed above the messages.
+    pub docked: bool,
+    /// The docked sheet's way in (1) and out (0).
+    pub shown: crate::pull::Eased,
+    pub closing: bool,
+    /// Chats and Communities whose names the words match, best first.
+    pub places: Vec<Place>,
+    /// Every match listed, not just the first few.
+    pub all_places: bool,
+}
+
+/// A chat or Community the docked search lists by name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    Chat(String),
+    Community(String),
+}
+
+/// Places listed before "See all".
+pub const PLACES: usize = 3;
+
+/// The places whose names `words` match: the exact name, then its start, then the start of a
+/// word for every word typed, then anywhere; the most recently active first within each.
+pub fn rank_places(candidates: impl IntoIterator<Item = (Place, String, u64)>, words: &str) -> Vec<Place> {
+    let q = vector_core::search::fold(words.trim());
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<(u8, u64, Place)> = candidates
+        .into_iter()
+        .filter_map(|(place, name, at)| {
+            let name = vector_core::search::fold(&name);
+            let core = name.trim_matches(|c: char| !c.is_alphanumeric());
+            let tier = if name == q || core == q {
+                0
+            } else if name.starts_with(&q) || core.starts_with(&q) {
+                1
+            } else {
+                let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+                if q.split_whitespace().all(|t| words.iter().any(|w| w.starts_with(t))) {
+                    2
+                } else if name.contains(&q) {
+                    3
+                } else {
+                    return None;
+                }
+            };
+            Some((tier, at, place))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    hits.into_iter().map(|(_, _, p)| p).collect()
 }
 
 /// A result's picture or video still, as its row shows it.
@@ -877,6 +930,11 @@ impl Search {
             loading: false,
             drawn: Default::default(),
             atts: Default::default(),
+            docked: false,
+            shown: crate::pull::Eased::at(1.),
+            closing: false,
+            places: Vec::new(),
+            all_places: false,
         }
     }
 
@@ -1006,11 +1064,25 @@ impl Search {
         i + headings
     }
 
-    /// The list child index of result `i`, counting the chat headers above it.
+    /// The list child index of result `i`, counting the chat headers and places above it.
     fn result_row(&self, i: usize) -> usize {
         let hits = &self.found.hits;
         let headers = (0..=i.min(hits.len().saturating_sub(1))).filter(|&j| j == 0 || hits[j].chat != hits[j - 1].chat).count();
-        i + headers
+        self.places_rows() + i + headers
+    }
+
+    /// The places listed now.
+    pub fn places_shown(&self) -> usize {
+        if self.all_places { self.places.len() } else { self.places.len().min(PLACES) }
+    }
+
+    /// Rows the places take above the messages: a heading, the places, "See all", and the
+    /// messages' heading.
+    fn places_rows(&self) -> usize {
+        if self.places.is_empty() {
+            return 0;
+        }
+        2 + self.places_shown() + usize::from(self.places_shown() < self.places.len())
     }
 }
 
@@ -1029,6 +1101,10 @@ pub enum Act {
     Dates,
     Calendar(crate::rangepick::PickAct),
     Unpin(usize),
+    /// A listed chat or Community, opened.
+    Place(usize),
+    /// Every matching place listed.
+    AllPlaces,
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -1754,51 +1830,69 @@ pub fn mini(s: &Search, store: &Store, open: &str, members: Vec<AnyElement>, mat
 }
 
 /// The panel: a centred card on a wide window, the whole window on a slim one.
-pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize, Strip>, vp: (f32, f32), slim: bool, cx: &App, on: &OnAct) -> AnyElement {
+/// Docked, it fills the window below `top`, where the header holding its field ends, and
+/// lists `places` (rendered by the caller) above the messages.
+pub fn view(
+    s: &Search,
+    store: &Store,
+    thumbs: &std::collections::HashMap<usize, Strip>,
+    vp: (f32, f32),
+    slim: bool,
+    docked: Option<(f32, Vec<AnyElement>)>,
+    cx: &App,
+    on: &OnAct,
+) -> AnyElement {
     let now = store.now_ms();
     let text_empty = s.input.read(cx).text().trim().is_empty();
-    let field = div()
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .h(px(52.))
-        .px(px(16.))
-        .child(svg().path("icons/search.svg").size(px(18.)).text_color(c(ICON_MUTED)))
-        .child(div().flex_1().min_w_0().child(s.input.clone()))
-        .child(
-            div()
-                .id("search-sort")
-                .tip(t::search_sort())
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .h(px(28.))
-                .px(px(10.))
-                .rounded(px(14.))
-                .border_1()
-                .border_color(white_a(0.12))
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(white_a(0.75))
-                .cursor_pointer()
-                .hover(|d| d.bg(white_a(0.06)))
-                .on_click(click(on, || Act::Sort))
-                .child(if s.oldest { t::search_oldest() } else { t::search_newest() }),
-        )
-        .child(
-            div()
-                .id("search-close")
-                .tip(t::search_close())
-                .size(px(28.))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(|d| d.bg(white_a(0.08)))
-                .on_click(click(on, || Act::Close))
-                .child(svg().path("icons/x.svg").size(px(13.)).text_color(white_a(0.7))),
-        );
+    let sort = || {
+        div()
+            .id("search-sort")
+            .tip(t::search_sort())
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(px(28.))
+            .px(px(10.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(white_a(0.12))
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(white_a(0.75))
+            .cursor_pointer()
+            .hover(|d| d.bg(white_a(0.06)))
+            .on_click(click(on, || Act::Sort))
+            .child(if s.oldest { t::search_oldest() } else { t::search_newest() })
+    };
+    let (top, places) = match docked {
+        Some((top, places)) => (Some(top), places),
+        None => (None, Vec::new()),
+    };
+    let field = top.is_none().then(|| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .h(px(52.))
+            .px(px(16.))
+            .child(svg().path("icons/search.svg").size(px(18.)).text_color(c(ICON_MUTED)))
+            .child(div().flex_1().min_w_0().child(s.input.clone()))
+            .child(sort())
+            .child(
+                div()
+                    .id("search-close")
+                    .tip(t::search_close())
+                    .size(px(28.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|d| d.bg(white_a(0.08)))
+                    .on_click(click(on, || Act::Close))
+                    .child(svg().path("icons/x.svg").size(px(13.)).text_color(white_a(0.7))),
+            )
+    });
     // Picked filters, typed ones, then a button per filter to add: one row that wraps.
     let set: Vec<&Token> = s.parsed.tokens.iter().filter(|t| !t.value.is_empty()).collect();
     let dated = s.calendar.is_some() || s.days().is_some();
@@ -1812,11 +1906,41 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         .children(s.pins.iter().enumerate().map(|(i, p)| pin_chip(i, p, s, store, on)))
         .children(set.iter().map(|tok| chip(tok, store, &s.dir, on)))
         .children([Key::From, Key::In, Key::Has, Key::Mentions].into_iter().map(|k| bar_button(k, s.typing == Some(k), on)))
-        .when(s.days().is_none(), |d| d.child(bar_button(Key::During, dated, on)));
+        .when(s.days().is_none(), |d| d.child(bar_button(Key::During, dated, on)))
+        .when(top.is_some(), |d| d.child(div().flex_1()).child(sort()));
 
     let mut list = div().id("search-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&s.scroll).flex().flex_col().pb(px(8.));
     let mut status: Option<AnyElement> = None;
     let heading = |t: SharedString| div().flex_shrink_0().px(px(20.)).pt(px(12.)).pb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(LIST_TIME)).child(t.to_uppercase()).into_any_element();
+    // Docked: the chats the words name, over their messages.
+    let mut lead: Vec<AnyElement> = Vec::new();
+    if !places.is_empty() && s.calendar.is_none() && !s.showing_suggestions() {
+        let shown = s.places_shown();
+        lead.push(heading(t::search_places()));
+        lead.extend(places.into_iter().take(shown).map(|row| div().flex_shrink_0().px(px(8.)).child(row).into_any_element()));
+        if shown < s.places.len() {
+            lead.push(
+                div()
+                    .id("search-all-places")
+                    .flex_shrink_0()
+                    .mx(px(8.))
+                    .px(px(12.))
+                    .h(px(40.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(9.))
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(c(ACCENT))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(white_a(0.05)))
+                    .on_click(click(on, || Act::AllPlaces))
+                    .child(t::search_see_all(s.places.len()))
+                    .into_any_element(),
+            );
+        }
+        lead.push(heading(t::search_messages()));
+    }
     if let Some(cal) = &s.calendar {
         let on = on.clone();
         let pick: crate::rangepick::OnPick = Rc::new(move |act, w, cx| on(Act::Calendar(act), w, cx));
@@ -1859,7 +1983,8 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         );
     } else {
         let hits = &s.found.hits;
-        let mut rows: Vec<AnyElement> = Vec::with_capacity(hits.len() * 2);
+        let mut rows: Vec<AnyElement> = Vec::with_capacity(lead.len() + hits.len() * 2);
+        rows.append(&mut lead);
         for (i, hit) in hits.iter().enumerate() {
             if i == 0 || hits[i - 1].chat != hit.chat {
                 rows.push(header(store, &hit.chat));
@@ -1867,6 +1992,9 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
             rows.push(result_row(i, hit, s.drawn(hit, store, &row_look()), thumbs.get(&i), i == s.sel, store, now, on));
         }
         list = list.children(rows);
+    }
+    if !lead.is_empty() {
+        list = list.children(lead).children(status.take());
     }
     let count = (s.calendar.is_none() && !s.showing_suggestions() && s.corpus.is_some() && !s.found.hits.is_empty()).then(|| {
         let shown = s.found.hits.len();
@@ -1893,13 +2021,34 @@ pub fn view(s: &Search, store: &Store, thumbs: &std::collections::HashMap<usize,
         .flex()
         .flex_col()
         .size_full()
-        .child(field)
-        .child(div().h(px(1.)).bg(c(DIVIDER)))
+        .children(field)
+        .when(top.is_none(), |d| d.child(div().h(px(1.)).bg(c(DIVIDER))))
         .child(bar)
         .child(div().flex_1().min_h_0().flex().flex_col().children(status).child(list))
         .children(count);
 
     let (w, h) = vp;
+    if let Some(top) = top {
+        // Below the header, which stays put while its field becomes this one's: the sheet
+        // rises into place under it.
+        let p = s.shown.value();
+        let rise = (24. * (1. - p)).round();
+        // `top` is the window's: anchored, so whatever holds the panel can't shift it.
+        return gpui::deferred(gpui::anchored().position(gpui::point(px(0.), px(top + rise))).child(
+            div()
+                .id("search-card")
+                .w(px(w))
+                .h(px((h - top - rise).max(0.)))
+                .opacity(p)
+                .bg(c(APP_BG))
+                .occlude()
+                .font_family(INTER)
+                .text_color(c(TEXT))
+                .child(body),
+        ))
+        .with_priority(11)
+        .into_any_element();
+    }
     let card = if slim {
         div().absolute().inset_0().bg(c(APP_BG)).pt(px(28.)).child(body)
     } else {
@@ -1963,6 +2112,24 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn places_rank_by_how_well_the_name_matches_then_by_activity() {
+        let chat = |id: &str| Place::Chat(id.into());
+        let got = rank_places(
+            [
+                (chat("a"), "Bobby Tables".to_string(), 5),
+                (chat("b"), "bob".to_string(), 1),
+                (Place::Community("c".into()), "The Bob Club".to_string(), 9),
+                (chat("d"), "Kebob".to_string(), 7),
+                (chat("e"), "Alice".to_string(), 8),
+                (chat("f"), "Bobcat".to_string(), 6),
+            ],
+            " Bob ",
+        );
+        assert_eq!(got, vec![chat("b"), chat("f"), chat("a"), Place::Community("c".into()), chat("d")]);
+        assert!(rank_places([(chat("a"), "Bob".to_string(), 1)], "  ").is_empty());
     }
 
     #[test]

@@ -3,6 +3,8 @@
 search-placeholder = Search messages
 # Shown in the field while a search is limited to the open chat. $chat is its name.
 search-placeholder-in = Search { $chat }
+# The search field in a phone-sized window's top bar, which finds chats as well as messages.
+search-placeholder-everything = Search chats and messages
 search-indexing = Reading your messages…
 search-none = No results
 search-none-hint = Try fewer words, or take a filter away.
@@ -67,3 +69,10 @@ search-recent-people = People
 search-all-channels = All channels
 # The suggestion that opens the calendar while a date is typed.
 search-pick-dates = Pick dates on a calendar
+
+## A phone-sized window's search lists the chats and Communities whose names match above the messages.
+
+search-places = Chats
+search-messages = Messages
+# Lists every matching chat. $count is how many there are.
+search-see-all = See all { $count }

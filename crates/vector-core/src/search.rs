@@ -735,7 +735,6 @@ pub fn name_mentions(text: &str, name: impl Fn(&str) -> Option<String>) -> Strin
 
 /// Every stored message's current text (edits applied), newest first, for the account the
 /// caller is bound to. Banned authors' posts are left out, as the timeline leaves them out.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Result<Vec<Record>, String> {
     let mut out = Vec::new();
     load_into(&|_| {}, |r| out.push(r))?;
@@ -744,7 +743,6 @@ pub fn load() -> Result<Vec<Record>, String> {
 
 /// [`load`], handing each record to `sink` as it is opened rather than holding them all, and
 /// telling `progress` how far it is, from 0 to 1.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result<(), String> {
     use std::collections::HashMap;
     use crate::stored_event::event_kind;
@@ -919,7 +917,6 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn ms_of(tags: &str) -> u64 {
     // `["ms","123"]` without parsing every row's whole tag list.
     let Some(at) = tags.find("[\"ms\",\"") else { return 0 };

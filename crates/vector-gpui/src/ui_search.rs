@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AnyElement, AppContext as _, Context, Focusable as _, SharedString, Window, px};
+use gpui::{AnyElement, AppContext as _, Context, Focusable as _, IntoElement as _, SharedString, StatefulInteractiveElement as _, Window, px};
 use vector_core::search::Has;
 
 use super::VectorApp;
@@ -25,7 +25,14 @@ impl VectorApp {
             .then(|| self.open.clone())
             .flatten()
             .and_then(|id| dir.chats.iter().find(|c| c.id == id.as_ref()).cloned());
-        if let Some(s) = self.search.as_ref() {
+        // A slim window's list docks search in its header; over a chat it fills the window.
+        let docked = self.is_slim && scope.is_none() && self.open.is_none() && self.community.is_none();
+        if let Some(s) = self.search.as_mut() {
+            if s.closing {
+                s.closing = false;
+                s.shown.go(1.);
+                cx.notify();
+            }
             let focus = s.input.focus_handle(cx);
             window.focus(&focus, cx);
             if scope.is_none() {
@@ -34,14 +41,29 @@ impl VectorApp {
         }
         let placeholder: SharedString = match &scope {
             Some(c) => t::search_placeholder_in(c.name.clone()),
+            None if docked => t::search_placeholder_everything(),
             None => t::search_placeholder(),
+        };
+        let look = if docked {
+            // The header field's own type, so the field reads as the same one.
+            crate::composer::Look {
+                family: crate::theme::INTER,
+                weight: gpui::FontWeight::NORMAL,
+                size: px(15.),
+                line_height: px(24.),
+                color: crate::theme::c(0xffffff),
+                placeholder: crate::theme::white_a(0.55),
+                ..Default::default()
+            }
+        } else {
+            crate::composer::Look {
+                size: gpui::px(17.),
+                ..crate::kit::field_look()
+            }
         };
         let input = cx.new(|cx| {
             let mut i = TextInput::new(placeholder, cx)
-                .with_look(crate::composer::Look {
-                    size: gpui::px(17.),
-                    ..crate::kit::field_look()
-                })
+                .with_look(look)
                 .edges();
             i.set_nav(true);
             i
@@ -79,6 +101,11 @@ impl VectorApp {
         if let Some(c) = scope {
             search.pins.push(Pin::In(c.id));
         }
+        if docked {
+            search.docked = true;
+            search.shown = crate::pull::Eased::at(0.);
+            search.shown.go(1.);
+        }
         self.search = Some(search);
         self.close_popups(cx);
         match reuse {
@@ -88,8 +115,27 @@ impl VectorApp {
         self.search_changed(cx);
     }
 
+    /// Docked search, once eased out of sight, goes: before anything draws, so the header that
+    /// held its field draws its own again in the same frame.
+    pub(super) fn search_settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(s) = self.search.as_mut().filter(|s| s.docked && s.closing)
+            && s.shown.get(window) <= 0.
+        {
+            self.search = None;
+            self.release_search_thumbs(window, cx);
+        }
+    }
+
+    /// Empties the field, keeping the filters picked.
+    pub(super) fn search_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.search.as_ref().map(|s| s.input.clone()) else { return };
+        input.update(cx, |i, cx| i.clear(window, cx));
+        window.focus(&input.focus_handle(cx), cx);
+        self.search_changed(cx);
+    }
+
     /// Escape closes the calendar first, then the panel.
-    fn search_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn search_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(s) = self.search.as_mut().filter(|s| s.calendar.is_some()) {
             s.calendar = None;
             return self.search_changed(cx);
@@ -107,10 +153,7 @@ impl VectorApp {
         Some(backend::run(async move {
             let mut builder = builder;
             let tell = |p: f32| progress.store((p * 10_000.) as u32, Ordering::Relaxed);
-            #[cfg(not(target_family = "wasm"))]
             vector_core::search::load_into(&tell, |r| builder.push(r))?;
-            #[cfg(target_family = "wasm")]
-            let _ = &tell;
             Ok::<_, String>(Arc::new(builder.finish()))
         }))
     }
@@ -148,12 +191,24 @@ impl VectorApp {
             (i.text().to_string(), i.caret())
         };
         s.refresh(&text, caret, now);
+        s.all_places = false;
+        s.places = if s.docked && s.pins.is_empty() && s.parsed.tokens.is_empty() {
+            crate::search::rank_places(super::slim_ops::slim_places(&self.store.borrow()), &s.parsed.words)
+        } else {
+            Vec::new()
+        };
         cx.notify();
     }
 
     pub(super) fn on_search(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = self.search.as_mut() else { return };
         match act {
+            Act::Close if s.docked => {
+                // Eased away under the header; the panel goes once it is out of sight.
+                s.closing = true;
+                s.shown.go(0.);
+                window.blur(cx);
+            }
             Act::Close => {
                 // The plaintext corpus goes with the panel.
                 self.search = None;
@@ -255,6 +310,20 @@ impl VectorApp {
                 }
             }
             Act::View(open) => return self.open_viewer(open, window, cx),
+            Act::AllPlaces => s.all_places = true,
+            Act::Place(i) => {
+                let Some(place) = s.places.get(i).cloned() else { return };
+                self.search = None;
+                self.release_search_thumbs(window, cx);
+                window.blur(cx);
+                match place {
+                    crate::search::Place::Chat(id) => {
+                        self.slim.drawer = false;
+                        self.open_chat(SharedString::from(id), window, cx);
+                    }
+                    crate::search::Place::Community(id) => self.on_community(crate::community::Act::Open(id), window, cx),
+                }
+            }
             Act::Pick(i) => {
                 let Some(hit) = s.found.hits.get(i).cloned() else { return };
                 self.search = None;
@@ -275,6 +344,7 @@ impl VectorApp {
     }
 
     pub(super) fn search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.search_settle(window, cx);
         let thumbs = self.search_thumbs(window, cx);
         let s = self.search.as_ref()?;
         // The ring turns and fills while the messages are read.
@@ -287,7 +357,20 @@ impl VectorApp {
         });
         let vp = window.viewport_size();
         let store = self.store.borrow();
-        Some(crate::search::view(s, &store, &thumbs, (f32::from(vp.width), f32::from(vp.height)), self.is_slim, cx, &on))
+        let docked = s.docked.then(|| {
+            let rows = s
+                .places
+                .iter()
+                .take(s.places_shown())
+                .enumerate()
+                .filter_map(|(i, place)| {
+                    let on = on.clone();
+                    super::slim_ops::place_row(&store, place).map(|row| row.on_click(move |_, window, cx| on(Act::Place(i), window, cx)).into_any_element())
+                })
+                .collect();
+            (self.slim.header_bottom.get(), rows)
+        });
+        Some(crate::search::view(s, &store, &thumbs, (f32::from(vp.width), f32::from(vp.height)), self.is_slim, docked, cx, &on))
     }
 
     /// Thumbnails for the media results on screen or near it: only those decode, and a message
@@ -464,7 +547,7 @@ impl VectorApp {
                 return cx.notify();
             }
             Act::View(open) => return self.open_viewer(open, window, cx),
-            Act::Sort | Act::Unfilter(_) | Act::Key(_) | Act::Dates | Act::Calendar(_) | Act::Unpin(_) => {}
+            Act::Sort | Act::Unfilter(_) | Act::Key(_) | Act::Dates | Act::Calendar(_) | Act::Unpin(_) | Act::AllPlaces | Act::Place(_) => {}
         }
         self.pane_find_changed(cx);
     }
