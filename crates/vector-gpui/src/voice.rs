@@ -1198,7 +1198,8 @@ fn ghost(store: &Store, m: &Member, gone: f32, avatar: f32, w: f32, h: f32) -> A
     .into_any_element()
 }
 
-/// A member's face that opens their mini profile beside it, and their menu on a right-click.
+/// A member's face that opens their mini profile beside it (or, `pick`ed, shows or hides their
+/// shared screen), and their menu on a right-click.
 #[allow(clippy::too_many_arguments)]
 fn face(
     store: &Store,
@@ -1210,6 +1211,7 @@ fn face(
     camera: Option<(f32, f32)>,
     community: &str,
     channel: &str,
+    pick: bool,
     on: &OnAct,
     anchors: &crate::kit::Anchors,
 ) -> gpui::Stateful<gpui::Div> {
@@ -1221,7 +1223,7 @@ fn face(
         .relative()
         .flex_shrink_0()
         .cursor_pointer()
-        .on_click(click(on, Act::Profile(p.npub.clone(), community.to_string(), key.clone())))
+        .on_click(click(on, if pick { Act::Pick(p.npub.clone()) } else { Act::Profile(p.npub.clone(), community.to_string(), key.clone()) }))
         .on_mouse_down(gpui::MouseButton::Right, menu(on, community, channel, &p.npub))
         .map(|d| match picture {
             Some((image, (w, h))) => d
@@ -1361,7 +1363,7 @@ pub fn stage(
                     let pending = session.is_some() && !connected(&p.npub);
                     let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
                     gpui::zoom(
-                        face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, on, anchors)
+                        face(store, voice, seen, p, me, ROW_FACE, Some((52., ROW_FACE)), community, channel, false, on, anchors)
                             .tip(name_of(&p.npub))
                             .when(pending, |d| d.opacity(0.5)),
                     )
@@ -1453,6 +1455,7 @@ pub fn stage(
                     None
                 };
                 let pick = (session.is_some() && sharing).then(|| on.clone());
+                let picks = pick.is_some();
                 let npub = p.npub.clone();
                 let link = session.filter(|_| p.npub != me).and_then(|s| s.peers.iter().find(|x| x.npub == p.npub && x.connected));
                 let path = if p.elsewhere { Some(t::voice_elsewhere_tip()) } else { link.and_then(link_title) };
@@ -1520,7 +1523,7 @@ pub fn stage(
                                     .child(name_of(&p.npub)),
                             ),
                         None => d
-                            .child(face(store, voice, seen, p, me, tr.avatar, None, community, channel, on, anchors))
+                            .child(face(store, voice, seen, p, me, tr.avatar, None, community, channel, picks, on, anchors))
                             .child(name)
                             .children(note.map(|n| div().mt(px(-6.)).text_size(px(10.)).text_color(white_a(0.4)).child(n))),
                     })
