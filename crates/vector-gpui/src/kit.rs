@@ -267,6 +267,43 @@ pub fn gradient_text_in(text: &str, spacing: f32, phase: f32, from: gpui::Hsla, 
     letters(div().flex().flex_shrink_0().spoken(SharedString::from(text.to_string())), row)
 }
 
+/// A finger slides the slider it lands on, from its first pixel; `slide` hears whether it let go.
+pub fn touch_slide(slide: impl Fn(gpui::Point<gpui::Pixels>, bool, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    touch_claim(move |phase, at, w, cx| {
+        slide(at, matches!(phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled), w, cx)
+    })
+}
+
+/// Claims every touch that lands on its parent from touch-down, so `on` hears the finger held,
+/// moved and lifted. Touch pans otherwise arrive as scroll steps and a tap only as it lifts.
+pub fn touch_claim(on: impl Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    let on = std::rc::Rc::new(on);
+    gpui::canvas(
+        |b, window, _| window.insert_hitbox(b, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            let claimed = std::rc::Rc::new(std::cell::Cell::new(false));
+            let on = on.clone();
+            window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, w, cx| {
+                if phase != gpui::DispatchPhase::Bubble {
+                    return;
+                }
+                match e.phase {
+                    gpui::TouchPhase::Started if hitbox.is_hovered(w) => {
+                        w.prevent_default();
+                        claimed.set(true);
+                    }
+                    gpui::TouchPhase::Moved if claimed.get() => {}
+                    gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if claimed.get() => claimed.set(false),
+                    _ => return,
+                }
+                on(e.phase, e.position, w, cx);
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 /// How far along a slider's track `x` sits, 0 to 1, with `inset` held back at each end for the
 /// thumb. Under a mirrored layout the track fills from its right edge.
 pub fn track_frac(b: gpui::Bounds<gpui::Pixels>, x: gpui::Pixels, inset: gpui::Pixels) -> f32 {
@@ -2096,7 +2133,7 @@ fn menu_slider(
             on(ix, at(bounds.get(), e.position.x), w, cx);
         }
     };
-    let on_key = on.clone();
+    let (on_key, on_touch) = (on.clone(), on.clone());
     let record = bounds.clone();
     let track = gpui::canvas(
         move |b, _, _| record.set(b),
@@ -2150,6 +2187,10 @@ fn menu_slider(
                 .cursor_pointer()
                 .on_mouse_down(gpui::MouseButton::Left, down)
                 .child(track)
+                .child(touch_slide({
+                    let (on, bounds) = (on_touch, bounds.clone());
+                    move |p, _, w, cx| on(ix, at(bounds.get(), p.x), w, cx)
+                }))
                 .child(
                     div()
                         .absolute()

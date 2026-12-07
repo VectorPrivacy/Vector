@@ -8065,6 +8065,8 @@ impl Window {
     fn dispatch_recognized_touch_gesture(&mut self, gesture: RecognizedTouchGesture, cx: &mut App) {
         match gesture {
             RecognizedTouchGesture::Scroll(scroll_wheel) => {
+                // Through the gesture filter like any scroll: a pan's Started frees the latch.
+                let scroll_wheel = self.scroll_gesture.filter(scroll_wheel, Instant::now());
                 self.mouse_position = scroll_wheel.position;
                 cx.propagate_event = true;
                 let moves = !scroll_wheel.delta.pixel_delta(px(1.)).is_zero();
@@ -12358,6 +12360,31 @@ mod tests {
             assert!(!window.has_pending_keystrokes());
             assert_eq!(view.read(cx).action_count, 1);
         });
+    }
+
+    #[gpui::test]
+    fn touch_pan_frees_the_previous_scroll_latch(cx: &mut TestAppContext) {
+        struct Empty;
+        impl Render for Empty {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full()
+            }
+        }
+        let window = cx.add_window(|_, _| Empty);
+        window
+            .update(cx, |_, window, _| assert!(window.latch_scroll(1, true)))
+            .unwrap();
+
+        let touch = TouchId(1);
+        dispatch_touch(window, cx, touch, TouchPhase::Started, 10.);
+        dispatch_touch(window, cx, touch, TouchPhase::Moved, 40.);
+        dispatch_touch(window, cx, touch, TouchPhase::Ended, 40.);
+
+        window
+            .update(cx, |_, window, _| {
+                assert!(window.latch_scroll(2, true), "a new pan must not stay with the old scroller");
+            })
+            .unwrap();
     }
 
     fn dispatch_touch<T: 'static>(

@@ -2902,8 +2902,11 @@ impl TextInput {
             .unwrap_or(self.content.len())
     }
 
-    /// Enter, as if pressed.
+    /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.take().is_some() {
+            window.notify_text_input_changed(&self.focus_handle);
+        }
         self.send(&Send, window, cx);
     }
 
