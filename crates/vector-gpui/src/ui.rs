@@ -269,6 +269,8 @@ pub struct VectorApp {
     processing: Option<SharedString>,
     /// The chat pane as last painted, which the wallpaper covers.
     chat_box: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// The chat pane's messages area as last laid out: the composer grows only into its spare room.
+    msgs_box: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     /// Display → Background Wallpaper.
     chat_bg: bool,
     popout: crate::popout::Popout,
@@ -1209,6 +1211,7 @@ impl VectorApp {
             wallpaper: Default::default(),
             processing: None,
             chat_box: Rc::default(),
+            msgs_box: Rc::default(),
             chat_bg: true,
             popout: Default::default(),
             rec: Default::default(),
@@ -11381,6 +11384,26 @@ impl VectorApp {
         )
     }
 
+    /// The composer's text grows only while the messages above keep a strip: on a short window
+    /// (a voice stage open, say) it scrolls inside instead of pushing its buttons off the pane.
+    fn fit_composer(&self, cx: &mut Context<Self>) {
+        const COMPOSER_MAX: f32 = 126.;
+        const MSGS_MIN: f32 = 40.;
+        let (Some(pane), Some(msgs), Some(comp)) = (self.chat_box.get(), self.msgs_box.get(), self.composer_box.get()) else { return };
+        let Some(field) = self.input.read(cx).laid_out_height() else { return };
+        let (pane_bottom, msgs_top) = (f32::from(pane.bottom()), f32::from(msgs.top()));
+        // Between the messages and the composer (a reply bar), and the composer less its text.
+        let between = (f32::from(comp.top()) - f32::from(msgs.bottom())).max(0.);
+        let fixed = (f32::from(comp.size.height) - f32::from(field)).max(0.);
+        let room = pane_bottom - msgs_top - MSGS_MIN - between - fixed;
+        let max = room.clamp(24., COMPOSER_MAX);
+        self.input.update(cx, |t, cx| {
+            if t.set_max_height(px(max)) {
+                cx.notify();
+            }
+        });
+    }
+
     fn chat_pane(
         &self,
         store: &Store,
@@ -11470,6 +11493,7 @@ impl VectorApp {
             if store.chat(&id).is_some_and(|chat| store.is_request(chat)) { top + 56. } else { top }
         };
         let messages = self.timeline_cached(id.clone(), staged_voice, cx);
+        self.fit_composer(cx);
 
         let drawer_open = self.pins.open && self.pins.button(&id).is_some();
         let drawer = self
@@ -11540,6 +11564,10 @@ impl VectorApp {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .child({
+                        let record = self.msgs_box.clone();
+                        gpui::canvas(move |b, _, _| record.set(Some(b)), |_, _, _, _| {}).absolute().size_full()
+                    })
                     .when(paper.is_none(), |d| d.bg(c(MESSAGES_BG)).children(crate::theme::chat_backdrop().map(|b| theme_backdrop(b, None))))
                     .when(alone.is_some(), |d| d.pt(px(top_pad)))
                     .map(|d| match alone {

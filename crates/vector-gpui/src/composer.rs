@@ -2657,6 +2657,21 @@ impl TextInput {
         self
     }
 
+    /// A multiline field's tallest before it scrolls, changed after it is built; true if it moved.
+    pub fn set_max_height(&mut self, max_height: Pixels) -> bool {
+        let moved = self.multiline.is_some_and(|m| (f32::from(m) - f32::from(max_height)).abs() > 0.5);
+        if moved {
+            self.multiline = Some(max_height);
+        }
+        moved
+    }
+
+    /// The field's height as last laid out.
+    pub fn laid_out_height(&self) -> Option<Pixels> {
+        let b = self.scroll.bounds();
+        (b.size.height > px(0.)).then_some(b.size.height)
+    }
+
     /// Types `text` at the caret, spaced from the words either side (`insertAtCursor`).
     pub fn insert_spaced(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (start, end) = (self.selected_range.start, self.selected_range.end);
