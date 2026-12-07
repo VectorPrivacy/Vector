@@ -1642,6 +1642,15 @@ impl WgpuRendererCore {
             self.max_texture_size
         );
 
+        if gpui::hitch::counting() {
+            let (w, h) = (size.width.0 as f32, size.height.0 as f32);
+            let redrawn = if self.scissor.is_empty() {
+                1.
+            } else {
+                self.scissor.iter().map(|r| (r[2] as f32) * (r[3] as f32)).sum::<f32>() / (w * h).max(1.)
+            };
+            gpui::draw_stats::fill(scene.fill(gpui::size(gpui::ScaledPixels(w), gpui::ScaledPixels(h))), redrawn);
+        }
         if self.resources.pipelines.poly_holes.is_none() && scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
             let r = &mut self.resources;
             r.pipelines.poly_holes = Some(Self::create_hole_pipeline(

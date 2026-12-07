@@ -7928,6 +7928,7 @@ impl VectorApp {
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.perf_view(cx).map(|p| gpui::deferred(p).with_priority(15)))
+            .children(self.perf_progress().map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.processing.clone().map(|t| gpui::deferred(kit::processing(t)).with_priority(16)))
             .children(self.rekey.as_ref().map(|r| {
                 if r.animating() {
@@ -12329,16 +12330,25 @@ fn composer(
                         .text_color(white_a(0.38))
                         .child(lock),
                 ))
-                .when(!commanding && !locked, |d| d.child(
+                .when(!commanding && !locked, |d| d.child({
+                    let field = input.clone();
                     div()
+                        .id("composer-field")
                         .flex_1()
                         .min_w_0()
+                        .self_stretch()
+                        .flex()
+                        .flex_col()
+                        .justify_end()
                         .py(px(12.))
                         .pr(px(10.))
                         .opacity(back)
                         .when(busy, |d| d.absolute().invisible().size_0())
-                        .child(input),
-                ))
+                        .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+                            field.update(cx, |f, cx| f.press_beside(e, window, cx));
+                        })
+                        .child(input)
+                }))
                 .when(!busy && !commanding && !locked, |d| d.child(
                     icon(if picker.as_ref().is_some_and(|p| p.1) {
                         "icons/wink-face.svg"
@@ -20977,6 +20987,11 @@ impl VectorApp {
             }
             Act::PerfBench => self.perf_bench(false, window, cx),
             Act::PerfSession => self.perf_session(window, cx),
+            Act::PerfHandoff => {
+                let note = crate::handoff::step();
+                self.show_toast(&note, cx);
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::CopyLogs => {
                 let log = backend::default_data_dir().join("vector.log");
                 match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {

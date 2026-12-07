@@ -1,4 +1,4 @@
-//! Test builds' Performance section (Settings › Danger Zone): a benchmark that drives the client
+//! The Performance section (Settings › Danger Zone): a benchmark that drives the client
 //! through its own navigation on the account's own data for about a minute, and the hitch tally
 //! kept in memory since launch. Both end in a report of counts and timings only: no names, ids or
 //! message content, so it can be shared as it is.
@@ -27,6 +27,8 @@ pub(super) struct Perf {
     pub(super) report: Option<SharedString>,
     /// Started by the launch (the emulator smoke): the report goes to the log as well.
     logged: bool,
+    /// The stage on the progress card: its number, how many there are, and what it does.
+    stage: Option<(usize, usize, SharedString)>,
 }
 
 /// One stretch of the benchmark: its frames' draw times, presents and the gaps between them.
@@ -47,6 +49,8 @@ struct Stretch {
     uploads: (u64, f64),
     /// Mean ms of each platform draw waiting for a buffer, recording and submitting, handing off.
     parts: [f64; 3],
+    /// Mean per frame, in whole targets: what each kind of primitive covers, and what was redrawn.
+    fill: [f64; 7],
 }
 
 fn q(v: &[u32], at: f64) -> f64 {
@@ -58,6 +62,7 @@ fn begin() -> Instant {
     let _ = gpui::draw_stats::micros_take();
     let _ = gpui::draw_stats::uploads_take();
     let _ = gpui::draw_stats::present_parts_take();
+    let _ = gpui::draw_stats::fill_take();
     Instant::now()
 }
 
@@ -84,6 +89,7 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
             let (n, sums) = gpui::draw_stats::present_parts_take();
             sums.map(|d| if n == 0 { 0. } else { d.as_secs_f64() * 1e3 / f64::from(n) })
         },
+        fill: gpui::draw_stats::fill_take().1,
     }
 }
 
@@ -221,7 +227,32 @@ impl VectorApp {
         let plan = self.perf_plan();
         let budget = budget_ms(window, cx);
         let header = self.perf_header(window, cx);
-        self.show_toast(&t::settings_perf_running(), cx);
+        // Counted from here in builds that don't keep the census from launch.
+        gpui::hitch::keep();
+        window.blur(cx);
+        window.lock_input(true);
+        let stages: Vec<fn() -> SharedString> = {
+            let mut v: Vec<fn() -> SharedString> = vec![t::settings_perf_stage_chats];
+            if plan.fling.is_some() {
+                v.extend([t::settings_perf_stage_fling as fn() -> SharedString, t::settings_perf_stage_emoji]);
+            }
+            if plan.slim {
+                v.push(t::settings_perf_stage_tabs);
+            }
+            if plan.community.is_some() {
+                v.push(t::settings_perf_stage_community);
+                if plan.slim {
+                    v.push(t::settings_perf_stage_drawer);
+                }
+            }
+            if plan.slim {
+                v.push(t::settings_perf_stage_rail);
+            }
+            v.extend([t::settings_perf_stage_rest as fn() -> SharedString, t::settings_perf_stage_report]);
+            v
+        };
+        let total = stages.len();
+        self.perf.stage = Some((1, total, stages[0]()));
         if self.is_slim {
             self.slim_home(cx);
         } else {
@@ -239,9 +270,26 @@ impl VectorApp {
                     }
                 };
             }
+            // The card's redraw lands before the stretch's clock starts.
+            let mut at_stage = 0;
+            macro_rules! stage {
+                () => {
+                    at_stage += 1;
+                    if at_stage > 1 {
+                        let n = at_stage;
+                        let label = stages[(n - 1).min(total - 1)]();
+                        step!(|app, _w, cx| {
+                            app.perf.stage = Some((n, total, label));
+                            cx.notify();
+                        });
+                        pause(cx, 120).await;
+                    }
+                };
+            }
             pause(cx, 1500).await;
 
             // Chats, one after another, back to the list between them on a phone.
+            stage!();
             if plan.chats.is_empty() {
                 skipped.push("chats");
             } else {
@@ -263,6 +311,7 @@ impl VectorApp {
 
             // A timeline flung up through its history and back, a step every half frame.
             if let Some(id) = plan.fling.clone() {
+                stage!();
                 step!(|app, window, cx| app.open_chat(id, window, cx));
                 pause(cx, 1500).await;
                 let at = begin();
@@ -281,6 +330,7 @@ impl VectorApp {
                 out.push(measure("fling", at, budget));
 
                 // The emoji picker over that chat's composer, opened and closed.
+                stage!();
                 let at = begin();
                 for _ in 0..3 {
                     step!(|app, window, cx| app.toggle_picker(None, window, cx));
@@ -295,6 +345,7 @@ impl VectorApp {
 
             // The list's tabs, on a phone.
             if plan.slim {
+                stage!();
                 step!(|app, _w, cx| {
                     app.slim_leave_chat();
                     cx.notify();
@@ -324,11 +375,13 @@ impl VectorApp {
 
             // A Community, its channel drawer slid out and back on a phone, then left.
             if let Some(id) = plan.community.clone() {
+                stage!();
                 let at = begin();
                 step!(|app, window, cx| app.open_community(id, window, cx));
                 pause(cx, 3000).await;
                 out.push(measure("community", at, budget));
                 if plan.slim {
+                    stage!();
                     let at = begin();
                     for _ in 0..3 {
                         step!(|app, _w, cx| app.slim_bench_drawer(true, cx));
@@ -354,6 +407,7 @@ impl VectorApp {
 
             // The community rail, folded and out again, on a phone.
             if plan.slim {
+                stage!();
                 let at = begin();
                 for _ in 0..3 {
                     step!(|app, _w, cx| app.slim_bench_rail(!plan.rail, cx));
@@ -365,6 +419,7 @@ impl VectorApp {
             }
 
             // Back where it started, then at rest: a still window should draw nothing.
+            stage!();
             let back = plan.back.clone();
             step!(|app, window, cx| {
                 match back {
@@ -382,6 +437,7 @@ impl VectorApp {
             pause(cx, 10_000).await;
             out.push(measure("rest", at, budget));
 
+            stage!();
             let mem_after = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
             let mut lines = header;
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
@@ -406,6 +462,11 @@ impl VectorApp {
                     "  uploads {} ({:.1} MB); present mean: buffer wait {:.1}, GPU submit {:.1}, hand-off {:.1}", // i18n-exempt: diagnostic report
                     s.uploads.0, s.uploads.1, s.parts[0], s.parts[1], s.parts[2]
                 ));
+                let f = s.fill;
+                lines.push(format!(
+                    "  fill/frame in screens: quads {:.2}, shadows {:.2}, glyphs {:.2}, pictures {:.2}, paths {:.2}, blurs {:.2}; redrawn {:.0}%", // i18n-exempt: diagnostic report
+                    f[0], f[1], f[2], f[3], f[4], f[5], f[6] * 100.
+                ));
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
@@ -413,7 +474,9 @@ impl VectorApp {
             lines.push(String::new());
             lines.extend(session_lines());
             let text = lines.join("\n");
-            this.update(cx, |app, cx| {
+            this.update_in(cx, |app, window, cx| {
+                window.lock_input(false);
+                app.perf.stage = None;
                 app.perf.running = false;
                 if app.perf.logged {
                     for line in text.lines() {
@@ -470,6 +533,7 @@ impl VectorApp {
                 window.scale_factor(),
                 if self.is_slim { "phone layout" } else { "wide layout" } // i18n-exempt: diagnostic report
             ),
+            format!("frames reach the screen by: {}", crate::handoff::describe()), // i18n-exempt: diagnostic report
             format!(
                 "accessibility tree: {}, instances: {}", // i18n-exempt: diagnostic report
                 if window.a11y_active() { "on (no replay)" } else { "off" }, // i18n-exempt: diagnostic report
@@ -485,6 +549,61 @@ impl VectorApp {
     pub(super) fn perf_close(&mut self, cx: &mut Context<Self>) {
         self.perf.report = None;
         cx.notify();
+    }
+
+    /// While the benchmark runs: a small card of its stage and progress. Drawn only when the
+    /// stage changes, so it adds nothing to a stretch's frames but its own few quads.
+    pub(super) fn perf_progress(&self) -> Option<gpui::AnyElement> {
+        let (step, total, label) = self.perf.stage.clone()?;
+        let done = (step - 1) as f32 / (total - 1).max(1) as f32;
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(80.))
+                .px(px(16.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(360.))
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .px(px(16.))
+                        .py(px(12.))
+                        .rounded(px(12.))
+                        .bg(c(0x161616))
+                        .border_1()
+                        .border_color(c(0x333333))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(c(0xffffff))
+                                .child(t::settings_perf_running()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(c(0xcccccc))
+                                .child(t::settings_perf_stage(label.to_string(), step.to_string(), total.to_string())),
+                        )
+                        .child(
+                            div()
+                                .h(px(4.))
+                                .w_full()
+                                .rounded(px(2.))
+                                .bg(c(0x333333))
+                                .child(div().h_full().w(gpui::relative(done)).rounded(px(2.)).bg(c(0xdddddd))),
+                        )
+                        .child(div().text_size(px(11.)).text_color(c(0x999999)).child(t::settings_perf_keep_open())),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The report over everything, scrolling, with Share (Android), Copy and Close.
@@ -582,7 +701,7 @@ impl VectorApp {
 /// The hitch census since launch (test builds keep it from the first frame).
 fn session_lines() -> Vec<String> {
     if !gpui::hitch::counting() {
-        return vec!["hitch census: off (not a test build)".into()]; // i18n-exempt: diagnostic report
+        return vec!["hitch census: off until a benchmark runs".into()]; // i18n-exempt: diagnostic report
     }
     let (ran, lines) = gpui::hitch::session();
     let mut out = vec![format!("since launch ({:.0} min), frames over {:.2} ms:", ran.as_secs_f64() / 60., gpui::hitch::budget_ms())]; // i18n-exempt: diagnostic report

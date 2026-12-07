@@ -154,13 +154,35 @@ settings-logout = Logout
 settings-copy-logs = Copy Logs
 settings-copy-logs-button = Copy
 
-## Performance, in test builds only: a benchmark that drives the app for about a minute, and
-## a report of how smoothly it has drawn since it started.
+## Performance: a benchmark that drives the app for about a minute, and a report of how
+## smoothly it has drawn since it started.
 
 settings-perf = Performance Report
 settings-perf-run = Run Benchmark
 settings-perf-session = Session Report
-settings-perf-running = Benchmark running for about a minute. Hands off until the report shows.
+settings-perf-running = Benchmark running
+# Under the progress bar while the benchmark drives the app; input is paused until it ends.
+settings-perf-keep-open = Keep Vector open. Touch and keys are paused until the report shows.
+# The benchmark's current stage, under its title. { $step } of { $total }.
+settings-perf-stage = { $step }/{ $total } · { $stage }
+settings-perf-stage-chats = Opening chats
+settings-perf-stage-fling = Scrolling a chat
+settings-perf-stage-emoji = Opening the emoji picker
+settings-perf-stage-tabs = Switching tabs
+settings-perf-stage-community = Opening a Community
+settings-perf-stage-drawer = Sliding the channel drawer
+settings-perf-stage-rail = Folding the Community rail
+settings-perf-stage-rest = Resting
+settings-perf-stage-report = Writing the report
+# Android test builds: how frames reach the screen. Hardware buffers are tried for one launch first.
+settings-perf-handoff-try = Try Hardware Buffers
+settings-perf-handoff-cancel = Cancel Hardware Buffers
+settings-perf-handoff-keep = Keep Hardware Buffers
+settings-perf-handoff-drop = Use Swap Chain
+settings-perf-handoff-trial = Restart Vector to try hardware buffers for one launch. If the screen stays blank, reopen Vector.
+settings-perf-handoff-cancelled = Vector keeps the swap chain.
+settings-perf-handoff-kept = Hardware buffers kept.
+settings-perf-handoff-restart = Restart Vector to go back to the swap chain.
 settings-perf-busy = A benchmark is already running.
 settings-perf-title = Performance Report
 settings-perf-share = Share

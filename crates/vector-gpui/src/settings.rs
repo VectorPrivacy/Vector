@@ -123,10 +123,8 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
         ));
     }
     let mut danger = vec![anchor("advanced", t::settings_section_advanced, t::settings_section_advanced_keys)];
-    // Test builds and the web: the benchmark and the session's hitch report (`ui_perf.rs`).
-    if cfg!(any(feature = "test-build", target_family = "wasm")) {
-        danger.push(anchor("performance", t::settings_section_performance, t::settings_section_performance_keys));
-    }
+    // The benchmark and the session's hitch report (`ui_perf.rs`).
+    danger.push(anchor("performance", t::settings_section_performance, t::settings_section_performance_keys));
     danger.push(anchor("logs", t::settings_section_logs, t::settings_section_logs_keys));
     danger.push(anchor("logout", t::settings_section_logout, t::settings_section_logout_keys));
     out.push(Category {
@@ -584,6 +582,8 @@ pub enum Act {
     /// Test builds: Performance's two buttons.
     PerfBench,
     PerfSession,
+    /// Android test builds: try, keep or drop drawing into hardware buffers.
+    PerfHandoff,
     Logout,
     AddRelay,
     AddServer,
@@ -4289,6 +4289,9 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
                 .gap(px(8.))
                 .child(small_button("perf-run", t::settings_perf_run(), || Act::PerfBench, on))
                 .child(small_button("perf-session", t::settings_perf_session(), || Act::PerfSession, on))
+                .when(cfg!(all(target_os = "android", feature = "test-build")), |d| {
+                    d.child(small_button("perf-handoff", crate::handoff::label(), || Act::PerfHandoff, on))
+                })
                 .into_any_element(),
             on,
         )
