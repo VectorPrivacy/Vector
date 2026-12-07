@@ -230,7 +230,8 @@ impl VectorApp {
         // Counted from here in builds that don't keep the census from launch.
         gpui::hitch::keep();
         window.blur(cx);
-        window.lock_input(true, cx);
+        // Deferred: the pointer's leave runs move handlers that update this app.
+        cx.defer_in(window, |_, window, cx| window.lock_input(true, cx));
         let stages: Vec<fn() -> SharedString> = {
             let mut v: Vec<fn() -> SharedString> = vec![t::settings_perf_stage_chats];
             if plan.fling.is_some() {
@@ -437,8 +438,9 @@ impl VectorApp {
             pause(cx, 10_000).await;
             out.push(measure("rest", at, budget));
 
-            stage!();
+            // Sampled before the card's redraw wakes the renderer's per-frame memory.
             let mem_after = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
+            stage!();
             let mut lines = header;
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
