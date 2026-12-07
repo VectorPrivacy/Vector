@@ -970,7 +970,7 @@ fn slider(
                 .cursor_pointer()
                 .on_mouse_down(gpui::MouseButton::Left, down)
                 .child(track)
-                .child(crate::kit::touch_slide({
+                .child(crate::kit::touch_slide(id, {
                     let (on, bounds) = (on.clone(), bounds.clone());
                     move |p, _, w, cx| {
                         if let Some(b) = bounds.get() {

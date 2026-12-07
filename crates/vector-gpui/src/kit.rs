@@ -267,34 +267,78 @@ pub fn gradient_text_in(text: &str, spacing: f32, phase: f32, from: gpui::Hsla, 
     letters(div().flex().flex_shrink_0().spoken(SharedString::from(text.to_string())), row)
 }
 
-/// A finger slides the slider it lands on, from its first pixel; `slide` hears whether it let go.
-pub fn touch_slide(slide: impl Fn(gpui::Point<gpui::Pixels>, bool, &mut Window, &mut App) + 'static) -> impl IntoElement {
-    touch_claim(move |phase, at, w, cx| {
+/// A finger slides the slider `key` names, from its first pixel; `slide` hears whether it let go.
+pub fn touch_slide(
+    key: impl Into<SharedString>,
+    slide: impl Fn(gpui::Point<gpui::Pixels>, bool, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    touch_claim(key, move |phase, at, w, cx| {
         slide(at, matches!(phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled), w, cx)
     })
 }
 
+thread_local! {
+    /// The `touch_claim` key holding the finger down now. Kept outside any frame: the press
+    /// itself usually redraws its owner before the finger moves or lifts.
+    static TOUCH_OWNER: std::cell::RefCell<Option<SharedString>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether the listener keyed `key` hears this phase of the touch drag under way. A touch-down
+/// goes to the first claim it `landed` on that nothing nearer took (`taken`).
+fn touch_owns(owner: &mut Option<SharedString>, key: &SharedString, phase: gpui::TouchPhase, landed: bool, taken: bool) -> bool {
+    match phase {
+        gpui::TouchPhase::Started if taken => false,
+        gpui::TouchPhase::Started => {
+            *owner = landed.then(|| key.clone());
+            landed
+        }
+        gpui::TouchPhase::Moved => owner.as_ref() == Some(key),
+        gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => owner.take_if(|o| o == key).is_some(),
+    }
+}
+
 /// Claims every touch that lands on its parent from touch-down, so `on` hears the finger held,
 /// moved and lifted. Touch pans otherwise arrive as scroll steps and a tap only as it lifts.
-pub fn touch_claim(on: impl Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static) -> impl IntoElement {
+/// `key` names the claim across redraws, so it must stay the same while the finger is down.
+pub fn touch_claim(
+    key: impl Into<SharedString>,
+    on: impl Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    touch_listener(key.into(), true, true, on)
+}
+
+/// The moves and lift of a finger the [`touch_claim`] keyed `key` took, heard even once that
+/// claim is no longer drawn. Each lift is heard by one listener.
+pub fn touch_follow(
+    key: impl Into<SharedString>,
+    on: impl Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    touch_listener(key.into(), false, true, on)
+}
+
+fn touch_listener(
+    key: SharedString,
+    claims: bool,
+    follows: bool,
+    on: impl Fn(gpui::TouchPhase, gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     let on = std::rc::Rc::new(on);
     gpui::canvas(
-        |b, window, _| window.insert_hitbox(b, gpui::HitboxBehavior::Normal),
+        move |b, window, _| claims.then(|| window.insert_hitbox(b, gpui::HitboxBehavior::Normal)),
         move |_, hitbox, window, _| {
-            let claimed = std::rc::Rc::new(std::cell::Cell::new(false));
-            let on = on.clone();
+            let (key, on) = (key.clone(), on.clone());
             window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, w, cx| {
-                if phase != gpui::DispatchPhase::Bubble {
+                let down = e.phase == gpui::TouchPhase::Started;
+                if phase != gpui::DispatchPhase::Bubble || down != claims && (down || !follows) {
                     return;
                 }
-                match e.phase {
-                    gpui::TouchPhase::Started if hitbox.is_hovered(w) => {
-                        w.prevent_default();
-                        claimed.set(true);
-                    }
-                    gpui::TouchPhase::Moved if claimed.get() => {}
-                    gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if claimed.get() => claimed.set(false),
-                    _ => return,
+                let landed = down && hitbox.as_ref().is_some_and(|h| h.is_hovered(w));
+                let taken = down && w.default_prevented();
+                if !TOUCH_OWNER.with_borrow_mut(|o| touch_owns(o, &key, e.phase, landed, taken)) {
+                    return;
+                }
+                if down {
+                    w.prevent_default();
                 }
                 on(e.phase, e.position, w, cx);
             });
@@ -2184,7 +2228,7 @@ fn menu_slider(
                 .cursor_pointer()
                 .on_mouse_down(gpui::MouseButton::Left, down)
                 .child(track)
-                .child(touch_slide({
+                .child(touch_slide(format!("ctx-slider-{ix}"), {
                     let (on, bounds) = (on_touch, touch_bounds);
                     move |p, _, w, cx| on(ix, at(bounds.get(), p.x), w, cx)
                 }))
@@ -2481,6 +2525,30 @@ pub fn context_menu(
 
 #[cfg(test)]
 mod tests {
+    /// A claimed finger stays with its claim through redraws, and only that claim hears it.
+    #[test]
+    fn a_touch_claim_hears_its_finger_until_it_lifts() {
+        use gpui::TouchPhase::*;
+        let (mic, slider) = (gpui::SharedString::from("mic"), gpui::SharedString::from("slider"));
+        let own = |o: &mut Option<gpui::SharedString>, k: &gpui::SharedString, p, landed, taken| {
+            super::touch_owns(o, k, p, landed, taken)
+        };
+        let mut owner = None;
+        assert!(!own(&mut owner, &slider, Started, false, false));
+        assert!(own(&mut owner, &mic, Started, true, false));
+        assert!(!own(&mut owner, &slider, Started, true, true), "the nearest claim keeps the finger");
+        assert!(own(&mut owner, &mic, Moved, false, false));
+        assert!(!own(&mut owner, &slider, Moved, false, false));
+        assert!(!own(&mut owner, &slider, Ended, false, false));
+        assert!(own(&mut owner, &mic, Ended, false, false));
+        assert!(!own(&mut owner, &mic, Ended, false, false), "a lift is heard once");
+        assert!(own(&mut owner, &mic, Started, true, false));
+        assert!(own(&mut owner, &mic, Cancelled, false, false));
+        assert!(own(&mut owner, &mic, Started, true, false));
+        assert!(!own(&mut owner, &slider, Started, false, false));
+        assert_eq!(owner, None, "a touch-down nobody claims drops a stale claim");
+    }
+
     /// A modal's backdrop must take every press, hover and scroll from what it covers.
     #[test]
     fn every_modal_backdrop_occludes() {

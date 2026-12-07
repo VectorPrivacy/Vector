@@ -12503,13 +12503,8 @@ fn send_or_mic(
                 on_rec(crate::recorder::Ui::Press(e.position), w, cx)
             })
             // A finger holds to record: the press lands at touch-down, not with the tap's lift.
-            .child(crate::kit::touch_claim(move |phase, at, w, cx| {
-                let ui = match phase {
-                    gpui::TouchPhase::Started => crate::recorder::Ui::Press(at),
-                    gpui::TouchPhase::Moved => crate::recorder::Ui::Move(at),
-                    _ => crate::recorder::Ui::Release,
-                };
-                touch(ui, w, cx)
+            .child(crate::kit::touch_claim(crate::recorder::MIC_TOUCH, move |phase, at, w, cx| {
+                crate::recorder::finger(&touch, phase, at, w, cx)
             }))
         })
         .child(div().when(pending, |d| d.opacity(0.)).child(icon))

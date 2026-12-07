@@ -766,7 +766,8 @@ fn dictate(busy: bool, on: On) -> AnyElement {
 
 /// While a press or a recording is live, the pointer anywhere drives it.
 pub fn tracker(on: On) -> impl IntoElement {
-    canvas(
+    let on_touch = on.clone();
+    let mouse = canvas(
         |_, _, _| {},
         move |_, _, window, _| {
             let mv = on.clone();
@@ -784,7 +785,25 @@ pub fn tracker(on: On) -> impl IntoElement {
         },
     )
     .absolute()
-    .size_0()
+    .size_0();
+    div()
+        .absolute()
+        .size_0()
+        .child(mouse)
+        .child(crate::kit::touch_follow(MIC_TOUCH, move |phase, at, w, cx| finger(&on_touch, phase, at, w, cx)))
+}
+
+/// The `touch_claim` key of the mic's finger, which the recorder follows once the mic is hidden.
+pub const MIC_TOUCH: &str = "chat-input-mic";
+
+/// The mic's finger, as the recorder hears it.
+pub fn finger(on: &On, phase: gpui::TouchPhase, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let ui = match phase {
+        gpui::TouchPhase::Started => Ui::Press(at),
+        gpui::TouchPhase::Moved => Ui::Move(at),
+        gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => Ui::Release,
+    };
+    on(ui, window, cx)
 }
 
 #[cfg(test)]

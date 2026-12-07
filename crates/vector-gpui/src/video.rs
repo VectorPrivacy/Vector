@@ -1512,22 +1512,19 @@ fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, live: 
                         });
                     }
                     {
-                        let (on, hitbox, name, claimed) = (on.clone(), hitbox.clone(), name.clone(), Rc::new(std::cell::Cell::new(false)));
+                        // Held by name, not per frame: the press redraws this bar before the finger moves.
+                        let (on, hitbox, name) = (on.clone(), hitbox.clone(), name.clone());
                         window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
                             if !phase.bubble() {
                                 return;
                             }
                             match e.phase {
-                                gpui::TouchPhase::Started if hitbox.is_hovered(window) => {
+                                gpui::TouchPhase::Started if !window.default_prevented() && hitbox.is_hovered(window) => {
                                     window.prevent_default();
-                                    claimed.set(true);
                                     press(&name);
                                 }
-                                gpui::TouchPhase::Moved if claimed.get() => {}
-                                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if claimed.get() => {
-                                    claimed.set(false);
-                                    release(&name);
-                                }
+                                gpui::TouchPhase::Moved if is_pressed(&name) => {}
+                                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if release(&name) => {}
                                 _ => return,
                             }
                             let done = matches!(e.phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled);
