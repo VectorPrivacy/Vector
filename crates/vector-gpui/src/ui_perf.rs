@@ -396,6 +396,17 @@ impl VectorApp {
         .detach();
     }
 
+    /// devctl: the benchmark, its report logged and kept for `dev_perf_report`.
+    #[cfg(feature = "devctl")]
+    pub(crate) fn dev_perf_bench(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.perf_bench(true, window, cx);
+    }
+
+    #[cfg(feature = "devctl")]
+    pub(crate) fn dev_perf_report(&self) -> serde_json::Value {
+        serde_json::json!({ "running": self.perf.running, "report": self.perf.report.as_ref().map(|r| r.to_string()) })
+    }
+
     /// Settings' Session Report: the hitch tally since launch.
     pub(super) fn perf_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut lines = self.perf_header(window, cx);

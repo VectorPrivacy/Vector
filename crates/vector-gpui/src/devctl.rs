@@ -328,6 +328,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "wmodels" => answer(json!(crate::backend::transcribe::models().iter().map(|m| json!([m.name, m.downloaded])).collect::<Vec<_>>())),
         // The app's own quit, as the menu's Quit runs it.
         "quit" => cx.quit(),
+        "perfbench" => app.dev_perf_bench(window, cx),
+        "perfreport" => answer(app.dev_perf_report()),
         // A Mini App package opened solo, as the fixtures' VECTOR_XDC does.
         "xdcwarm" => {
             crate::miniapp::init(|_| {});
