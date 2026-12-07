@@ -45,6 +45,8 @@ struct Stretch {
     missed: usize,
     /// Texture writes from the CPU, and their MB.
     uploads: (u64, f64),
+    /// Mean ms of each platform draw waiting for a buffer, recording and submitting, handing off.
+    parts: [f64; 3],
 }
 
 fn q(v: &[u32], at: f64) -> f64 {
@@ -55,6 +57,7 @@ fn q(v: &[u32], at: f64) -> f64 {
 fn begin() -> Instant {
     let _ = gpui::draw_stats::micros_take();
     let _ = gpui::draw_stats::uploads_take();
+    let _ = gpui::draw_stats::present_parts_take();
     Instant::now()
 }
 
@@ -76,6 +79,10 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
         uploads: {
             let (n, bytes) = gpui::draw_stats::uploads_take();
             (n, bytes as f64 / 1e6)
+        },
+        parts: {
+            let (n, sums) = gpui::draw_stats::present_parts_take();
+            sums.map(|d| if n == 0 { 0. } else { d.as_secs_f64() * 1e3 / f64::from(n) })
         },
     }
 }
@@ -395,7 +402,10 @@ impl VectorApp {
                     "  present p95 {:.1} worst {:.1}, gap p95 {:.1} worst {:.1}, missed {}", // i18n-exempt: diagnostic report
                     s.present[0], s.present[1], s.gap[0], s.gap[1], s.missed
                 ));
-                lines.push(format!("  uploads {} ({:.1} MB)", s.uploads.0, s.uploads.1)); // i18n-exempt: diagnostic report
+                lines.push(format!(
+                    "  uploads {} ({:.1} MB); present mean: buffer wait {:.1}, GPU submit {:.1}, hand-off {:.1}", // i18n-exempt: diagnostic report
+                    s.uploads.0, s.uploads.1, s.parts[0], s.parts[1], s.parts[2]
+                ));
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
@@ -577,5 +587,11 @@ fn session_lines() -> Vec<String> {
     let (ran, lines) = gpui::hitch::session();
     let mut out = vec![format!("since launch ({:.0} min), frames over {:.2} ms:", ran.as_secs_f64() / 60., gpui::hitch::budget_ms())]; // i18n-exempt: diagnostic report
     out.extend(lines);
+    let keyboards = gpui::draw_stats::keyboards();
+    if !keyboards.is_empty() {
+        let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+        let each: Vec<String> = keyboards.iter().map(|(tap, shown)| format!("{:.0}+{:.0}", ms(*tap), ms(*shown))).collect();
+        out.push(format!("keyboard opens, ms from lift to ask + ask to shown: {}", each.join(", "))); // i18n-exempt: diagnostic report
+    }
     out
 }

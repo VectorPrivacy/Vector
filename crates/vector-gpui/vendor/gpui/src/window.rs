@@ -13881,6 +13881,40 @@ pub mod draw_stats {
         }
     }
 
+    static PRESENT_PARTS: Mutex<(u32, [std::time::Duration; 3])> = Mutex::new((0, [std::time::Duration::ZERO; 3]));
+
+    /// A platform draw's parts: waiting for a buffer, recording and submitting the GPU's work,
+    /// and handing the frame to the compositor.
+    pub fn present_parts(parts: [std::time::Duration; 3]) {
+        let mut p = PRESENT_PARTS.lock().unwrap_or_else(|e| e.into_inner());
+        p.0 += 1;
+        for (sum, d) in p.1.iter_mut().zip(parts) {
+            *sum += d;
+        }
+    }
+
+    /// How many platform draws since the last call, and their parts' summed time.
+    pub fn present_parts_take() -> (u32, [std::time::Duration; 3]) {
+        std::mem::take(&mut *PRESENT_PARTS.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    static KEYBOARD: Mutex<Vec<(std::time::Duration, std::time::Duration)>> = Mutex::new(Vec::new());
+
+    /// A soft keyboard came up: how long from the finger's lift to the ask, and from the ask to
+    /// the keyboard's first inset.
+    pub fn keyboard(tap: std::time::Duration, shown: std::time::Duration) {
+        let mut k = KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
+        if k.len() >= 16 {
+            k.remove(0);
+        }
+        k.push((tap, shown));
+    }
+
+    /// The last keyboard openings, oldest first.
+    pub fn keyboards() -> Vec<(std::time::Duration, std::time::Duration)> {
+        KEYBOARD.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// Texture writes and their bytes since the last call.
     pub fn uploads_take() -> (u64, u64) {
         (UPLOADS.swap(0, std::sync::atomic::Ordering::Relaxed), UPLOAD_BYTES.swap(0, std::sync::atomic::Ordering::Relaxed))

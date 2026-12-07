@@ -335,12 +335,14 @@ impl Surfaces {
             log::warn!("surfaces: SurfaceFlinger kept a buffer");
             return false;
         }
+        let freed = Instant::now();
         // This frame is number `drawn + 1`.
         let age = slot.drawn.map(|d| (self.drawn + 1 - d) as usize);
         if !handoff.acquire(&self.device, &slot.target) || !renderer.draw_into(scene, &slot.texture, gpui_wgpu::wgpu::Color::TRANSPARENT, age) {
             slot.drawn = None;
             return false;
         }
+        let rendered = Instant::now();
         self.drawn += 1;
         slot.drawn = Some(self.drawn);
         let Some(fence) = handoff.release(&self.device, &mut slot.target) else {
@@ -371,6 +373,7 @@ impl Surfaces {
         }
         self.next = (self.next + 1) % self.slots.len();
         let took = started.elapsed();
+        gpui::draw_stats::present_parts([freed - started, rendered - freed, rendered.elapsed()]);
         let mut t = self.tally.lock().unwrap();
         t.frames += 1;
         t.draw += took;

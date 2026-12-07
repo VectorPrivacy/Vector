@@ -83,6 +83,10 @@ pub(crate) struct WindowState {
     dark: Cell<bool>,
     /// Device pixels: top, right, bottom, left, then the keyboard.
     raw_insets: Cell<([f32; 4], f32)>,
+    /// The last finger lift, and when the keyboard was asked for while down: how long a tap
+    /// takes to bring it up.
+    lifted: Cell<Option<Instant>>,
+    keyboard_asked: Cell<Option<(Instant, std::time::Duration)>>,
     visibility: Cell<WindowVisibility>,
     active: Cell<bool>,
     mouse_position: Cell<Point<Pixels>>,
@@ -209,6 +213,8 @@ impl AndroidWindow {
             scale: Cell::new(config.density),
             dark: Cell::new(config.dark),
             raw_insets: Cell::new(platform.insets.get()),
+            lifted: Cell::new(None),
+            keyboard_asked: Cell::new(None),
             visibility: Cell::new(WindowVisibility::Visible),
             active: Cell::new(true),
             mouse_position: Cell::new(Point::default()),
@@ -404,6 +410,14 @@ impl WindowState {
     }
 
     pub(crate) fn set_insets(&self, safe: [f32; 4], ime: f32) {
+        let was = self.raw_insets.get().1;
+        if was <= 0. && ime > 0.
+            && let Some((asked, tap)) = self.keyboard_asked.take()
+        {
+            let shown = asked.elapsed();
+            log::info!("gpui_android: keyboard {:.0} ms after the tap, {:.0} ms after the ask", (tap + shown).as_secs_f64() * 1e3, shown.as_secs_f64() * 1e3);
+            gpui::draw_stats::keyboard(tap, shown);
+        }
         if self.raw_insets.replace((safe, ime)) != (safe, ime) {
             self.notify_insets();
         }
@@ -456,6 +470,9 @@ impl WindowState {
             2 => TouchPhase::Ended,
             _ => TouchPhase::Cancelled,
         };
+        if phase == TouchPhase::Ended {
+            self.lifted.set(Some(time));
+        }
         let scale = self.scale.get();
         let position = point(px(x / scale), px(y / scale));
         if self.pinched(id, phase, position) {
@@ -903,8 +920,8 @@ impl PlatformWindow for AndroidWindow {
             return;
         }
         let started = Instant::now();
-        if !self.0.present_own(&mut renderer, scene) {
-            renderer.draw(scene);
+        if !self.0.present_own(&mut renderer, scene) && renderer.draw(scene) {
+            gpui::draw_stats::present_parts(renderer.frame_timing());
         }
         let counts = [scene.quads.len(), scene.shadows.len(), scene.paths.len(), scene.monochrome_sprites.len(), scene.polychrome_sprites.len()];
         self.0.drawn.set(Some((started.elapsed(), renderer.frame_timing(), counts)));
@@ -961,6 +978,10 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn show_soft_keyboard(&self) {
+        if self.0.raw_insets.get().1 <= 0. && self.0.keyboard_asked.get().is_none() {
+            let tap = self.0.lifted.get().map(|t| t.elapsed()).unwrap_or_default();
+            self.0.keyboard_asked.set(Some((Instant::now(), tap)));
+        }
         bridge::show_keyboard(true);
     }
 

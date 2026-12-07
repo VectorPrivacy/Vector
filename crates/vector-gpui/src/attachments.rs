@@ -1024,16 +1024,18 @@ fn file_box_on(
             .unwrap_or_default();
         let note = t.note();
         text.child(
+            // The name gives way first, down to a few letters; then the speed, then the size.
             div()
                 .flex()
                 .items_baseline()
+                .overflow_hidden()
                 .whitespace_nowrap()
                 .text_size(px(15.))
                 .line_height(px(18.75))
                 .child(
                     div()
-                        .flex_shrink(1.)
-                        .min_w_0()
+                        .flex_shrink(1000.)
+                        .min_w(px(36.))
                         .overflow_hidden()
                         .text_ellipsis()
                         .text_color(title_color)
@@ -1041,17 +1043,28 @@ fn file_box_on(
                 )
                 .child(
                     div()
-                        .flex_shrink_0()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .overflow_hidden()
                         .flex()
                         .text_size(px(12.75))
                         .text_color(white_a(0.34))
                         .font_features(crate::kit::tabular())
-                        .child(size.map(|s| format!(" — {s}")).unwrap_or_default())
-                        .child(div().ml(px(4.5)).w(px(112.)).child(if note.is_empty() {
-                            String::new()
-                        } else {
-                            format!("· {note}") // i18n-exempt: separator
-                        })),
+                        .child(div().flex_shrink_0().child(size.map(|s| format!(" — {s}")).unwrap_or_default()))
+                        .child(
+                            div()
+                                .ml(px(4.5))
+                                .w(px(112.))
+                                .flex_shrink(1.)
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .child(if note.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!("· {note}") // i18n-exempt: separator
+                                }),
+                        ),
                 ),
         )
         .child(bar(t.pct))
