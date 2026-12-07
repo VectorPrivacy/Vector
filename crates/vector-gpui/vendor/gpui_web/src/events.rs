@@ -174,6 +174,7 @@ impl WebWindowInner {
         handles.extend(self.register_appearance_change());
         handles.extend(self.register_fullscreen_change());
         handles.extend(self.register_viewport_changes());
+        handles.extend(self.register_back());
 
         WebEventListeners { _handles: handles }
     }
@@ -1209,6 +1210,7 @@ impl WebWindowInner {
                 if this.suppress_focus_status_events.get() {
                     return;
                 }
+                this.stop_focus_poll();
                 this.refresh_active_status();
             },
         )
@@ -1224,6 +1226,7 @@ impl WebWindowInner {
                     return;
                 }
                 this.refresh_active_status();
+                this.watch_iframe_focus();
             },
         )
     }

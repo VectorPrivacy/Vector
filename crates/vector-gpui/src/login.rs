@@ -696,7 +696,7 @@ impl LoginView {
     pub fn net_setup(&mut self, live: bool, fixture: Option<serde_json::Value>, cx: &mut Context<Self>) {
         self.live = live;
         self.net.fixture = fixture;
-        self.nip55 = cfg!(target_os = "android") && live && backend::nip55::installed();
+        self.nip55 = cfg!(any(target_os = "android", target_family = "wasm")) && live && backend::nip55::installed();
         if self.step == Step::Start {
             self.net_refresh(cx);
         }
@@ -784,7 +784,7 @@ impl LoginView {
         let Ok(add) = self.gate(cx) else { return };
         self.nip55_busy = true;
         cx.notify();
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_family = "wasm"))]
         let rx = backend::run(async move {
             if let Some((kind, opts)) = add {
                 account::enter_add_mode(kind, opts).await?;
@@ -795,7 +795,7 @@ impl LoginView {
             }
             Ok::<_, String>(imported)
         });
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         let rx = {
             drop(add);
             backend::run(async { Err::<account::Imported, String>(t::login_signer_app_missing().into()) })
@@ -831,7 +831,7 @@ impl LoginView {
                 .text_color(c(PRIMARY))
                 .when(busy, |d| d.opacity(0.5))
                 .when(!busy, |d| d.cursor_pointer().hover(|s| s.underline()))
-                .child(kit::spaced(t::login_nip55(), 1.1))
+                .child(kit::spaced(if cfg!(target_family = "wasm") { t::login_nip07() } else { t::login_nip55() }, 1.1))
                 .on_click(cx.listener(|this, _, w, cx| this.login_nip55(w, cx)))
                 .into_any_element(),
         )

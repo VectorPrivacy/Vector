@@ -344,6 +344,11 @@ fn metadata(npub: &str) -> Account {
 
 pub(super) fn touch_last_active() {
     let _ = db::set_sql_setting("last_active".into(), vector_core::clock::now_secs().to_string());
+    // The flag vectorapp.io/go's probe reads: this browser has signed in to Vector Web.
+    #[cfg(target_family = "wasm")]
+    if let Some(store) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = store.set_item("vector-web", "1"); // i18n-exempt: storage key
+    }
 }
 
 pub(super) fn install_client() {
@@ -474,8 +479,8 @@ async fn commit_with(
     security_type: &str,
     wrap: Option<String>,
 ) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    if vector_core::signer_kind() == SignerKind::Nip55 {
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
+    if matches!(vector_core::signer_kind(), SignerKind::Nip55 | SignerKind::Nip07) {
         return super::nip55::commit(sealed, security_type, wrap).await;
     }
     let nsec = Zeroizing::new(
@@ -640,8 +645,8 @@ async fn open_with(opener: Opener) -> Result<String, String> {
     let kind =
         SignerKind::from_setting_str(&db::get_signer_type().unwrap_or_else(|_| "local".into()));
     let bunker = matches!(kind, SignerKind::Bunker);
-    #[cfg(target_os = "android")]
-    if matches!(kind, SignerKind::Nip55) {
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
+    if matches!(kind, SignerKind::Nip55 | SignerKind::Nip07) {
         return unlock_nip55(opener).await;
     }
     if !matches!(kind, SignerKind::Local | SignerKind::Bunker) {
@@ -687,9 +692,10 @@ async fn open_with(opener: Opener) -> Result<String, String> {
     finish_unlock().await
 }
 
-/// An account whose identity lives in a signer app on the phone: nothing secret is stored here,
-/// so a credential opens only the local data, proven against the canary its setup wrote.
-#[cfg(target_os = "android")]
+/// An account whose identity lives in a signer app on the phone (or a browser extension on the
+/// web): nothing secret is stored here, so a credential opens only the local data, proven
+/// against the canary its setup wrote.
+#[cfg(any(target_os = "android", target_family = "wasm"))]
 async fn unlock_nip55(opener: Opener) -> Result<String, String> {
     use vector_core::crypto::{Kdf, install_unlocked_key};
     match &opener {
@@ -712,14 +718,19 @@ async fn unlock_nip55(opener: Opener) -> Result<String, String> {
     drop(opener);
     let hex = db::get_nip55_user_pubkey()?.ok_or_else(|| crate::t::login_no_private_key().to_string())?;
     let pk = PublicKey::parse(&hex).map_err(|e| e.to_string())?;
-    // A signer app removed since: the account still opens, and Settings offers the re-pair.
-    if !matches!(vector_core::nip55_is_installed(), Ok(true)) {
-        vector_core::set_nip55_state(vector_core::Nip55State::Missing);
+    #[cfg(target_os = "android")]
+    {
+        // A signer app removed since: the account still opens, and Settings offers the re-pair.
+        if !matches!(vector_core::nip55_is_installed(), Ok(true)) {
+            vector_core::set_nip55_state(vector_core::Nip55State::Missing);
+        }
+        vector_core::set_signer_kind(SignerKind::Nip55);
+        if let Ok(Some(package)) = db::get_nip55_signer_package() {
+            crate::android::external_signer::set_signer_package(package);
+        }
     }
-    vector_core::set_signer_kind(SignerKind::Nip55);
-    if let Ok(Some(package)) = db::get_nip55_signer_package() {
-        crate::android::external_signer::set_signer_package(package);
-    }
+    #[cfg(target_family = "wasm")]
+    super::nip55::adopt();
     state::set_my_public_key(pk);
     finish_unlock().await
 }

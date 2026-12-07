@@ -33,6 +33,7 @@ pub(crate) struct WebWindowCallbacks {
     pub(crate) close: Option<Box<dyn FnOnce()>>,
     pub(crate) appearance_changed: Option<Box<dyn FnMut()>>,
     pub(crate) hit_test_window_control: Option<Box<dyn FnMut() -> Option<WindowControlArea>>>,
+    pub(crate) back: Option<Box<dyn FnMut()>>,
 }
 
 pub(crate) struct WebWindowMutableState {
@@ -86,6 +87,15 @@ pub(crate) struct WebWindowInner {
     /// pans must leave them untouched, or scrolling over editable content
     /// flickers the keyboard and drags the caret around.
     pub(crate) touch_tap_candidate: Cell<Option<(i32, Point<Pixels>)>>,
+    /// The browser's Back is the app's: a history entry of our own sits on top while the app
+    /// takes it, and Back pops it into the app's back handler.
+    pub(crate) back_enabled: Cell<bool>,
+    pub(crate) back_armed: Cell<bool>,
+    /// Cleared when the app had nowhere to go back to, so the next Back leaves the page.
+    pub(crate) back_rearm: Cell<bool>,
+    /// Polls focus while it sits in an iframe, since nothing reports it leaving one.
+    pub(crate) focus_poll: Cell<Option<i32>>,
+    focus_tick: RefCell<Option<js_sys::Function>>,
     mql_handle: RefCell<Option<MqlHandle>>,
     pending_physical_size: Cell<Option<(u32, u32)>>,
     raf_id: Cell<Option<i32>>,
@@ -226,6 +236,11 @@ impl WebWindow {
             suppress_focus_status_events: Cell::new(false),
             gesture_start_visual_viewport_height: Cell::new(0.0),
             touch_tap_candidate: Cell::new(None),
+            back_enabled: Cell::new(false),
+            back_armed: Cell::new(false),
+            back_rearm: Cell::new(true),
+            focus_poll: Cell::new(None),
+            focus_tick: RefCell::new(None),
             mql_handle: RefCell::new(None),
             pending_physical_size: Cell::new(None),
             raf_id: Cell::new(None),
@@ -420,6 +435,76 @@ impl WebWindowInner {
             |callbacks| &mut callbacks.visual_viewport_changed,
             |callback| callback(),
         );
+    }
+
+    /// Puts our history entry on top, unless Back is off or a Home Screen app on iOS, where an
+    /// edge swipe is Back and would fight the app's own swipe.
+    pub(crate) fn arm_back(&self) {
+        if !self.back_enabled.get() || self.back_armed.get() || ios_standalone(&self.browser_window) {
+            return;
+        }
+        let history = js_sys::Reflect::get(self.browser_window.as_ref(), &"history".into()).unwrap_or_default();
+        let push = js_sys::Reflect::get(&history, &"pushState".into())
+            .ok()
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+        if let Some(push) = push {
+            let state = js_sys::Object::new();
+            let _ = js_sys::Reflect::set(&state, &"gpuiBack".into(), &JsValue::TRUE);
+            if push.call3(&history, &state, &JsValue::from_str(""), &JsValue::UNDEFINED).is_ok() {
+                self.back_armed.set(true);
+            }
+        }
+    }
+
+    pub(crate) fn register_back(self: &Rc<Self>) -> Vec<EventListenerHandle> {
+        let this = Rc::clone(self);
+        let popstate = EventListenerHandle::add(self.browser_window.as_ref(), "popstate", move |_event: JsValue| {
+            if !this.back_armed.replace(false) {
+                return;
+            }
+            this.back_rearm.set(true);
+            this.with_callback(|callbacks| &mut callbacks.back, |callback| callback());
+            if this.back_rearm.get() {
+                this.arm_back();
+            }
+        });
+        let this = Rc::clone(self);
+        let rearm = EventListenerHandle::add(self.browser_window.as_ref(), "pointerdown", move |_event: JsValue| {
+            this.arm_back();
+        });
+        vec![popstate, rearm]
+    }
+
+    /// Focus inside an iframe blurs the page while it stays in front: ask until it really leaves.
+    pub(crate) fn watch_iframe_focus(self: &Rc<Self>) {
+        self.stop_focus_poll();
+        if !self.state.borrow().is_active {
+            return;
+        }
+        let tick = self
+            .focus_tick
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let this = Rc::downgrade(self);
+                Closure::<dyn FnMut()>::new(move || {
+                    let Some(this) = this.upgrade() else { return };
+                    this.refresh_active_status();
+                    if !this.state.borrow().is_active {
+                        this.stop_focus_poll();
+                    }
+                })
+                .into_js_value()
+                .unchecked_into()
+            })
+            .clone();
+        let id = self.browser_window.set_interval_with_callback_and_timeout_and_arguments_0(&tick, 1000).ok();
+        self.focus_poll.set(id);
+    }
+
+    pub(crate) fn stop_focus_poll(&self) {
+        if let Some(id) = self.focus_poll.take() {
+            self.browser_window.clear_interval_with_handle(id);
+        }
     }
 
     pub(crate) fn refresh_active_status(&self) {
@@ -719,6 +804,13 @@ fn document_visibility(browser_window: &web_sys::Window) -> WindowVisibility {
     }
 }
 
+fn ios_standalone(browser_window: &web_sys::Window) -> bool {
+    js_sys::Reflect::get(&browser_window.navigator(), &"standalone".into())
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
 fn document_is_active(browser_window: &web_sys::Window) -> bool {
     document_visibility(browser_window).is_visible()
         && browser_window
@@ -968,8 +1060,18 @@ impl PlatformWindow for WebWindow {
 
     fn set_background_appearance(&self, _background: WindowBackgroundAppearance) {}
 
+    /// A page can't minimise: an app with nowhere to go back to lets the browser's Back leave.
     fn minimize(&self) {
-        log::warn!("WebWindow::minimize is not supported in the browser");
+        self.inner.back_rearm.set(false);
+    }
+
+    fn set_back_handler(&self, callback: Box<dyn FnMut()>) {
+        self.inner.callbacks.borrow_mut().back = Some(callback);
+    }
+
+    fn set_back_enabled(&self, enabled: bool) {
+        self.inner.back_enabled.set(enabled);
+        self.inner.arm_back();
     }
 
     fn zoom(&self) {

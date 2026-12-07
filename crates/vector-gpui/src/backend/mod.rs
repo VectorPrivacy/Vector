@@ -84,10 +84,8 @@ pub mod biometric {
 #[cfg(not(target_family = "wasm"))]
 pub mod nip55;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod nip55 {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__nip55.rs"));
-}
+#[path = "nip55_web.rs"]
+pub mod nip55;
 pub mod selfsync;
 #[cfg(not(target_family = "wasm"))]
 pub mod sound;

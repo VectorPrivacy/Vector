@@ -1084,7 +1084,7 @@ impl VectorApp {
         if !live {
             backend::fixture_runtime();
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_family = "wasm"))]
         {
             let app = cx.entity().downgrade();
             window.on_system_back(cx, move |window, cx| {
@@ -3401,9 +3401,9 @@ impl VectorApp {
 
     /// Pair with this phone's signer app again, keeping the account's identity.
     fn reauthorize_nip55(&mut self, cx: &mut Context<Self>) {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_family = "wasm"))]
         let rx = backend::run(backend::nip55::reauthorize());
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         let rx = backend::run(async { Err::<(), String>(t::settings_signer_app_missing().into()) });
         cx.spawn(async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
@@ -17482,7 +17482,7 @@ impl VectorApp {
     /// The full-pane overlays that close on Escape, each through its own Close so a busy or
     /// unsaved one can refuse.
     /// The step a back arrow would take from the screen showing; false at a root.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
     fn back_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match &self.screen {
             Screen::Main => {}

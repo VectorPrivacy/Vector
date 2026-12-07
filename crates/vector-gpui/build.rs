@@ -188,7 +188,6 @@ const WEB_STUBS: &[&str] = &[
     "backend/stream",
     "backend/standby",
     "backend/updates",
-    "backend/nip55",
     "fileclip",
     "winstate",
     "paste_md",
