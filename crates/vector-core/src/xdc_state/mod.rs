@@ -8,6 +8,7 @@
 //! notify) ride the chat itself ([`rules`]).
 
 pub mod blobs;
+pub mod info;
 pub mod instance;
 pub mod keys;
 pub mod rules;
@@ -78,6 +79,48 @@ pub struct ChatFields {
 pub struct InfoBody {
     pub topic: String,
     pub updates: Vec<ChatFields>,
+}
+
+/// What makes a chat message a Mini App's info line: the instance, the app message it speaks
+/// for, and where tapping it opens the app.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct InfoLine {
+    pub topic: String,
+    pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+}
+
+impl InfoLine {
+    /// The stored tag: `["xdc-info", topic, app message id, href?]`.
+    pub fn to_tag(&self) -> Vec<String> {
+        let mut t = vec![TAG_INFO.to_string(), self.topic.clone(), self.app.clone()];
+        t.extend(self.href.clone());
+        t
+    }
+
+    pub fn from_tags<'a>(mut tags: impl Iterator<Item = &'a [String]>) -> Option<Self> {
+        let t = tags.find(|t| t.first().map(String::as_str) == Some(TAG_INFO))?;
+        Some(InfoLine { topic: t.get(1)?.clone(), app: t.get(2)?.clone(), href: t.get(3).filter(|h| !h.is_empty()).cloned() })
+    }
+
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.topic.capacity() + self.app.capacity() + self.href.as_ref().map_or(0, String::capacity)
+    }
+}
+
+/// The stored tag that marks an info line.
+pub const TAG_INFO: &str = "xdc-info";
+
+/// An info line's message id: one per update, the same on every device.
+pub fn info_line_id(topic: &str, uid: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"xdc-info\0");
+    h.update(topic.as_bytes());
+    h.update([0]);
+    h.update(uid.as_bytes());
+    crate::simd::hex::bytes_to_hex_32(&h.finalize().into())
 }
 
 /// What an app passed to `sendUpdate` that can't be sent.

@@ -204,11 +204,16 @@ pub fn note_seen(topic: &str, wraps: &[(String, u64)]) -> Result<(), String> {
     tx.commit().map_err(|e| format!("xdc seen commit: {e}"))
 }
 
-/// Apply a summary or document set at `ms`, newest winning as in Delta Chat. Returns whether
-/// the card changed.
-pub fn set_card(topic: &str, summary: Option<&str>, document: Option<&str>, ms: u64) -> Result<bool, String> {
+/// Apply a summary or document set at `ms` on the app message `message_id` in `chat_id`, newest
+/// winning as in Delta Chat. Returns whether the card changed.
+pub fn set_card(topic: &str, chat_id: &str, message_id: &str, summary: Option<&str>, document: Option<&str>, ms: u64) -> Result<bool, String> {
     let _seal = crate::crypto::gate::sealing();
     let conn = super::get_write_connection_guard_static()?;
+    conn.execute(
+        "INSERT OR IGNORE INTO xdc_instances (topic, chat_id, message_id, app) VALUES (?1, ?2, ?3, '')",
+        params![topic, chat_id, message_id],
+    )
+    .map_err(|e| format!("xdc instance: {e}"))?;
     let mut changed = false;
     if let Some(s) = summary {
         changed |= conn
@@ -323,9 +328,9 @@ mod tests {
     fn the_card_keeps_the_newest_summary_and_document() {
         let (_t, _g) = init();
         upsert_instance("t", "chat", "msg", "app", None).unwrap();
-        assert!(set_card("t", Some("10 votes"), None, 5).unwrap());
-        assert!(!set_card("t", Some("2 votes"), None, 4).unwrap(), "older loses");
-        assert!(set_card("t", None, Some("Lunch poll"), 4).unwrap());
+        assert!(set_card("t", "chat", "msg", Some("10 votes"), None, 5).unwrap());
+        assert!(!set_card("t", "chat", "msg", Some("2 votes"), None, 4).unwrap(), "older loses");
+        assert!(set_card("t", "chat", "msg", None, Some("Lunch poll"), 4).unwrap());
         let i = instance("t").unwrap().unwrap();
         assert_eq!(i.summary.as_deref(), Some("10 votes"));
         assert_eq!(i.document.as_deref(), Some("Lunch poll"));
@@ -348,7 +353,7 @@ mod tests {
         let mut up = u("a", 1);
         up.payload = serde_json::json!("secret move");
         store("t", &[Incoming { update: &up, author: "x", wrap: None }]).unwrap();
-        set_card("t", Some("Highscore 9"), Some("Campaign"), 1).unwrap();
+        set_card("t", "chat", "msg", Some("Highscore 9"), Some("Campaign"), 1).unwrap();
         let raw: (String, String, String) = crate::db::get_db_connection_guard_static()
             .unwrap()
             .query_row("SELECT u.body, i.summary, i.document FROM xdc_updates u, xdc_instances i", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))

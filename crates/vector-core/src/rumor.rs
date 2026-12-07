@@ -367,6 +367,7 @@ fn process_text_message(
         writer: false,
         unauthorized: false,
         poll: None,
+        xdc_info: None,
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -622,6 +623,7 @@ fn process_file_attachment(
         writer: false,
         unauthorized: false,
         poll: None,
+        xdc_info: None,
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))

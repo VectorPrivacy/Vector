@@ -1655,6 +1655,7 @@ pub struct MessageExtras {
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
     poll: Option<Box<CompactPoll>>,
+    xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
     /// The newest edit's text is the message content, held there once
     tail_is_content: bool,
 }
@@ -1727,6 +1728,7 @@ impl MessageExtras {
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
             && self.poll.is_none()
+            && self.xdc_info.is_none()
     }
 
     fn edit_history(&self, content: &str) -> Vec<EditEntry> {
@@ -1752,6 +1754,7 @@ impl MessageExtras {
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
             + self.poll.as_ref().map_or(0, |p| std::mem::size_of::<CompactPoll>() + p.heap_bytes())
+            + self.xdc_info.as_ref().map_or(0, |i| std::mem::size_of::<crate::xdc_state::InfoLine>() + i.heap_bytes())
     }
 }
 
@@ -1822,6 +1825,11 @@ impl CompactMessage {
     #[inline]
     pub fn id_hex(&self) -> String {
         decode_message_id(&self.id)
+    }
+
+    /// The Mini App info line this message is, if it is one.
+    pub fn xdc_info(&self) -> Option<&crate::xdc_state::InfoLine> {
+        self.extras.as_deref().and_then(|x| x.xdc_info.as_deref())
     }
 
     /// Get the replied-to ID as a hex string, or empty if none
@@ -2402,6 +2410,7 @@ impl CompactMessage {
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
             poll: msg.poll.map(|p| Box::new(CompactPoll::from_poll(*p, interner))),
+            xdc_info: msg.xdc_info,
             tail_is_content,
         };
         Self {
@@ -2465,6 +2474,7 @@ impl CompactMessage {
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
             poll: extras.and_then(|x| x.poll.as_deref()).map(|p| Box::new(p.to_poll(interner))),
+            xdc_info: extras.and_then(|x| x.xdc_info.clone()),
         }
     }
 }
@@ -3618,6 +3628,7 @@ mod tests {
             unauthorized: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
             poll: None,
+            xdc_info: None,
         }
     }
 

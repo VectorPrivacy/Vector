@@ -158,3 +158,51 @@ async fn an_instance_in_another_channel_or_topic_reads_nothing_of_this_one() {
     assert!(fresh_read(&bed.relay, &held(&community), &b, &t).await.is_empty());
     assert!(fresh_read(&bed.relay, &held(&community), &a, &topic()).await.is_empty());
 }
+
+fn info(uid: &str, text: &str, href: Option<&str>) -> crate::xdc_state::ChatFields {
+    crate::xdc_state::ChatFields { uid: uid.into(), ms: now_ms(), info: Some(text.into()), href: href.map(Into::into), ..Default::default() }
+}
+
+/// The Channel's messages as STATE holds them: (content, is info line).
+async fn lines(ch: &ChannelId) -> Vec<(String, bool)> {
+    let st = crate::state::STATE.lock().await;
+    let chat = st.get_chat(&crate::simd::hex::bytes_to_hex_32(&ch.0)).unwrap();
+    chat.messages.iter().map(|m| (m.to_message(&st.interner).content, m.xdc_info().is_some())).collect()
+}
+
+#[tokio::test]
+async fn info_lines_collapse_like_delta_chat_and_the_card_keeps_the_newest_summary() {
+    let (bed, _owner, _x, community) = v2_bed_with_admin("Info").await;
+    let ch = create_public_channel(&bed.relay, &held(&community), "table").await.unwrap();
+    let t = topic();
+    let app = send_chat_message(&bed.relay, &held(&community), &ch, "app", None, &[], vec![]).await.unwrap();
+    let send = |updates: Vec<crate::xdc_state::ChatFields>| {
+        let (relay, c, t, app) = (&bed.relay, held(&community), t.clone(), app.clone());
+        async move {
+            let body = crate::xdc_state::InfoBody { topic: t, updates };
+            send_xdc_info(relay, &c, &ch, &app, &body, None).await.unwrap();
+        }
+    };
+    send(vec![info("1", "Alice moved", None)]).await;
+    send(vec![info("2", "Alice moved again", None)]).await;
+    assert_eq!(lines(&ch).await, [("app".to_string(), false), ("Alice moved again".to_string(), true)], "the same author's line is rewritten");
+    send(vec![info("3", "Open the board", Some("#board"))]).await;
+    assert_eq!(lines(&ch).await.len(), 3, "an href always adds a line");
+    send_chat_message(&bed.relay, &held(&community), &ch, "chat", None, &[], vec![]).await.unwrap();
+    send(vec![info("4", "Alice moved", None)]).await;
+    assert_eq!(lines(&ch).await.len(), 5, "a message between them starts a new line");
+    let mut s = info("5", "x", None);
+    s.info = None;
+    s.summary = Some("Round 3".into());
+    s.ms = 10;
+    send(vec![s.clone()]).await;
+    let mut older = s.clone();
+    older.uid = "6".into();
+    older.summary = Some("Round 1".into());
+    older.ms = 5;
+    send(vec![older]).await;
+    let card = store::instance(&t).unwrap().unwrap();
+    assert_eq!(card.summary.as_deref(), Some("Round 3"));
+    assert_eq!(card.message_id, app);
+    assert_eq!(lines(&ch).await.len(), 5, "a summary alone adds no line");
+}

@@ -354,6 +354,24 @@ pub async fn send_poll_vote<T: Transport + ?Sized>(
     publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
 
+/// Post a Mini App's chat-visible fields (CORD-XDC §7) for the app message `app_id_hex`, carrying
+/// its expiry. Judged like a poll vote.
+pub async fn send_xdc_info<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    app_id_hex: &str,
+    body: &crate::xdc_state::InfoBody,
+    expiration: Option<u64>,
+) -> Result<String, String> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_while_timed_out(community, &author_pk)?;
+    refuse_unless_reacting(community, channel_id, &author_pk).map_err(|_| "you can't play in this channel".to_string())?;
+    let at_ms = next_send_ms();
+    let rumor = chat::build_xdc_info_rumor(author_pk, channel_id, epoch, app_id_hex, body, expiration, at_ms);
+    publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
 /// A member timed out doesn't post, edit or react until it ends (CORD-04 §8).
 fn refuse_while_timed_out(community: &CommunityV2, author: &PublicKey) -> Result<(), String> {
     match community_timeouts(community)?.get(author) {
