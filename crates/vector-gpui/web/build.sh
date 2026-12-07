@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Vector Web on GPUI: the client for wasm32 with threads, bound into web/www/pkg.
-# `web/build.sh [--release]`, then `node web/serve.mjs web/www`.
+# `web/build.sh [--release | --fastrel]`, then `node web/serve.mjs web/www`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile=dev; dir=debug
 if [[ "${1:-}" == "--release" ]]; then profile=release; dir=release; fi
+if [[ "${1:-}" == "--fastrel" ]]; then profile=fastrel; dir=fastrel; fi
 export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-clang}"
 export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-llvm-ar}"
 # Shared memory needs every C object built for it too (SQLite).
