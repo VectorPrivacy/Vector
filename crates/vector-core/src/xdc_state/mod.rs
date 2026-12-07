@@ -7,7 +7,9 @@
 //! own encryption key. Only the fields Delta Chat shows in the chat (info, summary, document,
 //! notify) ride the chat itself ([`rules`]).
 
+pub mod app;
 pub mod blobs;
+pub mod dm;
 pub mod info;
 pub mod instance;
 pub mod keys;

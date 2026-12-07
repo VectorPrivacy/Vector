@@ -450,7 +450,8 @@ fn apply_chat_to_state_in(
             let Ok(me) = my_pubkey.to_bech32();
             crate::xdc_state::info::emit_notifications(channel_id, &app_id, &author, body, &me);
             let last = state.get_chat(channel_id).and_then(|c| c.messages.last()).map(|m| m.to_message(&state.interner));
-            let line = crate::xdc_state::info::line_of(body, &app_id, &author, opened, my_pubkey, last.as_ref())?;
+            let from = crate::xdc_state::info::From::opened(opened, my_pubkey)?;
+            let line = crate::xdc_state::info::line_of(body, &app_id, &from, last.as_ref())?;
             match line {
                 crate::xdc_state::info::Line::New(msg) => {
                     if is_stored(&msg.id) {

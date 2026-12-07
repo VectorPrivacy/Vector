@@ -608,7 +608,9 @@ mod xform_tests {
              CREATE TABLE community_held_wraps (wrap_id TEXT PRIMARY KEY, wrap TEXT);
              CREATE TABLE community_control_wraps (wrap_id BLOB PRIMARY KEY, wrap BLOB);
              CREATE TABLE community_audit_local (id TEXT PRIMARY KEY, entry TEXT);
-             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);",
+             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);
+             CREATE TABLE xdc_updates (body TEXT);
+             CREATE TABLE xdc_instances (summary TEXT, document TEXT);",
         ).unwrap();
     }
 

@@ -11121,6 +11121,13 @@ async fn owed_history<T: Transport + ?Sized>(transport: &T, community: &Communit
                     Ok(f) => !f.events.is_empty(),
                     Err(_) => break,
                 }
+            } || {
+                // Play with no chat still needs the epoch (CORD-XDC §2.2).
+                let logs = crate::xdc_state::keys::instance_log_pks(&group, &ch.id, epoch);
+                !logs.is_empty() && {
+                    let q = Query { kinds: vec![stream::KIND_WRAP], authors: logs, limit: Some(1), ..Default::default() };
+                    transport.fetch(&q, &community.relays).await.is_ok_and(|e| !e.is_empty())
+                }
             };
             if carries {
                 owed.push((epoch, group));

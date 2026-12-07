@@ -93,6 +93,9 @@ pub async fn sweep_expired() -> Option<u64> {
     let _guard = SweepGuard;
 
     let now = crate::clock::now_secs();
+    for topic in crate::xdc_state::app::purge_expired() {
+        crate::traits::emit_event("xdc_expired", &topic);
+    }
 
     // Pass 1 — scan under the lock: collect the expired, and track the soonest
     // still-pending expiry so the loop can time the next sweep to the second.

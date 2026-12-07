@@ -1654,10 +1654,40 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
-    poll: Option<Box<CompactPoll>>,
-    xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
+    /// A poll or a Mini App info line: a message is at most one.
+    special: Option<Box<Special>>,
     /// The newest edit's text is the message content, held there once
     tail_is_content: bool,
+}
+
+#[derive(Clone, Debug)]
+enum Special {
+    Poll(CompactPoll),
+    Info(crate::xdc_state::InfoLine),
+}
+
+impl Special {
+    fn poll(&self) -> Option<&CompactPoll> {
+        match self {
+            Special::Poll(p) => Some(p),
+            Special::Info(_) => None,
+        }
+    }
+
+    fn info(&self) -> Option<&crate::xdc_state::InfoLine> {
+        match self {
+            Special::Info(i) => Some(i),
+            Special::Poll(_) => None,
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        std::mem::size_of::<Special>()
+            + match self {
+                Special::Poll(p) => p.heap_bytes(),
+                Special::Info(i) => i.heap_bytes(),
+            }
+    }
 }
 
 /// A [`crate::polls::Poll`] with its voters interned.
@@ -1727,8 +1757,7 @@ impl MessageExtras {
             && self.addressed_bots.is_empty()
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
-            && self.poll.is_none()
-            && self.xdc_info.is_none()
+            && self.special.is_none()
     }
 
     fn edit_history(&self, content: &str) -> Vec<EditEntry> {
@@ -1753,8 +1782,7 @@ impl MessageExtras {
             + self.spans.heap_bytes()
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
-            + self.poll.as_ref().map_or(0, |p| std::mem::size_of::<CompactPoll>() + p.heap_bytes())
-            + self.xdc_info.as_ref().map_or(0, |i| std::mem::size_of::<crate::xdc_state::InfoLine>() + i.heap_bytes())
+            + self.special.as_ref().map_or(0, |x| x.heap_bytes())
     }
 }
 
@@ -1829,7 +1857,7 @@ impl CompactMessage {
 
     /// The Mini App info line this message is, if it is one.
     pub fn xdc_info(&self) -> Option<&crate::xdc_state::InfoLine> {
-        self.extras.as_deref().and_then(|x| x.xdc_info.as_deref())
+        self.extras.as_deref().and_then(|x| x.special.as_deref()?.info())
     }
 
     /// Get the replied-to ID as a hex string, or empty if none
@@ -1895,7 +1923,7 @@ impl CompactMessage {
     /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
     /// Fold a vote into this message's poll; false when it is no poll or the vote changes nothing.
     pub fn add_poll_vote(&mut self, vote: crate::polls::PollVote, interner: &mut NpubInterner) -> bool {
-        let Some(poll) = self.extras.as_mut().and_then(|x| x.poll.as_mut()) else { return false };
+        let Some(Special::Poll(poll)) = self.extras.as_mut().and_then(|x| x.special.as_deref_mut()) else { return false };
         let id = hex_to_bytes_32(&vote.id);
         if vote.picks == 0 || poll.ends_at.is_some_and(|end| vote.at / 1000 > end) || poll.votes.iter().any(|v| v.id == id) {
             return false;
@@ -2409,8 +2437,11 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
-            poll: msg.poll.map(|p| Box::new(CompactPoll::from_poll(*p, interner))),
-            xdc_info: msg.xdc_info,
+            special: match (msg.poll, msg.xdc_info) {
+                (Some(p), _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
+                (None, Some(i)) => Some(Box::new(Special::Info(*i))),
+                (None, None) => None,
+            },
             tail_is_content,
         };
         Self {
@@ -2473,8 +2504,8 @@ impl CompactMessage {
                 .unwrap_or_default(),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
-            poll: extras.and_then(|x| x.poll.as_deref()).map(|p| Box::new(p.to_poll(interner))),
-            xdc_info: extras.and_then(|x| x.xdc_info.clone()),
+            poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
+            xdc_info: extras.and_then(|x| x.special.as_deref()?.info()).map(|i| Box::new(i.clone())),
         }
     }
 }

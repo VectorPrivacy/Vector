@@ -1905,7 +1905,7 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
                 summary_ms  INTEGER,
                 document    TEXT,
                 document_ms INTEGER
-            ) WITHOUT ROWID;
+            );
             CREATE TABLE IF NOT EXISTS xdc_updates (
                 serial  INTEGER PRIMARY KEY AUTOINCREMENT,
                 topic   TEXT NOT NULL,

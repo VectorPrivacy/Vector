@@ -236,6 +236,22 @@ pub fn set_card(topic: &str, chat_id: &str, message_id: &str, summary: Option<&s
     Ok(changed)
 }
 
+/// Every instance this device knows in a chat.
+pub fn topics_in_chat(chat_id: &str) -> Result<Vec<String>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut st = conn.prepare("SELECT topic FROM xdc_instances WHERE chat_id = ?1").map_err(|e| e.to_string())?;
+    let rows = st.query_map(params![chat_id], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// The instances an app message names (one, unless it was re-keyed).
+pub fn topics_of_message(message_id: &str) -> Result<Vec<String>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut st = conn.prepare("SELECT topic FROM xdc_instances WHERE message_id = ?1").map_err(|e| e.to_string())?;
+    let rows = st.query_map(params![message_id], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
 /// Forget an instance and everything it held.
 pub fn purge(topic: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;

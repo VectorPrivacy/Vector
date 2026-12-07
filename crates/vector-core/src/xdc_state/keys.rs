@@ -66,6 +66,19 @@ pub fn channel_roots(community: &CommunityV2, channel: &ChannelId) -> Result<Cha
     Ok(out)
 }
 
+/// The log addresses, under the epoch whose chat plane is `group`, of every instance this device
+/// knows in `channel`.
+pub fn instance_log_pks(group: &GroupKey, channel: &ChannelId, epoch: Epoch) -> Vec<String> {
+    let root = root_of(group, channel, epoch);
+    let chat = crate::simd::hex::bytes_to_hex_32(&channel.0);
+    crate::db::xdc_state::topics_in_chat(&chat)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|t| super::topic_bytes(t))
+        .map(|t| derive::xdc_state_group_key(&root, &t).pk_hex())
+        .collect()
+}
+
 /// The log plane of instance `topic` under each root, newest first.
 pub fn log_planes(roots: &[Root], topic: &[u8; 32]) -> Vec<(Root, GroupKey)> {
     let mut out: Vec<(Root, GroupKey)> = roots.iter().map(|r| (*r, derive::xdc_state_group_key(&r.root, topic))).collect();

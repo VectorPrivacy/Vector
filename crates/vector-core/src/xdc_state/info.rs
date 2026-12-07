@@ -67,9 +67,32 @@ pub fn notify_of<'a>(chat_id: &'a str, message_id: &'a str, author: &'a str, upd
     Some(Notify { chat_id, message_id, author, text: rules::clip(text, INFO_MAX_CHARS * 4), personal, at: update.ms, href: update.href.as_deref() })
 }
 
+/// Who sent an info event, and when.
+pub struct From {
+    pub author_npub: String,
+    pub mine: bool,
+    pub at_ms: u64,
+    pub wrapper_id: Option<String>,
+    pub expiration: Option<u64>,
+}
+
+impl From {
+    pub fn opened(opened: &OpenedStream, me: &PublicKey) -> Option<Self> {
+        use nostr_sdk::prelude::ToBech32;
+        Some(From {
+            author_npub: opened.author.to_bech32().ok()?,
+            mine: opened.author == *me,
+            at_ms: opened.at_ms,
+            wrapper_id: Some(opened.wrapper_id.to_hex()),
+            expiration: crate::community::v2::chat::message_expiration(&opened.rumor),
+        })
+    }
+}
+
 /// The info line a flush leaves: its newest update that carries `info`, overwriting this author's
 /// line for the same instance when that is the chat's newest message and there is no `href`.
-pub fn line_of(body: &InfoBody, app_id: &str, author_npub: &str, opened: &OpenedStream, me: &PublicKey, last: Option<&Message>) -> Option<Line> {
+pub fn line_of(body: &InfoBody, app_id: &str, from: &From, last: Option<&Message>) -> Option<Line> {
+    let author_npub = from.author_npub.as_str();
     let u = body.updates.iter().rev().find(|u| u.info.is_some())?;
     let text = rules::clip(u.info.as_deref()?, INFO_MAX_CHARS);
     let last = last.map(|m| LastMessage {
@@ -77,17 +100,17 @@ pub fn line_of(body: &InfoBody, app_id: &str, author_npub: &str, opened: &Opened
         author: m.npub.clone().unwrap_or_default(),
         info_for: m.xdc_info.as_ref().map(|i| i.topic.clone()),
     });
-    let at = opened.at_ms;
+    let at = from.at_ms;
     match rules::place_info(last.as_ref(), author_npub, &body.topic, u.href.is_some()) {
         InfoPlacement::Overwrite(target) => Some(Line::Overwrite { target, text, at }),
         InfoPlacement::Append => Some(Line::New(Message {
             id: info_line_id(&body.topic, &u.uid),
             content: text,
             at,
-            mine: opened.author == *me,
+            mine: from.mine,
             npub: Some(author_npub.to_string()),
-            wrapper_event_id: Some(opened.wrapper_id.to_hex()),
-            expiration: crate::community::v2::chat::message_expiration(&opened.rumor),
+            wrapper_event_id: from.wrapper_id.clone(),
+            expiration: from.expiration,
             xdc_info: Some(Box::new(InfoLine { topic: body.topic.clone(), app: app_id.to_string(), href: u.href.clone() })),
             ..Default::default()
         })),
