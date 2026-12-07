@@ -416,7 +416,7 @@ impl VectorApp {
         kind: Kind,
         label: &str,
         failed: SharedString,
-        fut: impl std::future::Future<Output = Result<Option<String>, String>> + Send + 'static,
+        fut: impl std::future::Future<Output = Result<Option<String>, String>> + backend::MaybeSend + 'static,
         done: impl FnOnce(&mut VectorApp, Option<String>, &mut Context<VectorApp>) + 'static,
         cx: &mut Context<Self>,
     ) {

@@ -675,6 +675,13 @@ static TAKER: Mutex<Option<mpsc::Sender<LinkConn>>> = Mutex::new(None);
 static LINK: Mutex<Option<(u32, mpsc::Sender<bytes::Bytes>)>> = Mutex::new(None);
 static NEXT_LINK: AtomicU32 = AtomicU32::new(0);
 
+/// Hands an in-process link to the running track (the GPUI client's); false when no call wants one.
+#[allow(dead_code)]
+pub fn connect_link(conn: LinkConn) -> bool {
+    let taker = TAKER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    taker.is_some_and(|t| t.try_send(conn).is_ok())
+}
+
 /// The page opened a link; 0 when no call is taking one. A new link replaces the old.
 #[wasm_bindgen]
 pub fn call_link_open() -> u32 {

@@ -728,20 +728,12 @@ pub mod players {
 }
 
 pub mod calls {
+    /// The engine's platform holds the track's taker; this hands it links made in process.
     pub mod link {
-        use std::sync::Mutex;
-        use tokio::sync::mpsc;
         pub use vector_core::calls::platform::LinkConn;
 
-        static TAKER: Mutex<Option<mpsc::Sender<LinkConn>>> = Mutex::new(None);
-
-        pub fn set_taker(taker: Option<mpsc::Sender<LinkConn>>) {
-            *TAKER.lock().unwrap_or_else(|e| e.into_inner()) = taker;
-        }
-
         pub fn connect(conn: LinkConn) -> bool {
-            let taker = TAKER.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            taker.is_some_and(|t| t.try_send(conn).is_ok())
+            crate::web_calls::connect_link(conn)
         }
     }
 

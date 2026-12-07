@@ -4,26 +4,21 @@
 
 #[cfg(not(target_family = "wasm"))]
 mod camera;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod camera {
-    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__camera.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod screen;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod screen {
-    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__screen.rs"));
-}
+#[path = "webcap.rs"]
+mod camera;
+#[cfg(target_family = "wasm")]
+pub use camera::screen;
 mod vp8;
+#[cfg(target_family = "wasm")]
+mod webjs;
 #[cfg(not(target_family = "wasm"))]
 mod worker;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod worker {
-    include!(concat!(env!("OUT_DIR"), "/webstub/callvideo__worker.rs"));
-}
+#[path = "worker_web.rs"]
+mod worker;
 pub mod yuv;
 
 use std::collections::HashMap;
@@ -139,7 +134,11 @@ impl Default for Video {
 
 /// What this device encodes and decodes, told to the core for every offer and answer.
 pub fn announce_caps() {
-    vector_media::calls::session::set_video_caps(vec!["h264".into()], vp8::decode_caps());
+    #[cfg(target_family = "wasm")]
+    let decode = vec!["h264".into(), "vp8".into()];
+    #[cfg(not(target_family = "wasm"))]
+    let decode = vp8::decode_caps();
+    vector_media::calls::session::set_video_caps(vec!["h264".into()], decode);
 }
 
 impl Video {
@@ -152,13 +151,34 @@ impl Video {
     }
 
     pub fn link_open(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.is_finished()) && self.pics().open
+        self.worker_alive() && self.pics().open
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn worker_alive(&self) -> bool {
+        self.worker.as_ref().is_some_and(|w| !w.is_finished())
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn worker_dead(&self) -> bool {
+        self.worker.as_ref().is_some_and(|w| w.is_finished())
+    }
+
+    /// The web's worker is a task on the page: `open` is raised before it starts and lowered as it ends.
+    #[cfg(target_family = "wasm")]
+    fn worker_alive(&self) -> bool {
+        self.tx.is_some() && self.pics().open
+    }
+
+    #[cfg(target_family = "wasm")]
+    fn worker_dead(&self) -> bool {
+        self.tx.is_some() && !self.pics().open
     }
 
     /// The link follows `key`: open while it names a call that can take video, closed when it
     /// changes or goes. True when the link closed under us, so our pictures stopped.
     pub fn follow(&mut self, key: Option<&str>) -> bool {
-        let dead = self.worker.as_ref().is_some_and(|w| w.is_finished());
+        let dead = self.worker_dead();
         if self.link_for.as_deref() == key && !dead {
             return false;
         }
@@ -180,6 +200,23 @@ impl Video {
         had && key.is_none()
     }
 
+    #[cfg(target_family = "wasm")]
+    fn open(&mut self) -> bool {
+        let (core_tx, core_rx) = mpsc::channel::<Bytes>(LINK_DEPTH);
+        let (us_tx, us_rx) = mpsc::channel::<Bytes>(LINK_DEPTH);
+        if !webjs::supported() || !link::connect(LinkConn { to_web: core_tx, from_web: us_rx }) {
+            return false;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let w = worker::Worker::new(rx, core_rx, us_tx, Arc::clone(&self.pics), self.wake.clone());
+        self.pics().open = true;
+        // spawn-detached: the link's own loop; it ends when the link or this Video closes it.
+        wasm_bindgen_futures::spawn_local(w.run());
+        self.tx = Some(tx);
+        true
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     fn open(&mut self) -> bool {
         let (core_tx, mut core_rx) = mpsc::channel::<Bytes>(LINK_DEPTH);
         let (us_tx, us_rx) = mpsc::channel::<Bytes>(LINK_DEPTH);

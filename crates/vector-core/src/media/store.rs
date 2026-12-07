@@ -299,6 +299,17 @@ pub fn forget_where(matches: impl Fn(&str) -> bool) -> Vec<[u8; 32]> {
     gone
 }
 
+/// Forget every kept file whose type `matches`; returns the hashes forgotten.
+#[cfg(target_arch = "wasm32")]
+pub async fn forget_where(matches: impl Fn(&str) -> bool) -> Vec<[u8; 32]> {
+    let rows = media_store::totals_by_hash().unwrap_or_default();
+    let gone: Vec<[u8; 32]> = rows.into_iter().filter(|(_, mime)| matches(mime)).map(|(h, _)| h).collect();
+    for hash in &gone {
+        forget(hash).await;
+    }
+    gone
+}
+
 /// A kept file, read through its own keystream.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open(hash: &[u8; 32]) -> Option<Arc<dyn super::MediaSource>> {

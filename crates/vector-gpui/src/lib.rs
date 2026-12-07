@@ -133,13 +133,7 @@ mod netinfo;
 mod routes;
 mod routing;
 mod newchat;
-#[cfg(not(target_family = "wasm"))]
 mod nexus;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod nexus {
-    include!(concat!(env!("OUT_DIR"), "/webstub/nexus.rs"));
-}
 mod packdetails;
 mod packs;
 #[cfg(not(target_family = "wasm"))]

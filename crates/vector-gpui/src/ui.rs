@@ -756,22 +756,10 @@ mod moderation_ops;
 mod popout_ops;
 #[path = "ui_miniapps.rs"]
 mod miniapps_ops;
-#[cfg(not(target_family = "wasm"))]
 #[path = "ui_nexus.rs"]
 mod nexus_ops;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod nexus_ops {
-    include!(concat!(env!("OUT_DIR"), "/webstub/ui_nexus.rs"));
-}
-#[cfg(not(target_family = "wasm"))]
 #[path = "ui_publish.rs"]
 mod publish_ops;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod publish_ops {
-    include!(concat!(env!("OUT_DIR"), "/webstub/ui_publish.rs"));
-}
 #[path = "ui_oldwallet.rs"]
 mod oldwallet_ops;
 #[path = "ui_chatlist.rs"]
@@ -12621,10 +12609,13 @@ fn attachment_panel(
                     item(0, "attach-file", "icons/file.svg", 26., t::composer_attach_file())
                         .on_click(cx.listener(|app, _, window, cx| app.pick_file(window, cx))),
                 )
-                .child(
-                    item(1, "attach-folder", "icons/folder.svg", 27., t::composer_attach_folder())
-                        .on_click(cx.listener(|app, _, window, cx| app.pick_folder(window, cx))),
-                )
+                // Browsers hand over files, never a folder's path.
+                .when(!cfg!(target_family = "wasm"), |d| {
+                    d.child(
+                        item(1, "attach-folder", "icons/folder.svg", 27., t::composer_attach_folder())
+                            .on_click(cx.listener(|app, _, window, cx| app.pick_folder(window, cx))),
+                    )
+                })
                 .child(
                     item(2, "attach-commands", "ui/slash.svg", 22.5, t::composer_attach_commands())
                         .on_click(cx.listener(|app, _, window, cx| app.open_commands(window, cx))),
@@ -13353,7 +13344,40 @@ impl VectorApp {
             self.refresh_timeouts(&community, cx);
         }
         if self.live {
-            let _ = backend::run(backend::community::sync_focused(id));
+            let channel = id.clone();
+            let rx = backend::run(async move {
+                let start = backend::community::sync_focused(channel.clone()).await;
+                let limited = matches!(start, Ok(true)) && !vector_core::community::holds_history_from_start(&channel);
+                start.map(|s| (s, limited))
+            });
+            // A newest page short of a full one is the whole channel: an empty one has no older page to ask for.
+            cx.spawn(async move |this, cx| {
+                let res = rx.await;
+                this.update(cx, |this, cx| {
+                    let empty = this.store.borrow().chat(&id).is_none_or(|c| c.messages.is_empty());
+                    if !empty || this.history_net.contains_key(&id) {
+                        return;
+                    }
+                    match res {
+                        Ok(Ok((true, limited))) => {
+                            this.history_net.insert(id.clone(), true);
+                            if limited {
+                                this.store.borrow_mut().history_limited.insert(id.clone());
+                            }
+                        }
+                        Ok(Ok((false, _))) => return,
+                        _ => {
+                            this.history_net.insert(id.clone(), false);
+                        }
+                    }
+                    if this.open.as_deref() == Some(id.as_str()) {
+                        this.relayout_keeping_top();
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
         }
         cx.notify();
     }
@@ -19775,19 +19799,37 @@ impl VectorApp {
         if self.video.capturing(kind) || self.video.starting[k] {
             return;
         }
-        if kind == VideoKind::Screen {
-            self.open_screen_pick(false, cx);
-            return;
-        }
-        let Some(open) = self.video.camera_opener(kind) else {
-            self.show_toast(&t::call_camera_failed(), cx);
-            return;
+        #[cfg(not(target_family = "wasm"))]
+        let opened = {
+            if kind == VideoKind::Screen {
+                self.open_screen_pick(false, cx);
+                return;
+            }
+            let Some(open) = self.video.camera_opener(kind) else {
+                self.show_toast(&t::call_camera_failed(), cx);
+                return;
+            };
+            cx.background_executor().spawn(async move { open() })
+        };
+        // The page asks for the camera or screen itself, and for the screen only inside the tap.
+        #[cfg(target_family = "wasm")]
+        let opened = {
+            let cap = if kind == VideoKind::Screen {
+                self.video.screen_opener(crate::callvideo::screen::Target::Monitor(0)).map(|o| o())
+            } else {
+                self.video.camera_opener(kind).map(|o| o())
+            };
+            let Some(cap) = cap else {
+                self.show_toast(&if kind == VideoKind::Screen { t::call_screen_failed() } else { t::call_camera_failed() }, cx);
+                return;
+            };
+            async move { cap }
         };
         self.video.starting[k] = true;
         let live = self.live;
         let voice = !self.call.live() && self.voice.session.is_some();
         cx.spawn(async move |this, cx| {
-            let cap = cx.background_executor().spawn(async move { open() }).await;
+            let cap = opened.await;
             let told = match &cap {
                 Ok(_) if live => {
                     let rx = if voice {

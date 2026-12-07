@@ -15,6 +15,8 @@ enum Kind {
     Banner,
     Emoji,
     PackIcon,
+    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+    AppIcon,
 }
 
 impl Kind {
@@ -24,12 +26,13 @@ impl Kind {
             Kind::Banner => "banners",
             Kind::Emoji => "emojis",
             Kind::PackIcon => "emoji_pack_icons",
+            Kind::AppIcon => "miniapp_icons",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
-            Kind::Emoji | Kind::PackIcon => 1024 * 1024,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon => 1024 * 1024,
             _ => MAX_BYTES,
         }
     }
@@ -38,7 +41,7 @@ impl Kind {
         match self {
             Kind::Avatar => 512,
             Kind::Banner => 2048,
-            Kind::Emoji | Kind::PackIcon => 256,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon => 256,
         }
     }
 }
@@ -273,6 +276,12 @@ pub async fn emoji(url: String, icon: bool) -> Result<String, String> {
         return Err(BAD_URL.into());
     }
     cache(&url, if icon { Kind::PackIcon } else { Kind::Emoji }).await
+}
+
+/// A Mini App listing's icon, fetched once and kept like an avatar.
+#[cfg(target_family = "wasm")]
+pub async fn cache_app_icon(url: &str) -> Option<String> {
+    cache(url, Kind::AppIcon).await.ok()
 }
 
 pub async fn cache_profile_images(npub: &str, avatar_url: &str, banner_url: &str) {

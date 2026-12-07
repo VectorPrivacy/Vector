@@ -50,10 +50,8 @@ pub mod inline;
 #[cfg(not(target_family = "wasm"))]
 pub mod market;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod market {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__market.rs"));
-}
+#[path = "market_web.rs"]
+pub mod market;
 #[cfg(not(target_family = "wasm"))]
 pub mod mediaport;
 #[cfg(target_family = "wasm")]
@@ -108,10 +106,8 @@ mod standby {
 #[cfg(not(target_family = "wasm"))]
 pub mod storage;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod storage {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__storage.rs"));
-}
+#[path = "storage_web.rs"]
+pub mod storage;
 pub mod transcribe;
 pub mod translate;
 pub mod sync;
