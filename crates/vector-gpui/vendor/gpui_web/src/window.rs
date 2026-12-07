@@ -16,7 +16,7 @@ use gpui::{
     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowControls,
     WindowDecorations, WindowInsets, WindowParams, WindowVisibility, px,
 };
-use gpui_wgpu::{WgpuContext, WgpuRenderer, WgpuSurfaceConfig, wgpu};
+use gpui_wgpu::{PreparedWebGraphics, WebBackendPreference, WgpuContext, WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use wasm_bindgen::prelude::*;
 
 #[derive(Default)]
@@ -73,6 +73,8 @@ pub(crate) struct WebWindowInner {
     /// synchronously from inside an input dispatch, and a `RefCell`
     /// double-borrow panic on wasm never unwinds, wedging the app.
     pub(crate) suppress_focus_status_events: Cell<bool>,
+    /// A lost GPU context is being replaced.
+    pub(crate) rebuilding: Cell<bool>,
     /// The visual viewport height when the current pointer gesture began.
     /// A mid-gesture change means the software keyboard opened or closed and
     /// reflowed the layout, so the release position no longer refers to what
@@ -228,6 +230,7 @@ impl WebWindow {
             pending_physical_size: Cell::new(None),
             raf_id: Cell::new(None),
             raf_function: RefCell::new(None),
+            rebuilding: Cell::new(false),
         });
 
         let raf_closure = inner.create_raf_closure();
@@ -520,6 +523,59 @@ impl WebWindowInner {
         *self.mql_handle.borrow_mut() = Some(MqlHandle {
             mql,
             _closure: closure,
+        });
+    }
+
+    /// The browser can take the GPU away: iOS drops a WebGL context in the background or short
+    /// of memory, and a WebGPU device can be lost. Default handling of the loss is prevented so
+    /// the context comes back, and the renderer is rebuilt on the same canvas when it does.
+    pub(crate) fn register_context_loss(self: &Rc<Self>) -> Vec<EventListenerHandle> {
+        let target: &web_sys::EventTarget = self.canvas.as_ref();
+        let lost = EventListenerHandle::add(target, "webglcontextlost", |event: JsValue| {
+            if let Ok(event) = event.dyn_into::<web_sys::Event>() {
+                event.prevent_default();
+            }
+            log::warn!("WebGL context lost; waiting for the browser to restore it");
+        });
+        let this = Rc::clone(self);
+        let restored = EventListenerHandle::add(target, "webglcontextrestored", move |_| {
+            this.rebuild_renderer(WebBackendPreference::WebGl);
+        });
+        vec![lost, restored]
+    }
+
+    pub(crate) fn rebuild_renderer(self: &Rc<Self>, preference: WebBackendPreference) {
+        if self.rebuilding.replace(true) {
+            return;
+        }
+        let this = Rc::clone(self);
+        wasm_bindgen_futures::spawn_local(async move {
+            let rebuilt = match WgpuContext::new_web(&this.canvas, preference).await {
+                Ok(PreparedWebGraphics { context, surface }) => {
+                    let result = this.state.borrow_mut().renderer.replace_context(&context, surface);
+                    this.state.borrow_mut().max_texture_dimension = context.device.limits().max_texture_dimension_2d;
+                    result
+                }
+                Err(e) => Err(e),
+            };
+            this.rebuilding.set(false);
+            match rebuilt {
+                Ok(()) => {
+                    log::info!("GPU context rebuilt");
+                    this.with_callback(
+                        |callbacks| &mut callbacks.request_frame,
+                        |callback| {
+                            callback(RequestFrameOptions {
+                                require_presentation: true,
+                                force_render: true,
+                                signal_at: None,
+                                signal_source: FrameRequestSource::NativeCallback,
+                            })
+                        },
+                    );
+                }
+                Err(e) => log::error!("GPU context could not be rebuilt: {e:#}"),
+            }
         });
     }
 
@@ -1014,7 +1070,18 @@ impl PlatformWindow for WebWindow {
             drop(state);
         }
 
-        self.inner.state.borrow_mut().renderer.draw(scene);
+        if self.inner.rebuilding.get() {
+            return;
+        }
+        let lost = {
+            let mut state = self.inner.state.borrow_mut();
+            state.renderer.draw(scene);
+            state.renderer.device_lost()
+        };
+        // A lost WebGL context comes back through `webglcontextrestored`; a WebGPU device doesn't.
+        if lost && self.inner.canvas.get_context("webgpu").ok().flatten().is_some() {
+            self.inner.rebuild_renderer(WebBackendPreference::WebGpu);
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

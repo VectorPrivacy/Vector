@@ -2685,6 +2685,26 @@ impl WgpuRenderer {
     /// This method coordinates recovery across multiple windows:
     /// - The first window to call this will recreate the shared context
     /// - Subsequent windows will adopt the already-recovered context
+    /// Moves the renderer onto a new context after the browser took the old one away (a lost
+    /// WebGL context or WebGPU device). The atlas is kept, emptied, so tiles re-upload lazily.
+    #[cfg(target_family = "wasm")]
+    pub fn replace_context(&mut self, context: &WgpuContext, surface: wgpu::Surface<'static>) -> anyhow::Result<()> {
+        let config = WgpuSurfaceConfig {
+            size: gpui::Size {
+                width: gpui::DevicePixels(self.surface_config.width as i32),
+                height: gpui::DevicePixels(self.surface_config.height as i32),
+            },
+            transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
+            preferred_present_mode: Some(self.surface_config.present_mode),
+        };
+        self.state = RendererState::Released;
+        self.atlas.handle_device_lost(context);
+        let is_bgr = self.is_bgr;
+        *self = Self::new_internal(None, context, surface, config, false, None, self.atlas.clone())?;
+        self.set_subpixel_layout(is_bgr);
+        Ok(())
+    }
+
     #[cfg(not(target_family = "wasm"))]
     pub fn recover<W>(&mut self, window: &W) -> anyhow::Result<()>
     where
