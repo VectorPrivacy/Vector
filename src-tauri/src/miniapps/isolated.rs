@@ -351,9 +351,9 @@ fn ipv6_loopback() -> bool {
     *AVAILABLE.get_or_init(|| std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).is_ok())
 }
 
-fn preferred_port(salt: &str, partition: &str) -> u16 {
+fn preferred_port(seed: &str, partition: &str) -> u16 {
     let mut h: u32 = 0x811c9dc5;
-    for b in salt.bytes().chain(partition.bytes()) {
+    for b in seed.bytes().chain(partition.bytes()) {
         h = (h ^ b as u32).wrapping_mul(0x01000193);
     }
     PORT_BASE + (h % PORT_SPAN as u32) as u16
@@ -843,9 +843,9 @@ mod tests {
     }
 
     #[test]
-    fn preferred_ports_stay_in_range_and_depend_on_the_salt() {
+    fn preferred_ports_stay_in_range_and_depend_on_the_seed() {
         for p in ["abc", "", "z".repeat(200).as_str(), "halo-1234abcd"] {
-            let port = preferred_port("salt", p);
+            let port = preferred_port("seed", p);
             assert!((PORT_BASE..PORT_BASE + PORT_SPAN).contains(&port));
             assert!(port < 32768, "inside an ephemeral range");
         }
