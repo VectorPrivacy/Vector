@@ -68,10 +68,15 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         crate::calls::session::install();
         vector_media::whisper::install(crate::audio::engine_event).await;
         super::translate::init_web().await;
-        crate::miniapp::init(|n| {
-            if let crate::miniapp::Notice::Failed(e) = n {
-                super::emit("show_toast", serde_json::Value::String(e));
+        crate::miniapp::init(|n| match n {
+            crate::miniapp::Notice::Failed(e) => super::emit("show_toast", serde_json::Value::String(e)),
+            crate::miniapp::Notice::SendToChat { chat, text, file } => {
+                super::emit("xdc_send_to_chat", serde_json::json!({ "chat": chat, "text": text, "file": file }))
             }
+            crate::miniapp::Notice::ImportFiles { id, filter } => {
+                super::emit("xdc_import", serde_json::json!({ "id": id, "filter": filter }))
+            }
+            _ => {}
         });
         gpui::web_files::set_drop_holder(|name, bytes| {
             super::pasted::hold_named(bytes, &vector_core::crypto::sanitize_filename(name))

@@ -157,8 +157,46 @@ fn file_body(msg: &Message) -> String {
     crate::t::chats_preview_sent(crate::data::file_type(ext).1.as_ref()).into()
 }
 
+/// A Mini App's `notify`: addressed to this account it always rings; to everyone, only where
+/// the chat isn't muted.
+pub async fn app(n: serde_json::Value) {
+    let field = |k: &str| n.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let (chat_id, author, text, message_id) = (field("chat_id"), field("author"), field("text"), field("message_id"));
+    let personal = n.get("personal").and_then(|v| v.as_bool()).unwrap_or(false);
+    if text.is_empty() || chat_id.is_empty() {
+        return;
+    }
+    let gate = notify::StreamGate::load();
+    let (name, avatar, rings, place) = {
+        let state = STATE.lock().await;
+        let Some(chat) = state.get_chat(&chat_id) else { return };
+        let rings = personal || !notify::muted_for_chat(chat);
+        let sender = notify::sender(&state, &gate, &author, &crate::t::notify_someone());
+        (sender.name, sender.avatar, rings, chat.metadata.get_name().map(str::to_string))
+    };
+    if !rings {
+        return;
+    }
+    let data = match db::community::community_id_for_channel(&chat_id).ok().flatten() {
+        Some(_) => NotificationData::community_message(
+            name,
+            place.unwrap_or_else(|| crate::t::community_unnamed().into()),
+            text,
+            avatar,
+            None,
+            chat_id.clone(),
+        )
+        .with_sender(author),
+        None => NotificationData::direct_message(name, text, avatar, chat_id.clone()),
+    };
+    show(data.with_message_id(message_id));
+}
+
 /// A new DM or file from someone else, unless the chat is set quieter than everything.
 pub async fn direct(chat_id: &str, msg: &Message) {
+    if msg.xdc_info.is_some() {
+        return;
+    }
     let rings = STATE
         .lock()
         .await
@@ -248,7 +286,7 @@ pub async fn known_as(npub: &str) -> (String, Option<String>) {
 /// @mention, a reply to us, a standing Role mention, or an allowed @everyone). A blocked or
 /// DM-muted sender, or a post its readers collapse, never rings.
 pub async fn community(chat_id: &str, msg: &Message) {
-    if msg.mine {
+    if msg.mine || msg.xdc_info.is_some() {
         return;
     }
     let sender_npub = msg.npub.as_deref().unwrap_or_default();

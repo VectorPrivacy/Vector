@@ -10,6 +10,10 @@ use vector_media::web_miniapps as core;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 
+#[path = "xdc.rs"]
+mod xdc;
+pub use xdc::{imported, ImportFilter};
+
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = setApi)]
@@ -37,6 +41,10 @@ fn page() -> bool {
 pub enum Notice {
     Opened,
     Closed,
+    /// `sendToChat`: stage `text` and `file` in chat `chat` (the one on screen when empty).
+    SendToChat { chat: String, text: Option<String>, file: Option<PathBuf> },
+    /// `importFiles`: a picker whose choice goes to [`imported`] under `id`.
+    ImportFiles { id: u64, filter: ImportFilter },
     #[allow(dead_code)]
     Failed(String),
     /// YouTube refused to play message `.0`'s video here, with its error code.
@@ -84,6 +92,10 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         "closed",
         Closure::<dyn Fn(String)>::new(|label: String| {
             command(async move {
+                xdc::close(&label);
+                if let Ok(mut c) = CHATS.lock() {
+                    c.remove(&label);
+                }
                 core::closed(label, my_npub()).await;
                 notify(Notice::Closed);
             })
@@ -114,6 +126,23 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         .into_js_value(),
     );
     put(&api, "rtLeave", Closure::<dyn Fn(String)>::new(|label: String| core::rt_leave(&label)).into_js_value());
+    put(
+        &api,
+        "call",
+        Closure::<dyn Fn(String, String)>::new(|label: String, call: String| {
+            command(async move {
+                let call: serde_json::Value = serde_json::from_str(&call).unwrap_or_default();
+                let id = call["id"].clone();
+                let (ok, value) = match dispatch(&label, &call).await {
+                    Ok(v) => (true, v),
+                    Err(e) => (false, serde_json::Value::String(e)),
+                };
+                let reply = serde_json::json!({ "id": id, "ok": ok, "value": value });
+                js_deliver(&label, "reply", Some(reply.to_string()), None);
+            })
+        })
+        .into_js_value(),
+    );
     let strings = serde_json::json!({
         "unnamed": crate::t::miniapp_unnamed(),
         "maximize": crate::t::window_maximize(),
@@ -126,6 +155,44 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
     });
     set_api(&api, &strings.to_string());
 }
+
+/// One `window.webxdc` call from frame `label`.
+async fn dispatch(label: &str, call: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let args = &call["args"];
+    match call["op"].as_str().unwrap_or_default() {
+        "get_updates" => {
+            let serial = args["last_known_serial"].as_u64().unwrap_or(0);
+            xdc::get_updates(label, serial, args["channel"].as_u64())
+        }
+        "send_update" => xdc::send_update(label, args["update"].clone()),
+        "send_to_chat" => {
+            use base64::Engine;
+            let file = match args["file"].as_object() {
+                Some(f) => {
+                    let bytes = base64::engine::general_purpose::STANDARD
+                        .decode(f.get("base64").and_then(|v| v.as_str()).unwrap_or_default())
+                        .map_err(|e| e.to_string())?;
+                    let name = vector_core::crypto::sanitize_filename(f.get("name").and_then(|v| v.as_str()).unwrap_or_default());
+                    Some(crate::backend::pasted::hold_named(bytes, &name))
+                }
+                None => None,
+            };
+            let chat = CHATS.lock().ok().and_then(|c| c.get(label).cloned()).unwrap_or_default();
+            let text = args["text"].as_str().filter(|t| !t.is_empty()).map(str::to_string);
+            notify(Notice::SendToChat { chat, text, file });
+            Ok(serde_json::Value::Null)
+        }
+        "import_files" => {
+            let filter: ImportFilter = serde_json::from_value(args.clone()).unwrap_or_default();
+            Ok(xdc::import_files(filter, |id, filter| notify(Notice::ImportFiles { id, filter })).await)
+        }
+        op => Err(format!("{op} is not available")), // i18n-exempt: reply to the Mini App's script
+    }
+}
+
+/// Each open frame's chat, where its `sendToChat` lands.
+static CHATS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+    std::sync::LazyLock::new(Default::default);
 
 /// The browser has no player window; link cards open their page instead.
 pub fn play(_msg: String, _title: String, _url: String, _audio: bool) -> Result<(), String> {
@@ -179,7 +246,27 @@ pub async fn open(
         let app = p.info["name"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
         return Err(crate::t::miniapp_web_isolated(app.unwrap_or_else(|| crate::t::miniapp_unnamed().to_string())).into());
     }
-    js_open(&p.info.to_string(), js_sys::Uint8Array::from(&p.bytes[..]), href);
+    let solo = chat_id.is_empty() || chat_id == "solo";
+    let opened = match solo {
+        true => None,
+        false => vector_core::xdc_state::app::Opened::open(&chat_id, &message_id).await.ok(),
+    };
+    let mut info = p.info;
+    info["app_sender"] = opened.as_ref().is_none_or(|o| o.is_app_sender).into();
+    info["broadcast"] = opened.as_ref().is_some_and(|o| o.is_broadcast).into();
+    if let Ok(mut c) = CHATS.lock() {
+        c.insert(p.label.clone(), if solo { String::new() } else { chat_id.clone() });
+    }
+    let to = p.label.clone();
+    xdc::register(
+        &p.label,
+        opened,
+        std::sync::Arc::new(move |channel, list| {
+            let msg = serde_json::json!({ "channel": channel, "list": list });
+            js_deliver(&to, "updates", Some(msg.to_string()), None);
+        }),
+    );
+    js_open(&info.to_string(), js_sys::Uint8Array::from(&p.bytes[..]), href);
     notify(Notice::Opened);
     Ok(())
 }
@@ -187,6 +274,13 @@ pub async fn open(
 pub fn close(label: &str) {
     if page() {
         js_close(label);
+    }
+}
+
+/// The instance's app message expired or was deleted: its windows close.
+pub fn close_instance(topic: Option<&str>, message_id: Option<&str>) {
+    for label in xdc::labels_of(topic, message_id) {
+        close(&label);
     }
 }
 

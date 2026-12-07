@@ -149,6 +149,12 @@ pub fn has_any(topic: &str) -> Result<bool, String> {
 }
 
 /// Updates written here and not yet accepted by a relay, oldest first.
+pub fn has_unsent(topic: &str) -> Result<bool, String> {
+    let conn = crate::db::get_db_connection_guard_static()?;
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM xdc_updates WHERE topic = ?1 AND unsent = 1)", params![topic], |r| r.get(0))
+        .map_err(|e| e.to_string())
+}
+
 pub fn unsent(topic: &str) -> Result<Vec<Stored>, String> {
     read_rows("SELECT serial, author, body FROM xdc_updates WHERE topic = ?1 AND unsent = 1 ORDER BY serial", params![topic])
 }

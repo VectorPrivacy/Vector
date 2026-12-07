@@ -192,6 +192,15 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     };
                     media.xdc_queue.push((att.id.clone(), src));
                 }
+                if e == "xdc"
+                    && let Some(topic) = &att.webxdc_topic
+                {
+                    let live = media.xdc_live.entry(topic.clone()).or_default();
+                    if !live.card_read {
+                        live.card_read = true;
+                        media.xdc_card_queue.push(topic.clone());
+                    }
+                }
                 (file_box(ctx, &media, m, att, FileState::Local, None), 6.)
             }
             _ if crate::formats::blurred(&e)
@@ -991,6 +1000,10 @@ fn file_box_on(
         let key = att.webxdc_topic.clone().unwrap_or_else(|| format!("att:{}", att.id));
         media.xdc_live.get(&key).cloned().unwrap_or_default()
     });
+    let title: SharedString = match live.as_ref().and_then(|l| l.document.as_deref()).filter(|d| !d.is_empty()) {
+        Some(doc) => format!("{title} – {}", crate::kit::one_line(doc)).into(), // i18n-exempt: separator
+        None => title,
+    };
     let e = ext(att);
     let kind = if e.is_empty() {
         description.to_string()
@@ -1087,7 +1100,21 @@ fn file_box_on(
                 .child(title),
         );
         match live.as_ref().filter(|_| state == FileState::Local && label.is_none()) {
-            Some(live) => text.child(session_line(ctx, live)),
+            Some(live) => text
+                .when_some(live.summary.as_ref().filter(|s| !s.is_empty()), |t, s| {
+                    t.child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(12.))
+                            .line_height(px(15.))
+                            .text_color(white_a(0.7))
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(crate::kit::one_line(s).into_owned()),
+                    )
+                })
+                .child(session_line(ctx, live)),
             None => text.child(
                 div()
                     .mt(px(3.))

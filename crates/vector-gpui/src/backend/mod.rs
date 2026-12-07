@@ -197,6 +197,23 @@ impl vector_core::EventEmitter for Emitter {
         if event == "unread_counts_stale" {
             notify::recount();
         }
+        match event {
+            "xdc_expired" => crate::miniapp::close_instance(payload.as_str(), None),
+            "message_removed" => crate::miniapp::close_instance(None, payload.get("id").and_then(|v| v.as_str())),
+            #[cfg(target_family = "wasm")]
+            "xdc_notify" => {
+                vector_core::db::spawn_bound(notify::app(payload.clone()));
+            }
+            #[cfg(not(target_family = "wasm"))]
+            "xdc_notify" => {
+                let n = payload.clone();
+                if let Some(rt) = RT.get() {
+                    let _guard = rt.enter();
+                    vector_core::db::spawn_bound(notify::app(n));
+                }
+            }
+            _ => {}
+        }
         send(UiEvent::Core(event.to_string(), payload));
     }
 }
@@ -281,6 +298,12 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
         crate::miniapp::Notice::Failed(e) => emit("show_toast", serde_json::Value::String(e)),
         crate::miniapp::Notice::Refused(msg, code) => emit("player_refused", serde_json::json!({ "msg": msg, "code": code })),
         crate::miniapp::Notice::Browse(url) => emit("player_browse", serde_json::Value::String(url)),
+        crate::miniapp::Notice::SendToChat { chat, text, file } => {
+            emit("xdc_send_to_chat", serde_json::json!({ "chat": chat, "text": text, "file": file }))
+        }
+        crate::miniapp::Notice::ImportFiles { id, filter } => {
+            emit("xdc_import", serde_json::json!({ "id": id, "filter": filter }))
+        }
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => {}
     });
     {

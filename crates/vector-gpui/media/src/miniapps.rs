@@ -60,9 +60,9 @@ pub use vector_core::webxdc_permissions as permissions;
 pub const INIT_SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/miniapp_init.js"));
 
 /// The bridge script `webxdc.js` the pages load, for a host that serves it itself.
-pub async fn bridge_js() -> String {
+pub async fn bridge_js(instance: &state::MiniAppInstance) -> String {
     let (npub, name) = scheme::get_user_info().await;
-    scheme::generate_webxdc_bridge_js(&npub, &name)
+    scheme::generate_webxdc_bridge_js(&npub, &name, scheme::bridge_flags(instance).await)
 }
 
 /// Answers one `webxdc://` request from the Mini App window `label`.

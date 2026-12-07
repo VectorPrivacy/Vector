@@ -13,6 +13,7 @@ pub mod dm;
 pub mod info;
 pub mod instance;
 pub mod keys;
+pub mod live;
 pub mod rules;
 pub mod sync;
 

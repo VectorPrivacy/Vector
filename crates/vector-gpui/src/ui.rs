@@ -4165,6 +4165,47 @@ impl VectorApp {
                     cx.open_url(url);
                 }
             }
+            "xdc_send_to_chat" => {
+                window.activate_window();
+                if let Some(chat) = payload.get("chat").and_then(Value::as_str).filter(|c| !c.is_empty()) {
+                    self.open_chat(chat.to_string().into(), window, cx);
+                }
+                if self.open.is_none() {
+                    return;
+                }
+                if let Some(text) = payload.get("text").and_then(Value::as_str) {
+                    self.input.update(cx, |i, cx| i.set_text(text, cx));
+                }
+                if let Some(path) = payload.get("file").and_then(Value::as_str) {
+                    self.stage_file(path.into(), window, cx);
+                }
+                window.focus(&self.input.focus_handle(cx), cx);
+            }
+            "xdc_import" => {
+                let id = payload.get("id").and_then(Value::as_u64).unwrap_or(0);
+                let filter = payload.get("filter");
+                let exts: Vec<SharedString> = filter
+                    .and_then(|f| f.get("extensions"))
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).map(|e| SharedString::from(e.trim_start_matches('.').to_string())).collect())
+                    .unwrap_or_default();
+                let multiple = filter.and_then(|f| f.get("multiple")).and_then(Value::as_bool).unwrap_or(false);
+                let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple,
+                    filters: (!exts.is_empty()).then(|| vec![(t::picker_filter_files().into(), exts)]),
+                    prompt: None,
+                });
+                cx.spawn(async move |_, cx| {
+                    let paths = match rx.await {
+                        Ok(Ok(Some(paths))) => cx.background_executor().spawn(async move { crate::picked::on_disk(paths) }).await,
+                        _ => Vec::new(),
+                    };
+                    crate::miniapp::imported(id, paths);
+                })
+                .detach();
+            }
             "synced_settings_updated" => {
                 if let Some(on) = payload.get("players").and_then(Value::as_bool) {
                     self.store.borrow_mut().players_off = !on;
@@ -4347,6 +4388,11 @@ impl VectorApp {
                 }
                 // Only the open profile shows badges, and its read redraws when it lands.
                 self.scoped = *QUIET_REFRESH;
+            }
+            "xdc_card" => {
+                if let Some(topic) = payload.get("topic").and_then(Value::as_str) {
+                    self.read_cards(vec![topic.to_string()], cx);
+                }
             }
             "miniapp_realtime_status" => {
                 let topic = payload.get("topic").and_then(Value::as_str).unwrap_or_default();
@@ -5579,6 +5625,11 @@ impl VectorApp {
                 cx.notify();
             }
             Act::OpenFile(att) => self.open_file(id, att, cx),
+            Act::OpenApp(app, href) => {
+                if let Some(att) = self.message(&app).and_then(|m| m.attachments.into_iter().find(|a| a.webxdc_topic.is_some())) {
+                    self.launch_miniapp(app, att, href, cx);
+                }
+            }
             Act::RevealFile(att) => self.reveal_attachment(id, att, cx),
             Act::CopyFile(att) => self.copy_attachment(id, att, cx),
             Act::XdcUrl(url) => self.fetch_xdc_url(id, url, cx),
@@ -6411,7 +6462,7 @@ impl VectorApp {
             return;
         };
         if att.extension.eq_ignore_ascii_case("xdc") {
-            self.launch_miniapp(msg_id, att, cx);
+            self.launch_miniapp(msg_id, att, None, cx);
             return;
         }
         if !att.resident && !att.path.is_empty() {
@@ -6509,6 +6560,36 @@ impl VectorApp {
             })
             .detach();
         }
+    }
+
+    /// Mini App cards' summaries and document names, as their instances last stored them.
+    fn read_cards(&mut self, topics: Vec<String>, cx: &mut Context<Self>) {
+        let rx = backend::run(async move {
+            topics
+                .into_iter()
+                .filter_map(|t| vector_core::db::xdc_state::instance(&t).ok().flatten())
+                .map(|i| (i.topic, i.summary, i.document))
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(cards) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let mut media = this.media.borrow_mut();
+                let mut changed = false;
+                for (topic, summary, document) in cards {
+                    let live = media.xdc_live.entry(topic).or_default();
+                    changed |= live.summary != summary || live.document != document;
+                    (live.summary, live.document) = (summary, document);
+                }
+                drop(media);
+                if changed {
+                    this.refresh_rows(false);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Mini App cards' names and icons, read from their packages.
@@ -6609,13 +6690,13 @@ impl VectorApp {
         let src = r.path.to_string_lossy().into_owned();
         self.app_perm_gate(
             backend::market::Ask::File(src.clone()),
-            move |this, cx| this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg, src, att, cx), cx),
+            move |this, cx| this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg, src, att, None, cx), cx),
             cx,
         );
     }
 
     /// A Mini App attachment opens in its own window, keyed to this chat and message.
-    fn launch_miniapp(&mut self, msg_id: String, att: vector_core::Attachment, cx: &mut Context<Self>) {
+    fn launch_miniapp(&mut self, msg_id: String, att: vector_core::Attachment, href: Option<String>, cx: &mut Context<Self>) {
         if !self.live {
             return;
         }
@@ -6636,17 +6717,17 @@ impl VectorApp {
         self.app_perm_gate(
             backend::market::Ask::File(src.clone()),
             move |this, cx| {
-                this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg_id, src, att, cx), cx)
+                this.realtime_gate(src.clone(), move |this, cx| this.launch_miniapp_now(msg_id, src, att, href, cx), cx)
             },
             cx,
         );
     }
 
-    fn launch_miniapp_now(&mut self, msg_id: String, file: String, att: vector_core::Attachment, cx: &mut Context<Self>) {
+    fn launch_miniapp_now(&mut self, msg_id: String, file: String, att: vector_core::Attachment, href: Option<String>, cx: &mut Context<Self>) {
         let chat = self.open.as_ref().map(|s| s.to_string()).unwrap_or_default();
         let topic = att.webxdc_topic.clone();
         let key = topic.clone().unwrap_or_else(|| format!("att:{}", att.id));
-        let rx = backend::run(crate::miniapp::open(file, chat, msg_id, None, topic));
+        let rx = backend::run(crate::miniapp::open(file, chat, msg_id, href, topic));
         cx.spawn(async move |this, cx| {
             let res = rx.await;
             this.update(cx, |this, cx| match res {
@@ -11126,6 +11207,13 @@ impl VectorApp {
                     app.update(cx, |app, cx| app.probe_xdc_urls(links, cx)).ok();
                 });
             }
+            let cards = std::mem::take(&mut media.borrow_mut().xdc_card_queue);
+            if !cards.is_empty() && live {
+                let app = app_media.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.read_cards(cards, cx)).ok();
+                });
+            }
             let packages = std::mem::take(&mut media.borrow_mut().xdc_queue);
             if !packages.is_empty() && live {
                 let app = app_media.clone();
@@ -11974,7 +12062,10 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
             } else {
                 1.
             };
-            timeline::message_row(ctx, *index, *first, *run, *shown, gap)
+            match ctx.chat.messages[*index].xdc_info.as_deref() {
+                Some(info) => xdc_info_row(ctx, *index, info),
+                None => timeline::message_row(ctx, *index, *first, *run, *shown, gap),
+            }
         }
     }
 }
@@ -12035,6 +12126,31 @@ fn system_row(ctx: &timeline::Ctx, index: usize, count: u32) -> AnyElement {
                 div().child(run).into_any_element()
             }
         })));
+    divider(label, white_a(0.1), 0.7)
+}
+
+/// A Mini App's info line, centred like a system line; tapping it opens the app at its `href`.
+fn xdc_info_row(ctx: &timeline::Ctx, index: usize, info: &vector_core::xdc_state::InfoLine) -> AnyElement {
+    let m = &ctx.chat.messages[index];
+    let open = {
+        let (act, app, href) = (ctx.on_act.clone(), info.app.clone(), info.href.clone());
+        move |_: &gpui::ClickEvent, w: &mut Window, cx: &mut gpui::App| {
+            cx.stop_propagation();
+            act(&app, timeline::Act::OpenApp(app.clone(), href.clone()), w, cx)
+        }
+    };
+    let author = if m.mine { String::new() } else { m.npub.clone().unwrap_or_default() };
+    let label = div()
+        .id(SharedString::from(format!("xdc-info-{}", m.id)))
+        .flex()
+        .items_center()
+        .max_w(px(480.))
+        .text_size(px(12.))
+        .text_color(c(TEXT))
+        .cursor_pointer()
+        .on_click(open)
+        .when(!author.is_empty(), |d| d.child(div().mr(px(5.)).child(crate::ui::avatar(ctx.store, &author, 16.))))
+        .child(div().truncate().child(m.content.clone()));
     divider(label, white_a(0.1), 0.7)
 }
 
