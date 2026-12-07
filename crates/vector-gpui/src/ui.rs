@@ -8305,7 +8305,7 @@ impl VectorApp {
                 let on: crate::miniprofile::OnAct = Rc::new(move |act, window, cx| {
                     app.update(cx, |app, cx| app.on_mini(act, window, cx)).ok();
                 });
-                crate::miniprofile::render(m, &store, window.viewport_size(), &self.anchors, &on)
+                crate::miniprofile::render(m, &store, kit::safe_size(window), &self.anchors, &on)
             }))
             .children({
                 let me = store.my_npub.clone();
@@ -8469,7 +8469,7 @@ impl VectorApp {
                     },
                     self.menu_sliding.clone(),
                     self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone())),
-                    window.viewport_size().height,
+                    kit::safe_size(window).height,
                     move |_, cx| {
                         close
                             .update(cx, |app, cx| {

@@ -892,12 +892,7 @@ impl VectorApp {
             })
             .when(any_unread, |d| {
                 d.child(
-                    slim_badge(c(PRIMARY))
-                        .top(px(4.))
-                        .left(px(34.))
-                        .size(px(10.))
-                        .border_2()
-                        .border_color(c(SURFACE)),
+                    slim_badge(c(PRIMARY)).top(px(2.)).left(px(32.)).bg(c(SURFACE)),
                 )
             });
         let tiles = crate::rail::render_slim(store, &store.rail, &self.rail_open, active, RAIL_W - 1.5, &voice, on_community);

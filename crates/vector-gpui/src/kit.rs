@@ -2188,6 +2188,12 @@ fn at_key(at: gpui::Point<gpui::Pixels>) -> usize {
     k as usize ^ (k >> 32) as usize
 }
 
+/// The window less what system bars, the cutout and the keyboard cover: the room a popup has.
+pub fn safe_size(window: &Window) -> gpui::Size<gpui::Pixels> {
+    let (view, safe) = (window.viewport_size(), window.insets().effective());
+    gpui::size((view.width - safe.left - safe.right).max(px(0.)), (view.height - safe.top - safe.bottom).max(px(0.)))
+}
+
 /// `ContextMenu.svelte`: rows at the press, kept inside the window. A press elsewhere closes it.
 /// Rows that would run past the window scroll under any leading Back row and headers.
 pub fn context_menu(

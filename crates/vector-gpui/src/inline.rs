@@ -1008,8 +1008,9 @@ fn layout_clamp(atoms: &[Atom], base: &Look, width: f32, n: usize, ltr: bool, wi
         }
         p.atom += from;
     }
+    let edge = if width.is_finite() { width } else { laid.flush.max(f32::from(tail.size.width)) };
     // Right-set lines all end at the box's edge, where the cut line's mirror image ends.
-    let shift = width - laid.flush;
+    let shift = edge - laid.flush;
     for line in laid.lines.iter_mut().filter(|l| l.right) {
         for p in &mut line.items {
             p.x += shift;
@@ -1019,10 +1020,10 @@ fn layout_clamp(atoms: &[Atom], base: &Look, width: f32, n: usize, ltr: bool, wi
     let top = laid.lines.last().map_or(0., |l| l.top + l.height);
     last.top += top;
     last.baseline += top;
-    laid.size = size(px(width), px(last.top + last.height));
+    laid.size = size(px(edge), px(last.top + last.height));
     laid.lines.push(last);
     laid.ellipsis = tail.ellipsis.take().map(|(x, atom)| (x, atom + from));
-    laid.flush = width;
+    laid.flush = edge;
     laid.width = Some(width);
     laid
 }
@@ -1045,6 +1046,17 @@ fn layout_cut(atoms: &[Atom], base: &Look, width: f32, ltr: bool, more: bool, wi
         laid.size.width = px(end.min(width).ceil());
         return laid;
     }
+    // Measured at max-content: the box is the line plus its `…`, never an infinite one.
+    let given = width;
+    let width = if width.is_finite() {
+        width
+    } else {
+        let look = match line.items.last().map(|p| &atoms[p.atom]) {
+            Some(Atom::Text { look, .. }) => look.clone(),
+            _ => base.clone(),
+        };
+        (end + f32::from(shape("…", &look, look.color, window).width)).ceil()
+    };
     // A right-to-left line keeps its start, on the right: cut it as its mirror image.
     let rtl_line = line.right;
     if rtl_line {
@@ -1124,7 +1136,7 @@ fn layout_cut(atoms: &[Atom], base: &Look, width: f32, ltr: bool, more: bool, wi
     };
     line.items = keep;
     laid.ellipsis = Some(cut);
-    laid.width = Some(width);
+    laid.width = Some(given);
     laid.size.width = px(width);
     laid
 }

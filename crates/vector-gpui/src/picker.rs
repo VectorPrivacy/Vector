@@ -2215,7 +2215,9 @@ impl Render for EmojiPicker {
             }))
             .child(
                 div()
+                    .flex_shrink_0()
                     .mt(px(3.))
+                    .pb(px(8.))
                     .child(rail_btn("icons/plus-circle.svg", None, cx)),
             );
 

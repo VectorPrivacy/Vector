@@ -2220,7 +2220,7 @@ impl Render for TextInput {
                     |_, _, _, _| {},
                     Default::default(),
                     None,
-                    window.viewport_size().height,
+                    crate::kit::safe_size(window).height,
                     move |_, cx| {
                         close
                             .update(cx, |this, cx| {

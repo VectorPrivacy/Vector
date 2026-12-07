@@ -178,9 +178,15 @@ impl Element for Anchored {
             self.offset,
         );
 
+        // System bars, the cutout and the keyboard cover the window's edges on phones.
+        let safe = window.insets().effective();
+        let viewport = window.viewport_size();
         let limits = Bounds {
-            origin: Point::default(),
-            size: window.viewport_size(),
+            origin: point(safe.left, safe.top),
+            size: Size {
+                width: (viewport.width - safe.left - safe.right).max(px(0.)),
+                height: (viewport.height - safe.top - safe.bottom).max(px(0.)),
+            },
         };
 
         if let Placement::Attached { target, mut corner } = self.placement {
