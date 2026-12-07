@@ -2133,7 +2133,7 @@ fn menu_slider(
             on(ix, at(bounds.get(), e.position.x), w, cx);
         }
     };
-    let (on_key, on_touch) = (on.clone(), on.clone());
+    let (on_key, on_touch, touch_bounds) = (on.clone(), on.clone(), bounds.clone());
     let record = bounds.clone();
     let track = gpui::canvas(
         move |b, _, _| record.set(b),
@@ -2188,7 +2188,7 @@ fn menu_slider(
                 .on_mouse_down(gpui::MouseButton::Left, down)
                 .child(track)
                 .child(touch_slide({
-                    let (on, bounds) = (on_touch, bounds.clone());
+                    let (on, bounds) = (on_touch, touch_bounds);
                     move |p, _, w, cx| on(ix, at(bounds.get(), p.x), w, cx)
                 }))
                 .child(
