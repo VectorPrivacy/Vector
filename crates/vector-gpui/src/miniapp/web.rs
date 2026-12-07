@@ -269,3 +269,6 @@ struct Infos;
 fn infos() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Info>>> {
     vector_core::db::current_session().scoped::<Infos, _>()
 }
+
+/// Browser frames need no warm-up.
+pub fn warm_soon() {}
