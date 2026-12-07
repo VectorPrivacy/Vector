@@ -1511,6 +1511,29 @@ fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, live: 
                             }
                         });
                     }
+                    {
+                        let (on, hitbox, name, claimed) = (on.clone(), hitbox.clone(), name.clone(), Rc::new(std::cell::Cell::new(false)));
+                        window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+                            if !phase.bubble() {
+                                return;
+                            }
+                            match e.phase {
+                                gpui::TouchPhase::Started if hitbox.is_hovered(window) => {
+                                    window.prevent_default();
+                                    claimed.set(true);
+                                    press(&name);
+                                }
+                                gpui::TouchPhase::Moved if claimed.get() => {}
+                                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if claimed.get() => {
+                                    claimed.set(false);
+                                    release(&name);
+                                }
+                                _ => return,
+                            }
+                            let done = matches!(e.phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled);
+                            on(act(at(e.position).clamp(0., 1.), done), window, cx);
+                        });
+                    }
                     window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
                         if phase.bubble() && release(&name) {
                             on(act(at(e.position).clamp(0., 1.), true), window, cx);
