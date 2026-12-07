@@ -9,7 +9,7 @@ use gpui::{AnyElement, App, FontWeight, SharedString, InteractiveElement, IntoEl
 use crate::pic::img;
 
 use crate::callvideo::screen::{Source, Target};
-use crate::theme::{APP_BG, INTER, PRIMARY, TEXT, c, ca, white_a};
+use crate::theme::{INTER, TEXT, c, ca, white_a};
 
 pub struct Choice {
     pub target: Target,
@@ -80,8 +80,8 @@ fn tile(i: usize, ch: &Choice, selected: bool, on: &OnAct) -> AnyElement {
         .p(px(6.))
         .rounded(px(8.))
         .border_1()
-        .border_color(if selected { c(PRIMARY) } else { gpui::transparent_black() })
-        .bg(if selected { crate::theme::ta(crate::theme::ACCENT, 0.08) } else { gpui::transparent_black() })
+        .border_color(if selected { white_a(0.45) } else { gpui::transparent_black() })
+        .bg(if selected { white_a(0.07) } else { gpui::transparent_black() })
         .hover(|d| d.bg(white_a(0.05)))
         .cursor_pointer()
         .on_click(move |e, w, cx| {
@@ -105,19 +105,9 @@ fn tile(i: usize, ch: &Choice, selected: bool, on: &OnAct) -> AnyElement {
 }
 
 fn button(id: &'static str, label: SharedString, primary: bool, enabled: bool, on: impl Fn(&mut Window, &mut App) + 'static) -> impl IntoElement {
-    div()
-        .id(id)
-        .px(px(20.))
-        .py(px(10.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(if primary { gpui::transparent_black() } else { white_a(0.2) })
-        .when(primary, |d| d.bg(c(0x58fcb3)).text_color(c(0x000000)))
-        .font_weight(FontWeight::SEMIBOLD)
-        .line_height(px(19.2))
-        .when(!enabled, |d| d.opacity(0.4))
-        .when(enabled, |d| d.cursor_pointer().on_click(move |_, w, cx| on(w, cx)))
-        .child(label)
+    crate::kit::dialog_button(id, label, primary)
+        .when(!enabled, |d| d.opacity(0.4).cursor_default())
+        .when(enabled, |d| d.on_click(move |_, w, cx| on(w, cx)))
 }
 
 pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyElement {
@@ -137,7 +127,7 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
                         .flex()
                         .flex_col()
                         .gap(px(8.))
-                        .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(c(PRIMARY)).child(title.to_uppercase()))
+                        .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(c(0x8b8b8b)).child(title.to_uppercase()))
                         .child(div().flex().flex_wrap().gap(px(8.)).children(tiles))
                 })
             };
@@ -155,24 +145,11 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
     };
     let (share, cancel) = (on.clone(), on.clone());
     let can = p.chosen().is_some();
-    let card = div()
+    let card = crate::kit::modal_card()
         .id("screen-pick")
-        .flex()
-        .flex_col()
         .gap(px(18.))
         .w(px(f32::from(win.width).min(620.) - 20.))
         .p(px(24.))
-        .border_1()
-        .border_color(c(PRIMARY))
-        .rounded(px(8.))
-        .bg(c(APP_BG))
-        .shadow(vec![gpui::BoxShadow {
-            color: crate::theme::ta(crate::theme::PRIMARY, 0.145),
-            offset: gpui::point(px(0.), px(0.)),
-            blur_radius: px(15.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
         .font_family(INTER)
         .text_color(c(TEXT))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

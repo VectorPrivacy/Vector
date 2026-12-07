@@ -796,6 +796,40 @@ impl Popup {
     }
 }
 
+/// A modal's card: the neutral gray frame every dialog shares.
+pub fn modal_card() -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .bg(c(0x101010))
+        .border_1()
+        .border_color(c(0x2c2e2f))
+        .rounded(px(18.))
+        .shadow(vec![gpui::BoxShadow {
+            color: ca(0, 0, 0, 0.55),
+            offset: gpui::point(px(0.), px(18.)),
+            blur_radius: px(60.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+}
+
+/// A modal's button: the accent fill for its one primary action, gray for the rest.
+pub fn dialog_button(id: &'static str, label: SharedString, primary: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .px(px(20.))
+        .py(px(10.))
+        .rounded(px(12.))
+        .bg(if primary { c(crate::theme::ACCENT) } else { c(0x1b1c1d) })
+        .text_color(if primary { c(0x000000) } else { c(0xffffff) })
+        .hover(move |d| d.bg(if primary { c(crate::theme::ACCENT).opacity(0.9) } else { c(0x252627) }))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(19.2))
+        .cursor_pointer()
+        .child(label)
+}
+
 /// `#popup-container.active` and its `.popup`. `answer(true)` confirms.
 pub fn popup(
     p: &Popup,
@@ -869,55 +903,18 @@ pub fn popup(
                 .child(input.clone()),
         );
     }
-    let mut buttons = div().flex().justify_center().gap(px(10.)).child(
-        div()
-            .id("popup-confirm")
-            .px(px(20.))
-            .py(px(10.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .bg(c(0x58fcb3))
-            .text_color(c(0x000000))
-            .font_weight(FontWeight::SEMIBOLD)
-            .line_height(px(19.2))
-            .cursor_pointer()
-            .on_click(move |_, w, cx| ok(true, w, cx))
-            .child(p.confirm.clone()),
-    );
+    let mut buttons = div()
+        .flex()
+        .justify_center()
+        .gap(px(10.))
+        .child(dialog_button("popup-confirm", p.confirm.clone(), true).on_click(move |_, w, cx| ok(true, w, cx)));
     if let Some(cancel) = &p.cancel {
         let no = answer.clone();
-        buttons = buttons.child(
-            div()
-                .id("popup-cancel")
-                .px(px(20.))
-                .py(px(10.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(white_a(0.2))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(19.2))
-                .cursor_pointer()
-                .on_click(move |_, w, cx| no(false, w, cx))
-                .child(cancel.clone()),
-        );
+        buttons = buttons.child(dialog_button("popup-cancel", cancel.clone(), false).on_click(move |_, w, cx| no(false, w, cx)));
     }
-    let card = div()
-        .flex()
-        .flex_col()
+    let card = modal_card()
         .p(px(30.))
         .max_w_full()
-        .border_1()
-        .border_color(c(PRIMARY))
-        .rounded(px(8.))
-        .bg(c(APP_BG))
-        .shadow(vec![gpui::BoxShadow {
-            color: crate::theme::ta(crate::theme::PRIMARY, 0.145),
-            offset: gpui::point(px(0.), px(0.)),
-            blur_radius: px(15.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
         .font_family(INTER)
         .text_color(c(TEXT))
         .child(content)

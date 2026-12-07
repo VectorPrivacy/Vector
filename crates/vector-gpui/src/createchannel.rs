@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::prelude::*;
-use gpui::{App, Entity, FontWeight, SharedString, Window, div, px, svg};
+use gpui::{App, Entity, Focusable as _, FontWeight, SharedString, Window, div, px, svg};
 
 use crate::composer::TextInput;
 use crate::t;
@@ -242,7 +242,7 @@ pub fn view(m: &CreateChannel, on: &OnAct, window: &Window, cx: &App) -> impl In
                 .h(px(43.))
                 .rounded(px(10.))
                 .border_1()
-                .border_color(c(PRIMARY))
+                .border_color(if m.name.focus_handle(cx).is_focused(window) { c(ACCENT) } else { c(0x2c2e2f) })
                 .bg(c(0x111111))
                 .flex()
                 .items_center()

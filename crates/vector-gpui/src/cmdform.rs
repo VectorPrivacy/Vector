@@ -467,7 +467,7 @@ impl Render for CommandForm {
                         .min_w(px(112.))
                         .bg(c(0x0a0a0a))
                         .border_1()
-                        .border_color(c(PRIMARY))
+                        .border_color(c(0x2c2e2f))
                         .rounded(px(10.))
                         .overflow_hidden()
                         .children(rows),

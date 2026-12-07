@@ -260,13 +260,14 @@ pub fn zoom_view(el: gpui::Stateful<gpui::Div>, overview_id: &'static str, image
                     o(ZoomAct::PanStart(true, e.position), w, cx)
                 })
                 .child(img(i).size_full().object_fit(ObjectFit::Fill).opacity(0.75))
-                .child(
+                .child({
+                    let r = view_box(v, m.w - 2., m.h - 2.);
                     div()
                         .absolute()
-                        .left(px(v.x * m.w))
-                        .top(px(v.y * m.h))
-                        .w(px((v.w * m.w).max(4.)))
-                        .h(px((v.h * m.h).max(4.)))
+                        .left(px(r.x))
+                        .top(px(r.y))
+                        .w(px(r.w))
+                        .h(px(r.h))
                         .rounded(px(3.))
                         .border_2()
                         .border_color(c(0xffffff))
@@ -276,9 +277,15 @@ pub fn zoom_view(el: gpui::Stateful<gpui::Div>, overview_id: &'static str, image
                             blur_radius: px(3.),
                             spread_radius: px(0.),
                             inset: false,
-                        }]),
-                )
+                        }])
+                })
         }))
+}
+
+/// The overview's view box in its `w`×`h` inside (within its 1 px border), kept wholly in it.
+fn view_box(v: Placed, w: f32, h: f32) -> Placed {
+    let (bw, bh) = ((v.w * w).clamp(4., w), (v.h * h).clamp(4., h));
+    Placed { x: (v.x * w).clamp(0., w - bw), y: (v.y * h).clamp(0., h - bh), w: bw, h: bh }
 }
 
 pub fn max_open(call: &Call) -> Option<usize> {
@@ -757,6 +764,16 @@ mod zoom_tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 0.01
+    }
+
+    #[test]
+    fn the_view_box_stays_inside_the_overview_at_every_corner() {
+        let (w, h) = (166., 92.);
+        for z in [Zoom { scale: 4., focus: (0., 0.), drag: None }, Zoom { scale: 4., focus: (1., 1.), drag: None }, Zoom { scale: 1.5, focus: (1., 0.), drag: None }] {
+            let r = view_box(G.seen(&G.settle(z)), w, h);
+            assert!(r.x >= 0. && r.y >= 0., "{r:?}");
+            assert!(r.x + r.w <= w + 0.01 && r.y + r.h <= h + 0.01, "{r:?}");
+        }
     }
 
     #[test]

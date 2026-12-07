@@ -10,6 +10,7 @@ use std::sync::Arc;
 use web_time::Instant;
 
 use gpui::prelude::*;
+use gpui::AnimationExt as _;
 use gpui::{AnyElement, App, Bounds, BoxShadow, ObjectFit, Pixels, Point, RenderImage, SharedString, StyledImage, Window, canvas, div, point, px, svg};
 use crate::pic::img;
 use serde::Deserialize;
@@ -111,6 +112,12 @@ pub struct Voice {
     /// The screen on the stage fills the window.
     pub full: bool,
     pub zoom: crate::callpics::Zoom,
+    /// The full view's controls show until then, woken by the pointer.
+    pub controls_until: Option<Instant>,
+    /// The pointer is over the full view's controls: they stay.
+    pub(crate) controls_hover: Rc<Cell<bool>>,
+    /// A timer is waiting to hide the full view's controls.
+    pub(crate) controls_timer: bool,
     /// The full view as last laid out.
     pub zoom_geom: Cell<crate::callpics::Geom>,
     /// How much of the pane the stage takes, as this device last left it.
@@ -472,6 +479,8 @@ pub enum Act {
     Full(bool),
     /// Pointer input on the full screen's picture.
     View(crate::callpics::ZoomAct),
+    /// The pointer moved over the full screen: its controls show a while.
+    WakeControls,
     /// The stage's chevron: fold it a step, or open it again.
     Fold,
     /// Where a phone plays the call.
@@ -684,6 +693,7 @@ fn screen(
     me: &str,
     max_w: f32,
     win_h: f32,
+    room: f32,
     on: &OnAct,
 ) -> AnyElement {
     let image = if viewing == me {
@@ -693,16 +703,21 @@ fn screen(
             .key_of(viewing)
             .and_then(|k| seen.members.get(&(k.to_string(), 1)).cloned())
     };
-    let max_h = win_h * if voice.expanded { 0.74 } else { 0.42 };
-    let (w, h) = match image.as_ref().map(|i| i.size(0)) {
-        Some(sz) if sz.width.0 > 0 && sz.height.0 > 0 => {
-            let aspect = sz.width.0 as f32 / sz.height.0 as f32;
-            let w = max_w.min(max_h * aspect);
-            (w, w / aspect)
+    let fit = |expanded: bool| {
+        let max_h = (win_h * if expanded { 0.74 } else { 0.42 }).min(room);
+        match image.as_ref().map(|i| i.size(0)) {
+            Some(sz) if sz.width.0 > 0 && sz.height.0 > 0 => {
+                let aspect = sz.width.0 as f32 / sz.height.0 as f32;
+                let w = max_w.min(max_h * aspect);
+                (w, w / aspect)
+            }
+            // A video element with nothing to show yet is 150 px tall.
+            _ => (max_w, 150f32.min(max_h)),
         }
-        // A video element with nothing to show yet is 150 px tall.
-        _ => (max_w, 150f32.min(max_h)),
     };
+    let (w, h) = fit(voice.expanded);
+    // Bigger and smaller only where the other size differs.
+    let resizable = (fit(!voice.expanded).1 - h).abs() >= 1.;
     let label = if viewing == me {
         t::voice_your_screen()
     } else {
@@ -782,7 +797,7 @@ fn screen(
                     Act::Full(true),
                     icon("ui/call-max.svg", 16., c(0xffffff)).into_any_element(),
                 ))
-                .child(btn(
+                .when(resizable, |d| d.child(btn(
                     "voice-screen-size",
                     if voice.expanded { t::voice_smaller() } else { t::voice_bigger() },
                     Act::Expand,
@@ -796,7 +811,7 @@ fn screen(
                         c(0xffffff),
                     )
                     .into_any_element(),
-                ))
+                )))
                 .child(btn(
                     "voice-screen-hide",
                     t::voice_hide(),
@@ -807,12 +822,23 @@ fn screen(
         .into_any_element()
 }
 
+/// How long the full view's controls stay after the pointer last moved.
+pub const CONTROLS_FOR: std::time::Duration = std::time::Duration::from_millis(2500);
+
+impl Voice {
+    /// The full view's controls are up: the pointer moved lately, or rests on them.
+    pub fn controls_shown(&self) -> bool {
+        self.controls_hover.get() || self.controls_until.is_some_and(|t| t > Instant::now())
+    }
+}
+
 /// The stage's screen filling the window under the title bar, zoomable like a call's picture.
 pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui::Size<Pixels>, chrome: f32, on: &OnAct) -> Option<AnyElement> {
     if !voice.full {
         return None;
     }
-    let channel = voice.session.as_ref()?.channel_id.clone();
+    let s = voice.session.as_ref()?;
+    let channel = s.channel_id.clone();
     let viewing = voice.viewing(&channel, me)?;
     let image = if viewing == me {
         seen.mine[1].clone()
@@ -828,7 +854,40 @@ pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui
     let label = if viewing == me { t::voice_your_screen() } else { t::voice_their_screen(store.chat_name(&viewing, &channel)) };
     let view = on.clone();
     let view: crate::callpics::OnZoom = Rc::new(move |a, w, cx| view(Act::View(a), w, cx));
-    let (back, restore) = (on.clone(), on.clone());
+    let (back, restore, wake) = (on.clone(), on.clone(), on.clone());
+    let shown = crate::kit::ease(SharedString::from("voice-full-controls"), voice.controls_shown() as u8 as f32, 0.18, crate::kit::css_ease());
+    let strip = (shown > 0.).then(|| {
+        let (hover, leave) = (voice.controls_hover.clone(), on.clone());
+        div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(
+            div()
+                .id("voice-full-strip")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .p(px(6.))
+                .rounded_full()
+                .bg(ca(20, 20, 20, 0.85))
+                .border_1()
+                .border_color(c(0x333333))
+                .opacity(shown)
+                .occlude()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .on_hover(move |over, w, cx| {
+                    hover.set(*over);
+                    if !*over {
+                        leave(Act::WakeControls, w, cx);
+                    }
+                })
+                .when(s.can_video, |d| {
+                    d.child(video_btn("voice-camera", "icons/video.svg", 18.7, s.camera, Act::Camera(!s.camera), on))
+                        .child(video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on))
+                })
+                .children(route_btn("voice-full-route", on))
+                .child(mic_btn(s, on))
+                .child(deafen_btn(s, on))
+                .child(leave_btn(on)),
+        )
+    });
     Some(
         div()
             .id("voice-full")
@@ -840,6 +899,7 @@ pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui
             .bg(c(0x000000))
             .occlude()
             .map(|d| crate::callpics::zoom_view(d, "voice-full-overview", image, geom, voice.zoom, view))
+            .on_mouse_move(move |_, w, cx| wake(Act::WakeControls, w, cx))
             .on_click(move |e, w, cx| {
                 if e.click_count() == 2 {
                     back(Act::Full(false), w, cx);
@@ -858,24 +918,29 @@ pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui
                     .text_size(px(12.))
                     .text_color(c(0xdddddd))
                     .truncate()
+                    .opacity(shown)
                     .child(label),
             )
-            .child(
-                div()
-                    .id("voice-full-restore")
-                    .tip(t::voice_restore())
-                    .absolute()
-                    .top(px(12.))
-                    .right(px(12.))
-                    .size(px(32.))
-                    .p(px(6.))
-                    .rounded(px(8.))
-                    .bg(ca(0, 0, 0, 0.85))
-                    .cursor_pointer()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |_, w, cx| restore(Act::Full(false), w, cx))
-                    .child(svg().path("ui/call-restore.svg").size_full().text_color(c(0xffffff))),
-            )
+            .when(shown > 0., |d| {
+                d.child(
+                    div()
+                        .id("voice-full-restore")
+                        .tip(t::voice_restore())
+                        .absolute()
+                        .top(px(12.))
+                        .right(px(12.))
+                        .size(px(32.))
+                        .p(px(6.))
+                        .rounded(px(8.))
+                        .bg(ca(0, 0, 0, 0.85))
+                        .opacity(shown)
+                        .cursor_pointer()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, w, cx| restore(Act::Full(false), w, cx))
+                        .child(svg().path("ui/call-restore.svg").size_full().text_color(c(0xffffff))),
+                )
+            })
+            .children(strip)
             .into_any_element(),
     )
 }
@@ -948,6 +1013,15 @@ pub fn tier(members: usize) -> Tier {
         _ => Tier { avatar: 40., w: 72., h: 76., name: 11. },
     }
 }
+
+/// What the chat pane keeps beside an expanded stage: title bar, header, composer and a
+/// strip of messages.
+const PANE_RESERVE: f32 = 32. + 61. + 90. + 50.;
+/// The expanded stage less its screen and grid: padding, status row, gaps, the screen's margin
+/// and the controls.
+const STAGE_FIXED: f32 = 24. + 28. + 3. * 10. + 12. + 48.;
+/// The least a shared screen shrinks to before the grid gives up rows.
+const MIN_SCREEN: f32 = 140.;
 
 /// The controls' pill: the composer's dark.
 const PILL_BG: u32 = 0x1b1c1d;
@@ -1326,9 +1400,41 @@ pub fn stage(
                 .into_any_element()
         }
         StageMode::Expanded => {
+            let w = match voice.grid_w.get() {
+                0. => 558.,
+                w => w,
+            };
+            // Everything fits the window: the tiles step down a tier and the grid gives up rows
+            // before the screen goes under MIN_SCREEN; then the screen takes what is left.
+            let room = win_h - PANE_RESERVE - STAGE_FIXED;
+            let grid_of = |t: Tier, cap: f32| {
+                if people.is_empty() {
+                    return 0.;
+                }
+                let cols = ((w + 4.) / (t.w + 4.)).floor().max(1.);
+                let rows = (people.len() as f32 / cols).ceil();
+                (rows * t.h + (rows - 1.) * 4.).min(cap)
+            };
+            let cap_of = |t: Tier| {
+                let cap = (win_h * if slim { 0.4 } else { 0.45 }).max(t.h + 16.);
+                // Without a screen its margin and gap are the grid's too.
+                let left = if viewing.is_some() { room - MIN_SCREEN } else { room + 22. };
+                cap.min(left.max(t.h + 16.))
+            };
+            let to = {
+                let natural = tier(people.len());
+                if viewing.is_none() {
+                    natural
+                } else {
+                    [natural, tier(5), tier(13)]
+                        .into_iter()
+                        .filter(|t| t.h <= natural.h)
+                        .find(|&t| room - grid_of(t, f32::INFINITY) >= MIN_SCREEN)
+                        .unwrap_or(tier(13))
+                }
+            };
             let tr = {
                 // A size tier change eases the tiles from one size to the next.
-                let to = tier(people.len());
                 let ease = |part: &str, v: f32| crate::kit::ease(SharedString::from(format!("voice-tier-{part}-{channel}")), v, 0.22, crate::kit::bezier(0.2, 0.8, 0.2, 1.));
                 Tier { avatar: ease("a", to.avatar), w: ease("w", to.w), h: ease("h", to.h), ..to }
             };
@@ -1461,23 +1567,22 @@ pub fn stage(
                 let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
                 gpui::zoom(tile).scale(0.92 + 0.08 * t).opacity(t).into_any_element()
             });
-            let w = match voice.grid_w.get() {
-                0. => 558.,
-                w => w,
-            };
             let record = voice.grid_w.clone();
+            let grid_cap = cap_of(tr);
+            let grid_h = grid_of(tr, grid_cap);
+            let screen_room = (room - grid_h).max(MIN_SCREEN.min(room).max(60.));
             div()
                 .flex()
                 .flex_col()
                 .gap(px(10.))
                 .child(div().h(px(28.)).flex().items_center().gap(px(8.)).child(status).child(div().flex_1()).child(chevron(mode, fits, on)))
-                .when_some(viewing.as_deref(), |d, v| d.child(screen(voice, store, seen, v, channel, me, w, win_h, on)))
+                .when_some(viewing.as_deref(), |d, v| d.child(screen(voice, store, seen, v, channel, me, w, win_h, screen_room, on)))
                 .when(!people.is_empty(), |d| {
                     d.child(
                         div()
                             .id("voice-grid")
                             .relative()
-                            .max_h(px((win_h * if slim { 0.4 } else { 0.45 }).max(tr.h + 16.)))
+                            .max_h(px(grid_cap))
                             .overflow_y_scroll()
                             .child(
                                 // The grid's width, for the screen above it.
@@ -1537,12 +1642,11 @@ pub fn stage(
             .absolute()
             .size_full(),
         )
-        .child(crate::kit::rise(
+        // A fade only: a scale here would move the hang-up glyph's rotation off its button.
+        .child(div().child(body).with_animation(
             SharedString::from(format!("voice-stage-{}", mode.key())),
-            body,
-            200,
-            (0., -6., 0.98),
-            crate::kit::bezier(0.2, 0.8, 0.2, 1.),
+            gpui::Animation::new(std::time::Duration::from_millis(200)).with_easing(crate::kit::bezier(0.2, 0.8, 0.2, 1.)),
+            |d, t| d.opacity(t),
         ))
         .into_any_element()
 }

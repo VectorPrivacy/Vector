@@ -211,7 +211,7 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                 }),
         )
         .child(label(&t::poll_question()))
-        .child(field(&m.question).border_color(c(PRIMARY)).mb(px(18.)))
+        .child(field(&m.question).mb(px(18.)))
         .child(label(&t::poll_answers()))
         .child(
             div()

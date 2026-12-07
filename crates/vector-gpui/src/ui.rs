@@ -22453,7 +22453,7 @@ impl VectorApp {
                                     .py(px(12.))
                                     .rounded(px(8.))
                                     .border_1()
-                                    .border_color(c(PRIMARY))
+                                    .border_color(c(0x2c2e2f))
                                     .bg(ca(0, 0, 0, 0.8))
                                     .text_size(px(14.))
                                     .line_height(px(24.))

@@ -693,7 +693,7 @@ pub fn view(
         .occlude()
         .bg(c(PANEL_BG))
         .border_1()
-        .border_color(c(PRIMARY))
+        .border_color(c(0x2c2e2f))
         .rounded(px(12.))
         .shadow(vec![gpui::BoxShadow {
             color: ca(0, 0, 0, 0.5),

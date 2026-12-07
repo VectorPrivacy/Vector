@@ -106,6 +106,39 @@ impl VectorApp {
         .detach();
     }
 
+    /// The full view's controls show, and hide again once the pointer rests off them.
+    fn voice_wake_controls(&mut self, cx: &mut Context<Self>) {
+        self.voice.controls_until = Some(web_time::Instant::now() + crate::voice::CONTROLS_FOR);
+        if self.voice.controls_timer {
+            return;
+        }
+        self.voice.controls_timer = true;
+        cx.spawn(async move |this, cx| {
+            let mut wait = crate::voice::CONTROLS_FOR;
+            loop {
+                cx.background_executor().timer(wait).await;
+                let next = this
+                    .update(cx, |this, cx| {
+                        let v = &mut this.voice;
+                        let left = v.controls_until.map(|t| t.saturating_duration_since(web_time::Instant::now())).unwrap_or_default();
+                        if v.full && (v.controls_hover.get() || !left.is_zero()) {
+                            return Some(if left.is_zero() { crate::voice::CONTROLS_FOR } else { left });
+                        }
+                        v.controls_timer = false;
+                        cx.notify();
+                        None
+                    })
+                    .ok()
+                    .flatten();
+                match next {
+                    Some(w) => wait = w,
+                    None => break,
+                }
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn on_voice(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             Act::Join(community, channel) => self.voice_join(community, channel, cx),
@@ -173,6 +206,17 @@ impl VectorApp {
                 }
                 self.voice.full = on && self.voice.focus.as_deref().is_some_and(|f| !f.is_empty());
                 self.voice.zoom = Default::default();
+                self.voice.controls_hover.set(false);
+                if self.voice.full {
+                    self.voice_wake_controls(cx);
+                }
+            }
+            Act::WakeControls => {
+                let shown = self.voice.controls_shown();
+                self.voice_wake_controls(cx);
+                if shown {
+                    return;
+                }
             }
             Act::View(a) => {
                 let g = self.voice.zoom_geom.get();
