@@ -120,6 +120,7 @@ pub mod resume;
 pub mod bot_interface;
 pub mod webxdc;
 pub mod webxdc_permissions;
+pub mod xdc_state;
 #[cfg(feature = "xdc")]
 pub mod xdc;
 #[cfg(feature = "tor")]

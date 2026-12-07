@@ -58,6 +58,9 @@ const LABEL_WRAP_OWNER: &str = "concord/wrap-owner";
 const LABEL_COMMUNITY: &str = "concord/community";
 /// A.5 epoch-key commitment prefix — plain SHA-256.
 const LABEL_EPOCH_COMMITMENT: &str = "concord/epoch-key-commitment";
+/// CORD-XDC: a Channel epoch's Mini App state root, and what derives from it.
+const LABEL_XDC_ROOT: &str = "concord/xdc-root";
+const LABEL_XDC_STATE: &str = "concord/xdc-state";
 
 const ZERO32: [u8; 32] = [0u8; 32];
 
@@ -316,6 +319,17 @@ pub fn voice_group_key(secret: &[u8; 32], channel_id: &ChannelId, epoch: Epoch) 
 /// directly, every publisher's per-sender frame key derives from it.
 pub fn voice_media_key(secret: &[u8; 32], channel_id: &ChannelId, epoch: Epoch) -> [u8; 32] {
     hkdf32(secret, &build_info(LABEL_VOICE_MEDIA, &channel_id.0, Some(epoch.0)))
+}
+
+/// A Channel epoch's Mini App state root (CORD-XDC §2.1), from that epoch's Chat Plane
+/// conversation key: one-way, so it opens app state and never chat.
+pub fn xdc_root(chat_conv_key: &[u8; 32], channel_id: &ChannelId, epoch: Epoch) -> [u8; 32] {
+    hkdf32(chat_conv_key, &build_info(LABEL_XDC_ROOT, &channel_id.0, Some(epoch.0)))
+}
+
+/// One Mini App instance's log plane under `root` (an epoch's root, or a DM's state key).
+pub fn xdc_state_group_key(root: &[u8; 32], topic: &[u8; 32]) -> GroupKey {
+    GroupKey::derive(LABEL_XDC_STATE, root, topic, None)
 }
 
 /// A publisher's per-sender frame key material:

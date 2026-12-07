@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 130;
+pub const HIGHEST_MIGRATION_ID: u32 = 131;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1890,6 +1890,43 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
             END;",
         )
         .map_err(|e| format!("migration 130: {e}"))?;
+        Ok(())
+    })?;
+
+    run_atomic_migration(conn, 131, "Mini App shared state", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS xdc_instances (
+                topic       TEXT PRIMARY KEY,
+                chat_id     TEXT NOT NULL,
+                message_id  TEXT NOT NULL,
+                app         TEXT NOT NULL,
+                expires     INTEGER,
+                summary     TEXT,
+                summary_ms  INTEGER,
+                document    TEXT,
+                document_ms INTEGER
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS xdc_updates (
+                serial  INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic   TEXT NOT NULL,
+                uid     TEXT NOT NULL,
+                author  TEXT NOT NULL,
+                ms      INTEGER NOT NULL,
+                body    TEXT NOT NULL,
+                wrap_id TEXT,
+                wrap_at INTEGER,
+                unsent  INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (topic, uid)
+            );
+            CREATE INDEX IF NOT EXISTS xdc_updates_unsent ON xdc_updates (topic) WHERE unsent = 1;
+            CREATE TABLE IF NOT EXISTS xdc_seen (
+                topic   TEXT NOT NULL,
+                wrap_id TEXT NOT NULL,
+                wrap_at INTEGER NOT NULL,
+                PRIMARY KEY (topic, wrap_id)
+            ) WITHOUT ROWID;",
+        )
+        .map_err(|e| format!("migration 131: {e}"))?;
         Ok(())
     })?;
 

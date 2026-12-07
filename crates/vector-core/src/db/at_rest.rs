@@ -942,6 +942,8 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("community_control_wraps", &["wrap"]),
     ("community_audit_local", &["entry"]),
     ("dm_held_wallpapers", &["payload"]),
+    ("xdc_updates", &["body"]),
+    ("xdc_instances", &["summary", "document"]),
 ];
 
 fn sweep_columns_in_tx(

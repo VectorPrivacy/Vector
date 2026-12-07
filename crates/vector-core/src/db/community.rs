@@ -3741,7 +3741,7 @@ fn guestbook_moved_on(community_id: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Not a check: every Community's member activity read against a database copy named by
@@ -3790,7 +3790,7 @@ mod tests {
         format!("npub1{}", std::str::from_utf8(&payload).unwrap())
     }
 
-    pub(super) fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    pub(crate) fn init_test_db() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
         let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
         crate::db::close_database();
         // Per-account row-id caches survive close_database; clear them so a stale entry from a prior
