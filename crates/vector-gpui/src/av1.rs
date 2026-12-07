@@ -10,7 +10,11 @@ use rav1d::src::lib as d;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
+#[cfg(not(target_family = "wasm"))]
 const EAGAIN: i32 = -(libc::EAGAIN);
+/// rav1d's wasm libc stand-in uses Linux's number.
+#[cfg(target_family = "wasm")]
+const EAGAIN: i32 = -11;
 
 /// A decoded picture: the decoder's own buffers, released on drop.
 pub struct Picture(Dav1dPicture);
@@ -181,6 +185,8 @@ impl Decoder {
             d::dav1d_default_settings(NonNull::new_unchecked(s.as_mut_ptr()));
             s.assume_init()
         };
+        // The browser's threads can't be spawned from here: rav1d decodes on the caller's.
+        let (threads, delay) = if cfg!(target_family = "wasm") { (1, 1) } else { (threads, delay) };
         s.n_threads = threads.min(64) as i32;
         s.max_frame_delay = delay.min(8) as i32;
         // A few bytes can claim any canvas.

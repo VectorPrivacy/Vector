@@ -197,13 +197,7 @@ mod select;
 mod sprite;
 mod stretch;
 mod video;
-#[cfg(not(target_family = "wasm"))]
 mod av1;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod av1 {
-    include!(concat!(env!("OUT_DIR"), "/webstub/av1.rs"));
-}
 mod avis;
 mod formats;
 #[cfg(feature = "bench")]

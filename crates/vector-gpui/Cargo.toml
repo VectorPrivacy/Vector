@@ -136,6 +136,8 @@ ffmpeg-next = { version = "9", default-features = false, features = ["codec", "f
 openh264 = "0.9"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
+# AV1 without its assembly, decoding on the caller's thread.
+rav1d = { package = "vector-rav1d", path = "vendor/rav1d", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 # nostr reads time through universal-time, which on wasm needs the binary to supply a clock.
 universal-time = "0.3.1"
 sqlite-wasm-rs = "=0.5.5"

@@ -14017,8 +14017,13 @@ dependencies = [
  "raw-cpuid",
  "strum 0.26.3",
  "to_method",
+ "vector-rav1d-libc",
  "zerocopy 0.7.35",
 ]
+
+[[package]]
+name = "vector-rav1d-libc"
+version = "0.1.0"
 
 [[package]]
 name = "vector-tauri-shim"

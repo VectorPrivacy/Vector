@@ -17,13 +17,19 @@ assert_matches = "1.5.0"
 atomig = { version = "0.4.0", features = ["derive"] }
 bitflags = "2.4.0"
 cfg-if = "1.0.0"
-libc = "0.2"
 parking_lot = "0.12.2"
 paste = "1.0.14"
 raw-cpuid = "11.0.1"
 strum = { version = "0.26", features = ["derive"] }
 to_method = "1.1.0"
 zerocopy = { version = "0.7.32", features = ["derive"] }
+
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+libc = "0.2"
+
+# wasm32-unknown-unknown has no C library: the few items rav1d names, aliased as `libc` in lib.rs.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+rav1d_libc = { package = "vector-rav1d-libc", path = "libc-shim" }
 
 [build-dependencies]
 cc = "1.0.79"
