@@ -856,7 +856,7 @@ impl Gpu {
         self.device
             .poll(wgpu::PollType::Wait { submission_index: Some(submission), timeout: Some(std::time::Duration::from_secs(10)) })
             .map_err(|e| e.to_string())?;
-        rx.recv_timeout(std::time::Duration::from_secs(10)).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+        crate::thread::recv_timeout(&rx, std::time::Duration::from_secs(10)).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         let mut out = Vec::with_capacity((w * h * 4) as usize);
         {
             let data = target.readback.slice(..).get_mapped_range().map_err(|e| e.to_string())?;

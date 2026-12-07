@@ -135,7 +135,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
     let mut slots: HashMap<u64, Slot> = HashMap::new();
     loop {
         // A GPU device holds tens of MB of driver memory; it goes after a while with no frame asked for.
-        let job = match rx.recv_timeout(std::time::Duration::from_secs(20)) {
+        let job = match crate::thread::recv_timeout(&rx, std::time::Duration::from_secs(20)) {
             Ok(job) => job,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if gpu.as_ref().is_some_and(|g| g.is_ok()) {
