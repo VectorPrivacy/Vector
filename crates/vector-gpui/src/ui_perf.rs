@@ -230,8 +230,7 @@ impl VectorApp {
         // Counted from here in builds that don't keep the census from launch.
         gpui::hitch::keep();
         window.blur(cx);
-        // Deferred: the pointer's leave runs move handlers that update this app.
-        cx.defer_in(window, |_, window, cx| window.lock_input(true, cx));
+        window.lock_input(true, cx);
         let stages: Vec<fn() -> SharedString> = {
             let mut v: Vec<fn() -> SharedString> = vec![t::settings_perf_stage_chats];
             if plan.fling.is_some() {
