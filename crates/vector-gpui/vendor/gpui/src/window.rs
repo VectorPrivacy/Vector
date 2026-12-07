@@ -4627,7 +4627,9 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::Paint);
         let paint_at = Instant::now();
         root_element.paint(self, cx);
-        let phases = [requested_at - phase_at, laid_out_at - requested_at, prepainted_at - laid_out_at, paint_at.elapsed()];
+        let (nested_render, nested_layout) = hitch::nested_take();
+        let prepaint = (prepainted_at - laid_out_at).saturating_sub(nested_render + nested_layout);
+        let phases = [requested_at - phase_at + nested_render, laid_out_at - requested_at + nested_layout, prepaint, paint_at.elapsed()];
         for (i, took) in phases.iter().enumerate() {
             hitch::part(hitch::RENDER + i, *took);
         }
@@ -5253,6 +5255,12 @@ impl Window {
             && self.captured_hitbox.is_none()
             && !self.a11y.is_active()
             && !self.rendered_entity_stack.iter().any(|view| self.data_dirty.contains(view))
+    }
+
+    /// Whether an accessibility client asked for the tree: then every frame builds it, and
+    /// nothing replays.
+    pub fn a11y_active(&self) -> bool {
+        self.a11y.is_active()
     }
 
     /// Whether keyed subtrees built now may replay their last drawing; when not, plain elements
@@ -13192,7 +13200,7 @@ pub mod hitch {
         holds: FxHashMap<Option<&'static Location<'static>>, (u32, Duration, String)>,
         /// Over-budget frames whose prepaint was mostly one view's own (children excluded):
         /// that view, how many frames, its summed and longest own time, and keyed rows built.
-        views: FxHashMap<&'static str, (u32, Duration, Duration, u64)>,
+        views: FxHashMap<&'static str, (u32, Duration, Duration, u64, Duration, Duration)>,
         since: Option<Instant>,
     }
 
@@ -13203,6 +13211,9 @@ pub mod hitch {
         stack: Vec<Duration>,
         own: Vec<(&'static str, u64, Duration)>,
         keyed_built: u64,
+        /// A cached view renders and lays itself out inside its prepaint: how long each took.
+        split: Vec<(u64, Duration, Duration)>,
+        nested: (Duration, Duration),
     }
 
     thread_local! {
@@ -13232,6 +13243,27 @@ pub mod hitch {
                 None => v.own.push((name, entity, own)),
             }
         });
+    }
+
+    /// A cached view drawn afresh: the render and layout its prepaint included.
+    pub(crate) fn view_split(entity: u64, render: Duration, layout: Duration) {
+        VIEWS.with(|v| {
+            let mut v = v.borrow_mut();
+            v.nested.0 += render;
+            v.nested.1 += layout;
+            match v.split.iter_mut().find(|(e, _, _)| *e == entity) {
+                Some(slot) => {
+                    slot.1 += render;
+                    slot.2 += layout;
+                }
+                None => v.split.push((entity, render, layout)),
+            }
+        });
+    }
+
+    /// The render and layout cached views did inside this frame's prepaint so far.
+    pub(crate) fn nested_take() -> (Duration, Duration) {
+        VIEWS.with(|v| std::mem::take(&mut v.borrow_mut().nested))
     }
 
     pub(crate) fn keyed_built() {
@@ -13277,8 +13309,10 @@ pub mod hitch {
                     e.2 = what.clone();
                 }
             }
-            for (name, (n, sum, worst, built)) in &o.views {
+            for (name, (n, sum, worst, built, render, layout)) in &o.views {
                 let e = self.views.entry(*name).or_default();
+                e.4 += *render;
+                e.5 += *layout;
                 e.0 += n;
                 e.1 += *sum;
                 e.2 = e.2.max(*worst);
@@ -13324,9 +13358,16 @@ pub mod hitch {
                 let views: Vec<String> = views
                     .iter()
                     .take(6)
-                    .map(|(name, (n, sum, worst, built))| {
+                    .map(|(name, (n, sum, worst, built, render, layout))| {
                         let name = name.rsplit("::").next().unwrap_or(name);
-                        format!("{name} {n}x avg {} worst {} (rows built {})", ms(*sum / *n), ms(*worst), built / u64::from(*n))
+                        format!(
+                            "{name} {n}x avg {} (render {}, layout {}) worst {} (rows built {})",
+                            ms(*sum / *n),
+                            ms(*render / *n),
+                            ms(*layout / *n),
+                            ms(*worst),
+                            built / u64::from(*n)
+                        )
                     })
                     .collect();
                 out.push(format!("hitch census frames over {over} ms by own prepaint: {}", views.join("; ")));
@@ -13497,6 +13538,10 @@ pub mod hitch {
                         e.1 += own;
                         e.2 = e.2.max(own);
                         e.3 += v.keyed_built;
+                        if let Some(&(_, render, layout)) = v.split.iter().find(|(e, _, _)| *e == entity) {
+                            e.4 += render;
+                            e.5 += layout;
+                        }
                     }
                 });
             });
@@ -13783,6 +13828,35 @@ pub mod draw_stats {
         v.sort_unstable();
         let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize] as f64 / 1000.;
         [at(0.5), at(0.95), at(1.)]
+    }
+
+    static UPLOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static UPLOAD_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    /// A texture write from the CPU: atlas tiles, pictures, video frames.
+    pub fn uploaded(bytes: usize) {
+        UPLOADS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        UPLOAD_BYTES.fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 0 unknown, 1 storage buffers, 2 a texture: how the renderer hands the GPU its instances.
+    static TRANSPORT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    pub fn set_instance_transport(texture: bool) {
+        TRANSPORT.store(if texture { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether instances go to the GPU in a texture (GLES without vertex storage buffers).
+    pub fn instance_transport() -> Option<bool> {
+        match TRANSPORT.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => None,
+            v => Some(v == 2),
+        }
+    }
+
+    /// Texture writes and their bytes since the last call.
+    pub fn uploads_take() -> (u64, u64) {
+        (UPLOADS.swap(0, std::sync::atomic::Ordering::Relaxed), UPLOAD_BYTES.swap(0, std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Each draw's and each present's time in microseconds since the last call (at most 4096

@@ -278,6 +278,8 @@ pub struct ViewElement<V: View> {
     cached_style: Option<StyleRefinement>,
     /// Renders the view again on its own, for a cached view drawn alone in its parent's reuse.
     respawn: Option<Respawn>,
+    /// Drawn as a keyed subtree is, so a move by whole device pixels replays its last drawing.
+    slides: bool,
     view_type_name: &'static str,
     #[cfg(debug_assertions)]
     source: &'static core::panic::Location<'static>,
@@ -314,6 +316,7 @@ impl<V: View> ViewElement<V> {
             entity_id,
             cached_style: None,
             respawn: None,
+            slides: false,
             view_type_name,
             view: Some(view),
             #[cfg(debug_assertions)]
@@ -332,6 +335,15 @@ impl<V: View> ViewElement<V> {
     /// entity-backed by construction.
     pub(crate) fn cached(mut self, style: StyleRefinement) -> Self {
         self.cached_style = Some(style);
+        self
+    }
+
+    /// A cached view that moves (slides in, follows a finger): drawn unclipped by what holds
+    /// it and clipped again where it lands, so a frame that only moved it by whole device pixels
+    /// replays its last drawing there instead of drawing it again. Nothing it holds may record
+    /// where it is (tooltips, deferred draws, text input) or it draws afresh.
+    pub fn slides(mut self) -> Self {
+        self.slides = self.cached_style.is_some();
         self
     }
 }
@@ -354,6 +366,15 @@ struct ViewElementState {
     punched: bool,
     prepaint_ctx: Option<Rc<DrawCtx>>,
     paint_ctx: Option<Rc<DrawCtx>>,
+    /// Drawn sliding: the clip it was drawn in, whether it holds what cannot move, and how far
+    /// this frame moved its last drawing.
+    slid: Option<Slid>,
+}
+
+struct Slid {
+    outer: ContentMask<Pixels>,
+    pinned: bool,
+    by: Point<Pixels>,
 }
 
 fn move_slots(slots: &mut [ViewSlot], from: &PrepaintStateIndex, to: &PrepaintStateIndex) {
@@ -471,6 +492,7 @@ impl<V: View> Element for ViewElement<V> {
                 cx,
                 &mut |window, cx| render_view(self.view.take().unwrap(), window, cx),
                 self.respawn.as_ref(),
+                self.slides,
             );
             if let Some(at) = timed {
                 let took = at.elapsed();
@@ -508,6 +530,7 @@ impl<V: View> Element for ViewElement<V> {
             paint_view(
                 entity_id,
                 self.cached_style.is_some(),
+                self.slides,
                 global_id,
                 element,
                 window,
@@ -588,6 +611,7 @@ fn prepaint_view(
     cx: &mut App,
     render: &mut dyn FnMut(&mut Window, &mut App) -> AnyElement,
     respawn: Option<&Respawn>,
+    slides: bool,
 ) -> Option<AnyElement> {
     // Ranges handed down by a parent drawing this view alone inside its own reuse, in the view's
     // own terms: the parent's start at the view's state, which taking it below records anew.
@@ -607,6 +631,8 @@ fn prepaint_view(
             global_id.unwrap(),
             |element_state, window| {
                 let content_mask = window.content_mask();
+                let outer = slides.then(|| window.keyed_clip());
+                let scale = window.scale_factor();
                 let text_style = window.text_style();
                 let opacity = window.element_opacity();
                 let zoom = window.element_zoom;
@@ -616,9 +642,20 @@ fn prepaint_view(
 
                 // Opacity is compared by bits so that a NaN opacity still matches itself
                 // and the view keeps using its cache.
+                // Text sits on whole device pixels; a part-pixel move would blur it.
+                let whole = |v: Pixels| ((v.0 * scale) - (v.0 * scale).round()).abs() < 1e-3;
+                let placed = |state: &ViewElementState| match (&outer, &state.slid) {
+                    (None, None) => state.cache_key.bounds == bounds && state.cache_key.content_mask == content_mask,
+                    (Some(outer), Some(slid)) => {
+                        let by = bounds.origin - state.cache_key.bounds.origin;
+                        state.cache_key.bounds.size == bounds.size
+                            && slid.outer == *outer
+                            && (by == Point::default() || (!slid.pinned && given.is_none() && whole(by.x) && whole(by.y)))
+                    }
+                    _ => false,
+                };
                 if let Some(mut element_state) = element_state
-                    && element_state.cache_key.bounds == bounds
-                    && element_state.cache_key.content_mask == content_mask
+                    && placed(&element_state)
                     && element_state.cache_key.text_style == text_style
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && element_state.cache_key.zoom == zoom
@@ -632,7 +669,24 @@ fn prepaint_view(
                     let old = given.clone().unwrap_or_else(|| element_state.prepaint_range.clone());
                     if !window.dirty_views.contains(&entity_id) {
                         let prepaint_start = window.prepaint_index();
-                        window.reuse_prepaint(old);
+                        let by = bounds.origin - element_state.cache_key.bounds.origin;
+                        match (&outer, element_state.slid.as_mut()) {
+                            (Some(outer), Some(slid)) => {
+                                window.keyed_outer.push(outer.clone());
+                                if by == Point::default() {
+                                    window.reuse_prepaint(old);
+                                } else {
+                                    window.reuse_prepaint_shifted(old, by);
+                                    // What it holds was drawn where it was: none can be drawn alone now.
+                                    element_state.slots.clear();
+                                    element_state.slots_painted = false;
+                                }
+                                window.keyed_outer.pop();
+                                slid.by = by;
+                                element_state.cache_key.bounds = bounds;
+                            }
+                            _ => window.reuse_prepaint(old),
+                        }
                         cx.entities
                             .extend_accessed(element_state.accessed_entities.iter().copied());
                         let prepaint_end = window.prepaint_index();
@@ -644,7 +698,8 @@ fn prepaint_view(
                         element_state.prepaint_ctx = Some(Rc::new(ctx));
                         return (None, element_state);
                     }
-                    if window.may_punch(entity_id, cx)
+                    if outer.is_none()
+                        && window.may_punch(entity_id, cx)
                         && let Some(holes) = punch_holes(&element_state, entity_id, &base, &old, window)
                     {
                         punch_prepaint(&mut element_state, holes, &base, old, window, cx);
@@ -658,15 +713,34 @@ fn prepaint_view(
                 let refreshing = mem::replace(&mut window.refreshing, inside);
                 let prepaint_start = window.prepaint_index();
                 window.view_slots.push(Vec::new());
-                let (element, accessed_entities) = cx.detect_accessed_entities(|cx| {
-                    let mut element = render(window, cx);
-                    element.layout_as_root(Size::<AvailableSpace>::from(bounds.size), window, cx);
-                    element.prepaint_at(bounds.origin, window, cx);
-                    element
-                });
+                let mut draw = |window: &mut Window, cx: &mut App| {
+                    cx.detect_accessed_entities(|cx| {
+                        let at = scheduler::Instant::now();
+                        let mut element = render(window, cx);
+                        let rendered = at.elapsed();
+                        element.layout_as_root(Size::<AvailableSpace>::from(bounds.size), window, cx);
+                        crate::window::hitch::view_split(entity_id.as_u64(), rendered, at.elapsed() - rendered);
+                        element.prepaint_at(bounds.origin, window, cx);
+                        element
+                    })
+                };
+                let (element, accessed_entities) = match &outer {
+                    Some(outer) => {
+                        window.keyed_outer.push(outer.clone());
+                        let drawn = window.keyed_root(|window| draw(window, cx));
+                        window.keyed_outer.pop();
+                        drawn
+                    }
+                    None => draw(window, cx),
+                };
                 let slots = window.view_slots.pop().unwrap_or_default();
 
                 let prepaint_end = window.prepaint_index();
+                let slid = outer.map(|outer| Slid {
+                    pinned: window.prepaint_pins(&prepaint_start, &prepaint_end),
+                    outer,
+                    by: Point::default(),
+                });
                 window.refreshing = refreshing;
 
                 (
@@ -689,6 +763,7 @@ fn prepaint_view(
                         punched: false,
                         prepaint_ctx: Some(Rc::new(ctx)),
                         paint_ctx,
+                        slid,
                     },
                 )
             },
@@ -791,7 +866,7 @@ fn punch_prepaint(
         window.punch_from = Some(from.clone()..to.clone());
         window.view_slots.push(Vec::new());
         let element = window.with_draw_ctx(&ctx, |window| {
-            prepaint_view(entity_id, Some(&global_id), bounds, &mut None, window, cx, &mut |w, cx| respawn(w, cx), Some(&respawn))
+            prepaint_view(entity_id, Some(&global_id), bounds, &mut None, window, cx, &mut |w, cx| respawn(w, cx), Some(&respawn), false)
         });
         let fresh = window.view_slots.pop().and_then(|mut v| v.pop());
         let painted = state.slots[i].paint_range.clone();
@@ -828,6 +903,7 @@ fn prepaint_component(
 fn paint_view(
     entity_id: EntityId,
     cached: bool,
+    slides: bool,
     global_id: Option<&GlobalElementId>,
     element: &mut Option<AnyElement>,
     window: &mut Window,
@@ -844,14 +920,26 @@ fn paint_view(
                 |element_state, window| {
                     let mut element_state = element_state.unwrap();
 
-                    let paint_start = window.paint_index();
-                    let opacity = window.element_opacity();
-
                     // Prepaint can only predict the opacity paint applies: an ancestor's
                     // hover or drag-over style depends on this frame's hit test, which
                     // isn't known until prepaint finishes. The key records what was
                     // actually painted, and output replayed under a different opacity is
                     // redrawn on the next frame.
+                    let opacity = window.element_opacity();
+
+                    // A sliding view's primitives keep their own masks; this frame's clip goes on top.
+                    let sliding = slides && element_state.slid.is_some();
+                    if sliding {
+                        let outer = window.content_mask();
+                        let scale = window.scale_factor();
+                        window.next_frame.scene.push_outer(outer, scale);
+                        window.keyed_depth += 1;
+                        window.content_mask_stack.push(ContentMask::new(Bounds {
+                            origin: crate::point(crate::px(-1e7), crate::px(-1e7)),
+                            size: crate::size(crate::px(2e7), crate::px(2e7)),
+                        }));
+                    }
+                    let paint_start = window.paint_index();
                     if let Some(element) = element {
                         let refreshing = mem::replace(&mut window.refreshing, true);
                         window.view_paints.push(Vec::new());
@@ -862,6 +950,11 @@ fn paint_view(
                         element_state.accessed_entities.extend(accessed_entities);
                         window.refreshing = refreshing;
                         element_state.cache_key.opacity = opacity;
+                        if let Some(slid) = element_state.slid.as_mut() {
+                            slid.pinned |= window.paint_pins(&paint_start, &window.paint_index());
+                        }
+                    } else if let Some(by) = element_state.slid.as_ref().map(|s| s.by).filter(|by| *by != Point::default()) {
+                        window.reuse_paint_shifted(given.unwrap_or_else(|| element_state.paint_range.clone()), by);
                     } else {
                         if element_state.punched {
                             punch_paint(&mut element_state, given, window, cx);
@@ -876,6 +969,11 @@ fn paint_view(
                     }
 
                     let paint_end = window.paint_index();
+                    if sliding {
+                        window.content_mask_stack.pop();
+                        window.keyed_depth -= 1;
+                        window.next_frame.scene.pop_outer();
+                    }
                     element_state.paint_range = paint_start..paint_end;
                     element_state.paint_ctx = ctx.map(Rc::new);
 
@@ -931,7 +1029,7 @@ fn punch_paint(state: &mut ViewElementState, given: Option<Range<PaintIndex>>, w
         window.punch_paint_from = Some(from..to.clone());
         let at = window.paint_index();
         window.view_paints.push(Vec::new());
-        window.with_draw_ctx(&ctx, |window| paint_view(entity_id, true, Some(&global_id), &mut element, window, cx));
+        window.with_draw_ctx(&ctx, |window| paint_view(entity_id, true, false, Some(&global_id), &mut element, window, cx));
         window.view_paints.pop();
         state.slots[i].paint_range = at..window.paint_index();
         cursor = to;

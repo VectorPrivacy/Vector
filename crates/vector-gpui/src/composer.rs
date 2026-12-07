@@ -2617,7 +2617,7 @@ impl TextInput {
 
     /// The pack emoji this field draws as art, by shortcode.
     pub fn set_customs(&mut self, customs: std::rc::Rc<std::collections::HashMap<String, String>>, cx: &mut Context<Self>) {
-        if *self.customs != *customs {
+        if !std::rc::Rc::ptr_eq(&self.customs, &customs) && *self.customs != *customs {
             self.customs = customs;
             self.subs.borrow_mut().0 = SharedString::default();
             cx.notify();
