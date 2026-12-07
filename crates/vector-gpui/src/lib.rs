@@ -20,10 +20,8 @@ mod autolock;
 #[cfg(not(target_family = "wasm"))]
 mod jxl;
 #[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-mod jxl {
-    include!(concat!(env!("OUT_DIR"), "/webstub/jxl.rs"));
-}
+#[path = "jxlweb.rs"]
+mod jxl;
 mod backend;
 mod badge;
 mod badgecard;
@@ -469,6 +467,7 @@ pub fn run_web(json: &'static [u8]) {
                 return;
             }
         };
+        lang::init_web(&backend::default_data_dir()).await;
         backend::translate::init(None);
         launch_web(&query, move |window, cx| ui::VectorApp::live(events, window, cx));
     });

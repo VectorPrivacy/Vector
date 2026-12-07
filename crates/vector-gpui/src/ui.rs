@@ -1608,7 +1608,7 @@ impl VectorApp {
             let cats = crate::settings::categories(&crate::settings::Offers {
                 voice: std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
                 routing: true,
-                updates: true,
+                updates: crate::settings::UPDATES,
             });
             let id = cats
                 .iter()
@@ -2982,7 +2982,7 @@ impl VectorApp {
                         let cats = crate::settings::categories(&crate::settings::Offers {
                             voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
                             routing: true,
-                            updates: true,
+                            updates: crate::settings::UPDATES,
                         });
                         let cat = rest
                             .first()
@@ -3207,6 +3207,9 @@ impl VectorApp {
     }
 
     fn check_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
+        if !crate::settings::UPDATES {
+            return;
+        }
         use crate::settings::UpdPhase;
         if matches!(self.updates.phase, UpdPhase::Checking | UpdPhase::Downloading(_) | UpdPhase::Ready | UpdPhase::Installing) {
             return;
@@ -3596,7 +3599,7 @@ impl VectorApp {
                 ("floating_player", true),
             ]);
             (
-                (backend::storage::auto_download(), early[1], early[2]),
+                (backend::prefs::auto_download(), early[1], early[2]),
                 b[0],
                 (b[1], b[2], b[3], b[4]),
                 (backend::actions::emoji_usage(), backend::prefs::synced_settings()),
@@ -16906,7 +16909,7 @@ impl VectorApp {
         let cats = crate::settings::categories(&crate::settings::Offers {
             voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
             routing: true,
-            updates: true,
+            updates: crate::settings::UPDATES,
         });
         let want = parts.next().unwrap_or("");
         let Some(cat) = cats.iter().find(|c| c.id == want).or(cats.first()) else {
@@ -18883,7 +18886,7 @@ impl VectorApp {
             offers: crate::settings::Offers {
                 voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
                 routing: vector_core::transport::supported().len() > 1,
-                updates: true,
+                updates: crate::settings::UPDATES,
             },
             theme,
             open_select: None,

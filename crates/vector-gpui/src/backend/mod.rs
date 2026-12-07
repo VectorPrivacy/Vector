@@ -125,13 +125,7 @@ pub mod install;
 pub mod install {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__install.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod langpacks;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod langpacks {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__langpacks.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod updates;
 #[cfg(target_family = "wasm")]

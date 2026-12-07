@@ -351,3 +351,33 @@ pub fn edit_synced(
     publish_projection(Pref::Settings);
     Ok(settings)
 }
+
+/// Auto-download (enabled, limit), migrating the pre-split single limit where 0 meant off.
+pub fn auto_download() -> (bool, u64) {
+    const DEFAULT: u64 = 10_485_760;
+    const MIN: u64 = 1_048_576;
+    let get = |k: &str| {
+        vector_core::db::get_sql_setting(k.to_string())
+            .ok()
+            .flatten()
+    };
+    let limit = get("max_auto_download_bytes").and_then(|v| v.parse::<u64>().ok());
+    match get("auto_download_enabled").as_deref() {
+        Some("true") => (true, limit.filter(|l| *l > 0).unwrap_or(DEFAULT)),
+        Some("false") => (false, limit.filter(|l| *l > 0).unwrap_or(DEFAULT)),
+        _ => {
+            let (on, limit) = match limit {
+                Some(0) => (false, MIN),
+                Some(l) => (true, l),
+                None => (true, DEFAULT),
+            };
+            let _ =
+                vector_core::db::set_sql_setting("auto_download_enabled".into(), on.to_string());
+            let _ = vector_core::db::set_sql_setting(
+                "max_auto_download_bytes".into(),
+                limit.to_string(),
+            );
+            (on, limit)
+        }
+    }
+}

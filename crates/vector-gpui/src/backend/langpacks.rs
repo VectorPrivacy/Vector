@@ -80,6 +80,20 @@ pub fn init(dir: Option<PathBuf>) {
     let _ = DIR.set(dir);
 }
 
+/// [`init`] for the browser, whose store is read asynchronously.
+#[cfg(target_family = "wasm")]
+pub async fn init_web(dir: PathBuf) {
+    if let Some((index, at, _)) = vector_core::webfiles::read(&dir.join(INDEX_FILE))
+        .await
+        .ok()
+        .and_then(|raw| String::from_utf8(raw).ok())
+        .and_then(|raw| verify(&raw, &trusted()).ok())
+    {
+        *INDEX.write().unwrap_or_else(|e| e.into_inner()) = Some(Cached { index: Arc::new(index), at });
+    }
+    let _ = DIR.set(dir);
+}
+
 /// A pack read from disk or just downloaded.
 pub fn note_installed(tag: &str, bytes: &[u8]) {
     INSTALLED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(tag.to_string(), sha256_hex(bytes));
@@ -164,7 +178,16 @@ pub async fn refresh() -> Result<Arc<Index>, String> {
     if signer != trusted {
         super::device::set(SIGNER_KEY, signer.to_hex());
     }
+    #[cfg(not(target_family = "wasm"))]
     write_atomic(&dir.join(INDEX_FILE), raw.as_bytes());
+    #[cfg(target_family = "wasm")]
+    {
+        let path = dir.join(INDEX_FILE);
+        // spawn-detached: a device-wide cache write; owns no account state.
+        vector_core::rt::spawn(async move {
+            let _ = vector_core::webfiles::write(&path, raw.as_bytes()).await;
+        });
+    }
     let index = Arc::new(index);
     *held = Some(Cached { index: index.clone(), at });
     Ok(index)
@@ -172,12 +195,14 @@ pub async fn refresh() -> Result<Arc<Index>, String> {
 
 async fn from_release() -> Result<String, String> {
     let client = vector_core::net::shared_http_client();
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, INDEX_URL).await.send().await.map_err(|e| e.to_string())?;
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, INDEX_URL).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(crate::t::language_index_status(resp.status().as_u16()).to_string());
     }
     let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
         if body.len() + chunk.len() > MAX_INDEX {
             return Err(crate::t::language_index_invalid().to_string());
         }
@@ -217,6 +242,7 @@ async fn from_relays(trusted: PublicKey) -> Result<String, String> {
     Ok(serde_json::Value::Array(events).to_string())
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> bool {
     let tmp = path.with_extension("part");
     let ok = std::fs::create_dir_all(path.parent().unwrap_or(path)).is_ok() && std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, path).is_ok();
@@ -243,7 +269,11 @@ pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i
                 if pack.tag != entry.tag {
                     return Err(crate::t::language_pack_mismatch().to_string());
                 }
-                if !write_atomic(&crate::lang::pack_path(&dir, &entry.tag), &bytes) {
+                #[cfg(not(target_family = "wasm"))]
+                let kept = write_atomic(&crate::lang::pack_path(&dir, &entry.tag), &bytes);
+                #[cfg(target_family = "wasm")]
+                let kept = vector_core::webfiles::write(&crate::lang::pack_path(&dir, &entry.tag), &bytes).await.is_ok();
+                if !kept {
                     return Err(crate::t::language_pack_unsaved().to_string());
                 }
                 note_installed(&entry.tag, &bytes);
@@ -260,13 +290,15 @@ pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i
 
 async fn fetch(url: &str, entry: &Entry, progress: &AtomicU32) -> Result<Vec<u8>, String> {
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|e| e.to_string())?;
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(resp.status().to_string());
     }
     let size = entry.size.max(1);
     let mut body = Vec::with_capacity(entry.size.min(4 << 20) as usize);
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
         if (body.len() + chunk.len()) as u64 > entry.size {
             return Err(crate::t::language_pack_mismatch().to_string());
         }

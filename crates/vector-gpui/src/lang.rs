@@ -252,6 +252,27 @@ pub fn init(packs: Option<PathBuf>) {
     crate::android::send_strings();
 }
 
+/// The browser's store answers only asynchronously, and the device settings open with it: the
+/// downloaded packs and the saved language load once both are ready.
+#[cfg(target_family = "wasm")]
+pub async fn init_web(data_dir: &Path) {
+    let packs = packs_dir(data_dir);
+    for (name, _) in vector_core::webfiles::tree(&packs, false).await {
+        if name.ends_with(PACK_EXT)
+            && let Ok(bytes) = vector_core::webfiles::read(&packs.join(&name)).await
+            && let Ok(p) = vector_i18n::Pack::from_bytes(&bytes)
+        {
+            crate::backend::langpacks::note_installed(&p.tag, &bytes);
+            vector_i18n::install(p);
+        }
+    }
+    crate::backend::langpacks::init_web(packs).await;
+    if let Some(tag) = device::get(KEY) {
+        vector_i18n::set_language(&tag);
+    }
+    gpui::set_layout_rtl(vector_i18n::is_rtl());
+}
+
 /// Switches every window to `tag` at once and keeps it for next launch.
 pub fn set(tag: &str, cx: &mut gpui::App) {
     vector_i18n::set_language(tag);

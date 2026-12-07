@@ -139,6 +139,9 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
     out
 }
 
+/// Vector Web is updated by reloading the page; it has no Updates page.
+pub const UPDATES: bool = !cfg!(target_family = "wasm");
+
 /// What this build and platform can show.
 pub struct Offers {
     pub voice: bool,
