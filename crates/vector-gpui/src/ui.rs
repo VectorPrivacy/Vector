@@ -328,6 +328,8 @@ pub struct VectorApp {
     toast: Option<(SharedString, web_time::Instant)>,
     /// The Status dialog's field, while it is open.
     status: Option<Entity<TextInput>>,
+    /// The status chip picked in the open Status Editor: shown there, made only on Save.
+    status_pick: Option<vector_core::presence::Manual>,
     /// The QR overlay's code, and what holds focus while it shows.
     qr: Option<(std::sync::Arc<gpui::RenderImage>, gpui::FocusHandle)>,
     /// Closed modals still fading out.
@@ -1276,6 +1278,7 @@ impl VectorApp {
             profile: None,
             toast: None,
             status: None,
+            status_pick: None,
             qr: None,
             fades: Fades::default(),
             login_out: None,
@@ -22829,6 +22832,7 @@ impl VectorApp {
         .detach();
         window.focus(&input.focus_handle(cx), cx);
         self.status = Some(input);
+        self.status_pick = None;
         cx.notify();
     }
 
@@ -22841,8 +22845,19 @@ impl VectorApp {
             self.picker_open = false;
             self.picker_status = false;
         }
+        // The chip picked in the editor is made with the text, in the same Save.
+        if let Some(m) = self.status_pick.take()
+            && m != crate::presence::my_manual(&self.store.borrow())
+        {
+            self.set_my_presence(m, cx);
+        }
         let status = text.unwrap_or_else(|| input.read(cx).text().trim().to_string());
         let me = self.store.borrow().my_npub.clone();
+        // An unchanged text isn't published again.
+        if self.store.borrow().me().is_some_and(|p| p.status().title.trim() == status) {
+            cx.notify();
+            return;
+        }
         // The echo carries its custom emoji too, or the profile shows `:shortcode:` until sync.
         let tags = if self.live { vector_core::emoji_packs::resolve_outbound_emoji_tags(&status) } else { Vec::new() };
         let old = self.store.borrow_mut().profiles.edit().get_mut(&me).map(|p| {
@@ -22890,7 +22905,8 @@ impl VectorApp {
         let remaining = STATUS_MAX as i64 - raw.chars().count() as i64;
         let had = store.me().is_some_and(|p| !p.status().title.is_empty());
         // The chips apply as they're picked; Save is only for the text, so it wakes on an edit.
-        let dirty = store.me().map_or(!empty, |p| p.status().title.trim() != text);
+        let picked = self.status_pick.filter(|m| *m != crate::presence::my_manual(store));
+        let dirty = picked.is_some() || store.me().map_or(!empty, |p| p.status().title.trim() != text);
         let card =
             div()
                 .id("status-dialog-card")
@@ -22957,7 +22973,11 @@ impl VectorApp {
                                 .flex_shrink_0()
                                 .rounded_full()
                                 .bg(c(0x1a1a1a))
-                                .child(crate::presence::avatar(store, &store.my_npub, 34., 0x101010)),
+                                .child(match picked {
+                                    // The chip picked, previewed on the dot before Save.
+                                    Some(m) => crate::presence::avatar_as(store, &store.my_npub, 34., 0x101010, crate::presence::st_of(m, self.idle)),
+                                    None => crate::presence::avatar(store, &store.my_npub, 34., 0x101010),
+                                }),
                         )
                         .child(
                             div()
@@ -23945,20 +23965,14 @@ impl VectorApp {
     }
 
     fn apply_my_presence(&mut self, mut view: vector_core::presence::View, cfg: Option<vector_core::presence::Config>, cx: &mut Context<Self>) {
-        use vector_core::presence::{Manual, St, View};
+        use vector_core::presence::View;
         let cfg_changed = self.store.borrow().my_presence != cfg;
         if cfg_changed {
             self.store.borrow_mut().my_presence = cfg;
         }
         // Before presence starts, the picker's choice and this device's idle still show.
         if view == View::default() {
-            let st = match crate::presence::my_manual(&self.store.borrow()) {
-                Manual::Invisible => None,
-                Manual::Dnd => Some(St::Dnd),
-                Manual::Idle => Some(St::Idle),
-                Manual::Auto if self.idle => Some(St::Idle),
-                Manual::Auto => Some(St::Online),
-            };
+            let st = crate::presence::st_of(crate::presence::my_manual(&self.store.borrow()), self.idle);
             view = View { known: true, st, ..Default::default() };
         }
         let mut store = self.store.borrow_mut();
@@ -24009,8 +24023,13 @@ impl VectorApp {
             Show::Dot => t::presence_community_dot(),
             Show::Hide => t::presence_community_hide(),
         };
+        let note = |s: Show| match s {
+            Show::Show => t::presence_community_show_hint(),
+            Show::Dot => t::presence_community_dot_hint(),
+            Show::Hide => t::presence_community_hide_hint(),
+        };
         let shows = [Show::Show, Show::Dot, Show::Hide];
-        let items = shows.iter().map(|s| kit::MenuItem::new(label(*s), "").checked(*s == now)).collect();
+        let items = shows.iter().map(|s| kit::MenuItem::new(label(*s), "").hint(Some(note(*s).to_string())).checked(*s == now)).collect();
         let acts = shows.iter().map(|s| MenuAct::PresenceIn(id.to_string(), *s)).collect();
         (
             kit::MenuItem::new(t::presence_community(), "eye").sub().hint(Some(label(now).to_string())),
@@ -24023,7 +24042,8 @@ impl VectorApp {
     /// The Status Editor's Online, Away, Do Not Disturb and Invisible: what contacts see first.
     fn presence_chips(&self, cx: &mut Context<Self>) -> AnyElement {
         use vector_core::presence::{Manual, St};
-        let now = if self.live { crate::presence::my_manual(&self.store.borrow()) } else { Manual::Auto };
+        let saved = if self.live { crate::presence::my_manual(&self.store.borrow()) } else { Manual::Auto };
+        let now = self.status_pick.unwrap_or(saved);
         let chip = |id: &'static str, label: SharedString, st: Option<St>, m: Manual| {
             let on = now == m;
             div()
@@ -24046,7 +24066,8 @@ impl VectorApp {
                 .cursor_pointer()
                 .hover(|d| d.text_color(c(0xffffff)))
                 .on_click(cx.listener(move |app, _, _, cx| {
-                    app.set_my_presence(m, cx);
+                    // Staged: Save makes it, with the text; X drops it.
+                    app.status_pick = Some(m);
                     cx.notify();
                 }))
                 .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(crate::presence::color(st)))

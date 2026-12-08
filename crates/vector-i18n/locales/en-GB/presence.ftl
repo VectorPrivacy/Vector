@@ -88,9 +88,15 @@ settings-help-presence-music-text = Other Nostr apps show what you're listening 
 presence-hide-from = Hide my status from them
 presence-show-to = Show my status to them
 presence-community = Your status here
-presence-community-show = Show
-presence-community-dot = Status dot only
-presence-community-hide = Hide
+presence-community-show = Visible
+# Under Visible: they see your status and what you're doing.
+presence-community-show-hint = Status and Activities
+presence-community-dot = Status Only
+# Under Status Only: your dot shows, what you're doing doesn't.
+presence-community-dot-hint = Activities Hidden
+presence-community-hide = Hidden
+# Under Hidden: this Community sees you as offline.
+presence-community-hide-hint = Appear offline here
 
 ## Errors from Vector's core
 

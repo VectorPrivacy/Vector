@@ -404,6 +404,31 @@ pub fn join_button(id: &'static str, full: bool) -> gpui::Stateful<Div> {
         .child(label)
 }
 
+/// What a chosen status shows as: Online follows this device's idle.
+pub fn st_of(m: vector_core::presence::Manual, idle: bool) -> Option<St> {
+    use vector_core::presence::Manual;
+    match m {
+        Manual::Invisible => None,
+        Manual::Dnd => Some(St::Dnd),
+        Manual::Idle => Some(St::Idle),
+        Manual::Auto if idle => Some(St::Idle),
+        Manual::Auto => Some(St::Online),
+    }
+}
+
+/// An avatar with a given dot, whatever they publish: a status previewed before it's saved.
+pub fn avatar_as(store: &Store, npub: &str, size: f32, ring: u32, st: Option<St>) -> AnyElement {
+    let pic = crate::ui::avatar(store, npub, size);
+    let d = (size * 0.34).clamp(9., 18.);
+    div()
+        .relative()
+        .flex_shrink_0()
+        .size(px(size))
+        .child(pic)
+        .child(dot(st, d, ring).absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)))
+        .into_any_element()
+}
+
 /// An avatar with a dot only while they're on: rosters, where a gray dot on every offline
 /// member would be noise.
 pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
