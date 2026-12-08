@@ -994,6 +994,7 @@ pub async fn block_user(npub: String, handler: &dyn ProfileSyncHandler) -> bool 
         handler.on_profile_fetched(&slim, "", "");
         handler.forget_images(images);
         crate::push::controls_changed();
+        crate::presence::on_blocked(&npub, true);
         // Their invites go unanswered with them.
         if crate::requests::shielded() && crate::db::community::delete_pending_invites_from(&npub).unwrap_or(0) > 0 {
             emit_event("community_invites_purged", &());

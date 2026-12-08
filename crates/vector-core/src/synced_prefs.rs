@@ -32,6 +32,7 @@ pub const BANNERS_D_TAG: &str = "vector/banners";
 pub const SETTINGS_D_TAG: &str = "vector/settings";
 pub const ARCHIVE_D_TAG: &str = "vector/archive";
 pub const START_D_TAG: &str = "vector/start";
+pub const PRESENCE_D_TAG: &str = "vector/presence";
 
 const BLOCKS_LOCAL_KEY: &str = "synced_blocks_local";
 const MUTES_LOCAL_KEY: &str = "synced_mutes_local";
@@ -42,6 +43,7 @@ const BANNERS_LOCAL_KEY: &str = "synced_banners_local";
 const SETTINGS_LOCAL_KEY: &str = "synced_settings_local";
 const ARCHIVE_LOCAL_KEY: &str = "synced_archive_local";
 const START_LOCAL_KEY: &str = "synced_start_local";
+const PRESENCE_LOCAL_KEY: &str = "synced_presence_local";
 /// The newest `created_at` of an archive copy this device holds, adopted or published.
 const ARCHIVE_SEEN_KEY: &str = "synced_archive_seen";
 /// Persisted, so a change survives a quit until the relays have it.
@@ -430,11 +432,13 @@ pub enum Pref {
     Archive,
     /// The widescreen Main Menu's pins and folders.
     Start,
+    /// Who sees this account's live presence, and the root its keys derive from.
+    Presence,
 }
 
 /// Every list, in the order hydration walks them. `Notify` comes after `Mutes`
 /// so a device holding both applies the richer one last and wins the overlap.
-pub const ALL_PREFS: [Pref; 9] = [
+pub const ALL_PREFS: [Pref; 10] = [
     Pref::Blocks,
     Pref::Mutes,
     Pref::Nicknames,
@@ -444,6 +448,7 @@ pub const ALL_PREFS: [Pref; 9] = [
     Pref::Banners,
     Pref::Settings,
     Pref::Archive,
+    Pref::Presence,
 ];
 
 /// Every self-synced list's d tag, for the live subscriptions: built from [`ALL_PREFS`],
@@ -467,6 +472,7 @@ impl Pref {
             Pref::Settings => SETTINGS_D_TAG,
             Pref::Archive => ARCHIVE_D_TAG,
             Pref::Start => START_D_TAG,
+            Pref::Presence => PRESENCE_D_TAG,
         }
     }
     fn local_key(self) -> &'static str {
@@ -480,6 +486,7 @@ impl Pref {
             Pref::Settings => SETTINGS_LOCAL_KEY,
             Pref::Archive => ARCHIVE_LOCAL_KEY,
             Pref::Start => START_LOCAL_KEY,
+            Pref::Presence => PRESENCE_LOCAL_KEY,
         }
     }
     /// The d-tag → list routing used by the self-sync handler.
@@ -494,6 +501,7 @@ impl Pref {
             SETTINGS_D_TAG => Some(Pref::Settings),
             ARCHIVE_D_TAG => Some(Pref::Archive),
             START_D_TAG => Some(Pref::Start),
+            PRESENCE_D_TAG => Some(Pref::Presence),
             _ => None,
         }
     }
@@ -598,13 +606,23 @@ pub fn unsent_projections() -> Vec<Pref> {
 /// Raw JSON of a list's local mirror. Callers parse into whichever shape the
 /// list uses; the storage layer stays shape-agnostic.
 pub fn load_local_raw(pref: Pref) -> Option<String> {
-    crate::db::settings::get_sql_setting(pref.local_key().to_string())
-        .ok()
-        .flatten()
+    let raw = crate::db::settings::get_sql_setting(pref.local_key().to_string()).ok().flatten()?;
+    // The presence root is a secret: sealed at rest like any other.
+    Some(if pref == Pref::Presence { crate::crypto::maybe_decrypt_text(&raw) } else { raw })
 }
 
 pub fn save_local_raw(pref: Pref, json: &str) -> Result<(), String> {
-    crate::db::settings::set_sql_setting(pref.local_key().to_string(), json.to_string())
+    let stored = if pref == Pref::Presence {
+        let _seal = crate::crypto::gate::sealing();
+        crate::crypto::maybe_encrypt_text(json)?
+    } else {
+        json.to_string()
+    };
+    crate::db::settings::set_sql_setting(pref.local_key().to_string(), stored)?;
+    if pref == Pref::Presence {
+        crate::presence::config_changed();
+    }
+    Ok(())
 }
 
 pub fn load_blocks() -> IdList {
@@ -1080,19 +1098,20 @@ const RAIL_PUBLISH_IDLE: std::time::Duration = std::time::Duration::from_millis(
 /// a burst into one write.
 struct RailPublishGen;
 struct StartPublishGen;
+struct PresencePublishGen;
 
 fn layout_gen(pref: Pref) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
-    if pref == Pref::Start {
-        crate::db::current_session().scoped::<StartPublishGen, _>()
-    } else {
-        crate::db::current_session().scoped::<RailPublishGen, _>()
+    match pref {
+        Pref::Start => crate::db::current_session().scoped::<StartPublishGen, _>(),
+        Pref::Presence => crate::db::current_session().scoped::<PresencePublishGen, _>(),
+        _ => crate::db::current_session().scoped::<RailPublishGen, _>(),
     }
 }
 
 impl Pref {
     /// An arrangement the user drags about: saved at once, published once the dragging stops.
     fn is_layout(self) -> bool {
-        matches!(self, Pref::Rail | Pref::Start)
+        matches!(self, Pref::Rail | Pref::Start | Pref::Presence)
     }
 }
 
@@ -1116,6 +1135,18 @@ pub fn save_layout_debounced(pref: Pref, layout: &crate::rail_layout::RailLayout
         stamp_edit(pref);
     }
     schedule_layout_publish(pref);
+    Ok(())
+}
+
+/// Commit the presence document: on disk now, on the relays shortly after.
+pub fn save_presence_debounced(json: &str) -> Result<(), String> {
+    {
+        let lock = prefs_lock();
+        let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        save_local_raw(Pref::Presence, json)?;
+        stamp_edit(Pref::Presence);
+    }
+    schedule_layout_publish(Pref::Presence);
     Ok(())
 }
 
@@ -1180,6 +1211,7 @@ impl Pref {
             Pref::Notify => "synced_notify_seen",
             Pref::Rail => RAIL_SEEN_KEY,
             Pref::Start => START_SEEN_KEY,
+            Pref::Presence => "synced_presence_seen",
             Pref::Banners => "synced_banners_seen",
             Pref::Archive => ARCHIVE_SEEN_KEY,
             Pref::Settings => SETTINGS_SEEN_KEY,
@@ -1194,6 +1226,7 @@ impl Pref {
             Pref::Notify => "synced_notify_dirty",
             Pref::Rail => RAIL_DIRTY_KEY,
             Pref::Start => START_DIRTY_KEY,
+            Pref::Presence => "synced_presence_dirty",
             Pref::Banners => "synced_banners_dirty",
             Pref::Archive => "synced_archive_dirty",
             Pref::Settings => "synced_settings_dirty",

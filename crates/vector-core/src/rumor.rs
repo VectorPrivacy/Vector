@@ -799,6 +799,15 @@ fn process_app_specific(
     rumor: RumorEvent,
     context: RumorContext,
 ) -> Result<RumorProcessingResult, String> {
+    // Presence grants ride the same d=vector app data; any of it marks the sender as a Vector peer.
+    if context.conversation_type == ConversationType::DirectMessage
+        && !context.is_mine
+        && rumor.tags.find_kind("d").and_then(|t| t.content()) == Some("vector")
+        && crate::presence::on_app_data(&rumor.pubkey, &rumor.content)
+    {
+        return Ok(RumorProcessingResult::Ignored);
+    }
+
     // Check if this is a typing indicator
     if is_typing_indicator(&rumor) {
         let expiry_tag = rumor.tags

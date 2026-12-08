@@ -50,6 +50,9 @@ nostr-verify = "0.1"
 # gates Display/FromStr on the hash: the `std` default only forwards to it
 # (`hex?/std`), so relying on a sibling's feature union would be a silent trap.
 bitcoin_hashes = { version = "1.2", default-features = false, features = ["std", "hex"] }
+# Presence keys derive BIP32-style (`presence::keys`). Must track nostr's own secp256k1, or the
+# tree carries two copies and the key types stop converting.
+secp256k1 = { version = "0.30", default-features = false, features = ["std"] }
 bip39 = { version = "2.2.2", features = ["rand"] }
 
 # Database

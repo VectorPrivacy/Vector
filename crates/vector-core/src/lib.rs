@@ -443,6 +443,7 @@ pub mod pinned_chats;
 pub mod rail_layout;
 pub mod start_menu;
 pub mod synced_prefs;
+pub mod presence;
 pub mod notify;
 pub mod push;
 pub mod wallpaper;
