@@ -841,6 +841,11 @@ impl VectorApp {
                 log::debug!("kaomoji fonts warmed: label {label:?}, all {:?}", at.elapsed());
             })
             .detach();
+        let mut store = store;
+        if live {
+            // Our own dot spins from the very first frame until our status has synced.
+            store.own_dot = Some(None);
+        }
         let store: Shared = Rc::new(RefCell::new(store));
         let input = cx.new(|cx| {
             let mut t = TextInput::new(t::composer_placeholder(), cx)
@@ -1281,7 +1286,7 @@ impl VectorApp {
             toast: None,
             status: None,
             status_pick: None,
-            own_dot_since: None,
+            own_dot_since: live.then(web_time::Instant::now),
             qr: None,
             fades: Fades::default(),
             login_out: None,
