@@ -179,8 +179,8 @@ fn send_watch(on: HashSet<String>, pinned: Vec<String>) {
 /// A device kind's icon and its name.
 fn device(kind: &str) -> Option<(&'static str, gpui::SharedString)> {
     match kind {
-        "desktop" => Some(("icons/device-desktop.svg", t::presence_device_desktop())),
-        "phone" => Some(("icons/device-phone.svg", t::presence_device_mobile())),
+        "desktop" => Some(("ui/device-desktop.svg", t::presence_device_desktop())),
+        "phone" => Some(("ui/device-phone.svg", t::presence_device_mobile())),
         "web" => Some(("icons/globe.svg", t::presence_device_web())),
         _ => None,
     }
@@ -348,7 +348,7 @@ pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
     for a in &view.act {
         if let Activity::Listening { title, artist, .. } = a {
             return Some((
-                Icon::Svg("icons/call-headset.svg"),
+                Icon::Svg("ui/call-headset.svg"),
                 match artist {
                     Some(artist) => t::presence_listening_by(artist, title).to_string(),
                     None => t::presence_listening(title).to_string(),
@@ -361,14 +361,14 @@ pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
         // "a voice channel".
         let name = voice_channel(store, voice).map(|(_, name)| name);
         return Some((
-            Icon::Svg("icons/call.svg"),
+            Icon::Svg("ui/call.svg"),
             match name {
                 Some(name) => t::presence_in_voice(&name).to_string(),
                 None => t::presence_in_a_voice().to_string(),
             },
         ));
     }
-    view.call.then(|| (Icon::Svg("icons/call.svg"), t::presence_in_a_call().to_string()))
+    view.call.then(|| (Icon::Svg("ui/call.svg"), t::presence_in_a_call().to_string()))
 }
 
 /// The voice channel someone is in, when this viewer can open it: (community, name).
@@ -569,5 +569,26 @@ pub fn demo(store: &mut Store) {
         };
         let devices = vec![if i % 4 == 1 { "phone" } else { "desktop" }.to_string()];
         store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::AssetSource as _;
+
+    /// Every icon status draws is one the app ships: "icons/" is the shared Tauri folder and
+    /// "ui/" this client's own, and a path in the wrong one draws nothing at all.
+    #[test]
+    fn status_icons_resolve() {
+        let src = include_str!("presence.rs");
+        let mut paths: Vec<&str> = src
+            .split('"')
+            .filter(|s| (s.starts_with("icons/") || s.starts_with("ui/")) && s.ends_with(".svg"))
+            .collect();
+        paths.dedup();
+        assert!(!paths.is_empty());
+        for p in paths {
+            assert!(crate::assets::Assets.load(p).ok().flatten().is_some(), "{p} isn't in the app's assets");
+        }
     }
 }
