@@ -251,6 +251,7 @@ pub async fn open(
         true => None,
         false => vector_core::xdc_state::app::Opened::open(&chat_id, &message_id).await.ok(),
     };
+    let key = p.info["partition"].as_str().unwrap_or_default().to_string();
     let mut info = p.info;
     info["app_sender"] = opened.as_ref().is_none_or(|o| o.is_app_sender).into();
     info["broadcast"] = opened.as_ref().is_some_and(|o| o.is_broadcast).into();
@@ -261,7 +262,11 @@ pub async fn open(
     let to = p.label.clone();
     xdc::register(
         &p.label,
-        opened,
+        match (solo, opened) {
+            (true, _) if !key.is_empty() => xdc::Mode::Solo(key),
+            (_, Some(o)) => xdc::Mode::Shared(o),
+            _ => xdc::Mode::Unshared,
+        },
         std::sync::Arc::new(move |channel, list| {
             let msg = serde_json::json!({ "channel": channel, "list": list });
             js_deliver(&to, "updates", Some(msg.to_string()), None);

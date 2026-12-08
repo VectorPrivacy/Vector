@@ -543,15 +543,18 @@ async fn xdc_ready(label: &str) -> Result<(), String> {
         return Ok(());
     }
     let instance = core::apps().get_instance(label).await.ok_or("Mini App instance not found")?; // i18n-exempt: reply to the Mini App's script
-    let solo = instance.chat_id.is_empty() || instance.chat_id == "solo";
-    let opened = match solo {
-        true => None,
-        false => vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await.ok(),
+    let mode = if instance.chat_id.is_empty() || instance.chat_id == "solo" {
+        xdc::Mode::Solo(partition(&instance.package.hash_hex()).await)
+    } else {
+        match vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await {
+            Ok(o) => xdc::Mode::Shared(o),
+            Err(_) => xdc::Mode::Unshared,
+        }
     };
     let to = label.to_string();
     xdc::register(
         label,
-        opened,
+        mode,
         Arc::new(move |id, list| host::eval(&to, format!("window.__vectorIpc.chan({id}, {list})"))), // i18n-exempt: reply to the Mini App's script
     );
     Ok(())
