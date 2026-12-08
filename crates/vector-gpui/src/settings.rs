@@ -1534,7 +1534,10 @@ fn tick(id: &'static str, on: bool, enabled: bool, key: &'static str, bag: &OnAc
 fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
     let private = s.on.get("presence_private").copied().unwrap_or(false);
     let audience = dropdown("presence-audience", presence_audiences(), if private { "private" } else { "public" }, s, on);
-    let col = |text: SharedString| div().w(px(110.)).flex().justify_center().child(text);
+    // Phones: narrower columns, so a row's label and its note keep their room.
+    let slim = crate::theme::is_slim();
+    let cw = if slim { 96. } else { 110. };
+    let col = move |text: SharedString| div().w(px(cw)).flex_shrink_0().flex().justify_center().child(text);
     let header = div()
         .flex()
         .items_center()
@@ -1547,31 +1550,40 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(div().flex_1().child(t::settings_presence_doing().to_uppercase()))
         .child(col(t::settings_presence_contacts()))
         .child(col(t::settings_presence_communities()));
-    let rows: [(&'static str, SharedString, Option<SharedString>, [(&'static str, &'static str); 2]); 3] = [
-        ("playing", t::settings_presence_playing(), None, [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
-        ("voice", t::settings_presence_voice(), None, [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
-        ("dmcall", t::settings_presence_dmcall(), None, [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
-        ("listening", t::settings_presence_listening(), Some(t::settings_presence_listening_hint()), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
+    let rows: [(SharedString, SharedString, [(&'static str, &'static str); 2]); 4] = [
+        (t::settings_presence_playing(), t::settings_presence_playing_hint(), [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
+        (t::settings_presence_voice(), t::settings_presence_voice_hint(), [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
+        (t::settings_presence_dmcall(), t::settings_presence_dmcall_hint(), [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
+        (t::settings_presence_listening(), t::settings_presence_listening_hint(), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
     ];
     let mut grid = div().flex().flex_col().px(px(14.)).pt(px(10.)).pb(px(4.)).rounded(px(12.)).bg(c(0x0f0f0f)).child(header);
     let last = rows.len() - 1;
-    for (i, (_, label, hint, cells)) in rows.into_iter().enumerate() {
-        let mut name = div().flex_1().flex().items_baseline().gap(px(8.)).text_size(px(16.)).text_color(c(0xffffff)).child(label);
-        if let Some(hint) = hint {
-            name = name.child(div().text_size(px(12.)).text_color(c(0x8a8a8a)).child(hint));
-        }
-        let mut row = div().min_h(px(46.)).flex().items_center().when(i < last, |d| d.border_b_1().border_color(c(DIVIDER))).child(name);
+    for (i, (label, hint, cells)) in rows.into_iter().enumerate() {
+        // Each row's note sits under its label, so the tick columns line up on every row.
+        let name = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(div().text_size(px(16.)).line_height(px(20.)).text_color(c(0xffffff)).child(label))
+            .child(div().text_size(px(12.)).line_height(px(16.)).text_color(c(0x8a8a8a)).child(hint));
+        let mut row =
+            div().min_h(px(54.)).py(px(8.)).flex().items_center().when(i < last, |d| d.border_b_1().border_color(c(DIVIDER))).child(name);
         for (k, (id, key)) in cells.into_iter().enumerate() {
             let value = s.on.get(key).copied().unwrap_or(false);
             let enabled = k == 0 || !private;
-            row = row.child(div().w(px(110.)).flex().justify_center().child(tick(id, value, enabled, key, on)));
+            row = row.child(div().w(px(cw)).flex_shrink_0().flex().justify_center().child(tick(id, value, enabled, key, on)));
         }
         grid = grid.child(row);
     }
     div()
         .flex()
         .flex_col()
-        .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
+        .child(if slim {
+            stacked_line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on).into_any_element()
+        } else {
+            line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on).into_any_element()
+        })
         .child(grid)
         .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
         // Names Nostr: only for those who asked to see the plumbing.
@@ -1629,6 +1641,15 @@ fn line(
         .gap(px(12.))
         .child(name)
         .child(control)
+}
+
+/// A label over its control: phones, where the two side by side would wrap the label.
+fn stacked_line(id: &str, label: impl Into<SharedString>, help: Option<&'static str>, control: AnyElement, on: &OnAct) -> impl IntoElement {
+    let mut name = div().flex().items_center().gap(px(6.)).text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(label.into());
+    if let Some(help) = help {
+        name = name.child(info(SharedString::from(format!("{id}-info")), click(on, move || Act::Help(help))));
+    }
+    div().mb(px(12.)).flex().flex_col().gap(px(8.)).child(name).child(div().w_full().child(control))
 }
 
 /// Notification privacy as two bits: 1 hides the sender, 2 hides the message.
