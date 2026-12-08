@@ -827,18 +827,23 @@ fn editor(m: &CommSettings, store: &Store, on: &OnAct, cx: &App) -> AnyElement {
                 ),
             );
         let grid = div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap(px(8.))
+            // A row of eight halves into two of four where eight don't fit.
             .children(COLORS.chunks(8).map(|row| {
-                div().flex().gap(px(8.)).children(row.iter().map(|&color| {
-                    swatch(
-                        SharedString::from(format!("role-sw-{color:06x}")),
-                        c(color),
-                        e.draft.color == color,
-                        editable,
-                        pick(color),
-                    )
+                div().flex().flex_wrap().gap(px(8.)).children(row.chunks(4).map(|half| {
+                    div().flex().gap(px(8.)).children(half.iter().map(|&color| {
+                        swatch(
+                            SharedString::from(format!("role-sw-{color:06x}")),
+                            c(color),
+                            e.draft.color == color,
+                            editable,
+                            pick(color),
+                        )
+                    }))
                 }))
             }));
         let preview = div()

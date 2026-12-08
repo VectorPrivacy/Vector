@@ -880,7 +880,9 @@ pub fn toggle_row(
         .text_size(px(16.))
         .line_height(px(19.))
         .text_color(c(0xffffff))
-        .child(label.clone());
+        .min_w_0()
+        .flex_shrink(1.)
+        .child(div().min_w_0().flex_shrink(1.).child(label.clone()));
     if let Some(explain) = explain {
         name = name.child(info(SharedString::from(format!("{id}-info")), explain).aria_label(t::settings_about(&label)));
     }
@@ -892,7 +894,7 @@ pub fn toggle_row(
         .justify_between()
         .gap(px(12.))
         .child(name)
-        .child(switch)
+        .child(div().flex_none().child(switch))
 }
 
 /// `.st-group.section-label`. Its 36px top margin collapses with the 5px under the row above.
@@ -951,7 +953,7 @@ fn theme_picker(s: &Settings, on: &OnAct) -> AnyElement {
     };
     let look = crate::kit::SelectLook { lead: Some(std::rc::Rc::new(lead)), check: ACCENT, priority: 2, ..Default::default() };
     let (toggle, pick) = (on.clone(), on.clone());
-    div().w(px(230.)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_look(
+    pick_box(natural(&choices, 16., true, 230.), crate::kit::select_look(
         "theme-picker",
         f32::INFINITY,
         16.,
@@ -1267,7 +1269,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
                     Some(crate::kit::Choice { value: l, label: crate::kit::interned(&label) })
                 }))
                 .collect();
-            div().w(px(230.)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_with(
+            pick_box(natural(&choices, 12., false, 230.), crate::kit::select_with(
                 "translate-add",
                 f32::INFINITY,
                 12.,
@@ -1428,21 +1430,8 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
         .flex_col()
         .child(group_label(&t::settings_group_appearance(), true))
         .child(
-            div()
-                .min_h(px(36.))
-                .mb(px(5.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(16.))
-                        .line_height(px(19.))
-                        .text_color(c(0xffffff))
-                        .child(t::settings_theme()),
-                )
-                .child(theme_picker(s, on)),
+            fit(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_theme()), theme_picker(s, on))
+                .mb(px(5.)),
         )
 ;
     let mut last = "";
@@ -1474,9 +1463,9 @@ fn tray_styles() -> &'static [crate::kit::Choice] {
 /// System Tray: Minimise to Tray, and the icon's look while it is on.
 fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
     let enabled = s.on.get(TRAY.key).copied().unwrap_or(true);
-    let select = crate::kit::select_with(
+    let select = pick_box(natural(tray_styles(), 12., false, 150.), crate::kit::select_with(
         "tray-icon",
-        150.,
+        f32::INFINITY,
         12.,
         tray_styles(),
         &[],
@@ -1490,7 +1479,8 @@ fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
             let on = on.clone();
             move |v, w, cx| on(Act::Pick("tray-icon", v), w, cx)
         },
-    );
+    ))
+    .into_any_element();
     div()
         .flex()
         .flex_col()
@@ -1534,10 +1524,14 @@ fn tick(id: &'static str, on: bool, enabled: bool, key: &'static str, bag: &OnAc
 fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
     let private = s.on.get("presence_private").copied().unwrap_or(false);
     let audience = dropdown("presence-audience", presence_audiences(), if private { "private" } else { "public" }, s, on);
-    // Phones: narrower columns, so a row's label and its note keep their room.
-    let slim = crate::theme::is_slim();
-    let cw = if slim { 96. } else { 110. };
-    let col = move |text: SharedString| div().w(px(cw)).flex_shrink_0().flex().justify_center().child(text);
+    let heads = [t::settings_presence_contacts(), t::settings_presence_communities()];
+    // Phones: each column only as wide as its heading, so a row's label and its note keep their room.
+    let cw: [f32; 2] = if crate::theme::is_slim() {
+        heads.clone().map(|h| (h.chars().count() as f32 * 12. * 0.6 + 14.).ceil().clamp(56., 110.))
+    } else {
+        [110.; 2]
+    };
+    let col = move |k: usize, text: SharedString| div().w(px(cw[k])).flex_shrink_0().flex().justify_center().child(text);
     let header = div()
         .flex()
         .items_center()
@@ -1547,9 +1541,9 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(c(0x8a8a8a))
-        .child(div().flex_1().child(t::settings_presence_doing().to_uppercase()))
-        .child(col(t::settings_presence_contacts()))
-        .child(col(t::settings_presence_communities()));
+        .child(div().flex_1().min_w_0().child(t::settings_presence_doing().to_uppercase()))
+        .child(col(0, heads[0].clone()))
+        .child(col(1, heads[1].clone()));
     let rows: [(SharedString, SharedString, [(&'static str, &'static str); 2]); 4] = [
         (t::settings_presence_playing(), t::settings_presence_playing_hint(), [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
         (t::settings_presence_voice(), t::settings_presence_voice_hint(), [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
@@ -1572,18 +1566,14 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         for (k, (id, key)) in cells.into_iter().enumerate() {
             let value = s.on.get(key).copied().unwrap_or(false);
             let enabled = k == 0 || !private;
-            row = row.child(div().w(px(cw)).flex_shrink_0().flex().justify_center().child(tick(id, value, enabled, key, on)));
+            row = row.child(div().w(px(cw[k])).flex_shrink_0().flex().justify_center().child(tick(id, value, enabled, key, on)));
         }
         grid = grid.child(row);
     }
     div()
         .flex()
         .flex_col()
-        .child(if slim {
-            stacked_line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on).into_any_element()
-        } else {
-            line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on).into_any_element()
-        })
+        .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
         .child(grid)
         .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
         // Names Nostr: only for those who asked to see the plumbing.
@@ -1632,24 +1622,40 @@ fn line(
             click(on, move || Act::Help(help)),
         ));
     }
+    fit(name, control).mb(px(10.))
+}
+
+/// A label beside its control while both fit whole; past that the control drops under the label
+/// instead of squeezing it, and a [`pick_box`] there spans the row.
+fn fit(name: gpui::Div, control: impl IntoElement) -> gpui::Div {
     div()
         .min_h(px(36.))
-        .mb(px(10.))
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_between()
-        .gap(px(12.))
-        .child(name)
+        .gap_x(px(12.))
+        .gap_y(px(8.))
+        .child(name.flex_grow(LABEL_GROW).flex_shrink(1.).min_w_0())
         .child(control)
 }
 
-/// A label over its control: phones, where the two side by side would wrap the label.
-fn stacked_line(id: &str, label: impl Into<SharedString>, help: Option<&'static str>, control: AnyElement, on: &OnAct) -> impl IntoElement {
-    let mut name = div().flex().items_center().gap(px(6.)).text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(label.into());
-    if let Some(help) = help {
-        name = name.child(info(SharedString::from(format!("{id}-info")), click(on, move || Act::Help(help))));
-    }
-    div().mb(px(12.)).flex().flex_col().gap(px(8.)).child(name).child(div().w_full().child(control))
+/// Beside a label a [`pick_box`]'s grow of 1 takes a share too small to see; alone, the whole row.
+const LABEL_GROW: f32 = 1000.;
+
+/// A select at the width its longest choice needs, spanning its row once [`fit`] wraps it.
+fn pick_box(width: f32, select: impl IntoElement) -> gpui::Div {
+    div().flex_basis(px(width)).flex_grow(1.).flex_shrink(1.).min_w(px(120.)).child(select)
+}
+
+/// The width a select needs to show its longest choice whole, and never under `floor`.
+fn natural(choices: &[crate::kit::Choice], font: f32, lead: bool, floor: f32) -> f32 {
+    let em = |ch: char| if ch as u32 >= 0x1100 && !matches!(ch as u32, 0x2000..=0x2BFF) { 1.0 } else { 0.6 };
+    let longest = choices.iter().map(|c| c.label.chars().map(em).sum::<f32>()).fold(0., f32::max);
+    // Padding, border, caret and their gaps; a lead mark adds its own and a gap.
+    let need = (longest * font + if lead { 70. } else { 44. }).ceil();
+    // Phones size to the choices, so a short set stays beside its label.
+    if crate::theme::is_slim() { need.max(120.) } else { need.max(floor) }
 }
 
 /// Notification privacy as two bits: 1 hides the sender, 2 hides the message.
@@ -1738,7 +1744,7 @@ fn streamer_block(s: &Settings, on: &OnAct) -> AnyElement {
             s.flipped.contains("streamer_on"),
             click(on, move || Act::Toggle("streamer_on", !live)),
         )));
-    let select = div().w(px(180.)).min_w(px(110.)).flex_shrink(1.).child(crate::kit::select_with(
+    let select = pick_box(natural(streamer_levels(), 12., false, 180.), crate::kit::select_with(
         "streamer-notif",
         f32::INFINITY,
         12.,
@@ -1984,7 +1990,7 @@ fn dropdown(
     dropdown_w(id, 230., choices, value, s, on)
 }
 
-/// 230px, giving way when the row runs short (`.vselect` shrinks like any flex item).
+/// At least `width`, wider when a choice needs it; see [`pick_box`].
 fn dropdown_w(
     id: &'static str,
     width: f32,
@@ -1993,7 +1999,7 @@ fn dropdown_w(
     s: &Settings,
     on: &OnAct,
 ) -> AnyElement {
-    div().w(px(width)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_with(
+    pick_box(natural(choices, 12., false, width), crate::kit::select_with(
         id,
         f32::INFINITY,
         12.,
@@ -2053,47 +2059,43 @@ fn notifications_block(s: &Settings, on: &OnAct) -> AnyElement {
         .children(NOTIFY.iter().map(|t| row(s, t.key, on, false)))
         .child(
             // `#notif-privacy-group` keeps the form group's 15px.
-            div()
-                .min_h(px(36.))
-                .mb(px(15.))
-                .flex()
-                .when(s.narrow, |d| d.flex_col().items_stretch())
-                .when(!s.narrow, |d| d.items_center().justify_between())
-                .gap(px(10.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_size(px(16.))
-                        .line_height(px(19.))
-                        .text_color(c(0xffffff))
-                        .child(t::settings_notif_privacy())
-                        .child(info(
-                            "notif-privacy-info",
-                            click(on, || Act::Help("notifPrivacy")),
-                        )),
-                )
-                .child(privacy),
+            fit(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(16.))
+                    .line_height(px(19.))
+                    .text_color(c(0xffffff))
+                    .child(div().min_w_0().flex_shrink(1.).child(t::settings_notif_privacy()))
+                    .child(info(
+                        "notif-privacy-info",
+                        click(on, || Act::Help("notifPrivacy")),
+                    )),
+                privacy,
+            )
+            .mb(px(15.)),
         )
         .child(
-            div()
-                .min_h(px(36.))
-                .when(choice == "custom", |d| d.mb(px(15.)))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex_grow(1.)
-                        .flex_shrink_0()
-                        .text_size(px(16.))
-                        .line_height(px(24.))
-                        .text_color(c(0xffffff))
-                        .child(t::settings_notif_sound()),
-                )
-                .child(preview)
-                .child(dropdown("notif-sound", sounds(), choice, s, on)),
+            fit(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_grow(1.)
+                            .min_w_0()
+                            .text_size(px(16.))
+                            .line_height(px(24.))
+                            .text_color(c(0xffffff))
+                            .child(t::settings_notif_sound()),
+                    )
+                    .child(preview),
+                dropdown("notif-sound", sounds(), choice, s, on),
+            )
+            .gap_x(px(8.))
+            .when(choice == "custom", |d| d.mb(px(15.))),
         );
     if choice == "custom" {
         let name = s
@@ -2657,9 +2659,9 @@ fn video_qualities() -> &'static [crate::kit::Choice] {
 fn storage_block(s: &Settings, on: &OnAct) -> AnyElement {
     let auto = s.on.get("auto_download_enabled").copied().unwrap_or(true);
     let limit = s.auto_limit.to_string();
-    let select = crate::kit::select_with(
+    let select = pick_box(natural(limits(), 12., false, 120.), crate::kit::select_with(
         "auto-limit",
-        120.,
+        f32::INFINITY,
         12.,
         limits(),
         &[],
@@ -2673,7 +2675,8 @@ fn storage_block(s: &Settings, on: &OnAct) -> AnyElement {
             let on = on.clone();
             move |v, w, cx| on(Act::Pick("auto-limit", v), w, cx)
         },
-    );
+    ))
+    .into_any_element();
     let clear = small_button(
         "clear-storage",
         if s.clearing { t::settings_storage_clearing() } else { t::settings_storage_clear() },
@@ -2701,9 +2704,9 @@ fn storage_block(s: &Settings, on: &OnAct) -> AnyElement {
         .when(shows_plain(s), |d| d.child(div().mt(px(5.)).child(row(s, "keep_unencrypted", on, false))))
         .when(cfg!(target_os = "android"), |d| d.child(div().mt(px(5.)).child(row(s, "gallery_shown", on, false))))
         .when(crate::message::video_compression::available(), |d| {
-            let select = crate::kit::select_with(
+            let select = pick_box(natural(video_qualities(), 12., false, 120.), crate::kit::select_with(
                 "video-quality",
-                120.,
+                f32::INFINITY,
                 12.,
                 video_qualities(),
                 &[],
@@ -2717,7 +2720,8 @@ fn storage_block(s: &Settings, on: &OnAct) -> AnyElement {
                     let on = on.clone();
                     move |v, w, cx| on(Act::Pick("video-quality", v), w, cx)
                 },
-            );
+            ))
+            .into_any_element();
             d.child(line("video-quality", t::settings_video_quality(), Some("videoQuality"), select, on))
         })
         .when_some(s.moving.as_ref(), |d, (count, plain)| {
@@ -2763,29 +2767,19 @@ fn st_row(
     action: AnyElement,
     on: &OnAct,
 ) -> AnyElement {
-    div()
-        .min_h(px(36.))
-        .mb(px(10.))
+    let name = div()
         .flex()
         .items_center()
-        .justify_between()
-        .gap(px(12.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(16.))
-                .line_height(px(24.))
-                .text_color(c(0xffffff))
-                .child(label.into())
-                .child(info(
-                    SharedString::from(format!("{id}-info")),
-                    click(on, move || Act::Help(help)),
-                )),
-        )
-        .child(action)
-        .into_any_element()
+        .gap(px(6.))
+        .text_size(px(16.))
+        .line_height(px(24.))
+        .text_color(c(0xffffff))
+        .child(div().min_w_0().flex_shrink(1.).child(label.into()))
+        .child(info(
+            SharedString::from(format!("{id}-info")),
+            click(on, move || Act::Help(help)),
+        ));
+    fit(name, action).mb(px(10.)).into_any_element()
 }
 
 /// A connection's state in words, with its icon: `.st-page .relay-status`.
@@ -3446,32 +3440,19 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         ),
         _ => None,
     };
-    let version_row = div()
-        .min_h(px(36.))
-        .mb(px(10.))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(12.))
-        .text_size(px(16.))
-        .line_height(px(24.))
-        .text_color(c(0xffffff))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(t::settings_update_current())
-                .child(info("upd-info", click(on, || Act::Help("updates")))),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .children(badge)
-                .child(current.display()),
-        );
+    let version_row = fit(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(t::settings_update_current())
+            .child(info("upd-info", click(on, || Act::Help("updates")))),
+        div().flex().items_center().gap(px(8.)).children(badge).child(current.display()),
+    )
+    .mb(px(10.))
+    .text_size(px(16.))
+    .line_height(px(24.))
+    .text_color(c(0xffffff));
     let mut col = div()
         .flex()
         .flex_col()
@@ -3770,7 +3751,8 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
         })
         .collect();
     let disabled: Vec<&str> = v.models.iter().filter(|m| v.memory_mb < m.ram as u64).map(|m| m.name).collect();
-    let select = div().w(px(230.)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_with(
+    let width = natural(&choices, 12., false, 230.);
+    let select = div().flex_1().min_w_0().child(crate::kit::select_with(
         "whisper-model",
         f32::INFINITY,
         12.,
@@ -3865,12 +3847,7 @@ fn voice_block(s: &Settings, on: &OnAct) -> AnyElement {
     let model = div()
         .mb(px(10.))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(label)
-                .child(div().flex().items_center().gap(px(8.)).min_w_0().flex_shrink(1.).children(trash).child(select)),
+            fit(label, pick_box(width + if trash.is_some() { 36. } else { 0. }, div().flex().items_center().gap(px(8.)).children(trash).child(select))),
         )
         .child(div().mt(px(8.)).min_h(px(24.)).text_size(px(14.)).line_height(px(24.)).children(status));
     let action: Option<AnyElement> = if busy {
