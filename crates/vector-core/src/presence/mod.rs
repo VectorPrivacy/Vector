@@ -86,6 +86,31 @@ pub(crate) fn device() -> Device {
     runtime().lock().unwrap_or_else(|e| e.into_inner()).device.unwrap_or(Device::Desktop)
 }
 
+/// The runtime presence started on: its setters are called from UI threads too.
+#[cfg(not(target_arch = "wasm32"))]
+static HANDLE: Mutex<Option<tokio::runtime::Handle>> = Mutex::new(None);
+
+/// Start presence work from any thread. Apps call the setters from their UI thread, where a bare
+/// tokio spawn panics, and a panic inside a click handler aborts the whole app. False when there
+/// is no runtime to start it on yet (presence hasn't started): the work is dropped.
+pub(crate) fn spawn<F>(fut: F) -> bool
+where
+    F: std::future::Future<Output = ()> + crate::rt::MaybeSend + 'static,
+{
+    #[cfg(not(target_arch = "wasm32"))]
+    if !crate::rt::can_spawn() {
+        let Some(handle) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+            crate::log_warn!("[Presence] no runtime yet: dropped background work");
+            return false;
+        };
+        let _inside = handle.enter();
+        crate::db::spawn_bound(fut);
+        return true;
+    }
+    crate::db::spawn_bound(fut);
+    true
+}
+
 pub(crate) fn now_ms() -> u64 {
     crate::clock::now_ms()
 }
@@ -217,6 +242,10 @@ pub(crate) async fn ensure_relays(client: &Client, relays: &[String], cap: usize
 
 /// Start presence for the live session. Idempotent. Call once the synced prefs are reconciled.
 pub fn start(device: Device) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
+    }
     {
         let rt = runtime();
         let mut g = rt.lock().unwrap_or_else(|e| e.into_inner());
@@ -227,7 +256,7 @@ pub fn start(device: Device) {
         g.device = Some(device);
     }
     store::update(|_| ());
-    crate::db::spawn_bound(async {
+    spawn(async {
         // Clients that never reconcile every synced list (bots) still need this one before
         // minting a root, or two devices could each mint their own.
         if !crate::synced_prefs::is_hydrated(crate::synced_prefs::Pref::Presence) {
@@ -242,6 +271,7 @@ pub fn start(device: Device) {
         watch::start();
         grants::start();
         cards::start();
+        reseed::resume();
     });
 }
 
@@ -322,7 +352,7 @@ fn music_public(track: Option<Activity>) {
     }).is_some_and(|p| cfg.players_off.contains(p)) {
         return;
     }
-    crate::db::spawn_bound(async move {
+    spawn(async move {
         let Some(client) = crate::state::nostr_client() else { return };
         let now = now_secs();
         let builder = match track {
@@ -540,4 +570,30 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
         }
     }
     None
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    /// Switching "Who sees your status" from the UI thread aborted the app: the re-seed it asks
+    /// for spawned with no runtime there, and a panic in a click handler can't unwind.
+    #[test]
+    fn setters_from_a_ui_thread_never_panic() {
+        assert!(!crate::rt::can_spawn(), "the test thread stands in for a UI thread");
+        *HANDLE.lock().unwrap() = None;
+        assert!(!spawn(async {}), "before presence starts, work is dropped, not a panic");
+        reseed::request(Audience::Communities);
+
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        *HANDLE.lock().unwrap() = Some(rt.handle().clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(spawn(async move {
+            let _ = tx.send(());
+        }));
+        rx.recv_timeout(std::time::Duration::from_secs(5)).expect("ran on presence's runtime");
+        reseed::resume();
+        reseed::request(Audience::Dot);
+        *HANDLE.lock().unwrap() = None;
+    }
 }

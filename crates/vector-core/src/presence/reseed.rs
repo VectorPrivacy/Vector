@@ -40,7 +40,14 @@ pub fn request(a: Audience) {
         first
     };
     if first {
-        crate::db::spawn_bound(async {
+        drain();
+    }
+}
+
+/// Run what's pending. A request made before presence had a runtime waits here for [`resume`].
+fn drain() {
+    // False before presence starts: the request stays pending for `resume`.
+    let _ = super::spawn(async {
             crate::rt::time::sleep(COALESCE).await;
             let due: Vec<Audience> = std::mem::take(&mut *pending().0.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
             for a in due {
@@ -49,6 +56,12 @@ pub fn request(a: Audience) {
                 }
             }
         });
+}
+
+/// Presence started: run any re-seed asked for before it could.
+pub(super) fn resume() {
+    if !pending().0.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        drain();
     }
 }
 
@@ -118,7 +131,7 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
 
 /// An envelope from someone this device watches: switch to the new key if it holds an entry.
 pub(super) fn received(npub: String, sender: PublicKey, held: ViewKey, ev: Event) {
-    crate::db::spawn_bound(async move {
+    super::spawn(async move {
         let Some(old) = super::store::with(|s| s.grants.get(&npub).cloned()) else { return };
         if old.view().as_ref() != Some(&held) {
             return;

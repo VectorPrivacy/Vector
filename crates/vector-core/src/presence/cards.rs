@@ -193,7 +193,7 @@ pub(super) fn on_changed(before: Show, after: Show) {
 }
 
 pub(super) fn start() {
-    crate::db::spawn_bound(async {
+    super::spawn(async {
         let wake = super::waker::<Wake>();
         while super::started() && !crate::db::session_stopped() {
             reconcile().await;
@@ -251,7 +251,7 @@ async fn reconcile() {
         let Some(delay) = due else { continue };
         if delay > 0 {
             let cid2 = cid.clone();
-            crate::db::spawn_bound(async move {
+            super::spawn(async move {
                 crate::rt::time::sleep(Duration::from_secs(delay)).await;
                 if let Some(c) = held_by_id(&cid2) {
                     post(&c, aud).await;
