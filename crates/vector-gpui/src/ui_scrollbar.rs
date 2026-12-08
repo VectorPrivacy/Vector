@@ -71,8 +71,8 @@ impl VectorApp {
             }
             Ev::Up(y) => {
                 let p = bar.at(y, bar.grab);
-                // Let go over the track: still on it.
-                let inside = (0. ..=th).contains(&y);
+                // Let go over the track: still on it, unless a finger let go (touch has no hover).
+                let inside = (0. ..=th).contains(&y) && !cfg!(target_os = "android");
                 bar.hover = inside.then_some(y);
                 self.bar_seek(p, true, cx);
             }
