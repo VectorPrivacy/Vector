@@ -23902,6 +23902,8 @@ impl VectorApp {
                     if !this.live {
                         return;
                     }
+                    // On this thread: macOS delivers the players' broadcasts to its run loop.
+                    crate::listening::start();
                     let active = this.window_active;
                     let idle = crate::presence::idle(this.last_input, active);
                     if idle != this.idle {

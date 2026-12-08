@@ -1,0 +1,311 @@
+//! What a music app is playing, for the Listening activity. Off until the user turns it on, and
+//! read only from dedicated music apps, by the id the OS reports for the player: never a browser,
+//! a generic video player or a file opened in a viewer.
+//!
+//! macOS hears Spotify and Apple Music through the notifications they broadcast; Linux reads MPRIS
+//! over D-Bus; Windows reads the system's media sessions.
+
+use std::sync::Mutex;
+
+use vector_core::presence::Activity;
+
+/// A track as a player reports it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Track {
+    /// The player, as the OS names it: a bundle id, an MPRIS bus name, an AppUserModelId.
+    pub player: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: u64,
+    pub position_ms: u64,
+    pub playing: bool,
+}
+
+/// Dedicated music apps, by a fragment of the id each OS reports. Browsers, video players and
+/// viewers are never on it, and nothing a user removes can bring one back.
+const MUSIC_APPS: &[&str] = &[
+    "spotify",
+    "com.apple.music",
+    "applemusic",
+    "tidal",
+    "deezer",
+    "youtube-music",
+    "youtubemusic",
+    "amazon.music",
+    "amazonmusic",
+    "qobuz",
+    "plexamp",
+    "foobar2000",
+    "cider",
+    "rhythmbox",
+    "strawberry",
+    "elisa",
+    "lollypop",
+    "audacious",
+    "clementine",
+    "amarok",
+    "feishin",
+    "supersonic",
+    "spotube",
+];
+
+/// Never music, whatever else their id contains.
+const NEVER: &[&str] = &[
+    "chrome", "chromium", "firefox", "safari", "edge", "brave", "opera", "vivaldi", "arc", "webkit", "vlc", "mpv",
+    "quicktime", "preview", "wmplayer", "mediaplayer", "totem", "celluloid", "kodi", "plex.media", "netflix",
+];
+
+pub fn is_music_app(player: &str) -> bool {
+    let p = player.to_ascii_lowercase();
+    !NEVER.iter().any(|n| p.contains(n)) && MUSIC_APPS.iter().any(|m| p.contains(m))
+}
+
+/// The last track reported, and when (ms), so a steady track sends nothing.
+static LAST: Mutex<Option<(Track, u64)>> = Mutex::new(None);
+
+/// Whether Listening is on for anyone: until it is, players aren't read at all.
+pub fn wanted() -> bool {
+    vector_core::presence::config::load().is_some_and(|c| c.act.listening.contacts || c.act.listening.communities)
+}
+
+/// A player's latest. Sends a change, a pause or resume, or a seek of over 2 s; a track that
+/// simply plays on is drawn by viewers from where it started.
+pub fn report(track: Option<Track>) {
+    let track = track.filter(|t| is_music_app(&t.player) && !t.title.trim().is_empty());
+    let now = vector_core::clock::now_ms();
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let unchanged = match (&*last, &track) {
+        (None, None) => true,
+        (Some((a, at)), Some(b)) => {
+            let predicted = if a.playing { a.position_ms + now.saturating_sub(*at) } else { a.position_ms };
+            a.player == b.player
+                && a.title == b.title
+                && a.artist == b.artist
+                && a.playing == b.playing
+                && predicted.abs_diff(b.position_ms) <= 2_000
+        }
+        _ => false,
+    };
+    if unchanged {
+        return;
+    }
+    *last = track.clone().map(|t| (t, now));
+    drop(last);
+    vector_core::presence::set_listening(track.map(|t| Activity::Listening {
+        title: t.title,
+        artist: t.artist.filter(|a| !a.is_empty()),
+        album: t.album.filter(|a| !a.is_empty()),
+        dur: t.duration_ms,
+        anchor: now,
+        pos: t.position_ms.min(if t.duration_ms > 0 { t.duration_ms } else { u64::MAX }),
+        paused: !t.playing,
+        art: None,
+        src: Some("system".into()),
+        player: Some(t.player),
+    }));
+}
+
+/// Start listening to the platform's players. Idempotent.
+pub fn start() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(platform::start);
+}
+
+#[cfg(target_os = "macos")]
+mod platform {
+    use super::Track;
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2_foundation::{NSDictionary, NSDistributedNotificationCenter, NSNotification, NSNumber, NSObject, NSString};
+    use std::ptr::NonNull;
+
+    /// (notification, the player's bundle id). Each app broadcasts its own state on every change.
+    const SOURCES: [(&str, &str); 2] = [
+        ("com.spotify.client.PlaybackStateChanged", "com.spotify.client"),
+        ("com.apple.Music.playerInfo", "com.apple.Music"),
+    ];
+
+    fn text(info: &NSDictionary<NSString, NSObject>, key: &str) -> Option<String> {
+        let v = info.objectForKey(&NSString::from_str(key))?;
+        let s = v.downcast::<NSString>().ok()?;
+        Some(s.to_string())
+    }
+
+    fn number(info: &NSDictionary<NSString, NSObject>, key: &str) -> Option<f64> {
+        let v = info.objectForKey(&NSString::from_str(key))?;
+        Some(v.downcast::<NSNumber>().ok()?.doubleValue())
+    }
+
+    fn track(player: &str, info: &NSDictionary<NSString, NSObject>) -> Option<Track> {
+        let state = text(info, "Player State")?;
+        if state == "Stopped" {
+            return None;
+        }
+        // Spotify's Duration is in ms and its position in s; Music's Total Time is in ms.
+        let duration_ms = number(info, "Duration").or_else(|| number(info, "Total Time")).unwrap_or(0.) as u64;
+        let position_ms = (number(info, "Playback Position").unwrap_or(0.) * 1000.) as u64;
+        Some(Track {
+            player: player.to_string(),
+            title: text(info, "Name")?,
+            artist: text(info, "Artist"),
+            album: text(info, "Album"),
+            duration_ms,
+            position_ms,
+            playing: state == "Playing",
+        })
+    }
+
+    pub fn start() {
+        let center = NSDistributedNotificationCenter::defaultCenter();
+        for (name, player) in SOURCES {
+            let block = RcBlock::new(move |note: NonNull<NSNotification>| {
+                if !super::wanted() {
+                    return;
+                }
+                let note = unsafe { note.as_ref() };
+                let info: Option<Retained<NSDictionary<NSString, NSObject>>> =
+                    note.userInfo().map(|d| unsafe { Retained::cast_unchecked(d) });
+                super::report(info.and_then(|i| track(player, &i)));
+            });
+            let observer = unsafe {
+                center.addObserverForName_object_queue_usingBlock(Some(&NSString::from_str(name)), None, None, &block)
+            };
+            // Observers live as long as the app does.
+            std::mem::forget(observer);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod platform {
+    use super::Track;
+    use std::collections::HashMap;
+    use zbus::blocking::{Connection, Proxy};
+    use zvariant::OwnedValue;
+
+    fn read(conn: &Connection, bus: &str) -> Option<Track> {
+        let p = Proxy::new(conn, bus, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player").ok()?;
+        let status: String = p.get_property("PlaybackStatus").ok()?;
+        if status == "Stopped" {
+            return None;
+        }
+        let meta: HashMap<String, OwnedValue> = p.get_property("Metadata").ok()?;
+        let s = |k: &str| meta.get(k).and_then(|v| String::try_from(v.clone()).ok());
+        let artist = meta
+            .get("xesam:artist")
+            .and_then(|v| Vec::<String>::try_from(v.clone()).ok())
+            .map(|a| a.join(", "))
+            .or_else(|| s("xesam:artist"));
+        let length_us = meta
+            .get("mpris:length")
+            .and_then(|v| i64::try_from(v.clone()).ok().or_else(|| u64::try_from(v.clone()).ok().map(|n| n as i64)))
+            .unwrap_or(0);
+        let position_us: i64 = p.get_property("Position").unwrap_or(0);
+        Some(Track {
+            player: bus.to_string(),
+            title: s("xesam:title")?,
+            artist,
+            album: s("xesam:album"),
+            duration_ms: (length_us.max(0) / 1000) as u64,
+            position_ms: (position_us.max(0) / 1000) as u64,
+            playing: status == "Playing",
+        })
+    }
+
+    fn poll(conn: &Connection) -> Option<Track> {
+        let dbus = Proxy::new(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus").ok()?;
+        let names: Vec<String> = dbus.call("ListNames", &()).ok()?;
+        let tracks: Vec<Track> = names
+            .iter()
+            .filter(|n| n.starts_with("org.mpris.MediaPlayer2.") && super::is_music_app(n))
+            .filter_map(|n| read(conn, n))
+            .collect();
+        tracks.iter().find(|t| t.playing).or(tracks.first()).cloned()
+    }
+
+    pub fn start() {
+        crate::thread::spawn(|| {
+            let Ok(conn) = Connection::session() else { return };
+            loop {
+                if super::wanted() {
+                    super::report(poll(&conn));
+                } else {
+                    super::report(None);
+                }
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+        });
+    }
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::Track;
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    };
+
+    fn poll() -> windows::core::Result<Option<Track>> {
+        let manager = Manager::RequestAsync()?.get()?;
+        let mut best: Option<Track> = None;
+        for session in manager.GetSessions()? {
+            let player = session.SourceAppUserModelId()?.to_string();
+            if !super::is_music_app(&player) {
+                continue;
+            }
+            let props = session.TryGetMediaPropertiesAsync()?.get()?;
+            let status = session.GetPlaybackInfo()?.PlaybackStatus()?;
+            if status != Status::Playing && status != Status::Paused {
+                continue;
+            }
+            let timeline = session.GetTimelineProperties()?;
+            // TimeSpans count 100 ns.
+            let ms = |t: windows::Foundation::TimeSpan| (t.Duration.max(0) / 10_000) as u64;
+            let t = Track {
+                player,
+                title: props.Title()?.to_string(),
+                artist: Some(props.Artist()?.to_string()),
+                album: Some(props.AlbumTitle()?.to_string()),
+                duration_ms: ms(timeline.EndTime()?),
+                position_ms: ms(timeline.Position()?),
+                playing: status == Status::Playing,
+            };
+            if t.playing || best.is_none() {
+                best = Some(t);
+            }
+        }
+        Ok(best)
+    }
+
+    pub fn start() {
+        crate::thread::spawn(|| loop {
+            if super::wanted() {
+                super::report(poll().ok().flatten());
+            } else {
+                super::report(None);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        });
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+mod platform {
+    pub fn start() {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_dedicated_music_apps_count() {
+        for yes in ["com.spotify.client", "com.apple.Music", "org.mpris.MediaPlayer2.spotify", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "org.mpris.MediaPlayer2.tidal-hifi", "foobar2000.exe"] {
+            assert!(is_music_app(yes), "{yes}");
+        }
+        for no in ["org.mpris.MediaPlayer2.firefox.instance_1_2", "com.google.Chrome", "org.mpris.MediaPlayer2.vlc", "com.apple.QuickTimePlayerX", "com.apple.Preview", "MSEdge", "org.mpris.MediaPlayer2.chromium.instance9", "org.mpris.MediaPlayer2.mpv"] {
+            assert!(!is_music_app(no), "{no}");
+        }
+    }
+}

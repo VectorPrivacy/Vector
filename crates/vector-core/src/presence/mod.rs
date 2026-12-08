@@ -299,7 +299,45 @@ pub fn set_playing(playing: Option<publish::Playing>) {
 
 /// The track a music player reports, or none. Only reported when Listening is on.
 pub fn set_listening(track: Option<Activity>) {
+    music_public(track.clone());
     publish::update(|i| i.listening = track);
+}
+
+/// "Share music publicly": NIP-38 `d=music`, so other Nostr clients show the track, expiring
+/// when it ends; a pause or stop clears it.
+fn music_public(track: Option<Activity>) {
+    let Some(cfg) = config::load() else { return };
+    if !cfg.music_public || !(cfg.act.listening.contacts || cfg.act.listening.communities) {
+        return;
+    }
+    if track.as_ref().and_then(|t| match t {
+        Activity::Listening { player, .. } => player.as_ref(),
+        _ => None,
+    }).is_some_and(|p| cfg.players_off.contains(p)) {
+        return;
+    }
+    crate::db::spawn_bound(async move {
+        let Some(client) = crate::state::nostr_client() else { return };
+        let now = now_secs();
+        let builder = match track {
+            Some(Activity::Listening { title, artist, dur, pos, paused: false, .. }) => {
+                let text = match artist {
+                    Some(a) => format!("{title} – {a}"),
+                    None => title,
+                };
+                let left = dur.saturating_sub(pos) / 1000;
+                let mut b = EventBuilder::new(Kind::Custom(30315), text).tag(Tag::identifier("music"));
+                if dur > 0 {
+                    b = b.tag(Tag::expiration(Timestamp::from_secs(now + left + 5)));
+                }
+                b
+            }
+            _ => EventBuilder::new(Kind::Custom(30315), "").tag(Tag::identifier("music")),
+        };
+        if let Err(e) = crate::sign_and_send(&client, builder).await {
+            crate::log_debug!("[Presence] public music status failed: {e}");
+        }
+    });
 }
 
 /// Re-read anything polled (the voice channel), now.
