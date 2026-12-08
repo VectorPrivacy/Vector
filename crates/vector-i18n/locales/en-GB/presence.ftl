@@ -36,7 +36,7 @@ presence-join-full = Full
 
 presence-block-shared-title = Hide your status there too?
 # $name is the person you blocked, $communities the Communities you share, comma separated.
-presence-block-shared-text = { $name } is in { $communities }. Anyone there can see your status, so they still could. Hide your status from those Communities too?
+presence-block-shared-text = { $name } is in { $communities }, where they can still see your status.
 presence-block-shared-hide = Hide it there
 presence-block-shared-keep = Keep showing it
 
@@ -63,14 +63,14 @@ settings-presence-playing = Playing
 settings-presence-voice = In voice
 settings-presence-listening = Listening
 settings-presence-listening-hint = Music apps only
-settings-presence-dot-note = Your Online, Away or Do Not Disturb dot always shows to whoever sees your status.
+settings-presence-dot-note = Your status dot always shows to them.
 settings-presence-reset = Reset who can see my status
 settings-presence-reset-button = Reset
 settings-presence-reset-done = Everyone who could see your status has been cut off, and your Contacts and Communities granted again.
-settings-help-presence = Your status
-settings-help-presence-text = Your Contacts and the Communities you're in see whether you're Online, Away or Busy, and what you're doing. It's encrypted for them alone: relays can't tell it's yours. Choose Contacts only to keep it from Communities. Blocking someone hides it from them at once.
-settings-help-presence-music = Listening
-settings-help-presence-music-text = Vector reads what a music app is playing, such as Spotify or Apple Music. Browsers, video players and files you open never count. Off until you turn it on. Sharing publicly also tells other Nostr apps, which anyone can read.
+settings-help-presence = Who sees your status
+settings-help-presence-text = Encrypted so only the people you choose can see it.
+settings-help-presence-music = Public music
+settings-help-presence-music-text = Other Nostr apps show what you're listening to, for anyone to see.
 
 ## A profile or Community's own status setting
 
