@@ -190,6 +190,8 @@ pub struct Tags {
     pub accent: Option<gpui::Hsla>,
     pub lyrics: Option<vector_media::lyrics::Lyrics>,
     pub chapters: Vec<vector_media::chapters::Chapter>,
+    /// The cover as Listening shares it: a tiny JPEG, base64.
+    pub share_art: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -289,6 +291,7 @@ impl Audio {
         let t = self.tags(att)?;
         let (title, artist) = (t.title.clone()?, t.artist.clone()?);
         Some(crate::listening::Track {
+            art: t.share_art.clone(),
             player: crate::listening::OWN_PLAYER.to_string(),
             title,
             artist: Some(artist),
@@ -915,6 +918,7 @@ fn tags_from(m: vector_media::tags::Meta) -> Tags {
     };
     let glow = band(104, 48, (100, 30));
     let glow_tall = band(60, 136, (100, 84));
+    let share_art = art.as_ref().and_then(share_art);
     let accent = cover
         .as_ref()
         .map(|_| small.as_ref().and_then(art_accent).unwrap_or(gpui::hsla(0., 0., 0.949, 1.)));
@@ -928,6 +932,7 @@ fn tags_from(m: vector_media::tags::Meta) -> Tags {
         glow_tall,
         accent,
         lyrics: m.lyrics,
+        share_art,
         chapters: m.chapters,
     }
 }
@@ -941,6 +946,21 @@ fn saturate(px: &mut image::Rgba<u8>, k: f32) {
 }
 
 /// `artAccent`: the weightiest hue among the art's saturated mid-tones, lifted to 68% light.
+/// A cover small enough to ride inside a presence slot: square, a few dozen pixels a side, a
+/// JPEG that fits [`vector_core::presence::wire::ART_IMG_MAX`] as base64.
+pub fn share_art(art: &image::DynamicImage) -> Option<String> {
+    for (side, q) in [(48, 60), (40, 55), (32, 45)] {
+        let small = art.resize_to_fill(side, side, image::imageops::FilterType::CatmullRom).into_rgb8();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, q).encode_image(&small).ok()?;
+        let b64 = vector_core::simd::base64::STANDARD.encode_to_string(&jpeg);
+        if b64.len() <= vector_core::presence::wire::ART_IMG_MAX {
+            return Some(b64);
+        }
+    }
+    None
+}
+
 fn art_accent(px: &image::RgbaImage) -> Option<gpui::Hsla> {
     let mut bins = [(0f32, 0f32, 0f32, 0f32); 12];
     let mut total = 0f32;

@@ -311,14 +311,24 @@ async fn tick(client: &Client) -> Duration {
 /// A slot for `content`; one too big for the cap drops its activities rather than going unsent,
 /// so the dot stays live whatever an app put in its details.
 fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, slot: &str, n: u64, content: &Content, now_s: u64) -> Result<Event, String> {
-    match wire::slot_event(&seed.day_keys(day), view, day, slot, n, content, now_s, wire::EXPIRY_SECS) {
-        Err(e) if !content.act.is_empty() => {
-            crate::log_warn!("[Presence] {e}: sent without activities");
-            let bare = Content { act: Vec::new(), ..content.clone() };
-            wire::slot_event(&seed.day_keys(day), view, day, slot, n, &bare, now_s, wire::EXPIRY_SECS)
-        }
-        r => r,
+    let build = |c: &Content| wire::slot_event(&seed.day_keys(day), view, day, slot, n, c, now_s, wire::EXPIRY_SECS);
+    let Err(e) = build(content) else { return build(content) };
+    if content.act.is_empty() {
+        return Err(e);
     }
+    // First without cover art, then without activities at all.
+    let mut lean = content.clone();
+    for a in &mut lean.act {
+        if let Activity::Listening { art, .. } = a {
+            *art = None;
+        }
+    }
+    if let Ok(ev) = build(&lean) {
+        crate::log_warn!("[Presence] {e}: sent without cover art");
+        return Ok(ev);
+    }
+    crate::log_warn!("[Presence] {e}: sent without activities");
+    build(&Content { act: Vec::new(), ..content.clone() })
 }
 
 async fn run() {

@@ -377,7 +377,11 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     let icon;
     if let Some(Activity::Playing { name, details, state, party, .. }) = view.act.iter().find(|a| matches!(a, Activity::Playing { .. })) {
         let game = store_game(store, view);
-        icon = match game.as_ref().and_then(|g| g.icon.clone()) {
+        let held = view.act.iter().find_map(|a| match a {
+            Activity::Playing { app: Some(app), .. } => local_icon(app),
+            _ => None,
+        });
+        icon = match game.as_ref().and_then(|g| g.icon.clone()).or(held) {
             Some(p) => tile(gpui::StyledImage::object_fit(crate::pic::img(p).size_full(), gpui::ObjectFit::Cover).into_any_element()),
             None => tile(glyph("icons/gamepad.svg")),
         };
@@ -388,8 +392,11 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         if let Some([n, max]) = party {
             lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
         }
-    } else if let Some(Activity::Listening { title, artist, album, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
-        icon = tile(glyph("ui/call-headset.svg"));
+    } else if let Some(Activity::Listening { title, artist, album, art, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
+        icon = match art.as_ref().and_then(|a| a.img.as_deref()).and_then(cover) {
+            Some(img) => tile(crate::pic::img(img).size_full().into_any_element()),
+            None => tile(glyph("ui/call-headset.svg")),
+        };
         lines = lines.child(marquee("rp-title", title.clone(), 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
         lines = lines.children(artist.clone().map(|a| marquee("rp-artist", a, 12.5, gpui::FontWeight::NORMAL, soft, text_w, bg)));
         lines = lines.children(album.clone().map(|a| marquee("rp-album", a, 12., gpui::FontWeight::NORMAL, faint, text_w, bg)));
@@ -421,10 +428,46 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
                         .bg(crate::theme::white_a(0.1))
                         .child(div().h_full().rounded(px(2.)).bg(c(ONLINE)).w(gpui::relative(frac.clamp(0., 1.)))),
                 )
-                .child(div().flex().justify_between().text_size(px(10.5)).text_color(faint).child(at).child(len)),
+                .child(div().flex().justify_between().text_size(px(10.5)).line_height(px(12.)).text_color(faint).child(at).child(len)),
         );
     }
     Some(card.children(join))
+}
+
+thread_local! {
+    /// Covers decoded from slots, by their text: a handful at a time.
+    static COVERS: RefCell<std::collections::HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>> = RefCell::default();
+}
+
+/// A slot's tiny cover, decoded once.
+fn cover(b64: &str) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    COVERS.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(hit) = c.get(b64) {
+            return hit.clone();
+        }
+        if c.len() > 32 {
+            c.clear();
+        }
+        let img = vector_core::simd::base64::STANDARD
+            .decode_to_vec(b64)
+            .ok()
+            .and_then(|bytes| crate::media::decode_bounded(&bytes))
+            .filter(|i| i.width() <= 128 && i.height() <= 128)
+            .map(|i| std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(crate::media::to_bgra(i.into_rgba8()))])));
+        c.insert(b64.to_string(), img.clone());
+        img
+    })
+}
+
+/// A Mini App's icon this device already holds, by the package hash its slot names: a game
+/// opened here (from a chat, say) draws its own icon even off the App Store.
+fn local_icon(app: &str) -> Option<std::path::PathBuf> {
+    if app.len() != 64 || !app.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let file = vector_core::get_app_data_dir().ok()?.join("cache").join("miniapp_icons").join(format!("xdc-{}.png", app.to_ascii_lowercase()));
+    file.is_file().then_some(file)
 }
 
 /// One line of text that never wraps: as is when it fits, otherwise scrolling left on a loop,
@@ -723,6 +766,17 @@ pub fn demo(store: &mut Store) {
     // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere.
     let only = std::env::var("VECTOR_PRESENCE").unwrap_or_default();
     let game_id = store.fixture_market.first().map(|a| a.id.clone());
+    // `VECTOR_PRESENCE_GAME=name|details|state`, `VECTOR_PRESENCE_TRACK=title|artist|album|ms` and
+    // `VECTOR_PRESENCE_ART=<image>`: real metadata for review shots.
+    let parts = |var: &str| std::env::var(var).ok().map(|v| v.split('|').map(str::to_string).collect::<Vec<_>>());
+    let game = parts("VECTOR_PRESENCE_GAME");
+    let track = parts("VECTOR_PRESENCE_TRACK");
+    let art = std::env::var_os("VECTOR_PRESENCE_ART")
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| crate::media::decode_bounded(&b))
+        .and_then(|i| crate::audio::share_art(&i))
+        .map(|img| vector_core::presence::wire::Art { th: None, url: None, img: Some(img) });
+    let field = |p: &Option<Vec<String>>, i: usize, or: &str| p.as_ref().and_then(|p| p.get(i).cloned()).unwrap_or_else(|| or.to_string());
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
         let i = match only.as_str() {
@@ -738,11 +792,11 @@ pub fn demo(store: &mut Store) {
         };
         let act = match i % 7 {
             0 => vec![Activity::Playing {
-                name: "Chess".into(), // i18n-exempt: fixture data
+                name: field(&game, 0, "Chess"), // i18n-exempt: fixture data
                 app: None,
                 store: game_id.clone(),
-                details: Some("Ranked match against the club champion, best of five".into()), // i18n-exempt: fixture data
-                state: Some("Round 3 of 5".into()), // i18n-exempt: fixture data
+                details: Some(field(&game, 1, "Ranked match against the club champion, best of five")), // i18n-exempt: fixture data
+                state: Some(field(&game, 2, "Round 3 of 5")), // i18n-exempt: fixture data
                 start: Some(now - 754_000),
                 end: None,
                 party: Some([2, 4]),
@@ -750,14 +804,14 @@ pub fn demo(store: &mut Store) {
                 join: Some("members".into()), // i18n-exempt: fixture data
             }],
             3 => vec![Activity::Listening {
-                title: "Midnight City (Extended Version, Remastered for the Anniversary Edition)".into(), // i18n-exempt: fixture data
-                artist: Some("M83".into()), // i18n-exempt: fixture data
-                album: Some("Hurry Up, We're Dreaming".into()), // i18n-exempt: fixture data
-                dur: 243_000,
+                title: field(&track, 0, "Midnight City (Extended Version, Remastered for the Anniversary Edition)"), // i18n-exempt: fixture data
+                artist: Some(field(&track, 1, "M83")), // i18n-exempt: fixture data
+                album: Some(field(&track, 2, "Hurry Up, We're Dreaming")), // i18n-exempt: fixture data
+                dur: field(&track, 3, "243000").parse().unwrap_or(243_000),
                 anchor: now,
-                pos: 31_000,
+                pos: 74_000,
                 paused: false,
-                art: None,
+                art: art.clone(),
                 src: Some("system".into()),
                 player: None,
             }],
@@ -771,6 +825,20 @@ pub fn demo(store: &mut Store) {
 #[cfg(test)]
 mod tests {
     use gpui::AssetSource as _;
+
+    /// Even a noisy cover fits a slot, and comes back out as an image.
+    #[test]
+    fn a_shared_cover_fits_and_decodes() {
+        let mut seed = 7u32;
+        let noisy = image::RgbaImage::from_fn(600, 600, |_, _| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let b = seed.to_le_bytes();
+            image::Rgba([b[0], b[1], b[2], 255])
+        });
+        let b64 = crate::audio::share_art(&image::DynamicImage::ImageRgba8(noisy)).expect("fits at some size");
+        assert!(b64.len() <= vector_core::presence::wire::ART_IMG_MAX);
+        assert!(super::cover(&b64).is_some());
+    }
 
     /// Every icon status draws is one the app ships: "icons/" is the shared Tauri folder and
     /// "ui/" this client's own, and a path in the wrong one draws nothing at all.

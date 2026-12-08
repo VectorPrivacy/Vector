@@ -61,7 +61,14 @@ pub struct Art {
     pub th: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The cover itself, tiny: a base64 JPEG of a few dozen pixels a side, sent inside the
+    /// sealed slot so viewers draw it without fetching anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub img: Option<String>,
 }
+
+/// The largest cover a slot carries, as base64.
+pub const ART_IMG_MAX: usize = 1500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
@@ -157,6 +164,12 @@ impl Activity {
                 if let Some(a) = art.as_mut() {
                     a.th = a.th.as_deref().map(|s| clean(s, 64));
                     a.url = a.url.as_deref().filter(|u| u.starts_with("https://") && u.len() <= 512).map(str::to_string);
+                    // A JPEG's base64 opens "/9j/": nothing else is drawn.
+                    a.img = a.img.take().filter(|i| {
+                        i.len() <= ART_IMG_MAX
+                            && i.starts_with("/9j/")
+                            && i.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+                    });
                 }
                 (!title.is_empty()).then_some(())?;
             }
@@ -423,6 +436,30 @@ pub fn reseed_find(body: &str, ck: &ConversationKey, old: &ViewKey) -> Option<(u
 mod tests {
     use super::*;
     use crate::presence::keys::{Audience, Root};
+
+    #[test]
+    fn only_a_small_jpeg_cover_is_kept() {
+        let track = |img: &str| Activity::Listening {
+            title: "Song".into(),
+            artist: None,
+            album: None,
+            dur: 1,
+            anchor: 0,
+            pos: 0,
+            paused: false,
+            art: Some(Art { th: None, url: None, img: Some(img.into()) }),
+            src: None,
+            player: None,
+        };
+        let img_of = |a: Activity| match a {
+            Activity::Listening { art, .. } => art.and_then(|a| a.img),
+            _ => None,
+        };
+        assert!(img_of(track("/9j/4AAQSkZJRg==").sanitized().unwrap()).is_some());
+        assert!(img_of(track("iVBORw0KGgo=").sanitized().unwrap()).is_none(), "not a JPEG");
+        assert!(img_of(track("/9j/<script>").sanitized().unwrap()).is_none(), "not base64");
+        assert!(img_of(track(&format!("/9j/{}", "A".repeat(ART_IMG_MAX))).sanitized().unwrap()).is_none(), "too big");
+    }
 
     #[test]
     fn slots_seal_and_open_for_the_day() {
