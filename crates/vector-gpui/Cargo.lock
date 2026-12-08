@@ -13736,6 +13736,7 @@ dependencies = [
  "nostr-parse",
  "nostr-sdk",
  "nostr-verify",
+ "openh264",
  "rand 0.8.8",
  "reqwest",
  "resvg 0.48.1",

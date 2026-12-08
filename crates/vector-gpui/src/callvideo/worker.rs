@@ -11,9 +11,9 @@ use web_time::Instant;
 use bytes::Bytes;
 use openh264::OpenH264API;
 use openh264::decoder::Decoder;
-use openh264::encoder::{BitRate, Encoder, EncoderConfig, FrameRate, FrameType, RateControlMode, UsageType, VuiConfig};
-use openh264::formats::{YUVSlices, YUVSource};
+use openh264::formats::YUVSource;
 use tokio::sync::mpsc;
+use vector_core::calls::h264::{Gate, Rate, Sender};
 use vector_core::calls::link::{FromLink, KIND_CONTROL, KIND_FRAME, KIND_PEER_FRAME, ToLink};
 use vector_core::calls::wire::{VIDEO_HEADER_LEN, VIDEO_KEY, VIDEO_SCREEN, VideoCodec, VideoHeader, VideoKind};
 
@@ -21,93 +21,12 @@ use super::yuv::{self, I420};
 use super::{In, Pic, Pictures, Wake};
 
 const PEER_TAG_LEN: usize = 32;
-const MAX_FRAME: usize = 1024 * 1024;
 const MAX_DECODE_PX: usize = 4096 * 2304;
 /// Our own thumbnail is a corner tile: a 320-wide picture at 15 fps is all it shows.
 const PREVIEW_W: usize = 320;
 const PREVIEW_GAP: Duration = Duration::from_millis(66);
 
 const KINDS: [VideoKind; 2] = [VideoKind::Camera, VideoKind::Screen];
-
-#[derive(Clone, Copy)]
-struct Spec {
-    fps: u32,
-    kbps: u32,
-    target: (u32, u32),
-    max_h: u32,
-}
-
-#[derive(Clone, Copy)]
-struct Rate {
-    kbps: u32,
-    width: u32,
-    height: u32,
-    fps: u32,
-}
-
-struct Outgoing {
-    kind: VideoKind,
-    spec: Option<Spec>,
-    enc: Option<Encoder>,
-    enc_size: (usize, usize),
-    seq: u32,
-    skip_next: bool,
-    force_key: bool,
-    last_sent: Option<u64>,
-    frames: u32,
-    bytes: u64,
-    preview_at: Option<Instant>,
-    rate: Option<Rate>,
-}
-
-impl Outgoing {
-    fn new(kind: VideoKind) -> Self {
-        Self { kind, spec: None, enc: None, enc_size: (0, 0), seq: 0, skip_next: false, force_key: true, last_sent: None, frames: 0, bytes: 0, preview_at: None, rate: None }
-    }
-
-    /// The rung's size for a camera, turned for one held upright; at most the rung's height
-    /// for a screen. Always even, never upscaled.
-    fn target(&self, cw: usize, ch: usize) -> (usize, usize) {
-        let Some(c) = self.spec else { return (0, 0) };
-        let (mut w, mut h) = (cw, ch);
-        if self.kind == VideoKind::Screen {
-            if c.max_h > 0 && ch > c.max_h as usize {
-                w = (cw as f32 * c.max_h as f32 / ch as f32).round() as usize;
-                h = c.max_h as usize;
-            }
-        } else if c.target.0 > 0 && c.target.1 > 0 {
-            let (tw, th) = if (ch > cw) == (c.target.1 > c.target.0) { (c.target.0, c.target.1) } else { (c.target.1, c.target.0) };
-            let (tw, th) = (tw as usize, th as usize);
-            if cw > tw || ch > th {
-                let s = (tw as f32 / cw as f32).min(th as f32 / ch as f32);
-                w = (cw as f32 * s).round() as usize;
-                h = (ch as f32 * s).round() as usize;
-            }
-        }
-        (w & !1, h & !1)
-    }
-
-    fn configure(&mut self, w: usize, h: usize) {
-        self.enc = None;
-        let Some(spec) = self.spec else { return };
-        let screen = self.kind == VideoKind::Screen;
-        let cfg = EncoderConfig::new()
-            .bitrate(BitRate::from_bps(spec.kbps.max(50) * 1000))
-            .max_frame_rate(FrameRate::from_hz(spec.fps.max(1) as f32))
-            .rate_control_mode(RateControlMode::Bitrate)
-            .usage_type(if screen { UsageType::ScreenContentRealTime } else { UsageType::CameraVideoRealTime })
-            .vui(VuiConfig::bt601())
-            .num_threads(if w * h > 1280 * 720 { 4 } else { 2 });
-        match Encoder::with_api_config(OpenH264API::from_source(), cfg) {
-            Ok(e) => {
-                self.enc = Some(e);
-                self.enc_size = (w, h);
-                self.force_key = true;
-            }
-            Err(e) => log::warn!("video encoder: {e}"),
-        }
-    }
-}
 
 /// A peer's picture decoder, for the codec its frames name.
 enum Dec {
@@ -145,7 +64,8 @@ pub struct Worker {
     wake: Wake,
     codec: Option<VideoCodec>,
     paused: bool,
-    out: [Outgoing; 2],
+    out: [Sender; 2],
+    preview_at: [Option<Instant>; 2],
     inn: [Incoming; 2],
     members: HashMap<(String, usize), Incoming>,
     dec_errors: u32,
@@ -160,7 +80,8 @@ impl Worker {
             wake,
             codec: None,
             paused: false,
-            out: [Outgoing::new(VideoKind::Camera), Outgoing::new(VideoKind::Screen)],
+            out: [Sender::new(VideoKind::Camera), Sender::new(VideoKind::Screen)],
+            preview_at: [None, None],
             inn: [Incoming { need_key: true, ..Default::default() }, Incoming { need_key: true, ..Default::default() }],
             members: HashMap::new(),
             dec_errors: 0,
@@ -204,10 +125,7 @@ impl Worker {
                     In::LinkClosed | In::Close => break 'outer,
                     In::Capture { kind, fps, kbps } => self.start_capture(kind, fps, kbps),
                     In::Stop(kind) => {
-                        let o = &mut self.out[kind.index()];
-                        o.spec = None;
-                        o.enc = None;
-                        o.rate = None;
+                        self.out[kind.index()].stop();
                         self.pics().mine[kind.index()] = None;
                         self.wake.ping();
                     }
@@ -252,33 +170,19 @@ impl Worker {
     }
 
     fn start_capture(&mut self, kind: VideoKind, fps: u32, kbps: u32) {
-        let o = &mut self.out[kind.index()];
-        o.spec = Some(Spec { fps, kbps, target: (0, 0), max_h: 0 });
-        o.force_key = true;
-        o.seq = 0;
-        o.last_sent = None;
-        o.enc = None;
-        if let Some(r) = o.rate {
-            self.set_rate(kind, r);
+        self.out[kind.index()].start(fps, kbps);
+        if kind == VideoKind::Screen
+            && let Some(r) = self.out[kind.index()].asked()
+        {
+            super::screen::FPS.store(r.fps, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
     fn set_rate(&mut self, kind: VideoKind, r: Rate) {
         let o = &mut self.out[kind.index()];
-        o.rate = Some(r);
-        let Some(spec) = o.spec.as_mut() else { return };
-        let changed = spec.kbps != r.kbps || spec.fps != r.fps;
-        spec.kbps = r.kbps;
-        spec.fps = r.fps;
-        if kind == VideoKind::Screen {
-            spec.max_h = r.height;
+        o.set_rate(r);
+        if kind == VideoKind::Screen && o.is_on() {
             super::screen::FPS.store(r.fps, std::sync::atomic::Ordering::Relaxed);
-        } else {
-            spec.target = (r.width, r.height);
-        }
-        if changed && o.enc.is_some() {
-            let (w, h) = o.enc_size;
-            o.configure(w, h);
         }
     }
 
@@ -310,8 +214,8 @@ impl Worker {
                 let Ok(c) = serde_json::from_slice::<ToLink>(&msg[1..]) else { return };
                 match c {
                     ToLink::Rate { kind, kbps, width, height, fps } => self.set_rate(kind, Rate { kbps, width, height, fps }),
-                    ToLink::Skip { kind } => self.out[kind.index()].skip_next = true,
-                    ToLink::Keyframe { kind } => self.out[kind.index()].force_key = true,
+                    ToLink::Skip { kind } => self.out[kind.index()].skip_next(),
+                    ToLink::Keyframe { kind } => self.out[kind.index()].want_key(),
                     ToLink::Peer { tracks } => {
                         let mut p = self.pics.lock().unwrap_or_else(|e| e.into_inner());
                         for k in KINDS {
@@ -330,7 +234,7 @@ impl Worker {
                         if self.codec != Some(codec) {
                             self.codec = Some(codec);
                             for o in &mut self.out {
-                                o.enc = None;
+                                o.want_key();
                             }
                         }
                     }
@@ -341,13 +245,12 @@ impl Worker {
     }
 
     fn on_captured(&mut self, i: usize, pic: I420, ts_us: u64) {
-        let paused = self.paused;
-        let codec = self.codec;
-        let o = &mut self.out[i];
-        let Some(spec) = o.spec else { return };
+        if !self.out[i].is_on() {
+            return;
+        }
         // Our own thumbnail shows even while the peer looks away.
-        if o.preview_at.is_none_or(|t| t.elapsed() >= PREVIEW_GAP) {
-            o.preview_at = Some(Instant::now());
+        if self.preview_at[i].is_none_or(|t| t.elapsed() >= PREVIEW_GAP) {
+            self.preview_at[i] = Some(Instant::now());
             let pw = PREVIEW_W.min(pic.w);
             let ph = ((pic.h * pw) / pic.w.max(1)) & !1;
             let small = pic.scale(pw, ph.max(2));
@@ -362,53 +265,11 @@ impl Worker {
                 self.wake.ping();
             }
         }
-        if paused || o.skip_next || codec != Some(VideoCodec::H264) {
-            o.skip_next = false;
-            return;
-        }
-        let min_gap = (1e6 / spec.fps.max(1) as f64 * 0.9) as u64;
-        if o.last_sent.is_some_and(|l| ts_us.saturating_sub(l) < min_gap) {
-            return;
-        }
-        o.last_sent = Some(ts_us);
-        let (w, h) = o.target(pic.w, pic.h);
-        if w == 0 || h == 0 {
-            return;
-        }
-        let pic = if (w, h) == (pic.w, pic.h) { pic } else { pic.scale(w, h) };
-        if o.enc.is_none() || o.enc_size != (w, h) {
-            o.configure(w, h);
-        }
-        let force = std::mem::take(&mut o.force_key);
-        let Some(enc) = o.enc.as_mut() else { return };
-        if force {
-            enc.force_intra_frame();
-        }
-        let (py, pu, pv) = pic.planes();
-        let src = YUVSlices::new((py, pu, pv), (pic.w, pic.h), (pic.w, pic.w / 2, pic.w / 2));
-        let Ok(bits) = enc.encode_at(&src, openh264::Timestamp::from_millis(ts_us / 1000)) else {
-            o.force_key = true;
-            return;
-        };
-        let key = matches!(bits.frame_type(), FrameType::IDR);
-        if matches!(bits.frame_type(), FrameType::Skip | FrameType::Invalid) {
-            return;
-        }
-        let mut buf = vec![0u8; 1 + VIDEO_HEADER_LEN];
-        buf[0] = KIND_FRAME;
-        bits.write_vec(&mut buf);
-        let len = buf.len() - 1 - VIDEO_HEADER_LEN;
-        if len == 0 || buf.len() > MAX_FRAME {
-            return;
-        }
-        let flags = if key { VIDEO_KEY } else { 0 } | if o.kind == VideoKind::Screen { VIDEO_SCREEN } else { 0 };
-        VideoHeader { seq: o.seq, ts_us, flags, codec: VideoCodec::H264 }.write(&mut buf[1..1 + VIDEO_HEADER_LEN]);
-        o.seq = o.seq.wrapping_add(1);
-        o.frames += 1;
-        o.bytes += len as u64;
+        let gate = Gate { codec: self.codec, paused: self.paused };
+        let Some(buf) = self.out[i].frame(&pic.data, pic.w, pic.h, ts_us, gate) else { return };
         if !self.send(buf) {
             // A frame the peer never gets breaks its chain: start the next one afresh.
-            self.out[i].force_key = true;
+            self.out[i].want_key();
         }
     }
 
@@ -522,16 +383,15 @@ impl Worker {
     fn stats(&mut self) {
         let mut fps = [0; 2];
         for (i, o) in self.out.iter_mut().enumerate() {
-            if o.spec.is_some() {
-                let (w, h) = o.enc_size;
-                let msg = FromLink::Stats { kind: KINDS[i], fps: o.frames, kbps: (o.bytes * 8 / 1000) as u32, width: w as u32, height: h as u32 };
+            let (frames, bytes) = o.take_stats();
+            if o.is_on() {
+                let (w, h) = o.size();
+                let msg = FromLink::Stats { kind: KINDS[i], fps: frames, kbps: (bytes * 8 / 1000) as u32, width: w as u32, height: h as u32 };
                 let mut out = vec![KIND_CONTROL];
                 if serde_json::to_writer(&mut out, &msg).is_ok() {
                     let _ = self.to_core.try_send(Bytes::from(out));
                 }
             }
-            o.frames = 0;
-            o.bytes = 0;
             fps[i] = std::mem::take(&mut self.inn[i].frames);
         }
         let mut p = self.pics();
@@ -579,5 +439,17 @@ mod tests {
         let p = pics.lock().unwrap_or_else(|e| e.into_inner());
         let pic = p.peer[0].as_ref().expect("decoded");
         assert_eq!((pic.w, pic.h), (640, 360));
+        drop(p);
+        // A bitrate step on the same rung size carries on from the running encoder.
+        w.set_rate(VideoKind::Camera, Rate { kbps: 500, width: 640, height: 360, fps: 24 });
+        for t in 10..20 {
+            w.on_captured(0, gradient(1280, 720, t * 4), t as u64 * 45_000);
+        }
+        let mut after = 0;
+        while let Ok(b) = core_rx.try_recv() {
+            assert!(VideoHeader::parse(&b[1..]).unwrap().flags & VIDEO_KEY == 0, "no keyframe for a rate step");
+            after += 1;
+        }
+        assert!(after >= 8, "{after} frames");
     }
 }

@@ -199,61 +199,12 @@ impl I420 {
         Some(out)
     }
 
-    /// Bilinear, to any even size.
+    /// Bilinear (a box average where it shrinks by half or more), to any even size.
     pub fn scale(&self, w: usize, h: usize) -> Self {
         let mut out = Self::new(w, h);
-        if out.w == self.w && out.h == self.h {
-            out.data.copy_from_slice(&self.data);
-            return out;
-        }
-        let (sy, su, sv) = self.planes();
-        let (ow, oh) = (out.w, out.h);
-        let (dy, du, dv) = out.planes_mut();
-        scale_plane(sy, self.w, self.h, dy, ow, oh);
-        scale_plane(su, self.w / 2, self.h / 2, du, ow / 2, oh / 2);
-        scale_plane(sv, self.w / 2, self.h / 2, dv, ow / 2, oh / 2);
+        vector_core::calls::i420::scale(&self.data, (self.w, self.h), &mut out.data, (out.w, out.h));
         out
     }
-}
-
-fn scale_plane(src: &[u8], sw: usize, sh: usize, dst: &mut [u8], dw: usize, dh: usize) {
-    if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
-        return;
-    }
-    // A steep shrink averages a box first, so a 4K screen at 720p doesn't shimmer.
-    let fx = ((sw << 16) / dw) as u32;
-    let fy = ((sh << 16) / dh) as u32;
-    let box_x = (sw / dw).max(1);
-    let box_y = (sh / dh).max(1);
-    dst.par_chunks_mut(dw).enumerate().for_each(|(y, row)| {
-        let syf = ((y as u32 * fy) + (fy >> 1)).saturating_sub(1 << 15);
-        let (y0, wy) = ((syf >> 16) as usize, (syf & 0xffff) >> 8);
-        let y0 = y0.min(sh - 1);
-        let y1 = (y0 + 1).min(sh - 1);
-        for (x, out) in row.iter_mut().enumerate() {
-            if box_x > 1 || box_y > 1 {
-                let (bx, by) = (x * sw / dw, y * sh / dh);
-                let mut acc = 0u32;
-                let mut n = 0u32;
-                for yy in by..(by + box_y).min(sh) {
-                    let line = &src[yy * sw..];
-                    for xx in bx..(bx + box_x).min(sw) {
-                        acc += line[xx] as u32;
-                        n += 1;
-                    }
-                }
-                *out = (acc / n.max(1)) as u8;
-                continue;
-            }
-            let sxf = ((x as u32 * fx) + (fx >> 1)).saturating_sub(1 << 15);
-            let (x0, wx) = ((sxf >> 16) as usize, (sxf & 0xffff) >> 8);
-            let x0 = x0.min(sw - 1);
-            let x1 = (x0 + 1).min(sw - 1);
-            let a = src[y0 * sw + x0] as u32 * (256 - wx) + src[y0 * sw + x1] as u32 * wx;
-            let b = src[y1 * sw + x0] as u32 * (256 - wx) + src[y1 * sw + x1] as u32 * wx;
-            *out = ((a * (256 - wy) + b * wy + 32768) >> 16) as u8;
-        }
-    });
 }
 
 /// A decoded picture's planes, as the decoder strides them, into straight BGRA.

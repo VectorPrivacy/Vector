@@ -134,6 +134,8 @@ rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
 cpal = "0.16"
 ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-resampling"], optional = true }
 openh264 = "0.9"
+# The H.264 sender calls share with headless bots.
+vector-core = { path = "../vector-core", features = ["h264"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 # AV1 without its assembly, decoding on the caller's thread.
