@@ -929,7 +929,9 @@ impl PlatformWindow for AndroidWindow {
         FIRST.call_once(|| log::info!("gpui_android: first frame drawn"));
         // Once, on the first frame with something drawn, when the app asks for it.
         static TESTED: std::sync::Once = std::sync::Once::new();
-        if scene.len() > 0 && std::env::var_os("VECTOR_GPU_SELF_TEST").is_some() {
+        if scene.len() > 0 && gpui::draw_stats::self_test_asked() {
+            gpui::draw_stats::self_test_done(renderer.gpu_self_test(scene));
+        } else if scene.len() > 0 && std::env::var_os("VECTOR_GPU_SELF_TEST").is_some() {
             TESTED.call_once(|| {
                 log::info!("gpui_android: GPU self-test at {:?}", renderer.viewport_size());
                 for line in renderer.gpu_self_test(scene) {

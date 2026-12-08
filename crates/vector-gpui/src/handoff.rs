@@ -62,6 +62,10 @@ pub(crate) fn apply_at_launch() {
 
 /// For the report's header.
 pub(crate) fn describe() -> &'static str {
+    #[cfg(target_os = "android")]
+    if NOW.load(Ordering::Relaxed) != SWAP && !gpui_wgpu::hardware_buffers::enabled() {
+        return "swap chain (hardware buffers asked for, but this GPU's EGL can't draw into them)"; // i18n-exempt: diagnostic report
+    }
     match NOW.load(Ordering::Relaxed) {
         TRIAL => "hardware buffers, partial redraw (trial launch)", // i18n-exempt: diagnostic report
         KEPT => "hardware buffers, partial redraw",                 // i18n-exempt: diagnostic report
