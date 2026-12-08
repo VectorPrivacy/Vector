@@ -26,6 +26,8 @@ pub enum Act {
     CloseMore,
     Nickname,
     Block,
+    /// Hide (or show again) this account's status from them.
+    HidePresence(bool),
     Edit,
     SetStatus,
     Switcher,
@@ -798,6 +800,16 @@ pub fn pane(
                                 false,
                                 Act::Nickname,
                             ))
+                            .child({
+                                let hidden = vector_core::presence::config::load().is_some_and(|c| c.hide.contains(&s.npub));
+                                item(
+                                    "profile-more-presence",
+                                    if hidden { t::presence_show_to() } else { t::presence_hide_from() },
+                                    "icons/eye-off.svg",
+                                    false,
+                                    Act::HidePresence(!hidden),
+                                )
+                            })
                             .child(item(
                                 "profile-more-block",
                                 if p.is_blocked { t::profile_unblock() } else { t::profile_block() },

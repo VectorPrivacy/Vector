@@ -36,6 +36,7 @@ mod thumbhash;
 mod voice;
 mod miniprofile;
 mod pings;
+mod presence;
 mod pins;
 mod search;
 mod pickers;
@@ -295,10 +296,11 @@ pub fn run() {
     jxl_oxide::integration::register_image_decoding_hook();
     fitcache::install();
     let fixtures = args.fixtures.as_ref().map(|f| {
-        let store = data::Store::from_fixtures(f).unwrap_or_else(|e| {
+        let mut store = data::Store::from_fixtures(f).unwrap_or_else(|e| {
             eprintln!("fixtures {}: {e}", f.display());
             std::process::exit(2)
         });
+        presence::demo(&mut store);
         let open = args.open.clone().or_else(|| {
             std::env::var("VECTOR_OPEN_FIRST")
                 .ok()
@@ -405,7 +407,11 @@ pub fn run() {
         cx.on_app_quit(|_| {
             #[cfg(not(target_family = "wasm"))]
             vector_media::whisper::release_for_exit();
-            async {}
+            // Contacts see this device go offline now, not when its slot lapses.
+            let offline = backend::run(vector_core::presence::shutdown());
+            async move {
+                let _ = offline.await;
+            }
         })
         .detach();
         if remember {

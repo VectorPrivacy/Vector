@@ -105,8 +105,13 @@ async fn reply(chat_id: String, text: String) -> Result<String, String> {
     Ok(String::new())
 }
 
+/// Do Not Disturb holds every sound and banner back; what arrived still counts as unread.
+fn dnd() -> bool {
+    vector_core::presence::my_status() == vector_core::presence::Manual::Dnd
+}
+
 fn ring() {
-    if super::prefs::sql("notif_global_mute").as_deref() == Some("true") {
+    if dnd() || super::prefs::sql("notif_global_mute").as_deref() == Some("true") {
         return;
     }
     let sound = super::prefs::sql("notif_sound").unwrap_or_default();
@@ -127,6 +132,9 @@ fn hide(data: &mut NotificationData, privacy: notify::ContentPrivacy) {
 
 /// The desktop notifier's path, applying privacy here: it would apply it again in English.
 fn show(mut data: NotificationData) {
+    if dnd() {
+        return;
+    }
     if FOCUSED.load(Ordering::Relaxed) {
         return;
     }

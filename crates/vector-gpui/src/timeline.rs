@@ -322,6 +322,7 @@ pub fn base_look() -> Look {
 }
 
 fn avatar(store: &Store, npub: &str, size: f32) -> AnyElement {
+    crate::presence::seen(npub);
     match store.avatar_path(npub) {
         Some(path) => crate::pic::img_face(path, size).object_fit(gpui::ObjectFit::Cover)
             .face()

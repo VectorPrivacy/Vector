@@ -58,6 +58,8 @@ async fn apply(pref: Pref, json: &str, before: &StreamerSettings) {
             vector_core::traits::emit_event_json("archived_chats_updated", json!(ArchiveMap::from_json(json).times()))
         }
         Pref::Settings => settings_changed(before, &SyncedSettings::from_json(json)),
+        // Core reloads it as it lands.
+        Pref::Presence => {}
     }
 }
 

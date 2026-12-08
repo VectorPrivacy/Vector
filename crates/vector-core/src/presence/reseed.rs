@@ -125,10 +125,14 @@ pub(super) fn received(npub: String, sender: PublicKey, held: ViewKey, ev: Event
             .with_keys(|k| keys::conversation_key(k.secret_key(), &sender))
             .flatten()
             .and_then(|ck| wire::reseed_find(&ev.content, &ck));
-        let Some((generation, key)) = found else { return };
+        let Some((generation, key)) = found else {
+            crate::log_debug!("[Presence] an envelope from {npub} holds no entry for us");
+            return;
+        };
         if generation <= old.gen {
             return;
         }
+        crate::log_debug!("[Presence] {npub} re-seeded to generation {generation}: following");
         let grant = Grant { aud: Audience::Contacts, gen: generation, key: key.to_hex(), relays: old.relays.clone() };
         if super::store::take_grant(&npub, grant) {
             super::watch::reresolve(&npub);

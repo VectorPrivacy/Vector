@@ -187,6 +187,9 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
         .map(|p| store.media_root.join(p.banner_cached()));
     let bot = p.is_some_and(|p| p.bot);
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
+    let view = store.presence.get(npub).filter(|v| v.known && !veiled);
+    let presence_dot = view.map(|v| crate::presence::dot(v.st, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
+    let live = view.map(|v| presence_card(store, v));
 
     let banner = div()
         .h(px(60.))
@@ -442,6 +445,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
                     }),
             )
         })
+        .children(live)
         .children(roles)
         .child(
             div()
@@ -475,6 +479,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
         .child(banner)
         .child(body)
         .child(avatar)
+        .children(presence_dot)
         .children(status);
     let close = on.clone();
     let placed = match m.at {
@@ -507,6 +512,61 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
     )
     .with_priority(12)
     .into_any_element()
+}
+
+/// Their live status and what they're doing: a game's lines, or a track with its progress.
+fn presence_card(store: &Store, v: &vector_core::presence::View) -> gpui::Div {
+    let mut head = crate::presence::label(v).to_string();
+    if v.mobile && v.st.is_some() {
+        head = format!("{head} · {}", crate::t::presence_on_phone());
+    }
+    let mut card = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(8.))
+        .bg(white_a(0.04))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(11.5))
+                .text_color(white_a(0.6))
+                .child(div().size(px(8.)).rounded_full().bg(crate::presence::color(v.st)))
+                .child(head),
+        );
+    if let Some(line) = crate::presence::activity_line(store, v) {
+        card = card.child(div().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(white_a(0.92)).truncate().child(line));
+    }
+    for l in crate::presence::game_lines(v) {
+        card = card.child(div().text_size(px(12.)).text_color(white_a(0.6)).truncate().child(l));
+    }
+    if let Some((frac, at, len)) = crate::presence::track_progress(v, store.now_ms()) {
+        card = card
+            .child(
+                div()
+                    .mt(px(4.))
+                    .h(px(3.))
+                    .w_full()
+                    .rounded(px(2.))
+                    .bg(white_a(0.1))
+                    .child(div().h_full().rounded(px(2.)).bg(c(crate::presence::ONLINE)).w(gpui::relative(frac.clamp(0., 1.)))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_size(px(10.5))
+                    .text_color(white_a(0.45))
+                    .child(at)
+                    .child(len),
+            );
+    }
+    card
 }
 
 fn sub(text: String) -> gpui::Div {

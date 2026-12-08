@@ -11,6 +11,7 @@
 
 pub mod cards;
 pub mod config;
+pub mod delegate;
 pub mod grants;
 pub mod keys;
 pub mod publish;
@@ -90,20 +91,72 @@ pub(crate) fn now_secs() -> u64 {
     crate::clock::now_secs()
 }
 
-/// Relays presence goes to by default: Vector's trusted set, which every Vector client holds open.
+/// Relays presence goes to: up to three of Vector's trusted set, each probed first.
 pub(crate) async fn home_relays() -> Vec<String> {
-    crate::state::active_trusted_relays().await.into_iter().take(3).map(str::to_string).collect()
+    #[derive(Default)]
+    struct Probed(tokio::sync::Mutex<Option<Vec<String>>>);
+    struct ProbedKey;
+    let cell = crate::db::current_session().scoped::<ProbedKey, Probed>();
+    let mut held = cell.0.lock().await;
+    if let Some(r) = held.as_ref() {
+        return r.clone();
+    }
+    let candidates: Vec<String> = crate::state::active_trusted_relays().await.into_iter().map(str::to_string).collect();
+    let c = raw_client(&candidates).await;
+    let checks = candidates.iter().map(|r| probe(&c, r));
+    let passed: Vec<String> = futures_util::future::join_all(checks)
+        .await
+        .into_iter()
+        .zip(&candidates)
+        .filter_map(|(ok, r)| ok.then(|| r.clone()))
+        .take(3)
+        .collect();
+    c.shutdown().await;
+    crate::log_info!("[Presence] relays: {passed:?}");
+    // None passing (offline at boot): fall back to the set unprobed, and probe again next session.
+    if passed.is_empty() {
+        return candidates.into_iter().take(3).collect();
+    }
+    *held = Some(passed.clone());
+    passed
 }
 
-async fn build_client() -> Client {
+/// Whether `relay` stores a kind 30316 from a pubkey it has never seen and serves it back by
+/// author: what presence needs. A relay that allow-lists kinds refuses it outright.
+pub async fn probe(client: &Client, relay: &str) -> bool {
+    let keys = Keys::generate();
+    let now = now_secs();
+    let Ok(ev) = EventBuilder::new(Kind::Custom(wire::KIND), "probe")
+        .tag(Tag::identifier("probe"))
+        .tag(Tag::expiration(Timestamp::from_secs(now + 60)))
+        .custom_created_at(Timestamp::from_secs(now))
+        .finalize(&keys)
+    else {
+        return false;
+    };
+    let took = matches!(crate::transport_aware(client.send_event(&ev)).to([relay]).await, Ok(out) if out.success.iter().next().is_some());
+    if !took {
+        return false;
+    }
+    let filter = Filter::new().kind(Kind::Custom(wire::KIND)).author(keys.public_key());
+    let timeout = crate::relay_request_timeout(std::time::Duration::from_secs(5));
+    let target = vec![(relay.to_string(), vec![filter])];
+    client.fetch_events(target).timeout(timeout).await.is_ok_and(|evs| evs.iter().any(|e| e.id == ev.id))
+}
+
+async fn raw_client(relays: &[String]) -> Client {
     // Never authenticated as the npub: a relay that saw one connection both publish as a
     // presence key and identify would learn who that key is.
     let c = crate::apply_transport(ClientBuilder::new(), crate::transport::Lane::Shared).build();
-    for r in home_relays().await {
+    for r in relays {
         let _ = c.add_relay(r.as_str()).await;
     }
     c.connect().await;
     c
+}
+
+async fn build_client() -> Client {
+    raw_client(&home_relays().await).await
 }
 
 pub(crate) async fn pub_client() -> Option<Client> {
@@ -169,14 +222,23 @@ pub fn start(device: Device) {
         g.started = true;
         g.device = Some(device);
     }
-    if config::ensure().is_none() {
-        crate::log_warn!("[Presence] settings not synced yet: starting without them");
-    }
     store::update(|_| ());
-    publish::start();
-    watch::start();
-    grants::start();
-    cards::start();
+    crate::db::spawn_bound(async {
+        // Clients that never reconcile every synced list (bots) still need this one before
+        // minting a root, or two devices could each mint their own.
+        if !crate::synced_prefs::is_hydrated(crate::synced_prefs::Pref::Presence) {
+            if let Some(client) = crate::state::nostr_client() {
+                crate::synced_prefs::hydrate_one(&client, crate::synced_prefs::Pref::Presence).await;
+            }
+        }
+        if config::ensure().is_none() {
+            crate::log_warn!("[Presence] settings not synced yet: starting without them");
+        }
+        publish::start();
+        watch::start();
+        grants::start();
+        cards::start();
+    });
 }
 
 pub fn started() -> bool {
@@ -297,6 +359,17 @@ pub fn on_blocked(npub: &str, blocked: bool) {
         }
     }
     watch::wake();
+}
+
+/// Grant `npub` now, without waiting to see them run Vector (a bot allowed by its owner).
+pub fn grant_now(npub: &str) {
+    store::update(|s| s.peers.insert(npub.to_string()));
+    grants::wake();
+}
+
+/// A token for a delegate process: see [`delegate`].
+pub fn delegate_token() -> Option<String> {
+    delegate::token()
 }
 
 /// Hide (or show) this account's presence from one contact.

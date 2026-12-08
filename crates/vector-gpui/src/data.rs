@@ -392,6 +392,8 @@ pub struct Store {
     pub fixture_embeds: HashMap<String, serde_json::Value>,
     /// Who is typing, by chat: their npubs and when the list last changed (ms).
     pub typing: HashMap<String, (Vec<String>, u64)>,
+    /// Live presence of the people watched, by npub; absent is unknown (no dot).
+    pub presence: HashMap<String, vector_core::presence::View>,
     /// Each chat's system lines (joins, leaves, wallpaper and Pins changes), oldest first.
     pub system: HashMap<String, Vec<SysLine>>,
     /// Whether this account sees which invite link brought each member, by community: holding
@@ -637,6 +639,7 @@ impl Store {
             fixture_presets: f.policy_presets,
             fixture_embeds: f.embeds,
             typing: HashMap::new(),
+            presence: HashMap::new(),
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: f.packs,
@@ -721,6 +724,7 @@ impl Store {
             fixture_presets: None,
             fixture_embeds: HashMap::new(),
             typing: HashMap::new(),
+            presence: HashMap::new(),
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: HashMap::new(),

@@ -28,6 +28,7 @@ impl Render for Pane {
         if crate::kit::easing() {
             window.request_animation_frame();
         }
+        crate::presence::after_frame(window, false);
         el
     }
 }

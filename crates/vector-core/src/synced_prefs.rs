@@ -594,6 +594,35 @@ pub async fn hydrate_all(client: &Client) -> Vec<(Pref, String)> {
     applied
 }
 
+/// Reconcile one list on its own, for clients that never run [`hydrate_all`] (bots). `None`
+/// when nothing new was applied.
+pub async fn hydrate_one(client: &Client, pref: Pref) -> Option<String> {
+    if pref == Pref::Settings || is_hydrated(pref) {
+        return None;
+    }
+    let my_pk = crate::state::my_public_key()?;
+    match fetch_raw(client, my_pk, pref).await {
+        Ok(Some(copy)) => match adopt(pref, &copy.json, copy.created_at) {
+            Ok(took) => {
+                mark_hydrated(pref);
+                took.then_some(copy.json)
+            }
+            Err(e) => {
+                crate::log_warn!("[SyncedPrefs] adopting {} failed: {e}", pref.d_tag());
+                None
+            }
+        },
+        Ok(None) => {
+            mark_hydrated(pref);
+            None
+        }
+        Err(e) => {
+            crate::log_warn!("[SyncedPrefs] reading {} failed, left unpublishable: {e}", pref.d_tag());
+            None
+        }
+    }
+}
+
 /// Lists past hydration that hold an edit the relays may lack: the caller rebuilds and publishes
 /// each, since blocks, mutes, nicknames and notify levels are projections of state it owns.
 pub fn unsent_projections() -> Vec<Pref> {

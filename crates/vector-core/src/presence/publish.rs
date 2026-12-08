@@ -174,7 +174,7 @@ fn gone(seed: &Seed, day: u64, slot: &str, n: u64, now_s: u64) -> Option<Event> 
 
 /// One pass: publish what is due, and say when the next thing falls due.
 async fn tick(client: &Client) -> Duration {
-    let Some(cfg) = super::config::load() else { return Duration::from_secs(5) };
+    let Some(cfg) = super::config::ensure() else { return Duration::from_secs(5) };
     let slot = super::store::with(|s| s.slot.clone());
     let voice = voice_channel();
     let now = now_ms();
@@ -279,6 +279,7 @@ pub(super) async fn go_offline() {
             })
             .collect()
     };
+    crate::log_debug!("[Presence] going offline: {} slots", evs.len());
     let relays = super::home_relays().await;
     let sends = evs.iter().map(|ev| async { crate::transport_aware(client.send_event(ev)).to(relays.clone()).await });
     let _ = crate::rt::time::timeout(Duration::from_secs(3), futures_util::future::join_all(sends)).await;

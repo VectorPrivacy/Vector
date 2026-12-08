@@ -14,6 +14,13 @@ pub fn start() {
         let mut notifications = client.notifications();
         let ids = subscribe(&client, me).await;
         hydrate().await;
+        vector_core::presence::start(if cfg!(target_os = "android") {
+            vector_core::presence::Device::Phone
+        } else if cfg!(target_family = "wasm") {
+            vector_core::presence::Device::Web
+        } else {
+            vector_core::presence::Device::Desktop
+        });
         let mut last: std::collections::HashMap<String, EventId> = std::collections::HashMap::new();
         loop {
             let Some(n) = futures::StreamExt::next(&mut notifications).await else { break };
@@ -134,6 +141,8 @@ async fn apply(pref: Pref, json: &str) {
         Pref::Settings => {
             vector_core::traits::emit_event_json("synced_settings_updated", SyncedSettings::from_json(json).view())
         }
+        // Core reloads it as it lands.
+        Pref::Presence => {}
     }
 }
 

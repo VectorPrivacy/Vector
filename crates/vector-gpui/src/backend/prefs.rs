@@ -78,7 +78,7 @@ pub fn publish_projection(pref: Pref) {
                 m.to_json()
             }
             Pref::Banners | Pref::Archive => synced_prefs::load_local_raw(pref).unwrap_or_default(),
-            Pref::Rail | Pref::Start => return synced_prefs::flush_layout(pref).await,
+            Pref::Rail | Pref::Start | Pref::Presence => return synced_prefs::flush_layout(pref).await,
             Pref::Settings => return,
         };
         if let Err(e) = synced_prefs::publish_raw(&client, pref, &json).await {

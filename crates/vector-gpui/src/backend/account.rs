@@ -807,6 +807,8 @@ pub async fn reset() {
     super::attachments::cancel_all();
     super::messaging::cancel_all_uploads();
     crate::miniapp::end_for_account_swap().await;
+    // Offline for the account going, before its keys and client do.
+    vector_core::presence::shutdown().await;
     // A prompt parked on its answer wakes rather than unlocking an account no longer here.
     #[cfg(target_os = "android")]
     crate::android::biometric::on_session_reset();

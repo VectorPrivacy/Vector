@@ -457,6 +457,13 @@ pub struct VectorApp {
     voice: crate::voice::Voice,
     voice_ticking: bool,
     mini_profile: Option<crate::miniprofile::Mini>,
+    /// Redraws an open mini profile's track progress once a second.
+    presence_tick: Option<gpui::Task<()>>,
+    /// Whether this device reads as idle to its contacts.
+    idle: bool,
+    window_active: bool,
+    /// The last time the user touched Vector, for platforms that won't say when they're idle.
+    last_input: web_time::Instant,
     pins: crate::pins::Pins,
     edit_history: Option<crate::edithistory::EditHistory>,
     reaction_tip: Option<crate::reactpop::Pop>,
@@ -512,6 +519,10 @@ enum Mode {
 /// What a context menu row does.
 enum MenuAct {
     FoldRail,
+    /// Pick this account's live status.
+    Presence(vector_core::presence::Manual),
+    /// How one Community sees this account's status.
+    PresenceIn(String, vector_core::presence::Show),
     SearchHere,
     AutoTranslate(String),
     /// The Messages door's catch-up: every unread DM.
@@ -623,6 +634,8 @@ enum MenuAct {
 }
 
 enum PopupAct {
+    /// Hide this account's status from these Communities.
+    PresenceHide(Vec<String>),
     /// The browser's notification prompt, which only a tap may open.
     #[cfg(target_family = "wasm")]
     WebNotifications,
@@ -1347,6 +1360,10 @@ impl VectorApp {
             voice: Default::default(),
             voice_ticking: false,
             mini_profile: None,
+            presence_tick: None,
+            idle: false,
+            window_active: true,
+            last_input: web_time::Instant::now(),
             pins: Default::default(),
             edit_history: None,
             reaction_tip: None,
@@ -1547,6 +1564,7 @@ impl VectorApp {
     ) -> Self {
         let mut app = Self::base(store, false, window, cx);
         Self::start_sweeps(window, cx);
+        Self::start_idle_watch(cx);
         Self::start_memory_census(window, cx);
         Self::perf_arm(window, cx);
         app.listen_models(cx);
@@ -2128,6 +2146,12 @@ impl VectorApp {
         let away_since = std::cell::Cell::new(None::<web_time::Instant>);
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
+            this.window_active = active;
+            this.last_input = web_time::Instant::now();
+            #[cfg(target_os = "android")]
+            if this.live {
+                vector_core::presence::set_background(!active);
+            }
             backend::notify::set_focused(active);
             animation_idle(active);
             this.autolock_activation(active, window, cx);
@@ -2382,6 +2406,14 @@ impl VectorApp {
             }
             MenuAct::AppStore => self.show_nexus(None, window, cx),
             MenuAct::FoldRail => self.slim_set_rail(false, cx),
+            MenuAct::Presence(m) => self.set_my_presence(m, cx),
+            MenuAct::PresenceIn(community, show) => {
+                if self.live {
+                    if let Err(e) = vector_core::presence::set_community(&community, show) {
+                        self.show_toast(&e, cx);
+                    }
+                }
+            }
             MenuAct::NewCommunity => self.open_create_community(window, cx),
             MenuAct::Sub(label, sub_items, sub_acts) => {
                 acts.insert(ix.min(acts.len()), MenuAct::Nothing);
@@ -2742,6 +2774,7 @@ impl VectorApp {
                 self.open_switcher(cx);
             }
             "status" => self.open_status(window, cx),
+            "presence" => self.open_presence_menu(window),
             _ => {}
         }
         cx.notify();
@@ -3936,6 +3969,23 @@ impl VectorApp {
                 }
                 cx.notify();
             }
+            "presence_update" => {
+                let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
+                let Some(view) = payload.get("view").and_then(|v| serde_json::from_value::<vector_core::presence::View>(v.clone()).ok()) else { return };
+                let mut store = self.store.borrow_mut();
+                if store.presence.get(npub) != Some(&view) {
+                    store.presence.insert(npub.to_string(), view);
+                    drop(store);
+                    for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
+                        crate::pane::notify(pane, cx);
+                    }
+                    // The mini profile is drawn by the root.
+                    if self.mini_profile.as_ref().is_some_and(|m| m.npub == npub) {
+                        cx.notify();
+                    }
+                }
+            }
+            "presence_block_shared" => self.ask_presence_block_shared(&payload, cx),
             "typing-update" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
                 let typers: Vec<String> = payload.get("typers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
@@ -6935,6 +6985,15 @@ impl VectorApp {
             PopupAct::InvitePrivate { token } => self.revoke_invite_link(token, true, cx),
             PopupAct::DeleteRole(role_id) => self.role_op(true, role_id, cx),
             PopupAct::ModRevoke => self.mod_revoke(cx),
+            PopupAct::PresenceHide(ids) => {
+                let _ = backend::run(async move {
+                    for id in ids {
+                        if let Err(e) = vector_core::presence::set_community(&id, vector_core::presence::Show::Hide) {
+                            vector_core::log_warn!("[Presence] hiding from {id} failed: {e}");
+                        }
+                    }
+                });
+            }
             PopupAct::ModRotate => self.mod_rotate(false, cx),
             PopupAct::ModBanRotate => self.mod_rotate(true, cx),
             PopupAct::ActivateRoles => self.role_op(false, String::new(), cx),
@@ -7452,6 +7511,16 @@ fn animation_idle(active: bool) {
 
 impl Render for VectorApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::presence::set_pinned(
+            self.open
+                .iter()
+                .map(|o| o.to_string())
+                .chain(self.mini_profile.as_ref().map(|m| m.npub.clone()))
+                .filter(|o| o.starts_with("npub1"))
+                .collect(),
+        );
+        crate::presence::after_frame(window, true);
+        self.tick_track(cx);
         #[cfg(target_family = "wasm")]
         self.mirror_place();
         if std::mem::take(&mut self.translate_auto_due) {
@@ -9315,14 +9384,33 @@ fn rail(
                     .px(px(9.))
                     .gap(px(10.))
                     .child(match parts.clone() {
-                        Some(on) => div()
-                            .id("account-avatar-container")
-                            .on_click(move |_, w, cx| {
-                                cx.stop_propagation();
-                                on("switch", w, cx);
-                            })
-                            .child(avatar(store, &store.my_npub, 38.))
-                            .into_any_element(),
+                        Some(on) => {
+                            let on_dot = on.clone();
+                            let st = store.presence.get(&store.my_npub).map(|v| v.st);
+                            div()
+                                .id("account-avatar-container")
+                                .relative()
+                                .on_click(move |_, w, cx| {
+                                    cx.stop_propagation();
+                                    on("switch", w, cx);
+                                })
+                                .child(avatar(store, &store.my_npub, 38.))
+                                .children(st.map(|st| {
+                                    div()
+                                        .id("account-presence")
+                                        .tip(t::presence_status())
+                                        .absolute()
+                                        .right(px(-3.))
+                                        .bottom(px(-3.))
+                                        .cursor_pointer()
+                                        .on_click(move |_, w, cx| {
+                                            cx.stop_propagation();
+                                            on_dot("presence", w, cx);
+                                        })
+                                        .child(crate::presence::dot(st, 15., RAIL_TILE))
+                                }))
+                                .into_any_element()
+                        }
                         None => avatar(store, &store.my_npub, 38.).into_any_element(),
                     })
                     .child(
@@ -10039,7 +10127,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
                     }
                     .view(active, active, c(PRIMARY)),
                 )
-                .child(avatar(store, &chat.id, 40.))
+                .child(crate::presence::avatar(store, &chat.id, 40., LIST_BG))
                 .child(
                     div()
                         .flex_1()
@@ -10206,7 +10294,13 @@ impl VectorApp {
         } else if store.stream_hidden(&id) {
             String::new()
         } else {
-            store.profiles.get(id.as_ref()).map(|p| crate::profile::status_title(p)).unwrap_or_default()
+            store
+                .profiles
+                .get(id.as_ref())
+                .map(|p| crate::profile::status_title(p))
+                .filter(|t| !t.is_empty())
+                .or_else(|| store.presence.get(id.as_ref()).and_then(|v| crate::presence::activity_line(store, v)))
+                .unwrap_or_default()
         };
         let name_row = div()
             .id("chat-header-info")
@@ -10220,7 +10314,7 @@ impl VectorApp {
             .gap(px(6.))
             .min_w_0()
             .max_w_full()
-            .child(if notes { div().into_any_element() } else { avatar(store, &id, 22.).into_any_element() })
+            .child(if notes { div().into_any_element() } else { crate::presence::avatar(store, &id, 22., CHAT_HEADER_BG) })
             .child(
                 div()
                     .min_w_0()
@@ -13966,6 +14060,7 @@ impl VectorApp {
         }
         rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
         rows.extend(self.notify_rows(&id, Some(&id)));
+        rows.push(self.presence_row(&id));
         // Here as well as on the banner itself: a touch screen may offer no menu on the image.
         if self.store.borrow().banner(&id).is_some() {
             let hidden = self.store.borrow().hidden_banners.contains(&id);
@@ -18862,6 +18957,15 @@ impl VectorApp {
                     cx.notify();
                 }
             }
+            Act::HidePresence(hide) => {
+                p.more_open = false;
+                if self.live {
+                    if let Err(e) = vector_core::presence::set_hidden_from(&npub, hide) {
+                        self.show_toast(&e, cx);
+                    }
+                }
+                cx.notify();
+            }
             Act::SetStatus => self.open_status(window, cx),
             Act::Qr => self.show_profile_qr(&npub, window, cx),
             Act::Edit => {
@@ -19090,6 +19194,8 @@ impl VectorApp {
         #[cfg(target_os = "android")]
         on.insert("gallery_shown", !vector_media::android::storage::gallery_hidden());
         on.insert("advanced", synced.as_ref().is_some_and(|s| s.advanced));
+        let presence = if self.live { vector_core::presence::config::load() } else { None }.unwrap_or_default();
+        on.extend(crate::settings::presence_values(&presence));
         on.insert("players", !self.store.borrow().players_off);
         on.insert(
             "streamer_on",
@@ -20958,6 +21064,15 @@ impl VectorApp {
                         }
                     }
                     Home::Sql(_) if self.live => backend::prefs::set_sql(key, value.to_string()),
+                    Home::Presence if self.live => {
+                        if let Err(e) = crate::settings::presence_apply(key, value) {
+                            s.on.insert(key, !value);
+                            cx.spawn(async move |this, cx| {
+                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                            })
+                            .detach();
+                        }
+                    }
                     Home::Synced if self.live => {
                         use vector_core::synced_prefs as sp;
                         let rx = backend::run(async move {
@@ -21116,6 +21231,12 @@ impl VectorApp {
                 let note = crate::handoff::step();
                 self.show_toast(&note, cx);
                 crate::pane::notify(&self.panes.settings, cx);
+            }
+            Act::PresenceReset => {
+                if self.live {
+                    vector_core::presence::reset_all();
+                    self.show_toast(&t::settings_presence_reset_done(), cx);
+                }
             }
             Act::CopyLogs => {
                 let log = backend::default_data_dir().join("vector.log");
@@ -23658,4 +23779,162 @@ pub(crate) fn realtime_popup() -> kit::Popup {
     p.confirm = t::outside_connect();
     p.cancel = Some(t::dialog_cancel());
     p
+}
+
+impl VectorApp {
+    /// While the mini profile shows a track playing, redraw it once a second for its progress bar.
+    fn tick_track(&mut self, cx: &mut Context<Self>) {
+        let playing = self.mini_profile.as_ref().is_some_and(|m| {
+            self.store.borrow().presence.get(&m.npub).is_some_and(|v| {
+                v.act.iter().any(|a| matches!(a, vector_core::presence::Activity::Listening { paused: false, .. }))
+            })
+        });
+        if !playing {
+            self.presence_tick = None;
+            return;
+        }
+        if self.presence_tick.is_some() {
+            return;
+        }
+        // One second, then a redraw that arms the next while the track still plays.
+        self.presence_tick = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+            this.update(cx, |this, cx| {
+                this.presence_tick = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// A block of someone in shared Communities: offer to hide this account's status there too.
+    fn ask_presence_block_shared(&mut self, payload: &Value, cx: &mut Context<Self>) {
+        let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
+        let communities: Vec<(String, String)> = payload
+            .get("communities")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| Some((c.get("id")?.as_str()?.to_string(), c.get("name")?.as_str()?.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if communities.is_empty() {
+            return;
+        }
+        let names = communities.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", ");
+        let name = self.store.borrow().name(npub);
+        let mut popup = kit::Popup::notice(t::presence_block_shared_title());
+        popup.icon = None;
+        popup.text = Some(t::presence_block_shared_text(&name, &names));
+        popup.confirm = t::presence_block_shared_hide();
+        popup.cancel = Some(t::presence_block_shared_keep());
+        self.popup = Some((popup, PopupAct::PresenceHide(communities.into_iter().map(|(id, _)| id).collect())));
+        cx.notify();
+    }
+}
+
+impl VectorApp {
+    /// The status picker under this account's own dot.
+    fn open_presence_menu(&mut self, window: &Window) {
+        use vector_core::presence::{Manual, St};
+        let now = vector_core::presence::my_status();
+        let row = |label: SharedString, hint: Option<SharedString>, st: Option<St>, m: Manual| {
+            kit::MenuItem::new(label, "").swatch(crate::presence::color(st)).hint(hint.map(|h| h.to_string())).checked(now == m)
+        };
+        let items = vec![
+            kit::MenuItem::header(t::presence_status()),
+            row(t::presence_online(), None, Some(St::Online), Manual::Auto),
+            row(t::presence_idle(), None, Some(St::Idle), Manual::Idle),
+            row(t::presence_dnd(), Some(t::presence_dnd_hint()), Some(St::Dnd), Manual::Dnd),
+            row(t::presence_invisible(), Some(t::presence_invisible_hint()), None, Manual::Invisible),
+        ];
+        let acts = vec![
+            MenuAct::Nothing,
+            MenuAct::Presence(Manual::Auto),
+            MenuAct::Presence(Manual::Idle),
+            MenuAct::Presence(Manual::Dnd),
+            MenuAct::Presence(Manual::Invisible),
+        ];
+        self.menu = Some((window.mouse_position(), items, acts));
+    }
+
+    fn set_my_presence(&mut self, m: vector_core::presence::Manual, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        if let Err(e) = vector_core::presence::set_status(m, None) {
+            self.show_toast(&e, cx);
+        }
+        self.refresh_my_presence(cx);
+    }
+
+    /// This account's own dot: what its contacts see.
+    pub(crate) fn refresh_my_presence(&mut self, cx: &mut Context<Self>) {
+        use vector_core::presence::{Manual, St, View};
+        if !self.live {
+            return;
+        }
+        let st = match vector_core::presence::my_status() {
+            Manual::Invisible => None,
+            Manual::Dnd => Some(St::Dnd),
+            Manual::Idle => Some(St::Idle),
+            Manual::Auto if self.idle => Some(St::Idle),
+            Manual::Auto => Some(St::Online),
+        };
+        let mut store = self.store.borrow_mut();
+        let me = store.my_npub.clone();
+        let view = View { known: true, st, ..Default::default() };
+        if store.presence.get(&me) != Some(&view) {
+            store.presence.insert(me, view);
+            drop(store);
+            crate::pane::notify(&self.panes.rail, cx);
+            cx.notify();
+        }
+    }
+
+    /// Every 30 s: idle after 10 minutes without input, back the moment there is some.
+    fn start_idle_watch(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(()) = this.update(cx, |this, cx| {
+                    crate::presence::set_live(this.live);
+                    if !this.live {
+                        return;
+                    }
+                    let active = this.window_active;
+                    let idle = crate::presence::idle(this.last_input, active);
+                    if idle != this.idle {
+                        this.idle = idle;
+                        vector_core::presence::set_idle(idle);
+                    }
+                    this.refresh_my_presence(cx);
+                }) else {
+                    return;
+                };
+                cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+            }
+        })
+        .detach();
+    }
+}
+
+impl VectorApp {
+    /// The Community menu's "Your status here": Show, Status dot only, or Hide.
+    fn presence_row(&self, id: &str) -> (kit::MenuItem, MenuAct) {
+        use vector_core::presence::Show;
+        let now = if self.live { vector_core::presence::config::load().map(|c| c.show_for(id)) } else { None }.unwrap_or_default();
+        let label = |s: Show| match s {
+            Show::Show => t::presence_community_show(),
+            Show::Dot => t::presence_community_dot(),
+            Show::Hide => t::presence_community_hide(),
+        };
+        let shows = [Show::Show, Show::Dot, Show::Hide];
+        let items = shows.iter().map(|s| kit::MenuItem::new(label(*s), "").checked(*s == now)).collect();
+        let acts = shows.iter().map(|s| MenuAct::PresenceIn(id.to_string(), *s)).collect();
+        (
+            kit::MenuItem::new(t::presence_community(), "eye").sub().hint(Some(label(now).to_string())),
+            MenuAct::Sub(t::presence_community(), items, acts),
+        )
+    }
 }

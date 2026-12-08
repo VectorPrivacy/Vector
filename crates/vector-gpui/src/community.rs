@@ -956,7 +956,8 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
         .profiles
         .get(npub)
         .map(|p| crate::profile::status_title(p))
-        .filter(|t| !t.is_empty());
+        .filter(|t| !t.is_empty())
+        .or_else(|| store.presence.get(npub).and_then(|v| crate::presence::activity_line(store, v)));
     let key = SharedString::from(format!("roster:{npub}"));
     let (tap, k, n) = (on.clone(), key.clone(), npub.to_string());
     let (menu, m) = (on.clone(), npub.to_string());
@@ -980,7 +981,7 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
         .child(
             div()
                 .relative()
-                .child(crate::ui::avatar(store, npub, if slim { 25. } else { 32. }))
+                .child(crate::presence::avatar(store, npub, if slim { 25. } else { 32. }, 0x070707))
                 .child(crate::kit::anchor(anchors, key)),
         )
         .child(

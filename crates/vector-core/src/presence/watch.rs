@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use nostr_sdk::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::keys::{self, ViewKey};
 use super::wire::{self, Activity, Content, St};
@@ -31,14 +31,14 @@ const SKEW_MS: u64 = 60_000;
 const LIVE_SUB: &str = "vector-presence";
 
 /// Where someone's voice activity is, when this viewer can tell.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceAt {
     pub community_id: Option<String>,
     pub channel_id: Option<String>,
 }
 
 /// A person's merged presence across their devices.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct View {
     /// False when this device holds no grant for them: unknown, not offline.
     pub known: bool,
@@ -298,6 +298,7 @@ fn ingest(ev: &Event, live: bool) -> Option<(String, PublicKey, ViewKey, Event)>
     let key = person.keys.get(key_idx)?;
     let plain = wire::open(&key.content_key(day), &ev.content)?;
     let content = Content::parse(&plain)?;
+    crate::log_trace!("[Presence] {npub} slot {d} n={n} st={:?} off={} live={live}", content.st, content.off);
     person.slots.insert(d, Slot { n, created, content, expires_ms, last_ms: now, key: key_idx, day });
     let view = merge(person, now);
     if view != person.view {
@@ -445,16 +446,18 @@ async fn pass(client: &Client) {
         g.live != live || now >= g.live_sent_ms + RESUB_EVERY_MS
     };
     if resend {
+        // The SDK refuses a REQ under an id it already holds: close it, then ask again.
         let id = SubscriptionId::new(LIVE_SUB);
-        if live.is_empty() {
-            let _ = client.unsubscribe(&id).await;
-        } else {
+        let _ = client.unsubscribe(&id).await;
+        if !live.is_empty() {
             let filters: Vec<Filter> = live
                 .chunks(AUTHORS_PER_FILTER)
                 .map(|c| Filter::new().kind(Kind::Custom(wire::KIND)).authors(c.iter().copied()).limit(0))
                 .collect();
-            if let Err(e) = client.subscribe(filters).with_id(id).await {
-                crate::log_debug!("[Presence] live subscription failed: {e}");
+            match client.subscribe(filters).with_id(id).await {
+                Ok(out) if out.failed.is_empty() => crate::log_debug!("[Presence] watching {} keys live", live.len()),
+                Ok(out) => crate::log_debug!("[Presence] live subscription refused: {:?}", out.failed),
+                Err(e) => crate::log_debug!("[Presence] live subscription failed: {e}"),
             }
         }
         let w = watch();

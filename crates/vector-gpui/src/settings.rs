@@ -66,6 +66,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
     audio.push(fresh("calls", t::settings_section_calls, "0.5", t::settings_section_calls_keys));
     let mut privacy = vec![
         anchor("privacy", t::settings_section_privacy, t::settings_section_privacy_keys),
+        fresh("presence", t::settings_section_presence, "0.6", t::settings_section_presence_keys),
         fresh("streamer", t::settings_section_streamer, "0.5", t::settings_section_streamer_keys),
     ];
     if offers.routing {
@@ -160,6 +161,8 @@ pub enum Home {
     Profile,
     /// Read from and written to the platform itself.
     Native,
+    /// The account's synced presence document.
+    Presence,
 }
 
 pub struct Toggle {
@@ -209,6 +212,51 @@ pub const PRIVACY: [Toggle; 5] = [
     t("private_clipboard", t::settings_toggle_private_clipboard, "privateClipboard", Home::Sql(true), ""),
 ];
 
+/// Status and Activity: Private mode, then each activity's reach, then public music.
+pub const PRESENCE: [Toggle; 8] = [
+    t("presence_private", t::settings_toggle_presence_private, "presence", Home::Presence, ""),
+    t("presence_playing_contacts", t::settings_toggle_presence_playing_contacts, "presence", Home::Presence, ""),
+    t("presence_playing_communities", t::settings_toggle_presence_playing_communities, "presence", Home::Presence, ""),
+    t("presence_voice_contacts", t::settings_toggle_presence_voice_contacts, "presence", Home::Presence, ""),
+    t("presence_voice_communities", t::settings_toggle_presence_voice_communities, "presence", Home::Presence, ""),
+    t("presence_listening_contacts", t::settings_toggle_presence_listening_contacts, "presenceMusic", Home::Presence, ""),
+    t("presence_listening_communities", t::settings_toggle_presence_listening_communities, "presenceMusic", Home::Presence, ""),
+    t("presence_music_public", t::settings_toggle_presence_music_public, "presenceMusic", Home::Presence, ""),
+];
+
+/// Each Status and Activity switch as it stands in `c`.
+pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 8] {
+    [
+        ("presence_private", c.mode == vector_core::presence::Mode::Private),
+        ("presence_playing_contacts", c.act.playing.contacts),
+        ("presence_playing_communities", c.act.playing.communities),
+        ("presence_voice_contacts", c.act.voice.contacts),
+        ("presence_voice_communities", c.act.voice.communities),
+        ("presence_listening_contacts", c.act.listening.contacts),
+        ("presence_listening_communities", c.act.listening.communities),
+        ("presence_music_public", c.music_public),
+    ]
+}
+
+/// Flip one Status and Activity switch in the synced document.
+pub fn presence_apply(key: &str, value: bool) -> Result<(), String> {
+    if key == "presence_private" {
+        let mode = if value { vector_core::presence::Mode::Private } else { vector_core::presence::Mode::Public };
+        return vector_core::presence::set_mode(mode);
+    }
+    vector_core::presence::edit(|c| match key {
+        "presence_playing_contacts" => c.act.playing.contacts = value,
+        "presence_playing_communities" => c.act.playing.communities = value,
+        "presence_voice_contacts" => c.act.voice.contacts = value,
+        "presence_voice_communities" => c.act.voice.communities = value,
+        "presence_listening_contacts" => c.act.listening.contacts = value,
+        "presence_listening_communities" => c.act.listening.communities = value,
+        "presence_music_public" => c.music_public = value,
+        _ => {}
+    })
+    .map(|_| ())
+}
+
 pub const PLAYERS: Toggle = t("players", t::settings_toggle_players, "players", Home::Synced, "");
 
 pub const OTHER: [Toggle; 4] = [
@@ -243,6 +291,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
     DISPLAY
         .iter()
         .chain(PRIVACY.iter())
+        .chain(PRESENCE.iter())
         .chain(std::iter::once(&PLAYERS))
         .chain(NOTIFY.iter())
         .chain(STORAGE.iter())
@@ -262,6 +311,8 @@ pub fn toggle_of(key: &str) -> Option<&'static Toggle> {
 pub fn help(key: &str) -> Option<(SharedString, String)> {
     let (title, text) = match key {
         "startMenu" => (t::settings_help_start_menu(), t::settings_help_start_menu_text()),
+        "presence" => (t::settings_help_presence(), t::settings_help_presence_text()),
+        "presenceMusic" => (t::settings_help_presence_music(), t::settings_help_presence_music_text()),
         "hideRail" => (t::settings_help_hide_rail(), t::settings_help_hide_rail_text()),
         "imageTypes" => (t::settings_help_image_types(), t::settings_help_image_types_text()),
         "chatBg" => (t::settings_help_chat_bg(), t::settings_help_chat_bg_text()),
@@ -573,6 +624,8 @@ pub enum Act {
     Fold(&'static str),
     Anchor(&'static str, &'static str),
     Toggle(&'static str, bool),
+    /// Cut everyone off from this account's presence and grant the audience again.
+    PresenceReset,
     Help(&'static str),
     /// Open or close a dropdown.
     Select(&'static str),
@@ -1442,6 +1495,21 @@ fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .when(!enabled, |d| d.opacity(0.45).block_mouse_except_scroll())
                 .child(line("tray-icon", t::settings_tray_icon(), None, select, on)),
         )
+        .into_any_element()
+}
+
+fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .children(PRESENCE.iter().map(|t| row(s, t.key, on, false)))
+        .child(line(
+            "presence-reset",
+            t::settings_presence_reset(),
+            None,
+            small_button("presence-reset-button", t::settings_presence_reset_button(), || Act::PresenceReset, on),
+            on,
+        ))
         .into_any_element()
 }
 
@@ -4260,6 +4328,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "language" => language_block(s, on),
         "translation" => translation_block(s, on),
         "privacy" => privacy_block(s, on),
+        "presence" => presence_block(s, on),
         "notifications" => notifications_block(s, on),
         "battery" => battery_block(s, on),
         "storage" => storage_block(s, on),
