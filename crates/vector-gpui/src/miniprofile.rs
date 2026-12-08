@@ -54,6 +54,8 @@ pub enum Act {
     Link(String),
     AddRole(Point<Pixels>),
     RemoveRole(String),
+    /// Join the game they're playing, in an instance this device holds.
+    Join(String),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -189,7 +191,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
     let presence_dot = view.map(|v| crate::presence::dot(v.st, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
-    let live = view.map(|v| presence_card(store, v));
+    let live = view.map(|v| presence_card(store, v, on));
 
     let banner = div()
         .h(px(60.))
@@ -515,7 +517,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
 }
 
 /// Their live status and what they're doing: a game's lines, or a track with its progress.
-fn presence_card(store: &Store, v: &vector_core::presence::View) -> gpui::Div {
+fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> gpui::Div {
     let mut head = crate::presence::label(v).to_string();
     if v.mobile && v.st.is_some() {
         head = format!("{head} · {}", crate::t::presence_on_phone());
@@ -544,6 +546,27 @@ fn presence_card(store: &Store, v: &vector_core::presence::View) -> gpui::Div {
     }
     for l in crate::presence::game_lines(v) {
         card = card.child(div().text_size(px(12.)).text_color(white_a(0.6)).truncate().child(l));
+    }
+    if let Some(full) = crate::presence::joinable(v) {
+        let label = if full { crate::t::presence_join_full() } else { crate::t::presence_join() };
+        let npub = store.presence.iter().find(|(_, w)| std::ptr::eq(*w, v)).map(|(n, _)| n.clone()).unwrap_or_default();
+        card = card.child(
+            div()
+                .id("mp-join")
+                .mt(px(6.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .text_size(px(12.5))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .when(full, |d| d.bg(white_a(0.05)).text_color(white_a(0.35)))
+                .when(!full, |d| {
+                    d.bg(c(crate::presence::ONLINE)).text_color(c(0x000000)).cursor_pointer().hover(|d| d.opacity(0.9)).on_click(click(on, Act::Join(npub)))
+                })
+                .child(label),
+        );
     }
     if let Some((frac, at, len)) = crate::presence::track_progress(v, store.now_ms()) {
         card = card

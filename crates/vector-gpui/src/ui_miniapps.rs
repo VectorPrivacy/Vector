@@ -794,3 +794,40 @@ fn now_ms() -> u128 {
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis())
 }
+
+impl VectorApp {
+    /// A profile's Join: the instance their game runs in, opened here as if from its message.
+    pub(super) fn join_game(&mut self, npub: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let Some(target) = vector_core::presence::join_target(npub) else {
+            return self.show_toast(&t::miniapp_gone(), cx);
+        };
+        self.open_chat(target.chat_id.clone().into(), window, cx);
+        let Some(src) = target.path.clone() else {
+            // Not downloaded here yet: its message is on screen to tap.
+            return;
+        };
+        let (chat, msg, topic) = (target.chat_id, target.message_id, target.topic);
+        self.app_perm_gate(
+            backend::market::Ask::File(src.clone()),
+            move |this, cx| {
+                this.realtime_gate(
+                    src.clone(),
+                    move |_, cx| {
+                        let rx = backend::run(crate::miniapp::open(src, chat, msg, None, Some(topic)));
+                        cx.spawn(async move |this, cx| {
+                            if let Ok(Err(e)) = rx.await {
+                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                            }
+                        })
+                        .detach();
+                    },
+                    cx,
+                )
+            },
+            cx,
+        );
+    }
+}

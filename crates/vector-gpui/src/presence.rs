@@ -164,6 +164,16 @@ pub fn activity_line(store: &Store, view: &View) -> Option<String> {
     })
 }
 
+/// Whether their game takes joiners (and if it is full): only where this device holds the
+/// instance, so a private game never offers a Join to someone outside it.
+pub fn joinable(view: &View) -> Option<bool> {
+    let full = view.act.iter().find_map(|a| match a {
+        Activity::Playing { join: Some(_), loc: Some(_), party, .. } => Some(party.is_some_and(|[n, max]| n >= max)),
+        _ => None,
+    })?;
+    Some(full)
+}
+
 /// A track's progress, 0 to 1, and its position and length as m:ss.
 pub fn track_progress(view: &View, now_ms: u64) -> Option<(f32, String, String)> {
     view.act.iter().find_map(|a| {

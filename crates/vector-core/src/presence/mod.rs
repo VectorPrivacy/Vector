@@ -449,3 +449,47 @@ pub fn on_app_data(sender: &PublicKey, content: &str) -> bool {
         }
     }
 }
+
+// ============================================================================
+// Gaming: Join
+// ============================================================================
+
+/// A Mini App instance this device holds that someone's game matches.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct JoinTarget {
+    pub chat_id: String,
+    pub message_id: String,
+    pub topic: String,
+    /// The package on disk, once downloaded.
+    pub path: Option<String>,
+}
+
+/// Where `npub`'s joinable game is, if it's an instance this device already holds: its `loc` is
+/// matched against every Mini App message here, so a private game never shows a Join to anyone
+/// outside it.
+pub fn join_target(npub: &str) -> Option<JoinTarget> {
+    let v = view(npub);
+    let loc = v.act.iter().find_map(|a| match a {
+        Activity::Playing { loc: Some(loc), join: Some(_), .. } => Some(loc.clone()),
+        _ => None,
+    })?;
+    let conn = crate::db::get_db_connection_guard_static().ok()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.event_id, a.webxdc_topic, a.path, a.downloaded, c.chat_identifier
+             FROM attachments a JOIN events e ON e.id = a.event_id JOIN chats c ON c.id = e.chat_id
+             WHERE a.webxdc_topic IS NOT NULL AND a.webxdc_topic != ''",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?))
+        })
+        .ok()?;
+    for (message_id, topic, path, downloaded, chat_id) in rows.flatten() {
+        if scoped_for(npub, &topic).iter().any(|h| *h == loc) {
+            return Some(JoinTarget { chat_id, message_id, topic, path: (downloaded != 0 && !path.is_empty()).then_some(path) });
+        }
+    }
+    None
+}

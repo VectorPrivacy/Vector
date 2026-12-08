@@ -14,6 +14,7 @@ use vector_media::miniapps::{self as core, realtime, state};
 mod host;
 
 mod xdc;
+pub mod presence;
 pub use xdc::{imported, ImportFilter};
 
 #[cfg(target_os = "linux")]
@@ -262,6 +263,7 @@ pub async fn open(
                 None => None,
             };
             host::focus(&label, to);
+            presence::opened(&label, &existing.package.name, &existing.package.hash_hex(), topic_id.clone());
             return Ok(());
         }
         let Some(_opening) = apps.begin_opening(&label) else {
@@ -353,7 +355,7 @@ pub async fn open(
             label: label.clone(),
             title: package.name.to_string(),
             url,
-            init: format!("{IPC_SHIM}\n{init}"),
+            init: format!("{IPC_SHIM}\n{}\n{init}", presence::VECTOR_API),
             farewell: format!("{base}webxdc.js"),
             proxy,
             isolated,
@@ -367,6 +369,7 @@ pub async fn open(
             return Err(e);
         }
         notify(Notice::Opened);
+        presence::opened(&label, &package.name, &package.hash_hex(), topic_id.clone());
         if let Err(e) = vector_core::db::miniapps::record_miniapp_opened(
             package.name.to_string(),
             opened.clone(),
@@ -448,6 +451,8 @@ enum MiniAppCall {
     ImportFiles(ImportFilter),
     JoinRealtimeChannel,
     LeaveRealtimeChannel,
+    PresenceSet(presence::Rich),
+    PresenceClear,
     SendRealtimeData {
         data: Vec<u8>,
     },
@@ -508,6 +513,14 @@ async fn dispatch(
             Ok(serde_json::Value::Null)
         }
         MiniAppCall::ImportFiles(filter) => Ok(xdc::import_files(filter, |id, filter| notify(Notice::ImportFiles { id, filter })).await),
+        MiniAppCall::PresenceSet(rich) => {
+            presence::set(label, Some(rich));
+            Ok(serde_json::Value::Null)
+        }
+        MiniAppCall::PresenceClear => {
+            presence::set(label, None);
+            Ok(serde_json::Value::Null)
+        }
         MiniAppCall::GrantedPermissions => {
             let instance = apps
                 .get_instance(label)
@@ -644,6 +657,7 @@ async fn start_realtime(
 
 /// `teardown_window`: the instance, its session (announcing the departure), our lobby seat.
 async fn teardown(label: &str) {
+    presence::closed(label);
     let apps = core::apps();
     xdc::close(label);
     let Some(instance) = apps.get_instance(label).await else {
@@ -724,6 +738,14 @@ pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr
     }
     let Ok(topic) = realtime::decode_topic_id(topic_id) else { return };
     let apps = core::apps();
+    let me = vector_core::my_public_key().and_then(|pk| pk.to_bech32().ok()).unwrap_or_default();
+    if node_addr.is_some() && npub != me {
+        // `window.vector.presence.onJoin`: someone came in, from a profile's Join or the chat.
+        let addr = serde_json::Value::String(npub.to_string());
+        for label in presence::labels_for(topic_id) {
+            host::eval(&label, format!("window.__vectorPresenceJoin && window.__vectorPresenceJoin({{ addr: {addr} }})"));
+        }
+    }
     if node_addr.is_some() {
         apps.add_session_peer(topic, npub.to_string()).await;
     } else {

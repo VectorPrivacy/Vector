@@ -72,6 +72,10 @@ impl VectorApp {
                 self.follow_url(&url, window, cx);
             }
             Act::RemoveRole(role) => self.mini_set_role(role, false, cx),
+            Act::Join(npub) => {
+                self.mini_profile = None;
+                self.join_game(&npub, window, cx);
+            }
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }
         cx.notify();
