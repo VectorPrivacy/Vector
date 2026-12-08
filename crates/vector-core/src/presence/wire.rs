@@ -224,8 +224,7 @@ impl Content {
 
 /// Seal `content` under `ck` as base64 NIP-44 v2.
 pub fn seal(ck: &ConversationKey, plaintext: &[u8]) -> Result<String, String> {
-    let mut nonce = [0u8; 32];
-    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce);
+    let nonce: [u8; 32] = rand::Rng::gen(&mut rand::rngs::OsRng);
     let payload = crate::crypto::nip44::encrypt_with_nonce(ck, plaintext, nonce).map_err(|e| e.to_string())?;
     Ok(crate::simd::base64::STANDARD.encode_to_string(&payload))
 }
