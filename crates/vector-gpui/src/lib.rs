@@ -209,6 +209,9 @@ use std::path::PathBuf;
 
 use gpui::{App, Bounds, WindowBounds, WindowDecorations, WindowOptions, prelude::*, px, size};
 
+#[cfg(target_os = "macos")]
+gpui::actions!(vector, [QuitApp]);
+
 /// `vector-gpui [--data-dir <dir>] [--fixtures [<file>]] [--open <npub>] [--size <w>x<h>]`
 ///
 /// A live account by default; `--fixtures` renders the parity fixtures offline instead.
@@ -380,6 +383,15 @@ pub fn run() {
         log::info!("window open");
         cx.activate(true);
         tray::start(window, cx);
+        // No menu bar carries Quit, so Cmd+Q is bound here; it quits even with the tray holding the window.
+        #[cfg(target_os = "macos")]
+        {
+            cx.bind_keys([gpui::KeyBinding::new("cmd-q", QuitApp, None)]);
+            cx.on_action(move |_: &QuitApp, cx| {
+                window.update(cx, |_, window, cx| winstate::save(window, cx)).ok();
+                cx.quit();
+            });
+        }
         // Closing the main window ends the app: nothing else can bring it back.
         let main = window.window_id();
         cx.on_window_closed(move |cx, id| {
