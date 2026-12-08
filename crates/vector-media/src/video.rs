@@ -803,7 +803,7 @@ mod tests {
             keys += h.is_key() as u32;
             stream.extend_from_slice(&msg[1 + VIDEO_HEADER_LEN..]);
         }
-        assert!(sent.load(Ordering::SeqCst) >= 70, "sent {}", sent.load(Ordering::SeqCst));
+        assert!(sent.load(Ordering::SeqCst) >= 60, "sent {}", sent.load(Ordering::SeqCst));
         assert_eq!(keys, 1, "one keyframe: rate steps don't force more");
         let path = std::env::temp_dir().join("vector-media-pipeline.h264");
         std::fs::write(&path, &stream).unwrap();

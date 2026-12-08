@@ -71,7 +71,7 @@ impl PlaneTaps {
 pub struct Scaler {
     luma: PlaneTaps,
     chroma: PlaneTaps,
-    row: Vec<u32>,
+    rows: Rows,
 }
 
 impl Scaler {
@@ -89,9 +89,9 @@ impl Scaler {
         }
         let (sy, su, sv) = planes(src, fw, fh);
         let (dy, du, dv) = planes_mut(dst, tw, th);
-        plane(&self.luma, sy, dy, &mut self.row);
-        plane(&self.chroma, su, du, &mut self.row);
-        plane(&self.chroma, sv, dv, &mut self.row);
+        plane(&self.luma, sy, dy, &mut self.rows);
+        plane(&self.chroma, su, du, &mut self.rows);
+        plane(&self.chroma, sv, dv, &mut self.rows);
     }
 }
 
@@ -100,45 +100,73 @@ pub fn scale(src: &[u8], from: (usize, usize), dst: &mut [u8], to: (usize, usize
     Scaler::default().scale(src, from, dst, to);
 }
 
-fn plane(t: &PlaneTaps, src: &[u8], dst: &mut [u8], row: &mut Vec<u32>) {
+/// Scratch for one output row: the vertical pass's sums, one per source column.
+#[derive(Default)]
+struct Rows {
+    lerp: Vec<u16>,
+    boxed: Vec<u32>,
+}
+
+fn plane(t: &PlaneTaps, src: &[u8], dst: &mut [u8], rows: &mut Rows) {
     let ((sw, sh), (dw, dh)) = (t.src, t.dst);
     if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
         return;
     }
-    row.clear();
-    row.resize(sw, 0);
-    for (y, out) in dst.chunks_exact_mut(dw).take(dh).enumerate() {
-        if t.boxed {
-            let (bx, by) = t.box_size;
-            let y0 = t.y.start[y] as usize;
-            let y1 = (y0 + by).min(sh);
-            row.fill(0);
-            for line in src[y0 * sw..y1 * sw].chunks_exact(sw) {
-                for (acc, &s) in row.iter_mut().zip(line) {
-                    *acc += s as u32;
-                }
+    let dst = &mut dst[..dw * dh];
+    // Big pictures split into bands of rows across cores; each band is independent.
+    #[cfg(feature = "h264")]
+    if dw * dh >= PARALLEL_FROM {
+        use rayon::prelude::*;
+        dst.par_chunks_mut(dw).enumerate().with_min_len(16).for_each_init(Rows::default, |rows, (y, out)| row(t, src, y, out, rows));
+        return;
+    }
+    for (y, out) in dst.chunks_exact_mut(dw).enumerate() {
+        row(t, src, y, out, rows);
+    }
+}
+
+/// Output pixels per plane past which the scaler runs on several cores.
+#[cfg(feature = "h264")]
+const PARALLEL_FROM: usize = 320 * 180;
+
+#[inline]
+fn row(t: &PlaneTaps, src: &[u8], y: usize, out: &mut [u8], rows: &mut Rows) {
+    let ((sw, sh), _) = (t.src, t.dst);
+    if t.boxed {
+        let (bx, by) = t.box_size;
+        let y0 = t.y.start[y] as usize;
+        let y1 = (y0 + by).min(sh);
+        let acc = &mut rows.boxed;
+        acc.clear();
+        acc.resize(sw, 0);
+        for line in src[y0 * sw..y1 * sw].chunks_exact(sw) {
+            for (a, &s) in acc.iter_mut().zip(line) {
+                *a += s as u32;
             }
-            let rows = (y1 - y0) as u32;
-            for (o, &x0) in out.iter_mut().zip(&t.x.start) {
-                let x0 = x0 as usize;
-                let x1 = (x0 + bx).min(sw);
-                let sum: u32 = row[x0..x1].iter().sum();
-                *o = (sum / (rows * (x1 - x0) as u32).max(1)) as u8;
-            }
-        } else {
-            let (y0, wy) = t.y.lerp[y];
-            let y0 = y0 as usize;
-            let y1 = (y0 + 1).min(sh - 1);
-            let (r0, r1) = (&src[y0 * sw..(y0 + 1) * sw], &src[y1 * sw..(y1 + 1) * sw]);
-            let (a, b) = (256 - wy, wy);
-            for ((acc, &p), &q) in row.iter_mut().zip(r0).zip(r1) {
-                *acc = p as u32 * a + q as u32 * b;
-            }
-            for (o, &(x0, wx)) in out.iter_mut().zip(&t.x.lerp) {
-                let x0 = x0 as usize;
-                let x1 = (x0 + 1).min(sw - 1);
-                *o = ((row[x0] * (256 - wx) + row[x1] * wx + 32768) >> 16) as u8;
-            }
+        }
+        let n = (y1 - y0) as u32;
+        for (o, &x0) in out.iter_mut().zip(&t.x.start) {
+            let x0 = x0 as usize;
+            let x1 = (x0 + bx).min(sw);
+            let sum: u32 = acc[x0..x1].iter().sum();
+            *o = (sum / (n * (x1 - x0) as u32).max(1)) as u8;
+        }
+    } else {
+        let (y0, wy) = t.y.lerp[y];
+        let y0 = y0 as usize;
+        let y1 = (y0 + 1).min(sh - 1);
+        let (r0, r1) = (&src[y0 * sw..(y0 + 1) * sw], &src[y1 * sw..(y1 + 1) * sw]);
+        let (a, b) = ((256 - wy) as u16, wy as u16);
+        let acc = &mut rows.lerp;
+        acc.resize(sw, 0);
+        // 255 * 256 fits a u16: eight or sixteen columns a step.
+        for ((v, &p), &q) in acc.iter_mut().zip(r0).zip(r1) {
+            *v = p as u16 * a + q as u16 * b;
+        }
+        for (o, &(x0, wx)) in out.iter_mut().zip(&t.x.lerp) {
+            let x0 = x0 as usize;
+            let x1 = (x0 + 1).min(sw - 1);
+            *o = ((acc[x0] as u32 * (256 - wx) + acc[x1] as u32 * wx + 32768) >> 16) as u8;
         }
     }
 }

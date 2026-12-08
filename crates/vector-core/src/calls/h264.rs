@@ -107,6 +107,19 @@ impl Encoder {
         }
     }
 
+    /// The bitrate and frame rate OpenH264 itself holds now.
+    #[cfg(test)]
+    fn held(&mut self) -> (c_int, f32) {
+        let mut info = BitrateInfo { layer: SPATIAL_LAYER_ALL, bitrate: 0 };
+        let mut hz = 0f32;
+        // SAFETY: as in `option`, reading into the types OpenH264 writes for these ids.
+        unsafe {
+            self.inner.raw_api().get_option(OPTION_BITRATE as _, (&raw mut info).cast());
+            self.inner.raw_api().get_option(OPTION_FRAME_RATE as _, (&raw mut hz).cast());
+        }
+        (info.bitrate, hz)
+    }
+
     pub fn force_key(&mut self) {
         self.inner.force_intra_frame();
     }
@@ -338,6 +351,17 @@ mod tests {
         pic
     }
 
+    /// Detail that keeps changing: what it costs depends on the bitrate it is given.
+    fn busy(w: usize, h: usize, t: usize) -> Vec<u8> {
+        let mut pic = vec![128u8; i420::len(w, h)];
+        for y in 0..h {
+            for x in 0..w {
+                pic[y * w + x] = ((x * 7 + y * 3 + t * 11) ^ (x * y / 64 + t)) as u8;
+            }
+        }
+        pic
+    }
+
     fn header(msg: &[u8]) -> VideoHeader {
         assert_eq!(msg[0], KIND_FRAME);
         VideoHeader::parse(&msg[1..]).unwrap()
@@ -368,7 +392,7 @@ mod tests {
         let mut run = |s: &mut Sender, n: usize| {
             let mut out = Vec::new();
             for _ in 0..n {
-                out.extend(s.frame(&moving(w, h, t), w, h, t as u64 * 34_000, H264));
+                out.extend(s.frame(&busy(w, h, t), w, h, t as u64 * 34_000, H264));
                 t += 1;
             }
             out
@@ -381,7 +405,8 @@ mod tests {
         assert!(high.iter().chain(&back).all(|m| !header(m).is_key()), "a rate step forced a keyframe");
         let bytes = |v: &[Vec<u8>]| v[v.len() / 2..].iter().map(Vec::len).sum::<usize>();
         assert!(bytes(&high) > bytes(&low) * 2, "low {} high {}", bytes(&low), bytes(&high));
-        assert!(back.len() < high.len(), "15 fps sends fewer frames: {} vs {}", back.len(), high.len());
+        assert!(!back.is_empty());
+        assert_eq!(s.enc.as_mut().unwrap().held(), (300_000, 15.0), "the running encoder took the step");
         let seqs: Vec<u32> = low.iter().chain(&high).chain(&back).map(|m| header(m).seq).collect();
         assert!(seqs.windows(2).all(|p| p[1] == p[0] + 1));
     }

@@ -13738,6 +13738,7 @@ dependencies = [
  "nostr-verify",
  "openh264",
  "rand 0.8.8",
+ "rayon",
  "reqwest",
  "resvg 0.48.1",
  "roxmltree 0.21.2",

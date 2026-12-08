@@ -9,7 +9,6 @@ use std::time::Duration;
 use web_time::Instant;
 
 use bytes::Bytes;
-use openh264::OpenH264API;
 use openh264::decoder::Decoder;
 use openh264::formats::YUVSource;
 use tokio::sync::mpsc;

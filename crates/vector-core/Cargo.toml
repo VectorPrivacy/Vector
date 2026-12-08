@@ -68,6 +68,8 @@ async-trait = "0.1"
 iroh = { version = "1.3", default-features = false, features = ["tls-ring"], optional = true }
 # Native H.264 encoding for calls (`h264` feature).
 openh264 = { version = "0.9", optional = true }
+# The scaler's bands of rows across cores (`h264` feature).
+rayon = { version = "1.11", optional = true }
 # Mini App realtime sessions (`xdc`): the gossip mesh, its congestion controller, and the
 # package reader. Wire-compatible with the app's own realtime layer.
 iroh-gossip = { version = "0.101", default-features = false, features = ["net"], optional = true }
@@ -184,7 +186,7 @@ default = []
 # The call session and its video track, over Iroh. See `calls::platform`.
 calls = ["dep:iroh"]
 # The H.264 sender native clients share (`calls::h264`): builds OpenH264 from source.
-h264 = ["calls", "dep:openh264"]
+h264 = ["calls", "dep:openh264", "dep:rayon"]
 # Mini App (WebXDC) realtime sessions, for every client: join a game's Iroh gossip
 # topic, find its players over Nostr, read `.xdc` manifests. See `xdc`.
 xdc = ["dep:iroh", "dep:iroh-gossip", "dep:noq-proto", "dep:zip", "dep:toml"]
