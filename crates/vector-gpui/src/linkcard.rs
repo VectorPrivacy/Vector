@@ -348,14 +348,20 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     };
 
     // The favicon sits in the title's first line, which wraps under it like Tauri's float.
-    let (favicon, indent): (Option<AnyElement>, f32) = match meta
-        .favicon
-        .as_deref()
-        .map(|f| ctx.media.borrow_mut().linked(f))
-    {
+    let favicon_url = meta.favicon.as_deref();
+    let (favicon, indent): (Option<AnyElement>, f32) = match favicon_url.map(|f| ctx.media.borrow_mut().linked(f)) {
         Some(Linked::Ready { image, w, h }) => {
             let wide = 15. * w as f32 / h.max(1) as f32;
-            let el = img(image).absolute().top(px(1.)).left_0().h(px(15.)).w(px(wide)).into_any_element();
+            let el = match favicon_url.and_then(|f| ctx.media.borrow().live_of(f)) {
+                Some(live) => crate::media::live_picture(live, px(0.), gpui::ObjectFit::Fill)
+                    .absolute()
+                    .top(px(1.))
+                    .left_0()
+                    .h(px(15.))
+                    .w(px(wide))
+                    .into_any_element(),
+                None => img(image).absolute().top(px(1.)).left_0().h(px(15.)).w(px(wide)).into_any_element(),
+            };
             (Some(el), wide + 8.)
         }
         // An image with no picture yet is only its margin; one that failed is gone.
@@ -377,7 +383,8 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             })
             .collect()
     };
-    let picture = image.as_deref().map(|u| ctx.media.borrow_mut().linked_in(u, &m.id));
+    let image_url = image.as_deref();
+    let picture = image_url.map(|u| ctx.media.borrow_mut().linked_in(u, &m.id));
     let outer = if ctx.content_w > 0. { (MAX_W + 22.).min(ctx.content_w) } else { MAX_W + 22. };
     let inner = outer - 22.;
 
@@ -451,13 +458,20 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         // Sized in pixels: a ratio left to layout grows past a card narrower than the picture.
         frame = frame.h(px(if audio { 166. } else { (inner * 9. / 16.).max(200.) }));
         if let Some(Linked::Ready { image, .. }) = &picture {
-            frame = frame.child(
-                img(image.clone())
+            let live = image_url.and_then(|u| ctx.media.borrow().live_of(u));
+            frame = frame.child(match live {
+                Some(live) => crate::media::live_picture(live, px(0.), gpui::ObjectFit::Cover)
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .object_fit(gpui::ObjectFit::Cover),
-            );
+                    .into_any_element(),
+                None => img(image.clone())
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover)
+                    .into_any_element(),
+            });
         }
         let refused = ctx.store.player_refused.get(&m.id).cloned();
         let playable = refused.is_none() && ctx.store.players_available();
@@ -527,14 +541,22 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         // A height in pixels: left to the ratio, a picture smaller than the card is measured
         // at its own height and painted taller, over the rows below.
         let h = (inner * h.max(1) as f32 / w.max(1) as f32).min(350.);
-        card = card.child(
-            img(image)
+        let live = image_url.and_then(|u| ctx.media.borrow().live_of(u));
+        card = card.child(match live {
+            Some(live) => div()
+                .mt(px(6.))
+                .w_full()
+                .h(px(h))
+                .child(crate::media::live_picture(live, px(4.), gpui::ObjectFit::Cover).size_full())
+                .into_any_element(),
+            None => img(image)
                 .mt(px(6.))
                 .w_full()
                 .h(px(h))
                 .object_fit(gpui::ObjectFit::Cover)
-                .rounded(px(4.)),
-        );
+                .rounded(px(4.))
+                .into_any_element(),
+        });
     }
     Some(card.into_any_element())
 }

@@ -5029,7 +5029,7 @@ impl VectorApp {
     fn history_landed(
         &mut self,
         id: SharedString,
-        res: Result<(Result<Vec<Message>, String>, Vec<(String, crate::media::Linked)>), futures::channel::oneshot::Canceled>,
+        res: Result<(Result<Vec<Message>, String>, Vec<(String, Option<crate::media::Picture>)>), futures::channel::oneshot::Canceled>,
         cx: &mut Context<Self>,
     ) {
         let this = self;

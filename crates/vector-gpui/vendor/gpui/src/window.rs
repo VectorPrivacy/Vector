@@ -6941,9 +6941,21 @@ impl Window {
     /// Paints what `live` holds, and lets [`Self::present_live`] show whatever it holds later
     /// by swapping its tile in the presented frame: no render, layout or paint.
     pub fn paint_live_image(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, live: LiveImage) -> Result<()> {
+        self.paint_live_image_in(bounds, bounds, corner_radii, live)
+    }
+
+    /// [`Window::paint_live_image`] drawn at `image_bounds` and clipped to `bounds`, as
+    /// [`ObjectFit::Cover`] places it.
+    pub fn paint_live_image_in(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        image_bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        live: LiveImage,
+    ) -> Result<()> {
         let data = live.borrow().clone();
         let before = self.next_frame.scene.polychrome_sprites.len();
-        self.paint_image(bounds, bounds, corner_radii, data.clone(), 0, false)?;
+        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), 0, false)?;
         if let Some(sprite) = self.next_frame.scene.polychrome_sprites.get(before) {
             let (tile, at) = (sprite.tile, sprite.bounds);
             self.next_frame.animated.push(AnimatedSprite {
@@ -6953,8 +6965,8 @@ impl Window {
                 drawn: 0,
                 tile,
                 at,
-                visible: bounds,
-                image: bounds,
+                visible: bounds.intersect(&image_bounds),
+                image: image_bounds,
                 live: Some(live),
                 media: None,
                 covered: false,

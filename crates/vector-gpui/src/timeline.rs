@@ -1072,13 +1072,21 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                             cx.stop_propagation();
                             on_act(&mid, Act::View(open.clone()), win, cx)
                         })
-                        .child(
-                            img(image.clone()).object_fit(gpui::ObjectFit::Cover)
+                        .child(match ctx.media.borrow().live_of(src) {
+                            Some(live) => div()
+                                .w_full()
+                                .h(px(h))
+                                .hover(|s| s.opacity(0.9))
+                                .child(crate::media::live_picture(live, px(8.), gpui::ObjectFit::Cover).size_full())
+                                .into_any_element(),
+                            None => img(image.clone())
+                                .object_fit(gpui::ObjectFit::Cover)
                                 .w_full()
                                 .h(px(h))
                                 .rounded(px(8.))
-                                .hover(|s| s.opacity(0.9)),
-                        )
+                                .hover(|s| s.opacity(0.9))
+                                .into_any_element(),
+                        })
                         .when(ctx.media.borrow().image_types, |d| d.children(crate::attachments::ext_badge(ext, w, h))),
                 );
                 prev_bottom = Some(0.);

@@ -533,6 +533,15 @@ fn pic(env: &Env, url: &str) -> Pic {
     }
 }
 
+/// A card's picture filling its box as `ObjectFit::Cover` does: its stream's live frame when it
+/// plays from its bytes.
+fn cover(env: &Env, url: &str, image: Arc<RenderImage>, corner: gpui::Pixels) -> gpui::Div {
+    match env.media.borrow().live_of(&pic_key(env, url)) {
+        Some(live) => div().child(crate::media::live_picture(live, corner, gpui::ObjectFit::Cover).size_full()),
+        None => div().child(img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(corner)),
+    }
+}
+
 fn skel() -> gpui::Div {
     div().rounded(px(4.)).bg(white_a(0.06))
 }
@@ -794,12 +803,10 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
             Pic::Ready(image, w, h) => {
                 let natural = CARD_W * h as f32 / w.max(1) as f32;
                 let h = natural.min(200.);
-                img(image)
+                cover(&env, u, image, px(8.))
                     .w_full()
                     .h(px(h))
                     .aspect_ratio(CARD_W / h)
-                    .object_fit(gpui::ObjectFit::Cover)
-                    .rounded(px(8.))
                     .into_any_element()
             }
             Pic::Loading => skel()
@@ -1201,11 +1208,10 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
     let art = image
         .or(video.as_ref().and_then(|v| v.poster.as_deref()))
         .map(|u| match pic(env, u) {
-            Pic::Ready(image, ..) => img(image)
+            Pic::Ready(image, ..) => cover(env, u, image, px(0.))
                 .absolute()
                 .inset_0()
                 .size_full()
-                .object_fit(gpui::ObjectFit::Cover)
                 .into_any_element(),
             Pic::Loading => skel()
                 .absolute()
@@ -1352,12 +1358,10 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
                         send(Act::View(open.clone()), win, cx)
                     })
                     .child(
-                        img(image)
+                        cover(env, &m.url, image, px(8.))
                             .w(px(tw))
                             .h(px(th))
-                            .aspect_ratio(tw / th)
-                            .object_fit(gpui::ObjectFit::Cover)
-                            .rounded(px(8.)),
+                            .aspect_ratio(tw / th),
                     )
                     .into_any_element()
             }
@@ -1510,11 +1514,10 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
                 Pic::Ready(image, w, h) => {
                     let h = (width * h as f32 / w.max(1) as f32).min(280.);
                     Some(
-                        img(image)
+                        cover(env, u, image, px(0.))
                             .w(px(width))
                             .h(px(h))
                             .aspect_ratio(width / h)
-                            .object_fit(gpui::ObjectFit::Cover)
                             .into_any_element(),
                     )
                 }
@@ -1740,12 +1743,10 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                 .flatten()
                 .and_then(|u| match pic(env, &u) {
                     Pic::Ready(image, ..) => Some(
-                        img(image)
+                        cover(env, &u, image, px(6.))
                             .size(px(56.))
                             .aspect_ratio(1.)
                             .flex_shrink_0()
-                            .object_fit(gpui::ObjectFit::Cover)
-                            .rounded(px(6.))
                             .into_any_element(),
                     ),
                     Pic::Loading => Some(

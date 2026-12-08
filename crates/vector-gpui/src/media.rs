@@ -187,6 +187,9 @@ pub struct Media {
     pub size_queue: Vec<(String, String)>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
+    /// Linked pictures whose stream was let go off screen: still showing its last frame, it
+    /// starts again from its bytes on the next sight.
+    linked_restart: HashSet<String>,
     /// The messages each linked picture shows in, and the pictures done loading (or failed)
     /// since the app last looked: their rows change height, so the timeline measures them again.
     linked_by: HashMap<String, HashSet<String>>,
@@ -347,10 +350,14 @@ impl Media {
         let retired = &mut self.stream_retired;
         let mut next: Option<std::time::Duration> = None;
         let lives = &mut self.stream_live;
+        let (linked, restart) = (&self.linked, &mut self.linked_restart);
         self.streams.retain(|key, s| {
             if moving && now.saturating_duration_since(s.seen) > STREAM_UNSEEN {
                 retired.push(s.current.clone());
                 lives.remove(key);
+                if linked.contains_key(key) {
+                    restart.insert(key.clone());
+                }
                 return false;
             }
             let before = s.current.clone();
@@ -420,12 +427,30 @@ impl Media {
     }
 
     /// Pictures decoded ahead of the rows that show them.
-    pub fn take_linked(&mut self, pics: Vec<(String, Linked)>) {
+    pub fn take_linked(&mut self, pics: Vec<(String, Option<Picture>)>) {
         let now = web_time::Instant::now();
-        for (url, l) in pics {
+        for (url, pic) in pics {
             self.used.insert((2, url.clone()), now);
-            self.linked.insert(url, l);
+            self.land_linked(url, pic);
         }
+    }
+
+    /// A linked picture decoded: held whole, or streamed when its frames outgrow the budget.
+    fn land_linked(&mut self, url: String, decoded: Option<Picture>) {
+        self.linked_restart.remove(&url);
+        let slot = match decoded {
+            Some(Picture::Held(image, w, h)) => Linked::Ready { image: Arc::new(image), w, h },
+            Some(Picture::Stream(s)) => {
+                let slot = Linked::Ready { image: s.current.clone(), w: s.w, h: s.h };
+                self.stream_live.insert(url.clone(), Rc::new(std::cell::RefCell::new(s.current.clone())));
+                if let Some(old) = self.streams.insert(url.clone(), s) {
+                    self.stream_retired.push(old.current.clone());
+                }
+                slot
+            }
+            None => Linked::Failed,
+        };
+        self.linked.insert(url, slot);
     }
 
     /// The messages waiting on pictures that have settled since the last ask.
@@ -442,9 +467,15 @@ impl Media {
         let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((2, url.to_string()), now);
+        if let Some(s) = self.streams.get_mut(url) {
+            s.seen = now;
+        }
         if let Some(l) = self.linked.get(url) {
             if matches!(l, Linked::Loading(_)) {
                 gpui::keyed_volatile();
+            }
+            if self.linked_restart.remove(url) {
+                self.linked_wants.push(url.to_string());
             }
             return l.clone();
         }
@@ -889,24 +920,19 @@ pub fn pump<V: 'static>(
                 Some(b) => {
                     let ext = crate::backend::inline::sniff(&b).unwrap_or("png");
                     cx.background_executor()
-                        .spawn(async move { decode(&b, ext, LINKED_MAX) })
+                        .spawn(async move { decode_linked(b, ext) })
                         .await
                 }
                 None => None,
             };
-            let slot = match decoded {
-                Some((image, w, h)) => Linked::Ready {
-                    image: Arc::new(image),
-                    w,
-                    h,
-                },
-                None => Linked::Failed,
-            };
             {
                 let mut m = media.borrow_mut();
-                // Decoded ahead meanwhile: that copy may already be on the GPU.
-                if !matches!(m.linked.get(&url), Some(Linked::Ready { .. })) {
-                    m.linked.insert(url.clone(), slot);
+                // Decoded ahead meanwhile: that copy may already be on the GPU. A stream let go
+                // off screen kept its last frame there for its new stream to replace.
+                let ready = matches!(m.linked.get(&url), Some(Linked::Ready { .. }));
+                let restarts = matches!(decoded, Some(Picture::Stream(_))) && !m.streams.contains_key(&url);
+                if !ready || restarts {
+                    m.land_linked(url.clone(), decoded);
                 }
                 m.linked_settled.push(url);
                 m.pressed = true;
@@ -919,7 +945,7 @@ pub fn pump<V: 'static>(
 
 /// The link card pictures and icons of the newest `messages` (newest first) that this device already
 /// holds and `ready` lacks, decoded: a page lands with them drawn instead of reflowing a frame on.
-pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashSet<String>) -> Vec<(String, Linked)> {
+pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashSet<String>) -> Vec<(String, Option<Picture>)> {
     const NEWEST: usize = 30;
     const MOST: usize = 8;
     let mut urls: Vec<String> = Vec::new();
@@ -937,10 +963,24 @@ pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashS
     let jobs = urls.into_iter().map(|url| async move {
         let bytes = crate::backend::inline::held_image(&url).await?;
         let ext = crate::backend::inline::sniff(&bytes).unwrap_or("png");
-        let (image, w, h) = vector_core::rt::spawn_blocking(move || decode(&bytes, ext, LINKED_MAX)).await.ok()??;
-        Some((url, Linked::Ready { image: Arc::new(image), w, h }))
+        let pic = vector_core::rt::spawn_blocking(move || decode_linked(bytes, ext)).await.ok()??;
+        Some((url, Some(pic)))
     });
     futures::future::join_all(jobs).await.into_iter().flatten().collect()
+}
+
+/// A linked picture at [`LINKED_MAX`]: an animation too long to hold whole streams, every
+/// frame at its own delay, rather than held with frames dropped to fit.
+fn decode_linked(bytes: Vec<u8>, ext: &str) -> Option<Picture> {
+    decode_or_stream(Arc::new(bytes), ext, LINKED_MAX, false, LINKED_MAX)
+}
+
+/// A streamed picture's live frame, placed in its box as `fit` places a still one.
+pub fn live_picture(live: gpui::LiveImage, corner: gpui::Pixels, fit: gpui::ObjectFit) -> gpui::Canvas<()> {
+    gpui::canvas(|_, _, _| {}, move |b, _, window, _| {
+        let size = live.borrow().size(0);
+        let _ = window.paint_live_image_in(b, fit.get_bounds(b, size), gpui::Corners::all(corner), live);
+    })
 }
 
 pub fn to_bgra(mut buf: image::RgbaImage) -> image::RgbaImage {
@@ -2611,6 +2651,34 @@ mod budget_tests {
         }
         assert_eq!(retired.len(), 20, "one frame per 40 ms, none skipped");
         assert_eq!(s.tick(now, false, &mut retired), None, "a still window steps nothing");
+    }
+
+    #[test]
+    fn a_linked_animation_over_budget_streams_every_frame_and_restarts_when_seen_again() {
+        let bytes = gif(400, 300, 300, 4);
+        let (held, _, _) = decode(&bytes, "gif", LINKED_MAX).unwrap();
+        assert!(held.frame_count() < 300, "held whole, frames would go to fit");
+        let mut m = super::Media::default();
+        let url = "https://example.com/a.gif".to_string();
+        m.land_linked(url.clone(), decode_linked(bytes, "gif"));
+        assert!(matches!(m.linked(&url), Linked::Ready { w: 400, h: 300, .. }));
+        let live = m.live_of(&url).expect("plays from its bytes");
+        let first = live.borrow().clone();
+        let until = web_time::Instant::now() + std::time::Duration::from_secs(2);
+        while Arc::ptr_eq(&first, &live.borrow()) && web_time::Instant::now() < until {
+            let wait = m.tick_streams(true).unwrap_or(std::time::Duration::from_millis(4));
+            std::thread::sleep(wait);
+        }
+        assert!(!Arc::ptr_eq(&first, &live.borrow()), "the live picture steps");
+        assert_eq!(m.stream_retired.len(), 1, "one frame at a time");
+
+        m.streams.get_mut(&url).unwrap().seen -= STREAM_UNSEEN * 2;
+        m.tick_streams(true);
+        assert!(m.live_of(&url).is_none(), "let go off screen");
+        assert!(matches!(m.linked(&url), Linked::Ready { .. }), "its last frame stays in place");
+        assert_eq!(m.linked_wants, vec![url.clone()], "and it starts again from its bytes");
+        m.linked(&url);
+        assert_eq!(m.linked_wants.len(), 1, "once");
     }
 
     #[test]
