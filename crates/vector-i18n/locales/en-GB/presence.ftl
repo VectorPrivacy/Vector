@@ -68,6 +68,12 @@ settings-presence-voice = Voice Channels
 settings-presence-dmcall = DM calls
 settings-presence-listening = Listening
 settings-presence-listening-hint = Music apps only
+# Under Playing in the status privacy grid.
+settings-presence-playing-hint = Games and Mini Apps
+# Under Voice Channels: the channel's name shows only to people who can open it.
+settings-presence-voice-hint = Channel named only to its members
+# Under DM calls: a one-to-one call shows as "In a call" and never says with whom.
+settings-presence-dmcall-hint = Never says who with
 settings-presence-dot-note = Your status dot always shows to them.
 settings-presence-reset = Reset who can see my status
 settings-presence-reset-button = Reset
