@@ -1,29 +1,10 @@
 # Mini Apps (WebXDC) for Vector
 
-Mini Apps are small web apps shared and run inside Vector chats: games, polls, whiteboards, anything a chat can do together. They follow the [WebXDC specification](https://webxdc.org/) from Delta Chat, so most WebXDC apps run in Vector as they are.
+Mini Apps are web apps shared and run inside Vector chats. They follow the [WebXDC specification](https://webxdc.org/), so WebXDC apps run in Vector as they are.
 
-## What is a Mini App?
-
-A Mini App is a `.xdc` file, which is a ZIP archive containing:
-
-- `index.html` - The main entry point (required)
-- `manifest.toml` - Metadata about the app (optional, recommended)
-- Any other web assets (JS, CSS, images, etc.)
-
-Share it in a DM or a Community channel like any file. Everyone in that chat can open it, and everyone who has it open at the same time can play together.
+A Mini App is a `.xdc` file: a ZIP with `index.html` at its root, an optional `manifest.toml`, and any other assets. Share it in a DM or Community channel like any file; everyone with it open at the same time plays together.
 
 ## Creating a Mini App
-
-### Basic Structure
-
-```
-my-app/
-├── index.html      # Required: Main entry point
-├── manifest.toml   # Optional: App metadata
-├── icon.png        # Optional: App icon
-├── style.css       # Optional: Styles
-└── app.js          # Optional: JavaScript
-```
 
 ### manifest.toml
 
@@ -38,16 +19,16 @@ source_code_url = "https://github.com/me/my-mini-app"
 
 | Key | Meaning |
 | --- | --- |
-| `name` | Shown on the app card and window title |
-| `id` | A stable id for your app across versions. Bots recognise your app by it |
-| `description` | Shown on the app card |
+| `name` | App card and window title |
+| `id` | Stable across versions; bots recognise your app by it |
+| `description` | App card |
 | `version` | Your app's version |
-| `icon` | An image in the package, shown on the app card |
+| `icon` | An image in the package, for the app card |
 | `source_code_url` | Where people can read your code |
 
 ### A first app
 
-Two buttons that everyone with the app open sees, live:
+A wave everyone with the app open sees, live:
 
 ```html
 <!DOCTYPE html>
@@ -83,16 +64,14 @@ Two buttons that everyone with the app open sees, live:
 
 ## APIs
 
-Mini Apps have two APIs, kept apart on purpose:
-
 | API | Object | What it is |
 | --- | --- | --- |
-| [The webxdc API](#the-webxdc-api) | `window.webxdc` | The WebXDC spec, shared with Delta Chat and other hosts |
-| [Vector APIs](vector-api.md) | `window.vector` | Vector's own: rich game status and Join from a profile |
+| [The webxdc API](#the-webxdc-api) | `window.webxdc` | The [WebXDC spec](https://webxdc.org/docs/spec/) |
+| [Vector APIs](vector-api.md) | `window.vector` | Rich game status and Join from a profile |
 
 ## The webxdc API
 
-The [WebXDC specification](https://webxdc.org/docs/spec/)'s API, nothing added. Mini Apps get a `window.webxdc` object. Vector adds `webxdc.js` to every page; including `<script src="webxdc.js"></script>` yourself keeps your app portable to other WebXDC hosts.
+Include `<script src="webxdc.js"></script>`; Vector serves it to every app.
 
 ### Properties
 
@@ -101,7 +80,7 @@ The [WebXDC specification](https://webxdc.org/docs/spec/)'s API, nothing added. 
 
 ### `webxdc.joinRealtimeChannel()`
 
-Joins the app's realtime channel and returns it. Everyone who has this shared copy of the app open is on the same channel.
+Joins the channel shared by everyone with this copy of the app open.
 
 | Method | What it does |
 | --- | --- |
@@ -113,72 +92,51 @@ You don't receive your own messages back.
 
 ### `webxdc.sendUpdate` and `webxdc.setUpdateListener`
 
-Shared, stored state, as the spec defines it: every update reaches everyone in the chat, including people who open the app later. Each update travels as one encrypted Nostr event.
+Stored state that reaches everyone in the chat, including people who open the app later.
 
-- `webxdc.sendUpdateMaxSize` is the largest update guaranteed to fit; a larger one is still sent if it fits one event, and refused otherwise.
-- `webxdc.sendUpdateInterval` is 1000 ms: sends beyond about three every three seconds are paced.
-- Played solo from the App Store (no chat), updates stay on the device.
+- `webxdc.sendUpdateMaxSize`: the largest update guaranteed to send. Larger ones send if they fit one event.
+- `webxdc.sendUpdateInterval`: 1000 ms.
+- Played solo from the App Store, updates stay on the device.
 
-`info`, `summary`, `document` and `notify`, `sendToChat`, `importFiles` and `isBroadcast` follow the spec too.
+The rest of the spec (`sendToChat`, `importFiles`, `isBroadcast`, and an update's `info`, `summary`, `document` and `notify`) works as written.
 
 ## Multiplayer
 
-The realtime channel is live, and nothing on it is stored:
+The realtime channel is live and unstored: messages reach only who has the app open now, and can be lost. Players on a channel can see each other's IP address; with Tor on, Vector asks first.
 
-- A message reaches the people who have the app open right now. Someone who opens it later has missed everything before.
-- A message can get lost on the way.
-- Players on a channel can see each other's IP address. With Tor on, Vector asks before opening an app that uses the realtime channel.
+1. **Greet on arrival.** Send `hello` on start, and answer every `hello` with your state.
+2. **Send whole state**, not changes, so a lost message heals with the next one.
+3. **Tag your messages**: JSON with a type field (`{"t":"move", …}`).
 
-Three habits make an app feel solid in real chats:
-
-1. **Greet on arrival.** Send a `hello` when your app starts, and answer every `hello` with your state, so a newcomer catches up at once. Answer a returning player too: someone who closes and reopens the app sends `hello` again, from the same `selfAddr`.
-2. **Send whole state.** After a change, send the full state (or your whole part of it) rather than just the change, so a lost message heals with the next one.
-3. **Tag your messages.** JSON with a type field (`{"t":"move", …}`) keeps your listener simple and lets you add message types later.
-
-The clicker example below shows all three in about thirty lines.
-
-To keep things between sessions on one device, use `localStorage` or `IndexedDB`: each app has its own.
+The clicker example does all three. For per-device storage, each app has its own `localStorage` and `IndexedDB`.
 
 ## Bots
 
-Bots can join your app's channel and play, referee, or serve it: an opponent for a solo player, a host that keeps the game's state, a backend with a database or an LLM. They're written with the [Vector SDK](../../crates/vector-sdk): see [Add a bot to your Mini App](../../crates/vector-sdk/guides/bot-for-your-mini-app.md).
-
-Your app works best with bots when it has a stable `id` in its manifest, JSON messages with a type field, and greets everyone who arrives (the habits above).
+Bots join your app's channel to play, referee or host it. They're written with the [Vector SDK](../../crates/vector-sdk): see [Add a bot to your Mini App](../../crates/vector-sdk/guides/bot-for-your-mini-app.md). Give your app a manifest `id` and follow the habits above.
 
 ## Security
 
-Mini Apps run in a tightly restricted environment:
-
-- **No network access**: Mini Apps cannot make HTTP requests or open their own connections. The realtime channel is their only way to talk, and Vector carries it.
-- **No WebRTC**: Peer-to-peer connections are disabled
-- **No geolocation**: Location APIs are disabled
-- **No camera/microphone**: Media capture is off unless the user grants it to the app
-- **Strict CSP**: Content Security Policy prevents loading external resources
+- **No network**: no HTTP, WebRTC or other connections of their own. The realtime channel is the only way out.
+- **No geolocation.**
+- **No camera or microphone** unless the user grants it.
+- **Strict CSP**: nothing loads from outside the package.
 
 ## Building a .xdc File
-
-ZIP your app's files:
 
 ```bash
 cd my-app
 zip -r ../my-app.xdc *
 ```
 
-Make sure `index.html` is at the root of the archive, not in a subdirectory.
-
 ## Testing
 
-1. Build the `.xdc` as above.
-2. Send it in a Vector chat, then open it.
-3. For multiplayer, open the same shared copy from a second account, on another device or in [Vector Web](https://web.vectorapp.io) alongside the desktop app.
+Send the `.xdc` in a chat and open it. For multiplayer, open the same message from a second account on another device or in [Vector Web](https://web.vectorapp.io).
 
 ## Examples
 
-- [`examples/clicker`](examples/clicker): a multiplayer clicker with a live scoreboard. `examples/build.sh` packs it.
-- [`examples/dice-race`](examples/dice-race): a race game that shows its round and seats on your profile and takes Joins, through the [Vector APIs](vector-api.md).
-- [`xdc_counter`](../../crates/vector-sdk/examples/xdc_counter) and [`xdc_tictactoe_2d`](../../crates/vector-sdk/examples/xdc_tictactoe_2d): small apps served by a bot, with the bot's code beside them.
+`examples/build.sh` packs the local examples.
+
+- [`examples/clicker`](examples/clicker): multiplayer clicker with a live scoreboard.
+- [`examples/dice-race`](examples/dice-race): rich profile status and Join, with the [Vector APIs](vector-api.md).
+- [`xdc_counter`](../../crates/vector-sdk/examples/xdc_counter) and [`xdc_tictactoe_2d`](../../crates/vector-sdk/examples/xdc_tictactoe_2d): apps served by a bot, with its code.
 - [WebXDC apps](https://webxdc.org/apps/): the WebXDC app collection.
-
-## Compatibility
-
-Vector implements the WebXDC API, including `sendUpdate` and the realtime channel, so apps built for Delta Chat run in Vector and the other way round.
