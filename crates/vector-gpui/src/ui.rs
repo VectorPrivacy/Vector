@@ -12694,6 +12694,7 @@ fn attachment_panel(
             .child(
                 div()
                     .id("attachment-panel")
+                    .occlude()
                     .p(px(16.))
                     .bg(c(0x0c0c0c))
                     .border_1()
@@ -12758,6 +12759,7 @@ fn attachment_panel(
         .child(
             div()
                 .id("attachment-panel")
+                .occlude()
                 .absolute()
                 .left_0()
                 .right_0()
