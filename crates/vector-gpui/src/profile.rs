@@ -44,6 +44,10 @@ pub enum Act {
     Mention(String),
     /// A link in the bio.
     Link(String),
+    /// Our own dot: open or close the quick status picker.
+    QuickStatus,
+    CloseQuick,
+    PickStatus(vector_core::presence::Manual),
     /// Join their game.
     JoinGame,
     /// An App Store game's page.
@@ -68,6 +72,9 @@ pub struct Screen {
     /// The chat to return to.
     pub back: Option<SharedString>,
     pub more_open: bool,
+    /// The quick status picker under our own dot: when it opened, or when it closed (it fades).
+    pub quick: Option<web_time::Instant>,
+    pub quick_closed: Option<web_time::Instant>,
     /// When a press outside last closed it, so the same press on its button doesn't reopen it.
     pub more_closed: Option<web_time::Instant>,
     /// Copy feedback: (which, when).
@@ -112,6 +119,8 @@ impl Screen {
             npub,
             back,
             more_open: false,
+            quick: None,
+            quick_closed: None,
             more_closed: None,
             copied: None,
             edit: None,
@@ -243,6 +252,83 @@ fn small_option(
 }
 
 /// A status as the desktop shows it: white space, line breaks too, runs as one space.
+/// The quick status picker that grows out of our own dot on the profile: four rows, small
+/// enough to sit the same on a phone or a desktop, eased in and faded out.
+fn quick_picker(store: &Store, s: &Screen, on: &OnAct, window: &Window) -> Option<AnyElement> {
+    use vector_core::presence::{Manual, St};
+    const IN_MS: f32 = 170.;
+    const OUT_MS: f32 = 120.;
+    let ease = crate::kit::bezier(0.22, 1., 0.36, 1.);
+    let (opacity, scale) = if let Some(at) = s.quick {
+        let t = (at.elapsed().as_secs_f32() * 1000. / IN_MS).min(1.);
+        if t < 1. {
+            window.request_animation_frame();
+        }
+        let e = ease(t);
+        (e, 0.86 + 0.14 * e)
+    } else {
+        let t = s.quick_closed?.elapsed().as_secs_f32() * 1000. / OUT_MS;
+        if t >= 1. {
+            return None;
+        }
+        window.request_animation_frame();
+        (1. - t, 1. - 0.06 * t)
+    };
+    let now = crate::presence::my_manual(store);
+    let row = |id: &'static str, label: SharedString, st: Option<St>, m: Manual| {
+        let on_it = now == m;
+        div()
+            .id(id)
+            .h(px(32.))
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .gap(px(9.))
+            .rounded(px(8.))
+            .text_size(px(13.))
+            .font_weight(if on_it { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+            .text_color(if on_it { c(0xffffff) } else { crate::theme::white_a(0.72) })
+            .when(on_it, |d| d.bg(crate::theme::white_a(0.06)))
+            .hover(|d| d.bg(crate::theme::white_a(0.08)).text_color(c(0xffffff)))
+            .cursor_pointer()
+            .on_click(click(on, Act::PickStatus(m)))
+            .child(div().size(px(10.)).flex_shrink_0().rounded_full().bg(crate::presence::color(st)))
+            .child(div().flex_1().child(label))
+            .children(on_it.then(|| svg().path("icons/check.svg").size(px(13.)).text_color(c(ACCENT))))
+    };
+    let close = on.clone();
+    let card = div()
+        .id("profile-quick-status")
+        .w(px(168.))
+        .p(px(4.))
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(c(OPTION_BORDER))
+        .bg(c(0x1a1a1a))
+        .shadow(vec![gpui::BoxShadow {
+            color: ca(0, 0, 0, 0.45),
+            offset: gpui::point(px(0.), px(8.)),
+            blur_radius: px(24.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .on_mouse_down_out(move |_, w, cx| close(Act::CloseQuick, w, cx))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(row("quick-online", crate::t::presence_online(), Some(St::Online), Manual::Auto))
+        .child(row("quick-idle", crate::t::presence_idle(), Some(St::Idle), Manual::Idle))
+        .child(row("quick-dnd", crate::t::presence_dnd(), Some(St::Dnd), Manual::Dnd))
+        .child(row("quick-invisible", crate::t::presence_invisible(), None, Manual::Invisible));
+    // Hangs from the dot (bottom right of the avatar), growing from its top right corner.
+    Some(
+        gpui::deferred(div().absolute().top(px(191. - 8.)).right(px(-40.)).child(gpui::zoom(card).scale(scale).opacity(opacity)))
+            .with_priority(1)
+            .into_any_element(),
+    )
+}
+
 pub(crate) fn status_title(p: &crate::data::UiProfile) -> String {
     // Three lines show a few hundred characters; more would only cost layout time each frame.
     const SHOWN: usize = 4096;
@@ -616,8 +702,9 @@ pub fn pane(
                 .absolute()
                 .right(px(14.))
                 .bottom(px(14.))
-                .when(mine, |d| d.cursor_pointer().on_click(click(on, Act::SetStatus)))
+                .when(mine, |d| d.cursor_pointer().on_click(click(on, Act::QuickStatus)))
         }))
+        .children(mine.then(|| quick_picker(store, s, on, window)).flatten())
         .when(editing.is_some(), |d| {
             d.cursor_pointer().on_click(click(on, Act::Pick(false)))
         });
@@ -697,7 +784,13 @@ pub fn pane(
             let on = on.clone();
             Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
         };
-        body = body.child(crate::presence::profile_lines(store, v, invisible, Some(open)));
+        let lines = crate::presence::profile_lines(store, v, invisible, Some(open));
+        // Our own: the line opens the Status Editor.
+        body = body.child(if mine {
+            lines.id("profile-presence-lines").cursor_pointer().on_click(click(on, Act::SetStatus)).into_any_element()
+        } else {
+            lines.into_any_element()
+        });
         if !mine {
             let join = if let Some(full) = crate::presence::joinable(v) {
                 let button = crate::presence::join_button("profile-join", full);

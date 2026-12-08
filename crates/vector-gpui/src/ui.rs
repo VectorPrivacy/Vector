@@ -18989,6 +18989,26 @@ impl VectorApp {
                 cx.notify();
             }
             Act::SetStatus => self.open_status(window, cx),
+            Act::QuickStatus => {
+                if p.quick.is_some() {
+                    p.quick = None;
+                    p.quick_closed = Some(web_time::Instant::now());
+                } else if !p.quick_closed.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
+                    p.quick = Some(web_time::Instant::now());
+                }
+                cx.notify();
+            }
+            Act::CloseQuick => {
+                if p.quick.take().is_some() {
+                    p.quick_closed = Some(web_time::Instant::now());
+                    cx.notify();
+                }
+            }
+            Act::PickStatus(m) => {
+                p.quick = None;
+                p.quick_closed = Some(web_time::Instant::now());
+                self.set_my_presence(m, cx);
+            }
             Act::JoinGame => self.join_game(&npub, window, cx),
             Act::OpenStore(id) => self.nexus_show_app(id, window, cx),
             Act::JoinVoice(community, channel) => self.voice_join(community, channel, cx),
