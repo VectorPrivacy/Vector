@@ -176,19 +176,40 @@ fn send_watch(on: HashSet<String>, pinned: Vec<String>) {
     send("watch", move || vector_core::presence::watch(on, pinned));
 }
 
-/// The devices someone is live on, as a reader says them: "Desktop, Mobile".
-pub fn devices_line(view: &View) -> Option<String> {
-    let names: Vec<String> = view
+/// A device kind's icon and its name.
+fn device(kind: &str) -> Option<(&'static str, gpui::SharedString)> {
+    match kind {
+        "desktop" => Some(("icons/device-desktop.svg", t::presence_device_desktop())),
+        "phone" => Some(("icons/device-phone.svg", t::presence_device_mobile())),
+        "web" => Some(("icons/globe.svg", t::presence_device_web())),
+        _ => None,
+    }
+}
+
+/// One small icon per kind of device they're online on, each naming it on hover.
+pub fn device_icons(view: &View, size: f32, colour: Hsla) -> Option<Div> {
+    use crate::kit::Tipped as _;
+    view.st?;
+    let mut seen = Vec::new();
+    let icons: Vec<AnyElement> = view
         .devices
         .iter()
-        .filter_map(|d| match d.as_str() {
-            "desktop" => Some(t::presence_device_desktop().to_string()),
-            "phone" => Some(t::presence_device_mobile().to_string()),
-            "web" => Some(t::presence_device_web().to_string()),
-            _ => None,
+        .filter(|d| {
+            let fresh = !seen.contains(d);
+            seen.push(*d);
+            fresh
+        })
+        .filter_map(|d| device(d))
+        .map(|(path, name)| {
+            div()
+                .id(gpui::SharedString::from(format!("device-{path}")))
+                .flex()
+                .tip(name)
+                .child(gpui::svg().path(path).size(px(size)).text_color(colour))
+                .into_any_element()
         })
         .collect();
-    (!names.is_empty()).then(|| names.join(", "))
+    (!icons.is_empty()).then(|| div().flex().items_center().gap(px(4.)).children(icons))
 }
 
 /// A profile's live status, centred under its name: the dot and its word (and devices), then
@@ -220,10 +241,7 @@ pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, ope
 pub type OpenStore = std::rc::Rc<dyn Fn(String, &mut Window, &mut gpui::App)>;
 
 pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Div {
-    let mut head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
-    if let Some(devices) = devices_line(view).filter(|_| view.st.is_some()) {
-        head = format!("{head} · {devices}"); // i18n-exempt: two phrases joined
-    }
+    let head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
     let mut col = div()
         .mt(px(8.))
         .flex()
@@ -238,7 +256,8 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
                 .text_size(px(13.))
                 .text_color(crate::theme::white_a(0.65))
                 .child(div().size(px(9.)).rounded_full().bg(color(view.st)))
-                .child(head),
+                .child(head)
+                .children(device_icons(view, 13., crate::theme::white_a(0.55))),
         );
     if let Some(row) = activity_row(store, view, "profile-activity", 14., open) {
         col = col.child(row);

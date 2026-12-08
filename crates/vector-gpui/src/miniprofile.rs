@@ -522,10 +522,7 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
 
 /// Their live status and what they're doing: a game's lines, or a track with its progress.
 fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> gpui::Div {
-    let mut head = crate::presence::label(v).to_string();
-    if let Some(devices) = crate::presence::devices_line(v).filter(|_| v.st.is_some()) {
-        head = format!("{head} · {devices}"); // i18n-exempt: two phrases joined
-    }
+    let head = crate::presence::label(v).to_string();
     let mut card = div()
         .w_full()
         .flex()
@@ -543,7 +540,8 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
                 .text_size(px(11.5))
                 .text_color(white_a(0.6))
                 .child(div().size(px(8.)).rounded_full().bg(crate::presence::color(v.st)))
-                .child(head),
+                .child(head)
+                .children(crate::presence::device_icons(v, 12., white_a(0.5))),
         );
     let open: crate::presence::OpenStore = {
         let on = on.clone();

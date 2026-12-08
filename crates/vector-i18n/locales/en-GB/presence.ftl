@@ -11,7 +11,7 @@ presence-dnd-hint = Mutes notifications and calls
 presence-invisible-hint = You'll appear offline
 # The status picker's heading.
 presence-status = Your status
-# The devices someone is online on, listed after their status in their mini profile.
+# Tooltips on the device icons after someone's status: the kinds of device they're online on.
 presence-device-desktop = Desktop
 presence-device-mobile = Mobile
 presence-device-web = Web
