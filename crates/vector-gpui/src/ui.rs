@@ -2861,6 +2861,7 @@ impl VectorApp {
                     ..Default::default()
                 }];
                 let mut acts = vec![MenuAct::Device(kind, None, devices.prefs.clone())];
+                let names: Vec<String> = crate::settings::device_rows(&names, &fallback, current.as_ref()).map(str::to_string).collect();
                 for name in names {
                     items.push(kit::MenuItem {
                         label: name.clone().into(),

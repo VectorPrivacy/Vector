@@ -386,6 +386,16 @@ thread_local! {
     static SELECT_PLACES: std::cell::RefCell<std::collections::HashMap<ElementId, SelectPlace>> = Default::default();
 }
 
+/// An open dropdown list closes on a press anywhere outside it, and that press stops there:
+/// nothing underneath sees it.
+pub fn close_on_outside<E: InteractiveElement>(list: E, close: impl Fn(&mut Window, &mut App) + 'static) -> E {
+    list.on_mouse_down_out(move |_, w, cx| {
+        close(w, cx);
+        cx.stop_propagation();
+        w.refresh();
+    })
+}
+
 /// `StageProgress`: a ring filled clockwise from the top to `pct` (0 to 1), then the stage's name.
 pub fn stage_progress(label: impl Into<SharedString>, pct: f32, size: f32) -> gpui::Div {
     let fill = pct.clamp(0., 1.);
@@ -545,16 +555,17 @@ pub fn select_with(
     select_look(id, width, font, choices, disabled, value, open, SelectLook::default(), on_toggle, on_pick)
 }
 
-/// What sets a [`select_look`] apart: a mark before each label, and the tick's colour.
+/// What sets a [`select_look`] apart: a mark before each label, one after it, and the tick's colour.
 pub struct SelectLook {
     pub lead: Option<std::rc::Rc<dyn Fn(&'static str) -> AnyElement>>,
+    pub tail: Option<std::rc::Rc<dyn Fn(&'static str) -> Option<AnyElement>>>,
     pub check: u32,
     pub priority: usize,
 }
 
 impl Default for SelectLook {
     fn default() -> Self {
-        Self { lead: None, check: PRIMARY, priority: 1 }
+        Self { lead: None, tail: None, check: PRIMARY, priority: 1 }
     }
 }
 
@@ -608,7 +619,7 @@ pub fn select_look(
             }
         });
     }
-    let caret = div().w(px(10.)).h(px(6.)).flex_shrink_0().child(
+    let caret = div().w(px(10.)).h(px(6.)).flex_shrink_0().ml_auto().child(
         gpui::svg()
             .path("ui/caret-down.svg")
             .size_full()
@@ -655,13 +666,14 @@ pub fn select_look(
         .children(look.lead.as_ref().map(|lead| lead(value_of(choices, value))))
         .child(
             div()
-                .flex_1()
+                .when(look.tail.is_none(), |d| d.flex_1())
                 .min_w_0()
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .child(label),
         )
+        .children(look.tail.as_ref().and_then(|tail| tail(value_of(choices, value))))
         .child(caret);
     let place_id = id.clone();
     let mut root = div()
@@ -719,7 +731,10 @@ pub fn select_look(
                 spread_radius: px(0.),
                 inset: false,
             }])
-            .when(open, |d| d.occlude());
+            .when(open, |d| {
+                let close = on_toggle.clone();
+                close_on_outside(d.occlude(), move |w, cx| close(w, cx))
+            });
         let hi = keys.as_ref().map(|(_, hi)| hi.get()).unwrap_or(usize::MAX);
         OPEN_SELECT.with(|o| {
             if let Some(k) = o.borrow().as_ref().filter(|k| k.id == id && k.shown.get() != hi && hi != usize::MAX) {
@@ -785,6 +800,7 @@ pub fn select_look(
                     })
                     .children(look.lead.as_ref().map(|lead| lead(v)))
                     .child(div().flex_1().min_w_0().truncate().child(choice.label))
+                    .children(look.tail.as_ref().and_then(|tail| tail(v)))
                     .when(selected, |s| {
                         s.child(
                             gpui::svg()

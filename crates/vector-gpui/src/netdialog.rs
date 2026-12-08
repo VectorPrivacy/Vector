@@ -366,6 +366,7 @@ fn native_select(value: &str, disabled: bool, open: bool, on: &OnAct) -> AnyElem
                     .border_color(c(0x2a2a2a))
                     .bg(c(0x111111))
                     .occlude()
+                    .map(|d| crate::kit::close_on_outside(d, { let on = on.clone(); move |w, cx| on(Act::ToggleModeList, w, cx) }))
                     .children(RELAY_MODES.iter().map(|m| {
                         let v = m.0;
                         let on_it = v == value;

@@ -572,7 +572,7 @@ pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome
 }
 
 fn compact_select(id: (&'static str, usize), label_text: String, open: bool, choices: Vec<(String, Option<u32>)>, field: (usize, bool), on: &OnAct) -> AnyElement {
-    let (o, p) = (on.clone(), on.clone());
+    let (o, o2, p) = (on.clone(), on.clone(), on.clone());
     div()
         .relative()
         .child(
@@ -612,6 +612,7 @@ fn compact_select(id: (&'static str, usize), label_text: String, open: bool, cho
                         .border_color(c(0x333333))
                         .bg(c(0x262626))
                         .occlude()
+                        .map(|d| crate::kit::close_on_outside(d, move |w, cx| o2(Act::PrefOpen(None), w, cx)))
                         .children(choices.into_iter().enumerate().map(|(i, (text, v))| {
                             let p = p.clone();
                             div()

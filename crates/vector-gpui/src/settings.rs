@@ -943,7 +943,7 @@ fn theme_picker(s: &Settings, on: &OnAct) -> AnyElement {
         let t = THEMES.iter().find(|t| t.value == v).unwrap_or(&THEMES[0]);
         div().size(px(18.)).flex_shrink_0().flex().items_center().justify_center().child(swatch(t, 16.)).into_any_element()
     };
-    let look = crate::kit::SelectLook { lead: Some(std::rc::Rc::new(lead)), check: ACCENT, priority: 2 };
+    let look = crate::kit::SelectLook { lead: Some(std::rc::Rc::new(lead)), check: ACCENT, priority: 2, ..Default::default() };
     let (toggle, pick) = (on.clone(), on.clone());
     div().w(px(230.)).min_w(px(120.)).flex_shrink(1.).child(crate::kit::select_look(
         "theme-picker",
@@ -3914,7 +3914,21 @@ fn vselect_tag() -> impl IntoElement {
         .child(t::settings_device_default())
 }
 
+/// The devices to list after the default row: each name once, and not the default's own name,
+/// which that row already shows, unless it is the one pinned.
+pub fn device_rows<'a>(names: &'a [String], default: &'a str, chosen: Option<&'a String>) -> impl Iterator<Item = &'a str> {
+    names.iter().enumerate().filter_map(move |(i, n)| {
+        let first = !names[..i].contains(n);
+        let pinned = chosen == Some(n);
+        (first && (n != default || pinned)).then_some(n.as_str())
+    })
+}
+
+/// The default row's value: no device name can hold a NUL.
+const SYSTEM_DEVICE: &str = "\u{0}system";
+
 /// A device `.vselect-fill`: the system default first, named for what it is now.
+#[allow(clippy::too_many_arguments)]
 fn device_select(
     id: &'static str,
     kind: &'static str,
@@ -3925,132 +3939,48 @@ fn device_select(
     s: &Settings,
     on: &OnAct,
 ) -> AnyElement {
-    let open = s.open_select == Some(id);
-    let mut rows: Vec<(Option<String>, String, bool)> = vec![(
-        None,
-        if default.is_empty() {
-            t::settings_device_system_default().to_string()
-        } else {
-            default.to_string()
-        },
-        !default.is_empty(),
-    )];
-    rows.extend(names.iter().map(|n| (Some(n.clone()), n.clone(), false)));
-    let current = rows
-        .iter()
-        .find(|r| r.0.as_ref() == chosen)
-        .unwrap_or(&rows[0])
-        .clone();
-    let lead = || {
-        svg()
-            .path(icon)
-            .size(px(18.))
-            .flex_shrink_0()
-            .text_color(c(0xb2b2b2))
+    let system = if default.is_empty() {
+        crate::kit::interned(&t::settings_device_system_default())
+    } else {
+        crate::kit::interned(default)
     };
-    let caret = div().w(px(10.)).h(px(6.)).flex_shrink_0().ml_auto().child(
-        svg()
-            .path("ui/caret-down.svg")
-            .size_full()
-            .text_color(c(0x888888))
-            .when(open, |d| {
-                d.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                    std::f32::consts::PI,
-                )))
-            }),
-    );
-    let button = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .w_full()
-        .h(px(36.))
-        .px(px(12.))
-        .border_1()
-        .border_color(c(if open { 0x474747 } else { 0x333333 }))
-        .hover(|d| d.border_color(c(0x474747)))
-        .rounded(px(6.))
-        .bg(c(0x0a0a0a))
-        .text_size(px(12.))
-        .line_height(px(14.))
-        .text_color(c(0xffffff))
-        .cursor_pointer()
-        .on_click(click(on, move || Act::Select(id)))
-        .child(lead())
-        .child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(current.1.clone()),
-        )
-        .when(current.2, |d| d.child(vselect_tag()))
-        .child(caret);
-    let mut root = div().relative().w_full().child(button);
-    if open {
-        let mut list = div()
-            .absolute()
-            .top(px(42.))
-            .left_0()
-            .right_0()
-            .p(px(4.))
-            .border_1()
-            .border_color(c(0x2a2a2a))
-            .rounded(px(8.))
-            .bg(c(0x111111))
-            .shadow(vec![gpui::BoxShadow {
-                color: ca(0, 0, 0, 0.55),
-                offset: gpui::point(px(0.), px(12.)),
-                blur_radius: px(32.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
-            .occlude();
-        for (ix, (value, label, tag)) in rows.into_iter().enumerate() {
-            let selected = value.as_ref() == current.0.as_ref();
-            let pick = value.clone();
-            list = list.child(
-                div()
-                    .id(SharedString::from(format!("{id}-{ix}")))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .h(px(34.))
-                    .px(px(8.))
-                    .rounded(px(6.))
-                    .text_size(px(12.))
-                    .text_color(c(if selected { 0xffffff } else { 0xcfcfcf }))
-                    .when(selected, |d| d.bg(c(0x1f1f1f)))
-                    .hover(|d| d.bg(c(0x1f1f1f)).text_color(c(0xffffff)))
-                    .cursor_pointer()
-                    .on_click(click(on, move || Act::Device(kind, pick.clone())))
-                    .child(lead())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(label),
-                    )
-                    .when(tag, |d| d.child(vselect_tag()))
-                    .when(selected, |d| {
-                        d.child(
-                            svg()
-                                .path("icons/check.svg")
-                                .size(px(14.))
-                                .flex_shrink_0()
-                                .text_color(c(PRIMARY)),
-                        )
-                    }),
-            );
-        }
-        root = root.child(gpui::deferred(list).with_priority(1));
-    }
-    root.into_any_element()
+    let mut choices = vec![crate::kit::Choice { value: SYSTEM_DEVICE, label: system }];
+    choices.extend(device_rows(names, default, chosen).map(|n| {
+        let n = crate::kit::interned(n);
+        crate::kit::Choice { value: n, label: n }
+    }));
+    let value = chosen
+        .map(String::as_str)
+        .filter(|c| choices.iter().any(|x| x.value == *c))
+        .unwrap_or(SYSTEM_DEVICE);
+    let tagged = !default.is_empty();
+    let look = crate::kit::SelectLook {
+        lead: Some(Rc::new(move |_| {
+            svg().path(icon).size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2)).into_any_element()
+        })),
+        tail: Some(Rc::new(move |v| {
+            (tagged && v == SYSTEM_DEVICE).then(|| vselect_tag().into_any_element())
+        })),
+        ..Default::default()
+    };
+    crate::kit::select_look(
+        id,
+        f32::INFINITY,
+        12.,
+        &choices,
+        &[],
+        value,
+        s.open_select == Some(id),
+        look,
+        {
+            let on = on.clone();
+            move |w, cx| on(Act::Select(id), w, cx)
+        },
+        {
+            let on = on.clone();
+            move |v, w, cx| on(Act::Device(kind, (v != SYSTEM_DEVICE).then(|| v.to_string())), w, cx)
+        },
+    )
 }
 
 /// `.st-slider`: a thin track filled to the value, a round white handle; a press or a drag sets it.
@@ -4894,4 +4824,29 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
         .child(nav(s, &cats, &fresh, active, on, cx))
         .child(main)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_rows;
+
+    fn rows(names: &[&str], default: &str, chosen: Option<&str>) -> Vec<String> {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let chosen = chosen.map(str::to_string);
+        device_rows(&names, default, chosen.as_ref()).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_default_device_is_listed_once() {
+        assert_eq!(rows(&["MacBook Pro Speakers", "AirPods"], "MacBook Pro Speakers", None), ["AirPods"]);
+        assert_eq!(rows(&["A", "B", "A"], "", None), ["A", "B"]);
+    }
+
+    #[test]
+    fn a_pinned_default_device_keeps_its_row() {
+        assert_eq!(
+            rows(&["MacBook Pro Speakers", "AirPods"], "MacBook Pro Speakers", Some("MacBook Pro Speakers")),
+            ["MacBook Pro Speakers", "AirPods"]
+        );
+    }
 }
