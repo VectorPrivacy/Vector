@@ -213,7 +213,7 @@ pub const PRIVACY: [Toggle; 5] = [
 ];
 
 /// Status and Activity: Private mode, then each activity's reach, then public music.
-pub const PRESENCE: [Toggle; 8] = [
+pub const PRESENCE: [Toggle; 10] = [
     t("presence_private", t::settings_toggle_presence_private, "presence", Home::Presence, ""),
     t("presence_playing_contacts", t::settings_toggle_presence_playing_contacts, "presence", Home::Presence, ""),
     t("presence_playing_communities", t::settings_toggle_presence_playing_communities, "presence", Home::Presence, ""),
@@ -227,7 +227,7 @@ pub const PRESENCE: [Toggle; 8] = [
 ];
 
 /// Each Status and Activity switch as it stands in `c`.
-pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 8] {
+pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 10] {
     [
         ("presence_private", c.mode == vector_core::presence::Mode::Private),
         ("presence_playing_contacts", c.act.playing.contacts),

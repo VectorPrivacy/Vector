@@ -29,7 +29,7 @@ use crate::event_ext::FinalizeOnClock;
 pub use config::{Config, Manual, Mode, Show};
 pub use keys::Audience;
 pub use publish::my_view;
-pub use watch::View;
+pub use watch::{View, VoiceAt};
 pub use wire::{Activity, Art, St};
 
 /// The pool cap: people kept subscribed after they leave the screen.
