@@ -195,7 +195,8 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
     let presence_dot = view.map(|v| crate::presence::dot(v.st, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
-    let live = view.map(|v| presence_card(store, v, on));
+    let live = view.and_then(|v| presence_card(store, v, on));
+    let mark = view.and_then(|v| crate::presence::device_mark(v, 12.));
 
     let banner = div()
         .h(px(60.))
@@ -245,7 +246,8 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
             .bg(ca(0, 0, 0, 0.55))
             .border_1()
             .border_color(white_a(0.08))
-            .child(div().size(px(7.)).flex_shrink_0().rounded_full().bg(c(ACCENT)))
+            // Their device in their status colour; the plain dot when it isn't known.
+            .child(mark.unwrap_or_else(|| div().size(px(7.)).flex_shrink_0().rounded_full().bg(c(ACCENT)).into_any_element()))
             .child(
                 div().min_w_0().overflow_hidden().child(if crate::profile::status_has_emoji(store, npub) {
                     crate::profile::status(store, npub, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92))).into_any_element()
@@ -520,9 +522,14 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
     .into_any_element()
 }
 
-/// Their live status and what they're doing: a game's lines, or a track with its progress.
-fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> gpui::Div {
-    let head = crate::presence::label(v).to_string();
+/// What they're doing, when they're doing something: a game's lines, a track with its
+/// progress, a call, and a Join. Their status itself is on the avatar's dot.
+fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> Option<gpui::Div> {
+    let open: crate::presence::OpenStore = {
+        let on = on.clone();
+        std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
+    };
+    let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open))?;
     let mut card = div()
         .w_full()
         .flex()
@@ -532,23 +539,7 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
         .py(px(8.))
         .rounded(px(8.))
         .bg(white_a(0.04))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(11.5))
-                .text_color(white_a(0.6))
-                .child(head)
-                .children(crate::presence::device_icons(v, 12., white_a(0.5))),
-        );
-    let open: crate::presence::OpenStore = {
-        let on = on.clone();
-        std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
-    };
-    if let Some(row) = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open)) {
-        card = card.child(row.text_color(white_a(0.92)));
-    }
+        .child(row.text_color(white_a(0.92)));
     for l in crate::presence::game_lines(v) {
         card = card.child(div().text_size(px(12.)).text_color(white_a(0.6)).truncate().child(l));
     }
@@ -580,7 +571,7 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
                     .child(len),
             );
     }
-    card
+    Some(card)
 }
 
 fn sub(text: String) -> gpui::Div {

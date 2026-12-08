@@ -56,6 +56,7 @@ settings-toggle-presence-voice-communities = Show Communities when I'm in a Voic
 settings-toggle-presence-dmcall-contacts = Show Contacts when I'm in a DM call
 settings-toggle-presence-dmcall-communities = Show Communities when I'm in a DM call
 settings-toggle-presence-music-public = Share music publicly on Nostr
+settings-toggle-presence-device = Show which device I'm on
 settings-presence-audience = Who sees your status
 settings-presence-audience-public = Contacts and Communities
 settings-presence-audience-private = Contacts only

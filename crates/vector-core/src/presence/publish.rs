@@ -112,7 +112,7 @@ pub fn my_view() -> super::View {
         known: true,
         st: Some(st),
         mobile: super::device() == super::Device::Phone,
-        devices: vec![super::device().as_str().to_string()],
+        devices: if cfg.hide_device { Vec::new() } else { vec![super::device().as_str().to_string()] },
         act,
         voice,
         call: inputs.dm_call && any(cfg.act.dm_call),
@@ -167,7 +167,7 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     let mut content = Content {
         v: 1,
         st: Some(st),
-        dev: Some(super::device().as_str().to_string()),
+        dev: (!c.hide_device).then(|| super::device().as_str().to_string()),
         since: Some(inputs.since_ms),
         ..Default::default()
     };
@@ -349,6 +349,19 @@ mod tests {
 
     /// Online is the automatic mode: only it turns Away when idle and back on input. A chosen
     /// Away, Do Not Disturb or Invisible stays put whatever the input does.
+    #[test]
+    fn a_hidden_device_kind_is_never_sent() {
+        let seed = crate::presence::keys::Root::generate().seed(Audience::Contacts, 0);
+        let view = seed.view();
+        let shown = Config::fresh();
+        let hidden = Config { hide_device: true, ..shown.clone() };
+        let inputs = Inputs::default();
+        assert!(content_for(&shown, &inputs, Audience::Contacts, &view, 1, 0).unwrap().dev.is_some());
+        for a in [Audience::Contacts, Audience::Communities, Audience::Dot] {
+            assert_eq!(content_for(&hidden, &inputs, a, &view, 1, 0).unwrap().dev, None);
+        }
+    }
+
     #[test]
     fn only_online_follows_idle() {
         let idle = Inputs { idle: true, ..Default::default() };

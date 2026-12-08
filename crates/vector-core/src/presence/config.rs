@@ -104,6 +104,9 @@ pub struct Config {
     /// Also publish music on NIP-38 for other Nostr clients.
     #[serde(default)]
     pub music_public: bool,
+    /// Keep which kind of device this is (desktop, phone, web) out of every slot.
+    #[serde(default)]
+    pub hide_device: bool,
 }
 
 impl Config {

@@ -213,7 +213,7 @@ pub const PRIVACY: [Toggle; 5] = [
 ];
 
 /// Status and Activity: Private mode, then each activity's reach, then public music.
-pub const PRESENCE: [Toggle; 10] = [
+pub const PRESENCE: [Toggle; 11] = [
     t("presence_private", t::settings_toggle_presence_private, "presence", Home::Presence, ""),
     t("presence_playing_contacts", t::settings_toggle_presence_playing_contacts, "presence", Home::Presence, ""),
     t("presence_playing_communities", t::settings_toggle_presence_playing_communities, "presence", Home::Presence, ""),
@@ -224,10 +224,11 @@ pub const PRESENCE: [Toggle; 10] = [
     t("presence_listening_contacts", t::settings_toggle_presence_listening_contacts, "presenceMusic", Home::Presence, ""),
     t("presence_listening_communities", t::settings_toggle_presence_listening_communities, "presenceMusic", Home::Presence, ""),
     t("presence_music_public", t::settings_toggle_presence_music_public, "presenceMusic", Home::Presence, ""),
+    t("presence_device", t::settings_toggle_presence_device, "presence", Home::Presence, ""),
 ];
 
 /// Each Status and Activity switch as it stands in `c`.
-pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 10] {
+pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 11] {
     [
         ("presence_private", c.mode == vector_core::presence::Mode::Private),
         ("presence_playing_contacts", c.act.playing.contacts),
@@ -239,6 +240,7 @@ pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, boo
         ("presence_listening_contacts", c.act.listening.contacts),
         ("presence_listening_communities", c.act.listening.communities),
         ("presence_music_public", c.music_public),
+        ("presence_device", !c.hide_device),
     ]
 }
 
@@ -258,6 +260,7 @@ pub fn presence_apply(key: &str, value: bool) -> Result<(), String> {
         "presence_listening_contacts" => c.act.listening.contacts = value,
         "presence_listening_communities" => c.act.listening.communities = value,
         "presence_music_public" => c.music_public = value,
+        "presence_device" => c.hide_device = !value,
         _ => {}
     })
     .map(|_| ())
@@ -1576,6 +1579,7 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
         .child(grid)
         .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
+        .child(row(s, "presence_device", on, false))
         // Names Nostr: only for those who asked to see the plumbing.
         .when(s.on.get("advanced").copied().unwrap_or(false), |d| d.child(row(s, "presence_music_public", on, false)))
         .child(line(

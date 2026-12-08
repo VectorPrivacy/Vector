@@ -186,6 +186,23 @@ fn device(kind: &str) -> Option<(&'static str, gpui::SharedString)> {
     }
 }
 
+/// Their device's icon in their status colour, naming status and device on hover: None while
+/// offline or when the device kind isn't shared.
+pub fn device_mark(view: &View, size: f32) -> Option<AnyElement> {
+    use crate::kit::Tipped as _;
+    let st = view.st?;
+    let (path, name) = view.devices.iter().find_map(|d| device(d))?;
+    Some(
+        div()
+            .id("device-mark")
+            .flex()
+            .flex_shrink_0()
+            .tip(gpui::SharedString::from(format!("{} · {name}", label(view)))) // i18n-exempt: two phrases joined
+            .child(gpui::svg().path(path).size(px(size)).text_color(color(Some(st))))
+            .into_any_element(),
+    )
+}
+
 /// One small icon per kind of device they're online on, each naming it on hover.
 pub fn device_icons(view: &View, size: f32, colour: Hsla) -> Option<Div> {
     use crate::kit::Tipped as _;
