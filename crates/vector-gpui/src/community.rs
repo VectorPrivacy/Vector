@@ -20,6 +20,8 @@ pub enum Act {
     Open(String),
     /// Back to Messages.
     Home,
+    /// The channel list's unread hint tapped: scroll to the next unread channel below, or above.
+    UnreadJump(bool),
     /// Right-click on the Messages door.
     MessagesMenu(gpui::Point<gpui::Pixels>),
     /// An unread DM from the rail.
@@ -142,6 +144,12 @@ pub struct View {
     pub find: crate::search::Search,
     pub folded: HashSet<String>,
     pub scroll: gpui::ScrollHandle,
+    pub channels: gpui::ScrollHandle,
+    /// The channel list's unread rows as last built, and which lay out of view at its last frame.
+    pub targets: Rc<std::cell::RefCell<Vec<Target>>>,
+    pub edges: Rc<std::cell::Cell<Edges>>,
+    /// A channel to bring into view once the list is next laid out.
+    pub jump: Rc<std::cell::Cell<Option<String>>>,
 }
 
 struct GraphRole {
@@ -569,23 +577,37 @@ pub fn sidebar(
         .children(banner);
 
     let owner = com.is_owner;
+    // One child of the scroller per row, so the frame's layout says where each unread row sits.
+    let mut items: Vec<AnyElement> = Vec::new();
+    let mut targets: Vec<Target> = Vec::new();
+    // Space owed above the next child: a group's gap, or the padding that closed the last one.
+    let mut gap = 0.;
+    let push = |items: &mut Vec<AnyElement>, gap: &mut f32, el: AnyElement| {
+        items.push(div().flex_none().pt(px(*gap)).child(el).into_any_element());
+    };
+    let rows = |items: &mut Vec<AnyElement>, gap: &mut f32, targets: &mut Vec<Target>, inside: &[&Channel]| {
+        for (i, ch) in inside.iter().enumerate() {
+            if i > 0 {
+                *gap = 2.;
+            }
+            if let Some(ping) = lit(store, ch, open == Some(ch.channel_id.as_str())) {
+                targets.push(Target { ix: items.len(), channel: ch.channel_id.clone(), fold: None, ping });
+            }
+            for el in row(ch) {
+                push(items, gap, el);
+                *gap = 2.;
+            }
+        }
+        *gap = 2.;
+    };
     let loose: Vec<&Channel> = com
         .channels
         .iter()
         .filter(|ch| ch.category_id.is_none() && ch.visible())
         .collect();
-    let mut sections = Vec::new();
     if !loose.is_empty() {
-        sections.push(
-            div()
-                .pt(px(10.))
-                .pb(px(2.))
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .children(loose.iter().flat_map(|ch| row(ch)))
-                .into_any_element(),
-        );
+        gap = 10.;
+        rows(&mut items, &mut gap, &mut targets, &loose);
     }
     for cat in &com.categories {
         let inside: Vec<&Channel> = com
@@ -598,6 +620,15 @@ pub fn sidebar(
             continue;
         }
         let closed = view.folded.contains(&cat.category_id);
+        // A folded Category stands in for the unread channels it hides.
+        let hidden = closed
+            .then(|| {
+                let unread: Vec<(&Channel, bool)> =
+                    inside.iter().filter_map(|ch| Some((*ch, lit(store, ch, open == Some(ch.channel_id.as_str()))?))).collect();
+                let first = unread.first()?.0.channel_id.clone();
+                Some(Target { ix: items.len(), channel: first, fold: Some(cat.category_id.clone()), ping: unread.iter().any(|l| l.1) })
+            })
+            .flatten();
         let key = cat.category_id.clone();
         let head = div()
             .flex()
@@ -644,7 +675,7 @@ pub fn sidebar(
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(11.))
                             .line_height(px(24.))
-                            .text_color(c(LABEL)),
+                            .text_color(c(if hidden.is_some() { 0xcfcfcf } else { LABEL })),
                     )
                     .child(
                         div()
@@ -660,7 +691,8 @@ pub fn sidebar(
                                 0.15,
                                 crate::kit::css_ease(),
                             ))),
-                    ),
+                    )
+                    .when(hidden.is_some(), |d| d.child(div().flex_none().ml(px(2.)).size(px(6.)).rounded_full().bg(white_a(0.6)))),
             )
             .when(owner, |d| {
                 let key = cat.category_id.clone();
@@ -680,18 +712,53 @@ pub fn sidebar(
                         .child(icon("icons/plus.svg", 14.3, white_a(0.38))),
                 )
             });
-        sections.push(
-            div()
-                .when(!sections.is_empty(), |d| d.mt(px(14.)))
-                .child(head)
-                .when(!closed, |d| {
-                    d.child(div().pb(px(2.)).flex().flex_col().gap(px(2.)).children(
-                        inside.iter().flat_map(|ch| row(ch)),
-                    ))
-                })
-                .into_any_element(),
-        );
+        if !items.is_empty() {
+            gap += 14.;
+        }
+        targets.extend(hidden);
+        push(&mut items, &mut gap, head.into_any_element());
+        gap = 0.;
+        if !closed {
+            rows(&mut items, &mut gap, &mut targets, &inside);
+        }
     }
+    if gap > 0. && !items.is_empty() {
+        items.push(div().flex_none().h(px(gap)).into_any_element());
+    }
+
+    let edges = view.edges.get();
+    let pill = |down: bool| {
+        let lit = if down { edges.below } else { edges.above };
+        let shown = crate::kit::ease(
+            SharedString::from(if down { "unread-below" } else { "unread-above" }),
+            lit.is_some() as u8 as f32,
+            0.18,
+            crate::kit::css_ease(),
+        );
+        (shown > 0.).then(|| unread_pill(down, lit.unwrap_or(false), shown, slim, on))
+    };
+    let (above, below) = (pill(false), pill(true));
+    *view.targets.borrow_mut() = targets;
+    let watch = {
+        let (handle, targets, edges, jump) =
+            (view.channels.clone(), view.targets.clone(), view.edges.clone(), view.jump.clone());
+        gpui::canvas(
+            move |_, window, _| {
+                let targets = targets.borrow();
+                if let Some(channel) = jump.take() {
+                    scroll_to(&handle, &targets, &channel);
+                    window.request_animation_frame();
+                }
+                let now = Edges::measure(&handle, &targets);
+                if edges.replace(now) != now {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
+    };
     div()
         .w(px(width))
         .flex_shrink_0()
@@ -703,19 +770,166 @@ pub fn sidebar(
         .child(head)
         .child(
             div()
-                .id("community-channels")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .edge_fade(px(24.))
-                .pb(px(if slim { 16. } else { 8. }))
-                .on_mouse_down(gpui::MouseButton::Right, {
-                    let on = on.clone();
-                    move |e, w, cx| on(Act::ChannelsMenu(e.position), w, cx)
-                })
-                .children(sections),
+                .relative()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("community-channels")
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .overflow_y_scroll()
+                        .track_scroll(&view.channels)
+                        .edge_fade(px(24.))
+                        .pb(px(if slim { 16. } else { 8. }))
+                        .on_mouse_down(gpui::MouseButton::Right, {
+                            let on = on.clone();
+                            move |e, w, cx| on(Act::ChannelsMenu(e.position), w, cx)
+                        })
+                        .children(items),
+                )
+                .child(watch)
+                .children(above)
+                .children(below),
         )
         .into_any_element()
+}
+
+/// Whether a row shows unread (and whether that includes a ping): what its bold name says.
+fn lit(store: &Store, ch: &Channel, open: bool) -> Option<bool> {
+    let chat = store.chat(&ch.channel_id)?;
+    if open || chat.muted || store.unread_count(chat) == 0 {
+        return None;
+    }
+    Some(chat.notify < 2 && crate::pings::count(store, chat) > 0)
+}
+
+/// An unread channel in the list: the scroller child that shows it, or its folded Category's.
+pub struct Target {
+    ix: usize,
+    channel: String,
+    fold: Option<String>,
+    ping: bool,
+}
+
+/// Unread channels scrolled out of the channel list's view, above and below: `Some(ping)`.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Edges {
+    above: Option<bool>,
+    below: Option<bool>,
+}
+
+/// A row and its gap above: what a scroller child's bottom is measured back from.
+const ROW_H: f32 = 32.;
+/// Half the list's edge fade: a row's middle past it reads as gone.
+const EDGE: f32 = 12.;
+
+/// A target's middle, as scrolled now, and the viewport it is measured against.
+fn middle(handle: &gpui::ScrollHandle, t: &Target) -> Option<f32> {
+    let b = handle.bounds_for_item(t.ix)?;
+    Some(f32::from(b.bottom() + handle.offset().y) - ROW_H / 2.)
+}
+
+impl Edges {
+    /// From the frame just laid out: a few lookups per unread channel, on a frame the list draws.
+    fn measure(handle: &gpui::ScrollHandle, targets: &[Target]) -> Self {
+        let view = handle.bounds();
+        let mut out = Edges::default();
+        if view.size.height <= px(0.) {
+            return out;
+        }
+        let (top, bottom) = (f32::from(view.top()) + EDGE, f32::from(view.bottom()) - EDGE);
+        for t in targets {
+            let Some(mid) = middle(handle, t) else { continue };
+            let side = if mid < top {
+                &mut out.above
+            } else if mid > bottom {
+                &mut out.below
+            } else {
+                continue;
+            };
+            *side = Some(side.unwrap_or(false) || t.ping);
+        }
+        out
+    }
+}
+
+impl View {
+    /// The nearest unread channel out of view that way: its id, and the Category to unfold for it.
+    pub fn unread_target(&self, down: bool) -> Option<(String, Option<String>)> {
+        let handle = &self.channels;
+        let view = handle.bounds();
+        let (top, bottom) = (f32::from(view.top()) + EDGE, f32::from(view.bottom()) - EDGE);
+        let targets = self.targets.borrow();
+        let out = |t: &&Target| middle(handle, t).is_some_and(|m| if down { m > bottom } else { m < top });
+        let t = if down { targets.iter().find(out) } else { targets.iter().rev().find(out) }?;
+        Some((t.channel.clone(), t.fold.clone()))
+    }
+}
+
+/// Brings `channel`'s row two fifths down the list, as near as the list's ends allow.
+fn scroll_to(handle: &gpui::ScrollHandle, targets: &[Target], channel: &str) {
+    let Some(b) = targets.iter().find(|t| t.fold.is_none() && t.channel == channel).and_then(|t| handle.bounds_for_item(t.ix)) else {
+        return;
+    };
+    let view = handle.bounds();
+    let row_top = f32::from(b.bottom()) - ROW_H;
+    let y = f32::from(view.top()) + f32::from(view.size.height) * 0.4 - row_top;
+    let max = f32::from(handle.max_offset().y);
+    handle.set_offset(gpui::point(handle.offset().x, px(y.clamp(-max, 0.))));
+}
+
+/// The quiet hint at the list's edge that unread channels lie past it; a tap scrolls to the next.
+fn unread_pill(down: bool, ping: bool, shown: f32, slim: bool, on: &OnAct) -> impl IntoElement {
+    let ink = white_a(0.78);
+    let arrow = icon("icons/chevron-down.svg", 12., ink)
+        .when(!down, |s| s.with_transformation(gpui::Transformation::rotate(gpui::radians(std::f32::consts::PI))));
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .map(|d| if down { d.bottom(px(if slim { 18. } else { 10. })) } else { d.top(px(8.)) })
+        .flex()
+        .justify_center()
+        .opacity(shown)
+        .child(
+            div()
+                .id(if down { "community-unread-below" } else { "community-unread-above" })
+                .role(gpui::Role::Button)
+                .block_mouse_except_scroll()
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .pl(px(10.))
+                .pr(px(12.))
+                .rounded_full()
+                .border_1()
+                .border_color(white_a(0.1))
+                .bg(c(0x1a1a1a))
+                .shadow(vec![gpui::BoxShadow {
+                    color: ca(0, 0, 0, 0.45),
+                    offset: gpui::point(px(0.), px(3.)),
+                    blur_radius: px(12.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .text_size(px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .whitespace_nowrap()
+                .text_color(ink)
+                .cursor_pointer()
+                .hover(|d| d.bg(c(0x222222)).border_color(white_a(0.18)))
+                .active(|d| d.opacity(0.75))
+                .on_click(click(on, move || Act::UnreadJump(down)))
+                .child(div().flex_none().size(px(6.)).rounded_full().bg(if ping { c(PRIMARY) } else { white_a(0.6) }))
+                .child(if ping { t::community_unread_mentions() } else { t::community_unread_messages() })
+                .child(arrow),
+        )
 }
 
 /// The conversation header over a channel: its glyph and name, its topic past a hairline,

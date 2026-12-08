@@ -13450,6 +13450,10 @@ impl VectorApp {
                 search,
                 folded: folded_sections(&id),
                 scroll: gpui::ScrollHandle::new(),
+                channels: gpui::ScrollHandle::new(),
+                targets: Default::default(),
+                edges: Default::default(),
+                jump: Default::default(),
             });
             self.check_raid(id.clone(), cx);
             if self.live {
@@ -13714,6 +13718,20 @@ impl VectorApp {
                 }
             }
             Act::MessagesMenu(at) => self.messages_menu(at, cx),
+            Act::UnreadJump(down) => {
+                let live = self.live;
+                if let Some(v) = self.community.as_mut()
+                    && let Some((channel, fold)) = v.unread_target(down)
+                {
+                    if let Some(cat) = fold
+                        && v.folded.remove(&cat)
+                        && live
+                    {
+                        remember_fold(&v.id, &cat, false);
+                    }
+                    v.jump.set(Some(channel));
+                }
+            }
             Act::Panel if self.is_slim => {
                 self.slim.details = match self.slim.details.take() {
                     Some(_) => None,

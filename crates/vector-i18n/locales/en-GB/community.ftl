@@ -96,6 +96,13 @@ community-member-count = { $count ->
    *[other] { $count } Members
 }
 
+## A quiet hint at the top or bottom edge of the channel list: unread channels are scrolled
+## out of view (or inside a folded category) that way. Tapping it scrolls to the next one.
+
+community-unread-messages = Unread messages
+# Shown instead when one of those channels mentions you.
+community-unread-mentions = Unread mentions
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = Admin
