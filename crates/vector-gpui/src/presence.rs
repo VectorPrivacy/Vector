@@ -242,8 +242,10 @@ pub type OpenStore = std::rc::Rc<dyn Fn(String, &mut Window, &mut gpui::App)>;
 
 pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Div {
     let head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
+    // Tucked under the status text, with the room below it, before the badges.
     let mut col = div()
-        .mt(px(8.))
+        .mt(px(2.))
+        .mb(px(8.))
         .flex()
         .flex_col()
         .items_center()
