@@ -55,6 +55,9 @@ xdc = ["vector-core/xdc"]
 voice = ["dep:vector-media", "vector-core/calls"]
 # Transcribe what's said in a call with Whisper (`voice::Transcriber`). Builds whisper.cpp.
 whisper = ["voice", "dep:whisper-rs"]
+# Share a camera or a screen into a voice Channel from anything ffmpeg opens: a file, a live
+# stream, an Xvfb display. Builds OpenH264; needs ffmpeg on the PATH at runtime.
+video = ["voice", "vector-media/video"]
 
 [[example]]
 name = "echo_bot"
@@ -112,6 +115,10 @@ required-features = ["voice"]
 [[example]]
 name = "voice_radio_bot"
 required-features = ["voice"]
+
+[[example]]
+name = "voice_video_bot"
+required-features = ["video"]
 
 [[example]]
 name = "voice_whisper_bot"
