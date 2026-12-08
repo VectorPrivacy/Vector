@@ -2755,15 +2755,13 @@ impl VectorApp {
     fn nav_to(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         cx.hold_next_frame(OPEN_HOLD);
         let me = self.store.borrow().my_npub.clone();
+        if matches!(id, "profile" | "chat" | "bookmarks") {
+            self.leave_full_panes(cx);
+        }
         match id {
             "profile" => self.open_profile(me, cx),
-            "chat" => {
-                self.settings = None;
-                self.profile = None;
-                self.close_nexus(cx);
-            }
+            "chat" => self.profile = None,
             "bookmarks" => {
-                self.settings = None;
                 self.store.borrow_mut().ensure_dm(&me);
                 self.open_chat(me.into(), window, cx);
             }
@@ -18793,8 +18791,15 @@ impl VectorApp {
         .detach();
     }
 
+    /// Settings and the App Store take the whole pane and outrank the chat and Profile pages.
+    fn leave_full_panes(&mut self, cx: &mut Context<Self>) {
+        self.settings = None;
+        self.close_nexus(cx);
+    }
+
     fn open_profile(&mut self, npub: String, cx: &mut Context<Self>) {
         cx.hold_next_frame(OPEN_HOLD);
+        self.leave_full_panes(cx);
         let back = self.open.take();
         self.new_chat = None;
         if self.live {
