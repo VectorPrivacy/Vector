@@ -7,6 +7,7 @@ use nostr_sdk::prelude::{PublicKey, ToBech32};
 
 use super::instance::{write_local, Log};
 use super::rules::SendBucket;
+pub use super::solo::Solo;
 use super::{InfoBody, Update, UpdateError};
 use crate::community::transport::LiveTransport;
 use crate::community::{ChannelId, CommunityId};
@@ -161,35 +162,7 @@ impl Opened {
     }
 }
 
-/// An app played alone: its updates kept on this device under the app's storage key (its App
-/// Store id, else its file hash), as its LocalStorage is. Rows stay marked unsent, the outbox an
-/// encrypt-to-self log would publish to the account's other devices.
-#[derive(Clone, Debug)]
-pub struct Solo {
-    pub topic: String,
-}
-
-impl Solo {
-    pub fn open(app_key: &str) -> Solo {
-        Solo { topic: format!("solo:{app_key}") }
-    }
-
-    /// `setUpdateListener(cb, serial)`: every stored update above `serial`.
-    pub fn updates_after(&self, serial: u64) -> Result<Vec<serde_json::Value>, String> {
-        to_app(store::updates_after(&self.topic, serial)?, store::max_serial(&self.topic)?)
-    }
-
-    /// `sendUpdate(update)`: stored and returned for the listener.
-    pub fn send(&self, update: &serde_json::Value) -> Result<Option<serde_json::Value>, String> {
-        let u = Update::from_app(update, crate::clock::now_ms()).map_err(|e: UpdateError| e.to_string())?;
-        let me = crate::state::my_public_key().map(|pk| pk.to_hex()).unwrap_or_default();
-        let Some(stored) = write_local(&self.topic, &me, &u)? else { return Ok(None) };
-        let max = store::max_serial(&self.topic)?;
-        Ok(Some(stored.update.to_app(stored.serial, max)))
-    }
-}
-
-fn to_app(stored: Vec<store::Stored>, max: u64) -> Result<Vec<serde_json::Value>, String> {
+pub(crate) fn to_app(stored: Vec<store::Stored>, max: u64) -> Result<Vec<serde_json::Value>, String> {
     Ok(stored.into_iter().map(|s| s.update.to_app(s.serial, max)).collect())
 }
 

@@ -65,7 +65,7 @@ pub const PROTECTED_SETTINGS: &[&str] = &[
 /// config can hold a SAM password.
 pub const SECRET_SETTINGS: &[&str] = &[
     "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key",
-    crate::transport::prefs::KEY_I2P_CONFIG,
+    crate::transport::prefs::KEY_I2P_CONFIG, crate::xdc_state::solo::LOCAL_KEY,
 ];
 
 /// Set a SQL setting key-value pair.

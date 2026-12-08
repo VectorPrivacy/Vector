@@ -1,5 +1,6 @@
 //! A window's WebXDC state: `setUpdateListener` / `sendUpdate` over core's live instance, an app
-//! played alone (kept on this device), or memory only for an app message with no shared state.
+//! played alone (synced to this account's other devices), or memory only for an app message with
+//! no shared state.
 //! Each host hands over how to reach its page.
 
 use std::collections::HashMap;
@@ -25,7 +26,6 @@ pub enum Mode {
 
 enum Store {
     Live(Live),
-    Solo(Solo),
     Memory(Vec<Value>),
 }
 
@@ -67,7 +67,10 @@ pub fn register(label: &str, mode: Mode, sink: Sink) {
             let (s, l) = (sink.clone(), listener.clone());
             Store::Live(Live::start(o, move |list| push(&s, &l, list)))
         }
-        Mode::Solo(key) => Store::Solo(Solo::open(&key)),
+        Mode::Solo(key) => {
+            let (s, l) = (sink.clone(), listener.clone());
+            Store::Live(Live::solo(Solo::open(&key), move |list| push(&s, &l, list)))
+        }
         Mode::Unshared => Store::Memory(Vec::new()),
     };
     all.insert(label.to_string(), Window { store, listener, sink });
@@ -91,8 +94,7 @@ pub fn get_updates(label: &str, serial: u64, channel: Option<u64>) -> Result<Val
         *w.listener.lock().unwrap_or_else(|e| e.into_inner()) = channel;
     }
     let list = match &w.store {
-        Store::Live(live) => live.opened.updates_after(serial)?,
-        Store::Solo(solo) => solo.updates_after(serial)?,
+        Store::Live(live) => live.driven.updates_after(serial)?,
         Store::Memory(kept) => {
             let max = kept.len();
             kept.iter().enumerate().skip(serial as usize).map(|(i, u)| stamp(u.clone(), i + 1, max)).collect()
@@ -108,7 +110,6 @@ pub fn send_update(label: &str, update: Value) -> Result<Value, String> {
         let w = all.get_mut(label).ok_or(GONE)?;
         let echo = match &mut w.store {
             Store::Live(live) => live.send(&update)?,
-            Store::Solo(solo) => solo.send(&update)?,
             Store::Memory(kept) => {
                 kept.push(update);
                 let n = kept.len();
@@ -132,8 +133,8 @@ pub fn labels_of(topic: Option<&str>, message_id: Option<&str>) -> Vec<String> {
     windows()
         .iter()
         .filter(|(_, w)| {
-            matches!(&w.store, Store::Live(l)
-                if topic.is_some_and(|t| l.opened.topic == t) || message_id.is_some_and(|m| l.opened.message_id == m))
+            matches!(&w.store, Store::Live(l) if l.opened().is_some_and(|o|
+                topic.is_some_and(|t| o.topic == t) || message_id.is_some_and(|m| o.message_id == m)))
         })
         .map(|(k, _)| k.clone())
         .collect()

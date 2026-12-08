@@ -20,6 +20,8 @@ use crate::db::xdc_state::{self as store, Incoming, Stored};
 pub enum Judge {
     /// A DM or group: every participant writes.
     Anyone,
+    /// A solo app's log: this account alone.
+    Only(String),
     Channel { owner: String, channel: String, private: bool, banned: HashSet<String>, roster: Box<CommunityRoles> },
 }
 
@@ -27,6 +29,7 @@ impl Judge {
     pub fn may_write(&self, author_hex: &str) -> bool {
         match self {
             Judge::Anyone => true,
+            Judge::Only(me) => me == author_hex,
             Judge::Channel { owner, channel, private, banned, roster } => {
                 if banned.contains(author_hex) {
                     return false;

@@ -14,6 +14,7 @@ pub mod instance;
 pub mod keys;
 pub mod live;
 pub mod rules;
+pub mod solo;
 pub mod sync;
 
 use serde::{Deserialize, Serialize};
