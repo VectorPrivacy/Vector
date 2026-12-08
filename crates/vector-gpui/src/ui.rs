@@ -23826,7 +23826,7 @@ impl VectorApp {
         let name = self.store.borrow().name(npub);
         let mut popup = kit::Popup::notice(t::presence_block_shared_title());
         popup.icon = None;
-        popup.text = Some(t::presence_block_shared_text(&name, &names));
+        popup.text = Some(t::presence_block_shared_text(&names, &name));
         popup.confirm = t::presence_block_shared_hide();
         popup.cancel = Some(t::presence_block_shared_keep());
         self.popup = Some((popup, PopupAct::PresenceHide(communities.into_iter().map(|(id, _)| id).collect())));

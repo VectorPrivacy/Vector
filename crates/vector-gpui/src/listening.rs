@@ -52,12 +52,14 @@ const MUSIC_APPS: &[&str] = &[
 
 /// Never music, whatever else their id contains.
 const NEVER: &[&str] = &[
-    "chrome", "chromium", "firefox", "safari", "edge", "brave", "opera", "vivaldi", "arc", "webkit", "vlc", "mpv",
-    "quicktime", "preview", "wmplayer", "mediaplayer", "totem", "celluloid", "kodi", "plex.media", "netflix",
+    "chrome", "chromium", "firefox", "safari", "edge", "brave", "opera", "vivaldi", "webkit", "vlc", "mpv",
+    "quicktime", "preview", "wmplayer", "zunemusic", "zunevideo", "totem", "celluloid", "kodi", "plex.media", "netflix",
 ];
 
 pub fn is_music_app(player: &str) -> bool {
-    let p = player.to_ascii_lowercase();
+    let lower = player.to_ascii_lowercase();
+    // MPRIS names every player under one prefix: judge the player's own part.
+    let p = lower.strip_prefix("org.mpris.mediaplayer2.").unwrap_or(&lower);
     !NEVER.iter().any(|n| p.contains(n)) && MUSIC_APPS.iter().any(|m| p.contains(m))
 }
 
@@ -122,8 +124,8 @@ mod platform {
 
     /// (notification, the player's bundle id). Each app broadcasts its own state on every change.
     const SOURCES: [(&str, &str); 2] = [
-        ("com.spotify.client.PlaybackStateChanged", "com.spotify.client"),
-        ("com.apple.Music.playerInfo", "com.apple.Music"),
+        ("com.spotify.client.PlaybackStateChanged", "com.spotify.client"), // i18n-exempt: notification names
+        ("com.apple.Music.playerInfo", "com.apple.Music"), // i18n-exempt: notification names
     ];
 
     fn text(info: &NSDictionary<NSString, NSObject>, key: &str) -> Option<String> {
@@ -138,21 +140,21 @@ mod platform {
     }
 
     fn track(player: &str, info: &NSDictionary<NSString, NSObject>) -> Option<Track> {
-        let state = text(info, "Player State")?;
-        if state == "Stopped" {
+        let state = text(info, "Player State")?; // i18n-exempt: the player's own field names
+        if state == "Stopped" { // i18n-exempt: the player's own field names
             return None;
         }
         // Spotify's Duration is in ms and its position in s; Music's Total Time is in ms.
-        let duration_ms = number(info, "Duration").or_else(|| number(info, "Total Time")).unwrap_or(0.) as u64;
-        let position_ms = (number(info, "Playback Position").unwrap_or(0.) * 1000.) as u64;
+        let duration_ms = number(info, "Duration").or_else(|| number(info, "Total Time")).unwrap_or(0.) as u64; // i18n-exempt: the player's own field names
+        let position_ms = (number(info, "Playback Position").unwrap_or(0.) * 1000.) as u64; // i18n-exempt: the player's own field names
         Some(Track {
             player: player.to_string(),
-            title: text(info, "Name")?,
-            artist: text(info, "Artist"),
-            album: text(info, "Album"),
+            title: text(info, "Name")?, // i18n-exempt: the player's own field names
+            artist: text(info, "Artist"), // i18n-exempt: the player's own field names
+            album: text(info, "Album"), // i18n-exempt: the player's own field names
             duration_ms,
             position_ms,
-            playing: state == "Playing",
+            playing: state == "Playing", // i18n-exempt: the player's own field names
         })
     }
 
@@ -187,10 +189,10 @@ mod platform {
     fn read(conn: &Connection, bus: &str) -> Option<Track> {
         let p = Proxy::new(conn, bus, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player").ok()?;
         let status: String = p.get_property("PlaybackStatus").ok()?;
-        if status == "Stopped" {
+        if status == "Stopped" { // i18n-exempt: the player's own field names
             return None;
         }
-        let meta: HashMap<String, OwnedValue> = p.get_property("Metadata").ok()?;
+        let meta: HashMap<String, OwnedValue> = p.get_property("Metadata").ok()?; // i18n-exempt: the player's own field names
         let s = |k: &str| meta.get(k).and_then(|v| String::try_from(v.clone()).ok());
         let artist = meta
             .get("xesam:artist")
@@ -201,7 +203,7 @@ mod platform {
             .get("mpris:length")
             .and_then(|v| i64::try_from(v.clone()).ok().or_else(|| u64::try_from(v.clone()).ok().map(|n| n as i64)))
             .unwrap_or(0);
-        let position_us: i64 = p.get_property("Position").unwrap_or(0);
+        let position_us: i64 = p.get_property("Position").unwrap_or(0); // i18n-exempt: the player's own field names
         Some(Track {
             player: bus.to_string(),
             title: s("xesam:title")?,
@@ -209,7 +211,7 @@ mod platform {
             album: s("xesam:album"),
             duration_ms: (length_us.max(0) / 1000) as u64,
             position_ms: (position_us.max(0) / 1000) as u64,
-            playing: status == "Playing",
+            playing: status == "Playing", // i18n-exempt: the player's own field names
         })
     }
 

@@ -3,6 +3,8 @@
 
 use nostr_sdk::prelude::nip44::v2::ConversationKey;
 use nostr_sdk::prelude::*;
+
+use crate::event_ext::FinalizeOnClock;
 use serde::{Deserialize, Serialize};
 
 use super::keys::{self, ViewKey};
@@ -258,7 +260,7 @@ pub fn slot_event(
         .tag(Tag::expiration(Timestamp::from_secs(now_secs + ttl_secs)))
         .tag(Tag::custom("n", [n.to_string()]))
         .custom_created_at(Timestamp::from_secs(now_secs))
-        .finalize(keys)
+        .finalize_on_clock(keys)
         .map_err(|e| e.to_string())
 }
 

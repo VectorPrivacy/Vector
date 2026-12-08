@@ -743,6 +743,7 @@ pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr
         // `window.vector.presence.onJoin`: someone came in, from a profile's Join or the chat.
         let addr = serde_json::Value::String(npub.to_string());
         for label in presence::labels_for(topic_id) {
+            // i18n-exempt: script for the Mini App's page
             host::eval(&label, format!("window.__vectorPresenceJoin && window.__vectorPresenceJoin({{ addr: {addr} }})"));
         }
     }

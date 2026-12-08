@@ -7,6 +7,7 @@ use vector_core::presence::{Activity, publish::Playing};
 
 /// Vector-only APIs for Mini App developers; undefined in plain WebXDC hosts, so apps
 /// feature-detect `window.vector`.
+// i18n-exempt: script for the Mini App's page
 pub const VECTOR_API: &str = r#"(function () {
     if (window.vector) return;
     var joins = [];

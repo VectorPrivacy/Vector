@@ -43,6 +43,7 @@
     ("URL cannot be empty", |_| Some(t::core_media_server_url_cannot_empty().to_string())),
     ("URL must use https:// or http://", |_| Some(t::core_media_server_url_must_use_https().to_string())),
     ("URL must include a host", |_| Some(t::core_media_server_url_must_include_host().to_string())),
+    ("presence settings are still syncing", |_| Some(t::core_presence_syncing().to_string())),
     ("Calls are not available", |_| Some(t::core_call_calls_not_available().to_string())),
     ("Voice isn't available on this platform yet", |_| Some(t::core_call_voice_available_platform_yet().to_string())),
     ("Not available on this platform", |_| Some(t::core_call_not_available_platform().to_string())),

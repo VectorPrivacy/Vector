@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use nostr_sdk::prelude::*;
 
+use crate::event_ext::FinalizeOnClock;
+
 use super::config::Show;
 use super::keys::{self, Audience, ViewKey};
 use super::store::{self, Card};
@@ -300,7 +302,7 @@ async fn post(c: &CommunityV2, aud: Audience) {
         .tag(Tag::identifier(wire::CARD_D))
         .tag(Tag::custom("z", [keys::card_tag(&c.community_root, &me)]))
         .tag(Tag::expiration(Timestamp::from_secs(now_s + CARD_TTL_SECS)))
-        .finalize(&card_keys)
+        .finalize_on_clock(&card_keys)
     {
         Ok(e) => e,
         Err(e) => {

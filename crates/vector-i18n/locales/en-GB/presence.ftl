@@ -66,3 +66,7 @@ presence-community = Your status here
 presence-community-show = Show
 presence-community-dot = Status dot only
 presence-community-hide = Hide
+
+## Errors from Vector's core
+
+core-presence-syncing = Your status settings are still syncing. Try again in a moment.

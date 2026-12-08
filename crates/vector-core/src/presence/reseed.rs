@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use nostr_sdk::prelude::*;
 
+use crate::event_ext::FinalizeOnClock;
+
 use super::keys::{self, Audience, ViewKey};
 use super::wire::{self, Grant};
 
@@ -102,7 +104,7 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
             .tag(Tag::custom("z", [tag.clone()]))
             .tag(Tag::expiration(Timestamp::from_secs(now_s + ENVELOPE_TTL_SECS)))
             .custom_created_at(Timestamp::from_secs(now_s))
-            .finalize(&day_keys)
+            .finalize_on_clock(&day_keys)
             .map_err(|e| e.to_string())?;
         crate::transport_aware(client.send_event(&ev)).to(relays.clone()).await.map_err(|e| e.to_string())?;
     }

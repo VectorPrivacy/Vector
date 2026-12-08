@@ -24,6 +24,8 @@ use std::sync::{Arc, Mutex};
 
 use nostr_sdk::prelude::*;
 
+use crate::event_ext::FinalizeOnClock;
+
 pub use config::{Config, Manual, Mode, Show};
 pub use keys::Audience;
 pub use watch::View;
@@ -130,7 +132,7 @@ pub async fn probe(client: &Client, relay: &str) -> bool {
         .tag(Tag::identifier("probe"))
         .tag(Tag::expiration(Timestamp::from_secs(now + 60)))
         .custom_created_at(Timestamp::from_secs(now))
-        .finalize(&keys)
+        .finalize_on_clock(&keys)
     else {
         return false;
     };

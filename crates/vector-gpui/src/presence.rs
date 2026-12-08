@@ -148,7 +148,7 @@ pub fn activity_line(store: &Store, view: &View) -> Option<String> {
     for a in &view.act {
         if let Activity::Listening { title, artist, .. } = a {
             return Some(match artist {
-                Some(artist) => t::presence_listening_by(title, artist).to_string(),
+                Some(artist) => t::presence_listening_by(artist, title).to_string(),
                 None => t::presence_listening(title).to_string(),
             });
         }
@@ -261,10 +261,10 @@ pub fn demo(store: &mut Store) {
         };
         let act = match i % 7 {
             0 => vec![Activity::Playing {
-                name: "Chess".into(),
+                name: "Chess".into(), // i18n-exempt: fixture data
                 app: None,
-                details: Some("Ranked match".into()),
-                state: Some("Round 3 of 5".into()),
+                details: Some("Ranked match".into()), // i18n-exempt: fixture data
+                state: Some("Round 3 of 5".into()), // i18n-exempt: fixture data
                 start: Some(now - 754_000),
                 end: None,
                 party: Some([2, 4]),
@@ -272,9 +272,9 @@ pub fn demo(store: &mut Store) {
                 join: None,
             }],
             3 => vec![Activity::Listening {
-                title: "Midnight City".into(),
-                artist: Some("M83".into()),
-                album: Some("Hurry Up, We're Dreaming".into()),
+                title: "Midnight City".into(), // i18n-exempt: fixture data
+                artist: Some("M83".into()), // i18n-exempt: fixture data
+                album: Some("Hurry Up, We're Dreaming".into()), // i18n-exempt: fixture data
                 dur: 243_000,
                 anchor: now,
                 pos: 31_000,
