@@ -134,7 +134,7 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
 
     let lit = hovering || bar.dragging;
     let probe = bar.track.clone();
-    let (down, mv, leave, wheel) = (on.clone(), on.clone(), on.clone(), on.clone());
+    let (down, mv, leave, wheel, finger) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
     let dragging = bar.dragging;
     let rel = |b: Option<Bounds<Pixels>>, p: gpui::Point<Pixels>| b.map_or(0., |b| f32::from(p.y - b.top()));
     let label = (!text.is_empty()).then(|| {
@@ -173,7 +173,8 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
         .top(px(4.))
         .bottom(px(4.))
         .right_0()
-        .w(px(22.))
+        // A finger is wider than a pointer: the touch strip reaches further into the timeline.
+        .w(px(if cfg!(target_os = "android") { 36. } else { 22. }))
         .when(!bar.shown, |d| d.invisible())
         .when(bar.shown, |d| d.occlude())
         .on_scroll(move |e, w, cx| wheel(Ev::Wheel(f32::from(e.delta.pixel_delta(w.line_height()).y)), w, cx))
@@ -201,6 +202,21 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
             .absolute()
             .size_full(),
         )
+        // Touch: the finger is held from touch-down, so the thumb drags instead of the timeline panning.
+        .when(bar.shown, |d| {
+            let track = bar.track.clone();
+            d.child(crate::kit::touch_claim("chat-scrollbar", move |phase, at, w, cx| {
+                let y = rel(track.get(), at);
+                match phase {
+                    gpui::TouchPhase::Started => finger(Ev::Down(y), w, cx),
+                    gpui::TouchPhase::Moved => finger(Ev::Move(y), w, cx),
+                    gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                        finger(Ev::Up(y), w, cx);
+                        finger(Ev::Leave, w, cx);
+                    }
+                }
+            }))
+        })
         .on_mouse_down(MouseButton::Left, {
             let track = bar.track.clone();
             move |e, w, cx| {
