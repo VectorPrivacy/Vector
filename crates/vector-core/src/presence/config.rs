@@ -217,6 +217,17 @@ fn save(c: &Config) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The chosen status lives in the synced document, so a restart (and every other device,
+    /// newest copy winning) comes back to it.
+    #[test]
+    fn the_chosen_status_survives_a_restart() {
+        for m in [Manual::Idle, Manual::Dnd, Manual::Invisible, Manual::Auto] {
+            let c = Config { status: m, ..Config::fresh() };
+            let back = Config::from_json(&c.to_json()).expect("parses");
+            assert_eq!(back.status_at(0), m);
+        }
+    }
+
     #[test]
     fn defaults_match_the_decisions() {
         let c = Config::fresh();

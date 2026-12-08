@@ -302,6 +302,8 @@ pub fn start(device: Device) {
         grants::start();
         cards::start();
         reseed::resume();
+        // The app's own dot and status draw from here on boot, not at the first change.
+        publish::self_changed();
     });
 }
 

@@ -1518,7 +1518,7 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
                 .min_w_0()
                 .cursor_pointer()
                 .on_click(click(on, || Act::Close))
-                .child(crate::ui::avatar(store, &me, 48.))
+                .child(crate::presence::avatar(store, &me, 48., 0x0d0d0d))
                 .child(
                     div()
                         .flex()

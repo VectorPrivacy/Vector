@@ -748,7 +748,7 @@ impl VectorApp {
                                     }
                                 }))
                             })
-                            .child(avatar(store, &me, 32.))
+                            .child(crate::presence::avatar(store, &me, 32., 0x0b0b0b))
                             .child(svg().path("ui/cc-caret.svg").w(px(9.)).h(px(6.)).text_color(white_a(0.75))),
                     )
                     .when(p > 0., |d| {

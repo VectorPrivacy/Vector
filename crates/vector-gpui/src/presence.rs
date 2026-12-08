@@ -55,7 +55,8 @@ pub fn label(view: &View) -> gpui::SharedString {
 
 /// The dot itself, ringed in `ring` (what it sits on) so it reads cut out of the avatar.
 pub fn dot(st: Option<St>, size: f32, ring: u32) -> Div {
-    let inner = (size - 4.).max(4.);
+    // The cut-out ring grows with the dot: 13% of its width each side, 2 px at the least.
+    let inner = (size - 2. * (size * 0.13).max(2.)).max(4.);
     div()
         .size(px(size))
         .rounded_full()

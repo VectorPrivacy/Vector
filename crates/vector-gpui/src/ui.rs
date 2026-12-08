@@ -22889,6 +22889,8 @@ impl VectorApp {
         let none = t::profile_status_none();
         let remaining = STATUS_MAX as i64 - raw.chars().count() as i64;
         let had = store.me().is_some_and(|p| !p.status().title.is_empty());
+        // The chips apply as they're picked; Save is only for the text, so it wakes on an edit.
+        let dirty = store.me().map_or(!empty, |p| p.status().title.trim() != text);
         let card =
             div()
                 .id("status-dialog-card")
@@ -23092,8 +23094,10 @@ impl VectorApp {
                                 .text_size(px(14.))
                                 .line_height(px(17.))
                                 .font_weight(FontWeight::BOLD)
-                                .cursor_pointer()
-                                .on_click(cx.listener(|app, _, _, cx| app.save_status(None, cx)))
+                                .when(!dirty, |d| d.opacity(0.35))
+                                .when(dirty, |d| {
+                                    d.cursor_pointer().on_click(cx.listener(|app, _, _, cx| app.save_status(None, cx)))
+                                })
                                 .child(t::dialog_save()),
                         ),
                 );
