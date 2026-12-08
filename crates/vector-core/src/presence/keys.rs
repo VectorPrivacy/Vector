@@ -285,11 +285,15 @@ pub fn conversation_key(secret: &SecretKey, peer: &PublicKey) -> Option<Conversa
 }
 
 /// A re-seed entry's index and sealing key under one conversation key and generation.
-pub fn reseed_entry_keys(ck: &ConversationKey, generation: u32) -> ([u8; 8], [u8; 32]) {
+/// An entry's index, key and nonce. The key and nonce also bind the old view key, so two roots
+/// reaching the same generation never seal under one key and nonce.
+pub fn reseed_entry_keys(ck: &ConversationKey, generation: u32, old: &ViewKey) -> ([u8; 8], [u8; 32], [u8; 12]) {
     let g = generation.to_be_bytes();
+    let old = old.to_bytes();
     let idx = sha(&[b"reseed-idx", ck.as_bytes(), &g]);
-    let key = sha(&[b"reseed-key", ck.as_bytes(), &g]);
-    (idx[..8].try_into().unwrap(), key)
+    let key = sha(&[b"reseed-key", ck.as_bytes(), &g, &old]);
+    let nonce = sha(&[b"reseed-nonce", ck.as_bytes(), &g, &old]);
+    (idx[..8].try_into().unwrap(), key, nonce[..12].try_into().unwrap())
 }
 
 /// A Community card's index tag `H(epoch_key, member)` and its content key.
@@ -351,7 +355,11 @@ mod tests {
         let (a, b) = (Keys::generate(), Keys::generate());
         let ab = conversation_key(a.secret_key(), &b.public_key()).unwrap();
         let ba = conversation_key(b.secret_key(), &a.public_key()).unwrap();
-        assert_eq!(reseed_entry_keys(&ab, 4), reseed_entry_keys(&ba, 4));
-        assert_ne!(reseed_entry_keys(&ab, 4).0, reseed_entry_keys(&ab, 5).0);
+        let old = Root::generate().seed(Audience::Contacts, 3).view();
+        assert_eq!(reseed_entry_keys(&ab, 4, &old), reseed_entry_keys(&ba, 4, &old));
+        assert_ne!(reseed_entry_keys(&ab, 4, &old).0, reseed_entry_keys(&ab, 5, &old).0);
+        let other = Root::generate().seed(Audience::Contacts, 3).view();
+        let ((_, k1, n1), (_, k2, n2)) = (reseed_entry_keys(&ab, 4, &old), reseed_entry_keys(&ab, 4, &other));
+        assert!(k1 != k2 && n1 != n2, "another root never shares a generation's key or nonce");
     }
 }

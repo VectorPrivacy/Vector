@@ -51,7 +51,8 @@ newcomers. Merge across devices: DND, then online, then idle.
 ## Revoking
 
 A block, a hidden contact, a Community hidden or left bumps that audience's generation. Contacts get
-one envelope signed by the old key (an entry each under the NIP-44 conversation key); Communities
+one envelope signed by the old key (an entry each, keyed and nonced by `H(conversation key, gen,
+old view key)`, so two roots that reach one generation never share a key and nonce); Communities
 get fresh cards. The old slot is replaced 30 s later; re-seeds within 60 s coalesce. A bunker
 account, which can't hand over conversation keys, re-grants by DM instead.
 

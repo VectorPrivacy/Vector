@@ -339,11 +339,11 @@ pub const ENTRIES_PER_ENVELOPE: usize = 448;
 const PAD_TO: usize = 64;
 
 /// Seal one remaining contact's new view key under their conversation key.
-pub fn reseed_entry(ck: &ConversationKey, generation: u32, new: &ViewKey) -> [u8; ENTRY_LEN] {
-    let (idx, key) = keys::reseed_entry_keys(ck, generation);
+pub fn reseed_entry(ck: &ConversationKey, generation: u32, old: &ViewKey, new: &ViewKey) -> [u8; ENTRY_LEN] {
+    let (idx, key, nonce) = keys::reseed_entry_keys(ck, generation, old);
     let mut buf = new.to_bytes();
     let tag = crate::crypto::chachapoly::ChaCha20Poly1305::new(&key)
-        .seal_in_place(&[0u8; 12], &idx, &mut buf)
+        .seal_in_place(&nonce, &idx, &mut buf)
         .expect("65 bytes is in range");
     let mut out = [0u8; ENTRY_LEN];
     out[..8].copy_from_slice(&idx);
@@ -377,13 +377,13 @@ pub fn reseed_bodies(mut entries: Vec<[u8; ENTRY_LEN]>, generation: u32) -> Vec<
 }
 
 /// This viewer's new key in an envelope body, if it holds an entry.
-pub fn reseed_find(body: &str, ck: &ConversationKey) -> Option<(u32, ViewKey)> {
+pub fn reseed_find(body: &str, ck: &ConversationKey, old: &ViewKey) -> Option<(u32, ViewKey)> {
     if body.len() > 96 * 1024 {
         return None;
     }
     let bytes = crate::simd::base64::STANDARD.decode_to_vec(body).ok()?;
     let generation = u32::from_be_bytes(bytes.get(..4)?.try_into().ok()?);
-    let (idx, key) = keys::reseed_entry_keys(ck, generation);
+    let (idx, key, nonce) = keys::reseed_entry_keys(ck, generation, old);
     for e in bytes[4..].chunks_exact(ENTRY_LEN) {
         if e[..8] != idx {
             continue;
@@ -391,7 +391,7 @@ pub fn reseed_find(body: &str, ck: &ConversationKey) -> Option<(u32, ViewKey)> {
         let mut buf: [u8; 65] = e[8..73].try_into().ok()?;
         let tag: [u8; 16] = e[73..].try_into().ok()?;
         crate::crypto::chachapoly::ChaCha20Poly1305::new(&key)
-            .open_in_place(&[0u8; 12], &idx, &mut buf, &tag)
+            .open_in_place(&nonce, &idx, &mut buf, &tag)
             .ok()?;
         return Some((generation, ViewKey::from_bytes(&buf)?));
     }
@@ -493,20 +493,23 @@ mod tests {
         let me = Keys::generate();
         let friends: Vec<Keys> = (0..500).map(|_| Keys::generate()).collect();
         let cut = Keys::generate();
-        let new = Root::generate().seed(Audience::Contacts, 5).view();
+        let root = Root::generate();
+        let (old, new) = (root.seed(Audience::Contacts, 4).view(), root.seed(Audience::Contacts, 5).view());
+        let other = Root::generate().seed(Audience::Contacts, 4).view();
         let entries = friends
             .iter()
-            .map(|f| reseed_entry(&keys::conversation_key(me.secret_key(), &f.public_key()).unwrap(), 5, &new))
+            .map(|f| reseed_entry(&keys::conversation_key(me.secret_key(), &f.public_key()).unwrap(), 5, &old, &new))
             .collect();
         let bodies = reseed_bodies(entries, 5);
         assert_eq!(bodies.len(), 2, "split past one envelope");
         assert!(bodies.iter().all(|b| b.len() < 60 * 1024));
         for f in friends.iter().step_by(97) {
             let ck = keys::conversation_key(f.secret_key(), &me.public_key()).unwrap();
-            let found = bodies.iter().find_map(|b| reseed_find(b, &ck));
+            let found = bodies.iter().find_map(|b| reseed_find(b, &ck, &old));
             assert_eq!(found, Some((5, new.clone())));
+            assert!(bodies.iter().all(|b| reseed_find(b, &ck, &other).is_none()), "only the old key opens an entry");
         }
         let ck = keys::conversation_key(cut.secret_key(), &me.public_key()).unwrap();
-        assert!(bodies.iter().all(|b| reseed_find(b, &ck).is_none()));
+        assert!(bodies.iter().all(|b| reseed_find(b, &ck, &old).is_none()));
     }
 }

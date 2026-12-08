@@ -74,7 +74,7 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
         let now_audience: HashSet<String> = super::grants::audience(cfg).await.into_iter().collect();
         super::store::with(|s| s.sent.keys().filter(|n| now_audience.contains(*n)).cloned().collect())
     };
-    let new_view = new.view();
+    let (old_view, new_view) = (old.view(), new.view());
     let peers: Vec<PublicKey> = remaining.iter().filter_map(|n| PublicKey::parse(n).ok()).collect();
     // Entries need the conversation key: a remote signer can't hand it over, so a bunker account
     // re-grants by DM instead.
@@ -82,7 +82,7 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
         peers
             .iter()
             .filter_map(|p| keys::conversation_key(k.secret_key(), p))
-            .map(|ck| wire::reseed_entry(&ck, generation, &new_view))
+            .map(|ck| wire::reseed_entry(&ck, generation, &old_view, &new_view))
             .collect::<Vec<_>>()
     });
     let Some(entries) = entries else {
@@ -93,7 +93,7 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
     let now_s = super::now_secs();
     let day = old.publish_day(now_s);
     let day_keys = old.day_keys(day);
-    let tag = old.view().id();
+    let tag = old_view.id();
     let bodies = wire::reseed_bodies(entries, generation);
     let client = super::pub_client().await.ok_or("not connected")?;
     let relays = super::home_relays().await;
@@ -126,7 +126,7 @@ pub(super) fn received(npub: String, sender: PublicKey, held: ViewKey, ev: Event
         let found = crate::state::MY_SECRET_KEY
             .with_keys(|k| keys::conversation_key(k.secret_key(), &sender))
             .flatten()
-            .and_then(|ck| wire::reseed_find(&ev.content, &ck));
+            .and_then(|ck| wire::reseed_find(&ev.content, &ck, &held));
         let Some((generation, key)) = found else {
             crate::log_debug!("[Presence] an envelope from {npub} holds no entry for us");
             return;
