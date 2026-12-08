@@ -32,6 +32,12 @@ pub fn find(id: &str) -> Option<MarketplaceApp> {
     tidy(vec![app]).pop()
 }
 
+/// The listing whose file is this package, by its SHA-256: an App Store game says which it is.
+pub fn id_of_hash(hash: &str) -> Option<String> {
+    let s = MARKETPLACE_STATE.try_read().ok()?;
+    s.get_apps().into_iter().find(|a| a.blossom_hash.eq_ignore_ascii_case(hash)).map(|a| a.id)
+}
+
 /// Every listing's id and whether it's installed, for the start menu's search.
 pub fn ids() -> Vec<(String, String, bool)> {
     MARKETPLACE_STATE

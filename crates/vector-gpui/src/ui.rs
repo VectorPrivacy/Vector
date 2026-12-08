@@ -3986,6 +3986,7 @@ impl VectorApp {
                 }
             }
             "presence_block_shared" => self.ask_presence_block_shared(&payload, cx),
+            "presence_self" => self.refresh_my_presence(cx),
             "typing-update" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
                 let typers: Vec<String> = payload.get("typers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
@@ -9366,7 +9367,7 @@ fn rail(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(avatar(store, &store.my_npub, 38.)),
+                        .child(crate::presence::avatar(store, &store.my_npub, 38., RAIL_BG)),
                 ),
             )
         })
@@ -9414,7 +9415,7 @@ fn rail(
                                 }))
                                 .into_any_element()
                         }
-                        None => avatar(store, &store.my_npub, 38.).into_any_element(),
+                        None => crate::presence::avatar(store, &store.my_npub, 38., RAIL_TILE),
                     })
                     .child(
                         div()
@@ -18970,6 +18971,9 @@ impl VectorApp {
                 cx.notify();
             }
             Act::SetStatus => self.open_status(window, cx),
+            Act::JoinGame => self.join_game(&npub, window, cx),
+            Act::OpenStore(id) => self.nexus_show_app(id, window, cx),
+            Act::JoinVoice(community, channel) => self.voice_join(community, channel, cx),
             Act::Qr => self.show_profile_qr(&npub, window, cx),
             Act::Edit => {
                 let Some(me) = self.store.borrow().me().cloned() else {
@@ -22945,7 +22949,7 @@ impl VectorApp {
                                 .flex_shrink_0()
                                 .rounded_full()
                                 .bg(c(0x1a1a1a))
-                                .child(avatar(store, &store.my_npub, 34.)),
+                                .child(crate::presence::avatar(store, &store.my_npub, 34., 0x101010)),
                         )
                         .child(
                             div()
@@ -22992,6 +22996,7 @@ impl VectorApp {
                                 ),
                         ),
                 )
+                .child(self.presence_chips(cx))
                 .child(
                     div()
                         .w_full()
@@ -23796,10 +23801,11 @@ pub(crate) fn realtime_popup() -> kit::Popup {
 }
 
 impl VectorApp {
-    /// While the mini profile shows a track playing, redraw it once a second for its progress bar.
+    /// While a mini profile or profile shows a track playing, redraw once a second for its progress bar.
     fn tick_track(&mut self, cx: &mut Context<Self>) {
-        let playing = self.mini_profile.as_ref().is_some_and(|m| {
-            self.store.borrow().presence.get(&m.npub).is_some_and(|v| {
+        let open = self.mini_profile.as_ref().map(|m| m.npub.clone()).or_else(|| self.profile.as_ref().map(|p| p.npub.clone()));
+        let playing = open.is_some_and(|npub| {
+            self.store.borrow().presence.get(&npub).is_some_and(|v| {
                 v.act.iter().any(|a| matches!(a, vector_core::presence::Activity::Listening { paused: false, .. }))
             })
         });
@@ -23889,16 +23895,20 @@ impl VectorApp {
         if !self.live {
             return;
         }
-        let st = match vector_core::presence::my_status() {
-            Manual::Invisible => None,
-            Manual::Dnd => Some(St::Dnd),
-            Manual::Idle => Some(St::Idle),
-            Manual::Auto if self.idle => Some(St::Idle),
-            Manual::Auto => Some(St::Online),
-        };
+        let mut view = vector_core::presence::my_view();
+        // Before presence starts, the picker's choice and this device's idle still show.
+        if view == View::default() {
+            let st = match vector_core::presence::my_status() {
+                Manual::Invisible => None,
+                Manual::Dnd => Some(St::Dnd),
+                Manual::Idle => Some(St::Idle),
+                Manual::Auto if self.idle => Some(St::Idle),
+                Manual::Auto => Some(St::Online),
+            };
+            view = View { known: true, st, ..Default::default() };
+        }
         let mut store = self.store.borrow_mut();
         let me = store.my_npub.clone();
-        let view = View { known: true, st, ..Default::default() };
         if store.presence.get(&me) != Some(&view) {
             store.presence.insert(me, view);
             drop(store);
@@ -23952,5 +23962,48 @@ impl VectorApp {
             kit::MenuItem::new(t::presence_community(), "eye").sub().hint(Some(label(now).to_string())),
             MenuAct::Sub(t::presence_community(), items, acts),
         )
+    }
+}
+
+impl VectorApp {
+    /// The Status Editor's Online, Away, Do Not Disturb and Invisible: what contacts see first.
+    fn presence_chips(&self, cx: &mut Context<Self>) -> AnyElement {
+        use vector_core::presence::{Manual, St};
+        let now = if self.live { vector_core::presence::my_status() } else { Manual::Auto };
+        let chip = |id: &'static str, label: SharedString, st: Option<St>, m: Manual| {
+            let on = now == m;
+            div()
+                .id(id)
+                .flex_1()
+                .h(px(30.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .rounded(px(9.))
+                .border_1()
+                .border_color(if on { c(0x3d4040) } else { c(0x1f1f1f) })
+                .bg(if on { c(0x1f1f1f) } else { c(0x141414) })
+                .text_size(px(12.))
+                .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if on { c(0xffffff) } else { white_a(0.6) })
+                .cursor_pointer()
+                .hover(|d| d.text_color(c(0xffffff)))
+                .on_click(cx.listener(move |app, _, _, cx| {
+                    app.set_my_presence(m, cx);
+                    cx.notify();
+                }))
+                .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(crate::presence::color(st)))
+                .child(div().truncate().child(label))
+        };
+        div()
+            .mb(px(12.))
+            .flex()
+            .gap(px(6.))
+            .child(chip("status-online", t::presence_online(), Some(St::Online), Manual::Auto))
+            .child(chip("status-idle", t::presence_idle(), Some(St::Idle), Manual::Idle))
+            .child(chip("status-dnd", t::presence_dnd(), Some(St::Dnd), Manual::Dnd))
+            .child(chip("status-invisible", t::presence_invisible(), None, Manual::Invisible))
+            .into_any_element()
     }
 }

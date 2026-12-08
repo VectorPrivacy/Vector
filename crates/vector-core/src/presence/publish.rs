@@ -38,6 +38,8 @@ pub struct Inputs {
     pub playing: Option<Playing>,
     pub listening: Option<Activity>,
     pub voice: Option<String>,
+    /// In a one-to-one call.
+    pub dm_call: bool,
     pub since_ms: u64,
 }
 
@@ -77,7 +79,45 @@ pub(crate) fn update(f: impl FnOnce(&mut Inputs)) {
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         f(&mut g.inputs);
     }
+    self_changed();
     wake();
+}
+
+/// Tell the UI this account's own presence moved, so its own dot and activity redraw.
+pub(crate) fn self_changed() {
+    crate::traits::emit_event_json("presence_self", serde_json::json!({}));
+}
+
+/// This account's presence as its Contacts see it: nothing at all while Invisible.
+pub fn my_view() -> super::View {
+    let Some(cfg) = super::config::load() else { return super::View::default() };
+    let inputs = state().lock().unwrap_or_else(|e| e.into_inner()).inputs.clone();
+    let now = now_ms();
+    let Some(st) = status_of(&cfg, &inputs, now / 1000) else {
+        return super::View { known: true, ..Default::default() };
+    };
+    let any = |r: super::config::Reach| r.contacts || r.communities;
+    let mut act = Vec::new();
+    if let Some(p) = inputs.playing.as_ref().filter(|p| any(cfg.act.playing) && !cfg.apps_off.contains(&p.app_id)) {
+        act.push(p.activity.clone());
+    }
+    if let Some(track) = inputs.listening.as_ref().filter(|_| any(cfg.act.listening)) {
+        act.push(track.clone());
+    }
+    let voice = inputs.voice.as_ref().filter(|_| any(cfg.act.voice)).map(|ch| super::watch::VoiceAt {
+        community_id: None,
+        channel_id: Some(ch.clone()),
+    });
+    super::View {
+        known: true,
+        st: Some(st),
+        mobile: super::device() == super::Device::Phone,
+        devices: vec![super::device().as_str().to_string()],
+        act,
+        voice,
+        call: inputs.dm_call && any(cfg.act.dm_call),
+        since: Some(inputs.since_ms),
+    }
 }
 
 pub(super) fn start() {
@@ -97,6 +137,17 @@ fn voice_channel() -> Option<String> {
 #[cfg(not(feature = "calls"))]
 fn voice_channel() -> Option<String> {
     None
+}
+
+#[cfg(feature = "calls")]
+fn in_dm_call() -> bool {
+    use crate::calls::session::Phase;
+    crate::calls::session::snapshot().is_some_and(|c| matches!(c.phase, Phase::Connecting | Phase::Active))
+}
+
+#[cfg(not(feature = "calls"))]
+fn in_dm_call() -> bool {
+    false
 }
 
 /// The status this device shows, or none for Invisible.
@@ -127,6 +178,7 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     if reach(c.act.voice) {
         content.voice = inputs.voice.as_deref().map(|ch| view.scoped(ch, day));
     }
+    content.call = inputs.dm_call && reach(c.act.dm_call);
     if let Some(p) = inputs.playing.as_ref().filter(|p| reach(c.act.playing) && !c.apps_off.contains(&p.app_id)) {
         let mut act = p.activity.clone();
         if let Activity::Playing { loc, join, .. } = &mut act {
@@ -177,6 +229,7 @@ async fn tick(client: &Client) -> Duration {
     let Some(cfg) = super::config::ensure() else { return Duration::from_secs(5) };
     let slot = super::store::with(|s| s.slot.clone());
     let voice = voice_channel();
+    let dm_call = in_dm_call();
     let now = now_ms();
     let now_s = now / 1000;
     let mut next = HEARTBEAT;
@@ -184,7 +237,11 @@ async fn tick(client: &Client) -> Duration {
     {
         let s = state();
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
-        g.inputs.voice = voice;
+        if g.inputs.voice != voice || g.inputs.dm_call != dm_call {
+            g.inputs.voice = voice;
+            g.inputs.dm_call = dm_call;
+            self_changed();
+        }
         let inputs = g.inputs.clone();
         let active = active(&cfg);
         let invisible = status_of(&cfg, &inputs, now_s).is_none();
@@ -295,6 +352,7 @@ mod tests {
             activity: Activity::Playing {
                 name: "Chess".into(),
                 app: Some("sha".into()),
+                store: None,
                 details: None,
                 state: None,
                 start: Some(1),

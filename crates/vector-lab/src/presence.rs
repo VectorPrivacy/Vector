@@ -52,6 +52,7 @@ async fn publisher(lab: Lab) {
                 b.set_activity(Some(Activity::Playing {
                     name: "Chess".into(),
                     app: None,
+                    store: None,
                     details: Some("Ranked match".into()),
                     state: Some("Round 3 of 5".into()),
                     start: Some(now_ms()),

@@ -44,6 +44,12 @@ pub enum Act {
     Mention(String),
     /// A link in the bio.
     Link(String),
+    /// Join their game.
+    JoinGame,
+    /// An App Store game's page.
+    OpenStore(String),
+    /// Join the voice channel they're in: (community, channel).
+    JoinVoice(String, String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -598,11 +604,20 @@ pub fn pane(
         .flex()
         .items_center()
         .justify_center()
+        .relative()
         .child(
             div()
                 .when(editing.is_some(), |d| d.hover(|s| s.opacity(0.75)))
                 .child(big_avatar),
         )
+        .children(store.presence.get(&s.npub).filter(|v| v.known && editing.is_none()).map(|v| {
+            crate::presence::dot(v.st, 38., APP_BG)
+                .id("profile-presence-dot")
+                .absolute()
+                .right(px(14.))
+                .bottom(px(14.))
+                .when(mine, |d| d.cursor_pointer().on_click(click(on, Act::SetStatus)))
+        }))
         .when(editing.is_some(), |d| {
             d.cursor_pointer().on_click(click(on, Act::Pick(false)))
         });
@@ -676,6 +691,26 @@ pub fn pane(
             .centre(),
         );
     body = body.child(status_line);
+    if let Some(v) = store.presence.get(&s.npub).filter(|v| v.known && !store.stream_hidden(&s.npub)) {
+        let invisible = mine && v.st.is_none() && vector_core::presence::my_status() == vector_core::presence::Manual::Invisible;
+        let open: crate::presence::OpenStore = {
+            let on = on.clone();
+            Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
+        };
+        body = body.child(crate::presence::profile_lines(store, v, invisible, Some(open)));
+        if !mine {
+            let join = if let Some(full) = crate::presence::joinable(v) {
+                let button = crate::presence::join_button("profile-join", full);
+                Some(if full { button } else { button.on_click(click(on, Act::JoinGame)) })
+            } else {
+                crate::presence::voice_join(store, v)
+                    .map(|(community, channel)| crate::presence::join_button("profile-join-voice", false).on_click(click(on, Act::JoinVoice(community, channel))))
+            };
+            if let Some(join) = join {
+                body = body.child(div().flex().justify_center().child(join));
+            }
+        }
+    }
     // #profile-badges: empty, its margin collapses into the options'.
     if s.badges.invites > 0 || s.badges.fawkes || s.badges.bug > 0 || s.badges.v2026 {
         let b = s.badges;

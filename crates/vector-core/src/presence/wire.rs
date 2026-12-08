@@ -66,6 +66,10 @@ pub enum Activity {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         app: Option<String>,
+        /// The Vector App Store listing it came from: viewers show the listing's own name and
+        /// icon, and open its page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        store: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         details: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,11 +123,12 @@ impl Activity {
     /// Plain text only: control characters and line breaks out, each field capped.
     pub fn sanitized(mut self) -> Option<Activity> {
         match &mut self {
-            Activity::Playing { name, app, details, state, loc, join, .. } => {
+            Activity::Playing { name, app, store, details, state, loc, join, .. } => {
                 *name = clean(name, TEXT_CAP);
                 *details = details.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
                 *state = state.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
                 *app = app.as_deref().map(|s| clean(s, 80));
+                *store = store.as_deref().map(|s| clean(s, 80)).filter(|s| !s.is_empty());
                 *loc = loc.as_deref().map(|s| clean(s, 64));
                 if !matches!(join.as_deref(), Some("members" | "public")) {
                     *join = None;
@@ -200,6 +205,9 @@ pub struct Content {
     pub voice: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub act: Vec<Activity>,
+    /// In a one-to-one call: never with whom.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub call: bool,
     /// The device went offline: a clean quit, Invisible, or a retired key.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
@@ -414,6 +422,7 @@ mod tests {
             act: vec![Activity::Playing {
                 name: "Chess".into(),
                 app: None,
+                store: None,
                 details: Some("Ranked".into()),
                 state: None,
                 start: Some(1),
@@ -439,6 +448,7 @@ mod tests {
         let a = Activity::Playing {
             name: "Chess\u{202E}\n  evil".into(),
             app: None,
+            store: None,
             details: Some("x".repeat(500)),
             state: Some("\u{7}".into()),
             start: None,

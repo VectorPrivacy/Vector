@@ -54,6 +54,8 @@ struct Entry {
     label: String,
     name: String,
     app_id: String,
+    /// Its App Store listing, when it came from there.
+    store: Option<String>,
     topic: Option<String>,
     opened_ms: u64,
     rich: Option<Rich>,
@@ -69,6 +71,7 @@ fn publish(open: &[Entry]) {
             activity: Activity::Playing {
                 name: e.name.clone(),
                 app: Some(e.app_id.clone()),
+                store: e.store.clone(),
                 details: r.details,
                 state: r.state,
                 start: Some(r.start.unwrap_or(e.opened_ms)),
@@ -94,6 +97,7 @@ pub fn opened(label: &str, name: &str, app_id: &str, topic: Option<String>) {
             label: label.to_string(),
             name: vector_core::presence::wire::clean(name, 64),
             app_id: app_id.to_string(),
+            store: crate::backend::market::id_of_hash(app_id),
             topic,
             opened_ms: vector_core::clock::now_ms(),
             rich: None,

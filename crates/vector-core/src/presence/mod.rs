@@ -28,6 +28,7 @@ use crate::event_ext::FinalizeOnClock;
 
 pub use config::{Config, Manual, Mode, Show};
 pub use keys::Audience;
+pub use publish::my_view;
 pub use watch::View;
 pub use wire::{Activity, Art, St};
 
@@ -269,6 +270,7 @@ pub async fn shutdown() {
 /// The synced presence document changed (an edit here or on another device).
 pub fn config_changed() {
     config::invalidate();
+    publish::self_changed();
     publish::wake();
     watch::wake();
     grants::wake();
@@ -313,6 +315,7 @@ fn music_public(track: Option<Activity>) {
     if !cfg.music_public || !(cfg.act.listening.contacts || cfg.act.listening.communities) {
         return;
     }
+    let track = track.filter(|_| cfg.status_at(now_secs()) != Manual::Invisible);
     if track.as_ref().and_then(|t| match t {
         Activity::Listening { player, .. } => player.as_ref(),
         _ => None,
@@ -354,6 +357,10 @@ pub fn set_status(status: Manual, until: Option<u64>) -> Result<(), String> {
         c.status = status;
         c.status_until = until.filter(|_| status != Manual::Auto);
     })?;
+    if status == Manual::Invisible {
+        // Invisible means nothing at all, public music included.
+        music_public(None);
+    }
     publish::wake();
     Ok(())
 }
