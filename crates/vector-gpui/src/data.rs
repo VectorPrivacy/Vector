@@ -394,6 +394,9 @@ pub struct Store {
     pub typing: HashMap<String, (Vec<String>, u64)>,
     /// Live presence of the people watched, by npub; absent is unknown (no dot).
     pub presence: HashMap<String, vector_core::presence::View>,
+    /// This account's status settings as the backend last reported them: the UI reads these,
+    /// never core's own store.
+    pub my_presence: Option<vector_core::presence::Config>,
     /// Each chat's system lines (joins, leaves, wallpaper and Pins changes), oldest first.
     pub system: HashMap<String, Vec<SysLine>>,
     /// Whether this account sees which invite link brought each member, by community: holding
@@ -640,6 +643,7 @@ impl Store {
             fixture_embeds: f.embeds,
             typing: HashMap::new(),
             presence: HashMap::new(),
+            my_presence: None,
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: f.packs,
@@ -725,6 +729,7 @@ impl Store {
             fixture_embeds: HashMap::new(),
             typing: HashMap::new(),
             presence: HashMap::new(),
+            my_presence: None,
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: HashMap::new(),

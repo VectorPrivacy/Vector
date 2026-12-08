@@ -89,10 +89,12 @@ pub fn own(track: Option<Track>) {
     }
     *held = track.clone().map(|t| (t, now));
     drop(held);
-    if !wanted() {
-        return;
-    }
-    send(track.filter(|t| t.playing || LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(l, _)| l.player == OWN_PLAYER)));
+    // Read on each redraw: whether Listening is on is the backend's to check.
+    crate::presence::send("own_track", move || {
+        if wanted() {
+            send(track.filter(|t| t.playing || LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(l, _)| l.player == OWN_PLAYER)));
+        }
+    });
 }
 
 fn own_playing() -> bool {
@@ -130,7 +132,7 @@ fn send(track: Option<Track>) {
     }
     *last = track.clone().map(|t| (t, now));
     drop(last);
-    vector_core::presence::set_listening(track.map(|t| Activity::Listening {
+    let track = track.map(|t| Activity::Listening {
         title: t.title,
         artist: t.artist.filter(|a| !a.is_empty()),
         album: t.album.filter(|a| !a.is_empty()),
@@ -141,7 +143,8 @@ fn send(track: Option<Track>) {
         art: None,
         src: Some("system".into()),
         player: Some(t.player),
-    }));
+    });
+    crate::presence::send("set_listening", move || vector_core::presence::set_listening(track));
 }
 
 /// Start listening to the platform's players. Idempotent.

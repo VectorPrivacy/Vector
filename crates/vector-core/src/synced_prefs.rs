@@ -1181,6 +1181,11 @@ pub fn save_presence_debounced(json: &str) -> Result<(), String> {
 
 fn schedule_layout_publish(pref: Pref) {
     let generation = layout_gen(pref).fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    // Off a runtime (an app's UI thread) a spawn panics: the edit is saved and stays dirty, so
+    // the next edit or the next boot publishes it.
+    if !crate::rt::can_spawn() {
+        return;
+    }
     crate::db::spawn_bound(async move {
         crate::rt::time::sleep(RAIL_PUBLISH_IDLE).await;
         if layout_gen(pref).load(std::sync::atomic::Ordering::Relaxed) != generation {

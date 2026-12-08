@@ -85,7 +85,7 @@ fn publish(open: &[Entry]) {
             app_id: e.app_id.clone(),
         }
     });
-    vector_core::presence::set_playing(playing);
+    crate::presence::send("set_playing", move || vector_core::presence::set_playing(playing));
 }
 
 /// A Mini App window opened (or came to the front again).

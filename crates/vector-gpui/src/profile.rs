@@ -692,7 +692,7 @@ pub fn pane(
         );
     body = body.child(status_line);
     if let Some(v) = store.presence.get(&s.npub).filter(|v| v.known && !store.stream_hidden(&s.npub)) {
-        let invisible = mine && v.st.is_none() && vector_core::presence::my_status() == vector_core::presence::Manual::Invisible;
+        let invisible = mine && v.st.is_none() && crate::presence::my_manual(store) == vector_core::presence::Manual::Invisible;
         let open: crate::presence::OpenStore = {
             let on = on.clone();
             Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
@@ -836,7 +836,7 @@ pub fn pane(
                                 Act::Nickname,
                             ))
                             .child({
-                                let hidden = vector_core::presence::config::load().is_some_and(|c| c.hide.contains(&s.npub));
+                                let hidden = store.my_presence.as_ref().is_some_and(|c| c.hide.contains(&s.npub));
                                 item(
                                     "profile-more-presence",
                                     if hidden { t::presence_show_to() } else { t::presence_hide_from() },

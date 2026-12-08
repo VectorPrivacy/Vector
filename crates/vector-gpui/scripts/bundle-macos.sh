@@ -22,6 +22,10 @@ app="$out/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$exe"
+# Drop the debug map: a local build's points at object files in its build folder, and a panic
+# report reading them there makes macOS ask for that folder (Documents) mid-crash. Function
+# names stay in the symbol table, so the report still names every frame.
+strip -S "$app/Contents/MacOS/$exe"
 cp "$tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 
 # Tauri's identifier and URL scheme: an update in place keeps its data, notifications and links.

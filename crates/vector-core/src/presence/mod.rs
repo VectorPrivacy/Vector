@@ -88,7 +88,33 @@ pub(crate) fn device() -> Device {
 
 /// The runtime presence started on: its setters are called from UI threads too.
 #[cfg(not(target_arch = "wasm32"))]
-static HANDLE: Mutex<Option<tokio::runtime::Handle>> = Mutex::new(None);
+static HANDLE: Mutex<Option<&'static tokio::runtime::Handle>> = Mutex::new(None);
+
+/// Inside presence's runtime for as long as the guard lives, when called from outside one. Every
+/// setter apps call takes one: what they touch (settings saves, wake-ups) may spawn.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn enter() -> Option<tokio::runtime::EnterGuard<'static>> {
+    if crate::rt::can_spawn() {
+        return None;
+    }
+    let handle = (*HANDLE.lock().unwrap_or_else(|e| e.into_inner()))?;
+    Some(handle.enter())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn enter() -> Option<()> {
+    None
+}
+
+/// Every setter apps call starts here. Presence work belongs on the backend, never a UI thread:
+/// debug builds stop on a call from outside a runtime, so a UI handler that calls a setter
+/// directly fails its first test rather than a user's click. Release builds enter presence's
+/// runtime instead.
+fn on_backend(what: &str) -> impl Sized {
+    debug_assert!(crate::rt::can_spawn(), "presence::{what} was called off the backend (a UI thread?): send it there");
+    let _ = what;
+    enter()
+}
 
 /// Start presence work from any thread. Apps call the setters from their UI thread, where a bare
 /// tokio spawn panics, and a panic inside a click handler aborts the whole app. False when there
@@ -99,7 +125,7 @@ where
 {
     #[cfg(not(target_arch = "wasm32"))]
     if !crate::rt::can_spawn() {
-        let Some(handle) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        let Some(handle) = *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) else {
             crate::log_warn!("[Presence] no runtime yet: dropped background work");
             return false;
         };
@@ -244,7 +270,11 @@ pub(crate) async fn ensure_relays(client: &Client, relays: &[String], cap: usize
 pub fn start(device: Device) {
     #[cfg(not(target_arch = "wasm32"))]
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
+        // Leaked once per start (an account swap starts again): guards borrow it for 'static.
+        let mut held = HANDLE.lock().unwrap_or_else(|e| e.into_inner());
+        if held.is_none_or(|h| h.id() != handle.id()) {
+            *held = Some(Box::leak(Box::new(handle)));
+        }
     }
     {
         let rt = runtime();
@@ -299,6 +329,7 @@ pub async fn shutdown() {
 
 /// The synced presence document changed (an edit here or on another device).
 pub fn config_changed() {
+    let _rt = on_backend("config_changed");
     config::invalidate();
     publish::self_changed();
     publish::wake();
@@ -313,11 +344,13 @@ pub fn config_changed() {
 
 /// No input for a while, the screen locked, or the system asleep.
 pub fn set_idle(idle: bool) {
+    let _rt = on_backend("set_idle");
     publish::update(|i| i.idle = idle);
 }
 
 /// A phone app went to the background (or came back): idle, no heartbeats, no live watching.
 pub fn set_background(background: bool) {
+    let _rt = on_backend("set_background");
     publish::update(|i| {
         i.background = background;
         if background {
@@ -329,11 +362,13 @@ pub fn set_background(background: bool) {
 
 /// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
 pub fn set_playing(playing: Option<publish::Playing>) {
+    let _rt = on_backend("set_playing");
     publish::update(|i| i.playing = playing);
 }
 
 /// The track a music player reports, or none. Only reported when Listening is on.
 pub fn set_listening(track: Option<Activity>) {
+    let _rt = on_backend("set_listening");
     music_public(track.clone());
     publish::update(|i| i.listening = track);
 }
@@ -378,11 +413,13 @@ fn music_public(track: Option<Activity>) {
 
 /// Re-read anything polled (the voice channel), now.
 pub fn nudge() {
+    let _rt = on_backend("nudge");
     publish::wake();
 }
 
 /// Pick a status. `until` lapses it back to Auto.
 pub fn set_status(status: Manual, until: Option<u64>) -> Result<(), String> {
+    let _rt = on_backend("set_status");
     config::edit(|c| {
         c.status = status;
         c.status_until = until.filter(|_| status != Manual::Auto);
@@ -407,6 +444,7 @@ pub fn my_status() -> Manual {
 /// The people now on screen (and half a screen either side), and those pinned (the open DM
 /// partner, everyone in the current call). Cheap: call it whenever what's laid out changes.
 pub fn watch(on_screen: Vec<String>, pinned: Vec<String>) {
+    let _rt = on_backend("watch");
     watch::set_wanted(on_screen, pinned);
 }
 
@@ -426,6 +464,7 @@ pub fn scoped_for(npub: &str, id: &str) -> Vec<String> {
 
 /// A block (or unblock) landed. Blocked people never see live presence.
 pub fn on_blocked(npub: &str, blocked: bool) {
+    let _rt = on_backend("on_blocked");
     if blocked && store::with(|s| s.sent.contains_key(npub) || s.grants.contains_key(npub)) {
         reseed::request(Audience::Contacts);
         let shared = cards::shared_communities(npub);
@@ -441,6 +480,7 @@ pub fn on_blocked(npub: &str, blocked: bool) {
 
 /// Grant `npub` now, without waiting to see them run Vector (a bot allowed by its owner).
 pub fn grant_now(npub: &str) {
+    let _rt = on_backend("grant_now");
     store::update(|s| s.peers.insert(npub.to_string()));
     grants::wake();
 }
@@ -452,6 +492,7 @@ pub fn delegate_token() -> Option<String> {
 
 /// Hide (or show) this account's presence from one contact.
 pub fn set_hidden_from(npub: &str, hidden: bool) -> Result<(), String> {
+    let _rt = on_backend("set_hidden_from");
     config::edit(|c| {
         if hidden {
             c.hide.insert(npub.to_string());
@@ -469,6 +510,7 @@ pub fn set_hidden_from(npub: &str, hidden: bool) -> Result<(), String> {
 
 /// One Community's setting: Show, Dot only, or Hide.
 pub fn set_community(community_id: &str, show: Show) -> Result<(), String> {
+    let _rt = on_backend("set_community");
     let before = config::load().map(|c| c.show_for(community_id));
     config::edit(|c| {
         c.communities.insert(community_id.to_string(), show);
@@ -481,6 +523,7 @@ pub fn set_community(community_id: &str, show: Show) -> Result<(), String> {
 
 /// Public mode (contacts and Communities) or Private mode (contacts only).
 pub fn set_mode(mode: Mode) -> Result<(), String> {
+    let _rt = on_backend("set_mode");
     let before = config::load().map(|c| c.mode);
     config::edit(|c| c.mode = mode)?;
     if before == Some(Mode::Public) && mode == Mode::Private {
@@ -494,6 +537,7 @@ pub fn set_mode(mode: Mode) -> Result<(), String> {
 
 /// Cut everyone off and re-grant the current audience: for a seed that leaked.
 pub fn reset_all() {
+    let _rt = on_backend("reset_all");
     for a in Audience::ALL {
         reseed::request(a);
     }
@@ -501,6 +545,7 @@ pub fn reset_all() {
 
 /// Edit any other presence setting (activity reach, bots, apps, players, public music).
 pub fn edit(f: impl FnOnce(&mut Config)) -> Result<Config, String> {
+    let _rt = on_backend("edit");
     let c = config::edit(f)?;
     publish::wake();
     grants::wake();
@@ -586,14 +631,28 @@ mod tests {
         reseed::request(Audience::Communities);
 
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-        *HANDLE.lock().unwrap() = Some(rt.handle().clone());
+        *HANDLE.lock().unwrap() = Some(Box::leak(Box::new(rt.handle().clone())));
         let (tx, rx) = std::sync::mpsc::channel();
         assert!(spawn(async move {
             let _ = tx.send(());
         }));
         rx.recv_timeout(std::time::Duration::from_secs(5)).expect("ran on presence's runtime");
+        // Setting Away crashed the same way: a settings save scheduled its publish with a spawn.
+        {
+            let _rt = enter();
+            assert!(crate::rt::can_spawn(), "a setter's guard puts the UI thread inside the runtime");
+        }
+        assert!(!crate::rt::can_spawn());
         reseed::resume();
         reseed::request(Audience::Dot);
         *HANDLE.lock().unwrap() = None;
+    }
+
+    /// The rule the crashes taught: a setter called from a UI thread is a bug, caught in tests.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "called off the backend")]
+    fn setters_refuse_a_ui_thread_in_debug() {
+        set_idle(true);
     }
 }

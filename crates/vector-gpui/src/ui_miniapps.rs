@@ -801,7 +801,18 @@ impl VectorApp {
         if !self.live {
             return;
         }
-        let Some(target) = vector_core::presence::join_target(npub) else {
+        // Looked up on the backend; the Mini App opens when it answers.
+        let n = npub.to_string();
+        let rx = crate::presence::ask("join_target", move || Ok(vector_core::presence::join_target(&n)));
+        cx.spawn_in(window, async move |this, cx| {
+            let target = rx.await.ok().and_then(Result::ok).flatten();
+            this.update_in(cx, |this, window, cx| this.join_game_at(target, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn join_game_at(&mut self, target: Option<vector_core::presence::JoinTarget>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = target else {
             return self.show_toast(&t::miniapp_gone(), cx);
         };
         self.open_chat(target.chat_id.clone().into(), window, cx);

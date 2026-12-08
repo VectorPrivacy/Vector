@@ -2150,7 +2150,7 @@ impl VectorApp {
             this.last_input = web_time::Instant::now();
             #[cfg(target_os = "android")]
             if this.live {
-                vector_core::presence::set_background(!active);
+                crate::presence::send("set_background", move || vector_core::presence::set_background(!active));
             }
             backend::notify::set_focused(active);
             animation_idle(active);
@@ -2409,9 +2409,7 @@ impl VectorApp {
             MenuAct::Presence(m) => self.set_my_presence(m, cx),
             MenuAct::PresenceIn(community, show) => {
                 if self.live {
-                    if let Err(e) = vector_core::presence::set_community(&community, show) {
-                        self.show_toast(&e, cx);
-                    }
+                    self.presence_do("set_community", move || vector_core::presence::set_community(&community, show), cx);
                 }
             }
             MenuAct::NewCommunity => self.open_create_community(window, cx),
@@ -18983,9 +18981,7 @@ impl VectorApp {
             Act::HidePresence(hide) => {
                 p.more_open = false;
                 if self.live {
-                    if let Err(e) = vector_core::presence::set_hidden_from(&npub, hide) {
-                        self.show_toast(&e, cx);
-                    }
+                    self.presence_do("set_hidden_from", move || vector_core::presence::set_hidden_from(&npub, hide), cx);
                 }
                 cx.notify();
             }
@@ -19220,7 +19216,7 @@ impl VectorApp {
         #[cfg(target_os = "android")]
         on.insert("gallery_shown", !vector_media::android::storage::gallery_hidden());
         on.insert("advanced", synced.as_ref().is_some_and(|s| s.advanced));
-        let presence = if self.live { vector_core::presence::config::load() } else { None }.unwrap_or_default();
+        let presence = self.store.borrow().my_presence.clone().unwrap_or_default();
         on.extend(crate::settings::presence_values(&presence));
         on.insert("players", !self.store.borrow().players_off);
         on.insert(
@@ -21090,15 +21086,7 @@ impl VectorApp {
                         }
                     }
                     Home::Sql(_) if self.live => backend::prefs::set_sql(key, value.to_string()),
-                    Home::Presence if self.live => {
-                        if let Err(e) = crate::settings::presence_apply(key, value) {
-                            s.on.insert(key, !value);
-                            cx.spawn(async move |this, cx| {
-                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
-                            })
-                            .detach();
-                        }
-                    }
+                    Home::Presence if self.live => self.presence_setting(key, value, cx),
                     Home::Synced if self.live => {
                         use vector_core::synced_prefs as sp;
                         let rx = backend::run(async move {
@@ -21193,12 +21181,8 @@ impl VectorApp {
                     "presence-audience" => {
                         let private = value == "private";
                         s.on.insert("presence_private", private);
-                        if self.live && let Err(e) = crate::settings::presence_apply("presence_private", private) {
-                            s.on.insert("presence_private", !private);
-                            cx.spawn(async move |this, cx| {
-                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
-                            })
-                            .detach();
+                        if self.live {
+                            self.presence_setting("presence_private", private, cx);
                         }
                     }
                     "notif-privacy" => {
@@ -21271,7 +21255,7 @@ impl VectorApp {
             }
             Act::PresenceReset => {
                 if self.live {
-                    vector_core::presence::reset_all();
+                    crate::presence::send("reset_all", vector_core::presence::reset_all);
                     self.show_toast(&t::settings_presence_reset_done(), cx);
                 }
             }
@@ -22859,13 +22843,13 @@ impl VectorApp {
         }
         let status = text.unwrap_or_else(|| input.read(cx).text().trim().to_string());
         let me = self.store.borrow().my_npub.clone();
-        let old = self
-            .store
-            .borrow_mut()
-            .profiles
-            .edit()
-            .get_mut(&me)
-            .map(|p| std::mem::replace(&mut p.status_mut().title, status.clone()));
+        // The echo carries its custom emoji too, or the profile shows `:shortcode:` until sync.
+        let tags = if self.live { vector_core::emoji_packs::resolve_outbound_emoji_tags(&status) } else { Vec::new() };
+        let old = self.store.borrow_mut().profiles.edit().get_mut(&me).map(|p| {
+            let s = p.status_mut();
+            let old_tags = std::mem::replace(&mut s.emoji_tags, tags);
+            (std::mem::replace(&mut s.title, status.clone()), old_tags)
+        });
         cx.notify();
         if !self.live {
             return;
@@ -22876,8 +22860,10 @@ impl VectorApp {
                 return;
             }
             this.update(cx, |this, cx| {
-                if let (Some(old), Some(p)) = (old, this.store.borrow_mut().profiles.edit().get_mut(&me)) {
-                    p.status_mut().title = old;
+                if let (Some((title, tags)), Some(p)) = (old, this.store.borrow_mut().profiles.edit().get_mut(&me)) {
+                    let s = p.status_mut();
+                    s.title = title;
+                    s.emoji_tags = tags;
                 }
                 let mut popup = kit::Popup::notice(t::profile_status_failed());
                 popup.text = Some(t::profile_status_failed_text());
@@ -22906,7 +22892,8 @@ impl VectorApp {
         let card =
             div()
                 .id("status-dialog-card")
-                .w(px(380.))
+                // Phones: the window's width less a margin each side.
+                .w(px(380.).min(window.viewport_size().width - px(24.)))
                 .flex()
                 .flex_col()
                 .pt(px(14.))
@@ -23006,12 +22993,16 @@ impl VectorApp {
                                         .text_size(px(13.5))
                                         .line_height(px(24.))
                                         .text_color(c(0xffffff))
-                                        .child(crate::inline::emoji_line(
-                                            if empty { &none } else { &text },
-                                            crate::inline::Look::new(INTER, 13.5, 24., c(0xffffff)),
-                                            16.,
-                                            3.,
-                                        )),
+                                        .child(if empty {
+                                            crate::inline::emoji_line(&none, crate::inline::Look::new(INTER, 13.5, 24., c(0xffffff)), 16., 3.).into_any_element()
+                                        } else {
+                                            // The `:shortcode:`s it will publish with, drawn as the emoji others will see.
+                                            let tags = if self.live { vector_core::emoji_packs::resolve_outbound_emoji_tags(&text) } else { Vec::new() };
+                                            let media = crate::media::shared();
+                                            crate::profile::rich(store, Some(&media), &text, &tags, crate::inline::Look::new(INTER, 13.5, 24., c(0xffffff)), false)
+                                                .single_line()
+                                                .into_any_element()
+                                        }),
                                 ),
                         ),
                 )
@@ -23877,7 +23868,7 @@ impl VectorApp {
     /// The status picker under this account's own dot.
     fn open_presence_menu(&mut self, window: &Window) {
         use vector_core::presence::{Manual, St};
-        let now = vector_core::presence::my_status();
+        let now = crate::presence::my_manual(&self.store.borrow());
         let row = |label: SharedString, hint: Option<SharedString>, st: Option<St>, m: Manual| {
             kit::MenuItem::new(label, "").swatch(crate::presence::color(st)).hint(hint.map(|h| h.to_string())).checked(now == m)
         };
@@ -23902,22 +23893,78 @@ impl VectorApp {
         if !self.live {
             return;
         }
-        if let Err(e) = vector_core::presence::set_status(m, None) {
-            self.show_toast(&e, cx);
+        // The chips and dot answer at once; the backend makes the change.
+        if let Some(c) = self.store.borrow_mut().my_presence.as_mut() {
+            c.status = m;
+            c.status_until = None;
         }
-        self.refresh_my_presence(cx);
+        cx.notify();
+        self.presence_do("set_status", move || vector_core::presence::set_status(m, None), cx);
+    }
+
+    /// A Status and Activity toggle: ticked at once, made on the backend, unticked again if it
+    /// fails.
+    fn presence_setting(&mut self, key: &'static str, value: bool, cx: &mut Context<Self>) {
+        let rx = crate::presence::ask("presence_apply", move || crate::settings::presence_apply(key, value));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::presence_failed().to_string()));
+            this.update(cx, |this, cx| {
+                if let Err(e) = res {
+                    if let Some(s) = this.settings.as_mut() {
+                        s.on.insert(key, !value);
+                    }
+                    this.show_toast(&e, cx);
+                }
+                this.refresh_my_presence(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Run a status change on the backend, then show its error (if any) and the result.
+    pub(crate) fn presence_do(
+        &mut self,
+        what: &'static str,
+        f: impl FnOnce() -> Result<(), String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let rx = crate::presence::ask(what, f);
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::presence_failed().to_string()));
+            this.update(cx, |this, cx| {
+                if let Err(e) = res {
+                    this.show_toast(&e, cx);
+                }
+                this.refresh_my_presence(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// This account's own dot: what its contacts see.
     pub(crate) fn refresh_my_presence(&mut self, cx: &mut Context<Self>) {
-        use vector_core::presence::{Manual, St, View};
         if !self.live {
             return;
         }
-        let mut view = vector_core::presence::my_view();
+        let rx = crate::presence::ask("my_view", || Ok((vector_core::presence::my_view(), vector_core::presence::config::load())));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok((view, cfg))) = rx.await else { return };
+            this.update(cx, |this, cx| this.apply_my_presence(view, cfg, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn apply_my_presence(&mut self, mut view: vector_core::presence::View, cfg: Option<vector_core::presence::Config>, cx: &mut Context<Self>) {
+        use vector_core::presence::{Manual, St, View};
+        let cfg_changed = self.store.borrow().my_presence != cfg;
+        if cfg_changed {
+            self.store.borrow_mut().my_presence = cfg;
+        }
         // Before presence starts, the picker's choice and this device's idle still show.
         if view == View::default() {
-            let st = match vector_core::presence::my_status() {
+            let st = match crate::presence::my_manual(&self.store.borrow()) {
                 Manual::Invisible => None,
                 Manual::Dnd => Some(St::Dnd),
                 Manual::Idle => Some(St::Idle),
@@ -23928,7 +23975,7 @@ impl VectorApp {
         }
         let mut store = self.store.borrow_mut();
         let me = store.my_npub.clone();
-        if store.presence.get(&me) != Some(&view) {
+        if store.presence.get(&me) != Some(&view) || cfg_changed {
             store.presence.insert(me, view);
             drop(store);
             crate::pane::notify(&self.panes.rail, cx);
@@ -23951,7 +23998,7 @@ impl VectorApp {
                     let idle = crate::presence::idle(this.last_input, active);
                     if idle != this.idle {
                         this.idle = idle;
-                        vector_core::presence::set_idle(idle);
+                        crate::presence::send("set_idle", move || vector_core::presence::set_idle(idle));
                     }
                     this.refresh_my_presence(cx);
                 }) else {
@@ -23968,7 +24015,7 @@ impl VectorApp {
     /// The Community menu's "Your status here": Show, Status dot only, or Hide.
     fn presence_row(&self, id: &str) -> (kit::MenuItem, MenuAct) {
         use vector_core::presence::Show;
-        let now = if self.live { vector_core::presence::config::load().map(|c| c.show_for(id)) } else { None }.unwrap_or_default();
+        let now = self.store.borrow().my_presence.as_ref().map(|c| c.show_for(id)).unwrap_or_default();
         let label = |s: Show| match s {
             Show::Show => t::presence_community_show(),
             Show::Dot => t::presence_community_dot(),
@@ -23988,13 +24035,15 @@ impl VectorApp {
     /// The Status Editor's Online, Away, Do Not Disturb and Invisible: what contacts see first.
     fn presence_chips(&self, cx: &mut Context<Self>) -> AnyElement {
         use vector_core::presence::{Manual, St};
-        let now = if self.live { vector_core::presence::my_status() } else { Manual::Auto };
+        let now = if self.live { crate::presence::my_manual(&self.store.borrow()) } else { Manual::Auto };
         let chip = |id: &'static str, label: SharedString, st: Option<St>, m: Manual| {
             let on = now == m;
             div()
                 .id(id)
                 .flex_1()
-                .h(px(30.))
+                .min_w_0()
+                .h(px(32.))
+                .px(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -24015,14 +24064,26 @@ impl VectorApp {
                 .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(crate::presence::color(st)))
                 .child(div().truncate().child(label))
         };
+        // Two by two: "Do Not Disturb" keeps its whole name at every width.
         div()
             .mb(px(12.))
             .flex()
+            .flex_col()
             .gap(px(6.))
-            .child(chip("status-online", t::presence_online(), Some(St::Online), Manual::Auto))
-            .child(chip("status-idle", t::presence_idle(), Some(St::Idle), Manual::Idle))
-            .child(chip("status-dnd", t::presence_dnd(), Some(St::Dnd), Manual::Dnd))
-            .child(chip("status-invisible", t::presence_invisible(), None, Manual::Invisible))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(chip("status-online", t::presence_online(), Some(St::Online), Manual::Auto))
+                    .child(chip("status-idle", t::presence_idle(), Some(St::Idle), Manual::Idle)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(chip("status-dnd", t::presence_dnd(), Some(St::Dnd), Manual::Dnd))
+                    .child(chip("status-invisible", t::presence_invisible(), None, Manual::Invisible)),
+            )
             .into_any_element()
     }
 }

@@ -94,4 +94,7 @@ presence-community-hide = Hide
 
 ## Errors from Vector's core
 
+# A status change hit an unexpected error and was not made.
+presence-failed = Couldn't change your status. Try again.
+
 core-presence-syncing = Your status settings are still syncing. Try again in a moment.

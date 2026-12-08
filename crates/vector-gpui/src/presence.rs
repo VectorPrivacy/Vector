@@ -93,6 +93,44 @@ pub fn avatar(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
         .into_any_element()
 }
 
+/// Run a presence call from a UI handler: a panic in core is logged and becomes None, never an
+/// abort (a click handler can't unwind, so an escaped panic takes the whole app down).
+pub fn guard<T>(what: &str, f: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => Some(v),
+        Err(_) => {
+            log::error!("[Presence] {what} panicked; ignored"); // i18n-exempt: log line
+            None
+        }
+    }
+}
+
+/// Hand presence work to the backend: the UI thread never runs it (no crypto, database, sync or
+/// publishing there), and a panic in it is logged, not an abort.
+pub fn send(what: &'static str, f: impl FnOnce() + Send + 'static) {
+    let _ = crate::backend::run(async move {
+        guard(what, f);
+    });
+}
+
+/// [`send`] for work whose answer the UI waits on.
+pub fn ask<T: Send + 'static>(
+    what: &'static str,
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> futures::channel::oneshot::Receiver<Result<T, String>> {
+    crate::backend::run(async move { guard_res(what, f) })
+}
+
+/// This account's chosen status, from the UI's mirror.
+pub fn my_manual(store: &Store) -> vector_core::presence::Manual {
+    store.my_presence.as_ref().map(|c| c.status_at(vector_core::clock::now_ms() / 1000)).unwrap_or_default()
+}
+
+/// [`guard`] for calls that report errors: a panic becomes one too.
+pub fn guard_res<T>(what: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    guard(what, f).unwrap_or_else(|| Err(t::presence_failed().to_string()))
+}
+
 /// The people watched wherever they are: the open DM partner, everyone in the call.
 pub fn set_pinned(pinned: Vec<String>) {
     PINNED.with(|p| *p.borrow_mut() = pinned);
@@ -120,11 +158,11 @@ pub fn after_frame(window: &Window, full: bool) {
             on.extend(drawn);
             on
         };
-        send(on, pinned);
+        send_watch(on, pinned);
     });
 }
 
-fn send(on: HashSet<String>, pinned: Vec<String>) {
+fn send_watch(on: HashSet<String>, pinned: Vec<String>) {
     let changed = SENT.with(|s| {
         let s = s.borrow();
         s.0 != on || s.1 != pinned
@@ -133,7 +171,8 @@ fn send(on: HashSet<String>, pinned: Vec<String>) {
         return;
     }
     SENT.with(|s| *s.borrow_mut() = (on.clone(), pinned.clone()));
-    vector_core::presence::watch(on.into_iter().collect(), pinned);
+    let on: Vec<String> = on.into_iter().collect();
+    send("watch", move || vector_core::presence::watch(on, pinned));
 }
 
 /// The devices someone is live on, as a reader says them: "Desktop, Mobile".
