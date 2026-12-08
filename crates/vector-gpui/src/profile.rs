@@ -797,7 +797,9 @@ pub fn pane(
             let button = crate::presence::join_button("profile-join", full).w_full();
             if full { button } else { button.on_click(click(on, Act::JoinGame)) }.into_any_element()
         });
-        match crate::presence::rich_card(store, v, 300., 0x141414, join) {
+        let view_game = crate::presence::store_game(store, v)
+            .map(|g| crate::presence::view_game_button("profile-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element());
+        match crate::presence::rich_card(store, v, 300., 0x141414, join, view_game) {
             Some(card) => body = body.child(div().mb(px(10.)).flex().justify_center().child(card)),
             None if !mine => {
                 if let Some((community, channel)) = crate::presence::voice_join(store, v) {

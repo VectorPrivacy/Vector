@@ -536,8 +536,10 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
         let button = crate::presence::join_button("mp-join", full).w_full();
         if full { button } else { button.on_click(click(on, Act::Join(npub))) }.into_any_element()
     });
-    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).child(row.w_full().text_color(white_a(0.92)));
-    match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join) {
+    let view_game = crate::presence::store_game(store, v)
+        .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element());
+    let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).child(row.w_full());
+    match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game) {
         Some(card) => col = col.child(card),
         None => {
             if let Some((community, channel)) = crate::presence::voice_join(store, v) {

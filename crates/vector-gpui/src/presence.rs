@@ -81,6 +81,11 @@ pub fn seen(npub: &str) {
 
 /// `avatar` with its presence dot in the corner when this device can see their presence.
 pub fn avatar(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
+    avatar_with(store, npub, size, ring, (size * 0.34).clamp(9., 18.))
+}
+
+/// [`avatar`] with a dot `d` wide: a small avatar whose default dot would read as a speck.
+pub fn avatar_with(store: &Store, npub: &str, size: f32, ring: u32, d: f32) -> AnyElement {
     seen(npub);
     let pic = crate::ui::avatar(store, npub, size);
     let waiting = npub == store.my_npub && store.own_dot == Some(None);
@@ -88,8 +93,7 @@ pub fn avatar(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
     if view.is_none() && !waiting {
         return pic;
     }
-    let d = (size * 0.34).clamp(9., 18.);
-    div()
+        div()
         .relative()
         .flex_shrink_0()
         .size(px(size))
@@ -306,7 +310,8 @@ pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, ope
         .min_w_0()
         .text_size(px(size))
         .font_weight(gpui::FontWeight::SEMIBOLD)
-        .child(icon.el(size + 2., crate::theme::white_a(0.6)))
+        .when(playing(view), |d| d.text_color(c(crate::theme::ACCENT)))
+        .child(icon.el(size + 2., if playing(view) { c(crate::theme::ACCENT) } else { crate::theme::white_a(0.6) }))
         .child(div().truncate().child(line));
     Some(match (game, open) {
         (Some(game), Some(open)) => row.cursor_pointer().hover(|d| d.opacity(0.8)).on_click(move |_, w, cx| {
@@ -315,6 +320,31 @@ pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, ope
         }),
         _ => row,
     })
+}
+
+/// Whether their line is a game: drawn in the theme's accent, as something to tap.
+pub fn playing(view: &View) -> bool {
+    view.st.is_some() && view.act.iter().any(|a| matches!(a, Activity::Playing { .. }))
+}
+
+/// A quiet button beside Join: the game's App Store page.
+pub fn view_game_button(id: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .mt(px(6.))
+        .h(px(26.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .text_size(px(12.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .bg(crate::theme::white_a(0.08))
+        .text_color(c(0xffffff))
+        .cursor_pointer()
+        .hover(|d| d.bg(crate::theme::white_a(0.12)))
+        .child(t::presence_view_game())
 }
 
 /// Opens an App Store listing by id.
@@ -349,7 +379,7 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
 /// The Rich Presence card under the "Playing …" or "Listening to …" line: a dense rectangle
 /// holding the app's square icon, its title (scrolling when too long), the lines that wrap,
 /// a track's progress and the Join button. None for a call or nothing at all.
-pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<AnyElement>) -> Option<Div> {
+pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<AnyElement>, view_game: Option<AnyElement>) -> Option<Div> {
     view.st?;
     const ICON: f32 = 52.;
     const PAD: f32 = 10.;
@@ -431,7 +461,10 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
                 .child(div().flex().justify_between().text_size(px(10.5)).line_height(px(12.)).text_color(faint).child(at).child(len)),
         );
     }
-    Some(card.children(join))
+    let buttons = join.is_some() || view_game.is_some();
+    Some(card.when(buttons, |d| {
+        d.child(div().flex().gap(px(8.)).children(join.map(|j| div().flex_1().child(j))).children(view_game.map(|v| div().flex_1().child(v))))
+    }))
 }
 
 thread_local! {

@@ -1168,6 +1168,7 @@ fn keyed_member_row(
 fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<u32>, unlisted: Option<&str>, on: &OnAct, anchors: &crate::kit::Anchors) -> impl IntoElement {
     // What they're doing now outranks their written status, and brings its icon.
     let activity = store.presence.get(npub).filter(|_| !store.stream_hidden(npub)).and_then(|v| crate::presence::activity(store, v));
+    let gaming = store.presence.get(npub).is_some_and(crate::presence::playing);
     let status = if activity.is_some() {
         None
     } else {
@@ -1282,8 +1283,8 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
                         .min_w_0()
                         .text_size(px(if slim { 12. } else { 11.5 }))
                         .line_height(px(if slim { 16.2 } else { 15.5 }))
-                        .text_color(white_a(0.38))
-                        .child(icon.el(12., white_a(0.45)))
+                        .text_color(if gaming { c(ACCENT) } else { white_a(0.38) })
+                        .child(icon.el(12., if gaming { c(ACCENT) } else { white_a(0.45) }))
                         .child(div().truncate().child(line))
                 })),
         )

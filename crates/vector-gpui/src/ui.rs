@@ -10296,6 +10296,12 @@ impl VectorApp {
     ) -> impl IntoElement + use<> {
         let id = id.clone();
         let notes = store.my_npub.as_str() == id.as_ref();
+        let written = store.profiles.get(id.as_ref()).is_some_and(|p| !crate::profile::status_title(p).is_empty());
+        // No written status: what they're doing, with its icon, opening their mini profile's card.
+        let doing = (!notes && !written && !store.stream_hidden(&id))
+            .then(|| store.presence.get(id.as_ref()).and_then(|v| crate::presence::activity(store, v)))
+            .flatten();
+        let gaming = store.presence.get(id.as_ref()).is_some_and(crate::presence::playing);
         let subtext = if notes {
             t::chat_notes_subtitle().to_string()
         } else if store.stream_hidden(&id) {
@@ -10321,7 +10327,7 @@ impl VectorApp {
             .gap(px(6.))
             .min_w_0()
             .max_w_full()
-            .child(if notes { div().into_any_element() } else { crate::presence::avatar(store, &id, 22., CHAT_HEADER_BG) })
+            .child(if notes { div().into_any_element() } else { crate::presence::avatar_with(store, &id, 22., CHAT_HEADER_BG, 11.) })
             .child(
                 div()
                     .min_w_0()
@@ -10363,7 +10369,26 @@ impl VectorApp {
                                     .max_w_full()
                                     .overflow_hidden()
                                     .opacity(0.8)
-                                    .child(if !notes && crate::profile::status_has_emoji(store, &id) {
+                                    .child(if let Some((icon, line)) = doing.clone() {
+                                        let who = id.to_string();
+                                        div()
+                                            .id("chat-header-activity")
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .min_w_0()
+                                            .text_size(px(14.))
+                                            .line_height(px(24.))
+                                            .text_color(if gaming { c(ACCENT) } else { c(TEXT) })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |app, _, window, cx| {
+                                                let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
+                                                app.show_mini(who.clone(), None, Some(at), cx);
+                                            }))
+                                            .child(icon.el(15., if gaming { c(ACCENT) } else { c(TEXT) }))
+                                            .child(div().min_w_0().truncate().child(line))
+                                            .into_any_element()
+                                    } else if !notes && crate::profile::status_has_emoji(store, &id) {
                                         crate::profile::status(store, &id, crate::inline::Look::new(INTER, 14., 24., c(TEXT))).into_any_element()
                                     } else {
                                         crate::inline::emoji_line(&subtext, crate::inline::Look::new(INTER, 14., 24., c(TEXT)), 17., 1.).into_any_element()
