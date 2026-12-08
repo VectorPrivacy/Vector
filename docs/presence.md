@@ -79,6 +79,7 @@ p?.clear();
 
 Every open app shows as "Playing <name>" without it. `joinable` lets members who already hold the
 instance join from a profile; `"public"` lobbies are not offered yet.
+The developer reference is [Vector APIs for Mini Apps](miniapps/vector-api.md).
 
 ## Measuring
 

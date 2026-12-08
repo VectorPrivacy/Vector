@@ -81,9 +81,20 @@ Two buttons that everyone with the app open sees, live:
 </html>
 ```
 
+## APIs
+
+Mini Apps have two APIs, kept apart on purpose:
+
+| API | Object | Where it works |
+| --- | --- | --- |
+| [The webxdc API](#the-webxdc-api) | `window.webxdc` | Every WebXDC host: Vector, Delta Chat and others |
+| [Vector APIs](vector-api.md) | `window.vector` | Vector only. Feature-detect it and degrade gracefully elsewhere |
+
+Build on the webxdc API; reach for `window.vector` only for extras such as rich game status, and keep your app working without it.
+
 ## The webxdc API
 
-Mini Apps get a `window.webxdc` object. Vector adds `webxdc.js` to every page; including `<script src="webxdc.js"></script>` yourself keeps your app portable to other WebXDC hosts.
+The [WebXDC specification](https://webxdc.org/docs/spec/)'s API, nothing added. Mini Apps get a `window.webxdc` object. Vector adds `webxdc.js` to every page; including `<script src="webxdc.js"></script>` yourself keeps your app portable to other WebXDC hosts.
 
 ### Properties
 
@@ -104,7 +115,13 @@ You don't receive your own messages back.
 
 ### `webxdc.sendUpdate` and `webxdc.setUpdateListener`
 
-Present so WebXDC apps load and run. Vector keeps them on the device: updates aren't shared with other players yet. For anything multiplayer, use the realtime channel.
+Shared, stored state, as the spec defines it: every update reaches everyone in the chat, including people who open the app later. Each update travels as one encrypted Nostr event.
+
+- `webxdc.sendUpdateMaxSize` is the largest update guaranteed to fit; a larger one is still sent if it fits one event, and refused otherwise.
+- `webxdc.sendUpdateInterval` is 1000 ms: sends beyond about three every three seconds are paced.
+- Played solo from the App Store (no chat), updates stay on the device.
+
+`info`, `summary`, `document` and `notify`, `sendToChat`, `importFiles` and `isBroadcast` follow the spec too.
 
 ## Multiplayer
 
@@ -165,4 +182,4 @@ Make sure `index.html` is at the root of the archive, not in a subdirectory.
 
 ## Compatibility
 
-Vector implements the WebXDC API, including the realtime channel, so apps built for Delta Chat run in Vector and the other way round. Apps that share state through `sendUpdate` open in Vector but play solo until update sharing lands.
+Vector implements the WebXDC API, including `sendUpdate` and the realtime channel, so apps built for Delta Chat run in Vector and the other way round. Apps that use the [Vector APIs](vector-api.md) run everywhere too, as long as they feature-detect `window.vector`.
