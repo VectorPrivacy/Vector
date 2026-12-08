@@ -17,14 +17,15 @@ A number, currently `1`. It goes up when this API gains something new.
 
 While a Mini App is open, the player's profile shows **Playing &lt;app name&gt;** to the people
 who can see their status. That happens for every app, whether or not it uses this API.
-`vector.presence` lets your app say more, the way a game does on Discord:
+`vector.presence` lets your app say more, the way a game does on Discord. The call below puts
+this on a player's profile:
 
-```
-Playing Star Chess
-Ranked match
-Round 3 of 5
-2 of 4                                [ Join ]
-```
+| Line on the profile | Comes from |
+| --- | --- |
+| **Playing Star Chess** | Your app's name |
+| Ranked match | `details` |
+| Round 3 of 5 | `state` |
+| 2 of 4, with a **Join** button | `party` and `joinable` |
 
 ### `presence.set(activity)`
 
