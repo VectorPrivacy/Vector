@@ -57,23 +57,64 @@ fn plane_query(planes: &[GroupKey]) -> Query {
 }
 
 /// Read what `planes` hold that `held` doesn't: by reconciliation where every relay offers it,
-/// else from shortly before the newest held wrap.
+/// else paged back from now to shortly before the newest held wrap (all the way on a first read).
 pub async fn read<T: Transport + ?Sized>(t: &T, relays: &[String], planes: &[GroupKey], held: &[(String, u64)]) -> Result<Read, String> {
     if planes.is_empty() || relays.is_empty() {
         return Ok(Read::default());
     }
     let query = plane_query(planes);
+    let held_ids: std::collections::HashSet<&str> = held.iter().map(|(id, _)| id.as_str()).collect();
     let events = match reconciled(t, relays, &query, held).await {
-        Some(ids) if ids.is_empty() => Vec::new(),
-        Some(ids) => t.fetch(&Query { ids, ..query.clone() }, relays).await?,
+        Some(ids) => {
+            let mut out = Vec::new();
+            for chunk in ids.chunks(PAGE) {
+                out.extend(t.fetch(&Query { ids: chunk.to_vec(), ..query.clone() }, relays).await?);
+            }
+            out
+        }
         None => {
             let since = held.iter().map(|(_, at)| *at).max().map(|at| at.saturating_sub(RESUME_SLACK_SECS));
-            t.fetch(&Query { since, ..query.clone() }, relays).await?
+            paged(t, relays, &query, since).await?
         }
     };
-    let held: std::collections::HashSet<&str> = held.iter().map(|(id, _)| id.as_str()).collect();
-    let fresh: Vec<Event> = events.into_iter().filter(|e| !held.contains(e.id.to_hex().as_str())).collect();
+    let fresh: Vec<Event> = events.into_iter().filter(|e| !held_ids.contains(e.id.to_hex().as_str())).collect();
     Ok(open_entries(&fresh, planes))
+}
+
+/// Relays cap one answer, commonly at a few hundred events: a log is read a page at a time.
+const PAGE: usize = 500;
+/// A log's depth is up to whoever holds its key, so a walk is bounded.
+const MAX_PAGES: usize = 400;
+
+/// Every wrap at or after `since`, newest first, a page at a time. Pages step by inclusive
+/// `until`, deduped by id, so a page ending mid-second loses none of that second; a full page of
+/// nothing new is a same-second wall, stepped past (filters are second-granular, so that
+/// second's wraps beyond the relay's cap can't be reached).
+async fn paged<T: Transport + ?Sized>(t: &T, relays: &[String], query: &Query, since: Option<u64>) -> Result<Vec<Event>, String> {
+    let mut seen: std::collections::HashSet<EventId> = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    let mut until: Option<u64> = None;
+    for _ in 0..MAX_PAGES {
+        let page = t.fetch(&Query { since, until, limit: Some(PAGE), paged: true, ..query.clone() }, relays).await?;
+        let full = page.len() >= PAGE;
+        let oldest = page.iter().map(|e| e.created_at.as_secs()).min();
+        let before = out.len();
+        out.extend(page.into_iter().filter(|e| seen.insert(e.id)));
+        let Some(oldest) = oldest else { break };
+        if out.len() == before {
+            if !full || oldest == 0 || since.is_some_and(|s| oldest <= s) {
+                break;
+            }
+            crate::log_warn!("[xdc] same-second wall at {oldest}: stepping past it");
+            until = Some(oldest - 1);
+            continue;
+        }
+        if !full && until.is_some_and(|u| oldest < u) {
+            break;
+        }
+        until = Some(oldest);
+    }
+    Ok(out)
 }
 
 /// The wraps any relay holds beyond `held`, or None when a relay can't say.
@@ -198,5 +239,28 @@ mod tests {
         let wraps = relay.fetch(&plane_query(std::slice::from_ref(&plane)), &relays()).await.unwrap();
         use nostr_sdk::prelude::*;
         assert!(wraps[0].as_json().len() <= 65_536);
+    }
+
+    #[tokio::test]
+    async fn a_log_deeper_than_a_relay_page_is_read_whole_across_shared_seconds() {
+        let relay = MemoryRelay::new();
+        let me = Keys::generate();
+        let plane = derive::xdc_state_group_key(&[1; 32], &[2; 32]);
+        let n = PAGE * 2 + 37;
+        for i in 0..n {
+            // Three wraps a second, so page edges land mid-second.
+            let at_ms = 1_000_000 + (i as u64 / 3) * 1000;
+            publish(&relay, &relays(), &ActiveSigner::Keys(me.clone()), me.public_key(), &plane, &[up(&format!("u{i}"), at_ms)], at_ms, None).await.unwrap();
+        }
+        let whole = |got: Read| {
+            let mut uids: Vec<String> = got.updates.iter().map(|f| f.update.uid.clone()).collect();
+            uids.sort();
+            uids.dedup();
+            assert_eq!(uids.len(), n, "every entry, none twice");
+            assert_eq!(got.seen.len(), n);
+        };
+        whole(read(&relay, &relays(), std::slice::from_ref(&plane), &[]).await.unwrap());
+        relay.without_reconcile(&relays());
+        whole(read(&relay, &relays(), std::slice::from_ref(&plane), &[]).await.unwrap());
     }
 }

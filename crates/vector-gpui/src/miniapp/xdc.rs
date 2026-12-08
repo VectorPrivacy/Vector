@@ -1,11 +1,12 @@
-//! A window's WebXDC state: `setUpdateListener` / `sendUpdate` over core's live instance, or a
-//! store in memory for an app opened on its own. Each host hands over how to reach its page.
+//! A window's WebXDC state: `setUpdateListener` / `sendUpdate` over core's live instance, an app
+//! played alone (kept on this device), or memory only for an app message with no shared state.
+//! Each host hands over how to reach its page.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use serde_json::Value;
-use vector_core::xdc_state::app::Opened;
+use vector_core::xdc_state::app::{Opened, Solo};
 use vector_core::xdc_state::live::Live;
 
 /// Delivers a list of updates to the page's listener channel `.0`.
@@ -13,9 +14,23 @@ pub type Sink = Arc<dyn Fn(u64, Value) + Send + Sync>;
 
 type Listener = Arc<Mutex<Option<u64>>>;
 
+/// What a window's updates go through.
+pub enum Mode {
+    Shared(Opened),
+    /// Played alone: the app's storage key, its App Store id or file hash.
+    Solo(String),
+    /// An app message that carries no shared state.
+    Unshared,
+}
+
+enum Store {
+    Live(Live),
+    Solo(Solo),
+    Memory(Vec<Value>),
+}
+
 struct Window {
-    live: Option<Live>,
-    solo: Vec<Value>,
+    store: Store,
     listener: Listener,
     sink: Sink,
 }
@@ -40,18 +55,22 @@ pub fn registered(label: &str) -> bool {
     windows().contains_key(label)
 }
 
-/// Window `label` shows `opened` (none: the app runs alone); the first registration stands.
-pub fn register(label: &str, opened: Option<Opened>, sink: Sink) {
+/// Window `label` runs in `mode`; the first registration stands.
+pub fn register(label: &str, mode: Mode, sink: Sink) {
     let mut all = windows();
     if all.contains_key(label) {
         return;
     }
     let listener: Listener = Arc::default();
-    let live = opened.map(|o| {
-        let (s, l) = (sink.clone(), listener.clone());
-        Live::start(o, move |list| push(&s, &l, list))
-    });
-    all.insert(label.to_string(), Window { live, solo: Vec::new(), listener, sink });
+    let store = match mode {
+        Mode::Shared(o) => {
+            let (s, l) = (sink.clone(), listener.clone());
+            Store::Live(Live::start(o, move |list| push(&s, &l, list)))
+        }
+        Mode::Solo(key) => Store::Solo(Solo::open(&key)),
+        Mode::Unshared => Store::Memory(Vec::new()),
+    };
+    all.insert(label.to_string(), Window { store, listener, sink });
 }
 
 fn stamp(mut update: Value, serial: usize, max: usize) -> Value {
@@ -71,11 +90,12 @@ pub fn get_updates(label: &str, serial: u64, channel: Option<u64>) -> Result<Val
     if channel.is_some() {
         *w.listener.lock().unwrap_or_else(|e| e.into_inner()) = channel;
     }
-    let list = match &w.live {
-        Some(live) => live.opened.updates_after(serial)?,
-        None => {
-            let max = w.solo.len();
-            w.solo.iter().enumerate().skip(serial as usize).map(|(i, u)| stamp(u.clone(), i + 1, max)).collect()
+    let list = match &w.store {
+        Store::Live(live) => live.opened.updates_after(serial)?,
+        Store::Solo(solo) => solo.updates_after(serial)?,
+        Store::Memory(kept) => {
+            let max = kept.len();
+            kept.iter().enumerate().skip(serial as usize).map(|(i, u)| stamp(u.clone(), i + 1, max)).collect()
         }
     };
     Ok(Value::Array(list))
@@ -86,12 +106,13 @@ pub fn send_update(label: &str, update: Value) -> Result<Value, String> {
     let (echo, sink, listener) = {
         let mut all = windows();
         let w = all.get_mut(label).ok_or(GONE)?;
-        let echo = match &w.live {
-            Some(live) => live.send(&update)?,
-            None => {
-                w.solo.push(update);
-                let n = w.solo.len();
-                w.solo.last().cloned().map(|u| stamp(u, n, n))
+        let echo = match &mut w.store {
+            Store::Live(live) => live.send(&update)?,
+            Store::Solo(solo) => solo.send(&update)?,
+            Store::Memory(kept) => {
+                kept.push(update);
+                let n = kept.len();
+                kept.last().cloned().map(|u| stamp(u, n, n))
             }
         };
         (echo, w.sink.clone(), w.listener.clone())
@@ -111,9 +132,8 @@ pub fn labels_of(topic: Option<&str>, message_id: Option<&str>) -> Vec<String> {
     windows()
         .iter()
         .filter(|(_, w)| {
-            w.live.as_ref().is_some_and(|l| {
-                topic.is_some_and(|t| l.opened.topic == t) || message_id.is_some_and(|m| l.opened.message_id == m)
-            })
+            matches!(&w.store, Store::Live(l)
+                if topic.is_some_and(|t| l.opened.topic == t) || message_id.is_some_and(|m| l.opened.message_id == m))
         })
         .map(|(k, _)| k.clone())
         .collect()
@@ -195,10 +215,10 @@ mod tests {
     }
 
     #[test]
-    fn a_solo_app_hears_its_own_updates_in_serial_order() {
+    fn an_unshared_app_hears_its_own_updates_in_serial_order() {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let h = heard.clone();
-        register("solo-test", None, Arc::new(move |id, v| h.lock().unwrap().push((id, v))));
+        register("solo-test", Mode::Unshared, Arc::new(move |id, v| h.lock().unwrap().push((id, v))));
         send_update("solo-test", serde_json::json!({ "payload": 1 })).unwrap();
         let first = get_updates("solo-test", 0, Some(7)).unwrap();
         assert_eq!(first[0]["serial"], 1);
