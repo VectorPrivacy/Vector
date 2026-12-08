@@ -330,6 +330,8 @@ pub struct VectorApp {
     status: Option<Entity<TextInput>>,
     /// The status chip picked in the open Status Editor: shown there, made only on Save.
     status_pick: Option<vector_core::presence::Manual>,
+    /// When our dot started spinning at boot: offline, it hands over after a while anyway.
+    own_dot_since: Option<web_time::Instant>,
     /// The QR overlay's code, and what holds focus while it shows.
     qr: Option<(std::sync::Arc<gpui::RenderImage>, gpui::FocusHandle)>,
     /// Closed modals still fading out.
@@ -1279,6 +1281,7 @@ impl VectorApp {
             toast: None,
             status: None,
             status_pick: None,
+            own_dot_since: None,
             qr: None,
             fades: Fades::default(),
             login_out: None,
@@ -21281,12 +21284,6 @@ impl VectorApp {
                 self.show_toast(&note, cx);
                 crate::pane::notify(&self.panes.settings, cx);
             }
-            Act::PresenceReset => {
-                if self.live {
-                    crate::presence::send("reset_all", vector_core::presence::reset_all);
-                    self.show_toast(&t::settings_presence_reset_done(), cx);
-                }
-            }
             Act::CopyLogs => {
                 let log = backend::default_data_dir().join("vector.log");
                 match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {
@@ -23981,10 +23978,38 @@ impl VectorApp {
         if !self.live {
             return;
         }
-        let rx = crate::presence::ask("my_view", || Ok((vector_core::presence::my_view(), vector_core::presence::config::load())));
+        if self.store.borrow().own_dot.is_none() {
+            // Live, and nothing heard yet: our dot spins until our status has synced.
+            self.store.borrow_mut().own_dot = Some(None);
+            self.own_dot_since = Some(web_time::Instant::now());
+            cx.notify();
+        }
+        let rx = crate::presence::ask("my_view", || {
+            let synced = vector_core::synced_prefs::is_hydrated(vector_core::synced_prefs::Pref::Presence);
+            Ok((vector_core::presence::my_view(), vector_core::presence::config::load(), synced))
+        });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok((view, cfg))) = rx.await else { return };
-            this.update(cx, |this, cx| this.apply_my_presence(view, cfg, cx)).ok();
+            let Ok(Ok((view, cfg, synced))) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                // Offline the sync never lands: after 20 s our own copy is the best there is.
+                let given_up = this.own_dot_since.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(20));
+                if ((synced && cfg.is_some()) || given_up) && this.store.borrow().own_dot == Some(None) {
+                    this.store.borrow_mut().own_dot = Some(Some(web_time::Instant::now()));
+                    crate::pane::notify(&this.panes.rail, cx);
+                    // One more draw once the handover has run, to settle on the plain dot.
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                        this.update(cx, |this, cx| {
+                            crate::pane::notify(&this.panes.rail, cx);
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
+                this.apply_my_presence(view, cfg, cx)
+            })
+            .ok();
         })
         .detach();
     }

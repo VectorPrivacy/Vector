@@ -697,7 +697,8 @@ pub fn pane(
                 .child(big_avatar),
         )
         .children(store.presence.get(&s.npub).filter(|v| v.known && editing.is_none()).map(|v| {
-            crate::presence::dot(v.st, 38., APP_BG)
+            div()
+                .child(crate::presence::dot_for(store, &s.npub, v.st, 38., APP_BG))
                 .id("profile-presence-dot")
                 .absolute()
                 .right(px(14.))

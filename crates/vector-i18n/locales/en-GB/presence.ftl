@@ -76,13 +76,12 @@ settings-presence-voice-hint = Channel named only to its members
 # Under DM calls: a one-to-one call shows as "In a call" and never says with whom.
 settings-presence-dmcall-hint = Never says who with
 settings-presence-dot-note = Your status dot always shows to them.
-settings-presence-reset = Reset who can see my status
-settings-presence-reset-button = Reset
-settings-presence-reset-done = Everyone who could see your status has been cut off, and your Contacts and Communities granted again.
 settings-help-presence = Who sees your status
 settings-help-presence-text = Encrypted so only the people you choose can see it.
 settings-help-presence-music = Public music
 settings-help-presence-music-text = Other Nostr apps show what you're listening to, for anyone to see.
+settings-help-presence-device = Your device
+settings-help-presence-device-text = Shows people who can see your status whether you're on desktop, mobile or the web. Turn it off to keep that to yourself.
 
 ## A profile or Community's own status setting
 

@@ -196,6 +196,7 @@ pub(super) fn start() {
     super::spawn(async {
         let wake = super::waker::<Wake>();
         while super::started() && !crate::db::session_stopped() {
+            super::settled().await;
             reconcile().await;
             let _ = crate::rt::time::timeout(RECONCILE_EVERY, wake.notified()).await;
             crate::rt::time::sleep(Duration::from_secs(2)).await;

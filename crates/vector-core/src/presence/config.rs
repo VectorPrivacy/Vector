@@ -211,6 +211,7 @@ pub fn edit(f: impl FnOnce(&mut Config)) -> Result<Config, String> {
 }
 
 fn save(c: &Config) -> Result<(), String> {
+    super::unsettle();
     synced_prefs::save_presence_debounced(&c.to_json())?;
     *cache().lock().unwrap_or_else(|e| e.into_inner()) = Some(c.clone());
     Ok(())

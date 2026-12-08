@@ -137,6 +137,29 @@ where
     true
 }
 
+/// Settings change in bursts (a run of ticks, a menu tapped through): the publishing, granting
+/// and card work they set off waits until none has come for this long, then runs once.
+pub const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
+
+static SETTLE_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A settings edit landed: hold the work it sets off for [`SETTLE`] more.
+pub(crate) fn unsettle() {
+    SETTLE_UNTIL.store(now_ms() + SETTLE.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Returns once no settings edit has landed for [`SETTLE`]; at once when none is pending.
+pub(crate) async fn settled() {
+    loop {
+        let until = SETTLE_UNTIL.load(std::sync::atomic::Ordering::Relaxed);
+        let now = now_ms();
+        if now >= until {
+            return;
+        }
+        crate::rt::time::sleep(std::time::Duration::from_millis(until - now)).await;
+    }
+}
+
 pub(crate) fn now_ms() -> u64 {
     crate::clock::now_ms()
 }
@@ -648,6 +671,25 @@ mod tests {
         reseed::resume();
         reseed::request(Audience::Dot);
         *HANDLE.lock().unwrap() = None;
+    }
+
+    /// A burst of settings edits holds the work they set off, then lets it run once.
+    #[test]
+    fn a_burst_of_edits_settles_once() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let start = now_ms();
+            for _ in 0..5 {
+                unsettle();
+            }
+            settled().await;
+            let waited = now_ms() - start;
+            assert!(waited + 50 >= SETTLE.as_millis() as u64, "held for the settle window ({waited} ms)");
+            assert!(waited < SETTLE.as_millis() as u64 + 1000, "and only once ({waited} ms)");
+            let t = now_ms();
+            settled().await;
+            assert!(now_ms() - t < 50, "nothing pending: no wait");
+        });
     }
 
     /// The rule the crashes taught: a setter called from a UI thread is a bug, caught in tests.

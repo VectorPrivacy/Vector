@@ -83,15 +83,78 @@ pub fn seen(npub: &str) {
 pub fn avatar(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
     seen(npub);
     let pic = crate::ui::avatar(store, npub, size);
-    let Some(view) = store.presence.get(npub).filter(|v| v.known) else { return pic };
+    let waiting = npub == store.my_npub && store.own_dot == Some(None);
+    let view = store.presence.get(npub).filter(|v| v.known);
+    if view.is_none() && !waiting {
+        return pic;
+    }
     let d = (size * 0.34).clamp(9., 18.);
     div()
         .relative()
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(dot(view.st, d, ring).absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, view.and_then(|v| v.st), d, ring)))
         .into_any_element()
+}
+
+/// How long the boot spinner takes to hand over to our real dot.
+const HANDOVER_MS: u64 = 260;
+
+/// A status dot, except our own while it boots: a gray spinner until our status has synced,
+/// then a quick handover where the spinner shrinks and fades as the real dot grows in.
+pub fn dot_for(store: &Store, npub: &str, st: Option<St>, size: f32, ring: u32) -> AnyElement {
+    let own = (npub == store.my_npub).then_some(store.own_dot).flatten();
+    match own {
+        Some(None) => spinner_dot(size, ring).into_any_element(),
+        Some(Some(at)) if at.elapsed() < std::time::Duration::from_millis(HANDOVER_MS + 100) => {
+            use gpui::AnimationExt as _;
+            let key = at.duration_since(*BOOT).as_micros() as usize;
+            let anim = || gpui::Animation::new(std::time::Duration::from_millis(HANDOVER_MS)).with_easing(crate::kit::bezier(0.22, 1., 0.36, 1.));
+            div()
+                .relative()
+                .size(px(size))
+                .child(
+                    div().absolute().inset_0().child(
+                        gpui::zoom(spinner_dot(size, ring))
+                            .with_animation(("own-dot-out", key), anim(), |z, t| z.scale(1. - 0.6 * t).opacity(1. - t)),
+                    ),
+                )
+                .child(
+                    div().absolute().inset_0().child(
+                        gpui::zoom(dot(st, size, ring))
+                            // A touch past full size, then settled: snappy, not stiff.
+                            .with_animation(("own-dot-in", key), anim(), |z, t| {
+                                z.scale(0.35 + 0.65 * t + 0.08 * (t * std::f32::consts::PI).sin()).opacity(t)
+                            }),
+                    ),
+                )
+                .into_any_element()
+        }
+        _ => dot(st, size, ring).into_any_element(),
+    }
+}
+
+static BOOT: std::sync::LazyLock<web_time::Instant> = std::sync::LazyLock::new(web_time::Instant::now);
+
+/// Our dot while our status syncs: a gray ring turning in the dot's place.
+fn spinner_dot(size: f32, ring: u32) -> Div {
+    let inner = (size - 2. * (size * 0.13).max(2.)).max(4.);
+    div()
+        .size(px(size))
+        .rounded_full()
+        .bg(c(ring))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().size(px(inner)).child(crate::attachments::spinner(
+            inner,
+            (inner * 0.22).max(1.5),
+            0.9,
+            0.3,
+            crate::theme::white_a(0.1),
+            c(0x8a8a8a),
+        )))
 }
 
 /// Run a presence call from a UI handler: a panic in core is logged and becomes None, never an
@@ -451,14 +514,18 @@ pub fn avatar_as(store: &Store, npub: &str, size: f32, ring: u32, st: Option<St>
 pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
     seen(npub);
     let pic = crate::ui::avatar(store, npub, size);
-    let Some(st) = store.presence.get(npub).filter(|v| v.known).and_then(|v| v.st) else { return pic };
+    let waiting = npub == store.my_npub && store.own_dot == Some(None);
+    let st = store.presence.get(npub).filter(|v| v.known).and_then(|v| v.st);
+    if st.is_none() && !waiting {
+        return pic;
+    }
     let d = (size * 0.34).clamp(9., 18.);
     div()
         .relative()
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(dot(Some(st), d, ring).absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, st, d, ring)))
         .into_any_element()
 }
 

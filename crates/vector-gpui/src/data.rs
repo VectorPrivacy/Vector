@@ -397,6 +397,9 @@ pub struct Store {
     /// This account's status settings as the backend last reported them: the UI reads these,
     /// never core's own store.
     pub my_presence: Option<vector_core::presence::Config>,
+    /// Our own dot's boot state: None draws it as is (fixtures), Some(None) is a spinner while
+    /// our status syncs, Some(Some(t)) is when it synced (the spinner hands over to the dot).
+    pub own_dot: Option<Option<web_time::Instant>>,
     /// Each chat's system lines (joins, leaves, wallpaper and Pins changes), oldest first.
     pub system: HashMap<String, Vec<SysLine>>,
     /// Whether this account sees which invite link brought each member, by community: holding
@@ -644,6 +647,7 @@ impl Store {
             typing: HashMap::new(),
             presence: HashMap::new(),
             my_presence: None,
+            own_dot: None,
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: f.packs,
@@ -730,6 +734,7 @@ impl Store {
             typing: HashMap::new(),
             presence: HashMap::new(),
             my_presence: None,
+            own_dot: None,
             system: HashMap::new(),
             invite_sight: HashMap::new(),
             fixture_packs: HashMap::new(),

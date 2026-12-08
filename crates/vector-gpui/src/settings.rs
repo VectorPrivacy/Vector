@@ -224,7 +224,7 @@ pub const PRESENCE: [Toggle; 11] = [
     t("presence_listening_contacts", t::settings_toggle_presence_listening_contacts, "presenceMusic", Home::Presence, ""),
     t("presence_listening_communities", t::settings_toggle_presence_listening_communities, "presenceMusic", Home::Presence, ""),
     t("presence_music_public", t::settings_toggle_presence_music_public, "presenceMusic", Home::Presence, ""),
-    t("presence_device", t::settings_toggle_presence_device, "presence", Home::Presence, ""),
+    t("presence_device", t::settings_toggle_presence_device, "presenceDevice", Home::Presence, ""),
 ];
 
 /// Each Status and Activity switch as it stands in `c`.
@@ -322,6 +322,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "startMenu" => (t::settings_help_start_menu(), t::settings_help_start_menu_text()),
         "presence" => (t::settings_help_presence(), t::settings_help_presence_text()),
         "presenceMusic" => (t::settings_help_presence_music(), t::settings_help_presence_music_text()),
+        "presenceDevice" => (t::settings_help_presence_device(), t::settings_help_presence_device_text()),
         "hideRail" => (t::settings_help_hide_rail(), t::settings_help_hide_rail_text()),
         "imageTypes" => (t::settings_help_image_types(), t::settings_help_image_types_text()),
         "chatBg" => (t::settings_help_chat_bg(), t::settings_help_chat_bg_text()),
@@ -634,7 +635,6 @@ pub enum Act {
     Anchor(&'static str, &'static str),
     Toggle(&'static str, bool),
     /// Cut everyone off from this account's presence and grant the audience again.
-    PresenceReset,
     Help(&'static str),
     /// Open or close a dropdown.
     Select(&'static str),
@@ -1582,13 +1582,6 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(row(s, "presence_device", on, false))
         // Names Nostr: only for those who asked to see the plumbing.
         .when(s.on.get("advanced").copied().unwrap_or(false), |d| d.child(row(s, "presence_music_public", on, false)))
-        .child(line(
-            "presence-reset",
-            t::settings_presence_reset(),
-            None,
-            small_button("presence-reset-button", t::settings_presence_reset_button(), || Act::PresenceReset, on),
-            on,
-        ))
         .into_any_element()
 }
 

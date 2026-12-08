@@ -312,6 +312,7 @@ async fn run() {
     let Some(client) = super::pub_client().await else { return };
     let wake = super::waker::<Wake>();
     while super::started() && !crate::db::session_stopped() {
+        super::settled().await;
         let due = tick(&client).await;
         let wait = due.min(POLL);
         let _ = crate::rt::time::timeout(wait, wake.notified()).await;
