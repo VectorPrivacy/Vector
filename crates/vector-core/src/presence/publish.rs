@@ -347,6 +347,22 @@ mod tests {
     use super::*;
     use crate::presence::config::Reach;
 
+    /// Online is the automatic mode: only it turns Away when idle and back on input. A chosen
+    /// Away, Do Not Disturb or Invisible stays put whatever the input does.
+    #[test]
+    fn only_online_follows_idle() {
+        let idle = Inputs { idle: true, ..Default::default() };
+        let busy = Inputs::default();
+        let with = |m: Manual| Config { status: m, ..Config::fresh() };
+        assert_eq!(status_of(&with(Manual::Auto), &busy, 0), Some(St::Online));
+        assert_eq!(status_of(&with(Manual::Auto), &idle, 0), Some(St::Idle));
+        for inputs in [&busy, &idle] {
+            assert_eq!(status_of(&with(Manual::Idle), inputs, 0), Some(St::Idle));
+            assert_eq!(status_of(&with(Manual::Dnd), inputs, 0), Some(St::Dnd));
+            assert_eq!(status_of(&with(Manual::Invisible), inputs, 0), None);
+        }
+    }
+
     fn playing() -> Playing {
         Playing {
             activity: Activity::Playing {

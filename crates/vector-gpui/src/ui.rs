@@ -22974,22 +22974,6 @@ impl VectorApp {
                                 .when(empty, |d| d.opacity(0.45))
                                 .child(
                                     div()
-                                        .size(px(8.))
-                                        .flex_shrink_0()
-                                        .rounded_full()
-                                        .bg(c(if empty { 0x555555 } else { ACCENT }))
-                                        .when(!empty, |d| {
-                                            d.shadow(vec![gpui::BoxShadow {
-                                                color: crate::theme::ta(crate::theme::ACCENT, 0.6),
-                                                offset: gpui::point(px(0.), px(0.)),
-                                                blur_radius: px(6.),
-                                                spread_radius: px(0.),
-                                                inset: false,
-                                            }])
-                                        }),
-                                )
-                                .child(
-                                    div()
                                         .min_w_0()
                                         .truncate()
                                         .text_size(px(13.5))

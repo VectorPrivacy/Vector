@@ -539,7 +539,6 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
                 .gap(px(6.))
                 .text_size(px(11.5))
                 .text_color(white_a(0.6))
-                .child(div().size(px(8.)).rounded_full().bg(crate::presence::color(v.st)))
                 .child(head)
                 .children(crate::presence::device_icons(v, 12., white_a(0.5))),
         );

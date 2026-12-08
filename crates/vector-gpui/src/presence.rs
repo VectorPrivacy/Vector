@@ -257,7 +257,6 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
                 .gap(px(6.))
                 .text_size(px(13.))
                 .text_color(crate::theme::white_a(0.65))
-                .child(div().size(px(9.)).rounded_full().bg(color(view.st)))
                 .child(head)
                 .children(device_icons(view, 13., crate::theme::white_a(0.55))),
         );
