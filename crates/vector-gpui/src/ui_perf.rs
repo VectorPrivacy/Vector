@@ -263,6 +263,7 @@ impl VectorApp {
             let mem_before = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
             let mut out: Vec<Stretch> = Vec::new();
             let mut skipped: Vec<&'static str> = Vec::new();
+            let mut self_test: Vec<String> = Vec::new();
             macro_rules! step {
                 (|$app:ident, $window:ident, $cx:ident| $body:expr) => {
                     if this.update_in(cx, |$app, $window, $cx| $body).is_err() {
@@ -328,6 +329,19 @@ impl VectorApp {
                     }
                 }
                 out.push(measure("fling", at, budget));
+
+                // The GPU timed on this chat's own frame, then on canned scenes, one kind each.
+                if cfg!(target_os = "android") {
+                    gpui::draw_stats::ask_self_test();
+                    step!(|_app, window, _cx| window.refresh());
+                    for _ in 0..150 {
+                        pause(cx, 200).await;
+                        if let Some(lines) = gpui::draw_stats::self_test_take() {
+                            self_test = lines;
+                            break;
+                        }
+                    }
+                }
 
                 // The emoji picker over that chat's composer, opened and closed.
                 stage!();
@@ -471,6 +485,11 @@ impl VectorApp {
             }
             if !skipped.is_empty() {
                 lines.push(format!("skipped (nothing quiet to open, or a wide window): {}", skipped.join(", "))); // i18n-exempt: diagnostic report
+            }
+            if !self_test.is_empty() {
+                lines.push(String::new());
+                lines.push("GPU self-test on the fling chat's frame, ms on the GPU:".into()); // i18n-exempt: diagnostic report
+                lines.extend(self_test.into_iter().map(|l| format!("  {l}"))); // i18n-exempt: diagnostic report
             }
             lines.push(String::new());
             lines.extend(session_lines());

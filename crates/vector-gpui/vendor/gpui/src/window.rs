@@ -13921,6 +13921,29 @@ pub mod draw_stats {
         std::mem::take(&mut *PRESENT_PARTS.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
+    static SELF_TEST_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static SELF_TEST: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+    /// Asks the platform to time the GPU on its next frame drawn (where it can).
+    pub fn ask_self_test() {
+        SELF_TEST_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether a self-test was asked for since the last call.
+    pub fn self_test_asked() -> bool {
+        SELF_TEST_ASKED.swap(false, std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The asked self-test's lines.
+    pub fn self_test_done(lines: Vec<String>) {
+        *SELF_TEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(lines);
+    }
+
+    /// The asked self-test's lines, once it has run.
+    pub fn self_test_take() -> Option<Vec<String>> {
+        SELF_TEST.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
     static FILL: Mutex<(u32, [f64; 7])> = Mutex::new((0, [0.; 7]));
 
     /// A drawn frame's [`crate::Scene::fill`], and the share of the target it redrew.
