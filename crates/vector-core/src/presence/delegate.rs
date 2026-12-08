@@ -52,7 +52,7 @@ impl Delegate {
         }
         let client = crate::apply_transport(ClientBuilder::new(), crate::transport::Lane::Shared).build();
         for r in &t.relays {
-            let _ = client.add_relay(r.as_str()).await;
+            let _ = client.add_relay(r.as_str()).reconnect(true).await;
         }
         client.connect().await;
         let mut b = [0u8; 8];

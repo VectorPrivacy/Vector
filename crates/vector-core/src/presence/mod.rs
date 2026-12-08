@@ -150,8 +150,9 @@ async fn raw_client(relays: &[String]) -> Client {
     // Never authenticated as the npub: a relay that saw one connection both publish as a
     // presence key and identify would learn who that key is.
     let c = crate::apply_transport(ClientBuilder::new(), crate::transport::Lane::Shared).build();
+    // No reconcile loop drives this client, so the pool keeps its own retry.
     for r in relays {
-        let _ = c.add_relay(r.as_str()).await;
+        let _ = c.add_relay(r.as_str()).reconnect(true).await;
     }
     c.connect().await;
     c
@@ -206,7 +207,7 @@ pub(crate) async fn ensure_relays(client: &Client, relays: &[String], cap: usize
         if client.relays().await.contains_key(&url) {
             continue;
         }
-        if client.add_relay(url.as_str()).await.unwrap_or(false) {
+        if client.add_relay(url.as_str()).reconnect(true).await.unwrap_or(false) {
             let _ = client.connect_relay(url.as_str()).await;
             room -= 1;
         }
