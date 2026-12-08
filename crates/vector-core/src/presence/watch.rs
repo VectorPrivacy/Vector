@@ -117,7 +117,7 @@ pub(crate) fn wake() {
 }
 
 pub(super) fn start() {
-    crate::db::spawn_bound(run());
+    super::spawn(run());
 }
 
 pub(super) fn set_background(bg: bool) {
@@ -344,7 +344,7 @@ fn sweep() {
 }
 
 pub(super) fn listen(client: Client) {
-    crate::db::spawn_bound(async move {
+    super::spawn(async move {
         let mut notes = client.notifications();
         while let Some(n) = futures_util::StreamExt::next(&mut notes).await {
             if crate::db::session_stopped() {

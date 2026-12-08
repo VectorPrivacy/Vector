@@ -21,7 +21,7 @@ pub(crate) fn wake() {
 }
 
 pub(super) fn start() {
-    crate::db::spawn_bound(async {
+    super::spawn(async {
         let wake = super::waker::<Wake>();
         while super::started() && !crate::db::session_stopped() {
             reconcile().await;

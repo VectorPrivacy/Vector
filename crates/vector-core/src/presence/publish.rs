@@ -126,7 +126,7 @@ pub(super) fn start() {
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         g.inputs.since_ms = now_ms();
     }
-    crate::db::spawn_bound(run());
+    super::spawn(run());
 }
 
 #[cfg(feature = "calls")]
