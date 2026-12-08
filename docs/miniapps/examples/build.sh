@@ -13,6 +13,11 @@ cd "$SCRIPT_DIR/clicker"
 zip -r ../clicker.xdc index.html manifest.toml icon.svg
 echo "  ✓ clicker.xdc created"
 
+echo "  Building dice-race.xdc..."
+cd "$SCRIPT_DIR/dice-race"
+zip -r ../dice-race.xdc index.html manifest.toml icon.svg
+echo "  ✓ dice-race.xdc created"
+
 echo ""
 echo "All Mini Apps built successfully!"
 echo "Output files are in: $SCRIPT_DIR/"

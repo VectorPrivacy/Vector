@@ -85,12 +85,10 @@ Two buttons that everyone with the app open sees, live:
 
 Mini Apps have two APIs, kept apart on purpose:
 
-| API | Object | Where it works |
+| API | Object | What it is |
 | --- | --- | --- |
-| [The webxdc API](#the-webxdc-api) | `window.webxdc` | Every WebXDC host: Vector, Delta Chat and others |
-| [Vector APIs](vector-api.md) | `window.vector` | Vector only. Feature-detect it and degrade gracefully elsewhere |
-
-Build on the webxdc API; reach for `window.vector` only for extras such as rich game status, and keep your app working without it.
+| [The webxdc API](#the-webxdc-api) | `window.webxdc` | The WebXDC spec, shared with Delta Chat and other hosts |
+| [Vector APIs](vector-api.md) | `window.vector` | Vector's own: rich game status and Join from a profile |
 
 ## The webxdc API
 
@@ -177,9 +175,10 @@ Make sure `index.html` is at the root of the archive, not in a subdirectory.
 ## Examples
 
 - [`examples/clicker`](examples/clicker): a multiplayer clicker with a live scoreboard. `examples/build.sh` packs it.
+- [`examples/dice-race`](examples/dice-race): a race game that shows its round and seats on your profile and takes Joins, through the [Vector APIs](vector-api.md).
 - [`xdc_counter`](../../crates/vector-sdk/examples/xdc_counter) and [`xdc_tictactoe_2d`](../../crates/vector-sdk/examples/xdc_tictactoe_2d): small apps served by a bot, with the bot's code beside them.
 - [WebXDC apps](https://webxdc.org/apps/): the WebXDC app collection.
 
 ## Compatibility
 
-Vector implements the WebXDC API, including `sendUpdate` and the realtime channel, so apps built for Delta Chat run in Vector and the other way round. Apps that use the [Vector APIs](vector-api.md) run everywhere too, as long as they feature-detect `window.vector`.
+Vector implements the WebXDC API, including `sendUpdate` and the realtime channel, so apps built for Delta Chat run in Vector and the other way round.

@@ -68,13 +68,13 @@ authenticate as the npub, one to publish and one to watch.
 
 ## Mini Apps
 
-`window.vector.presence` (feature-detect it; plain WebXDC hosts don't have it):
+`window.vector.presence`:
 
 ```js
-const p = window.vector?.presence;
-p?.set({ details: "Ranked match", state: "Round 3 of 5", party: { size: 2, max: 4 }, start: Date.now(), joinable: true });
-p?.onJoin(({ addr }) => seatPlayer(addr));
-p?.clear();
+const p = vector.presence;
+p.set({ details: "Ranked match", state: "Round 3 of 5", party: { size: 2, max: 4 }, start: Date.now(), joinable: true });
+p.onJoin(({ addr }) => seatPlayer(addr));
+p.clear();
 ```
 
 Every open app shows as "Playing <name>" without it. `joinable` lets members who already hold the

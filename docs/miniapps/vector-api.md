@@ -1,46 +1,17 @@
 # Vector APIs for Mini Apps
 
-Everything on this page is **Vector-only**. It lives on `window.vector`, apart from the
-[WebXDC API](README.md#the-webxdc-api) on `window.webxdc`, and no other WebXDC host has it.
-An app that uses it must still run, unchanged, in Delta Chat or any spec-compliant host: see
-[Feature detection](#feature-detection).
+Vector gives Mini Apps a second API, `window.vector`, for things that go beyond the
+[WebXDC API](README.md#the-webxdc-api) on `window.webxdc`. It is defined before your scripts
+run, and it is read-only.
 
 | API | What it does |
 | --- | --- |
 | [`vector.version`](#vectorversion) | Which revision of this API the host speaks |
 | [`vector.presence`](#vectorpresence) | Rich "Playing" status on the player's profile, and Join from a profile |
 
-## Where it's available
-
-| Client | `window.vector` |
-| --- | --- |
-| Vector desktop (macOS, Windows, Linux), v0.6+ | Yes |
-| Vector Android, v0.6 | Not yet (Mini Apps don't open there yet) |
-| Vector Web | Not yet |
-| Vector v0.5.x and earlier | No |
-| Delta Chat and other WebXDC hosts | No |
-
-## Feature detection
-
-Never assume `window.vector` exists. Check for it, and for each part you use:
-
-```js
-const vec = window.vector;              // undefined outside Vector
-const presence = vec?.presence;         // undefined in a Vector that lacks it
-
-presence?.set({ details: "In the lobby" });
-```
-
-Optional chaining keeps every call a no-op elsewhere, so the same `.xdc` plays everywhere. Don't
-gate gameplay on it: a player on Delta Chat should get the same game, without the status.
-
-`window.vector` is read-only and frozen, and it is defined before your scripts run, so you can
-check it at load.
-
 ## `vector.version`
 
-A number, currently `1`. It goes up when this API gains something new; check it, or check for
-the member itself, before using anything added later.
+A number, currently `1`. It goes up when this API gains something new.
 
 ## `vector.presence`
 
@@ -61,7 +32,7 @@ Replaces what your app shows. Every call sets the whole activity: fields you lea
 cleared, not kept from the last call.
 
 ```js
-window.vector?.presence?.set({
+vector.presence.set({
     details: "Ranked match",
     state: "Round 3 of 5",
     party: { size: 2, max: 4 },
@@ -103,7 +74,7 @@ nothing to clean up on exit.
 ### `presence.onJoin(callback)`
 
 ```js
-window.vector?.presence?.onJoin(({ addr }) => {
+vector.presence.onJoin(({ addr }) => {
     seatPlayer(addr);           // addr: their npub, as in webxdc.selfAddr
 });
 ```
@@ -114,9 +85,8 @@ copy sees as `webxdc.selfAddr`. Register as many callbacks as you like; one that
 stop the others.
 
 It can run more than once for the same player (they close the app and come back), so make it
-idempotent. It is a convenience, not a replacement for the greeting habit in
-[Multiplayer](README.md#multiplayer): Delta Chat players never trigger it, so keep answering
-`hello` on the realtime channel.
+idempotent. It tells you who arrived; the greeting habit in [Multiplayer](README.md#multiplayer) is still
+how they catch up on the game's state.
 
 ### Join from a profile
 
@@ -168,15 +138,15 @@ codes).
 
 ## Example
 
-A turn-based game that works everywhere and shows rich status in Vector:
+A turn-based game with rich status and drop-in seats:
 
 ```js
-const presence = window.vector?.presence;       // undefined outside Vector
+const presence = vector.presence;
 let match = null;
 
 function showStatus() {
-    if (!match) return presence?.clear();
-    presence?.set({
+    if (!match) return presence.clear();
+    presence.set({
         details: match.ranked ? "Ranked match" : "Casual match",
         state: match.waiting ? "Waiting for players" : `Round ${match.round} of ${match.rounds}`,
         party: { size: match.players.length, max: match.seats },
@@ -185,15 +155,35 @@ function showStatus() {
     });
 }
 
-presence?.onJoin(({ addr }) => {
+presence.onJoin(({ addr }) => {
     if (match && !match.players.includes(addr)) offerSeat(addr);
 });
 
 // ...call showStatus() whenever a match starts, a round ends, or a player arrives or leaves.
 ```
 
-On Delta Chat `presence` is `undefined`, every `presence?.` call does nothing, and the game plays
-the same.
+## Demo: Dice Race
+
+[`examples/dice-race`](examples/dice-race) is a complete game built around `vector.presence`,
+about 130 lines in one file. Pack it with `examples/build.sh` and send `dice-race.xdc` in a chat.
+
+| Moment in the game | What your profile shows |
+| --- | --- |
+| Opened, not seated | Playing Dice Race |
+| Seated, waiting | Playing Dice Race · In the lobby · Waiting for players · 2 of 4 · **Join** |
+| Racing | Playing Dice Race · Racing to 30 · Round 3, 14 points · 2 of 4 · **Join** |
+| Someone won | Playing Dice Race · Finished a race · Mo won |
+
+It shows the patterns worth copying:
+
+- **One function owns the status.** `showPresence()` runs at the end of every render and derives
+  the whole activity from game state, so `set` is never out of date and never needs bookkeeping.
+- **`clear()` for "not really playing".** A spectator who hasn't taken a seat shows plain
+  "Playing Dice Race".
+- **`joinable` follows the seats.** It turns off when the table is full, so nobody gets a Join
+  button into a game they can't sit in.
+- **`onJoin` re-sends the state.** A friend who came in from your profile gets the table at once
+  instead of waiting for the next move.
 
 ## See also
 
