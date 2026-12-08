@@ -150,7 +150,8 @@ impl VectorApp {
                 m.hold = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
                     this.update(cx, |app, cx| {
-                        if let Some(m) = app.mini.as_mut() {
+                        let covered = app.launch.is_some() || app.popup.is_some();
+                        if let Some(m) = app.mini.as_mut().filter(|_| !covered) {
                             m.hold = None;
                             m.edit = Some(web_time::Instant::now());
                             m.just = true;
@@ -161,14 +162,10 @@ impl VectorApp {
                 }));
             }),
         )
-        .on_mouse_up(
-            gpui::MouseButton::Left,
-            cx.listener(|app, _, _, _| {
-                if let Some(m) = app.mini.as_mut() {
-                    m.hold = None;
-                }
-            }),
-        )
+        // Capture phase: the tile's own click stops propagation before a bubble-phase mouse up runs.
+        .capture_any_mouse_up(cx.listener(|app, _, _, _| app.cancel_hold()))
+        .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(|app, _, _, _| app.cancel_hold()))
+        .on_scroll_wheel(cx.listener(|app, _, _, _| app.cancel_hold()))
         .when(editing, |d| {
             d.child(
                 div()
@@ -205,6 +202,7 @@ impl VectorApp {
 
     /// A click in the grid while editing ends edit mode, except the hold's own release.
     fn edit_click(&mut self, cx: &mut Context<Self>) -> bool {
+        self.cancel_hold();
         let Some(m) = self.mini.as_mut() else { return false };
         if m.edit.is_none() {
             return false;
@@ -214,6 +212,12 @@ impl VectorApp {
         }
         self.end_edit(cx);
         true
+    }
+
+    fn cancel_hold(&mut self) {
+        if let Some(m) = self.mini.as_mut() {
+            m.hold = None;
+        }
     }
 
     fn end_edit(&mut self, cx: &mut Context<Self>) {
