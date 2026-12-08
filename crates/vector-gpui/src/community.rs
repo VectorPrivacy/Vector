@@ -1166,12 +1166,13 @@ fn keyed_member_row(
 }
 
 fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<u32>, unlisted: Option<&str>, on: &OnAct, anchors: &crate::kit::Anchors) -> impl IntoElement {
-    let status = store
-        .profiles
-        .get(npub)
-        .map(|p| crate::profile::status_title(p))
-        .filter(|t| !t.is_empty())
-        .or_else(|| store.presence.get(npub).and_then(|v| crate::presence::activity_line(store, v)));
+    // What they're doing now outranks their written status, and brings its icon.
+    let activity = store.presence.get(npub).filter(|_| !store.stream_hidden(npub)).and_then(|v| crate::presence::activity(store, v));
+    let status = if activity.is_some() {
+        None
+    } else {
+        store.profiles.get(npub).map(|p| crate::profile::status_title(p)).filter(|t| !t.is_empty())
+    };
     let key = SharedString::from(format!("roster:{npub}"));
     let (tap, k, n) = (on.clone(), key.clone(), npub.to_string());
     let (menu, m) = (on.clone(), npub.to_string());
@@ -1195,7 +1196,7 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
         .child(
             div()
                 .relative()
-                .child(crate::presence::avatar(store, npub, if slim { 25. } else { 32. }, 0x070707))
+                .child(crate::presence::avatar_on(store, npub, if slim { 25. } else { 32. }, 0x070707))
                 .child(crate::kit::anchor(anchors, key)),
         )
         .child(
@@ -1272,6 +1273,18 @@ fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<
                         } else {
                             status_line(&s)
                         })
+                }))
+                .children(activity.map(|(icon, line)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .min_w_0()
+                        .text_size(px(if slim { 12. } else { 11.5 }))
+                        .line_height(px(if slim { 16.2 } else { 15.5 }))
+                        .text_color(white_a(0.38))
+                        .child(icon.el(12., white_a(0.45)))
+                        .child(div().truncate().child(line))
                 })),
         )
 }

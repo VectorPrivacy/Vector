@@ -56,6 +56,10 @@ pub enum Act {
     RemoveRole(String),
     /// Join the game they're playing, in an instance this device holds.
     Join(String),
+    /// Join the voice channel they're in: (community, channel).
+    JoinVoice(String, String),
+    /// An App Store game's page.
+    OpenStore(String),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -541,32 +545,22 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
                 .child(div().size(px(8.)).rounded_full().bg(crate::presence::color(v.st)))
                 .child(head),
         );
-    if let Some(line) = crate::presence::activity_line(store, v) {
-        card = card.child(div().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(white_a(0.92)).truncate().child(line));
+    let open: crate::presence::OpenStore = {
+        let on = on.clone();
+        std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
+    };
+    if let Some(row) = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open)) {
+        card = card.child(row.text_color(white_a(0.92)));
     }
     for l in crate::presence::game_lines(v) {
         card = card.child(div().text_size(px(12.)).text_color(white_a(0.6)).truncate().child(l));
     }
     if let Some(full) = crate::presence::joinable(v) {
-        let label = if full { crate::t::presence_join_full() } else { crate::t::presence_join() };
         let npub = store.presence.iter().find(|(_, w)| std::ptr::eq(*w, v)).map(|(n, _)| n.clone()).unwrap_or_default();
-        card = card.child(
-            div()
-                .id("mp-join")
-                .mt(px(6.))
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .text_size(px(12.5))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .when(full, |d| d.bg(white_a(0.05)).text_color(white_a(0.35)))
-                .when(!full, |d| {
-                    d.bg(c(crate::presence::ONLINE)).text_color(c(0x000000)).cursor_pointer().hover(|d| d.opacity(0.9)).on_click(click(on, Act::Join(npub)))
-                })
-                .child(label),
-        );
+        let button = crate::presence::join_button("mp-join", full);
+        card = card.child(if full { button } else { button.on_click(click(on, Act::Join(npub))) });
+    } else if let Some((community, channel)) = crate::presence::voice_join(store, v) {
+        card = card.child(crate::presence::join_button("mp-join-voice", false).on_click(click(on, Act::JoinVoice(community, channel))));
     }
     if let Some((frac, at, len)) = crate::presence::track_progress(v, store.now_ms()) {
         card = card

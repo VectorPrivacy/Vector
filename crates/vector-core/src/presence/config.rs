@@ -53,13 +53,21 @@ pub struct Reach {
 pub struct Activities {
     pub playing: Reach,
     pub listening: Reach,
+    /// Voice Channels.
     pub voice: Reach,
+    /// One-to-one calls.
+    #[serde(default = "everyone")]
+    pub dm_call: Reach,
+}
+
+fn everyone() -> Reach {
+    Reach { contacts: true, communities: true }
 }
 
 impl Default for Activities {
     fn default() -> Self {
         let on = Reach { contacts: true, communities: true };
-        Activities { playing: on, listening: Reach { contacts: false, communities: false }, voice: on }
+        Activities { playing: on, listening: Reach { contacts: false, communities: false }, voice: on, dm_call: on }
     }
 }
 

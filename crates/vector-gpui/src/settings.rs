@@ -219,6 +219,8 @@ pub const PRESENCE: [Toggle; 8] = [
     t("presence_playing_communities", t::settings_toggle_presence_playing_communities, "presence", Home::Presence, ""),
     t("presence_voice_contacts", t::settings_toggle_presence_voice_contacts, "presence", Home::Presence, ""),
     t("presence_voice_communities", t::settings_toggle_presence_voice_communities, "presence", Home::Presence, ""),
+    t("presence_dmcall_contacts", t::settings_toggle_presence_dmcall_contacts, "presence", Home::Presence, ""),
+    t("presence_dmcall_communities", t::settings_toggle_presence_dmcall_communities, "presence", Home::Presence, ""),
     t("presence_listening_contacts", t::settings_toggle_presence_listening_contacts, "presenceMusic", Home::Presence, ""),
     t("presence_listening_communities", t::settings_toggle_presence_listening_communities, "presenceMusic", Home::Presence, ""),
     t("presence_music_public", t::settings_toggle_presence_music_public, "presenceMusic", Home::Presence, ""),
@@ -232,6 +234,8 @@ pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, boo
         ("presence_playing_communities", c.act.playing.communities),
         ("presence_voice_contacts", c.act.voice.contacts),
         ("presence_voice_communities", c.act.voice.communities),
+        ("presence_dmcall_contacts", c.act.dm_call.contacts),
+        ("presence_dmcall_communities", c.act.dm_call.communities),
         ("presence_listening_contacts", c.act.listening.contacts),
         ("presence_listening_communities", c.act.listening.communities),
         ("presence_music_public", c.music_public),
@@ -249,6 +253,8 @@ pub fn presence_apply(key: &str, value: bool) -> Result<(), String> {
         "presence_playing_communities" => c.act.playing.communities = value,
         "presence_voice_contacts" => c.act.voice.contacts = value,
         "presence_voice_communities" => c.act.voice.communities = value,
+        "presence_dmcall_contacts" => c.act.dm_call.contacts = value,
+        "presence_dmcall_communities" => c.act.dm_call.communities = value,
         "presence_listening_contacts" => c.act.listening.contacts = value,
         "presence_listening_communities" => c.act.listening.communities = value,
         "presence_music_public" => c.music_public = value,
@@ -1544,6 +1550,7 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
     let rows: [(&'static str, SharedString, Option<SharedString>, [(&'static str, &'static str); 2]); 3] = [
         ("playing", t::settings_presence_playing(), None, [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
         ("voice", t::settings_presence_voice(), None, [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
+        ("dmcall", t::settings_presence_dmcall(), None, [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
         ("listening", t::settings_presence_listening(), Some(t::settings_presence_listening_hint()), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
     ];
     let mut grid = div().flex().flex_col().px(px(14.)).pt(px(10.)).pb(px(4.)).rounded(px(12.)).bg(c(0x0f0f0f)).child(header);

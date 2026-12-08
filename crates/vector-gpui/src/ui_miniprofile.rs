@@ -76,6 +76,14 @@ impl VectorApp {
                 self.mini_profile = None;
                 self.join_game(&npub, window, cx);
             }
+            Act::OpenStore(id) => {
+                self.mini_profile = None;
+                self.nexus_show_app(id, window, cx);
+            }
+            Act::JoinVoice(community, channel) => {
+                self.mini_profile = None;
+                self.voice_join(community, channel, cx);
+            }
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }
         cx.notify();

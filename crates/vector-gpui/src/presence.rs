@@ -4,7 +4,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 
-use gpui::{AnyElement, Div, Hsla, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::prelude::FluentBuilder;
+use gpui::{AnyElement, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div, px};
 use vector_core::presence::{Activity, St, View};
 
 use crate::data::Store;
@@ -150,33 +151,213 @@ pub fn devices_line(view: &View) -> Option<String> {
     (!names.is_empty()).then(|| names.join(", "))
 }
 
-/// What someone is doing, in a line: their game, their track, or the voice channel they're in.
+/// A profile's live status, centred under its name: the dot and its word (and devices), then
+/// what they're doing. `invisible` is our own Invisible, which reads as such rather than Offline.
+/// The activity line with its icon; an App Store game's opens its page through `open`.
+pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, open: Option<OpenStore>) -> Option<gpui::Stateful<Div>> {
+    let (icon, line) = activity(store, view)?;
+    let game = store_game(store, view);
+    let row = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .min_w_0()
+        .text_size(px(size))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .child(icon.el(size + 2., crate::theme::white_a(0.6)))
+        .child(div().truncate().child(line));
+    Some(match (game, open) {
+        (Some(game), Some(open)) => row.cursor_pointer().hover(|d| d.opacity(0.8)).on_click(move |_, w, cx| {
+            cx.stop_propagation();
+            open(game.id.clone(), w, cx)
+        }),
+        _ => row,
+    })
+}
+
+/// Opens an App Store listing by id.
+pub type OpenStore = std::rc::Rc<dyn Fn(String, &mut Window, &mut gpui::App)>;
+
+pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Div {
+    let mut head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
+    if let Some(devices) = devices_line(view).filter(|_| view.st.is_some()) {
+        head = format!("{head} · {devices}"); // i18n-exempt: two phrases joined
+    }
+    let mut col = div()
+        .mt(px(8.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(2.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(13.))
+                .text_color(crate::theme::white_a(0.65))
+                .child(div().size(px(9.)).rounded_full().bg(color(view.st)))
+                .child(head),
+        );
+    if let Some(row) = activity_row(store, view, "profile-activity", 14., open) {
+        col = col.child(row);
+    }
+    for l in game_lines(view) {
+        col = col.child(div().text_size(px(12.5)).text_color(crate::theme::white_a(0.6)).child(l));
+    }
+    if let Some((frac, at, len)) = track_progress(view, store.now_ms()) {
+        col = col.child(
+            div()
+                .mt(px(4.))
+                .w(px(220.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(11.))
+                .text_color(crate::theme::white_a(0.45))
+                .child(at)
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(3.))
+                        .rounded(px(2.))
+                        .bg(crate::theme::white_a(0.1))
+                        .child(div().h_full().rounded(px(2.)).bg(c(ONLINE)).w(gpui::relative(frac.clamp(0., 1.)))),
+                )
+                .child(len),
+        );
+    }
+    col
+}
+
+/// What someone is doing, in a line: their game, their track, or the call they're in.
 pub fn activity_line(store: &Store, view: &View) -> Option<String> {
+    activity(store, view).map(|(_, line)| line)
+}
+
+/// The icon before an activity: one of ours, or an App Store game's own.
+#[derive(Clone)]
+pub enum Icon {
+    Svg(&'static str),
+    Pic(std::path::PathBuf),
+}
+
+impl Icon {
+    pub fn el(&self, size: f32, colour: Hsla) -> AnyElement {
+        match self {
+            Icon::Svg(path) => gpui::svg().path(*path).size(px(size)).flex_shrink_0().text_color(colour).into_any_element(),
+            Icon::Pic(path) => crate::pic::img(path.clone()).size(px(size)).flex_shrink_0().rounded(px(size * 0.22)).into_any_element(),
+        }
+    }
+}
+
+/// An App Store game someone is playing, as this viewer's own catalogue lists it.
+pub struct StoreGame {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<std::path::PathBuf>,
+}
+
+/// The listing behind their game, when it came from the App Store and this device knows it:
+/// its name and icon come from here, never from what they sent.
+pub fn store_game(store: &Store, view: &View) -> Option<StoreGame> {
+    let id = view.act.iter().find_map(|a| match a {
+        Activity::Playing { store: Some(id), .. } => Some(id.clone()),
+        _ => None,
+    })?;
+    let app = crate::backend::market::find(&id).or_else(|| store.fixture_market.iter().find(|a| a.id == id).cloned())?;
+    let icon = app.icon_cached.as_deref().map(std::path::PathBuf::from).map(|p| if p.is_relative() { store.media_root.join(p) } else { p });
+    Some(StoreGame { id, name: app.name, icon })
+}
+
+/// [`activity_line`] with the icon that goes before it.
+pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
     if view.st.is_none() {
         return None;
     }
     for a in &view.act {
         if let Activity::Playing { name, .. } = a {
-            return Some(t::presence_playing(name).to_string());
+            if let Some(game) = store_game(store, view) {
+                let icon = game.icon.map(Icon::Pic).unwrap_or(Icon::Svg("icons/gamepad.svg"));
+                return Some((icon, t::presence_playing(&game.name).to_string()));
+            }
+            return Some((Icon::Svg("icons/gamepad.svg"), t::presence_playing(name).to_string()));
         }
     }
     for a in &view.act {
         if let Activity::Listening { title, artist, .. } = a {
-            return Some(match artist {
-                Some(artist) => t::presence_listening_by(artist, title).to_string(),
-                None => t::presence_listening(title).to_string(),
-            });
+            return Some((
+                Icon::Svg("icons/call-headset.svg"),
+                match artist {
+                    Some(artist) => t::presence_listening_by(artist, title).to_string(),
+                    None => t::presence_listening(title).to_string(),
+                },
+            ));
         }
     }
+    if let Some(voice) = view.voice.as_ref() {
+        // A name only where this viewer holds the channel: everyone else learns no more than
+        // "a voice channel".
+        let name = voice_channel(store, voice).map(|(_, name)| name);
+        return Some((
+            Icon::Svg("icons/call.svg"),
+            match name {
+                Some(name) => t::presence_in_voice(&name).to_string(),
+                None => t::presence_in_a_voice().to_string(),
+            },
+        ));
+    }
+    view.call.then(|| (Icon::Svg("icons/call.svg"), t::presence_in_a_call().to_string()))
+}
+
+/// The voice channel someone is in, when this viewer can open it: (community, name).
+pub fn voice_channel(store: &Store, voice: &vector_core::presence::VoiceAt) -> Option<(String, String)> {
+    let ch = voice.channel_id.as_deref()?;
+    store.communities.iter().find_map(|c| c.channel(ch).filter(|chan| chan.readable).map(|chan| (c.community_id.clone(), chan.name.clone())))
+}
+
+/// Where a Join button takes this viewer into someone's voice channel: (community, channel).
+pub fn voice_join(store: &Store, view: &View) -> Option<(String, String)> {
+    view.st?;
     let voice = view.voice.as_ref()?;
-    let name = voice
-        .channel_id
-        .as_deref()
-        .and_then(|ch| store.communities.iter().find_map(|c| c.channel(ch).map(|c| c.name.clone())));
-    Some(match name {
-        Some(name) => t::presence_in_voice(&name).to_string(),
-        None => t::presence_in_a_voice().to_string(),
-    })
+    let (community, _) = voice_channel(store, voice)?;
+    Some((community, voice.channel_id.clone()?))
+}
+
+/// A Join button: a full game greys it out, and its caller adds the click only when not full.
+pub fn join_button(id: &'static str, full: bool) -> gpui::Stateful<Div> {
+    let label = if full { t::presence_join_full() } else { t::presence_join() };
+    div()
+        .id(id)
+        .mt(px(6.))
+        .h(px(26.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .text_size(px(12.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .when(full, |d| d.bg(crate::theme::white_a(0.05)).text_color(crate::theme::white_a(0.35)))
+        .when(!full, |d| d.bg(c(ONLINE)).text_color(c(0x000000)).cursor_pointer().hover(|d| d.opacity(0.9)))
+        .child(label)
+}
+
+/// An avatar with a dot only while they're on: rosters, where a gray dot on every offline
+/// member would be noise.
+pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement {
+    seen(npub);
+    let pic = crate::ui::avatar(store, npub, size);
+    let Some(st) = store.presence.get(npub).filter(|v| v.known).and_then(|v| v.st) else { return pic };
+    let d = (size * 0.34).clamp(9., 18.);
+    div()
+        .relative()
+        .flex_shrink_0()
+        .size(px(size))
+        .child(pic)
+        .child(dot(Some(st), d, ring).absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)))
+        .into_any_element()
 }
 
 /// Whether their game takes joiners (and if it is full): only where this device holds the
@@ -278,6 +459,7 @@ pub fn demo(store: &mut Store) {
             0 => vec![Activity::Playing {
                 name: "Chess".into(), // i18n-exempt: fixture data
                 app: None,
+                store: None,
                 details: Some("Ranked match".into()), // i18n-exempt: fixture data
                 state: Some("Round 3 of 5".into()), // i18n-exempt: fixture data
                 start: Some(now - 754_000),
@@ -301,6 +483,6 @@ pub fn demo(store: &mut Store) {
             _ => Vec::new(),
         };
         let devices = vec![if i % 4 == 1 { "phone" } else { "desktop" }.to_string()];
-        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, since: Some(now) });
+        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now) });
     }
 }

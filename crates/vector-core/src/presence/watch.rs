@@ -51,6 +51,9 @@ pub struct View {
     pub devices: Vec<String>,
     pub act: Vec<Activity>,
     pub voice: Option<VoiceAt>,
+    /// In a one-to-one call.
+    #[serde(default)]
+    pub call: bool,
     /// When the oldest live device came online (ms).
     pub since: Option<u64>,
 }
@@ -232,6 +235,7 @@ fn merge(p: &Person, now: u64) -> View {
             }
         }
     }
+    view.call = devices.iter().any(|s| s.content.call);
     view.voice = devices.iter().find_map(|s| {
         let h = s.content.voice.as_deref()?;
         let key = p.keys.get(s.key)?;
@@ -529,7 +533,7 @@ mod tests {
     }
 
     fn game() -> Activity {
-        Activity::Playing { name: "Chess".into(), app: None, details: None, state: None, start: None, end: None, party: None, loc: None, join: None }
+        Activity::Playing { name: "Chess".into(), app: None, store: None, details: None, state: None, start: None, end: None, party: None, loc: None, join: None }
     }
 
     #[test]

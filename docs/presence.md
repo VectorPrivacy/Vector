@@ -22,16 +22,20 @@ ten minutes either side of midnight.
 
 | `d` | Signed by | Content | Expiry |
 | --- | --- | --- | --- |
-| 16 hex chars (a device's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, since, voice, act[], off}` | 12 min, re-signed every 5 min |
+| 16 hex chars (a device's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, since, voice, call, act[], off}` | 12 min, re-signed every 5 min |
 | `reseed`, `reseed:<n>` | the old `P_e` | base64 `[gen u32][entries]`, entry = `idx(8) ‖ ChaCha20-Poly1305(X‖v)`, padded to 64 | 30 days |
 | `card` | a key derived from the seed per Community | NIP-44 v2 under `HKDF(epoch_key, "card")`: the member's own signed event holding the grant | 30 days, re-posted weekly |
 
 Tags: `n` (a counter that moves only when the content does, so heartbeats skip the decrypt),
 `expiration`, and `z` (`H(old view key)` on envelopes, `H(epoch_key, member)` on cards).
 `st` is `online`, `idle` or `dnd`; offline is the absence of a live slot, or `off: true`. A delegate
-slot carries no `st` and never makes anyone look online. Activities: `playing` (name, details,
-state, start/end, party, `loc = H(instance topic, e)`, join) and `listening` (title, artist, album,
-dur, anchor, pos, paused). Payloads over 2 KB are dropped before decrypt.
+slot carries no `st` and never makes anyone look online. `voice` is `H(channel id, e)`, so only viewers holding that
+channel can name it or join; `call: true` is a one-to-one call and never says with whom. Each has
+its own Contacts/Communities reach. Activities: `playing` (name, `store` = the App Store listing id,
+details, state, start/end, party, `loc = H(instance topic, e)`, join) and `listening` (title,
+artist, album, dur, anchor, pos, paused). A viewer shows a store game's name and icon from its own
+catalogue, never from the slot, and opens its listing on tap. Payloads over 2 KB are dropped
+before decrypt.
 
 ## Grants
 
