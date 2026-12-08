@@ -135,6 +135,21 @@ fn send(on: HashSet<String>, pinned: Vec<String>) {
     vector_core::presence::watch(on.into_iter().collect(), pinned);
 }
 
+/// The devices someone is live on, as a reader says them: "Desktop, Mobile".
+pub fn devices_line(view: &View) -> Option<String> {
+    let names: Vec<String> = view
+        .devices
+        .iter()
+        .filter_map(|d| match d.as_str() {
+            "desktop" => Some(t::presence_device_desktop().to_string()),
+            "phone" => Some(t::presence_device_mobile().to_string()),
+            "web" => Some(t::presence_device_web().to_string()),
+            _ => None,
+        })
+        .collect();
+    (!names.is_empty()).then(|| names.join(", "))
+}
+
 /// What someone is doing, in a line: their game, their track, or the voice channel they're in.
 pub fn activity_line(store: &Store, view: &View) -> Option<String> {
     if view.st.is_none() {
@@ -285,6 +300,7 @@ pub fn demo(store: &mut Store) {
             }],
             _ => Vec::new(),
         };
-        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, act, voice: None, since: Some(now) });
+        let devices = vec![if i % 4 == 1 { "phone" } else { "desktop" }.to_string()];
+        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, since: Some(now) });
     }
 }

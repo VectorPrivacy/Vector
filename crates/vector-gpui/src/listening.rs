@@ -63,6 +63,42 @@ pub fn is_music_app(player: &str) -> bool {
     !NEVER.iter().any(|n| p.contains(n)) && MUSIC_APPS.iter().any(|m| p.contains(m))
 }
 
+/// The player id Vector's own music player reports under.
+pub const OWN_PLAYER: &str = "vector";
+
+/// What Vector's own player is on, and when it was read (ms); it wins over other apps while it plays.
+static OWN: Mutex<Option<(Track, u64)>> = Mutex::new(None);
+
+/// The same track, playing or paused alike, and where it stands within 2 s of where it should.
+fn steady(a: &Track, at: u64, b: &Track, now: u64) -> bool {
+    let predicted = if a.playing { a.position_ms + now.saturating_sub(at) } else { a.position_ms };
+    a.player == b.player && a.title == b.title && a.artist == b.artist && a.playing == b.playing && predicted.abs_diff(b.position_ms) <= 2_000
+}
+
+/// Vector's own player, read on each redraw: only a change reaches [`report`].
+pub fn own(track: Option<Track>) {
+    let now = vector_core::clock::now_ms();
+    let mut held = OWN.lock().unwrap_or_else(|e| e.into_inner());
+    let same = match (&*held, &track) {
+        (None, None) => true,
+        (Some((a, at)), Some(b)) => steady(a, *at, b, now),
+        _ => false,
+    };
+    if same {
+        return;
+    }
+    *held = track.clone().map(|t| (t, now));
+    drop(held);
+    if !wanted() {
+        return;
+    }
+    send(track.filter(|t| t.playing || LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(l, _)| l.player == OWN_PLAYER)));
+}
+
+fn own_playing() -> bool {
+    OWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(t, _)| t.playing)
+}
+
 /// The last track reported, and when (ms), so a steady track sends nothing.
 static LAST: Mutex<Option<(Track, u64)>> = Mutex::new(None);
 
@@ -74,19 +110,19 @@ pub fn wanted() -> bool {
 /// A player's latest. Sends a change, a pause or resume, or a seek of over 2 s; a track that
 /// simply plays on is drawn by viewers from where it started.
 pub fn report(track: Option<Track>) {
-    let track = track.filter(|t| is_music_app(&t.player) && !t.title.trim().is_empty());
+    if own_playing() {
+        return;
+    }
+    send(track.filter(|t| is_music_app(&t.player)));
+}
+
+fn send(track: Option<Track>) {
+    let track = track.filter(|t| !t.title.trim().is_empty());
     let now = vector_core::clock::now_ms();
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     let unchanged = match (&*last, &track) {
         (None, None) => true,
-        (Some((a, at)), Some(b)) => {
-            let predicted = if a.playing { a.position_ms + now.saturating_sub(*at) } else { a.position_ms };
-            a.player == b.player
-                && a.title == b.title
-                && a.artist == b.artist
-                && a.playing == b.playing
-                && predicted.abs_diff(b.position_ms) <= 2_000
-        }
+        (Some((a, at)), Some(b)) => steady(a, *at, b, now),
         _ => false,
     };
     if unchanged {

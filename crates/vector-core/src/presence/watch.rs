@@ -46,6 +46,9 @@ pub struct View {
     pub st: Option<St>,
     /// Every live slot is a phone.
     pub mobile: bool,
+    /// The kinds of device they're live on (`desktop`, `phone`, `web`, `bot`), each once.
+    #[serde(default)]
+    pub devices: Vec<String>,
     pub act: Vec<Activity>,
     pub voice: Option<VoiceAt>,
     /// When the oldest live device came online (ms).
@@ -215,6 +218,10 @@ fn merge(p: &Person, now: u64) -> View {
         return view;
     }
     view.mobile = devices.iter().all(|s| s.content.dev.as_deref() == Some("phone"));
+    let mut kinds: Vec<String> = devices.iter().filter_map(|s| s.content.dev.clone()).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    view.devices = kinds;
     view.since = devices.iter().filter_map(|s| s.content.since).min();
     let mut seen_kinds = HashSet::new();
     // Delegates' activities show only beside a live device: they never make anyone look online.

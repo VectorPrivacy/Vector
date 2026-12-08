@@ -875,6 +875,9 @@ pub fn dialog_button(id: &'static str, label: SharedString, primary: bool) -> gp
 }
 
 /// `#popup-container.active` and its `.popup`. `answer(true)` confirms.
+/// The widest an info or alert popup grows.
+pub const POPUP_MAX_W: f32 = 520.;
+
 pub fn popup(
     p: &Popup,
     answer: impl Fn(bool, &mut Window, &mut App) + 'static + Clone,
@@ -974,7 +977,8 @@ pub fn popup(
             .px(px(10.))
             .bg(ca(0, 0, 0, 0.85))
             .occlude()
-            .child(card)
+            // A reading width on a wide window; a narrow one gives the card all it has.
+            .child(div().w_full().max_w(px(POPUP_MAX_W)).flex().justify_center().child(card))
             // `.popup-container`: the dimming fades in over 0.2 s; the card itself shows at once.
             .with_animation(
                 "popup-dim",

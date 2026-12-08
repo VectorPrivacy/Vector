@@ -1498,11 +1498,77 @@ fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+fn presence_audiences() -> &'static [crate::kit::Choice] {
+    crate::kit::choices("presence_audience", || vec![
+        crate::kit::Choice { value: "public", label: crate::kit::interned(&t::settings_presence_audience_public()) },
+        crate::kit::Choice { value: "private", label: crate::kit::interned(&t::settings_presence_audience_private()) },
+    ])
+}
+
+/// A grid cell's tick box, dimmed and inert when its column is off.
+fn tick(id: &'static str, on: bool, enabled: bool, key: &'static str, bag: &OnAct) -> AnyElement {
+    div()
+        .id(id)
+        .role(gpui::Role::CheckBox)
+        .aria_toggled(on.into())
+        .size(px(22.))
+        .rounded(px(6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(on, |d| d.bg(c(ACCENT)))
+        .when(!on, |d| d.border_2().border_color(c(0x3a3a3a)))
+        .when(!enabled, |d| d.opacity(0.3))
+        .when(enabled, |d| d.cursor_pointer().on_click(click(bag, move || Act::Toggle(key, !on))))
+        .children(on.then(|| svg().path("icons/check.svg").size(px(14.)).text_color(c(0x000000))))
+        .into_any_element()
+}
+
+/// Status and Activity: who sees it, then an allowlist of what each audience sees you doing.
 fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let private = s.on.get("presence_private").copied().unwrap_or(false);
+    let audience = dropdown("presence-audience", presence_audiences(), if private { "private" } else { "public" }, s, on);
+    let col = |text: SharedString| div().w(px(110.)).flex().justify_center().child(text);
+    let header = div()
+        .flex()
+        .items_center()
+        .pb(px(8.))
+        .border_b_1()
+        .border_color(c(DIVIDER))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(c(0x8a8a8a))
+        .child(div().flex_1().child(t::settings_presence_doing().to_uppercase()))
+        .child(col(t::settings_presence_contacts()))
+        .child(col(t::settings_presence_communities()));
+    let rows: [(&'static str, SharedString, Option<SharedString>, [(&'static str, &'static str); 2]); 3] = [
+        ("playing", t::settings_presence_playing(), None, [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
+        ("voice", t::settings_presence_voice(), None, [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
+        ("listening", t::settings_presence_listening(), Some(t::settings_presence_listening_hint()), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
+    ];
+    let mut grid = div().flex().flex_col().px(px(14.)).pt(px(10.)).pb(px(4.)).rounded(px(12.)).bg(c(0x0f0f0f)).child(header);
+    let last = rows.len() - 1;
+    for (i, (_, label, hint, cells)) in rows.into_iter().enumerate() {
+        let mut name = div().flex_1().flex().items_baseline().gap(px(8.)).text_size(px(16.)).text_color(c(0xffffff)).child(label);
+        if let Some(hint) = hint {
+            name = name.child(div().text_size(px(12.)).text_color(c(0x8a8a8a)).child(hint));
+        }
+        let mut row = div().min_h(px(46.)).flex().items_center().when(i < last, |d| d.border_b_1().border_color(c(DIVIDER))).child(name);
+        for (k, (id, key)) in cells.into_iter().enumerate() {
+            let value = s.on.get(key).copied().unwrap_or(false);
+            let enabled = k == 0 || !private;
+            row = row.child(div().w(px(110.)).flex().justify_center().child(tick(id, value, enabled, key, on)));
+        }
+        grid = grid.child(row);
+    }
     div()
         .flex()
         .flex_col()
-        .children(PRESENCE.iter().map(|t| row(s, t.key, on, false)))
+        .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
+        .child(grid)
+        .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
+        // Names Nostr: only for those who asked to see the plumbing.
+        .when(s.on.get("advanced").copied().unwrap_or(false), |d| d.child(row(s, "presence_music_public", on, false)))
         .child(line(
             "presence-reset",
             t::settings_presence_reset(),

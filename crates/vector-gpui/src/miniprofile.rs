@@ -519,8 +519,8 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
 /// Their live status and what they're doing: a game's lines, or a track with its progress.
 fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> gpui::Div {
     let mut head = crate::presence::label(v).to_string();
-    if v.mobile && v.st.is_some() {
-        head = format!("{head} · {}", crate::t::presence_on_phone());
+    if let Some(devices) = crate::presence::devices_line(v).filter(|_| v.st.is_some()) {
+        head = format!("{head} · {devices}"); // i18n-exempt: two phrases joined
     }
     let mut card = div()
         .w_full()

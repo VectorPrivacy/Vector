@@ -11,8 +11,10 @@ presence-dnd-hint = Mutes notifications and calls
 presence-invisible-hint = You'll appear offline
 # The status picker's heading.
 presence-status = Your status
-# Shown beside the status dot when someone's only live device is a phone.
-presence-on-phone = On their phone
+# The devices someone is online on, listed after their status in their mini profile.
+presence-device-desktop = Desktop
+presence-device-mobile = Mobile
+presence-device-web = Web
 
 ## What someone is doing, under their name
 
@@ -43,18 +45,30 @@ presence-block-shared-keep = Keep showing it
 settings-section-presence = Status and Activity
     .keys = presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = Private mode
-settings-toggle-presence-playing-contacts = Show contacts what I'm playing
+settings-toggle-presence-playing-contacts = Show Contacts what I'm playing
 settings-toggle-presence-playing-communities = Show Communities what I'm playing
-settings-toggle-presence-listening-contacts = Show contacts what I'm listening to
+settings-toggle-presence-listening-contacts = Show Contacts what I'm listening to
 settings-toggle-presence-listening-communities = Show Communities what I'm listening to
-settings-toggle-presence-voice-contacts = Show contacts when I'm in voice
+settings-toggle-presence-voice-contacts = Show Contacts when I'm in voice
 settings-toggle-presence-voice-communities = Show Communities when I'm in voice
 settings-toggle-presence-music-public = Share music publicly on Nostr
+settings-presence-audience = Who sees your status
+settings-presence-audience-public = Contacts and Communities
+settings-presence-audience-private = Contacts only
+# The heading over the grid of what Contacts and Communities may see you doing.
+settings-presence-doing = Show what I'm doing
+settings-presence-contacts = Contacts
+settings-presence-communities = Communities
+settings-presence-playing = Playing
+settings-presence-voice = In voice
+settings-presence-listening = Listening
+settings-presence-listening-hint = Music apps only
+settings-presence-dot-note = Your Online, Away or Do Not Disturb dot always shows to whoever sees your status.
 settings-presence-reset = Reset who can see my status
 settings-presence-reset-button = Reset
-settings-presence-reset-done = Everyone who could see your status has been cut off, and your contacts and Communities granted again.
+settings-presence-reset-done = Everyone who could see your status has been cut off, and your Contacts and Communities granted again.
 settings-help-presence = Your status
-settings-help-presence-text = Your contacts and the Communities you're in see whether you're online, away or busy, and what you're playing. It's encrypted for them alone: relays can't tell it's yours. Private mode shows it to your contacts only. Blocking someone hides it from them at once.
+settings-help-presence-text = Your Contacts and the Communities you're in see whether you're Online, Away or Busy, and what you're doing. It's encrypted for them alone: relays can't tell it's yours. Choose Contacts only to keep it from Communities. Blocking someone hides it from them at once.
 settings-help-presence-music = Listening
 settings-help-presence-music-text = Vector reads what a music app is playing, such as Spotify or Apple Music. Browsers, video players and files you open never count. Off until you turn it on. Sharing publicly also tells other Nostr apps, which anyone can read.
 

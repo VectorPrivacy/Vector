@@ -7521,6 +7521,9 @@ impl Render for VectorApp {
         );
         crate::presence::after_frame(window, true);
         self.tick_track(cx);
+        if self.live {
+            crate::listening::own(self.media.borrow().audio.now_playing());
+        }
         #[cfg(target_family = "wasm")]
         self.mirror_place();
         if std::mem::take(&mut self.translate_auto_due) {
@@ -21163,6 +21166,17 @@ impl VectorApp {
                         }
                         self.autolock = crate::autolock::Config::from_settings(Some(value), self.autolock.hidden);
                         autolock_ops::poke(&self.autolock_poke);
+                    }
+                    "presence-audience" => {
+                        let private = value == "private";
+                        s.on.insert("presence_private", private);
+                        if self.live && let Err(e) = crate::settings::presence_apply("presence_private", private) {
+                            s.on.insert("presence_private", !private);
+                            cx.spawn(async move |this, cx| {
+                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                            })
+                            .detach();
+                        }
                     }
                     "notif-privacy" => {
                         s.notif_privacy = value.to_string();

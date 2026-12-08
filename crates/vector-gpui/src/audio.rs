@@ -281,6 +281,24 @@ impl Audio {
         })
     }
 
+/// The music Vector itself is playing: only a file tagged with its title and artist, so a
+    /// voice message or a bare recording never shows as Listening.
+    pub fn now_playing(&self) -> Option<crate::listening::Track> {
+        let att = self.active.as_deref()?;
+        let p = self.players.get(att)?;
+        let t = self.tags(att)?;
+        let (title, artist) = (t.title.clone()?, t.artist.clone()?);
+        Some(crate::listening::Track {
+            player: crate::listening::OWN_PLAYER.to_string(),
+            title,
+            artist: Some(artist),
+            album: t.album.clone(),
+            duration_ms: p.duration,
+            position_ms: p.position(),
+            playing: p.playing,
+        })
+    }
+
     pub fn tags(&self, att: &str) -> Option<&Arc<Tags>> {
         self.tags.get(att).and_then(|t| t.as_ref())
     }
