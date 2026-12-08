@@ -588,7 +588,15 @@ async fn shutdown(v: Arc<Voice>) {
 /// Start or stop sending our camera or screen to whoever watches (CORD-07 §6). Video is judged
 /// by every receiver; we refuse here too, so a member without it isn't left sending to no one.
 pub fn set_video(kind: crate::calls::wire::VideoKind, on: bool) -> Result<(), String> {
-    let v = live().ok_or("Not in a call")?;
+    send_video(live().ok_or("Not in a call")?, kind, on)
+}
+
+/// [`set_video`] for this account's call in `channel_hex`, when it is in several.
+pub fn set_video_in(channel_hex: &str, kind: crate::calls::wire::VideoKind, on: bool) -> Result<(), String> {
+    send_video(live_in(channel_hex).ok_or("Not in that call")?, kind, on)
+}
+
+fn send_video(v: Arc<Voice>, kind: crate::calls::wire::VideoKind, on: bool) -> Result<(), String> {
     if on && !may_video(&held(&v.community)?, &v.channel, &v.me) {
         return Err("You can't share video in this channel".into());
     }

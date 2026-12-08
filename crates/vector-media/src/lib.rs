@@ -19,6 +19,9 @@ use vector_core::calls::rate::{LinkHolds, HOLD_PROBE_EVERY};
 use vector_core::calls::wire::{pack, unpack};
 pub use vector_core::calls::{ENGINE_RATE, FRAME};
 
+#[cfg(feature = "video")]
+pub mod video;
+
 /// A frame carries no audio: its sender is muted or silent.
 const FLAG_MUTED: u16 = 1;
 /// A frame of a shared screen's sound, not the voice.
@@ -522,7 +525,10 @@ impl CallPlatform for Headless {
         Ok(Box::new(Shared(Engine::new())))
     }
 
-    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {}
+    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {
+        #[cfg(feature = "video")]
+        video::set_taker(_taker);
+    }
 }
 
 /// Make this process's voice Channel calls headless. Once per process; later calls do nothing.
