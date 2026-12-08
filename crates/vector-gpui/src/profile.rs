@@ -792,17 +792,21 @@ pub fn pane(
         } else {
             lines.into_any_element()
         });
-        if !mine {
-            let join = if let Some(full) = crate::presence::joinable(v) {
-                let button = crate::presence::join_button("profile-join", full);
-                Some(if full { button } else { button.on_click(click(on, Act::JoinGame)) })
-            } else {
-                crate::presence::voice_join(store, v)
-                    .map(|(community, channel)| crate::presence::join_button("profile-join-voice", false).on_click(click(on, Act::JoinVoice(community, channel))))
-            };
-            if let Some(join) = join {
-                body = body.child(div().flex().justify_center().child(join));
+        // The Rich Presence card: the game or track, with its Join inside.
+        let join = (!mine).then(|| crate::presence::joinable(v)).flatten().map(|full| {
+            let button = crate::presence::join_button("profile-join", full).w_full();
+            if full { button } else { button.on_click(click(on, Act::JoinGame)) }.into_any_element()
+        });
+        match crate::presence::rich_card(store, v, 300., 0x141414, join) {
+            Some(card) => body = body.child(div().mb(px(10.)).flex().justify_center().child(card)),
+            None if !mine => {
+                if let Some((community, channel)) = crate::presence::voice_join(store, v) {
+                    body = body.child(div().flex().justify_center().child(
+                        crate::presence::join_button("profile-join-voice", false).on_click(click(on, Act::JoinVoice(community, channel))),
+                    ));
+                }
             }
+            None => {}
         }
     }
     // #profile-badges: empty, its margin collapses into the options'.

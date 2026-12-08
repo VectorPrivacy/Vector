@@ -341,34 +341,146 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
                 .children(device_icons(view, 13., crate::theme::white_a(0.55))),
         );
     if let Some(row) = activity_row(store, view, "profile-activity", 14., open) {
-        col = col.child(row);
+        col = col.child(row.max_w(px(320.)));
     }
-    for l in game_lines(view) {
-        col = col.child(div().text_size(px(12.5)).text_color(crate::theme::white_a(0.6)).child(l));
+    col
+}
+
+/// The Rich Presence card under the "Playing …" or "Listening to …" line: a dense rectangle
+/// holding the app's square icon, its title (scrolling when too long), the lines that wrap,
+/// a track's progress and the Join button. None for a call or nothing at all.
+pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<AnyElement>) -> Option<Div> {
+    view.st?;
+    const ICON: f32 = 52.;
+    const PAD: f32 = 10.;
+    const GAP: f32 = 10.;
+    let text_w = width - 2. * PAD - ICON - GAP;
+    let soft = crate::theme::white_a(0.62);
+    let faint = crate::theme::white_a(0.42);
+    let tile = |face: AnyElement| {
+        let radius = ICON * 0.225;
+        div()
+            .relative()
+            .size(px(ICON))
+            .flex_shrink_0()
+            .rounded(px(radius))
+            .overflow_hidden()
+            .bg(c(0x161616))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(face)
+            .child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(crate::theme::white_a(0.07)))
+    };
+    let glyph = |path: &'static str| gpui::svg().path(path).size(px(ICON * 0.5)).text_color(crate::theme::white_a(0.55)).into_any_element();
+    let mut lines = div().flex_1().min_w_0().flex().flex_col().gap(px(1.));
+    let icon;
+    if let Some(Activity::Playing { name, details, state, party, .. }) = view.act.iter().find(|a| matches!(a, Activity::Playing { .. })) {
+        let game = store_game(store, view);
+        icon = match game.as_ref().and_then(|g| g.icon.clone()) {
+            Some(p) => tile(gpui::StyledImage::object_fit(crate::pic::img(p).size_full(), gpui::ObjectFit::Cover).into_any_element()),
+            None => tile(glyph("icons/gamepad.svg")),
+        };
+        let title = game.map(|g| g.name).unwrap_or_else(|| name.clone());
+        lines = lines.child(marquee("rp-title", title, 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
+        lines = lines.children(details.clone().map(|d| div().text_size(px(12.5)).line_height(px(16.)).text_color(soft).child(d)));
+        lines = lines.children(state.clone().map(|s| div().text_size(px(12.)).line_height(px(16.)).text_color(soft).child(s)));
+        if let Some([n, max]) = party {
+            lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
+        }
+    } else if let Some(Activity::Listening { title, artist, album, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
+        icon = tile(glyph("ui/call-headset.svg"));
+        lines = lines.child(marquee("rp-title", title.clone(), 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
+        lines = lines.children(artist.clone().map(|a| marquee("rp-artist", a, 12.5, gpui::FontWeight::NORMAL, soft, text_w, bg)));
+        lines = lines.children(album.clone().map(|a| marquee("rp-album", a, 12., gpui::FontWeight::NORMAL, faint, text_w, bg)));
+    } else {
+        return None;
     }
+    let mut card = div()
+        .w(px(width))
+        .p(px(PAD))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .rounded(px(12.))
+        .bg(c(bg))
+        .border_1()
+        .border_color(crate::theme::white_a(0.06))
+        .child(div().flex().items_center().gap(px(GAP)).child(icon).child(lines));
     if let Some((frac, at, len)) = track_progress(view, store.now_ms()) {
-        col = col.child(
+        card = card.child(
             div()
-                .mt(px(4.))
-                .w(px(220.))
                 .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_size(px(11.))
-                .text_color(crate::theme::white_a(0.45))
-                .child(at)
+                .flex_col()
+                .gap(px(3.))
                 .child(
                     div()
-                        .flex_1()
                         .h(px(3.))
+                        .w_full()
                         .rounded(px(2.))
                         .bg(crate::theme::white_a(0.1))
                         .child(div().h_full().rounded(px(2.)).bg(c(ONLINE)).w(gpui::relative(frac.clamp(0., 1.)))),
                 )
-                .child(len),
+                .child(div().flex().justify_between().text_size(px(10.5)).text_color(faint).child(at).child(len)),
         );
     }
-    col
+    Some(card.children(join))
+}
+
+/// One line of text that never wraps: as is when it fits, otherwise scrolling left on a loop,
+/// with a pause at its start and both edges faded into the card.
+fn marquee(id: &'static str, text: String, size: f32, weight: gpui::FontWeight, colour: Hsla, avail: f32, bg: u32) -> AnyElement {
+    use gpui::AnimationExt as _;
+    let line_h = (size * 1.3).round();
+    // A generous width estimate: a copy's box is this wide, so the loop's seam never overlaps.
+    let est = text.chars().count() as f32 * size * 0.58;
+    if est <= avail {
+        return div().w_full().truncate().text_size(px(size)).line_height(px(line_h)).font_weight(weight).text_color(colour).child(text).into_any_element();
+    }
+    const GAP: f32 = 32.;
+    const SPEED: f32 = 30.;
+    let span = est + GAP;
+    let secs = span / SPEED;
+    let hold = 1.6 / (secs + 1.6);
+    let copy = |t: String| div().w(px(span)).flex_shrink_0().whitespace_nowrap().child(t);
+    let fade = |left: bool| {
+        let (a, b) = if left { (c(bg), c(bg).opacity(0.)) } else { (c(bg).opacity(0.), c(bg)) };
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(14.))
+            .when(left, |d| d.left_0())
+            .when(!left, |d| d.right_0())
+            .bg(gpui::linear_gradient(90., gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))
+    };
+    div()
+        .relative()
+        .w_full()
+        .h(px(line_h))
+        .overflow_hidden()
+        .text_size(px(size))
+        .line_height(px(line_h))
+        .font_weight(weight)
+        .text_color(colour)
+        .child(
+            div().absolute().top_0().left_0().flex().child(copy(text.clone())).child(copy(text)).with_animation(
+                id,
+                gpui::Animation::new(std::time::Duration::from_secs_f32(secs + 1.6)).repeat(),
+                move |d, t| {
+                    let run = ((t - hold) / (1. - hold)).max(0.);
+                    d.left(px(-span * run))
+                },
+            ),
+        )
+        // The left edge fades in only once the title is moving, so its first letter starts clear.
+        .child(fade(true).with_animation(
+            (id, 1usize),
+            gpui::Animation::new(std::time::Duration::from_secs_f32(secs + 1.6)).repeat(),
+            move |d, t| d.opacity((((t - hold) / (1. - hold)) * 12.).clamp(0., 1.)),
+        ))
+        .child(fade(false))
+        .into_any_element()
 }
 
 /// What someone is doing, in a line: their game, their track, or the call they're in.
@@ -407,7 +519,13 @@ pub fn store_game(store: &Store, view: &View) -> Option<StoreGame> {
         _ => None,
     })?;
     let app = crate::backend::market::find(&id).or_else(|| store.fixture_market.iter().find(|a| a.id == id).cloned())?;
-    let icon = app.icon_cached.as_deref().map(std::path::PathBuf::from).map(|p| if p.is_relative() { store.media_root.join(p) } else { p });
+    // Only a file that's there: a missing one would draw an empty tile, not the controller.
+    let icon = app
+        .icon_cached
+        .as_deref()
+        .map(std::path::PathBuf::from)
+        .map(|p| if p.is_relative() { store.media_root.join(p) } else { p })
+        .filter(|p| p.is_file());
     Some(StoreGame { id, name: app.name, icon })
 }
 
@@ -552,20 +670,6 @@ pub fn track_progress(view: &View, now_ms: u64) -> Option<(f32, String, String)>
     })
 }
 
-/// The in-game lines under a game's name: details, state, then the party's size.
-pub fn game_lines(view: &View) -> Vec<String> {
-    let mut out = Vec::new();
-    for a in &view.act {
-        if let Activity::Playing { details, state, party, .. } = a {
-            out.extend(details.clone());
-            out.extend(state.clone());
-            if let Some([n, max]) = party {
-                out.push(t::presence_party(*n as i64, *max as i64).to_string());
-            }
-        }
-    }
-    out
-}
 
 // ============================================================================
 // Idle
@@ -616,8 +720,16 @@ pub fn demo(store: &mut Store) {
         return;
     }
     let now = store.now_ms();
+    // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere.
+    let only = std::env::var("VECTOR_PRESENCE").unwrap_or_default();
+    let game_id = store.fixture_market.first().map(|a| a.id.clone());
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
+        let i = match only.as_str() {
+            "game" => 0,
+            "music" => 3,
+            _ => i,
+        };
         let st = match i % 5 {
             0 | 3 => Some(St::Online),
             1 => Some(St::Idle),
@@ -628,17 +740,17 @@ pub fn demo(store: &mut Store) {
             0 => vec![Activity::Playing {
                 name: "Chess".into(), // i18n-exempt: fixture data
                 app: None,
-                store: None,
-                details: Some("Ranked match".into()), // i18n-exempt: fixture data
+                store: game_id.clone(),
+                details: Some("Ranked match against the club champion, best of five".into()), // i18n-exempt: fixture data
                 state: Some("Round 3 of 5".into()), // i18n-exempt: fixture data
                 start: Some(now - 754_000),
                 end: None,
                 party: Some([2, 4]),
-                loc: None,
-                join: None,
+                loc: Some("demo".into()), // i18n-exempt: fixture data
+                join: Some("members".into()), // i18n-exempt: fixture data
             }],
             3 => vec![Activity::Listening {
-                title: "Midnight City".into(), // i18n-exempt: fixture data
+                title: "Midnight City (Extended Version, Remastered for the Anniversary Edition)".into(), // i18n-exempt: fixture data
                 artist: Some("M83".into()), // i18n-exempt: fixture data
                 album: Some("Hurry Up, We're Dreaming".into()), // i18n-exempt: fixture data
                 dur: 243_000,

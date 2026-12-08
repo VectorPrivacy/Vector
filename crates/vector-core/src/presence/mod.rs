@@ -388,12 +388,18 @@ pub fn set_background(background: bool) {
 /// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
 pub fn set_playing(playing: Option<publish::Playing>) {
     let _rt = on_backend("set_playing");
+    // Capped here as viewers cap it: an app's oversized text must not cost the slot.
+    let playing = playing.and_then(|mut p| {
+        p.activity = p.activity.sanitized()?;
+        Some(p)
+    });
     publish::update(|i| i.playing = playing);
 }
 
 /// The track a music player reports, or none. Only reported when Listening is on.
 pub fn set_listening(track: Option<Activity>) {
     let _rt = on_backend("set_listening");
+    let track = track.and_then(Activity::sanitized);
     music_public(track.clone());
     publish::update(|i| i.listening = track);
 }

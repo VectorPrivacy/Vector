@@ -283,7 +283,7 @@ async fn tick(client: &Client) -> Duration {
                 slot_state.n += 1;
             }
             let Some(content) = content else { continue };
-            match wire::slot_event(&seed.day_keys(day), &view, day, &slot, slot_state.n, &content, now_s, wire::EXPIRY_SECS) {
+            match build_slot(&seed, &view, day, &slot, slot_state.n, &content, now_s) {
                 Ok(ev) => out.push(ev),
                 Err(e) => crate::log_warn!("[Presence] building a slot failed: {e}"),
             }
@@ -306,6 +306,19 @@ async fn tick(client: &Client) -> Duration {
         send(client, ev).await;
     }
     next.max(Duration::from_millis(250))
+}
+
+/// A slot for `content`; one too big for the cap drops its activities rather than going unsent,
+/// so the dot stays live whatever an app put in its details.
+fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, slot: &str, n: u64, content: &Content, now_s: u64) -> Result<Event, String> {
+    match wire::slot_event(&seed.day_keys(day), view, day, slot, n, content, now_s, wire::EXPIRY_SECS) {
+        Err(e) if !content.act.is_empty() => {
+            crate::log_warn!("[Presence] {e}: sent without activities");
+            let bare = Content { act: Vec::new(), ..content.clone() };
+            wire::slot_event(&seed.day_keys(day), view, day, slot, n, &bare, now_s, wire::EXPIRY_SECS)
+        }
+        r => r,
+    }
 }
 
 async fn run() {
@@ -350,6 +363,52 @@ mod tests {
 
     /// Online is the automatic mode: only it turns Away when idle and back on input. A chosen
     /// Away, Do Not Disturb or Invisible stays put whatever the input does.
+    /// An app's oversized text is capped before it's sent, and a slot over the size cap still
+    /// goes out, without its activities, so the device never reads offline over it.
+    #[test]
+    fn oversized_activities_degrade_not_silence() {
+        let big = "x".repeat(3000);
+        let capped = Activity::Playing {
+            name: big.clone(),
+            app: None,
+            store: None,
+            details: Some(big.clone()),
+            state: Some(big.clone()),
+            start: Some(u64::MAX),
+            end: Some(1),
+            party: Some([9, 4]),
+            loc: None,
+            join: None,
+        }
+        .sanitized()
+        .unwrap();
+        let Activity::Playing { name, details, start, end, party, .. } = &capped else { unreachable!() };
+        assert!(name.chars().count() <= 64 && details.as_ref().unwrap().chars().count() <= 64);
+        assert_eq!((*start, *end, *party), (None, Some(1), None));
+
+        let seed = crate::presence::keys::Root::generate().seed(Audience::Contacts, 0);
+        let view = seed.view();
+        // Even unsanitised, a slot over 2 KB is sent bare rather than not at all.
+        let raw = Activity::Listening {
+            title: big.clone(),
+            artist: None,
+            album: None,
+            dur: 1,
+            anchor: 0,
+            pos: 0,
+            paused: false,
+            art: None,
+            src: None,
+            player: None,
+        };
+        let content = Content { v: 1, st: Some(St::Online), act: vec![raw], ..Default::default() };
+        let ev = build_slot(&seed, &view, 3, "slot", 1, &content, 1_000).expect("degrades, still sends");
+        let plain = wire::open(&view.content_key(3), &ev.content).unwrap();
+        let back = Content::parse(&plain).unwrap();
+        assert_eq!(back.st, Some(St::Online));
+        assert!(back.act.is_empty());
+    }
+
     #[test]
     fn a_hidden_device_kind_is_never_sent() {
         let seed = crate::presence::keys::Root::generate().seed(Audience::Contacts, 0);

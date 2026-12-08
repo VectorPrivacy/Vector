@@ -19,6 +19,10 @@ pub const MAX_CONTENT_B64: usize = 2048 * 4 / 3 + 200;
 pub const MAX_PLAINTEXT: usize = 2048;
 const TEXT_CAP: usize = 64;
 const MUSIC_CAP: usize = 128;
+/// The largest party a game may claim.
+const MAX_PARTY: u32 = 1000;
+/// Timestamps (ms) past 2100 are nonsense.
+const LATEST_MS: u64 = 4_102_444_800_000;
 pub const RESEED_D: &str = "reseed";
 pub const CARD_D: &str = "card";
 /// The d=vector app-data rumor's content `type` for a contact grant.
@@ -123,7 +127,7 @@ impl Activity {
     /// Plain text only: control characters and line breaks out, each field capped.
     pub fn sanitized(mut self) -> Option<Activity> {
         match &mut self {
-            Activity::Playing { name, app, store, details, state, loc, join, .. } => {
+            Activity::Playing { name, app, store, details, state, start, end, party, loc, join } => {
                 *name = clean(name, TEXT_CAP);
                 *details = details.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
                 *state = state.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
@@ -133,9 +137,18 @@ impl Activity {
                 if !matches!(join.as_deref(), Some("members" | "public")) {
                     *join = None;
                 }
+                *party = party.filter(|[n, max]| (1..=MAX_PARTY).contains(max) && n <= max);
+                *start = start.filter(|t| *t <= LATEST_MS);
+                *end = end.filter(|t| *t <= LATEST_MS && start.is_none_or(|s| *t >= s));
                 (!name.is_empty()).then_some(())?;
             }
-            Activity::Listening { title, artist, album, src, player, art, .. } => {
+            Activity::Listening { title, artist, album, src, player, art, dur, anchor, pos, .. } => {
+                // A day-long "track" or a clock past 2100 is noise, not music.
+                *dur = (*dur).min(24 * 3_600_000);
+                *anchor = (*anchor).min(LATEST_MS);
+                if *dur > 0 {
+                    *pos = (*pos).min(*dur);
+                }
                 *title = clean(title, MUSIC_CAP);
                 *artist = artist.as_deref().map(|s| clean(s, MUSIC_CAP)).filter(|s| !s.is_empty());
                 *album = album.as_deref().map(|s| clean(s, MUSIC_CAP)).filter(|s| !s.is_empty());
