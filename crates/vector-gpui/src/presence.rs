@@ -800,7 +800,8 @@ pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement 
     if st.is_none() && !waiting {
         return pic;
     }
-    let d = (size * 0.34).clamp(9., 18.);
+    // Rosters sit dense: the dot is a little larger there to read at a glance.
+    let d = (size * 0.4).clamp(10., 18.);
     div()
         .relative()
         .flex_shrink_0()
