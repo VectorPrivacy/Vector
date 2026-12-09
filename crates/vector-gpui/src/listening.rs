@@ -285,6 +285,7 @@ mod platform {
 
     /// AppleScript for each player: nothing unless it's already running, so it's never launched.
     const SCRIPTS: [(&str, &str); 2] = [
+        // i18n-exempt: AppleScript source
         ("com.spotify.client", r#"if application id "com.spotify.client" is running then
 tell application id "com.spotify.client"
 set d to ASCII character 31
@@ -295,6 +296,7 @@ return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((durati
 end tell
 end if
 return """#),
+        // i18n-exempt: AppleScript source
         ("com.apple.Music", r#"if application id "com.apple.Music" is running then
 tell application id "com.apple.Music"
 set d to ASCII character 31
