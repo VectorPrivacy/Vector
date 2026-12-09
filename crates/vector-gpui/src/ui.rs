@@ -7536,6 +7536,12 @@ impl Render for VectorApp {
         if self.live {
             crate::listening::own(self.media.borrow().audio.now_playing());
         }
+        // Audio work queued from anywhere (a status card's cover, not only the open chat's
+        // timeline) runs from here too: whichever draw sees it first takes it.
+        let queued = std::mem::take(&mut self.media.borrow_mut().audio.queue);
+        if !queued.is_empty() {
+            cx.defer_in(window, move |app, _, cx| app.audio_work(queued, cx));
+        }
         #[cfg(target_family = "wasm")]
         self.mirror_place();
         if std::mem::take(&mut self.translate_auto_due) {
@@ -24016,6 +24022,10 @@ impl VectorApp {
                     None => crate::audio::AudioInputSpec::Held(held),
                 };
                 this.media.borrow_mut().audio.want_tags(&file, &input);
+                let queued = std::mem::take(&mut this.media.borrow_mut().audio.queue);
+                if !queued.is_empty() {
+                    this.audio_work(queued, cx);
+                }
                 cx.notify();
             })
             .ok();
