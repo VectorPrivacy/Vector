@@ -14,15 +14,27 @@ Currently `1`. It goes up when the API gains something new.
 
 ## `vector.presence`
 
-While a Mini App is open, the player's profile shows **Playing &lt;app name&gt;**. `vector.presence`
-adds detail to it:
+While a Mini App is open, the player shows as **Playing &lt;app name&gt;** in chat headers and on
+their profile. `vector.presence` adds a Rich Presence card:
 
-| Line on the profile | Comes from |
+<p align="center">
+  <img src="images/presence-doom-mini.png" width="282" alt="Mini profile with DOOM's Rich Presence card: icon, name, E1M1: Hangar, Hurt Me Plenty, 2 of 4, Join and View Game">
+  &nbsp;&nbsp;
+  <img src="images/presence-doom-profile.png" width="357" alt="Full profile showing Playing DOOM and the same card">
+</p>
+
+| On the card | Comes from |
 | --- | --- |
-| **Playing Star Chess** | Your app's name |
-| Ranked match | `details` |
-| Round 3 of 5 | `state` |
-| 2 of 4, with a **Join** button | `party` and `joinable` |
+| Icon and **DOOM** | Your App Store listing, or the app's package when the viewer holds it; otherwise your manifest name |
+| E1M1: Hangar | `details` |
+| Hurt Me Plenty | `state` |
+| 2 of 4 | `party` |
+| **Join** | `joinable` |
+| **View Game** | Shown for App Store apps |
+
+<p align="center">
+  <img src="images/presence-doom-header.png" width="759" alt="Chat header: alice, Playing DOOM">
+</p>
 
 ### `presence.set(activity)`
 
@@ -100,6 +112,12 @@ calls behave the same either way; the app can't tell who sees its status. Never 
 | Waiting | Playing Dice Race · In the lobby · Waiting for players · 2 of 4 · **Join** |
 | Racing | Playing Dice Race · Racing to 30 · Round 3, 14 points · 2 of 4 · **Join** |
 | Finished | Playing Dice Race · Finished a race · Mo won |
+
+<p align="center">
+  <img src="images/presence-dice-mini.png" width="282" alt="Mini profile with Dice Race's card: Racing to 30, Round 3, 14 points, 2 of 4, Join">
+  &nbsp;&nbsp;
+  <img src="images/presence-dice-profile.png" width="357" alt="Full profile showing Playing Dice Race">
+</p>
 
 The status is one function, `showPresence()`, run on every render:
 
