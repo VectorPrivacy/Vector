@@ -33,8 +33,11 @@ slot carries no `st` and never makes anyone look online. `voice` is `H(channel i
 channel can name it or join; `call: true` is a one-to-one call and never says with whom. Each has
 its own Contacts/Communities reach. Activities: `playing` (name, `store` = the App Store listing id,
 details, state, start/end, party, `loc = H(instance topic, e)`, join) and `listening` (title,
-artist, album, dur, anchor, pos, paused). A viewer shows a store game's name and icon from its own
-catalogue, never from the slot, and opens its listing on tap. Payloads over 2 KB are dropped
+artist, album, dur, anchor, pos, paused, `art.file` = the playing file's SHA-256). A viewer shows a
+store game's name and icon from its own catalogue, never from the slot, and opens its listing on
+tap. Art travels only as hashes: a game's `app` (package hash) and a track's `art.file` (the chat
+attachment's id) let a viewer who already holds that package or file draw its icon or cover;
+everyone else sees the controller or headphones square. Payloads over 2 KB are dropped
 before decrypt.
 
 ## Grants

@@ -423,7 +423,7 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
             lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
         }
     } else if let Some(Activity::Listening { title, artist, album, art, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
-        icon = match art.as_ref().and_then(|a| a.img.as_deref()).and_then(cover) {
+        icon = match art.as_ref().and_then(|a| a.file.as_deref()).and_then(held_cover) {
             Some(img) => tile(crate::pic::img(img).size_full().into_any_element()),
             None => tile(glyph("ui/call-headset.svg")),
         };
@@ -467,30 +467,12 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     }))
 }
 
-thread_local! {
-    /// Covers decoded from slots, by their text: a handful at a time.
-    static COVERS: RefCell<std::collections::HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>> = RefCell::default();
-}
-
-/// A slot's tiny cover, decoded once.
-fn cover(b64: &str) -> Option<std::sync::Arc<gpui::RenderImage>> {
-    COVERS.with(|c| {
-        let mut c = c.borrow_mut();
-        if let Some(hit) = c.get(b64) {
-            return hit.clone();
-        }
-        if c.len() > 32 {
-            c.clear();
-        }
-        let img = vector_core::simd::base64::STANDARD
-            .decode_to_vec(b64)
-            .ok()
-            .and_then(|bytes| crate::media::decode_bounded(&bytes))
-            .filter(|i| i.width() <= 128 && i.height() <= 128)
-            .map(|i| std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(crate::media::to_bgra(i.into_rgba8()))])));
-        c.insert(b64.to_string(), img.clone());
-        img
-    })
+/// The cover of a file this device holds, by its hash (a chat attachment's id): read from its
+/// own tags, so nothing about the image ever travels in a status.
+fn held_cover(file: &str) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    let media = crate::media::shared();
+    let media = media.try_borrow().ok()?;
+    media.audio.tags(file).and_then(|t| t.cover.clone())
 }
 
 /// A Mini App's icon this device already holds, by the package hash its slot names: a game
@@ -799,16 +781,11 @@ pub fn demo(store: &mut Store) {
     // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere.
     let only = std::env::var("VECTOR_PRESENCE").unwrap_or_default();
     let game_id = store.fixture_market.first().map(|a| a.id.clone());
-    // `VECTOR_PRESENCE_GAME=name|details|state`, `VECTOR_PRESENCE_TRACK=title|artist|album|ms` and
-    // `VECTOR_PRESENCE_ART=<image>`: real metadata for review shots.
+    // `VECTOR_PRESENCE_GAME=name|details|state` and `VECTOR_PRESENCE_TRACK=title|artist|album|ms`:
+    // real metadata for review shots.
     let parts = |var: &str| std::env::var(var).ok().map(|v| v.split('|').map(str::to_string).collect::<Vec<_>>());
     let game = parts("VECTOR_PRESENCE_GAME");
     let track = parts("VECTOR_PRESENCE_TRACK");
-    let art = std::env::var_os("VECTOR_PRESENCE_ART")
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| crate::media::decode_bounded(&b))
-        .and_then(|i| crate::audio::share_art(&i))
-        .map(|img| vector_core::presence::wire::Art { th: None, url: None, img: Some(img) });
     let field = |p: &Option<Vec<String>>, i: usize, or: &str| p.as_ref().and_then(|p| p.get(i).cloned()).unwrap_or_else(|| or.to_string());
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
@@ -844,7 +821,7 @@ pub fn demo(store: &mut Store) {
                 anchor: now,
                 pos: 74_000,
                 paused: false,
-                art: art.clone(),
+                art: None,
                 src: Some("system".into()),
                 player: None,
             }],
@@ -858,20 +835,6 @@ pub fn demo(store: &mut Store) {
 #[cfg(test)]
 mod tests {
     use gpui::AssetSource as _;
-
-    /// Even a noisy cover fits a slot, and comes back out as an image.
-    #[test]
-    fn a_shared_cover_fits_and_decodes() {
-        let mut seed = 7u32;
-        let noisy = image::RgbaImage::from_fn(600, 600, |_, _| {
-            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let b = seed.to_le_bytes();
-            image::Rgba([b[0], b[1], b[2], 255])
-        });
-        let b64 = crate::audio::share_art(&image::DynamicImage::ImageRgba8(noisy)).expect("fits at some size");
-        assert!(b64.len() <= vector_core::presence::wire::ART_IMG_MAX);
-        assert!(super::cover(&b64).is_some());
-    }
 
     /// Every icon status draws is one the app ships: "icons/" is the shared Tauri folder and
     /// "ui/" this client's own, and a path in the wrong one draws nothing at all.

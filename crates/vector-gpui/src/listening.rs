@@ -20,8 +20,8 @@ pub struct Track {
     pub duration_ms: u64,
     pub position_ms: u64,
     pub playing: bool,
-    /// Vector's own player: the cover, tiny, as [`vector_core::presence::wire::Art::img`].
-    pub art: Option<String>,
+    /// Vector's own player: the file playing, by hash, so viewers holding it draw its cover.
+    pub file: Option<String>,
 }
 
 /// Dedicated music apps, by a fragment of the id each OS reports. Browsers, video players and
@@ -142,7 +142,7 @@ fn send(track: Option<Track>) {
         anchor: now,
         pos: t.position_ms.min(if t.duration_ms > 0 { t.duration_ms } else { u64::MAX }),
         paused: !t.playing,
-        art: t.art.map(|img| vector_core::presence::wire::Art { th: None, url: None, img: Some(img) }),
+        art: t.file.map(|file| vector_core::presence::wire::Art { th: None, url: None, file: Some(file) }),
         src: Some("system".into()),
         player: Some(t.player),
     });
@@ -196,7 +196,7 @@ mod platform {
             duration_ms,
             position_ms,
             playing: state == "Playing", // i18n-exempt: the player's own field names
-            art: None,
+            file: None,
         })
     }
 
@@ -254,7 +254,7 @@ mod platform {
             duration_ms: (length_us.max(0) / 1000) as u64,
             position_ms: (position_us.max(0) / 1000) as u64,
             playing: status == "Playing", // i18n-exempt: the player's own field names
-            art: None,
+            file: None,
         })
     }
 
@@ -315,7 +315,7 @@ mod platform {
                 duration_ms: ms(timeline.EndTime()?),
                 position_ms: ms(timeline.Position()?),
                 playing: status == Status::Playing,
-                art: None,
+                file: None,
             };
             if t.playing || best.is_none() {
                 best = Some(t);

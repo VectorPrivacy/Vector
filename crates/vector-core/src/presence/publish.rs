@@ -316,17 +316,6 @@ fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, slot: &str, n:
     if content.act.is_empty() {
         return Err(e);
     }
-    // First without cover art, then without activities at all.
-    let mut lean = content.clone();
-    for a in &mut lean.act {
-        if let Activity::Listening { art, .. } = a {
-            *art = None;
-        }
-    }
-    if let Ok(ev) = build(&lean) {
-        crate::log_warn!("[Presence] {e}: sent without cover art");
-        return Ok(ev);
-    }
     crate::log_warn!("[Presence] {e}: sent without activities");
     build(&Content { act: Vec::new(), ..content.clone() })
 }
