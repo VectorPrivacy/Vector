@@ -54,6 +54,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     </dict>
   </array>
   <key>NSMicrophoneUsageDescription</key><string>This is required for sending Voice Messages as well as other voice activities, such as calls.</string>
+  <key>NSAppleEventsUsageDescription</key><string>This is required to show what your music app is playing, when you share Listening in your status.</string>
   <key>NSCameraUsageDescription</key><string>This is required for video calls.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>This is required to receive and save files.</string>
 </dict>

@@ -2191,6 +2191,7 @@ impl VectorApp {
         .detach();
         app.screen = Screen::Booting(web_time::Instant::now());
         Self::start_sweeps(window, cx);
+        Self::start_idle_watch(cx);
         Self::start_memory_census(window, cx);
         Self::perf_arm(window, cx);
         cx.spawn_in(window, async move |this, cx| {

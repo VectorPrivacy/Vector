@@ -197,6 +197,43 @@ static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 pub fn start() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(platform::start);
+    crate::presence::send("listening_catch_up", catch_up);
+}
+
+/// Whether Listening was on at the last look, so turning it on reads the players once.
+static WAS_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Players that announce only changes: read what they're on now, once, when Listening comes on
+/// (at launch too, once the synced settings are in).
+fn catch_up() {
+    let now = wanted();
+    if now && !WAS_WANTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        platform::read_now();
+    } else if !now {
+        WAS_WANTED.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// One line of a player's own script output: state, title, artist, album, duration ms,
+/// position ms and track id, split by U+001F.
+pub fn parse_scripted(player: &str, out: &str) -> Option<Track> {
+    let f: Vec<&str> = out.trim_end_matches(['\n', '\r']).split('\u{1f}').collect();
+    let [state, title, artist, album, dur, pos, id] = f.as_slice() else { return None };
+    if !matches!(*state, "playing" | "paused") || title.is_empty() {
+        return None;
+    }
+    let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
+    Some(Track {
+        player: player.to_string(),
+        title: title.to_string(),
+        artist: some(artist),
+        album: some(album),
+        duration_ms: dur.parse().unwrap_or(0),
+        position_ms: pos.parse().unwrap_or(0),
+        playing: *state == "playing",
+        link: some(id),
+        ..Default::default()
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -244,6 +281,52 @@ mod platform {
             store_id: text(info, "Store URL").as_deref().and_then(super::store_id_of), // i18n-exempt: the player's own field names
             ..Default::default()
         })
+    }
+
+    /// AppleScript for each player: nothing unless it's already running, so it's never launched.
+    const SCRIPTS: [(&str, &str); 2] = [
+        ("com.spotify.client", r#"if application id "com.spotify.client" is running then
+tell application id "com.spotify.client"
+set d to ASCII character 31
+set s to player state as text
+if s is "stopped" then return ""
+set t to current track
+return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((duration of t) as integer as text) & d & ((player position * 1000) as integer as text) & d & (id of t)
+end tell
+end if
+return """#),
+        ("com.apple.Music", r#"if application id "com.apple.Music" is running then
+tell application id "com.apple.Music"
+set d to ASCII character 31
+set s to player state as text
+if s is "stopped" then return ""
+try
+set t to current track
+return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((duration of t * 1000) as integer as text) & d & ((player position * 1000) as integer as text) & d & ""
+end try
+end tell
+end if
+return """#),
+    ];
+
+    /// Asks each running player what it's on, off the UI thread: an Apple Event can block.
+    pub fn read_now() {
+        crate::thread::spawn(|| {
+            let mut found = None;
+            for (player, script) in SCRIPTS {
+                let Ok(out) = std::process::Command::new("/usr/bin/osascript").arg("-e").arg(script).output() else { continue };
+                if let Some(t) = super::parse_scripted(player, &String::from_utf8_lossy(&out.stdout)) {
+                    let playing = t.playing;
+                    found = Some(t);
+                    if playing {
+                        break;
+                    }
+                }
+            }
+            if found.is_some() {
+                super::report(found);
+            }
+        });
     }
 
     pub fn start() {
@@ -306,6 +389,9 @@ mod platform {
         })
     }
 
+    /// The poll already reads the current state.
+    pub fn read_now() {}
+
     fn poll(conn: &Connection) -> Option<Track> {
         let dbus = Proxy::new(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus").ok()?;
         let names: Vec<String> = dbus.call("ListNames", &()).ok()?;
@@ -338,6 +424,9 @@ mod platform {
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
+
+    /// The poll already reads the current state.
+    pub fn read_now() {}
 
     fn poll() -> windows::core::Result<Option<Track>> {
         let manager = Manager::RequestAsync()?.get()?;
@@ -387,11 +476,23 @@ mod platform {
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod platform {
     pub fn start() {}
+    pub fn read_now() {}
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_players_scripted_state_reads_as_a_track() {
+        let t = parse_scripted("com.spotify.client", "playing\u{1f}Just Keep Watching\u{1f}Tate McRae\u{1f}F1 The Album\u{1f}142551\u{1f}119600\u{1f}spotify:track:2yWlGEgEfPot0lv3OAjuG3\n").unwrap();
+        assert_eq!((t.title.as_str(), t.duration_ms, t.position_ms, t.playing), ("Just Keep Watching", 142_551, 119_600, true));
+        assert_eq!(t.link.as_deref(), Some("spotify:track:2yWlGEgEfPot0lv3OAjuG3"));
+        let music = parse_scripted("com.apple.Music", "paused\u{1f}Song\u{1f}\u{1f}\u{1f}200000\u{1f}0\u{1f}").unwrap();
+        assert_eq!((music.artist, music.link, music.playing), (None, None, false));
+        assert!(parse_scripted("com.spotify.client", "").is_none());
+        assert!(parse_scripted("com.spotify.client", "stopped\u{1f}a\u{1f}b\u{1f}c\u{1f}1\u{1f}0\u{1f}x").is_none());
+    }
 
     #[test]
     fn store_ids_from_music_links() {
