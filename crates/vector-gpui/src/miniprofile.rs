@@ -427,6 +427,8 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
         )
         .children(aka.map(|a| sub(a).mt(px(-10.))))
         .child(sub(fingerprint).mt(px(-10.)))
+        // What they're doing now comes before who they are.
+        .children(live)
         .when(!about.is_empty(), |d| {
             d.child(
                 div()
@@ -453,7 +455,6 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
                     }),
             )
         })
-        .children(live)
         .children(roles)
         .child(
             div()
