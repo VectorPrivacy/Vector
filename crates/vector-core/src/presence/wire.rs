@@ -117,6 +117,9 @@ pub enum Activity {
         /// The player, by the app id its OS reports.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         player: Option<String>,
+        /// The track's page on a streaming service ([`super::music::canonical_link`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<String>,
     },
 }
 
@@ -146,7 +149,7 @@ impl Activity {
                 *end = end.filter(|t| *t <= LATEST_MS && start.is_none_or(|s| *t >= s));
                 (!name.is_empty()).then_some(())?;
             }
-            Activity::Listening { title, artist, album, src, player, art, dur, anchor, pos, .. } => {
+            Activity::Listening { title, artist, album, src, player, art, dur, anchor, pos, link, .. } => {
                 // A day-long "track" or a clock past 2100 is noise, not music.
                 *dur = (*dur).min(24 * 3_600_000);
                 *anchor = (*anchor).min(LATEST_MS);
@@ -158,9 +161,10 @@ impl Activity {
                 *album = album.as_deref().map(|s| clean(s, MUSIC_CAP)).filter(|s| !s.is_empty());
                 *src = src.as_deref().map(|s| clean(s, 24));
                 *player = player.as_deref().map(|s| clean(s, 96));
+                *link = link.as_deref().and_then(super::music::canonical_link);
                 if let Some(a) = art.as_mut() {
                     a.th = a.th.as_deref().map(|s| clean(s, 64));
-                    a.url = a.url.as_deref().filter(|u| u.starts_with("https://") && u.len() <= 512).map(str::to_string);
+                    a.url = a.url.as_deref().and_then(super::music::art_ok);
                     a.file = a.file.take().filter(|f| f.len() == 64 && f.bytes().all(|b| b.is_ascii_hexdigit()));
                 }
                 (!title.is_empty()).then_some(())?;
@@ -442,6 +446,7 @@ mod tests {
             art: Some(Art { th: None, url: None, file: Some(file.into()) }),
             src: None,
             player: None,
+            link: None,
         };
         let file_of = |a: Activity| match a {
             Activity::Listening { art, .. } => art.and_then(|a| a.file),
@@ -450,6 +455,31 @@ mod tests {
         assert!(file_of(track(&"ab".repeat(32)).sanitized().unwrap()).is_some());
         assert!(file_of(track("../../etc/passwd").sanitized().unwrap()).is_none());
         assert!(file_of(track(&"zz".repeat(32)).sanitized().unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_track_carries_only_service_links_and_covers() {
+        let track = |link: &str, url: &str| Activity::Listening {
+            title: "Song".into(),
+            artist: None,
+            album: None,
+            dur: 1,
+            anchor: 0,
+            pos: 0,
+            paused: false,
+            art: Some(Art { th: None, url: Some(url.into()), file: None }),
+            src: None,
+            player: None,
+            link: Some(link.into()),
+        };
+        let refs = |a: Activity| match a {
+            Activity::Listening { art, link, .. } => (link, art.and_then(|a| a.url)),
+            _ => (None, None),
+        };
+        let (link, url) = refs(track("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=x", "https://i.scdn.co/image/ab67").sanitized().unwrap());
+        assert_eq!(link.as_deref(), Some("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"));
+        assert_eq!(url.as_deref(), Some("https://i.scdn.co/image/ab67"));
+        assert_eq!(refs(track("https://evil.example/track/1", "https://evil.example/a.jpg").sanitized().unwrap()), (None, None));
     }
 
     #[test]
@@ -520,6 +550,7 @@ mod tests {
             art: None,
             src: None,
             player: None,
+            link: None,
         };
         assert_eq!(a.position_ms(4_000), Some(5_000));
         assert_eq!(a.position_ms(99_000), Some(10_000));

@@ -22,6 +22,12 @@ pub struct Track {
     pub playing: bool,
     /// Vector's own player: the file playing, by hash, so viewers holding it draw its cover.
     pub file: Option<String>,
+    /// The track's page or URI as the player names it (`spotify:track:…`, MPRIS `xesam:url`).
+    pub link: Option<String>,
+    /// The player's cover URL, used only when it's on the service's CDN.
+    pub art_url: Option<String>,
+    /// Apple's catalogue id, when the player names it.
+    pub store_id: Option<u64>,
 }
 
 /// Dedicated music apps, by a fragment of the id each OS reports. Browsers, video players and
@@ -134,20 +140,58 @@ fn send(track: Option<Track>) {
     }
     *last = track.clone().map(|t| (t, now));
     drop(last);
-    let track = track.map(|t| Activity::Listening {
-        title: t.title,
-        artist: t.artist.filter(|a| !a.is_empty()),
-        album: t.album.filter(|a| !a.is_empty()),
-        dur: t.duration_ms,
-        anchor: now,
-        pos: t.position_ms.min(if t.duration_ms > 0 { t.duration_ms } else { u64::MAX }),
-        paused: !t.playing,
-        art: t.file.map(|file| vector_core::presence::wire::Art { th: None, url: None, file: Some(file) }),
-        src: Some("system".into()),
-        player: Some(t.player),
+    let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    let Some(t) = track else {
+        crate::presence::send("set_listening", || vector_core::presence::set_listening(None));
+        return;
+    };
+    let query = crate::backend::musicrefs::Query {
+        player: t.player.clone(),
+        title: t.title.clone(),
+        artist: t.artist.clone(),
+        album: t.album.clone(),
+        duration_ms: t.duration_ms,
+        link: t.link.clone(),
+        art: t.art_url.clone(),
+        store_id: t.store_id,
+    };
+    let _ = crate::backend::run(async move {
+        let refs = crate::backend::musicrefs::resolve(query).await;
+        // A newer change went out while this one was looked up.
+        if GENERATION.load(std::sync::atomic::Ordering::Relaxed) != generation {
+            return;
+        }
+        let art = (t.file.is_some() || refs.art.is_some()).then(|| vector_core::presence::wire::Art { th: None, url: refs.art, file: t.file });
+        let activity = Activity::Listening {
+            title: t.title,
+            artist: t.artist.filter(|a| !a.is_empty()),
+            album: t.album.filter(|a| !a.is_empty()),
+            dur: t.duration_ms,
+            anchor: now,
+            pos: t.position_ms.min(if t.duration_ms > 0 { t.duration_ms } else { u64::MAX }),
+            paused: !t.playing,
+            art,
+            src: Some("system".into()),
+            player: Some(t.player),
+            link: refs.link,
+        };
+        crate::presence::send("set_listening", move || vector_core::presence::set_listening(Some(activity)));
     });
-    crate::presence::send("set_listening", move || vector_core::presence::set_listening(track));
 }
+
+/// Apple's catalogue id in a store link Music reports (`…?i=123`, `…/id123`, `…/song/…/123`).
+pub fn store_id_of(url: &str) -> Option<u64> {
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let (head, query) = url.split_once('?').unwrap_or((url, ""));
+    let from_query = query.split('&').find_map(|kv| kv.strip_prefix("i="));
+    let tail = head.rsplit('/').next().unwrap_or("");
+    let raw = from_query.or_else(|| tail.strip_prefix("id")).or(Some(tail))?;
+    let n = digits(raw);
+    (n > 0 && n == raw.len() && n <= 19).then(|| raw.parse().ok()).flatten()
+}
+
+/// Bumped per change sent, so a slow lookup never publishes over a newer state.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Start listening to the platform's players. Idempotent.
 pub fn start() {
@@ -196,7 +240,9 @@ mod platform {
             duration_ms,
             position_ms,
             playing: state == "Playing", // i18n-exempt: the player's own field names
-            file: None,
+            link: text(info, "Track ID"), // i18n-exempt: the player's own field names
+            store_id: text(info, "Store URL").as_deref().and_then(super::store_id_of), // i18n-exempt: the player's own field names
+            ..Default::default()
         })
     }
 
@@ -254,7 +300,9 @@ mod platform {
             duration_ms: (length_us.max(0) / 1000) as u64,
             position_ms: (position_us.max(0) / 1000) as u64,
             playing: status == "Playing", // i18n-exempt: the player's own field names
-            file: None,
+            link: s("xesam:url").or_else(|| meta.get("mpris:trackid").and_then(|v| zvariant::OwnedObjectPath::try_from(v.clone()).ok()).map(|p| p.to_string())),
+            art_url: s("mpris:artUrl"),
+            ..Default::default()
         })
     }
 
@@ -315,7 +363,7 @@ mod platform {
                 duration_ms: ms(timeline.EndTime()?),
                 position_ms: ms(timeline.Position()?),
                 playing: status == Status::Playing,
-                file: None,
+                ..Default::default()
             };
             if t.playing || best.is_none() {
                 best = Some(t);
@@ -344,6 +392,15 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_ids_from_music_links() {
+        assert_eq!(store_id_of("itms://itunes.com/album?p=697194953&i=697195462"), Some(697195462));
+        assert_eq!(store_id_of("https://music.apple.com/us/song/harder-better/697195787"), Some(697195787));
+        assert_eq!(store_id_of("itms://itunes.apple.com/us/album/id697194953"), Some(697194953));
+        assert_eq!(store_id_of("itms://itunes.com/link?n=Song&an=Artist"), None);
+        assert_eq!(store_id_of(""), None);
+    }
 
     #[test]
     fn only_dedicated_music_apps_count() {

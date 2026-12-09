@@ -297,6 +297,7 @@ impl Audio {
             duration_ms: p.duration,
             position_ms: p.position(),
             playing: p.playing,
+            ..Default::default()
         })
     }
 

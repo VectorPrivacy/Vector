@@ -64,6 +64,7 @@ pub mod rail;
 pub mod voice;
 pub mod messaging;
 pub mod mic;
+pub mod musicrefs;
 pub mod network;
 pub mod notify;
 pub mod packs;

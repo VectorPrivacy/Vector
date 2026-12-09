@@ -542,8 +542,10 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
     let view_game = crate::presence::store_game(store, v)
         .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
         .or_else(|| {
-            let (msg, chat) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f))?;
-            Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element())
+            if let Some((msg, chat)) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f)) {
+                return Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element());
+            }
+            crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("mp-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
         });
     let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).child(row.w_full());
     match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game) {

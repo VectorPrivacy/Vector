@@ -427,9 +427,13 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
             lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
         }
     } else if let Some(Activity::Listening { title, artist, album, art, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
+        let remote = || art.as_ref().and_then(|a| a.url.as_deref()).and_then(remote_cover);
         icon = match art.as_ref().and_then(|a| a.file.as_deref()).and_then(held_cover) {
             Some(img) => tile(crate::pic::img(img).size_full().into_any_element()),
-            None => tile(glyph("ui/call-headset.svg")),
+            None => match remote() {
+                Some(path) => tile(gpui::StyledImage::object_fit(crate::pic::img(path).size_full(), gpui::ObjectFit::Cover).into_any_element()),
+                None => tile(glyph("ui/call-headset.svg")),
+            },
         };
         lines = lines.child(marquee("rp-title", title.clone(), 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
         lines = lines.children(artist.clone().map(|a| marquee("rp-artist", a, 12.5, gpui::FontWeight::NORMAL, soft, text_w, bg)));
@@ -516,6 +520,64 @@ fn held_cover(file: &str) -> Option<std::sync::Arc<gpui::RenderImage>> {
     let media = crate::media::shared();
     let media = media.try_borrow().ok()?;
     media.audio.tags(file).and_then(|t| t.cover.clone())
+}
+
+thread_local! {
+    /// Listening covers by URL: a path once on disk, `None` while fetching or after a failure.
+    static REMOTE_COVERS: std::cell::RefCell<std::collections::HashMap<String, Option<std::path::PathBuf>>> = Default::default();
+}
+
+/// A streaming service's cover named by someone's Listening slot. The first sight asks the
+/// backend to fetch it (through the media proxy when that's on); `presence_cover` brings it in.
+fn remote_cover(url: &str) -> Option<std::path::PathBuf> {
+    REMOTE_COVERS.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(hit) = m.get(url) {
+            return hit.clone();
+        }
+        if m.len() >= 256 {
+            m.clear();
+        }
+        m.insert(url.to_string(), None);
+        let url = url.to_string();
+        let _ = crate::backend::run(async move {
+            if let Ok(path) = crate::backend::images::music_cover(&url).await {
+                vector_core::emit_event("presence_cover", &serde_json::json!({ "url": url, "path": path }));
+            }
+        });
+        None
+    })
+}
+
+/// A fetched cover arrived: true when it's new, so the cards showing it redraw.
+pub fn cover_ready(url: &str, path: &str) -> bool {
+    REMOTE_COVERS.with(|m| {
+        let mut m = m.borrow_mut();
+        let path = Some(std::path::PathBuf::from(path));
+        if m.get(url) == Some(&path) {
+            return false;
+        }
+        m.insert(url.to_string(), path);
+        true
+    })
+}
+
+/// Where their track plays on its streaming service, and the service's name.
+pub fn play_link(view: &View) -> Option<(String, &'static str)> {
+    view.st?;
+    view.act.iter().find_map(|a| match a {
+        Activity::Listening { link: Some(link), .. } => {
+            let link = vector_core::presence::music::canonical_link(link)?;
+            let service = vector_core::presence::music::service_of_link(&link)?;
+            Some((link, service.name()))
+        }
+        _ => None,
+    })
+}
+
+/// A quiet button on a song's card: the track on its streaming service.
+pub fn play_on_button(id: &'static str, service: &'static str) -> gpui::Stateful<Div> {
+    quiet_button(id, t::presence_play_on(service))
 }
 
 /// A Mini App's icon this device already holds, by the package hash its slot names: a game
@@ -879,6 +941,7 @@ pub fn demo(store: &mut Store) {
                 art: file.clone().map(|f| vector_core::presence::wire::Art { th: None, url: None, file: Some(f) }),
                 src: Some("system".into()),
                 player: None,
+                link: None,
             }],
             _ => Vec::new(),
         };

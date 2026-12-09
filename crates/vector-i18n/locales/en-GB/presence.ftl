@@ -31,6 +31,8 @@ presence-in-a-voice = In a voice channel
 presence-view-game = View Game
 # On a track's Rich Presence card when you hold the same file: jumps to the message it's in.
 presence-show-track = Show Track
+# On a song's Rich Presence card: opens the song on the streaming service. $service is its brand name (Spotify, Apple Music…).
+presence-play-on = Play on { $service }
 # A one-to-one call; never says with whom.
 presence-in-a-call = In a call
 # A game someone is playing has room for more: $count is how many play, $max how many can.

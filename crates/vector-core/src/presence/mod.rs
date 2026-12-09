@@ -14,6 +14,7 @@ pub mod config;
 pub mod delegate;
 pub mod grants;
 pub mod keys;
+pub mod music;
 pub mod publish;
 pub mod reseed;
 pub mod store;

@@ -37,8 +37,11 @@ artist, album, dur, anchor, pos, paused, `art.file` = the playing file's SHA-256
 store game's name and icon from its own catalogue, never from the slot, and opens its listing on
 tap. Art travels only as hashes: a game's `app` (package hash) and a track's `art.file` (the chat
 attachment's id) let a viewer who already holds that package or file draw its icon or cover;
-everyone else sees the controller or headphones square. Payloads over 2 KB are dropped
-before decrypt.
+everyone else sees the controller or headphones square. A streaming track may also carry `link`
+(its canonical page on Spotify, Apple Music, TIDAL, Deezer, YouTube Music, Amazon Music or Qobuz,
+shown as "Play on …") and `art.url` (a cover on that service's CDN); receivers drop either unless
+it is https on that service's own hosts (`presence::music`), and fetch covers through the media
+proxy. Payloads over 2 KB are dropped before decrypt.
 
 ## Grants
 

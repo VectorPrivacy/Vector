@@ -399,6 +399,7 @@ mod tests {
             art: None,
             src: None,
             player: None,
+            link: None,
         };
         let content = Content { v: 1, st: Some(St::Online), act: vec![raw], ..Default::default() };
         let ev = build_slot(&seed, &view, 3, "slot", 1, &content, 1_000).expect("degrades, still sends");
@@ -479,7 +480,7 @@ mod tests {
     fn listening_stays_off_until_turned_on() {
         let mut c = Config::fresh();
         let view = c.seed(Audience::Contacts).unwrap().view();
-        let track = Activity::Listening { title: "T".into(), artist: None, album: None, dur: 1, anchor: 0, pos: 0, paused: false, art: None, src: None, player: Some("com.spotify.client".into()) };
+        let track = Activity::Listening { title: "T".into(), artist: None, album: None, dur: 1, anchor: 0, pos: 0, paused: false, art: None, src: None, player: Some("com.spotify.client".into()), link: None };
         let inputs = Inputs { listening: Some(track), ..Default::default() };
         assert!(content_for(&c, &inputs, Audience::Contacts, &view, 1, 5).unwrap().act.is_empty());
         c.act.listening.contacts = true;

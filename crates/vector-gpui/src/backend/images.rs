@@ -17,6 +17,8 @@ enum Kind {
     PackIcon,
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
     AppIcon,
+    /// A streaming service's album cover from someone's Listening activity.
+    Cover,
 }
 
 impl Kind {
@@ -27,12 +29,13 @@ impl Kind {
             Kind::Emoji => "emojis",
             Kind::PackIcon => "emoji_pack_icons",
             Kind::AppIcon => "miniapp_icons",
+            Kind::Cover => "music_covers",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon => 1024 * 1024,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover => 1024 * 1024,
             _ => MAX_BYTES,
         }
     }
@@ -41,7 +44,7 @@ impl Kind {
         match self {
             Kind::Avatar => 512,
             Kind::Banner => 2048,
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon => 256,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover => 256,
         }
     }
 }
@@ -276,6 +279,13 @@ pub async fn emoji(url: String, icon: bool) -> Result<String, String> {
         return Err(BAD_URL.into());
     }
     cache(&url, if icon { Kind::PackIcon } else { Kind::Emoji }).await
+}
+
+/// A Listening cover on disk, fetched once (through the media proxy when it's on) and sealed
+/// like every cache. Only covers on a streaming service's own CDN are ever fetched.
+pub async fn music_cover(url: &str) -> Result<String, String> {
+    let url = vector_core::presence::music::art_ok(url).ok_or(BAD_URL)?;
+    cache(&url, Kind::Cover).await
 }
 
 /// A Mini App listing's icon, fetched once and kept like an avatar.

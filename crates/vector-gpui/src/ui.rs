@@ -3998,6 +3998,15 @@ impl VectorApp {
             }
             "presence_block_shared" => self.ask_presence_block_shared(&payload, cx),
             "presence_self" => self.refresh_my_presence(cx),
+            "presence_cover" => {
+                let (Some(url), Some(path)) = (payload.get("url").and_then(Value::as_str), payload.get("path").and_then(Value::as_str)) else { return };
+                if crate::presence::cover_ready(url, path) {
+                    for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
+                        crate::pane::notify(pane, cx);
+                    }
+                    cx.notify();
+                }
+            }
             "typing-update" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
                 let typers: Vec<String> = payload.get("typers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();

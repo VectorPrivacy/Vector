@@ -802,8 +802,10 @@ pub fn pane(
         let view_game = crate::presence::store_game(store, v)
             .map(|g| crate::presence::view_game_button("profile-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
             .or_else(|| {
-                let (msg, chat) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f))?;
-                Some(crate::presence::show_track_button("profile-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element())
+                if let Some((msg, chat)) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f)) {
+                    return Some(crate::presence::show_track_button("profile-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element());
+                }
+                crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("profile-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
             });
         match crate::presence::rich_card(store, v, 300., 0x141414, join, view_game) {
             Some(card) => body = body.child(div().mb(px(10.)).flex().justify_center().child(card)),
