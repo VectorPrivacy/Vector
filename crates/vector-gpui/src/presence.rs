@@ -329,6 +329,10 @@ pub fn playing(view: &View) -> bool {
 
 /// A quiet button beside Join: the game's App Store page.
 pub fn view_game_button(id: &'static str) -> gpui::Stateful<Div> {
+    quiet_button(id, t::presence_view_game())
+}
+
+fn quiet_button(id: &'static str, label: gpui::SharedString) -> gpui::Stateful<Div> {
     div()
         .id(id)
         .mt(px(6.))
@@ -344,7 +348,7 @@ pub fn view_game_button(id: &'static str) -> gpui::Stateful<Div> {
         .text_color(c(0xffffff))
         .cursor_pointer()
         .hover(|d| d.bg(crate::theme::white_a(0.12)))
-        .child(t::presence_view_game())
+        .child(label)
 }
 
 /// Opens an App Store listing by id.
@@ -477,6 +481,22 @@ pub fn track_file(view: &View) -> Option<String> {
 
 thread_local! {
     static COVERS_ASKED: RefCell<HashSet<String>> = RefCell::default();
+    /// Where each resolved track was shared with us: (message, chat), a DM's first.
+    static TRACKS_AT: RefCell<std::collections::HashMap<String, (String, String)>> = RefCell::default();
+}
+
+/// Where we hold a track someone is playing, once looked up: its message and chat.
+pub fn track_at(file: &str) -> Option<(String, String)> {
+    TRACKS_AT.with(|t| t.borrow().get(file).cloned())
+}
+
+pub fn set_track_at(file: String, at: (String, String)) {
+    TRACKS_AT.with(|t| t.borrow_mut().insert(file, at));
+}
+
+/// "Show Track": a quiet button under a track's progress, to the message we hold it in.
+pub fn show_track_button(id: &'static str) -> gpui::Stateful<Div> {
+    quiet_button(id, t::presence_show_track())
 }
 
 /// True the first time `file`'s cover is asked for this session: each is looked up once.
@@ -809,6 +829,18 @@ pub fn demo(store: &mut Store) {
     let parts = |var: &str| std::env::var(var).ok().map(|v| v.split('|').map(str::to_string).collect::<Vec<_>>());
     let game = parts("VECTOR_PRESENCE_GAME");
     let track = parts("VECTOR_PRESENCE_TRACK");
+    // `VECTOR_PRESENCE_FILE=<audio file>`: the track names that file by hash, read here as if
+    // held, so its cover resolves as a viewer's would; `VECTOR_PRESENCE_FILE_AT=<message>|<chat>`
+    // adds Show Track to it.
+    let file = std::env::var_os("VECTOR_PRESENCE_FILE").and_then(|p| {
+        let bytes = std::fs::read(&p).ok()?;
+        let hash = vector_core::crypto::sha256_hex(&bytes);
+        crate::media::shared().borrow_mut().audio.want_tags(&hash, &crate::audio::AudioInputSpec::File(p.into()));
+        if let Some([msg, chat]) = parts("VECTOR_PRESENCE_FILE_AT").and_then(|v| <[String; 2]>::try_from(v).ok()) {
+            set_track_at(hash.clone(), (msg, chat));
+        }
+        Some(hash)
+    });
     let field = |p: &Option<Vec<String>>, i: usize, or: &str| p.as_ref().and_then(|p| p.get(i).cloned()).unwrap_or_else(|| or.to_string());
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
@@ -844,7 +876,7 @@ pub fn demo(store: &mut Store) {
                 anchor: now,
                 pos: 74_000,
                 paused: false,
-                art: None,
+                art: file.clone().map(|f| vector_core::presence::wire::Art { th: None, url: None, file: Some(f) }),
                 src: Some("system".into()),
                 player: None,
             }],

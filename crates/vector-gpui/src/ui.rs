@@ -19052,6 +19052,7 @@ impl VectorApp {
             }
             Act::JoinGame => self.join_game(&npub, window, cx),
             Act::OpenStore(id) => self.nexus_show_app(id, window, cx),
+            Act::ShowTrack(msg, chat) => self.show_track(msg, chat, window, cx),
             Act::JoinVoice(community, channel) => self.voice_join(community, channel, cx),
             Act::Qr => self.show_profile_qr(&npub, window, cx),
             Act::Edit => {
@@ -23965,27 +23966,50 @@ impl VectorApp {
         self.presence_do("set_status", move || vector_core::presence::set_status(m, None), cx);
     }
 
+    /// "Show Track": the message we hold a track in, in its DM, group or Community channel.
+    pub(crate) fn show_track(&mut self, msg: String, chat: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.mini_profile = None;
+        self.profile = None;
+        let community = {
+            let store = self.store.borrow();
+            store.communities.iter().find(|c| c.channel(&chat).is_some()).map(|c| c.community_id.clone())
+        };
+        match community {
+            Some(cid) => self.open_community_to(cid, Some(chat), window, cx),
+            None => self.open_chat(chat.into(), window, cx),
+        }
+        self.jump_to_message(msg, cx);
+        cx.notify();
+    }
+
     /// A track someone is playing names its file by hash: when this device holds that file, its
     /// tags (and cover) are read once in the background, whether or not its chat card was seen.
     fn resolve_cover(&mut self, file: String, cx: &mut Context<Self>) {
-        if self.media.borrow().audio.tags_read(&file).is_some() || !crate::presence::cover_asked(&file) {
+        if !crate::presence::cover_asked(&file) {
             return;
         }
         let Some(held) = vector_core::simd::hex::hex_to_bytes_32_checked(&file) else { return };
         let (hash, root) = (file.clone(), self.store.borrow().media_root.clone());
         let rx = crate::presence::ask("cover_path", move || {
-            Ok(vector_core::db::attachments::downloaded_paths_by_hash(&hash)
+            let path = vector_core::db::attachments::downloaded_paths_by_hash(&hash)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|p| {
                     let p = std::path::PathBuf::from(p);
                     if p.is_absolute() { p } else { root.join(p) }
                 })
-                .find(|p| p.is_file()))
+                .find(|p| p.is_file());
+            // Where it was shared: the newest DM first, then a group or a Community's channel.
+            let at = vector_core::db::attachments::chats_with_attachment_hash(&hash).unwrap_or_default();
+            let at = at.iter().find(|(_, chat)| chat.starts_with("npub1")).or(at.first()).cloned();
+            Ok((path, at))
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(path)) = rx.await else { return };
+            let Ok(Ok((path, at))) = rx.await else { return };
             this.update(cx, |this, cx| {
+                if let Some(at) = at {
+                    crate::presence::set_track_at(file.clone(), at);
+                }
                 // On disk, or else kept in memory (a resident attachment) by its hash.
                 let input = match path {
                     Some(p) => crate::audio::AudioInputSpec::File(p),

@@ -60,6 +60,8 @@ pub enum Act {
     JoinVoice(String, String),
     /// An App Store game's page.
     OpenStore(String),
+    /// The message we hold their track in: (message, chat).
+    ShowTrack(String, String),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -538,7 +540,11 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
         if full { button } else { button.on_click(click(on, Act::Join(npub))) }.into_any_element()
     });
     let view_game = crate::presence::store_game(store, v)
-        .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element());
+        .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
+        .or_else(|| {
+            let (msg, chat) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f))?;
+            Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element())
+        });
     let mut col = div().w_full().flex().flex_col().items_start().gap(px(6.)).text_color(white_a(0.92)).child(row.w_full());
     match crate::presence::rich_card(store, v, WIDTH - 2. - 24., 0x222222, join, view_game) {
         Some(card) => col = col.child(card),

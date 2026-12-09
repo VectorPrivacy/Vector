@@ -29,6 +29,8 @@ presence-in-voice = In { $channel } voice
 presence-in-a-voice = In a voice channel
 # Beside Join on a game's Rich Presence card: opens the game's App Store page.
 presence-view-game = View Game
+# On a track's Rich Presence card when you hold the same file: jumps to the message it's in.
+presence-show-track = Show Track
 # A one-to-one call; never says with whom.
 presence-in-a-call = In a call
 # A game someone is playing has room for more: $count is how many play, $max how many can.
