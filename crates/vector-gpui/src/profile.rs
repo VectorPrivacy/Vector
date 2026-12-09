@@ -443,8 +443,8 @@ pub fn pane(
     };
     let mine = p.mine;
     let name = store.name(&s.npub);
-    let status = status_title(p);
-    let status_text = if status.is_empty() && mine {
+    let status = if crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) { String::new() } else { status_title(p) };
+    let status_text = if status.is_empty() && mine && !crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) {
         t::profile_set_status().to_string()
     } else {
         status.clone()

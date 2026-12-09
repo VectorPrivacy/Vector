@@ -24,6 +24,8 @@ presence-playing = Playing { $name }
 presence-listening = Listening to { $title }
 # $title is a song's title, $artist who made it.
 presence-listening-by = Listening to { $title } by { $artist }
+# Above a song's card, which names the song: $service is the streaming service's brand name (Spotify, Apple Music…).
+presence-listening-on = Listening on { $service }
 # $channel is a voice channel's name.
 presence-in-voice = In { $channel } voice
 presence-in-a-voice = In a voice channel

@@ -300,7 +300,13 @@ pub fn device_icons(view: &View, size: f32, colour: Hsla) -> Option<Div> {
 /// what they're doing. `invisible` is our own Invisible, which reads as such rather than Offline.
 /// The activity line with its icon; an App Store game's opens its page through `open`.
 pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, open: Option<OpenStore>) -> Option<gpui::Stateful<Div>> {
-    let (icon, line) = activity(store, view)?;
+    let (icon, mut line) = activity(store, view)?;
+    // The card below names the track; this line names where it plays.
+    if !playing(view) {
+        if let Some((_, service)) = play_link(view) {
+            line = t::presence_listening_on(service).to_string();
+        }
+    }
     let game = store_game(store, view);
     let row = div()
         .id(id)
@@ -431,13 +437,21 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         icon = match art.as_ref().and_then(|a| a.file.as_deref()).and_then(held_cover) {
             Some(img) => tile(crate::pic::img(img).size_full().into_any_element()),
             None => match remote() {
-                Some(path) => tile(gpui::StyledImage::object_fit(crate::pic::img(path).size_full(), gpui::ObjectFit::Cover).into_any_element()),
+                // Services' covers are shown as given: rounded 8 px, nothing drawn over them.
+                Some(path) => div()
+                    .size(px(ICON))
+                    .flex_shrink_0()
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .child(gpui::StyledImage::object_fit(crate::pic::img(path).size_full(), gpui::ObjectFit::Contain)),
                 None => tile(glyph("ui/call-headset.svg")),
             },
         };
         lines = lines.child(marquee("rp-title", title.clone(), 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
-        lines = lines.children(artist.clone().map(|a| marquee("rp-artist", a, 12.5, gpui::FontWeight::NORMAL, soft, text_w, bg)));
-        lines = lines.children(album.clone().map(|a| marquee("rp-album", a, 12., gpui::FontWeight::NORMAL, faint, text_w, bg)));
+        // Only the title scrolls; the gray lines truncate.
+        let gray = |text: String, size: f32, colour: Hsla| div().w_full().truncate().text_size(px(size)).line_height(px((size * 1.3).round())).text_color(colour).child(text);
+        lines = lines.children(artist.clone().map(|a| gray(a, 12.5, soft)));
+        lines = lines.children(album.clone().map(|a| gray(a, 12., faint)));
     } else {
         return None;
     }
@@ -562,6 +576,15 @@ pub fn cover_ready(url: &str, path: &str) -> bool {
     })
 }
 
+/// Their text status is the public copy of the track the card already shows (NIP-38 `music`).
+pub fn status_mirrors_track(store: &Store, npub: &str, purpose: &str) -> bool {
+    purpose == "music"
+        && store
+            .presence
+            .get(npub)
+            .is_some_and(|v| v.st.is_some() && v.act.iter().any(|a| matches!(a, Activity::Listening { .. })))
+}
+
 /// Where their track plays on its streaming service, and the service's name.
 pub fn play_link(view: &View) -> Option<(String, &'static str)> {
     view.st?;
@@ -576,8 +599,32 @@ pub fn play_link(view: &View) -> Option<(String, &'static str)> {
 }
 
 /// A quiet button on a song's card: the track on its streaming service.
+/// Spotify's brand rules ask for its icon beside its metadata: their white mark, unaltered, at
+/// least 21 px, with half its height clear around it.
 pub fn play_on_button(id: &'static str, service: &'static str) -> gpui::Stateful<Div> {
-    quiet_button(id, t::presence_play_on(service))
+    let label = t::presence_play_on(service);
+    if service != vector_core::presence::music::Service::Spotify.name() {
+        return quiet_button(id, label);
+    }
+    const MARK: f32 = 21.;
+    div()
+        .id(id)
+        .mt(px(6.))
+        .h(px(MARK * 2.))
+        .px(px(MARK / 2.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(MARK / 2.))
+        .rounded(px(6.))
+        .text_size(px(12.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .bg(crate::theme::white_a(0.08))
+        .text_color(c(0xffffff))
+        .cursor_pointer()
+        .hover(|d| d.bg(crate::theme::white_a(0.12)))
+        .child(gpui::svg().path("ui/spotify.svg").size(px(MARK)).flex_shrink_0().text_color(c(0xffffff)))
+        .child(label)
 }
 
 /// A Mini App's icon this device already holds, by the package hash its slot names: a game

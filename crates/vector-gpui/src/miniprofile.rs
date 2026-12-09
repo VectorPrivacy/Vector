@@ -181,7 +181,10 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
     } else {
         crate::t::member_loading().into()
     };
-    let status = if veiled { String::new() } else { p.map(|p| crate::profile::status_title(p)).unwrap_or_default() };
+    let status = match p {
+        Some(p) if !veiled && !crate::presence::status_mirrors_track(store, npub, &p.status().purpose) => crate::profile::status_title(p),
+        _ => String::new(),
+    };
     let about = if veiled { String::new() } else { p.map(|p| p.about().trim().to_string()).unwrap_or_default() };
     let fingerprint = if veiled {
         String::new()
