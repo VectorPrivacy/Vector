@@ -913,7 +913,8 @@ pub async fn update_status(status: String) -> bool {
     // equipped packs ride along as NIP-30 tags so other clients render them.
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(&status);
     let mut status_builder = EventBuilder::new(Kind::from_u16(30315), status.as_str())
-        .tag(Tag::custom("d", vec!["general"]));
+        .tag(Tag::custom("d", vec!["general"]))
+        .tag(Tag::custom("client", ["vector"]));
     for et in &emoji_tags {
         status_builder = status_builder.tag(Tag::custom("emoji", [et.shortcode.clone(), et.url.clone()]));
     }

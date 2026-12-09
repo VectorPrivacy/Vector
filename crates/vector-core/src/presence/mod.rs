@@ -437,6 +437,7 @@ fn music_public(track: Option<Activity>) {
             }
             _ => EventBuilder::new(Kind::Custom(30315), "").tag(Tag::identifier("music")),
         };
+        let builder = builder.tag(Tag::custom("client", ["vector"]));
         if let Err(e) = crate::sign_and_send(&client, builder).await {
             crate::log_debug!("[Presence] public music status failed: {e}");
         }
