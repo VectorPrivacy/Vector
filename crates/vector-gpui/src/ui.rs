@@ -9294,6 +9294,9 @@ fn rail(
     let parts = navbar.as_ref().map(|n| n.on.clone());
     let me = store.me();
     let my_name = me.map(|p| store.name(&p.id)).unwrap_or_default();
+    // Live activity first, as the member list does: the public status trails it by a sync.
+    let activity = store.presence.get(&store.my_npub).and_then(|v| crate::presence::activity(store, v));
+    let gaming = store.presence.get(&store.my_npub).is_some_and(crate::presence::playing);
     let status = me.map(crate::profile::status_title).filter(|t| !t.is_empty());
 
     div()
@@ -9473,15 +9476,24 @@ fn rail(
                                     .text_size(px(12.))
                                     .line_height(px(16.))
                                     .text_color(white_a(0.4))
-                                    .child(match status {
-                                        Some(_) if crate::profile::status_has_emoji(store, &store.my_npub) => crate::profile::status(
+                                    .child(match (activity, status) {
+                                        (Some((icon, line)), _) => div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.))
+                                            .min_w_0()
+                                            .when(gaming, |d| d.text_color(c(ACCENT)))
+                                            .child(icon.el(12., if gaming { c(ACCENT) } else { white_a(0.45) }))
+                                            .child(div().truncate().child(line))
+                                            .into_any_element(),
+                                        (None, Some(_)) if crate::profile::status_has_emoji(store, &store.my_npub) => crate::profile::status(
                                             store,
                                             &store.my_npub,
                                             crate::inline::Look::new(INTER, 12., 16., white_a(0.4)),
                                         )
                                         .into_any_element(),
-                                        Some(s) => s.into_any_element(),
-                                        None => t::rail_set_status().into_any_element(),
+                                        (None, Some(s)) => s.into_any_element(),
+                                        (None, None) => t::rail_set_status().into_any_element(),
                                     }),
                             ),
                     )
