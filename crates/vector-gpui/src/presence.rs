@@ -467,6 +467,29 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     }))
 }
 
+/// The file a track from someone's Vector player names, by hash.
+pub fn track_file(view: &View) -> Option<String> {
+    view.act.iter().find_map(|a| match a {
+        Activity::Listening { art: Some(art), .. } => art.file.clone(),
+        _ => None,
+    })
+}
+
+thread_local! {
+    static COVERS_ASKED: RefCell<HashSet<String>> = RefCell::default();
+}
+
+/// True the first time `file`'s cover is asked for this session: each is looked up once.
+pub fn cover_asked(file: &str) -> bool {
+    COVERS_ASKED.with(|a| {
+        let mut a = a.borrow_mut();
+        if a.len() > 256 {
+            a.clear();
+        }
+        a.insert(file.to_string())
+    })
+}
+
 /// The cover of a file this device holds, by its hash (a chat attachment's id): read from its
 /// own tags, so nothing about the image ever travels in a status.
 fn held_cover(file: &str) -> Option<std::sync::Arc<gpui::RenderImage>> {

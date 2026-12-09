@@ -3980,6 +3980,9 @@ impl VectorApp {
             "presence_update" => {
                 let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
                 let Some(view) = payload.get("view").and_then(|v| serde_json::from_value::<vector_core::presence::View>(v.clone()).ok()) else { return };
+                if let Some(file) = crate::presence::track_file(&view) {
+                    self.resolve_cover(file, cx);
+                }
                 let mut store = self.store.borrow_mut();
                 if store.presence.get(npub) != Some(&view) {
                     store.presence.insert(npub.to_string(), view);
@@ -23960,6 +23963,40 @@ impl VectorApp {
         }
         cx.notify();
         self.presence_do("set_status", move || vector_core::presence::set_status(m, None), cx);
+    }
+
+    /// A track someone is playing names its file by hash: when this device holds that file, its
+    /// tags (and cover) are read once in the background, whether or not its chat card was seen.
+    fn resolve_cover(&mut self, file: String, cx: &mut Context<Self>) {
+        if self.media.borrow().audio.tags_read(&file).is_some() || !crate::presence::cover_asked(&file) {
+            return;
+        }
+        let Some(held) = vector_core::simd::hex::hex_to_bytes_32_checked(&file) else { return };
+        let (hash, root) = (file.clone(), self.store.borrow().media_root.clone());
+        let rx = crate::presence::ask("cover_path", move || {
+            Ok(vector_core::db::attachments::downloaded_paths_by_hash(&hash)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|p| {
+                    let p = std::path::PathBuf::from(p);
+                    if p.is_absolute() { p } else { root.join(p) }
+                })
+                .find(|p| p.is_file()))
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(path)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                // On disk, or else kept in memory (a resident attachment) by its hash.
+                let input = match path {
+                    Some(p) => crate::audio::AudioInputSpec::File(p),
+                    None => crate::audio::AudioInputSpec::Held(held),
+                };
+                this.media.borrow_mut().audio.want_tags(&file, &input);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// A Status and Activity toggle: ticked at once, made on the backend, unticked again if it
