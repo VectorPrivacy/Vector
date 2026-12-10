@@ -67,6 +67,11 @@ impl VectorApp {
                 self.mini_profile = None;
                 self.open_profile(npub, cx);
             }
+            Act::Translate(a) => {
+                if let Some(npub) = self.mini_profile.as_ref().map(|m| m.npub.clone()) {
+                    self.bio_translate_act(&npub, a, cx);
+                }
+            }
             Act::Link(url) => {
                 self.mini_profile = None;
                 self.follow_url(&url, window, cx);

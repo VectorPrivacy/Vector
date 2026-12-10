@@ -43,7 +43,7 @@ fn ready(d: &Direction) -> bool {
     with_ready(|r| r.0.contains(&d.id())).unwrap_or(false)
 }
 
-fn has_lid() -> bool {
+pub(crate) fn has_lid() -> bool {
     with_ready(|r| r.1).unwrap_or(false)
 }
 

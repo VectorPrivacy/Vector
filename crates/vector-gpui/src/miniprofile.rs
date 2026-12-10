@@ -52,6 +52,8 @@ pub enum Act {
     View(String),
     /// A link in the bio.
     Link(String),
+    /// The bio's translation pill.
+    Translate(crate::translation::Act),
     AddRole(Point<Pixels>),
     RemoveRole(String),
     /// Join the game they're playing, in an instance this device holds.
@@ -153,7 +155,7 @@ fn place(at: Bounds<Pixels>, window: Size<Pixels>) -> Point<Pixels> {
     point(px(x), at.top().max(px(MARGIN)))
 }
 
-pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::kit::Anchors, on: &OnAct) -> AnyElement {
+pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translations>, window: Size<Pixels>, anchors: &crate::kit::Anchors, on: &OnAct) -> AnyElement {
     let npub = m.npub.as_str();
     let p = store.profiles.get(npub);
     let veiled = store.stream_hidden(npub);
@@ -448,13 +450,19 @@ pub fn render(m: &Mini, store: &Store, window: Size<Pixels>, anchors: &crate::ki
                     .justify_center()
                     .child({
                         let on = on.clone();
-                        crate::profile::bio(store, None, &m.npub, &about, crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)))
+                        let tr = crate::translation::bio_of(tr, &m.npub, &about, store.my_npub == m.npub);
+                        crate::profile::bio(store, None, &m.npub, &about, tr, crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)))
                             .clamp(4)
                             .centre()
                             .id("mini-profile-about")
                             .on_click(Rc::new(move |t, w, cx| match t {
                                 crate::inline::Target::Mention(npub) => on(Act::View(npub.to_string()), w, cx),
                                 crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                                crate::inline::Target::Action(a) => {
+                                    if let Some(act) = crate::translation::parse(&a) {
+                                        on(Act::Translate(act), w, cx)
+                                    }
+                                }
                                 _ => {}
                             }))
                     }),

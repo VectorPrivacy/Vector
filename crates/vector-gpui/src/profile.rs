@@ -44,6 +44,8 @@ pub enum Act {
     Mention(String),
     /// A link in the bio.
     Link(String),
+    /// The bio's translation pill.
+    Translate(crate::translation::Act),
     /// Our own dot: open or close the quick status picker.
     QuickStatus,
     CloseQuick,
@@ -394,20 +396,25 @@ pub(crate) fn rich(
     crate::inline::inline(atoms, look)
 }
 
-/// A bio as messages draw it: links clickable, Vector links as pills, npubs as mentions.
+/// A bio as messages draw it: links clickable, Vector links as pills, npubs as mentions; its
+/// translation in its place when one shows (`tr`), with the translation's pill after it.
 pub(crate) fn bio(
     store: &Store,
     media: Option<&std::cell::RefCell<crate::media::Media>>,
     npub: &str,
     about: &str,
+    tr: (Option<&str>, Option<crate::inline::Atom>),
     look: crate::inline::Look,
 ) -> crate::inline::Inline {
+    let (shown, tag) = tr;
+    let key = if shown.is_some() { crate::translation::bio_key(npub) } else { npub.to_string() };
+    let about = shown.unwrap_or(about);
     let revealed = std::collections::HashSet::new();
     let custom = media.and_then(|media| crate::timeline::custom_emoji(store, media, &[]));
     let name_of = |npub: &str| store.name(npub);
     let go = |url: &str, look: &crate::inline::Look| crate::golinks::pill(store, url, None, look);
     let atoms = crate::markdown::cache::plain(
-        npub,
+        &key,
         about,
         &crate::markdown::Ctx {
             base: look.clone(),
@@ -421,7 +428,15 @@ pub(crate) fn bio(
             go: Some(&go),
         },
     );
-    crate::inline::inline(atoms, look)
+    match tag {
+        Some(tag) => {
+            let mut v: Vec<crate::inline::Atom> = atoms.iter().cloned().collect();
+            let space = crate::inline::Atom::Text { text: " ".into(), look: look.clone(), kind: crate::inline::Kind::Plain };
+            v.extend([space, crate::inline::Atom::Gap(6.), tag]);
+            crate::inline::inline(v, look)
+        }
+        None => crate::inline::inline(atoms, look),
+    }
 }
 
 pub fn pane(
@@ -429,6 +444,7 @@ pub fn pane(
     media: &std::cell::RefCell<crate::media::Media>,
     s: &Screen,
     on: &OnAct,
+    tr: Option<&crate::translation::Translations>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
@@ -1018,7 +1034,7 @@ pub fn pane(
         );
     }
 
-    let about = p.about().trim_end().to_string();
+    let about = p.about().trim().to_string();
     let placeholder = about.is_empty();
     body = body
         .child(
@@ -1035,12 +1051,18 @@ pub fn pane(
                     t::profile_no_description().into_any_element()
                 } else {
                     let on = on.clone();
-                    bio(store, Some(media), &s.npub, &about, crate::inline::Look::new(INTER, 14., 24., c(TEXT)))
+                    let tr = crate::translation::bio_of(tr, &s.npub, &about, mine);
+                    bio(store, Some(media), &s.npub, &about, tr, crate::inline::Look::new(INTER, 14., 24., c(TEXT)))
                         .centre()
                         .id("profile-description")
                         .on_click(Rc::new(move |t, w, cx| match t {
                             crate::inline::Target::Mention(npub) => on(Act::Mention(npub.to_string()), w, cx),
                             crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
+                            crate::inline::Target::Action(a) => {
+                                if let Some(act) = crate::translation::parse(&a) {
+                                    on(Act::Translate(act), w, cx)
+                                }
+                            }
                             _ => {}
                         }))
                         .into_any_element()

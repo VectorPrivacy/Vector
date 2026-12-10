@@ -8255,7 +8255,10 @@ impl VectorApp {
                                         .ok();
                                 });
                                 let t = self.profile_in.shown(0.4, window);
-                                let el = crate::profile::pane(&store, &self.media, p, &on, window, cx);
+                                self.bio_watch(&store, &p.npub, cx);
+                                let tr = self.translations.borrow();
+                                let el = crate::profile::pane(&store, &self.media, p, &on, Some(&tr), window, cx);
+                                drop(tr);
                                 let fade = kit::bezier(0., 0., 0.58, 1.)(t);
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).children(kit::veil(fade)).into_any_element()
                             }
@@ -8505,7 +8508,8 @@ impl VectorApp {
                 let on: crate::miniprofile::OnAct = Rc::new(move |act, window, cx| {
                     app.update(cx, |app, cx| app.on_mini(act, window, cx)).ok();
                 });
-                crate::miniprofile::render(m, &store, kit::safe_size(window), &self.anchors, &on)
+                self.bio_watch(&store, &m.npub, cx);
+                crate::miniprofile::render(m, &store, Some(&self.translations.borrow()), kit::safe_size(window), &self.anchors, &on)
             }))
             .children({
                 let me = store.my_npub.clone();
@@ -18967,6 +18971,7 @@ impl VectorApp {
                 self.show_mini(who, None, Some(at), cx)
             }
             Act::Link(url) => self.follow_url(&url, window, cx),
+            Act::Translate(a) => self.bio_translate_act(&npub, a, cx),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;

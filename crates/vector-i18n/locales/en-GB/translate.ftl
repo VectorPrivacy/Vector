@@ -5,6 +5,11 @@
 msg-translate = Translate
 msg-translate-hide = Hide Translation
 
+## After someone's bio on their profile, when it's in another language
+
+bio-translate = Translate
+bio-translate-tip = Translate this bio on this device
+
 ## Beside a message's text, after its translation was asked for
 
 translate-working = Translating…

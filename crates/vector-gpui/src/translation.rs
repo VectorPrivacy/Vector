@@ -12,7 +12,7 @@ use vector_translate::Need;
 use crate::inline::{Atom, Look};
 use crate::theme::*;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
     /// The menu's Translate, or Hide Translation.
     Toggle,
@@ -88,7 +88,21 @@ pub struct Translations {
     by_msg: HashMap<String, Translation>,
     /// Messages waiting on a download, to translate once it lands.
     waiting: Vec<String>,
+    /// Bios read by the detector, by npub: whether each is in another language.
+    bios: HashMap<String, Bio>,
 }
+
+/// One bio's detection, for the text it was made from.
+struct Bio {
+    source: String,
+    /// The reader's language it was read against.
+    to: String,
+    /// None while the detector reads it.
+    foreign: Option<bool>,
+}
+
+/// The smallest share a bio's language must hold before it's offered for translation.
+const BIO_SURE: f32 = 0.5;
 
 impl Translations {
     pub fn get(&self, id: &str) -> Option<&Translation> {
@@ -280,6 +294,39 @@ impl Translations {
         jobs
     }
 
+    /// Whether `about` still needs reading by the detector; marks it as being read.
+    pub fn bio_detect(&mut self, npub: &str, about: &str, to: &str) -> bool {
+        if self.bios.get(npub).is_some_and(|b| b.source == about && b.to == to) {
+            return false;
+        }
+        self.bios.insert(npub.to_string(), Bio { source: about.to_string(), to: to.to_string(), foreign: None });
+        true
+    }
+
+    /// The detector's verdict on a bio, kept while the bio reads the same.
+    pub fn bio_detected(&mut self, npub: &str, about: &str, got: &vector_translate::Detected, to: &str) {
+        let foreign = match got {
+            vector_translate::Detected::Lang(l, p) => *p >= BIO_SURE && base(l) != base(to),
+            _ => false,
+        };
+        if let Some(b) = self.bios.get_mut(npub).filter(|b| b.source == about && b.to == to) {
+            b.foreign = Some(foreign);
+        }
+    }
+
+    /// What a bio shows: its translation in place of `about`, if it shows, and the pill after
+    /// it. `lid`: the detector is here, so only bios it reads as foreign are offered.
+    pub fn bio(&self, npub: &str, about: &str, lid: bool) -> (Option<&str>, Option<Atom>) {
+        if let Some(t) = self.by_msg.get(&bio_key(npub)).filter(|t| t.source == about && !t.hidden) {
+            return (t.text(about), tag(t));
+        }
+        let foreign = self.bios.get(npub).is_some_and(|b| b.source == about && b.foreign == Some(true));
+        if lid && !foreign {
+            return (None, None);
+        }
+        (None, Some(offer(foreign)))
+    }
+
     /// One frame: true while anything still moves.
     pub fn tick(&mut self) -> bool {
         let mut moving = false;
@@ -298,6 +345,26 @@ pub fn voice_key(att: &str) -> String {
     format!("voice:{att}")
 }
 
+/// Someone else's bio as it shows here: [`Translations::bio`], or nothing while translation
+/// isn't available on this device.
+pub fn bio_of<'a>(tr: Option<&'a Translations>, npub: &str, about: &'a str, mine: bool) -> (Option<&'a str>, Option<Atom>) {
+    match tr {
+        Some(tr) if !mine && crate::backend::translate::translator().is_some() && vector_translate::has_words(about) => {
+            tr.bio(npub, about, crate::backend::translate::has_lid())
+        }
+        _ => (None, None),
+    }
+}
+
+/// Where a profile's bio keeps its translation.
+pub fn bio_key(npub: &str) -> String {
+    format!("bio:{npub}")
+}
+
+fn base(lang: &str) -> &str {
+    lang.split(['-', '_']).next().unwrap_or(lang)
+}
+
 /// `Target::Action` for the tag: `translate:<what>`.
 pub const ACTION: &str = "translate:";
 
@@ -307,6 +374,7 @@ pub fn parse(action: &str) -> Option<Act> {
         "flip" => Act::Flip,
         "get" => Act::Download,
         "retry" => Act::Retry,
+        "ask" => Act::Toggle,
         _ => return None,
     };
     Some(act)
@@ -363,7 +431,59 @@ pub fn tag(t: &Translation) -> Option<Atom> {
     })))
 }
 
+/// The pill offering a bio's translation: labelled when the detector read the bio as foreign,
+/// else the globe alone (no detector yet to tell).
+fn offer(labelled: bool) -> Atom {
+    use crate::inline::{Part, Pill, Target};
+    let mut parts = vec![Part::Icon("icons/globe.svg")];
+    if labelled {
+        parts.push(Part::Text { text: crate::t::bio_translate(), alpha: 1., strike: false });
+    }
+    Atom::Pill(std::rc::Rc::new(Pill {
+        parts,
+        look: Look::new(RUBIK, 10., 14., white_a(0.45)),
+        tip: Some(crate::t::bio_translate_tip()),
+        target: Target::Action(format!("{ACTION}ask").into()),
+    }))
+}
+
 /// A language's tag: its code without the script, as written in Latin capitals (`ZH`, `DE`).
 fn code(lang: &str) -> String {
     lang.split('-').next().unwrap_or(lang).to_ascii_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vector_translate::Detected;
+
+    #[test]
+    fn a_bio_is_read_once_per_text_and_offered_only_when_foreign() {
+        let mut tr = Translations::default();
+        let fr = "Ancien jeune con militant, maintenant vieux con rôliste";
+        assert!(tr.bio_detect("npub1a", fr, "en"));
+        assert!(!tr.bio_detect("npub1a", fr, "en"));
+        assert!(tr.bio("npub1a", fr, true).1.is_none());
+        tr.bio_detected("npub1a", fr, &Detected::Lang("fr".into(), 0.9), "en");
+        assert!(tr.bio("npub1a", fr, true).1.is_some());
+        // Another reader's language, or an edited bio, is read again.
+        assert!(tr.bio_detect("npub1a", fr, "fr"));
+        tr.bio_detected("npub1a", fr, &Detected::Lang("fr".into(), 0.9), "fr");
+        assert!(tr.bio("npub1a", fr, true).1.is_none());
+        assert!(tr.bio_detect("npub1a", "Hello there, I make games", "fr"));
+        tr.bio_detected("npub1a", "Hello there, I make games", &Detected::Lang("en".into(), 0.3), "fr");
+        assert!(tr.bio("npub1a", "Hello there, I make games", true).1.is_none());
+        // No detector yet: the globe alone offers it.
+        assert!(tr.bio("npub1b", fr, false).1.is_some());
+    }
+
+    #[test]
+    fn a_bio_translation_is_kept_for_its_text() {
+        let mut tr = Translations::default();
+        let key = bio_key("npub1a");
+        tr.put(&key, "Bonjour à tous".into(), "fr".into(), "en".into(), "Hello everyone".into());
+        assert_eq!(tr.bio("npub1a", "Bonjour à tous", true).0, Some("Hello everyone"));
+        assert_eq!(tr.bio("npub1a", "Bonsoir à tous", true).0, None);
+        assert!(matches!(parse("translate:ask"), Some(Act::Toggle)));
+    }
 }

@@ -91,6 +91,67 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Someone else's bio on screen: read once by the detector, again only when it changes,
+    /// so only a bio in another language is offered for translation.
+    pub(super) fn bio_watch(&self, store: &crate::data::Store, npub: &str, cx: &mut Context<Self>) {
+        if npub == store.my_npub || !backend::translate::has_lid() {
+            return;
+        }
+        let Some(t) = backend::translate::translator() else { return };
+        let Some(about) = store.profiles.get(npub).map(|p| p.about().trim().to_string()) else { return };
+        let to = backend::translate::target();
+        if !vector_translate::has_words(&about) || !self.translations.borrow_mut().bio_detect(npub, &about, &to) {
+            return;
+        }
+        let (tx, rx) = futures::channel::oneshot::channel();
+        t.detect(about.clone(), writer_of(store, npub), Box::new(move |d| {
+            let _ = tx.send(d);
+        }));
+        let npub = npub.to_string();
+        cx.spawn(async move |this, cx| {
+            let Ok(got) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                this.translations.borrow_mut().bio_detected(&npub, &about, &got, &to);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The pill after a profile's bio: translate it, flip it, or fetch what it needs.
+    pub(crate) fn bio_translate_act(&mut self, npub: &str, act: Act, cx: &mut Context<Self>) {
+        let id = crate::translation::bio_key(npub);
+        let job = match act {
+            Act::Toggle => {
+                let store = self.store.borrow();
+                let Some(about) = store.profiles.get(npub).map(|p| p.about().trim().to_string()) else { return };
+                let writer = writer_of(&store, npub);
+                drop(store);
+                self.translations.borrow_mut().toggle(&id, &about, &writer, backend::translate::target())
+            }
+            Act::Flip => {
+                self.translations.borrow_mut().flip(&id);
+                None
+            }
+            Act::Download => self.translations.borrow_mut().download(&id),
+            Act::Retry => self.translations.borrow_mut().retry(&id),
+        };
+        if let Some(job) = job {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        cx.notify();
+    }
+
+    /// Redraws what shows translations: the timeline, and an open profile's bio.
+    fn translate_redraw(&self, cx: &mut Context<Self>) {
+        crate::pane::notify(&self.panes.timeline, cx);
+        if self.profile.is_some() || self.mini_profile.is_some() {
+            cx.notify();
+        }
+    }
+
     /// The run of messages `id` sits in, as the timeline groups them (one sender, close
     /// together), with their text; and that sender's language mix, from your DM with them.
     fn translate_streak(&self, id: &str) -> (Vec<(String, String)>, vector_translate::Writer) {
@@ -202,7 +263,7 @@ impl VectorApp {
                             this.translate_job(job, cx);
                         }
                         this.translate_tick(cx);
-                        crate::pane::notify(&this.panes.timeline, cx);
+                        this.translate_redraw(cx);
                     })
                     .ok();
                 })
@@ -303,7 +364,7 @@ impl VectorApp {
             let going = this
                 .update(cx, |this, cx| {
                     let moving = this.translations.borrow_mut().tick();
-                    crate::pane::notify(&this.panes.timeline, cx);
+                    this.translate_redraw(cx);
                     if !moving {
                         this.translate_ticking = false;
                     }

@@ -429,7 +429,8 @@ impl VectorApp {
                 app.update(cx, |app, cx| app.on_profile(act, window, cx)).ok();
             });
             let fade = crate::kit::bezier(0., 0., 0.58, 1.)(self.profile_in.shown(0.4, window));
-            let pane = crate::profile::pane(store, &self.media, p, &on, window, cx);
+            self.bio_watch(store, &p.npub, cx);
+            let pane = crate::profile::pane(store, &self.media, p, &on, Some(&self.translations.borrow()), window, cx);
             return screen(div().flex_1().min_h_0().flex().relative().child(pane).children(crate::kit::veil(fade)).into_any_element())
                 .child(self.slim_navbar(store, cx))
                 .into_any_element();
