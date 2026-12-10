@@ -219,7 +219,10 @@ async function serve(request, path) {
     }
     if (!entry) return new Response('Not found', { status: 404, headers: headers(meta, 'text/plain') });
     let body;
-    try { body = await extract(bytes, entry); } catch (e) { return new Response(String(e), { status: 500 }); }
+    try { body = await extract(bytes, entry); } catch (e) {
+        console.warn('[xdc] entry unreadable:', name, e);
+        return new Response('Unreadable entry', { status: 500 });
+    }
     const ext = name.split('.').pop().toLowerCase();
     const type = TYPES[ext] || 'application/octet-stream';
     if (MARKUP.test(type)) {

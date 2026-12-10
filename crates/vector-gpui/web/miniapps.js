@@ -579,7 +579,7 @@
             say({ event: 'listening' });
             p.hello = setTimeout(hello, 250);
         };
-        frame.addEventListener('load', () => { if (url.startsWith(YT)) hello(); });
+        frame.addEventListener('load', () => { if (url.startsWith(`${YT}/`)) hello(); });
         p.onMessage = (e) => {
             if (e.origin !== YT || e.source !== frame.contentWindow) return;
             heard = true;
