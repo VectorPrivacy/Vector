@@ -140,6 +140,7 @@ fn on_player(body: &str) {
 }
 
 /// `window.__TAURI__.core` over wry's message port: the desktop bridge script speaks it as is.
+/// Configurable, so the init script can lock it behind its command filter.
 // i18n-exempt: script
 const IPC_SHIM: &str = r#"(function () {
     if (window.__TAURI__) return;
@@ -157,7 +158,7 @@ const IPC_SHIM: &str = r#"(function () {
         done: function (id, ok, v) { var p = pending.get(id); if (!p) return; pending.delete(id); p[ok ? 0 : 1](v); },
         chan: function (id, v) { var c = channels.get(id); if (c) c.onmessage(v); },
     }) });
-    Object.defineProperty(window, '__TAURI__', { value: Object.freeze({
+    Object.defineProperty(window, '__TAURI__', { configurable: true, value: Object.freeze({
         core: Object.freeze({ invoke: invoke, Channel: Channel }),
     }) });
 })();
