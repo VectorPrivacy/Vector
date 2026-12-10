@@ -10,6 +10,7 @@ mod events;
 mod keyboard;
 mod link_idle;
 mod media_layers;
+mod native_views;
 mod pasteboard;
 mod system_notifications;
 

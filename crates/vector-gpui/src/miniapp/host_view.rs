@@ -24,6 +24,8 @@ static EVENTS: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 
 thread_local! {
     static OPEN: RefCell<HashMap<String, WindowHandle<Page>>> = RefCell::new(HashMap::new());
+    /// The player inside the main window, and that window: [`inline`].
+    static INLINE: RefCell<Option<(wry::WebView, gpui::AnyWindowHandle)>> = const { RefCell::new(None) };
 }
 
 pub fn start(events: impl Fn(Event) + Send + Sync + 'static) {
@@ -324,6 +326,68 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
     Ok(())
 }
 
+/// The player page at `url` in a webview below `window`'s drawing, shown where it paints the
+/// hole for [`super::INLINE_VIEW`]; one at a time, the next loading in its place.
+#[cfg(target_os = "macos")]
+pub fn inline(url: String, window: gpui::AnyWindowHandle) -> Result<(), String> {
+    on_ui(move |cx| {
+        let reused = INLINE.with(|i| match &*i.borrow() {
+            Some((view, w)) if *w == window => view.load_url(&url).is_ok(),
+            _ => false,
+        });
+        if reused {
+            return;
+        }
+        drop_inline(cx);
+        let made = window.update(cx, |_, w, _| -> Result<wry::WebView, String> {
+            let page = url.clone();
+            let view = WebViewBuilder::new()
+                .with_incognito(true)
+                .with_autoplay(true)
+                .with_focused(false)
+                .with_initialization_script_for_main_only(super::PLAYER_SHIM.to_string(), true)
+                .with_ipc_handler(|request| emit(Event::Inline(request.into_body())))
+                .with_navigation_handler(move |u| super::player_may_load(&u, &page))
+                .with_new_window_req_handler(|u, _| {
+                    emit(Event::Browse(u));
+                    wry::NewWindowResponse::Deny
+                })
+                .with_bounds(wry::Rect {
+                    position: wry::dpi::LogicalPosition::new(0., 0.).into(),
+                    size: wry::dpi::LogicalSize::new(640., 360.).into(),
+                })
+                .with_url(&url)
+                .build_as_child(w)
+                .map_err(|e| e.to_string())?;
+            {
+                use wry::WebViewExtMacOS;
+                let wk = view.webview();
+                w.attach_native_view(super::INLINE_VIEW, objc2::rc::Retained::as_ptr(&wk) as *mut std::ffi::c_void);
+            }
+            w.refresh();
+            Ok(view)
+        });
+        match made.map_err(|e| e.to_string()).and_then(|m| m) {
+            Ok(view) => INLINE.with(|i| *i.borrow_mut() = Some((view, window))),
+            Err(e) => {
+                vector_core::log_warn!("[Player] inline failed: {e}");
+                emit(Event::Failed(super::INLINE.into(), e));
+            }
+        }
+    })
+}
+
+/// Takes the inline player out of its window and drops it.
+fn drop_inline(cx: &mut App) -> bool {
+    let Some((view, window)) = INLINE.with(|i| i.borrow_mut().take()) else { return false };
+    let _ = window.update(cx, |_, w, _| {
+        w.detach_native_view(super::INLINE_VIEW);
+        w.refresh();
+    });
+    drop(view);
+    true
+}
+
 pub fn open(spec: Spec) -> Result<(), String> {
     on_ui(move |cx| {
         let label = spec.label.clone();
@@ -351,6 +415,16 @@ pub fn focus(label: &str, navigate: Option<String>) {
 }
 
 pub fn eval(label: &str, js: String) {
+    if label == super::INLINE {
+        let _ = on_ui(move |_| {
+            INLINE.with(|i| {
+                if let Some((view, _)) = &*i.borrow() {
+                    let _ = view.evaluate_script(&js);
+                }
+            })
+        });
+        return;
+    }
     with(label.to_string(), move |page, _, _| {
         if let Some(v) = &page.view {
             let _ = v.evaluate_script(&js);
@@ -360,6 +434,14 @@ pub fn eval(label: &str, js: String) {
 
 /// Gone at once, with no farewell page: an account swap.
 pub fn destroy(label: &str) {
+    if label == super::INLINE {
+        let _ = on_ui(|cx| {
+            if drop_inline(cx) {
+                emit(Event::Closed(super::INLINE.into()));
+            }
+        });
+        return;
+    }
     with(label.to_string(), |_, window, _| window.remove_window());
 }
 

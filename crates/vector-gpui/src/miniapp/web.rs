@@ -428,3 +428,22 @@ pub fn sc_open(_url: String) -> Result<(), String> {
 pub fn sc_send(_method: &str, _value: serde_json::Value) {}
 
 pub fn sc_close() {}
+
+pub const INLINE_VIEW: u32 = 1;
+
+pub fn inline_supported() -> bool {
+    false
+}
+
+pub fn inline_open(_msg: String, _url: String, _window: gpui::AnyWindowHandle) -> Result<(), String> {
+    Err(crate::t::miniapp_unsupported().to_string())
+}
+
+pub fn inline_pause() {}
+
+pub fn inline_close() {}
+
+pub fn inline_hole() -> gpui::AnyElement {
+    use gpui::IntoElement;
+    gpui::Empty.into_any_element()
+}

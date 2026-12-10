@@ -1303,6 +1303,23 @@ pub struct MediaLayer {
     pub over_overlay: bool,
 }
 
+/// A view of the platform's own (a webview) shown below the window through the hole
+/// [`crate::Window::paint_native_view`] punches: what the window draws over it shows over it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeView {
+    /// Names the view, as attached: [`PlatformWindow::attach_native_view`].
+    pub id: u32,
+    /// Where the whole view lies, in device pixels: it keeps its size when clipped.
+    pub bounds: Bounds<ScaledPixels>,
+    /// The part of it the hole shows, in device pixels.
+    pub clip: Bounds<ScaledPixels>,
+    /// What the window draws over the hole, in device pixels: presses there are the window's.
+    /// Empty with `covered` set: too much to list, so every press is.
+    pub over: Vec<Bounds<ScaledPixels>>,
+    /// Presses anywhere on it are the window's.
+    pub covered: bool,
+}
+
 /// A fill drawn over a compositor picture, blended into each frame shown as the window's
 /// drawing blends it into its own: [`MediaCover::apply`].
 #[derive(Clone, Debug, PartialEq)]
@@ -1566,6 +1583,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn show_media_frame_keyed(&self, id: u64, _key: u64, frame: MediaFrame<'_>) {
         self.show_media_frame(id, frame);
     }
+    /// Whether this window can show native views below it: [`NativeView`].
+    fn supports_native_views(&self) -> bool {
+        false
+    }
+    /// Hands the window native view `view` (an `NSView *` on macOS) as `id`, hidden until a
+    /// frame shows it. The caller keeps it alive until [`Self::detach_native_view`].
+    fn attach_native_view(&self, _id: u32, _view: *mut std::ffi::c_void) {}
+    fn detach_native_view(&self, _id: u32) {}
+    /// The native views the next frame shows, each where its hole is; the rest hide.
+    fn set_native_views(&self, _views: &[NativeView]) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 

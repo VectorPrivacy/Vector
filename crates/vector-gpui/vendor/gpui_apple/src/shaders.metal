@@ -772,6 +772,16 @@ fragment float4 polychrome_sprite_fragment(
   return color;
 }
 
+// Coverage taken out of what is drawn under it, color and alpha alike (the hole pipeline
+// blends by one minus source alpha): the native view below the window shows through it.
+fragment float4 polychrome_hole_fragment(
+    PolychromeSpriteFragmentInput input [[stage_in]],
+    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]]) {
+  PolychromeSprite sprite = sprites[input.sprite_id];
+  float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
+  return float4(0.0, 0.0, 0.0, sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask));
+}
+
 struct PathRasterizationVertexOutput {
   float4 position [[position]];
   float2 st_position;

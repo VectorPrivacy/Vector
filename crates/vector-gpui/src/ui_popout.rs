@@ -68,7 +68,18 @@ impl VectorApp {
                 .as_deref()
                 .filter(|_| music.is_none() && !floating_music)
                 .and_then(|v| in_prev(v).map(|msg| Item { kind: Kind::Video, att: v.to_string(), msg, chat: prev.clone() }));
-            if let Some(item) = music.or(clip) {
+            let web = media
+                .inline
+                .as_ref()
+                .filter(|i| music.is_none() && !floating_music && i.chat == prev && held.as_deref() != Some(i.att.as_str()))
+                .map(|i| Item { kind: Kind::Web, att: i.att.clone(), msg: i.msg.clone(), chat: prev.clone() });
+            let web = web.filter(|_| clip.is_none());
+            let stops = media.inline.as_ref().is_some_and(|i| i.chat == prev) && web.is_none() && held.as_deref() != media.inline.as_ref().map(|i| i.att.as_str());
+            if stops {
+                media.inline = None;
+                crate::miniapp::inline_close();
+            }
+            if let Some(item) = music.or(clip).or(web) {
                 if let Some(old) = self.popout.item.as_ref()
                     && old.kind == Kind::Audio
                     && old.att != item.att
@@ -77,8 +88,14 @@ impl VectorApp {
                 }
                 self.popout.open(item, Self::win(window));
             }
-        } else if let Some(a) = audio {
-            media.audio.pause(&a);
+        } else {
+            if let Some(a) = audio {
+                media.audio.pause(&a);
+            }
+            if media.inline.as_ref().is_some_and(|i| i.chat == prev) {
+                media.inline = None;
+                crate::miniapp::inline_close();
+            }
         }
         let keep = self.popout.item.as_ref().filter(|i| i.kind == Kind::Video).map(|i| i.att.clone()).or(back);
         media.videos.stop_except(keep.as_deref());
@@ -95,7 +112,33 @@ impl VectorApp {
             match i.kind {
                 Kind::Audio => media.audio.pause(&i.att),
                 Kind::Video => media.videos.stop(&i.att),
+                Kind::Web => {
+                    media.inline = None;
+                    crate::miniapp::inline_close();
+                }
             }
+        }
+    }
+
+    /// The inline video's player is gone: its card shows the link again.
+    pub(crate) fn inline_gone(&mut self, cx: &mut Context<Self>) {
+        self.media.borrow_mut().inline = None;
+        if self.popout.item.as_ref().is_some_and(|i| i.kind == Kind::Web) {
+            self.popout.close();
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// The inline video's card draws it only while the floating player doesn't.
+    fn sync_inline_float(&mut self, cx: &mut Context<Self>) {
+        let floating = self.popout.item.as_ref().is_some_and(|i| i.kind == Kind::Web);
+        let mut media = self.media.borrow_mut();
+        let Some(i) = media.inline.as_mut() else { return };
+        if i.floating != floating {
+            i.floating = floating;
+            drop(media);
+            crate::pane::notify(&self.panes.timeline, cx);
         }
     }
 
@@ -106,12 +149,14 @@ impl VectorApp {
             Act::Toggle => match item.kind {
                 Kind::Audio => self.audio_act(item.msg, item.att, crate::audio::Act::Toggle, cx),
                 Kind::Video => self.video_act(item.msg, item.att, crate::video::Act::Toggle, cx),
+                Kind::Web => {}
             },
             Act::Seek(f, done) => {
                 self.popout.scrub = (!done).then_some(f);
                 match item.kind {
                     Kind::Audio => self.audio_act(item.msg, item.att, crate::audio::Act::Seek(f, done), cx),
                     Kind::Video => self.video_act(item.msg, item.att, crate::video::Act::Seek(f, done), cx),
+                    Kind::Web => {}
                 }
             }
             Act::Songs => self.popout.tracks_open = !self.popout.tracks_open,
@@ -136,6 +181,10 @@ impl VectorApp {
                 match item.kind {
                     Kind::Audio => media.audio.pause(&item.att),
                     Kind::Video => media.videos.stop(&item.att),
+                    Kind::Web => {
+                        media.inline = None;
+                        crate::miniapp::inline_close();
+                    }
                 }
             }
             Act::ShowInChat => {
@@ -165,6 +214,7 @@ impl VectorApp {
 
     /// `.media-popout`: anchored by its bottom-right corner.
     pub(crate) fn popout_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.sync_inline_float(cx);
         let item = self.popout.item.clone()?;
         let win = Self::win(window);
         {
@@ -198,7 +248,7 @@ impl VectorApp {
         let (w0, h0) = (width, height);
         self.popout.clamp(win, (w0, h0));
         let sound_only = self.popout.sound_only();
-        let picture = item.kind == Kind::Video && !sound_only;
+        let picture = item.kind == Kind::Web || (item.kind == Kind::Video && !sound_only);
         let this = cx.entity().downgrade();
         let on: On = Rc::new(move |a, w, cx| {
             this.update(cx, |app, cx| app.on_popout(a, w, cx)).ok();
@@ -234,6 +284,9 @@ impl VectorApp {
             let name = who.as_deref().map(|w| store.chat_name(w, &item.chat)).unwrap_or_default();
             let sub = if chat_name != name { chat_name.clone() } else { t::popout_voice_message().into() };
             (name, sub)
+        } else if item.kind == Kind::Web {
+            let name = media.inline.as_ref().map(|i| i.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| t::popout_video().into());
+            (name, chat_name.clone())
         } else if let Some(artist) = tags.as_ref().and_then(|t| t.artist.clone()) {
             (tags.as_ref().and_then(|t| t.title.clone()).unwrap_or_else(|| att.map_or(String::new(), |a| a.name.clone())), artist)
         } else {
@@ -249,6 +302,7 @@ impl VectorApp {
         let glow = if item.kind == Kind::Audio { crate::audio::glows(tags.as_deref(), 0.) } else { Vec::new() };
 
         let thumb: AnyElement = match item.kind {
+            Kind::Web => div().size(px(44.)).into_any_element(),
             Kind::Video => div()
                 .size(px(44.))
                 .rounded(px(8.))
@@ -374,6 +428,7 @@ impl VectorApp {
                     p.map(|p| p.display().to_vec()).unwrap_or_default(),
                 )
             }
+            Kind::Web => (true, false, 0, 0, Vec::new()),
             Kind::Video => (
                 clip.is_some_and(|c| c.playing),
                 clip.is_some_and(|c| c.spinner() > 0.),
@@ -517,7 +572,7 @@ impl VectorApp {
         let body: AnyElement = if picture {
             let pic_w = width - 2.;
             let pic_h = pic_w / aspect;
-            let video = clip.map(|c| {
+            let video = if item.kind == Kind::Web { Some(crate::miniapp::inline_hole()) } else { clip.map(|c| {
                 let on = on.clone();
                 crate::video::view(
                     &format!("pop-{}", item.att),
@@ -527,7 +582,8 @@ impl VectorApp {
                     (INNER, 0.),
                     Rc::new(move |a, w, cx| on(Act::Video(a), w, cx)),
                 )
-            });
+                .into_any_element()
+            }) };
             div()
                 .flex()
                 .flex_col()
@@ -875,3 +931,4 @@ fn scrub_events(bounds: Bounds<Pixels>, hitbox: &gpui::Hitbox, scrubbing: bool, 
         }
     });
 }
+

@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub enum Kind {
     Audio,
     Video,
+    /// A link card's video, its page's own player: [`crate::media::Inline`].
+    Web,
 }
 
 #[derive(Clone, Debug)]
@@ -188,7 +190,7 @@ impl Popout {
     }
 
     fn picture(&self) -> bool {
-        self.item.as_ref().is_some_and(|i| i.kind == Kind::Video) && !self.sound_only()
+        self.item.as_ref().is_some_and(|i| i.kind == Kind::Web || (i.kind == Kind::Video && !self.sound_only()))
     }
 
     /// The box's width in a window this size, for a video of this aspect.

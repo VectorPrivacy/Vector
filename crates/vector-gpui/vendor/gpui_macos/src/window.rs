@@ -125,6 +125,10 @@ unsafe fn build_classes() {
                 handle_view_event as extern "C" fn(_, Sel, *mut AnyObject),
             );
             decl.add_method(
+                sel!(hitTest:),
+                hit_test as extern "C" fn(_, Sel, NSPoint) -> *mut AnyObject,
+            );
+            decl.add_method(
                 sel!(mouseUp:),
                 handle_view_event as extern "C" fn(_, Sel, *mut AnyObject),
             );
@@ -669,6 +673,7 @@ struct MacWindowState {
     link_idle: Rc<crate::link_idle::LinkIdle>,
     renderer: renderer::Renderer,
     media: crate::media_layers::MediaLayers,
+    native: crate::native_views::NativeViews,
     request_frame_callback: Option<Box<dyn FnMut(RequestFrameOptions)>>,
     event_callback: Option<Box<dyn FnMut(PlatformInput) -> gpui::DispatchEventResult>>,
     activate_callback: Option<Box<dyn FnMut(bool)>>,
@@ -1145,6 +1150,7 @@ impl MacWindow {
                 link_idle: link_idle.clone(),
                 renderer,
                 media: Default::default(),
+                native: Default::default(),
                 request_frame_callback: None,
                 event_callback: None,
                 activate_callback: None,
@@ -1908,7 +1914,8 @@ impl PlatformWindow for MacWindow {
         this.background_appearance = background_appearance;
 
         let opaque = background_appearance == WindowBackgroundAppearance::Opaque;
-        this.renderer.update_transparency(!opaque);
+        let holes = this.native.any();
+        this.renderer.update_transparency(!opaque || holes);
 
         unsafe {
             let _: () = msg_send![this.native_window, setOpaque: opaque.to_objc()];
@@ -2313,6 +2320,37 @@ impl PlatformWindow for MacWindow {
         self.0.lock().media.show(id, None, frame);
     }
 
+    fn supports_native_views(&self) -> bool {
+        true
+    }
+
+    fn attach_native_view(&self, id: u32, view: *mut c_void) {
+        let mut this = self.0.lock();
+        let host = this.native_view;
+        // SAFETY: the window's own view lives as long as its state.
+        this.native.attach(id, view, unsafe { host.as_ref() });
+    }
+
+    fn detach_native_view(&self, id: u32) {
+        let mut this = self.0.lock();
+        this.native.detach(id);
+        if !this.native.any() {
+            let opaque = this.background_appearance == WindowBackgroundAppearance::Opaque;
+            this.renderer.update_transparency(!opaque);
+        }
+    }
+
+    fn set_native_views(&self, views: &[gpui::NativeView]) {
+        let mut this = self.0.lock();
+        let scale = this.scale_factor();
+        let host = this.native_view;
+        // SAFETY: the window's own view lives as long as its state.
+        let any = this.native.set(views, scale, unsafe { host.as_ref() });
+        // The holes show what is under the layer only while it is not opaque.
+        let opaque = this.background_appearance == WindowBackgroundAppearance::Opaque;
+        this.renderer.update_transparency(!opaque || any);
+    }
+
     fn show_media_frame_keyed(&self, id: u64, key: u64, frame: gpui::MediaFrame<'_>) {
         self.0.lock().media.show(id, Some(key), frame);
     }
@@ -2677,6 +2715,40 @@ unsafe fn is_gpui_window(window: *mut AnyObject) -> bool {
         msg_send![window, isKindOfClass: WINDOW_CLASS]
             || msg_send![window, isKindOfClass: PANEL_CLASS]
     }
+}
+
+/// Presses in a native view's hole go to the view below; wheel and gestures stay the window's,
+/// so the list scrolls over it.
+extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObject {
+    let state = unsafe { get_window_state(this) };
+    let through = state.try_lock().is_some_and(|s| {
+        if !s.native.any() {
+            return false;
+        }
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let event: *mut AnyObject = msg_send![app, currentEvent];
+            if event.is_null() {
+                return false;
+            }
+            let kind: usize = msg_send![event, type];
+            // Mouse buttons, drags and moves: NSEventTypeLeftMouseDown..RightMouseDragged, Other*.
+            if !matches!(kind, 1..=7 | 25..=27) {
+                return false;
+            }
+            let superview: *mut AnyObject = msg_send![this, superview];
+            let local: NSPoint = msg_send![this, convertPoint: point, fromView: superview];
+            let frame: NSRect = msg_send![this, bounds];
+            let flipped: Bool = msg_send![this, isFlipped];
+            let y = if flipped.as_bool() { local.y } else { frame.size.height - local.y };
+            let scale = s.scale_factor();
+            s.native.takes((local.x as f32 * scale, y as f32 * scale))
+        }
+    });
+    if through {
+        return ptr::null_mut();
+    }
+    unsafe { msg_send![super(this, class!(NSView)), hitTest: point] }
 }
 
 unsafe fn get_window_state(object: &AnyObject) -> Rc<Mutex<MacWindowState>> {

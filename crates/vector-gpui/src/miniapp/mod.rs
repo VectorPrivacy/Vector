@@ -75,6 +75,9 @@ pub enum Event {
     Failed(String, String),
     /// The player window's page: `{ vectorPlayer: 'ended' | 'error', code }`.
     Player(String),
+    /// The same news from the player inside the main window: [`inline_open`].
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Inline(String),
     /// A page asked for a new window: it opens in the browser instead.
     Browse(String),
 }
@@ -97,6 +100,8 @@ pub enum Notice {
     Sc(String, serde_json::Value),
     /// The SoundCloud widget's webview is gone, or never came.
     ScGone,
+    /// The video playing inside the main window ended, failed or was closed.
+    InlineGone,
 }
 
 /// The link cards' player window: the loopback page that frames the video, at `size`.
@@ -149,6 +154,68 @@ pub fn sc_send(method: &str, value: serde_json::Value) {
 
 pub fn sc_close() {
     host::destroy(SC);
+}
+
+/// The webview a link card's video plays in inside the main window, below its drawing.
+pub const INLINE: &str = "inline";
+/// Its native view id in the main window: [`gpui::Window::paint_native_view`].
+pub const INLINE_VIEW: u32 = 1;
+
+static INLINE_MSG: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Whether a link card's video can play inside the main window here: elsewhere it pops out.
+pub fn inline_supported() -> bool {
+    cfg!(target_os = "macos") && std::env::var_os("VECTOR_INLINE_PLAYER").is_none_or(|v| v != "0")
+}
+
+/// Message `msg`'s video at `url`, in the webview below `window`'s drawing, in place of what
+/// played there. It shows only where a frame paints its hole: [`inline_hole`].
+pub fn inline_open(msg: String, url: String, window: gpui::AnyWindowHandle) -> Result<(), String> {
+    if let Ok(mut m) = INLINE_MSG.lock() {
+        *m = Some(msg);
+    }
+    #[cfg(target_os = "macos")]
+    return host::inline(url, window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (url, window);
+        Err(crate::t::miniapp_unsupported().to_string())
+    }
+}
+
+/// Pauses the video playing inside the main window: it may not play out of sight.
+pub fn inline_pause() {
+    // i18n-exempt: script
+    let js = r#"(function(){var f=document.querySelector('iframe');if(f)f.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}','https://www.youtube-nocookie.com')})()"#;
+    host::eval(INLINE, js.to_string());
+}
+
+pub fn inline_close() {
+    host::destroy(INLINE);
+}
+
+/// Where the inline video shows: fills its parent, rounded by the clip around it.
+pub fn inline_hole() -> gpui::AnyElement {
+    use gpui::{Styled, IntoElement};
+    gpui::canvas(
+        |_, _, _| {},
+        |bounds, _, window, _| {
+            let _ = window.paint_native_view(INLINE_VIEW, bounds, gpui::Corners::default());
+        },
+    )
+    .size_full()
+    .into_any_element()
+}
+
+fn on_inline(body: &str) {
+    let Ok(news) = serde_json::from_str::<serde_json::Value>(body) else { return };
+    let msg = INLINE_MSG.lock().ok().and_then(|m| m.clone());
+    if news.get("vectorPlayer").and_then(|v| v.as_str()) == Some("error")
+        && let Some(msg) = msg
+    {
+        notify(Notice::Refused(msg, news.get("code").and_then(|c| c.as_i64()).unwrap_or(0)));
+    }
+    inline_close();
 }
 
 /// Listens for the player's `ended` and `error` relays, which post to the page's own window.
@@ -219,6 +286,11 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         }
         Event::Closed(label) if label == PLAYER => {}
         Event::Closed(label) | Event::Failed(label, _) if label == SC => notify(Notice::ScGone),
+        Event::Closed(label) if label == INLINE => notify(Notice::InlineGone),
+        Event::Failed(label, e) if label == INLINE => {
+            notify(Notice::InlineGone);
+            notify(Notice::Failed(e));
+        }
         Event::Closed(label) => {
             // spawn-detached: unbound, as the desktop's window-destroyed handler.
             tauri::async_runtime::spawn(async move {
@@ -233,6 +305,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
             notify(Notice::Failed(e));
         }
         Event::Player(body) => on_player(&body),
+        Event::Inline(body) => on_inline(&body),
         Event::Browse(url) => notify(Notice::Browse(url)),
     });
 }

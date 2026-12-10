@@ -313,6 +313,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => emit("miniapp_games", serde_json::Value::Null),
         crate::miniapp::Notice::Sc(ev, v) => emit("sc_widget", serde_json::json!({ "ev": ev, "v": v })),
         crate::miniapp::Notice::ScGone => emit("sc_widget", serde_json::json!({ "ev": "gone" })),
+        crate::miniapp::Notice::InlineGone => emit("inline_player", serde_json::json!({ "ev": "gone" })),
     });
     {
         let _guard = rt.enter();

@@ -477,8 +477,22 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 .into_any_element(),
         )
     });
+    let inline = video.as_ref().is_some_and(|v| v.youtube)
+        && ctx.media.borrow().inline.as_ref().is_some_and(|i| i.msg == m.id && !i.floating);
     if let Some(player) = sc_player {
         card = card.child(player);
+    } else if inline {
+        // Its own player shows through: presses there are the page's.
+        card = card.child(
+            div()
+                .mt(px(6.))
+                .w(px(inner))
+                .h(px((inner * 9. / 16.).max(200.)))
+                .rounded(px(4.))
+                .overflow_hidden()
+                .bg(c(0x000000))
+                .child(crate::miniapp::inline_hole()),
+        );
     } else if let Some(v) = &video {
         let mut frame = div()
             .relative()

@@ -1430,6 +1430,11 @@ pub struct Window {
     /// Whether the platform takes compositor layers, and those it shows now.
     media_layers: bool,
     media_shown: Vec<u64>,
+    /// Native views attached ([`Self::attach_native_view`]) and those last shown.
+    native_attached: FxHashSet<u32>,
+    native_shown: Vec<crate::NativeView>,
+    /// One opaque pixel: the tile a native view's hole draws with.
+    native_hole: Option<Arc<RenderImage>>,
     /// Each animation's [`RenderImage::ink`] as fractions of its frame, `None` where it fills it.
     media_ink: FxHashMap<ImageId, Option<Bounds<f32>>>,
     /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
@@ -2680,6 +2685,9 @@ impl Window {
             anim_left: Vec::new(),
             media_layers,
             media_shown: Vec::new(),
+            native_attached: FxHashSet::default(),
+            native_shown: Vec::new(),
+            native_hole: None,
             media_ink: FxHashMap::default(),
             media_held: FxHashMap::default(),
             media_frames: FxHashMap::default(),
@@ -4434,6 +4442,7 @@ impl Window {
             draw_stats::probe_since("place_media_layers", probe);
             hitch::part(hitch::PLACE, presenting.elapsed());
             self.draw_held_frames();
+            self.place_native_views();
         }
         // Drawn again only when what it shows changed: each drawing waits on the GPU and makes
         // the window's present join the compositor's transaction.
@@ -7157,6 +7166,114 @@ impl Window {
             if !held {
                 self.sprite_atlas.remove(&key);
             }
+        }
+    }
+
+    /// Whether native views can show in this window: [`Self::paint_native_view`].
+    pub fn supports_native_views(&self) -> bool {
+        self.platform_window.supports_native_views()
+    }
+
+    /// Hands the window native view `view` (an `NSView *` on macOS) as `id`, shown only where a
+    /// frame paints its hole. The caller keeps it alive until [`Self::detach_native_view`].
+    pub fn attach_native_view(&mut self, id: u32, view: *mut std::ffi::c_void) {
+        if id < u32::MAX - 2 && self.native_attached.insert(id) {
+            self.platform_window.attach_native_view(id, view);
+        }
+    }
+
+    /// Takes native view `id` back: it leaves the window.
+    pub fn detach_native_view(&mut self, id: u32) {
+        if self.native_attached.remove(&id) {
+            self.platform_window.detach_native_view(id);
+            self.native_shown.retain(|v| v.id != id);
+        }
+    }
+
+    /// Punches a hole through the window at `bounds` (within the content mask, rounded by
+    /// `corner_radii`) where native view `id` shows, at `bounds`' size: whatever paints later
+    /// shows over it, as anything drawn over a picture does.
+    pub fn paint_native_view(&mut self, id: u32, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) -> Result<()> {
+        self.invalidator.debug_assert_paint();
+        if bounds.size.width <= Pixels::ZERO || bounds.size.height <= Pixels::ZERO || id >= u32::MAX - 2 {
+            return Ok(());
+        }
+        let data = self
+            .native_hole
+            .get_or_insert_with(|| {
+                let white = image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4]));
+                Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(white)]))
+            })
+            .clone();
+        let Some(tile) = image_tile(&*self.sprite_atlas, &data, 0)? else { return Ok(()) };
+        let corner_radii = corner_radii.clamp_radii_for_quad_size(bounds.size).scale(self.scale_factor());
+        self.next_frame.scene.insert_primitive(PolychromeSprite {
+            order: 0,
+            hole: id + 2,
+            grayscale: false.into(),
+            bounds: self.snap_bounds(bounds),
+            content_mask: self.snapped_content_mask(),
+            corner_radii,
+            tile,
+            opacity: 1.,
+        });
+        Ok(())
+    }
+
+    /// Shows each attached native view where this frame punched its hole, with what is drawn
+    /// over the hole, and hides the rest.
+    fn place_native_views(&mut self) {
+        if self.native_attached.is_empty() {
+            return;
+        }
+        const MOST: usize = 32;
+        let scene = &self.rendered_frame.scene;
+        let mut views: Vec<crate::NativeView> = Vec::new();
+        for s in scene.polychrome_sprites.iter().filter(|s| s.hole >= 2) {
+            let id = s.hole - 2;
+            let clip = s.bounds.intersect(&s.content_mask.bounds);
+            if clip.is_empty() || !self.native_attached.contains(&id) || views.iter().any(|v| v.id == id) {
+                continue;
+            }
+            let mut over: Vec<Bounds<ScaledPixels>> = Vec::new();
+            let mut covered = false;
+            let mut add = |order: crate::DrawOrder, b: Bounds<ScaledPixels>, overlay: bool| {
+                if covered || (!overlay && order <= s.order) {
+                    return;
+                }
+                let b = b.intersect(&clip);
+                if b.is_empty() {
+                    return;
+                }
+                if over.len() == MOST {
+                    covered = true;
+                    over.clear();
+                } else {
+                    over.push(b);
+                }
+            };
+            for (scene, overlay) in [(scene, false), (&self.rendered_frame.overlay, true)] {
+                for q in &scene.quads {
+                    add(q.order, q.bounds.intersect(&q.content_mask.bounds), overlay);
+                }
+                for p in &scene.polychrome_sprites {
+                    add(p.order, p.bounds.intersect(&p.content_mask.bounds), overlay);
+                }
+                for p in &scene.paths {
+                    add(p.order, p.bounds.intersect(&p.content_mask.bounds), overlay);
+                }
+                for p in &scene.surfaces {
+                    add(p.order, p.bounds.intersect(&p.content_mask.bounds), overlay);
+                }
+                for p in &scene.backdrops {
+                    add(p.order, p.bounds.intersect(&p.content_mask.bounds), overlay);
+                }
+            }
+            views.push(crate::NativeView { id, bounds: s.bounds, clip, over, covered });
+        }
+        if views != self.native_shown {
+            self.platform_window.set_native_views(&views);
+            self.native_shown = views;
         }
     }
 

@@ -3501,7 +3501,7 @@ impl VectorApp {
     /// The signer asks for a page to approve on. Only http(s), and off Clearnet only once
     /// confirmed, since the browser loads it outside the account's network.
     /// A link card's video or track, in the player window.
-    fn play_link(&mut self, msg: String, p: crate::linkcard::Play, cx: &mut Context<Self>) {
+    fn play_link(&mut self, msg: String, p: crate::linkcard::Play, window: &Window, cx: &mut Context<Self>) {
         let audio = p.provider == "soundcloud";
         if audio && cfg!(not(target_family = "wasm")) {
             let att = crate::soundcloud::att_id(&p.id);
@@ -3511,6 +3511,17 @@ impl VectorApp {
             return;
         }
         let title = p.title.clone();
+        let inline = !audio && crate::miniapp::inline_supported();
+        if inline {
+            let att = format!("yt:{}", p.id);
+            let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
+            self.yield_popout(crate::popout::Kind::Web, &att);
+            let mut media = self.media.borrow_mut();
+            media.inline = Some(crate::media::Inline { att, msg: msg.clone(), chat, title: title.clone(), floating: false, hidden: false });
+            drop(media);
+            crate::pane::notify(&self.panes.timeline, cx);
+        }
+        let handle = window.window_handle();
         let fetch = async move {
             vector_media::players::player_url(p.provider.to_string(), p.id, (p.start > 0).then_some(p.start)).await
         };
@@ -3527,9 +3538,17 @@ impl VectorApp {
         };
         cx.spawn(async move |this, cx| {
             let Ok(got) = rx.await else { return };
-            this.update(cx, |this, cx| match got.and_then(|url| crate::miniapp::play(msg, title, url, audio)) {
-                Ok(()) => {}
-                Err(e) => this.show_toast(&e, cx),
+            this.update(cx, |this, cx| {
+                let opened = got.and_then(|url| {
+                    if inline { crate::miniapp::inline_open(msg.clone(), url, handle) } else { crate::miniapp::play(msg.clone(), title, url, audio) }
+                });
+                if let Err(e) = opened {
+                    if inline && this.media.borrow().inline.as_ref().is_some_and(|i| i.msg == msg) {
+                        this.media.borrow_mut().inline = None;
+                        crate::pane::notify(&this.panes.timeline, cx);
+                    }
+                    this.show_toast(&e, cx);
+                }
             })
             .ok();
         })
@@ -4239,6 +4258,7 @@ impl VectorApp {
                 self.notify_side(cx);
             }
             "sc_widget" => self.on_sc_widget(payload, cx),
+            "inline_player" => self.inline_gone(cx),
             "player_refused" => {
                 let msg = payload.get("msg").and_then(Value::as_str).unwrap_or_default().to_string();
                 let why = match payload.get("code").and_then(Value::as_i64).unwrap_or(0) {
@@ -5655,7 +5675,7 @@ impl VectorApp {
                 }
             }
             Act::Text(t) => self.on_text(id, t, window, cx),
-            Act::Play(p) => self.play_link(id.to_string(), p, cx),
+            Act::Play(p) => self.play_link(id.to_string(), p, window, cx),
             Act::Jump(target) => self.jump_to_message(target, cx),
             Act::OldWallet => self.show_old_wallet(cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
@@ -21247,6 +21267,10 @@ impl VectorApp {
                         match i.kind {
                             crate::popout::Kind::Audio => media.audio.pause(&i.att),
                             crate::popout::Kind::Video => media.videos.stop(&i.att),
+                            crate::popout::Kind::Web => {
+                                media.inline = None;
+                                crate::miniapp::inline_close();
+                            }
                         }
                     }
                 }

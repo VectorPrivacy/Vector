@@ -112,14 +112,18 @@ impl VectorApp {
             cx.notify();
             return;
         }
+        self.hide_inline(&chat, &rows);
         if !self.popout.enabled || self.popout.item.is_some() {
             return;
         }
         let media = self.media.borrow();
         let audio = media.audio.playing().map(|a| (Kind::Audio, a.to_string()));
         let video = media.videos.playing().map(|v| (Kind::Video, v.to_string()));
-        let Some((kind, att)) = audio.or(video) else { return };
-        let msg = if crate::soundcloud::is_remote(&att) {
+        let web = media.inline.as_ref().filter(|i| i.chat == chat && !i.hidden).map(|i| (Kind::Web, i.att.clone()));
+        let Some((kind, att)) = audio.or(video).or(web) else { return };
+        let msg = if kind == Kind::Web {
+            media.inline.as_ref().map(|i| i.msg.clone())
+        } else if crate::soundcloud::is_remote(&att) {
             media.sc_msgs.get(&att).cloned()
         } else if att.starts_with("embed:") {
             media.embed_clip_msgs.get(&att).cloned()
@@ -136,5 +140,28 @@ impl VectorApp {
         }
         self.popout.open(Item { kind, att, msg, chat }, win);
         cx.notify();
+    }
+
+    /// The inline video may not play out of sight: with no floating player to take it, its
+    /// row leaving the view pauses it.
+    fn hide_inline(&mut self, chat: &str, rows: &std::ops::Range<usize>) {
+        let (msg, hidden) = match self.media.borrow().inline.as_ref() {
+            Some(i) if i.chat == chat && !i.floating => (i.msg.clone(), i.hidden),
+            _ => return,
+        };
+        let seen = self.row_of(&msg).is_none_or(|r| rows.contains(&r));
+        if seen || hidden {
+            if seen && hidden && let Some(i) = self.media.borrow_mut().inline.as_mut() {
+                i.hidden = false;
+            }
+            return;
+        }
+        if self.popout.enabled && self.popout.item.is_none() {
+            return;
+        }
+        if let Some(i) = self.media.borrow_mut().inline.as_mut() {
+            i.hidden = true;
+        }
+        crate::miniapp::inline_pause();
     }
 }

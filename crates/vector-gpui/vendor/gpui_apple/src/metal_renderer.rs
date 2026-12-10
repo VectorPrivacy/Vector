@@ -3,6 +3,7 @@ use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use gpui::{
     AtlasTextureId, Backdrop, Background, Bounds, ContentMask, DevicePixels, PaintSurface, Path, Point,
+    PolychromeSprite,
     PrimitiveBatch, ScaledPixels, Scene, Size, point, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
@@ -236,6 +237,8 @@ pub struct MetalRenderer {
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// Sprites marked [`PolychromeSprite::hole`].
+    polychrome_holes_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     yuv_fill_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     /// The last video's taps on the GPU: a clip keeps one set while its size holds.
@@ -501,6 +504,7 @@ impl MetalRenderer {
             "polychrome_sprite_fragment",
             MTLPixelFormat::BGRA8Unorm,
         )?;
+        let polychrome_holes_pipeline_state = build_hole_pipeline_state(&device, &library)?;
         let surfaces_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -567,6 +571,7 @@ impl MetalRenderer {
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
+            polychrome_holes_pipeline_state,
             surfaces_pipeline_state,
             yuv_fill_pipeline_state,
             yuv_taps: None,
@@ -1328,6 +1333,7 @@ impl MetalRenderer {
                 PrimitiveBatch::PolychromeSprites { texture_id, range } => self
                     .draw_polychrome_sprites(
                         texture_id,
+                        &scene.polychrome_sprites,
                         range,
                         instance_bindings,
                         viewport_size,
@@ -1933,6 +1939,7 @@ impl MetalRenderer {
     fn draw_polychrome_sprites(
         &self,
         texture_id: AtlasTextureId,
+        all: &[PolychromeSprite],
         sprites: Range<usize>,
         instance_bindings: &InstanceBindings,
         viewport_size: Size<DevicePixels>,
@@ -1949,7 +1956,30 @@ impl MetalRenderer {
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
         );
-        command_encoder.setRenderPipelineState(&self.polychrome_sprites_pipeline_state);
+        // Runs of holes and of pictures, in draw order: each run under its own pipeline.
+        let mut start = sprites.start;
+        while start < sprites.end {
+            let hole = all[start].hole != 0;
+            let end = (start..sprites.end).find(|&i| (all[i].hole != 0) != hole).unwrap_or(sprites.end);
+            command_encoder.setRenderPipelineState(if hole {
+                &self.polychrome_holes_pipeline_state
+            } else {
+                &self.polychrome_sprites_pipeline_state
+            });
+            self.draw_sprite_run(&texture, texture_size, start..end, instance_bindings, viewport_size, command_encoder);
+            start = end;
+        }
+    }
+
+    fn draw_sprite_run(
+        &self,
+        texture: &ProtocolObject<dyn MTLTexture>,
+        texture_size: Size<DevicePixels>,
+        sprites: Range<usize>,
+        instance_bindings: &InstanceBindings,
+        viewport_size: Size<DevicePixels>,
+        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
         // SAFETY: The scene's sprite range, six unit vertices, and copied sizes match the shader layouts and slots.
         // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
         unsafe {
@@ -1979,7 +2009,7 @@ impl MetalRenderer {
                 SpriteInputIndex::Sprites as usize,
             );
             command_encoder.setFragmentTexture_atIndex(
-                Some(&texture),
+                Some(texture),
                 SpriteInputIndex::AtlasTexture as usize,
             );
             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
@@ -2336,6 +2366,37 @@ fn build_pipeline_state(
     device
         .newRenderPipelineStateWithDescriptor_error(&descriptor)
         .with_context(|| format!("creating {label} render pipeline"))
+}
+
+/// Takes the source alpha out of the target's color and alpha alike, adding nothing: a hole a
+/// native view below the window shows through.
+fn build_hole_pipeline_state(
+    device: &ProtocolObject<dyn MTLDevice>,
+    library: &ProtocolObject<dyn MTLLibrary>,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
+    let vertex_fn = library
+        .newFunctionWithName(&NSString::from_str("polychrome_sprite_vertex"))
+        .context("locating vertex function polychrome_sprite_vertex")?;
+    let fragment_fn = library
+        .newFunctionWithName(&NSString::from_str("polychrome_hole_fragment"))
+        .context("locating fragment function polychrome_hole_fragment")?;
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setLabel(Some(&NSString::from_str("polychrome_holes")));
+    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
+    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
+    // SAFETY: Index zero is within the pipeline's color attachment array.
+    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    color_attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    color_attachment.setBlendingEnabled(true);
+    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
+    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::Zero);
+    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::Zero);
+    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+    device
+        .newRenderPipelineStateWithDescriptor_error(&descriptor)
+        .context("creating polychrome_holes render pipeline")
 }
 
 /// A pipeline that writes its output as is: the backdrop passes overwrite their scratch texture.

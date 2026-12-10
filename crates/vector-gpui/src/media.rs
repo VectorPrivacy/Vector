@@ -152,6 +152,20 @@ struct Want {
     still: bool,
 }
 
+/// A link card's video playing inside the window, below its drawing.
+#[derive(Clone, Debug)]
+pub struct Inline {
+    /// `yt:<video id>`: the floating player's item.
+    pub att: String,
+    pub msg: String,
+    pub chat: String,
+    pub title: String,
+    /// The floating player shows it, not its card.
+    pub floating: bool,
+    /// Paused for being out of sight.
+    pub hidden: bool,
+}
+
 #[derive(Default)]
 pub struct Media {
     /// Audio attachments and the engine sources behind them.
@@ -231,6 +245,8 @@ pub struct Media {
     /// the widget told of it once (None while its art and waveform are on the way).
     pub sc_msgs: HashMap<String, String>,
     pub sc_info: HashMap<String, Option<crate::soundcloud::Info>>,
+    /// The link card video playing inside the window: [`crate::miniapp::inline_open`].
+    pub inline: Option<Inline>,
     /// First-frame openings for videos with no poster that won't download on their own: None
     /// while fetching or when there is none.
     pub embed_previews: HashMap<String, Option<crate::audio::AudioInputSpec>>,
