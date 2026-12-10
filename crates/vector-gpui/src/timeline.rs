@@ -103,6 +103,8 @@ pub enum Act {
     PollPick(usize, bool),
     /// A poll's Vote pressed.
     PollVote,
+    /// A game invite's Join: download the app, keep its keys, play.
+    JoinGame,
     Translate(crate::translation::Act),
 }
 
@@ -234,6 +236,8 @@ pub struct Ctx<'a> {
     pub poll_picks: &'a HashMap<String, u32>,
     /// Polls whose vote is on its way.
     pub poll_voting: &'a HashSet<String>,
+    /// Game invites whose Join is underway.
+    pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
 }
 
@@ -504,7 +508,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
             .when(pending || failed, |d| d.opacity(0.6))
             .child(content(ctx, m, cmd))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
-            .children(crate::attachments::attachments(ctx, m))
+            .children(m.xdc_invite.as_deref().map(|i| game_invite_card(ctx, m, i)))
+            .children(m.xdc_invite.is_none().then(|| crate::attachments::attachments(ctx, m)).flatten())
             .children(crate::payaddr::detect(&m.content).map(|coin| {
                 let (act, id) = (ctx.on_act.clone(), m.id.clone());
                 crate::payaddr::card(&m.id, &coin, move |uri, w, cx| act(&id, Act::Text(Target::Link(uri.into())), w, cx))
@@ -2417,6 +2422,81 @@ mod tests {
 
 /// A NIP-88 poll under its question: answers to pick and a Vote button, or, once voted (or
 /// ended, or out of reach), each answer's share of the voters.
+/// A game invite: the app's name and a Join that boots it straight into the game.
+fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::invite::Invite) -> AnyElement {
+    let ended = invite.expires.is_some_and(|e| e.saturating_mul(1000) <= ctx.store.now_ms());
+    let joining = ctx.game_joining.contains(&m.id);
+    let can_join = !m.mine && !m.pending && !m.failed && !ended;
+    let (act, id) = (ctx.on_act.clone(), m.id.clone());
+    div()
+        .mt(px(4.))
+        .w(px(300.))
+        .max_w_full()
+        .p(px(12.))
+        .rounded(px(12.))
+        .bg(white_a(0.05))
+        .border_1()
+        .border_color(white_a(0.08))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(
+            div()
+                .size(px(40.))
+                .flex_shrink_0()
+                .rounded(px(10.))
+                .bg(crate::theme::ta(ACCENT, 0.15))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path("icons/gamepad.svg").size(px(22.)).text_color(c(ACCENT))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(14.5))
+                        .line_height(px(19.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c(TEXT))
+                        .child(crate::t::miniapp_game_card_title(invite.name.clone())),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .text_color(white_a(0.5))
+                        .child(if ended { crate::t::miniapp_game_expired() } else { crate::t::miniapp_game_card_hint() }),
+                ),
+        )
+        .when(can_join, |d| {
+            d.child(
+                div()
+                    .id(SharedString::from(format!("{}-join", m.id)))
+                    .h(px(30.))
+                    .px(px(14.))
+                    .flex_shrink_0()
+                    .rounded(px(8.))
+                    .flex()
+                    .items_center()
+                    .bg(c(ACCENT))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(13.))
+                    .text_color(c(0x000000))
+                    .when(joining, |d| d.opacity(0.45))
+                    .when(!joining, |d| d.cursor_pointer().on_click(move |_, w, cx| act(&id, Act::JoinGame, w, cx)))
+                    .child(if joining { crate::t::miniapp_game_joining() } else { crate::t::miniapp_game_join() }),
+            )
+        })
+        .into_any_element()
+}
+
 fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElement {
     let now = ctx.store.now_ms() / 1000;
     let ended = poll.ended(now);

@@ -60,3 +60,28 @@ miniapp-hash-mismatch = The download didn't match its listing, so it wasn't inst
 miniapp-edit-account-changed = Account changed during the edit
 miniapp-crashed = Mini App Crashed Unexpectedly
 miniapp-closing = The app is closing
+
+## Inviting the chat on screen to a game that's open, and the invite it sends.
+
+# The controller beside the composer while a multiplayer game is open.
+miniapp-game-invite-button = Invite to your game
+# <b> marks the name. $name is the person, $app the game.
+miniapp-game-invite-dm = Invite <b>{ $name }</b> to { $app }?
+# <b> marks the channel. $channel is its name, $app the game.
+miniapp-game-invite-channel = Invite <b>#{ $channel }</b> to { $app }?
+# Several games are open; the buttons below name them. <b> marks the name. $name is who's invited.
+miniapp-game-invite-which = Invite <b>{ $name }</b> to which game?
+miniapp-game-invite = Invite
+miniapp-game-not-now = Not now
+miniapp-game-invite-failed = Couldn't send the invite
+# The invite in a chat. $app is the game's name.
+miniapp-game-card-title = Play { $app }
+miniapp-game-card-hint = You're invited to join this game
+miniapp-game-join = Join
+miniapp-game-joining = Joining...
+miniapp-game-expired = This game has ended
+# The app asked to open its game to anyone. $app is the game's name.
+miniapp-public-title = Make { $app } public?
+miniapp-public-text = Anyone who sees your profile can join and play, along with anyone they pass the invite to. It stays public until you close it; start a new game for a private one.
+miniapp-public-confirm = Make Public
+miniapp-public-failed = Couldn't make the game public

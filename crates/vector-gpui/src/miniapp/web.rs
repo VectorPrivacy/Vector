@@ -277,9 +277,10 @@ pub async fn open(
         return Err(crate::t::miniapp_web_isolated(app.unwrap_or_else(|| crate::t::miniapp_unnamed().to_string())).into());
     }
     let solo = chat_id.is_empty() || chat_id == "solo";
-    let opened = match solo {
-        true => None,
-        false => vector_core::xdc_state::app::Opened::open(&chat_id, &message_id).await.ok(),
+    let opened = match (solo, vector_core::xdc_state::invite::guest_topic(&chat_id)) {
+        (true, _) => None,
+        (false, Some(topic)) => vector_core::xdc_state::app::Opened::guest(topic).ok(),
+        (false, None) => vector_core::xdc_state::app::Opened::open(&chat_id, &message_id).await.ok(),
     };
     let key = p.info["partition"].as_str().unwrap_or_default().to_string();
     let mut info = p.info;
@@ -412,3 +413,19 @@ fn infos() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, 
 
 /// Browser frames need no warm-up.
 pub fn warm_soon() {}
+
+/// Open games another chat can be invited to; the browser publishes no presence yet.
+pub mod presence {
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Game {
+        pub label: String,
+        pub name: String,
+        pub chat_id: String,
+        pub message_id: String,
+        pub store: Option<String>,
+    }
+
+    pub fn games() -> Vec<Game> {
+        Vec::new()
+    }
+}

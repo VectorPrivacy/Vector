@@ -393,6 +393,48 @@ pub async fn send_poll(channel_id: String, question: String, labels: Vec<String>
     .await
 }
 
+/// Post a game invite in a Channel: the app file as `imeta` plus the invite.
+pub async fn send_game_invite(
+    channel_id: String,
+    inv: vector_core::xdc_state::invite::Invite,
+    file: vector_core::xdc_state::invite::InviteFile,
+) -> Result<(), String> {
+    let community_id = db::community::community_id_for_channel(&channel_id)?
+        .ok_or_else(|| crate::t::community_unknown_channel().to_string())?;
+    let author = vector_core::my_public_key().ok_or("Public key not set")?; // i18n-exempt: developer error
+    let community = load(&community_id)?;
+    let ch = ChannelId(id32(&channel_id)?);
+    let channel = community
+        .channel(&ch)
+        .ok_or_else(|| crate::t::community_channel_not_found().to_string())?;
+    let (_, epoch) = community.channel_secret(channel);
+    let ms = vector_core::clock::now_ms();
+    let mut tags = vector_core::xdc_state::invite::channel_tags(&inv, &file);
+    let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+    if let Some(exp) = expiry {
+        tags.push(Tag::expiration(Timestamp::from_secs(exp)));
+    }
+    let rumor = vector_core::community::v2::chat::build_message_rumor(author, &ch, epoch, "", None, &[], tags.clone(), ms);
+    let rumor = vector_core::community::v2::service::outbound_rumor(&community, &ch, rumor);
+    let message_id = rumor.id.ok_or("inner rumor has no id")?.to_hex(); // i18n-exempt: developer error
+    let pending = Message {
+        id: message_id.clone(),
+        at: ms,
+        pending: true,
+        mine: true,
+        npub: author.to_bech32().ok(),
+        expiration: expiry,
+        attachments: vec![file.to_attachment()],
+        xdc_invite: Some(Box::new(inv)),
+        ..Default::default()
+    };
+    STATE.lock().await.add_message_to_chat(&channel_id, &pending);
+    Callback.on_pending(&channel_id, &pending);
+    let transport = LiveTransport::with_timeout(Duration::from_secs(12));
+    let sent = vector_core::community::v2::service::try_send_chat_message_at(&transport, &community, &ch, "", None, &[], tags, ms).await;
+    settle_send(&channel_id, &message_id, sent).await
+}
+
 /// A send's pending row becomes the sent message, or the failed one it left behind.
 async fn settle_send(channel_id: &str, message_id: &str, sent: Result<String, vector_core::community::v2::service::Unsent>) -> Result<(), String> {
     match sent {

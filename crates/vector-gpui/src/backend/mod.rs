@@ -44,6 +44,7 @@ pub mod community_files;
 pub mod outbox;
 pub mod device;
 pub mod events;
+pub mod gameinvite;
 pub mod gifs;
 pub mod images;
 pub mod inline;
@@ -305,7 +306,12 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
         crate::miniapp::Notice::ImportFiles { id, filter } => {
             emit("xdc_import", serde_json::json!({ "id": id, "filter": filter }))
         }
-        crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => {}
+        #[cfg(not(target_family = "wasm"))]
+        crate::miniapp::Notice::AskPublic(g) => emit(
+            "miniapp_ask_public",
+            serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "store": g.store }),
+        ),
+        crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => emit("miniapp_games", serde_json::Value::Null),
     });
     {
         let _guard = rt.enter();

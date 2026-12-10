@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use gpui::{Focusable, AnyElement, Context, Entity, FontWeight, ObjectFit, SharedString, Window, div, prelude::*, px, svg};
+use crate::kit::Tipped as _;
 use crate::pic::img;
 
 use super::{VectorApp, backend};
@@ -768,17 +769,18 @@ impl VectorApp {
         let c = store.chat(chat)?;
         c.messages.iter().rev().filter(|m| m.mine).find_map(|m| {
             let att = m.attachments.iter().find(|a| a.extension.eq_ignore_ascii_case("xdc"))?;
-            let file = if !att.path.is_empty() {
-                let p = PathBuf::from(&att.path);
-                if p.is_absolute() { p } else { store.media_root.join(p) }
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                vector_core::media::MediaRef::held(&vector_core::simd::hex::hex_to_bytes_32_checked(&att.id)?)
-            };
-            Some((m.id.clone(), file, att.webxdc_topic.clone()))
+            Some((m.id.clone(), xdc_src(&store.media_root, att)?, att.webxdc_topic.clone()))
         })
     }
+}
+
+/// Where a Mini App attachment's package is: its file, or the held copy.
+fn xdc_src(media_root: &std::path::Path, att: &vector_core::Attachment) -> Option<String> {
+    if !att.path.is_empty() {
+        let p = PathBuf::from(&att.path);
+        return Some(if p.is_absolute() { p } else { media_root.join(p) }.to_string_lossy().into_owned());
+    }
+    Some(vector_core::media::MediaRef::held(&vector_core::simd::hex::hex_to_bytes_32_checked(&att.id)?))
 }
 
 fn now_ms() -> u128 {
@@ -797,19 +799,81 @@ impl VectorApp {
         // Looked up on the backend; the Mini App opens when it answers.
         let n = npub.to_string();
         let rx = crate::presence::ask("join_target", move || Ok(vector_core::presence::join_target(&n)));
+        let public = self.store.borrow().presence.get(npub).is_some_and(|v| {
+            v.act.iter().any(|a| matches!(a, vector_core::presence::Activity::Playing { join: Some(j), .. } if j == "public"))
+        });
+        let npub = npub.to_string();
         cx.spawn_in(window, async move |this, cx| {
             let target = rx.await.ok().and_then(Result::ok).flatten();
-            this.update_in(cx, |this, window, cx| this.join_game_at(target, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| {
+                if target.is_none() && public {
+                    this.join_lobby(npub, cx);
+                } else {
+                    this.join_game_at(target, window, cx);
+                }
+            })
+            .ok();
         })
         .detach();
+    }
+
+    /// Join a stranger's Public game from their profile's lobby.
+    fn join_lobby(&mut self, npub: String, cx: &mut Context<Self>) {
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = npub;
+            self.show_toast(&t::miniapp_unsupported(), cx);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let rx = backend::run(backend::gameinvite::join_lobby(npub));
+            cx.spawn(async move |this, cx| {
+                let seat = rx.await.unwrap_or_else(|_| Err(t::miniapp_gone().to_string()));
+                this.update(cx, |this, cx| match seat {
+                    Ok((src, seat)) => this.play_seat(src, seat, cx),
+                    Err(e) => this.show_toast(&e, cx),
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
+    /// Boot a joined game, past the app's permission and network prompts.
+    fn play_seat(&mut self, src: String, seat: backend::gameinvite::Seat, cx: &mut Context<Self>) {
+        self.app_perm_gate(
+            backend::market::Ask::File(src.clone()),
+            move |this, cx| {
+                this.realtime_gate(
+                    src.clone(),
+                    move |_, cx| {
+                        let rx = backend::run(crate::miniapp::open(src, seat.chat_id, seat.message_id, None, Some(seat.topic)));
+                        cx.spawn(async move |this, cx| {
+                            if let Ok(Err(e)) = rx.await {
+                                this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                            }
+                        })
+                        .detach();
+                    },
+                    cx,
+                )
+            },
+            cx,
+        );
     }
 
     fn join_game_at(&mut self, target: Option<vector_core::presence::JoinTarget>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = target else {
             return self.show_toast(&t::miniapp_gone(), cx);
         };
-        self.open_chat(target.chat_id.clone().into(), window, cx);
+        let guest = vector_core::xdc_state::invite::guest_topic(&target.chat_id).is_some();
+        if !guest {
+            self.open_chat(target.chat_id.clone().into(), window, cx);
+        }
         let Some(src) = target.path.clone() else {
+            if guest {
+                self.show_toast(&t::miniapp_gone(), cx);
+            }
             // Not downloaded here yet: its message is on screen to tap.
             return;
         };
@@ -833,5 +897,185 @@ impl VectorApp {
             },
             cx,
         );
+    }
+}
+
+impl VectorApp {
+    /// Open multiplayer games the chat on screen isn't already in.
+    pub(super) fn invitable_games(&self) -> Vec<crate::miniapp::presence::Game> {
+        let Some(open) = self.open.as_deref() else { return Vec::new() };
+        crate::miniapp::presence::games().into_iter().filter(|g| g.chat_id != open).collect()
+    }
+
+    /// The controller beside the Action Button while a multiplayer game is open, and the invite
+    /// prompt it floats out.
+    pub(super) fn game_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.live {
+            return None;
+        }
+        let chat = self.open.clone()?;
+        let games = self.invitable_games();
+        if games.is_empty() {
+            return None;
+        }
+        let out = self.game_prompt.as_ref() == Some(&chat);
+        let k = crate::kit::ease("game-prompt".into(), if out { 1. } else { 0. }, 0.2, crate::kit::bezier(0.34, 1.56, 0.64, 1.));
+        let button = div()
+            .id("composer-game")
+            .relative()
+            .w(px(38.))
+            .h(px(45.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .aria_label(t::miniapp_game_invite_button())
+            .tip(t::miniapp_game_invite_button())
+            .on_click(cx.listener(|app, _, _, cx| {
+                cx.stop_propagation();
+                app.game_prompt = if app.game_prompt.is_some() { None } else { app.open.clone() };
+                cx.notify();
+            }))
+            .child(svg().path("icons/gamepad.svg").size(px(23.)).text_color(c(ACCENT)));
+        if k <= 0.01 {
+            return Some(button.into_any_element());
+        }
+        let store = self.store.borrow();
+        let dm = store.chat(&chat).is_some_and(|c| c.chat_type == vector_core::ChatType::DirectMessage);
+        let who = if dm {
+            store.name(&chat)
+        } else {
+            store
+                .community_of(&chat)
+                .and_then(|c| c.channel(&chat))
+                .map(|ch| ch.name.clone())
+                .unwrap_or_default()
+        };
+        let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff)), ..Default::default() };
+        let app = games[0].name.clone();
+        let line = match (games.len(), dm) {
+            (1, true) => t::miniapp_game_invite_dm(app, crate::kit::escape(&who)),
+            (1, false) => t::miniapp_game_invite_channel(app, crate::kit::escape(&who)),
+            _ => t::miniapp_game_invite_which(crate::kit::escape(&if dm { who.clone() } else { format!("#{who}") })),
+        };
+        let pill = |id: SharedString, label: SharedString, primary: bool| {
+            div()
+                .id(id)
+                .h(px(32.))
+                .px(px(14.))
+                .rounded(px(8.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_size(px(13.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .map(|d| if primary {
+                    d.bg(c(ACCENT)).text_color(c(0x000000))
+                } else {
+                    d.bg(white_a(0.08)).text_color(white_a(0.85)).hover(|d| d.bg(white_a(0.12)))
+                })
+                .child(label)
+        };
+        let mut actions = div().flex().flex_wrap().gap(px(8.)).justify_end();
+        for g in &games {
+            let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(g.name.clone()) };
+            let (game, to) = (g.clone(), chat.to_string());
+            actions = actions.child(
+                pill(SharedString::from(format!("game-invite-{}", g.label)), label, true).on_click(cx.listener(move |app, _, _, cx| {
+                    cx.stop_propagation();
+                    app.send_game_invite(game.clone(), to.clone(), cx);
+                })),
+            );
+        }
+        actions = actions.child(pill("game-invite-later".into(), t::miniapp_game_not_now(), false).on_click(cx.listener(|app, _, _, cx| {
+            cx.stop_propagation();
+            app.game_prompt = None;
+            cx.notify();
+        })));
+        let card = div()
+            .w(px(280.))
+            .p(px(12.))
+            .rounded(px(14.))
+            .bg(c(0x161718))
+            .border_1()
+            .border_color(crate::theme::ta(ACCENT, 0.35))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .when(dm, |d| d.child(div().size(px(28.)).flex_shrink_0().child(super::avatar(&store, &chat, 28.))))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(14.))
+                            .line_height(px(19.))
+                            .text_color(white_a(0.8))
+                            .child(crate::kit::run_text(&line, strong)),
+                    ),
+            )
+            .child(actions);
+        Some(
+            button
+                .child(
+                    gpui::deferred(
+                        div()
+                            .absolute()
+                            .bottom(px(45. + 10. * k))
+                            .left(px(-4.))
+                            .opacity(k.clamp(0., 1.))
+                            .occlude()
+                            .child(card),
+                    )
+                    .with_priority(3),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn send_game_invite(&mut self, game: crate::miniapp::presence::Game, to: String, cx: &mut Context<Self>) {
+        self.game_prompt = None;
+        cx.notify();
+        let rx = backend::run(backend::gameinvite::send(game.chat_id, game.message_id, game.name, game.store, to));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(e)) = rx.await {
+                this.update(cx, |this, cx| this.notice(&t::miniapp_game_invite_failed(), e, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// A game invite's Join: the app downloads if needed, then boots straight into the game.
+    pub(super) fn join_invite(&mut self, msg: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.as_deref().map(str::to_string) else { return };
+        if !self.game_joining.insert(msg.clone()) {
+            return;
+        }
+        self.refresh_rows(false);
+        let rx = backend::run(backend::gameinvite::join(chat, msg.clone()));
+        cx.spawn_in(window, async move |this, cx| {
+            let seat = rx.await.unwrap_or_else(|_| Err(t::miniapp_gone().to_string()));
+            this.update_in(cx, |this, _, cx| {
+                this.game_joining.remove(&msg);
+                this.refresh_rows(false);
+                let seat = match seat {
+                    Ok(s) => s,
+                    Err(e) => return this.show_toast(&e, cx),
+                };
+                let Some(src) = xdc_src(&this.store.borrow().media_root, &seat.attachment) else {
+                    return this.show_toast(&t::miniapp_gone(), cx);
+                };
+                this.play_seat(src, seat, cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 }

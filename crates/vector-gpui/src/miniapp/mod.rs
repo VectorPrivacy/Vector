@@ -91,6 +91,8 @@ pub enum Notice {
     SendToChat { chat: String, text: Option<String>, file: Option<PathBuf> },
     /// `importFiles`: a picker whose choice goes to [`imported`] under `id`.
     ImportFiles { id: u64, filter: ImportFilter },
+    /// The app asked to make its game Public: the player confirms first.
+    AskPublic(presence::Game),
 }
 
 /// The link cards' player window: the loopback page that frames the video, at `size`.
@@ -176,6 +178,11 @@ fn notify(n: Notice) {
 pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
     let _ = NOTICES.set(Box::new(notices));
     core::apps();
+    vector_core::xdc_state::invite::on_ads(|_chat, npub, topic| {
+        let (npub, topic) = (npub.to_string(), topic.to_string());
+        // spawn-detached: the lobby is process-wide, like the windows it follows.
+        tauri::async_runtime::spawn(async move { lobby(&npub, &topic, true).await });
+    });
     host::start(|e| match e {
         Event::Ipc(label, body) => {
             // spawn-detached: an IPC call from a Mini App window is a command, unbound as one.
@@ -184,8 +191,10 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         Event::Closed(label) if label == PLAYER => {}
         Event::Closed(label) => {
             // spawn-detached: unbound, as the desktop's window-destroyed handler.
-            tauri::async_runtime::spawn(async move { teardown(&label).await });
-            notify(Notice::Closed);
+            tauri::async_runtime::spawn(async move {
+                teardown(&label).await;
+                notify(Notice::Closed);
+            });
         }
         Event::Failed(label, e) if label == PLAYER => notify(Notice::Failed(e)),
         Event::Failed(label, e) => {
@@ -264,7 +273,11 @@ pub async fn open(
                 None => None,
             };
             host::focus(&label, to);
-            presence::opened(&label, &existing.package.name, &existing.package.hash_hex(), topic_id.clone());
+            presence::opened(&label, &existing.package.name, &existing.package.hash_hex(), topic_id.clone(), presence::Seat {
+                chat_id: &chat_id,
+                message_id: &message_id,
+                multiplayer: existing.package.uses_realtime || existing.package.uses_state,
+            });
             return Ok(());
         }
         let Some(_opening) = apps.begin_opening(&label) else {
@@ -369,8 +382,21 @@ pub async fn open(
             apps.remove_instance_if(&label, instance.instance_id).await;
             return Err(e);
         }
+        presence::opened(&label, &package.name, &package.hash_hex(), topic_id.clone(), presence::Seat {
+            chat_id: &chat_id,
+            message_id: &message_id,
+            multiplayer: package.uses_realtime || package.uses_state,
+        });
         notify(Notice::Opened);
-        presence::opened(&label, &package.name, &package.hash_hex(), topic_id.clone());
+        // Guests and their hosts meet through the game's log, so it runs from the start.
+        if package.uses_realtime && !(chat_id.is_empty() || chat_id == "solo") {
+            let label = label.clone();
+            vector_core::db::spawn_bound(async move {
+                if let Err(e) = xdc_ready(&label).await {
+                    vector_core::log_warn!("[WEBXDC] Log start failed: {e}");
+                }
+            });
+        }
         if let Err(e) = vector_core::db::miniapps::record_miniapp_opened(
             package.name.to_string(),
             opened.clone(),
@@ -562,6 +588,11 @@ async fn xdc_ready(label: &str) -> Result<(), String> {
     let instance = core::apps().get_instance(label).await.ok_or("Mini App instance not found")?; // i18n-exempt: reply to the Mini App's script
     let mode = if instance.chat_id.is_empty() || instance.chat_id == "solo" {
         xdc::Mode::Solo(partition(&instance.package.hash_hex()).await)
+    } else if let Some(topic) = vector_core::xdc_state::invite::guest_topic(&instance.chat_id) {
+        match vector_core::xdc_state::app::Opened::guest(topic) {
+            Ok(o) => xdc::Mode::Shared(o),
+            Err(_) => xdc::Mode::Unshared,
+        }
     } else {
         match vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await {
             Ok(o) => xdc::Mode::Shared(o),
@@ -740,10 +771,15 @@ pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr
     if !sig.current {
         return;
     }
+    lobby(npub, &sig.topic, node_addr.is_some()).await;
+}
+
+/// `npub` joined (or left) the session on `topic_id`: the app hears of it and the lobby follows.
+async fn lobby(npub: &str, topic_id: &str, joined: bool) {
     let Ok(topic) = realtime::decode_topic_id(topic_id) else { return };
     let apps = core::apps();
     let me = vector_core::my_public_key().and_then(|pk| pk.to_bech32().ok()).unwrap_or_default();
-    if node_addr.is_some() && npub != me {
+    if joined && npub != me {
         // `window.vector.presence.onJoin`: someone came in, from a profile's Join or the chat.
         let addr = serde_json::Value::String(npub.to_string());
         for label in presence::labels_for(topic_id) {
@@ -751,14 +787,14 @@ pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr
             host::eval(&label, format!("window.__vectorPresenceJoin && window.__vectorPresenceJoin({{ addr: {addr} }})"));
         }
     }
-    if node_addr.is_some() {
+    if joined {
         apps.add_session_peer(topic, npub.to_string()).await;
     } else {
         apps.remove_session_peer(&topic, npub).await;
     }
     let playing = apps.has_realtime_channel_for_topic(&topic).await;
     let peers = apps.get_session_peers(&topic).await;
-    emit_lobby(&sig.topic, peers, playing);
+    emit_lobby(topic_id, peers, playing);
 }
 
 fn emit_lobby(topic: &str, peers: Vec<String>, is_active: bool) {

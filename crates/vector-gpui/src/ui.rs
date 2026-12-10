@@ -434,6 +434,9 @@ pub struct VectorApp {
     poll_picks: HashMap<String, u32>,
     /// Polls whose vote is on its way.
     poll_voting: HashSet<String>,
+    game_joining: HashSet<String>,
+    /// The chat the game invite prompt floats over, while it's out.
+    game_prompt: Option<SharedString>,
     translations: Rc<RefCell<crate::translation::Translations>>,
     /// A model download under way, which the translation cards wait on.
     translate_fetching: bool,
@@ -703,6 +706,8 @@ enum PopupAct {
     },
     /// A multiplayer Mini App launch waiting on consent to connect outside the network.
     RealtimeThen(Box<dyn FnOnce(&mut VectorApp, &mut Context<VectorApp>)>),
+    /// Run once confirmed.
+    Then(Box<dyn FnOnce(&mut VectorApp, &mut Context<VectorApp>)>),
     JoinInvite {
         key: String,
         name: String,
@@ -1353,6 +1358,8 @@ impl VectorApp {
             poll_compose: None,
             poll_picks: HashMap::new(),
             poll_voting: HashSet::new(),
+            game_joining: HashSet::new(),
+            game_prompt: None,
             translations: Default::default(),
             translate_fetching: false,
             translate_view: Default::default(),
@@ -4232,6 +4239,12 @@ impl VectorApp {
                 self.store.borrow_mut().player_refused.insert(msg, why.into());
                 cx.notify();
             }
+            "miniapp_games" => {
+                if self.game_prompt.is_some() && self.invitable_games().is_empty() {
+                    self.game_prompt = None;
+                }
+                cx.notify();
+            }
             "player_browse" => {
                 if let Some(url) = payload.as_str().filter(|u| u.starts_with("https://")) {
                     cx.open_url(url);
@@ -4252,6 +4265,28 @@ impl VectorApp {
                     self.stage_file(path.into(), window, cx);
                 }
                 window.focus(&self.input.focus_handle(cx), cx);
+            }
+            #[cfg(not(target_family = "wasm"))]
+            "miniapp_ask_public" => {
+                let s = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                let (label, name, chat, msg) = (s("label"), s("name"), s("chat"), s("msg"));
+                let store = payload.get("store").and_then(Value::as_str).map(str::to_string);
+                let mut p = kit::Popup::notice(t::miniapp_public_title(name.clone()));
+                p.icon = None;
+                p.text = Some(t::miniapp_public_text());
+                p.confirm = t::miniapp_public_confirm();
+                p.cancel = Some(t::dialog_cancel());
+                window.activate_window();
+                self.popup = Some((p, PopupAct::Then(Box::new(move |_, cx| {
+                    let rx = backend::run(backend::gameinvite::go_public(label, chat, msg, name, store));
+                    cx.spawn(async move |this, cx| {
+                        if let Ok(Err(e)) = rx.await {
+                            this.update(cx, |this, cx| this.notice(&t::miniapp_public_failed(), e, cx)).ok();
+                        }
+                    })
+                    .detach();
+                }))));
+                cx.notify();
             }
             "xdc_import" => {
                 let id = payload.get("id").and_then(Value::as_u64).unwrap_or(0);
@@ -5615,6 +5650,7 @@ impl VectorApp {
             Act::OldWallet => self.show_old_wallet(cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
             Act::Translate(a) => self.translate_act(&id, a, cx),
+            Act::JoinGame => self.join_invite(id, window, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
                     self.cast_poll_vote(&chat, &id, window, cx);
@@ -7131,6 +7167,7 @@ impl VectorApp {
                 backend::calls::allow_realtime();
                 then(self, cx);
             }
+            PopupAct::Then(then) => then(self, cx),
             PopupAct::RemoveMember { community, npub, ban } => self.remove_member(community, npub, ban, cx),
             PopupAct::Logout => {
                 let me = self.store.borrow().my_npub.clone();
@@ -11218,7 +11255,7 @@ impl VectorApp {
         let media = self.media.clone();
         let live = self.live;
         let invites = Rc::new(self.invite_previews.clone());
-        let polls = Rc::new((self.poll_picks.clone(), self.poll_voting.clone()));
+        let polls = Rc::new((self.poll_picks.clone(), self.poll_voting.clone(), self.game_joining.clone()));
         let rules: Option<Rc<crate::mentions::Rules>> = store
             .community_of(&id)
             .map(|c| match store.mention_rules.get(&c.community_id) {
@@ -11306,6 +11343,7 @@ impl VectorApp {
                     swiped: swiped.as_ref().map(|(id, s)| (id.as_str(), *s)),
                     poll_picks: &polls.0,
                     poll_voting: &polls.1,
+                    game_joining: &polls.2,
                     translations: &translations,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
@@ -11925,6 +11963,7 @@ impl VectorApp {
                 },
                 self.command_form_view(cx),
                 lock.map(SharedString::from),
+                self.game_button(cx),
                 cx,
             ))
     }
@@ -12359,6 +12398,7 @@ fn composer(
     on_rec: crate::recorder::On,
     command: Option<(AnyElement, AnyElement)>,
     lock: Option<SharedString>,
+    game: Option<AnyElement>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -12598,6 +12638,7 @@ fn composer(
                 } else {
                     attach_button(attach.is_some(), attach_turned, cx).into_any_element()
                 })))
+                .when_some(game.filter(|_| !busy && !commanding && !locked && !editing), |d, g| d.child(div().flex_none().opacity(back).child(g)))
                 .when_some(form, |d, form| d.child(div().flex_1().min_w_0().child(form)))
                 .when_some(lock, |d, lock| d.child(
                     div()
