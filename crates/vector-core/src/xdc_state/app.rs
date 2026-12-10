@@ -256,6 +256,26 @@ impl Opened {
         Ok((invite, file))
     }
 
+    /// Make this instance Public: anyone holding its invite may join and write, for good. Members
+    /// only; the invite returned carries every plane, so the shared app file stays the only key.
+    pub async fn make_public(&self, name: &str, store_id: Option<&str>) -> Result<(super::invite::Invite, super::invite::InviteFile), String> {
+        if self.place == Place::Guest {
+            return Err("only a member can make a game public".into());
+        }
+        if store::controls(&self.topic, "public")?.is_empty() {
+            let log = self.log().await?;
+            let me = crate::state::my_public_key().ok_or("Not logged in")?;
+            let signer = crate::signer::active_signer()?;
+            let mut b = [0u8; 32];
+            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut b);
+            let secret = crate::simd::hex::bytes_to_hex_32(&b);
+            log.post_control(&transport(), &signer, me, super::invite::Control::Public { secret }, None, self.expires).await?;
+        }
+        let (mut invite, file) = self.invite(name, store_id).await?;
+        invite.public = true;
+        Ok((invite, file))
+    }
+
     /// The app file this instance runs, as an invite re-references it.
     async fn app_file(&self) -> Result<super::invite::InviteFile, String> {
         if self.place == Place::Guest {

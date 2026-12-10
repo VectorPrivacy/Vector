@@ -423,6 +423,57 @@ pub fn channel_tags(invite: &Invite, file: &InviteFile) -> Vec<Tag> {
     vec![crate::community::attachments::attachment_to_imeta(&file.to_attachment()), Tag::custom(t[0].as_str(), [t[1].as_str()])]
 }
 
+/// The public status slot a Public game's invite stands in.
+pub const LOBBY_D: &str = "vector:lobby";
+/// A lobby lapses unless the open game refreshes it.
+pub const LOBBY_TTL_SECS: u64 = 3600;
+
+/// A Public game's lobby: its invite, file included, for anyone who looks at the profile.
+pub fn lobby_event(invite: &Invite, file: &InviteFile, now_secs: u64) -> Result<EventBuilder, String> {
+    let mut invite = invite.clone();
+    invite.public = true;
+    invite.file = Some(file.clone());
+    let until = invite.expires.map_or(now_secs + LOBBY_TTL_SECS, |e| e.min(now_secs + LOBBY_TTL_SECS));
+    Ok(EventBuilder::new(Kind::Custom(30315), serde_json::to_string(&invite).map_err(|e| e.to_string())?)
+        .tag(Tag::identifier(LOBBY_D))
+        .tag(Tag::expiration(Timestamp::from_secs(until)))
+        .tag(Tag::custom("client", ["vector"])))
+}
+
+/// The lobby slot emptied: the game closed or went private.
+pub fn lobby_closed(now_secs: u64) -> EventBuilder {
+    EventBuilder::new(Kind::Custom(30315), "")
+        .tag(Tag::identifier(LOBBY_D))
+        .tag(Tag::expiration(Timestamp::from_secs(now_secs + 60)))
+        .tag(Tag::custom("client", ["vector"]))
+}
+
+/// A lobby event's invite, when it is a live, well-formed Public game.
+pub fn lobby_invite(content: &str, expiration: Option<u64>, now_secs: u64) -> Option<Invite> {
+    if expiration.is_some_and(|e| e <= now_secs) {
+        return None;
+    }
+    let invite = Invite::parse(content)?;
+    (invite.public && invite.file.is_some()).then_some(invite)
+}
+
+/// `npub`'s Public game, from their lobby slot.
+pub async fn fetch_lobby(npub: &PublicKey) -> Option<Invite> {
+    let client = crate::state::nostr_client()?;
+    let filter = nostr_sdk::prelude::Filter::new()
+        .kind(Kind::Custom(30315))
+        .author(*npub)
+        .identifier(LOBBY_D)
+        .limit(1);
+    let events = client.fetch_events(filter).timeout(crate::relay_request_timeout(std::time::Duration::from_secs(8))).await.ok()?;
+    let e = events.into_iter().max_by_key(|e| e.created_at)?;
+    let exp = e.tags.iter().find_map(|t| {
+        let s = t.as_slice();
+        (s.len() >= 2 && s[0] == "expiration").then(|| s[1].parse::<u64>().ok()).flatten()
+    });
+    lobby_invite(&e.content, exp, crate::clock::now_secs())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -443,6 +494,20 @@ mod tests {
             file: None,
             epoch: None,
         }
+    }
+
+    #[test]
+    fn a_lobby_round_trips_and_a_stale_or_private_one_is_refused() {
+        let inv = invite();
+        let file = InviteFile { url: "https://x/y".into(), fallback: vec![], key: "k".into(), nonce: "n".into(), hash: "ab".repeat(32), ox: None, size: 9, name: "snek.xdc".into() };
+        let keys = nostr_sdk::prelude::Keys::generate();
+        let ev = lobby_event(&inv, &file, 1_000).unwrap().finalize_unsigned_with_id(keys.public_key());
+        let got = lobby_invite(&ev.content, Some(1_000 + LOBBY_TTL_SECS), 1_000).unwrap();
+        assert!(got.public);
+        assert_eq!(got.file.as_ref(), Some(&file));
+        assert_eq!(got.topic, inv.topic);
+        assert!(lobby_invite(&ev.content, Some(999), 1_000).is_none(), "lapsed");
+        assert!(lobby_invite(&serde_json::to_string(&inv).unwrap(), None, 1_000).is_none(), "not public");
     }
 
     #[test]

@@ -647,6 +647,25 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
             return Some(JoinTarget { chat_id, message_id, topic, path: (downloaded != 0 && !path.is_empty()).then_some(path) });
         }
     }
+    drop(stmt);
+    // A game this account plays as an invited guest.
+    let guests: Vec<(String, String)> = {
+        let mut stmt = conn.prepare("SELECT topic, message_id FROM xdc_guest").ok()?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).ok()?;
+        rows.flatten().collect()
+    };
+    for (topic, message_id) in guests {
+        if scoped_for(npub, &topic).iter().any(|h| *h == loc) {
+            let path = conn
+                .query_row(
+                    "SELECT path FROM attachments WHERE event_id = ?1 AND downloaded != 0 AND path != '' LIMIT 1",
+                    [&message_id],
+                    |r| r.get::<_, String>(0),
+                )
+                .ok();
+            return Some(JoinTarget { chat_id: crate::xdc_state::invite::guest_chat(&topic), message_id, topic, path });
+        }
+    }
     None
 }
 
