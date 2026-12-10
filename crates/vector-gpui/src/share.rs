@@ -61,6 +61,23 @@ pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnBench(_env: jni::JNIEnv
     }
 }
 
+/// Test builds: the launch named a Mini App file to open alone (`--es io.vectorapp.XDC <path>`).
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnXdc(mut env: jni::JNIEnv, _class: jni::objects::JClass, path: jni::objects::JString) {
+    if !cfg!(feature = "test-build") {
+        return;
+    }
+    let path: String = env.get_string(&path).map(Into::into).unwrap_or_default();
+    crate::android::utils::jni_fence("Java_io_vectorapp_MainActivity_nativeOnXdc", || (), move || {
+        // spawn-detached: a test launch's Mini App, opened as a command is, unbound.
+        tauri::async_runtime::spawn(async move {
+            let opened = crate::miniapp::open(path, "solo".into(), String::new(), None, None).await;
+            log::warn!("xdc launch: {opened:?}"); // i18n-exempt: test build log
+        });
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

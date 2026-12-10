@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Test builds run the benchmark on it; other builds ignore it. */
         private const val EXTRA_BENCH = "io.vectorapp.BENCH"
+        /** Test builds open the Mini App file at this path, alone; other builds ignore it. */
+        private const val EXTRA_XDC = "io.vectorapp.XDC"
         /** The ring's notification was tapped (`answer` false) or answered. */
         @JvmStatic
         external fun nativeOnCallTap(callId: String, npub: String, answer: Boolean)
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
         /** Test builds: run Settings' performance benchmark (`--ez io.vectorapp.BENCH true`). */
         @JvmStatic
         external fun nativeOnBench()
+        @JvmStatic
+        external fun nativeOnXdc(path: String)
     }
 
     /** The desktop client's glue (calls, permissions) holds this activity while it lives. */
@@ -162,6 +166,11 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_BENCH)
             // A library built before the benchmark has no such call: the extra is then ignored.
             try { nativeOnBench() } catch (_: UnsatisfiedLinkError) {}
+            return
+        }
+        intent.getStringExtra(EXTRA_XDC)?.let { path ->
+            intent.removeExtra(EXTRA_XDC)
+            try { nativeOnXdc(path) } catch (_: UnsatisfiedLinkError) {}
             return
         }
         if (shared(intent)) return

@@ -56,6 +56,43 @@ sleep 3
 echo "pid after share: $(adb shell pidof "$app" || echo none)"
 adb logcat -d -b crash || true
 echo "::endgroup::"
+# A Mini App opened alone, as the launch extra asks in a test build: its page reports through
+# console errors, which the host logs, that the bridge, saves and window.vector answered.
+echo "::group::mini app"
+python3 - "$out/smoke.xdc" <<'PY'
+import sys, zipfile
+page = """<!doctype html><meta name=viewport content="width=device-width"><body style="background:#123;color:#fff;font:24px sans-serif">
+<h1 id=h>XDC smoke</h1><script src="webxdc.js"></script><script>
+function say(m){console.error('XDC-SMOKE '+m);document.getElementById('h').textContent=m}
+say('bridge '+typeof window.webxdc+' vector '+typeof window.vector+' origin '+location.origin);
+webxdc.setUpdateListener(function(u){say('update '+JSON.stringify(u.payload)+' serial '+u.serial)},0)
+ .then(function(){return webxdc.sendUpdate({payload:{n:1}},'smoke')})
+ .catch(function(e){say('error '+e)});
+fetch('https://example.com/').then(function(){say('network open')},function(){say('network refused')});
+</script>"""
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('manifest.toml', 'name = "Smoke"\n')
+    z.writestr('index.html', page)
+PY
+adb push "$out/smoke.xdc" /data/local/tmp/smoke.xdc
+adb shell "cat /data/local/tmp/smoke.xdc | run-as $app sh -c 'cat > cache/smoke.xdc'" || true
+adb logcat -c
+adb shell am start -W -n "$app/io.vectorapp.MainActivity" --es io.vectorapp.XDC "/data/user/0/$app/cache/smoke.xdc" || true
+sleep 15
+adb exec-out screencap -p > "$out/miniapp.png" || true
+adb logcat -d | grep -E "XDC-SMOKE|xdc launch|MiniApp|webxdc" | tail -40 || true
+adb shell input keyevent 4
+sleep 3
+adb logcat -d | grep -E "XDC-SMOKE|WEBXDC" | tail -5 || true
+echo "pid after mini app: $(adb shell pidof "$app" || echo none)"
+adb logcat -d -b crash || true
+echo "::endgroup::"
+echo "::group::miniapp.png"
+echo "SCREEN-BEGIN miniapp"
+base64 -w0 "$out/miniapp.png" || true
+echo
+echo "SCREEN-END"
+echo "::endgroup::"
 # A restart with the background on: the service comes up with no window and the process stays.
 echo "::group::service after a restart"
 adb shell am force-stop "$app"
