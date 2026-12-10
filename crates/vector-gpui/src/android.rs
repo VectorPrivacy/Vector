@@ -38,7 +38,7 @@ pub fn cache_dir() -> Option<&'static PathBuf> {
 pub fn send_strings() {
     use crate::t;
     use jni::objects::{JClass, JValue};
-    let table: [(&str, gpui::SharedString); 40] = [
+    let table: [(&str, gpui::SharedString); 41] = [
         ("android-call-incoming", t::android_call_incoming()),
         ("android-call-incoming-video", t::android_call_incoming_video()),
         ("android-call-missed", t::android_call_missed()),
