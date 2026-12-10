@@ -38,7 +38,7 @@ pub fn cache_dir() -> Option<&'static PathBuf> {
 pub fn send_strings() {
     use crate::t;
     use jni::objects::{JClass, JValue};
-    let table: [(&str, gpui::SharedString); 37] = [
+    let table: [(&str, gpui::SharedString); 40] = [
         ("android-call-incoming", t::android_call_incoming()),
         ("android-call-incoming-video", t::android_call_incoming_video()),
         ("android-call-missed", t::android_call_missed()),
@@ -76,6 +76,9 @@ pub fn send_strings() {
         ("android-biometric-screen-lock", t::android_biometric_screen_lock()),
         ("android-biometric-enable", t::android_biometric_enable()),
         ("android-biometric-unlock", t::android_biometric_unlock()),
+        ("android-miniapp-exit", t::android_miniapp_exit()),
+        ("android-miniapp-crashed", t::android_miniapp_crashed()),
+        ("android-player-crashed", t::android_player_crashed()),
     ];
     let json = serde_json::Value::Object(table.into_iter().map(|(k, v)| (k.to_string(), serde_json::Value::from(v.as_ref()))).collect()).to_string();
     let sent = utils::with_android_context(|env, ctx| {

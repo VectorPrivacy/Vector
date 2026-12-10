@@ -405,8 +405,11 @@ async fn start_isolated(label: &str, store: &str, href: Option<&str>) -> Result<
 }
 
 fn base_url(partition: &str) -> String {
-    // WebView2 serves a custom scheme as `http://<scheme>.<host>`.
-    if cfg!(windows) {
+    // WebView2 serves a custom scheme as `http://<scheme>.<host>`; Android's WebView takes no
+    // custom scheme, and `*.localhost` is a secure context the Tauri client's storage sits under.
+    if cfg!(target_os = "android") {
+        format!("http://{partition}.localhost/")
+    } else if cfg!(windows) {
         format!("http://webxdc.{partition}.host/")
     } else {
         format!("webxdc://{partition}.host/")
@@ -772,7 +775,11 @@ fn emit_lobby(topic: &str, peers: Vec<String>, is_active: bool) {
 
 /// A package Vector holds (no file of its own) written out sealed, as the desktop keeps one.
 async fn held_package(hash: [u8; 32]) -> Result<String, String> {
-    let dir = dirs::cache_dir()
+    #[cfg(target_os = "android")]
+    let root = crate::android::cache_dir().cloned();
+    #[cfg(not(target_os = "android"))]
+    let root = dirs::cache_dir();
+    let dir = root
         .ok_or_else(|| crate::t::miniapp_no_cache().to_string())?
         .join("io.vectorapp")
         .join("exports")

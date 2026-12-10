@@ -19,3 +19,9 @@
 -keep class io.vectorapp.VectorPush { *; }
 -keep class io.vectorapp.VectorPushService { *; }
 -keep class io.vectorapp.gpui.Tilt { *; }
+-keep class io.vectorapp.gpui.MiniAppHost { *; }
+-keep class io.vectorapp.gpui.MiniAppHost$Served { *; }
+# Mini App pages call these by name through window.ipc.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

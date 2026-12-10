@@ -1,0 +1,574 @@
+package io.vectorapp.gpui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.vectorapp.MainActivity
+import java.io.ByteArrayInputStream
+import java.lang.ref.WeakReference
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Mini Apps and the link-card player, each a WebView laid over GPUI's surface
+ * (crates/vector-gpui/src/miniapp/host_android.rs). A Mini App's files come from Rust through
+ * [WebViewClient.shouldInterceptRequest]; nothing else reaches the network. One page at a time.
+ */
+object MiniAppHost {
+    private const val TAG = "vector"
+    private const val PLAYER = "player"
+    private const val PERMISSIONS = 9879
+    private val PLAYER_FRAMES = setOf("www.youtube-nocookie.com", "w.soundcloud.com")
+
+    private val main = Handler(Looper.getMainLooper())
+    private var activity = WeakReference<MainActivity>(null)
+
+    private class Page(
+        val label: String,
+        val host: String?,
+        val origin: String,
+        val frame: FrameLayout,
+        val web: WebView,
+        val farewell: String,
+    ) {
+        var leaving = false
+        var custom: View? = null
+        var pendingPermission: PermissionRequest? = null
+    }
+
+    private var page: Page? = null
+
+    /** Filled by Rust's `nativeServe`. */
+    class Served {
+        var status = 200
+        var reason = "OK"
+        var headers: Array<String> = emptyArray()
+        var body: ByteArray = ByteArray(0)
+
+        @Suppress("unused")
+        fun set(status: Int, reason: String, headers: Array<String>, body: ByteArray) {
+            this.status = status
+            this.reason = reason
+            this.headers = headers
+            this.body = body
+        }
+    }
+
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val p = page ?: return
+            val custom = p.custom
+            if (custom != null) {
+                p.web.webChromeClient?.onHideCustomView()
+                return
+            }
+            leave(p)
+        }
+    }
+
+    fun attach(activity: MainActivity) {
+        this.activity = WeakReference(activity)
+        activity.onBackPressedDispatcher.addCallback(activity, back)
+        // A Mini App's service worker fetches past the page's client: held to the same rules.
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                val p = page ?: return blocked()
+                if (p.host == null) return null
+                return intercept(p, request)
+            }
+        })
+    }
+
+    fun paused(paused: Boolean) { main.post {
+        val web = page?.web ?: return@post
+        if (paused) web.onPause() else web.onResume()
+    } }
+
+    fun onPermissionResult(code: Int, results: IntArray): Boolean {
+        if (code != PERMISSIONS) return false
+        val p = page ?: return true
+        val req = p.pendingPermission ?: return true
+        p.pendingPermission = null
+        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) req.grant(req.resources) else req.deny()
+        return true
+    }
+
+    @JvmStatic fun open(label: String, host: String, url: String, init: String, farewell: String, title: String) { main.post {
+        val act = activity.get()
+        if (act == null) {
+            nativeClosed(label)
+            return@post
+        }
+        page?.let { if (it.label == label) { show(it); return@post } else drop(it, farewell = true) }
+        try {
+            val web = miniAppView(act, label, host, init)
+            val frame = FrameLayout(act).apply {
+                setBackgroundColor(Color.BLACK)
+                contentDescription = title
+                addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            val p = Page(label, host, "http://$host", frame, web, farewell)
+            frame.addView(chip(act) { leave(p) })
+            mount(act, p, slide = true)
+            immersive(act, true)
+            web.loadUrl(url)
+        } catch (e: Exception) {
+            Log.e(TAG, "Mini App view failed", e)
+            nativeFailed(label, e.message ?: e.toString())
+        }
+    } }
+
+    @JvmStatic fun player(url: String, title: String, shim: String, ratio: String) { main.post {
+        val act = activity.get() ?: return@post
+        val current = page
+        if (current != null && current.label == PLAYER) {
+            current.web.loadUrl(url)
+            show(current)
+            return@post
+        }
+        current?.let { drop(it, farewell = true) }
+        val origin = Uri.parse(url).let { "${it.scheme}://${it.authority}" }
+        val web = playerView(act, origin, shim)
+        val frame = FrameLayout(act).apply {
+            setBackgroundColor(0xCC000000.toInt())
+            contentDescription = title
+            isClickable = true
+        }
+        val p = Page(PLAYER, null, origin, frame, web, "")
+        p.leaving = true
+        frame.setOnClickListener { drop(p, farewell = false) }
+        frame.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val w = min(v.width, (v.height * 0.9f / (ratio.toFloatOrNull() ?: 0.5625f)).roundToInt())
+            val h = (w * (ratio.toFloatOrNull() ?: 0.5625f)).roundToInt()
+            val lp = web.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != w || lp.height != h) {
+                lp.width = w
+                lp.height = h
+                web.post { web.layoutParams = lp }
+            }
+        }
+        frame.addView(web, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))
+        mount(act, p, slide = false)
+        web.loadUrl(url)
+    } }
+
+    @JvmStatic fun focus(label: String, navigate: String?) { main.post {
+        val p = page?.takeIf { it.label == label } ?: return@post
+        if (navigate != null) p.web.loadUrl(navigate)
+        show(p)
+    } }
+
+    @JvmStatic fun eval(label: String, js: String) { main.post {
+        val p = page?.takeIf { it.label == label } ?: return@post
+        p.web.evaluateJavascript(js, null)
+    } }
+
+    @JvmStatic fun close(label: String) { main.post { page?.takeIf { it.label == label }?.let(::leave) } }
+
+    @JvmStatic fun destroy(label: String) { main.post { page?.takeIf { it.label == label }?.let { drop(it, farewell = false) } } }
+
+    private fun mount(act: MainActivity, p: Page, slide: Boolean) {
+        val root = act.findViewById<ViewGroup>(android.R.id.content)
+        root.addView(p.frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        page = p
+        back.isEnabled = true
+        if (slide) {
+            p.frame.translationY = root.height.toFloat()
+            p.frame.animate().translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
+        } else {
+            p.frame.alpha = 0f
+            p.frame.animate().alpha(1f).setDuration(160).start()
+        }
+        p.web.requestFocus()
+    }
+
+    private fun show(p: Page) {
+        p.frame.bringToFront()
+        p.web.requestFocus()
+    }
+
+    /** A first close sends the page to its farewell, so unload handlers can send a last update. */
+    private fun leave(p: Page) {
+        if (p.leaving) {
+            drop(p, farewell = false)
+            return
+        }
+        drop(p, farewell = true)
+    }
+
+    private fun drop(p: Page, farewell: Boolean) {
+        if (page === p) {
+            page = null
+            back.isEnabled = false
+        }
+        val act = activity.get()
+        if (p.host != null && act != null) immersive(act, false)
+        p.pendingPermission?.deny()
+        p.pendingPermission = null
+        val root = p.frame.parent as? ViewGroup
+        val gone = Runnable {
+            root?.removeView(p.frame)
+            p.web.destroy()
+            nativeClosed(p.label)
+        }
+        act?.view?.requestFocus()
+        if (farewell && !p.leaving) {
+            p.leaving = true
+            p.web.loadUrl(p.farewell)
+            p.frame.animate().translationY((root?.height ?: 0).toFloat()).setDuration(200)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction { main.postDelayed(gone, 120) }.start()
+        } else {
+            p.frame.animate().alpha(0f).setDuration(120).withEndAction(gone).start()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun base(act: MainActivity): WebView = WebView(act).apply {
+        setBackgroundColor(Color.BLACK)
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture = false
+            @Suppress("DEPRECATION")
+            setDatabaseEnabled(true)
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            setSupportMultipleWindows(false)
+        }
+    }
+
+    private fun startScript(web: WebView, script: String, origin: String): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        return try {
+            WebViewCompat.addDocumentStartJavaScript(web, script, setOf(origin))
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "document-start script refused", e)
+            false
+        }
+    }
+
+    private fun miniAppView(act: MainActivity, label: String, host: String, init: String): WebView {
+        val web = base(act)
+        val origin = "http://$host"
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun postMessage(body: String) = nativeIpc(label, body)
+        }, "ipc")
+        val early = startScript(web, init, origin)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val p = page?.takeIf { it.label == label } ?: return blocked()
+                return intercept(p, request)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val ok = request.url.scheme == "http" && request.url.host == host
+                if (!ok) Log.w(TAG, "Mini App navigation blocked")
+                return !ok
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!early) view.evaluateJavascript(init, null)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                page?.takeIf { it.web === view }?.let { gone(it, io.vectorapp.Strings.t("android-miniapp-crashed", "The Mini App stopped unexpectedly")) }
+                return true
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) = handler.cancel()
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.w(TAG, "[MiniApp] ${msg.message()}")
+                return true
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) = permit(label, request)
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) = custom(view, callback)
+
+            override fun onHideCustomView() = uncustom()
+        }
+        return web
+    }
+
+    private fun playerView(act: MainActivity, origin: String, shim: String): WebView {
+        val web = base(act)
+        web.settings.domStorageEnabled = false
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun postMessage(body: String) = nativeIpc(PLAYER, body)
+        }, "ipc")
+        val early = startScript(web, shim, origin)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url
+                val same = "${url.scheme}://${url.authority}" == origin
+                val frame = url.scheme == "https" && url.host in PLAYER_FRAMES
+                if (same || (frame && !request.isForMainFrame)) return false
+                if (url.scheme == "https" || url.scheme == "http") nativeBrowse(url.toString())
+                return true
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!early) view.evaluateJavascript(shim, null)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                page?.takeIf { it.web === view }?.let { gone(it, io.vectorapp.Strings.t("android-player-crashed", "The player stopped unexpectedly")) }
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) = custom(view, callback)
+            override fun onHideCustomView() = uncustom()
+        }
+        return web
+    }
+
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+
+    private fun custom(view: View, callback: WebChromeClient.CustomViewCallback) {
+        val p = page ?: return callback.onCustomViewHidden()
+        val act = activity.get() ?: return callback.onCustomViewHidden()
+        p.custom = view
+        customCallback = callback
+        view.setBackgroundColor(Color.BLACK)
+        p.frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        immersive(act, true)
+    }
+
+    private fun uncustom() {
+        val p = page ?: return
+        val view = p.custom ?: return
+        p.custom = null
+        p.frame.removeView(view)
+        customCallback?.onCustomViewHidden()
+        customCallback = null
+        val act = activity.get() ?: return
+        if (p.host == null) immersive(act, false)
+    }
+
+    private fun gone(p: Page, why: String) {
+        if (page === p) {
+            page = null
+            back.isEnabled = false
+        }
+        activity.get()?.let { if (p.host != null) immersive(it, false) }
+        (p.frame.parent as? ViewGroup)?.removeView(p.frame)
+        p.web.destroy()
+        nativeFailed(p.label, why)
+    }
+
+    private fun intercept(p: Page, request: WebResourceRequest): WebResourceResponse {
+        val url = request.url
+        if (url.scheme != "http" || url.host != p.host) return blocked()
+        val headers = ArrayList<String>(request.requestHeaders.size * 2)
+        for ((k, v) in request.requestHeaders) {
+            headers.add(k)
+            headers.add(v)
+        }
+        val served = Served()
+        if (!nativeServe(p.label, request.method, url.toString(), headers.toTypedArray(), served)) {
+            return plain(500, "Internal Server Error", "Internal error")
+        }
+        var mime = "application/octet-stream"
+        var charset: String? = null
+        val map = HashMap<String, String>()
+        var i = 0
+        while (i + 1 < served.headers.size) {
+            val k = served.headers[i]
+            val v = served.headers[i + 1]
+            if (k.equals("content-type", ignoreCase = true)) {
+                val parts = v.split(';')
+                mime = parts[0].trim()
+                charset = parts.drop(1).map { it.trim() }.firstOrNull { it.startsWith("charset=", true) }?.substringAfter('=')
+            } else {
+                map[k] = v
+            }
+            i += 2
+        }
+        return WebResourceResponse(mime, charset, served.status, served.reason, map, ByteArrayInputStream(served.body))
+    }
+
+    private fun blocked() = plain(403, "Forbidden", "Access denied")
+
+    private fun plain(status: Int, reason: String, text: String) =
+        WebResourceResponse("text/plain", "UTF-8", status, reason, mapOf("X-Content-Type-Options" to "nosniff"), ByteArrayInputStream(text.toByteArray()))
+
+    /** Camera and microphone only where the user granted the app them in Vector, then Android. */
+    private fun permit(label: String, request: PermissionRequest) {
+        val act = activity.get() ?: return request.deny()
+        val vector = (nativeGranted(label) ?: "").split(',').map { it.trim() }.toSet()
+        val grant = ArrayList<String>()
+        val ask = ArrayList<String>()
+        for (r in request.resources) {
+            val (word, perm) = when (r) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "microphone" to Manifest.permission.RECORD_AUDIO
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "camera" to Manifest.permission.CAMERA
+                else -> continue
+            }
+            if (word !in vector) continue
+            grant.add(r)
+            if (act.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) ask.add(perm)
+        }
+        if (grant.isEmpty()) return request.deny()
+        if (ask.isEmpty()) return request.grant(grant.toTypedArray())
+        page?.pendingPermission?.deny()
+        page?.pendingPermission = request
+        act.requestPermissions(ask.toTypedArray(), PERMISSIONS)
+    }
+
+    private fun immersive(act: MainActivity, on: Boolean) {
+        val c = WindowCompat.getInsetsController(act.window, act.window.decorView)
+        if (on) {
+            c.hide(WindowInsetsCompat.Type.systemBars())
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** The way out: a small round chip that dims at rest, drags to any edge, and closes on tap. */
+    @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
+    private fun chip(act: MainActivity, onTap: () -> Unit): View {
+        val d = act.resources.displayMetrics.density
+        val size = (44 * d).roundToInt()
+        val margin = 12 * d
+        val chip = TextView(act).apply {
+            text = "✕"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = io.vectorapp.Strings.t("android-miniapp-exit", "Close Mini App")
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xCC0E0E10.toInt())
+                setStroke((1.5f * d).roundToInt(), 0x40FFFFFF)
+            }
+            elevation = 6 * d
+            alpha = 0.55f
+        }
+        val lp = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START)
+        chip.layoutParams = lp
+        val dim = Runnable { chip.animate().alpha(0.55f).setDuration(250).start() }
+        fun wake() {
+            chip.animate().cancel()
+            chip.alpha = 1f
+            chip.removeCallbacks(dim)
+            chip.postDelayed(dim, 2500)
+        }
+        chip.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                val parent = v.parent as? View ?: return
+                if (parent.width == 0) return
+                v.removeOnLayoutChangeListener(this)
+                val cut = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) v.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0 else 0
+                v.x = parent.width - size - margin
+                v.y = cut + margin + 2 * d
+            }
+        })
+        var downX = 0f
+        var downY = 0f
+        var startX = 0f
+        var startY = 0f
+        var dragging = false
+        val slop = 6 * d
+        chip.setOnTouchListener { v, e ->
+            val parent = v.parent as View
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = v.x; startY = v.y; dragging = false
+                    v.animate().cancel()
+                    wake()
+                    v.scaleX = 0.92f; v.scaleY = 0.92f
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!dragging && dx * dx + dy * dy > slop * slop) dragging = true
+                    if (dragging) {
+                        v.x = (startX + dx).coerceIn(margin, parent.width - size - margin)
+                        v.y = (startY + dy).coerceIn(margin, parent.height - size - margin)
+                        wake()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.scaleX = 1f; v.scaleY = 1f
+                    if (dragging) {
+                        val left = v.x
+                        val right = parent.width - v.x - size
+                        val top = v.y
+                        val bottom = parent.height - v.y - size
+                        val m = minOf(left, right, top, bottom)
+                        var tx = v.x
+                        var ty = v.y
+                        when {
+                            abs(m - left) < 0.5f -> tx = margin
+                            abs(m - right) < 0.5f -> tx = parent.width - size - margin
+                            abs(m - top) < 0.5f -> ty = margin
+                            else -> ty = parent.height - size - margin
+                        }
+                        v.animate().x(tx).y(ty).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
+                    } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                        onTap()
+                    }
+                    dragging = false
+                }
+            }
+            true
+        }
+        return chip
+    }
+
+    @JvmStatic external fun nativeIpc(label: String, body: String)
+    @JvmStatic external fun nativeClosed(label: String)
+    @JvmStatic external fun nativeFailed(label: String, error: String)
+    @JvmStatic external fun nativeBrowse(url: String)
+    @JvmStatic external fun nativeGranted(label: String): String?
+    @JvmStatic external fun nativeServe(label: String, method: String, url: String, headers: Array<String>, reply: Served): Boolean
+}

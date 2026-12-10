@@ -172,6 +172,7 @@ androidComponents {
 dependencies {
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.core:core:1.13.1")
+    implementation("androidx.webkit:webkit:1.12.1")
     // Push: UnifiedPush in every build; FCM's endpoint, through Play Services, for phones with
     // no distributor app, everywhere but F-Droid. Neither needs a Firebase project.
     implementation("org.unifiedpush.android:connector:3.0.10")

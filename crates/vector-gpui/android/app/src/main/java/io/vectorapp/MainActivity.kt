@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
         view = GpuiView(this)
         setContentView(view)
         Bridge.attach(this)
+        io.vectorapp.gpui.MiniAppHost.attach(this)
         nativeCreated()
         configuration(resources.configuration)
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
@@ -219,12 +220,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         nativeForeground(true)
+        io.vectorapp.gpui.MiniAppHost.paused(false)
         VectorNotificationService.clearAllMessageHistory()
         Bridge.nativeLifecycle(2)
     }
 
     override fun onPause() {
         Bridge.nativeLifecycle(3)
+        io.vectorapp.gpui.MiniAppHost.paused(true)
         nativeForeground(false)
         super.onPause()
     }
@@ -249,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (io.vectorapp.gpui.MiniAppHost.onPermissionResult(requestCode, grantResults)) return
         PermissionHandler.handlePermissionResult(requestCode, grantResults)
     }
 

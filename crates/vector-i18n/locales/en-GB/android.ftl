@@ -59,3 +59,12 @@ android-biometric-use = Use biometrics
 android-biometric-screen-lock = Use screen lock
 android-biometric-enable = Enable Biometric Unlock
 android-biometric-unlock = Unlock Vector
+
+## Mini Apps
+
+# Read aloud for the round button over a running Mini App that closes it.
+android-miniapp-exit = Close Mini App
+# A toast when a running Mini App's page crashed and was closed.
+android-miniapp-crashed = The Mini App stopped unexpectedly
+# A toast when the video or music player over the chat crashed and was closed.
+android-player-crashed = The player stopped unexpectedly
