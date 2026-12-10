@@ -13054,6 +13054,7 @@ impl VectorApp {
             crate::composer::Pasted::Paths(p) => {
                 return self.open_paths_preview(p.clone(), window, cx);
             }
+            crate::composer::Pasted::Clipboard => return self.paste_clipboard_files(window, cx),
             crate::composer::Pasted::Image { bytes, ext } => backend::pasted::hold(bytes.clone(), ext),
             crate::composer::Pasted::Held { bytes, name } => backend::pasted::hold_named(bytes.clone(), name),
             // An edit can't carry a file: its words stay words.
@@ -13063,6 +13064,30 @@ impl VectorApp {
             crate::composer::Pasted::LongText(text) => backend::pasted::hold_named(text.clone().into_bytes(), PASTED_TEXT),
         };
         self.open_file_preview(path, window, cx);
+    }
+
+    fn paste_clipboard_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "android")]
+        {
+            let window = window.window_handle();
+            cx.spawn(async move |this, cx| {
+                let paths = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let files = crate::android::storage::clipboard_read_files();
+                        crate::picked::adopt(files.into_iter().map(std::path::PathBuf::from).collect())
+                    })
+                    .await;
+                window
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx)).ok();
+                    })
+                    .ok();
+            })
+            .detach();
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = (window, cx);
     }
 
     /// One file previews as itself; a folder, or several items, as one zip.

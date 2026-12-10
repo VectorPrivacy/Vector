@@ -1108,6 +1108,11 @@ impl TextInput {
             cx.emit(Pasted::Held { bytes, name });
             return;
         }
+        #[cfg(target_os = "android")]
+        if crate::android::clipboard_has_files() {
+            cx.emit(Pasted::Clipboard);
+            return;
+        }
         let files = crate::fileclip::read(cx);
         if !files.is_empty() {
             cx.emit(Pasted::Paths(files));
@@ -2380,6 +2385,8 @@ pub enum Pasted {
     Held { bytes: Vec<u8>, name: String },
     /// Text too long for one message, to go as a file.
     LongText(String),
+    /// Files on an Android clipboard: their bytes are read off the UI thread.
+    Clipboard,
 }
 
 impl EventEmitter<SendText> for TextInput {}

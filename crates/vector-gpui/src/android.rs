@@ -145,6 +145,26 @@ pub fn share_text(text: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Whether the clipboard holds files (content URIs), without reading them.
+pub fn clipboard_has_files() -> bool {
+    use jni::objects::{JClass, JValue};
+    utils::with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let loader = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]).and_then(|v| v.l()).map_err(err)?;
+        let name = env.new_string("io.vectorapp.VectorFiles").map_err(err)?;
+        let class = env
+            .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
+            .and_then(|v| v.l())
+            .map_err(err)?;
+        let out = env.call_static_method(&JClass::from(class), "clipboardHasFiles", "(Landroid/content/Context;)Z", &[JValue::Object(ctx)]);
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(|v| v.z().unwrap_or(false)).map_err(err)
+    })
+    .unwrap_or(false)
+}
+
 fn battery_helper(method: &str, sig: &str, flag: Option<bool>) -> bool {
     use jni::objects::{JClass, JValue};
     utils::with_android_context(|env, ctx| {

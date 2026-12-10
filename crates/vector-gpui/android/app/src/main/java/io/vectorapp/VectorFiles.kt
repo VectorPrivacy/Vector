@@ -8,6 +8,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
+import io.vectorapp.gpui.Picked
 import java.io.File
 
 /**
@@ -273,27 +274,25 @@ object VectorFiles {
         }
     }
 
-    /**
-     * Return the content:// URIs of files on the clipboard. They're handed back
-     * verbatim (not copied to disk) so they flow through the same content-URI
-     * pipeline as a shared file — openFilePreview/cache_android_file read + cache
-     * the bytes immediately while the read grant is live. Text-only clips (no URI
-     * items) yield an empty array; clipboard reads require the app foregrounded
-     * (Android 10+), and a denial just yields an empty array.
-     */
-    @JvmStatic
-    fun readClipboardFiles(context: Context): Array<String> {
+    /** The content:// URIs on the clipboard; empty for text, or when the app isn't in front. */
+    private fun clipboardUris(context: Context): List<Uri> {
         return try {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = clipboard.primaryClip ?: return emptyArray()
-            val out = ArrayList<String>()
-            for (i in 0 until clip.itemCount) {
-                val uri = clip.getItemAt(i).uri ?: continue
-                if (uri.scheme == "content") out.add(uri.toString())
-            }
-            out.toTypedArray()
+            val clip = clipboard.primaryClip ?: return emptyList()
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.filter { it.scheme == "content" }
         } catch (_: Throwable) {
-            emptyArray()
+            emptyList()
         }
+    }
+
+    /** Whether a paste would bring files: a cheap look that reads no bytes. */
+    @JvmStatic
+    fun clipboardHasFiles(context: Context): Boolean = clipboardUris(context).isNotEmpty()
+
+    /** The clipboard's files, readable by path: held in memory or copied to the cache, as picks are. */
+    @JvmStatic
+    fun readClipboardFiles(context: Context): Array<String> {
+        val uris = clipboardUris(context)
+        return if (uris.isEmpty()) emptyArray() else Picked.copy(context, uris)
     }
 }
