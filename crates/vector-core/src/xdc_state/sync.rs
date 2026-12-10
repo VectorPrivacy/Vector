@@ -21,10 +21,11 @@ pub struct Fetched {
     pub wrap_at: u64,
 }
 
-/// What a read found: updates to judge and store, and every wrap looked at.
+/// What a read found: updates to judge and store, control entries by wrap, and every wrap looked at.
 #[derive(Default, Debug)]
 pub struct Read {
     pub updates: Vec<Fetched>,
+    pub controls: Vec<(String, crate::db::xdc_state::StoredControl)>,
     pub seen: Vec<(String, u64)>,
 }
 
@@ -42,6 +43,18 @@ pub fn open_entries(events: &[Event], planes: &[GroupKey]) -> Read {
         let (wrap_id, wrap_at) = (wrap.id.to_hex(), wrap.created_at.as_secs());
         out.seen.push((wrap_id.clone(), wrap_at));
         let Ok(opened) = stream::open_wrap(wrap, group) else { continue };
+        if opened.rumor.kind.as_u16() == kind::CONTROL {
+            if let Ok(control) = serde_json::from_str::<super::invite::Control>(&opened.rumor.content) {
+                let stored = crate::db::xdc_state::StoredControl {
+                    author: opened.author.to_hex(),
+                    plane: group.pk_hex(),
+                    at_ms: opened.rumor.created_at.as_secs() * 1000,
+                    control,
+                };
+                out.controls.push((wrap_id.clone(), stored));
+            }
+            continue;
+        }
         if opened.rumor.kind.as_u16() != kind::STATE {
             continue;
         }
@@ -147,7 +160,23 @@ pub async fn publish<T: Transport + ?Sized, S: crate::signer::VectorSigner + ?Si
     at_ms: u64,
     expires: Option<u64>,
 ) -> Result<(String, u64), String> {
-    let rumor = stream::build_rumor_ms(kind::STATE, author, &entry_content(updates)?, Vec::new(), at_ms);
+    publish_rumor(t, relays, signer, author, plane, kind::STATE, &entry_content(updates)?, at_ms, expires).await
+}
+
+/// Seal one rumor of `kind` as `author` and publish it on `plane`; see [`publish`].
+#[allow(clippy::too_many_arguments)]
+pub async fn publish_rumor<T: Transport + ?Sized, S: crate::signer::VectorSigner + ?Sized>(
+    t: &T,
+    relays: &[String],
+    signer: &S,
+    author: PublicKey,
+    plane: &GroupKey,
+    rumor_kind: u16,
+    content: &str,
+    at_ms: u64,
+    expires: Option<u64>,
+) -> Result<(String, u64), String> {
+    let rumor = stream::build_rumor_ms(rumor_kind, author, content, Vec::new(), at_ms);
     let rumor_id = rumor.id.ok_or("rumor has no id")?;
     let owner = crate::community::message_delete::own_wrap_owner(&author, &plane.pk(), &rumor_id);
     let extra: Vec<Tag> = expires.map(|e| Tag::expiration(Timestamp::from_secs(e))).into_iter().collect();

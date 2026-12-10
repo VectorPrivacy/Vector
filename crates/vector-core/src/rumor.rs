@@ -381,6 +381,7 @@ fn process_text_message(
         unauthorized: false,
         poll: None,
         xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -637,6 +638,7 @@ fn process_file_attachment(
         unauthorized: false,
         poll: None,
         xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))

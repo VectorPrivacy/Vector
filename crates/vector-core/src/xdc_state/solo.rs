@@ -282,7 +282,7 @@ impl Log {
     pub fn solo(topic: &str, planes: Vec<GroupKey>, mut relays: Vec<String>, me_hex: &str) -> Log {
         relays.sort();
         relays.dedup();
-        Log { topic: topic.to_string(), planes, relays, judge: Judge::Only(me_hex.to_string()) }
+        Log { topic: topic.to_string(), planes, relays, judge: Judge::Only(me_hex.to_string()), epoch: None }
     }
 }
 

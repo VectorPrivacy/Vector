@@ -72,6 +72,7 @@ pub fn chat_message_to_message(
             .then(|| crate::polls::Poll::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())))
             .flatten()
             .map(Box::new),
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
         ..Default::default()
     }
 }

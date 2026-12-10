@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 131;
+pub const HIGHEST_MIGRATION_ID: u32 = 132;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1927,6 +1927,30 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
             ) WITHOUT ROWID;",
         )
         .map_err(|e| format!("migration 131: {e}"))?;
+        Ok(())
+    })?;
+
+    run_atomic_migration(conn, 132, "Mini App game invites", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS xdc_controls (
+                topic   TEXT NOT NULL,
+                wrap_id TEXT NOT NULL,
+                t       TEXT NOT NULL,
+                author  TEXT NOT NULL,
+                plane   TEXT NOT NULL,
+                at_ms   INTEGER NOT NULL,
+                body    TEXT NOT NULL,
+                PRIMARY KEY (topic, wrap_id)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS xdc_guest (
+                topic      TEXT PRIMARY KEY,
+                invite     TEXT NOT NULL,
+                chat_id    TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                joined_at  INTEGER NOT NULL
+            );",
+        )
+        .map_err(|e| format!("migration 132: {e}"))?;
         Ok(())
     })?;
 

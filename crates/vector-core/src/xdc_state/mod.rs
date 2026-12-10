@@ -11,6 +11,7 @@ pub mod app;
 pub mod dm;
 pub mod info;
 pub mod instance;
+pub mod invite;
 pub mod keys;
 pub mod live;
 pub mod rules;
@@ -26,6 +27,8 @@ pub mod kind {
     pub const STATE: u16 = 3330;
     /// The chat-visible fields of a send flush, on the Chat Plane or a DM.
     pub const INFO: u16 = 3333;
+    /// A Vector-only control entry on an instance's log: invites, seats, rekeys, ads.
+    pub const CONTROL: u16 = 3334;
 }
 
 /// `webxdc.sendUpdateInterval`: Delta Chat's, its 3-per-3 s send bucket's spacing.

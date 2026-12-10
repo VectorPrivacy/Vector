@@ -18,6 +18,8 @@ use crate::db::xdc_state as store;
 pub enum Place {
     Channel { community: CommunityId, channel: ChannelId },
     Dm { peer: PublicKey, file_key: String },
+    /// A game joined from an invite ([`super::invite`]); its keys live in the guest row.
+    Guest,
 }
 
 /// An app instance opened on this device.
@@ -61,7 +63,7 @@ impl Opened {
             }
         };
         let is_broadcast = match &place {
-            Place::Dm { .. } => false,
+            Place::Dm { .. } | Place::Guest => false,
             Place::Channel { .. } => !Self::log_of(&place, &topic).await?.judge.may_write(&me.to_hex()),
         };
         store::upsert_instance(&topic, chat_id, message_id, &att.id, message.expiration)?;
@@ -76,8 +78,27 @@ impl Opened {
         })
     }
 
+    /// A game this account joined from an invite.
+    pub fn guest(topic: &str) -> Result<Opened, String> {
+        let g = store::guest(topic)?.ok_or("this game's invite isn't here")?;
+        Ok(Opened {
+            topic: topic.to_string(),
+            chat_id: g.chat_id,
+            message_id: g.message_id,
+            place: Place::Guest,
+            is_app_sender: false,
+            is_broadcast: false,
+            expires: g.invite.expires,
+        })
+    }
+
+    pub async fn log(&self) -> Result<Log, String> {
+        Self::log_of(&self.place, &self.topic).await
+    }
+
     async fn log_of(place: &Place, topic: &str) -> Result<Log, String> {
         match place {
+            Place::Guest => Log::guest(&store::guest(topic)?.ok_or("this game's invite isn't here")?.invite),
             Place::Channel { community, channel } => {
                 let c = crate::db::community::load_community_v2(community)?.ok_or("this Community isn't here")?;
                 Log::channel(&c, channel, topic)
@@ -140,6 +161,8 @@ impl Opened {
                 crate::community::v2::service::send_xdc_info(&transport(), &c, channel, &self.message_id, body, self.expires).await.map(|_| ())
             }
             Place::Dm { peer, .. } => super::dm::send_info(peer, &self.message_id, body, self.expires).await,
+            // A guest can't post into the members' chat: they see its lines when they open the game.
+            Place::Guest => Ok(()),
         }
     }
 
@@ -148,12 +171,91 @@ impl Opened {
         if self.expired() {
             return Ok(Vec::new());
         }
+        let t = transport();
         let log = Self::log_of(&self.place, &self.topic).await?;
-        let fresh = log.pull(&transport()).await?;
+        let mut fresh = log.pull(&t).await?;
+        if let Err(e) = self.tend(&log, &t, &mut fresh).await {
+            crate::log_warn!("[xdc] {}: {e}", self.topic);
+        }
         if fresh.is_empty() {
             return Ok(Vec::new());
         }
         to_app(fresh, store::max_serial(&self.topic)?)
+    }
+
+    /// The invite upkeep a pull does: a guest takes its seat and follows rekeys to new planes,
+    /// a member carries seated guests across an epoch change.
+    async fn tend(&self, log: &Log, t: &LiveTransport, fresh: &mut Vec<store::Stored>) -> Result<(), String> {
+        let me = crate::state::my_public_key().ok_or("Not logged in")?;
+        let me_hex = me.to_hex();
+        match self.place {
+            Place::Guest => {
+                let signer = crate::signer::active_signer()?;
+                if let Some(next) = super::invite::adopt_rekeys(&self.topic, &signer, &me_hex).await? {
+                    fresh.extend(Log::guest(&next)?.pull(t).await?);
+                }
+                let log = Self::log_of(&self.place, &self.topic).await?;
+                let write = log.planes.first().map(|p| p.pk_hex());
+                let seated = store::controls(&self.topic, "seat")?.iter().any(|c| c.author == me_hex && Some(&c.plane) == write.as_ref());
+                if !seated {
+                    log.post_control(t, &signer, me, super::invite::Control::Seat, None, self.expires).await?;
+                }
+            }
+            Place::Channel { .. } if !self.is_broadcast => {
+                let signer = crate::signer::active_signer()?;
+                log.rekey_guests(t, &signer, me, self.expires).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Open this instance to guests and build an invite to it. `name` is the app's display name.
+    pub async fn invite(&self, name: &str, store_id: Option<&str>) -> Result<(super::invite::Invite, super::invite::InviteFile), String> {
+        let file = self.app_file().await?;
+        let log = self.log().await?;
+        let me = crate::state::my_public_key().ok_or("Not logged in")?;
+        let id = super::invite::new_id();
+        if self.place != Place::Guest {
+            let signer = crate::signer::active_signer()?;
+            log.post_control(&transport(), &signer, me, super::invite::Control::Open { id: id.clone() }, None, self.expires).await?;
+        }
+        let public = !store::controls(&self.topic, "public")?.is_empty();
+        let invite = super::invite::Invite {
+            v: 1,
+            id,
+            name: name.chars().take(64).collect(),
+            store: store_id.map(str::to_string),
+            topic: self.topic.clone(),
+            planes: log.planes.iter().map(super::invite::plane_hex).collect(),
+            relays: log.relays.clone(),
+            host: me.to_bech32().map_err(|e| e.to_string())?,
+            public,
+            expires: self.expires,
+            file: None,
+            epoch: log.epoch,
+        };
+        Ok((invite, file))
+    }
+
+    /// The app file this instance runs, as an invite re-references it.
+    async fn app_file(&self) -> Result<super::invite::InviteFile, String> {
+        if self.place == Place::Guest {
+            let g = store::guest(&self.topic)?.ok_or("this game's invite isn't here")?;
+            if let Some(f) = g.invite.file {
+                return Ok(f);
+            }
+            let (_, m) = crate::db::events::get_message_by_id(&g.message_id).await?.ok_or("the invite message isn't here")?;
+            let a = m.attachments.first().ok_or("the invite carries no app")?;
+            return Ok(super::invite::InviteFile::from_attachment(a));
+        }
+        let resident = crate::state::STATE.lock().await.find_message(&self.message_id).map(|(_, m)| m);
+        let message = match resident {
+            Some(m) => m,
+            None => crate::db::events::get_message_by_id(&self.message_id).await?.map(|(_, m)| m).ok_or("that Mini App message isn't here")?,
+        };
+        let att = message.attachments.iter().find(|a| a.webxdc_topic.as_deref() == Some(self.topic.as_str())).ok_or("this Mini App has no shared state")?;
+        Ok(super::invite::InviteFile::from_attachment(att))
     }
 
     /// This account's `selfAddr`.

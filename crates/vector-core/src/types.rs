@@ -80,6 +80,9 @@ pub struct Message {
     /// A Mini App's info line (CORD-XDC §7): the content is its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
+    /// A game invite (Vector-only): the attachment is the app, this its session's keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_invite: Option<Box<crate::xdc_state::invite::Invite>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -808,6 +811,7 @@ mod tests {
             unauthorized: false,
             poll: None,
             xdc_info: None,
+            xdc_invite: None,
         };
 
         let json = serde_json::to_string(&msg).expect("serialize should succeed");

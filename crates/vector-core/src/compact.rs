@@ -1664,20 +1664,28 @@ pub struct MessageExtras {
 enum Special {
     Poll(CompactPoll),
     Info(crate::xdc_state::InfoLine),
+    Invite(Box<crate::xdc_state::invite::Invite>),
 }
 
 impl Special {
     fn poll(&self) -> Option<&CompactPoll> {
         match self {
             Special::Poll(p) => Some(p),
-            Special::Info(_) => None,
+            _ => None,
         }
     }
 
     fn info(&self) -> Option<&crate::xdc_state::InfoLine> {
         match self {
             Special::Info(i) => Some(i),
-            Special::Poll(_) => None,
+            _ => None,
+        }
+    }
+
+    fn invite(&self) -> Option<&crate::xdc_state::invite::Invite> {
+        match self {
+            Special::Invite(i) => Some(i),
+            _ => None,
         }
     }
 
@@ -1686,6 +1694,7 @@ impl Special {
             + match self {
                 Special::Poll(p) => p.heap_bytes(),
                 Special::Info(i) => i.heap_bytes(),
+                Special::Invite(i) => std::mem::size_of::<crate::xdc_state::invite::Invite>() + i.heap_bytes(),
             }
     }
 }
@@ -1858,6 +1867,11 @@ impl CompactMessage {
     /// The Mini App info line this message is, if it is one.
     pub fn xdc_info(&self) -> Option<&crate::xdc_state::InfoLine> {
         self.extras.as_deref().and_then(|x| x.special.as_deref()?.info())
+    }
+
+    /// The game invite this message carries, if any.
+    pub fn xdc_invite(&self) -> Option<&crate::xdc_state::invite::Invite> {
+        self.extras.as_deref().and_then(|x| x.special.as_deref()?.invite())
     }
 
     /// Get the replied-to ID as a hex string, or empty if none
@@ -2437,10 +2451,11 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
-            special: match (msg.poll, msg.xdc_info) {
-                (Some(p), _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
-                (None, Some(i)) => Some(Box::new(Special::Info(*i))),
-                (None, None) => None,
+            special: match (msg.poll, msg.xdc_info, msg.xdc_invite) {
+                (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
+                (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
+                (None, None, Some(i)) => Some(Box::new(Special::Invite(i))),
+                (None, None, None) => None,
             },
             tail_is_content,
         };
@@ -2506,6 +2521,7 @@ impl CompactMessage {
             unauthorized: self.flags.is_unauthorized(),
             poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
             xdc_info: extras.and_then(|x| x.special.as_deref()?.info()).map(|i| Box::new(i.clone())),
+            xdc_invite: extras.and_then(|x| x.special.as_deref()?.invite()).map(|i| Box::new(i.clone())),
         }
     }
 }
@@ -3660,6 +3676,7 @@ mod tests {
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
             poll: None,
             xdc_info: None,
+            xdc_invite: None,
         }
     }
 

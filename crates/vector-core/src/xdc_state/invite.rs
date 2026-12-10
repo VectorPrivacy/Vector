@@ -1,0 +1,412 @@
+//! Game invites (Vector-only, not CORD): one instance's log planes and realtime topic handed to
+//! someone outside its chat, who then plays with full writes. There is no kick: posting the game
+//! again starts a fresh session, and the old one's keys stop mattering.
+//!
+//! An invite carries plane secrets, never an epoch root, so it opens one game's log and nothing
+//! else. The log itself carries the Vector-only control entries ([`Control`]) that let members
+//! accept guests, carry them across epochs, and let players find each other's nodes.
+
+use std::collections::HashSet;
+
+use nostr_sdk::prelude::{EventBuilder, Kind, PublicKey, Tag, Timestamp, UnsignedEvent};
+use serde::{Deserialize, Serialize};
+
+use crate::community::v2::derive::GroupKey;
+use crate::event_ext::FinalizeUnsignedWithId;
+use crate::types::Attachment;
+
+/// The message tag an invite rides in: `["xdc-invite", <invite json>]`.
+pub const TAG: &str = "xdc-invite";
+/// A guest's entries stop being accepted once nobody has played or invited for this long.
+pub const GUEST_IDLE_MS: u64 = 24 * 3600 * 1000;
+/// How long a realtime advertisement stands on the log.
+pub const AD_TTL_SECS: u64 = 600;
+/// Bounds a hostile invite can't push past: 900 planes still fit one 64 KB wrap.
+const MAX_PLANES: usize = 900;
+const MAX_RELAYS: usize = 16;
+
+fn one() -> u32 {
+    1
+}
+
+/// The app file, for an invite that travels without an attachment of its own (a public lobby).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct InviteFile {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback: Vec<String>,
+    pub key: String,
+    pub nonce: String,
+    pub hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ox: Option<String>,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub name: String,
+}
+
+impl InviteFile {
+    pub fn from_attachment(a: &Attachment) -> Self {
+        InviteFile {
+            url: a.url.clone(),
+            fallback: a.fallback_urls.clone(),
+            key: a.key.clone(),
+            nonce: a.nonce.clone(),
+            hash: a.id.clone(),
+            ox: a.original_hash.clone(),
+            size: a.size,
+            name: a.name.clone(),
+        }
+    }
+
+    /// The file as a chat attachment: never an instance of its own, the invite names that.
+    pub fn to_attachment(&self) -> Attachment {
+        Attachment {
+            id: self.hash.clone(),
+            key: self.key.clone(),
+            nonce: self.nonce.clone(),
+            extension: "xdc".into(),
+            name: self.name.clone(),
+            url: self.url.clone(),
+            size: self.size,
+            original_hash: self.ox.clone(),
+            fallback_urls: self.fallback.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+/// What a guest needs to play one instance.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Invite {
+    #[serde(default = "one")]
+    pub v: u32,
+    /// Random, so a re-invite reads as new activity on the log.
+    pub id: String,
+    /// The app's display name.
+    pub name: String,
+    /// The App Store listing it came from, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<String>,
+    /// The instance's `webxdc-topic`, also its realtime topic.
+    pub topic: String,
+    /// Hex plane secrets, newest (the one to write) first.
+    pub planes: Vec<String>,
+    pub relays: Vec<String>,
+    /// The inviter's npub.
+    pub host: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
+    /// The app message's absolute expiry, which every entry inherits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<InviteFile>,
+    /// The Channel epoch of the newest plane; rekeys for later epochs carry the guest on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<u64>,
+}
+
+impl Invite {
+    pub fn to_tag(&self) -> Vec<String> {
+        vec![TAG.to_string(), serde_json::to_string(self).unwrap_or_default()]
+    }
+
+    pub fn from_tags<'a>(mut tags: impl Iterator<Item = &'a [String]>) -> Option<Self> {
+        let t = tags.find(|t| t.first().map(String::as_str) == Some(TAG))?;
+        Self::parse(t.get(1)?)
+    }
+
+    /// An invite as received: anything malformed or past the bounds is no invite at all.
+    pub fn parse(json: &str) -> Option<Self> {
+        let mut inv: Invite = serde_json::from_str(json).ok()?;
+        super::topic_bytes(&inv.topic)?;
+        PublicKey::parse(&inv.host).ok()?;
+        if inv.planes.is_empty() || inv.planes.len() > MAX_PLANES || inv.relays.is_empty() {
+            return None;
+        }
+        if inv.plane_keys().len() != inv.planes.len() {
+            return None;
+        }
+        inv.relays.retain(|r| r.starts_with("wss://") || r.starts_with("ws://"));
+        inv.relays.truncate(MAX_RELAYS);
+        if inv.relays.is_empty() {
+            return None;
+        }
+        inv.name = inv.name.chars().filter(|c| !c.is_control()).take(64).collect();
+        Some(inv)
+    }
+
+    /// The planes this invite opens, newest first.
+    pub fn plane_keys(&self) -> Vec<GroupKey> {
+        self.planes.iter().filter_map(|h| plane_from_hex(h)).collect()
+    }
+
+    /// Fold in a plane learned later (a rekey); returns whether it was new.
+    pub fn adopt_plane(&mut self, secret_hex: &str) -> bool {
+        if plane_from_hex(secret_hex).is_none() || self.planes.iter().any(|p| p.eq_ignore_ascii_case(secret_hex)) {
+            return false;
+        }
+        self.planes.insert(0, secret_hex.to_ascii_lowercase());
+        self.planes.truncate(MAX_PLANES);
+        true
+    }
+
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.id.capacity()
+            + self.name.capacity()
+            + self.topic.capacity()
+            + self.host.capacity()
+            + self.planes.iter().map(String::capacity).sum::<usize>()
+            + self.relays.iter().map(String::capacity).sum::<usize>()
+            + self.store.as_ref().map_or(0, String::capacity)
+    }
+}
+
+fn plane_from_hex(h: &str) -> Option<GroupKey> {
+    let b: [u8; 32] = crate::simd::hex::hex_string_to_bytes_checked(h)?.try_into().ok()?;
+    GroupKey::from_secret(&b)
+}
+
+/// A plane's secret as an invite carries it.
+pub fn plane_hex(g: &GroupKey) -> String {
+    crate::simd::hex::bytes_to_hex_32(&g.secret())
+}
+
+/// Join the game an invite names: its keys are kept, sealed, under its topic. A second join of
+/// the same game keeps whichever planes this device already learned.
+pub fn join(invite: Invite, chat_id: &str, message_id: &str) -> Result<(), String> {
+    let mut invite = invite;
+    let joined_at = match crate::db::xdc_state::guest(&invite.topic)? {
+        Some(held) => {
+            for p in held.invite.planes.iter().rev() {
+                invite.adopt_plane(p);
+            }
+            invite.epoch = invite.epoch.max(held.invite.epoch);
+            held.joined_at
+        }
+        None => crate::clock::now_ms(),
+    };
+    crate::db::xdc_state::save_guest(&crate::db::xdc_state::Guest { invite, chat_id: chat_id.into(), message_id: message_id.into(), joined_at })
+}
+
+/// Follow rekeys sealed to this account past the epoch it holds; the updated invite when one
+/// brought a new plane.
+pub async fn adopt_rekeys<S: crate::signer::VectorSigner + ?Sized>(topic: &str, signer: &S, me_hex: &str) -> Result<Option<Invite>, String> {
+    let Some(mut g) = crate::db::xdc_state::guest(topic)? else { return Ok(None) };
+    let held = g.invite.epoch;
+    let mut changed = false;
+    for c in crate::db::xdc_state::controls(topic, "rekey")? {
+        let Control::Rekey { epoch, keys } = &c.control else { continue };
+        if held.is_some_and(|h| *epoch <= h) {
+            continue;
+        }
+        let Ok(author) = PublicKey::from_hex(&c.author) else { continue };
+        for k in keys.iter().filter(|k| k.p == me_hex) {
+            if let Ok(secret) = nostr_sdk::prelude::AsyncNip44::nip44_decrypt_async(signer, &author, &k.k).await {
+                if g.invite.adopt_plane(secret.trim()) {
+                    g.invite.epoch = g.invite.epoch.max(Some(*epoch));
+                    changed = true;
+                }
+            }
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    crate::db::xdc_state::save_guest(&g)?;
+    Ok(Some(g.invite))
+}
+
+/// A fresh invite id.
+pub fn new_id() -> String {
+    super::new_uid()
+}
+
+/// A Vector-only entry on an instance's log. Apps never see these.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum Control {
+    /// A member opened the instance to guests (written before each invite goes out).
+    Open { id: String },
+    /// A guest is in, on the plane this entry sits on.
+    Seat,
+    /// The plane of `epoch`, sealed to each guest still playing.
+    Rekey { epoch: u64, keys: Vec<SealedKey> },
+    /// The session went Public: everyone writes the plane `secret` derives from now on.
+    Public { secret: String },
+    /// A player's Iroh node, for guests who can't read the chat's peer signals.
+    Ad { node: String },
+}
+
+/// One guest's copy of a plane secret, NIP-44 sealed from the rekey's author.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SealedKey {
+    pub p: String,
+    pub k: String,
+}
+
+impl Control {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Control::Open { .. } => "open",
+            Control::Seat => "seat",
+            Control::Rekey { .. } => "rekey",
+            Control::Public { .. } => "public",
+            Control::Ad { .. } => "ad",
+        }
+    }
+
+    /// Only members with write rights may open, rekey or publicise an instance.
+    pub fn needs_writer(&self) -> bool {
+        matches!(self, Control::Open { .. } | Control::Rekey { .. } | Control::Public { .. })
+    }
+}
+
+/// The plane a Public session writes, from its secret.
+pub fn public_plane(secret: &[u8; 32], topic: &[u8; 32]) -> GroupKey {
+    crate::community::v2::derive::xdc_state_group_key(secret, topic)
+}
+
+/// Whether a guest entry at `at_ms` falls inside the session's life: something was played or
+/// invited within [`GUEST_IDLE_MS`] before it.
+pub fn within_idle(last_activity_ms: Option<u64>, at_ms: u64) -> bool {
+    last_activity_ms.is_some_and(|l| at_ms.saturating_sub(l) <= GUEST_IDLE_MS)
+}
+
+/// Whether this guest's invite has gone idle, from what this device holds of its log.
+pub fn expired(topic: &str, now_ms: u64) -> bool {
+    match crate::db::xdc_state::latest_activity_ms(topic, now_ms) {
+        Ok(Some(l)) => !within_idle(Some(l), now_ms),
+        _ => false,
+    }
+}
+
+/// Authors who joined as guests, from the seats stored for `topic`.
+pub fn seated(topic: &str) -> HashSet<String> {
+    crate::db::xdc_state::controls(topic, "seat").unwrap_or_default().into_iter().map(|c| c.author).collect()
+}
+
+/// The DM rumor that carries an invite: the app file re-referenced as a kind-15 attachment (no
+/// upload, and no `webxdc-topic`, so it never starts an instance of its own) with the invite tag.
+pub fn dm_rumor(me: PublicKey, peer: &PublicKey, invite: &Invite, file: &InviteFile, expiration: Option<u64>, at_ms: u64) -> UnsignedEvent {
+    let mut b = EventBuilder::new(Kind::from_u16(15), &file.url)
+        .custom_created_at(Timestamp::from_secs(at_ms / 1000))
+        .tag(Tag::public_key(*peer))
+        .tag(Tag::custom("file-type", [crate::crypto::mime_from_extension("xdc")]))
+        .tag(Tag::custom("size", [file.size.to_string()]))
+        .tag(Tag::custom("encryption-algorithm", ["aes-gcm"]))
+        .tag(Tag::custom("decryption-key", [file.key.as_str()]))
+        .tag(Tag::custom("decryption-nonce", [file.nonce.as_str()]))
+        .tag(Tag::custom("ox", [file.ox.clone().unwrap_or_else(|| file.hash.clone())]));
+    for fb in &file.fallback {
+        b = b.tag(Tag::custom("fallback", [fb.as_str()]));
+    }
+    if !file.name.is_empty() {
+        b = b.tag(Tag::custom("name", [file.name.as_str()]));
+    }
+    b = b.tag(Tag::custom("ms", [(at_ms % 1000).to_string()]));
+    if let Some(e) = expiration {
+        b = b.tag(Tag::expiration(Timestamp::from_secs(e)));
+    }
+    let t = invite.to_tag();
+    b.tag(Tag::custom(t[0].as_str(), [t[1].as_str()])).finalize_unsigned_with_id(me)
+}
+
+/// The tags a Channel message carries an invite in: the file as `imeta` plus the invite.
+pub fn channel_tags(invite: &Invite, file: &InviteFile) -> Vec<Tag> {
+    let t = invite.to_tag();
+    vec![crate::community::attachments::attachment_to_imeta(&file.to_attachment()), Tag::custom(t[0].as_str(), [t[1].as_str()])]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn invite() -> Invite {
+        let topic = crate::webxdc::base32_nopad_encode(&[7u8; 32]);
+        Invite {
+            v: 1,
+            id: "abc".into(),
+            name: "Snek".into(),
+            store: None,
+            topic,
+            planes: vec!["11".repeat(32), "22".repeat(32)],
+            relays: vec!["wss://relay.example".into()],
+            host: nostr_sdk::prelude::Keys::generate().public_key().to_hex(),
+            public: false,
+            expires: None,
+            file: None,
+            epoch: None,
+        }
+    }
+
+    #[test]
+    fn an_invite_round_trips_through_its_tag() {
+        let inv = invite();
+        let tag = inv.to_tag();
+        assert_eq!(Invite::from_tags(std::iter::once(tag.as_slice())), Some(inv));
+    }
+
+    #[test]
+    fn a_malformed_invite_is_no_invite() {
+        let mut bad = invite();
+        bad.planes = vec!["zz".into()];
+        assert!(Invite::parse(&serde_json::to_string(&bad).unwrap()).is_none(), "a plane that is no key");
+        let mut bad = invite();
+        bad.relays = vec!["https://not-a-relay".into()];
+        assert!(Invite::parse(&serde_json::to_string(&bad).unwrap()).is_none(), "no relay left");
+        let mut bad = invite();
+        bad.topic = "short".into();
+        assert!(Invite::parse(&serde_json::to_string(&bad).unwrap()).is_none(), "no topic");
+        let mut bad = invite();
+        bad.planes = vec!["11".repeat(32); MAX_PLANES + 1];
+        assert!(Invite::parse(&serde_json::to_string(&bad).unwrap()).is_none(), "too many planes");
+    }
+
+    #[test]
+    fn a_rekeyed_plane_goes_first_once() {
+        let mut inv = invite();
+        assert!(inv.adopt_plane(&"33".repeat(32)));
+        assert_eq!(inv.planes[0], "33".repeat(32));
+        assert!(!inv.adopt_plane(&"33".repeat(32)));
+        assert!(!inv.adopt_plane("nothex"));
+        assert_eq!(inv.planes.len(), 3);
+    }
+
+    #[test]
+    fn controls_round_trip_tagged_by_type() {
+        for c in [
+            Control::Open { id: "x".into() },
+            Control::Seat,
+            Control::Rekey { epoch: 4, keys: vec![SealedKey { p: "aa".into(), k: "bb".into() }] },
+            Control::Public { secret: "cc".into() },
+            Control::Ad { node: "dd".into() },
+        ] {
+            let json = serde_json::to_string(&c).unwrap();
+            assert!(json.contains(&format!("\"t\":\"{}\"", c.name())));
+            assert_eq!(serde_json::from_str::<Control>(&json).unwrap(), c);
+        }
+    }
+
+    #[test]
+    fn the_idle_window_is_a_day() {
+        assert!(within_idle(Some(1_000), 1_000 + GUEST_IDLE_MS));
+        assert!(!within_idle(Some(1_000), 1_001 + GUEST_IDLE_MS));
+        assert!(!within_idle(None, 5));
+    }
+
+    #[test]
+    fn a_dm_invite_is_a_file_with_no_instance_of_its_own() {
+        let me = nostr_sdk::prelude::Keys::generate().public_key();
+        let peer = nostr_sdk::prelude::Keys::generate().public_key();
+        let file = InviteFile { url: "https://b.example/f".into(), fallback: vec![], key: "aa".into(), nonce: "bb".into(), hash: "cc".into(), ox: None, size: 9, name: "snek.xdc".into() };
+        let inv = invite();
+        let r = dm_rumor(me, &peer, &inv, &file, Some(77), 5_123);
+        assert_eq!(r.kind.as_u16(), 15);
+        assert!(r.tags.iter().all(|t| t.as_slice()[0] != "webxdc-topic"));
+        assert_eq!(Invite::from_tags(r.tags.iter().map(|t| t.as_slice())), Some(inv));
+        assert_eq!(r.tags.expiration().map(|t| t.as_secs()), Some(77));
+    }
+}

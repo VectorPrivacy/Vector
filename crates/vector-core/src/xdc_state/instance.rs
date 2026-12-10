@@ -13,7 +13,8 @@ use crate::community::transport::Transport;
 use crate::community::v2::community::CommunityV2;
 use crate::community::v2::derive::GroupKey;
 use crate::community::ChannelId;
-use crate::db::xdc_state::{self as store, Incoming, Stored};
+use crate::db::xdc_state::{self as store, Incoming, Stored, StoredControl};
+use super::invite::{Control, Invite};
 
 /// Who an update is accepted from (CORD-XDC §4, §6).
 #[derive(Clone)]
@@ -22,7 +23,15 @@ pub enum Judge {
     Anyone,
     /// A solo app's log: this account alone.
     Only(String),
-    Channel { owner: String, channel: String, private: bool, banned: HashSet<String>, roster: Box<CommunityRoles> },
+    Channel {
+        owner: String,
+        channel: String,
+        private: bool,
+        banned: HashSet<String>,
+        roster: Box<CommunityRoles>,
+        /// A member opened the instance to guests ([`super::invite`]).
+        guests_open: bool,
+    },
 }
 
 impl Judge {
@@ -30,14 +39,33 @@ impl Judge {
         match self {
             Judge::Anyone => true,
             Judge::Only(me) => me == author_hex,
-            Judge::Channel { owner, channel, private, banned, roster } => {
+            Judge::Channel { owner, channel, private, banned, roster, guests_open } => {
                 if banned.contains(author_hex) {
                     return false;
                 }
                 roster.everyone.is_none()
                     || roster.channel_permissions(Some(owner), author_hex, channel, *private).contains(Permissions::ADD_REACTIONS)
+                    // A guest holds no Role here; a member whose Roles refuse stays refused.
+                    || (*guests_open && roster.roles_of(author_hex).next().is_none())
             }
         }
+    }
+
+    /// Whether `author_hex` may write a control entry: seats and ads from anyone who may write,
+    /// opening, rekeying and publicising only from a member with write rights.
+    pub fn may_control(&self, author_hex: &str, control: &Control) -> bool {
+        match self {
+            Judge::Channel { guests_open: true, .. } if control.needs_writer() => self.with_guests(false).may_write(author_hex),
+            _ => self.may_write(author_hex),
+        }
+    }
+
+    fn with_guests(&self, open: bool) -> Judge {
+        let mut out = self.clone();
+        if let Judge::Channel { guests_open, .. } = &mut out {
+            *guests_open = open;
+        }
+        out
     }
 }
 
@@ -49,6 +77,8 @@ pub struct Log {
     pub planes: Vec<GroupKey>,
     pub relays: Vec<String>,
     pub judge: Judge,
+    /// The Channel epoch new entries go under; `None` off a Channel or once Public.
+    pub epoch: Option<u64>,
 }
 
 impl Log {
@@ -56,7 +86,11 @@ impl Log {
     pub fn channel(community: &CommunityV2, channel: &ChannelId, topic: &str) -> Result<Log, String> {
         let t = topic_bytes(topic).ok_or("not a Mini App topic")?;
         let roots = keys::channel_roots(community, channel)?;
-        let mut planes: Vec<GroupKey> = Vec::with_capacity(roots.all.len());
+        let mut planes: Vec<GroupKey> = Vec::with_capacity(roots.all.len() + 1);
+        let public = public_secret(topic);
+        if let Some(p) = &public {
+            planes.push(super::invite::public_plane(p, &t));
+        }
         let current = derive_current(&roots, &t);
         planes.push(current.clone());
         planes.extend(keys::log_planes(&roots.all, &t).into_iter().map(|(_, g)| g).filter(|g| g.pk() != current.pk()));
@@ -68,8 +102,20 @@ impl Log {
             private: ch.private,
             banned: crate::db::community::get_community_banlist(&cid).unwrap_or_default().into_iter().collect(),
             roster: Box::new(crate::db::community::get_community_roles(&cid)?),
+            guests_open: public.is_some() || !store::controls(topic, "open")?.is_empty(),
         };
-        Ok(Log { topic: topic.to_string(), planes, relays: community.relays.clone(), judge })
+        let epoch = public.is_none().then_some(roots.current.epoch);
+        Ok(Log { topic: topic.to_string(), planes, relays: community.relays.clone(), judge, epoch })
+    }
+
+    /// A game joined from an invite: the planes it carried (and any rekeyed since), on its relays.
+    pub fn guest(invite: &Invite) -> Result<Log, String> {
+        topic_bytes(&invite.topic).ok_or("not a Mini App topic")?;
+        let planes = invite.plane_keys();
+        if planes.is_empty() {
+            return Err("this invite opens no log".into());
+        }
+        Ok(Log { topic: invite.topic.clone(), planes, relays: invite.relays.clone(), judge: Judge::Anyone, epoch: None })
     }
 
     /// A DM or group instance: one plane from the app file's key, on every participant's inbox.
@@ -79,7 +125,11 @@ impl Log {
         let mut relays = relays;
         relays.sort();
         relays.dedup();
-        Ok(Log { topic: topic.to_string(), planes: vec![plane], relays, judge: Judge::Anyone })
+        let mut planes = vec![plane];
+        if let Some(p) = public_secret(topic) {
+            planes.insert(0, super::invite::public_plane(&p, &t));
+        }
+        Ok(Log { topic: topic.to_string(), planes, relays, judge: Judge::Anyone, epoch: None })
     }
 
     /// Fetch what relays hold beyond the local store, keep what the judge accepts, and return the
@@ -88,7 +138,12 @@ impl Log {
         let first = !store::has_any(&self.topic)?;
         let held = store::held_wraps(&self.topic)?;
         let read = sync::read(t, &self.relays, &self.planes, &held).await?;
-        let mut fresh = self.accepted(read.updates);
+        // An opening in this read admits the guest entries that ride with it.
+        let opens = read.controls.iter().any(|(_, c)| matches!(c.control, Control::Open { .. } | Control::Public { .. }) && self.judge.may_control(&c.author, &c.control));
+        let judge = if opens { self.judge.with_guests(true) } else { self.judge.clone() };
+        let controls: Vec<_> = read.controls.into_iter().filter(|(_, c)| judge.may_control(&c.author, &c.control)).collect();
+        store::store_controls(&self.topic, &controls)?;
+        let mut fresh = self.accepted(&judge, read.updates)?;
         if first {
             sync::order_first_read(&mut fresh);
         }
@@ -103,8 +158,93 @@ impl Log {
         Ok(stored)
     }
 
-    fn accepted(&self, updates: Vec<Fetched>) -> Vec<Fetched> {
-        updates.into_iter().filter(|f| self.judge.may_write(&f.author.to_hex())).collect()
+    /// What the judge lets in. A seated guest's entry also has to fall inside the session's life:
+    /// something played or invited within a day before it, by this device's copy of the log.
+    fn accepted(&self, judge: &Judge, mut updates: Vec<Fetched>) -> Result<Vec<Fetched>, String> {
+        let seated = super::invite::seated(&self.topic);
+        updates.sort_by_key(|f| f.update.ms);
+        let mut out = Vec::with_capacity(updates.len());
+        let mut newest: Option<u64> = None;
+        for f in updates {
+            let author = f.author.to_hex();
+            if !judge.may_write(&author) {
+                continue;
+            }
+            if seated.contains(&author) {
+                let stored = store::latest_activity_ms(&self.topic, f.update.ms)?;
+                if !super::invite::within_idle(stored.max(newest), f.update.ms) {
+                    continue;
+                }
+            }
+            newest = newest.max(Some(f.update.ms));
+            out.push(f);
+        }
+        Ok(out)
+    }
+
+    /// Publish a control entry on `plane` (the write plane when `None`) and keep it here.
+    pub async fn post_control<T: Transport + ?Sized, S: crate::signer::VectorSigner + Clone>(
+        &self,
+        t: &T,
+        signer: &S,
+        me: PublicKey,
+        control: Control,
+        plane: Option<&GroupKey>,
+        expires: Option<u64>,
+    ) -> Result<(), String> {
+        let plane = plane.or(self.planes.first()).ok_or("no plane to write")?;
+        let at_ms = crate::clock::now_ms();
+        let content = serde_json::to_string(&control).map_err(|e| e.to_string())?;
+        let (wrap, _) = sync::publish_rumor(t, &self.relays, signer, me, plane, super::kind::CONTROL, &content, at_ms, expires).await?;
+        let stored = StoredControl { author: me.to_hex(), plane: plane.pk_hex(), at_ms: at_ms / 1000 * 1000, control };
+        store::store_controls(&self.topic, &[(wrap, stored)])
+    }
+
+    /// Carry seated guests onto this epoch's plane: one rekey per old plane they sit on, the
+    /// new secret sealed to each. Skipped once any member posted one for this epoch.
+    pub async fn rekey_guests<T: Transport + ?Sized, S: crate::signer::VectorSigner + Clone>(
+        &self,
+        t: &T,
+        signer: &S,
+        me: PublicKey,
+        expires: Option<u64>,
+    ) -> Result<usize, String> {
+        let (Some(epoch), Judge::Channel { guests_open: true, banned, .. }) = (self.epoch, &self.judge) else { return Ok(0) };
+        let Some(current) = self.planes.first() else { return Ok(0) };
+        let rekeys = store::controls(&self.topic, "rekey")?;
+        if rekeys.iter().any(|c| matches!(c.control, Control::Rekey { epoch: e, .. } if e == epoch)) {
+            return Ok(0);
+        }
+        let now = crate::clock::now_ms();
+        if !super::invite::within_idle(store::latest_activity_ms(&self.topic, now)?, now) {
+            return Ok(0);
+        }
+        // Each guest's newest seat says which plane they read.
+        let mut on: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for c in store::controls(&self.topic, "seat")? {
+            if !banned.contains(&c.author) && c.author != me.to_hex() {
+                on.insert(c.author, c.plane);
+            }
+        }
+        let current_pk = current.pk_hex();
+        on.retain(|_, plane| *plane != current_pk);
+        let secret = super::invite::plane_hex(current);
+        let mut posted = 0;
+        for old in self.planes.iter().skip(1) {
+            let old_pk = old.pk_hex();
+            let mut keys = Vec::new();
+            for (guest, _) in on.iter().filter(|(_, p)| **p == old_pk) {
+                let Ok(pk) = PublicKey::from_hex(guest) else { continue };
+                let k = nostr_sdk::prelude::AsyncNip44::nip44_encrypt_async(signer, &pk, &secret).await.map_err(|e| e.to_string())?;
+                keys.push(super::invite::SealedKey { p: guest.clone(), k });
+            }
+            if keys.is_empty() {
+                continue;
+            }
+            self.post_control(t, signer, me, Control::Rekey { epoch, keys }, Some(old), expires).await?;
+            posted += 1;
+        }
+        Ok(posted)
     }
 
     /// Publish everything unsent as one entry on the newest plane. Returns how many went.
@@ -130,6 +270,14 @@ impl Log {
         }
         Ok(sent)
     }
+}
+
+/// The secret a member's `public` entry made the session's, if any.
+fn public_secret(topic: &str) -> Option<[u8; 32]> {
+    store::controls(topic, "public").ok()?.into_iter().find_map(|c| match c.control {
+        Control::Public { secret } => crate::simd::hex::hex_string_to_bytes_checked(&secret)?.try_into().ok(),
+        _ => None,
+    })
 }
 
 fn derive_current(roots: &keys::ChannelRoots, topic: &[u8; 32]) -> GroupKey {

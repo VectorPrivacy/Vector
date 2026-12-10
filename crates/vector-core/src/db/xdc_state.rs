@@ -264,6 +264,8 @@ pub fn purge(topic: &str) -> Result<(), String> {
     conn.execute("DELETE FROM xdc_updates WHERE topic = ?1", params![topic]).map_err(|e| format!("xdc purge: {e}"))?;
     conn.execute("DELETE FROM xdc_instances WHERE topic = ?1", params![topic]).map_err(|e| format!("xdc purge: {e}"))?;
     conn.execute("DELETE FROM xdc_seen WHERE topic = ?1", params![topic]).map_err(|e| format!("xdc purge: {e}"))?;
+    conn.execute("DELETE FROM xdc_controls WHERE topic = ?1", params![topic]).map_err(|e| format!("xdc purge: {e}"))?;
+    conn.execute("DELETE FROM xdc_guest WHERE topic = ?1", params![topic]).map_err(|e| format!("xdc purge: {e}"))?;
     Ok(())
 }
 
@@ -386,4 +388,103 @@ mod tests {
         assert_eq!(updates_after("t", 0).unwrap()[0].update.payload, serde_json::json!("secret move"));
         assert_eq!(instance("t").unwrap().unwrap().summary.as_deref(), Some("Highscore 9"));
     }
+}
+
+/// A control entry as stored: who wrote it, on which plane, when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredControl {
+    pub author: String,
+    pub plane: String,
+    pub at_ms: u64,
+    pub control: crate::xdc_state::invite::Control,
+}
+
+/// Keep control entries read from an instance's log; a known wrap is skipped.
+pub fn store_controls(topic: &str, controls: &[(String, StoredControl)]) -> Result<(), String> {
+    if controls.is_empty() {
+        return Ok(());
+    }
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let tx = conn.unchecked_transaction().map_err(|e| format!("xdc controls tx: {e}"))?;
+    for (wrap, c) in controls {
+        let body = enc(&serde_json::to_string(&c.control).map_err(|e| e.to_string())?)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO xdc_controls (topic, wrap_id, t, author, plane, at_ms, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![topic, wrap, c.control.name(), c.author, c.plane, c.at_ms as i64, body],
+        )
+        .map_err(|e| format!("xdc control: {e}"))?;
+    }
+    tx.commit().map_err(|e| format!("xdc controls commit: {e}"))
+}
+
+/// An instance's stored control entries of type `t`, oldest first.
+pub fn controls(topic: &str, t: &str) -> Result<Vec<StoredControl>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut st = conn
+        .prepare("SELECT author, plane, at_ms, body FROM xdc_controls WHERE topic = ?1 AND t = ?2 ORDER BY at_ms")
+        .map_err(|e| format!("xdc controls: {e}"))?;
+    let rows = st
+        .query_map(params![topic, t], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)))
+        .map_err(|e| format!("xdc controls: {e}"))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (author, plane, at, body) = row.map_err(|e| e.to_string())?;
+        if let Ok(control) = serde_json::from_str(&dec(&body)) {
+            out.push(StoredControl { author, plane, at_ms: at as u64, control });
+        }
+    }
+    Ok(out)
+}
+
+/// The newest moment, at or before `before_ms`, anyone played the instance or invited to it.
+pub fn latest_activity_ms(topic: &str, before_ms: u64) -> Result<Option<u64>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT MAX(m) FROM (
+             SELECT MAX(ms) AS m FROM xdc_updates WHERE topic = ?1 AND ms <= ?2
+             UNION ALL SELECT MAX(at_ms) FROM xdc_controls WHERE topic = ?1 AND t = 'open' AND at_ms <= ?2)",
+        params![topic, before_ms as i64],
+        |r| r.get::<_, Option<i64>>(0),
+    )
+    .map(|v| v.map(|v| v as u64))
+    .map_err(|e| format!("xdc activity: {e}"))
+}
+
+/// A game this account joined from an invite.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guest {
+    pub invite: crate::xdc_state::invite::Invite,
+    /// The chat and message the invite arrived as.
+    pub chat_id: String,
+    pub message_id: String,
+    pub joined_at: u64,
+}
+
+/// Record (or refresh) a joined invite. Its plane secrets are sealed at rest.
+pub fn save_guest(g: &Guest) -> Result<(), String> {
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let invite = enc(&serde_json::to_string(&g.invite).map_err(|e| e.to_string())?)?;
+    conn.execute(
+        "INSERT INTO xdc_guest (topic, invite, chat_id, message_id, joined_at) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(topic) DO UPDATE SET invite = excluded.invite, chat_id = excluded.chat_id, message_id = excluded.message_id",
+        params![g.invite.topic, invite, g.chat_id, g.message_id, g.joined_at as i64],
+    )
+    .map_err(|e| format!("xdc guest: {e}"))?;
+    Ok(())
+}
+
+pub fn guest(topic: &str) -> Result<Option<Guest>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let row = conn
+        .query_row("SELECT invite, chat_id, message_id, joined_at FROM xdc_guest WHERE topic = ?1", params![topic], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
+        })
+        .optional()
+        .map_err(|e| format!("xdc guest read: {e}"))?;
+    Ok(row.and_then(|(invite, chat_id, message_id, at)| {
+        let invite = serde_json::from_str(&dec(&invite)).ok()?;
+        Some(Guest { invite, chat_id, message_id, joined_at: at as u64 })
+    }))
 }
