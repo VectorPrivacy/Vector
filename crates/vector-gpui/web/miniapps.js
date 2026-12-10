@@ -257,7 +257,7 @@
         return svg;
     }
 
-    function makeWindow(info) {
+    function makeWindow(info, onClose = () => close(info.label)) {
         if (!document.getElementById('xdc-style')) {
             const style = document.createElement('style');
             style.id = 'xdc-style';
@@ -314,9 +314,9 @@
         // The canvas below takes keys from the document: keep the app's own.
         for (const t of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'wheel']) el.addEventListener(t, (e) => e.stopPropagation());
         max.onclick = () => el.classList.toggle('xdc-max');
-        x.onclick = () => close(info.label);
+        x.onclick = onClose;
         drag(el, bar);
-        floatingClose(chip, () => close(info.label));
+        floatingClose(chip, onClose);
         el.classList.toggle('xdc-immersive', immersive());
         return { el, frame };
     }
@@ -542,8 +542,64 @@
         }
     });
 
+    // Link cards' player: the provider's embed framed straight from this origin, one at a time.
+    const YT = 'https://www.youtube-nocookie.com';
+    let player = null;
+    function closePlayer() {
+        if (!player) return;
+        player.el.remove();
+        removeEventListener('message', player.onMessage);
+        clearTimeout(player.hello);
+        player = null;
+    }
+    // A cross-origin isolated page frames a provider only as a credentialless frame (Chromium);
+    // elsewhere the provider's page would be refused.
+    const canFramePlayers = () => !self.crossOriginIsolated || 'credentialless' in HTMLIFrameElement.prototype;
+    function openPlayer(msg, title, url, audio) {
+        if (!canFramePlayers()) return false;
+        closePlayer();
+        const { el, frame } = makeWindow({ label: 'player', name: title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen' }, closePlayer);
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
+        frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        frame.setAttribute('allowfullscreen', '');
+        frame.credentialless = true;
+        el.style.width = audio ? '520px' : '640px';
+        el.style.height = `${(audio ? 166 : 360) + 37}px`;
+        el.style.minHeight = '0';
+        el.style.left = `${Math.max(8, (innerWidth - (audio ? 520 : 640)) / 2)}px`;
+        el.style.top = `${Math.max(8, (innerHeight - (audio ? 203 : 397)) / 2)}px`;
+        const p = { el, frame, hello: 0 };
+        // YouTube's widget protocol: ask for state until it answers, then close on end and
+        // explain a refusal. Captions start off, as on desktop.
+        let heard = false, tries = 0, playing = 0;
+        const say = (m) => frame.contentWindow?.postMessage(JSON.stringify({ ...m, id: 1, channel: 'widget' }), YT);
+        const captionsOff = () => say({ event: 'command', func: 'unloadModule', args: ['captions'] });
+        const hello = () => {
+            if (heard || tries++ > 40) return;
+            say({ event: 'listening' });
+            p.hello = setTimeout(hello, 250);
+        };
+        frame.addEventListener('load', () => { if (url.startsWith(YT)) hello(); });
+        p.onMessage = (e) => {
+            if (e.origin !== YT || e.source !== frame.contentWindow) return;
+            heard = true;
+            let m;
+            try { m = JSON.parse(e.data); } catch { return; }
+            const state = m.event === 'onStateChange' ? m.info : m.event === 'infoDelivery' ? m.info?.playerState : undefined;
+            if (state === 1 && !playing) { playing = Date.now(); captionsOff(); }
+            if (m.event === 'onApiChange' && (!playing || Date.now() - playing < 3000)) captionsOff();
+            if (state === 0) closePlayer();
+            else if (m.event === 'onError') { api?.playerError(msg, Number(m.info) || 0); closePlayer(); }
+        };
+        addEventListener('message', p.onMessage);
+        player = p;
+        focus(p);
+        frame.src = url;
+        return true;
+    }
+
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, rtJoin, rtSend, rtLeave, call }; `strings`: the window's words. */
+        /** `api`: { closed, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -578,6 +634,8 @@
             if (event === 'data' && bytes) w.port.postMessage({ t: 'rt-data', data: bytes }, [bytes.buffer]);
             else if ((event === 'reply' || event === 'updates' || event === 'presence-join') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
         },
+        /** A link card's video or track: `url` is the provider's embed. */
+        player: openPlayer,
         any: () => windows.size > 0,
     };
 })();

@@ -329,7 +329,7 @@ pub async fn send_file(
         .await
         .map(|_| ());
     }
-    let pasted = super::pasted::get(&path);
+    let pasted = super::pasted::get_or_web_file(&path).await?;
     if !crate::formats::recompressible(&extension) {
         let source = match pasted {
             Some(b) if !b.is_empty() => vector_core::sending::FileSource::Bytes(b),

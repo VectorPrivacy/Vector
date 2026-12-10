@@ -78,7 +78,7 @@ pub(super) async fn prepare(
         let bytes = Arc::try_unwrap(pc.bytes.clone()).unwrap_or_else(|a| (*a).clone());
         return prepare_bytes(bytes, &name, false, false, None).await;
     }
-    if let Some(b) = super::pasted::get(path) {
+    if let Some(b) = super::pasted::get_or_web_file(path).await? {
         let bytes = Arc::try_unwrap(b).unwrap_or_else(|a| (*a).clone());
         return prepare_bytes(bytes, &name, compress, keep_metadata, precompressed).await;
     }

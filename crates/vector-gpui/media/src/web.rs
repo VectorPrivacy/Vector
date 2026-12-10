@@ -729,9 +729,56 @@ pub mod audio_devices {
     }
 }
 
+/// Link cards' players: the page is on a real origin, so the provider's embed is framed directly
+/// (`web/miniapps.js` hosts it), with that origin for YouTube's widget protocol.
 pub mod players {
-    pub async fn player_url(_provider: String, _id: String, _start: Option<u32>) -> Result<String, String> {
-        Err(super::UNAVAILABLE.into())
+    use wasm_bindgen::JsValue;
+
+    pub async fn player_url(provider: String, id: String, start: Option<u32>) -> Result<String, String> {
+        let youtube = match provider.as_str() {
+            "youtube" if is_youtube_id(&id) => true,
+            "soundcloud" if is_soundcloud_path(&id) => false,
+            _ => return Err("Not a link Vector can play".into()), // i18n-exempt: as the desktop's player says it
+        };
+        let players_off = vector_core::db::scoped(async { vector_core::synced_prefs::load_settings().players_off }).await;
+        // The frame loads outside `vector_core::transport`: a settled Clearnet only.
+        if vector_core::transport::preference() != Some(vector_core::transport::Kind::Clearnet) {
+            return Err("Video players are off while Vector uses Tor or I2P".into()); // i18n-exempt: as the desktop's player says it
+        }
+        if players_off {
+            return Err("Video players are switched off in Settings".into()); // i18n-exempt: as the desktop's player says it
+        }
+        if !youtube {
+            return Ok(format!(
+                "https://w.soundcloud.com/player/?url=https%3A//soundcloud.com/{id}&auto_play=true&visual=false&hide_related=true&show_comments=false&show_reposts=false&show_teaser=false&color=%2359fcb3"
+            ));
+        }
+        let origin = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("location"))
+            .and_then(|l| js_sys::Reflect::get(&l, &JsValue::from_str("origin")))
+            .ok()
+            .and_then(|o| o.as_string())
+            .unwrap_or_default();
+        let origin: String = js_sys::encode_uri_component(&origin).into();
+        let start = start.filter(|s| *s > 0).map(|s| format!("&start={s}")).unwrap_or_default();
+        Ok(format!("https://www.youtube-nocookie.com/embed/{id}?autoplay=1&playsinline=1&enablejsapi=1&origin={origin}{start}"))
+    }
+
+    fn is_youtube_id(id: &str) -> bool {
+        id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    }
+
+    /// `artist/track` or `artist/sets/name`, either with a private link's `s-…` token after it.
+    fn is_soundcloud_path(path: &str) -> bool {
+        let slug = |s: &str| !s.is_empty() && s.len() <= 255 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let mut parts: Vec<&str> = path.split('/').collect();
+        if parts.last().is_some_and(|p| p.starts_with("s-") && slug(p)) && parts.len() > 2 {
+            parts.pop();
+        }
+        match parts.as_slice() {
+            [artist, track] => slug(artist) && slug(track) && *track != "sets",
+            [artist, "sets", name] => slug(artist) && slug(name),
+            _ => false,
+        }
     }
 }
 

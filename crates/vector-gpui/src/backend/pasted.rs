@@ -42,6 +42,17 @@ pub fn get(path: &Path) -> Option<Arc<Vec<u8>>> {
     held().lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned()
 }
 
+/// [`get`], and on Vector Web the origin's own file there too: a send can't stat or open it.
+pub async fn get_or_web_file(path: &Path) -> Result<Option<Arc<Vec<u8>>>, String> {
+    if let Some(b) = get(path) {
+        return Ok(Some(b));
+    }
+    #[cfg(target_family = "wasm")]
+    return vector_core::files::read(path).await.map(|b| Some(Arc::new(b))).map_err(|e| crate::t::file_read_failed(e).to_string());
+    #[cfg(not(target_family = "wasm"))]
+    Ok(None)
+}
+
 pub fn forget(path: &Path) {
     held().lock().unwrap_or_else(|e| e.into_inner()).remove(path);
 }

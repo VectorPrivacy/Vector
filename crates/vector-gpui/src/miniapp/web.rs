@@ -30,6 +30,8 @@ extern "C" {
     fn js_focus(label: &str, href: Option<String>);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = close)]
     fn js_close(label: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = player)]
+    fn js_player(msg: &str, title: &str, url: &str, audio: bool) -> bool;
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = deliver)]
     fn js_deliver(label: &str, event: &str, data: Option<String>, bytes: Option<js_sys::Uint8Array>);
 }
@@ -50,7 +52,6 @@ pub enum Notice {
     #[allow(dead_code)]
     Failed(String),
     /// YouTube refused to play message `.0`'s video here, with its error code.
-    #[allow(dead_code)]
     Refused(String, i64),
     #[allow(dead_code)]
     Browse(String),
@@ -146,6 +147,11 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         })
         .into_js_value(),
     );
+    put(
+        &api,
+        "playerError",
+        Closure::<dyn Fn(String, f64)>::new(|msg: String, code: f64| notify(Notice::Refused(msg, code as i64))).into_js_value(),
+    );
     let strings = serde_json::json!({
         "unnamed": crate::t::miniapp_unnamed(),
         "maximize": crate::t::window_maximize(),
@@ -206,9 +212,17 @@ async fn dispatch(label: &str, call: &serde_json::Value) -> Result<serde_json::V
 static CHATS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
     std::sync::LazyLock::new(Default::default);
 
-/// The browser has no player window; link cards open their page instead.
-pub fn play(_msg: String, _title: String, _url: String, _audio: bool) -> Result<(), String> {
-    Err(crate::t::miniapp_unsupported().into())
+/// Message `msg`'s video or track in the player window over the canvas, in place of whatever
+/// plays there.
+pub fn play(msg: String, title: String, url: String, audio: bool) -> Result<(), String> {
+    if !page() {
+        return Err(crate::t::miniapp_unsupported().into());
+    }
+    let title = if title.is_empty() { crate::t::miniapp_player().to_string() } else { title };
+    match js_player(&msg, &title, &url, audio) {
+        true => Ok(()),
+        false => Err(crate::t::miniapp_unsupported().into()),
+    }
 }
 
 fn my_npub() -> Option<String> {
