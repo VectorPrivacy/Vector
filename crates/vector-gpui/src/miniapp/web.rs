@@ -55,6 +55,8 @@ pub enum Notice {
     Refused(String, i64),
     #[allow(dead_code)]
     Browse(String),
+    /// The app asked to make its game Public: the player confirms first.
+    AskPublic(presence::Game),
 }
 
 static NOTICES: OnceLock<Box<dyn Fn(Notice) + Send + Sync>> = OnceLock::new();
@@ -265,9 +267,11 @@ pub async fn open(
     let p = p?;
     let app_name = p.info["name"].as_str().unwrap_or_default().to_string();
     let app_id = p.info["file_hash"].as_str().unwrap_or_default().to_string();
+    let multiplayer = p.info["multiplayer"].as_bool().unwrap_or(false);
     if p.open {
         js_focus(&p.label, href);
-        presence::opened(&p.label, &app_name, &app_id, topic_id);
+        presence::opened(&p.label, &app_name, &app_id, topic_id, presence::Seat { chat_id: &chat_id, message_id: &message_id, multiplayer });
+        notify(Notice::Opened);
         return Ok(());
     }
     if p.info["isolated"].as_bool() == Some(true) && !js_can_isolate() {
@@ -305,8 +309,8 @@ pub async fn open(
         }),
     );
     js_open(&info.to_string(), js_sys::Uint8Array::from(&p.bytes[..]), href);
+    presence::opened(&p.label, &app_name, &app_id, topic_id, presence::Seat { chat_id: &chat_id, message_id: &message_id, multiplayer });
     notify(Notice::Opened);
-    presence::opened(&p.label, &app_name, &app_id, topic_id);
     Ok(())
 }
 
@@ -413,19 +417,3 @@ fn infos() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, 
 
 /// Browser frames need no warm-up.
 pub fn warm_soon() {}
-
-/// Open games another chat can be invited to; the browser publishes no presence yet.
-pub mod presence {
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct Game {
-        pub label: String,
-        pub name: String,
-        pub chat_id: String,
-        pub message_id: String,
-        pub store: Option<String>,
-    }
-
-    pub fn games() -> Vec<Game> {
-        Vec::new()
-    }
-}

@@ -306,7 +306,6 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
         crate::miniapp::Notice::ImportFiles { id, filter } => {
             emit("xdc_import", serde_json::json!({ "id": id, "filter": filter }))
         }
-        #[cfg(not(target_family = "wasm"))]
         crate::miniapp::Notice::AskPublic(g) => emit(
             "miniapp_ask_public",
             serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "store": g.store }),

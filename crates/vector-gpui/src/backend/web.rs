@@ -76,6 +76,11 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
             crate::miniapp::Notice::ImportFiles { id, filter } => {
                 super::emit("xdc_import", serde_json::json!({ "id": id, "filter": filter }))
             }
+            crate::miniapp::Notice::AskPublic(g) => super::emit(
+                "miniapp_ask_public",
+                serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "store": g.store }),
+            ),
+            crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => super::emit("miniapp_games", serde_json::Value::Null),
             _ => {}
         });
         gpui::web_files::set_drop_holder(|name, bytes| {

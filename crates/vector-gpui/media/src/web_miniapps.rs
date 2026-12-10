@@ -205,6 +205,7 @@ pub async fn prepare(
         "self_addr": me.0, "self_name": me.1,
         "policy": policy, "allow": allow.join("; "),
         "realtime": topic.is_some(), "isolated": isolated,
+        "multiplayer": pkg.uses_realtime || pkg.uses_state,
     });
     Ok(Prepared { label, info, bytes, open: !fresh })
 }
