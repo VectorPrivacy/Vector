@@ -27,7 +27,11 @@ pub struct Bar {
     /// 0..1: how much of the chat the view shows.
     pub size: f32,
     pub total: usize,
+    /// Messages the view shows, as last measured: maps a place on the track to a message.
     pub visible: f32,
+    /// A running mean of `visible` that sizes the thumb, so rows settling don't resize it.
+    pub span: f32,
+    pub samples: u32,
     pub dragging: bool,
     /// The pointer's offset into the thumb while dragging.
     pub grab: f32,

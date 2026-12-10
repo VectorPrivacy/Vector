@@ -10,7 +10,7 @@
 use crate::{
     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
-    Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, Styled,
+    Overflow, Pixels, Point, ScrollEvent, Size, Style, StyleRefinement, Styled,
     Window, point, px, size,
 };
 use collections::VecDeque;
@@ -70,6 +70,9 @@ struct StateInner {
     #[allow(clippy::type_complexity)]
     scroll_handler: Option<Box<dyn FnMut(&ListScrollEvent, &mut Window, &mut App)>>,
     scrollbar_drag_start_height: Option<Pixels>,
+    /// Wheel movement that arrived while the row at the top had no height yet, applied once a
+    /// layout has measured it.
+    deferred_scroll: Pixels,
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
@@ -324,6 +327,7 @@ impl ListState {
             scroll_handler: None,
             reset: false,
             scrollbar_drag_start_height: None,
+            deferred_scroll: px(0.),
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
@@ -572,6 +576,10 @@ impl ListState {
 
         if distance < px(0.) {
             state.follow_state.stop_following();
+        }
+        if state.has_unknown_height_at(current_offset.item_ix) {
+            state.deferred_scroll -= distance;
+            return;
         }
 
         let mut cursor = state.items.cursor::<ListItemSummary>(());
@@ -877,7 +885,6 @@ impl StateInner {
 
     fn scroll(
         &mut self,
-        scroll_top: &ListOffset,
         bounds: Bounds<Pixels>,
         height: Pixels,
         delta: Point<Pixels>,
@@ -888,6 +895,18 @@ impl StateInner {
         // Drop scroll events after a reset, since we can't calculate
         // the new logical scroll top without the item heights
         if self.reset || delta.y == px(0.) {
+            return;
+        }
+        let scroll_top = &self.logical_scroll_top();
+
+        // Unmeasured rows count as zero height, so a position read through them is meaningless
+        // (and lands past the last row, which layout takes as the tail).
+        if self.has_unknown_height_at(scroll_top.item_ix) {
+            self.deferred_scroll += delta.y;
+            if delta.y > px(0.) {
+                self.follow_state.stop_following();
+            }
+            cx.notify_motion(current_view);
             return;
         }
 
@@ -904,13 +923,7 @@ impl StateInner {
         if self.alignment == ListAlignment::Bottom && new_scroll_top == scroll_max {
             self.set_scroll_anchor(None);
         } else {
-            let (start, ..) =
-                self.items
-                    .find::<ListItemSummary, _>((), &Height(new_scroll_top), Bias::Right);
-            let scroll_top = ListOffset {
-                item_ix: start.count,
-                offset_in_item: new_scroll_top - start.height,
-            };
+            let scroll_top = self.offset_at(new_scroll_top);
             self.set_scroll_anchor(Some(scroll_top));
         }
 
@@ -953,6 +966,26 @@ impl StateInner {
                     offset_in_item: px(0.),
                 },
             })
+    }
+
+    /// The row a pixel offset falls in. Zero-height rows at the end never take it past the
+    /// last row: a position there is inside the list, not after it.
+    fn offset_at(&self, y: Pixels) -> ListOffset {
+        let count = self.items.summary().count;
+        let (mut start, ..) = self.items.find::<ListItemSummary, _>((), &Height(y), Bias::Right);
+        if start.count >= count && count > 0 {
+            start = self.items.find::<ListItemSummary, _>((), &Height(y), Bias::Left).0;
+        }
+        ListOffset {
+            item_ix: start.count,
+            offset_in_item: y - start.height,
+        }
+    }
+
+    fn has_unknown_height_at(&self, ix: usize) -> bool {
+        let mut cursor = self.items.cursor::<Count>(());
+        cursor.seek(&Count(ix), Bias::Right);
+        cursor.item().is_some_and(|item| item.size_hint().is_none())
     }
 
     fn scroll_top(&self, logical_scroll_top: &ListOffset) -> Pixels {
@@ -1294,6 +1327,21 @@ impl StateInner {
                     break;
                 }
                 cursor.next();
+            }
+        }
+
+        if !provisional && self.deferred_scroll != px(0.) {
+            let delta = std::mem::take(&mut self.deferred_scroll);
+            let padding = self.last_padding.unwrap_or_default();
+            let scroll_max = (self.items.summary().height + padding.top + padding.bottom
+                - available_height)
+                .max(px(0.));
+            let from = self.scroll_top(&scroll_top);
+            let to = (from - delta).max(px(0.)).min(scroll_max);
+            if to != from {
+                let at = self.offset_at(to);
+                self.set_scroll_anchor(Some(at));
+                window.request_animation_frame();
             }
         }
 
@@ -1676,9 +1724,7 @@ impl Element for List {
         // div-based scroll containers.
         let list_state = self.state.clone();
         let height = bounds.size.height;
-        let scroll_top = prepaint.layout.scroll_top;
         let hitbox_id = prepaint.hitbox.id;
-        let mut accumulated_scroll_delta = ScrollDelta::default();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                 // A list takes a vertical gesture even at its ends, where its pulls live.
@@ -1686,10 +1732,10 @@ impl Element for List {
                 if !window.latch_scroll(key, event.delta.pixel_delta(px(20.)).y != Pixels::ZERO) {
                     return;
                 }
-                accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
-                let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
+                // Each event moves from where the list is now: a splice or scroll_to since this
+                // paint has re-indexed the rows the paint saw.
+                let pixel_delta = event.delta.pixel_delta(px(20.));
                 list_state.0.borrow_mut().scroll(
-                    &scroll_top,
                     bounds,
                     height,
                     pixel_delta,
@@ -3210,6 +3256,53 @@ mod test {
             !state.is_following_tail(),
             "follow-tail should disengage when the user scrolls toward the start"
         );
+    }
+
+    /// History paged in above a reader scrolled up: every row is respliced, and a wheel event
+    /// before the next layout must not read the unmeasured rows as the end of the list.
+    #[gpui::test]
+    fn test_scroll_between_splice_and_layout_stays_off_tail(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let state = ListState::new(100, crate::ListAlignment::Top, px(100.));
+
+        struct TestView(ListState);
+        impl Render for TestView {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                list(self.0.clone(), |_, _, _| div().h(px(50.)).w_full().into_any())
+                    .w_full()
+                    .h_full()
+            }
+        }
+        let view = {
+            let state = state.clone();
+            cx.update(|_, cx| cx.new(|_| TestView(state)))
+        };
+        state.set_follow_mode(FollowMode::Tail);
+        let draw = |cx: &mut VisualTestContext| {
+            cx.draw(point(px(0.), px(0.)), size(px(100.), px(200.)), |_, _| {
+                view.clone().into_any_element()
+            });
+        };
+        draw(cx);
+        state.scroll_to(ListOffset { item_ix: 3, offset_in_item: px(10.) });
+        draw(cx);
+        assert!(!state.is_following_tail());
+
+        // 50 older rows arrive above; the app holds the same row at the top.
+        state.splice(0..100, 150);
+        state.scroll_to(ListOffset { item_ix: 53, offset_in_item: px(10.) });
+        cx.simulate_event(ScrollEvent {
+            position: point(px(50.), px(100.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(20.))),
+            ..Default::default()
+        });
+        draw(cx);
+        draw(cx);
+
+        assert!(!state.is_following_tail(), "a scroll toward older rows snapped to the tail");
+        let top = state.logical_scroll_top();
+        let at = top.item_ix as f32 * 50. + f32::from(top.offset_in_item);
+        assert_eq!(at, 53. * 50. + 10. - 20., "the scroll applies from the held row");
     }
 
     #[gpui::test]

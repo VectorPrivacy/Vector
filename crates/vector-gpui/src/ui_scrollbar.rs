@@ -17,6 +17,8 @@ use crate::scrollbar::{Ev, OnEv, date};
 const RANK_TTL: Duration = Duration::from_secs(2);
 const PAGE: usize = 80;
 const STEP: usize = 20;
+/// The thumb's size settles over this many views of the chat.
+const SPAN_SAMPLES: u32 = 32;
 
 fn counted(m: &Message) -> bool {
     !m.pending && !m.failed
@@ -175,13 +177,20 @@ impl VectorApp {
         let at = (total as f32 - 1. - newer as f32).max(0.) + into;
         self.bar.anchor = Some((sig.1, newer_j));
         self.bar.total = total;
-        self.bar.visible = visible;
         let overflows = list.max_offset_for_scrollbar().y > gpui::px(1.);
         self.bar.shown = overflows && total as f32 > visible + 0.5;
-        self.bar.size = (visible / total as f32).min(1.);
-        if !self.bar.dragging {
-            self.bar.top = (at / (total as f32 - visible).max(1.)).clamp(0., 1.);
+        // A drag maps the pointer through the thumb and `visible`: both hold still until it lets
+        // go, or each landing re-measures them and the next move lands elsewhere.
+        if self.bar.dragging {
+            return;
         }
+        if fresh || self.bar.samples == 0 {
+            self.bar.samples = (self.bar.samples + 1).min(SPAN_SAMPLES);
+            self.bar.span += (visible - self.bar.span) / self.bar.samples as f32;
+        }
+        self.bar.visible = visible;
+        self.bar.size = (self.bar.span / total as f32).min(1.);
+        self.bar.top = (at / (total as f32 - visible).max(1.)).clamp(0., 1.);
     }
 
     /// A held message's rank, asked of the database at most once at a time; a stale answer
