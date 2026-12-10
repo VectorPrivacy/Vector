@@ -717,6 +717,16 @@ impl WindowState {
 }
 
 impl PlatformWindow for AndroidWindow {
+    fn supports_native_views(&self) -> bool {
+        gpui::native_view_sink().is_some()
+    }
+
+    fn set_native_views(&self, views: &[gpui::NativeView]) {
+        if let Some(sink) = gpui::native_view_sink() {
+            sink(views);
+        }
+    }
+
     fn supports_media_layers(&self) -> bool {
         self.0.own_frames()
     }

@@ -1303,6 +1303,19 @@ pub struct MediaLayer {
     pub over_overlay: bool,
 }
 
+static NATIVE_VIEW_SINK: std::sync::OnceLock<Box<dyn Fn(&[NativeView]) + Send + Sync>> = std::sync::OnceLock::new();
+
+/// Where native views go on a platform whose views the app itself places (Android's, in its
+/// own Java): each frame's [`NativeView`]s, the window's [`PlatformWindow::set_native_views`].
+pub fn set_native_view_sink(sink: impl Fn(&[NativeView]) + Send + Sync + 'static) {
+    let _ = NATIVE_VIEW_SINK.set(Box::new(sink));
+}
+
+/// The app's sink for native views, if it set one: [`set_native_view_sink`].
+pub fn native_view_sink() -> Option<&'static (dyn Fn(&[NativeView]) + Send + Sync)> {
+    NATIVE_VIEW_SINK.get().map(|f| &**f)
+}
+
 /// A view of the platform's own (a webview) shown below the window through the hole
 /// [`crate::Window::paint_native_view`] punches: what the window draws over it shows over it.
 #[derive(Clone, Debug, PartialEq)]

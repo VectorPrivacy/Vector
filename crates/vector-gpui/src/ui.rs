@@ -3501,7 +3501,7 @@ impl VectorApp {
     /// The signer asks for a page to approve on. Only http(s), and off Clearnet only once
     /// confirmed, since the browser loads it outside the account's network.
     /// A link card's video or track, in the player window.
-    fn play_link(&mut self, msg: String, p: crate::linkcard::Play, window: &Window, cx: &mut Context<Self>) {
+    fn play_link(&mut self, msg: String, p: crate::linkcard::Play, window: &mut Window, cx: &mut Context<Self>) {
         let audio = p.provider == "soundcloud";
         if audio && cfg!(not(target_family = "wasm")) {
             let att = crate::soundcloud::att_id(&p.id);
@@ -3519,6 +3519,9 @@ impl VectorApp {
             let mut media = self.media.borrow_mut();
             media.inline = Some(crate::media::Inline { att, msg: msg.clone(), chat, title: title.clone(), floating: false, hidden: false });
             drop(media);
+            // Android's view lives in the app's Java: the window only places it.
+            #[cfg(target_os = "android")]
+            window.attach_native_view(crate::miniapp::INLINE_VIEW, std::ptr::null_mut());
             crate::pane::notify(&self.panes.timeline, cx);
         }
         let handle = window.window_handle();

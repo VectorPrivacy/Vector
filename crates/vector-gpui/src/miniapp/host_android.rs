@@ -10,7 +10,7 @@ use jni::JNIEnv;
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::jboolean;
 
-use super::{Event, PLAYER, PlayerSpec, SC, Spec};
+use super::{Event, INLINE, INLINE_VIEW, PLAYER, PlayerSpec, SC, Spec};
 use crate::android::utils::{jni_fence, with_android_context};
 
 static EVENTS: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
@@ -18,6 +18,7 @@ static CLASS: OnceLock<GlobalRef> = OnceLock::new();
 
 pub fn start(events: impl Fn(Event) + Send + Sync + 'static) {
     let _ = EVENTS.set(Box::new(events));
+    gpui::set_native_view_sink(place);
 }
 
 pub fn attach(_cx: &mut App) {}
@@ -32,19 +33,7 @@ fn emit(e: Event) {
 fn call(method: &str, sig: &str, args: &[Option<&str>]) -> Result<(), String> {
     with_android_context(|env, ctx| {
         let err = |e: jni::errors::Error| format!("{e:?}");
-        let class = match CLASS.get() {
-            Some(c) => c,
-            None => {
-                let loader = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]).and_then(|v| v.l()).map_err(err)?;
-                let name = env.new_string("io.vectorapp.gpui.MiniAppHost").map_err(err)?;
-                let class = env
-                    .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
-                    .and_then(|v| v.l())
-                    .map_err(err)?;
-                let global = env.new_global_ref(class).map_err(err)?;
-                CLASS.get_or_init(|| global)
-            }
-        };
+        let class = host_class(env, ctx)?;
         let mut owned = Vec::with_capacity(args.len());
         for a in args {
             owned.push(match a {
@@ -63,6 +52,40 @@ fn call(method: &str, sig: &str, args: &[Option<&str>]) -> Result<(), String> {
 }
 
 const S2: &str = "(Ljava/lang/String;Ljava/lang/String;)V";
+
+/// The player page at `url` in a WebView over GPUI's surface, placed where the window punches
+/// the hole for [`INLINE_VIEW`].
+pub fn inline(url: &str) -> Result<(), String> {
+    call("inline", S2, &[Some(url), Some(super::PLAYER_SHIM)])
+}
+
+/// Each frame's hole for the inline player, in device pixels: its whole bounds and the part shown.
+fn place(views: &[gpui::NativeView]) {
+    let v = views.iter().find(|v| v.id == INLINE_VIEW);
+    let px = |f: gpui::ScaledPixels| f.0.round() as i32;
+    let ints = v.map_or([0; 8], |v| {
+        [
+            px(v.bounds.origin.x),
+            px(v.bounds.origin.y),
+            px(v.bounds.size.width),
+            px(v.bounds.size.height),
+            px(v.clip.origin.x),
+            px(v.clip.origin.y),
+            px(v.clip.size.width),
+            px(v.clip.size.height),
+        ]
+    });
+    let _ = with_android_context(|env, ctx| {
+        let class = host_class(env, ctx)?;
+        let mut args = vec![JValue::Bool(u8::from(v.is_some()))];
+        args.extend(ints.iter().map(|&i| JValue::Int(i)));
+        let class: &JClass = class.as_obj().into();
+        if env.call_static_method(class, "place", "(ZIIIIIIII)V", &args).is_err() {
+            let _ = env.exception_clear();
+        }
+        Ok::<(), String>(())
+    });
+}
 
 pub fn open(spec: Spec) -> Result<(), String> {
     if spec.isolated.is_some() {
@@ -105,6 +128,21 @@ pub fn close(label: &str) {
     let _ = call("close", "(Ljava/lang/String;)V", &[Some(label)]);
 }
 
+fn host_class(env: &mut JNIEnv, ctx: &JObject) -> Result<&'static GlobalRef, String> {
+    if let Some(c) = CLASS.get() {
+        return Ok(c);
+    }
+    let err = |e: jni::errors::Error| format!("{e:?}");
+    let loader = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[]).and_then(|v| v.l()).map_err(err)?;
+    let name = env.new_string("io.vectorapp.gpui.MiniAppHost").map_err(err)?;
+    let class = env
+        .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
+        .and_then(|v| v.l())
+        .map_err(err)?;
+    let global = env.new_global_ref(class).map_err(err)?;
+    Ok(CLASS.get_or_init(|| global))
+}
+
 fn string(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s).map(Into::into).unwrap_or_default()
 }
@@ -114,7 +152,9 @@ pub extern "system" fn Java_io_vectorapp_gpui_MiniAppHost_nativeIpc(mut env: JNI
     let label = string(&mut env, &label);
     let body = string(&mut env, &body);
     jni_fence("MiniAppHost.nativeIpc", || (), move || {
-        if label == PLAYER || label == SC {
+        if label == INLINE {
+            emit(Event::Inline(body));
+        } else if label == PLAYER || label == SC {
             emit(Event::Player(body));
         } else {
             emit(Event::Ipc(label, body));

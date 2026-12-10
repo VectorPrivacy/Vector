@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
@@ -14,6 +15,8 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.ViewGroup
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -78,6 +81,9 @@ object MiniAppHost {
 
     /** The SoundCloud widget, playing under the app's own player: attached, never seen. */
     private var headless: Pair<String, WebView>? = null
+    /** A link card's video over GPUI's surface, where the window punches its hole. */
+    private var inline: Pair<Passthrough, WebView>? = null
+    private const val INLINE = "inline"
 
     /** Filled by Rust's `nativeServe`. */
     class Served {
@@ -235,6 +241,141 @@ object MiniAppHost {
         web.loadUrl(url)
     } }
 
+    @JvmStatic fun inline(url: String, shim: String) { main.post {
+        val act = activity.get() ?: return@post
+        inline?.let {
+            it.second.loadUrl(url)
+            return@post
+        }
+        val origin = Uri.parse(url).let { "${it.scheme}://${it.authority}" }
+        val web = base(act)
+        web.settings.domStorageEnabled = false
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun postMessage(body: String) = nativeIpc(INLINE, body)
+        }, "ipc")
+        val early = startScript(web, shim, origin)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                val same = "${u.scheme}://${u.authority}" == origin
+                val frame = u.scheme == "https" && u.host in PLAYER_FRAMES
+                if (!(same || frame) && request.hasGesture()) nativeBrowse(u.toString())
+                return !(same || (frame && !request.isForMainFrame))
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!early) view.evaluateJavascript(shim, null)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (inline?.second === view) dropInline()
+                return true
+            }
+        }
+        val clip = Passthrough(act) { act.view }
+        clip.visibility = View.GONE
+        clip.clipChildren = true
+        clip.addView(web, FrameLayout.LayoutParams(1, 1))
+        val root = act.findViewById<ViewGroup>(android.R.id.content)
+        root.addView(clip, root.indexOfChild(act.view) + 1, FrameLayout.LayoutParams(1, 1))
+        inline = clip to web
+        web.loadUrl(url)
+    } }
+
+    /** Where the frame drew the hole: the video's whole bounds and the part shown, in pixels. */
+    @JvmStatic fun place(shown: Boolean, x: Int, y: Int, w: Int, h: Int, cx: Int, cy: Int, cw: Int, ch: Int) { main.post {
+        val (clip, web) = inline ?: return@post
+        if (!shown || cw <= 0 || ch <= 0) {
+            clip.visibility = View.GONE
+            return@post
+        }
+        val lp = clip.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != cw || lp.height != ch) {
+            lp.width = cw
+            lp.height = ch
+            clip.layoutParams = lp
+        }
+        clip.translationX = cx.toFloat()
+        clip.translationY = cy.toFloat()
+        val round = if (cx == x && cy == y && cw == w && ch == h) 4f * clip.resources.displayMetrics.density else 0f
+        if (clip.round != round) {
+            clip.round = round
+            clip.clipToOutline = round > 0f
+            clip.invalidateOutline()
+        }
+        val wp = web.layoutParams as FrameLayout.LayoutParams
+        if (wp.width != w || wp.height != h) {
+            wp.width = w
+            wp.height = h
+            web.layoutParams = wp
+        }
+        web.translationX = (x - cx).toFloat()
+        web.translationY = (y - cy).toFloat()
+        clip.visibility = View.VISIBLE
+    } }
+
+    private fun dropInline() {
+        val (clip, web) = inline ?: return
+        inline = null
+        (clip.parent as? ViewGroup)?.removeView(clip)
+        web.destroy()
+        nativeClosed(INLINE)
+    }
+
+    /** Taps go to the video; a vertical drag is the list's, handed to GPUI's view. */
+    private class Passthrough(act: MainActivity, val target: () -> View?) : FrameLayout(act) {
+        var round = 0f
+        private val slop = ViewConfiguration.get(act).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var downAt = 0L
+        private var stolen = false
+
+        init {
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, round)
+            }
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    downAt = ev.downTime
+                    stolen = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = abs(ev.rawY - downY)
+                    if (!stolen && dy > slop && dy > abs(ev.rawX - downX)) {
+                        stolen = true
+                        val down = MotionEvent.obtain(downAt, ev.eventTime, MotionEvent.ACTION_DOWN, downX, downY, 0)
+                        forward(down, raw = true)
+                        down.recycle()
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            if (stolen) forward(ev, raw = false)
+            return true
+        }
+
+        private fun forward(ev: MotionEvent, raw: Boolean) {
+            val t = target() ?: return
+            val at = IntArray(2)
+            t.getLocationOnScreen(at)
+            val e = MotionEvent.obtain(ev)
+            if (raw) e.setLocation(ev.x - at[0], ev.y - at[1]) else e.setLocation(ev.rawX - at[0], ev.rawY - at[1])
+            t.dispatchTouchEvent(e)
+            e.recycle()
+        }
+    }
+
     private fun dropHeadless() {
         val (label, web) = headless ?: return
         headless = null
@@ -250,6 +391,10 @@ object MiniAppHost {
     } }
 
     @JvmStatic fun eval(label: String, js: String) { main.post {
+        if (label == INLINE) {
+            inline?.second?.evaluateJavascript(js, null)
+            return@post
+        }
         headless?.takeIf { it.first == label }?.let {
             it.second.evaluateJavascript(js, null)
             return@post
@@ -259,11 +404,11 @@ object MiniAppHost {
     } }
 
     @JvmStatic fun close(label: String) { main.post {
-        if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let(::leave)
+        if (label == INLINE) dropInline() else if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let(::leave)
     } }
 
     @JvmStatic fun destroy(label: String) { main.post {
-        if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let { drop(it, farewell = false) }
+        if (label == INLINE) dropInline() else if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let { drop(it, farewell = false) }
     } }
 
     private fun mount(act: MainActivity, p: Page, slide: Boolean) {
