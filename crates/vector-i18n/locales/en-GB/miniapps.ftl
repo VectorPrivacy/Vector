@@ -85,3 +85,7 @@ miniapp-public-title = Make { $app } public?
 miniapp-public-text = Anyone who sees your profile can join and play, along with anyone they pass the invite to. It stays public until you close it; start a new game for a private one.
 miniapp-public-confirm = Make Public
 miniapp-public-failed = Couldn't make the game public
+# Sent as a DM to someone playing a private game you can't join yet. $app is the game's name.
+miniapp-ask-to-join = Can I join your { $app } game? 🎮
+# A toast after asking. $name is who was asked.
+miniapp-asked-to-join = Asked { $name } to invite you

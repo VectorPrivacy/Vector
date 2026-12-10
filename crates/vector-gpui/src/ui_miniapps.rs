@@ -799,18 +799,39 @@ impl VectorApp {
         // Looked up on the backend; the Mini App opens when it answers.
         let n = npub.to_string();
         let rx = crate::presence::ask("join_target", move || Ok(vector_core::presence::join_target(&n)));
-        let public = self.store.borrow().presence.get(npub).is_some_and(|v| {
-            v.act.iter().any(|a| matches!(a, vector_core::presence::Activity::Playing { join: Some(j), .. } if j == "public"))
-        });
+        let (public, game) = self.store.borrow().presence.get(npub).and_then(|v| {
+            v.act.iter().find_map(|a| match a {
+                vector_core::presence::Activity::Playing { name, join: Some(j), .. } => Some((j == "public", name.clone())),
+                _ => None,
+            })
+        }).unwrap_or_default();
         let npub = npub.to_string();
         cx.spawn_in(window, async move |this, cx| {
             let target = rx.await.ok().and_then(Result::ok).flatten();
             this.update_in(cx, |this, window, cx| {
                 if target.is_none() && public {
                     this.join_lobby(npub, cx);
+                } else if target.is_none() && !game.is_empty() {
+                    this.ask_to_join(npub, game, window, cx);
                 } else {
                     this.join_game_at(target, window, cx);
                 }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A private game this account isn't in: ask its player in a DM, where they can invite us.
+    fn ask_to_join(&mut self, npub: String, game: String, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.store.borrow().name(&npub);
+        self.open_chat(npub.clone().into(), window, cx);
+        let rx = backend::run(backend::messaging::send(npub, t::miniapp_ask_to_join(game).to_string(), String::new(), None));
+        cx.spawn(async move |this, cx| {
+            let sent = rx.await.unwrap_or_else(|_| Err(String::new()));
+            this.update(cx, |this, cx| match sent {
+                Ok(()) => this.show_toast(&t::miniapp_asked_to_join(name), cx),
+                Err(e) => this.show_toast(&e, cx),
             })
             .ok();
         })
