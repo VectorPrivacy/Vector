@@ -46,8 +46,10 @@ jobs:
       matrix:
         include:
           # The arm64 pool rarely takes a job; the release builds use this one too.
+          # The release's static FFmpeg: Homebrew pours no Intel bottles, so its FFmpeg builds from source.
           - platform: macos-26-intel
-            features: ''
+            features: '--no-default-features --features video-static,tor,i2p'
+            ffmpeg_target: x86_64-apple-darwin
           # No system FFmpeg on the runner: video attachments draw as files here for now.
           - platform: windows-2022
             features: '--no-default-features --features tor,i2p'
@@ -70,11 +72,26 @@ jobs:
           $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
           echo "CARGO_TARGET_DIR=$drive\t" >> $env:GITHUB_ENV
 
-      - name: FFmpeg (macOS)
-        if: startsWith(matrix.platform, 'macos')
+      - name: Cache FFmpeg
+        if: matrix.ffmpeg_target
+        id: ffmpeg-cache
+        uses: actions/cache@v5
+        with:
+          path: src-tauri/native-deps/ffmpeg/${{ matrix.ffmpeg_target }}
+          key: ffmpeg-${{ matrix.ffmpeg_target }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Build FFmpeg
+        if: matrix.ffmpeg_target && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        working-directory: .
         run: |
-          brew install ffmpeg@7 pkg-config
-          echo "PKG_CONFIG_PATH=$(brew --prefix ffmpeg@7)/lib/pkgconfig" >> "$GITHUB_ENV"
+          brew install nasm
+          scripts/build-ffmpeg.sh ${{ matrix.ffmpeg_target }}
+
+      - name: FFmpeg environment
+        if: matrix.ffmpeg_target
+        run: |
+          echo "FFMPEG_DIR=$GITHUB_WORKSPACE/src-tauri/native-deps/ffmpeg/${{ matrix.ffmpeg_target }}" >> "$GITHUB_ENV"
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       # Whisper transcribes on Vulkan on x64 Windows, as the desktop client does.
       - name: Cache Vulkan (Windows)
