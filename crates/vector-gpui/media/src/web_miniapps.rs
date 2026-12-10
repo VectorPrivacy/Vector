@@ -145,17 +145,19 @@ pub struct Prepared {
 }
 
 /// Everything the page needs to open an app window. Warms the realtime channel when the app
-/// uses one, so peers are found while it loads. `me` is the account's npub and display name.
+/// uses one, so peers are found while it loads. `me` is the account's npub and display name;
+/// `listing_of` names the App Store listing a package hash belongs to, which keys its storage.
 pub async fn prepare(
     path: &str,
     chat_id: &str,
     message_id: &str,
     topic_id: Option<&str>,
-    listing_id: Option<&str>,
+    listing_of: impl FnOnce(&str) -> Option<String>,
     me: (String, String),
 ) -> Result<Prepared, String> {
     let (bytes, pkg) = read(path).await?;
-    let partition = package::partition(&pkg.file_hash, listing_id);
+    let listing = listing_of(&pkg.file_hash);
+    let partition = package::partition(&pkg.file_hash, listing.as_deref());
     let label = window_label(path, chat_id, message_id);
     if let Err(e) = db::miniapps::record_miniapp_opened(pkg.manifest.name.clone(), path.to_string(), path.to_string()) {
         vector_core::log_warn!("Failed to record Mini App to history: {e}");

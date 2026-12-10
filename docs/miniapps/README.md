@@ -4,6 +4,16 @@ Mini Apps are web apps shared and run inside Vector chats. They follow the [WebX
 
 A Mini App is a `.xdc` file: a ZIP with `index.html` at its root, an optional `manifest.toml`, and any other assets. Share it in a DM or Community channel like any file; everyone with it open at the same time plays together.
 
+## Where Mini Apps run
+
+The same package runs, with every API below, in Vector on desktop (macOS, Windows, Linux), on
+Android and in [Vector Web](https://web.vectorapp.io).
+
+| | Desktop | Android | Vector Web |
+| --- | --- | --- | --- |
+| Window | Its own window, as many as you like | Full screen, one at a time; Back closes it | A movable window over the chat, as many as you like |
+| `cross_origin_isolated` apps | Yes | Not yet | Desktop Chromium only |
+
 ## Creating a Mini App
 
 ### manifest.toml
@@ -25,6 +35,7 @@ source_code_url = "https://github.com/me/my-mini-app"
 | `version` | Your app's version |
 | `icon` | An image in the package, for the app card |
 | `source_code_url` | Where people can read your code |
+| `cross_origin_isolated` | `true` for `SharedArrayBuffer` and threaded WASM ([where it runs](#where-mini-apps-run)) |
 
 ### A first app
 

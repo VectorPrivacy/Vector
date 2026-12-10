@@ -650,20 +650,13 @@ impl VectorApp {
         }
     }
 
-    /// A first launch's permission prompt, then `then`. Vector Web has no App Store listings yet,
-    /// so nothing to prompt from there.
+    /// A first launch's permission prompt, then `then`.
     pub(super) fn app_perm_gate(
         &mut self,
         ask: backend::market::Ask,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        #[cfg(target_family = "wasm")]
-        {
-            let _ = ask;
-            then(self, cx)
-        }
-        #[cfg(not(target_family = "wasm"))]
         self.perm_gate(ask, then, cx)
     }
 

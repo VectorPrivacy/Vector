@@ -502,6 +502,7 @@
             appSender: !!w.info.app_sender,
             broadcast: !!w.info.broadcast,
             sendUpdateMaxSize: w.info.send_update_max_size,
+            vector: !!w.info.vector_api,
         };
         const [local, idb] = await Promise.all([keptGet('local', w.info.partition), keptGet('idb', w.info.partition)]);
         w.frame.contentWindow.postMessage({ t: 'xdc-load', bytes, meta, href: w.href, local, idb }, w.origin, [bytes]);
@@ -570,12 +571,12 @@
             if (href && href.startsWith('/')) w.frame.src = w.origin + href;
         },
         close,
-        /** One realtime delivery: `event` is data (with `bytes`), connected, peerJoined, peerLeft or lagged. */
+        /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, or `presence-join`. */
         deliver(label, event, data, bytes) {
             const w = windows.get(label);
             if (!w?.port) return;
             if (event === 'data' && bytes) w.port.postMessage({ t: 'rt-data', data: bytes }, [bytes.buffer]);
-            else if ((event === 'reply' || event === 'updates') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
+            else if ((event === 'reply' || event === 'updates' || event === 'presence-join') && data) w.port.postMessage({ t: event, ...JSON.parse(data) });
         },
         any: () => windows.size > 0,
     };

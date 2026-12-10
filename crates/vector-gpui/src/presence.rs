@@ -643,8 +643,19 @@ fn local_icon(app: &str) -> Option<std::path::PathBuf> {
     if app.len() != 64 || !app.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let file = vector_core::get_app_data_dir().ok()?.join("cache").join("miniapp_icons").join(format!("xdc-{}.png", app.to_ascii_lowercase()));
-    file.is_file().then_some(file)
+    let dir = vector_core::get_app_data_dir().ok()?.join("cache").join("miniapp_icons");
+    let app = app.to_ascii_lowercase();
+    // Vector Web keeps a package's icon in its own format.
+    let exts: &[&str] = if cfg!(target_family = "wasm") { &["png", "jpg", "webp", "gif"] } else { &["png"] };
+    exts.iter().map(|ext| dir.join(format!("xdc-{app}.{ext}"))).find(|p| held(p))
+}
+
+/// A cached picture is on this device: Vector Web's cache is an index, not a filesystem.
+fn held(p: &std::path::Path) -> bool {
+    #[cfg(target_family = "wasm")]
+    return crate::backend::images::store::has(p);
+    #[cfg(not(target_family = "wasm"))]
+    p.is_file()
 }
 
 /// One line of text that never wraps: as is when it fits, otherwise scrolling left on a loop,
@@ -751,7 +762,7 @@ pub fn store_game(store: &Store, view: &View) -> Option<StoreGame> {
         .as_deref()
         .map(std::path::PathBuf::from)
         .map(|p| if p.is_relative() { store.media_root.join(p) } else { p })
-        .filter(|p| p.is_file());
+        .filter(|p| held(p));
     Some(StoreGame { id, name: app.name, icon })
 }
 

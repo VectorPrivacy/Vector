@@ -12,6 +12,8 @@ use wasm_bindgen::prelude::*;
 
 #[path = "xdc.rs"]
 mod xdc;
+#[path = "presence.rs"]
+pub mod presence;
 pub use xdc::{imported, ImportFilter};
 
 #[wasm_bindgen]
@@ -92,6 +94,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         "closed",
         Closure::<dyn Fn(String)>::new(|label: String| {
             command(async move {
+                presence::closed(&label);
                 xdc::close(&label);
                 if let Ok(mut c) = CHATS.lock() {
                     c.remove(&label);
@@ -186,6 +189,15 @@ async fn dispatch(label: &str, call: &serde_json::Value) -> Result<serde_json::V
             let filter: ImportFilter = serde_json::from_value(args.clone()).unwrap_or_default();
             Ok(xdc::import_files(filter, |id, filter| notify(Notice::ImportFiles { id, filter })).await)
         }
+        "presence_set" => {
+            let rich: presence::Rich = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
+            presence::set(label, Some(rich));
+            Ok(serde_json::Value::Null)
+        }
+        "presence_clear" => {
+            presence::set(label, None);
+            Ok(serde_json::Value::Null)
+        }
         op => Err(format!("{op} is not available")), // i18n-exempt: reply to the Mini App's script
     }
 }
@@ -234,10 +246,14 @@ pub async fn open(
     }
     let me = my_npub().ok_or_else(|| crate::t::miniapp_not_ready().to_string())?;
     let name = self_name(&me);
-    let p = core::prepare(&file_path, &chat_id, &message_id, topic_id.as_deref(), None, (me.clone(), name)).await;
+    let listing_of = |hash: &str| crate::backend::market::id_of_hash(hash);
+    let p = core::prepare(&file_path, &chat_id, &message_id, topic_id.as_deref(), listing_of, (me.clone(), name)).await;
     let p = p?;
+    let app_name = p.info["name"].as_str().unwrap_or_default().to_string();
+    let app_id = p.info["file_hash"].as_str().unwrap_or_default().to_string();
     if p.open {
         js_focus(&p.label, href);
+        presence::opened(&p.label, &app_name, &app_id, topic_id);
         return Ok(());
     }
     if p.info["isolated"].as_bool() == Some(true) && !js_can_isolate() {
@@ -256,6 +272,7 @@ pub async fn open(
     info["app_sender"] = opened.as_ref().is_none_or(|o| o.is_app_sender).into();
     info["broadcast"] = opened.as_ref().is_some_and(|o| o.is_broadcast).into();
     info["send_update_max_size"] = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE.into();
+    info["vector_api"] = true.into();
     if let Ok(mut c) = CHATS.lock() {
         c.insert(p.label.clone(), if solo { String::new() } else { chat_id.clone() });
     }
@@ -274,6 +291,7 @@ pub async fn open(
     );
     js_open(&info.to_string(), js_sys::Uint8Array::from(&p.bytes[..]), href);
     notify(Notice::Opened);
+    presence::opened(&p.label, &app_name, &app_id, topic_id);
     Ok(())
 }
 
@@ -305,12 +323,20 @@ pub async fn end_for_account_swap() {
     core::end_sessions().await;
     for label in core::open_labels() {
         close(&label);
+        presence::closed(&label);
         core::closed(label, None).await;
     }
 }
 
 /// A peer's realtime signal, from a DM or a Community channel.
 pub async fn on_peer_signal(chat_id: &str, npub: &str, topic_id: &str, node_addr: Option<&str>, event_id: &str, created_at: u64) {
+    if node_addr.is_some() && my_npub().is_some_and(|me| me != npub) {
+        // `window.vector.presence.onJoin`: someone came in, from a profile's Join or the chat.
+        let join = serde_json::json!({ "addr": npub }).to_string();
+        for label in presence::labels_for(topic_id) {
+            js_deliver(&label, "presence-join", Some(join.clone()), None);
+        }
+    }
     core::on_signal(chat_id, npub, topic_id, node_addr, event_id, created_at).await;
 }
 
@@ -336,7 +362,7 @@ async fn icon_file(hash: &str, icon: &Option<(Vec<u8>, &'static str)>) -> Option
     } else {
         (bytes.clone(), vector_core::crypto::extension_from_mime(mime))
     };
-    let path = dir.join(format!("{hash}.{ext}"));
+    let path = dir.join(format!("xdc-{}.{ext}", hash.to_ascii_lowercase()));
     if !crate::backend::images::store::has(&path) {
         crate::backend::images::store::put(&path, &bytes).await.ok()?;
     }

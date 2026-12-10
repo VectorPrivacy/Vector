@@ -80,6 +80,11 @@ pub fn find(id: &str) -> Option<MarketplaceApp> {
     market(|m| m.apps.get(id).cloned()).and_then(|a| tidy(vec![a]).pop())
 }
 
+/// The listing whose file is this package, by its SHA-256: an App Store game says which it is.
+pub fn id_of_hash(hash: &str) -> Option<String> {
+    market(|m| m.by_hash.get(&hash.to_ascii_lowercase()).or_else(|| m.by_hash.get(hash)).cloned())
+}
+
 pub fn ids() -> Vec<(String, String, bool)> {
     market(|m| m.apps.values().map(|a| (a.id.clone(), crate::kit::one_line(&a.name).into_owned(), a.installed || a.local_path.is_some())).collect())
 }
@@ -401,8 +406,25 @@ pub fn trusted_publisher() -> &'static str {
 }
 
 /// Publishing needs the package uploaded from a file on disk; the web has none to name.
-pub async fn publish(_file: String, _listing: Listing) -> Result<String, String> {
-    Err(crate::t::miniapp_unsupported().into())
+pub async fn publish(file: String, listing: Listing) -> Result<String, String> {
+    let signer = vector_core::signer::active_signer()?;
+    let (bytes, pkg) = vector_media::web_miniapps::read(&file).await?;
+    let servers = vector_core::state::get_blossom_servers();
+    let icon = match pkg.icon {
+        Some((icon, mime)) => {
+            let up = vector_core::blossom::upload_blob_with_failover(signer.clone(), servers.clone(), std::sync::Arc::new(icon), Some(mime), None).await;
+            up.inspect_err(|e| vector_core::log_warn!("[Market] icon upload failed, listing without one: {e}")).ok().map(|url| (url, mime))
+        }
+        None => None,
+    };
+    let size = bytes.len() as u64;
+    let hash = vector_core::crypto::sha256_hex(&bytes);
+    let url = vector_core::blossom::upload_blob_with_failover(signer.clone(), servers, std::sync::Arc::new(bytes), Some("application/octet-stream"), None).await?;
+    let icon = icon.as_ref().map(|(u, m)| (u.as_str(), *m));
+    let event = vector_core::webxdc::build_marketplace_event(&signer, &listing.borrow(""), &hash, &url, size, icon).await?;
+    let client = vector_core::state::nostr_client().ok_or_else(|| crate::t::miniapp_store_not_ready().to_string())?;
+    vector_core::inbox_relays::send_event_pool_first_ok(&client, &event).await.map_err(|e| e.to_string())?;
+    Ok(event.id.to_hex())
 }
 
 /// `marketplace_edit_listing`: a new listing over the package it already names.

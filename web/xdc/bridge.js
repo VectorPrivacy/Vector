@@ -12,6 +12,9 @@
 // `javascript:` navigations (which would load a fresh window) are refused.
 (() => {
     'use strict';
+    // An app's own `<script src="webxdc.js">` runs this file a second time.
+    if (Object.prototype.hasOwnProperty.call(window, '__vectorGuard')) return;
+    Object.defineProperty(window, '__vectorGuard', { value: true });
 
     // Without Trusted Types the string paths can't be closed; refuse to run at all. Vector
     // says why in the app's window; the card drawn here is for when it can't.
@@ -310,6 +313,7 @@
     let nextCall = 1;
     let updateListener = null;
     let updateChannel = 0;
+    const joins = [];
 
     function call(op, args) {
         const id = nextCall++;
@@ -349,6 +353,12 @@
         }
         if (data?.t === 'updates') {
             if (data.channel === updateChannel) deliverUpdates(data.list);
+            return;
+        }
+        if (data?.t === 'presence-join') {
+            for (const cb of joins) {
+                try { cb({ addr: data.addr }); } catch (e) { console.error('[vector] onJoin listener threw:', e); }
+            }
             return;
         }
         if (data?.t === 'flush') {
@@ -424,4 +434,25 @@
             return channel;
         },
     };
+    // Vector-only APIs, the desktop's `window.vector`: hosts that offer them say so in META, and
+    // plain WebXDC hosts leave it undefined so apps feature-detect it.
+    if (META.vector && !window.vector) {
+        const presence = Object.freeze({
+            set(o) {
+                o = o || {};
+                const party = o.party && typeof o.party === 'object' ? [o.party.size | 0, o.party.max | 0] : null;
+                return call('presence_set', {
+                    details: o.details == null ? null : String(o.details),
+                    state: o.state == null ? null : String(o.state),
+                    party,
+                    start: typeof o.start === 'number' ? Math.floor(o.start) : null,
+                    end: typeof o.end === 'number' ? Math.floor(o.end) : null,
+                    joinable: o.joinable === 'public' ? 'public' : (o.joinable ? 'members' : null),
+                });
+            },
+            clear() { return call('presence_clear'); },
+            onJoin(cb) { if (typeof cb === 'function') joins.push(cb); },
+        });
+        Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence }) });
+    }
 })();
