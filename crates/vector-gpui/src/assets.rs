@@ -15,9 +15,19 @@ struct SharedIcons;
 #[folder = "$CARGO_MANIFEST_DIR/assets/icons"]
 struct UiIcons;
 
-#[derive(RustEmbed)]
-#[folder = "$CARGO_MANIFEST_DIR/../../src/twemoji/svg"]
-struct Twemoji;
+mod twemoji {
+    include!(concat!(env!("OUT_DIR"), "/twemoji_index.rs"));
+    pub static BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/twemoji.br"));
+
+    pub fn get(name: &str) -> Option<Vec<u8>> {
+        let i = TWEMOJI.binary_search_by(|(n, ..)| n.cmp(&name)).ok()?;
+        let (_, start, len) = TWEMOJI[i];
+        let mut packed = &BLOB[start as usize..(start + len) as usize];
+        let mut svg = Vec::with_capacity(len as usize * 3);
+        brotli_decompressor::BrotliDecompress(&mut packed, &mut svg).ok()?;
+        Some(svg)
+    }
+}
 
 #[derive(RustEmbed)]
 #[folder = "$CARGO_MANIFEST_DIR/assets/fonts"]
@@ -30,12 +40,13 @@ impl AssetSource for Assets {
         if let Some(file) = path.strip_prefix(crate::pic::SEALED) {
             return Ok(Some(Cow::Owned(crate::pic::read(file)?)));
         }
+        if let Some(p) = path.strip_prefix("twemoji/") {
+            return Ok(twemoji::get(p).map(Cow::Owned));
+        }
         let file = if let Some(p) = path.strip_prefix("icons/") {
             SharedIcons::get(p)
         } else if let Some(p) = path.strip_prefix("ui/") {
             UiIcons::get(p)
-        } else if let Some(p) = path.strip_prefix("twemoji/") {
-            Twemoji::get(p)
         } else {
             None
         };
@@ -62,6 +73,26 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
         .collect()
 }
 
-pub fn twemoji_names() -> impl Iterator<Item = Cow<'static, str>> {
-    Twemoji::iter()
+pub fn twemoji_names() -> impl Iterator<Item = &'static str> {
+    twemoji::TWEMOJI.iter().map(|(n, ..)| *n)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::AssetSource as _;
+
+    #[test]
+    fn every_twemoji_unpacks_to_its_source_file() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/twemoji/svg");
+        let mut n = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            let got = super::Assets.load(&format!("twemoji/{name}")).unwrap().unwrap();
+            assert_eq!(&*got, &std::fs::read(entry.path()).unwrap()[..], "{name}");
+            n += 1;
+        }
+        assert_eq!(n, super::twemoji_names().count());
+        assert!(super::Assets.load("twemoji/not-an-emoji.svg").unwrap().is_none());
+    }
 }

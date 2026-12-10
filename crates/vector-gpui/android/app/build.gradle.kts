@@ -73,6 +73,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Deflated in the APK: the download is ~2.4x smaller, at the cost of an unpacked copy on install.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 /** Builds the client as a cdylib for each ABI with the NDK, into a jniLibs tree. */

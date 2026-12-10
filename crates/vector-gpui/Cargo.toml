@@ -66,6 +66,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+brotli-decompressor = "5"
 log = "0.4"
 env_logger = "0.11"
 # The live account: core's runtime and the crates its API speaks in.
@@ -259,6 +260,111 @@ debug = false
 debug-assertions = false
 overflow-checks = false
 
+# Size over speed where the CPU waits on the network or runs once per file: Tor's control and
+# directory code (its ciphers in tor-llcrypto stay at 3), netlink, audio tags, TIFF and 3D loaders.
+[profile.release.package.arti-client]
+opt-level = "s"
+[profile.release.package.fbxcel]
+opt-level = "s"
+[profile.release.package.fs-mistrust]
+opt-level = "s"
+[profile.release.package.gltf]
+opt-level = "s"
+[profile.release.package.gltf-json]
+opt-level = "s"
+[profile.release.package.lofty]
+opt-level = "s"
+[profile.release.package.netlink-packet-core]
+opt-level = "s"
+[profile.release.package.netlink-packet-route]
+opt-level = "s"
+[profile.release.package.netlink-proto]
+opt-level = "s"
+[profile.release.package.netlink-sys]
+opt-level = "s"
+[profile.release.package.retry-error]
+opt-level = "s"
+[profile.release.package.safelog]
+opt-level = "s"
+[profile.release.package.tiff]
+opt-level = "s"
+[profile.release.package.tobj]
+opt-level = "s"
+[profile.release.package.tor-async-utils]
+opt-level = "s"
+[profile.release.package.tor-basic-utils]
+opt-level = "s"
+[profile.release.package.tor-bytes]
+opt-level = "s"
+[profile.release.package.tor-cell]
+opt-level = "s"
+[profile.release.package.tor-cert]
+opt-level = "s"
+[profile.release.package.tor-chanmgr]
+opt-level = "s"
+[profile.release.package.tor-checkable]
+opt-level = "s"
+[profile.release.package.tor-circmgr]
+opt-level = "s"
+[profile.release.package.tor-config]
+opt-level = "s"
+[profile.release.package.tor-config-path]
+opt-level = "s"
+[profile.release.package.tor-consdiff]
+opt-level = "s"
+[profile.release.package.tor-dirclient]
+opt-level = "s"
+[profile.release.package.tor-dircommon]
+opt-level = "s"
+[profile.release.package.tor-dirmgr]
+opt-level = "s"
+[profile.release.package.tor-error]
+opt-level = "s"
+[profile.release.package.tor-general-addr]
+opt-level = "s"
+[profile.release.package.tor-guardmgr]
+opt-level = "s"
+[profile.release.package.tor-hsclient]
+opt-level = "s"
+[profile.release.package.tor-hscrypto]
+opt-level = "s"
+[profile.release.package.tor-key-forge]
+opt-level = "s"
+[profile.release.package.tor-keymgr]
+opt-level = "s"
+[profile.release.package.tor-linkspec]
+opt-level = "s"
+[profile.release.package.tor-log-ratelim]
+opt-level = "s"
+[profile.release.package.tor-memquota]
+opt-level = "s"
+[profile.release.package.tor-memquota-cost]
+opt-level = "s"
+[profile.release.package.tor-netdir]
+opt-level = "s"
+[profile.release.package.tor-netdoc]
+opt-level = "s"
+[profile.release.package.tor-persist]
+opt-level = "s"
+[profile.release.package.tor-proto]
+opt-level = "s"
+[profile.release.package.tor-protover]
+opt-level = "s"
+[profile.release.package.tor-ptmgr]
+opt-level = "s"
+[profile.release.package.tor-relay-selection]
+opt-level = "s"
+[profile.release.package.tor-rtcompat]
+opt-level = "s"
+[profile.release.package.tor-socksproto]
+opt-level = "s"
+[profile.release.package.tor-units]
+opt-level = "s"
+
+# Twemoji are compressed in the build script at brotli's best setting.
+[profile.release.package.brotli]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
@@ -327,6 +433,7 @@ gpui_platform = { path = "vendor/gpui_platform" }
 gpui_web = { path = "vendor/gpui_web" }
 
 [build-dependencies]
+brotli = "8"
 jpegxl-src = "0.12"
 # Vector Web stand-ins (build/webstub.rs).
 syn = { version = "2", features = ["full", "visit-mut"] }

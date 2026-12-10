@@ -17,6 +17,13 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
     }
+    // Android ships the library in the APK: fold identical code and pack relative relocations
+    // (APS2, API 23+). `all`, as LTO bitcode carries no address-significance table for `safe`,
+    // and Rust never promises distinct function addresses.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rustc-link-arg=-Wl,--icf=all");
+        println!("cargo:rustc-link-arg=-Wl,--pack-dyn-relocs=android");
+    }
     // libjxl, statically linked, for sending JPEG XL. A docs-only check links nothing.
     println!("cargo:rerun-if-env-changed=DOCS_RS");
     let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
@@ -82,6 +89,7 @@ fn main() {
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("emoji_data.rs");
     std::fs::write(dest, out).unwrap();
     kaomoji();
+    twemoji();
     if std::env::var_os("CARGO_FEATURE_VIDEO_STATIC").is_some() {
         link_ffmpeg_system_libs();
     }
@@ -193,3 +201,32 @@ const WEB_STUBS: &[&str] = &[
     "paste_md",
     "shared__animated_webp=../../../src-tauri/src/shared/animated_webp.rs",
 ];
+
+/// Twemoji, each file brotli-compressed on its own so one emoji decodes without the rest: 3.7 MB
+/// of SVG becomes 1.5 MB in the binary. A 64 KiB window bounds the decoder's buffer.
+fn twemoji() {
+    use std::io::Write as _;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/twemoji/svg");
+    println!("cargo:rerun-if-changed={dir}");
+    let mut files: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .expect("twemoji folder")
+        .map(|e| e.expect("twemoji entry"))
+        .map(|e| (e.file_name().into_string().expect("twemoji name"), e.path()))
+        .collect();
+    files.sort();
+    let mut blob = Vec::new();
+    let mut index = String::from("pub static TWEMOJI: &[(&str, u32, u32)] = &[\n");
+    for (name, path) in files {
+        let svg = std::fs::read(path).expect("twemoji file");
+        let start = blob.len();
+        {
+            let mut w = brotli::CompressorWriter::new(&mut blob, 4096, 11, 16);
+            w.write_all(&svg).unwrap();
+        }
+        writeln!(index, "    ({name:?}, {start}, {}),", blob.len() - start).unwrap();
+    }
+    index.push_str("];\n");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out.join("twemoji.br"), blob).unwrap();
+    std::fs::write(out.join("twemoji_index.rs"), index).unwrap();
+}
