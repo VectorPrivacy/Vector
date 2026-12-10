@@ -109,7 +109,7 @@ pub fn is_prose(s: &str) -> bool {
     if words == 0 {
         return false;
     }
-    if s.starts_with("http") || s.starts_with("icons/") || s.starts_with("ui/") || s.contains("::") {
+    if s.starts_with("http") || s.starts_with("icons/") || s.starts_with("ui/") || s.contains("::") || jni_signature(s) {
         return false;
     }
     if !s.contains(' ') && (s.contains('/') || s.contains('\\') || s.contains('.') && !s.ends_with('.')) {
@@ -128,6 +128,33 @@ pub fn is_prose(s: &str) -> bool {
         return false;
     }
     true
+}
+
+/// A JNI method signature, such as `(ZI[Ljava/lang/String;)V`.
+fn jni_signature(s: &str) -> bool {
+    fn ty(b: &[u8], mut i: usize, ret: bool) -> Option<usize> {
+        while b.get(i) == Some(&b'[') {
+            i += 1;
+        }
+        match *b.get(i)? {
+            b'Z' | b'B' | b'C' | b'S' | b'I' | b'J' | b'F' | b'D' => Some(i + 1),
+            b'V' if ret => Some(i + 1),
+            b'L' => b[i..].iter().position(|&c| c == b';').map(|n| i + n + 1),
+            _ => None,
+        }
+    }
+    let b = s.as_bytes();
+    if b.first() != Some(&b'(') || s.contains(' ') {
+        return false;
+    }
+    let mut i = 1;
+    while b.get(i) != Some(&b')') {
+        match ty(b, i, false) {
+            Some(n) => i = n,
+            None => return false,
+        }
+    }
+    ty(b, i + 1, true) == Some(b.len())
 }
 
 /// The literal as a reader meets it: space escapes as spaces, format placeholders and other
@@ -317,6 +344,7 @@ mod tests {
         assert!(is_prose("Save") && is_prose("Hello there") && is_prose("{} is typing..."));
         assert!(!is_prose("typing-strip") && !is_prose("icons/x.svg") && !is_prose("ws_list_width") && !is_prose("VECTOR_LANG") && !is_prose("{}"));
         assert!(!is_prose("ranSiteID") && is_prose("Save Changes"));
+        assert!(!is_prose("(ZIIIIIIII)V") && !is_prose("(I[Ljava/lang/String;)Z") && is_prose("(Beta)") && is_prose("(BETA)"));
         assert!(is_prose(r"\u{a0}Emoji{}") && is_prose(r"Using\u{a0}") && is_prose(r"\u{a0}with"));
         assert!(!is_prose(r"{url}\n{}") && !is_prose(r"\u{0}small") && !is_prose(r"vector-gpui\n"));
     }
