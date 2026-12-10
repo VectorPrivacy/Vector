@@ -84,15 +84,16 @@ enum Job {
 fn friendly(err: &str) -> String {
     let lower = err.to_ascii_lowercase();
     if ["draco", "meshopt", "ktx2", "basisu"].iter().any(|k| lower.contains(k)) {
-        return "This model is compressed in a way Vector can't open yet.".into();
+        return crate::t::model3d_compressed().to_string();
     }
+    // i18n-exempt: parser error text to match, never shown
     if lower.contains("fbx version") || lower.contains("version not supported") {
-        return "This FBX is too old to open. Re-export it as FBX 2011 or newer.".into();
+        return crate::t::model3d_fbx_too_old().to_string();
     }
     if lower.contains("unsupported") {
-        return "Vector can't open this kind of model.".into();
+        return crate::t::model3d_unsupported().to_string();
     }
-    "This model couldn't be opened.".into()
+    crate::t::model3d_failed().to_string()
 }
 
 fn parse(bytes: &[u8], ext: &str) -> Result<scene::Scene, String> {
@@ -101,6 +102,7 @@ fn parse(bytes: &[u8], ext: &str) -> Result<scene::Scene, String> {
         "stl" => mesh_formats::stl(bytes),
         "obj" => mesh_formats::obj(bytes),
         "fbx" => fbx::load(bytes),
+        // i18n-exempt: shown through friendly()
         _ => Err("Unsupported model format".into()),
     }?;
     // Exporters leave empty takes behind (FBX's "Take 001"): nothing to play.
@@ -164,7 +166,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                 let ext = ext.to_ascii_lowercase();
                 rayon::spawn(move || {
                     let scene = src.read().and_then(|b| {
-                        std::panic::catch_unwind(|| parse(&b, &ext)).unwrap_or_else(|_| Err("damaged model".into()))
+                        std::panic::catch_unwind(|| parse(&b, &ext)).unwrap_or_else(|_| Err("damaged model".into())) // i18n-exempt: shown through friendly()
                     });
                     let _ = back.send(Job::Parsed { id, scene });
                 });
@@ -175,7 +177,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                 match scene {
                     Ok(scene) => {
                         let model = g.upload(scene);
-                        let clips = model.scene.clips.iter().enumerate().map(|(i, c)| Clip { name: if c.name.is_empty() { format!("Animation {}", i + 1) } else { c.name.clone() }, duration: c.duration }).collect();
+                        let clips = model.scene.clips.iter().enumerate().map(|(i, c)| Clip { name: if c.name.is_empty() { crate::t::model3d_animation(i + 1).to_string() } else { c.name.clone() }, duration: c.duration }).collect();
                         let _ = slot.out.send(Out::Ready { clips, radius: model.radius });
                         slot.model = Some(model);
                     }

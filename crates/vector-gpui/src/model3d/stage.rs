@@ -247,8 +247,8 @@ pub fn badge() -> gpui::Div {
 
 fn tool(id: &'static str, icon: &'static str, act: Act, on: &OnAct) -> AnyElement {
     let tip = match act {
-        Act::Open => Some("Full screen"),
-        Act::Reset => Some("Reset view"),
+        Act::Open => Some(crate::t::video_full_screen()),
+        Act::Reset => Some(crate::t::model3d_reset()),
         _ => None,
     };
     let on = on.clone();
@@ -363,7 +363,7 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
                     .justify_center()
                     .gap(px(12.))
                     .child(badge())
-                    .child(div().text_size(px(13.)).text_color(ca(255, 255, 255, 0.6)).child(format!("Large model · {}", crate::media::format_bytes(f.size))))
+                    .child(div().text_size(px(13.)).text_color(ca(255, 255, 255, 0.6)).child(crate::t::model3d_large(crate::media::format_bytes(f.size))))
                     .child(
                         div()
                             .id("model3d-arm")
@@ -380,7 +380,7 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
                             .text_color(c(0xc9f2fa))
                             .cursor_pointer()
                             .on_click(move |_, w, cx| on(Act::Arm, w, cx))
-                            .child("View in 3D"),
+                            .child(crate::t::model3d_view()),
                     ),
             )
             .into_any_element(),
@@ -396,7 +396,7 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
         })
         .absolute()
         .size_0();
-        return Some(el.child(dwell).child(note("Loading model…".into(), ca(255, 255, 255, 0.5))).into_any_element());
+        return Some(el.child(dwell).child(note(crate::t::model3d_loading().to_string(), ca(255, 255, 255, 0.5))).into_any_element());
     }
     let runs = models.active && !models.front;
     let v = models.view(f.att, f.ext, src)?;
@@ -425,7 +425,7 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
         });
     }
     match &v.phase {
-        Phase::Loading => el = el.child(note("Loading model…".into(), ca(255, 255, 255, 0.5))),
+        Phase::Loading => el = el.child(note(crate::t::model3d_loading().to_string(), ca(255, 255, 255, 0.5))),
         Phase::Failed(t) => el = el.child(note(t.clone(), ca(255, 140, 117, 0.9))),
         Phase::Unavailable => {}
         Phase::Ready => {

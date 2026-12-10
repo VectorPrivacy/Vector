@@ -376,9 +376,9 @@ impl Render for ModelViewer {
             root = root.child(img(frame).absolute().inset_0().size_full());
         }
         match &self.view.phase {
-            Phase::Loading => root = root.child(note("Loading model…".into(), ca(255, 255, 255, 0.55))),
+            Phase::Loading => root = root.child(note(crate::t::model3d_loading().to_string(), ca(255, 255, 255, 0.55))),
             Phase::Failed(t) => root = root.child(note(t.clone(), ca(255, 140, 117, 0.9))),
-            Phase::Unavailable => root = root.child(note("The 3D viewer couldn't load.".into(), ca(255, 140, 117, 0.9))),
+            Phase::Unavailable => root = root.child(note(crate::t::model3d_viewer_failed().to_string(), ca(255, 140, 117, 0.9))),
             Phase::Ready => {}
         }
         root = root.child(
@@ -407,8 +407,8 @@ impl Render for ModelViewer {
             controls = controls.child(
                 round_button("model-viewer-file")
                     .tip(match f {
-                        FileAction::Reveal => gpui::SharedString::from("Show in folder"),
-                        FileAction::Save => gpui::SharedString::from("Save"),
+                        FileAction::Reveal => crate::t::model3d_show_in_folder(),
+                        FileAction::Save => crate::t::dialog_save(),
                         FileAction::Share => crate::t::msg_share(),
                     })
                     .p(px(9.))
@@ -427,7 +427,7 @@ impl Render for ModelViewer {
         }
         controls = controls.child(
             round_button("model-viewer-reset")
-                .tip("Reset view")
+                .tip(crate::t::model3d_reset())
                 .p(px(9.))
                 .on_click(cx.listener(|v, _, _, cx| {
                     v.view.reset();
