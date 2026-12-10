@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use nostr_sdk::prelude::{EventBuilder, Kind, PublicKey, Tag, Timestamp, UnsignedEvent};
+use nostr_sdk::prelude::{EventBuilder, Kind, PublicKey, Tag, Timestamp, ToBech32, UnsignedEvent};
 use serde::{Deserialize, Serialize};
 
 use crate::community::v2::derive::GroupKey;
@@ -21,6 +21,10 @@ pub const TAG: &str = "xdc-invite";
 pub const GUEST_IDLE_MS: u64 = 24 * 3600 * 1000;
 /// How long a realtime advertisement stands on the log.
 pub const AD_TTL_SECS: u64 = 600;
+/// The realtime chat a guest's session runs under: no chat of this account, only the game's log.
+pub const GUEST_CHAT: &str = "xdc-guest:";
+/// An advertisement older than half its life is refreshed while the session lasts.
+pub const AD_REFRESH_SECS: u64 = AD_TTL_SECS / 2;
 /// Bounds a hostile invite can't push past: 900 planes still fit one 64 KB wrap.
 const MAX_PLANES: usize = 900;
 const MAX_RELAYS: usize = 16;
@@ -217,6 +221,105 @@ pub async fn adopt_rekeys<S: crate::signer::VectorSigner + ?Sized>(topic: &str, 
     }
     crate::db::xdc_state::save_guest(&g)?;
     Ok(Some(g.invite))
+}
+
+pub fn guest_chat(topic: &str) -> String {
+    format!("{GUEST_CHAT}{topic}")
+}
+
+/// The game a guest chat id names.
+pub fn guest_topic(chat_id: &str) -> Option<&str> {
+    chat_id.strip_prefix(GUEST_CHAT)
+}
+
+/// Whether this device plays `topic` through its log as well as its chat: joined as a guest, or
+/// opened to guests by a member.
+pub fn log_open(topic: &str) -> bool {
+    use crate::db::xdc_state as store;
+    matches!(store::guest(topic), Ok(Some(_)))
+        || store::controls(topic, "open").is_ok_and(|c| !c.is_empty())
+        || store::controls(topic, "public").is_ok_and(|c| !c.is_empty())
+}
+
+/// The instance `topic` as this device opens it, for log writes outside an open window.
+async fn opened_for(topic: &str) -> Result<super::app::Opened, String> {
+    if matches!(crate::db::xdc_state::guest(topic)?, Some(_)) {
+        return super::app::Opened::guest(topic);
+    }
+    let inst = crate::db::xdc_state::instance(topic)?.ok_or("this game isn't here")?;
+    super::app::Opened::open(&inst.chat_id, &inst.message_id).await
+}
+
+/// Put this node on the log of an instance open to guests, so players who can't read the chat
+/// still find it. Nothing for an instance that never had a guest.
+pub async fn advertise(topic: &str, node_addr: &str) -> Result<(), String> {
+    if !log_open(topic) {
+        return Ok(());
+    }
+    let opened = opened_for(topic).await?;
+    let log = opened.log().await?;
+    let me = crate::state::my_public_key().ok_or("Not logged in")?;
+    let signer = crate::signer::active_signer()?;
+    let ttl = crate::clock::now_secs() + AD_TTL_SECS;
+    let expires = Some(opened.expires.map_or(ttl, |e| e.min(ttl)));
+    let t = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(10));
+    log.post_control(&t, &signer, me, Control::Ad { node: node_addr.to_string() }, None, expires).await
+}
+
+/// Advertisements on `topic`'s log still standing, newest per player, others only.
+pub fn recent_ads(topic: &str, me_hex: &str, now_secs: u64) -> Vec<(String, String, u64)> {
+    let mut newest: std::collections::HashMap<String, (String, u64)> = std::collections::HashMap::new();
+    for c in crate::db::xdc_state::controls(topic, "ad").unwrap_or_default() {
+        let Control::Ad { node } = c.control else { continue };
+        let at = c.at_ms / 1000;
+        if c.author == me_hex || at + AD_TTL_SECS < now_secs {
+            continue;
+        }
+        if newest.get(&c.author).is_none_or(|(_, held)| *held <= at) {
+            newest.insert(c.author, (node, at));
+        }
+    }
+    newest
+        .into_iter()
+        .filter_map(|(hex, (node, at))| Some((PublicKey::from_hex(&hex).ok()?.to_bech32().ok()?, node, at)))
+        .collect()
+}
+
+/// When this account last advertised on `topic`'s log, seconds.
+pub fn my_last_ad(topic: &str, me_hex: &str) -> Option<u64> {
+    crate::db::xdc_state::controls(topic, "ad").ok()?.into_iter().filter(|c| c.author == me_hex).map(|c| c.at_ms / 1000).max()
+}
+
+/// What a client's lobby hears for each player the log brings: chat, npub, topic.
+type AdHook = fn(&str, &str, &str);
+static AD_HOOK: std::sync::OnceLock<AdHook> = std::sync::OnceLock::new();
+
+/// A client's lobby hears each player the log brings, after core dialled them in.
+pub fn on_ads(hook: AdHook) {
+    let _ = AD_HOOK.set(hook);
+}
+
+/// Dial in the players newly advertised on the log, as `chat_id`'s session knows them.
+#[cfg_attr(not(feature = "xdc"), allow(unused_variables))]
+pub async fn take_ads(chat_id: &str, topic: &str, controls: &[crate::db::xdc_state::StoredControl], me_hex: &str) {
+    #[cfg(feature = "xdc")]
+    {
+        let now = crate::clock::now_secs();
+        for c in controls {
+            let Control::Ad { node } = &c.control else { continue };
+            let at = c.at_ms / 1000;
+            if c.author == me_hex || at + AD_TTL_SECS < now {
+                continue;
+            }
+            let (Ok(pk), Ok(addr)) = (PublicKey::from_hex(&c.author), crate::xdc::wire::decode_node_addr(node)) else { continue };
+            let Ok(npub) = pk.to_bech32() else { continue };
+            let sig = crate::xdc::signal::Signal { chat_id: chat_id.to_string(), npub, topic: topic.to_string(), node_addr: Some(addr), created_at: at, current: true };
+            crate::xdc::session::apply_signal(&sig).await;
+            if let Some(hook) = AD_HOOK.get() {
+                hook(chat_id, &sig.npub, topic);
+            }
+        }
+    }
 }
 
 /// A fresh invite id.

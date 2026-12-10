@@ -135,6 +135,11 @@ impl Log {
     /// Fetch what relays hold beyond the local store, keep what the judge accepts, and return the
     /// newly stored updates in serial order.
     pub async fn pull<T: Transport + ?Sized>(&self, t: &T) -> Result<Vec<Stored>, String> {
+        Ok(self.pull_all(t).await?.0)
+    }
+
+    /// [`Self::pull`], with the control entries it newly read.
+    pub async fn pull_all<T: Transport + ?Sized>(&self, t: &T) -> Result<(Vec<Stored>, Vec<StoredControl>), String> {
         let first = !store::has_any(&self.topic)?;
         let held = store::held_wraps(&self.topic)?;
         let read = sync::read(t, &self.relays, &self.planes, &held).await?;
@@ -155,7 +160,7 @@ impl Log {
             .collect();
         let stored = store::store(&self.topic, &incoming)?;
         store::note_seen(&self.topic, &read.seen)?;
-        Ok(stored)
+        Ok((stored, controls.into_iter().map(|(_, c)| c).collect()))
     }
 
     /// What the judge lets in. A seated guest's entry also has to fall inside the session's life:

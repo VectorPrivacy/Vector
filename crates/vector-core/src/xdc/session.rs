@@ -210,6 +210,14 @@ pub fn any_live() -> bool {
     joined_of(&crate::db::live_session()).map.lock().unwrap().values().any(|s| !s.is_closed())
 }
 
+/// Advertise again on `topic` (base32) if this account is in its session, paced like a
+/// reconnect's re-advertisement.
+pub fn readvertise(topic: &str) {
+    if let Some(shared) = wire::decode_topic(topic).ok().and_then(|t| live_session(&t)) {
+        readvertise_later(shared);
+    }
+}
+
 /// Whether this account is in the session on `topic` (base32), and not leaving it.
 pub fn is_joined(topic: &str) -> bool {
     wire::decode_topic(topic).map(|t| live_session(&t).is_some()).unwrap_or(false)
@@ -341,6 +349,14 @@ async fn join_inner(chat_id: String, topic: String, options: JoinOptions) -> Res
     for ad in crate::db::miniapps::get_active_peer_advertisements_in(&topic_b32, &chat_id, &me, BOOTSTRAP_CAP).unwrap_or_default() {
         if let Ok(peer) = wire::decode_node_addr(&ad.node_addr_encoded) {
             shared.bind(*peer.id.as_bytes(), &ad.npub);
+            bootstrap.push(peer);
+        }
+    }
+    // Players on the game's log: guests, and members a guest can only meet there.
+    let me_hex = crate::state::my_public_key().map(|p| p.to_hex()).unwrap_or_default();
+    for (npub, node, _) in crate::xdc_state::invite::recent_ads(&topic_b32, &me_hex, unix_now()) {
+        if let Ok(peer) = wire::decode_node_addr(&node) {
+            shared.bind(*peer.id.as_bytes(), &npub);
             bootstrap.push(peer);
         }
     }

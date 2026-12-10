@@ -173,7 +173,10 @@ impl Opened {
         }
         let t = transport();
         let log = Self::log_of(&self.place, &self.topic).await?;
-        let mut fresh = log.pull(&t).await?;
+        let (mut fresh, controls) = log.pull_all(&t).await?;
+        if let Some(me) = crate::state::my_public_key() {
+            super::invite::take_ads(&self.realtime_chat(), &self.topic, &controls, &me.to_hex()).await;
+        }
         if let Err(e) = self.tend(&log, &t, &mut fresh).await {
             crate::log_warn!("[xdc] {}: {e}", self.topic);
         }
@@ -207,7 +210,22 @@ impl Opened {
             }
             _ => {}
         }
+        let stale = super::invite::my_last_ad(&self.topic, &me_hex).is_none_or(|at| at + super::invite::AD_REFRESH_SECS <= crate::clock::now_secs());
+        #[cfg(feature = "xdc")]
+        if stale && super::invite::log_open(&self.topic) {
+            crate::xdc::session::readvertise(&self.topic);
+        }
+        #[cfg(not(feature = "xdc"))]
+        let _ = stale;
         Ok(())
+    }
+
+    /// The chat this instance's realtime session runs under: a guest's is its game alone.
+    pub fn realtime_chat(&self) -> String {
+        match self.place {
+            Place::Guest => super::invite::guest_chat(&self.topic),
+            _ => self.chat_id.clone(),
+        }
     }
 
     /// Open this instance to guests and build an invite to it. `name` is the app's display name.

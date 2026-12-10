@@ -25,6 +25,14 @@ pub struct Signal {
 
 /// Advertise our node on `topic` to `chat_id`, or announce we left (`node_addr: None`).
 pub async fn send(chat_id: &str, topic: &str, node_addr: Option<&str>) -> Result<(), String> {
+    if let Some(addr) = node_addr {
+        if let Err(e) = crate::xdc_state::invite::advertise(topic, addr).await {
+            crate::log_warn!("[xdc] could not advertise on the game's log: {e}");
+        }
+    }
+    if crate::xdc_state::invite::guest_topic(chat_id).is_some() {
+        return Ok(());
+    }
     let session = crate::db::current_session();
     let client = crate::state::nostr_client().ok_or("Not logged in")?;
     let me = crate::state::my_public_key().ok_or("Not logged in")?;
