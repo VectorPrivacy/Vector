@@ -69,6 +69,8 @@ object MiniAppHost {
     ) {
         var leaving = false
         var custom: View? = null
+        /** Minimised: the page sleeps behind a pill that brings it back. */
+        var pill: View? = null
         var pendingPermission: PermissionRequest? = null
     }
 
@@ -98,7 +100,8 @@ object MiniAppHost {
                 p.web.webChromeClient?.onHideCustomView()
                 return
             }
-            leave(p)
+            // Back steps out of an app without ending it; the chip's ✕ closes it.
+            if (p.host != null) minimise(p) else leave(p)
         }
     }
 
@@ -117,7 +120,7 @@ object MiniAppHost {
 
     fun paused(paused: Boolean) { main.post {
         val web = page?.web ?: return@post
-        if (paused) web.onPause() else web.onResume()
+        if (paused) web.onPause() else if (page?.pill == null) web.onResume()
     } }
 
     fun onPermissionResult(code: Int, results: IntArray): Boolean {
@@ -135,7 +138,7 @@ object MiniAppHost {
             nativeClosed(label)
             return@post
         }
-        page?.let { if (it.label == label) { show(it); return@post } else drop(it, farewell = true) }
+        page?.let { if (it.label == label) { restore(it); return@post } else drop(it, farewell = true) }
         try {
             val web = miniAppView(act, label, host, init)
             val frame = FrameLayout(act).apply {
@@ -219,8 +222,64 @@ object MiniAppHost {
     }
 
     private fun show(p: Page) {
+        if (p.pill != null) return restore(p)
         p.frame.bringToFront()
         p.web.requestFocus()
+    }
+
+    /** The app steps aside, paused, so its chat can be used: a pill brings it back. */
+    private fun minimise(p: Page) {
+        val act = activity.get() ?: return
+        if (p.pill != null) return
+        val root = p.frame.parent as? ViewGroup ?: return
+        back.isEnabled = false
+        immersive(act, false)
+        p.web.onPause()
+        p.frame.animate().translationY(root.height.toFloat()).setDuration(220)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction { p.frame.visibility = View.GONE }.start()
+        val resume = pill(act, p.frame.contentDescription?.toString() ?: "") { restore(p) }
+        root.addView(resume)
+        p.pill = resume
+        act.view?.requestFocus()
+    }
+
+    private fun restore(p: Page) {
+        val act = activity.get() ?: return
+        p.pill?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        p.pill = null
+        p.frame.visibility = View.VISIBLE
+        p.frame.bringToFront()
+        p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+        p.web.onResume()
+        immersive(act, true)
+        back.isEnabled = true
+        p.web.requestFocus()
+    }
+
+    /** A minimised app: its name on a pill above the composer; a tap reopens it. */
+    @SuppressLint("SetTextI18n")
+    private fun pill(act: MainActivity, title: String, onTap: () -> Unit): View {
+        val d = act.resources.displayMetrics.density
+        return TextView(act).apply {
+            text = "🎮  $title"
+            textSize = 14f
+            maxLines = 1
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding((16 * d).roundToInt(), (10 * d).roundToInt(), (16 * d).roundToInt(), (10 * d).roundToInt())
+            contentDescription = io.vectorapp.Strings.t("android-miniapp-resume", "Back to the Mini App")
+            background = GradientDrawable().apply {
+                cornerRadius = 22 * d
+                setColor(0xEE0E0E10.toInt())
+                setStroke((1.5f * d).roundToInt(), 0x6659D68C)
+            }
+            elevation = 8 * d
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = (56 * d).roundToInt()
+            }
+            setOnClickListener { onTap() }
+        }
     }
 
     /** A first close sends the page to its farewell, so unload handlers can send a last update. */
@@ -239,6 +298,8 @@ object MiniAppHost {
         }
         val act = activity.get()
         if (p.host != null && act != null) immersive(act, false)
+        p.pill?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        p.pill = null
         p.pendingPermission?.deny()
         p.pendingPermission = null
         val root = p.frame.parent as? ViewGroup

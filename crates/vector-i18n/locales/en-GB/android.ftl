@@ -64,6 +64,8 @@ android-biometric-unlock = Unlock Vector
 
 # Read aloud for the round button over a running Mini App that closes it.
 android-miniapp-exit = Close Mini App
+# Read aloud for the pill that brings back a Mini App stepped out of with Back.
+android-miniapp-resume = Back to the Mini App
 # A toast when a running Mini App's page crashed and was closed.
 android-miniapp-crashed = The Mini App stopped unexpectedly
 # A toast when the video or music player over the chat crashed and was closed.

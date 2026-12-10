@@ -77,6 +77,7 @@ pub fn send_strings() {
         ("android-biometric-enable", t::android_biometric_enable()),
         ("android-biometric-unlock", t::android_biometric_unlock()),
         ("android-miniapp-exit", t::android_miniapp_exit()),
+        ("android-miniapp-resume", t::android_miniapp_resume()),
         ("android-miniapp-crashed", t::android_miniapp_crashed()),
         ("android-player-crashed", t::android_player_crashed()),
     ];
