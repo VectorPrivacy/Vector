@@ -227,6 +227,10 @@ pub struct Media {
     pub embed_autoplay: HashSet<String>,
     /// The message each embedded clip was last played from, which the floating player returns to.
     pub embed_clip_msgs: HashMap<String, String>,
+    /// SoundCloud tracks played this session: the message each was played from, and what
+    /// the widget told of it once (None while its art and waveform are on the way).
+    pub sc_msgs: HashMap<String, String>,
+    pub sc_info: HashMap<String, Option<crate::soundcloud::Info>>,
     /// First-frame openings for videos with no poster that won't download on their own: None
     /// while fetching or when there is none.
     pub embed_previews: HashMap<String, Option<crate::audio::AudioInputSpec>>,

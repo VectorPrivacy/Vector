@@ -10,7 +10,7 @@ use jni::JNIEnv;
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::jboolean;
 
-use super::{Event, PLAYER, PlayerSpec, Spec};
+use super::{Event, PLAYER, PlayerSpec, SC, Spec};
 use crate::android::utils::{jni_fence, with_android_context};
 
 static EVENTS: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
@@ -77,6 +77,9 @@ pub fn open(spec: Spec) -> Result<(), String> {
 }
 
 pub fn player(spec: PlayerSpec) -> Result<(), String> {
+    if spec.hidden {
+        return call("headless", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", &[Some(spec.label), Some(&spec.url), Some(super::PLAYER_SHIM)]);
+    }
     let ratio = (spec.size.1 / spec.size.0.max(1.)).to_string();
     call(
         "player",
@@ -111,7 +114,7 @@ pub extern "system" fn Java_io_vectorapp_gpui_MiniAppHost_nativeIpc(mut env: JNI
     let label = string(&mut env, &label);
     let body = string(&mut env, &body);
     jni_fence("MiniAppHost.nativeIpc", || (), move || {
-        if label == PLAYER {
+        if label == PLAYER || label == SC {
             emit(Event::Player(body));
         } else {
             emit(Event::Ipc(label, body));

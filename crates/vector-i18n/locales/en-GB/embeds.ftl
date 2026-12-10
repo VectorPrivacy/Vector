@@ -87,3 +87,5 @@ embed-link-preview = Link Preview
 # $service is where it plays from, like "YouTube".
 embed-plays-from = Plays from { $service }
 embed-opens-browser = Opens in your browser
+# A SoundCloud track that only plays a short preview here. $title is the track's name.
+embed-soundcloud-preview = { $title } (preview)

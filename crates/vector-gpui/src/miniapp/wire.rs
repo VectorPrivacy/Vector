@@ -29,7 +29,7 @@ pub struct Isolated {
 #[derive(Serialize, Deserialize)]
 pub enum ToHost {
     Open(Open),
-    Player { title: String, url: String, size: (f32, f32), init: String },
+    Player { label: String, title: String, url: String, size: (f32, f32), init: String, hidden: bool },
     Focus { label: String, navigate: Option<String> },
     Eval { label: String, js: String },
     Destroy { label: String },

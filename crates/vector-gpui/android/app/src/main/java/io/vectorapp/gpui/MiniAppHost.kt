@@ -76,6 +76,9 @@ object MiniAppHost {
 
     private var page: Page? = null
 
+    /** The SoundCloud widget, playing under the app's own player: attached, never seen. */
+    private var headless: Pair<String, WebView>? = null
+
     /** Filled by Rust's `nativeServe`. */
     class Served {
         var status = 200
@@ -191,6 +194,55 @@ object MiniAppHost {
         web.loadUrl(url)
     } }
 
+    @JvmStatic fun headless(label: String, url: String, shim: String) { main.post {
+        val act = activity.get() ?: return@post
+        headless?.takeIf { it.first == label }?.let {
+            it.second.loadUrl(url)
+            return@post
+        }
+        dropHeadless()
+        val origin = Uri.parse(url).let { "${it.scheme}://${it.authority}" }
+        val web = base(act)
+        web.settings.domStorageEnabled = false
+        web.alpha = 0f
+        web.isFocusable = false
+        web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        web.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun postMessage(body: String) = nativeIpc(label, body)
+        }, "ipc")
+        val early = startScript(web, shim, origin)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                val same = "${u.scheme}://${u.authority}" == origin
+                val frame = u.scheme == "https" && u.host in PLAYER_FRAMES
+                return !(same || (frame && !request.isForMainFrame))
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!early) view.evaluateJavascript(shim, null)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (headless?.second === view) dropHeadless()
+                return true
+            }
+        }
+        val root = act.findViewById<ViewGroup>(android.R.id.content)
+        root.addView(web, 0, FrameLayout.LayoutParams(1, 1))
+        headless = label to web
+        web.loadUrl(url)
+    } }
+
+    private fun dropHeadless() {
+        val (label, web) = headless ?: return
+        headless = null
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
+        nativeClosed(label)
+    }
+
     @JvmStatic fun focus(label: String, navigate: String?) { main.post {
         val p = page?.takeIf { it.label == label } ?: return@post
         if (navigate != null) p.web.loadUrl(navigate)
@@ -198,13 +250,21 @@ object MiniAppHost {
     } }
 
     @JvmStatic fun eval(label: String, js: String) { main.post {
+        headless?.takeIf { it.first == label }?.let {
+            it.second.evaluateJavascript(js, null)
+            return@post
+        }
         val p = page?.takeIf { it.label == label } ?: return@post
         p.web.evaluateJavascript(js, null)
     } }
 
-    @JvmStatic fun close(label: String) { main.post { page?.takeIf { it.label == label }?.let(::leave) } }
+    @JvmStatic fun close(label: String) { main.post {
+        if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let(::leave)
+    } }
 
-    @JvmStatic fun destroy(label: String) { main.post { page?.takeIf { it.label == label }?.let { drop(it, farewell = false) } } }
+    @JvmStatic fun destroy(label: String) { main.post {
+        if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let { drop(it, farewell = false) }
+    } }
 
     private fun mount(act: MainActivity, p: Page, slide: Boolean) {
         val root = act.findViewById<ViewGroup>(android.R.id.content)

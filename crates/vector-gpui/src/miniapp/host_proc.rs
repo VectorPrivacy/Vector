@@ -8,7 +8,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 
 use super::wire::{self, FromHost, ToHost};
-use super::{Event, PLAYER, PlayerSpec, Spec};
+use super::{Event, PlayerSpec, Spec};
 
 struct Host {
     stdin: BufWriter<ChildStdin>,
@@ -165,8 +165,9 @@ pub fn open(spec: Spec) -> Result<(), String> {
 }
 
 pub fn player(spec: PlayerSpec) -> Result<(), String> {
-    let msg = ToHost::Player { title: spec.title, url: spec.url, size: spec.size, init: super::PLAYER_SHIM.into() };
-    post(&msg, &[], Some((PLAYER, None)))
+    let label = spec.label;
+    let msg = ToHost::Player { label: label.into(), title: spec.title, url: spec.url, size: spec.size, init: super::PLAYER_SHIM.into(), hidden: spec.hidden };
+    post(&msg, &[], Some((label, None)))
 }
 
 pub fn focus(label: &str, navigate: Option<String>) {

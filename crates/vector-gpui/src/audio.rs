@@ -77,6 +77,8 @@ pub struct Player {
     look: Look,
     last_seek: Option<Instant>,
     pub album: Option<crate::album::Album>,
+    /// Played by a widget elsewhere (`crate::soundcloud`): its news moves the clock.
+    remote: bool,
 }
 
 /// Where the audio is, kept so a load can run off the UI thread.
@@ -129,6 +131,7 @@ impl Player {
             look: Look::Fresh,
             last_seek: None,
             album: None,
+            remote: false,
         }
     }
 
@@ -422,6 +425,12 @@ impl Audio {
                         p.look = Look::Rest;
                     }
                 }
+                if p.remote {
+                    if done {
+                        crate::soundcloud::seek(ms);
+                    }
+                    return None;
+                }
                 let due = done || p.last_seek.is_none_or(|t| t.elapsed().as_millis() >= 50);
                 if due && let (Some(id), Ok(e)) = (p.source, engine()) {
                     let _ = e.seek(id, ms);
@@ -464,7 +473,9 @@ impl Audio {
                 p.look = Look::Rest;
             }
         }
-        if let (Some(id), Ok(e)) = (p.source, engine()) {
+        if p.remote {
+            crate::soundcloud::seek(ms);
+        } else if let (Some(id), Ok(e)) = (p.source, engine()) {
             let _ = e.seek(id, ms);
         }
     }
@@ -531,6 +542,12 @@ impl Audio {
             p.duration = probed;
         }
         p.path = Some(input.clone());
+        if crate::soundcloud::is_remote(att) {
+            p.remote = true;
+            p.loading = true;
+            crate::soundcloud::play(att, p.paused_at);
+            return None;
+        }
         let _ = self.player_mut(msg, att);
         let p = self.players.get_mut(att)?;
         match p.source {
@@ -606,7 +623,10 @@ impl Audio {
         let Some(p) = self.players.get_mut(att) else {
             return;
         };
-        p.loading = false;
+        let was_loading = std::mem::replace(&mut p.loading, false);
+        if p.remote && (p.playing || was_loading) {
+            crate::soundcloud::pause(att);
+        }
         if !p.playing {
             return;
         }
@@ -616,6 +636,88 @@ impl Audio {
         if let (Some(id), Ok(e)) = (p.source, engine()) {
             let _ = e.pause(id);
         }
+    }
+
+    /// The remote widget's news for `att`; returns it when it played to its end.
+    pub fn remote_event(&mut self, att: &str, ev: &str, v: &serde_json::Value) -> Option<String> {
+        let at = v.get("at").and_then(|a| a.as_u64());
+        let p = self.players.get_mut(att).filter(|p| p.remote)?;
+        match ev {
+            "play" => {
+                // A pause asked while it was still loading wins over the widget's late start.
+                if !p.loading && !p.playing {
+                    crate::soundcloud::pause(att);
+                    return None;
+                }
+                p.loading = false;
+                p.playing = true;
+                p.start_pos = at.unwrap_or(p.paused_at);
+                p.started = Some(Instant::now());
+                p.look = Look::Live;
+            }
+            "seek" | "playProgress" if p.playing => {
+                if let Some(at) = at {
+                    p.start_pos = at;
+                    p.started = Some(Instant::now());
+                }
+            }
+            "pause" if p.playing => {
+                p.paused_at = at.unwrap_or_else(|| p.position());
+                p.playing = false;
+                p.look = Look::Settling;
+            }
+            "finish" => {
+                p.playing = false;
+                p.loading = false;
+                p.paused_at = 0;
+                p.look = Look::Settling;
+                if self.active.as_deref() == Some(att) {
+                    self.active = None;
+                }
+                return Some(att.to_string());
+            }
+            "error" | "gone" => {
+                if p.playing {
+                    p.paused_at = p.position();
+                    p.look = Look::Settling;
+                }
+                p.playing = false;
+                p.loading = false;
+                if self.active.as_deref() == Some(att) {
+                    self.active = None;
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// A remote track's length and its shape: `samples` across the whole track, 0..1. The bars
+    /// show the stretch around the playhead, moving with it.
+    pub fn remote_shape(&mut self, msg: &str, att: &str, duration: u64, samples: &[f32]) {
+        let p = self.player_mut(msg, att);
+        p.remote = true;
+        if duration > 0 {
+            p.duration = duration;
+        }
+        if samples.is_empty() || p.duration == 0 {
+            return;
+        }
+        const FPS: f32 = 20.;
+        const BINS: usize = 64;
+        let frames = ((p.duration as f32 / 1000.) * FPS).ceil() as usize + 1;
+        let n = samples.len() as f32;
+        let mut data = Vec::with_capacity(frames * BINS);
+        for f in 0..frames {
+            let centre = (f as f32 / FPS) * 1000. / p.duration as f32 * n;
+            for i in 0..BINS {
+                let k = (centre + (i as f32 - BINS as f32 / 2.) * 0.5) as isize;
+                let v = samples.get(k.max(0) as usize).copied().unwrap_or(0.);
+                let lean = 1. - (i as f32 / BINS as f32) * 0.35;
+                data.push((v * lean * 255.).clamp(0., 255.) as u8);
+            }
+        }
+        p.wave = Some(Wave { data, fps: FPS, bins: BINS });
     }
 
     /// An engine event; returns the attachment that just ended.
@@ -768,6 +870,9 @@ impl Audio {
 /// An account swap replaces the app's media: what it was playing stops with it.
 impl Drop for Audio {
     fn drop(&mut self) {
+        if self.players.values().any(|p| p.remote) {
+            crate::soundcloud::close();
+        }
         if self.sources.is_empty() {
             return;
         }
@@ -892,6 +997,19 @@ pub enum WorkDone {
     Loaded(String, Result<(u32, u64), String>),
     Tags(String, Option<Tags>),
     Transcribed(String, Result<crate::backend::transcribe::Voice, String>),
+}
+
+/// A remote track's card: its title, who made it, and its art's bytes.
+pub fn remote_tags(title: String, artist: String, cover: Option<Vec<u8>>) -> Tags {
+    tags_from(vector_media::tags::Meta {
+        title: Some(title),
+        artist: Some(artist),
+        album: None,
+        cover,
+        lyrics: None,
+        year: None,
+        chapters: Vec::new(),
+    })
 }
 
 fn tags_from(m: vector_media::tags::Meta) -> Tags {

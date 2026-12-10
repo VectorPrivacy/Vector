@@ -15,7 +15,7 @@ use gpui::{
 };
 use wry::{WebContext, WebViewBuilder};
 
-use super::{Event, PLAYER, PlayerSpec, Spec};
+use super::{Event, PlayerSpec, Spec};
 
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -252,14 +252,17 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
 
 pub fn player(spec: PlayerSpec) -> Result<(), String> {
     on_ui(move |cx| {
-        if let Some(handle) = OPEN.with(|o| o.borrow().get(PLAYER).copied()) {
+        let label = spec.label;
+        if let Some(handle) = OPEN.with(|o| o.borrow().get(label).copied()) {
             let done = handle.update(cx, |page, window, _| {
                 if let Some(v) = &page.view {
                     let _ = v.load_url(&spec.url);
                 }
-                window.set_window_title(&spec.title);
-                window.resize(size(px(spec.size.0), px(spec.size.1)));
-                window.activate_window();
+                if !spec.hidden {
+                    window.set_window_title(&spec.title);
+                    window.resize(size(px(spec.size.0), px(spec.size.1)));
+                    window.activate_window();
+                }
             });
             if done.is_ok() {
                 return;
@@ -267,15 +270,18 @@ pub fn player(spec: PlayerSpec) -> Result<(), String> {
         }
         if let Err(e) = build_player(spec, cx) {
             vector_core::log_warn!("[Player] window failed: {e}");
-            emit(Event::Failed(PLAYER.into(), e));
+            emit(Event::Failed(label.into(), e));
         }
     })
 }
 
 fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
+    let label = spec.label;
     let opts = WindowOptions {
         titlebar: Some(TitlebarOptions { title: Some(spec.title.clone().into()), ..Default::default() }),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(spec.size.0), px(spec.size.1)), cx))),
+        show: !spec.hidden,
+        focus: !spec.hidden,
         ..Default::default()
     };
     let mut failed = None;
@@ -284,6 +290,7 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
             let page = spec.url.clone();
             let made = WebViewBuilder::new()
                 .with_incognito(true)
+                .with_autoplay(true)
                 .with_initialization_script_for_main_only(super::PLAYER_SHIM.to_string(), true)
                 .with_ipc_handler(|request| emit(Event::Player(request.into_body())))
                 .with_navigation_handler(move |url| super::player_may_load(&url, &page))
@@ -297,9 +304,9 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
             let view = made.map_err(|e| failed = Some(e.to_string())).ok();
             let laid = Cell::new((f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)));
             cx.new(|cx| {
-                cx.on_release(|_, _| {
-                    OPEN.with(|o| o.borrow_mut().remove(PLAYER));
-                    emit(Event::Closed(PLAYER.into()));
+                cx.on_release(move |_, _| {
+                    OPEN.with(|o| o.borrow_mut().remove(label));
+                    emit(Event::Closed(label.into()));
                 })
                 .detach();
                 Page { view, _context: None, farewell: String::new(), leaving: Cell::new(true), laid }
@@ -310,8 +317,10 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
         return Err(e);
     }
-    let _ = handle.update(cx, |_, window, _| window.activate_window());
-    OPEN.with(|o| o.borrow_mut().insert(PLAYER.into(), handle));
+    if !spec.hidden {
+        let _ = handle.update(cx, |_, window, _| window.activate_window());
+    }
+    OPEN.with(|o| o.borrow_mut().insert(label.into(), handle));
     Ok(())
 }
 

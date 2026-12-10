@@ -311,6 +311,8 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
             serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "store": g.store }),
         ),
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => emit("miniapp_games", serde_json::Value::Null),
+        crate::miniapp::Notice::Sc(ev, v) => emit("sc_widget", serde_json::json!({ "ev": ev, "v": v })),
+        crate::miniapp::Notice::ScGone => emit("sc_widget", serde_json::json!({ "ev": "gone" })),
     });
     {
         let _guard = rt.enter();

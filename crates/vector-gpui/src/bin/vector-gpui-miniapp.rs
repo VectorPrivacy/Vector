@@ -29,7 +29,6 @@ mod host {
 
     use crate::wire::{self, FromHost, Open, ToHost};
 
-    const PLAYER: &str = "player";
     const CRASHED: &str = "Mini App Crashed Unexpectedly";
 
     struct Window {
@@ -141,7 +140,7 @@ mod host {
                     send(&FromHost::Failed { label, error }, &[]);
                 }
             }
-            ToHost::Player { title, url, size, init } => player(title, url, size, init),
+            ToHost::Player { label, title, url, size, init, hidden } => player(label, title, url, size, init, hidden),
             ToHost::Focus { label, navigate } => with(&label, |o| {
                 if let Some(url) = navigate {
                     let _ = o.view.load_url(&url);
@@ -285,13 +284,15 @@ mod host {
         Ok(())
     }
 
-    fn player(title: String, url: String, size: (f32, f32), init: String) {
-        let reused = OPEN.with(|o| match o.borrow().get(PLAYER) {
+    fn player(label: String, title: String, url: String, size: (f32, f32), init: String, hidden: bool) {
+        let reused = OPEN.with(|o| match o.borrow().get(&label) {
             Some(open) => {
                 let _ = open.view.load_url(&url);
-                open.window.set_title(&title);
-                open.window.resize(size.0 as i32, size.1 as i32);
-                open.window.present();
+                if !hidden {
+                    open.window.set_title(&title);
+                    open.window.resize(size.0 as i32, size.1 as i32);
+                    open.window.present();
+                }
                 true
             }
             None => false,
@@ -299,14 +300,15 @@ mod host {
         if reused {
             return;
         }
-        if let Err(error) = build_player(&title, &url, size, init) {
+        if let Err(error) = build_player(&label, &title, &url, size, init, hidden) {
             warn(&format!("player window failed: {error}"));
-            send(&FromHost::Failed { label: PLAYER.into(), error }, &[]);
+            send(&FromHost::Failed { label, error }, &[]);
         }
     }
 
     /// Its own ephemeral context: no Mini App's null proxy, and nothing kept between plays.
-    fn build_player(title: &str, url: &str, size: (f32, f32), init: String) -> Result<(), String> {
+    /// A hidden one is realised but never mapped: its page runs, nothing shows.
+    fn build_player(label: &str, title: &str, url: &str, size: (f32, f32), init: String, hidden: bool) -> Result<(), String> {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_title(title);
         window.set_default_size(size.0 as i32, size.1 as i32);
@@ -315,6 +317,7 @@ mod host {
         let own = origin(url);
         let view = WebViewBuilder::new()
             .with_incognito(true)
+            .with_autoplay(true)
             .with_initialization_script_for_main_only(init, true)
             .with_ipc_handler(|request| send(&FromHost::Player { body: request.into_body() }, &[]))
             // The page, and the provider frame it embeds: nothing else loads.
@@ -326,13 +329,19 @@ mod host {
             .with_url(url)
             .build_gtk(&body)
             .map_err(|e| e.to_string())?;
-        window.connect_destroy(|_| {
-            OPEN.with(|o| o.borrow_mut().remove(PLAYER));
-            send(&FromHost::Closed { label: PLAYER.into() }, &[]);
+        let gone = label.to_string();
+        window.connect_destroy(move |_| {
+            OPEN.with(|o| o.borrow_mut().remove(&gone));
+            send(&FromHost::Closed { label: gone.clone() }, &[]);
         });
-        window.show_all();
-        window.present();
-        OPEN.with(|o| o.borrow_mut().insert(PLAYER.into(), Window { window, view, _context: None }));
+        if hidden {
+            body.show_all();
+            window.realize();
+        } else {
+            window.show_all();
+            window.present();
+        }
+        OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None }));
         Ok(())
     }
 

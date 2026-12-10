@@ -778,6 +778,8 @@ mod commands_ops;
 mod moderation_ops;
 #[path = "ui_popout.rs"]
 mod popout_ops;
+#[path = "ui_soundcloud.rs"]
+mod soundcloud_ops;
 #[path = "ui_miniapps.rs"]
 mod miniapps_ops;
 #[path = "ui_nexus.rs"]
@@ -3501,6 +3503,13 @@ impl VectorApp {
     /// A link card's video or track, in the player window.
     fn play_link(&mut self, msg: String, p: crate::linkcard::Play, cx: &mut Context<Self>) {
         let audio = p.provider == "soundcloud";
+        if audio && cfg!(not(target_family = "wasm")) {
+            let att = crate::soundcloud::att_id(&p.id);
+            self.media.borrow_mut().sc_msgs.insert(att.clone(), msg.clone());
+            self.yield_popout(crate::popout::Kind::Audio, &att);
+            self.audio_act(msg, att, crate::audio::Act::Toggle, cx);
+            return;
+        }
         let title = p.title.clone();
         let fetch = async move {
             vector_media::players::player_url(p.provider.to_string(), p.id, (p.start > 0).then_some(p.start)).await
@@ -4229,6 +4238,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.chat, cx);
                 self.notify_side(cx);
             }
+            "sc_widget" => self.on_sc_widget(payload, cx),
             "player_refused" => {
                 let msg = payload.get("msg").and_then(Value::as_str).unwrap_or_default().to_string();
                 let why = match payload.get("code").and_then(Value::as_i64).unwrap_or(0) {
@@ -6277,8 +6287,11 @@ impl VectorApp {
         act: crate::audio::Act,
         cx: &mut Context<Self>,
     ) {
-        let Some(input) = self.audio_input(&msg, &att) else {
-            return;
+        let input = match self.audio_input(&msg, &att) {
+            Some(i) => i,
+            // Played by the widget: there is no file.
+            None if crate::soundcloud::is_remote(&att) => crate::audio::AudioInputSpec::File(Default::default()),
+            None => return,
         };
         let work = self.media.borrow_mut().audio.act(&msg, &att, input, act);
         if let Some(w) = work {
@@ -12211,7 +12224,7 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
     let state = ListState::new(count, ListAlignment::Top, px(600.));
     state.set_follow_mode(gpui::FollowMode::Tail);
     // Near the top, the next page of history.
-    state.set_scroll_handler(move |ev, _, cx| {
+    state.set_scroll_handler(move |ev, window, cx| {
         if ev.visible_range.start < 4 && ev.count > 0 {
             let app = app.clone();
             cx.defer(move |cx| {
@@ -12219,10 +12232,13 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
             });
         }
         let (app, rows) = (app.clone(), ev.visible_range.clone());
+        let win = window.viewport_size();
+        let win = (f32::from(win.width), f32::from(win.height));
         cx.defer(move |cx| {
             app.update(cx, |app, cx| {
                 // The reader's scroll holds the transcripts where they put them.
                 app.media.borrow_mut().audio.hold_chat_transcripts();
+                app.follow_rows(rows.clone(), win, cx);
                 app.translate_auto_scan(Some(rows), cx)
             })
             .ok();

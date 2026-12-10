@@ -151,6 +151,7 @@ mod pic;
 mod picker;
 mod policies;
 mod popout;
+mod soundcloud;
 mod preview;
 mod profile;
 mod qr;

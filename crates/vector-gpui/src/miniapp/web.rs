@@ -417,3 +417,14 @@ fn infos() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, 
 
 /// Browser frames need no warm-up.
 pub fn warm_soon() {}
+
+/// The headless SoundCloud widget is desktop and Android only: the web keeps the player window.
+pub const SC: &str = "scplayer";
+
+pub fn sc_open(_url: String) -> Result<(), String> {
+    Err(crate::t::miniapp_unsupported().to_string())
+}
+
+pub fn sc_send(_method: &str, _value: serde_json::Value) {}
+
+pub fn sc_close() {}

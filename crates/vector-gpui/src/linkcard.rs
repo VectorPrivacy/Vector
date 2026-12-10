@@ -447,7 +447,39 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         }
         card = card.child(div().mt(px(4.)).child(crate::inline::inline(atoms, look).clamp(3)));
     }
-    if let Some(v) = &video {
+    let sc = video.as_ref().filter(|v| !v.youtube).map(|v| crate::soundcloud::att_id(&v.id));
+    let sc_player = sc.as_ref().and_then(|att| {
+        let media = ctx.media.borrow();
+        media.audio.player(att)?;
+        let name = title.clone().unwrap_or_else(|| "SoundCloud".into()); // i18n-exempt: brand name
+        let att = vector_core::Attachment { id: att.clone(), name, ..Default::default() };
+        let tags = media.audio.tags(&att.id).cloned();
+        let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
+        Some(
+            div()
+                .id("sc-player")
+                .mt(px(6.))
+                .w(px(inner))
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(crate::audio::view(
+                    &att,
+                    media.audio.player(&att.id),
+                    media.audio.duration(&att.id),
+                    tags.as_deref(),
+                    None,
+                    false,
+                    None,
+                    None,
+                    &media.audio.narrow,
+                    None,
+                    std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Audio(aid.clone(), a), w, cx)),
+                ))
+                .into_any_element(),
+        )
+    });
+    if let Some(player) = sc_player {
+        card = card.child(player);
+    } else if let Some(v) = &video {
         let mut frame = div()
             .relative()
             .mt(px(6.))

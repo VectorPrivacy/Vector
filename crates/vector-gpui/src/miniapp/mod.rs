@@ -93,13 +93,20 @@ pub enum Notice {
     ImportFiles { id: u64, filter: ImportFilter },
     /// The app asked to make its game Public: the player confirms first.
     AskPublic(presence::Game),
+    /// The SoundCloud widget's news: a Widget API event and its value.
+    Sc(String, serde_json::Value),
+    /// The SoundCloud widget's webview is gone, or never came.
+    ScGone,
 }
 
 /// The link cards' player window: the loopback page that frames the video, at `size`.
+/// A hidden one is the headless SoundCloud widget, never shown.
 pub struct PlayerSpec {
+    pub label: &'static str,
     pub title: String,
     pub url: String,
     pub size: (f32, f32),
+    pub hidden: bool,
 }
 
 /// The provider frames a player page embeds: besides the page's own origin, the only
@@ -115,6 +122,8 @@ pub fn player_may_load(url: &str, page: &str) -> bool {
 
 /// The window the link cards play in.
 pub const PLAYER: &str = "player";
+/// The hidden webview the SoundCloud widget plays in, under the app's own player.
+pub const SC: &str = "scplayer";
 
 static PLAYING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -124,14 +133,34 @@ pub fn play(msg: String, title: String, url: String, audio: bool) -> Result<(), 
         *p = Some(msg);
     }
     let title = if title.is_empty() { crate::t::miniapp_player().to_string() } else { title };
-    host::player(PlayerSpec { title, url, size: if audio { (520., 166.) } else { (640., 360.) } })
+    host::player(PlayerSpec { label: PLAYER, title, url, size: if audio { (520., 166.) } else { (640., 360.) }, hidden: false })
+}
+
+/// The SoundCloud widget at `url`, playing in the hidden webview in place of what played there.
+pub fn sc_open(url: String) -> Result<(), String> {
+    host::player(PlayerSpec { label: SC, title: String::new(), url, size: (320., 166.), hidden: true })
+}
+
+/// A Widget API call on the hidden widget: `method` with a JSON `value`.
+pub fn sc_send(method: &str, value: serde_json::Value) {
+    let call = format!("window.__sc&&window.__sc({},{value})", serde_json::Value::from(method)); // i18n-exempt: script
+    host::eval(SC, call);
+}
+
+pub fn sc_close() {
+    host::destroy(SC);
 }
 
 /// Listens for the player's `ended` and `error` relays, which post to the page's own window.
-const PLAYER_SHIM: &str = "addEventListener('message',function(e){var d=e.data;if(d&&(d.vectorPlayer==='ended'||d.vectorPlayer==='error'))window.ipc.postMessage(JSON.stringify(d))});"; // i18n-exempt: script
+const PLAYER_SHIM: &str = "addEventListener('message',function(e){var d=e.data;if(d&&(d.vectorPlayer==='ended'||d.vectorPlayer==='error'||d.vectorPlayer==='sc'))window.ipc.postMessage(JSON.stringify(d))});"; // i18n-exempt: script
 
 fn on_player(body: &str) {
     let Ok(news) = serde_json::from_str::<serde_json::Value>(body) else { return };
+    if news.get("vectorPlayer").and_then(|v| v.as_str()) == Some("sc") {
+        let ev = news.get("ev").and_then(|e| e.as_str()).unwrap_or_default().to_string();
+        notify(Notice::Sc(ev, news.get("v").cloned().unwrap_or_default()));
+        return;
+    }
     let msg = PLAYING.lock().ok().and_then(|p| p.clone());
     if news.get("vectorPlayer").and_then(|v| v.as_str()) == Some("error")
         && let Some(msg) = msg
@@ -189,6 +218,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
             tauri::async_runtime::spawn(answer(label, body));
         }
         Event::Closed(label) if label == PLAYER => {}
+        Event::Closed(label) | Event::Failed(label, _) if label == SC => notify(Notice::ScGone),
         Event::Closed(label) => {
             // spawn-detached: unbound, as the desktop's window-destroyed handler.
             tauri::async_runtime::spawn(async move {

@@ -54,6 +54,10 @@ impl VectorApp {
                     let msg = media.embed_clip_msgs.get(att)?;
                     return messages.iter().any(|m| &m.id == msg).then(|| msg.clone());
                 }
+                if crate::soundcloud::is_remote(att) {
+                    let msg = media.sc_msgs.get(att)?;
+                    return messages.iter().any(|m| &m.id == msg).then(|| msg.clone());
+                }
                 messages.iter().find(|m| m.attachments.iter().any(|a| a.id == att)).map(|m| m.id.clone())
             };
             let music = audio.as_deref().filter(|a| held.as_deref() != Some(*a)).and_then(|a| {
