@@ -32985,6 +32985,59 @@ mod tests {
         assert!(none_left.is_empty());
     }
 
+    /// `Channel::history` (vector-sdk) is `VectorCore::get_messages_before`, and its doc says it
+    /// answers from the bot's own store. A restart opens the same account's database in a fresh
+    /// session, so STATE starts empty and the pages have to come from the store.
+    #[tokio::test]
+    async fn history_reads_the_store_after_a_restart() {
+        /// The whole history, read back page by page with `history_before`'s cursor.
+        async fn walk(chan: &str, limit: usize) -> Vec<String> {
+            let (mut seen, mut cursor) = (Vec::new(), None::<(u64, String)>);
+            for _ in 0..20 {
+                let page = crate::VectorCore.get_messages_before(chan, cursor.as_ref().map(|(at, id)| (*at, id.as_str())), limit).await;
+                let Some(oldest) = page.first() else { break };
+                cursor = Some((oldest.at, oldest.id.clone()));
+                seen.splice(0..0, page.into_iter().map(|m| m.content));
+            }
+            seen
+        }
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Restart", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        let chan_hex = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let group = channel_group_key(&community.community_root, &general, community.root_epoch);
+        let peer = Keys::generate();
+        let at = now_ms() - 60_000;
+        // Two in one millisecond (the id breaks the tie), one later in that second, one seconds before.
+        let wraps: Vec<Event> = [("old", at - 5_000), ("wall-1", at), ("wall-2", at), ("next", at + 1)]
+            .into_iter()
+            .map(|(text, at)| {
+                let rumor = chat::build_message_rumor(peer.public_key(), &general, community.root_epoch, text, None, &[], vec![], at);
+                chat::seal_chat_rumor(&rumor, &group, &peer, Timestamp::from_secs(at / 1000), false).unwrap().0
+            })
+            .collect();
+        let page = || wraps.iter().map(|w| FetchedEvent { event: chat::open_chat_event(w, &group, &general, community.root_epoch).unwrap(), epoch: community.root_epoch, wrap: Some(w.clone()) }).collect::<Vec<_>>();
+        let mut order: Vec<(u64, String, String)> = page().iter().map(|f| (f.event.opened().at_ms, f.event.opened().rumor_id.to_hex(), f.event.opened().rumor.content.clone())).collect();
+        order.sort();
+        let expected: Vec<String> = order.iter().map(|(_, _, text)| text.clone()).collect();
+        let me = owner.keys.public_key();
+
+        crate::VectorCore::v2_ingest_chat_page(&chan_hex, me, crate::db::current_session(), page()).await;
+        assert_eq!(walk(&chan_hex, 1).await, expected, "read back in the same process");
+
+        // The restart: the same account's database, a fresh session.
+        bed.swap_to(&owner);
+        assert!(crate::VectorCore.get_message(&order[0].1).await.is_some(), "the rows are still in the store");
+        let whole: Vec<String> = crate::VectorCore.get_messages_before(&chan_hex, None, 10).await.into_iter().map(|m| m.content).collect();
+        let one_by_one = walk(&chan_hex, 1).await;
+        // The same page again, as a Channel::sync back-page brings it: the store already holds it.
+        let new = crate::VectorCore::v2_ingest_chat_page(&chan_hex, me, crate::db::current_session(), page()).await;
+        let after_sync = walk(&chan_hex, 2).await;
+        eprintln!("after restart: {whole:?} / {one_by_one:?} | page again: new={new} | after it: {after_sync:?}");
+        assert_eq!((whole, one_by_one, after_sync), (expected.clone(), expected.clone(), expected), "history answers from the store after a restart");
+    }
+
     #[tokio::test]
     async fn a_page_judged_before_a_stop_landed_is_judged_again_as_it_lands() {
         use crate::community::roles::OverwriteTarget;

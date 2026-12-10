@@ -1897,6 +1897,70 @@ pub async fn get_messages_around(
     compose_message_views(decrypted).await
 }
 
+/// Up to `limit` stored messages strictly before the `(at_ms, id)` cursor, chronological; `None`
+/// reads the newest. The store's half of [`crate::VectorCore::get_messages_before`], in its order:
+/// the cursor is compared by value, so it needs no row of its own.
+///
+/// SQL sees whole seconds, while `at` carries the milliseconds and the id breaks a tie. So the
+/// query reads every row of each second it reaches, and the exact order is kept here.
+pub async fn get_messages_before(
+    chat_id: i64,
+    before: Option<(u64, &str)>,
+    limit: usize,
+) -> Result<Vec<Message>, String> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let message_kinds = [event_kind::CHAT_MESSAGE, event_kind::PRIVATE_DIRECT_MESSAGE, event_kind::FILE_ATTACHMENT];
+    // The cursor's own second is read whole; the `limit` newest rows below it decide how deep.
+    let top = before.map_or(i64::MAX, |(at, _)| (at / 1000) as i64);
+
+    let message_events: Vec<StoredEvent> = {
+        let conn = super::get_db_connection_guard_static()?;
+        let community = ban_param(&conn, chat_id);
+        // Kinds occupy ?2..?4; then ?5 the top second, ?6 the deepest row's offset, ?7 the bans.
+        let in_chat = "chat_id = ?1 AND kind IN (?2, ?3, ?4)";
+        let sql = format!(
+            "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
+             created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata \
+             FROM events WHERE {in_chat}{bans} AND created_at <= ?5 \
+             AND created_at >= COALESCE((SELECT created_at FROM events WHERE {in_chat}{bans} AND created_at < ?5 \
+                 ORDER BY created_at DESC LIMIT 1 OFFSET ?6), 0)",
+            bans = ban_filter_sql(7)
+        );
+        let mut stmt = conn.prepare(&sql)
+            .map_err(|e| format!("Failed to prepare page query: {}", e))?;
+        let rows = stmt.query_map(
+            rusqlite::params![
+                chat_id,
+                message_kinds[0] as i32, message_kinds[1] as i32, message_kinds[2] as i32,
+                top, (limit - 1) as i64, community
+            ],
+            parse_event_row,
+        ).map_err(|e| format!("Failed to query page: {}", e))?;
+        rows.filter_map(|r| r.ok()).collect()
+    };
+
+    // Decrypt message content (mirror get_events).
+    let decrypted: Vec<StoredEvent> = crate::crypto::open_batch(|at_rest| message_events.into_iter().map(|mut event| {
+        if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
+            event.content = at_rest.open(event.content)
+                .unwrap_or_else(|_| "[Decryption failed]".to_string());
+        }
+        event
+    }).collect());
+
+    let mut messages = compose_message_views(decrypted).await?;
+    if let Some((at, id)) = before {
+        messages.retain(|m| (m.at, m.id.as_str()) < (at, id));
+    }
+    messages.sort_by(|a, b| (a.at, a.id.as_str()).cmp(&(b.at, b.id.as_str())));
+    if messages.len() > limit {
+        messages.drain(..messages.len() - limit);
+    }
+    Ok(messages)
+}
+
 /// Where a message sits in its chat: how many messages sort after it and how many there are,
 /// in the order and under the ban filter `get_messages_around` uses. None when it isn't held.
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
