@@ -23908,7 +23908,7 @@ impl VectorApp {
         let open = self.mini_profile.as_ref().map(|m| m.npub.clone()).or_else(|| self.profile.as_ref().map(|p| p.npub.clone()));
         let playing = open.is_some_and(|npub| {
             self.store.borrow().presence.get(&npub).is_some_and(|v| {
-                v.act.iter().any(|a| matches!(a, vector_core::presence::Activity::Listening { paused: false, .. }))
+                matches!(crate::presence::track(v), Some(vector_core::presence::Activity::Listening { paused: false, .. }))
             })
         });
         if !playing {

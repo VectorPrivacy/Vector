@@ -333,6 +333,15 @@ pub fn playing(view: &View) -> bool {
     view.st.is_some() && view.act.iter().any(|a| matches!(a, Activity::Playing { .. }))
 }
 
+/// Their track, when it is what they're shown doing: a game, a voice channel or a call
+/// outranks music, and activities replace each other rather than share a card.
+pub fn track(view: &View) -> Option<&Activity> {
+    if view.st.is_none() || view.voice.is_some() || view.call || view.act.iter().any(|a| matches!(a, Activity::Playing { .. })) {
+        return None;
+    }
+    view.act.iter().find(|a| matches!(a, Activity::Listening { .. }))
+}
+
 /// A quiet button beside Join: the game's App Store page.
 pub fn view_game_button(id: &'static str) -> gpui::Stateful<Div> {
     quiet_button(id, t::presence_view_game())
@@ -396,7 +405,9 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     const GAP: f32 = 10.;
     let text_w = width - 2. * PAD - ICON - GAP;
     let soft = crate::theme::white_a(0.62);
-    let faint = crate::theme::white_a(0.42);
+    // Each line a step dimmer than the one above, so stacked gray lines read apart.
+    let dim = crate::theme::white_a(0.44);
+    let faint = crate::theme::white_a(0.36);
     let tile = |face: AnyElement| {
         let radius = ICON * 0.225;
         div()
@@ -428,11 +439,11 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         let title = game.map(|g| g.name).unwrap_or_else(|| name.clone());
         lines = lines.child(marquee("rp-title", title, 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
         lines = lines.children(details.clone().map(|d| div().text_size(px(12.5)).line_height(px(16.)).text_color(soft).child(d)));
-        lines = lines.children(state.clone().map(|s| div().text_size(px(12.)).line_height(px(16.)).text_color(soft).child(s)));
+        lines = lines.children(state.clone().map(|s| div().text_size(px(12.)).line_height(px(16.)).text_color(dim).child(s)));
         if let Some([n, max]) = party {
             lines = lines.child(div().mt(px(1.)).text_size(px(11.5)).line_height(px(15.)).text_color(faint).child(t::presence_party(*n as i64, *max as i64)));
         }
-    } else if let Some(Activity::Listening { title, artist, album, art, .. }) = view.act.iter().find(|a| matches!(a, Activity::Listening { .. })) {
+    } else if let Some(Activity::Listening { title, artist, album, art, .. }) = track(view) {
         let remote = || art.as_ref().and_then(|a| a.url.as_deref()).and_then(remote_cover);
         icon = match art.as_ref().and_then(|a| a.file.as_deref()).and_then(held_cover) {
             Some(img) => tile(crate::pic::img(img).size_full().into_any_element()),
@@ -451,7 +462,7 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
         // Only the title scrolls; the gray lines truncate.
         let gray = |text: String, size: f32, colour: Hsla| div().w_full().truncate().text_size(px(size)).line_height(px((size * 1.3).round())).text_color(colour).child(text);
         lines = lines.children(artist.clone().map(|a| gray(a, 12.5, soft)));
-        lines = lines.children(album.clone().map(|a| gray(a, 12., faint)));
+        lines = lines.children(album.clone().map(|a| gray(a, 12., dim)));
     } else {
         return None;
     }
@@ -480,7 +491,7 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
                         .bg(crate::theme::white_a(0.1))
                         .child(div().h_full().rounded(px(2.)).bg(c(ONLINE)).w(gpui::relative(frac.clamp(0., 1.)))),
                 )
-                .child(div().flex().justify_between().text_size(px(10.5)).line_height(px(12.)).text_color(faint).child(at).child(len)),
+                .child(div().flex().justify_between().text_size(px(10.5)).line_height(px(12.)).text_color(dim).child(at).child(len)),
         );
     }
     let buttons = join.is_some() || view_game.is_some();
@@ -491,10 +502,10 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
 
 /// The file a track from someone's Vector player names, by hash.
 pub fn track_file(view: &View) -> Option<String> {
-    view.act.iter().find_map(|a| match a {
+    match track(view)? {
         Activity::Listening { art: Some(art), .. } => art.file.clone(),
         _ => None,
-    })
+    }
 }
 
 thread_local! {
@@ -587,15 +598,14 @@ pub fn status_mirrors_track(store: &Store, npub: &str, purpose: &str) -> bool {
 
 /// Where their track plays on its streaming service, and the service's name.
 pub fn play_link(view: &View) -> Option<(String, &'static str)> {
-    view.st?;
-    view.act.iter().find_map(|a| match a {
+    match track(view)? {
         Activity::Listening { link: Some(link), .. } => {
             let link = vector_core::presence::music::canonical_link(link)?;
             let service = vector_core::presence::music::service_of_link(&link)?;
             Some((link, service.name()))
         }
         _ => None,
-    })
+    }
 }
 
 /// A quiet button on a song's card: the track on its streaming service.
@@ -649,6 +659,7 @@ fn marquee(id: &'static str, text: String, size: f32, weight: gpui::FontWeight, 
     }
     const GAP: f32 = 32.;
     const SPEED: f32 = 30.;
+    const EDGE: f32 = 14.;
     let span = est + GAP;
     let secs = span / SPEED;
     let hold = 1.6 / (secs + 1.6);
@@ -659,7 +670,7 @@ fn marquee(id: &'static str, text: String, size: f32, weight: gpui::FontWeight, 
             .absolute()
             .top_0()
             .bottom_0()
-            .w(px(14.))
+            .w(px(EDGE))
             .when(left, |d| d.left_0())
             .when(!left, |d| d.right_0())
             .bg(gpui::linear_gradient(90., gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))
@@ -683,11 +694,16 @@ fn marquee(id: &'static str, text: String, size: f32, weight: gpui::FontWeight, 
                 },
             ),
         )
-        // The left edge fades in only once the title is moving, so its first letter starts clear.
+        // The left edge fades in once the title moves off, and out before the next copy's
+        // first letter reaches it, so the title starts and lands clear.
         .child(fade(true).with_animation(
             (id, 1usize),
             gpui::Animation::new(std::time::Duration::from_secs_f32(secs + 1.6)).repeat(),
-            move |d, t| d.opacity((((t - hold) / (1. - hold)) * 12.).clamp(0., 1.)),
+            move |d, t| {
+                let run = (t - hold) / (1. - hold);
+                let gone = ((span * (1. - run) - EDGE) / (2. * EDGE)).clamp(0., 1.);
+                d.opacity((run * 12.).clamp(0., 1.).min(gone))
+            },
         ))
         .child(fade(false))
         .into_any_element()
@@ -753,17 +769,6 @@ pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
             return Some((Icon::Svg("icons/gamepad.svg"), t::presence_playing(name).to_string()));
         }
     }
-    for a in &view.act {
-        if let Activity::Listening { title, artist, .. } = a {
-            return Some((
-                Icon::Svg("ui/call-headset.svg"),
-                match artist {
-                    Some(artist) => t::presence_listening_by(artist, title).to_string(),
-                    None => t::presence_listening(title).to_string(),
-                },
-            ));
-        }
-    }
     if let Some(voice) = view.voice.as_ref() {
         // A name only where this viewer holds the channel: everyone else learns no more than
         // "a voice channel".
@@ -776,7 +781,21 @@ pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
             },
         ));
     }
-    view.call.then(|| (Icon::Svg("ui/call.svg"), t::presence_in_a_call().to_string()))
+    if view.call {
+        return Some((Icon::Svg("ui/call.svg"), t::presence_in_a_call().to_string()));
+    }
+    for a in &view.act {
+        if let Activity::Listening { title, artist, .. } = a {
+            return Some((
+                Icon::Svg("ui/call-headset.svg"),
+                match artist {
+                    Some(artist) => t::presence_listening_by(artist, title).to_string(),
+                    None => t::presence_listening(title).to_string(),
+                },
+            ));
+        }
+    }
+    None
 }
 
 /// The voice channel someone is in, when this viewer can open it: (community, name).
@@ -870,15 +889,14 @@ pub fn joinable(view: &View) -> Option<bool> {
 
 /// A track's progress, 0 to 1, and its position and length as m:ss.
 pub fn track_progress(view: &View, now_ms: u64) -> Option<(f32, String, String)> {
-    view.act.iter().find_map(|a| {
-        let Activity::Listening { dur, .. } = a else { return None };
-        if *dur == 0 {
-            return None;
-        }
-        let pos = a.position_ms(now_ms)?;
-        let mmss = |ms: u64| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
-        Some((pos as f32 / *dur as f32, mmss(pos), mmss(*dur)))
-    })
+    let a = track(view)?;
+    let Activity::Listening { dur, .. } = a else { return None };
+    if *dur == 0 {
+        return None;
+    }
+    let pos = a.position_ms(now_ms)?;
+    let mmss = |ms: u64| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
+    Some((pos as f32 / *dur as f32, mmss(pos), mmss(*dur)))
 }
 
 
@@ -1015,6 +1033,44 @@ mod tests {
         assert!(!paths.is_empty());
         for p in paths {
             assert!(crate::assets::Assets.load(p).ok().flatten().is_some(), "{p} isn't in the app's assets");
+        }
+    }
+
+    #[test]
+    fn music_gives_way_to_every_other_activity() {
+        use vector_core::presence::{Activity, St, View};
+        let song = Activity::Listening {
+            title: "Song".into(),
+            artist: None,
+            album: None,
+            dur: 200_000,
+            anchor: 0,
+            pos: 0,
+            paused: false,
+            art: None,
+            src: None,
+            player: None,
+            link: Some("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC".into()),
+        };
+        let game = Activity::Playing {
+            name: "Game".into(),
+            app: None,
+            store: None,
+            details: None,
+            state: None,
+            start: None,
+            end: None,
+            party: None,
+            loc: None,
+            join: None,
+        };
+        let view = |act: Vec<Activity>, call: bool| View { known: true, st: Some(St::Online), act, call, ..Default::default() };
+        assert!(super::track(&view(vec![song.clone()], false)).is_some());
+        assert!(super::play_link(&view(vec![song.clone()], false)).is_some());
+        for busy in [view(vec![song.clone(), game.clone()], false), view(vec![game, song.clone()], false), view(vec![song], true)] {
+            assert!(super::track(&busy).is_none());
+            assert!(super::play_link(&busy).is_none());
+            assert!(super::track_progress(&busy, 1_000).is_none());
         }
     }
 }
