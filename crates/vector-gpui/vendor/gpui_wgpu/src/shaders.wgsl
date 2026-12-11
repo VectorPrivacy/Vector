@@ -74,7 +74,55 @@ struct GlobalParams {
     premultiplied_alpha: u32,
     pad: u32,
     // Per projection slot: the homography's rows, then its inverse's; `w`s carry the slot's light.
-    proj: array<vec4<f32>, 48>,
+    // Named rows, not an array: some GL translators crash on an indexed array in a uniform block.
+    p0: vec4<f32>,
+    p1: vec4<f32>,
+    p2: vec4<f32>,
+    p3: vec4<f32>,
+    p4: vec4<f32>,
+    p5: vec4<f32>,
+    p6: vec4<f32>,
+    p7: vec4<f32>,
+    p8: vec4<f32>,
+    p9: vec4<f32>,
+    p10: vec4<f32>,
+    p11: vec4<f32>,
+    p12: vec4<f32>,
+    p13: vec4<f32>,
+    p14: vec4<f32>,
+    p15: vec4<f32>,
+    p16: vec4<f32>,
+    p17: vec4<f32>,
+    p18: vec4<f32>,
+    p19: vec4<f32>,
+    p20: vec4<f32>,
+    p21: vec4<f32>,
+    p22: vec4<f32>,
+    p23: vec4<f32>,
+    p24: vec4<f32>,
+    p25: vec4<f32>,
+    p26: vec4<f32>,
+    p27: vec4<f32>,
+    p28: vec4<f32>,
+    p29: vec4<f32>,
+    p30: vec4<f32>,
+    p31: vec4<f32>,
+    p32: vec4<f32>,
+    p33: vec4<f32>,
+    p34: vec4<f32>,
+    p35: vec4<f32>,
+    p36: vec4<f32>,
+    p37: vec4<f32>,
+    p38: vec4<f32>,
+    p39: vec4<f32>,
+    p40: vec4<f32>,
+    p41: vec4<f32>,
+    p42: vec4<f32>,
+    p43: vec4<f32>,
+    p44: vec4<f32>,
+    p45: vec4<f32>,
+    p46: vec4<f32>,
+    p47: vec4<f32>,
 }
 
 struct GammaParams {
@@ -177,16 +225,39 @@ fn to_device_position_impl(position: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(device_position, 0.0, 1.0);
 }
 
+// A projection slot's rows (1..=8): the homography `h*`, then its inverse `i*`.
+struct Projection {
+    h0: vec4<f32>,
+    h1: vec4<f32>,
+    h2: vec4<f32>,
+    i0: vec4<f32>,
+    i1: vec4<f32>,
+    i2: vec4<f32>,
+}
+
+fn projection(slot: u32) -> Projection {
+    switch slot {
+        case 1u: { return Projection(globals.p0, globals.p1, globals.p2, globals.p3, globals.p4, globals.p5); }
+        case 2u: { return Projection(globals.p6, globals.p7, globals.p8, globals.p9, globals.p10, globals.p11); }
+        case 3u: { return Projection(globals.p12, globals.p13, globals.p14, globals.p15, globals.p16, globals.p17); }
+        case 4u: { return Projection(globals.p18, globals.p19, globals.p20, globals.p21, globals.p22, globals.p23); }
+        case 5u: { return Projection(globals.p24, globals.p25, globals.p26, globals.p27, globals.p28, globals.p29); }
+        case 6u: { return Projection(globals.p30, globals.p31, globals.p32, globals.p33, globals.p34, globals.p35); }
+        case 7u: { return Projection(globals.p36, globals.p37, globals.p38, globals.p39, globals.p40, globals.p41); }
+        default: { return Projection(globals.p42, globals.p43, globals.p44, globals.p45, globals.p46, globals.p47); }
+    }
+}
+
 // `position` drawn through projection `slot` (0: flat), as a clip position whose `w` makes the
 // varyings interpolate in perspective.
 fn project_clip(position: vec2<f32>, slot: u32) -> vec4<f32> {
     if (slot == 0u) {
         return to_device_position_impl(position);
     }
-    let b = (slot - 1u) * 6u;
+    let r = projection(slot);
     let v = vec3<f32>(position, 1.0);
-    let w = dot(globals.proj[b + 2u].xyz, v);
-    let p = vec2<f32>(dot(globals.proj[b].xyz, v), dot(globals.proj[b + 1u].xyz, v)) / w;
+    let w = dot(r.h2.xyz, v);
+    let p = vec2<f32>(dot(r.h0.xyz, v), dot(r.h1.xyz, v)) / w;
     return to_device_position_impl(p) * w;
 }
 
@@ -195,10 +266,10 @@ fn unproject(position: vec2<f32>, slot: u32) -> vec2<f32> {
     if (slot == 0u) {
         return position;
     }
-    let b = (slot - 1u) * 6u + 3u;
+    let r = projection(slot);
     let v = vec3<f32>(position, 1.0);
-    let w = dot(globals.proj[b + 2u].xyz, v);
-    return vec2<f32>(dot(globals.proj[b].xyz, v), dot(globals.proj[b + 1u].xyz, v)) / w;
+    let w = dot(r.i2.xyz, v);
+    return vec2<f32>(dot(r.i0.xyz, v), dot(r.i1.xyz, v)) / w;
 }
 
 // A `projected_sheen` quad's light at `point`: a specular streak and a glare that sweep against
@@ -207,10 +278,10 @@ fn sheen_alpha(point: vec2<f32>, bounds: Bounds, radii: Corners, slot: u32) -> f
     if (slot == 0u) {
         return 0.0;
     }
-    let b = (slot - 1u) * 6u;
-    let at = vec2<f32>(globals.proj[b].w, globals.proj[b + 1u].w);
-    let strength = globals.proj[b + 2u].w;
-    let lean = vec2<f32>(globals.proj[b + 3u].w, globals.proj[b + 4u].w);
+    let r = projection(slot);
+    let at = vec2<f32>(r.h0.w, r.h1.w);
+    let strength = r.h2.w;
+    let lean = vec2<f32>(r.i0.w, r.i1.w);
     let size = max(bounds.size, vec2<f32>(1.0));
     let p = point - bounds.origin;
     // A 110 degree band over a field 2.5 times the quad, as CSS positions it.
