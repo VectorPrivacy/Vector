@@ -152,6 +152,11 @@ impl MediaLayers {
         Ok(())
     }
 
+    /// The bottom picture's visual, if any shows.
+    pub(crate) fn lowest(&self) -> Option<&IDCompositionVisual> {
+        self.order.first().and_then(|id| self.entries.get(id)).map(|e| &e.outer)
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

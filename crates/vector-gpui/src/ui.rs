@@ -3520,7 +3520,7 @@ impl VectorApp {
             return;
         }
         let title = p.title.clone();
-        let inline = !audio && crate::miniapp::inline_supported();
+        let inline = !audio && crate::miniapp::inline_supported() && (cfg!(not(windows)) || window.supports_native_views());
         if inline {
             let att = format!("yt:{}", p.id);
             let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
@@ -23997,6 +23997,11 @@ impl VectorApp {
 
     pub(crate) fn dev_open_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.open_paths_preview(vec![path], window, cx);
+    }
+
+    pub(crate) fn dev_play_youtube(&mut self, msg: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let p = crate::linkcard::Play { provider: "youtube", id, start: 0, title: String::new() };
+        self.play_link(msg, p, window, cx);
     }
 
     pub(crate) fn dev_open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {

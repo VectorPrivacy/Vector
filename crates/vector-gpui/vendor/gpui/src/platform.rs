@@ -1333,6 +1333,22 @@ pub struct NativeView {
     pub covered: bool,
 }
 
+/// A view the window composites below its drawing itself (on Windows, a WebView2 composition
+/// controller): its content goes into the visual the window hands it, and the presses in its
+/// hole are forwarded to it. [`crate::Window::attach_composited_view`].
+pub trait CompositedView: 'static {
+    /// Hosts the view in `visual` (an `IDCompositionVisual *`, valid until the next `connect`
+    /// or a detach); `commit` commits the window's composition once the view is wired to it.
+    fn connect(&self, visual: *mut std::ffi::c_void, commit: Box<dyn Fn()>);
+    /// The view's size in device pixels while it shows; `None` once hidden.
+    fn place(&self, size: Option<(i32, i32)>);
+    /// A pointer message for the view: `msg` the `WM_*` id, `keys` its `MK_*` flags, `data` its
+    /// X button or wheel delta, `at` in device pixels from the view's top left.
+    fn mouse(&self, msg: u32, keys: u32, data: u32, at: (i32, i32));
+    /// The cursor the view asks for (an `HCURSOR`), 0 for none.
+    fn cursor(&self) -> isize;
+}
+
 /// A fill drawn over a compositor picture, blended into each frame shown as the window's
 /// drawing blends it into its own: [`MediaCover::apply`].
 #[derive(Clone, Debug, PartialEq)]
@@ -1603,6 +1619,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Hands the window native view `view` (an `NSView *` on macOS) as `id`, hidden until a
     /// frame shows it. The caller keeps it alive until [`Self::detach_native_view`].
     fn attach_native_view(&self, _id: u32, _view: *mut std::ffi::c_void) {}
+    /// Hands the window a view it composites itself as `id`: [`CompositedView`].
+    fn attach_composited_view(&self, _id: u32, _view: std::rc::Rc<dyn CompositedView>) {}
     fn detach_native_view(&self, _id: u32) {}
     /// The native views the next frame shows, each where its hole is; the rest hide.
     fn set_native_views(&self, _views: &[NativeView]) {}

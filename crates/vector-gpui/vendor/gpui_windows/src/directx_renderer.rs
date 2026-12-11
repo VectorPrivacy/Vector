@@ -45,6 +45,7 @@ pub(crate) struct DirectXRenderer {
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
     media: crate::media_layers::MediaLayers,
+    pub(crate) native: crate::native_views::NativeViews,
     font_info: &'static FontInfo,
 
     width: u32,
@@ -196,6 +197,7 @@ impl DirectXRenderer {
             pipelines,
             direct_composition,
             media: Default::default(),
+            native: Default::default(),
             font_info: Self::get_font_info(),
             width: 1,
             height: 1,
@@ -294,6 +296,7 @@ impl DirectXRenderer {
             }
 
             self.media.clear();
+            self.native.lost();
             self.direct_composition.take();
             self.devices.take();
         }
@@ -353,6 +356,7 @@ impl DirectXRenderer {
         self.present()?;
         if let Some(composition) = &self.direct_composition {
             self.media.presented(&composition.comp_device)?;
+            self.native.presented(&composition.comp_device)?;
         }
         Ok(())
     }
@@ -370,6 +374,39 @@ impl DirectXRenderer {
                 .set(&composition.comp_device, &composition.comp_visual, &composition.chain_visual, layers)
                 .log_err();
         }
+    }
+
+    /// Whether views can be composited below the drawing: [`gpui::CompositedView`].
+    pub(crate) fn supports_native_views(&self) -> bool {
+        self.direct_composition.is_some()
+    }
+
+    pub(crate) fn attach_composited_view(&mut self, id: u32, view: std::rc::Rc<dyn gpui::CompositedView>) -> crate::native_views::Calls {
+        self.native.attach(id, view);
+        self.build_native_views()
+    }
+
+    pub(crate) fn detach_native_view(&mut self, id: u32) {
+        let root = self.direct_composition.as_ref().map(|c| &c.comp_visual);
+        self.native.detach(root, id);
+    }
+
+    pub(crate) fn set_native_views(&mut self, views: &[gpui::NativeView]) -> crate::native_views::Calls {
+        let mut calls = self.build_native_views();
+        self.native.set(views, &mut calls).log_err();
+        calls
+    }
+
+    /// Visuals for views that have none yet, under every other picture.
+    pub(crate) fn build_native_views(&mut self) -> crate::native_views::Calls {
+        let mut calls = crate::native_views::Calls::default();
+        if let Some(c) = &self.direct_composition
+            && self.native.needs_build()
+        {
+            let lowest = self.media.lowest().unwrap_or(&c.chain_visual);
+            self.native.build(&c.comp_device, &c.comp_visual, lowest, &mut calls).log_err();
+        }
+        calls
     }
 
     pub(crate) fn show_media_frame(&mut self, id: u64, frame: MediaFrame<'_>) {

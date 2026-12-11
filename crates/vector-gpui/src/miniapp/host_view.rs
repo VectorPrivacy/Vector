@@ -25,8 +25,15 @@ static EVENTS: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 thread_local! {
     static OPEN: RefCell<HashMap<String, WindowHandle<Page>>> = RefCell::new(HashMap::new());
     /// The player inside the main window, and that window: [`inline`].
+    #[cfg(not(windows))]
     static INLINE: RefCell<Option<(wry::WebView, gpui::AnyWindowHandle)>> = const { RefCell::new(None) };
+    #[cfg(windows)]
+    static INLINE: RefCell<Option<(std::rc::Rc<inline_win::Player>, gpui::AnyWindowHandle)>> = const { RefCell::new(None) };
 }
+
+#[cfg(windows)]
+#[path = "inline_win.rs"]
+mod inline_win;
 
 pub fn start(events: impl Fn(Event) + Send + Sync + 'static) {
     let _ = EVENTS.set(Box::new(events));
@@ -377,6 +384,43 @@ pub fn inline(url: String, window: gpui::AnyWindowHandle) -> Result<(), String> 
     })
 }
 
+/// The player page at `url` composited below `window`'s drawing, shown where it paints the hole
+/// for [`super::INLINE_VIEW`]; one at a time, the next loading in its place.
+#[cfg(windows)]
+pub fn inline(url: String, window: gpui::AnyWindowHandle) -> Result<(), String> {
+    on_ui(move |cx| {
+        let reused = INLINE.with(|i| match &*i.borrow() {
+            Some((player, w)) if *w == window => {
+                player.load(url.clone());
+                true
+            }
+            _ => false,
+        });
+        if reused {
+            return;
+        }
+        drop_inline(cx);
+        let made = window.update(cx, |_, w, _| -> Result<std::rc::Rc<inline_win::Player>, String> {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let hwnd = match w.window_handle().map_err(|e| e.to_string())?.as_raw() {
+                RawWindowHandle::Win32(h) => h.hwnd.get(),
+                _ => return Err(crate::t::miniapp_unsupported().to_string()),
+            };
+            let player = inline_win::Player::open(url.clone(), hwnd);
+            w.attach_composited_view(super::INLINE_VIEW, player.clone());
+            w.refresh();
+            Ok(player)
+        });
+        match made.map_err(|e| e.to_string()).and_then(|m| m) {
+            Ok(player) => INLINE.with(|i| *i.borrow_mut() = Some((player, window))),
+            Err(e) => {
+                vector_core::log_warn!("[Player] inline failed: {e}");
+                emit(Event::Failed(super::INLINE.into(), e));
+            }
+        }
+    })
+}
+
 /// Takes the inline player out of its window and drops it.
 fn drop_inline(cx: &mut App) -> bool {
     let Some((view, window)) = INLINE.with(|i| i.borrow_mut().take()) else { return false };
@@ -384,6 +428,8 @@ fn drop_inline(cx: &mut App) -> bool {
         w.detach_native_view(super::INLINE_VIEW);
         w.refresh();
     });
+    #[cfg(windows)]
+    view.close();
     drop(view);
     true
 }
@@ -419,6 +465,9 @@ pub fn eval(label: &str, js: String) {
         let _ = on_ui(move |_| {
             INLINE.with(|i| {
                 if let Some((view, _)) = &*i.borrow() {
+                    #[cfg(windows)]
+                    view.eval(&js);
+                    #[cfg(not(windows))]
                     let _ = view.evaluate_script(&js);
                 }
             })

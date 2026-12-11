@@ -7212,6 +7212,19 @@ impl Window {
         }
     }
 
+    /// Hands the window `view`, composited below its drawing as `id` and shown only where a
+    /// frame paints its hole: [`Self::attach_native_view`] for a window that composites itself.
+    pub fn attach_composited_view(&mut self, id: u32, view: std::rc::Rc<dyn crate::CompositedView>) {
+        if id < u32::MAX - 2 && self.native_attached.insert(id) {
+            self.platform_window.attach_composited_view(id, view);
+        }
+    }
+
+    /// The native views the last frame showed, with their bounds in device pixels.
+    pub fn native_views_shown(&self) -> Vec<(u32, Bounds<ScaledPixels>)> {
+        self.native_shown.iter().map(|v| (v.id, v.bounds)).collect()
+    }
+
     /// Takes native view `id` back: it leaves the window.
     pub fn detach_native_view(&mut self, id: u32) {
         if self.native_attached.remove(&id) {

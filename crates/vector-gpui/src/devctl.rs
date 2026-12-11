@@ -370,6 +370,14 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             "fallbacks": window.media_fallbacks().into_iter()
                 .map(|(why, b)| json!([why, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0])).collect::<Vec<_>>(),
         })),
+        "native" => answer(json!(window.native_views_shown().into_iter()
+            .map(|(id, b)| json!([id, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0])).collect::<Vec<_>>())),
+        // msg:videoId: plays a YouTube link card's video as its play button does.
+        "ytplay" => {
+            if let Some((msg, id)) = rest.split_once(':') {
+                app.dev_play_youtube(msg.to_string(), id.to_string(), window, cx);
+            }
+        }
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),

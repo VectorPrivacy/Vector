@@ -1119,11 +1119,14 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn draw(&self, scene: &Scene) {
-        self.state
-            .renderer
-            .borrow_mut()
-            .draw(scene, self.state.background_appearance.get())
-            .log_err();
+        let calls = {
+            let mut renderer = self.state.renderer.borrow_mut();
+            renderer.draw(scene, self.state.background_appearance.get()).log_err();
+            renderer.native.needs_build().then(|| renderer.build_native_views())
+        };
+        if let Some(calls) = calls {
+            calls.run();
+        }
     }
 
     #[cfg(feature = "test-support")]
@@ -1156,6 +1159,28 @@ impl PlatformWindow for WindowsWindow {
 
     fn show_media_frame(&self, id: u64, frame: MediaFrame<'_>) {
         self.state.renderer.borrow_mut().show_media_frame(id, frame);
+    }
+
+    fn supports_native_views(&self) -> bool {
+        self.state.renderer.borrow().supports_native_views()
+    }
+
+    fn attach_composited_view(&self, id: u32, view: std::rc::Rc<dyn gpui::CompositedView>) {
+        let calls = self.state.renderer.borrow_mut().attach_composited_view(id, view);
+        calls.run();
+    }
+
+    fn detach_native_view(&self, id: u32) {
+        let view = self.state.renderer.borrow().native.view(id);
+        self.state.renderer.borrow_mut().detach_native_view(id);
+        if let Some(view) = view {
+            view.place(None);
+        }
+    }
+
+    fn set_native_views(&self, views: &[gpui::NativeView]) {
+        let calls = self.state.renderer.borrow_mut().set_native_views(views);
+        calls.run();
     }
 
     fn get_raw_handle(&self) -> HWND {

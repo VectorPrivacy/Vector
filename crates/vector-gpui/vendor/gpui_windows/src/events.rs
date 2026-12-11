@@ -85,6 +85,9 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if let Some(n) = self.handle_native_view_msg(handle, msg, wparam, lparam) {
+            return LRESULT(n);
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -166,6 +169,109 @@ impl WindowsWindowInner {
             LRESULT(n)
         } else {
             unsafe { DefWindowProcW(handle, msg, wparam, lparam) }
+        }
+    }
+
+    /// Pointer messages for a composited view: presses in its hole (and everything while it
+    /// holds a button) are its alone; moves go to it and on to the window; the wheel stays ours.
+    fn handle_native_view_msg(&self, handle: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        const LEAVE: u32 = 0x02A3;
+        let button = match msg {
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN => Some(true),
+            WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => Some(false),
+            WM_MOUSEMOVE | WM_MOUSELEAVE | WM_SETCURSOR | WM_CAPTURECHANGED => None,
+            _ => return None,
+        };
+        let Ok(renderer) = self.state.renderer.try_borrow() else { return None };
+        if renderer.native.is_empty() {
+            return None;
+        }
+        drop(renderer);
+        let native = |f: &mut dyn FnMut(&mut crate::native_views::NativeViews)| {
+            if let Ok(mut r) = self.state.renderer.try_borrow_mut() {
+                f(&mut r.native);
+            }
+        };
+        let target = |at: (f32, f32)| self.state.renderer.try_borrow().ok().and_then(|r| r.native.target(at));
+        let leave_inside = || {
+            let mut left = None;
+            native(&mut |n| left = n.inside.take().and_then(|id| n.view(id)));
+            if let Some(v) = left {
+                v.mouse(LEAVE, 0, 0, (0, 0));
+            }
+        };
+        match msg {
+            WM_MOUSELEAVE => {
+                leave_inside();
+                return None;
+            }
+            WM_CAPTURECHANGED => {
+                if lparam.0 != handle.0 as isize {
+                    native(&mut |n| n.captured = None);
+                }
+                return None;
+            }
+            WM_SETCURSOR => {
+                if lparam.loword() as u32 != HTCLIENT {
+                    return None;
+                }
+                let mut p = POINT::default();
+                unsafe {
+                    GetCursorPos(&mut p).ok()?;
+                    ScreenToClient(handle, &mut p).ok().ok()?;
+                }
+                let (_, view, _) = target((p.x as f32, p.y as f32))?;
+                let cursor = view.cursor();
+                if cursor != 0 {
+                    unsafe { SetCursor(Some(HCURSOR(cursor as _))) };
+                }
+                return Some(1);
+            }
+            _ => {}
+        }
+        let at = (lparam.signed_loword() as f32, lparam.signed_hiword() as f32);
+        let (keys, data) = (wparam.loword() as u32, wparam.hiword() as u32);
+        let captured = self.state.renderer.try_borrow().ok().and_then(|r| r.native.captured);
+        let hit = target(at);
+        match button {
+            None => {
+                let id = hit.as_ref().map(|h| h.0);
+                let was = self.state.renderer.try_borrow().ok().and_then(|r| r.native.inside);
+                if was.is_some() && was != id {
+                    leave_inside();
+                }
+                let (id, view, local) = hit?;
+                native(&mut |n| n.inside = Some(id));
+                self.start_tracking_mouse(handle, TME_LEAVE);
+                view.mouse(msg, keys, data, local);
+                captured.map(|_| 0)
+            }
+            Some(true) => {
+                let Some((id, view, local)) = hit else {
+                    // A view's press may have taken the keyboard: the window's own press takes it back.
+                    if unsafe { GetFocus() } != handle {
+                        unsafe { SetFocus(Some(handle)) }.log_err();
+                    }
+                    return None;
+                };
+                if captured.is_none() {
+                    unsafe { SetCapture(handle) };
+                    native(&mut |n| n.captured = Some(id));
+                }
+                view.mouse(msg, keys, data, local);
+                Some(0)
+            }
+            Some(false) => {
+                captured?;
+                let (_, view, local) = hit?;
+                view.mouse(msg, keys, data, local);
+                let held = MK_LBUTTON.0 | MK_RBUTTON.0 | MK_MBUTTON.0 | MK_XBUTTON1.0 | MK_XBUTTON2.0;
+                if keys & held == 0 {
+                    native(&mut |n| n.captured = None);
+                    unsafe { ReleaseCapture().log_err() };
+                }
+                Some(0)
+            }
         }
     }
 

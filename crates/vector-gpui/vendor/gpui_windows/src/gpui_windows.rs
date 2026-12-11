@@ -13,6 +13,7 @@ mod display;
 mod events;
 mod keyboard;
 mod media_layers;
+mod native_views;
 mod platform;
 mod system_notifications;
 mod system_settings;

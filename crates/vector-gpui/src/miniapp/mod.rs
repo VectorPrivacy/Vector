@@ -76,7 +76,7 @@ pub enum Event {
     /// The player window's page: `{ vectorPlayer: 'ended' | 'error', code }`.
     Player(String),
     /// The same news from the player inside the main window: [`inline_open`].
-    #[cfg_attr(not(any(target_os = "macos", target_os = "android")), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", target_os = "android", windows)), allow(dead_code))]
     Inline(String),
     /// A page asked for a new window: it opens in the browser instead.
     Browse(String),
@@ -165,7 +165,7 @@ static INLINE_MSG: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None
 
 /// Whether a link card's video can play inside the main window here: elsewhere it pops out.
 pub fn inline_supported() -> bool {
-    cfg!(any(target_os = "macos", target_os = "android")) && std::env::var_os("VECTOR_INLINE_PLAYER").is_none_or(|v| v != "0")
+    cfg!(any(target_os = "macos", target_os = "android", windows)) && std::env::var_os("VECTOR_INLINE_PLAYER").is_none_or(|v| v != "0")
 }
 
 /// Message `msg`'s video at `url`, in the webview below `window`'s drawing, in place of what
@@ -174,14 +174,14 @@ pub fn inline_open(msg: String, url: String, window: gpui::AnyWindowHandle) -> R
     if let Ok(mut m) = INLINE_MSG.lock() {
         *m = Some(msg);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     return host::inline(url, window);
     #[cfg(target_os = "android")]
     {
         let _ = window;
         host::inline(&url)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    #[cfg(not(any(target_os = "macos", target_os = "android", windows)))]
     {
         let _ = (url, window);
         Err(crate::t::miniapp_unsupported().to_string())
