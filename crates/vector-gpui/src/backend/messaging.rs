@@ -509,6 +509,7 @@ pub fn system_lines(chat_id: &str) -> Vec<crate::data::SysLine> {
             via: tag(&e, "invited-label")
                 .filter(|l| !l.is_empty())
                 .zip(tag(&e, "invited-by").as_deref().and_then(vector_core::community::inviter_npub)),
+            timer: tag(&e, "timer").and_then(|t| t.parse().ok()),
             at: e.created_at * 1000,
             id: e.id,
         })

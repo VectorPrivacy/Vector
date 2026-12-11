@@ -59,6 +59,8 @@ pub fn summarize(c: &CommunityV2) -> Value {
             "can_post": vector_core::community::v2::service::can_post(c, &ch.id),
             "locked": ch.locked(),
             "public_until": ch.public_until(),
+            "timer": c.channel_timer(&ch.id),
+            "own_timer": ch.own_timer(),
         })).collect::<Vec<_>>(),
         "categories": VectorCore::categories_json(c),
         "primary_channel": c.primary_channel().map(|ch| bytes_to_hex_32(&ch.id.0)),
@@ -293,7 +295,7 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
         let reply_ref = reply_owned
             .as_ref()
             .map(|(id, a)| (id.as_str(), a.as_str()));
-        let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+        let expiry = vector_core::self_destruct::resolve_channel_send_expiry(&community, &ch, &channel_id);
         if let Some(exp) = expiry {
             extra_tags.push(Tag::expiration(Timestamp::from_secs(exp)));
         }
@@ -365,7 +367,7 @@ pub async fn send_poll(channel_id: String, question: String, labels: Vec<String>
         let (_, epoch) = community.channel_secret(channel);
         let ms = vector_core::clock::now_ms();
         let mut extra_tags = poll.wire_tags(&question);
-        let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+        let expiry = vector_core::self_destruct::resolve_channel_send_expiry(&community, &ch, &channel_id);
         if let Some(exp) = expiry {
             extra_tags.push(Tag::expiration(Timestamp::from_secs(exp)));
         }
@@ -410,7 +412,7 @@ pub async fn send_game_invite(
     let (_, epoch) = community.channel_secret(channel);
     let ms = vector_core::clock::now_ms();
     let mut tags = vector_core::xdc_state::invite::channel_tags(&inv, &file);
-    let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+    let expiry = vector_core::self_destruct::resolve_channel_send_expiry(&community, &ch, &channel_id);
     if let Some(exp) = expiry {
         tags.push(Tag::expiration(Timestamp::from_secs(exp)));
     }
@@ -1701,6 +1703,9 @@ pub struct ChannelSave {
     pub details: Option<ChannelDetails>,
     /// (kind, target id, allow, deny), bits as decimal strings.
     pub overwrite: Option<(String, Option<String>, String, String)>,
+    /// A new Self-Destruct Timer: a Channel's own (`None` inherits, 0 forever) or a Category's.
+    pub timer: Option<Option<u64>>,
+    pub category: bool,
 }
 
 pub struct ChannelDetails {
@@ -1722,6 +1727,10 @@ pub async fn save_channel(community_id: String, channel_id: String, save: Channe
                     .await
                     .map_err(|e| e.to_string())?;
             }
+        }
+        if let Some(secs) = save.timer {
+            let set = if save.category { VectorCore.set_category_timer(id, ch, secs).await } else { VectorCore.set_channel_timer(id, ch, secs).await };
+            set.map_err(|e| e.to_string())?;
         }
         if let Some((kind, target, allow, deny)) = save.overwrite {
             VectorCore

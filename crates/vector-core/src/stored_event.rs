@@ -68,6 +68,8 @@ pub enum SystemEventType {
     WallpaperChanged = 3,
     WallpaperRemoved = 4,
     PinsModified = 5,
+    /// A Channel's Self-Destruct Timer moved; a `timer` tag carries the seconds, 0 = off.
+    TimerChanged = 6,
 }
 
 impl SystemEventType {
@@ -79,6 +81,7 @@ impl SystemEventType {
             SystemEventType::WallpaperChanged => format!("{} changed the wallpaper", display_name),
             SystemEventType::WallpaperRemoved => format!("{} removed the wallpaper", display_name),
             SystemEventType::PinsModified => format!("{} modified the Pins", display_name),
+            SystemEventType::TimerChanged => format!("{} changed the Self-Destruct Timer", display_name),
         }
     }
 

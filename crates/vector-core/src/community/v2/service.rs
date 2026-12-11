@@ -411,9 +411,9 @@ pub async fn send_reaction<T: Transport + ?Sized>(
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
     refuse_while_timed_out(community, &author_pk)?;
     refuse_unless_reacting(community, channel_id, &author_pk)?;
+    let expiration = crate::self_destruct::target_expiry(target_id_hex).await;
     let at_ms = next_send_ms();
-    let rumor =
-        chat::build_reaction_rumor(author_pk, channel_id, epoch, target_id_hex, target_author_hex, target_kind, emoji_content, emoji, at_ms);
+    let rumor = chat::build_reaction_rumor_until(author_pk, channel_id, epoch, target_id_hex, target_author_hex, target_kind, emoji_content, emoji, expiration, at_ms);
     publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
 
@@ -10256,6 +10256,99 @@ pub async fn rename_category<T: Transport + ?Sized>(transport: &T, community: &C
     .await
 }
 
+/// Set a Category's Self-Destruct Timer: `None` or `Some(0)` turns it off.
+pub async fn set_category_timer<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, id: [u8; 32], secs: Option<u64>) -> Result<(), String> {
+    crate::db::scoped(async move {
+        ensure_channel_manager(community, &me_pk()?)?;
+        let current = community.categories.iter().find(|c| c.id == id).ok_or("no such category")?;
+        let mut extra = current.extra.clone();
+        super::community::set_timer_in(&mut extra, secs.filter(|s| *s > 0).map(|s| s.min(super::community::MAX_TIMER_SECS)));
+        let meta = control::CategoryMetadata { name: current.name.clone(), position: current.position.clone(), deleted: None, extra };
+        set_category(transport, community, id, &meta).await?;
+        note_own_timer_edit(community, &id).await;
+        Ok(())
+    })
+    .await
+}
+
+/// Set a Channel's Self-Destruct Timer: `None` inherits its Category's, `Some(0)` keeps
+/// messages forever.
+pub async fn set_channel_timer<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, channel_id: &ChannelId, secs: Option<u64>) -> Result<(), String> {
+    crate::db::scoped(async move {
+        let ch = community.channel(channel_id).ok_or("no such channel")?;
+        let mut meta = ch.metadata();
+        super::community::set_timer_in(&mut meta.extra, secs.map(|s| s.min(super::community::MAX_TIMER_SECS)));
+        edit_channel_metadata(transport, community, channel_id, &meta).await?;
+        note_own_timer_edit(community, &channel_id.0).await;
+        Ok(())
+    })
+    .await
+}
+
+/// The notice rows our own timer edit owes: the fold sees no change once the edit is applied
+/// locally, so it would write none.
+async fn note_own_timer_edit(before: &CommunityV2, eid: &[u8; 32]) {
+    use nostr_sdk::prelude::ToBech32;
+    let Ok(Some(after)) = crate::db::community::load_community_v2(before.id()) else { return };
+    let Ok(me) = me_pk() else { return };
+    let cid_hex = crate::simd::hex::bytes_to_hex_32(&before.id().0);
+    let version = crate::db::community::get_edition_head(&cid_hex, &crate::simd::hex::bytes_to_hex_32(eid)).ok().flatten().map_or(0, |(v, _)| v);
+    let mut heads = TimerHeads::default();
+    heads.insert(*eid, (me.to_bech32().unwrap_or_else(|_| me.to_hex()), now_ms() / 1000, version));
+    for row in timer_rows(before, &after, &heads) {
+        note_timer_changed(row).await;
+    }
+}
+
+/// Who last set a Channel's or Category's metadata, as folded: `(npub, created_at, version)`.
+type TimerHeads = crate::fasthash::FastMap<[u8; 32], (String, u64, u64)>;
+
+/// One notice row: `(channel_hex, timer in force, actor npub, at, row id)`.
+type TimerRow = (String, Option<u64>, String, u64, String);
+
+/// A row for every Channel whose timer in force moved between `before` and `after`, credited to
+/// the edition that moved it: its own, else its Category's.
+fn timer_rows(before: &CommunityV2, after: &CommunityV2, heads: &TimerHeads) -> Vec<TimerRow> {
+    let mut out = Vec::new();
+    for ch in &after.channels {
+        let (was, now) = (before.channel_timer(&ch.id), after.channel_timer(&ch.id));
+        if was == now || (before.channel(&ch.id).is_none() && now.is_none()) {
+            continue;
+        }
+        let own_moved = before.channel(&ch.id).map(ChannelV2::own_timer) != Some(ch.own_timer());
+        let source = if own_moved || ch.own_timer().is_some() { Some(ch.id.0) } else { ch.category() };
+        let Some(src) = source else { continue };
+        let Some((npub, at, version)) = heads.get(&src) else { continue };
+        let ch_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
+        let id = format!("timer-{}-{}-v{}", &ch_hex[..16], &crate::simd::hex::bytes_to_hex_32(&src)[..16], version);
+        out.push((ch_hex, now, npub.clone(), *at, id));
+    }
+    out
+}
+
+/// "X set the Self-Destruct Timer": deterministic on (channel, edition), so the publisher's own
+/// row and every fold of the same edition collapse into one.
+async fn note_timer_changed((channel_hex, secs, actor_npub, at_secs, event_id): TimerRow) {
+    let kind = crate::stored_event::SystemEventType::TimerChanged;
+    let timer = secs.unwrap_or(0).to_string();
+    let inserted = crate::db::events::save_system_event_tagged(&event_id, &channel_hex, kind, &actor_npub, at_secs, vec![vec!["timer".into(), timer.clone()]])
+        .await
+        .unwrap_or(false);
+    if inserted {
+        crate::emit_event(
+            "system_event",
+            &serde_json::json!({
+                "conversation_id": channel_hex,
+                "event_id": event_id,
+                "event_type": kind.as_u8(),
+                "member_pubkey": actor_npub,
+                "created_at_ms": at_secs.min(crate::clock::now_secs()) * 1000,
+                "timer": timer,
+            }),
+        );
+    }
+}
+
 /// Delete a Category: terminal. Its Channels keep pointing at it and render uncategorized.
 pub async fn delete_category<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, id: [u8; 32]) -> Result<(), String> {
     crate::db::scoped(async move {
@@ -12970,6 +13063,9 @@ async fn persist_control<T: Transport + ?Sized>(transport: &T, community: &Commu
                 Err(e) => crate::log_warn!("[pins] fold persist failed: {e}"),
             }
         }
+        for row in &fold.timer_rows {
+            note_timer_changed(row.clone()).await;
+        }
         // Roster/banlist moves are invisible in the returned community (they live in
         // their own columns), so callers that key a refresh off `updated` would never
         // repaint a promote/demote/ban. Announce from the single fold point — it covers
@@ -13138,6 +13234,8 @@ struct ControlFold {
     pins_persist: Vec<(String, String, u64, String, u64)>,
     /// Folded Writers ledger heads to persist: `(channel_hex, raw content, version, rebased)`.
     writers_persist: Vec<(String, String, u64, bool)>,
+    /// Channels whose Self-Destruct Timer in force this fold moved.
+    timer_rows: Vec<TimerRow>,
     /// Channels a standing deletion took out, whose history every device drops.
     deleted_channels: Vec<ChannelId>,
     /// Entities whose held edition the Roster now refuses with no authorized edition to step
@@ -13257,6 +13355,7 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
     let mut deleted_channels = Vec::new();
     let mut writers_persist = Vec::new();
     let (mut kept, mut admitted) = (std::collections::HashSet::new(), crate::fasthash::FastSet::default());
+    let mut timer_heads = TimerHeads::default();
     // Pin List eids are one-way HKDF locators, so attribution runs the other
     // direction: precompute every known channel's locator. An eid matching no
     // channel folds nothing this round — once the channel's metadata lands, the
@@ -13431,6 +13530,11 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
         };
 
         let head = group[hi];
+        if is_channel || is_category {
+            use nostr_sdk::prelude::ToBech32;
+            let npub = head.author.to_bech32().unwrap_or_else(|_| head.author.to_hex());
+            timer_heads.insert(*eid, (npub, head.created_at, head.version));
+        }
         heads.push(FoldedHead { entity_hex, version: head.version, self_hash: head.self_hash, inner_id: head.inner_id, author: head.author.to_bytes(), rebased });
         if is_meta {
             if let Ok(meta) = serde_json::from_str::<control::CommunityMetadata>(&head.content) {
@@ -13471,7 +13575,8 @@ fn apply_control_fold(community: &CommunityV2, editions: &[ParsedEdition], floor
         }
     }
     changed |= unseal_held(&mut out);
-    ControlFold { updated: changed.then_some(out), heads, gapped, pins_persist, writers_persist, deleted_channels, kept, admitted }
+    let timer_rows = if changed { timer_rows(community, &out, &timer_heads) } else { Vec::new() };
+    ControlFold { updated: changed.then_some(out), heads, gapped, pins_persist, writers_persist, timer_rows, deleted_channels, kept, admitted }
 }
 
 /// Whether a Channel (or, with `category`, a Category) edition's content deletes it.
@@ -26900,6 +27005,49 @@ mod tests {
         publish_marked(&relay, &community, &owner, vsk::CATEGORY, &social, head.version + 1, Some(head.self_hash), &revive).await;
         let peer = folded(&community, &fetch_control(&relay, &community).await);
         assert_eq!(peer.categories.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Mods"]);
+    }
+
+    #[tokio::test]
+    async fn channel_timers_inherit_override_and_note_each_change() {
+        let (_tmp, _guard, owner) = init_test_db();
+        let relay = MemoryRelay::new();
+        let community = create_community(&relay, "Timers", vec!["wss://r".into()], None).await.unwrap();
+        let general = community.channels[0].id;
+        let ops = create_category(&relay, &held_of(&community), "Ops").await.unwrap();
+        let alpha = create_channel_in(&relay, &held_of(&community), "alpha", false, Some(ops)).await.unwrap();
+        let rules = create_channel_in(&relay, &held_of(&community), "rules", false, Some(ops)).await.unwrap();
+        let before = held_of(&community);
+        set_channel_timer(&relay, &held_of(&community), &rules, Some(0)).await.unwrap();
+        set_category_timer(&relay, &held_of(&community), ops, Some(604_800)).await.unwrap();
+        let held = held_of(&community);
+        assert_eq!(held.channel_timer(&alpha), Some(604_800), "a channel inherits its category's timer");
+        assert_eq!(held.channel_timer(&rules), None, "its own 0 keeps forever under a timed category");
+        assert_eq!(held.channel_timer(&general), None);
+        set_channel_timer(&relay, &held_of(&community), &alpha, Some(30)).await.unwrap();
+        assert_eq!(held_of(&community).channel_timer(&alpha), Some(30));
+
+        let timers = |ch: &ChannelId| -> Vec<String> {
+            let mut out: Vec<String> = crate::db::events::get_system_events_for_chat(&crate::simd::hex::bytes_to_hex_32(&ch.0))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|e| e.tags.iter().any(|t| t.len() >= 2 && t[0] == "event-type" && t[1] == "6"))
+                .filter_map(|e| e.tags.iter().find(|t| t.len() >= 2 && t[0] == "timer").map(|t| t[1].clone()))
+                .collect();
+            out.sort();
+            out
+        };
+        assert_eq!(timers(&alpha), vec!["30".to_string(), "604800".to_string()], "one row per change, the category's included");
+        assert!(timers(&rules).is_empty(), "a channel the change didn't move gets no row");
+
+        let eds = fetch_control(&relay, &community).await;
+        let auth = fold_authority(&before, &eds, &Floors::default());
+        let fold = apply_control_fold(&before, &eds, &Floors::default(), &auth);
+        let peer = fold.updated.clone().unwrap();
+        assert_eq!((peer.channel_timer(&alpha), peer.channel_timer(&rules)), (Some(30), None), "a peer folds the same timers");
+        let alpha_hex = crate::simd::hex::bytes_to_hex_32(&alpha.0);
+        let rows: Vec<_> = fold.timer_rows.iter().map(|r| (r.0.clone(), r.1, r.2.clone())).collect();
+        use nostr_sdk::prelude::ToBech32;
+        assert_eq!(rows, vec![(alpha_hex, Some(30), owner.public_key().to_bech32().unwrap())], "a peer's fold notes what moved, credited to its signer");
     }
 
     /// One marked edition at an explicit version and predecessor.

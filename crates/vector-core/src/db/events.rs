@@ -535,6 +535,18 @@ pub async fn save_system_event_by_id(
     save_system_event_at(event_id, conversation_id, event_type, member_npub, member_name, now_secs, None, None).await
 }
 
+/// [`save_system_event_at`] with `extra` tags after the standard ones.
+pub async fn save_system_event_tagged(
+    event_id: &str,
+    conversation_id: &str,
+    event_type: crate::stored_event::SystemEventType,
+    member_npub: &str,
+    created_at_secs: u64,
+    extra: Vec<Vec<String>>,
+) -> Result<bool, String> {
+    save_system_event_inner(event_id, conversation_id, event_type, member_npub, None, created_at_secs, None, None, extra).await
+}
+
 /// Like [`save_system_event_by_id`] but stamps `created_at` from the event's own authenticated timestamp
 /// (clamped to not exceed local now, since the inner author sets it) so a HISTORICALLY-synced presence
 /// (join/leave) sorts at the time it happened, not at ingest-time now. `received_at` stays local now.
@@ -550,6 +562,21 @@ pub async fn save_system_event_at(
     // Stored as queryable tags so per-link join counts fall out of a tag scan.
     invited_by: Option<&str>,
     invited_label: Option<&str>,
+) -> Result<bool, String> {
+    save_system_event_inner(event_id, conversation_id, event_type, member_npub, member_name, created_at_secs, invited_by, invited_label, Vec::new()).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn save_system_event_inner(
+    event_id: &str,
+    conversation_id: &str,
+    event_type: crate::stored_event::SystemEventType,
+    member_npub: &str,
+    member_name: Option<&str>,
+    created_at_secs: u64,
+    invited_by: Option<&str>,
+    invited_label: Option<&str>,
+    extra: Vec<Vec<String>>,
 ) -> Result<bool, String> {
     // A blank conversation id is a caller bug, never a conversation. Left to
     // `get_or_create_chat_id` it MINTS a chat row keyed by "" — and since the
@@ -582,6 +609,7 @@ pub async fn save_system_event_at(
             tags.push(vec!["invited-label".to_string(), l.to_string()]);
         }
     }
+    tags.extend(extra);
     let tags_json = serde_json::to_string(&tags)
         .map_err(|e| format!("Failed to serialize tags: {}", e))?;
 

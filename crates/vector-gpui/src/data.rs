@@ -195,6 +195,10 @@ pub struct Channel {
     pub my_permissions: Option<String>,
     /// When a Private Channel stopped being public, in ms.
     pub public_until: Option<u64>,
+    /// The Self-Destruct Timer in force, in seconds.
+    pub timer: Option<u64>,
+    /// Its own timer: `None` inherits the Category's, `Some(0)` keeps forever.
+    pub own_timer: Option<u64>,
 }
 
 /// Why a post collapses to a one-line placeholder.
@@ -248,6 +252,8 @@ pub struct Category {
     pub category_id: String,
     #[serde(deserialize_with = "crate::kit::one_line_de")]
     pub name: String,
+    /// The Self-Destruct Timer its Channels inherit, in seconds.
+    pub timer: Option<u64>,
 }
 
 
@@ -697,9 +703,10 @@ impl Store {
         {
             let (id, at) = (chat.id.clone(), chat.messages.last().map_or(0, |m| m.at));
             let npub = chat.messages.iter().rev().find_map(|m| m.npub.clone()).unwrap_or_else(|| id.clone());
-            for kind in 0..6u8 {
+            for kind in 0..7u8 {
                 let via = (kind == 1).then(|| ("Friends".to_string(), npub.clone())); // i18n-exempt: fixture
-                let line = SysLine { id: format!("sys-demo-{kind}"), at: at + 1 + kind as u64, kind, npub: npub.clone(), via };
+                let timer = (kind == 6).then_some(604_800);
+                let line = SysLine { id: format!("sys-demo-{kind}"), at: at + 1 + kind as u64, kind, npub: npub.clone(), via, timer };
                 store.add_system(&id, line);
             }
         }
@@ -1392,10 +1399,12 @@ pub struct SysLine {
     pub npub: String,
     /// The invite link that brought a joiner: its label, and its creator's npub.
     pub via: Option<(String, String)>,
+    /// A timer change's new timer in seconds, 0 when turned off.
+    pub timer: Option<u64>,
 }
 
 /// `systemEventSuffix`, as a sentence with the actor's name in `<b>`.
-pub fn system_text(kind: u8, name: &str, via: Option<&str>, count: u32) -> gpui::SharedString {
+pub fn system_text(kind: u8, name: &str, via: Option<&str>, timer: Option<u64>, count: u32) -> gpui::SharedString {
     let name = crate::kit::escape(name);
     match (kind, via) {
         (0, _) => t::system_left(name),
@@ -1405,8 +1414,27 @@ pub fn system_text(kind: u8, name: &str, via: Option<&str>, count: u32) -> gpui:
         (3, _) => t::system_wallpaper_changed(count, name),
         (4, _) => t::system_wallpaper_removed(count, name),
         (5, _) => t::system_pins_modified(count, name),
+        (6, _) => match timer.filter(|s| *s > 0) {
+            Some(secs) => t::system_timer_set(&*timer_label(secs), name),
+            None => t::system_timer_off(name),
+        },
         _ => format!("<b>{name}</b>").into(),
     }
+}
+
+/// A Self-Destruct Timer in its largest whole unit: "1 Week", "30 Days", "10 Seconds".
+pub fn timer_label(secs: u64) -> gpui::SharedString {
+    const UNITS: [(u64, fn(u64) -> gpui::SharedString); 5] = [
+        (31_536_000, |n| t::self_destruct_years(n)),
+        (604_800, |n| t::self_destruct_weeks(n)),
+        (86_400, |n| t::self_destruct_days(n)),
+        (3_600, |n| t::self_destruct_hours(n)),
+        (60, |n| t::self_destruct_minutes(n)),
+    ];
+    UNITS
+        .iter()
+        .find(|(unit, _)| secs >= *unit && secs % unit == 0)
+        .map_or_else(|| t::self_destruct_seconds(secs), |(unit, f)| f(secs / unit))
 }
 
 /// `MERGEABLE_SYSTEM_EVENTS`: membership never merges, since who joined is the content.

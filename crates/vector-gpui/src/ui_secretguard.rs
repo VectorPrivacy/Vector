@@ -20,7 +20,7 @@ impl VectorApp {
         };
         let timer = if kind == SecretKind::NostrKey {
             Timer::None
-        } else if self.self_destruct.is_some() {
+        } else if self.self_destruct.is_some() || self.channel_timer(&chat).is_some() {
             Timer::On
         } else {
             Timer::Offer

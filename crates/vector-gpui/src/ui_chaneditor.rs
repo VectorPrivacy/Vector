@@ -23,21 +23,24 @@ impl VectorApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (name, topic, view, private, primary) = {
+        let (name, topic, view, private, primary, timer, category_timer) = {
             let store = self.store.borrow();
             let Some(com) = store.community(&community) else { return };
             if is_category {
                 let Some(cat) = com.categories.iter().find(|k| k.category_id == channel) else { return };
-                (cat.name.clone(), String::new(), "chat".to_string(), false, false)
+                (cat.name.clone(), String::new(), "chat".to_string(), false, false, cat.timer.filter(|s| *s > 0), None)
             } else {
                 let Some(ch) = com.channel(&channel) else { return };
                 let view = if ch.view.is_empty() { "chat" } else { ch.view.as_str() };
+                let category_timer = ch.category_id.as_ref().and_then(|k| com.categories.iter().find(|c| &c.category_id == k)).and_then(|c| c.timer);
                 (
                     ch.name.clone(),
                     ch.topic.clone().unwrap_or_default(),
                     view.to_string(),
                     ch.private,
                     com.primary_channel.as_deref() == Some(channel.as_str()),
+                    ch.own_timer,
+                    category_timer,
                 )
             }
         };
@@ -119,7 +122,9 @@ impl VectorApp {
             topic: topic_in,
             view: view.clone(),
             private,
-            saved: Saved { name, topic, view },
+            timer,
+            category_timer,
+            saved: Saved { name, topic, view, timer },
             perms: None,
             target: "everyone".into(),
             draft: (0, 0),
@@ -242,6 +247,7 @@ impl VectorApp {
             Act::Scrolled => m.anchor = None,
             Act::ClearSearch => m.search.update(cx, |t, cx| t.set_text("", cx)),
             Act::View(v) => m.view = v.into(),
+            Act::Timer(secs) => m.timer = secs,
             Act::Private(want) => {
                 if m.busy {
                     return;
@@ -330,6 +336,7 @@ impl VectorApp {
                 m.name.update(cx, |t, cx| t.set_text(&name, cx));
                 m.topic.update(cx, |t, cx| t.set_text(&topic, cx));
                 m.view = m.saved.view.clone();
+                m.timer = m.saved.timer;
                 m.error = None;
                 if let Some(p) = m.perms.as_ref() {
                     m.draft = p.stored(&m.target);
@@ -339,7 +346,8 @@ impl VectorApp {
                 if m.busy || !m.dirty(cx) || !m.valid(cx) {
                     return;
                 }
-                let details = m.overview_dirty(cx).then(|| backend::community::ChannelDetails {
+                let timer = (m.timer != m.saved.timer).then_some(m.timer);
+                let details = m.details_dirty(cx).then(|| backend::community::ChannelDetails {
                     name: m.name.read(cx).text().trim().to_string(),
                     topic: Some(m.topic.read(cx).text().trim().to_string()).filter(|t| !t.is_empty() && !m.is_category),
                     view: m.view.clone(),
@@ -356,11 +364,14 @@ impl VectorApp {
                     name: d.name.clone(),
                     topic: d.topic.clone().unwrap_or_default(),
                     view: d.view.clone(),
+                    timer: m.timer,
                 });
+                let saved_timer = m.timer;
                 let apply = move |m: &mut ChannelEditor| {
                     if let Some(s) = saved {
                         m.saved = s;
                     }
+                    m.saved.timer = saved_timer;
                 };
                 if !live {
                     let (com, ch, target, draft) = (m.community.clone(), m.channel.clone(), m.target.clone(), m.draft);
@@ -375,6 +386,23 @@ impl VectorApp {
                                 x.name = d.name.clone();
                                 x.topic = d.topic.clone();
                                 x.view = d.view.clone();
+                            }
+                        }
+                    }
+                    if let Some(secs) = timer {
+                        let mut store = self.store.borrow_mut();
+                        if let Some(c) = store.communities.edit().iter_mut().find(|c| c.community_id == com) {
+                            if m.is_category {
+                                if let Some(k) = c.categories.iter_mut().find(|k| k.category_id == ch) {
+                                    k.timer = secs;
+                                }
+                            } else if let Some(x) = c.channels.iter_mut().find(|x| x.channel_id == ch) {
+                                x.own_timer = secs;
+                            }
+                            let cats: Vec<(String, Option<u64>)> = c.categories.iter().map(|k| (k.category_id.clone(), k.timer)).collect();
+                            for x in c.channels.iter_mut() {
+                                let inherited = x.category_id.as_ref().and_then(|k| cats.iter().find(|(id, _)| id == k)).and_then(|(_, t)| *t);
+                                x.timer = x.own_timer.or(inherited).filter(|s| *s > 0);
                             }
                         }
                     }
@@ -397,7 +425,7 @@ impl VectorApp {
                     let rx = backend::run(backend::community::save_channel(
                         m.community.clone(),
                         m.channel.clone(),
-                        backend::community::ChannelSave { details, overwrite },
+                        backend::community::ChannelSave { details, overwrite, timer, category: m.is_category },
                     ));
                     self.channel_editor_after(rx, apply, cx);
                 }

@@ -276,7 +276,7 @@ pub(super) async fn dispatch(
             .as_nanos();
         let pending_id = format!("pending-{nanos}");
         let emoji_tags = vector_core::emoji_packs::resolve_outbound_emoji_tags(&content);
-        let self_destruct = vector_core::self_destruct::chat_duration_secs(&channel);
+        let self_destruct = vector_core::self_destruct::channel_duration_secs(&community, &ch, &channel);
         let mut pending = Message {
             id: pending_id.clone(),
             content: content.clone(),

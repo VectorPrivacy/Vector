@@ -216,7 +216,27 @@ pub fn build_reaction_rumor(
     emoji: Option<(&str, &str)>,
     at_ms: u64,
 ) -> UnsignedEvent {
+    build_reaction_rumor_until(author, channel_id, epoch, target_rumor_id_hex, target_author_hex, target_kind, emoji_content, emoji, None, at_ms)
+}
+
+/// [`build_reaction_rumor`] expiring with its target at `expiration` (unix seconds).
+#[allow(clippy::too_many_arguments)]
+pub fn build_reaction_rumor_until(
+    author: PublicKey,
+    channel_id: &ChannelId,
+    epoch: Epoch,
+    target_rumor_id_hex: &str,
+    target_author_hex: &str,
+    target_kind: u16,
+    emoji_content: &str,
+    emoji: Option<(&str, &str)>,
+    expiration: Option<u64>,
+    at_ms: u64,
+) -> UnsignedEvent {
     let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    if let Some(at) = expiration {
+        tags.push(Tag::expiration(Timestamp::from_secs(at)));
+    }
     tags.push(Tag::custom("e", [target_rumor_id_hex.to_string()]));
     tags.push(Tag::custom("p", [target_author_hex.to_string()]));
     tags.push(Tag::custom(

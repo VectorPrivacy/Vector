@@ -70,6 +70,10 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> modified the Pins
    *[other] <b>{ $name }</b> modified the Pins { $count } times
 }
+# <b> marks who changed a channel's Self-Destruct Timer. $duration is the new timer, like "7 Days".
+system-timer-set = <b>{ $name }</b> set the Self-Destruct Timer to { $duration }
+# <b> marks who turned a channel's Self-Destruct Timer off.
+system-timer-off = <b>{ $name }</b> turned off the Self-Destruct Timer
 # Tooltip on the invite link's label in a join line. $name made the link.
 system-via-tip = { $name }'s invite link
 
@@ -155,6 +159,13 @@ chat-menu-wallpaper-remove = Remove Wallpaper
 ## How long new messages last, in the Self-Destruct Timer menu
 
 self-destruct-permanent = Permanent
+# In a Community channel with its own timer: send with the channel's. $duration is how long, like "7 Days".
+self-destruct-channel = Channel Timer ({ $duration })
+# $count is how many years.
+self-destruct-years = { $count ->
+    [one] { $count } Year
+   *[other] { $count } Years
+}
 # $count is how many weeks.
 self-destruct-weeks = { $count ->
     [one] { $count } Week

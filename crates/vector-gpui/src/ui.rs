@@ -4007,6 +4007,7 @@ impl VectorApp {
                         .filter(|l| !l.is_empty())
                         .zip(payload.get("invited_by").and_then(Value::as_str))
                         .map(|(l, by)| (l.to_string(), by.to_string())),
+                    timer: payload.get("timer").and_then(Value::as_str).and_then(|t| t.parse().ok()),
                 };
                 let vias = line.via.is_some();
                 let added = self.store.borrow_mut().add_system(chat, line);
@@ -10852,6 +10853,12 @@ impl VectorApp {
         .detach();
     }
 
+    /// A Community Channel's Self-Destruct Timer, `None` for a DM or an untimed channel.
+    pub(super) fn channel_timer(&self, chat: &str) -> Option<u64> {
+        let store = self.store.borrow();
+        store.community_of(chat)?.channel(chat)?.timer
+    }
+
     /// The timer picker, from a right-click or a long press on Send.
     fn open_send_timer(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
@@ -10896,16 +10903,23 @@ impl VectorApp {
 
     /// The timer's durations, the current one ticked; a pick applies to the next send.
     fn open_self_destruct(&mut self, chat: String, at: gpui::Point<gpui::Pixels>) {
-        let options: [(SharedString, Option<u64>); 8] = [
-            (t::self_destruct_permanent(), None),
+        let policy = self.channel_timer(&chat);
+        let options: [(SharedString, Option<u64>); 9] = [
+            (policy.map_or_else(t::self_destruct_permanent, |p| t::self_destruct_channel(&*data::timer_label(p))), None),
             (t::self_destruct_weeks(1), Some(604_800)),
             (t::self_destruct_days(1), Some(86_400)),
             (t::self_destruct_hours(6), Some(21_600)),
             (t::self_destruct_hours(1), Some(3_600)),
             (t::self_destruct_minutes(5), Some(300)),
             (t::self_destruct_seconds(60), Some(60)),
+            (t::self_destruct_seconds(30), Some(30)),
             (t::self_destruct_seconds(10), Some(10)),
         ];
+        // Only ever shorter than the Channel's, so everyone's messages keep in step.
+        let options: Vec<_> = options.into_iter().filter(|(_, secs)| match (secs, policy) {
+            (Some(s), Some(p)) => *s < p,
+            _ => true,
+        }).collect();
         let current = if self.live { vector_core::self_destruct::chat_duration_secs(&chat) } else { self.self_destruct };
         let items = options
             .iter()
@@ -12036,7 +12050,10 @@ impl VectorApp {
                     self.send_shown || matches!(self.mode, Mode::Edit { .. }) || self.cmd_form.is_some(),
                     self.send_flipped,
                 ),
-                (self.self_destruct, self.send_btn.clone()),
+                (
+                    vector_core::self_destruct::shorter(self.self_destruct, self.open.as_deref().and_then(|c| self.channel_timer(c))),
+                    self.send_btn.clone(),
+                ),
                 &self.rec,
                 {
                     let app = cx.entity().downgrade();
@@ -12373,7 +12390,7 @@ fn system_row(ctx: &timeline::Ctx, index: usize, count: u32) -> AnyElement {
         line.kind == 1
             && ctx.store.community_of(&ctx.chat.id).is_some_and(|c| ctx.store.invite_sight.get(&c.community_id) == Some(&true))
     });
-    let text = data::system_text(line.kind, &name, via.map(|(label, _)| label.as_str()), count);
+    let text = data::system_text(line.kind, &name, via.map(|(label, _)| label.as_str()), line.timer, count);
     let tip = via.map(|(_, by)| t::system_via_tip(ctx.store.chat_name(by, &ctx.chat.id)));
     let open = {
         let (act, id, npub) = (ctx.on_act.clone(), line.id.clone(), line.npub.clone());

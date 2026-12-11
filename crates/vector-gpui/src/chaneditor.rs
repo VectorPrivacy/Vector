@@ -212,7 +212,11 @@ pub struct Saved {
     pub name: String,
     pub topic: String,
     pub view: String,
+    pub timer: Option<u64>,
 }
+
+/// The Self-Destruct Timer steps a manager may pick, in seconds.
+pub const TIMER_STEPS: [u64; 8] = [10, 30, 3_600, 86_400, 604_800, 2_592_000, 7_776_000, 31_536_000];
 
 pub struct ChannelEditor {
     pub community: String,
@@ -227,6 +231,10 @@ pub struct ChannelEditor {
     pub topic: Entity<TextInput>,
     pub view: String,
     pub private: bool,
+    /// A Channel's own timer (`None` inherits, `Some(0)` keeps forever); a Category's (`None` is off).
+    pub timer: Option<u64>,
+    /// The timer a Channel's Category hands it, when it inherits.
+    pub category_timer: Option<u64>,
     pub saved: Saved,
     pub perms: Option<Perms>,
     pub target: String,
@@ -251,6 +259,7 @@ pub enum Act {
     Scrolled,
     ClearSearch,
     View(&'static str),
+    Timer(Option<u64>),
     Private(bool),
     Sync(bool),
     Target(String),
@@ -296,6 +305,11 @@ fn member_label(store: &Store, npub: Option<&str>, hex: &str) -> String {
 
 impl ChannelEditor {
     pub fn overview_dirty(&self, cx: &App) -> bool {
+        self.details_dirty(cx) || self.timer != self.saved.timer
+    }
+
+    /// Name, topic or view: what one metadata edit restates.
+    pub fn details_dirty(&self, cx: &App) -> bool {
         let name = self.name.read(cx).text() != self.saved.name;
         if self.is_category {
             return name;
@@ -450,9 +464,13 @@ impl ChannelEditor {
     pub fn sections(&self) -> Vec<Category> {
         let activated = self.perms.as_ref().is_some_and(|p| p.activated);
         let mut overview = vec![anchor("ch-name", t::channel_editor_section_name, t::channel_editor_section_name_keys)];
+        if self.is_category {
+            overview.push(anchor("ch-timer", t::channel_editor_section_timer, t::channel_editor_section_timer_keys));
+        }
         if !self.is_category {
             overview.push(anchor("ch-topic", t::channel_editor_section_topic, t::channel_editor_section_topic_keys));
             overview.push(anchor("ch-view", t::channel_editor_section_view, t::channel_editor_section_view_keys));
+            overview.push(anchor("ch-timer", t::channel_editor_section_timer, t::channel_editor_section_timer_keys));
             if activated {
                 overview.push(anchor("ch-private", t::channel_editor_section_private, t::channel_editor_section_private_keys));
             }
@@ -536,6 +554,7 @@ fn overview(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> Vec<AnyEle
     )
     .into_any_element()];
     if m.is_category {
+        out.push(timer_block(m, on));
         return out;
     }
     let topic_len = m.topic.read(cx).text().len();
@@ -587,6 +606,7 @@ fn overview(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> Vec<AnyEle
         block(false, div().child(heading(t::channel_editor_section_view())).child(lede(t::channel_editor_opens_as_lede())).child(views))
             .into_any_element(),
     );
+    out.push(timer_block(m, on));
     if m.perms.as_ref().is_some_and(|p| p.activated) {
         let private = m.private;
         let toggle_on = on.clone();
@@ -620,6 +640,41 @@ fn overview(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> Vec<AnyEle
         );
     }
     out
+}
+
+/// The Self-Destruct Timer: a row of steps, the one in force lit.
+fn timer_block(m: &ChannelEditor, on: &OnAct) -> AnyElement {
+    let editable = !m.busy;
+    let mut steps: Vec<(Option<u64>, SharedString)> = Vec::with_capacity(TIMER_STEPS.len() + 2);
+    if m.is_category {
+        steps.push((None, t::channel_editor_timer_off()));
+    } else {
+        let inherited = match m.category_timer {
+            Some(secs) => t::channel_editor_timer_inherit(&*crate::data::timer_label(secs)),
+            None => t::channel_editor_timer_inherit_off(),
+        };
+        steps.push((None, inherited));
+        steps.push((Some(0), t::channel_editor_timer_off()));
+    }
+    steps.extend(TIMER_STEPS.iter().map(|&s| (Some(s), crate::data::timer_label(s))));
+    let row = div().flex().flex_wrap().gap(px(8.)).children(steps.into_iter().map(|(secs, label)| {
+        let lit = m.timer == secs;
+        div()
+            .id(SharedString::from(format!("ce-timer-{}", secs.map_or(-1, |s| s as i64))))
+            .px(px(12.))
+            .py(px(7.))
+            .rounded(px(999.))
+            .border_1()
+            .text_size(px(13.5))
+            .font_weight(FontWeight::MEDIUM)
+            .when(lit, |d| d.border_color(c(PRIMARY)).bg(c(0x0f1d17)).text_color(c(0xe8e8e8)))
+            .when(!lit, |d| d.border_color(c(0x262626)).bg(c(0x0c0c0c)).text_color(c(0xb2b2b2)).hover(|d| d.bg(c(0x131313))))
+            .when(!editable, |d| d.opacity(0.6))
+            .when(editable, |d| d.cursor_pointer().on_click(click(on, move || Act::Timer(secs))))
+            .child(label)
+    }));
+    let lede_text = if m.is_category { t::channel_editor_timer_lede_category() } else { t::channel_editor_timer_lede() };
+    block(false, div().child(heading(t::channel_editor_section_timer())).child(lede(lede_text)).child(row)).into_any_element()
 }
 
 fn tri(m: &ChannelEditor, p: &Perm, live: bool, on: &OnAct) -> impl IntoElement {

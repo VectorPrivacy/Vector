@@ -1867,7 +1867,7 @@ impl VectorCore {
             .layout()
             .0
             .into_iter()
-            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name }))
+            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name, "timer": k.own_timer().filter(|s| *s > 0) }))
             .collect()
     }
 
@@ -5212,6 +5212,20 @@ impl VectorCore {
     pub async fn rename_category(&self, community_id: &str, category_id: &str, name: &str) -> Result<()> {
         let v2 = Self::held_v2(community_id)?;
         crate::community::v2::service::rename_category(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, name).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Category's Self-Destruct Timer in seconds; `None` or 0 turns it off.
+    pub async fn set_category_timer(&self, community_id: &str, category_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        crate::community::v2::service::set_category_timer(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, secs).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Channel's Self-Destruct Timer in seconds: `None` inherits its Category's, 0 keeps
+    /// messages forever.
+    pub async fn set_channel_timer(&self, community_id: &str, channel_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        let channel = crate::community::ChannelId(Self::id32(channel_id, "channel_id")?);
+        crate::community::v2::service::set_channel_timer(&Self::short_transport(), &v2, &channel, secs).await.map_err(VectorError::Other)
     }
 
     /// Delete a Category; its Channels render uncategorized.
