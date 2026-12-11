@@ -35,24 +35,28 @@ fn sized(natural: (f32, f32), display: Option<Size<Pixels>>, min: (f32, f32)) ->
 }
 
 /// A window `natural` image pixels big, on the display `from` is on.
-fn options(natural: (u32, u32), from: &Window, cx: &App) -> WindowOptions {
+fn options(natural: (u32, u32), clip: bool, from: &Window, cx: &App) -> WindowOptions {
     let k = from.scale_factor().max(1.);
     let display = from.display(cx);
     let room = display.as_ref().map(|d| d.bounds().size);
     let min = size(px(240.), px(160.));
-    let fitted = sized((natural.0 as f32 / k, natural.1 as f32 / k), room, (320., 200.));
+    // A clip's window leaves its control bar room for every button.
+    let least = if clip { (480., 270.) } else { (320., 200.) };
+    let fitted = sized((natural.0 as f32 / k, natural.1 as f32 / k), room, least);
     WindowOptions {
         titlebar: Some(TitlebarOptions { title: Some(TITLE.into()), ..Default::default() }),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(display.map(|d| d.id()), fitted, cx))),
         window_min_size: Some(min),
         app_id: Some("io.vectorapp.gpui".into()),
+        // A clip plays at its own rate while another window has the keyboard, as picture in picture does.
+        inactive_frame_interval: if clip { None } else { WindowOptions::default().inactive_frame_interval },
         ..Default::default()
     }
 }
 
 /// The viewer's picture in a window of its own.
 pub fn open_image(hand: crate::viewer::Handoff, from: &Window, cx: &mut App) {
-    let opts = options(hand.shown_size(), from, cx);
+    let opts = options(hand.shown_size(), false, from, cx);
     match cx.open_window(opts, |window, cx| cx.new(|cx| crate::viewer::Viewer::windowed(hand, window, cx))) {
         Ok(handle) => {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
@@ -76,7 +80,7 @@ pub fn refresh_clip(att: &str, cx: &mut App) {
 
 /// A clip in a window of its own; the caller has already popped it in [`crate::video::Videos`].
 pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32), media: Rc<RefCell<Media>>, app: WeakEntity<VectorApp>, from: &Window, cx: &mut App) -> bool {
-    let opts = options(natural, from, cx);
+    let opts = options(natural, true, from, cx);
     let key = att.clone();
     let made = cx.open_window(opts, |window, cx| {
         cx.new(|cx| {

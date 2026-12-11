@@ -221,6 +221,7 @@ impl Viewer {
     pub fn windowed(hand: Handoff, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        cx.observe_window_bounds(window, |_, _, cx| cx.notify()).detach();
         *hand.sink.borrow_mut() = cx.weak_entity();
         let shown = turned(&hand.image, hand.turns);
         let live = hand.stream.as_ref().map(|_| Rc::new(RefCell::new(shown.clone())));
@@ -483,6 +484,15 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.step_stream(window, cx);
+        // Its own window is the picture's area: fitted to this frame's size, not the last measure.
+        if self.windowed {
+            let full = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
+            if self.area != full {
+                self.area = full;
+                self.clamp();
+                self.settled = true;
+            }
+        }
         let me = cx.entity().downgrade();
         let (sw, sh) = self.visual();
         let settled = self.settled;
