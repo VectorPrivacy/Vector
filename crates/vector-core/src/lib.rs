@@ -1484,12 +1484,13 @@ impl VectorCore {
             inbox_relays::send_gift_wrap(&client, &receiver_pubkey, rumor.clone(), expiry_tags.clone())
                 .await.map_err(VectorError::Other)?;
 
+            // Our other devices read our 10050 inbox, which the pool's write relays may not cover.
             let self_wrap_client = client.clone();
             let self_wrap_session = crate::db::current_session();
             db::spawn_bound(async move {
                 if !self_wrap_session.is_live() { return; }
-                if let Ok(wrap) = signer::gift_wrap(&my_public_key, rumor, expiry_tags).await {
-                    let _ = crate::transport_aware(self_wrap_client.send_event(&wrap)).await;
+                if let Err(e) = inbox_relays::send_gift_wrap(&self_wrap_client, &my_public_key, rumor, expiry_tags).await {
+                    crate::log_warn!("[Edit] self copy not sent: {}", e);
                 }
             });
 
