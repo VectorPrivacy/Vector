@@ -1156,7 +1156,7 @@ impl TextInput {
                     .and_then(|html| crate::paste_md::html_to_markdown(&html, &text))
                     .unwrap_or(text)
             } else {
-                text.replace('\n', " ")
+                self.one_line(&text).into_owned()
             };
             self.write(&text, window, cx);
         }
@@ -1314,6 +1314,11 @@ impl TextInput {
         self.redo.clear();
     }
 
+    /// Line breaks as spaces in a field without lines; anything else as given.
+    fn one_line<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.multiline.is_some() { text.into() } else { flatten(text) }
+    }
+
     /// Text the app puts in, an undo step of its own.
     pub fn write(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.alone = true;
@@ -1466,6 +1471,19 @@ impl TextInput {
 }
 
 impl EntityInputHandler for TextInput {
+    /// A one-line field's keyboard shows an action key, so it never offers a line break.
+    fn text_input_configuration(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> gpui::TextInputConfiguration {
+        use gpui::TextInputAction as A;
+        gpui::TextInputConfiguration {
+            input_action: match (self.multiline.is_some(), self.nav) {
+                (true, _) => A::Unspecified,
+                (false, true) => A::Search,
+                (false, false) => A::Done,
+            },
+            ..Default::default()
+        }
+    }
+
     /// The browser's own paste, which carries pictures as well as text.
     fn paste(&mut self, item: gpui::ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
         self.paste_item(Some(item), window, cx);
@@ -1538,6 +1556,15 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.multiline.is_none() && is_breaks(new_text) {
+            // A keyboard's Return committed as text: Enter, as on a hardware key.
+            if self.marked_range.take().is_some() {
+                window.notify_text_input_changed(&self.focus_handle);
+            }
+            return self.send(&Send, window, cx);
+        }
+        let flat = self.one_line(new_text);
+        let new_text = flat.as_ref();
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -1588,6 +1615,8 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let flat = self.one_line(new_text);
+        let new_text = flat.as_ref();
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -1613,8 +1642,11 @@ impl EntityInputHandler for TextInput {
             })
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
         self.selection_reversed = false;
+        self.reveal = true;
 
         window.notify_text_input_changed(&self.focus_handle);
+        // Phone keyboards hold the word being typed as marked text until a space or Enter.
+        cx.emit(InputChanged);
         cx.notify();
     }
 
@@ -2363,6 +2395,22 @@ impl Focusable for TextInput {
 pub struct SendText(pub String);
 /// The text changed.
 pub struct InputChanged;
+
+fn is_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+fn flatten(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(is_break) {
+        return text.into();
+    }
+    text.replace("\r\n", " ").replace(is_break, " ").into()
+}
+
+/// Only line breaks: a keyboard's Return, not text.
+fn is_breaks(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(is_break)
+}
 impl EventEmitter<InputChanged> for TextInput {}
 
 /// A key that would leave the field: Left at its start, Right at its end, Backspace or
@@ -3165,7 +3213,15 @@ mod tab_order {
 
 #[cfg(test)]
 mod spell_tests {
-    use super::{carry_words, px, spell_dots, word_before};
+    use super::{carry_words, flatten, is_breaks, px, spell_dots, word_before};
+
+    #[test]
+    fn one_line_fields_take_no_breaks() {
+        assert!(is_breaks("\n") && is_breaks("\r\n") && is_breaks("\u{2028}"));
+        assert!(!is_breaks("") && !is_breaks("a\n"));
+        assert_eq!(flatten("one\r\ntwo\nthree\u{2029}four"), "one two three four");
+        assert!(matches!(flatten("plain"), std::borrow::Cow::Borrowed("plain")));
+    }
 
     #[test]
     fn autocorrect_touches_prose_only() {

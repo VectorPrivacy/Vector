@@ -7540,6 +7540,11 @@ impl Window {
     /// GPUI itself automatically in order to pass your element its `Bounds` automatically.
     ///
     /// This method should only be called as part of element drawing.
+    /// The margins around a laid-out element, as [`Window::layout_bounds`] leaves them out.
+    pub fn layout_margin(&self, layout_id: LayoutId) -> Edges<Pixels> {
+        self.layout_engine.as_ref().unwrap().layout_margin(layout_id, self.scale_factor())
+    }
+
     pub fn layout_bounds(&mut self, layout_id: LayoutId) -> Bounds<Pixels> {
         self.invalidator.debug_assert_prepaint();
 

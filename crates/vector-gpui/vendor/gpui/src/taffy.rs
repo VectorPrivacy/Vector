@@ -380,6 +380,16 @@ impl TaffyLayoutEngine {
         self.keep_ltr.contains(&id)
     }
 
+    /// The node's margins on screen (left and right swapped where its row is mirrored), none
+    /// negative: what a scroll container's content reaches past the node's own box.
+    pub fn layout_margin(&self, id: LayoutId, scale_factor: f32) -> Edges<Pixels> {
+        let m = self.taffy.layout(id.into()).expect(EXPECT_MESSAGE).margin;
+        let mirrored = layout_rtl() && !self.taffy.parent(id.0).is_some_and(|p| self.keeps_ltr(LayoutId::from(p)));
+        let (left, right) = if mirrored { (m.right, m.left) } else { (m.left, m.right) };
+        let px = |v: f32| Pixels(v.max(0.) / scale_factor);
+        Edges { top: px(m.top), right: px(right), bottom: px(m.bottom), left: px(left) }
+    }
+
     pub fn layout_bounds(&mut self, id: LayoutId, scale_factor: f32) -> Bounds<Pixels> {
         if let Some(layout) = self.absolute_layout_bounds.get(&id).cloned() {
             return layout;

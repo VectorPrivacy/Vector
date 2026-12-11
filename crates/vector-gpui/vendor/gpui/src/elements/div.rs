@@ -2165,6 +2165,18 @@ impl Element for Div {
         if let Some(handle) = self.interactivity.scroll_anchor.as_ref() {
             *handle.last_origin.borrow_mut() = bounds.origin - window.element_offset();
         }
+        // A scroller reaches its children's margins too, so a first or last child's spacing scrolls into view.
+        let scrolls = self.interactivity.scroll_offset.is_some();
+        let mut reach = |window: &mut Window, id: LayoutId, b: &Bounds<Pixels>| {
+            let (min, max) = if scrolls {
+                let m = window.layout_margin(id);
+                (point(b.origin.x - m.left, b.origin.y - m.top), point(b.right() + m.right, b.bottom() + m.bottom))
+            } else {
+                (b.origin, b.bottom_right())
+            };
+            child_min = child_min.min(&min);
+            child_max = child_max.max(&max);
+        };
         let content_size = if request_layout.child_layout_ids.is_empty() {
             bounds.size
         } else if let Some(scroll_handle) = self.interactivity.tracked_scroll_handle.as_ref() {
@@ -2172,16 +2184,14 @@ impl Element for Div {
             state.child_bounds = Vec::with_capacity(request_layout.child_layout_ids.len());
             for child_layout_id in &request_layout.child_layout_ids {
                 let child_bounds = window.layout_bounds(*child_layout_id);
-                child_min = child_min.min(&child_bounds.origin);
-                child_max = child_max.max(&child_bounds.bottom_right());
+                reach(window, *child_layout_id, &child_bounds);
                 state.child_bounds.push(child_bounds);
             }
             (child_max - child_min).into()
         } else {
             for child_layout_id in &request_layout.child_layout_ids {
                 let child_bounds = window.layout_bounds(*child_layout_id);
-                child_min = child_min.min(&child_bounds.origin);
-                child_max = child_max.max(&child_bounds.bottom_right());
+                reach(window, *child_layout_id, &child_bounds);
 
                 if has_prepaint_listener {
                     children_bounds.push(child_bounds);

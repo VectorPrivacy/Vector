@@ -1817,14 +1817,18 @@ pub fn mini(s: &Search, store: &Store, open: &str, members: Vec<AnyElement>, mat
         out.push(mini_label(t::community_section_members(), Some(matched)));
         out.extend(members);
     }
-    let messages = (s.corpus.is_some() && !s.loading).then_some(s.found.total);
-    out.push(div().when(!out.is_empty(), |d| d.mt(px(10.))).child(mini_label(t::search_mini_messages(), messages)).into_any_element());
-    if s.corpus.is_none() || s.loading {
-        out.push(div().px(px(8.)).py(px(8.)).child(reading(s, 18.)).into_any_element());
-    } else if s.found.hits.is_empty() {
-        out.push(div().px(px(8.)).py(px(6.)).text_size(px(12.5)).italic().text_color(c(LIST_TIME)).child(t::search_none()).into_any_element());
-    } else {
+    let read = s.corpus.is_some() && !s.loading;
+    if read && s.found.hits.is_empty() {
+        if out.is_empty() {
+            out.push(div().px(px(8.)).py(px(6.)).text_size(px(12.5)).italic().text_color(c(LIST_TIME)).child(t::search_none()).into_any_element());
+        }
+        return out;
+    }
+    out.push(div().when(!out.is_empty(), |d| d.mt(px(10.))).child(mini_label(t::search_mini_messages(), read.then_some(s.found.total))).into_any_element());
+    if read {
         out.extend(s.found.hits.iter().enumerate().map(|(i, hit)| mini_row(i, hit, s.drawn(hit, store, &mini_look()), i == s.sel, open, store, now, on)));
+    } else {
+        out.push(div().px(px(8.)).py(px(8.)).child(reading(s, 18.)).into_any_element());
     }
     out
 }
