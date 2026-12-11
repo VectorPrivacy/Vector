@@ -63,6 +63,8 @@ pub enum Act {
     Moved,
     /// The pointer on the volume button (0) or the level that pops up over it (1).
     LevelHover(usize, bool),
+    /// Into a window of its own, or that window to the front.
+    PopOut,
 }
 
 pub enum Work {
@@ -170,7 +172,7 @@ pub struct Clip {
     /// The pointer on the volume button, and on the level popped up over it.
     level_hover: [bool; 2],
     /// Decoded for the whole window rather than its row.
-    big: bool,
+    pub big: bool,
     hovered: bool,
     moved: Option<Instant>,
     scrub: Option<f32>,
@@ -278,6 +280,8 @@ pub struct Videos {
     landed: bool,
     /// Clips whose probe failed, by how often they were probed again.
     retried: HashMap<String, u8>,
+    /// Clips in windows of their own, each ticked and drawn by its window alone.
+    popped: HashSet<String>,
 }
 
 struct Resume {
@@ -434,7 +438,43 @@ impl Videos {
                 }
                 false
             }
+            Act::PopOut => false,
         }
+    }
+
+    /// Into a window of its own: decoded for a window, carrying on from where it is.
+    pub fn pop(&mut self, att: &str, input: Option<AudioInputSpec>) {
+        if !self.popped.insert(att.to_string()) {
+            return;
+        }
+        if self.full.as_ref().is_some_and(|(a, _)| a == att) {
+            self.full = None;
+        }
+        if let Some(c) = self.clips.get_mut(att) {
+            c.hovered = false;
+            c.moved = None;
+            c.level_hover = [false; 2];
+        }
+        self.redecode(att, input, true);
+    }
+
+    /// Its window closed: stopped, and back to its row's size.
+    pub fn unpop(&mut self, att: &str) {
+        if !self.popped.remove(att) {
+            return;
+        }
+        self.stop(att);
+        if let Some(c) = self.clips.get_mut(att) {
+            c.big = false;
+            c.hovered = false;
+            c.moved = None;
+            c.scrub = None;
+            c.leveling = false;
+        }
+    }
+
+    pub fn popped(&self, att: &str) -> bool {
+        self.popped.contains(att)
     }
 
     /// Decoded again for the window (`big`) or its row, carrying on from where it is.
@@ -520,7 +560,7 @@ impl Videos {
 
     /// Every clip but `keep` stopped.
     pub fn stop_except(&mut self, keep: Option<&str>) {
-        let ids: Vec<String> = self.clips.keys().filter(|a| Some(a.as_str()) != keep).cloned().collect();
+        let ids: Vec<String> = self.clips.keys().filter(|a| Some(a.as_str()) != keep && !self.popped.contains(*a)).cloned().collect();
         for a in ids {
             self.stop(&a);
         }
@@ -575,7 +615,7 @@ impl Videos {
         self.clips
             .iter()
             .filter(|(a, c)| {
-                c.play.is_none() && !c.playing && !c.loading && c.scrub.is_none() && Some(a.as_str()) != full && self.active.as_deref() != Some(a.as_str())
+                c.play.is_none() && !c.playing && !c.loading && c.scrub.is_none() && Some(a.as_str()) != full && self.active.as_deref() != Some(a.as_str()) && !self.popped.contains(*a)
             })
             .filter_map(|(a, c)| {
                 let bytes = c.frame.iter().chain(c.info.as_ref().and_then(|i| i.poster.as_ref())).map(|i| crate::media::image_bytes(i)).sum();
@@ -611,9 +651,22 @@ impl Videos {
     /// Advances every clip; when the next redraw is wanted: at once (a scrub, a hover, a spinner,
     /// a frame not decoded yet) or when the next decoded frame falls due. None when all are still.
     pub fn tick(&mut self) -> Option<Duration> {
+        self.tick_where(None)
+    }
+
+    /// [`Videos::tick`] for the clips one window draws: `Some(att)` for a clip's own window,
+    /// None for the app, which leaves popped-out clips to theirs. Its frames retire to the caller.
+    pub fn tick_where(&mut self, only: Option<&str>) -> Option<Duration> {
         let mut next: Option<Duration> = None;
         let mut want = |d: Duration| next = Some(next.map_or(d, |n: Duration| n.min(d)));
-        for c in self.clips.values_mut() {
+        let popped = &self.popped;
+        for (att, c) in self.clips.iter_mut() {
+            if match only {
+                Some(only) => only != att,
+                None => popped.contains(att),
+            } {
+                continue;
+            }
             if c.scrub.is_some() {
                 want(Duration::ZERO);
             }
@@ -1143,6 +1196,19 @@ pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
 /// The clip at its fitted size, its controls over it while paused or pointed at.
 /// `radius`: the top corners' and the bottom corners'.
 pub fn view(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: (f32, f32), on: OnAct) -> AnyElement {
+    view_with(id, clip, dim, size, radius, on, Bar { pop: false, full: clip.big })
+}
+
+/// What the control bar offers beyond the row's.
+#[derive(Clone, Copy)]
+pub struct Bar {
+    /// A button that pops the clip out into a window of its own.
+    pub pop: bool,
+    /// The full screen button shows as leaving it.
+    pub full: bool,
+}
+
+pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: (f32, f32), on: OnAct, extra: Bar) -> AnyElement {
     let (top, bottom) = (px(radius.0), px(radius.1));
     let info = clip.info.as_ref();
     let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));
@@ -1160,7 +1226,8 @@ pub fn view(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: 
         format!("{}×", clip.speed)
     };
     let level = if clip.muted { 0. } else { clip.volume };
-    let full = clip.big;
+    let full = extra.full;
+    let o9 = on.clone();
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
     let narrow_level = w < 380. && info.is_some_and(|i| i.audio);
     let button = |icon: &'static str, key: &'static str, label: SharedString, act: Act, on: OnAct| {
@@ -1303,6 +1370,9 @@ pub fn view(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: 
                         Act::Volume,
                     )))
                 })
+                .when(extra.pop && w >= 220., |d| {
+                    d.child(button("ui/media-popout.svg", "vpop", crate::t::media_pop_out(), Act::PopOut, o9))
+                })
                 .child(button(
                     if full { "ui/video-exit-full.svg" } else { "ui/video-full.svg" },
                     "vfull",
@@ -1360,6 +1430,44 @@ pub fn view(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: 
         .children(veil)
         .children(spin)
         .when(shown, |d| d.child(bar))
+        .into_any_element()
+}
+
+/// A clip playing in a window of its own: its poster, dimmed, and a press brings the window up.
+pub fn popped_view(id: &str, clip: &Clip, size: Option<(f32, f32)>, radius: (f32, f32), on: OnAct) -> AnyElement {
+    let info = clip.info.as_ref();
+    let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));
+    let (top, bottom) = (px(radius.0), px(radius.1));
+    let poster = info.and_then(|i| i.poster.clone());
+    div()
+        .id(SharedString::from(format!("video-popped-{id}")))
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .rounded_t(top)
+        .rounded_b(bottom)
+        .overflow_hidden()
+        .bg(gpui::black())
+        .cursor_pointer()
+        .aria_label(crate::t::video_popped_out())
+        .on_click(move |_, w, cx| {
+            cx.stop_propagation();
+            on(Act::PopOut, w, cx)
+        })
+        .children(poster.map(|p| img(p).size_full().object_fit(ObjectFit::Contain).opacity(0.3)))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .child(svg().path("ui/media-popout.svg").size(px(22.)).text_color(white_a(0.85)))
+                .child(div().text_size(px(13.)).text_color(white_a(0.85)).text_center().child(crate::t::video_popped_out())),
+        )
         .into_any_element()
 }
 

@@ -5810,6 +5810,10 @@ impl VectorApp {
                 }
                 self.audio_act(id, att, a, cx)
             }
+            Act::Video(att, crate::video::Act::PopOut) => {
+                let input = self.audio_input(&id, &att);
+                self.pop_clip(att, input, window, cx)
+            }
             Act::Video(att, a) => {
                 if matches!(a, crate::video::Act::Toggle) {
                     self.yield_popout(crate::popout::Kind::Video, &att);
@@ -6416,8 +6420,12 @@ impl VectorApp {
         let w = vw.min(vh * aspect);
         let me = cx.entity().downgrade();
         let key = att.clone();
-        let on: crate::video::OnAct = Rc::new(move |a, _, cx| {
+        let on: crate::video::OnAct = Rc::new(move |a, window, cx| {
             me.update(cx, |app, cx| {
+                if matches!(a, crate::video::Act::PopOut) {
+                    app.pop_clip(key.clone(), input.clone(), window, cx);
+                    return;
+                }
                 app.media.borrow_mut().videos.act(&key, input.clone(), a);
                 cx.notify();
             })
@@ -6433,7 +6441,15 @@ impl VectorApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(crate::video::view(&format!("full-{att}"), clip, false, Some((w, w / aspect)), (0., 0.), on)),
+                    .child(crate::video::view_with(
+                        &format!("full-{att}"),
+                        clip,
+                        false,
+                        Some((w, w / aspect)),
+                        (0., 0.),
+                        on,
+                        crate::video::Bar { pop: crate::mediawin::SUPPORTED, full: clip.big },
+                    )),
             )
             .with_priority(30)
             .into_any_element(),
@@ -6486,7 +6502,15 @@ impl VectorApp {
         });
         let input = embed.unwrap_or_else(|| self.audio_input(&msg, &att));
         let to_full = matches!(act, crate::video::Act::Fullscreen);
+        let prev = self.media.borrow().videos.playing().map(String::from);
         self.media.borrow_mut().videos.act(&att, input, act);
+        // A clip in its own window that this one stopped shows it there.
+        if let Some(prev) = prev
+            && prev != att
+            && self.media.borrow().videos.popped(&prev)
+        {
+            crate::mediawin::refresh_clip(&prev, cx);
+        }
         // A clip in the chat redraws the timeline; one going to or from full screen, the app.
         if to_full || !self.clips_in_timeline(&self.media.borrow()) {
             cx.notify();

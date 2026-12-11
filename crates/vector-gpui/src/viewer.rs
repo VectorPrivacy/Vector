@@ -2,13 +2,16 @@
 //! turned in quarter steps. It opens on the render already on screen and swaps in a full
 //! decode when there is a better one.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, Window, canvas, div, point, px, svg};
+use crate::kit::Tipped as _;
 use crate::pic::img;
 
 use image::Frame;
@@ -42,6 +45,26 @@ impl Full {
 
 pub struct Closed;
 
+/// Sharper copies land on whichever viewer shows the picture now: a popped-out one, once it leaves.
+type Sink = Rc<RefCell<gpui::WeakEntity<Viewer>>>;
+
+/// A viewer's picture as it stands, for a window of its own: nothing decoded again.
+pub struct Handoff {
+    image: Arc<RenderImage>,
+    w: u32,
+    h: u32,
+    turns: u8,
+    stream: Option<crate::media::Stream>,
+    sink: Sink,
+}
+
+impl Handoff {
+    /// Its size as it shows, turns included, in image pixels.
+    pub fn shown_size(&self) -> (u32, u32) {
+        if self.turns % 2 == 1 { (self.h, self.w) } else { (self.w, self.h) }
+    }
+}
+
 /// The longest side a full decode keeps, in pixels.
 const FULL_MAX: (u32, u32) = (4096, 4096);
 const MIN_SCALE: f32 = 0.5;
@@ -74,6 +97,9 @@ pub struct Viewer {
     live: Option<gpui::LiveImage>,
     /// A step of the stream is already due.
     armed: bool,
+    sink: Sink,
+    /// In a window of its own: fitted to it, closed by the window.
+    windowed: bool,
 }
 
 impl EventEmitter<Closed> for Viewer {}
@@ -88,9 +114,11 @@ impl Viewer {
             let side = |p: Pixels| ((f32::from(p) * k).ceil() as u32).clamp(1, FULL_MAX.0);
             (side(v.width), side(v.height))
         };
+        let sink: Sink = Rc::new(RefCell::new(cx.weak_entity()));
         if let Some(full) = open.full.clone() {
             let have = open.image.clone();
-            cx.spawn(async move |this, cx| {
+            let target = sink.clone();
+            cx.spawn(async move |_, cx| {
                 let bytes = if let Some(url) = full.url.clone() {
                     if url.starts_with("https://") {
                         crate::backend::run(crate::backend::inline::image(url)).await.ok().flatten()
@@ -130,6 +158,7 @@ impl Viewer {
                 else {
                     return;
                 };
+                let this = target.borrow().clone();
                 this.update(cx, |v, cx| {
                     let (image, w, h, stream) = match picture {
                         crate::media::Picture::Held(image, w, h) => (Arc::new(image), w, h, None),
@@ -139,7 +168,7 @@ impl Viewer {
                     if (w, h) == (v.w, v.h) {
                         v.image = image;
                         v.shown = turned(&v.image, v.turns);
-                        v.live = stream.as_ref().map(|_| std::rc::Rc::new(std::cell::RefCell::new(v.shown.clone())));
+                        v.live = stream.as_ref().map(|_| Rc::new(RefCell::new(v.shown.clone())));
                         v.stream = stream;
                         cx.notify();
                     }
@@ -178,7 +207,50 @@ impl Viewer {
             stream: None,
             live: None,
             armed: false,
+            sink,
+            windowed: false,
         }
+    }
+
+    /// The picture as it stands, for a window of its own; this viewer closes after.
+    pub fn handoff(&mut self) -> Handoff {
+        Handoff { image: self.image.clone(), w: self.w, h: self.h, turns: self.turns, stream: self.stream.take(), sink: self.sink.clone() }
+    }
+
+    /// The viewer filling a window of its own, on what [`Viewer::handoff`] carried.
+    pub fn windowed(hand: Handoff, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        *hand.sink.borrow_mut() = cx.weak_entity();
+        let shown = turned(&hand.image, hand.turns);
+        let live = hand.stream.as_ref().map(|_| Rc::new(RefCell::new(shown.clone())));
+        Self {
+            focus,
+            shown,
+            image: hand.image,
+            w: hand.w,
+            h: hand.h,
+            turns: hand.turns,
+            scale: 1.,
+            t: point(0., 0.),
+            area: Bounds::default(),
+            drag: None,
+            press: None,
+            opened: Instant::now(),
+            zoomed_at: None,
+            settled: false,
+            stream: hand.stream,
+            live,
+            armed: false,
+            sink: hand.sink,
+            windowed: true,
+        }
+    }
+
+    fn pop_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hand = self.handoff();
+        crate::mediawin::open_image(hand, window, cx);
+        self.close(cx);
     }
 
     /// The stream's due frame swapped into the presented frame, and its next step armed.
@@ -230,14 +302,21 @@ impl Viewer {
         cx.emit(Closed);
     }
 
-    /// The image's box at scale 1: its natural size, no larger than 95% of the window.
+    /// The image's box at scale 1: its natural size, no larger than 95% of the window. A
+    /// window of its own fits it whole, larger too, as the window is the picture's frame.
     fn base(&self) -> (f32, f32) {
         let (w, h) = (self.w.max(1) as f32, self.h.max(1) as f32);
+        // Fitted as it stands, on its side too.
+        let swap = self.windowed && self.turns % 2 == 1;
+        let (w, h) = if swap { (h, w) } else { (w, h) };
+        let room = if self.windowed { 1. } else { 0.95 };
         let (mw, mh) = (
-            f32::from(self.area.size.width) * 0.95,
-            f32::from(self.area.size.height) * 0.95,
+            f32::from(self.area.size.width) * room,
+            f32::from(self.area.size.height) * room,
         );
-        let s = (mw / w).min(mh / h).min(1.);
+        let s = (mw / w).min(mh / h);
+        let s = if self.windowed { s } else { s.min(1.) };
+        let (w, h) = if swap { (h, w) } else { (w, h) };
         (w * s, h * s)
     }
 
@@ -481,7 +560,8 @@ impl Render for Viewer {
         }
         let pct = format!("{}%", (self.scale * 100.).round() as i32);
 
-        let close = round_button("viewer-close")
+        let windowed = self.windowed;
+        let close = (!windowed).then(|| round_button("viewer-close")
             .absolute()
             .top(px(20.))
             .right(px(20.))
@@ -491,10 +571,17 @@ impl Render for Viewer {
                     .path("ui/viewer-close.svg")
                     .size(px(20.))
                     .text_color(c(0xffffff)),
-            );
+            ));
+        let pop = (!windowed && crate::mediawin::SUPPORTED).then(|| {
+            round_button("viewer-popout")
+                .p(px(10.))
+                .tip(crate::t::media_pop_out())
+                .on_click(cx.listener(|v, _, window, cx| v.pop_out(window, cx)))
+                .child(svg().path("ui/media-popout.svg").size_full().text_color(c(0xffffff)))
+        });
         let controls = div()
             .absolute()
-            .top(px(70.))
+            .top(px(if windowed { 20. } else { 70. }))
             .right(px(20.))
             .flex()
             .flex_col()
@@ -509,21 +596,26 @@ impl Render for Viewer {
                             .size_full()
                             .text_color(c(0xffffff)),
                     ),
-            );
+            )
+            .children(pop);
 
         div()
             .id("image-viewer")
             .track_focus(&self.focus)
             .absolute()
             .inset_0()
-            .bg(gpui::black().opacity(0.95))
+            .bg(gpui::black().opacity(if windowed { 1. } else { 0.95 }))
             .font_family(INTER)
-            .cursor(gpui::CursorStyle::PointingHand)
+            .when(!windowed, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .occlude()
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|v, e: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" {
-                    v.close(cx);
+                    if !v.windowed {
+                        v.close(cx);
+                    } else if window.is_fullscreen() {
+                        window.toggle_fullscreen();
+                    }
                 }
                 cx.stop_propagation();
             }))
@@ -557,6 +649,7 @@ impl Render for Viewer {
                         cx.notify();
                     } else if let Some((_, dragged)) = v.press.take()
                         && !dragged
+                        && !v.windowed
                     {
                         v.close(cx);
                     }
@@ -580,7 +673,7 @@ impl Render for Viewer {
                     .child(measure)
                     .child(picture),
             )
-            .child(close)
+            .children(close)
             .child(controls)
             .child(pill(pct, zoom).bottom(px(20.)))
             .child(pill(crate::t::viewer_scroll_zoom(), tip).top(px(20.)))

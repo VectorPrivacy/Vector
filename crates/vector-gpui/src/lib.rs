@@ -150,6 +150,7 @@ mod paste_md {
 mod pic;
 mod picker;
 mod policies;
+mod mediawin;
 mod popout;
 mod soundcloud;
 mod preview;

@@ -41,6 +41,10 @@ video-unmute = Unmute
 video-volume = Volume
 video-full-screen = Full screen
 video-exit-full-screen = Exit full screen
+# Opens a picture or video in a separate window of its own.
+media-pop-out = Pop out
+# Shown over a video while it plays in a separate window.
+video-popped-out = Playing in its own window
 
 ## Turning a voice message into text
 

@@ -43,7 +43,8 @@ impl VectorApp {
         let Some(prev) = prev.map(String::from) else { return };
         let mut media = self.media.borrow_mut();
         let audio = media.audio.playing().map(String::from);
-        let video = media.videos.playing().map(String::from);
+        // A clip in a window of its own plays on there.
+        let video = media.videos.playing().filter(|v| !media.videos.popped(v)).map(String::from);
         let held = self.popout.item.as_ref().map(|i| i.att.clone());
         if self.popout.enabled {
             let in_prev = |att: &str| -> Option<String> {
@@ -99,6 +100,42 @@ impl VectorApp {
         }
         let keep = self.popout.item.as_ref().filter(|i| i.kind == Kind::Video).map(|i| i.att.clone()).or(back);
         media.videos.stop_except(keep.as_deref());
+    }
+
+    /// A clip into a window of its own, or its window to the front.
+    pub(crate) fn pop_clip(&mut self, att: String, input: Option<crate::audio::AudioInputSpec>, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::mediawin::front_clip(&att, cx) {
+            return;
+        }
+        let Some(natural) = self.media.borrow().videos.clip(&att).and_then(|c| c.info.as_ref().map(|i| (i.w, i.h))) else { return };
+        if self.popout.item.as_ref().is_some_and(|i| i.att == att) {
+            self.popout.close();
+        }
+        self.media.borrow_mut().videos.pop(&att, input.clone());
+        let (media, me) = (self.media.clone(), cx.weak_entity());
+        if !crate::mediawin::open_clip(att.clone(), input, natural, media, me, window, cx) {
+            self.media.borrow_mut().videos.unpop(&att);
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// A clip in its own window started or stopped: the floating player and rows follow.
+    pub(crate) fn clip_window_played(&mut self, prev: Option<String>, att: &str, cx: &mut Context<Self>) {
+        self.yield_popout(Kind::Video, att);
+        if let Some(prev) = prev.filter(|p| p != att)
+            && self.media.borrow().videos.popped(&prev)
+        {
+            crate::mediawin::refresh_clip(&prev, cx);
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// A clip's window closed: its row draws it again.
+    pub(crate) fn clip_window_closed(&mut self, cx: &mut Context<Self>) {
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
     }
 
     /// Media starting in the open chat takes the floating player's place when it is the same kind.

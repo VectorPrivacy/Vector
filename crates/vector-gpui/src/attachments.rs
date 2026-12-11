@@ -154,14 +154,14 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     Some(clip) => {
                         let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
                         let size = clip.info.as_ref().map(|i| within(ctx, crate::video::fit(i.w, i.h)));
-                        let view = crate::video::view(
-                            &att.id,
-                            clip,
-                            m.pending,
-                            size,
-                            (8., 8.),
-                            std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Video(aid.clone(), a), w, cx)),
-                        );
+                        let on: crate::video::OnAct = std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Video(aid.clone(), a), w, cx));
+                        // Drawn by its own window alone: its frames live in that window's atlas.
+                        let view = if media.videos.popped(&att.id) {
+                            crate::video::popped_view(&att.id, clip, size, (8., 8.), on)
+                        } else {
+                            let bar = crate::video::Bar { pop: crate::mediawin::SUPPORTED && !m.pending, full: clip.big };
+                            crate::video::view_with(&att.id, clip, m.pending, size, (8., 8.), on, bar)
+                        };
                         let view = if m.mine && m.pending {
                             let (w, h) = size.unwrap_or((crate::video::MAX_W, crate::video::MAX_H * 0.6));
                             div().relative().child(view).child(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h)).into_any_element()
