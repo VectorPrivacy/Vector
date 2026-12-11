@@ -3,7 +3,7 @@
 
 use std::io::Cursor;
 
-use image::{AnimationDecoder, ImageEncoder};
+use image::ImageEncoder;
 
 /// Downscale floor when shrinking an oversized crop to fit a byte cap.
 const MIN_EMOJI_DIM: u32 = 48;
@@ -16,7 +16,7 @@ fn decode_webp_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, Stri
     if let Ok(anim) = crate::shared::animated_webp::Decoder::new(bytes) {
         if anim.frame_count() > 1 {
             if let Ok(frames) = anim
-                .map(|f| f.map(|(rgba, ms)| (rgba, ms.max(20))))
+                .map(|f| f.map(|(rgba, ms)| (rgba, crate::media::browser_delay(ms))))
                 .collect()
             {
                 return Ok(frames);
@@ -32,47 +32,6 @@ fn decode_webp_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, Stri
         .map_err(|e| format!("webp still: {}", e))? // i18n-exempt: decoder diagnostic
         .into_rgba8();
     Ok(vec![(img, 100)])
-}
-
-fn decode_gif_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, String> {
-    let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
-        .map_err(|e| format!("gif decoder: {}", e))?; // i18n-exempt: decoder diagnostic
-    let frames: Vec<image::Frame> = decoder
-        .into_frames()
-        .collect_frames()
-        .map_err(|e| format!("gif frames: {}", e))?; // i18n-exempt: decoder diagnostic
-    Ok(frames.into_iter().map(extract_frame).collect())
-}
-
-fn decode_apng_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, String> {
-    let decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))
-        .map_err(|e| format!("png decoder: {}", e))? // i18n-exempt: decoder diagnostic
-        .apng()
-        .map_err(|e| format!("apng: {}", e))?; // i18n-exempt: decoder diagnostic
-    let frames: Vec<image::Frame> = decoder
-        .into_frames()
-        .collect_frames()
-        .map_err(|e| format!("apng frames: {}", e))?; // i18n-exempt: decoder diagnostic
-    Ok(frames.into_iter().map(extract_frame).collect())
-}
-
-fn decode_static_fallback(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, String> {
-    let mut reader = image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|e| format!("sniff: {}", e))?; // i18n-exempt: decoder diagnostic
-    reader.limits(vector_core::crypto::bounded_image_limits());
-    let img = reader
-        .decode()
-        .map_err(|e| format!("decode: {}", e))? // i18n-exempt: decoder diagnostic
-        .into_rgba8();
-    Ok(vec![(img, 100)])
-}
-
-fn extract_frame(f: image::Frame) -> (image::RgbaImage, u32) {
-    // image::Frame::delay is `Delay` which gives (numer, denom) for ms.
-    let (numer, denom) = f.delay().numer_denom_ms();
-    let dur = numer.checked_div(denom).map_or(100, |d| d.max(20));
-    (f.into_buffer(), dur)
 }
 
 pub struct EmojiCropInput {
@@ -162,6 +121,9 @@ fn crop_and_reencode_blocking(
     let format = if mime.contains("jpeg") || mime.contains("jpg") {
         "jpeg"
     } else if mime.contains("png") {
+        if is_apng(&bytes) {
+            return crop_apng(&bytes, x, y, w, h, max_bytes);
+        }
         "png"
     } else if mime.contains("gif") {
         "gif"
@@ -283,7 +245,7 @@ fn crop_animated_webp(
         .map(|(rgba, duration)| {
             (
                 image::imageops::crop_imm(&rgba, x, y, w, h).to_image(),
-                duration.max(20),
+                duration,
             )
         })
         .collect();
@@ -311,42 +273,199 @@ fn crop_gif(
             return Ok(out);
         }
     }
-    let frames = decode_gif_frames(bytes)?;
-    if frames.is_empty() {
-        return Err("gif: no frames".to_string()); // i18n-exempt: decoder diagnostic
-    }
-    let (fw, fh) = (frames[0].0.width(), frames[0].0.height());
-    validate_crop_bounds(x, y, w, h, fw, fh)?;
+    let cropped = composited_crop(bytes, x, y, w, h)?;
+    encode_within_budget(&cropped, max_bytes, encode_gif)
+}
 
-    let cropped: Vec<(image::RgbaImage, u32)> = frames
-        .into_iter()
-        .map(|(rgba, duration_ms)| {
-            (
-                image::imageops::crop_imm(&rgba, x, y, w, h).to_image(),
-                duration_ms,
-            )
-        })
-        .collect();
-
-    encode_within_budget(&cropped, max_bytes, |scaled| {
-        let mut out = Vec::new();
-        {
-            // Speed 10 = fastest encode at lowest CPU. Emoji-scale GIFs are
-            // small enough that quality difference vs default is negligible.
-            let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(&mut out, 10);
-            encoder
-                .set_repeat(image::codecs::gif::Repeat::Infinite)
-                .map_err(|e| format!("gif repeat: {}", e))?; // i18n-exempt: decoder diagnostic
-            for (rgba, duration_ms) in scaled {
-                let delay = image::Delay::from_numer_denom_ms((*duration_ms).max(20), 1);
-                let frame = image::Frame::from_parts(rgba.clone(), 0, 0, delay);
-                encoder
-                    .encode_frame(frame)
-                    .map_err(|e| format!("gif frame: {}", e))?; // i18n-exempt: decoder diagnostic
-            }
+/// The frames whole on the canvas, each cut to the rectangle, at the delays a browser plays.
+fn composited_crop(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Result<Vec<(image::RgbaImage, u32)>, String> {
+    let mut frames = Vec::new();
+    let mut bounds = Ok(());
+    crate::media::each_frame(bytes, |rgba, ms| {
+        if frames.is_empty() {
+            bounds = validate_crop_bounds(x, y, w, h, rgba.width(), rgba.height());
         }
-        Ok(out)
+        if bounds.is_ok() {
+            frames.push((image::imageops::crop_imm(rgba, x, y, w, h).to_image(), ms));
+        }
     })
+    .ok_or("animation: no frames")?; // i18n-exempt: decoder diagnostic
+    bounds?;
+    Ok(frames)
+}
+
+/// Whole frames, each cleared before the next: a transparent pixel shows nothing beneath it.
+fn encode_gif(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>, String> {
+    let (w, h) = frames[0].0.dimensions();
+    let (w16, h16) = (u16::try_from(w).map_err(|_| "gif: too wide")?, u16::try_from(h).map_err(|_| "gif: too tall")?); // i18n-exempt: decoder diagnostic
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, w16, h16, &[]).map_err(|e| format!("gif: {}", e))?; // i18n-exempt: decoder diagnostic
+        enc.set_repeat(gif::Repeat::Infinite).map_err(|e| format!("gif repeat: {}", e))?; // i18n-exempt: decoder diagnostic
+        for (rgba, ms) in frames {
+            let mut px = rgba.as_raw().clone();
+            // Speed 10: emoji-sized frames, where the palette search's quality gain is invisible.
+            let mut frame = gif::Frame::from_rgba_speed(w16, h16, &mut px, 10);
+            frame.delay = gif_delay_cs(*ms);
+            frame.dispose = gif::DisposalMethod::Background;
+            enc.write_frame(&frame).map_err(|e| format!("gif frame: {}", e))?; // i18n-exempt: decoder diagnostic
+        }
+    }
+    Ok(out)
+}
+
+/// Milliseconds as GIF centiseconds, never down to the 0-1 cs a browser stretches to 100 ms.
+fn gif_delay_cs(ms: u32) -> u16 {
+    ((ms + 5) / 10).clamp(2, u32::from(u16::MAX)) as u16
+}
+
+fn is_apng(bytes: &[u8]) -> bool {
+    let mut dec = png::Decoder::new(Cursor::new(bytes));
+    dec.set_ignore_text_chunk(true);
+    dec.read_info().is_ok_and(|r| r.info().animation_control.is_some_and(|a| a.num_frames > 1))
+}
+
+/// One APNG frame: its region of the canvas and how it lands there.
+struct ApngFrame {
+    rgba: image::RgbaImage,
+    left: u32,
+    top: u32,
+    ms: u32,
+    dispose: png::DisposeOp,
+    blend: png::BlendOp,
+}
+
+/// An APNG keeps its own frame regions, blending and disposal, each clipped to the rectangle
+/// (as `crop_gif` does), so it stays about the size it was. Whole re-encoded frames, shrunk
+/// as needed, when that won't fit the budget or the file can't be cut that way.
+fn crop_apng(bytes: &[u8], x: u32, y: u32, w: u32, h: u32, max_bytes: Option<usize>) -> Result<Vec<u8>, String> {
+    let plays = {
+        let mut dec = png::Decoder::new(Cursor::new(bytes));
+        dec.set_ignore_text_chunk(true);
+        dec.read_info().ok().and_then(|r| r.info().animation_control).map_or(0, |a| a.num_plays)
+    };
+    if let Some(out) = apng_regions(bytes, x, y, w, h).and_then(|f| encode_apng(w, h, plays, &f).ok()) {
+        if max_bytes.is_none_or(|max| out.len() <= max) {
+            return Ok(out);
+        }
+    }
+    let cropped = composited_crop(bytes, x, y, w, h)?;
+    encode_within_budget(&cropped, max_bytes, |scaled| {
+        let (fw, fh) = scaled[0].0.dimensions();
+        encode_apng(fw, fh, plays, &changes(scaled))
+    })
+}
+
+/// Whole frames as the part of each that differs from the one before, laid on unblended.
+fn changes(frames: &[(image::RgbaImage, u32)]) -> Vec<ApngFrame> {
+    let (w, h) = frames[0].0.dimensions();
+    let mut prev: Option<&image::RgbaImage> = None;
+    frames
+        .iter()
+        .map(|(img, ms)| {
+            let (l, t, r, b) = prev.and_then(|p| changed(p, img)).unwrap_or(if prev.is_some() { (0, 0, 1, 1) } else { (0, 0, w, h) });
+            prev = Some(img);
+            ApngFrame {
+                rgba: image::imageops::crop_imm(img, l, t, r - l, b - t).to_image(),
+                left: l,
+                top: t,
+                ms: *ms,
+                dispose: png::DisposeOp::None,
+                blend: png::BlendOp::Source,
+            }
+        })
+        .collect()
+}
+
+/// The box (left, top, right, bottom) holding every pixel that differs; `None` when none does.
+fn changed(a: &image::RgbaImage, b: &image::RgbaImage) -> Option<(u32, u32, u32, u32)> {
+    let w = a.width() as usize;
+    let (mut l, mut t, mut r, mut bot) = (usize::MAX, usize::MAX, 0, 0);
+    for (y, (ra, rb)) in a.as_raw().chunks_exact(w * 4).zip(b.as_raw().chunks_exact(w * 4)).enumerate() {
+        if ra == rb {
+            continue;
+        }
+        let first = ra.chunks_exact(4).zip(rb.chunks_exact(4)).position(|(p, q)| p != q)?;
+        let last = w - 1 - ra.chunks_exact(4).rev().zip(rb.chunks_exact(4).rev()).position(|(p, q)| p != q)?;
+        (l, r) = (l.min(first), r.max(last + 1));
+        (t, bot) = (t.min(y), y + 1);
+    }
+    (t != usize::MAX).then_some((l as u32, t as u32, r as u32, bot as u32))
+}
+
+fn apng_regions(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Option<Vec<ApngFrame>> {
+    let mut dec = png::Decoder::new(Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::normalize_to_color8());
+    dec.set_ignore_text_chunk(true);
+    let mut r = dec.read_info().ok()?;
+    if x.checked_add(w)? > r.info().width || y.checked_add(h)? > r.info().height {
+        return None;
+    }
+    let count = r.info().animation_control?.num_frames;
+    // The default image is a frame only when its own fcTL comes before it.
+    let skip_default = r.info().frame_control.is_none();
+    let mut buf = vec![0u8; r.output_buffer_size()?];
+    let mut frames: Vec<ApngFrame> = Vec::new();
+    for i in 0..count + u32::from(skip_default) {
+        let out = r.next_frame(&mut buf).ok()?;
+        if i == 0 && skip_default {
+            continue;
+        }
+        let fc = r.info().frame_control?;
+        let den = if fc.delay_den == 0 { 100 } else { u32::from(fc.delay_den) };
+        let ms = crate::media::browser_delay(u32::from(fc.delay_num) * 1000 / den);
+        let (fl, ft) = (fc.x_offset, fc.y_offset);
+        let (x0, y0) = (fl.max(x), ft.max(y));
+        let (x1, y1) = (fl.saturating_add(out.width).min(x + w), ft.saturating_add(out.height).min(y + h));
+        if x0 >= x1 || y0 >= y1 {
+            // Wholly outside: its drawing and disposal never touch the rectangle.
+            let prev = frames.last_mut()?;
+            prev.ms = prev.ms.saturating_add(ms);
+            continue;
+        }
+        let (color, _) = r.output_color_type();
+        let rgba = crate::media::to_rgba(&buf[..out.buffer_size()], color, out.width, out.height)?;
+        // A first frame's "dispose to previous" means clear: there is nothing before it.
+        let dispose = if frames.is_empty() && fc.dispose_op == png::DisposeOp::Previous { png::DisposeOp::Background } else { fc.dispose_op };
+        frames.push(ApngFrame {
+            rgba: image::imageops::crop_imm(&rgba, x0 - fl, y0 - ft, x1 - x0, y1 - y0).to_image(),
+            left: x0 - x,
+            top: y0 - y,
+            ms,
+            dispose,
+            blend: fc.blend_op,
+        });
+    }
+    // The first frame must cover the canvas.
+    let first = frames.first()?;
+    (first.left == 0 && first.top == 0 && first.rgba.dimensions() == (w, h)).then_some(frames)
+}
+
+fn encode_apng(w: u32, h: u32, plays: u32, frames: &[ApngFrame]) -> Result<Vec<u8>, String> {
+    let fail = |e: png::EncodingError| format!("apng encode: {}", e); // i18n-exempt: decoder diagnostic
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::High);
+        enc.set_filter(png::Filter::Adaptive);
+        enc.set_animated(frames.len() as u32, plays).map_err(fail)?;
+        let mut wr = enc.write_header().map_err(fail)?;
+        for f in frames {
+            let (fw, fh) = f.rgba.dimensions();
+            wr.set_frame_position(0, 0).map_err(fail)?;
+            wr.set_frame_dimension(fw, fh).map_err(fail)?;
+            wr.set_frame_position(f.left, f.top).map_err(fail)?;
+            let (num, den) = if f.ms <= u32::from(u16::MAX) { (f.ms as u16, 1000) } else { ((f.ms / 10).min(u32::from(u16::MAX)) as u16, 100) };
+            wr.set_frame_delay(num, den).map_err(fail)?;
+            wr.set_dispose_op(f.dispose).map_err(fail)?;
+            wr.set_blend_op(f.blend).map_err(fail)?;
+            wr.write_image_data(f.rgba.as_raw()).map_err(fail)?;
+        }
+        wr.finish().map_err(fail)?;
+    }
+    Ok(out)
 }
 
 fn validate_crop_bounds(x: u32, y: u32, w: u32, h: u32, sw: u32, sh: u32) -> Result<(), String> {
@@ -405,4 +524,129 @@ fn encode_static(rgba: &image::RgbaImage, format: &str) -> Result<Vec<u8>, Strin
         _ => return Err(format!("encode: unsupported format {}", format)), // i18n-exempt: decoder diagnostic
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(bytes: &[u8]) -> Vec<(image::RgbaImage, u32)> {
+        let mut out = Vec::new();
+        crate::media::each_frame(bytes, |f, ms| out.push((f.clone(), ms))).expect("animated");
+        out
+    }
+
+    fn cut(bytes: Vec<u8>, mime: &str, (x, y, w, h): (u32, u32, u32, u32), max_bytes: Option<usize>) -> Vec<u8> {
+        crop_and_reencode_blocking(EmojiCropInput { bytes, mime: mime.into(), x, y, w, h }, max_bytes).expect("cropped")
+    }
+
+    /// A 2x2 block stepping across a clear 4x4 canvas, each frame cleared after it shows, at 0 cs.
+    fn stepping_gif() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let palette = [0u8, 0, 0, 255, 0, 0];
+            let mut enc = gif::Encoder::new(&mut out, 4, 4, &palette).unwrap();
+            for (left, top) in [(0, 0), (2, 0), (2, 2)] {
+                let mut f = gif::Frame::from_indexed_pixels(2, 2, vec![1u8; 4], Some(0));
+                (f.left, f.top, f.delay, f.dispose) = (left, top, 0, gif::DisposalMethod::Background);
+                enc.write_frame(&f).unwrap();
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_reencoded_gif_keeps_the_timing_and_clearing_browsers_show() {
+        let src = stepping_gif();
+        let want = frames(&src);
+        // Too small a budget for the lossless cut: the whole-frame re-encode runs.
+        let got = frames(&cut(src, "image/gif", (0, 0, 4, 4), Some(1)));
+        assert_eq!(got.len(), 3);
+        for (i, ((g, gms), (w, wms))) in got.iter().zip(&want).enumerate() {
+            assert_eq!((*gms, *wms), (100, 100), "frame {i}: 0 cs plays as 100 ms");
+            let alpha = |img: &image::RgbaImage| img.pixels().map(|p| p[3]).collect::<Vec<_>>();
+            assert_eq!(alpha(g), alpha(w), "frame {i}: no block left behind");
+        }
+    }
+
+    struct Part {
+        size: (u32, u32),
+        at: (u32, u32),
+        rgba: [u8; 4],
+        delay_ms: u16,
+        dispose: png::DisposeOp,
+        blend: png::BlendOp,
+    }
+
+    fn apng(w: u32, h: u32, parts: &[Part]) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.set_animated(parts.len() as u32, 0).unwrap();
+            let mut wr = enc.write_header().unwrap();
+            for p in parts {
+                wr.set_frame_position(0, 0).unwrap();
+                wr.set_frame_dimension(p.size.0, p.size.1).unwrap();
+                wr.set_frame_position(p.at.0, p.at.1).unwrap();
+                wr.set_frame_delay(p.delay_ms, 1000).unwrap();
+                wr.set_dispose_op(p.dispose).unwrap();
+                wr.set_blend_op(p.blend).unwrap();
+                wr.write_image_data(&p.rgba.repeat((p.size.0 * p.size.1) as usize)).unwrap();
+            }
+            wr.finish().unwrap();
+        }
+        out
+    }
+
+    /// Red, then a translucent green square laid over and put back, then a blue column at x=0.
+    fn sample_apng() -> Vec<u8> {
+        use png::{BlendOp, DisposeOp};
+        apng(6, 4, &[
+            Part { size: (6, 4), at: (0, 0), rgba: [255, 0, 0, 255], delay_ms: 0, dispose: DisposeOp::None, blend: BlendOp::Source },
+            Part { size: (2, 2), at: (1, 1), rgba: [0, 255, 0, 128], delay_ms: 50, dispose: DisposeOp::Previous, blend: BlendOp::Over },
+            Part { size: (1, 4), at: (0, 0), rgba: [0, 0, 255, 255], delay_ms: 50, dispose: DisposeOp::None, blend: BlendOp::Source },
+        ])
+    }
+
+    #[test]
+    fn an_apng_crop_keeps_every_frame_its_timing_and_its_regions() {
+        let src = sample_apng();
+        let before = frames(&src);
+        let out = cut(src.clone(), "image/png", (2, 0, 4, 4), None);
+        assert!(is_apng(&out), "still animated");
+        let after = frames(&out);
+        assert_eq!(after.len(), 2, "the column outside the crop folds into the frame before");
+        assert_eq!(after.iter().map(|f| f.1).collect::<Vec<_>>(), [100, 100], "0 ms plays as 100; 50 + 50");
+        for (i, (img, _)) in after.iter().enumerate() {
+            let want = image::imageops::crop_imm(&before[i].0, 2, 0, 4, 4).to_image();
+            assert_eq!(img.as_raw(), want.as_raw(), "frame {i}");
+        }
+        assert!(out.len() < 2 * src.len(), "regions, not whole frames");
+    }
+
+    #[test]
+    fn an_apng_over_budget_is_still_an_animation() {
+        let src = sample_apng();
+        let before = frames(&src);
+        let after = frames(&cut(src, "image/png", (2, 0, 4, 4), Some(1)));
+        assert_eq!(after.iter().map(|f| f.1).collect::<Vec<_>>(), [100, 50, 50]);
+        for (i, (img, _)) in after.iter().enumerate() {
+            let want = image::imageops::crop_imm(&before[i].0, 2, 0, 4, 4).to_image();
+            assert_eq!(img.as_raw(), want.as_raw(), "frame {i}");
+        }
+    }
+
+    #[test]
+    fn a_still_png_crops_to_a_still() {
+        let mut src = Vec::new();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]))
+            .write_to(&mut Cursor::new(&mut src), image::ImageFormat::Png)
+            .unwrap();
+        let out = cut(src, "image/png", (1, 1, 2, 2), None);
+        assert!(!is_apng(&out));
+        let img = image::load_from_memory(&out).unwrap();
+        assert_eq!((img.width(), img.height()), (2, 2));
+    }
 }

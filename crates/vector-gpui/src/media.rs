@@ -1187,7 +1187,7 @@ impl FrameSource for ApngCanvas<'_> {
 }
 
 /// A decoded PNG frame (8 bits a channel, palettes expanded) as RGBA.
-fn to_rgba(data: &[u8], color: png::ColorType, w: u32, h: u32) -> Option<image::RgbaImage> {
+pub(crate) fn to_rgba(data: &[u8], color: png::ColorType, w: u32, h: u32) -> Option<image::RgbaImage> {
     let px: Vec<u8> = match color {
         png::ColorType::Rgba => data.to_vec(),
         png::ColorType::Rgb => data.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
@@ -1342,7 +1342,7 @@ fn frame_source(bytes: &Arc<Vec<u8>>) -> Option<Box<dyn FrameSource + '_>> {
 }
 
 /// Browsers play a delay of 10 ms or less as 100 ms.
-fn browser_delay(v: u32) -> u32 {
+pub(crate) fn browser_delay(v: u32) -> u32 {
     if v <= 10 { 100 } else { v }
 }
 
@@ -1538,6 +1538,27 @@ impl FrameSource for crate::video::Sequence {
     }
 }
 
+/// Every frame of an animated GIF or APNG whole on its canvas (RGBA) with the delay a browser
+/// plays it for. `None` when the bytes are neither, or the first frame won't decode.
+pub(crate) fn each_frame(bytes: &[u8], mut f: impl FnMut(&image::RgbaImage, u32)) -> Option<()> {
+    fn run(mut s: impl FrameSource, f: &mut impl FnMut(&image::RgbaImage, u32)) -> Option<()> {
+        let mut any = false;
+        while let Some(delay) = s.advance() {
+            any = true;
+            f(&s.take(None), browser_delay(delay));
+        }
+        any.then_some(())
+    }
+    if bytes.starts_with(b"GIF8") {
+        return run(GifCanvas::new(bytes)?, &mut f);
+    }
+    if bytes.starts_with(b"\x89PNG") {
+        ApngCanvas::shape(bytes)?;
+        return run(ApngCanvas::new(bytes)?, &mut f);
+    }
+    None
+}
+
 /// Frames a decoder hands over whole.
 struct Decoded<'a> {
     frames: image::Frames<'a>,
@@ -1645,11 +1666,6 @@ fn frames_of(
     let bgra = frames.bgra();
     let (tw, th) = to(w, h);
     let scale = (tw < w || th < h).then_some((tw.max(1), th.max(1)));
-    // Browsers play 10ms or less as 100ms.
-    let ms = |v: u32| match v {
-        0..=10 => 100,
-        v => v,
-    };
     let mut kept: Vec<ImageFrame> = Vec::new();
     let mut bytes = 0usize;
     let mut stride = 1usize;
@@ -1660,7 +1676,7 @@ fn frames_of(
     };
     // A damaged frame ends the animation there, as browsers play what decodes.
     while let Some(delay) = frames.advance() {
-        let delay = ms(delay);
+        let delay = browser_delay(delay);
         let skip = i % stride != 0;
         i += 1;
         if skip {

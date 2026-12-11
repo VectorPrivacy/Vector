@@ -101,11 +101,13 @@ pub fn crop_gif(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Option<Vec<u8>>
         enc.set_repeat(repeat).ok()?;
         let mut held: Option<gif::Frame<'static>> = None;
         while let Some(f) = dec.read_next_frame().ok()? {
+            // Browsers play 0-1 cs as 10 cs; written out, every player agrees.
+            let delay = if f.delay <= 1 { 10 } else { f.delay };
             let (fl, ft, fw) = (f.left as u32, f.top as u32, f.width as u32);
             let (x0, y0) = (fl.max(x), ft.max(y));
             let (x1, y1) = ((fl + fw).min(x + w), (ft + f.height as u32).min(y + h));
             if x0 >= x1 || y0 >= y1 {
-                held.as_mut()?.delay = held.as_ref()?.delay.saturating_add(f.delay);
+                held.as_mut()?.delay = held.as_ref()?.delay.saturating_add(delay);
                 continue;
             }
             let nw = (x1 - x0) as usize;
@@ -115,7 +117,7 @@ pub fn crop_gif(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Option<Vec<u8>>
                 buffer.extend_from_slice(f.buffer.get(start..start + nw)?);
             }
             let frame = gif::Frame {
-                delay: f.delay,
+                delay,
                 dispose: f.dispose,
                 transparent: f.transparent,
                 needs_user_input: false,
@@ -185,6 +187,22 @@ mod gif_tests {
             let want = image::imageops::crop_imm(&before[i].0, 1, 0, 4, 4).to_image();
             assert_eq!(img.as_raw(), want.as_raw(), "frame {i}");
         }
+    }
+
+    #[test]
+    fn a_zero_delay_is_written_as_the_100_ms_browsers_play() {
+        let mut src = Vec::new();
+        {
+            let mut enc = gif::Encoder::new(&mut src, 2, 2, &[0, 0, 0, 255, 255, 255]).unwrap();
+            for (px, delay) in [(0u8, 0u16), (1, 1), (0, 7)] {
+                let mut f = gif::Frame::from_indexed_pixels(2, 2, vec![px; 4], None);
+                f.delay = delay;
+                enc.write_frame(&f).unwrap();
+            }
+        }
+        let out = crop_gif(&src, 0, 0, 1, 1).expect("croppable");
+        let delays: Vec<u32> = decode(&out).into_iter().map(|(_, d)| d).collect();
+        assert_eq!(delays, [100, 100, 70]);
     }
 
     #[test]
