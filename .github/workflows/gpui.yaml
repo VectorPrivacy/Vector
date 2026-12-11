@@ -146,7 +146,7 @@ jobs:
   # message carries [media-parity]. Frozen frames, shot from the screen (DWM's composition, which
   # a window capture misses), with the visuals and without; the diff and both shots are uploaded.
   media-parity:
-    if: inputs.smoke_only || (github.event_name == 'push' && contains(github.event.head_commit.message, '[media-parity]'))
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[media-parity]')
     runs-on: windows-2022
     defaults:
       run:
@@ -355,11 +355,11 @@ jobs:
             }
             function Native($name) { T "native"; Copy-Item $answer "$out\$name.json"; Get-Content $answer }
             function Center() {
-              $v = (Get-Content $answer | ConvertFrom-Json)[0]
+              $v = (Get-Content "$out\1-playing.json" | ConvertFrom-Json)[0]
               $app.Refresh()
               $p = New-Object U+P
               $p.X = [int]($v[1] + $v[3] / 2); $p.Y = [int]($v[2] + $v[4] / 2)
-              [U]::ClientToScreen([U]::FindWindow("Zed::Window", $null), [ref]$p) | Out-Null
+              [U]::ClientToScreen([U]::FindWindow("Zed::Window", [NullString]::Value), [ref]$p) | Out-Null
               return $p
             }
             T "chat:npub19ayt3q02wpelr3hsswefdgmqh4xfeag7m2kt58xecdxc4c7ejnkq92s7dr"; Start-Sleep 3
@@ -373,7 +373,7 @@ jobs:
             $c = Center
             [U]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep 1
             $q = New-Object U+P; [U]::GetCursorPos([ref]$q) | Out-Null
-            "main $($app.MainWindowHandle) gpui $([U]::FindWindow("Zed::Window", $null)) target $($c.X),$($c.Y) cursor $($q.X),$($q.Y) under $([U]::Under($c.X, $c.Y)) topleft $([U]::Under($c.X - 200, $c.Y - 200))" | Tee-Object "$out\pointer.txt"
+            "main $($app.MainWindowHandle) gpui $([U]::FindWindow("Zed::Window", [NullString]::Value)) target $($c.X),$($c.Y) cursor $($q.X),$($q.Y) under $([U]::Under($c.X, $c.Y)) topleft $([U]::Under($c.X - 200, $c.Y - 200))" | Tee-Object "$out\pointer.txt"
             [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
             Start-Sleep 3
             Shot "2-clicked-a"; Start-Sleep 2; Shot "2-clicked-b"
