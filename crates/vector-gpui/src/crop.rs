@@ -201,10 +201,11 @@ where
     if out.len() <= max_bytes || src_w <= MIN_EMOJI_DIM {
         return Ok(out);
     }
-    let mut w = src_w;
+    let (mut w, mut len) = (src_w, out.len());
     loop {
-        // ~12% smaller per step (~0.77x area) — converges in a couple passes.
-        w = ((w * 88) / 100).max(MIN_EMOJI_DIM);
+        // Bytes follow area: aim just under the cap, at least 3% smaller each pass.
+        let aim = (w as f64 * (max_bytes as f64 / len as f64).sqrt() * 0.97) as u32;
+        w = aim.min(w * 97 / 100).max(MIN_EMOJI_DIM);
         let h = ((w as u64 * src_h as u64) / src_w as u64).max(1) as u32;
         let scaled: Vec<(image::RgbaImage, u32)> = frames
             .iter()
@@ -219,6 +220,7 @@ where
         if out.len() <= max_bytes || w <= MIN_EMOJI_DIM {
             return Ok(out);
         }
+        len = out.len();
     }
 }
 
@@ -294,24 +296,103 @@ fn composited_crop(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Result<Vec<(
     Ok(frames)
 }
 
-/// Whole frames, each cleared before the next: a transparent pixel shows nothing beneath it.
+/// One shared palette, each frame stored as what changed since the one before; a frame is
+/// stored whole, and the one before it cleared, when it turns a shown pixel transparent.
 fn encode_gif(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>, String> {
     let (w, h) = frames[0].0.dimensions();
     let (w16, h16) = (u16::try_from(w).map_err(|_| "gif: too wide")?, u16::try_from(h).map_err(|_| "gif: too tall")?); // i18n-exempt: decoder diagnostic
+    // GIF transparency is on or off.
+    let binary: Vec<image::RgbaImage> = frames
+        .iter()
+        .map(|(f, _)| {
+            let mut f = f.clone();
+            f.pixels_mut().for_each(|p| p[3] = if p[3] < 128 { 0 } else { 255 });
+            f
+        })
+        .collect();
+    let (palette, idx, clear) = index_frames(binary.iter());
+    let n = idx.len();
+    // clears[i]: frame i + 1 (the first again, after the last) hides a pixel frame i shows.
+    let clears: Vec<bool> = (0..n)
+        .map(|i| clear.is_some_and(|t| idx[i].iter().zip(&idx[(i + 1) % n]).any(|(&a, &b)| b == t && a != t)))
+        .collect();
     let mut out = Vec::new();
     {
-        let mut enc = gif::Encoder::new(&mut out, w16, h16, &[]).map_err(|e| format!("gif: {}", e))?; // i18n-exempt: decoder diagnostic
+        let mut flat: Vec<u8> = palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
+        flat.resize(flat.len().max(6), 0);
+        let mut enc = gif::Encoder::new(&mut out, w16, h16, &flat).map_err(|e| format!("gif: {}", e))?; // i18n-exempt: decoder diagnostic
         enc.set_repeat(gif::Repeat::Infinite).map_err(|e| format!("gif repeat: {}", e))?; // i18n-exempt: decoder diagnostic
-        for (rgba, ms) in frames {
-            let mut px = rgba.as_raw().clone();
-            // Speed 10: emoji-sized frames, where the palette search's quality gain is invisible.
-            let mut frame = gif::Frame::from_rgba_speed(w16, h16, &mut px, 10);
-            frame.delay = gif_delay_cs(*ms);
-            frame.dispose = gif::DisposalMethod::Background;
+        for (i, (cur, (_, ms))) in idx.iter().zip(frames).enumerate() {
+            let whole = i == 0 || clears[i] || clears[i - 1];
+            let (l, t, r, b) = if whole { (0, 0, w, h) } else { changed(&idx[i - 1], cur, w as usize, 1).unwrap_or((0, 0, 1, 1)) };
+            let mut frame = gif::Frame {
+                delay: gif_delay_cs(*ms),
+                dispose: if clears[i] { gif::DisposalMethod::Background } else { gif::DisposalMethod::Keep },
+                transparent: clear,
+                left: l as u16,
+                top: t as u16,
+                width: (r - l) as u16,
+                height: (b - t) as u16,
+                ..gif::Frame::default()
+            };
+            frame.buffer = region(cur, w, 1, (l, t, r, b)).into();
             enc.write_frame(&frame).map_err(|e| format!("gif frame: {}", e))?; // i18n-exempt: decoder diagnostic
         }
     }
     Ok(out)
+}
+
+/// Every frame on one palette of at most 256 colours: exact when they hold no more, else
+/// k-means without dithering, which here beat Floyd-Steinberg on both error and size. A clear
+/// pixel keeps an entry of its own, so no edge takes on a half-clear average.
+/// Also the clear pixels' index, if any are.
+fn index_frames<'a>(frames: impl Iterator<Item = &'a image::RgbaImage> + Clone) -> (Vec<[u8; 4]>, Vec<Vec<u8>>, Option<u8>) {
+    use exoquant::{Color, Histogram, Remapper, SimpleColorSpace, ditherer, optimizer::KMeans};
+    let px = |p: &image::Rgba<u8>| if p[3] == 0 { [0; 4] } else { p.0 };
+    let mut exact: std::collections::HashMap<[u8; 4], u8> = std::collections::HashMap::new();
+    let fits = frames.clone().flat_map(|f| f.pixels()).all(|p| {
+        let c = px(p);
+        if exact.contains_key(&c) {
+            return true;
+        }
+        let n = exact.len();
+        n < 256 && exact.insert(c, n as u8).is_none()
+    });
+    if fits {
+        let mut palette = vec![[0u8; 4]; exact.len()];
+        exact.iter().for_each(|(c, &i)| palette[i as usize] = *c);
+        let idx = frames.map(|f| f.pixels().map(|p| exact[&px(p)]).collect()).collect();
+        return (palette, idx, exact.get(&[0; 4]).copied());
+    }
+    let any_clear = exact.contains_key(&[0; 4]) || frames.clone().flat_map(|f| f.pixels()).any(|p| p[3] == 0);
+    let color = |p: &image::Rgba<u8>| Color::new(p[0], p[1], p[2], p[3]);
+    let space = SimpleColorSpace::default();
+    let hist: Histogram = frames.clone().flat_map(|f| f.pixels().filter(|p| p[3] != 0).map(color)).collect();
+    // generate_palette already runs k-means as it splits; another pass empties clusters,
+    // fewer colours for a lower PSNR.
+    let mut palette = exoquant::generate_palette(&hist, &space, &KMeans, 256 - usize::from(any_clear));
+    // An emptied cluster comes back as clear black; it would swallow the pixels mapped to it.
+    palette.retain(|c| c.a != 0);
+    let remap = Remapper::new(&palette, &space, &ditherer::None);
+    let clear = palette.len() as u8;
+    let idx = frames
+        .map(|f| {
+            let mut ix = remap.remap(&f.pixels().map(color).collect::<Vec<_>>(), f.width() as usize);
+            ix.iter_mut().zip(f.pixels()).filter(|(_, p)| p[3] == 0).for_each(|(i, _)| *i = clear);
+            ix
+        })
+        .collect();
+    let mut out: Vec<[u8; 4]> = palette.iter().map(|c| [c.r, c.g, c.b, c.a]).collect();
+    if any_clear {
+        out.push([0; 4]);
+    }
+    (out, idx, any_clear.then_some(clear))
+}
+
+/// The rows of a box cut from a `w`-wide image of `px`-byte pixels.
+fn region(data: &[u8], w: u32, px: usize, (l, t, r, b): (u32, u32, u32, u32)) -> Vec<u8> {
+    let row = w as usize * px;
+    (t..b).flat_map(|y| &data[y as usize * row + l as usize * px..y as usize * row + r as usize * px]).copied().collect()
 }
 
 /// Milliseconds as GIF centiseconds, never down to the 0-1 cs a browser stretches to 100 ms.
@@ -350,43 +431,56 @@ fn crop_apng(bytes: &[u8], x: u32, y: u32, w: u32, h: u32, max_bytes: Option<usi
         }
     }
     let cropped = composited_crop(bytes, x, y, w, h)?;
-    encode_within_budget(&cropped, max_bytes, |scaled| {
-        let (fw, fh) = scaled[0].0.dimensions();
-        encode_apng(fw, fh, plays, &changes(scaled))
-    })
+    encode_within_budget(&cropped, max_bytes, |scaled| encode_apng_indexed(scaled, plays))
 }
 
-/// Whole frames as the part of each that differs from the one before, laid on unblended.
-fn changes(frames: &[(image::RgbaImage, u32)]) -> Vec<ApngFrame> {
+/// One shared palette, each frame stored as what changed since the one before.
+fn encode_apng_indexed(frames: &[(image::RgbaImage, u32)], plays: u32) -> Result<Vec<u8>, String> {
+    let fail = |e: png::EncodingError| format!("apng encode: {}", e); // i18n-exempt: decoder diagnostic
     let (w, h) = frames[0].0.dimensions();
-    let mut prev: Option<&image::RgbaImage> = None;
-    frames
-        .iter()
-        .map(|(img, ms)| {
-            let (l, t, r, b) = prev.and_then(|p| changed(p, img)).unwrap_or(if prev.is_some() { (0, 0, 1, 1) } else { (0, 0, w, h) });
-            prev = Some(img);
-            ApngFrame {
-                rgba: image::imageops::crop_imm(img, l, t, r - l, b - t).to_image(),
-                left: l,
-                top: t,
-                ms: *ms,
-                dispose: png::DisposeOp::None,
-                blend: png::BlendOp::Source,
-            }
-        })
-        .collect()
+    let (palette, idx, _) = index_frames(frames.iter().map(|(f, _)| f));
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Indexed);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_palette(palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>());
+        enc.set_trns(palette.iter().map(|c| c[3]).collect::<Vec<_>>());
+        enc.set_compression(png::Compression::High);
+        // Indices aren't magnitudes: row filters only scramble them (about 25% larger here).
+        enc.set_filter(png::Filter::NoFilter);
+        enc.set_animated(frames.len() as u32, plays).map_err(fail)?;
+        let mut wr = enc.write_header().map_err(fail)?;
+        for (i, (cur, (_, ms))) in idx.iter().zip(frames).enumerate() {
+            let (l, t, r, b) = if i == 0 { (0, 0, w, h) } else { changed(&idx[i - 1], cur, w as usize, 1).unwrap_or((0, 0, 1, 1)) };
+            wr.set_frame_position(0, 0).map_err(fail)?;
+            wr.set_frame_dimension(r - l, b - t).map_err(fail)?;
+            wr.set_frame_position(l, t).map_err(fail)?;
+            let (num, den) = apng_delay(*ms);
+            wr.set_frame_delay(num, den).map_err(fail)?;
+            wr.set_dispose_op(png::DisposeOp::None).map_err(fail)?;
+            wr.set_blend_op(png::BlendOp::Source).map_err(fail)?;
+            wr.write_image_data(&region(cur, w, 1, (l, t, r, b))).map_err(fail)?;
+        }
+        wr.finish().map_err(fail)?;
+    }
+    Ok(out)
 }
 
-/// The box (left, top, right, bottom) holding every pixel that differs; `None` when none does.
-fn changed(a: &image::RgbaImage, b: &image::RgbaImage) -> Option<(u32, u32, u32, u32)> {
-    let w = a.width() as usize;
+fn apng_delay(ms: u32) -> (u16, u16) {
+    if ms <= u32::from(u16::MAX) { (ms as u16, 1000) } else { ((ms / 10).min(u32::from(u16::MAX)) as u16, 100) }
+}
+
+/// The box (left, top, right, bottom) holding every pixel that differs between two `w`-wide
+/// images of `px`-byte pixels; `None` when none does.
+fn changed(a: &[u8], b: &[u8], w: usize, px: usize) -> Option<(u32, u32, u32, u32)> {
     let (mut l, mut t, mut r, mut bot) = (usize::MAX, usize::MAX, 0, 0);
-    for (y, (ra, rb)) in a.as_raw().chunks_exact(w * 4).zip(b.as_raw().chunks_exact(w * 4)).enumerate() {
+    for (y, (ra, rb)) in a.chunks_exact(w * px).zip(b.chunks_exact(w * px)).enumerate() {
         if ra == rb {
             continue;
         }
-        let first = ra.chunks_exact(4).zip(rb.chunks_exact(4)).position(|(p, q)| p != q)?;
-        let last = w - 1 - ra.chunks_exact(4).rev().zip(rb.chunks_exact(4).rev()).position(|(p, q)| p != q)?;
+        let first = ra.chunks_exact(px).zip(rb.chunks_exact(px)).position(|(p, q)| p != q)?;
+        let last = w - 1 - ra.chunks_exact(px).rev().zip(rb.chunks_exact(px).rev()).position(|(p, q)| p != q)?;
         (l, r) = (l.min(first), r.max(last + 1));
         (t, bot) = (t.min(y), y + 1);
     }
@@ -457,7 +551,7 @@ fn encode_apng(w: u32, h: u32, plays: u32, frames: &[ApngFrame]) -> Result<Vec<u
             wr.set_frame_position(0, 0).map_err(fail)?;
             wr.set_frame_dimension(fw, fh).map_err(fail)?;
             wr.set_frame_position(f.left, f.top).map_err(fail)?;
-            let (num, den) = if f.ms <= u32::from(u16::MAX) { (f.ms as u16, 1000) } else { ((f.ms / 10).min(u32::from(u16::MAX)) as u16, 100) };
+            let (num, den) = apng_delay(f.ms);
             wr.set_frame_delay(num, den).map_err(fail)?;
             wr.set_dispose_op(f.dispose).map_err(fail)?;
             wr.set_blend_op(f.blend).map_err(fail)?;
@@ -649,4 +743,44 @@ mod tests {
         let img = image::load_from_memory(&out).unwrap();
         assert_eq!((img.width(), img.height()), (2, 2));
     }
+
+    /// Two 32x32 frames of a 1024-colour gradient, clear down the left edge.
+    fn gradient_apng() -> Vec<u8> {
+        let frame = |shift: u32| {
+            image::RgbaImage::from_fn(32, 32, |x, y| {
+                image::Rgba(if x == 0 { [0; 4] } else { [(x * 8) as u8, (y * 8) as u8, (shift * 40) as u8, 255] })
+            })
+        };
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 32, 32);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_animated(2, 0).unwrap();
+            let mut wr = enc.write_header().unwrap();
+            for i in 0..2 {
+                wr.set_frame_delay(60, 1000).unwrap();
+                wr.write_image_data(frame(i).as_raw()).unwrap();
+            }
+            wr.finish().unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn a_many_coloured_apng_over_budget_goes_to_a_palette_before_it_shrinks() {
+        let src = gradient_apng();
+        let before = frames(&src);
+        let out = cut(src.clone(), "image/png", (0, 0, 32, 32), Some(src.len() * 3 / 4));
+        let info = png::Decoder::new(Cursor::new(&out)).read_info().unwrap().info().clone();
+        assert_eq!((info.color_type, info.width), (png::ColorType::Indexed, 32), "a palette, at full size");
+        let after = frames(&out);
+        assert_eq!(after.iter().map(|f| f.1).collect::<Vec<_>>(), [60, 60]);
+        for ((a, _), (b, _)) in after.iter().zip(&before) {
+            for (p, q) in a.pixels().zip(b.pixels()) {
+                assert_eq!(p[3], q[3], "clear stays clear, solid stays solid");
+                assert!((0..3).all(|c| p[c].abs_diff(q[c]) <= 24), "{p:?} near {q:?}");
+            }
+        }
+    }
 }
+

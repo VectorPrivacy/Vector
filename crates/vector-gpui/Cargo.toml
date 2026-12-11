@@ -89,6 +89,7 @@ qrcodegen = "1.8"
 rqrr = { version = "0.11", default-features = false }
 # The desktop client's image codecs, compiled from its sources (src/simd.rs, src/shared.rs).
 gif = "0.14"
+exoquant = "0.2"
 rayon = "1.11.0"
 # AV1 (AVIF pictures and sequences, AV1 video): the Rust port of dav1d, its assembly included.
 libc = "0.2"
