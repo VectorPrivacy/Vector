@@ -18,6 +18,11 @@ on:
       - 'crates/vector-i18n/**'
       - '.github/workflows/gpui.yaml'
   workflow_dispatch:
+    inputs:
+      smoke_only:
+        description: Run only the Windows inline player smoke
+        type: boolean
+        default: false
   # A release (publish.yaml) builds the updater bundles here, then signs and uploads them itself.
   workflow_call:
     inputs:
@@ -40,7 +45,7 @@ env:
 jobs:
   build:
     # The port's own pull request builds on its pushes already.
-    if: ${{ !inputs.release_tag && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
+    if: ${{ !inputs.release_tag && !inputs.smoke_only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,7 +258,7 @@ jobs:
   # push whose message carries [inline-smoke]: shots while playing, after a real click on the
   # video (pauses it), after a real wheel over it (scrolls the chat), and with it floated away.
   inline-smoke:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[inline-smoke]'))
+    if: inputs.smoke_only || (github.event_name == 'push' && contains(github.event.head_commit.message, '[inline-smoke]'))
     runs-on: windows-2022
     defaults:
       run:
@@ -380,7 +385,7 @@ jobs:
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
   package:
-    if: inputs.release_tag || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
     strategy:
       fail-fast: false
       matrix:
