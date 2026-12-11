@@ -18,6 +18,44 @@ use windows62::core::{HSTRING, IUnknown, Interface, PWSTR};
 
 use super::{Event, emit};
 
+/// `VECTOR_INLINE_TRACE=1`: each step of the player's setup on stderr, and page captures in the temp folder.
+fn tracing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VECTOR_INLINE_TRACE").is_some_and(|v| v != "0"))
+}
+
+macro_rules! trace {
+    ($($a:tt)*) => {
+        if tracing() {
+            eprintln!("[inline] {}", format!($($a)*)); // i18n-exempt: dev log
+        }
+    };
+}
+
+/// Writes what the page shows to `%TEMP%\vector-inline-<name>.png`.
+fn capture(webview: &ICoreWebView2, name: &str) {
+    if !tracing() {
+        return;
+    }
+    use windows62::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
+    use windows62::Win32::UI::Shell::SHCreateStreamOnFileEx;
+    let path = std::env::temp_dir().join(format!("vector-inline-{name}.png")); // i18n-exempt: dev file
+    // SAFETY: a file stream handed to the webview, released when its capture completes.
+    unsafe {
+        let made = SHCreateStreamOnFileEx(&HSTRING::from(path.as_os_str()), (STGM_CREATE | STGM_READWRITE).0, 0x80, true, None);
+        let Ok(stream) = made else { return trace!("capture stream failed") };
+        let name = name.to_string();
+        let keep = stream.clone();
+        let done = webview2_com::CapturePreviewCompletedHandler::create(Box::new(move |r| {
+            trace!("capture {name}: {r:?}");
+            drop(keep);
+            Ok(())
+        }));
+        let r = webview.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &done);
+        trace!("capture start: {r:?}");
+    }
+}
+
 // i18n-exempt: script
 const IPC_SHIM: &str = "Object.defineProperty(window,'ipc',{value:Object.freeze({postMessage:s=>window.chrome.webview.postMessage(s)})});";
 // i18n-exempt: browser switches
@@ -84,11 +122,13 @@ fn with_env(then: impl FnOnce(Result<ICoreWebView2Environment, String>) + 'stati
             &HSTRING::from(dir.as_os_str()),
             &ICoreWebView2EnvironmentOptions::from(options),
             &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |code, env| {
+                trace!("environment ready: {code:?}");
                 done(code.map_err(|e| e.to_string()).and_then(|_| env.ok_or_else(|| "no WebView2 environment".to_string()))); // i18n-exempt: developer error
                 Ok(())
             })),
         )
     };
+    trace!("environment at {}: {started:?}", dir.display());
     if let Err(e) = started {
         let waiting = ENV.with(|en| match std::mem::replace(&mut *en.borrow_mut(), Env::None) {
             Env::Waiting(w) => w,
@@ -171,17 +211,25 @@ impl gpui::CompositedView for Player {
         let mut s = self.state.borrow_mut();
         // SAFETY: the window hands an IDCompositionVisual it keeps alive; we hold a reference too.
         s.target = unsafe { IUnknown::from_raw_borrowed(&visual) }.cloned();
+        trace!("connect: visual {visual:?}, controller {}", s.composition.is_some());
         s.commit = Some(commit);
         wire(&s);
     }
 
     fn place(&self, size: Option<(i32, i32)>) {
         let mut s = self.state.borrow_mut();
+        trace!("place {size:?}");
         s.size = size;
         bounds(&s);
     }
 
     fn mouse(&self, msg: u32, keys: u32, data: u32, at: (i32, i32)) {
+        if msg == 0x0201
+            && let Some(w) = &self.state.borrow().webview
+        {
+            trace!("press at {at:?}");
+            capture(w, "pressed");
+        }
         if let Some(c) = &self.state.borrow().composition {
             // SAFETY: input for our own controller, on the UI thread.
             let _ = unsafe {
@@ -204,7 +252,9 @@ impl gpui::CompositedView for Player {
 fn wire(s: &State) {
     if let (Some(c), Some(t)) = (&s.composition, &s.target) {
         // SAFETY: our controller into the window's visual, committed on its device.
-        if unsafe { c.SetRootVisualTarget(t) }.is_ok()
+        let r = unsafe { c.SetRootVisualTarget(t) };
+        trace!("root visual target: {r:?}");
+        if r.is_ok()
             && let Some(commit) = &s.commit
         {
             commit();
@@ -217,9 +267,11 @@ fn bounds(s: &State) {
     // SAFETY: size and visibility of our own controller.
     unsafe {
         if let Some((w, h)) = s.size {
-            let _ = c.SetBounds(RECT { left: 0, top: 0, right: w, bottom: h });
+            let r = c.SetBounds(RECT { left: 0, top: 0, right: w, bottom: h });
+            trace!("bounds {w}x{h}: {r:?}");
         }
-        let _ = c.SetIsVisible(s.size.is_some());
+        let r = c.SetIsVisible(s.size.is_some());
+        trace!("visible {}: {r:?}", s.size.is_some());
     }
 }
 
@@ -235,6 +287,7 @@ fn create(env: ICoreWebView2Environment, hwnd: HWND, state: Weak<RefCell<State>>
             }
             return Ok(());
         };
+        trace!("controller ready: {code:?}");
         let ready = code.map_err(|e| e.to_string()).and_then(|_| made.ok_or_else(|| "no controller".to_string())); // i18n-exempt: developer error
         match ready.and_then(|c| setup(c, &state, cursor)) {
             Ok(()) => {}
@@ -353,6 +406,40 @@ fn setup(composition: ICoreWebView2CompositionController, state: &Rc<RefCell<Sta
             bounds(&s);
             HSTRING::from(s.page.as_str())
         };
+        if tracing() {
+            webview
+                .add_NavigationCompleted(
+                    &webview2_com::NavigationCompletedEventHandler::create(Box::new(|w, args| {
+                        if let Some(args) = args {
+                            let mut ok = windows62::core::BOOL::default();
+                            let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+                            let _ = args.IsSuccess(&mut ok);
+                            let _ = args.WebErrorStatus(&mut status);
+                            trace!("navigation completed: ok {} status {}", ok.as_bool(), status.0);
+                        }
+                        if let Some(w) = w {
+                            capture(&w, "loaded");
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )
+                .map_err(err)?;
+            webview
+                .add_ProcessFailed(
+                    &webview2_com::ProcessFailedEventHandler::create(Box::new(|_, args| {
+                        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                        if let Some(args) = args {
+                            let _ = args.ProcessFailedKind(&mut kind);
+                        }
+                        trace!("process failed: {}", kind.0);
+                        Ok(())
+                    })),
+                    &mut token,
+                )
+                .map_err(err)?;
+        }
+        trace!("navigate {}", url);
         webview.Navigate(&url).map_err(err)?;
     }
     Ok(())

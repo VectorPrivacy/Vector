@@ -18,6 +18,11 @@ on:
       - 'crates/vector-i18n/**'
       - '.github/workflows/gpui.yaml'
   workflow_dispatch:
+    inputs:
+      smoke_only:
+        description: Run only the Windows inline player smoke
+        type: boolean
+        default: false
   # A release (publish.yaml) builds the updater bundles here, then signs and uploads them itself.
   workflow_call:
     inputs:
@@ -40,7 +45,7 @@ env:
 jobs:
   build:
     # The port's own pull request builds on its pushes already.
-    if: ${{ !inputs.release_tag && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
+    if: ${{ !inputs.release_tag && !inputs.smoke_only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,7 +258,7 @@ jobs:
   # push whose message carries [inline-smoke]: shots while playing, after a real click on the
   # video (pauses it), after a real wheel over it (scrolls the chat), and with it floated away.
   inline-smoke:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[inline-smoke]'))
+    if: inputs.smoke_only || (github.event_name == 'push' && contains(github.event.head_commit.message, '[inline-smoke]'))
     runs-on: windows-2022
     defaults:
       run:
@@ -320,56 +325,71 @@ jobs:
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool GetCursorPos(out P p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+            public static string Under(int x, int y) { P p; p.X = x; p.Y = y; var h = WindowFromPoint(p); var sb = new System.Text.StringBuilder(256); GetClassName(h, sb, 256); return h.ToString() + " " + sb.ToString(); }
           }
           "@
-          $exe = "$env:CARGO_TARGET_DIR\debug\vector-gpui.exe"
-          $ref = "$PWD\reference"
-          $out = "$env:RUNNER_TEMP\inline"
-          $data = "$env:RUNNER_TEMP\vd"
-          $answer = "$env:TEMP\vector-devctl.json"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $app = Start-Process -FilePath $exe -WorkingDirectory $ref -PassThru `
-            -ArgumentList "--fixtures", "$ref\fixtures.json", "--data-dir", $data, "--size", "900x700" `
-            -RedirectStandardOutput "$out\app.log" -RedirectStandardError "$out\app.err"
-          Start-Sleep 25
-          function T($c) { & $exe --data-dir $data "dev:$c"; Start-Sleep -Milliseconds 400 }
-          function Shot($name) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("$out\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose(); $bmp.Dispose()
+          $env:VECTOR_INLINE_TRACE = "1"
+          function Run($tag) {
+            $exe = "$env:CARGO_TARGET_DIR\debug\vector-gpui.exe"
+            $ref = "$PWD\reference"
+            $out = "$env:RUNNER_TEMP\inline\$tag"
+            $data = "$env:RUNNER_TEMP\vd-$tag"
+            $answer = "$env:TEMP\vector-devctl.json"
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            $app = Start-Process -FilePath $exe -WorkingDirectory $ref -PassThru `
+              -ArgumentList "--fixtures", "$ref\fixtures.json", "--data-dir", $data, "--size", "900x700" `
+              -RedirectStandardOutput "$out\app.log" -RedirectStandardError "$out\app.err"
+            Start-Sleep 25
+            function T($c) { & $exe --data-dir $data "dev:$c"; Start-Sleep -Milliseconds 400 }
+            function Shot($name) {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("$out\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+              $g.Dispose(); $bmp.Dispose()
+            }
+            function Native($name) { T "native"; Copy-Item $answer "$out\$name.json"; Get-Content $answer }
+            function Center() {
+              $v = [regex]::Matches((Get-Content -Raw "$out\1-playing.json"), '[\d.]+') | ForEach-Object { [double]$_.Value }
+              $app.Refresh()
+              $p = New-Object U+P
+              $p.X = [int]($v[1] + $v[3] / 2); $p.Y = [int]($v[2] + $v[4] / 2)
+              [U]::ClientToScreen([U]::FindWindow("Zed::Window", [NullString]::Value), [ref]$p) | Out-Null
+              return $p
+            }
+            T "chat:npub19ayt3q02wpelr3hsswefdgmqh4xfeag7m2kt58xecdxc4c7ejnkq92s7dr"; Start-Sleep 3
+            T "raise"; T "idle:3600"; T "bottom"; Start-Sleep 2
+            Shot "0-card"
+            T "ytplay:97a55d29a973a83f670c1f48c92336dd35248f3f744445bd1de09275ca189bdf:dQw4w9WgXcQ"
+            Start-Sleep 15
+            Native "1-playing"
+            Shot "1-playing-a"; Start-Sleep 2; Shot "1-playing-b"
+            T "raise"; Start-Sleep 1
+            $c = Center
+            [U]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep 1
+            $q = New-Object U+P; [U]::GetCursorPos([ref]$q) | Out-Null
+            "main $($app.MainWindowHandle) gpui $([U]::FindWindow("Zed::Window", [NullString]::Value)) target $($c.X),$($c.Y) cursor $($q.X),$($q.Y) under $([U]::Under($c.X, $c.Y)) topleft $([U]::Under($c.X - 200, $c.Y - 200))" | Tee-Object "$out\pointer.txt"
+            [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+            Start-Sleep 3
+            Shot "2-clicked-a"; Start-Sleep 2; Shot "2-clicked-b"
+            foreach ($k in 1..40) { [U]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 50 }
+            Start-Sleep 2
+            Native "3-wheeled"
+            Shot "3-wheeled"
+            T "scroll:-2000"; Start-Sleep 3
+            Native "4-scrolled"
+            Shot "4-scrolled"
+            Stop-Process -Id $app.Id -Force
+            Start-Sleep 2
+            Copy-Item "$env:TEMP\vector-inline-*.png" $out -ErrorAction SilentlyContinue
+            Remove-Item "$env:TEMP\vector-inline-*.png" -ErrorAction SilentlyContinue
           }
-          function Native($name) { T "native"; Copy-Item $answer "$out\$name.json"; Get-Content $answer }
-          function Center() {
-            $v = (Get-Content $answer | ConvertFrom-Json)[0]
-            $app.Refresh()
-            $p = New-Object U+P
-            $p.X = [int]($v[1] + $v[3] / 2); $p.Y = [int]($v[2] + $v[4] / 2)
-            [U]::ClientToScreen($app.MainWindowHandle, [ref]$p) | Out-Null
-            return $p
-          }
-          T "chat:npub19ayt3q02wpelr3hsswefdgmqh4xfeag7m2kt58xecdxc4c7ejnkq92s7dr"; Start-Sleep 3
-          T "raise"; T "idle:3600"; T "bottom"; Start-Sleep 2
-          Shot "0-card"
-          T "ytplay:97a55d29a973a83f670c1f48c92336dd35248f3f744445bd1de09275ca189bdf:dQw4w9WgXcQ"
-          Start-Sleep 15
-          Native "1-playing"
-          Shot "1-playing-a"; Start-Sleep 2; Shot "1-playing-b"
-          $c = Center
-          [U]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep 1
-          [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
-          Start-Sleep 3
-          Shot "2-clicked-a"; Start-Sleep 2; Shot "2-clicked-b"
-          [U]::mouse_event(0x0800, 0, 0, 360, [IntPtr]::Zero)
-          Start-Sleep 2
-          Native "3-wheeled"
-          Shot "3-wheeled"
-          T "scroll:-2000"; Start-Sleep 3
-          Native "4-scrolled"
-          Shot "4-scrolled"
-          Stop-Process -Id $app.Id -Force
+          Run "v2"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -380,7 +400,7 @@ jobs:
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
   package:
-    if: inputs.release_tag || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
     strategy:
       fail-fast: false
       matrix:

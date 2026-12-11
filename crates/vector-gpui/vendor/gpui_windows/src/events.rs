@@ -147,7 +147,12 @@ impl WindowsWindowInner {
             WM_XBUTTONUP => {
                 self.handle_xbutton_msg(handle, wparam, lparam, Self::handle_mouse_up_msg)
             }
-            WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
+            WM_MOUSEWHEEL => {
+                if crate::native_views::tracing() {
+                    eprintln!("[native] wheel {}", wparam.signed_hiword());
+                }
+                self.handle_mouse_wheel_msg(handle, wparam, lparam)
+            }
             WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
             WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
@@ -185,6 +190,10 @@ impl WindowsWindowInner {
         let Ok(renderer) = self.state.renderer.try_borrow() else { return None };
         if renderer.native.is_empty() {
             return None;
+        }
+        if crate::native_views::tracing() && matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) {
+            let at = (lparam.signed_loword() as f32, lparam.signed_hiword() as f32);
+            eprintln!("[native] {msg:#x} at {at:?}: {}", renderer.native.describe(at));
         }
         drop(renderer);
         let native = |f: &mut dyn FnMut(&mut crate::native_views::NativeViews)| {
@@ -254,6 +263,9 @@ impl WindowsWindowInner {
                     }
                     return None;
                 };
+                if crate::native_views::tracing() {
+                    eprintln!("[native] press {msg:#x} to view {id} at {local:?}");
+                }
                 if captured.is_none() {
                     unsafe { SetCapture(handle) };
                     native(&mut |n| n.captured = Some(id));
