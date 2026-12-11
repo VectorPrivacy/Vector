@@ -183,6 +183,11 @@ fn lost_point(qr: &QrCode) -> f64 {
 
 /// `buildCurvyQrSvg` for `text`, encoded as bytes at ECC Q.
 pub fn svg(text: &str) -> Option<String> {
+    svg_on(text, 0.)
+}
+
+/// `svg`, on a white field that pads the code by `pad` times its own side.
+fn svg_on(text: &str, pad: f64) -> Option<String> {
     let qr = encode(text)?;
     let count = qr.size();
     let s = 4.;
@@ -320,19 +325,82 @@ pub fn svg(text: &str) -> Option<String> {
             rounded_square(fx + 2. * s, fy + 2. * s, 3. * s, 1.1 * s)
         );
     }
+    let (p, full) = (size * pad, size * (1. + 2. * pad));
+    let field = if pad > 0. {
+        format!(r##"<rect x="{0}" y="{0}" width="{1}" height="{1}" fill="#fff"/>"##, n(-p), n(full)) // i18n-exempt: SVG markup
+    } else {
+        String::new()
+    };
     Some(format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {sz} {sz}" preserveAspectRatio="xMinYMin meet"><path d="{d}" fill="#000"/>{eyes}<g transform="translate({tx:.2},{ty:.2}) scale({k:.4})">{LOGO_PATHS}</g></svg>"##, // i18n-exempt: SVG markup
-        sz = n(size)
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vp} {vp} {vs} {vs}" preserveAspectRatio="xMinYMin meet">{field}<path d="{d}" fill="#000"/>{eyes}<g transform="translate({tx:.2},{ty:.2}) scale({k:.4})">{LOGO_PATHS}</g></svg>"##, // i18n-exempt: SVG markup
+        vp = n(-p),
+        vs = n(full)
     ))
 }
 
 /// The QR on a transparent canvas `side` device pixels square.
 pub fn image(text: &str, side: u32) -> Option<Arc<RenderImage>> {
-    let svg = svg(text)?;
+    raster(text, side, 0.)
+}
+
+/// The QR and its white tile as one opaque image `side` device pixels square, the code inset
+/// by `pad` of that side. One sprite, so a fade can't show the logo and tile ahead of the code.
+pub fn tile(text: &str, side: u32, pad: f32) -> Option<Arc<RenderImage>> {
+    let inner = 1. - 2. * pad as f64;
+    raster(text, side, if inner > 0. { pad as f64 / inner } else { 0. })
+}
+
+fn raster(text: &str, side: u32, pad: f64) -> Option<Arc<RenderImage>> {
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<(String, u32, u64, Arc<RenderImage>)>> = const { std::cell::RefCell::new(None) };
+    }
+    let hit = LAST.with_borrow(|l| {
+        l.as_ref()
+            .filter(|(t, s, p, _)| t == text && *s == side && *p == pad.to_bits())
+            .map(|(.., img)| img.clone())
+    });
+    if hit.is_some() {
+        return hit;
+    }
+    let svg = svg_on(text, pad)?;
     let r = vector_core::svg::rasterize(svg.as_bytes(), side).ok()?;
     let mut buf = image::RgbaImage::from_raw(r.width, r.height, r.rgba)?;
     for px in buf.chunks_exact_mut(4) {
         px.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
+    let img = Arc::new(RenderImage::new(vec![image::Frame::new(buf)]));
+    LAST.set(Some((text.to_owned(), side, pad.to_bits(), img.clone())));
+    Some(img)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Per-primitive opacity: a faded image composites `a` over whatever sits beneath it.
+    fn faded(under: f64, px: &[u8], a: f64) -> f64 {
+        let (v, alpha) = (px[0] as f64 / 255., px[3] as f64 / 255. * a);
+        v * alpha + under * (1. - alpha)
+    }
+
+    #[test]
+    fn a_fading_tile_never_shows_the_logo_ahead_of_the_code() {
+        let text = "https://vectorapp.io/profile/npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsuxyzz"; // i18n-exempt: test data
+        let side = 320u32;
+        let tile = tile(text, side, 0.05).unwrap();
+        let bytes = tile.as_bytes(0).unwrap();
+        assert_eq!(bytes.len(), (side * side * 4) as usize);
+        assert!(bytes.chunks_exact(4).all(|p| p[3] == 255), "tile must be opaque");
+        assert!(bytes[..4].iter().take(3).all(|&b| b == 255), "padding is white");
+        let a = 0.3;
+        let field = faded(0., &bytes[..4], a);
+        assert!(bytes.chunks_exact(4).all(|p| faded(0., p, a) <= field + 1e-9), "nothing outshines the faded field");
+    }
+
+    #[test]
+    fn a_reopened_code_reuses_its_raster() {
+        let a = tile("vector", 200, 0.05).unwrap();
+        let b = tile("vector", 200, 0.05).unwrap();
+        assert!(Arc::ptr_eq(&a, &b));
+    }
 }

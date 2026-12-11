@@ -19340,8 +19340,9 @@ impl VectorApp {
     }
 
     fn show_profile_qr(&mut self, npub: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let side = (((self.vw * 0.72).min(320.) - 32.) * window.scale_factor()).round() as u32;
-        if let Some(image) = crate::qr::image(&format!("https://vectorapp.io/profile/{npub}"), side) {
+        let tile = (self.vw * 0.72).min(320.);
+        let side = (tile * window.scale_factor()).round() as u32;
+        if let Some(image) = crate::qr::tile(&format!("https://vectorapp.io/profile/{npub}"), side, 16. / tile) {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             self.qr = Some((image, focus));
@@ -22176,8 +22177,9 @@ impl VectorApp {
             }
             Act::ShowQr => {
                 let Some(link) = m.link.clone() else { return };
-                let side = (((self.vw * 0.72).min(320.) - 32.) * window.scale_factor()).round() as u32;
-                if let Some(image) = crate::qr::image(&link, side) {
+                let tile = (self.vw * 0.72).min(320.);
+                let side = (tile * window.scale_factor()).round() as u32;
+                if let Some(image) = crate::qr::tile(&link, side, 16. / tile) {
                     let focus = cx.focus_handle();
                     window.focus(&focus, cx);
                     self.qr = Some((image, focus));
@@ -23391,14 +23393,7 @@ impl VectorApp {
             .border_color(c(0x2c2e2f))
             .bg(c(0x101010))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                div()
-                    .w(px(tile))
-                    .p(px(16.))
-                    .rounded(px(10.))
-                    .bg(c(0xffffff))
-                    .child(img(image).size(px(tile - 32.))),
-            )
+            .child(img(image).size(px(tile)).rounded(px(10.)))
             .child(
                 div()
                     .id("qr-overlay-close")

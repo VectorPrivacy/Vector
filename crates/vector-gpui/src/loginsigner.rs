@@ -154,7 +154,7 @@ impl LoginView {
                     }
                     match started {
                         Ok(link) => {
-                            this.signer.qr = crate::qr::image(&link, 556);
+                            this.signer.qr = crate::qr::tile(&link, 620, 16. / 310.);
                             this.signer.link = Some(link);
                             this.signer.deadline = Some(Instant::now() + LINK_LIFE);
                             cx.notify();
@@ -277,7 +277,7 @@ impl LoginView {
         match mode {
             "-qr" => {
                 let link = "nostrconnect://".to_string() + &"7e".repeat(32) + "?relay=wss%3A%2F%2Frelay.damus.io&secret=3f9a1c&name=Vector";
-                self.signer.qr = crate::qr::image(&link, 556);
+                self.signer.qr = crate::qr::tile(&link, 620, 16. / 310.);
                 self.signer.link = Some(link);
                 self.signer.deadline = Some(Instant::now() + LINK_LIFE);
                 self.signer.qr_open = true;
@@ -443,8 +443,9 @@ impl LoginView {
             .rounded(px(9.))
             .bg(ca(3, 3, 3, 0.95))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                div()
+            .child(match &self.signer.qr {
+                Some(image) => img(image.clone()).size(px(310.)).rounded(px(16.)).into_any_element(),
+                None => div()
                     .size(px(310.))
                     .p(px(16.))
                     .rounded(px(16.))
@@ -452,11 +453,9 @@ impl LoginView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .map(|d| match &self.signer.qr {
-                        Some(image) => d.child(img(image.clone()).size(px(278.))),
-                        None => d.child(div().px(px(24.)).text_center().text_size(px(13.)).text_color(c(0x5b6060)).child(loading)),
-                    }),
-            )
+                    .child(div().px(px(24.)).text_center().text_size(px(13.)).text_color(c(0x5b6060)).child(loading))
+                    .into_any_element(),
+            })
             .child(
                 div()
                     .my(px(12.))
