@@ -355,7 +355,7 @@ jobs:
             }
             function Native($name) { T "native"; Copy-Item $answer "$out\$name.json"; Get-Content $answer }
             function Center() {
-              $v = (Get-Content "$out\1-playing.json" | ConvertFrom-Json)[0]
+              $v = [regex]::Matches((Get-Content -Raw "$out\1-playing.json"), '[\d.]+') | ForEach-Object { [double]$_.Value }
               $app.Refresh()
               $p = New-Object U+P
               $p.X = [int]($v[1] + $v[3] / 2); $p.Y = [int]($v[2] + $v[4] / 2)
