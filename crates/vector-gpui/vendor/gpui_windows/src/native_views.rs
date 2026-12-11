@@ -200,6 +200,16 @@ impl NativeViews {
         Some((v.id, e.view.clone(), local))
     }
 
+    /// The shown views and what covers them, for tracing.
+    pub(crate) fn describe(&self, at: (f32, f32)) -> String {
+        let views: Vec<String> = self
+            .shown
+            .iter()
+            .map(|v| format!("view {} clip {:?} over {:?} covered {}", v.id, v.clip, v.over, v.covered))
+            .collect();
+        format!("target {:?}, captured {:?}, {}", self.target(at).map(|t| (t.0, t.2)), self.captured, views.join("; "))
+    }
+
     pub(crate) fn view(&self, id: u32) -> Option<Rc<dyn CompositedView>> {
         self.entries.get(&id).map(|e| e.view.clone())
     }

@@ -1409,8 +1409,8 @@ impl Drop for DirectXRenderer {
 
 #[inline]
 fn get_comp_device(dxgi_device: &IDXGIDevice) -> Result<IDCompositionDevice> {
-    // `GPUI_DCOMP2=1`: the device through DCompositionCreateDevice2, as WebView2's visual hosting samples make it.
-    if std::env::var_os("GPUI_DCOMP2").is_some_and(|v| v != "0") {
+    // Through DCompositionCreateDevice2: WebView2's visual hosting shows nothing on a v1 device's visuals.
+    if std::env::var_os("GPUI_DCOMP2").is_none_or(|v| v != "0") {
         return Ok(unsafe { DCompositionCreateDevice2(dxgi_device)? });
     }
     Ok(unsafe { DCompositionCreateDevice(dxgi_device)? })

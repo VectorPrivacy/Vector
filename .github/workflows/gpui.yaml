@@ -146,7 +146,7 @@ jobs:
   # message carries [media-parity]. Frozen frames, shot from the screen (DWM's composition, which
   # a window capture misses), with the visuals and without; the diff and both shots are uploaded.
   media-parity:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[media-parity]')
+    if: inputs.smoke_only || (github.event_name == 'push' && contains(github.event.head_commit.message, '[media-parity]'))
     runs-on: windows-2022
     defaults:
       run:
@@ -364,12 +364,13 @@ jobs:
             Start-Sleep 15
             Native "1-playing"
             Shot "1-playing-a"; Start-Sleep 2; Shot "1-playing-b"
+            T "raise"; Start-Sleep 1
             $c = Center
             [U]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep 1
             [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
             Start-Sleep 3
             Shot "2-clicked-a"; Start-Sleep 2; Shot "2-clicked-b"
-            [U]::mouse_event(0x0800, 0, 0, 360, [IntPtr]::Zero)
+            foreach ($k in 1..12) { [U]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 50 }
             Start-Sleep 2
             Native "3-wheeled"
             Shot "3-wheeled"
@@ -381,8 +382,6 @@ jobs:
             Copy-Item "$env:TEMP\vector-inline-*.png" $out -ErrorAction SilentlyContinue
             Remove-Item "$env:TEMP\vector-inline-*.png" -ErrorAction SilentlyContinue
           }
-          Run "v1"
-          $env:GPUI_DCOMP2 = "1"
           Run "v2"
 
       - uses: actions/upload-artifact@v4
