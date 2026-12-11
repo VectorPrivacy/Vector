@@ -12,7 +12,7 @@ use gpui::{AnyElement, Bounds, Context, FontWeight, ListAlignment, ListState, Pi
 use crate::pic::img;
 use vector_core::chat::SerializableChat;
 
-use super::{MenuAct, VectorApp, avatar, preview_line_at, slim_badge};
+use super::{MenuAct, VectorApp, preview_line_at, slim_badge};
 use crate::data::{self, Community, Store};
 use crate::kit;
 use crate::pull::{self, Step};
@@ -1834,7 +1834,7 @@ fn slim_row(store: &Store, chat: &SerializableChat) -> gpui::Stateful<gpui::Div>
     let pinned = store.pin_rank(&chat.id).is_some();
     row_shell(
         SharedString::from(format!("cc-row-{}", chat.id)),
-        avatar(store, &chat.id, 52.),
+        crate::presence::avatar(store, &chat.id, 52., LIST_BG),
         store.name(&chat.id),
         unread,
         pinned,
