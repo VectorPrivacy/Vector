@@ -209,6 +209,10 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "scroll" => {
             let dy = rest.parse::<f32>().unwrap_or(0.);
             app.dev_timeline().scroll_by(px(dy));
+            if let Some(rows) = app.dev_timeline().visible_range() {
+                let win = window.viewport_size();
+                app.follow_rows(rows, (f32::from(win.width), f32::from(win.height)), cx);
+            }
             crate::pane::notify_keyed(&app.panes.timeline, cx);
         }
         // dy,frames: the timeline scrolled by dy on each of the next frames, as a trackpad

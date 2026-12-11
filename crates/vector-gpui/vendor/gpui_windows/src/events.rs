@@ -85,9 +85,6 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if msg == WM_LBUTTONDOWN && crate::native_views::tracing() {
-            eprintln!("[native] window press at {},{}", lparam.signed_loword(), lparam.signed_hiword());
-        }
         if let Some(n) = self.handle_native_view_msg(handle, msg, wparam, lparam) {
             return LRESULT(n);
         }
