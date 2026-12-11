@@ -18,6 +18,8 @@ const GAP: f32 = 8.;
 pub const TRAY: f32 = TILE + 2. * GAP;
 const IN_SECS: f32 = 0.22;
 const OUT_SECS: f32 = 0.18;
+/// The file editor's picture square, where a tile's face shows again at this size.
+pub const EDITOR: f32 = 120.;
 /// Thumbnails are held at 2x the tile, so they stay sharp on a Retina screen.
 const THUMB_PX: u32 = (TILE * 2.) as u32;
 
@@ -38,7 +40,26 @@ pub struct Staged {
     pub leaving: Option<Instant>,
 }
 
+/// What a tile draws for a file without a picture, shared with its editor so both show the
+/// same thing from the same cache.
+#[derive(Clone)]
+pub struct Face {
+    pub icon: Option<std::path::PathBuf>,
+    pub snippet: Option<SharedString>,
+    pub models: std::rc::Rc<std::cell::RefCell<crate::model3d::stage::Models>>,
+    pub model_key: String,
+}
+
 impl Staged {
+    pub fn face(&self, models: &std::rc::Rc<std::cell::RefCell<crate::model3d::stage::Models>>) -> Face {
+        Face {
+            icon: self.icon.clone(),
+            snippet: self.snippet.clone(),
+            models: models.clone(),
+            model_key: model_key(self.id),
+        }
+    }
+
     pub fn live(&self) -> bool {
         self.leaving.is_none()
     }
@@ -117,37 +138,41 @@ pub fn snippet(path: &std::path::Path, ext: &str) -> Option<SharedString> {
     (!joined.trim().is_empty()).then(|| joined.into())
 }
 
-/// A text file's tile: its opening lines, small, over its extension.
-fn text_face(snippet: SharedString, ext: &str) -> gpui::Div {
+pub fn model_key(id: u64) -> String {
+    format!("staged:{id}")
+}
+
+/// A text file's tile: its opening lines, small, over its extension; `k` scales it up.
+fn text_face(snippet: SharedString, ext: &str, k: f32) -> gpui::Div {
     div()
         .size_full()
         .relative()
         .overflow_hidden()
-        .rounded(px(8.))
+        .rounded(px(8. * k))
         .child(
             div()
                 .absolute()
                 .inset_0()
-                .px(px(5.))
-                .pt(px(4.))
+                .px(px(5. * k))
+                .pt(px(4. * k))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .font_family(crate::theme::MONO)
-                .text_size(px(5.5))
-                .line_height(px(7.))
+                .text_size(px(5.5 * k))
+                .line_height(px(7. * k))
                 .text_color(white_a(0.5))
                 .child(snippet),
         )
         .child(
             div()
                 .absolute()
-                .bottom(px(3.))
-                .left(px(5.))
-                .px(px(3.))
-                .rounded(px(3.))
+                .bottom(px(3. * k))
+                .left(px(5. * k))
+                .px(px(3. * k))
+                .rounded(px(3. * k))
                 .bg(c(0x141414))
-                .text_size(px(8.))
-                .line_height(px(11.))
+                .text_size(px(8. * k))
+                .line_height(px(11. * k))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(white_a(0.7))
                 .child(SharedString::from(ext.to_uppercase())),
@@ -177,6 +202,42 @@ fn file_face(ext: &str) -> gpui::Div {
         )
 }
 
+/// The tile's face at the editor's size, reusing the tray's icon, snippet and model frames;
+/// `None` when the tile shows only its type's icon.
+pub fn editor_face(face: &Face, ext: &str) -> Option<AnyElement> {
+    let frame = || {
+        div()
+            .size(px(EDITOR))
+            .mb(px(8.))
+            .relative()
+            .rounded(px(16.))
+            .overflow_hidden()
+            .bg(white_a(0.06))
+            .border_1()
+            .border_color(white_a(0.08))
+    };
+    if let Ok(mut m) = face.models.try_borrow_mut()
+        && !m.unavailable(&face.model_key)
+        && m.get(&face.model_key).is_some()
+    {
+        // The tile's backdrop size, so the cached glow isn't redrawn for each.
+        let side = (TILE * m.scale.max(1.)).round() as u32;
+        let backdrop = m.backdrop(side, side);
+        let shot = m.get(&face.model_key).and_then(|v| v.frame.clone().map(|f| (f, v.opacity())));
+        return Some(
+            frame()
+                .child(crate::pic::img(backdrop).absolute().inset_0().size_full())
+                .children(shot.map(|(f, alpha)| crate::pic::img(ImageSource::Render(f)).absolute().inset_0().size_full().opacity(alpha)))
+                .into_any_element(),
+        );
+    }
+    if let Some(icon) = face.icon.clone() {
+        return Some(crate::pic::img(icon).size(px(EDITOR)).mb(px(8.)).rounded(px(16.)).object_fit(ObjectFit::Cover).into_any_element());
+    }
+    let snippet = face.snippet.clone()?;
+    Some(frame().child(text_face(snippet, ext, EDITOR / TILE)).into_any_element())
+}
+
 /// What a tile asks of the app.
 pub enum Act {
     Open(u64),
@@ -187,7 +248,8 @@ pub type On = std::rc::Rc<dyn Fn(Act, &mut gpui::Window, &mut gpui::App)>;
 
 /// The row of tiles. Arriving tiles grow in and leaving ones fold away, so the row beside
 /// them slides rather than jumps.
-pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::Models, on: On, cx: &mut Context<V>) -> AnyElement {
+/// `editing` is the tile open in the editor: its model renders at the editor's size.
+pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::Models, editing: Option<u64>, on: On, cx: &mut Context<V>) -> AnyElement {
     let now = Instant::now();
     let tiles = staged.iter().map(|s| {
         let shown = s.shown(now);
@@ -202,9 +264,10 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
         let model = is_model
             .then(|| {
                 let path = p.path().to_path_buf();
-                let v = models.view(&format!("staged:{}", s.id), &ext, || Some(crate::model3d::Src::File(path)))?;
+                let v = models.view(&model_key(s.id), &ext, || Some(crate::model3d::Src::File(path)))?;
                 v.seen = Some(now);
-                v.set_size(TILE, TILE, scale);
+                let side = if editing == Some(s.id) { EDITOR } else { TILE };
+                v.set_size(side, side, scale);
                 v.frame.clone().map(|f| (f, v.opacity()))
             })
             .flatten();
@@ -226,7 +289,7 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             (None, None) if s.snippet.is_some() && !is_model => {
-                text_face(s.snippet.clone().unwrap_or_default(), &ext).into_any_element()
+                text_face(s.snippet.clone().unwrap_or_default(), &ext, 1.).into_any_element()
             }
             (None, None) => {
                 let under = match backdrop {

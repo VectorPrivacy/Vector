@@ -1543,7 +1543,14 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             use futures::StreamExt;
             while rx.next().await.is_some() {
-                if this.update(cx, |app, cx| crate::pane::notify(&app.panes.chat, cx)).is_err() {
+                let woke = this.update(cx, |app, cx| {
+                    crate::pane::notify(&app.panes.chat, cx);
+                    // The open editor draws a staged model from these same frames.
+                    if let Some(fp) = &app.file_preview {
+                        fp.update(cx, |_, cx| cx.notify());
+                    }
+                });
+                if woke.is_err() {
                     break;
                 }
             }
@@ -13289,6 +13296,7 @@ impl VectorApp {
                     s.snippet = snippet;
                     cx.notify();
                 }
+                this.sync_staged_face(id, cx);
             })
             .ok();
         })
@@ -13363,6 +13371,7 @@ impl VectorApp {
                         s.icon = info.icon;
                         cx.notify();
                     }
+                    this.sync_staged_face(id, cx);
                 })
                 .ok();
             })
@@ -13385,11 +13394,25 @@ impl VectorApp {
         self.staged_changed(cx);
     }
 
+    /// Hands the editor the tile's face, so it shows what the tray shows.
+    fn sync_staged_face(&mut self, id: u64, cx: &mut Context<Self>) {
+        let models = self.tray_models.clone();
+        let Some(s) = self.staged.iter().chain(self.drafts.values().flat_map(|d| d.staged.iter())).find(|s| s.id == id) else { return };
+        let face = s.face(&models);
+        s.preview.update(cx, |p, cx| {
+            p.face = Some(face);
+            cx.notify();
+        });
+    }
+
     fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_staged_face(id, cx);
         let Some(s) = self.staged.iter().find(|s| s.id == id && s.live()) else { return };
         let preview = s.preview.clone();
         preview.update(cx, |p, cx| p.open(window, cx));
         self.file_preview = Some(preview);
+        // The tray re-renders its model at the editor's size.
+        crate::pane::notify(&self.panes.chat, cx);
         cx.notify();
     }
 
@@ -13397,7 +13420,7 @@ impl VectorApp {
     fn staged_tray(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<(AnyElement, bool)> {
         let models = self.tray_models.clone();
         let mut models = models.borrow_mut();
-        let live: Vec<String> = self.staged.iter().map(|s| format!("staged:{}", s.id)).collect();
+        let live: Vec<String> = self.staged.iter().map(|s| crate::staged::model_key(s.id)).collect();
         models.keep_only(|att| live.iter().any(|l| l == att));
         for old in models.retired.drain(..) {
             let _ = window.drop_image(old);
@@ -13415,7 +13438,8 @@ impl VectorApp {
         });
         models.scale = window.scale_factor();
         models.active = window.is_window_active() && !gpui::animations_asleep();
-        let tray = crate::staged::tray(&self.staged, &mut models, on, cx);
+        let editing = self.file_preview.as_ref().and_then(|fp| self.staged.iter().find(|s| s.preview.entity_id() == fp.entity_id()).map(|s| s.id));
+        let tray = crate::staged::tray(&self.staged, &mut models, editing, on, cx);
         if let Some(due) = models.tick() {
             crate::model3d::stage::ask(window, cx, due);
         }

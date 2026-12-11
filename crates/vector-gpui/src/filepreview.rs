@@ -93,6 +93,8 @@ pub struct FilePreview {
     /// Waits in the composer with others: this edits it, and the composer sends them all.
     staged: bool,
     crop: Option<Entity<crate::cropper::Cropper>>,
+    /// The composer tile's face, drawn here when the file has no picture of its own.
+    pub face: Option<crate::staged::Face>,
     /// A crop is being made: the picture shows dimmed until it lands.
     cropping: bool,
 }
@@ -393,6 +395,7 @@ impl FilePreview {
             too_large: false,
             staged,
             crop: None,
+            face: None,
             cropping: false,
         }
     }
@@ -629,6 +632,7 @@ impl FilePreview {
         Self {
             staged: false,
             crop: None,
+            face: None,
             cropping: false,
             focus,
             path: PathBuf::new(),
@@ -1137,6 +1141,7 @@ impl Render for FilePreview {
                     div().h(px(100.)).into_any_element()
                 }
                 None if let Some(v) = self.clip_view(inner, max_h, cx) => v,
+                None if let Some(f) = self.face.as_ref().and_then(|f| crate::staged::editor_face(f, &self.ext)) => f,
                 None => div()
                     .size(px(120.))
                     .mb(px(8.))
