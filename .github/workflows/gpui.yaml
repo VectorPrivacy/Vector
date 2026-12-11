@@ -325,6 +325,11 @@ jobs:
             [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool GetCursorPos(out P p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+            public static string Under(int x, int y) { P p; p.X = x; p.Y = y; var h = WindowFromPoint(p); var sb = new System.Text.StringBuilder(256); GetClassName(h, sb, 256); return h.ToString() + " " + sb.ToString(); }
           }
           "@
           $env:VECTOR_INLINE_TRACE = "1"
@@ -354,7 +359,7 @@ jobs:
               $app.Refresh()
               $p = New-Object U+P
               $p.X = [int]($v[1] + $v[3] / 2); $p.Y = [int]($v[2] + $v[4] / 2)
-              [U]::ClientToScreen($app.MainWindowHandle, [ref]$p) | Out-Null
+              [U]::ClientToScreen([U]::FindWindow("Zed::Window", $null), [ref]$p) | Out-Null
               return $p
             }
             T "chat:npub19ayt3q02wpelr3hsswefdgmqh4xfeag7m2kt58xecdxc4c7ejnkq92s7dr"; Start-Sleep 3
@@ -367,10 +372,12 @@ jobs:
             T "raise"; Start-Sleep 1
             $c = Center
             [U]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep 1
+            $q = New-Object U+P; [U]::GetCursorPos([ref]$q) | Out-Null
+            "main $($app.MainWindowHandle) gpui $([U]::FindWindow("Zed::Window", $null)) target $($c.X),$($c.Y) cursor $($q.X),$($q.Y) under $([U]::Under($c.X, $c.Y)) topleft $([U]::Under($c.X - 200, $c.Y - 200))" | Tee-Object "$out\pointer.txt"
             [U]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
             Start-Sleep 3
             Shot "2-clicked-a"; Start-Sleep 2; Shot "2-clicked-b"
-            foreach ($k in 1..12) { [U]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 50 }
+            foreach ($k in 1..40) { [U]::mouse_event(0x0800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 50 }
             Start-Sleep 2
             Native "3-wheeled"
             Shot "3-wheeled"
