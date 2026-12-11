@@ -13,6 +13,7 @@ pub mod cards;
 pub mod config;
 pub mod delegate;
 pub mod grants;
+pub mod hello;
 pub mod keys;
 pub mod music;
 pub mod publish;
@@ -388,6 +389,22 @@ pub fn audience_changed() {
     grants::wake();
 }
 
+/// The request from `npub` was accepted on this device: greet them, and tell our other devices.
+pub fn on_accepted(npub: &str) {
+    let _rt = on_backend("on_accepted");
+    hello::accepted(npub.to_string());
+}
+
+/// Our own d=vector app data to `npub` came back from another of our devices. True when it was
+/// a hello, which means that device accepted their request.
+pub fn on_own_app_data(npub: &str, content: &str) -> bool {
+    if !hello::is_hello(content) {
+        return false;
+    }
+    hello::from_sibling(npub.to_string());
+    true
+}
+
 /// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
 pub fn set_playing(playing: Option<publish::Playing>) {
     let _rt = on_backend("set_playing");
@@ -591,9 +608,16 @@ pub fn edit(f: impl FnOnce(&mut Config)) -> Result<Config, String> {
 // Inbound app data
 // ============================================================================
 
-/// A d=vector app-data rumor arrived in a DM from `sender`. Returns true when it was a grant.
+/// A d=vector app-data rumor arrived in a DM from `sender`. Returns true when it was a grant or
+/// a hello, which need nothing further.
 pub fn on_app_data(sender: &PublicKey, content: &str) -> bool {
     let npub = sender.to_bech32().unwrap_or_default();
+    if hello::is_hello(content) {
+        if store::mark_peer(&npub) {
+            grants::wake();
+        }
+        return true;
+    }
     match wire::parse_grant(content) {
         Some(grant) => {
             grants::received(&npub, grant);

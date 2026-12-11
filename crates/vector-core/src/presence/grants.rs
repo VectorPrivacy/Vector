@@ -25,6 +25,7 @@ pub(super) fn start() {
         let wake = super::waker::<Wake>();
         while super::started() && !crate::db::session_stopped() {
             super::settled().await;
+            super::hello::greet_pending().await;
             reconcile().await;
             let _ = crate::rt::time::timeout(RECONCILE_EVERY, wake.notified()).await;
             // Coalesce a burst of wake-ups (a sync replaying many app-data rumors).

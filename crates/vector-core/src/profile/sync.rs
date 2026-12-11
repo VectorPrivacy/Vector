@@ -1034,15 +1034,27 @@ pub async fn unblock_user(npub: String, handler: &dyn ProfileSyncHandler) -> boo
 /// Accept a DM request without answering it: what its sender sent, and their
 /// pictures, may load from now on.
 pub async fn accept_chat(npub: String) -> Result<(), String> {
+    if mark_accepted(npub.clone(), false).await? {
+        crate::presence::on_accepted(&npub);
+    }
+    Ok(())
+}
+
+/// Let `npub`'s DM in without a reply. `from_sibling`: another of our devices accepted it, so the
+/// chat may not be here yet and the UI hears of it. True when it was still waiting.
+pub(crate) async fn mark_accepted(npub: String, from_sibling: bool) -> Result<bool, String> {
     crate::db::scoped(async move {
         let slim = {
             let mut guard = STATE.lock().await;
             let state = &mut *guard;
+            if from_sibling {
+                state.create_dm_chat(&npub);
+            }
             let chat = state.chats.iter_mut()
                 .find(|c| c.id == npub && c.chat_type == crate::ChatType::DirectMessage)
                 .ok_or_else(|| "no chat with that npub".to_string())?;
-            if !chat.is_request() {
-                return Ok(());
+            if !chat.is_unanswered() || (!from_sibling && !chat.is_request()) {
+                return Ok(false);
             }
             chat.metadata.insert(crate::chat::ACCEPTED_KEY, "true".into());
             crate::db::chats::SlimChatDB::from_chat(chat, &state.interner)
@@ -1051,8 +1063,11 @@ pub async fn accept_chat(npub: String) -> Result<(), String> {
         crate::presence::audience_changed();
         // Their pictures and wallpaper were held while the request waited.
         crate::wallpaper::release_held(&npub).await;
+        if from_sibling {
+            crate::traits::emit_event_json("chat_accepted", serde_json::json!({ "npub": npub }));
+        }
         queue_profile_sync(npub, SyncPriority::Critical, true);
-        Ok(())
+        Ok(true)
     }).await
 }
 
@@ -1884,5 +1899,25 @@ mod request_tests {
         let mut reloaded = row.to_chat(&mut interner);
         reloaded.add_message(theirs(2), &mut interner);
         assert!(!reloaded.is_request(), "the acceptance outlives a reload");
+    }
+
+    #[tokio::test]
+    async fn a_sibling_accept_lets_the_request_in_even_before_it_arrives() {
+        let (_tmp, _guard) = init_test_db();
+        let early = Keys::generate().public_key().to_bech32().unwrap();
+        assert!(mark_accepted(early.clone(), true).await.unwrap(), "the chat is made to hold it");
+        {
+            let mut guard = STATE.lock().await;
+            let state = &mut *guard;
+            let chat = state.chats.iter_mut().find(|c| c.id == early).unwrap();
+            chat.add_message(theirs(3), &mut state.interner);
+            assert!(!chat.is_request(), "their message lands already accepted");
+        }
+        assert!(!mark_accepted(early.clone(), true).await.unwrap(), "a second copy changes nothing");
+
+        let answered = Keys::generate().public_key().to_bech32().unwrap();
+        STATE.lock().await.create_dm_chat(&answered);
+        STATE.lock().await.chats.iter_mut().find(|c| c.id == answered).unwrap().replied = true;
+        assert!(!mark_accepted(answered, true).await.unwrap(), "an answered chat needs no accept");
     }
 }

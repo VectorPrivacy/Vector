@@ -801,11 +801,15 @@ fn process_app_specific(
     rumor: RumorEvent,
     context: RumorContext,
 ) -> Result<RumorProcessingResult, String> {
-    // Presence grants ride the same d=vector app data; any of it marks the sender as a Vector peer.
+    // Presence grants and hellos ride the same d=vector app data; any of it marks the sender as a
+    // Vector peer, and our own hello from another device carries an accept.
     if context.conversation_type == ConversationType::DirectMessage
-        && !context.is_mine
         && rumor.tags.find_kind("d").and_then(|t| t.content()) == Some("vector")
-        && crate::presence::on_app_data(&rumor.pubkey, &rumor.content)
+        && if context.is_mine {
+            crate::presence::on_own_app_data(&context.conversation_id, &rumor.content)
+        } else {
+            crate::presence::on_app_data(&rumor.pubkey, &rumor.content)
+        }
     {
         return Ok(RumorProcessingResult::Ignored);
     }

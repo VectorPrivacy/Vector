@@ -4045,6 +4045,17 @@ impl VectorApp {
                 }
             }
             "presence_block_shared" => self.ask_presence_block_shared(&payload, cx),
+            "chat_accepted" => {
+                let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
+                if let Some(chat) = self.store.borrow_mut().chat_mut(npub) {
+                    chat.metadata.insert(vector_core::chat::ACCEPTED_KEY, "true".into());
+                }
+                self.media.borrow_mut().meta_asked.clear();
+                for pane in [&self.panes.side, &self.panes.chat] {
+                    crate::pane::notify(pane, cx);
+                }
+                cx.notify();
+            }
             "presence_self" => self.refresh_my_presence(cx),
             "presence_cover" => {
                 let (Some(url), Some(path)) = (payload.get("url").and_then(Value::as_str), payload.get("path").and_then(Value::as_str)) else { return };

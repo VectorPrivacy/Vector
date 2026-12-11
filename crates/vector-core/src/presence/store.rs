@@ -38,6 +38,9 @@ pub struct Store {
     /// Contacts seen sending Vector app data: they read grants.
     #[serde(default)]
     pub peers: BTreeSet<String>,
+    /// Contacts this device greeted, or saw another of our devices greet.
+    #[serde(default)]
+    pub hello: BTreeSet<String>,
     /// The epoch and generation each Community's card was posted under, and when (secs).
     #[serde(default)]
     pub posted: BTreeMap<String, (u64, u32, u64)>,
