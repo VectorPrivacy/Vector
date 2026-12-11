@@ -1308,6 +1308,9 @@ pub async fn fetch_relay_eose_filters(
     })
 }
 
+/// Further REQs a read sends after losing frames before it fails.
+const READ_ASKS_ON_LOSS: u8 = 2;
+
 enum ReadFail {
     /// CLOSED "auth-required:", or on an open plane socket any challenge.
     Gated,
@@ -1325,80 +1328,88 @@ async fn read_relay_eose(
 ) -> Result<Vec<Event>, ReadFail> {
     use EoseFail::{Closed, Deadline, Gone};
     let relay = client.relay(url).await.map_err(|_| ReadFail::Eose(Gone))?.ok_or(ReadFail::Eose(Gone))?;
-    let sub_id = SubscriptionId::generate();
-    // Listening BEFORE the REQ so the EOSE can't slip past.
-    let mut notifications = super::relay_router::subscribe(&relay, &sub_id);
     let _reader = crate::boot_probe::Reader::new();
-    // Close on every exit — this REQ bypasses the pool's subscription map.
-    // Constructed BEFORE the send: cancellation during the send await must
-    // not leave a queued REQ unguarded (a CLOSE for a never-sent REQ is
-    // harmless). Drop can't await, so the CLOSE rides a detached task; all
-    // callers drop on runtime threads (a JNI-thread drop would silently skip
-    // the CLOSE, not panic).
-    struct CloseGuard(Relay, SubscriptionId);
-    impl Drop for CloseGuard {
-        fn drop(&mut self) {
-            let relay = self.0.clone();
-            let id = self.1.clone();
-            // spawn-detached: sends a relay CLOSE, touches no account state.
-            crate::rt::spawn(async move {
-                let _ = relay
-                    .send_msg(nostr_sdk::prelude::ClientMessage::Close(std::borrow::Cow::Owned(id)))
-                    .await;
-            });
-        }
-    }
-    let _close = CloseGuard(relay.clone(), sub_id.clone());
-    relay
-        .send_msg(nostr_sdk::prelude::ClientMessage::Req {
-            subscription_id: std::borrow::Cow::Borrowed(&sub_id),
-            filters: filters.into_iter().map(std::borrow::Cow::Owned).collect(),
-        })
-        .await
-        .map_err(|_| ReadFail::Eose(Gone))?;
     let deadline = crate::rt::time::Instant::now() + timeout;
     let mut events: Vec<Event> = Vec::new();
     let mut seen: std::collections::HashSet<EventId> = std::collections::HashSet::new();
-    loop {
-        // 0.45 hands back a Stream, so there's no broadcast-lag case to drain:
-        // the stream ending is the closed case, and the deadline is still a
-        // failure rather than a false EOSE.
-        let notification = match crate::rt::time::timeout_at(deadline, notifications.next()).await {
-            Ok(Some(n)) => n,
-            Ok(None) => return Err(ReadFail::Eose(Gone)),
-            Err(_) => return Err(ReadFail::Eose(Deadline)), // timeout is NOT EOSE
-        };
-        match notification {
-            RelayNotification::Event { subscription_id, event }
-                if subscription_id == sub_id && seen.insert(event.id) =>
-            {
-                crate::boot_probe::note(&crate::boot_probe::READ_KEPT);
-                events.push(*event);
+    // A read whose frames were lost asks again under a new id, keeping what it already holds; a
+    // socket that keeps outrunning its listener fails the read rather than drawing more REQs.
+    let mut asks_left = READ_ASKS_ON_LOSS;
+    'ask: loop {
+        let sub_id = SubscriptionId::generate();
+        // Listening BEFORE the REQ so the EOSE can't slip past.
+        let mut notifications = super::relay_router::subscribe(&relay, &sub_id);
+        // Close on every exit — this REQ bypasses the pool's subscription map.
+        // Constructed BEFORE the send: cancellation during the send await must
+        // not leave a queued REQ unguarded (a CLOSE for a never-sent REQ is
+        // harmless). Drop can't await, so the CLOSE rides a detached task; all
+        // callers drop on runtime threads (a JNI-thread drop would silently skip
+        // the CLOSE, not panic).
+        struct CloseGuard(Relay, SubscriptionId);
+        impl Drop for CloseGuard {
+            fn drop(&mut self) {
+                let relay = self.0.clone();
+                let id = self.1.clone();
+                // spawn-detached: sends a relay CLOSE, touches no account state.
+                crate::rt::spawn(async move {
+                    let _ = relay
+                        .send_msg(nostr_sdk::prelude::ClientMessage::Close(std::borrow::Cow::Owned(id)))
+                        .await;
+                });
             }
-            RelayNotification::Message { message } => match *message {
-                RelayMessage::Event { subscription_id, event }
-                    if *subscription_id == sub_id && seen.insert(event.id) =>
+        }
+        let _close = CloseGuard(relay.clone(), sub_id.clone());
+        relay
+            .send_msg(nostr_sdk::prelude::ClientMessage::Req {
+                subscription_id: std::borrow::Cow::Borrowed(&sub_id),
+                filters: filters.iter().map(std::borrow::Cow::Borrowed).collect(),
+            })
+            .await
+            .map_err(|_| ReadFail::Eose(Gone))?;
+        loop {
+            // The stream ending is the closed case, and the deadline is still a failure rather than a
+            // false EOSE.
+            let notification = match crate::rt::time::timeout_at(deadline, notifications.next()).await {
+                Ok(Some(n)) => n,
+                Ok(None) if notifications.lost() && asks_left > 0 => {
+                    asks_left -= 1;
+                    continue 'ask;
+                }
+                Ok(None) => return Err(ReadFail::Eose(Gone)),
+                Err(_) => return Err(ReadFail::Eose(Deadline)), // timeout is NOT EOSE
+            };
+            match notification {
+                RelayNotification::Event { subscription_id, event }
+                    if subscription_id == sub_id && seen.insert(event.id) =>
                 {
                     crate::boot_probe::note(&crate::boot_probe::READ_KEPT);
-                    events.push(event.into_owned());
+                    events.push(*event);
                 }
-                RelayMessage::EndOfStoredEvents(id) if *id == sub_id => return Ok(events),
-                RelayMessage::Closed { subscription_id, message } if *subscription_id == sub_id => {
-                    return Err(match MachineReadablePrefix::parse(&message) {
-                        Some(MachineReadablePrefix::AuthRequired) => ReadFail::Gated,
-                        _ => ReadFail::Eose(Closed),
-                    });
+                RelayNotification::Message { message } => match *message {
+                    RelayMessage::Event { subscription_id, event }
+                        if *subscription_id == sub_id && seen.insert(event.id) =>
+                    {
+                        crate::boot_probe::note(&crate::boot_probe::READ_KEPT);
+                        events.push(event.into_owned());
+                    }
+                    RelayMessage::EndOfStoredEvents(id) if *id == sub_id => return Ok(events),
+                    RelayMessage::Closed { subscription_id, message } if *subscription_id == sub_id => {
+                        return Err(match MachineReadablePrefix::parse(&message) {
+                            Some(MachineReadablePrefix::AuthRequired) => ReadFail::Gated,
+                            _ => ReadFail::Eose(Closed),
+                        });
+                    }
+                    RelayMessage::Auth { .. } if open_socket => return Err(ReadFail::Gated),
+                    _ => {}
+                },
+                RelayNotification::RelayStatus { status: nostr_sdk::prelude::RelayStatus::Shutdown } => {
+                    return Err(ReadFail::Eose(Gone));
                 }
-                RelayMessage::Auth { .. } if open_socket => return Err(ReadFail::Gated),
+                RelayNotification::RelayStatus { status: RelayStatus::Terminated | RelayStatus::Banned } if open_socket => {
+                    return Err(ReadFail::Eose(Gone));
+                }
                 _ => {}
-            },
-            RelayNotification::RelayStatus { status: nostr_sdk::prelude::RelayStatus::Shutdown } => {
-                return Err(ReadFail::Eose(Gone));
             }
-            RelayNotification::RelayStatus { status: RelayStatus::Terminated | RelayStatus::Banned } if open_socket => {
-                return Err(ReadFail::Eose(Gone));
-            }
-            _ => {}
         }
     }
 }
@@ -3171,6 +3182,20 @@ mod tests {
     /// out their deadline for an EOSE that had been dropped.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn many_reads_on_one_socket_each_get_their_own() {
+        let got = reads_on_one_socket(PLANE_NOTIFICATIONS).await;
+        assert!(got.iter().all(|n| *n == Some(300)), "{got:?}");
+    }
+
+    /// A socket that outruns its listener fails the reads it starved, or asks again, but never
+    /// hands one back short.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_read_that_lost_frames_is_never_short() {
+        let got = reads_on_one_socket(32).await;
+        assert!(got.iter().all(|n| matches!(n, Some(300) | None)), "{got:?}");
+    }
+
+    /// 32 reads of 300 events each, at once, on one socket whose broadcast holds `buffer` frames.
+    async fn reads_on_one_socket(buffer: usize) -> Vec<Option<usize>> {
         use nostr_sdk::prelude::FinalizeEvent;
         let relay = wire::WireRelay::start().await;
         let authors: Vec<Keys> = (0..32).map(|_| Keys::generate()).collect();
@@ -3178,7 +3203,7 @@ mod tests {
             relay.hold((0..300).map(|i| EventBuilder::new(Kind::Custom(1059), format!("{i}{}", "x".repeat(500))).finalize(a).unwrap()));
         }
         let client = nostr_sdk::prelude::Client::builder().build();
-        crate::ClientRelayExt::add_managed_relay(&client, relay.url()).notification_channel_size(PLANE_NOTIFICATIONS).await.unwrap();
+        crate::ClientRelayExt::add_managed_relay(&client, relay.url()).notification_channel_size(buffer).await.unwrap();
         client.connect().await;
         client.relay(relay.url()).await.unwrap().unwrap().wait_for_connection(std::time::Duration::from_secs(5)).await;
         let reads = authors.iter().map(|a| {
@@ -3190,8 +3215,8 @@ mod tests {
             }
         });
         let got = futures_util::future::join_all(reads).await;
-        assert!(got.iter().all(|n| *n == Some(300)), "{got:?}");
         assert_eq!(super::super::relay_router::routers(), 0, "the last read out stops its socket's router");
+        got
     }
 
     /// A plane key and the one wrap it authored, held by `relay`.
