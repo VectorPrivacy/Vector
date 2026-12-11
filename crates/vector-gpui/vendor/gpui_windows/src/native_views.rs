@@ -12,6 +12,11 @@ use windows::{
     core::Interface,
 };
 
+pub(crate) fn tracing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VECTOR_INLINE_TRACE").is_some_and(|v| v != "0"))
+}
+
 struct Entry {
     view: Rc<dyn CompositedView>,
     /// Clipped to the hole's part of the window.
@@ -112,6 +117,9 @@ impl NativeViews {
                 }
             }
             let content = e.content.as_ref().expect("built above");
+            if tracing() {
+                eprintln!("[native] built view {id}: visual {:?}", content.as_raw());
+            }
             calls.connect.push((e.view.clone(), content.as_raw() as usize, device.clone()));
             self.pending = true;
         }
@@ -136,6 +144,9 @@ impl NativeViews {
                     content.SetOffsetX2(o.0)?;
                     content.SetOffsetY2(o.1)?;
                 }
+            }
+            if e.size != size && tracing() {
+                eprintln!("[native] view {id}: size {size:?} at {:?} clip {:?}", v.map(|v| v.bounds), v.map(|v| v.clip));
             }
             if e.size != size {
                 e.size = size;

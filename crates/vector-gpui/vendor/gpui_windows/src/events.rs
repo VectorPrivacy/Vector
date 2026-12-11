@@ -254,6 +254,9 @@ impl WindowsWindowInner {
                     }
                     return None;
                 };
+                if crate::native_views::tracing() {
+                    eprintln!("[native] press {msg:#x} to view {id} at {local:?}");
+                }
                 if captured.is_none() {
                     unsafe { SetCapture(handle) };
                     native(&mut |n| n.captured = Some(id));
