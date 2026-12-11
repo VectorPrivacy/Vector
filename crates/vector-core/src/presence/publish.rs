@@ -83,6 +83,11 @@ pub(crate) fn update(f: impl FnOnce(&mut Inputs)) {
     wake();
 }
 
+#[cfg(test)]
+pub(crate) fn inputs() -> Inputs {
+    state().lock().unwrap_or_else(|e| e.into_inner()).inputs.clone()
+}
+
 /// Tell the UI this account's own presence moved, so its own dot and activity redraw.
 pub(crate) fn self_changed() {
     crate::traits::emit_event_json("presence_self", serde_json::json!({}));
@@ -226,7 +231,21 @@ fn gone(seed: &Seed, day: u64, slot: &str, n: u64, now_s: u64) -> Option<Event> 
 
 /// One pass: publish what is due, and say when the next thing falls due.
 async fn tick(client: &Client) -> Duration {
-    let Some(cfg) = super::config::ensure() else { return Duration::from_secs(5) };
+    let Some(cfg) = super::config::ensure() else {
+        // A read that failed at boot leaves the document unhydrated: nothing mints a root, so
+        // nothing publishes or grants, until it is read again.
+        if !crate::synced_prefs::is_hydrated(crate::synced_prefs::Pref::Presence) {
+            if let Some(main) = crate::state::nostr_client() {
+                crate::synced_prefs::hydrate_one(&main, crate::synced_prefs::Pref::Presence).await;
+            }
+            if super::config::ensure().is_some() {
+                super::config_changed();
+                return Duration::from_millis(250);
+            }
+            return Duration::from_secs(30);
+        }
+        return Duration::from_secs(5);
+    };
     let slot = super::store::with(|s| s.slot.clone());
     let voice = voice_channel();
     let dm_call = in_dm_call();

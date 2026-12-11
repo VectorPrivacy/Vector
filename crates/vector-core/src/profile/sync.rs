@@ -1048,6 +1048,7 @@ pub async fn accept_chat(npub: String) -> Result<(), String> {
             crate::db::chats::SlimChatDB::from_chat(chat, &state.interner)
         };
         crate::db::chats::save_slim_chat(&slim)?;
+        crate::presence::audience_changed();
         // Their pictures and wallpaper were held while the request waited.
         crate::wallpaper::release_held(&npub).await;
         queue_profile_sync(npub, SyncPriority::Critical, true);

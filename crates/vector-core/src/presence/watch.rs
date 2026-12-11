@@ -123,10 +123,15 @@ pub(super) fn start() {
 pub(super) fn set_background(bg: bool) {
     let w = watch();
     let mut g = w.lock().unwrap_or_else(|e| e.into_inner());
+    if g.background == bg {
+        return;
+    }
     g.background = bg;
-    if bg {
-        g.on_screen.clear();
-        g.pool.clear();
+    if !bg {
+        // The screen is as it was, but the live feed missed whatever changed meanwhile.
+        let pooled: Vec<String> = g.pool.keys().cloned().collect();
+        g.pending.extend(pooled);
+        g.live.clear();
     }
     drop(g);
     wake();
@@ -551,6 +556,24 @@ mod tests {
         let v = merge(&p, 1);
         assert_eq!(v.st, Some(St::Dnd));
         assert!(!v.mobile);
+    }
+
+    /// A phone app dropping to the background and back keeps who is on screen, and reads them
+    /// afresh: the live feed was closed meanwhile.
+    #[test]
+    fn coming_back_from_the_background_rewatches_the_screen() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let who = "npub1someoneonscreen".to_string();
+            set_wanted(vec![who.clone()], Vec::new());
+            watch().lock().unwrap().pending.clear();
+            set_background(true);
+            set_background(false);
+            let g = watch();
+            let g = g.lock().unwrap();
+            assert!(g.pool.contains_key(&who) && g.on_screen.contains(&who), "still watched");
+            assert!(g.pending.contains(&who), "snapshotted again");
+        });
     }
 
     #[test]

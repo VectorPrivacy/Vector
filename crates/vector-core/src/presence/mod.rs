@@ -374,16 +374,18 @@ pub fn set_idle(idle: bool) {
     publish::update(|i| i.idle = idle);
 }
 
-/// A phone app went to the background (or came back): idle, no heartbeats, no live watching.
+/// A phone app went to the background (or came back): Away, no heartbeats, no live watching.
+/// Kept apart from idle, which the app reports on its own, so coming back is Online again.
 pub fn set_background(background: bool) {
     let _rt = on_backend("set_background");
-    publish::update(|i| {
-        i.background = background;
-        if background {
-            i.idle = true;
-        }
-    });
+    publish::update(|i| i.background = background);
     watch::set_background(background);
+}
+
+/// A DM was answered or accepted: who this account grants may have grown. Callable from any
+/// thread; it only wakes the grant loop.
+pub fn audience_changed() {
+    grants::wake();
 }
 
 /// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
@@ -672,6 +674,19 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// A focus blip on a phone (a system dialog, the notification shade) must not leave it Away.
+    #[test]
+    fn back_from_the_background_is_not_left_idle() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            set_background(true);
+            assert!(publish::inputs().background);
+            set_background(false);
+            let i = publish::inputs();
+            assert!(!i.background && !i.idle, "online again");
+        });
+    }
 
     /// Switching "Who sees your status" from the UI thread aborted the app: the re-seed it asks
     /// for spawned with no runtime there, and a panic in a click handler can't unwind.

@@ -1109,7 +1109,10 @@ impl ChatState {
         };
 
         let old_last_time = self.chats[chat_idx].messages.last_timestamp();
-        self.chats[chat_idx].replied |= compact_messages.iter().any(|m| m.flags.is_mine());
+        if !self.chats[chat_idx].replied && compact_messages.iter().any(|m| m.flags.is_mine()) {
+            self.chats[chat_idx].replied = true;
+            crate::presence::audience_changed();
+        }
         let added = self.chats[chat_idx].messages.insert_batch(compact_messages);
 
         if added > 0 && self.chats[chat_idx].messages.last_timestamp() != old_last_time && chat_idx > 0 {
