@@ -1519,6 +1519,8 @@ pub struct Window {
     pub(crate) needs_present: Rc<Cell<bool>>,
     /// Glows painted live, by the tag their shadows carry: see [`Window::paint_live_shadows`].
     live_shadows: FxHashMap<u32, (LiveShadow, f32)>,
+    /// What each projection slot draws through: [`Window::set_projection`].
+    projections: [crate::Projection; crate::PROJECTION_SLOTS],
     last_full_draw: Instant,
     /// Tracks recent input event timestamps to determine if input is arriving at a high rate.
     /// Used to selectively enable VRR optimization only when input rate exceeds 60fps.
@@ -2747,6 +2749,7 @@ impl Window {
             hovered,
             needs_present,
             live_shadows: FxHashMap::default(),
+            projections: [crate::Projection::IDENTITY; crate::PROJECTION_SLOTS],
             last_full_draw: Instant::now(),
             input_rate_tracker,
             #[cfg(feature = "profiler")]
@@ -4462,6 +4465,7 @@ impl Window {
         }
         let probe = draw_stats::probe_start();
         let drawing = Instant::now();
+        self.rendered_frame.scene.projections = self.projections;
         self.platform_window.draw(&self.rendered_frame.scene);
         hitch::part(hitch::DRAW, drawing.elapsed());
         draw_stats::probe_since("platform_draw", probe);
@@ -6038,6 +6042,32 @@ impl Window {
         for s in self.next_frame.scene.shadows.iter_mut().rev().take(shadows.len()) {
             nth -= 1;
             s.pad = tag | (nth << 31);
+        }
+    }
+
+    /// Paints `f` through projection `slot` (1 to [`crate::PROJECTION_SLOTS`]): its quads,
+    /// glyphs and pictures draw in perspective, as [`Self::set_projection`] sets the slot, which
+    /// presents the frame again without a redraw. Hit testing keeps the flat layout.
+    pub fn with_projection<R>(&mut self, slot: u8, f: impl FnOnce(&mut Self) -> R) -> R {
+        debug_assert!((1..=crate::PROJECTION_SLOTS as u8).contains(&slot));
+        let outer = std::mem::replace(&mut self.next_frame.scene.projecting, slot);
+        let result = f(self);
+        self.next_frame.scene.projecting = outer;
+        result
+    }
+
+    /// What projection `slot` draws through from the next present on. Presents again, with no
+    /// render, layout or paint, when it changed.
+    pub fn set_projection(&mut self, slot: u8, projection: crate::Projection) {
+        let Some(at) = self.projections.get_mut((slot as usize).wrapping_sub(1)) else { return };
+        if *at == projection {
+            return;
+        }
+        *at = projection;
+        if !self.invalidator.is_dirty() {
+            redraw_census::note("present: projection", std::panic::Location::caller());
+            self.needs_present.set(true);
+            self.invalidator.wake_platform();
         }
     }
 

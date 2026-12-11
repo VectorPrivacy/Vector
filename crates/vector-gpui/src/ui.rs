@@ -340,6 +340,7 @@ pub struct VectorApp {
     login_out: Option<(Entity<LoginView>, web_time::Instant)>,
     /// A frame callback is set to step the speaking glows.
     glows_armed: std::cell::Cell<bool>,
+    badge_armed: std::cell::Cell<bool>,
     /// A recount of unread is running, and whether another was asked for meanwhile.
     unread_running: bool,
     unread_again: bool,
@@ -1298,6 +1299,7 @@ impl VectorApp {
             fades: Fades::default(),
             login_out: None,
             glows_armed: Default::default(),
+            badge_armed: Default::default(),
             unread_running: false,
             unread_again: false,
             streams_armed: Default::default(),
@@ -4262,8 +4264,8 @@ impl VectorApp {
             "share_received" => self.share_arrived(cx),
             "badge_tilt" => {
                 if let (Some(card), Some((x, y))) = (self.badge_card.as_mut(), crate::tilt::current()) {
-                    card.tilt = gpui::point(x, y);
-                    cx.notify();
+                    card.motion.lean(x, y);
+                    self.arm_badge(window, cx);
                 }
             }
             "call_route" => {
@@ -8451,8 +8453,9 @@ impl VectorApp {
                 if card.opened.elapsed().as_secs_f32() < 0.45 {
                     window.request_animation_frame();
                 }
+                // Laid out afresh (opening, a resize): the planes turn about where it now is.
+                self.arm_badge(window, cx);
                 let app = cx.entity().downgrade();
-                let size = window.viewport_size();
                 gpui::deferred(crate::badgecard::view(
                     card,
                     window,
@@ -8460,26 +8463,29 @@ impl VectorApp {
                     move |ev, window, cx| {
                         app.update(cx, |app, cx| {
                             use crate::badgecard::Ev;
+                            let closing = matches!(ev, Ev::Close);
                             match ev {
-                                Ev::Close => app.badge_card = None,
+                                Ev::Close => {
+                                    app.badge_card = None;
+                                    crate::badgecard::flatten(window);
+                                }
                                 Ev::Pointer(_) | Ev::Leave if crate::tilt::current().is_some() => {}
                                 Ev::Pointer(p) => {
                                     if let Some(card) = app.badge_card.as_mut() {
-                                        let x =
-                                            (f32::from(p.x) - f32::from(size.width) / 2.) / 179.;
-                                        let y =
-                                            (f32::from(p.y) - f32::from(size.height) / 2.) / 230.;
-                                        card.tilt = gpui::point(x.clamp(-1., 1.), y.clamp(-1., 1.));
+                                        card.motion.press(p);
                                     }
+                                    app.arm_badge(window, cx);
                                 }
                                 Ev::Leave => {
                                     if let Some(card) = app.badge_card.as_mut() {
-                                        card.tilt = gpui::Point::default();
+                                        card.motion.release();
                                     }
+                                    app.arm_badge(window, cx);
                                 }
                             }
-                            let _ = window;
-                            cx.notify();
+                            if closing {
+                                cx.notify();
+                            }
                         })
                         .ok();
                     },
@@ -10901,6 +10907,25 @@ impl VectorApp {
         let acts = options.iter().map(|(_, secs)| MenuAct::SetSelfDestruct(chat.clone(), *secs)).collect();
         self.menu_trail.clear();
         self.menu = Some((at, items, acts));
+    }
+
+    /// Steps the badge card's tilt in the presented frame until it settles: each step sets the
+    /// planes' projections, which presents without a render.
+    pub(super) fn arm_badge(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.badge_card.is_none() || self.badge_armed.replace(true) {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        window.on_next_frame(move |window, cx| {
+            app.update(cx, |app, cx| {
+                app.badge_armed.set(false);
+                let moving = app.badge_card.as_mut().is_some_and(|card| card.motion.apply(window));
+                if moving {
+                    app.arm_badge(window, cx);
+                }
+            })
+            .ok();
+        });
     }
 
     /// Speaking glows step every frame while any is lit: their shadows are restyled in the
@@ -18042,6 +18067,7 @@ impl VectorApp {
             return false;
         }
         if self.badge_card.take().is_some() {
+            crate::badgecard::flatten(window);
             return true;
         }
         if let Some(s) = self.settings.as_mut()

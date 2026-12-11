@@ -1,5 +1,5 @@
-//! The phone's own tilt for the badge card (`gpui/Tilt.kt`), in the card's -1..1 units.
-//! Elsewhere, and on a phone without the sensor, the pointer keeps it.
+//! The phone's own tilt for the badge card (`gpui/Tilt.kt`; in a browser, `deviceorientation`),
+//! in the card's -1..1 units. Elsewhere, and on a device without the sensor, the pointer keeps it.
 
 #[cfg(target_os = "android")]
 mod phone {
@@ -74,16 +74,74 @@ mod phone {
 #[cfg(target_os = "android")]
 pub use phone::{current, want};
 
-#[cfg(not(target_os = "android"))]
+#[cfg(target_family = "wasm")]
+mod browser {
+    use std::cell::{Cell, RefCell};
+
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+    use wasm_bindgen::JsValue;
+
+    thread_local! {
+        static LISTENER: RefCell<Option<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(None) };
+        static BASE: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
+        static LAST: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+    }
+
+    /// Degrees of the device's lean per degree of the card's, as `Tilt.kt`'s gravity scaling.
+    const GAIN: f64 = 0.5;
+
+    pub fn want(on: bool) {
+        let Some(w) = web_sys::window() else { return };
+        LISTENER.with_borrow_mut(|held| {
+            if on == held.is_some() {
+                return;
+            }
+            BASE.set(None);
+            LAST.set(None);
+            if let Some(f) = held.take() {
+                let _ = w.remove_event_listener_with_callback("deviceorientation", f.as_ref().unchecked_ref());
+                return;
+            }
+            let f = Closure::<dyn FnMut(JsValue)>::new(|e: JsValue| {
+                let get = |k: &str| js_sys::Reflect::get(&e, &k.into()).ok().and_then(|v| v.as_f64());
+                // A desktop browser fires with nulls: no sensor, the pointer keeps the tilt.
+                let (Some(beta), Some(gamma)) = (get("beta"), get("gamma")) else { return };
+                let (b0, g0) = match BASE.get() {
+                    Some(b) => b,
+                    None => {
+                        BASE.set(Some((beta, gamma)));
+                        (beta, gamma)
+                    }
+                };
+                let rx = (-(beta - b0) * GAIN) as f32;
+                let ry = ((gamma - g0) * GAIN) as f32;
+                LAST.set(Some(super::card(rx, ry, 12.)));
+                crate::backend::emit("badge_tilt", serde_json::Value::Null);
+            });
+            let _ = w.add_event_listener_with_callback("deviceorientation", f.as_ref().unchecked_ref());
+            *held = Some(f);
+        });
+    }
+
+    pub fn current() -> Option<(f32, f32)> {
+        LAST.get()
+    }
+}
+
+#[cfg(target_family = "wasm")]
+pub use browser::{current, want};
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn want(_on: bool) {}
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn current() -> Option<(f32, f32)> {
     None
 }
 
 /// Pitch and roll in degrees to the card's tilt: x leans with the roll, y against the pitch.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
 fn card(rx: f32, ry: f32, max: f32) -> (f32, f32) {
     ((ry / max).clamp(-1., 1.), (-rx / max).clamp(-1., 1.))
 }

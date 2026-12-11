@@ -363,6 +363,23 @@ fn hash(kind: u8, bytes: &[u8], variant: u64) -> u64 {
     h.finish()
 }
 
+/// A primitive drawn through projection `slot`: where it lands on screen, and its fingerprint
+/// changed by the projection, so a moved plane damages where it was and where it is.
+fn projected(scene: &Scene, slot: u32, (h, r): (u64, [f32; 4])) -> (u64, [f32; 4]) {
+    let Some(p) = (slot as usize).checked_sub(1).and_then(|i| scene.projections.get(i)) else { return (h, r) };
+    let mut hasher = collections::FxHasher::default();
+    for v in p.rows.as_flattened() {
+        v.to_bits().hash(&mut hasher);
+    }
+    let flat = Bounds {
+        origin: gpui::point(ScaledPixels(r[0]), ScaledPixels(r[1])),
+        size: gpui::size(ScaledPixels(r[2] - r[0]), ScaledPixels(r[3] - r[1])),
+    };
+    let b = p.bounds(flat);
+    let (x0, y0) = (b.origin.x.0 - 1., b.origin.y.0 - 1.);
+    (h ^ hasher.finish().rotate_left(7), [x0, y0, x0 + b.size.width.0 + 2., y0 + b.size.height.0 + 2.])
+}
+
 fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Vec<(u64, [f32; 4])>) {
     // A rewritten tile shows new pixels: its sprites never match the last frame's.
     let variant = |texture: AtlasTextureId, tile: TileId| -> u64 {
@@ -372,7 +389,7 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
         match batch {
             PrimitiveBatch::Quads(range) => {
                 for q in &scene.quads[range] {
-                    out.push((hash(0, body(q), 0), rect(q.bounds, q.content_mask.bounds, 0.)));
+                    out.push(projected(scene, q.background.projection(), (hash(0, body(q), 0), rect(q.bounds, q.content_mask.bounds, 0.))));
                 }
             }
             PrimitiveBatch::Shadows(range) => {
@@ -389,13 +406,13 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
             PrimitiveBatch::MonochromeSprites { range, .. } => {
                 for s in &scene.monochrome_sprites[range] {
                     let at = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
-                    out.push((hash(3, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
+                    out.push(projected(scene, s.pad, (hash(3, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.))));
                 }
             }
             PrimitiveBatch::SubpixelSprites { range, .. } => {
                 for s in &scene.subpixel_sprites[range] {
                     let at = if s.transformation == TransformationMatrix::unit() { s.bounds } else { s.content_mask.bounds };
-                    out.push((hash(4, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.)));
+                    out.push(projected(scene, s.pad, (hash(4, body(s), variant(s.tile.texture_id, s.tile.tile_id)), rect(at, s.content_mask.bounds, 0.))));
                 }
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {
@@ -410,7 +427,7 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
                         out.push((hash(7, head, 0) ^ hash(8, tail, 0).rotate_left(1), at));
                         continue;
                     }
-                    out.push((hash(5, body(s), variant(s.tile.texture_id, s.tile.tile_id)), at));
+                    out.push(projected(scene, s.grayscale.projection(), (hash(5, body(s), variant(s.tile.texture_id, s.tile.tile_id)), at)));
                 }
             }
             PrimitiveBatch::Paths(range) => {

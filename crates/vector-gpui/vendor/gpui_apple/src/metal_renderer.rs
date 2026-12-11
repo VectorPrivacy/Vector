@@ -1719,6 +1719,7 @@ impl MetalRenderer {
         }
 
         command_encoder.setRenderPipelineState(&self.quads_pipeline_state);
+        bind_projections(command_encoder, instance_bindings);
         // SAFETY: Six unit vertices and the scene's quad range match the uploaded shader layouts and slots.
         // Metal retains the buffers, writer.finish publishes their writes, and viewport bytes are copied.
         unsafe {
@@ -1894,6 +1895,7 @@ impl MetalRenderer {
             DevicePixels(texture.height() as i32),
         );
         command_encoder.setRenderPipelineState(&self.monochrome_sprites_pipeline_state);
+        bind_projections(command_encoder, instance_bindings);
         // SAFETY: The scene's sprite range, six unit vertices, and copied sizes match the shader layouts and slots.
         // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
         unsafe {
@@ -1980,6 +1982,7 @@ impl MetalRenderer {
         viewport_size: Size<DevicePixels>,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     ) {
+        bind_projections(command_encoder, instance_bindings);
         // SAFETY: The scene's sprite range, six unit vertices, and copied sizes match the shader layouts and slots.
         // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
         unsafe {
@@ -2542,6 +2545,20 @@ struct InstanceBindings {
     monochrome_sprites: InstanceBinding,
     polychrome_sprites: InstanceBinding,
     surfaces: InstanceBinding,
+    /// `Scene::projections`, read by the quad and sprite stages at [`PROJECTIONS_INDEX`].
+    projections: InstanceBinding,
+}
+
+/// `PROJECTIONS_INDEX` in shaders.metal: clear of every stage's own buffer indices.
+const PROJECTIONS_INDEX: usize = 7;
+
+/// Binds the frame's projection slots for the stages that read them.
+fn bind_projections(encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>, bindings: &InstanceBindings) {
+    // SAFETY: The binding holds the scene's projection slots, as the shaders' `proj` reads them.
+    unsafe {
+        encoder.setVertexBuffer_offset_atIndex(Some(&bindings.projections.buffer), bindings.projections.offset, PROJECTIONS_INDEX);
+        encoder.setFragmentBuffer_offset_atIndex(Some(&bindings.projections.buffer), bindings.projections.offset, PROJECTIONS_INDEX);
+    }
 }
 
 fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<InstanceBindings> {
@@ -2555,6 +2572,7 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
             bounds: surface.bounds,
             content_mask: surface.content_mask,
         }))?,
+        projections: writer.write(&scene.projections)?,
     })
 }
 

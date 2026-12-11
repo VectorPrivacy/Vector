@@ -38,6 +38,15 @@ float radians(float degrees);
 float4 fill_color(Background background, float2 position, Bounds_ScaledPixels bounds,
   float4 solid_color, float4 color0, float4 color1);
 
+// Projection slots (`Scene::projections`): per slot, the homography's rows then its inverse's,
+// each `w` one value of the slot's light.
+#define PROJECTIONS_INDEX 7
+float4 project_clip(float2 position, uint slot, constant Size_DevicePixels *viewport_size,
+                    constant float4 *proj);
+float2 unproject(float2 position, uint slot, constant float4 *proj);
+float sheen_alpha(float2 point, Bounds_ScaledPixels bounds, Corners_ScaledPixels radii, uint slot,
+                  constant float4 *proj);
+
 struct GradientColor {
   float4 solid;
   float4 color0;
@@ -71,11 +80,14 @@ vertex QuadVertexOutput quad_vertex(uint unit_vertex_id [[vertex_id]],
                                     constant Quad *quads
                                     [[buffer(QuadInputIndex_Quads)]],
                                     constant Size_DevicePixels *viewport_size
-                                    [[buffer(QuadInputIndex_ViewportSize)]]) {
+                                    [[buffer(QuadInputIndex_ViewportSize)]],
+                                    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   float2 unit_vertex = unit_vertices[unit_vertex_id];
   Quad quad = quads[quad_id];
-  float4 device_position =
-      to_device_position(unit_vertex, quad.bounds, viewport_size);
+  float4 device_position = project_clip(
+      unit_vertex * float2(quad.bounds.size.width, quad.bounds.size.height) +
+          float2(quad.bounds.origin.x, quad.bounds.origin.y),
+      quad.background.pad, viewport_size, proj);
   float4 clip_distance = distance_from_clip_rect(unit_vertex, quad.bounds,
                                                  quad.content_mask.bounds);
   float4 border_color = hsla_to_rgba(quad.border_color);
@@ -98,19 +110,28 @@ vertex QuadVertexOutput quad_vertex(uint unit_vertex_id [[vertex_id]],
       {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w}};
 }
 
-float4 quad_color(QuadFragmentInput input, Quad quad);
+float4 quad_color(QuadFragmentInput input, Quad quad, float2 at);
 
 fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
                               constant Quad *quads
-                              [[buffer(QuadInputIndex_Quads)]]) {
+                              [[buffer(QuadInputIndex_Quads)]],
+                              constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   Quad quad = quads[input.quad_id];
-  float4 color = quad_color(input, quad);
-  color.a *= mask_alpha(input.position.xy, quad.content_mask);
+  float2 at = unproject(input.position.xy, quad.background.pad, proj);
+  if (quad.background.tag == 4) {
+    float cover = saturate(0.5 - quad_sdf(at, quad.bounds, quad.corner_radii));
+    float4 color = input.background_solid;
+    color.a *= sheen_alpha(at, quad.bounds, quad.corner_radii, quad.background.pad, proj) * cover *
+               mask_alpha(at, quad.content_mask);
+    return color;
+  }
+  float4 color = quad_color(input, quad, at);
+  color.a *= mask_alpha(at, quad.content_mask);
   return color;
 }
 
-float4 quad_color(QuadFragmentInput input, Quad quad) {
-  float4 background_color = fill_color(quad.background, input.position.xy, quad.bounds,
+float4 quad_color(QuadFragmentInput input, Quad quad, float2 at) {
+  float4 background_color = fill_color(quad.background, at, quad.bounds,
     input.background_solid, input.background_color0, input.background_color1);
 
   bool unrounded = quad.corner_radii.top_left == 0.0 &&
@@ -129,7 +150,7 @@ float4 quad_color(QuadFragmentInput input, Quad quad) {
 
   float2 size = float2(quad.bounds.size.width, quad.bounds.size.height);
   float2 half_size = size / 2.0;
-  float2 point = input.position.xy - float2(quad.bounds.origin.x, quad.bounds.origin.y);
+  float2 point = at - float2(quad.bounds.origin.x, quad.bounds.origin.y);
   float2 center_to_point = point - half_size;
 
   // Signed distance field threshold for inclusion of pixels. 0.5 is the
@@ -657,11 +678,19 @@ vertex MonochromeSpriteVertexOutput monochrome_sprite_vertex(
     constant Size_DevicePixels *viewport_size
     [[buffer(SpriteInputIndex_ViewportSize)]],
     constant Size_DevicePixels *atlas_size
-    [[buffer(SpriteInputIndex_AtlasTextureSize)]]) {
+    [[buffer(SpriteInputIndex_AtlasTextureSize)]],
+    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   float2 unit_vertex = unit_vertices[unit_vertex_id];
   MonochromeSprite sprite = sprites[sprite_id];
-  float4 device_position =
-      to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation, viewport_size);
+  float2 flat_position =
+      unit_vertex * float2(sprite.bounds.size.width, sprite.bounds.size.height) +
+      float2(sprite.bounds.origin.x, sprite.bounds.origin.y);
+  flat_position = float2(
+      flat_position.x * sprite.transformation.rotation_scale[0][0] +
+          flat_position.y * sprite.transformation.rotation_scale[0][1] + sprite.transformation.translation[0],
+      flat_position.x * sprite.transformation.rotation_scale[1][0] +
+          flat_position.y * sprite.transformation.rotation_scale[1][1] + sprite.transformation.translation[1]);
+  float4 device_position = project_clip(flat_position, sprite.pad, viewport_size, proj);
   float4 clip_distance = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds,
                                                  sprite.content_mask.bounds, sprite.transformation);
   float2 tile_position = to_tile_position(unit_vertex, sprite.tile, atlas_size);
@@ -677,7 +706,8 @@ vertex MonochromeSpriteVertexOutput monochrome_sprite_vertex(
 fragment float4 monochrome_sprite_fragment(
     MonochromeSpriteFragmentInput input [[stage_in]],
     constant MonochromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
-    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
+    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]],
+    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   if (any(input.clip_distance < float4(0.0))) {
     return float4(0.0);
   }
@@ -687,7 +717,8 @@ fragment float4 monochrome_sprite_fragment(
   float4 sample =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
   float4 color = input.color;
-  color.a *= sample.a * mask_alpha(input.position.xy, sprites[input.sprite_id].content_mask);
+  MonochromeSprite sprite = sprites[input.sprite_id];
+  color.a *= sample.a * mask_alpha(unproject(input.position.xy, sprite.pad, proj), sprite.content_mask);
   return color;
 }
 
@@ -711,12 +742,15 @@ vertex PolychromeSpriteVertexOutput polychrome_sprite_vertex(
     constant Size_DevicePixels *viewport_size
     [[buffer(SpriteInputIndex_ViewportSize)]],
     constant Size_DevicePixels *atlas_size
-    [[buffer(SpriteInputIndex_AtlasTextureSize)]]) {
+    [[buffer(SpriteInputIndex_AtlasTextureSize)]],
+    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
 
   float2 unit_vertex = unit_vertices[unit_vertex_id];
   PolychromeSprite sprite = sprites[sprite_id];
-  float4 device_position =
-      to_device_position(unit_vertex, sprite.bounds, viewport_size);
+  float4 device_position = project_clip(
+      unit_vertex * float2(sprite.bounds.size.width, sprite.bounds.size.height) +
+          float2(sprite.bounds.origin.x, sprite.bounds.origin.y),
+      sprite.grayscale >> 8, viewport_size, proj);
   float4 clip_distance = distance_from_clip_rect(unit_vertex, sprite.bounds,
                                                  sprite.content_mask.bounds);
   float2 tile_position = to_tile_position(unit_vertex, sprite.tile, atlas_size);
@@ -730,8 +764,10 @@ vertex PolychromeSpriteVertexOutput polychrome_sprite_vertex(
 fragment float4 polychrome_sprite_fragment(
     PolychromeSpriteFragmentInput input [[stage_in]],
     constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
-    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
+    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]],
+    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   PolychromeSprite sprite = sprites[input.sprite_id];
+  float2 at = unproject(input.position.xy, sprite.grayscale >> 8, proj);
   constexpr sampler atlas_texture_sampler(mag_filter::linear,
                                           min_filter::linear);
   float4 sample =
@@ -758,17 +794,16 @@ fragment float4 polychrome_sprite_fragment(
     float4 mixed = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
     sample = mixed.a > 0.0 ? float4(mixed.rgb / mixed.a, mixed.a) : float4(0.0);
   }
-  float distance =
-      quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
+  float distance = quad_sdf(at, sprite.bounds, sprite.corner_radii);
 
   float4 color = sample;
-  if (sprite.grayscale) {
+  if (sprite.grayscale & 1) {
     float grayscale = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
     color.r = grayscale;
     color.g = grayscale;
     color.b = grayscale;
   }
-  color.a *= sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask);
+  color.a *= sprite.opacity * saturate(0.5 - distance) * mask_alpha(at, sprite.content_mask);
   return color;
 }
 
@@ -776,10 +811,12 @@ fragment float4 polychrome_sprite_fragment(
 // blends by one minus source alpha): the native view below the window shows through it.
 fragment float4 polychrome_hole_fragment(
     PolychromeSpriteFragmentInput input [[stage_in]],
-    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]]) {
+    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
+    constant float4 *proj [[buffer(PROJECTIONS_INDEX)]]) {
   PolychromeSprite sprite = sprites[input.sprite_id];
-  float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
-  return float4(0.0, 0.0, 0.0, sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask));
+  float2 at = unproject(input.position.xy, sprite.grayscale >> 8, proj);
+  float distance = quad_sdf(at, sprite.bounds, sprite.corner_radii);
+  return float4(0.0, 0.0, 0.0, sprite.opacity * saturate(0.5 - distance) * mask_alpha(at, sprite.content_mask));
 }
 
 struct PathRasterizationVertexOutput {
@@ -1060,6 +1097,53 @@ float4 to_device_position(float2 unit_vertex, Bounds_ScaledPixels bounds,
   return float4(device_position, 0., 1.);
 }
 
+float4 project_clip(float2 position, uint slot, constant Size_DevicePixels *viewport_size,
+                    constant float4 *proj) {
+  float2 size = float2((float)viewport_size->width, (float)viewport_size->height);
+  if (slot == 0) {
+    return float4(position / size * float2(2., -2.) + float2(-1., 1.), 0., 1.);
+  }
+  uint b = (slot - 1) * 6;
+  float3 v = float3(position, 1.);
+  float w = dot(proj[b + 2].xyz, v);
+  float2 p = float2(dot(proj[b].xyz, v), dot(proj[b + 1].xyz, v)) / w;
+  return float4(p / size * float2(2., -2.) + float2(-1., 1.), 0., 1.) * w;
+}
+
+float2 unproject(float2 position, uint slot, constant float4 *proj) {
+  if (slot == 0) {
+    return position;
+  }
+  uint b = (slot - 1) * 6 + 3;
+  float3 v = float3(position, 1.);
+  float w = dot(proj[b + 2].xyz, v);
+  return float2(dot(proj[b].xyz, v), dot(proj[b + 1].xyz, v)) / w;
+}
+
+// As `sheen_alpha` in shaders.wgsl.
+float sheen_alpha(float2 point, Bounds_ScaledPixels bounds, Corners_ScaledPixels radii, uint slot,
+                  constant float4 *proj) {
+  if (slot == 0) {
+    return 0.;
+  }
+  uint b = (slot - 1) * 6;
+  float2 at = float2(proj[b].w, proj[b + 1].w);
+  float strength = proj[b + 2].w;
+  float2 lean = float2(proj[b + 3].w, proj[b + 4].w);
+  float2 size = max(float2(bounds.size.width, bounds.size.height), float2(1.));
+  float2 p = point - float2(bounds.origin.x, bounds.origin.y);
+  float2 dir = float2(0.9397, 0.3420);
+  float t = abs(dot(p - size * (1.25 - 1.5 * at), dir)) / (2.5 * dot(size, dir));
+  float streak = t < 0.05 ? mix(0.38, 0.08, t / 0.05) : (t < 0.18 ? mix(0.08, 0., (t - 0.05) / 0.13) : 0.);
+  float s = length(p - size * (1. - at)) / length(size);
+  float glare = s < 0.35 ? mix(0.065, 0.008, s / 0.35) : (s < 0.6 ? mix(0.008, 0., (s - 0.35) / 0.25) : 0.);
+  float edge = max(-quad_sdf(point, bounds, radii), 0.);
+  float2 n = (p - size * 0.5) / (size * 0.5);
+  float facing = max(dot(n / max(length(n), 1e-4), lean), 0.);
+  float rim = exp(-edge / 1.5) * facing * 0.3;
+  return (streak * 0.42 + glare * 0.5 + rim) * strength;
+}
+
 float4 to_device_position_transformed(float2 unit_vertex, Bounds_ScaledPixels bounds,
                           TransformationMatrix transformation,
                           constant Size_DevicePixels *input_viewport_size) {
@@ -1226,7 +1310,7 @@ float4 over(float4 below, float4 above) {
 GradientColor prepare_fill_color(uint tag, uint color_space, Hsla solid,
                                      Hsla color0, Hsla color1) {
   GradientColor out;
-  if (tag == 0 || tag == 2 || tag == 3) {
+  if (tag == 0 || tag == 2 || tag == 3 || tag == 4) {
     out.solid = hsla_to_rgba(solid);
   } else if (tag == 1) {
     out.color0 = hsla_to_rgba(color0);

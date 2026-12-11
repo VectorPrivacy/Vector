@@ -28,7 +28,14 @@ pub type DrawOrder = u32;
 /// `0` or `1` by construction; shaders read it as a `u32`/`uint`.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct PaddedBool32(u32);
+pub struct PaddedBool32(pub(crate) u32);
+
+impl PaddedBool32 {
+    /// The projection slot a polychrome sprite draws through, kept above its flag.
+    pub fn projection(&self) -> u32 {
+        self.0 >> 8
+    }
+}
 
 impl From<bool> for PaddedBool32 {
     fn from(value: bool) -> Self {
@@ -59,6 +66,129 @@ pub struct Scene {
     /// Clips that hold over a keyed subtree, which records its primitives clipped by its own
     /// masks alone, so it can be replayed elsewhere: (outer mask, scale factor).
     outer: Vec<(ContentMask<Pixels>, f32)>,
+    /// The slot primitives inserted now are drawn through: [`crate::Window::with_projection`].
+    pub(crate) projecting: u8,
+    /// Each slot's homography and lighting, copied in as the frame is presented.
+    pub projections: [Projection; PROJECTION_SLOTS],
+}
+
+/// How many perspective layers a frame can draw through at once.
+pub const PROJECTION_SLOTS: usize = 8;
+
+/// A plane drawn in perspective: quads, glyphs and pictures painted in its slot go through `h`,
+/// a homography on device pixels, and the fragment stage reads them back through `inverse`.
+/// `light` drives the slot's [`crate::projected_sheen`] quads: the highlight's centre (0..1 of
+/// the quad), its strength, and the rim's lean (-1..1 on each axis).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
+pub struct Projection {
+    /// Rows of the homography, then rows of its inverse; each `w` carries one `light` value.
+    pub rows: [[f32; 4]; 6],
+}
+
+impl Default for Projection {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+impl Projection {
+    /// Draws as if flat.
+    pub const IDENTITY: Self = Self {
+        rows: [
+            [1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.],
+            [1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.],
+        ],
+    };
+
+    /// From a homography (row-major, device pixels) and the slot's light.
+    pub fn new(h: [[f32; 3]; 3], light: [f32; 6]) -> Self {
+        let inv = invert3(h).unwrap_or([[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]);
+        let mut rows = [[0f32; 4]; 6];
+        for i in 0..3 {
+            rows[i] = [h[i][0], h[i][1], h[i][2], light[i]];
+            rows[i + 3] = [inv[i][0], inv[i][1], inv[i][2], light[i + 3]];
+        }
+        Self { rows }
+    }
+
+    /// A plane `z` device pixels above one through `center`, turned by `rx` about the
+    /// horizontal axis then `ry` about the vertical (radians, CSS `rotateX(rx) rotateY(ry)`),
+    /// seen from `distance` away (CSS `perspective`). Scaled so the plane at rest maps to
+    /// itself: a raised layer keeps its parallax but not the blur of a magnified one.
+    pub fn tilt(center: Point<ScaledPixels>, rx: f32, ry: f32, z: f32, distance: f32, light: [f32; 6]) -> Self {
+        let (sx, cx) = rx.sin_cos();
+        let (sy, cy) = ry.sin_cos();
+        // R = Rx * Ry, columns.
+        let c0 = [cy, sx * sy, -cx * sy];
+        let c1 = [0., cx, sx];
+        let c2 = [sy, -sx * cy, cx * cy];
+        let d = distance;
+        let (ox, oy) = (center.x.0, center.y.0);
+        // (X, Y, Z) over (x, y, 1), x and y from the centre.
+        let xr = [c0[0], c1[0], c2[0] * z];
+        let yr = [c0[1], c1[1], c2[1] * z];
+        let zr = [c0[2], c1[2], c2[2] * z];
+        let wr = [-zr[0], -zr[1], d - zr[2]];
+        // At rest the plane sits z nearer, magnified by d / (d - z): undo that.
+        let k = (d - z) / d;
+        let mut a = [[0f32; 3]; 3];
+        for j in 0..3 {
+            a[0][j] = d * k * xr[j] + ox * wr[j];
+            a[1][j] = d * k * yr[j] + oy * wr[j];
+            a[2][j] = wr[j];
+        }
+        // Then over device pixels: x = px - ox, y = py - oy.
+        let mut h = [[0f32; 3]; 3];
+        for i in 0..3 {
+            h[i] = [a[i][0], a[i][1], a[i][2] - a[i][0] * ox - a[i][1] * oy];
+        }
+        let n = h[2][2];
+        for row in &mut h {
+            for v in row.iter_mut() {
+                *v /= n;
+            }
+        }
+        Self::new(h, light)
+    }
+
+    /// Where `p` lands.
+    pub fn apply(&self, p: Point<ScaledPixels>) -> Point<ScaledPixels> {
+        let r = &self.rows;
+        let w = r[2][0] * p.x.0 + r[2][1] * p.y.0 + r[2][2];
+        point(
+            ScaledPixels((r[0][0] * p.x.0 + r[0][1] * p.y.0 + r[0][2]) / w),
+            ScaledPixels((r[1][0] * p.x.0 + r[1][1] * p.y.0 + r[1][2]) / w),
+        )
+    }
+
+    /// The device bounds `b` covers once drawn through this.
+    pub fn bounds(&self, b: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+        let (x0, y0) = (b.origin.x.0, b.origin.y.0);
+        let (x1, y1) = (x0 + b.size.width.0, y0 + b.size.height.0);
+        let pts = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| self.apply(point(ScaledPixels(x), ScaledPixels(y))));
+        let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+        for p in pts {
+            lo = (lo.0.min(p.x.0), lo.1.min(p.y.0));
+            hi = (hi.0.max(p.x.0), hi.1.max(p.y.0));
+        }
+        Bounds { origin: point(ScaledPixels(lo.0), ScaledPixels(lo.1)), size: size(ScaledPixels(hi.0 - lo.0), ScaledPixels(hi.1 - lo.1)) }
+    }
+}
+
+fn invert3(m: [[f32; 3]; 3]) -> Option<[[f32; 3]; 3]> {
+    let [[a, b, c], [d, e, f], [g, h, i]] = m.map(|r| r.map(|v| v as f64));
+    let (ca, cb, cc) = (e * i - f * h, f * g - d * i, d * h - e * g);
+    let det = a * ca + b * cb + c * cc;
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let r = 1. / det;
+    Some([
+        [ca * r, (c * h - b * i) * r, (b * f - c * e) * r],
+        [cb * r, (a * i - c * g) * r, (c * d - a * f) * r],
+        [cc * r, (b * g - a * h) * r, (a * e - b * d) * r],
+    ].map(|row| row.map(|v| v as f32)))
 }
 
 fn overdraw_report() -> bool {
@@ -132,6 +262,7 @@ impl Scene {
         self.surfaces.clear();
         self.backdrops.clear();
         self.outer.clear();
+        self.projecting = 0;
     }
 
     pub fn len(&self) -> usize {
@@ -193,6 +324,9 @@ impl Scene {
         let mut primitive = primitive.into();
         if let Some((a, k)) = self.zoom {
             primitive.zoom(a, k);
+        }
+        if self.projecting != 0 {
+            primitive.project(self.projecting);
         }
         if let Some((outer, scale)) = self.outer.last() {
             // Recorded clipped by its own masks only, so a shifted replay can clip it afresh.
@@ -373,10 +507,13 @@ impl Scene {
         for (at, rest) in pieces.into_iter().rev() {
             self.quads.splice(at..at, rest);
         }
-        self.quads.retain(|q| !hidden(q.order, q.bounds.intersect(&q.content_mask.bounds)));
+        self.quads.retain(|q| q.background.pad != 0 || !hidden(q.order, q.bounds.intersect(&q.content_mask.bounds)));
         // Paths and surfaces may ignore their mask: only their own bounds are safe.
         self.paths.retain(|p| !hidden(p.order, p.bounds));
         self.monochrome_sprites.retain(|g| {
+            if g.pad != 0 {
+                return true;
+            }
             // A transformed glyph can leave its bounds; its mask still clips it.
             let extent = if g.transformation == TransformationMatrix::unit() {
                 g.bounds.intersect(&g.content_mask.bounds)
@@ -386,6 +523,9 @@ impl Scene {
             !hidden(g.order, extent)
         });
         self.subpixel_sprites.retain(|g| {
+            if g.pad != 0 {
+                return true;
+            }
             let extent = if g.transformation == TransformationMatrix::unit() {
                 g.bounds.intersect(&g.content_mask.bounds)
             } else {
@@ -393,7 +533,7 @@ impl Scene {
             };
             !hidden(g.order, extent)
         });
-        self.polychrome_sprites.retain(|i| !hidden(i.order, i.bounds.intersect(&i.content_mask.bounds)));
+        self.polychrome_sprites.retain(|i| i.grayscale.0 >> 8 != 0 || !hidden(i.order, i.bounds.intersect(&i.content_mask.bounds)));
         self.surfaces.retain(|v| !hidden(v.order, v.bounds));
         self.backdrops.retain(|b| !hidden(b.order, b.bounds.intersect(&b.content_mask.bounds)));
     }
@@ -493,6 +633,18 @@ pub enum Primitive {
 }
 
 impl Primitive {
+    /// Draws it through projection `slot` (1-based). Shadows, underlines, paths and surfaces
+    /// draw flat.
+    fn project(&mut self, slot: u8) {
+        match self {
+            Primitive::Quad(q) => q.background.pad = slot as u32,
+            Primitive::MonochromeSprite(g) => g.pad = slot as u32,
+            Primitive::SubpixelSprite(g) => g.pad = slot as u32,
+            Primitive::PolychromeSprite(p) => p.grayscale.0 = (p.grayscale.0 & 1) | (slot as u32) << 8,
+            _ => {}
+        }
+    }
+
     /// Map the geometry through `p -> a + p * k`.
     fn zoom(&mut self, a: Point<ScaledPixels>, k: f32) {
         let at = |p: Point<ScaledPixels>| point(a.x + p.x * k, a.y + p.y * k);
@@ -905,7 +1057,7 @@ impl Quad {
             c.top_left.0 == 0.0 && c.top_right.0 == 0.0 && c.bottom_right.0 == 0.0 && c.bottom_left.0 == 0.0
         };
         let fade = &mask.fade;
-        if !self.background.is_opaque()
+        if self.background.pad != 0 || !self.background.is_opaque()
             || !square(&mask.corner_radii)
             || fade.top_len.0 > 0.0
             || fade.bottom_len.0 > 0.0
@@ -946,7 +1098,7 @@ impl Quad {
             let b = &self.border_widths;
             b.top.0 == 0.0 && b.right.0 == 0.0 && b.bottom.0 == 0.0 && b.left.0 == 0.0
         };
-        if self.background.as_solid().is_none() || !square(&self.corner_radii) || !borderless {
+        if self.background.pad != 0 || self.background.as_solid().is_none() || !square(&self.corner_radii) || !borderless {
             return rest;
         }
         let piece = |q: &Quad, x0: f32, y0: f32, x1: f32, y1: f32| Quad {

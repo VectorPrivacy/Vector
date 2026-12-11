@@ -207,7 +207,11 @@ impl DirectXRenderer {
         self.atlas.clone()
     }
 
-    fn pre_draw(&self, clear_color: &[f32; 4]) -> Result<()> {
+    fn pre_draw(&self, clear_color: &[f32; 4], scene: &Scene) -> Result<()> {
+        let mut proj = [[0f32; 4]; 48];
+        for (slot, p) in scene.projections.iter().enumerate() {
+            proj[slot * 6..slot * 6 + 6].copy_from_slice(&p.rows);
+        }
         let resources = self.resources.as_ref().expect("resources missing");
         let device_context = &self
             .devices
@@ -224,6 +228,7 @@ impl DirectXRenderer {
                 subpixel_enhanced_contrast: self.font_info.subpixel_enhanced_contrast,
                 is_bgr: self.font_info.is_bgr as u32,
                 _pad: [0; 3],
+                proj,
             }],
         )?;
         unsafe {
@@ -386,7 +391,7 @@ impl DirectXRenderer {
         self.pre_draw(&match background_appearance {
             WindowBackgroundAppearance::Opaque => [1.0f32; 4],
             _ => [0.0f32; 4],
-        })?;
+        }, scene)?;
         self.upload_scene_buffers(scene)?;
 
         let annotation = self
@@ -1116,7 +1121,7 @@ impl DirectXGlobalElements {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 #[repr(C)]
 struct GlobalParams {
     gamma_ratios: [f32; 4],
@@ -1125,6 +1130,8 @@ struct GlobalParams {
     subpixel_enhanced_contrast: f32,
     is_bgr: u32,
     _pad: [u32; 3],
+    /// `Scene::projections`, row by row.
+    proj: [[f32; 4]; 48],
 }
 
 #[derive(Clone, Copy, Debug, Default)]

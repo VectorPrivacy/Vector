@@ -7,6 +7,8 @@ cbuffer GlobalParams: register(b0) {
     float subpixel_enhanced_contrast;
     uint is_bgr;
     uint3 global_pad;
+    // Per projection slot: the homography's rows, then its inverse's; `w`s carry the slot's light.
+    float4 global_proj[48];
 };
 
 cbuffer BatchParams: register(b1) {
@@ -112,6 +114,28 @@ static const float3 GRAYSCALE_FACTORS = float3(0.2126f, 0.7152f, 0.0722f);
 float4 to_device_position_impl(float2 position) {
     float2 device_position = position / global_viewport_size * float2(2.0, -2.0) + float2(-1.0, 1.0);
     return float4(device_position, 0., 1.);
+}
+
+// `position` drawn through projection `slot` (0: flat), with a `w` that interpolates in perspective.
+float4 project_clip(float2 position, uint slot) {
+    if (slot == 0u) {
+        return to_device_position_impl(position);
+    }
+    uint b = (slot - 1u) * 6u;
+    float3 v = float3(position, 1.0);
+    float w = dot(global_proj[b + 2u].xyz, v);
+    float2 p = float2(dot(global_proj[b].xyz, v), dot(global_proj[b + 1u].xyz, v)) / w;
+    return to_device_position_impl(p) * w;
+}
+
+float2 unproject(float2 position, uint slot) {
+    if (slot == 0u) {
+        return position;
+    }
+    uint b = (slot - 1u) * 6u + 3u;
+    float3 v = float3(position, 1.0);
+    float w = dot(global_proj[b + 2u].xyz, v);
+    return float2(dot(global_proj[b].xyz, v), dot(global_proj[b + 1u].xyz, v)) / w;
 }
 
 float4 to_device_position(float2 unit_vertex, Bounds bounds) {
@@ -370,7 +394,7 @@ float varying_mask_alpha(float2 pt, float4 bounds, float4 radii, float4 fade, fl
 
 GradientColor prepare_gradient_color(uint tag, uint color_space, Hsla solid, LinearColorStop colors[2]) {
     GradientColor output;
-    if (tag == 0 || tag == 2 || tag == 3) {
+    if (tag == 0 || tag == 2 || tag == 3 || tag == 4) {
         output.solid = hsla_to_rgba(solid);
     } else if (tag == 1) {
         output.color0 = hsla_to_rgba(colors[0].color);
@@ -590,7 +614,7 @@ QuadVertexOutput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_I
     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
     uint quad_id = batch_start_index + instance_id;
     Quad quad = quads[quad_id];
-    float4 device_position = to_device_position(unit_vertex, quad.bounds);
+    float4 device_position = project_clip(unit_vertex * quad.bounds.size + quad.bounds.origin, quad.background.pad);
 
     GradientColor gradient = prepare_gradient_color(
         quad.background.tag,
@@ -612,17 +636,49 @@ QuadVertexOutput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_I
     return output;
 }
 
-float4 quad_color(QuadFragmentInput input, Quad quad);
+float4 quad_color(QuadFragmentInput input, Quad quad, float2 at);
+float sheen_alpha(float2 the_point, Bounds bounds, Corners radii, uint slot);
 
 float4 quad_fragment(QuadFragmentInput input): SV_Target {
     Quad quad = quads[input.quad_id];
-    float4 color = quad_color(input, quad);
-    color.a *= mask_alpha(input.position.xy, quad.content_mask, quad.content_radii, quad.content_fade);
+    float2 at = unproject(input.position.xy, quad.background.pad);
+    float mask = mask_alpha(at, quad.content_mask, quad.content_radii, quad.content_fade);
+    if (quad.background.tag == 4u) {
+        float cover = saturate(0.5 - quad_sdf(at, quad.bounds, quad.corner_radii));
+        float4 lit = input.background_solid;
+        lit.a *= sheen_alpha(at, quad.bounds, quad.corner_radii, quad.background.pad) * cover * mask;
+        return lit;
+    }
+    float4 color = quad_color(input, quad, at);
+    color.a *= mask;
     return color;
 }
 
-float4 quad_color(QuadFragmentInput input, Quad quad) {
-    float4 background_color = gradient_color(quad.background, input.position.xy, quad.bounds,
+// As `sheen_alpha` in shaders.wgsl.
+float sheen_alpha(float2 the_point, Bounds bounds, Corners radii, uint slot) {
+    if (slot == 0u) {
+        return 0.0;
+    }
+    uint b = (slot - 1u) * 6u;
+    float2 at = float2(global_proj[b].w, global_proj[b + 1u].w);
+    float strength = global_proj[b + 2u].w;
+    float2 lean = float2(global_proj[b + 3u].w, global_proj[b + 4u].w);
+    float2 size = max(bounds.size, float2(1.0, 1.0));
+    float2 p = the_point - bounds.origin;
+    float2 dir = float2(0.9397, 0.3420);
+    float t = abs(dot(p - size * (1.25 - 1.5 * at), dir)) / (2.5 * dot(size, dir));
+    float streak = t < 0.05 ? lerp(0.38, 0.08, t / 0.05) : (t < 0.18 ? lerp(0.08, 0.0, (t - 0.05) / 0.13) : 0.0);
+    float s = length(p - size * (1.0 - at)) / length(size);
+    float glare = s < 0.35 ? lerp(0.065, 0.008, s / 0.35) : (s < 0.6 ? lerp(0.008, 0.0, (s - 0.35) / 0.25) : 0.0);
+    float edge = max(-quad_sdf(the_point, bounds, radii), 0.0);
+    float2 n = (p - size * 0.5) / (size * 0.5);
+    float facing = max(dot(n / max(length(n), 1e-4), lean), 0.0);
+    float rim = exp(-edge / 1.5) * facing * 0.3;
+    return (streak * 0.42 + glare * 0.5 + rim) * strength;
+}
+
+float4 quad_color(QuadFragmentInput input, Quad quad, float2 at) {
+    float4 background_color = gradient_color(quad.background, at, quad.bounds,
     input.background_solid, input.background_color0, input.background_color1);
 
     bool unrounded = quad.corner_radii.top_left == 0.0 &&
@@ -641,7 +697,7 @@ float4 quad_color(QuadFragmentInput input, Quad quad) {
 
     float2 size = quad.bounds.size;
     float2 half_size = size / 2.;
-    float2 the_point = input.position.xy - quad.bounds.origin;
+    float2 the_point = at - quad.bounds.origin;
     float2 center_to_point = the_point - half_size;
 
     // Signed distance field threshold for inclusion of pixels. 0.5 is the
@@ -1233,6 +1289,7 @@ struct MonochromeSpriteVertexOutput {
     nointerpolation float4 mask_radii: TEXCOORD2;
     nointerpolation float4 mask_fade: TEXCOORD3;
     nointerpolation float4 mask_fade_x: TEXCOORD4;
+    nointerpolation uint slot: TEXCOORD5;
 };
 
 struct MonochromeSpriteFragmentInput {
@@ -1244,6 +1301,7 @@ struct MonochromeSpriteFragmentInput {
     nointerpolation float4 mask_radii: TEXCOORD2;
     nointerpolation float4 mask_fade: TEXCOORD3;
     nointerpolation float4 mask_fade_x: TEXCOORD4;
+    nointerpolation uint slot: TEXCOORD5;
 };
 
 StructuredBuffer<MonochromeSprite> mono_sprites: register(t1);
@@ -1252,8 +1310,9 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
     uint sprite_id = batch_start_index + instance_id;
     MonochromeSprite sprite = mono_sprites[sprite_id];
-    float4 device_position =
-        to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
+    float2 flat_position = unit_vertex * sprite.bounds.size + sprite.bounds.origin;
+    flat_position = mul(flat_position, sprite.transformation.rotation_scale) + sprite.transformation.translation;
+    float4 device_position = project_clip(flat_position, sprite.pad);
     float4 clip_distance = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
     float2 tile_position = to_tile_position(unit_vertex, sprite.tile);
     float4 color = hsla_to_rgba(sprite.color);
@@ -1267,13 +1326,14 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
     output.mask_radii = float4(sprite.content_radii.top_left, sprite.content_radii.top_right, sprite.content_radii.bottom_right, sprite.content_radii.bottom_left);
     output.mask_fade = float4(sprite.content_fade.top, sprite.content_fade.top_len, sprite.content_fade.bottom, sprite.content_fade.bottom_len);
     output.mask_fade_x = float4(sprite.content_fade.left, sprite.content_fade.left_len, sprite.content_fade.right, sprite.content_fade.right_len);
+    output.slot = sprite.pad;
     return output;
 }
 
 float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Target {
     float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
     float alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
-    return float4(input.color.rgb, input.color.a * alpha_corrected * varying_mask_alpha(input.position.xy, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x));
+    return float4(input.color.rgb, input.color.a * alpha_corrected * varying_mask_alpha(unproject(input.position.xy, input.slot), input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x));
 }
 
 MonochromeSpriteVertexOutput subpixel_sprite_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
@@ -1289,7 +1349,7 @@ SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentIn
 
     SubpixelSpriteFragmentOutput output;
     output.foreground = float4(input.color.rgb, 1.0f);
-    output.alpha = float4(input.color.a * alpha_corrected * varying_mask_alpha(input.position.xy, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x), 1.0f);
+    output.alpha = float4(input.color.a * alpha_corrected * varying_mask_alpha(unproject(input.position.xy, input.slot), input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x), 1.0f);
     return output;
 }
 
@@ -1331,7 +1391,7 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
     uint sprite_id = batch_start_index + instance_id;
     PolychromeSprite sprite = poly_sprites[sprite_id];
-    float4 device_position = to_device_position(unit_vertex, sprite.bounds);
+    float4 device_position = project_clip(unit_vertex * sprite.bounds.size + sprite.bounds.origin, sprite.grayscale >> 8u);
     float4 clip_distance = distance_from_clip_rect(unit_vertex, sprite.bounds,
                                                     sprite.content_mask);
     float2 tile_position = to_tile_position(unit_vertex, sprite.tile);
@@ -1375,15 +1435,16 @@ float4 premultiplied_filter(float4 sample, float2 uv) {
 float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
     PolychromeSprite sprite = poly_sprites[input.sprite_id];
     float4 sample = premultiplied_filter(t_sprite.Sample(s_sprite, input.tile_position), input.tile_position);
-    float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
-    float coverage = sprite.opacity * saturate(0.5 - distance) * mask_alpha(input.position.xy, sprite.content_mask, sprite.content_radii, sprite.content_fade);
+    float2 at = unproject(input.position.xy, sprite.grayscale >> 8u);
+    float distance = quad_sdf(at, sprite.bounds, sprite.corner_radii);
+    float coverage = sprite.opacity * saturate(0.5 - distance) * mask_alpha(at, sprite.content_mask, sprite.content_radii, sprite.content_fade);
     // A hole for a compositor picture below: its coverage comes out of color and alpha alike.
     if (sprite.hole != 0u) {
         return float4(0.0, 0.0, 0.0, coverage);
     }
 
     float4 color = sample;
-    if (sprite.grayscale != 0u) {
+    if ((sprite.grayscale & 1u) != 0u) {
         float3 grayscale = dot(color.rgb, GRAYSCALE_FACTORS);
         color = float4(grayscale, sample.a);
     }

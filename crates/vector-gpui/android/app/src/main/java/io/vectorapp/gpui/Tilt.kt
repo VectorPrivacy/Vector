@@ -44,7 +44,7 @@ object Tilt {
             val m = Math.sqrt(gx * gx + gy * gy + gz * gz)
             if (m < 1e-3) return
             val now = System.currentTimeMillis()
-            if (now - lastMs < 30) return
+            if (now - lastMs < 12) return
             lastMs = now
             var rx = -(gy / m - baseY) * 28.0
             var ry = (gx / m - baseX) * 28.0

@@ -1,9 +1,15 @@
 //! The badge card (`ui/BadgeCard.svelte`): a badge, what earned it and what it grants, tilting
-//! under the pointer. Depth is parallax: each layer drifts by its height above the card.
+//! in perspective toward where it is pressed, or with the phone. Each layer is its own plane at
+//! its CSS `translateZ` height, so the badge and text stand off the card; the light is the
+//! card's sheen quad, lit in the shader. Tilting re-presents the frame: no render or layout.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, FontWeight, HighlightStyle, MouseButton, Pixels, Point, SharedString,
+    AnyElement, App, Bounds, Element, ElementId, FontWeight, GlobalElementId, HighlightStyle,
+    InspectorElementId, LayoutId, MouseButton, Pixels, Point, Projection, SharedString,
     StyledText, Window, div, linear_color_stop, linear_gradient, point, px, svg,
 };
 
@@ -29,9 +35,167 @@ pub struct Card {
     /// Bug Hunter's tier rail: the held tier of three.
     pub tier: Option<u8>,
     pub access: SharedString,
-    /// The pointer over the card, from its centre, each axis in -1..1.
-    pub tilt: Point<f32>,
     pub opened: web_time::Instant,
+    pub motion: Motion,
+}
+
+/// The card's most tilted, in degrees: Tauri's `_BADGE_TILT_DEG`.
+const MAX_DEG: f32 = 12.;
+/// CSS `perspective` on the card's scene.
+const PERSPECTIVE: f32 = 900.;
+
+/// Each plane: its projection slot and its height above the card (CSS `translateZ`).
+const CARD: (u8, f32) = (1, 0.);
+const BADGE: (u8, f32) = (2, 46.);
+const TITLE: (u8, f32) = (3, 26.);
+const SUBTITLE: (u8, f32) = (4, 22.);
+const TEXT: (u8, f32) = (5, 14.);
+const TIERS: (u8, f32) = (6, 12.);
+const PLANES: [(u8, f32); 6] = [CARD, BADGE, TITLE, SUBTITLE, TEXT, TIERS];
+
+/// The tilt as shown and where it is heading.
+#[derive(Default)]
+pub struct Motion {
+    /// Where the card is pressed (or the phone leans), from its centre, each axis in -1..1.
+    pub target: Point<f32>,
+    /// How lit the card is heading to be: 1 under the pointer, the lean under the gyro, 0 at rest.
+    pub light: f32,
+    shown: Point<f32>,
+    lit: f32,
+    /// Fast while followed, slow on the spring back.
+    settling: bool,
+    stepped: Option<web_time::Instant>,
+    /// The card's flat bounds as last laid out, which the planes turn about.
+    pub at: Rc<Cell<Bounds<Pixels>>>,
+    drawn: Option<(Point<f32>, f32, Bounds<Pixels>, f32)>,
+}
+
+impl Motion {
+    /// Pressed at `p` (window coordinates) over the card.
+    pub fn press(&mut self, p: Point<Pixels>) {
+        let b = self.at.get();
+        if b.size.width <= px(0.) {
+            return;
+        }
+        let x = (f32::from(p.x - b.origin.x) / f32::from(b.size.width)).clamp(0., 1.);
+        let y = (f32::from(p.y - b.origin.y) / f32::from(b.size.height)).clamp(0., 1.);
+        self.target = point(x * 2. - 1., y * 2. - 1.);
+        self.light = 1.;
+        self.settling = false;
+    }
+
+    /// The phone's lean, in the card's units: the sheen blooms with how far it leans.
+    pub fn lean(&mut self, x: f32, y: f32) {
+        self.target = point(x, y);
+        self.light = (x.abs() + y.abs()).min(1.);
+        self.settling = false;
+    }
+
+    /// Springs back flat and dark.
+    pub fn release(&mut self) {
+        self.target = Point::default();
+        self.light = 0.;
+        self.settling = true;
+    }
+
+    /// Steps toward the target; whether it is still moving.
+    fn step(&mut self) -> bool {
+        let now = web_time::Instant::now();
+        let dt = self.stepped.map_or(1. / 60., |t| (now - t).as_secs_f32().min(0.1));
+        self.stepped = Some(now);
+        // Time constants for CSS's 0.1 s ease-out follow and its 0.6 s spring back.
+        let tau = if self.settling { 0.13 } else { 0.045 };
+        let k = 1. - (-dt / tau).exp();
+        self.shown.x += (self.target.x - self.shown.x) * k;
+        self.shown.y += (self.target.y - self.shown.y) * k;
+        self.lit += (self.light - self.lit) * (1. - (-dt / 0.1).exp());
+        let near = |a: f32, b: f32| (a - b).abs() < 5e-4;
+        let done = near(self.shown.x, self.target.x) && near(self.shown.y, self.target.y) && near(self.lit, self.light);
+        if done {
+            self.shown = self.target;
+            self.lit = self.light;
+            self.stepped = None;
+        }
+        !done
+    }
+
+    /// Steps and sets every plane's projection; whether to step again next frame.
+    pub fn apply(&mut self, window: &mut Window) -> bool {
+        let moving = self.step();
+        let at = self.at.get();
+        let scale = window.scale_factor();
+        let key = (self.shown, self.lit, at, scale);
+        if self.drawn == Some(key) {
+            return moving;
+        }
+        self.drawn = Some(key);
+        let (x, y) = (self.shown.x, self.shown.y);
+        let flat = x == 0. && y == 0.;
+        // Pressed at the top, the top leans away (CSS rotateX); at the right, the right does.
+        let rx = (-y * MAX_DEG).to_radians();
+        let ry = (x * MAX_DEG).to_radians();
+        let c = at.center();
+        let center = point(gpui::ScaledPixels(f32::from(c.x) * scale), gpui::ScaledPixels(f32::from(c.y) * scale));
+        for (slot, z) in PLANES {
+            // Light: the highlight's centre, its strength, then the rim's lean (the near edges).
+            let light = if slot == CARD.0 { [(x + 1.) / 2., (y + 1.) / 2., self.lit, -x, -y, 0.] } else { [0.; 6] };
+            let p = if flat && light[2] == 0. {
+                Projection::IDENTITY
+            } else {
+                Projection::tilt(center, rx, ry, z * scale, PERSPECTIVE * scale, light)
+            };
+            window.set_projection(slot, p);
+        }
+        moving
+    }
+}
+
+/// Every plane back to flat, for the next card to open from.
+pub fn flatten(window: &mut Window) {
+    for (slot, _) in PLANES {
+        window.set_projection(slot, Projection::IDENTITY);
+    }
+}
+
+/// `child` painted through a projection slot: its quads, text and pictures draw on that plane.
+/// With `at`, records the flat bounds it was laid out in.
+struct Plane {
+    slot: u8,
+    at: Option<Rc<Cell<Bounds<Pixels>>>>,
+    child: AnyElement,
+}
+
+fn plane(slot: u8, child: impl IntoElement) -> Plane {
+    Plane { slot, at: None, child: child.into_any_element() }
+}
+
+impl Element for Plane {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+        if let Some(at) = &self.at {
+            at.set(bounds);
+        }
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+        let slot = self.slot;
+        window.with_projection(slot, |window| self.child.paint(window, cx));
+    }
 }
 
 impl Card {
@@ -95,8 +259,8 @@ impl Card {
             desc,
             tier,
             access,
-            tilt: Point::default(),
             opened: web_time::Instant::now(),
+            motion: Motion::default(),
         }
     }
 }
@@ -165,12 +329,6 @@ pub fn view(
     cx: &App,
     on: impl Fn(Ev, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
-    // Layer heights above the card (`translateZ`), as drift per unit of tilt.
-    let drift = |z: f32| point(px(card.tilt.x * z * 0.12), px(card.tilt.y * z * 0.12));
-    let shift = |d: gpui::Div, z: f32| {
-        let o = drift(z);
-        d.relative().left(o.x).top(o.y)
-    };
     let t = (card.opened.elapsed().as_secs_f32() / 0.42).min(1.);
     let ease = 1. - (1. - t).powi(3);
     let tiers = card.tier.map(|held| {
@@ -207,10 +365,11 @@ pub fn view(
                 );
             }
         }
-        shift(row, 12.)
+        plane(TIERS.0, row)
     });
     let access = (!card.access.is_empty()).then(|| {
-        shift(
+        plane(
+            TEXT.0,
             div()
                 .mt(px(20.))
                 .flex()
@@ -229,29 +388,99 @@ pub fn view(
                         .text_color(c(ACCENT)),
                 )
                 .child(card.access.clone()),
-            14.,
         )
     });
-    let glare = {
-        // .badge-card-glare: a soft light where the pointer catches the card.
-        let strength = (card.tilt.x.abs() + card.tilt.y.abs()).min(1.);
-        div()
-            .absolute()
-            .left(gpui::relative(0.5 + card.tilt.x * 0.5))
-            .top(gpui::relative(0.5 + card.tilt.y * 0.5))
-            .size(px(1.))
-            .rounded_full()
-            .shadow(vec![gpui::BoxShadow {
-                color: gpui::white().opacity(0.07 * strength),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(160.),
-                spread_radius: px(60.),
-                inset: false,
-            }])
-    };
     let close = on.clone();
     let track = on.clone();
     let leave = on;
+    let body = div()
+        .id("badge-card")
+        .relative()
+        .w(px(358.))
+        .pt(px(36.))
+        .px(px(28.))
+        .pb(px(28.))
+        .rounded(px(22.))
+        .border_1()
+        .border_color(c(0x393b3c))
+        .bg(linear_gradient(
+            160.,
+            linear_color_stop(c(0x171717), 0.),
+            linear_color_stop(c(0x16181a), 1.),
+        ))
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::black().opacity(0.6),
+            offset: point(px(0.), px(24.)),
+            blur_radius: px(70.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .font_family(INTER)
+        .text_size(px(14.))
+        .line_height(px(21.))
+        .text_color(c(0xb2b2b2))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_move(move |e, w, cx| track(Ev::Pointer(e.position), w, cx))
+        .on_hover(move |hovered, w, cx| {
+            if !*hovered {
+                leave(Ev::Leave, w, cx)
+            }
+        })
+        // .badge-card-holo + .badge-card-glare: lit in the shader from the card plane's light.
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(22.))
+                .bg(gpui::projected_sheen(gpui::white())),
+        )
+        .child(plane(
+            BADGE.0,
+            div()
+                .flex()
+                .justify_center()
+                .mb(px(18.))
+                .child(crate::kit::sharp_svg(card.svg.clone(), 172., window, cx)),
+        ))
+        .child(plane(
+            TITLE.0,
+            div()
+                .w_full()
+                .text_center()
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(20.))
+                .line_height(px(24.))
+                .text_color(c(0xffffff))
+                .mb(px(10.))
+                .child(card.title.clone()),
+        ))
+        .children(card.subtitle.clone().map(|s| {
+            plane(
+                SUBTITLE.0,
+                div()
+                    .w_full()
+                    .mt(px(-4.))
+                    .mb(px(12.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(13.))
+                    .line_height(px(24.))
+                    .text_color(c(0x8a8a8a))
+                    .child(crate::kit::spaced(&s, 0.78)),
+            )
+        }))
+        .child(plane(
+            TEXT.0,
+            div().w_full().flex().flex_col().children(
+                card.desc
+                    .iter()
+                    .map(|(runs, gap)| div().mb(px(*gap)).child(paragraph(runs))),
+            ),
+        ))
+        .children(tiers)
+        .children(access);
+    let mut card_plane = plane(CARD.0, body);
+    card_plane.at = Some(card.motion.at.clone());
     div()
         .absolute()
         .inset_0()
@@ -263,84 +492,10 @@ pub fn view(
         .on_mouse_down(MouseButton::Left, move |_, w, cx| close(Ev::Close, w, cx))
         .child(
             div()
-                .id("badge-card")
                 .relative()
-                .w(px(358.))
-                .pt(px(36.))
-                .px(px(28.))
-                .pb(px(28.))
-                .rounded(px(22.))
-                .overflow_hidden()
-                .border_1()
-                .border_color(c(0x393b3c))
-                .bg(linear_gradient(
-                    160.,
-                    linear_color_stop(c(0x171717), 0.),
-                    linear_color_stop(c(0x16181a), 1.),
-                ))
-                .shadow(vec![gpui::BoxShadow {
-                    color: gpui::black().opacity(0.6),
-                    offset: point(px(0.), px(24.)),
-                    blur_radius: px(70.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
                 .opacity(ease)
                 .top(px(10. * (1. - ease)))
-                .font_family(INTER)
-                .text_size(px(14.))
-                .line_height(px(21.))
-                .text_color(c(0xb2b2b2))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_move(move |e, w, cx| track(Ev::Pointer(e.position), w, cx))
-                .on_hover(move |hovered, w, cx| {
-                    if !*hovered {
-                        leave(Ev::Leave, w, cx)
-                    }
-                })
-                .child(glare)
-                .child(
-                    shift(div().flex().justify_center().mb(px(18.)), 46.)
-                        .child(crate::kit::sharp_svg(card.svg.clone(), 172., window, cx)),
-                )
-                .child(
-                    shift(
-                        div()
-                            .w_full()
-                            .text_center()
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(20.))
-                            .line_height(px(24.))
-                            .text_color(c(0xffffff))
-                            .mb(px(10.)),
-                        26.,
-                    )
-                    .child(card.title.clone()),
-                )
-                .children(card.subtitle.clone().map(|s| {
-                    shift(
-                        div()
-                            .w_full()
-                            .mt(px(-4.))
-                            .mb(px(12.))
-                            .flex()
-                            .justify_center()
-                            .text_size(px(13.))
-                            .line_height(px(24.))
-                            .text_color(c(0x8a8a8a)),
-                        22.,
-                    )
-                    .child(crate::kit::spaced(&s, 0.78))
-                }))
-                .child(
-                    shift(div().w_full().flex().flex_col(), 14.).children(
-                        card.desc
-                            .iter()
-                            .map(|(runs, gap)| div().mb(px(*gap)).child(paragraph(runs))),
-                    ),
-                )
-                .children(tiers)
-                .children(access),
+                .child(card_plane),
         )
         .into_any_element()
 }

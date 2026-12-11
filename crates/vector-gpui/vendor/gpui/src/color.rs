@@ -747,6 +747,8 @@ pub(crate) enum BackgroundTag {
     LinearGradient = 1,
     PatternSlash = 2,
     Checkerboard = 3,
+    /// Light on a projected plane, from its slot's light: [`projected_sheen`].
+    Sheen = 4,
 }
 
 /// A color space for color interpolation.
@@ -782,8 +784,8 @@ pub struct Background {
     pub(crate) solid: Hsla,
     pub(crate) gradient_angle_or_pattern_height: f32,
     pub(crate) colors: [LinearColorStop; 2],
-    /// Padding for alignment for repr(C) layout.
-    pad: u32,
+    /// The projection slot a quad draws through: [`crate::Window::with_projection`].
+    pub(crate) pad: u32,
 }
 
 impl std::fmt::Debug for Background {
@@ -805,6 +807,7 @@ impl std::fmt::Debug for Background {
                 "Checkerboard({:?}, {})",
                 self.solid, self.gradient_angle_or_pattern_height
             ),
+            BackgroundTag::Sheen => write!(f, "Sheen({:?})", self.solid),
         }
     }
 }
@@ -843,6 +846,17 @@ pub fn checkerboard(color: impl Into<Hsla>, size: f32) -> Background {
         tag: BackgroundTag::Checkerboard,
         solid: color.into(),
         gradient_angle_or_pattern_height: size,
+        ..Default::default()
+    }
+}
+
+/// The light a projected plane catches: a specular streak and a soft glare that follow its
+/// slot's light, and a rim along the side that leans toward it, in `color` at `color`'s alpha.
+/// Clear where not drawn through a projection ([`crate::Window::with_projection`]).
+pub fn projected_sheen(color: impl Into<Hsla>) -> Background {
+    Background {
+        tag: BackgroundTag::Sheen,
+        solid: color.into(),
         ..Default::default()
     }
 }
@@ -908,6 +922,11 @@ impl LinearColorStop {
 }
 
 impl Background {
+    /// The projection slot it draws through, 0 for none.
+    pub fn projection(&self) -> u32 {
+        self.pad
+    }
+
     /// Returns the solid color if this is a solid background, None otherwise.
     pub fn as_solid(&self) -> Option<Hsla> {
         if self.tag == BackgroundTag::Solid {
@@ -950,7 +969,7 @@ impl Background {
         match self.tag {
             BackgroundTag::Solid => self.solid.a >= 1.0,
             BackgroundTag::LinearGradient => self.colors.iter().all(|c| c.color.a >= 1.0),
-            BackgroundTag::PatternSlash | BackgroundTag::Checkerboard => false,
+            BackgroundTag::PatternSlash | BackgroundTag::Checkerboard | BackgroundTag::Sheen => false,
         }
     }
 
@@ -960,7 +979,7 @@ impl Background {
             BackgroundTag::Solid => self.solid.is_transparent(),
             BackgroundTag::LinearGradient => self.colors.iter().all(|c| c.color.is_transparent()),
             BackgroundTag::PatternSlash => self.solid.is_transparent(),
-            BackgroundTag::Checkerboard => self.solid.is_transparent(),
+            BackgroundTag::Checkerboard | BackgroundTag::Sheen => self.solid.is_transparent(),
         }
     }
 }

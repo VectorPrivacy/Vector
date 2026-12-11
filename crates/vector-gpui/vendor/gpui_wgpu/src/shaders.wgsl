@@ -73,6 +73,8 @@ struct GlobalParams {
     viewport_size: vec2<f32>,
     premultiplied_alpha: u32,
     pad: u32,
+    // Per projection slot: the homography's rows, then its inverse's; `w`s carry the slot's light.
+    proj: array<vec4<f32>, 48>,
 }
 
 struct GammaParams {
@@ -173,6 +175,55 @@ struct TransformationMatrix {
 fn to_device_position_impl(position: vec2<f32>) -> vec4<f32> {
     let device_position = position / globals.viewport_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
     return vec4<f32>(device_position, 0.0, 1.0);
+}
+
+// `position` drawn through projection `slot` (0: flat), as a clip position whose `w` makes the
+// varyings interpolate in perspective.
+fn project_clip(position: vec2<f32>, slot: u32) -> vec4<f32> {
+    if (slot == 0u) {
+        return to_device_position_impl(position);
+    }
+    let b = (slot - 1u) * 6u;
+    let v = vec3<f32>(position, 1.0);
+    let w = dot(globals.proj[b + 2u].xyz, v);
+    let p = vec2<f32>(dot(globals.proj[b].xyz, v), dot(globals.proj[b + 1u].xyz, v)) / w;
+    return to_device_position_impl(p) * w;
+}
+
+// The flat position a fragment of projection `slot` was painted at.
+fn unproject(position: vec2<f32>, slot: u32) -> vec2<f32> {
+    if (slot == 0u) {
+        return position;
+    }
+    let b = (slot - 1u) * 6u + 3u;
+    let v = vec3<f32>(position, 1.0);
+    let w = dot(globals.proj[b + 2u].xyz, v);
+    return vec2<f32>(dot(globals.proj[b].xyz, v), dot(globals.proj[b + 1u].xyz, v)) / w;
+}
+
+// A `projected_sheen` quad's light at `point`: a specular streak and a glare that sweep against
+// the light's centre, and a rim on the edges leaning toward it, scaled by the light's strength.
+fn sheen_alpha(point: vec2<f32>, bounds: Bounds, radii: Corners, slot: u32) -> f32 {
+    if (slot == 0u) {
+        return 0.0;
+    }
+    let b = (slot - 1u) * 6u;
+    let at = vec2<f32>(globals.proj[b].w, globals.proj[b + 1u].w);
+    let strength = globals.proj[b + 2u].w;
+    let lean = vec2<f32>(globals.proj[b + 3u].w, globals.proj[b + 4u].w);
+    let size = max(bounds.size, vec2<f32>(1.0));
+    let p = point - bounds.origin;
+    // A 110 degree band over a field 2.5 times the quad, as CSS positions it.
+    let dir = vec2<f32>(0.9397, 0.3420);
+    let t = abs(dot(p - size * (1.25 - 1.5 * at), dir)) / (2.5 * dot(size, dir));
+    let streak = select(select(0.0, mix(0.08, 0.0, (t - 0.05) / 0.13), t < 0.18), mix(0.38, 0.08, t / 0.05), t < 0.05);
+    let s = length(p - size * (1.0 - at)) / length(size);
+    let glare = select(select(0.0, mix(0.008, 0.0, (s - 0.35) / 0.25), s < 0.6), mix(0.065, 0.008, s / 0.35), s < 0.35);
+    let edge = max(-quad_sdf(point, bounds, radii), 0.0);
+    let n = (p - size * 0.5) / (size * 0.5);
+    let facing = max(dot(n / max(length(n), 1e-4), lean), 0.0);
+    let rim = exp(-edge / 1.5) * facing * 0.3;
+    return (streak * 0.42 + glare * 0.5 + rim) * strength;
 }
 
 fn to_device_position(unit_vertex: vec2<f32>, bounds: Bounds) -> vec4<f32> {
@@ -437,7 +488,7 @@ fn prepare_gradient_color(tag: u32, color_space: u32,
     solid: Hsla, stop0: Hsla, stop1: Hsla) -> GradientColor {
     var result = GradientColor();
 
-    if (tag == 0u || tag == 2u || tag == 3u) {
+    if (tag == 0u || tag == 2u || tag == 3u || tag == 4u) {
         result.solid = hsla_to_rgba(solid);
     } else if (tag == 1u) {
         // The hsla_to_rgba is returns a linear sRGB color
@@ -635,9 +686,9 @@ fn unpack_corners(packed: vec2<u32>) -> Corners {
 // holds an array, which PowerVR's GLSL refuses to pass.
 fn quad_vertex(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, radii: Corners, borders: Edges,
     mask_radii: Corners, fade: Fade, border_color: Hsla, border_style: u32, tag: u32, color_space: u32,
-    angle: f32, solid: Hsla, stop0: LinearColorStop, stop1: LinearColorStop) -> QuadVarying {
+    angle: f32, solid: Hsla, stop0: LinearColorStop, stop1: LinearColorStop, slot: u32) -> QuadVarying {
     var out = QuadVarying();
-    out.position = to_device_position(unit_vertex, bounds);
+    out.position = project_clip(unit_vertex * bounds.size + bounds.origin, slot);
     let gradient = prepare_gradient_color(tag, color_space, solid, stop0.color, stop1.color);
     out.color_a = select(gradient.solid, gradient.color0, tag == 1u);
     out.color_b = gradient.color1;
@@ -647,7 +698,8 @@ fn quad_vertex(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, radii: Corn
     out.shape = vec4<u32>(pack_corners(radii),
         pack_halves(borders.top, borders.right), pack_halves(borders.bottom, borders.left));
     out.params = vec4<u32>(pack_corners(mask_radii),
-        (tag & 0xffu) | ((color_space & 0xffu) << 8u) | ((border_style & 0xffu) << 16u), bitcast<u32>(angle));
+        (tag & 0xffu) | ((color_space & 0xffu) << 8u) | ((border_style & 0xffu) << 16u) | ((slot & 0xffu) << 24u),
+        bitcast<u32>(angle));
     out.content_fade0 = vec4<f32>(fade.top, fade.top_len, fade.bottom, fade.bottom_len);
     out.content_fade1 = vec4<f32>(fade.left, fade.left_len, fade.right, fade.right_len);
     if (tag == 1u) {
@@ -659,6 +711,9 @@ fn quad_vertex(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, radii: Corn
 
 // The quad as far as the fragment stage reads it; the colors it needs come prepared.
 struct QuadFrag {
+    // Where the fragment lies on the quad's own (unprojected) plane.
+    point: vec2<f32>,
+    slot: u32,
     border_style: u32,
     bounds: Bounds,
     content_mask: Bounds,
@@ -673,6 +728,8 @@ struct QuadFrag {
 
 fn varying_quad(input: QuadVarying) -> QuadFrag {
     var quad: QuadFrag;
+    quad.slot = input.params.z >> 24u;
+    quad.point = unproject(input.position.xy, quad.slot);
     quad.border_style = (input.params.z >> 16u) & 0xffu;
     quad.bounds = Bounds(input.bounds.xy, input.bounds.zw);
     quad.content_mask = Bounds(input.content_mask.xy, input.content_mask.zw);
@@ -739,7 +796,7 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
     let bg = quad.background;
     var out = quad_vertex(unit_vertex, quad.bounds, quad.content_mask, quad.corner_radii, quad.border_widths,
         quad.content_radii, quad.content_fade, quad.border_color, quad.border_style, bg.tag, bg.color_space,
-        bg.gradient_angle_or_pattern_height, bg.solid, bg.colors[0], bg.colors[1]);
+        bg.gradient_angle_or_pattern_height, bg.solid, bg.colors[0], bg.colors[1], bg.pad);
     out.solid_rect = quad_solid_rect(bg.tag, quad.bounds, quad.corner_radii,
         quad.border_widths, quad.content_mask, quad.content_radii, quad.content_fade);
     return out;
@@ -747,17 +804,22 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
 
 @fragment
 fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
-    let point = input.position.xy;
+    let point = unproject(input.position.xy, input.params.z >> 24u);
     if (all(point > input.solid_rect.xy) && all(point < input.solid_rect.zw)) {
         return blend_color(input.color_a, 1.0);
     }
     let quad = varying_quad(input);
-    return masked(quad_color(input, quad), mask_alpha(input.position.xy, quad.content_mask, quad.content_radii, quad.content_fade));
+    let mask = mask_alpha(quad.point, quad.content_mask, quad.content_radii, quad.content_fade);
+    if (quad.tag == 4u) {
+        let cover = saturate(0.5 - quad_sdf(quad.point, quad.bounds, quad.corner_radii));
+        return blend_color(input.color_a, sheen_alpha(quad.point, quad.bounds, quad.corner_radii, quad.slot) * cover * mask);
+    }
+    return masked(quad_color(input, quad), mask);
 }
 
 fn quad_color(input: QuadVarying, quad: QuadFrag) -> vec4<f32> {
     // Alpha clip first, since we don't have `clip_distance`.
-    if (any(distance_from_clip_rect_impl(input.position.xy, quad.content_mask) < vec4<f32>(0.0))) {
+    if (any(distance_from_clip_rect_impl(quad.point, quad.content_mask) < vec4<f32>(0.0))) {
         return vec4<f32>(0.0);
     }
 
@@ -767,7 +829,7 @@ fn quad_color(input: QuadVarying, quad: QuadFrag) -> vec4<f32> {
             input.color_a, input.color_b);
     } else {
         background_color = gradient_color(quad.tag, quad.gradient_angle_or_pattern_height,
-            input.position.xy, quad.bounds, input.color_a);
+            quad.point, quad.bounds, input.color_a);
     }
 
     let unrounded = quad.corner_radii.top_left == 0.0 &&
@@ -786,7 +848,7 @@ fn quad_color(input: QuadVarying, quad: QuadFrag) -> vec4<f32> {
 
     let size = quad.bounds.size;
     let half_size = size / 2.0;
-    let point = input.position.xy - quad.bounds.origin;
+    let point = quad.point - quad.bounds.origin;
     let center_to_point = point - half_size;
 
     // Signed distance field threshold for inclusion of pixels. 0.5 is the
@@ -1515,6 +1577,7 @@ struct MonoSpriteVarying {
     @location(5) @interpolate(flat) mask_radii: vec4<f32>,
     @location(6) @interpolate(flat) mask_fade: vec4<f32>,
     @location(7) @interpolate(flat) mask_fade_x: vec4<f32>,
+    @location(8) @interpolate(flat) slot: u32,
 }
 
 @vertex
@@ -1523,7 +1586,10 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let sprite = load_mono_sprite(instance_id);
 
     var out = MonoSpriteVarying();
-    out.position = to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
+    let flat_position = transpose(sprite.transformation.rotation_scale) * (unit_vertex * sprite.bounds.size + sprite.bounds.origin)
+        + sprite.transformation.translation;
+    out.position = project_clip(flat_position, sprite.pad);
+    out.slot = sprite.pad;
 
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.color = hsla_to_rgba(sprite.color);
@@ -1559,7 +1625,7 @@ fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
 
-    return blend_color(input.color, alpha_corrected * varying_mask_alpha(input.position.xy, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x));
+    return blend_color(input.color, alpha_corrected * varying_mask_alpha(unproject(input.position.xy, input.slot), input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x));
 }
 
 // --- polychrome sprites --- //
@@ -1600,7 +1666,7 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let sprite = load_poly_sprite(instance_id);
 
     var out = PolySpriteVarying();
-    out.position = to_device_position(unit_vertex, sprite.bounds);
+    out.position = project_clip(unit_vertex * sprite.bounds.size + sprite.bounds.origin, sprite.grayscale >> 8u);
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.solid_rect = quad_solid_rect(0u, sprite.bounds, sprite.corner_radii, Edges(0.0, 0.0, 0.0, 0.0),
         sprite.content_mask, sprite.content_radii, sprite.content_fade);
@@ -1648,10 +1714,10 @@ fn premultiplied_filter(sample: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     let sample = premultiplied_filter(textureSample(t_sprite, s_sprite, input.tile_position), input.tile_position);
-    let point = input.position.xy;
+    let point = unproject(input.position.xy, input.grayscale >> 8u);
     if (all(point > input.solid_rect.xy) && all(point < input.solid_rect.zw)) {
         var color = sample;
-        if (input.grayscale != 0u) {
+        if ((input.grayscale & 1u) != 0u) {
             color = vec4<f32>(vec3<f32>(dot(color.rgb, GRAYSCALE_FACTORS)), sample.a);
         }
         return blend_color(color, input.opacity);
@@ -1666,7 +1732,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     let distance = quad_sdf(point, Bounds(input.bounds.xy, input.bounds.zw), Corners(r.x, r.y, r.z, r.w));
 
     var color = sample;
-    if (input.grayscale != 0u) {
+    if ((input.grayscale & 1u) != 0u) {
         let grayscale = dot(color.rgb, GRAYSCALE_FACTORS);
         color = vec4<f32>(vec3<f32>(grayscale), sample.a);
     }
@@ -1678,7 +1744,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
 // pipeline blends by one minus source alpha): the compositor's picture below shows through it.
 @fragment
 fn fs_poly_hole(input: PolySpriteVarying) -> @location(0) vec4<f32> {
-    let point = input.position.xy;
+    let point = unproject(input.position.xy, input.grayscale >> 8u);
     if (all(point > input.solid_rect.xy) && all(point < input.solid_rect.zw)) {
         return vec4<f32>(0.0, 0.0, 0.0, input.opacity);
     }

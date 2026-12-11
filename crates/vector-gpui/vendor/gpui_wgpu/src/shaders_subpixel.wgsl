@@ -22,6 +22,7 @@ struct SubpixelSpriteOutput {
     @location(5) @interpolate(flat) mask_radii: vec4<f32>,
     @location(6) @interpolate(flat) mask_fade: vec4<f32>,
     @location(7) @interpolate(flat) mask_fade_x: vec4<f32>,
+    @location(8) @interpolate(flat) slot: u32,
 }
 
 struct SubpixelSpriteFragmentOutput {
@@ -35,7 +36,10 @@ fn vs_subpixel_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
     let sprite = b_subpixel_sprites[instance_id];
 
     var out = SubpixelSpriteOutput();
-    out.position = to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
+    let flat_position = transpose(sprite.transformation.rotation_scale) * (unit_vertex * sprite.bounds.size + sprite.bounds.origin)
+        + sprite.transformation.translation;
+    out.position = project_clip(flat_position, sprite.pad);
+    out.slot = sprite.pad;
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.color = hsla_to_rgba(sprite.color);
     out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
@@ -61,6 +65,6 @@ fn fs_subpixel_sprite(input: SubpixelSpriteOutput) -> SubpixelSpriteFragmentOutp
 
     var out = SubpixelSpriteFragmentOutput();
     out.foreground = vec4<f32>(input.color.rgb, 1.0);
-    out.alpha = vec4<f32>(input.color.a * alpha_corrected * varying_mask_alpha(input.position.xy, input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x), 1.0);
+    out.alpha = vec4<f32>(input.color.a * alpha_corrected * varying_mask_alpha(unproject(input.position.xy, input.slot), input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x), 1.0);
     return out;
 }
