@@ -2425,6 +2425,55 @@ pub async fn newest_contact_message_id(chat_identifier: &str) -> Result<Option<S
     .map_err(|e| format!("newest contact message: {e}"))
 }
 
+/// A stored event's second, `None` when this device doesn't hold it.
+pub async fn event_created_at(id: &str) -> Result<Option<u64>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row("SELECT created_at FROM events WHERE id = ?1", rusqlite::params![id], |row| row.get::<_, i64>(0))
+        .optional()
+        .map(|t| t.map(|t| t.max(0) as u64))
+        .map_err(|e| format!("event second: {e}"))
+}
+
+/// The newest contact message sent at or before `secs`, with its second.
+pub async fn contact_message_at_or_before(chat_identifier: &str, secs: u64) -> Result<Option<(String, u64)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT e.id, e.created_at FROM events e JOIN chats c ON e.chat_id = c.id \
+         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at <= ?5 \
+         ORDER BY e.created_at DESC LIMIT 1",
+        rusqlite::params![
+            chat_identifier,
+            event_kind::CHAT_MESSAGE as i32,
+            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+            event_kind::FILE_ATTACHMENT as i32,
+            secs as i64
+        ],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?.max(0) as u64)),
+    )
+    .optional()
+    .map_err(|e| format!("contact message before: {e}"))
+}
+
+/// The oldest contact message sent at or after `secs`.
+pub async fn contact_message_at_or_after(chat_identifier: &str, secs: u64) -> Result<Option<String>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at >= ?5 \
+         ORDER BY e.created_at ASC LIMIT 1",
+        rusqlite::params![
+            chat_identifier,
+            event_kind::CHAT_MESSAGE as i32,
+            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+            event_kind::FILE_ATTACHMENT as i32,
+            secs as i64
+        ],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| format!("contact message after: {e}"))
+}
+
 /// Drain a sync loop's pending message batch into one transaction. The shared flush for the
 /// segment-flush pattern: bulk loops COLLECT message saves and call this at delete barriers +
 /// loop end (a batched save committing AFTER a delete it originally preceded would resurrect

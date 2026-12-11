@@ -442,6 +442,7 @@ pub mod sending;
 pub mod pinned_chats;
 pub mod rail_layout;
 pub mod start_menu;
+pub mod read_sync;
 pub mod synced_prefs;
 pub mod presence;
 pub mod notify;

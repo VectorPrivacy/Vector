@@ -57,6 +57,7 @@ pub fn revoke_archive(chat_id: &str, active_at: u64) -> Result<HashMap<String, u
 /// The new marker (empty when never read), or None when there was nothing to surface.
 pub async fn mark_unread(chat_id: String) -> Option<String> {
     use db::events::{UnreadMark, compute_unread_anchor};
+    let surfaced = db::events::newest_contact_message_id(&chat_id).await.ok().flatten();
     let (marker, hex, clear) = match compute_unread_anchor(&chat_id).await {
         Ok(UnreadMark::Anchor(id)) => (vector_core::compact::encode_message_id(&id), id, false),
         Ok(UnreadMark::Clear) => ([0u8; 32], String::new(), true),
@@ -81,11 +82,19 @@ pub async fn mark_unread(chat_id: String) -> Option<String> {
         }
     }
     vector_core::emit_event("unread_counts_stale", &json!({ "chats": [chat_id] }));
+    super::read_sync::record_unread(&chat_id, if clear { None } else { surfaced.as_deref() }).await;
     Some(hex)
 }
 
 /// Unread from `message_id` on, past our own replies, until the chat is read again.
 pub async fn mark_unread_from(chat_id: String, message_id: String) -> Result<u32, String> {
+    let count = set_unread_from(chat_id.clone(), message_id.clone()).await?;
+    super::read_sync::record_unread(&chat_id, Some(&message_id)).await;
+    Ok(count)
+}
+
+/// [`mark_unread_from`] without telling the account's other devices.
+pub(super) async fn set_unread_from(chat_id: String, message_id: String) -> Result<u32, String> {
     let slim = {
         let mut state = STATE.lock().await;
         let idx = state.chats.iter().position(|c| c.id == chat_id).ok_or("Chat not found")?; // i18n-exempt: developer error

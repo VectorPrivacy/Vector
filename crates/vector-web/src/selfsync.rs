@@ -60,6 +60,8 @@ async fn apply(pref: Pref, json: &str, before: &StreamerSettings) {
         Pref::Settings => settings_changed(before, &SyncedSettings::from_json(json)),
         // Core reloads it as it lands.
         Pref::Presence => {}
+        // The replica merges as it lands; this client applies markers on its next read.
+        Pref::Read | Pref::ReadRecent => {}
     }
 }
 

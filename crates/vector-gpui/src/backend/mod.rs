@@ -70,6 +70,7 @@ pub mod network;
 pub mod notify;
 pub mod packs;
 pub mod prefs;
+pub mod read_sync;
 #[cfg(not(target_family = "wasm"))]
 pub mod push;
 #[cfg(target_family = "wasm")]

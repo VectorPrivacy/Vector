@@ -434,11 +434,15 @@ pub enum Pref {
     Start,
     /// Who sees this account's live presence, and the root its keys derive from.
     Presence,
+    /// Every chat's read marker ([`crate::read_sync`]).
+    Read,
+    /// The read markers `Read` lacks.
+    ReadRecent,
 }
 
 /// Every list, in the order hydration walks them. `Notify` comes after `Mutes`
 /// so a device holding both applies the richer one last and wins the overlap.
-pub const ALL_PREFS: [Pref; 10] = [
+pub const ALL_PREFS: [Pref; 12] = [
     Pref::Blocks,
     Pref::Mutes,
     Pref::Nicknames,
@@ -449,6 +453,8 @@ pub const ALL_PREFS: [Pref; 10] = [
     Pref::Settings,
     Pref::Archive,
     Pref::Presence,
+    Pref::Read,
+    Pref::ReadRecent,
 ];
 
 /// Every self-synced list's d tag, for the live subscriptions: built from [`ALL_PREFS`],
@@ -473,6 +479,8 @@ impl Pref {
             Pref::Archive => ARCHIVE_D_TAG,
             Pref::Start => START_D_TAG,
             Pref::Presence => PRESENCE_D_TAG,
+            Pref::Read => crate::read_sync::READ_D_TAG,
+            Pref::ReadRecent => crate::read_sync::READ_RECENT_D_TAG,
         }
     }
     fn local_key(self) -> &'static str {
@@ -487,6 +495,8 @@ impl Pref {
             Pref::Archive => ARCHIVE_LOCAL_KEY,
             Pref::Start => START_LOCAL_KEY,
             Pref::Presence => PRESENCE_LOCAL_KEY,
+            Pref::Read => "synced_read_local",
+            Pref::ReadRecent => "synced_read_recent_local",
         }
     }
     /// The d-tag → list routing used by the self-sync handler.
@@ -502,6 +512,8 @@ impl Pref {
             ARCHIVE_D_TAG => Some(Pref::Archive),
             START_D_TAG => Some(Pref::Start),
             PRESENCE_D_TAG => Some(Pref::Presence),
+            crate::read_sync::READ_D_TAG => Some(Pref::Read),
+            crate::read_sync::READ_RECENT_D_TAG => Some(Pref::ReadRecent),
             _ => None,
         }
     }
@@ -591,6 +603,9 @@ pub async fn hydrate_all(client: &Client) -> Vec<(Pref, String)> {
             Some(Err(e)) => crate::log_warn!("[SyncedPrefs] adopting {} failed: {e}", pref.d_tag()),
         }
     }
+    // Reads made while offline, or a copy the relays lost.
+    crate::read_sync::seed_once();
+    crate::read_sync::schedule_flush();
     applied
 }
 
@@ -628,7 +643,7 @@ pub async fn hydrate_one(client: &Client, pref: Pref) -> Option<String> {
 pub fn unsent_projections() -> Vec<Pref> {
     ALL_PREFS
         .into_iter()
-        .filter(|&p| p != Pref::Settings && !p.is_layout() && is_hydrated(p) && is_unsent(p))
+        .filter(|&p| p != Pref::Settings && !p.is_layout() && !p.is_read() && is_hydrated(p) && is_unsent(p))
         .collect()
 }
 
@@ -1138,6 +1153,11 @@ fn layout_gen(pref: Pref) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
 }
 
 impl Pref {
+    /// A read-marker document: merged, never replaced, and published by [`crate::read_sync`].
+    pub fn is_read(self) -> bool {
+        matches!(self, Pref::Read | Pref::ReadRecent)
+    }
+
     /// An arrangement the user drags about: saved at once, published once the dragging stops.
     fn is_layout(self) -> bool {
         matches!(self, Pref::Rail | Pref::Start | Pref::Presence)
@@ -1249,6 +1269,8 @@ impl Pref {
             Pref::Banners => "synced_banners_seen",
             Pref::Archive => ARCHIVE_SEEN_KEY,
             Pref::Settings => SETTINGS_SEEN_KEY,
+            Pref::Read => "synced_read_seen",
+            Pref::ReadRecent => "synced_read_recent_seen",
         }
     }
     /// Set from a local edit until a publish of it lands; persisted, so a quit is recovered at login.
@@ -1264,6 +1286,8 @@ impl Pref {
             Pref::Banners => "synced_banners_dirty",
             Pref::Archive => "synced_archive_dirty",
             Pref::Settings => "synced_settings_dirty",
+            Pref::Read => "synced_read_dirty",
+            Pref::ReadRecent => "synced_read_recent_dirty",
         }
     }
 }
@@ -1320,6 +1344,14 @@ fn stamp_edit(pref: Pref) {
 fn adopt(pref: Pref, json: &str, created_at: u64) -> Result<bool, String> {
     let lock = prefs_lock();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    // Read markers merge, so even an older copy can add to what this device knows.
+    if pref.is_read() {
+        let newer = created_at > seen(pref);
+        return crate::read_sync::adopt(json, newer, || {
+            save_local_raw(pref, json)?;
+            raise_seen(pref, created_at)
+        });
+    }
     if created_at <= seen(pref) {
         return Ok(false);
     }
@@ -1356,6 +1388,11 @@ fn published(pref: Pref, generation: u64) {
     if edit_gen(pref) == generation {
         let _ = set_unsent(pref, false);
     }
+}
+
+/// Publish one read-marker document as [`crate::read_sync`] planned it.
+pub(crate) async fn publish_read(client: &Client, pref: Pref, json: &str) -> Result<(), String> {
+    publish_local(client, pref, Some(json)).await
 }
 
 async fn publish_local(client: &Client, pref: Pref, json: Option<&str>) -> Result<(), String> {

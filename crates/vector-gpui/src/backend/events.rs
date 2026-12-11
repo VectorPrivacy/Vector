@@ -65,7 +65,13 @@ impl InboundEventHandler for Handler {
                 super::messaging::mark_as_read(chat_id.clone(), None).await;
                 return;
             }
+            if super::read_sync::read_elsewhere(&chat_id, &msg).await {
+                return;
+            }
             let marked = auto_mark_if_active(&chat_id, &msg.id).await;
+            if marked {
+                vector_core::read_sync::local_read(&chat_id, msg.at / 1000);
+            }
             refresh_unread(&chat_id, marked).await;
             super::notify::direct(&chat_id, &msg).await;
         });
@@ -86,7 +92,13 @@ impl InboundEventHandler for Handler {
         vector_core::traits::emit_message_new(chat_id, msg);
         let (chat_id, msg) = (chat_id.to_string(), msg.clone());
         db::spawn_bound(async move {
+            if is_new && super::read_sync::read_elsewhere(&chat_id, &msg).await {
+                return;
+            }
             let marked = auto_mark_if_active(&chat_id, &msg.id).await;
+            if marked {
+                vector_core::read_sync::local_read(&chat_id, msg.at / 1000);
+            }
             refresh_unread(&chat_id, marked).await;
             if is_new {
                 super::notify::community(&chat_id, &msg).await;

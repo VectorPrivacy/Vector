@@ -226,6 +226,7 @@ pub async fn mark_as_read(chat_id: String, message_id: Option<String>) -> bool {
     // The UI's copy of the marker follows, so a reopened chat draws no stale NEW line.
     vector_core::emit_event("chat_mark_read", &json!({ "chat_id": chat_id, "last_read": last_read }));
     vector_core::emit_event("unread_counts_stale", &json!({ "chats": [chat_id] }));
+    super::read_sync::record_read(&chat_id, &last_read).await;
     true
 }
 

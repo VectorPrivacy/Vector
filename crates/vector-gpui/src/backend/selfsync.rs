@@ -143,6 +143,7 @@ async fn apply(pref: Pref, json: &str) {
         }
         // Core reloads it as it lands.
         Pref::Presence => {}
+        Pref::Read | Pref::ReadRecent => super::read_sync::apply_landed().await,
     }
 }
 
