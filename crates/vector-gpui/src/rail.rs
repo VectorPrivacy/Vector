@@ -830,3 +830,79 @@ fn tile(store: &Store, com: &Community, open: bool, unread: bool, edge: f32, voi
         .children(voice.map(voice_badge));
     draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, on)
 }
+
+/// A held drag near a scroller's top or bottom edge scrolls it, faster the deeper it sits.
+/// Paced per frame by elapsed time, so the speed holds at any refresh rate.
+pub fn edge_scroll(el: gpui::Stateful<gpui::Div>, key: &'static str) -> gpui::Stateful<gpui::Div> {
+    let e = edge(key);
+    el.track_scroll(&e.handle).on_drag_move::<Drag>(move |ev, w, _| {
+        let (b, p) = (ev.bounds, ev.event.position);
+        let speed = if p.x < b.left() || p.x > b.right() {
+            0.
+        } else {
+            let (top, bottom) = (f32::from(p.y - b.top()), f32::from(b.bottom() - p.y));
+            let depth = |d: f32| ((EDGE_ZONE - d) / EDGE_ZONE).clamp(0., 1.).powi(2) * EDGE_MAX;
+            if top < EDGE_ZONE { -depth(top) } else if bottom < EDGE_ZONE { depth(bottom) } else { 0. }
+        };
+        e.speed.set(speed);
+        if speed != 0. && !e.running.replace(true) {
+            e.at.set(None);
+            w.on_next_frame(edge_step(e.clone()));
+        }
+    })
+}
+
+const EDGE_ZONE: f32 = 44.;
+/// Pixels per second at the very edge.
+const EDGE_MAX: f32 = 900.;
+
+struct Edge {
+    handle: gpui::ScrollHandle,
+    speed: std::cell::Cell<f32>,
+    running: std::cell::Cell<bool>,
+    at: std::cell::Cell<Option<web_time::Instant>>,
+}
+
+thread_local! {
+    static EDGES: std::cell::RefCell<HashMap<&'static str, std::rc::Rc<Edge>>> = Default::default();
+}
+
+fn edge(key: &'static str) -> std::rc::Rc<Edge> {
+    EDGES.with_borrow_mut(|m| {
+        m.entry(key)
+            .or_insert_with(|| {
+                std::rc::Rc::new(Edge {
+                    handle: gpui::ScrollHandle::new(),
+                    speed: Default::default(),
+                    running: Default::default(),
+                    at: Default::default(),
+                })
+            })
+            .clone()
+    })
+}
+
+fn edge_step(e: std::rc::Rc<Edge>) -> impl FnOnce(&mut Window, &mut gpui::App) + 'static {
+    move |w, cx| {
+        let speed = e.speed.get();
+        if !cx.has_active_drag() || speed == 0. {
+            e.speed.set(0.);
+            e.running.set(false);
+            return;
+        }
+        let now = web_time::Instant::now();
+        // A stalled frame resumes at frame pace rather than leaping.
+        let dt = e.at.replace(Some(now)).map_or(1. / 120., |t| (now - t).as_secs_f32().min(1. / 30.));
+        let off = e.handle.offset();
+        let max = e.handle.max_offset().y;
+        let y = (off.y - px(speed * dt)).clamp(-max, px(0.));
+        // At the end it rests; the drag's next move wakes it.
+        if y == off.y {
+            e.running.set(false);
+            return;
+        }
+        e.handle.set_offset(gpui::point(off.x, y));
+        w.refresh();
+        w.on_next_frame(edge_step(e));
+    }
+}

@@ -1005,8 +1005,7 @@ impl VectorApp {
             .child(div().flex_shrink_0().pt(px(10.)).child(door))
             .child(div().mt(px(16.)).mx(px(14.)).h(px(1.5)).flex_shrink_0().bg(c(EDGE)))
             .child(
-                div()
-                    .id("cc-rail-scroll")
+                crate::rail::edge_scroll(div().id("cc-rail-scroll"), "cc-rail-scroll")
                     .flex_1()
                     .min_h_0()
                     .flex()
