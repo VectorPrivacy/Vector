@@ -4127,7 +4127,11 @@ impl VectorApp {
             "pinned_chats_updated" | "archived_chats_updated" => self.chatlist_event(name, &payload, cx),
             "chat_muted" => {
                 let muted = payload.get("value").and_then(Value::as_bool).unwrap_or(false);
-                if let Some(chat) = self.store.borrow_mut().chat_mut(&chat_id) {
+                let mut store = self.store.borrow_mut();
+                if muted && chat_id.starts_with("npub1") {
+                    store.ensure_dm(&chat_id);
+                }
+                if let Some(chat) = store.chat_mut(&chat_id) {
                     chat.muted = muted;
                 }
             }
@@ -19062,6 +19066,8 @@ impl VectorApp {
             }
             Act::Message => self.open_chat(npub.into(), window, cx),
             Act::ToggleMute => {
+                // The empty DM row holds the mute, as the backend's does; it stays unlisted.
+                self.store.borrow_mut().ensure_dm(&npub);
                 if !self.live {
                     if let Some(chat) = self.store.borrow_mut().chat_mut(&npub) {
                         chat.muted = !chat.muted;
@@ -19073,7 +19079,9 @@ impl VectorApp {
                 cx.spawn(async move |this, cx| {
                     let Ok(Some(muted)) = rx.await else { return };
                     this.update(cx, |this, cx| {
-                        if let Some(chat) = this.store.borrow_mut().chat_mut(&npub) {
+                        let mut store = this.store.borrow_mut();
+                        store.ensure_dm(&npub);
+                        if let Some(chat) = store.chat_mut(&npub) {
                             chat.muted = muted;
                         }
                         cx.notify();
