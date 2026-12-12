@@ -5,7 +5,7 @@ name: 'languages'
 # and the relays when it can't.
 #
 # Nothing is published until the VECTOR_LANGUAGES_KEY secret exists ("Publishing" in
-# crates/vector-i18n/TRANSLATING.md).
+# crates/vector-i18n/TRANSLATING.md). A push to gpui or master touching the locales publishes.
 
 on:
   push:
