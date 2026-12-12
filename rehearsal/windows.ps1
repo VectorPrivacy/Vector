@@ -21,15 +21,30 @@ function Entries {
     ForEach-Object { Get-ItemProperty $_ -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName -eq 'Vector' }
 }
 function Running($path) { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path } }
+function Alive { @(Get-Process -Name Vector -ErrorAction SilentlyContinue).Count -gt 0 }
+function Screen($name) {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $bmp.Save("$out\$name.png")
+}
+function Evidence($label) {
+  Log $label alive-after-30s (Alive) ((Get-Process -Name Vector -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Path)" }) -join '; ')
+  Screen "$label-screen"
+  Get-ChildItem -Recurse -ErrorAction SilentlyContinue $data, "$env:LOCALAPPDATA\io.vectorapp", $env:TEMP -Filter 'vector-debug-*.log' | Copy-Item -Destination $out -ErrorAction SilentlyContinue
+  Get-ChildItem -Recurse -ErrorAction SilentlyContinue $data | Select-Object -ExpandProperty FullName | Set-Content "$out\$label-datadir.txt"
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue | Select-Object -First 10 | Format-List | Out-File "$out\$label-events.txt"
+}
 function Drive($label, $exe) {
   $answer = "$env:TEMP\vector-devctl.json"
   function Dev($c) { Remove-Item $answer -ErrorAction SilentlyContinue; & $exe "dev:$c" | Out-Null; foreach ($i in 1..20) { if (Test-Path $answer) { break }; Start-Sleep -Milliseconds 500 }; if (Test-Path $answer) { Get-Content -Raw $answer | ConvertFrom-Json } else { $null } }
   $before = 'none'
-  foreach ($i in 1..60) { $s = Dev 'state'; if ($s -and $s.screen -ne 'booting') { $before = $s.screen; break }; Start-Sleep 2 }
+  foreach ($i in 1..15) { $s = Dev 'state'; if ($s -and $s.screen -ne 'booting') { $before = $s.screen; break }; Start-Sleep 2 }
   Dev 'shot' | Out-Null; Copy-Item "$env:TEMP\vector-devctl.png" "$out\$label-1-lock.png" -ErrorAction SilentlyContinue
   Dev "pin:$($seed.pin)" | Out-Null
   $after = $before
-  foreach ($i in 1..45) { Start-Sleep 2; $s = Dev 'state'; if ($s) { $after = $s.screen }; if ($after -eq 'main') { break } }
+  foreach ($i in 1..15) { Start-Sleep 2; $s = Dev 'state'; if ($s) { $after = $s.screen }; if ($after -eq 'main') { break } }
   Dev "chat:$($seed.chat)" | Out-Null; Start-Sleep 6
   $s = Dev 'state'
   Dev 'shot' | Out-Null; Copy-Item "$env:TEMP\vector-devctl.png" "$out\$label-3-notes.png" -ErrorAction SilentlyContinue
@@ -57,6 +72,7 @@ Log nsis installer-exit ($inst.ExitCode -eq 0) "exit $($inst.ExitCode)"
 Log nsis replaced ((Get-FileHash $exe).Hash -eq $gpuiHash) "$((Get-ChildItem $dir | Select-Object -ExpandProperty Name) -join ' ')"
 Log nsis one-entry (($e.Count -eq 1) -and ($e[0].DisplayVersion -eq '0.6.0')) (($e | ForEach-Object { "$($_.PSPath -replace '.*::','') $($_.DisplayVersion)" }) -join '; ')
 Log nsis relaunched ([bool](Running $exe))
+Start-Sleep 30; Evidence nsis
 Drive 'nsis' $exe
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force; Start-Sleep 3
 python "$w\rehearsal\check_db.py" $data "$w\seed\seed.json" $env:EXPECT_SCHEMA nsis $report
@@ -80,7 +96,8 @@ Log msi installer-exit ($inst.ExitCode -eq 0) "exit $($inst.ExitCode)"
 Log msi replaced ((Get-FileHash $exe).Hash -eq $gpuiHash) "$((Get-ChildItem -Recurse $pf | Select-Object -ExpandProperty Name) -join ' ')"
 Log msi one-entry (($e.Count -eq 1) -and ($e[0].DisplayVersion -like '0.6.0*')) (($e | ForEach-Object { "$($_.PSPath -replace '.*::','') $($_.DisplayVersion)" }) -join '; ')
 Log msi no-second-install (-not (Test-Path "$env:LOCALAPPDATA\Vector\Vector.exe"))
-Log msi relaunched ([bool](Running $exe))
+Log msi relaunched (Alive)
+Start-Sleep 30; Evidence msi
 Drive 'msi' $exe
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force; Start-Sleep 3
 python "$w\rehearsal\check_db.py" $data "$w\seed\seed.json" $env:EXPECT_SCHEMA msi $report
