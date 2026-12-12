@@ -78,6 +78,24 @@ pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnXdc(mut env: jni::JNIEn
     })
 }
 
+/// Test builds: steps a launch asked the window to take (`--es io.vectorapp.DEV "a;b"`), run in
+/// order once the main screen is up: `chat:<id>`, `play:<msg>`, `scroll:<dy>`, `wait:<ms>`.
+pub static DEV_ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Test builds: the player news fixtures have no backend to carry, for the window to take.
+pub static DEV_EVENTS: Mutex<Vec<(String, serde_json::Value)>> = Mutex::new(Vec::new());
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnDev(mut env: jni::JNIEnv, _class: jni::objects::JClass, steps: jni::objects::JString) {
+    if !cfg!(feature = "test-build") {
+        return;
+    }
+    let steps: String = env.get_string(&steps).map(Into::into).unwrap_or_default();
+    let mut q = DEV_ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    q.extend(steps.split(';').filter(|s| !s.is_empty()).map(str::to_string));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

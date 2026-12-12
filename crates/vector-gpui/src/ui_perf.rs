@@ -164,6 +164,10 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 pause(cx, 1000).await;
+                #[cfg(feature = "test-build")]
+                if this.update_in(cx, |app, window, cx| app.dev_steps(window, cx)).is_err() {
+                    return;
+                }
                 if !crate::share::BENCH_ASKED.load(std::sync::atomic::Ordering::Relaxed) {
                     continue;
                 }
@@ -183,6 +187,51 @@ impl VectorApp {
             }
         })
         .detach();
+    }
+
+    #[cfg(feature = "test-build")]
+    /// Runs the launch's test steps ([`crate::share::DEV_ASKED`]) up to the first `wait`.
+    fn dev_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let news = std::mem::take(&mut *crate::share::DEV_EVENTS.lock().unwrap_or_else(|e| e.into_inner()));
+        for (name, payload) in news {
+            self.on_event(crate::backend::UiEvent::Core(name, payload), window, cx);
+        }
+        if !matches!(self.screen, Screen::Main) || self.store.borrow().chats.is_empty() {
+            return;
+        }
+        loop {
+            let step = {
+                let mut q = crate::share::DEV_ASKED.lock().unwrap_or_else(|e| e.into_inner());
+                if q.is_empty() {
+                    return;
+                }
+                q.remove(0)
+            };
+            log::warn!("dev step {step}"); // i18n-exempt: test build log
+            let (verb, rest) = step.split_once(':').unwrap_or((step.as_str(), ""));
+            match verb {
+                "chat" => self.open_chat(rest.to_string().into(), window, cx),
+                "play" => {
+                    let open = self.open.clone();
+                    let store = self.store.borrow();
+                    let m = open.and_then(|o| store.chat(&o)).and_then(|c| c.messages.iter().find(|m| m.id == rest).cloned());
+                    drop(store);
+                    if let Some(p) = m.and_then(|m| crate::linkcard::play_of(&m)) {
+                        self.play_link(rest.to_string(), p, window, cx);
+                    }
+                }
+                "scroll" => {
+                    self.timeline.scroll_by(px(rest.parse::<f32>().unwrap_or(0.)));
+                    if let Some(rows) = self.timeline.visible_range() {
+                        let win = window.viewport_size();
+                        self.follow_rows(rows, (f32::from(win.width), f32::from(win.height)), cx);
+                    }
+                    crate::pane::notify_keyed(&self.panes.timeline, cx);
+                }
+                "wait" => return,
+                _ => {}
+            }
+        }
     }
 
     fn perf_plan(&self) -> Plan {

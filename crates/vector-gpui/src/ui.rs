@@ -1702,6 +1702,19 @@ impl VectorApp {
                 }
             }
         }
+        // Android fixtures can't take VECTOR_XDC: their link cards play through the real host.
+        #[cfg(all(target_os = "android", feature = "test-build"))]
+        crate::miniapp::init(|n| {
+            use crate::miniapp::Notice;
+            let ev = match n {
+                Notice::Sc(ev, v) => ("sc_widget", serde_json::json!({ "ev": ev, "v": v })),
+                Notice::ScGone => ("sc_widget", serde_json::json!({ "ev": "gone" })),
+                Notice::InlineGone => ("inline_player", serde_json::json!({ "ev": "gone" })),
+                Notice::Refused(msg, code) => ("player_refused", serde_json::json!({ "msg": msg, "code": code })),
+                _ => return,
+            };
+            crate::share::DEV_EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push((ev.0.to_string(), ev.1));
+        });
         // Fixtures: VECTOR_XDC=<package> launches it solo, through the real host and bridge.
         #[cfg(not(target_family = "wasm"))]
         if let Ok(path) = std::env::var("VECTOR_XDC") {

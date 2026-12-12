@@ -175,6 +175,14 @@ fn urls(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// `_dmsgPreviewVideo`: what the card plays, with the link as it was sent.
+/// What `m`'s card plays, as its play button asks for it.
+#[cfg(feature = "test-build")]
+pub fn play_of(m: &Message) -> Option<Play> {
+    let meta = m.preview_metadata.as_ref()?;
+    let v = video(m, meta)?;
+    Some(Play { provider: if v.youtube { "youtube" } else { "soundcloud" }, id: v.id, start: v.start, title: meta.og_title.clone().unwrap_or_default() })
+}
+
 fn video(m: &Message, meta: &SiteMetadata) -> Option<Playable> {
     let sent: Vec<Playable> = urls(&m.content)
         .filter_map(|href| {
@@ -472,6 +480,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     None,
                     &media.audio.narrow,
                     None,
+                    crate::audio::MIN_W.min(inner),
                     std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Audio(aid.clone(), a), w, cx)),
                 ))
                 .into_any_element(),

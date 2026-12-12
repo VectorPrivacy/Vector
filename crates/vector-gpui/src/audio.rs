@@ -1821,6 +1821,9 @@ fn waveform(
 }
 
 /// `.custom-audio-player`: a voice message, or a named clip with its name over the bars.
+/// The player's narrowest, where its container leaves the room.
+pub const MIN_W: f32 = 240.;
+
 pub fn view(
     att: &vector_core::Attachment,
     p: Option<&Player>,
@@ -1832,6 +1835,7 @@ pub fn view(
     voice_tr: Option<&crate::translation::Translation>,
     narrow_set: &Rc<std::cell::RefCell<HashSet<String>>>,
     select: Option<crate::select::Key>,
+    min_w: f32,
     on: Rc<dyn Fn(Act, &mut Window, &mut App)>,
 ) -> AnyElement {
     let narrow = narrow_set.borrow().contains(&att.id);
@@ -2173,7 +2177,7 @@ pub fn view(
         .overflow_hidden()
         .w(px(500.))
         .max_w_full()
-        .min_w(px(240.))
+        .min_w(px(min_w))
         .px(px(12.))
         .py(px(10.))
         .bg(c(0x161616))

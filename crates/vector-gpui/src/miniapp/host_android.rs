@@ -75,6 +75,14 @@ fn place(views: &[gpui::NativeView]) {
             px(v.clip.size.height),
         ]
     });
+    static LAST: std::sync::Mutex<Option<(bool, [i32; 8])>> = std::sync::Mutex::new(None);
+    let now = (v.is_some(), ints);
+    if LAST.lock().map(|mut l| l.replace(now) == Some(now)).unwrap_or(false) {
+        return;
+    }
+    if cfg!(feature = "test-build") {
+        log::warn!("inline place {now:?}"); // i18n-exempt: test build log
+    }
     let _ = with_android_context(|env, ctx| {
         let class = host_class(env, ctx)?;
         let mut args = vec![JValue::Bool(u8::from(v.is_some()))];

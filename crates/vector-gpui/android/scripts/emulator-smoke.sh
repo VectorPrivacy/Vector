@@ -138,4 +138,16 @@ base64 -w0 "$out/bench.png" || true
 echo
 echo "SCREEN-END"
 echo "::endgroup::"
+echo "::group::inline players"
+"$(dirname "$0")/inline-smoke.sh" "$out/inline" || true
+echo "::endgroup::"
+for shot in "$out"/inline/*.png; do
+  [ -f "$shot" ] || continue
+  echo "::group::$(basename "$shot")"
+  echo "SCREEN-BEGIN inline-$(basename "$shot" .png)"
+  base64 -w0 "$shot"
+  echo
+  echo "SCREEN-END"
+  echo "::endgroup::"
+done
 [ -n "$pid" ]

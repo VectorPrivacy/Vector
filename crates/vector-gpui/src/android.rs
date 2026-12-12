@@ -303,6 +303,10 @@ pub fn fixtures() -> Option<PathBuf> {
     .to_bytes()
     .to_vec();
     let path = cache_dir()?.join("fixtures.json");
+    if on == b"1" || on == b"keep" {
+        // SAFETY: at launch, before the client starts the threads that read the environment.
+        unsafe { std::env::set_var("VECTOR_PLAYERS", "1") };
+    }
     if on == b"keep" && path.exists() {
         log::info!("debug.vector.fixtures: starting on the fixtures pushed");
         return Some(path);
