@@ -32,10 +32,11 @@ jobs:
         run: |
           Invoke-WebRequest "$env:OLD/Vector_0.5.2_x64-setup.exe" -OutFile old.exe
           Start-Process .\old.exe -ArgumentList '/S' -Wait
-          # 0.5.2 sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS itself; WebView2's policy key outranks it.
-          $k = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Force $k | Out-Null
-          New-ItemProperty -Force -Path $k -Name 'Vector.exe' -Value '--remote-debugging-port=9222' | Out-Null
+          # 0.5.2 overwrites WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS at start; rename its own (UTF-8)
+          # copy of that name so ours reaches WebView2's loader, which reads it as UTF-16.
+          $exe = "$env:LOCALAPPDATA\Vector\Vector.exe"
+          python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();n=b.count(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS');print('patched',n);assert n>=1;open(p,'wb').write(b.replace(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS',b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTZ'))" $exe
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
           $p = Start-Process "$env:LOCALAPPDATA\Vector\Vector.exe" -PassThru
           New-Item -ItemType Directory -Force seedtool | Out-Null
           Push-Location seedtool; npm init -y | Out-Null; npm i playwright-core@1 | Out-Null; Pop-Location
