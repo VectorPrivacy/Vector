@@ -2344,6 +2344,11 @@ where
         self.dispatch(chat_id, msg, !msg.attachments.is_empty(), true);
     }
 
+    // A message-only bot answers private commands; any other interaction is refused at once.
+    fn on_interaction(&self, received: vector_core::components::bot::Received) {
+        let _ = self.bot.try_private_command(Interaction::new(received));
+    }
+
     fn on_community_invite(&self, community_id: &str) {
         // Apply the bot's InvitePolicy — auto-accept (public / whitelisted inviter) or leave parked.
         let bot = self.bot.clone();
@@ -2653,7 +2658,9 @@ where
         self.emit(BotEvent::Ready { communities });
     }
     fn on_interaction(&self, received: vector_core::components::bot::Received) {
-        self.emit(BotEvent::Interaction(Interaction::new(received)));
+        if let Some(ix) = self.bot.try_private_command(Interaction::new(received)) {
+            self.emit(BotEvent::Interaction(ix));
+        }
     }
     fn on_webxdc_signal(&self, contact: &str, npub: &str, topic: &str, node_addr: Option<&str>, event_id: &str, created_at: u64) {
         self.xdc_presence(contact, npub, topic, node_addr, event_id, created_at);

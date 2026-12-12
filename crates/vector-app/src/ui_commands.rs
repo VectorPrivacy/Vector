@@ -249,16 +249,22 @@ impl VectorApp {
     }
 
     /// Where a send goes: `None` refuses it (the reason is shown, the draft kept).
-    pub(super) fn route_command(&mut self, text: &str, cx: &mut Context<Self>) -> Option<(String, Option<String>)> {
+    pub(super) fn route_command(&mut self, text: &str, cx: &mut Context<Self>) -> Option<Routed> {
         let route = self.with_commands(|p, ctx| p.route(ctx, text)).unwrap_or(Route::Plain);
         self.input.update(cx, |i, _| {
             i.set_nav(false);
             i.set_chip(false);
         });
         match route {
-            Route::Plain => Some((text.to_string(), None)),
-            Route::Text(t) => Some((t, None)),
-            Route::Bot(bot) => Some((text.to_string(), Some(bot))),
+            Route::Plain => Some(Routed::Send(text.to_string(), None)),
+            Route::Text(t) => Some(Routed::Send(t, None)),
+            Route::Bot(bot) => Some(Routed::Send(text.to_string(), Some(bot))),
+            // An edit keeps the words; it never runs a command.
+            Route::Private { bot, .. } if matches!(self.mode, super::Mode::Edit { .. }) => Some(Routed::Send(text.to_string(), Some(bot))),
+            Route::Private { bot, name, args } => {
+                self.run_private_command(bot, name, args, cx);
+                Some(Routed::Ran)
+            }
             Route::Error(e) => {
                 self.show_toast(&e, cx);
                 None
@@ -352,4 +358,10 @@ impl VectorApp {
             self.vw,
         )
     }
+}
+
+/// What a send became: words to send (to a bot, when one is named), or a private command already on its way.
+pub(super) enum Routed {
+    Send(String, Option<String>),
+    Ran,
 }

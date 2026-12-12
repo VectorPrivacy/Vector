@@ -161,8 +161,8 @@ fn a_modal_round_trips_and_is_checked() {
     .unwrap();
     validate_modal(&m).unwrap();
     let resp = Response::Modal(m.clone());
-    let (nonce, back) = Response::decode(&resp.encode(&[7; 16])).unwrap();
-    assert_eq!(nonce, [7; 16]);
+    let (request_id, back) = Response::decode(&resp.encode(&[7; 16])).unwrap();
+    assert_eq!(request_id, [7; 16]);
     assert_eq!(back, resp);
     assert_eq!(Modal::from_discord_json(&m.to_discord_json()).unwrap(), m);
 }
@@ -208,8 +208,8 @@ fn interactions_and_answers_round_trip() {
         Response::Autocomplete(vec![Choice { name: "Bitcoin".into(), value: "btc".into() }]),
         Response::Fail { reason: FailReason::Stale, text: Some("changed".into()) },
     ] {
-        let (n, back) = Response::decode(&r.encode(&ix.nonce)).unwrap();
-        assert_eq!((n, &back), (ix.nonce, &r));
+        let (n, back) = Response::decode(&r.encode(&ix.request_id)).unwrap();
+        assert_eq!((n, &back), (ix.request_id, &r));
     }
     for cut in 0..ix.encode().len() {
         let _ = Interaction::decode(&ix.encode()[..cut]);
@@ -222,14 +222,14 @@ fn an_answer_opens_only_with_its_reply_key() {
     let bot = Keys::generate();
     let ix = Interaction::new(InteractionKind::Component, "x");
     let reply = ix.reply_keys().unwrap();
-    let rumor = interaction::rumor(KIND_RESPONSE, &Response::Defer { update: false }.encode(&ix.nonce), bot.public_key());
+    let rumor = interaction::rumor(KIND_RESPONSE, &Response::Defer { update: false }.encode(&ix.request_id), bot.public_key());
     let seal_content = nip44::encrypt(bot.secret_key(), &reply.public_key(), rumor.as_json(), nip44::Version::default()).unwrap();
     let seal = EventBuilder::new(Kind::Seal, seal_content).finalize(&bot).unwrap();
     let wrap = wrap_sealed(&seal, &reply.public_key(), Some(&reply)).unwrap();
     assert_eq!(wrap.pubkey, reply.public_key());
     assert_eq!(wrap.kind, Kind::Custom(KIND_WRAP));
     let answer = open_response(&wrap, &reply).unwrap();
-    assert_eq!((answer.bot, answer.nonce, answer.response), (bot.public_key(), ix.nonce, Response::Defer { update: false }));
+    assert_eq!((answer.bot, answer.request_id, answer.response), (bot.public_key(), ix.request_id, Response::Defer { update: false }));
     assert_eq!(Some(answer.id), rumor.id, "the answer's id is its rumor's");
     let stranger = Keys::generate();
     assert!(open_response(&wrap, &stranger).is_err());
@@ -287,4 +287,24 @@ fn a_bot_checks_what_a_click_names() {
     assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("other", "x")])), Err(FailReason::Invalid), "an input the modal lacks");
     assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("name", "Kat")])), Err(FailReason::Invalid), "one answer each");
     assert!(validate_modal(&modal).is_ok(), "the builder makes a valid modal");
+}
+
+#[test]
+fn a_private_command_carries_only_named_text_arguments() {
+    use super::bot::check_command;
+    use interaction::{Field, FieldValue, FailReason};
+    let run = |fields: &[(&str, FieldValue)]| {
+        let mut ix = Interaction::new(InteractionKind::Command, "roll");
+        ix.fields = fields.iter().map(|(k, v)| Field { custom_id: (*k).into(), value: v.clone() }).collect();
+        ix
+    };
+    let text = |s: &str| FieldValue::Text(s.into());
+    assert_eq!(check_command(&run(&[])), Ok(()));
+    assert_eq!(check_command(&run(&[("sides", text("20")), ("note", text("hi there"))])), Ok(()));
+    assert_eq!(check_command(&run(&[("sides", text("20")), ("sides", text("6"))])), Err(FailReason::Invalid), "one value each");
+    assert_eq!(check_command(&run(&[("sides", FieldValue::Checked(true))])), Err(FailReason::Invalid), "arguments are text");
+    assert_eq!(check_command(&run(&[("note", text(&"x".repeat(2_000)))])), Err(FailReason::Invalid), "within the argument limit");
+    let mut on_message = run(&[]);
+    on_message.message_id = Some([7; 32]);
+    assert_eq!(check_command(&on_message), Err(FailReason::Invalid), "a command sits on no message");
 }

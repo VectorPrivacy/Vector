@@ -5147,6 +5147,9 @@ impl VectorApp {
             media.embeds.revealed.clear();
             drop(media);
             crate::select::reset();
+            if !self.bot.ephemeral.is_empty() || !self.bot.failed.is_empty() || self.bot.menu.is_some() {
+                Rc::make_mut(&mut self.bot).forget_chat();
+            }
         }
         // A channel of another Community (or one opened from DMs) brings its whole view; a DM
         // opened from a Community leaves it, so the side list always matches what is open.
@@ -7596,9 +7599,18 @@ impl VectorApp {
         {
             return self.open_secret_guard(kind, text, id.to_string(), cx);
         }
-        let Some((text, bot)) = self.route_command(&text, cx) else {
-            self.input.update(cx, |i, cx| i.set_text(&text, cx));
-            return;
+        let (text, bot) = match self.route_command(&text, cx) {
+            Some(commands_ops::Routed::Send(text, bot)) => (text, bot),
+            Some(commands_ops::Routed::Ran) => {
+                self.tracked.clear();
+                self.sync_mentions(cx);
+                self.mode = Mode::Normal;
+                return cx.notify();
+            }
+            None => {
+                self.input.update(cx, |i, cx| i.set_text(&text, cx));
+                return;
+            }
         };
         let text = crate::untrack::text(&text);
         let text = crate::mentions::resolve(&text, &std::mem::take(&mut self.tracked));
@@ -12125,7 +12137,7 @@ impl VectorApp {
         });
         // `.history-edge.alone`: a chat with nothing yet has its beginning mid-view.
         let alone = match self.rows.as_slice() {
-            [Row::Edge(edge)] => store.chat(&id).map(|chat| history_edge(store, chat, &on_act, *edge)),
+            [Row::Edge(edge)] if !self.bot.ephemeral.contains_key(id.as_ref()) => store.chat(&id).map(|chat| history_edge(store, chat, &on_act, *edge)),
             _ => None,
         };
         // 3px border, 12px padding and the 56px gutter on the left; 12px and the body's 12px on the right.
@@ -12588,7 +12600,13 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
 
 fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyElement {
     match row {
-        Row::Edge(edge) => div().w_full().flex().justify_center().child(history_edge(ctx.store, ctx.chat, &ctx.on_act, *edge)).into_any_element(),
+        Row::Edge(edge) => {
+            let at = div().w_full().flex().justify_center().child(history_edge(ctx.store, ctx.chat, &ctx.on_act, *edge));
+            match crate::botui::loose(ctx) {
+                Some(answers) => div().w_full().flex().flex_col().child(at).child(answers).into_any_element(),
+                None => at.into_any_element(),
+            }
+        }
         Row::Date { label, time } => divider(
             div()
                 .flex()
@@ -15118,7 +15136,7 @@ impl VectorApp {
                             this.bot_form = None;
                         }
                         let list = Rc::make_mut(&mut this.bot).ephemeral.entry(msg).or_default();
-                        let answer = crate::botui::Eph { id, bot, content, wire };
+                        let answer = crate::botui::Eph::answer(id, bot, content, wire);
                         match eph.filter(|_| replace).and_then(|e| list.iter().position(|x| x.id == e)) {
                             Some(at) => list[at] = answer,
                             None => list.push(answer),
@@ -15136,6 +15154,74 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// A private command goes to its bot alone; its answer shows under the newest message, for
+    /// this member only.
+    pub(super) fn run_private_command(&mut self, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
+        use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
+        let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        let anchor = self.store.borrow().chat(&chat).and_then(|c| c.messages.last()).map_or_else(|| chat.clone(), |m| m.id.clone());
+        let state = Rc::make_mut(&mut self.bot);
+        state.runs += 1;
+        let run = format!("run-{}", state.runs);
+        let placeholder = crate::botui::Eph {
+            command: Some(vector_core::bot_interface::command_text(&name, &args).into()),
+            waiting: true,
+            ..crate::botui::Eph::answer(run.clone(), bot.clone(), String::new(), None)
+        };
+        state.ephemeral.entry(anchor.clone()).or_default().push(placeholder);
+        self.bot_changed(cx);
+        if !self.live {
+            return self.private_answer(&anchor, &run, backend::botui::Outcome::Failed(None), cx);
+        }
+        let press = backend::botui::Press {
+            chat: chat.clone(),
+            message: String::new(),
+            bot,
+            ephemeral: false,
+            kind: InteractionKind::Command,
+            custom_id: name,
+            component_type: 0,
+            values: Vec::new(),
+            fields: args.into_iter().map(|(k, v)| Field { custom_id: k.into(), value: FieldValue::Text(v.into()) }).collect(),
+        };
+        let rx = backend::run(backend::botui::press(press));
+        cx.spawn(async move |this, cx| {
+            let outcome = rx.await.unwrap_or(backend::botui::Outcome::Failed(None));
+            this.update(cx, |this, cx| this.private_answer(&anchor, &run, outcome, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn private_answer(&mut self, anchor: &str, run: &str, outcome: backend::botui::Outcome, cx: &mut Context<Self>) {
+        use backend::botui::Outcome;
+        let state = Rc::make_mut(&mut self.bot);
+        let Some(list) = state.ephemeral.get_mut(anchor) else { return };
+        let Some(at) = list.iter().position(|e| e.id == run) else { return };
+        match outcome {
+            Outcome::Ephemeral { id, content, wire, .. } => {
+                let command = list[at].command.take();
+                let bot = list[at].bot.clone();
+                list[at] = crate::botui::Eph { command, ..crate::botui::Eph::answer(id, bot, content, wire) };
+            }
+            Outcome::Failed(why) => {
+                list[at].waiting = false;
+                list[at].failed = Some(why.map_or_else(crate::t::bot_failed, |w| crate::coretext::say(&w).into_owned().into()));
+            }
+            Outcome::Done => {
+                list.remove(at);
+            }
+            Outcome::Modal(m) => {
+                let bot = list.remove(at).bot;
+                let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
+                let store = self.store.clone();
+                let store = store.borrow();
+                let entities = |kind, types: &[u8]| crate::botui::entity_options(&store, &chat, kind, types);
+                self.bot_form = Some(crate::botform::BotForm::new(&m, chat.clone(), anchor.to_string(), None, bot, &entities, cx));
+            }
+        }
+        self.bot_changed(cx);
     }
 
     /// The timeline's rows replay their last drawing until its pane is told its data changed.

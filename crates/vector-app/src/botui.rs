@@ -43,6 +43,17 @@ pub struct Eph {
     pub bot: String,
     pub content: String,
     pub wire: Option<Wire>,
+    /// The private command this answers, as the member typed it.
+    pub command: Option<SharedString>,
+    /// Still waiting on the bot.
+    pub waiting: bool,
+    pub failed: Option<SharedString>,
+}
+
+impl Eph {
+    pub fn answer(id: String, bot: String, content: String, wire: Option<Wire>) -> Self {
+        Eph { id, bot, content, wire, command: None, waiting: false, failed: None }
+    }
 }
 
 /// What the timeline needs to draw bot components beyond the messages.
@@ -60,6 +71,17 @@ pub struct State {
     pub probed: Option<web_time::Instant>,
     /// The open dropdown: where it sits, which one, and what is picked so far.
     pub menu: Option<(String, Box<str>, Vec<String>)>,
+    /// Numbers private commands awaiting their answer.
+    pub runs: u64,
+}
+
+impl State {
+    /// Private answers and notes go when their chat closes.
+    pub fn forget_chat(&mut self) {
+        self.ephemeral.clear();
+        self.failed.clear();
+        self.menu = None;
+    }
 }
 
 thread_local! {
@@ -167,8 +189,57 @@ fn failed_note(why: SharedString) -> AnyElement {
         .into_any_element()
 }
 
+/// Private command answers given in a chat that had no messages yet.
+pub fn loose(ctx: &Ctx) -> Option<AnyElement> {
+    let answers = ctx.bot.ephemeral.get(&ctx.chat.id).filter(|a| !a.is_empty())?;
+    let pictures = ctx.bot.proxied || ctx.bot.shown.contains(&ctx.chat.id);
+    Some(
+        div()
+            .w_full()
+            .px(px(16.))
+            .flex()
+            .flex_col()
+            .children(answers.iter().map(|a| ephemeral(ctx, &ctx.chat.id, a, pictures)))
+            .into_any_element(),
+    )
+}
+
 fn ephemeral(ctx: &Ctx, msg: &str, a: &Eph, pictures: bool) -> AnyElement {
     let spot = Spot { ctx, msg, eph: Some(&a.id), pictures };
+    let used = a.command.as_ref().map(|cmd| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(13.))
+            .text_color(white_a(0.6))
+            .child(svg().path("icons/eye.svg").size(px(12.)).text_color(white_a(0.5)))
+            .child(crate::kit::run_text(&crate::t::bot_you_used(crate::kit::escape(cmd)), gpui::HighlightStyle { color: Some(white_a(0.85)), font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() }))
+    });
+    if a.waiting || a.failed.is_some() {
+        let thinking = a.waiting.then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(14.))
+                .text_color(white_a(0.6))
+                .child(div().size(px(14.)).flex_shrink_0().child(crate::attachments::spinner(14., 1.5, 0.8, 0.25, white_a(0.15), white_a(0.7))))
+                .child(crate::t::bot_thinking(ctx.store.name(&a.bot)))
+        });
+        return div()
+            .mt(px(6.))
+            .pl(px(10.))
+            .border_l_2()
+            .border_color(white_a(0.15))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .children(used)
+            .children(thinking)
+            .children(a.failed.clone().map(failed_note))
+            .into_any_element();
+    }
     let dismiss = div()
         .id(spot.key("dismiss"))
         .cursor_pointer()
@@ -184,6 +255,7 @@ fn ephemeral(ctx: &Ctx, msg: &str, a: &Eph, pictures: bool) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(4.))
+        .children(used)
         .when(!a.content.is_empty(), |d| d.child(rich(&spot, "eph-text", &a.content, 15., 21., white_a(0.85))))
         .children(a.wire.as_ref().map(|w| draw(&spot, &tree(w))))
         .child(

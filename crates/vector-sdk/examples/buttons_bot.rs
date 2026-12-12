@@ -1,5 +1,5 @@
 //! A poll with buttons, a region picker and a feedback form: Discord's components on Vector.
-//! Send it "poll" in a DM or a Channel it's in.
+//! Send it "poll" in a DM or a Channel it's in; `/tally` shows the votes to you alone.
 //!
 //! Run with:
 //! ```sh
@@ -22,8 +22,23 @@ fn poll(yes: u32, no: u32) -> Components {
 async fn main() -> vector_sdk::Result<()> {
     let nsec = std::env::var("VECTOR_NSEC").expect("set VECTOR_NSEC to your bot's nsec");
     let bot = VectorBot::builder().nsec(nsec).build().await?;
+    let _ = bot.update_profile("Buttons Bot", "", "", "Discord-style buttons, menus and forms on Vector").await;
     println!("Buttons bot online as {}", bot.npub());
     let votes = Arc::new((AtomicU32::new(0), AtomicU32::new(0)));
+
+    // Private: in Vector, nobody else sees `/tally` run or its answer.
+    let tally = votes.clone();
+    bot.command("tally", "See the votes so far, privately").ephemeral().run(move |ctx| {
+        let tally = tally.clone();
+        async move {
+            let (yes, no) = (tally.0.load(Ordering::Relaxed), tally.1.load(Ordering::Relaxed));
+            let card = Components::new().embed(Embed::new().title("Votes so far").description(format!("Yes {yes} · No {no}")).color(0x5865F2));
+            let _ = match ctx.interaction() {
+                Some(ix) => ix.ephemeral("", Some(card)).await,
+                None => ctx.reply(format!("Yes {yes} · No {no}")).await.map(|_| ()),
+            };
+        }
+    });
 
     bot.run(move |_bot, event| {
         let votes = votes.clone();

@@ -131,6 +131,10 @@ pub struct CommandSpec {
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<ArgSpec>,
+    /// Run privately: a Vector client sends it to the bot as an interaction, and nobody else
+    /// sees the command or the answer. Other clients send it as text, as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
 }
 
 /// The bot's full published interface. Unknown fields are ignored on read
@@ -695,6 +699,7 @@ mod tests {
             v: 1,
             commands: vec![
                 CommandSpec {
+                    ephemeral: false,
                     name: "price".into(),
                     description: "Get a coin price".into(),
                     args: vec![ArgSpec {
@@ -706,6 +711,7 @@ mod tests {
                     }],
                 },
                 CommandSpec {
+                    ephemeral: false,
                     name: "say".into(),
                     description: "Echo".into(),
                     args: vec![
@@ -748,6 +754,7 @@ mod tests {
         let m = BotManifest {
             v: 1,
             commands: vec![CommandSpec {
+                ephemeral: false,
                 name: "listings".into(),
                 description: String::new(),
                 args: vec![
@@ -818,6 +825,7 @@ mod tests {
         use nostr_sdk::prelude::ToBech32;
         let npub = Keys::generate().public_key().to_bech32().unwrap();
         let spec = CommandSpec {
+            ephemeral: false,
             name: "greet".into(),
             description: String::new(),
             args: vec![ArgSpec {
@@ -887,6 +895,7 @@ mod tests {
         BotManifest {
             v: 1,
             commands: vec![CommandSpec {
+                ephemeral: false,
                 name: "announce".into(),
                 description: "Post an announcement".into(),
                 args: vec![
@@ -1024,7 +1033,7 @@ mod tests {
         let old_ev = manifest_event(&price_manifest(), &bot_a, 100);
         let newer = BotManifest {
             v: 1,
-            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![] }],
+            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false }],
         };
         let new_ev = manifest_event(&newer, &bot_a, 200);
         // B: newest is garbage — B has no usable interface (no fallback to older).

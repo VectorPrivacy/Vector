@@ -51,6 +51,8 @@ pub struct Cmd {
     pub args: Vec<Arg>,
     pub builtin: Option<Builtin>,
     pub aliases: &'static [&'static str],
+    /// The bot runs it privately: neither the command nor its answer shows in the chat.
+    pub private: bool,
 }
 
 impl Cmd {
@@ -77,6 +79,7 @@ pub fn system_commands(effects: bool) -> Vec<Cmd> {
         args,
         builtin: Some(builtin),
         aliases,
+        private: false,
     };
     let ws = format!("{w}s");
     let text = || arg("text", ArgType::String, true, t::command_text_arg(w).into());
@@ -166,6 +169,7 @@ pub fn bot_commands(bot: &str, specs: &[vector_core::bot_interface::CommandSpec]
                 .collect(),
             builtin: None,
             aliases: &[],
+            private: c.ephemeral,
         })
         .collect()
 }
@@ -271,6 +275,8 @@ pub enum Route {
     Text(String),
     /// A bot's command, tagged to it.
     Bot(String),
+    /// A bot's private command, sent to it alone with its arguments by name.
+    Private { bot: String, name: String, args: Vec<(String, String)> },
 }
 
 pub struct Row {
@@ -620,11 +626,25 @@ impl Picker {
         self.bump(&cmd);
         self.armed = None;
         self.close();
+        if cmd.private {
+            return Route::Private { bot: cmd.bot, name: cmd.name, args: parsed };
+        }
         Route::Bot(cmd.bot)
     }
 }
 
 const PANEL_BG: u32 = 0x0a0a0a;
+
+/// A private command's eye: nobody else sees it run.
+fn private_mark(id: String) -> impl IntoElement {
+    div()
+        .id(SharedString::from(id))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .child(gpui::svg().path("icons/eye.svg").size(px(13.)).text_color(ca(255, 255, 255, 0.5)))
+        .tip(t::bot_command_private())
+}
 
 fn arg_chip(label: &str, optional: bool, current: bool) -> gpui::Div {
     div()
@@ -821,6 +841,7 @@ pub fn view(
                                     .text_color(gpui::white())
                                     .child(format!("/{}", r.cmd.name)),
                             )
+                            .when(r.cmd.private, |d| d.child(private_mark(format!("cmd-private-{i}"))))
                             .children(r.cmd.args.iter().map(|a| arg_chip(&a.name, !a.required, false)))
                             .when(!r.cmd.description.is_empty(), |d| {
                                 d.child(
@@ -865,6 +886,7 @@ pub fn view(
                                 .text_color(gpui::white())
                                 .child(format!("/{}", h.cmd.name)),
                         )
+                        .when(h.cmd.private, |d| d.child(private_mark("hint-private".into())))
                         .children(h.cmd.args.iter().enumerate().map(|(i, a)| {
                             arg_chip(&a.name, !a.required, i == h.current)
                                 .id(SharedString::from(format!("hint-arg-{i}")))
@@ -993,6 +1015,7 @@ mod tests {
             args: vec![arg("who", ArgType::String, true, String::new()), arg("what", ArgType::String, true, String::new())],
             builtin: None,
             aliases: &[],
+            private: false,
         };
         let got = parse_args(&cmd, r#" "a \"b\"" rest of it "#).unwrap();
         assert_eq!(got, vec![("who".into(), "a \"b\"".into()), ("what".into(), "rest of it".into())]);

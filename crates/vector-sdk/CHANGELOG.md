@@ -19,6 +19,15 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
   `fail`; `defer` when the work is slow. Unanswered for 2 seconds, it is deferred for you; dropped
   unanswered, it fails at once. Interactions travel privately to the bot and are never stored on
   relays. See the `buttons_bot` example.
+- **Private slash commands.** `bot.command(..).ephemeral()` runs privately in Vector: nobody but
+  the member sees the command or its answer, wherever they run it. `ctx.reply` answers only them;
+  `ctx.interaction()` answers with components or a form; `ctx.is_private()` tells the two apart.
+  Clients without private commands still send it as text, and it runs as before.
+
+### Fixed
+
+- A DM's buttons still answer after the bot restarts: a sent message that carries components is
+  stored with the bot's history.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and

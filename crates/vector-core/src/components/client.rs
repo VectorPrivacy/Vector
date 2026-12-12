@@ -94,7 +94,7 @@ pub async fn send(ix: Interaction, bot: PublicKey, route: Route<'_>) -> Result<t
                 }
             };
             let Ok(answer) = interaction::open_response(&next, &reply) else { continue };
-            if answer.bot != bot || answer.nonce != ix.nonce {
+            if answer.bot != bot || answer.request_id != ix.request_id {
                 continue;
             }
             let answered = Answered::Answer(answer);

@@ -29,3 +29,12 @@ bot-form-sending = Sending...
 bot-form-unsupported = This field isn't supported here yet
 # Lets a member open a bot's dropdown menu and pick from it, then send the picks.
 bot-menu-done = Done
+
+## A bot's private command, which only the member who ran it sees
+
+# Above a bot's private answer: the command the member ran. <b> marks it; $command is what they typed, like "/roll 20".
+bot-you-used = You used <b>{ $command }</b>
+# While a bot works on a private command. $bot is the bot's name.
+bot-thinking = { $bot } is thinking...
+# Tooltip on the eye beside a bot's private command in the command list.
+bot-command-private = Only you will see this command and its answer

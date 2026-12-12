@@ -98,16 +98,16 @@ pub struct Interaction {
     pub fields: Vec<Field>,
     /// Which argument an autocomplete is for, and what's typed so far, in `values`.
     pub focused: Option<u8>,
-    pub nonce: [u8; 16],
+    /// Random: pairs answers with this interaction and lets the bot drop a replay.
+    pub request_id: [u8; 16],
     /// Secret of the one-time key the answers go to.
     pub reply_secret: [u8; 32],
 }
 
 impl Interaction {
-    /// A fresh interaction with a new nonce and reply key.
+    /// A fresh interaction with a new request id and reply key.
     pub fn new(kind: InteractionKind, custom_id: &str) -> Self {
-        let mut nonce = [0u8; 16];
-        nonce.copy_from_slice(&Keys::generate().secret_key().to_secret_bytes()[..16]);
+        let request_id: [u8; 16] = std::array::from_fn(|_| rand::random());
         Interaction {
             kind,
             custom_id: custom_id.into(),
@@ -120,7 +120,7 @@ impl Interaction {
             values: Vec::new(),
             fields: Vec::new(),
             focused: None,
-            nonce,
+            request_id,
             reply_secret: Keys::generate().secret_key().to_secret_bytes(),
         }
     }
@@ -152,7 +152,7 @@ impl Interaction {
         put_u(&mut out, mask);
         put_s(&mut out, &self.custom_id);
         out.push(self.component_type);
-        out.extend_from_slice(&self.nonce);
+        out.extend_from_slice(&self.request_id);
         out.extend_from_slice(&self.reply_secret);
         for id in [&self.message_id, &self.version, &self.community, &self.channel].into_iter().flatten() {
             out.extend_from_slice(id);
@@ -199,7 +199,7 @@ impl Interaction {
         let has = |bit: u32| (mask >> bit) & 1 == 1;
         let custom_id = bounded(&mut r)?;
         let component_type = r.byte()?;
-        let nonce: [u8; 16] = r.take(16)?.try_into().map_err(|_| DecodeError::Truncated)?;
+        let request_id: [u8; 16] = r.take(16)?.try_into().map_err(|_| DecodeError::Truncated)?;
         let reply_secret: [u8; 32] = r.take(32)?.try_into().map_err(|_| DecodeError::Truncated)?;
         let mut id = |on: bool| -> Result<Option<[u8; 32]>, DecodeError> {
             if !on {
@@ -258,7 +258,7 @@ impl Interaction {
             values,
             fields,
             focused,
-            nonce,
+            request_id,
             reply_secret,
         })
     }
@@ -324,10 +324,10 @@ pub enum Response {
 }
 
 impl Response {
-    pub fn encode(&self, nonce: &[u8; 16]) -> Vec<u8> {
+    pub fn encode(&self, request_id: &[u8; 16]) -> Vec<u8> {
         let mut out = Vec::with_capacity(48);
         out.push(VERSION);
-        out.extend_from_slice(nonce);
+        out.extend_from_slice(request_id);
         match self {
             Response::Ack { edit_id } => {
                 out.push(0);
@@ -375,13 +375,13 @@ impl Response {
         out
     }
 
-    /// The answer and the nonce of the interaction it answers.
+    /// The answer and the request id of the interaction it answers.
     pub fn decode(bytes: &[u8]) -> Result<([u8; 16], Self), DecodeError> {
         let mut r = R::new(bytes);
         if r.byte()? != VERSION {
             return Err(DecodeError::Version);
         }
-        let nonce: [u8; 16] = r.take(16)?.try_into().map_err(|_| DecodeError::Truncated)?;
+        let request_id: [u8; 16] = r.take(16)?.try_into().map_err(|_| DecodeError::Truncated)?;
         let resp = match r.byte()? {
             0 => Response::Ack {
                 edit_id: if r.byte()? == 1 { Some(r.take(32)?.try_into().map_err(|_| DecodeError::Truncated)?) } else { None },
@@ -424,7 +424,7 @@ impl Response {
         if !r.done() {
             return Err(DecodeError::Invalid);
         }
-        Ok((nonce, resp))
+        Ok((request_id, resp))
     }
 }
 
@@ -487,7 +487,7 @@ pub async fn open_interaction(wrap: &Event, me: &PublicKey) -> Result<(PublicKey
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub bot: PublicKey,
-    pub nonce: [u8; 16],
+    pub request_id: [u8; 16],
     pub response: Response,
     /// Names an ephemeral message, when a later click on it is sent.
     pub id: EventId,
@@ -511,8 +511,8 @@ pub fn open_response(wrap: &Event, reply: &Keys) -> Result<Answer, String> {
         return Err("answer sender mismatch".into());
     }
     let bytes = B64.decode_to_vec(rumor.content.as_bytes()).map_err(|_| "answer is not base64")?;
-    let (nonce, response) = Response::decode(&bytes).map_err(|e| e.to_string())?;
-    Ok(Answer { bot: seal.pubkey, nonce, response, id: rumor.id() })
+    let (request_id, response) = Response::decode(&bytes).map_err(|e| e.to_string())?;
+    Ok(Answer { bot: seal.pubkey, request_id, response, id: rumor.id() })
 }
 
 /// Seals `ix` with this account's signer and wraps it for `bot`. `route` is the Community address
@@ -527,7 +527,7 @@ pub async fn send_wrap(ix: &Interaction, bot: &PublicKey, route: Option<&Keys>) 
 pub async fn response_wrap(resp: &Response, ix: &Interaction) -> Result<(Event, EventId), String> {
     let me = crate::state::my_public_key().ok_or("not logged in")?;
     let reply = ix.reply_keys()?;
-    let answer = rumor(KIND_RESPONSE, &resp.encode(&ix.nonce), me);
+    let answer = rumor(KIND_RESPONSE, &resp.encode(&ix.request_id), me);
     let id = answer.id.ok_or("answer has no id")?;
     let seal = crate::signer::seal_rumor(answer, &reply.public_key()).await?;
     Ok((wrap_sealed(&seal, &reply.public_key(), Some(&reply))?, id))

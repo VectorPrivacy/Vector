@@ -69,6 +69,10 @@ async fn host(lab: Lab) {
     let bot = VectorBot::builder().data_dir(lab.dir.join("bot")).public().build().await.expect("start the bot");
     let seen = Seen::default();
     let gathered = seen.clone();
+    bot.command("secret", "Answer privately").int("n", "A number", true).ephemeral().run(|ctx| async move {
+        let n = ctx.int("n").unwrap_or_default();
+        let _ = ctx.reply(format!("Secret {n}, private: {}", ctx.is_private())).await;
+    });
     let listener = bot.clone();
     tokio::spawn(async move {
         let _ = listener
@@ -303,7 +307,7 @@ async fn member(lab: Lab) {
         updated.as_ref().is_some_and(|m| !m.edited && m.components.as_ref().map(|w| w.tree()).is_some_and(|t| t.embeds[0].title.as_deref() == Some("Deployed"))),
         format!("{:?}", updated.as_ref().map(|m| (m.edited, m.updated_at))),
     );
-    yes.nonce[0] ^= 1;
+    yes.request_id[0] ^= 1;
     let (a, _) = dm.send(yes).await;
     checks.check("a disabled button is refused", matches!(last(&a), Some(R::Fail { reason: FailReason::Gone, .. })), describe(&a));
 
@@ -311,6 +315,22 @@ async fn member(lab: Lab) {
     let burst = futures_like(&dm, &msg).await;
     checks.check("over five in five seconds is rate limited", burst >= 1, format!("{burst} refused"));
     tokio::time::sleep(Duration::from_secs(6)).await;
+
+    // A private command: only the member sees it run and the answer.
+    let command = |n: &str| {
+        let mut ix = dm.on(K::Command, "secret", None);
+        ix.fields = vec![interaction::Field { custom_id: "n".into(), value: interaction::FieldValue::Text(n.into()) }];
+        ix
+    };
+    let (a, ms) = dm.send(command("7")).await;
+    lat.push(ms);
+    checks.check("a private command answers privately", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Secret 7, private: true"), describe(&a));
+    let (a, _) = dm.send(command("seven")).await;
+    checks.check(
+        "a private command's bad argument is refused with its usage",
+        matches!(last(&a), Some(R::Fail { text: Some(t), .. }) if t.contains("usage: /secret")),
+        describe(&a),
+    );
 
     // The same in a Channel.
     let state: Value = serde_json::from_str(&lab.wait("state.json", 300).await.expect("the Community")).unwrap();

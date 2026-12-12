@@ -71,8 +71,11 @@ impl CommandRegistry {
 /// arguments, and the bot.
 pub struct CommandCtx {
     pub bot: VectorBot,
+    /// The invocation. A private run has no message in the chat: this one is built from the
+    /// command and carries an empty id.
     pub msg: IncomingMessage,
     args: HashMap<String, ArgValue>,
+    ix: Option<crate::ui::Interaction>,
 }
 
 impl CommandCtx {
@@ -92,9 +95,24 @@ impl CommandCtx {
     pub fn flag(&self, name: &str) -> Option<bool> {
         self.args.get(name).and_then(|v| v.as_bool())
     }
-    /// Threaded reply to the invoking message.
+    /// Threaded reply to the invoking message. A private run answers only the member who ran it
+    /// and returns an empty id; it answers once, so send a single reply.
     pub async fn reply(&self, text: impl AsRef<str>) -> crate::Result<String> {
-        self.msg.reply(text.as_ref()).await
+        match &self.ix {
+            Some(ix) => ix.ephemeral(text.as_ref(), None).await.map(|_| String::new()),
+            None => self.msg.reply(text.as_ref()).await,
+        }
+    }
+
+    /// The member ran it privately (an [`ephemeral`](CommandBuilder::ephemeral) command in a
+    /// Vector client): nobody else saw the command, and nobody else sees the answer.
+    pub fn is_private(&self) -> bool {
+        self.ix.is_some()
+    }
+
+    /// A private run's interaction, to answer with components or open a modal instead of text.
+    pub fn interaction(&self) -> Option<&crate::ui::Interaction> {
+        self.ix.as_ref()
     }
 }
 
@@ -108,7 +126,7 @@ impl CommandBuilder {
     pub(crate) fn new(bot: VectorBot, name: &str, description: &str) -> Self {
         Self {
             bot,
-            spec: CommandSpec { name: name.to_string(), description: description.to_string(), args: vec![] },
+            spec: CommandSpec { name: name.to_string(), description: description.to_string(), args: vec![], ephemeral: false },
         }
     }
 
@@ -147,6 +165,13 @@ impl CommandBuilder {
     /// One-of-a-fixed-set argument (renders as a picker in clients).
     pub fn choice<S: Into<String>>(self, name: &str, description: &str, choices: impl IntoIterator<Item = S>, required: bool) -> Self {
         self.push(name, ArgType::Choice, description, required, choices.into_iter().map(Into::into).collect())
+    }
+
+    /// Run privately: in Vector, nobody but the member sees the command or its answer, wherever
+    /// they run it. Clients without private commands still send it as text.
+    pub fn ephemeral(mut self) -> Self {
+        self.spec.ephemeral = true;
+        self
     }
 
     /// Register the handler. Panics on an invalid spec (bad name, duplicate,
@@ -220,7 +245,7 @@ impl VectorBot {
             match bot_interface::typed_args(&spec, &parsed) {
                 Ok(args) => {
                     vector_core::log_info!("[CMD] /{} {:?}", parsed.name, parsed.args);
-                    let ctx = CommandCtx { bot, msg: incoming, args };
+                    let ctx = CommandCtx { bot, msg: incoming, args, ix: None };
                     handler(ctx).await;
                 }
                 Err(e) => {
@@ -234,6 +259,53 @@ impl VectorBot {
             }
         });
         true
+    }
+
+    /// Run a private command: its handler answers through the interaction. Anything else is
+    /// handed back for the event stream.
+    pub(crate) fn try_private_command(&self, ix: crate::ui::Interaction) -> Option<crate::ui::Interaction> {
+        use crate::ui::{FieldValue, InteractionKind};
+        if ix.kind() != InteractionKind::Command {
+            return Some(ix);
+        }
+        let found = {
+            let list = self.commands().commands.read().unwrap_or_else(|e| e.into_inner());
+            list.iter().find(|r| r.spec.ephemeral && r.spec.name == ix.custom_id()).map(|r| (r.spec.clone(), r.handler.clone()))
+        };
+        let Some((spec, handler)) = found else { return Some(ix) };
+        let parsed = bot_interface::ParsedCommand {
+            name: spec.name.clone(),
+            args: ix
+                .fields()
+                .iter()
+                .filter_map(|f| match &f.value {
+                    FieldValue::Text(t) => Some((f.custom_id.to_string(), t.to_string())),
+                    _ => None,
+                })
+                .collect(),
+        };
+        let bot = self.clone();
+        tokio::spawn(async move {
+            match bot_interface::typed_args(&spec, &parsed) {
+                Ok(args) => {
+                    vector_core::log_info!("[CMD] private /{} {:?}", parsed.name, parsed.args);
+                    let channel = ix.channel();
+                    let message = crate::Message {
+                        content: bot_interface::command_text(&parsed.name, &parsed.args),
+                        npub: Some(ix.user()),
+                        at: ix.at() * 1000,
+                        ..Default::default()
+                    };
+                    let is_group = channel.kind() == crate::ChannelKind::Community;
+                    let msg = IncomingMessage { chat_id: channel.id().to_string(), is_group, is_file: false, message };
+                    handler(CommandCtx { bot, msg, args, ix: Some(ix) }).await;
+                }
+                Err(e) => {
+                    let _ = ix.fail(Some(&format!("{e}\nusage: {}", usage_line(&spec)))).await;
+                }
+            }
+        });
+        None
     }
 
     /// Build + publish the interface manifest over the widest useful reach:
@@ -301,12 +373,13 @@ mod tests {
         let reg = CommandRegistry::default();
         let noop: CommandHandler = Arc::new(|_| Box::pin(async {}));
         reg.insert(
-            CommandSpec { name: "zeta".into(), description: "z".into(), args: vec![] },
+            CommandSpec { name: "zeta".into(), description: "z".into(), args: vec![], ephemeral: false },
             noop.clone(),
         )
         .unwrap();
         reg.insert(
             CommandSpec {
+                ephemeral: false,
                 name: "alpha".into(),
                 description: "a".into(),
                 args: vec![ArgSpec {
@@ -330,7 +403,7 @@ mod tests {
 
         // Duplicate name refused.
         assert!(reg
-            .insert(CommandSpec { name: "alpha".into(), description: String::new(), args: vec![] }, noop)
+            .insert(CommandSpec { name: "alpha".into(), description: String::new(), args: vec![], ephemeral: false }, noop)
             .is_err());
     }
 
@@ -373,6 +446,7 @@ mod tests {
     #[test]
     fn usage_line_renders_required_and_optional() {
         let spec = CommandSpec {
+            ephemeral: false,
             name: "roll".into(),
             description: String::new(),
             args: vec![

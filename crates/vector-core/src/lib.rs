@@ -524,6 +524,24 @@ pub use event_handler::{InboundEventHandler, LiveOnly, NoOpEventHandler, Prepare
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// Stores a sent DM that carries components: a press on it is checked against the stored
+/// message, after a restart too.
+struct KeepComponents;
+
+impl SendCallback for KeepComponents {
+    fn on_persist(&self, chat_id: &str, msg: &Message) {
+        if msg.components.is_none() {
+            return;
+        }
+        let (chat_id, msg) = (chat_id.to_string(), msg.clone());
+        db::spawn_bound(async move {
+            if let Err(e) = db::events::save_message(&chat_id, &msg).await {
+                crate::log_warn!("[components] sent message not stored: {e}");
+            }
+        });
+    }
+}
+
 // ============================================================================
 // VectorCore — High-level API
 // ============================================================================
@@ -952,7 +970,7 @@ impl VectorCore {
         }
         let config = SendConfig { self_send: false, components: opts.wire()?, ..SendConfig::headless() };
         let reply = opts.reply_to.as_deref().filter(|r| !r.is_empty());
-        sending::send_dm(to_npub, content, reply, &config, Arc::new(NoOpSendCallback)).await
+        sending::send_dm(to_npub, content, reply, &config, Arc::new(KeepComponents)).await
             .map_err(VectorError::Other)
     }
 

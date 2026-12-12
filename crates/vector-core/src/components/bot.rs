@@ -129,7 +129,7 @@ async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, commun
         if mem.seen.len() > REMEMBERED {
             mem.prune(now);
         }
-        if mem.seen.insert(ix.nonce, at).is_some() {
+        if mem.seen.insert(ix.request_id, at).is_some() {
             return Ok(None);
         }
         let now_ms = crate::clock::now_ms();
@@ -187,7 +187,11 @@ async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, commun
             check_modal(&modal.ok_or(FailReason::Gone)?, &ix)?;
             (None, None)
         }
-        InteractionKind::Command | InteractionKind::Autocomplete => (None, None),
+        InteractionKind::Command => {
+            check_command(&ix)?;
+            (None, None)
+        }
+        InteractionKind::Autocomplete => (None, None),
     };
     Ok(Some(Received { user, at, interaction: ix, origin, chat_id, message, components }))
 }
@@ -233,6 +237,20 @@ pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailRe
         Component::EntitySelect(s) => bounded(ix.values.len(), s.min_values, s.max_values) && unique(&ix.values) && ix.values.iter().all(|v| entity_id(v)),
         _ => false,
     };
+    ok.then_some(()).ok_or(FailReason::Invalid)
+}
+
+/// A private command carries its arguments as named text fields, each at most once; the bot's own
+/// manifest types them.
+pub fn check_command(ix: &Interaction) -> Result<(), FailReason> {
+    use crate::bot_interface::{MAX_ARGS, MAX_ARG_VALUE_LEN, MAX_NAME_LEN};
+    let ok = ix.custom_id.len() <= MAX_NAME_LEN
+        && ix.values.is_empty()
+        && ix.message_id.is_none()
+        && ix.fields.len() <= MAX_ARGS
+        && ix.fields.iter().enumerate().all(|(i, f)| {
+            !ix.fields[..i].iter().any(|g| g.custom_id == f.custom_id) && matches!(&f.value, FieldValue::Text(t) if t.len() <= MAX_ARG_VALUE_LEN)
+        });
     ok.then_some(()).ok_or(FailReason::Invalid)
 }
 
