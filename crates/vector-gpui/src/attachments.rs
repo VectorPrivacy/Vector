@@ -137,6 +137,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         &media.audio.narrow,
                         // After the message's text, in the order its attachments show.
                         Some(crate::select::Key { at: m.at, msg: crate::select::msg_hash(&m.id), path: [u16::MAX, i as u16 + 1, 0, 0] }),
+                        crate::audio::MIN_W,
                         std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Audio(aid.clone(), a), w, cx)),
                     ),
                     6.,

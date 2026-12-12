@@ -84,6 +84,8 @@ object MiniAppHost {
     /** A link card's video over GPUI's surface, where the window punches its hole. */
     private var inline: Pair<Passthrough, WebView>? = null
     private const val INLINE = "inline"
+    /** YouTube may not play out of sight: the player's own pause, as the app sends it. */
+    private const val PAUSE_INLINE = """(function(){var f=document.querySelector('iframe');if(f)f.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}','https://www.youtube-nocookie.com')})()"""
 
     /** Filled by Rust's `nativeServe`. */
     class Served {
@@ -128,6 +130,14 @@ object MiniAppHost {
     }
 
     fun paused(paused: Boolean) { main.post {
+        inline?.second?.let {
+            if (paused) {
+                it.evaluateJavascript(PAUSE_INLINE, null)
+                it.onPause()
+            } else {
+                it.onResume()
+            }
+        }
         val web = page?.web ?: return@post
         if (paused) web.onPause() else if (page?.pill == null) web.onResume()
     } }
@@ -274,21 +284,31 @@ object MiniAppHost {
             }
         }
         val clip = Passthrough(act) { act.view }
-        clip.visibility = View.GONE
+        clip.shown = false
         clip.clipChildren = true
         clip.addView(web, FrameLayout.LayoutParams(1, 1))
         val root = act.findViewById<ViewGroup>(android.R.id.content)
         root.addView(clip, root.indexOfChild(act.view) + 1, FrameLayout.LayoutParams(1, 1))
         inline = clip to web
         web.loadUrl(url)
+        placed?.let { it() }
     } }
+
+    /** The last placement, for a player created after the window drew its hole. */
+    private var placed: (() -> Unit)? = null
 
     /** Where the frame drew the hole: the video's whole bounds and the part shown, in pixels. */
     @JvmStatic fun place(shown: Boolean, x: Int, y: Int, w: Int, h: Int, cx: Int, cy: Int, cw: Int, ch: Int) { main.post {
-        val (clip, web) = inline ?: return@post
+        placed = { applyPlace(shown, x, y, w, h, cx, cy, cw, ch) }
+        applyPlace(shown, x, y, w, h, cx, cy, cw, ch)
+    } }
+
+    private fun applyPlace(shown: Boolean, x: Int, y: Int, w: Int, h: Int, cx: Int, cy: Int, cw: Int, ch: Int) {
+        val (clip, web) = inline ?: return
         if (!shown || cw <= 0 || ch <= 0) {
-            clip.visibility = View.GONE
-            return@post
+            if (clip.shown) main.postDelayed(pauseHidden, HIDDEN_PAUSE_MS)
+            clip.shown = false
+            return
         }
         val lp = clip.layoutParams as FrameLayout.LayoutParams
         if (lp.width != cw || lp.height != ch) {
@@ -312,8 +332,15 @@ object MiniAppHost {
         }
         web.translationX = (x - cx).toFloat()
         web.translationY = (y - cy).toFloat()
-        clip.visibility = View.VISIBLE
-    } }
+        main.removeCallbacks(pauseHidden)
+        clip.shown = true
+    }
+
+    /** YouTube may not play unseen: a player nothing has shown for a moment pauses. */
+    private val pauseHidden = Runnable {
+        inline?.let { (clip, web) -> if (!clip.shown) web.evaluateJavascript(PAUSE_INLINE, null) }
+    }
+    private const val HIDDEN_PAUSE_MS = 500L
 
     private fun dropInline() {
         val (clip, web) = inline ?: return
@@ -326,6 +353,14 @@ object MiniAppHost {
     /** Taps go to the video; a vertical drag is the list's, handed to GPUI's view. */
     private class Passthrough(act: MainActivity, val target: () -> View?) : FrameLayout(act) {
         var round = 0f
+        /** Hidden by transparency, not visibility: a WebView taken off screen drops its video's frames. */
+        var shown = true
+            set(v) {
+                field = v
+                alpha = if (v) 1f else 0f
+            }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean = shown && super.dispatchTouchEvent(ev)
         private val slop = ViewConfiguration.get(act).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f

@@ -23,6 +23,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         println!("cargo:rustc-link-arg=-Wl,--icf=all");
         println!("cargo:rustc-link-arg=-Wl,--pack-dyn-relocs=android");
+        // rav1d's x86 asm reaches its Rust tables PC-relative, which a preemptible export refuses.
+        if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+            println!("cargo:rustc-link-arg=-Wl,-Bsymbolic");
+        }
     }
     // libjxl, statically linked, for sending JPEG XL. A docs-only check links nothing.
     println!("cargo:rerun-if-env-changed=DOCS_RS");
