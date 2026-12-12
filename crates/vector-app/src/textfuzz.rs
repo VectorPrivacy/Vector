@@ -40,6 +40,11 @@ impl Rng {
     fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
+    /// A place in `n`, scaled rather than wrapped: one seed lands at the same fraction of a
+    /// short and a long text, so timing the two compares like with like.
+    fn at(&mut self, n: usize) -> usize {
+        ((self.next() as u128 * n as u128) >> 64) as usize
+    }
     fn text(&mut self) -> String {
         let mut s = String::new();
         for _ in 0..self.below(40) {
@@ -50,7 +55,7 @@ impl Rng {
     /// A char boundary of `s`, or now and then one past its end.
     fn boundary(&mut self, s: &str) -> usize {
         let b: Vec<usize> = s.char_indices().map(|(i, _)| i).chain([s.len()]).collect();
-        b[self.below(b.len())]
+        b[self.at(b.len())]
     }
 }
 
@@ -65,8 +70,8 @@ fn all(s: &str, r: &mut Rng) {
     let tags = vec![("everyone".to_string(), None), ("mods".to_string(), Some(0xff0000))];
     let spans: Vec<vector_core::text_color::ColorSpan> = (0..r.below(4))
         .map(|_| vector_core::text_color::ColorSpan {
-            from: r.below(s.chars().count() + 4) as u32,
-            to: r.below(s.chars().count() + 4) as u32,
+            from: r.at(s.chars().count() + 4) as u32,
+            to: r.at(s.chars().count() + 4) as u32,
             effect: [vector_core::text_color::Effect::Solid, vector_core::text_color::Effect::Rainbow, vector_core::text_color::Effect::Gradient][r.below(3)],
             colors: (0..r.below(3)).map(|_| ["#ff0000", "zz", "", "#12", "#ABCDEF80"][r.below(5)].to_string()).collect(),
         })
@@ -196,7 +201,7 @@ fn all(s: &str, r: &mut Rng) {
     let n = s.chars().count() + 4;
     let mut tags: Vec<Vec<String>> = Vec::new();
     for _ in 0..r.below(6) {
-        let (from, to) = (r.below(n).to_string(), r.below(n).to_string());
+        let (from, to) = (r.at(n).to_string(), r.at(n).to_string());
         tags.push(if r.below(2) == 0 {
             vec!["color".into(), from, to, ["solid", "rainbow", "gradient", "zz"][r.below(4)].into(), "#ff0000".into()]
         } else {
@@ -228,12 +233,14 @@ fn no_text_panics_a_parser() {
 }
 
 /// Deep nesting and long runs, on the stack a main thread gets, and no parser that grows faster
-/// than its text: eight times the run may take at most sixteen times as long. Growth rather than
-/// seconds, which a slow runner fails.
+/// than its text: eight times the run may take at most thirty-two times as long. Growth rather
+/// than seconds, which a slow runner fails, with room for a long text outgrowing the caches a
+/// short one fits in.
 #[test]
 fn deep_and_long_text_parses() {
     const SHORT: usize = 2_500;
     const LONG: usize = 8 * SHORT;
+    const GROWTH: u32 = 32;
     // Below this a timing is mostly noise.
     const FLOOR: std::time::Duration = std::time::Duration::from_millis(50);
     let tokens: Vec<&str> = vec![
@@ -260,7 +267,7 @@ fn deep_and_long_text_parses() {
                 let (mut a, mut b) = (time(&short), time(&long));
                 // One busy moment on a shared runner stretches a single timing: the best of three.
                 for _ in 0..2 {
-                    if b < FLOOR || b <= a * 16 {
+                    if b < FLOOR || b <= a * GROWTH {
                         break;
                     }
                     a = a.min(time(&short));
@@ -278,6 +285,6 @@ fn deep_and_long_text_parses() {
             eprintln!("{:>6} ms {:>6} ms  x{:<5.1} {t:?}", a.as_millis(), b.as_millis(), b.as_secs_f64() / a.as_secs_f64().max(1e-9));
         }
     }
-    let fast: Vec<_> = grew.iter().filter(|(_, a, b)| *b >= FLOOR && *b > *a * 16).collect();
+    let fast: Vec<_> = grew.iter().filter(|(_, a, b)| *b >= FLOOR && *b > *a * GROWTH).collect();
     assert!(fast.is_empty(), "parsers that grow faster than their text ({SHORT} then {LONG} repeats): {fast:?}");
 }

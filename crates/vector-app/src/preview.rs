@@ -50,30 +50,30 @@ const KNOWN_TAGS: &[&str] = &[
 /// `<br>` to a space, known tags stripped, unknown angle text kept.
 fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find('<') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 1..];
-        let name_start = after.strip_prefix('/').unwrap_or(after);
-        let name: String = name_start
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric())
-            .collect();
-        let known = KNOWN_TAGS.contains(&name.to_ascii_lowercase().as_str());
-        match after.find('>') {
-            Some(j) if known => {
+    let mut at = 0;
+    // The first `>` past the last look, `s.len()` for none: each `<` before it reuses the answer.
+    let mut gt = 0;
+    while let Some(i) = s[at..].find('<').map(|i| at + i) {
+        out.push_str(&s[at..i]);
+        let after = &s[i + 1..];
+        let name = after.strip_prefix('/').unwrap_or(after);
+        let name = &name[..name.bytes().take_while(u8::is_ascii_alphanumeric).count()];
+        if KNOWN_TAGS.iter().any(|t| t.eq_ignore_ascii_case(name)) {
+            if gt <= i {
+                gt = after.find('>').map_or(s.len(), |j| i + 1 + j);
+            }
+            if gt < s.len() {
                 if name.eq_ignore_ascii_case("br") {
                     out.push(' ');
                 }
-                rest = &after[j + 1..];
-            }
-            _ => {
-                out.push('<');
-                rest = after;
+                at = gt + 1;
+                continue;
             }
         }
+        out.push('<');
+        at = i + 1;
     }
-    out.push_str(rest);
+    out.push_str(&s[at..]);
     out
 }
 
@@ -387,5 +387,20 @@ mod truncate_tests {
         assert_eq!(truncate("ab :x: cd", 4), "ab …");
         assert_eq!(truncate("ab :x: cd", 5), "ab :x:…");
         assert_eq!(truncate("10:30:00 ok", 4), "10:3…");
+    }
+}
+
+#[cfg(test)]
+mod strip_tags_tests {
+    use super::strip_tags;
+
+    #[test]
+    fn unclosed_brackets_stay_and_closed_tags_go() {
+        assert_eq!(strip_tags("a<b>b</B>c<br/>d"), "abc d");
+        assert_eq!(strip_tags("<<b<b>x"), "<x");
+        assert_eq!(strip_tags("1 < 2 <b and <x>y"), "1 < 2 y");
+        assert_eq!(strip_tags("<b<i<p"), "<b<i<p");
+        assert_eq!(strip_tags("<é>東<span>"), "<é>東");
+        assert_eq!(strip_tags(&"<".repeat(5)), "<<<<<");
     }
 }
