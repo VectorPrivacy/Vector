@@ -4292,7 +4292,7 @@ impl VectorApp {
             "audio_devices_changed" => self.reload_devices(cx),
             "share_received" => self.share_arrived(cx),
             "badge_tilt" => {
-                if let (Some(card), Some((x, y))) = (self.badge_card.as_mut(), crate::tilt::current()) {
+                if let (Some(card), Some((x, y))) = (self.badge_card.as_mut().filter(|c| !c.closing()), crate::tilt::current()) {
                     card.motion.lean(x, y);
                     self.arm_badge(window, cx);
                 }
@@ -8533,10 +8533,14 @@ impl VectorApp {
             .children(self.qr_scanner_view(window, cx))
             .children(self.search_view(window, cx))
             .children({
-                crate::tilt::want(self.badge_card.is_some());
+                if self.badge_card.as_ref().is_some_and(|c| c.closed()) {
+                    self.badge_card = None;
+                    crate::badgecard::flatten(window);
+                }
+                crate::tilt::want(self.badge_card.as_ref().is_some_and(|c| !c.closing()));
                 self.badge_card.as_ref()
             }.map(|card| {
-                if card.opened.elapsed().as_secs_f32() < 0.45 {
+                if card.shown().1 {
                     window.request_animation_frame();
                 }
                 // Laid out afresh (opening, a resize): the planes turn about where it now is.
@@ -8552,9 +8556,11 @@ impl VectorApp {
                             let closing = matches!(ev, Ev::Close);
                             match ev {
                                 Ev::Close => {
-                                    app.badge_card = None;
-                                    crate::badgecard::flatten(window);
+                                    if app.badge_card.as_mut().is_some_and(|card| card.close()) {
+                                        app.arm_badge(window, cx);
+                                    }
                                 }
+                                _ if app.badge_card.as_ref().is_none_or(|card| card.closing()) => {}
                                 Ev::Pointer(_) | Ev::Leave if crate::tilt::current().is_some() => {}
                                 Ev::Pointer(p) => {
                                     if let Some(card) = app.badge_card.as_mut() {
@@ -18180,8 +18186,11 @@ impl VectorApp {
         if self.menu.is_some() {
             return false;
         }
-        if self.badge_card.take().is_some() {
-            crate::badgecard::flatten(window);
+        if let Some(card) = self.badge_card.as_mut() {
+            if card.close() {
+                self.arm_badge(window, cx);
+                cx.notify();
+            }
             return true;
         }
         if let Some(s) = self.settings.as_mut()

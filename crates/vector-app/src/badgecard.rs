@@ -36,8 +36,14 @@ pub struct Card {
     pub tier: Option<u8>,
     pub access: SharedString,
     pub opened: web_time::Instant,
+    /// When closing began, and how shown the card was then.
+    closing: Option<(web_time::Instant, f32)>,
     pub motion: Motion,
 }
+
+const OPEN_S: f32 = 0.42;
+const CLOSE_S: f32 = 0.26;
+const DOCS: &str = "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/features/badges";
 
 /// The card's most tilted, in degrees: Tauri's `_BADGE_TILT_DEG`.
 const MAX_DEG: f32 = 12.;
@@ -260,8 +266,43 @@ impl Card {
             tier,
             access,
             opened: web_time::Instant::now(),
+            closing: None,
             motion: Motion::default(),
         }
+    }
+
+    /// How shown the card is (0..1, eased) and whether that is still changing. Closing plays
+    /// the opening backwards, from wherever the opening had reached.
+    pub fn shown(&self) -> (f32, bool) {
+        match self.closing {
+            Some((at, from)) => {
+                let u = (at.elapsed().as_secs_f32() / CLOSE_S).min(1.);
+                (from * (1. - u * u * u), u < 1.)
+            }
+            None => {
+                let t = (self.opened.elapsed().as_secs_f32() / OPEN_S).min(1.);
+                (1. - (1. - t).powi(3), t < 1.)
+            }
+        }
+    }
+
+    /// Starts closing, the tilt springing back flat as it fades; false if already closing.
+    pub fn close(&mut self) -> bool {
+        if self.closing.is_some() {
+            return false;
+        }
+        self.closing = Some((web_time::Instant::now(), self.shown().0));
+        self.motion.release();
+        true
+    }
+
+    pub fn closing(&self) -> bool {
+        self.closing.is_some()
+    }
+
+    /// Whether the closing has played out, so the card can go.
+    pub fn closed(&self) -> bool {
+        self.closing.is_some() && !self.shown().1
     }
 }
 
@@ -329,8 +370,7 @@ pub fn view(
     cx: &App,
     on: impl Fn(Ev, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
-    let t = (card.opened.elapsed().as_secs_f32() / 0.42).min(1.);
-    let ease = 1. - (1. - t).powi(3);
+    let ease = card.shown().0;
     let tiers = card.tier.map(|held| {
         let mut row = div()
             .mt(px(18.))
@@ -371,11 +411,14 @@ pub fn view(
         plane(
             TEXT.0,
             div()
+                .id("badge-access")
                 .mt(px(20.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .gap(px(7.))
+                .cursor_pointer()
+                .on_click(|_, _, cx| cx.open_url(DOCS))
                 .text_color(c(ACCENT))
                 .text_size(px(15.))
                 .line_height(px(16.))
