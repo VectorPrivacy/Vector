@@ -12,7 +12,7 @@ use vector_i18n::index::{D_TAG, Entry, Index, KIND};
 
 /// The key this build trusts first. A throwaway test key until the real one is made: see
 /// "Publishing" in crates/vector-i18n/TRANSLATING.md.
-const SIGNER: &str = "f4ee7a33d3d5335c6c020122901570c269ecf95a6345778a351c4c4473c33c94";
+const SIGNER: &str = "86091f4b8e59a413993b352cc76e6f36cab5ac614328024fb9facf322669b0b1";
 const INDEX_URL: &str = "https://github.com/VectorPrivacy/Vector/releases/download/languages/index.json";
 /// Packs by hash, after the Blossom servers.
 const MIRROR: &str = "https://github.com/VectorPrivacy/Vector/releases/download/languages";
