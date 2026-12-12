@@ -109,17 +109,17 @@ impl Field {
     }
 
     /// What its text is made from, unchanged while the text is.
-    pub fn raw(self, p: &crate::data::UiProfile) -> std::borrow::Cow<'_, str> {
+    pub fn raw<'a>(self, npub: &str, p: &'a crate::data::UiProfile) -> std::borrow::Cow<'a, str> {
         match self {
-            Field::Bio => p.detail().about.trim().to_string().into(),
+            Field::Bio => crate::data::details::get(npub).about.trim().to_string().into(),
             Field::Status => p.status().title.as_str().into(),
         }
     }
 
     /// Its text, as the profile screens show it.
-    pub fn text(self, p: &crate::data::UiProfile) -> String {
+    pub fn text(self, npub: &str, p: &crate::data::UiProfile) -> String {
         match self {
-            Field::Bio => p.detail().about.trim().to_string(),
+            Field::Bio => crate::data::details::get(npub).about.trim().to_string(),
             Field::Status => crate::profile::status_title(p),
         }
     }

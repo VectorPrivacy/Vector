@@ -103,12 +103,12 @@ impl VectorApp {
         let to = backend::translate::target();
         let mut writer = None;
         for field in [Field::Bio, Field::Status] {
-            let raw = field.raw(p);
+            let raw = field.raw(npub, p);
             let raw = &*raw;
             if self.translations.borrow().offer_read(field, npub, raw, &to) {
                 continue;
             }
-            let text = field.text(p);
+            let text = field.text(npub, p);
             self.translations.borrow_mut().offer_detect(field, npub, raw, &text, &to);
             if !vector_translate::has_words(&text) {
                 continue;
@@ -137,7 +137,7 @@ impl VectorApp {
         let job = match act {
             Act::Toggle => {
                 let store = self.store.borrow();
-                let Some(text) = store.profiles.get(npub).map(|p| field.text(p)) else { return };
+                let Some(text) = store.profiles.get(npub).map(|p| field.text(npub, p)) else { return };
                 let writer = writer_of(&store, npub);
                 drop(store);
                 self.translations.borrow_mut().toggle(&id, &text, &writer, backend::translate::target())

@@ -140,10 +140,10 @@ fn display_name(store: &Store, cid: &str, npub: &str) -> String {
         .and_then(|n| n.get(npub))
         .filter(|n| !n.is_empty());
     match p {
-        Some(p) if !p.nickname.is_empty() => p.nickname.clone(),
+        Some(p) if !p.nickname.is_empty() => p.nickname.to_string(),
         _ if nick.is_some() => nick.cloned().unwrap_or_default(),
-        Some(p) if !p.name.is_empty() => p.name.clone(),
-        Some(p) if !p.display_name.is_empty() => p.display_name.clone(),
+        Some(p) if !p.name.is_empty() => p.name.to_string(),
+        Some(p) if !p.display_name.is_empty() => p.display_name.to_string(),
         _ if npub.len() > 14 => format!("{}…{}", &npub[..10], &npub[npub.len() - 4..]),
         _ => npub.to_string(),
     }

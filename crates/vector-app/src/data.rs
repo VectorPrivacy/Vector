@@ -610,7 +610,10 @@ impl Store {
         details::reset(&f.npub, true);
         let mut store = Self {
             my_npub: f.npub,
-            profiles: f.profiles.into_iter().map(|p| (p.id.clone(), Box::new(UiProfile::from(p)))).collect(),
+            profiles: f.profiles.into_iter().map(|p| {
+                let (id, p) = UiProfile::keyed(p);
+                (id, Box::new(p))
+            }).collect(),
             chats: chats.into(),
             media_root: root.to_path_buf(),
             frozen_now_ms: Some(f.now),
@@ -1250,7 +1253,7 @@ impl Store {
             return None;
         }
         let p = self.profiles.get(npub)?;
-        (!p.avatar_cached.is_empty()).then(|| self.media_root.join(&p.avatar_cached))
+        (!p.avatar_cached.is_empty()).then(|| self.media_root.join(&*p.avatar_cached))
     }
 }
 
@@ -2018,12 +2021,11 @@ mod reposition_tests {
 /// opened lately (see [`details`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiProfile {
-    pub id: String,
-    pub name: String,
-    pub display_name: String,
-    pub nickname: String,
-    pub avatar: String,
-    pub avatar_cached: String,
+    pub name: Box<str>,
+    pub display_name: Box<str>,
+    pub nickname: Box<str>,
+    pub avatar: Box<str>,
+    pub avatar_cached: Box<str>,
     pub last_updated: u64,
     pub mine: bool,
     pub bot: bool,
@@ -2050,7 +2052,7 @@ impl ProfileDetail {
     }
 
     fn of(p: &mut SlimProfile) -> Self {
-        let mut take = |s: &mut String| std::mem::take(s).into_boxed_str();
+        let take = |s: &mut String| std::mem::take(s).into_boxed_str();
         Self {
             lud06: take(&mut p.lud06),
             lud16: take(&mut p.lud16),
@@ -2209,24 +2211,25 @@ pub mod details {
     }
 }
 
-impl From<SlimProfile> for UiProfile {
-    fn from(mut p: SlimProfile) -> Self {
+impl UiProfile {
+    /// The profile keyed by its npub, its detail offered to [`details`].
+    pub fn keyed(mut p: SlimProfile) -> (String, Self) {
         let detail = ProfileDetail::of(&mut p);
         details::offer(&p.id, detail);
-        Self {
-            id: p.id,
-            name: p.name,
-            display_name: p.display_name,
-            nickname: p.nickname,
-            avatar: p.avatar,
-            avatar_cached: p.avatar_cached,
+        let profile = Self {
+            name: p.name.into(),
+            display_name: p.display_name.into(),
+            nickname: p.nickname.into(),
+            avatar: p.avatar.into(),
+            avatar_cached: p.avatar_cached.into(),
             last_updated: p.last_updated,
             mine: p.mine,
             bot: p.bot,
             is_blocked: p.is_blocked,
             stream_consent: p.stream_consent,
             status: (p.status != vector_core::profile::Status::default()).then(|| Box::new(p.status)),
-        }
+        };
+        (p.id, profile)
     }
 }
 
@@ -2234,13 +2237,8 @@ static NO_STATUS: std::sync::LazyLock<vector_core::profile::Status> = std::sync:
 
 impl UiProfile {
     /// One the UI knows nothing of yet.
-    pub fn blank(id: &str, mine: bool) -> Self {
-        Self { id: id.into(), mine, ..Default::default() }
-    }
-
-    /// What only this profile's own screens show.
-    pub fn detail(&self) -> std::rc::Rc<ProfileDetail> {
-        details::get(&self.id)
+    pub fn blank(mine: bool) -> Self {
+        Self { mine, ..Default::default() }
     }
     pub fn status(&self) -> &vector_core::profile::Status {
         self.status.as_deref().unwrap_or(&NO_STATUS)
@@ -2249,17 +2247,17 @@ impl UiProfile {
         self.status.get_or_insert_with(Default::default)
     }
     /// The profile as the core passes it about.
-    pub fn to_slim(&self) -> SlimProfile {
-        let d = self.detail();
+    pub fn to_slim(&self, id: &str) -> SlimProfile {
+        let d = details::get(id);
         SlimProfile {
-            id: self.id.clone(),
-            name: self.name.clone(),
-            display_name: self.display_name.clone(),
-            nickname: self.nickname.clone(),
+            id: id.to_string(),
+            name: self.name.to_string(),
+            display_name: self.display_name.to_string(),
+            nickname: self.nickname.to_string(),
             lud06: d.lud06.to_string(),
             lud16: d.lud16.to_string(),
             banner: d.banner.to_string(),
-            avatar: self.avatar.clone(),
+            avatar: self.avatar.to_string(),
             about: d.about.to_string(),
             website: d.website.to_string(),
             nip05: d.nip05.to_string(),
@@ -2268,7 +2266,7 @@ impl UiProfile {
             mine: self.mine,
             bot: self.bot,
             is_blocked: self.is_blocked,
-            avatar_cached: self.avatar_cached.clone(),
+            avatar_cached: self.avatar_cached.to_string(),
             banner_cached: d.banner_cached.to_string(),
             stream_consent: self.stream_consent,
         }
@@ -2281,10 +2279,10 @@ impl UiProfile {
         });
         [
             0,
-            self.avatar.capacity(),
-            self.name.capacity() + self.display_name.capacity() + self.nickname.capacity(),
-            self.avatar_cached.capacity(),
-            self.id.capacity() + st,
+            self.avatar.len(),
+            self.name.len() + self.display_name.len() + self.nickname.len(),
+            self.avatar_cached.len(),
+            st,
         ]
     }
 }
@@ -2297,16 +2295,17 @@ mod ui_profile_tests {
     fn a_profile_round_trips_and_its_detail_is_held_for_the_ones_read() {
         details::reset("npub1me", true);
         let bare = SlimProfile { id: "npub1a".into(), name: "a".into(), avatar: "https://x/a.png".into(), ..Default::default() };
-        let ui = UiProfile::from(bare.clone());
+        let (_, ui) = UiProfile::keyed(bare.clone());
         assert!(ui.status.is_none());
-        assert_eq!(ui.to_slim(), bare);
+        assert_eq!(ui.to_slim("npub1a"), bare);
         let mut full = bare.clone();
         full.about = "hi".into();
         full.banner_cached = "/b.png".into();
         full.status.title = "away".into();
-        let ui = UiProfile::from(full.clone());
-        assert_eq!((&*ui.detail().about, &*ui.detail().banner_cached, ui.status().title.as_str()), ("hi", "/b.png", "away"));
-        assert_eq!(ui.to_slim(), full);
+        let (_, ui) = UiProfile::keyed(full.clone());
+        let d = details::get("npub1a");
+        assert_eq!((&*d.about, &*d.banner_cached, ui.status().title.as_str()), ("hi", "/b.png", "away"));
+        assert_eq!(ui.to_slim("npub1a"), full);
         // A bare profile is under half the core's shape.
         assert!(std::mem::size_of::<UiProfile>() * 2 < std::mem::size_of::<SlimProfile>());
     }
@@ -2325,10 +2324,10 @@ mod ui_profile_tests {
         assert!(details::held("npub0") && details::held("npub399") && !details::held("npub200"));
         // A profile update for one not held is not kept; the account's own always is.
         let p = SlimProfile { id: "npub1x".into(), about: "x".into(), ..Default::default() };
-        let _ = UiProfile::from(p);
+        let _ = UiProfile::keyed(p);
         assert!(!details::held("npub1x"));
         let me = SlimProfile { id: "npub1me".into(), about: "mine".into(), ..Default::default() };
-        let _ = UiProfile::from(me);
+        let _ = UiProfile::keyed(me);
         assert!(details::held("npub1me"));
     }
 
@@ -2340,7 +2339,7 @@ mod ui_profile_tests {
         assert!(details::get("npub1b").about.is_empty());
         assert!(details::get("npub1b").about.is_empty());
         assert_eq!(ASKED.with(|a| a.get()), 1);
-        let _ = UiProfile::from(SlimProfile { id: "npub1b".into(), about: "late".into(), ..Default::default() });
+        let _ = UiProfile::keyed(SlimProfile { id: "npub1b".into(), about: "late".into(), ..Default::default() });
         assert_eq!(&*details::get("npub1b").about, "late");
     }
 }

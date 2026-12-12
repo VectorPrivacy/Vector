@@ -373,11 +373,11 @@ pub fn listed(
     };
     let mut people: Vec<String> = store
         .profiles
-        .values()
-        .filter(|p| p.id != store.my_npub && !p.is_blocked && !skip(&p.id))
-        .filter(|p| contacts.is_none_or(|c| c.contains(p.id.as_str())))
-        .filter(|p| matches(&p.id))
-        .map(|p| p.id.to_string())
+        .iter()
+        .filter(|(id, p)| **id != store.my_npub && !p.is_blocked && !skip(id))
+        .filter(|(id, _)| contacts.is_none_or(|c| c.contains(id.as_str())))
+        .filter(|(id, _)| matches(id))
+        .map(|(id, _)| id.clone())
         .collect();
     // A contact whose profile never loaded is still a contact.
     if let Some(c) = contacts {

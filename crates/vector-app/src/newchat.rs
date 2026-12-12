@@ -260,20 +260,20 @@ fn rows(n: &NewChat, store: &Store, filter: &str) -> Vec<String> {
     let activity = |id: &str| store.chat(id).map(crate::data::last_activity).unwrap_or(0);
     let mut contacts: Vec<&str> = store
         .profiles
-        .values()
-        .filter(|p| p.id != store.my_npub && !p.is_blocked)
-        .filter(|p| {
+        .iter()
+        .filter(|(id, p)| **id != store.my_npub && !p.is_blocked)
+        .filter(|(id, _)| {
             n.contacts
                 .as_ref()
-                .is_none_or(|c| c.contains(p.id.as_str()))
+                .is_none_or(|c| c.contains(id.as_str()))
         })
-        .filter(|p| {
+        .filter(|(id, _)| {
             f.is_empty()
-                || format!("{} {}", name_of(store, &p.id).unwrap_or_default(), p.id)
+                || format!("{} {}", name_of(store, id).unwrap_or_default(), id)
                     .to_lowercase()
                     .contains(&f)
         })
-        .map(|p| p.id.as_str())
+        .map(|(id, _)| id.as_str())
         .filter(|id| !out.iter().any(|o| o == id))
         .collect();
     contacts.sort_by(|a, b| {

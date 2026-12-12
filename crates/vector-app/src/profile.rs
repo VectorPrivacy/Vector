@@ -474,7 +474,7 @@ pub fn pane(
     let p = match store.profiles.get(&s.npub) {
         Some(p) => p,
         None => {
-            blank = Box::new(crate::data::UiProfile::blank(&s.npub, s.npub == store.my_npub));
+            blank = Box::new(crate::data::UiProfile::blank(s.npub == store.my_npub));
             &blank
         }
     };
@@ -490,7 +490,7 @@ pub fn pane(
     let secondary = [&p.nickname, &p.name, &p.display_name]
         .into_iter()
         .find(|n| !n.is_empty())
-        .cloned()
+        .map(|n| n.to_string())
         .unwrap_or_else(|| {
             if mine {
                 t::profile_anonymous().into()
@@ -500,9 +500,9 @@ pub fn pane(
         });
     let muted = store.chat(&s.npub).is_some_and(|c| c.muted);
     let editing = s.edit.as_ref().filter(|_| mine);
-    let detail = p.detail();
+    let detail = crate::data::details::get(&s.npub);
     let banner = (!detail.banner_cached.is_empty()
-        && !store.pictures_held(&p.id)
+        && !store.pictures_held(&s.npub)
         && !editing.is_some_and(|e| e.removed_banner))
     .then(|| store.media_root.join(&*detail.banner_cached));
     let dark = mine || !detail.banner.is_empty();

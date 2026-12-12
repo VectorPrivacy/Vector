@@ -160,7 +160,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     let p = store.profiles.get(npub);
     let veiled = store.stream_hidden(npub);
     let real = p
-        .map(|p| [&p.nickname, &p.name, &p.display_name].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_default())
+        .map(|p| [&p.nickname, &p.name, &p.display_name].into_iter().find(|n| !n.is_empty()).map(|n| n.to_string()).unwrap_or_default())
         .unwrap_or_default();
     let nick = (!veiled && p.is_none_or(|p| p.nickname.is_empty()))
         .then(|| {
@@ -187,7 +187,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         Some(p) if !veiled && !crate::presence::status_mirrors_track(store, npub, &p.status().purpose) => crate::profile::status_title(p),
         _ => String::new(),
     };
-    let about = if veiled { String::new() } else { p.map(|p| p.detail().about.trim().to_string()).unwrap_or_default() };
+    let about = if veiled { String::new() } else { p.map(|_| crate::data::details::get(npub).about.trim().to_string()).unwrap_or_default() };
     let fingerprint = if veiled {
         String::new()
     } else if npub.len() > 16 {
@@ -197,7 +197,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     };
     let banner = p
         .filter(|_| !veiled && !store.pictures_held(npub))
-        .map(|p| p.detail())
+        .map(|_| crate::data::details::get(npub))
         .filter(|d| !d.banner_cached.is_empty())
         .map(|d| store.media_root.join(&*d.banner_cached));
     let bot = p.is_some_and(|p| p.bot);

@@ -3815,7 +3815,10 @@ impl VectorApp {
                     *store.profiles.edit() = boot
                         .profiles
                         .into_iter()
-                        .map(|p| (p.id.clone(), Box::new(crate::data::UiProfile::from(p))))
+                        .map(|p| {
+                            let (id, p) = crate::data::UiProfile::keyed(p);
+                            (id, Box::new(p))
+                        })
                         .collect();
                     *store.chats.edit() = boot.chats;
                     store.resort();
@@ -4179,7 +4182,7 @@ impl VectorApp {
                 let id = payload.get("profile_id").and_then(Value::as_str).unwrap_or_default();
                 let nick = payload.get("value").and_then(Value::as_str).unwrap_or_default().to_string();
                 if let Some(p) = self.store.borrow_mut().profiles.edit().get_mut(id) {
-                    p.nickname = nick;
+                    p.nickname = nick.into();
                 }
             }
             "hidden_banners_updated" => {
@@ -4603,10 +4606,9 @@ impl VectorApp {
             }
             "profile_update" => {
                 if let Ok(p) = serde_json::from_value::<SlimProfile>(payload) {
-                    let p = crate::data::UiProfile::from(p);
+                    let (npub, p) = crate::data::UiProfile::keyed(p);
                     let mut store = self.store.borrow_mut();
-                    let same = store.profiles.get(&p.id).is_some_and(|q| **q == p);
-                    let npub = p.id.clone();
+                    let same = store.profiles.get(&npub).is_some_and(|q| **q == p);
                     store.profiles.edit().insert(npub.clone(), Box::new(p));
                     if same {
                         self.scoped = true;
@@ -9481,7 +9483,7 @@ fn rail(
     // Without the Main Menu the row's parts each go somewhere, as `AccountRow` in Tauri.
     let parts = navbar.as_ref().map(|n| n.on.clone());
     let me = store.me();
-    let my_name = me.map(|p| store.name(&p.id)).unwrap_or_default();
+    let my_name = me.map(|_| store.name(&store.my_npub)).unwrap_or_default();
     // Live activity first, as the member list does: the public status trails it by a sync.
     let activity = store.presence.get(&store.my_npub).and_then(|v| crate::presence::activity(store, v));
     let gaming = store.presence.get(&store.my_npub).is_some_and(crate::presence::playing);
@@ -11153,7 +11155,7 @@ impl VectorApp {
         let now = store.now_ms() / 1000;
         let me = store.my_npub.clone();
         if lock == "blocked" {
-            let Some(frank) = store.profiles.iter().find(|(_, p)| p.name == "frank").map(|(n, _)| n.clone()) else { return };
+            let Some(frank) = store.profiles.iter().find(|(_, p)| *p.name == *"frank").map(|(n, _)| n.clone()) else { return };
             if let Some(p) = store.profiles.edit().get_mut(&frank) {
                 p.is_blocked = true;
             }
@@ -15412,9 +15414,9 @@ impl VectorApp {
             self.store
                 .borrow()
                 .profiles
-                .values()
-                .filter(|p| &*p.name == "frank" || &*p.name == "heidi" || p.name.starts_with("banned-"))
-                .map(|p| p.id.to_string())
+                .iter()
+                .filter(|(_, p)| &*p.name == "frank" || &*p.name == "heidi" || p.name.starts_with("banned-"))
+                .map(|(id, _)| id.clone())
                 .collect()
         };
         self.comm_settings = Some(crate::commsettings::CommSettings {
@@ -16664,9 +16666,9 @@ impl VectorApp {
             let own = p
                 .map(|p| {
                     if !p.name.is_empty() {
-                        p.name.clone()
+                        p.name.to_string()
                     } else {
-                        p.display_name.clone()
+                        p.display_name.to_string()
                     }
                 })
                 .unwrap_or_default();
@@ -19399,7 +19401,7 @@ impl VectorApp {
                         .centered()
                         .multiline(px(100000.))
                         .keep_on_submit();
-                    i.set_text(&me.detail().about, cx);
+                    i.set_text(&crate::data::details::get(&npub).about, cx);
                     i
                 });
                 for input in [&name, &bio] {
@@ -19414,7 +19416,7 @@ impl VectorApp {
                     bio,
                     removed_banner: false,
                     snap_name: me.name.trim().to_string(),
-                    snap_about: me.detail().about.trim().to_string(),
+                    snap_about: crate::data::details::get(&npub).about.trim().to_string(),
                     avatar: None,
                     banner: None,
                 });
@@ -19442,7 +19444,7 @@ impl VectorApp {
                 let about = e.bio.read(cx).text().trim().to_string();
                 let (name_changed, about_changed) = (name != e.snap_name, about != e.snap_about);
                 if let Some(me) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
-                    me.name = name.clone();
+                    me.name = name.as_str().into();
                 }
                 crate::data::details::edit_mine(|d| {
                     d.about = about.as_str().into();
@@ -21119,9 +21121,9 @@ impl VectorApp {
                 .store
                 .borrow()
                 .profiles
-                .values()
-                .filter(|p| p.is_blocked)
-                .map(|p| p.to_slim())
+                .iter()
+                .filter(|(_, p)| p.is_blocked)
+                .map(|(id, p)| p.to_slim(id))
                 .collect();
             fill(self, list);
             return;
@@ -22558,23 +22560,23 @@ impl VectorApp {
     fn fixture_accounts(&self) -> Vec<crate::switcher::Row> {
         let store = self.store.borrow();
         let active = &store.my_npub;
-        let mut others: Vec<&crate::data::UiProfile> = store
+        let mut others: Vec<(&String, &crate::data::UiProfile)> = store
             .profiles
-            .values()
-            .filter(|p| &p.id != active)
-            .map(|p| &**p)
+            .iter()
+            .filter(|(id, _)| *id != active)
+            .map(|(id, p)| (id, &**p))
             .collect();
-        others.sort_by_key(|p| p.name.to_lowercase());
-        std::iter::once(store.profiles.get(active).map(|p| &**p))
+        others.sort_by_key(|(_, p)| p.name.to_lowercase());
+        std::iter::once(store.profiles.get_key_value(active).map(|(id, p)| (id, &**p)))
             .flatten()
             .chain(others.into_iter().take(2))
-            .map(|p| crate::switcher::Row {
-                npub: p.id.to_string(),
+            .map(|(id, p)| crate::switcher::Row {
+                npub: id.to_string(),
                 name: [&p.nickname, &p.display_name, &p.name]
                     .into_iter()
                     .find(|n| !n.is_empty())
                     .map(|n| n.to_string()),
-                avatar: store.avatar_path(&p.id),
+                avatar: store.avatar_path(id),
             })
             .collect()
     }
@@ -22892,7 +22894,7 @@ impl VectorApp {
             .borrow()
             .profiles
             .get(npub)
-            .map(|p| p.detail().banner_cached.to_string());
+            .map(|_| crate::data::details::get(npub).banner_cached.to_string());
         if banner && self.store.borrow_mut().profiles.edit().contains_key(npub) {
             let path = pick.path.to_string_lossy().into_owned();
             crate::data::details::edit_mine(|d| d.banner_cached = path.into());
@@ -23047,7 +23049,7 @@ impl VectorApp {
             return;
         }
         if let Some(p) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
-            p.nickname = nick.clone();
+            p.nickname = nick.as_str().into();
         }
         cx.notify();
         if self.live {
