@@ -1169,6 +1169,17 @@ pub(crate) struct Frame {
     pub(crate) tab_stops: TabStopMap,
 }
 
+/// How much a frame held before [`Frame::shed`], so the next draw reserves it at once.
+pub(crate) struct FrameRoom {
+    element_states: usize,
+    mouse_listeners: usize,
+    hitboxes: usize,
+    nodes: usize,
+    scene: [usize; 12],
+    overlay: [usize; 12],
+    layout_nodes: usize,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct PrepaintStateIndex {
     hitboxes_index: usize,
@@ -1310,6 +1321,43 @@ impl Frame {
             inspector_hitboxes: FxHashMap::default(),
             tab_stops: TabStopMap::default(),
         }
+    }
+
+    /// A cleared frame's room for the next one, given back: a window drawing nothing for a
+    /// while holds only the frame on screen.
+    pub(crate) fn shed(&mut self) -> FrameRoom {
+        let room = FrameRoom {
+            element_states: self.element_states.capacity(),
+            mouse_listeners: self.mouse_listeners.capacity(),
+            hitboxes: self.hitboxes.capacity(),
+            nodes: self.dispatch_tree.shed(),
+            scene: self.scene.shed(),
+            overlay: self.overlay.shed(),
+            layout_nodes: 0,
+        };
+        self.element_states = FxHashMap::default();
+        self.accessed_element_states = Vec::new();
+        self.mouse_listeners = Vec::new();
+        self.hitboxes = Vec::new();
+        self.window_control_hitboxes = Vec::new();
+        self.deferred_draws = Vec::new();
+        self.input_handlers = Vec::new();
+        self.tooltip_requests = Vec::new();
+        self.cursor_styles = Vec::new();
+        self.animated = Vec::new();
+        self.places = Vec::new();
+        self.tab_stops = TabStopMap::default();
+        room
+    }
+
+    /// Takes back the room [`Frame::shed`] gave, in one allocation each.
+    fn reserve(&mut self, room: &FrameRoom) {
+        self.element_states.reserve(room.element_states);
+        self.mouse_listeners.reserve(room.mouse_listeners);
+        self.hitboxes.reserve(room.hitboxes);
+        self.dispatch_tree.reserve(room.nodes);
+        self.scene.reserve(&room.scene);
+        self.overlay.reserve(&room.overlay);
     }
 
     pub(crate) fn clear(&mut self) {
@@ -1469,6 +1517,10 @@ pub struct Window {
     rem_size_override_stack: SmallVec<[Pixels; 8]>,
     pub(crate) viewport_size: Size<Pixels>,
     layout_engine: Option<TaffyLayoutEngine>,
+    /// `draw_count` at the last [`Window::shed_idle_frame`] call, and when it last shed.
+    shed_seen: u64,
+    shed_at: Option<u64>,
+    shed_room: Option<FrameRoom>,
     pub(crate) keep_ltr: bool,
     pub(crate) root: Option<AnyView>,
     pub(crate) element_id_stack: ElementIdStack,
@@ -2711,6 +2763,9 @@ impl Window {
             rem_size_override_stack: SmallVec::new(),
             viewport_size: content_size,
             layout_engine: Some(TaffyLayoutEngine::new()),
+            shed_seen: 0,
+            shed_at: None,
+            shed_room: None,
             keep_ltr: false,
             root: None,
             element_id_stack: ElementIdStack::default(),
@@ -4235,6 +4290,21 @@ impl Window {
         self.last_input_modality == InputModality::Keyboard
     }
 
+    /// Gives back the room the next frame's buffers and layout tree keep for it, once the window
+    /// has drawn nothing since the last call: call it on a slow timer. True if it let go.
+    pub fn shed_idle_frame(&mut self) -> bool {
+        let drawn = std::mem::replace(&mut self.shed_seen, self.draw_count) != self.draw_count;
+        if drawn || self.shed_at == Some(self.draw_count) || self.layout_engine.is_none() {
+            return false;
+        }
+        let mut room = self.next_frame.shed();
+        room.layout_nodes = self.layout_engine.as_ref().map_or(0, |l| l.last_nodes());
+        self.layout_engine = Some(TaffyLayoutEngine::new());
+        self.shed_room = Some(room);
+        self.shed_at = Some(self.draw_count);
+        true
+    }
+
     /// Whether content is scrolling under a pointer that has not moved: hover then flips
     /// without a fade, so a row the content carries away is not left animating.
     pub fn scrolling_under_pointer(&self) -> bool {
@@ -4255,6 +4325,10 @@ impl Window {
     /// the contents of the new [`Scene`], use [`Self::present`].
     #[profiling::function]
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+        if let Some(room) = self.shed_room.take() {
+            self.next_frame.reserve(&room);
+            self.layout_engine = Some(TaffyLayoutEngine::with_capacity(room.layout_nodes));
+        }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
         self.sweep_animation_tiles();

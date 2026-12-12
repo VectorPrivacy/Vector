@@ -52,13 +52,20 @@ pub struct TaffyLayoutEngine {
     layout_bounds_scratch_space: Vec<LayoutId>,
     /// Nodes whose children stay left to right under a mirrored layout, and their descendants.
     keep_ltr: FxHashSet<LayoutId>,
+    /// Nodes the last cleared frame laid out.
+    last_nodes: usize,
 }
 
 const EXPECT_MESSAGE: &str = "we should avoid taffy layout errors by construction if possible";
 
 impl TaffyLayoutEngine {
     pub fn new() -> Self {
-        let mut taffy = TaffyTree::new();
+        Self::with_capacity(0)
+    }
+
+    /// Room for `nodes` from the start, so a tree known to grow that far never regrows.
+    pub fn with_capacity(nodes: usize) -> Self {
+        let mut taffy = TaffyTree::with_capacity(nodes);
         taffy.disable_rounding();
         TaffyLayoutEngine {
             taffy,
@@ -67,10 +74,17 @@ impl TaffyLayoutEngine {
             computed_layouts: FxHashSet::default(),
             layout_bounds_scratch_space: Vec::new(),
             keep_ltr: FxHashSet::default(),
+            last_nodes: 0,
         }
     }
 
+    /// Nodes the last cleared frame laid out.
+    pub fn last_nodes(&self) -> usize {
+        self.last_nodes
+    }
+
     pub fn clear(&mut self) {
+        self.last_nodes = self.taffy.total_node_count();
         self.taffy.clear();
         self.absolute_layout_bounds.clear();
         self.absolute_outer_origins.clear();

@@ -18979,10 +18979,11 @@ impl VectorApp {
             let _ = window.drop_image(old.clone());
             self.media.borrow_mut().videos.recycle(old);
         }
+        let shed = timed && window.shed_idle_frame();
         if timed {
             cx.evict_idle_images(idle, Some(window));
         }
-        if any {
+        if any || shed {
             crate::trim::soon();
         }
     }

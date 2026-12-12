@@ -248,6 +248,45 @@ impl Scene {
         out
     }
 
+    /// Lets go of what a cleared scene holds for the next frame's primitives; returns how much
+    /// room it had, for [`Scene::reserve`].
+    pub(crate) fn shed(&mut self) -> [usize; 12] {
+        let room = [
+            self.paint_operations.capacity(),
+            self.layer_stack.capacity(),
+            self.shadows.capacity(),
+            self.quads.capacity(),
+            self.paths.capacity(),
+            self.underlines.capacity(),
+            self.monochrome_sprites.capacity(),
+            self.subpixel_sprites.capacity(),
+            self.polychrome_sprites.capacity(),
+            self.surfaces.capacity(),
+            self.backdrops.capacity(),
+            self.sort_keys.capacity(),
+        ];
+        let projections = self.projections;
+        *self = Self::default();
+        self.projections = projections;
+        room
+    }
+
+    /// Takes back the room [`Scene::shed`] gave, in one allocation each.
+    pub(crate) fn reserve(&mut self, room: &[usize; 12]) {
+        self.paint_operations.reserve(room[0]);
+        self.layer_stack.reserve(room[1]);
+        self.shadows.reserve(room[2]);
+        self.quads.reserve(room[3]);
+        self.paths.reserve(room[4]);
+        self.underlines.reserve(room[5]);
+        self.monochrome_sprites.reserve(room[6]);
+        self.subpixel_sprites.reserve(room[7]);
+        self.polychrome_sprites.reserve(room[8]);
+        self.surfaces.reserve(room[9]);
+        self.backdrops.reserve(room[10]);
+        self.sort_keys.reserve(room[11]);
+    }
+
     pub fn clear(&mut self) {
         self.paint_operations.clear();
         self.primitive_bounds.clear();

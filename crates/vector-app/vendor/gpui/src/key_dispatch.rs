@@ -180,6 +180,22 @@ impl DispatchTree {
         }
     }
 
+    /// Lets go of what a cleared tree holds for the next frame's nodes.
+    pub(crate) fn shed(&mut self) -> usize {
+        let room = self.nodes.capacity();
+        self.node_stack = Vec::new();
+        self.context_stack = Vec::new();
+        self.view_stack = Vec::new();
+        self.nodes = Vec::new();
+        self.focusable_node_ids = FxHashMap::default();
+        self.view_node_ids = FxHashMap::default();
+        room
+    }
+
+    pub(crate) fn reserve(&mut self, nodes: usize) {
+        self.nodes.reserve(nodes);
+    }
+
     pub fn clear(&mut self) {
         self.node_stack.clear();
         self.context_stack.clear();
