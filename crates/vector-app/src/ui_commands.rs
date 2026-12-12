@@ -74,6 +74,29 @@ impl VectorApp {
         false
     }
 
+    /// Apps on a message's or a member's menu: the open chat's bot commands for it.
+    pub(super) fn bot_menu_row(&self, target: super::BotTarget) -> Option<(crate::kit::MenuItem, super::MenuAct)> {
+        use vector_core::bot_interface::MenuTarget;
+        let want = match target {
+            super::BotTarget::Message(_) => MenuTarget::Message,
+            super::BotTarget::User(_) => MenuTarget::User,
+        };
+        let snap = self.cmd_snaps.get(self.open.as_deref()?)?;
+        let menus: Vec<_> = snap.menus.iter().filter(|m| m.target == want).collect();
+        let first = menus.first()?;
+        // A bot's name beside each command only once two bots share the list.
+        let many = menus.iter().any(|m| m.bot != first.bot);
+        let store = self.store.borrow();
+        let (items, acts) = menus
+            .iter()
+            .map(|m| {
+                let item = crate::kit::MenuItem::new(m.name.clone(), "").hint(many.then(|| store.name(&m.bot)));
+                (item, super::MenuAct::BotMenu(m.bot.clone(), m.name.clone(), target.clone()))
+            })
+            .unzip();
+        Some((crate::kit::MenuItem::new(crate::t::bot_menu_apps(), "").sub(), super::MenuAct::Sub(crate::t::bot_menu_apps(), items, acts)))
+    }
+
     /// Asks for the open chat's bot commands; `force` re-asks, so a bot that joined is seen.
     pub(super) fn load_commands(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
@@ -82,14 +105,11 @@ impl VectorApp {
         }
         if !self.live {
             let fixture = self.store.borrow().fixture_bot_commands.as_ref().and_then(|v| v.get(chat.as_ref()).cloned());
-            let bots: Vec<(String, Vec<vector_core::bot_interface::CommandSpec>)> = fixture
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|b| Some((b.get("bot")?.as_str()?.to_string(), serde_json::from_value(b.get("commands")?.clone()).ok()?)))
-                .collect();
-            let commands = bots.iter().flat_map(|(bot, c)| crate::commands::bot_commands(bot, c)).collect();
-            self.cmd_snaps.insert(chat.to_string(), Snapshot { bots: bots.len(), commands, fresh: true });
+            let bots: Vec<_> = fixture.and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(crate::commands::bot_entry).collect();
+            let count = bots.len();
+            let (commands, menus): (Vec<_>, Vec<_>) = bots.into_iter().unzip();
+            let (commands, menus) = (commands.into_iter().flatten().collect(), menus.into_iter().flatten().collect());
+            self.cmd_snaps.insert(chat.to_string(), Snapshot { bots: count, commands, menus, fresh: true });
             return;
         }
         self.cmd_loading.insert(chat.to_string());
@@ -182,19 +202,10 @@ impl VectorApp {
     pub(super) fn on_commands_updated(&mut self, payload: &serde_json::Value, cx: &mut Context<Self>) {
         let Some(chat) = payload.get("chat_id").and_then(|v| v.as_str()) else { return };
         let bots = payload.get("bots").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        let commands = payload
-            .get("commands")
-            .and_then(|v| v.as_array())
-            .into_iter()
-            .flatten()
-            .filter_map(|b| {
-                let bot = b.get("bot")?.as_str()?;
-                let specs: Vec<vector_core::bot_interface::CommandSpec> = serde_json::from_value(b.get("commands")?.clone()).ok()?;
-                Some(crate::commands::bot_commands(bot, &specs))
-            })
-            .flatten()
-            .collect();
-        self.cmd_snaps.insert(chat.to_string(), Snapshot { bots, commands, fresh: true });
+        let (commands, menus): (Vec<_>, Vec<_>) =
+            payload.get("commands").and_then(|v| v.as_array()).into_iter().flatten().filter_map(crate::commands::bot_entry).unzip();
+        let (commands, menus) = (commands.into_iter().flatten().collect(), menus.into_iter().flatten().collect());
+        self.cmd_snaps.insert(chat.to_string(), Snapshot { bots, commands, menus, fresh: true });
         if self.open.as_deref() == Some(chat) {
             self.refresh_rows(false);
             if self.commands.view.is_some() {

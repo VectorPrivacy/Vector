@@ -24,11 +24,39 @@ use crate::{IncomingMessage, VectorBot};
 
 type CommandFuture = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 type CommandHandler = Arc<dyn Fn(CommandCtx) -> CommandFuture + Send + Sync>;
+type SuggestFuture = Pin<Box<dyn Future<Output = Vec<(String, String)>> + Send + 'static>>;
+type SuggestHandler = Arc<dyn Fn(SuggestCtx) -> SuggestFuture + Send + Sync>;
+type MenuHandler = Arc<dyn Fn(crate::ui::Interaction) -> CommandFuture + Send + Sync>;
 
-/// One registered command: its manifest spec + the handler.
+/// One registered command: its manifest spec, the handler, and its arguments' suggesters.
 struct Registration {
     spec: CommandSpec,
     handler: CommandHandler,
+    suggest: Vec<(String, SuggestHandler)>,
+}
+
+/// A member is typing an argument that [suggests](CommandBuilder::autocomplete) values.
+pub struct SuggestCtx {
+    pub bot: VectorBot,
+    /// Who is typing (npub).
+    pub user: String,
+    /// The argument being typed, and what's typed so far.
+    pub arg: String,
+    pub typed: String,
+    args: HashMap<String, String>,
+    channel: crate::Channel,
+}
+
+impl SuggestCtx {
+    /// Another argument as typed so far, if any.
+    pub fn str(&self, name: &str) -> Option<&str> {
+        self.args.get(name).map(String::as_str).filter(|s| !s.is_empty())
+    }
+
+    /// Where they're typing: their DM with the bot, or the Community channel.
+    pub fn channel(&self) -> crate::Channel {
+        self.channel.clone()
+    }
 }
 
 /// The bot's command table. Shared by every [`VectorBot`] clone. A Vec, not a
@@ -39,11 +67,15 @@ struct Registration {
 #[derive(Default)]
 pub(crate) struct CommandRegistry {
     commands: RwLock<Vec<Registration>>,
+    /// Forms opened straight from a button, by its custom_id.
+    modals: RwLock<Vec<(String, crate::ui::Modal)>>,
+    /// Commands in a member's or a message's menu.
+    menus: RwLock<Vec<(bot_interface::MenuCommand, MenuHandler)>>,
 }
 
 impl CommandRegistry {
-    fn insert(&self, spec: CommandSpec, handler: CommandHandler) -> Result<(), String> {
-        let manifest_probe = BotManifest { v: 1, commands: vec![spec.clone()] };
+    fn insert(&self, spec: CommandSpec, handler: CommandHandler, suggest: Vec<(String, SuggestHandler)>) -> Result<(), String> {
+        let manifest_probe = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![] };
         manifest_probe.validate()?;
         let mut list = self.commands.write().unwrap_or_else(|e| e.into_inner());
         if list.len() >= bot_interface::MAX_COMMANDS {
@@ -52,18 +84,59 @@ impl CommandRegistry {
         if list.iter().any(|r| r.spec.name == spec.name) {
             return Err("command name already registered".into());
         }
-        list.push(Registration { spec, handler });
+        list.push(Registration { spec, handler, suggest });
         Ok(())
     }
 
     /// The manifest derived from every registration, in registration order.
     pub(crate) fn manifest(&self) -> BotManifest {
         let list = self.commands.read().unwrap_or_else(|e| e.into_inner());
-        BotManifest { v: 1, commands: list.iter().map(|r| r.spec.clone()).collect() }
+        let modals = self.modals.read().unwrap_or_else(|e| e.into_inner());
+        BotManifest {
+            v: 1,
+            commands: list.iter().map(|r| r.spec.clone()).collect(),
+            modals: modals
+                .iter()
+                .filter_map(|(on, m)| Some(bot_interface::StaticModal { on: on.clone(), modal: vector_core::components::modal_to_text(m).ok()? }))
+                .collect(),
+            menus: self.menus.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(m, _)| m.clone()).collect(),
+        }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
         self.commands.read().unwrap_or_else(|e| e.into_inner()).is_empty()
+            && self.modals.read().unwrap_or_else(|e| e.into_inner()).is_empty()
+            && self.menus.read().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
+    fn insert_modal(&self, on: &str, modal: crate::ui::Modal) -> Result<(), String> {
+        let text = vector_core::components::modal_to_text(&modal)?;
+        let mut list = self.modals.write().unwrap_or_else(|e| e.into_inner());
+        if list.len() >= bot_interface::MAX_STATIC_MODALS {
+            return Err(format!("too many forms (max {})", bot_interface::MAX_STATIC_MODALS));
+        }
+        if list.iter().any(|(o, _)| o == on) {
+            return Err("that button already opens a form".into());
+        }
+        let probe = BotManifest { v: 1, commands: vec![], modals: vec![bot_interface::StaticModal { on: on.into(), modal: text }], menus: vec![] };
+        probe.validate()?;
+        list.push((on.to_string(), modal));
+        vector_core::components::bot::set_static_modals(list.iter().map(|(_, m)| m.clone()));
+        Ok(())
+    }
+
+    fn insert_menu(&self, menu: bot_interface::MenuCommand, handler: MenuHandler) -> Result<(), String> {
+        let mut list = self.menus.write().unwrap_or_else(|e| e.into_inner());
+        let mut probe = BotManifest { v: 1, commands: vec![], modals: vec![], menus: list.iter().map(|(m, _)| m.clone()).collect() };
+        probe.menus.push(menu.clone());
+        probe.validate()?;
+        list.push((menu, handler));
+        Ok(())
+    }
+
+    /// The form the button `custom_id` opens, if one is registered.
+    pub(crate) fn modal_on(&self, custom_id: &str) -> Option<crate::ui::Modal> {
+        self.modals.read().unwrap_or_else(|e| e.into_inner()).iter().find(|(o, _)| o == custom_id).map(|(_, m)| m.clone())
     }
 }
 
@@ -120,6 +193,7 @@ impl CommandCtx {
 pub struct CommandBuilder {
     bot: VectorBot,
     spec: CommandSpec,
+    suggest: Vec<(String, SuggestHandler)>,
 }
 
 impl CommandBuilder {
@@ -127,6 +201,7 @@ impl CommandBuilder {
         Self {
             bot,
             spec: CommandSpec { name: name.to_string(), description: description.to_string(), args: vec![], ephemeral: false },
+            suggest: Vec::new(),
         }
     }
 
@@ -137,6 +212,7 @@ impl CommandBuilder {
             description: description.to_string(),
             required,
             choices,
+            autocomplete: false,
         });
         self
     }
@@ -167,6 +243,34 @@ impl CommandBuilder {
         self.push(name, ArgType::Choice, description, required, choices.into_iter().map(Into::into).collect())
     }
 
+    /// Suggest values for the text or number argument `arg` as the member types it, like
+    /// Discord's autocomplete: return up to 25 `(label, value)` pairs. Panics at
+    /// [`run`](Self::run) if no such argument comes before.
+    ///
+    /// ```no_run
+    /// # fn ex(bot: vector_sdk::VectorBot) {
+    /// bot.command("fruit", "Pick a fruit")
+    ///     .string("name", "Which one", true)
+    ///     .autocomplete("name", |ctx| async move {
+    ///         ["apple", "banana", "cherry"].iter().filter(|f| f.starts_with(&ctx.typed)).map(|f| (f.to_string(), f.to_string())).collect()
+    ///     })
+    ///     .run(|ctx| async move { let _ = ctx.reply(format!("You picked {}", ctx.str("name").unwrap_or("?"))).await; });
+    /// # }
+    /// ```
+    pub fn autocomplete<F, Fut>(mut self, arg: &str, suggest: F) -> Self
+    where
+        F: Fn(SuggestCtx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Vec<(String, String)>> + Send + 'static,
+    {
+        match self.spec.args.iter_mut().find(|a| a.name == arg) {
+            Some(a) => a.autocomplete = true,
+            None => panic!("invalid command registration: no argument {arg:?} to suggest for"),
+        }
+        let handler: SuggestHandler = Arc::new(move |ctx| Box::pin(suggest(ctx)));
+        self.suggest.push((arg.to_string(), handler));
+        self
+    }
+
     /// Run privately: in Vector, nobody but the member sees the command or its answer, wherever
     /// they run it. Clients without private commands still send it as text.
     pub fn ephemeral(mut self) -> Self {
@@ -183,7 +287,7 @@ impl CommandBuilder {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let handler: CommandHandler = Arc::new(move |ctx| Box::pin(handler(ctx)));
-        if let Err(e) = self.bot.commands().insert(self.spec, handler) {
+        if let Err(e) = self.bot.commands().insert(self.spec, handler, self.suggest) {
             panic!("invalid command registration: {e}");
         }
     }
@@ -207,6 +311,66 @@ impl VectorBot {
     /// command runs its handler and never reaches `on_message`/`on_event`.
     pub fn command(&self, name: &str, description: &str) -> CommandBuilder {
         CommandBuilder::new(self.clone(), name, description)
+    }
+
+    /// Open `modal` straight from the button `button_id`, with no round trip: Vector reads the
+    /// form from the bot's manifest. Its answers arrive as an interaction of kind
+    /// [`ModalSubmit`](crate::ui::InteractionKind::ModalSubmit); a client without the manifest
+    /// still gets the form, opened for you when it presses the button. Panics on an invalid form,
+    /// a button that already opens one, or more than 25.
+    ///
+    /// ```no_run
+    /// # fn ex(bot: vector_sdk::VectorBot) {
+    /// use vector_sdk::ui::{Modal, TextInput};
+    /// bot.static_modal("feedback", Modal::new("feedback:form", "Feedback").input("What should we fix?", TextInput::paragraph("text")));
+    /// # }
+    /// ```
+    pub fn static_modal(&self, button_id: &str, modal: crate::ui::Modal) {
+        if let Err(e) = self.commands().insert_modal(button_id, modal) {
+            panic!("invalid form registration: {e}");
+        }
+    }
+
+    /// Add `name` to every message's menu in Vector, like Discord's message commands: the
+    /// handler gets the interaction, whose [`message`](crate::ui::Interaction::message) is the
+    /// one picked. Answer it as any interaction. Panics on a bad or repeated name, or past 15.
+    ///
+    /// ```no_run
+    /// # fn ex(bot: vector_sdk::VectorBot) {
+    /// bot.message_command("Count words", |ix| async move {
+    ///     let words = ix.message().map_or(0, |m| m.content.split_whitespace().count());
+    ///     let _ = ix.ephemeral(&format!("{words} words"), None).await;
+    /// });
+    /// # }
+    /// ```
+    pub fn message_command<F, Fut>(&self, name: &str, handler: F)
+    where
+        F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.menu_command(name, bot_interface::MenuTarget::Message, handler);
+    }
+
+    /// Add `name` to every member's menu in Vector, like Discord's user commands: the handler
+    /// gets the interaction, whose [`target_user`](crate::ui::Interaction::target_user) is the
+    /// member picked. Panics on a bad or repeated name, or past 15.
+    pub fn user_command<F, Fut>(&self, name: &str, handler: F)
+    where
+        F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.menu_command(name, bot_interface::MenuTarget::User, handler);
+    }
+
+    fn menu_command<F, Fut>(&self, name: &str, target: bot_interface::MenuTarget, handler: F)
+    where
+        F: Fn(crate::ui::Interaction) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let handler: MenuHandler = Arc::new(move |ix| Box::pin(handler(ix)));
+        if let Err(e) = self.commands().insert_menu(bot_interface::MenuCommand { name: name.to_string(), target }, handler) {
+            panic!("invalid menu command registration: {e}");
+        }
     }
 
     /// Intercept `incoming` as a command if its content matches a registration.
@@ -261,12 +425,33 @@ impl VectorBot {
         true
     }
 
-    /// Run a private command: its handler answers through the interaction. Anything else is
+    /// Run a private command, or open the form a button opens: answered here. Anything else is
     /// handed back for the event stream.
     pub(crate) fn try_private_command(&self, ix: crate::ui::Interaction) -> Option<crate::ui::Interaction> {
         use crate::ui::{FieldValue, InteractionKind};
+        let form = (ix.kind() == InteractionKind::Component).then(|| self.commands().modal_on(ix.custom_id())).flatten();
+        if let Some(modal) = form {
+            tokio::spawn(async move {
+                if let Err(e) = ix.modal(modal).await {
+                    vector_core::log_warn!("[vector-sdk] form not opened: {e}");
+                }
+            });
+            return None;
+        }
+        if ix.kind() == InteractionKind::Autocomplete {
+            return self.suggest(ix);
+        }
         if ix.kind() != InteractionKind::Command {
             return Some(ix);
+        }
+        if let Some(target) = ix.menu_target() {
+            let found = {
+                let list = self.commands().menus.read().unwrap_or_else(|e| e.into_inner());
+                list.iter().find(|(m, _)| m.target == target && m.name == ix.custom_id()).map(|(_, h)| h.clone())
+            };
+            let Some(handler) = found else { return Some(ix) };
+            tokio::spawn(async move { handler(ix).await });
+            return None;
         }
         let found = {
             let list = self.commands().commands.read().unwrap_or_else(|e| e.into_inner());
@@ -303,6 +488,35 @@ impl VectorBot {
                 Err(e) => {
                     let _ = ix.fail(Some(&format!("{e}\nusage: {}", usage_line(&spec)))).await;
                 }
+            }
+        });
+        None
+    }
+
+    /// Answer a request for suggestions with the argument's suggester, if it has one.
+    fn suggest(&self, ix: crate::ui::Interaction) -> Option<crate::ui::Interaction> {
+        use crate::ui::FieldValue;
+        let found = {
+            let list = self.commands().commands.read().unwrap_or_else(|e| e.into_inner());
+            list.iter().find(|r| r.spec.name == ix.custom_id()).and_then(|r| {
+                let arg = r.spec.args.get(ix.focused()? as usize)?;
+                r.suggest.iter().find(|(n, _)| *n == arg.name).map(|(n, h)| (n.clone(), h.clone()))
+            })
+        };
+        let Some((arg, handler)) = found else { return Some(ix) };
+        let args: HashMap<String, String> = ix
+            .fields()
+            .iter()
+            .filter_map(|f| match &f.value {
+                FieldValue::Text(t) => Some((f.custom_id.to_string(), t.to_string())),
+                _ => None,
+            })
+            .collect();
+        let ctx = SuggestCtx { bot: self.clone(), user: ix.user(), typed: args.get(&arg).cloned().unwrap_or_default(), arg, args, channel: ix.channel() };
+        tokio::spawn(async move {
+            let choices = handler(ctx).await;
+            if let Err(e) = ix.autocomplete(choices).await {
+                vector_core::log_warn!("[vector-sdk] suggestions not sent: {e}");
             }
         });
         None
@@ -375,6 +589,7 @@ mod tests {
         reg.insert(
             CommandSpec { name: "zeta".into(), description: "z".into(), args: vec![], ephemeral: false },
             noop.clone(),
+            vec![],
         )
         .unwrap();
         reg.insert(
@@ -388,9 +603,11 @@ mod tests {
                     description: String::new(),
                     required: true,
                     choices: vec![],
+                    autocomplete: false,
                 }],
             },
             noop.clone(),
+            vec![],
         )
         .unwrap();
 
@@ -403,7 +620,7 @@ mod tests {
 
         // Duplicate name refused.
         assert!(reg
-            .insert(CommandSpec { name: "alpha".into(), description: String::new(), args: vec![], ephemeral: false }, noop)
+            .insert(CommandSpec { name: "alpha".into(), description: String::new(), args: vec![], ephemeral: false }, noop, vec![])
             .is_err());
     }
 
@@ -450,8 +667,8 @@ mod tests {
             name: "roll".into(),
             description: String::new(),
             args: vec![
-                ArgSpec { name: "sides".into(), arg_type: ArgType::Int, description: String::new(), required: true, choices: vec![] },
-                ArgSpec { name: "label".into(), arg_type: ArgType::String, description: String::new(), required: false, choices: vec![] },
+                ArgSpec { name: "sides".into(), arg_type: ArgType::Int, description: String::new(), required: true, choices: vec![], autocomplete: false },
+                ArgSpec { name: "label".into(), arg_type: ArgType::String, description: String::new(), required: false, choices: vec![], autocomplete: false },
             ],
         };
         assert_eq!(usage_line(&spec), "/roll <sides:int> [label:text]");

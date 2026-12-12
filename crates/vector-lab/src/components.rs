@@ -34,6 +34,7 @@ fn release() -> PostOptions {
             Button::link("https://vectorapp.io", "Docs").into(),
         ])
         .row([StringSelect::new("pick").placeholder("Region").option("Europe", "eu").option("America", "us").into()])
+        .row([Button::primary("survey:open", "Survey").into()])
 }
 
 async fn answer(ix: Interaction) {
@@ -52,6 +53,7 @@ async fn answer(ix: Interaction) {
         }
         "fb" => ix.reply(&format!("Thanks, {}", ix.text("name").unwrap_or("?")), PostOptions::default()).await.map(|_| ()),
         "pick" => ix.ephemeral(&format!("Region {}", ix.values().join(",")), None).await,
+        "survey" => ix.ephemeral(&format!("Survey from {}, on the message: {}", ix.text("name").unwrap_or("?"), ix.message().is_some()), None).await,
         "slow" => {
             tokio::time::sleep(Duration::from_secs(3)).await;
             ix.ephemeral("Slow done", None).await
@@ -69,6 +71,22 @@ async fn host(lab: Lab) {
     let bot = VectorBot::builder().data_dir(lab.dir.join("bot")).public().build().await.expect("start the bot");
     let seen = Seen::default();
     let gathered = seen.clone();
+    bot.static_modal("survey:open", Modal::new("survey", "Survey").input("Name", TextInput::short("name")));
+    bot.message_command("Count words", |ix| async move {
+        let words = ix.message().map_or(0, |m| m.content.split_whitespace().count());
+        let _ = ix.ephemeral(&format!("{words} words"), None).await;
+    });
+    bot.user_command("Wave", |ix| async move {
+        let _ = ix.ephemeral(&format!("Waved at {}", ix.target_user().unwrap_or_default()), None).await;
+    });
+    bot.command("fruit", "Pick a fruit")
+        .string("name", "Which one", true)
+        .autocomplete("name", |ctx| async move {
+            ["apple", "banana", "blueberry", "cherry"].iter().filter(|f| f.starts_with(&ctx.typed)).map(|f| (f.to_uppercase(), f.to_string())).collect()
+        })
+        .run(|ctx| async move {
+            let _ = ctx.reply(format!("You picked {}", ctx.str("name").unwrap_or("?"))).await;
+        });
     bot.command("secret", "Answer privately").int("n", "A number", true).ephemeral().run(|ctx| async move {
         let n = ctx.int("n").unwrap_or_default();
         let _ = ctx.reply(format!("Secret {n}, private: {}", ctx.is_private())).await;
@@ -113,7 +131,9 @@ async fn host(lab: Lab) {
     while !c.members().await.iter().any(|m| m.npub() == member) && t.elapsed().as_secs() < 120 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let posted = lobby.post("Vote on the release", PostOptions::default().row([Button::primary("vote", "Vote").into()])).await;
+    let posted = lobby
+        .post("Vote on the release", PostOptions::default().row([Button::primary("vote", "Vote").into(), Button::secondary("survey:open", "Survey").into()]))
+        .await;
     checks.check("post components in a Channel", posted.is_ok(), crate::outcome(&posted));
     if let Ok(id) = &posted {
         lab.put("ch-msg", id);
@@ -220,8 +240,8 @@ async fn member(lab: Lab) {
     let got = held(&msg, 120, |m| m.components.is_some()).await;
     let tree = got.as_ref().and_then(|m| m.components.as_ref()).map(|w| w.tree());
     checks.check(
-        "the DM carries the embed, five buttons and a select",
-        tree.as_ref().is_some_and(|t| t.embeds.first().and_then(|e| e.title.as_deref()) == Some("Deploy?") && t.interactive().len() == 5),
+        "the DM carries the embed, six buttons and a select",
+        tree.as_ref().is_some_and(|t| t.embeds.first().and_then(|e| e.title.as_deref()) == Some("Deploy?") && t.interactive().len() == 6),
         format!("{:?}", tree.as_ref().map(|t| t.interactive().len())),
     );
     if let Some(w) = got.as_ref().and_then(|m| m.components.as_ref()) {
@@ -332,6 +352,46 @@ async fn member(lab: Lab) {
         describe(&a),
     );
 
+    // Suggestions as the member types an argument.
+    let mut typing = dm.on(K::Autocomplete, "fruit", None);
+    typing.focused = Some(0);
+    typing.fields = vec![interaction::Field { custom_id: "name".into(), value: interaction::FieldValue::Text("b".into()) }];
+    let (a, ms) = dm.send(typing).await;
+    checks.check(
+        "an argument's suggestions arrive as the member types",
+        matches!(last(&a), Some(R::Autocomplete(c)) if c.len() == 2 && &*c[0].value == "banana" && &*c[0].name == "BANANA"),
+        format!("{} in {ms} ms", describe(&a)),
+    );
+
+    // Menu commands: on a message, and on a member.
+    let mut count = dm.on(K::Command, "Count words", Some(&msg));
+    count.component_type = 3;
+    let (a, _) = dm.send(count).await;
+    checks.check("a message's menu command gets the message", matches!(last(&a), Some(R::Ephemeral { content, .. }) if content.ends_with(" words") && &**content != "0 words"), describe(&a));
+    let mut wave = dm.on(K::Command, "Wave", None);
+    wave.component_type = 2;
+    wave.values = vec![nostr::PublicKey::parse(&bot.npub()).map(|p| p.to_hex()).unwrap_or_default().into()];
+    let (a, _) = dm.send(wave).await;
+    checks.check("a member's menu command gets the member", matches!(last(&a), Some(R::Ephemeral { content, .. }) if content.ends_with(bot.npub())), describe(&a));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
+    // A form in the manifest: a client holding it opens the form at once; one without it gets it
+    // from the bot.
+    let manifest = vector_core::bot_interface::fetch_manifest(&bot_pk, &[]).await;
+    checks.check(
+        "the manifest carries the form",
+        manifest.as_ref().and_then(|m| m.modal_on("survey:open")).is_some_and(|f| &*f.custom_id == "survey"),
+        format!("{:?}", manifest.as_ref().map(|m| m.modals.len())),
+    );
+    let mut survey = dm.on(K::ModalSubmit, "survey", Some(&msg));
+    survey.fields = vec![interaction::Field { custom_id: "name".into(), value: interaction::FieldValue::Text("Kit".into()) }];
+    let (a, _) = dm.send(survey).await;
+    checks.check(
+        "the form's answers are checked against the manifest",
+        matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Survey from Kit, on the message: true"),
+        describe(&a),
+    );
+
     // The same in a Channel.
     let state: Value = serde_json::from_str(&lab.wait("state.json", 300).await.expect("the Community")).unwrap();
     let joined = bot.join(state["invite"].as_str().unwrap()).await;
@@ -347,6 +407,10 @@ async fn member(lab: Lab) {
         .and_then(|cid| vector_core::db::community::load_community_v2(&vector_core::community::CommunityId(id32(&cid))).ok().flatten());
     if let Some(c) = community {
         let ch = Clicks { bot: bot_pk, route: Route::Community(&c), community: Some((c.id().0, id32(&lobby))) };
+        let mut open = ch.on(K::Component, "survey:open", Some(&ch_msg));
+        open.component_type = 2;
+        let (a, _) = ch.send(open).await;
+        checks.check("a client without the manifest still gets the form", matches!(last(&a), Some(R::Modal(m)) if &*m.custom_id == "survey"), describe(&a));
         let mut vote = ch.on(K::Component, "vote", Some(&ch_msg));
         vote.component_type = 2;
         let (a, ms) = ch.send(vote).await;

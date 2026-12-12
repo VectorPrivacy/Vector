@@ -56,6 +56,10 @@ impl VectorApp {
             let (items, acts) = member_role_rows(v, community, npub, self.role_busy.as_deref()).into_iter().unzip();
             rows.push((kit::MenuItem::new(t::member_roles(), "").sub(), MenuAct::Sub(t::member_roles(), items, acts)));
         }
+        let here = self.open.as_deref().is_some_and(|c| self.store.borrow().community_of(c).is_some_and(|c| c.community_id == community));
+        if here {
+            rows.extend(self.bot_menu_row(super::BotTarget::User(npub.to_string())));
+        }
         let mut moderation: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         let act = |seconds| MenuAct::MemberTimeout(community.to_string(), npub.to_string(), seconds);
         if above && caps.contains("moderate_members") {

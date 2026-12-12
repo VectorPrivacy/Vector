@@ -96,6 +96,21 @@ impl Wire {
     }
 }
 
+/// A form as a bot's manifest carries it: framed like a tree, in base64url.
+pub fn modal_to_text(m: &Modal) -> Result<String, String> {
+    validate_modal(m)?;
+    Ok(B64.encode_to_string(&codec::encode_modal(m)))
+}
+
+/// A manifest's form, kept only if it decodes within the limits.
+pub fn modal_from_text(v: &str) -> Option<Modal> {
+    if v.len() > B64.encoded_len(MAX_INFLATED) {
+        return None;
+    }
+    let m = codec::decode_modal(&B64.decode_to_vec(v).ok()?).ok()?;
+    validate_modal(&m).is_ok().then_some(m)
+}
+
 impl serde::Serialize for Wire {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(&self.tag_value())

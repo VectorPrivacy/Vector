@@ -93,10 +93,12 @@ pub struct Interaction {
     pub ephemeral_source: bool,
     pub community: Option<[u8; 32]>,
     pub channel: Option<[u8; 32]>,
-    /// Chosen select values; a command's arguments.
+    /// Chosen select values.
     pub values: Vec<Box<str>>,
+    /// A submitted modal's answers; a command's arguments, by name.
     pub fields: Vec<Field>,
-    /// Which argument an autocomplete is for, and what's typed so far, in `values`.
+    /// Which argument suggestions are for, by its place in the command; what's typed so far is
+    /// its field.
     pub focused: Option<u8>,
     /// Random: pairs answers with this interaction and lets the bot drop a replay.
     pub request_id: [u8; 16],
