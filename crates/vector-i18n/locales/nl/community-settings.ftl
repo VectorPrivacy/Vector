@@ -24,8 +24,8 @@ community-settings-section-relay-list = Hostingrelays
     .keys = relays servers hosting netwerk nostr
 community-settings-section-voice-relays = Spraakrelays
     .keys = spraakrelays spraak relays iroh gesprekken audio voice calls
-community-settings-section-ban-list = Gebande leden
-    .keys = bans banlijst gebanned verbannen geblokkeerd verwijderd ban opheffen unban
+community-settings-section-ban-list = Gebannen leden
+    .keys = bans banlijst gebannen verbannen geblokkeerd verwijderd ban opheffen unban
 community-settings-section-audit-list = Auditlogboek
     .keys = auditlogboek audit log geschiedenis wijzigingen acties wie wanneer overzicht
 
@@ -74,12 +74,12 @@ community-settings-voice-relays-lede = Spraakkanalen maken verbinding via deze r
 ## Bans
 
 community-settings-no-matches = Geen resultaten.
-community-settings-no-bans = Niemand is gebanned uit deze community.
+community-settings-no-bans = Niemand is gebannen uit deze community.
 community-settings-select-all = Alles selecteren ({ $count })
 community-settings-deselect-all = Alles deselecteren ({ $count })
 community-settings-select-matches = Resultaten selecteren ({ $count })
 community-settings-deselect-matches = Resultaten deselecteren ({ $count })
-community-settings-bans-lede = Een gebande persoon wordt overal in deze community het zwijgen opgelegd en kan niet opnieuw toetreden tot de ban is opgeheven.
+community-settings-bans-lede = Een gebannen persoon wordt overal in deze community het zwijgen opgelegd en kan niet opnieuw toetreden tot de ban is opgeheven.
 community-settings-bans-count = { $count } van { $max }
 community-settings-unban-all = Alle bans opheffen
 community-settings-unban = { $count } bans opheffen

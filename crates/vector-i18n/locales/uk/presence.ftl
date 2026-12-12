@@ -1,14 +1,14 @@
 ### uk: machine-drafted, awaiting review by native speakers.
 
 presence-online = У мережі
-presence-idle = Відійшов
+presence-idle = Неактивний
 presence-dnd = Не турбувати
 presence-invisible = Невидимий
 presence-offline = Не в мережі
 presence-dnd-hint = Вимикає сповіщення та дзвінки
 presence-invisible-hint = Ви виглядатимете як не в мережі
 presence-status = Ваш статус
-presence-device-desktop = Комп'ютер
+presence-device-desktop = Комп’ютер
 presence-device-mobile = Телефон
 presence-device-web = Веб
 
@@ -32,7 +32,7 @@ presence-block-shared-hide = Сховати там
 presence-block-shared-keep = Продовжити показувати
 
 settings-section-presence = Статус і активність
-    .keys = присутність онлайн відійшов зайнятий не турбувати невидимий активність гра слухає музика статус індикатор presence online away busy invisible activity playing listening music game status dot
+    .keys = присутність онлайн неактивний відійшов зайнятий не турбувати невидимий активність гра слухає музика статус індикатор presence online away busy invisible activity playing listening music game status dot
 settings-toggle-presence-private = Приватний режим
 settings-toggle-presence-playing-contacts = Показувати контактам, у що я граю
 settings-toggle-presence-playing-communities = Показувати спільнотам, у що я граю
@@ -64,7 +64,7 @@ settings-help-presence-text = Зашифровано так, що його ба�
 settings-help-presence-music = Публічна музика
 settings-help-presence-music-text = Інші застосунки Nostr показують, що ви слухаєте, і це може бачити будь-хто.
 settings-help-presence-device = Ваш пристрій
-settings-help-presence-device-text = Показує людям, які бачать ваш статус, чи ви на комп'ютері, телефоні або у вебі. Вимкніть, щоб залишити це лише собі.
+settings-help-presence-device-text = Показує людям, які бачать ваш статус, чи ви на комп’ютері, телефоні або у вебі. Вимкніть, щоб залишити це лише собі.
 
 presence-hide-from = Сховати мій статус від них
 presence-show-to = Показати мій статус їм

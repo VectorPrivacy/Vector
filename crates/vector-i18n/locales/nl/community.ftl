@@ -28,9 +28,9 @@ community-leave-text = "<b>{ $name }</b>" verlaten? Je hebt een nieuwe uitnodigi
 ## A member posting without a membership on record
 
 community-departed-title = Vertrokken lid
-community-departed-text = Deze persoon is vertrokken of verwijderd, maar plaatst nog steeds berichten. Dit kan verdacht zijn, hou ze in de gaten.
+community-departed-text = Deze persoon is vertrokken of verwijderd, maar plaatst nog steeds berichten. Dit kan verdacht zijn, houd ze in de gaten.
 community-unannounced-title = Niet-aangekondigd lid
-community-unannounced-text = Deze persoon is toegetreden en plaatst berichten zonder ooit een toetredingsgebeurtenis te hebben gepubliceerd. Dit kan verdacht zijn, hou ze in de gaten.
+community-unannounced-text = Deze persoon is toegetreden en plaatst berichten zonder ooit een toetredingsgebeurtenis te hebben gepubliceerd. Dit kan verdacht zijn, houd ze in de gaten.
 
 community-private-channel = privékanaal
 community-name-placeholder = Communitynaam

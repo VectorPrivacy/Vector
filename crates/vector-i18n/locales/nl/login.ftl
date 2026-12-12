@@ -74,7 +74,7 @@ login-biometric-changed-password = Biometrie is gewijzigd. Voer je wachtwoord in
 login-biometric-unavailable = Ontgrendelen is nu niet beschikbaar. Start Vector opnieuw en probeer het nog eens.
 login-biometric-recovery-state = Apparaatbeveiliging gewijzigd
 login-biometric-recovery-title = Apparaatbeveiliging gewijzigd
-login-biometric-recovery-text = De versleutelde gegevens van dit apparaat kunnen niet meer worden ontgrendeld: de hardwaresleutel is ongeldig geworden (schermvergrendeling verwijderd, of de gegevens zijn naar een nieuw apparaat verplaatst).<br><br><b>Zet dit apparaat terug en log in met je sleutels om vanaf het netwerk te herstellen.</b>
+login-biometric-recovery-text = De versleutelde gegevens van dit apparaat kunnen niet meer worden ontgrendeld: de hardwaresleutel is ongeldig geworden (schermvergrendeling verwijderd, of de gegevens zijn naar een nieuw apparaat verplaatst).<br><br><b>Reset dit apparaat en log in met je sleutels om vanaf het netwerk te herstellen.</b>
 
 ## The welcome screen's footer
 
@@ -95,7 +95,7 @@ login-signer-approve = Open je ondertekenaar-app om goed te keuren…
 login-signer-reconnected = Ondertekenaar opnieuw verbonden.
 login-signer-connected = Verbonden. Beveiliging kiezen…
 login-signer-unreachable = Ondertekenaar onbereikbaar
-login-signer-unreachable-text = Je externe ondertekenaar reageerde niet. Als je de rechten van Vector in je ondertekenaar-app hebt gewist of ingetrokken, koppel dan hieronder opnieuw zonder je accountgegevens te verliezen.
+login-signer-unreachable-text = Je externe ondertekenaar reageerde niet. Als je de machtigingen van Vector in je ondertekenaar-app hebt gewist of ingetrokken, koppel dan hieronder opnieuw zonder je accountgegevens te verliezen.
 login-signer-reauthorize = Ondertekenaar opnieuw autoriseren
 login-signer-qr-tip = Koppelen met een QR-code
 login-signer-connect = Verbinden
@@ -108,7 +108,7 @@ login-signer-copied = Gekopieerd
 ## Help and notices around signing in
 
 login-methods-title = Manieren om in te loggen
-login-methods-text = <b>QR-code</b><br>Gebruik een apparaat waarop je al bent ingelogd. Open daar de instellingen en kies Inloggen op een ander apparaat, en scan dan de code die dit apparaat toont of typ hem in. Beide apparaten bevestigen een nummer, zodat je sleutels tussen hen worden doorgegeven zonder dat iemand anders ze kan lezen.<br><br><b>Privésleutel</b><br>Plak je nsec of typ je herstelzin. Handig als je sleutel een back-up heeft en je geen ander apparaat bij de hand hebt.<br><br><b>Externe ondertekenaar</b><br>Bewaar je sleutel in een ondertekenaar-app zoals Amber of nsec.app, die goedkeurt wat Vector ondertekent. Plak de bunker://-link, of koppel hem door de code te scannen die Vector toont.
+login-methods-text = <b>QR-code</b><br>Gebruik een apparaat waarop je al bent ingelogd. Open daar de instellingen en kies Inloggen op een ander apparaat, en scan dan de code die dit apparaat toont of typ hem in. Beide apparaten bevestigen een nummer, zodat je sleutels tussen de apparaten worden doorgegeven zonder dat iemand anders ze kan lezen.<br><br><b>Privésleutel</b><br>Plak je nsec of typ je herstelzin. Handig als je sleutel een back-up heeft en je geen ander apparaat bij de hand hebt.<br><br><b>Externe ondertekenaar</b><br>Bewaar je sleutel in een ondertekenaar-app zoals Amber of nsec.app, die goedkeurt wat Vector ondertekent. Plak de bunker://-link, of koppel hem door de code te scannen die Vector toont.
 login-loading-error = Laadfout
 login-signer-open-title = Goedkeuren in je ondertekenaar
 login-signer-open-text = Je ondertekenaar vroeg je deze pagina te openen. Hij opent in je browser, buiten je privénetwerk.<br><code>{ $link }</code>

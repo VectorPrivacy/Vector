@@ -12,11 +12,11 @@ miniapp-prepare-failed = Не вдалося підготувати застос
 miniapp-no-path = Порожній шлях до файлу
 miniapp-file-missing = Файл не знайдено: { $path }
 miniapp-unknown-file = Невідомий файл
-miniapp-player = Програвач
+miniapp-player = Плеєр
 
 miniapp-web-no-worker = Міні-застосункам потрібен service worker, якого цей приватний браузер не дозволяє
 miniapp-web-ip-host = Міні-застосункам потрібно, щоб Vector відкривали за іменем хоста, а не IP-адресою
-miniapp-web-isolated = { $name } потребує Chrome, Edge чи іншого браузера на Chromium на комп'ютері або застосунку Vector
+miniapp-web-isolated = { $name } потребує Chrome, Edge чи іншого браузера на Chromium на комп’ютері або застосунку Vector
 miniapp-web-exit = Вийти з міні-застосунку
 miniapp-web-old-browser = Вашому браузеру потрібне оновлення
 miniapp-web-old-browser-hint = Міні-застосунки працюють в останніх версіях Firefox, Chrome і Safari.

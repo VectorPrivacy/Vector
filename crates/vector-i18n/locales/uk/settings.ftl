@@ -75,7 +75,7 @@ settings-toggle-autocorrect = Автовиправлення
 settings-toggle-send-on-enter = Надсилати клавішею Enter
 settings-toggle-floating-player = Плаваючий плеєр
 settings-toggle-cc-rail-hidden = Сховати панель спільнот
-settings-toggle-web-previews = Показувати веб-попередні перегляди
+settings-toggle-web-previews = Показувати попередній перегляд посилань
 settings-toggle-strip-tracking = Запобігати відстеженню в URL
 settings-toggle-private-clipboard = Приватний буфер обміну
 settings-toggle-send-typing-indicators = Надсилати індикатори набору
@@ -185,7 +185,7 @@ settings-search-none = Нічого не знайдено
 settings-copy-link = Копіювати посилання
 settings-link-donate = Підтримати
 settings-link-docs = Документація
-settings-link-privacy = Політика приватності
+settings-link-privacy = Політика конфіденційності
 
 settings-storage-images = Зображення
     .ask = Видалити всі зображення?
@@ -411,7 +411,7 @@ settings-voice-download-failed = Не вдалося завантажити: { $
 settings-voice-delete-title = Видалити модель?
 settings-voice-delete-text = Ви впевнені, що хочете видалити модель «{ $model }»? Це звільнить місце на диску, але щоб користуватися нею, її доведеться завантажити знову.
 settings-mic-test-stopped = Перевірку мікрофона зупинено
-settings-logout-title = Вийти з акаунта?
+settings-logout-title = Вийти з облікового запису?
 settings-logout-text = Вихід із Vector повністю стирає базу даних, <b>переконайтеся, що маєте резервну копію ключів, перш ніж виходити!</b><br><br>Бажаєте продовжити?
 
 settings-update-bad-signature = Підпис оновлення пошкоджено

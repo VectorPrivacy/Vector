@@ -87,8 +87,8 @@ moderation-revoke-text = { $count ->
 }
 moderation-remove-title = Leden verwijderen en roteren
 moderation-remove-text = { $count ->
-    [one] { $count } lid uit de community verwijderen en dan een nieuw epoch aanmaken dat alleen de { $kept } overblijvende leden kunnen volgen. Het lid verdwijnt uit ieders ledenlijst en verliest de toegang, zonder te worden gebanned.
-   *[other] { $count } leden uit de community verwijderen en dan een nieuw epoch aanmaken dat alleen de { $kept } overblijvende leden kunnen volgen. Ze verdwijnen uit ieders ledenlijst en verliezen de toegang, zonder te worden gebanned.
+    [one] { $count } lid uit de community verwijderen en dan een nieuw epoch aanmaken dat alleen de { $kept } overblijvende leden kunnen volgen. Het lid verdwijnt uit ieders ledenlijst en verliest de toegang, zonder te worden gebannen.
+   *[other] { $count } leden uit de community verwijderen en dan een nieuw epoch aanmaken dat alleen de { $kept } overblijvende leden kunnen volgen. Ze verdwijnen uit ieders ledenlijst en verliezen de toegang, zonder te worden gebannen.
 }
 moderation-remove-slow = Dit publiceert één verwijdering per lid, dus { $count } duurt even.
 moderation-rotate-title = Sleutels roteren
@@ -116,15 +116,15 @@ moderation-banning = { $count } bannen…
 moderation-removing-progress = Verwijderen { $done }/{ $total }
 moderation-removing-percent = { $percent }% — laat dit open tot het klaar is.
 moderation-rotating = Sleutels roteren…
-moderation-banned = { $count } gebanned en geroteerd.
+moderation-banned = { $count } gebannen en geroteerd.
 moderation-removed = { $count } verwijderd en geroteerd.
 moderation-removed-refused = { $count } verwijderd en geroteerd. { $refused } weigerden.
 moderation-rotated = Sleutels geroteerd.
 moderation-ban-failed = Kon niet bannen
 moderation-ban-unrotated = Gebanned, maar de sleutels zijn NIET geroteerd
 moderation-ban-unrotated-text = { $count ->
-    [one] Het account is gebanned en kan niet plaatsen. Het heeft nog de huidige sleutel en kan LEZEN tot een rotatie is doorgevoerd. Gebruik Sleutels roteren om af te ronden.
-   *[other] De { $count } accounts zijn gebanned en kunnen niet plaatsen. Ze hebben nog de huidige sleutel en kunnen LEZEN tot een rotatie is doorgevoerd. Gebruik Sleutels roteren om af te ronden.
+    [one] Het account is gebannen en kan niet plaatsen. Het heeft nog de huidige sleutel en kan LEZEN tot een rotatie is doorgevoerd. Gebruik Sleutels roteren om af te ronden.
+   *[other] De { $count } accounts zijn gebannen en kunnen niet plaatsen. Ze hebben nog de huidige sleutel en kunnen LEZEN tot een rotatie is doorgevoerd. Gebruik Sleutels roteren om af te ronden.
 }
 moderation-remove-failed = Kon de verwijdering niet voltooien
 moderation-no-data = Geen moderatiegegevens.

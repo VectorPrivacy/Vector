@@ -37,7 +37,7 @@ video-unmute = Dempen opheffen
 video-volume = Volume
 video-full-screen = Volledig scherm
 video-exit-full-screen = Volledig scherm sluiten
-media-pop-out = Losmaken
+media-pop-out = Los venster
 video-popped-out = Speelt af in een eigen venster
 
 ## Turning a voice message into text

@@ -28,7 +28,7 @@ profile-status-clear = Очистити статус
 profile-status-failed = Не вдалося оновити статус!
 profile-status-failed-text = Не вдалося розіслати оновлення статусу в мережу.
 
-profile-username = Ім'я користувача
+profile-username = Ім’я користувача
 profile-bio = Про себе
 
 profile-set-status = Встановити статус

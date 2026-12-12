@@ -201,7 +201,7 @@ react-by-more = { $count ->
     [one] reactie van { $a }, { $b }, { $c } en { $count } andere
    *[other] reactie van { $a }, { $b }, { $c } en { $count } anderen
 }
-react-details = Klik met rechts voor details
+react-details = Klik met de rechtermuisknop voor details
 
 ## The button back to the newest message
 

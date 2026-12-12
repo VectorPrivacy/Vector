@@ -3,7 +3,7 @@
 ## Pages
 
 channel-editor-page-overview = Overzicht
-channel-editor-page-permissions = Rechten
+channel-editor-page-permissions = Machtigingen
 
 ## Sections inside the pages.
 
@@ -32,9 +32,9 @@ channel-editor-section-perm-voice = Spraak
 
 channel-editor-perm-view = Kanaal bekijken
     .desc = Het kanaal zien en lezen. De sleutel van een privékanaal volgt hieruit.
-channel-editor-perm-send = Berichten verzenden
+channel-editor-perm-send = Berichten versturen
     .desc = Hier berichten plaatsen. Zonder dit voor @everyone kunnen alleen de mensen die je toestaat berichten plaatsen.
-channel-editor-perm-threads = Verzenden in draden
+channel-editor-perm-threads = Versturen in draden
     .desc = Antwoorden binnen een draad.
 channel-editor-perm-attach = Bestanden bijvoegen
     .desc = Afbeeldingen, video's en bestanden delen.
@@ -50,7 +50,7 @@ channel-editor-perm-speak = Spreken
     .desc = Gehoord worden in het gesprek.
 channel-editor-perm-video = Video
     .desc = Een camera of een scherm delen.
-channel-editor-perm-priority = Prioriteitsspreker
+channel-editor-perm-priority = Voorrangsspreker
     .desc = Anderen zachter zetten tijdens het spreken.
 channel-editor-perm-mute = Leden dempen
     .desc = Anderen in het gesprek dempen.
@@ -85,15 +85,15 @@ channel-editor-private-text = Alleen leden en rollen die je toelaat kunnen het z
 
 channel-editor-loading = Laden...
 channel-editor-needs-manage-roles = Wijzigen wie hier wat mag, vereist Rollen beheren.
-channel-editor-not-activated = Kanaalrechten horen bij de nieuwe rollen. Schakel er in de communityinstellingen onder Rollen naar over.
-channel-editor-synced = Dit kanaal volgt de rechten van zijn categorie. Bewerk ze via de categorie, of stop met synchroniseren om eigen rechten in te stellen.
-channel-editor-synced-held = Dit kanaal volgt de rechten van zijn categorie. Bewerk ze via de categorie, of stop met synchroniseren om eigen rechten in te stellen. Stoppen zou regels wijzigen die boven je rollen zijn ingesteld, dus alleen iemand boven jou kan dat.
-channel-editor-own = Dit kanaal stelt zijn eigen rechten in.
-channel-editor-own-held = Dit kanaal stelt zijn eigen rechten in. Synchroniseren zou regels vervangen die boven je rollen zijn ingesteld, dus alleen iemand boven jou kan dat.
+channel-editor-not-activated = Kanaalmachtigingen horen bij de nieuwe rollen. Schakel er in de communityinstellingen onder Rollen naar over.
+channel-editor-synced = Dit kanaal volgt de machtigingen van zijn categorie. Bewerk ze via de categorie, of stop met synchroniseren om eigen machtigingen in te stellen.
+channel-editor-synced-held = Dit kanaal volgt de machtigingen van zijn categorie. Bewerk ze via de categorie, of stop met synchroniseren om eigen machtigingen in te stellen. Stoppen zou regels wijzigen die boven je rollen zijn ingesteld, dus alleen iemand boven jou kan dat.
+channel-editor-own = Dit kanaal stelt zijn eigen machtigingen in.
+channel-editor-own-held = Dit kanaal stelt zijn eigen machtigingen in. Synchroniseren zou regels vervangen die boven je rollen zijn ingesteld, dus alleen iemand boven jou kan dat.
 channel-editor-stop-sync = Stoppen met synchroniseren
 channel-editor-sync = Synchroniseren met de categorie
 channel-editor-locked = Vergrendeld. Alleen de rollen en leden die je toestaat kunnen hier berichten plaatsen, reageren of deelnemen aan gesprekken.
-channel-editor-lock-note = Alleen de rollen en leden die je toestaat kunnen berichten plaatsen, reageren of deelnemen aan gesprekken, en wat anderen verzenden bereikt de lezers niet.
+channel-editor-lock-note = Alleen de rollen en leden die je toestaat kunnen berichten plaatsen, reageren of deelnemen aan gesprekken, en wat anderen versturen bereikt de lezers niet.
 channel-editor-unlock = Ontgrendelen
 channel-editor-lock-category = Categorie vergrendelen
 channel-editor-lock-channel = Kanaal vergrendelen
@@ -108,7 +108,7 @@ channel-editor-members = Leden
 channel-editor-search-more = Zoek om de andere { $count } te vinden.
 channel-editor-no-match = Niemand komt overeen met "{ $query }".
 channel-editor-deleted-role = Verwijderde rol
-channel-editor-why-support = De regels hier bevatten rechten die je rollen je niet geven, dus alleen iemand boven jou kan ze wijzigen.
+channel-editor-why-support = De regels hier bevatten machtigingen die je rollen je niet geven, dus alleen iemand boven jou kan ze wijzigen.
 channel-editor-why-everyone = Het wijzigen van @everyone hier vereist Rollen beheren via een van je rollen.
 channel-editor-why-self = Dit zijn je eigen regels hier, dus alleen iemand boven jou kan ze wijzigen.
 channel-editor-why-member = Dit lid heeft een rol op of boven die van jou, dus je kunt hun regels hier zien maar niet wijzigen.

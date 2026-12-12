@@ -137,10 +137,10 @@ store-information = Informatie
 
 ## Permissions
 
-store-permissions = Rechten
-store-permissions-loading = Rechten laden…
+store-permissions = Machtigingen
+store-permissions-loading = Machtigingen laden…
 store-permissions-hint = Wat { $name } mag gebruiken. Zet ze op elk moment uit.
-store-permissions-reset = Rechten herstellen
+store-permissions-reset = Machtigingen herstellen
 
 ## Around the store
 
@@ -168,8 +168,8 @@ store-friends-send = Verzenden
 
 ## Asking for permissions before an app opens
 
-store-permissions-none = Geen rechten beschikbaar
-store-permissions-failed = Kon rechten niet laden
+store-permissions-none = Geen machtigingen beschikbaar
+store-permissions-failed = Kon machtigingen niet laden
 store-permissions-ask = { $name } vraagt om toegang
 store-permissions-ask-text = Zet aan wat je wilt delen. Het werkt misschien ook met minder, en je kunt dit later wijzigen op de App Store-pagina.
 store-permissions-continue = Doorgaan

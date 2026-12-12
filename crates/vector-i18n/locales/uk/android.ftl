@@ -43,7 +43,7 @@ android-channel-calls-about = Показується під час розмов�
 android-channel-messages = Повідомлення
 android-channel-messages-about = Сповіщення про нові повідомлення
 android-channel-service = Фонова служба
-android-channel-service-about = Підтримує зв'язок Vector для повідомлень у реальному часі
+android-channel-service-about = Підтримує зв’язок Vector для повідомлень у реальному часі
 
 ## Sheets and prompts
 

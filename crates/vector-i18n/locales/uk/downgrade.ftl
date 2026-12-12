@@ -1,6 +1,6 @@
 ### uk: machine-drafted, awaiting review by native speakers.
 
-version-preview = v{ $version } Прев'ю { $number }
+version-preview = v{ $version } Прев’ю { $number }
 downgrade-newer = Новіша версія
 downgrade-title = Vector не може відкрити цей обліковий запис
 downgrade-text = Ваші дані востаннє використовувала новіша версія Vector. Відкриття в цій старішій збірці пошкодило б історію ваших повідомлень.

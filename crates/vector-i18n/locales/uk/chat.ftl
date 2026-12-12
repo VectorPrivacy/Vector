@@ -36,19 +36,22 @@ system-joined = <b>{ $name }</b> приєднується
 system-joined-via = <b>{ $name }</b> приєднується за посиланням { $link }
 system-removed = <b>{ $name }</b> вилучено
 system-wallpaper-changed = { $count ->
-    [one] <b>{ $name }</b> змінює шпалери
+    [1] <b>{ $name }</b> змінює шпалери
+    [one] <b>{ $name }</b> змінює шпалери ({ $count } раз)
     [few] <b>{ $name }</b> змінює шпалери ({ $count } рази)
     [many] <b>{ $name }</b> змінює шпалери ({ $count } разів)
    *[other] <b>{ $name }</b> змінює шпалери ({ $count } рази)
 }
 system-wallpaper-removed = { $count ->
-    [one] <b>{ $name }</b> прибирає шпалери
+    [1] <b>{ $name }</b> прибирає шпалери
+    [one] <b>{ $name }</b> прибирає шпалери ({ $count } раз)
     [few] <b>{ $name }</b> прибирає шпалери ({ $count } рази)
     [many] <b>{ $name }</b> прибирає шпалери ({ $count } разів)
    *[other] <b>{ $name }</b> прибирає шпалери ({ $count } рази)
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> змінює закріплені повідомлення
+    [1] <b>{ $name }</b> змінює закріплені повідомлення
+    [one] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } раз)
     [few] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } рази)
     [many] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } разів)
    *[other] <b>{ $name }</b> змінює закріплені повідомлення ({ $count } рази)
@@ -184,8 +187,10 @@ react-by-1 = реакція від { $a }
 react-by-2 = реакція від { $a } і { $b }
 react-by-3 = реакція від { $a }, { $b } і { $c }
 react-by-more = { $count ->
-    [one] реакція від { $a }, { $b }, { $c } та ще { $count } користувача
-   *[other] реакція від { $a }, { $b }, { $c } та ще { $count } користувачів
+    [one] реакція від { $a }, { $b }, { $c } та ще { $count } користувач
+    [few] реакція від { $a }, { $b }, { $c } та ще { $count } користувачі
+    [many] реакція від { $a }, { $b }, { $c } та ще { $count } користувачів
+   *[other] реакція від { $a }, { $b }, { $c } та ще { $count } користувача
 }
 react-details = Клацніть правою кнопкою для подробиць
 

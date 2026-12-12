@@ -33,7 +33,7 @@ publish-developer-placeholder = Wie het gemaakt heeft
 publish-source = Bron of website
 publish-whats-new = Wat is er nieuw
 publish-whats-new-placeholder = Wat er in deze versie is gewijzigd
-publish-permissions = Rechten
+publish-permissions = Machtigingen
 publish-permissions-hint = Er wordt bij de eerste start om elk recht gevraagd. Laat ze allemaal uit tenzij de app er een nodig heeft.
 
 ## Sending it

@@ -1,1 +1,134 @@
-### tl: mirrors en-GB/call.ftl. Translate a message by copying its id from English.
+### tl: machine-drafted, awaiting review by native speakers.
+
+call-calling = Tumatawag…
+call-incoming = May tumatawag
+call-incoming-video = May video call
+call-connecting = Kumokonekta…
+call-peer-away = Hinihintay silang bumalik…
+call-reconnecting = Muling kumokonekta…
+call-status-muted = { $status } · naka-mute
+
+call-ended = Tapos na ang tawag
+call-ended-declined = Tinanggihan
+call-ended-busy = Busy
+call-ended-no-answer = Walang sumagot
+call-ended-missed = Hindi nasagot na tawag
+call-ended-connect-failed = Hindi makakonekta
+call-ended-disconnected = Nawala ang koneksyon
+call-ended-audio-failed = Hindi magamit ang mikropono
+call-ended-send-failed = Hindi maabot ang mga relay
+call-ended-elsewhere = Sinagot sa ibang device
+
+call-mic-off = Naka-off ang access sa mikropono
+call-mic-denied-muted = Naka-mute ka: walang access ang Vector sa mikropono mo.
+call-no-video = Hindi sila makatatanggap ng video mula sa device na ito
+call-camera-failed = Hindi mabuksan ang camera
+call-screen-failed = Hindi ma-share ang screen
+call-not-in-call = Wala sa tawag
+
+call-mic-access-title = Access sa Mikropono
+call-mic-access-text-macos = Walang access ang Vector sa mikropono mo. Payagan ito sa System Settings → Privacy & Security → Microphone, tapos subukan ulit.
+call-mic-access-text-windows = Walang access ang Vector sa mikropono mo. Payagan ito sa Settings → Privacy → Microphone, tapos subukan ulit.
+call-mic-access-text-other = Walang access ang Vector sa mikropono mo. Payagan ito sa app settings ng device mo, tapos subukan ulit.
+call-mic-open-settings = Buksan ang Settings
+call-mute = I-mute ang mikropono
+call-unmute = I-unmute ang mikropono
+call-hang-up = Ibaba ang tawag
+call-sound-earpiece = Tunog: Phone
+call-sound-headset = Tunog: Headset
+call-sound-speaker = Tunog: Speaker
+call-sound-bluetooth = Tunog: Bluetooth
+call-route-unavailable = Hindi iyan available ngayon
+call-accept = Sagutin
+call-decline = Tanggihan
+call-open-channel = Buksan ang channel
+call-their-volume = Volume nila
+
+call-quality-excellent = Napakahusay
+call-quality-good = Maganda
+call-quality-fair = Katamtaman
+call-quality-poor = Mahina
+
+call-your-voice = Boses mo
+call-processing = Voice processing
+call-auto-gain = Automatic gain
+call-echo-cancel = Echo cancellation
+call-noise-suppress = Noise suppression
+call-connection = Koneksyon
+call-quality = Kalidad
+call-measuring = Sinusukat…
+call-delay = Delay
+call-delay-ms = { $ms } ms
+call-via-relay = sa pamamagitan ng relay
+call-direct = direkta
+call-lost = Nawalang audio
+    .tip = Mga sandaling kinailangang punan ng speaker dahil huli o kulang ang audio
+call-lost-none = wala
+call-lost-under-one = wala pang 1%
+call-bitrate = Bitrate
+    .tip = Gaano karaming data ang ginagamit ng boses mo. Tumataas ito kapag malinis ang koneksyon at bumababa kapag may nawawalang packet
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = ibinaba, nawawalan ng packet ang network
+call-bitrate-full = buong kalidad
+
+call-graph-measuring = Sinusukat ang koneksyon…
+call-graph-delay = delay, hanggang { $ms } ms
+call-graph-lost = nawalang audio
+call-graph-now = ngayon
+call-graph-ago = { $seconds }s ang nakalipas
+call-graph-lost-none = walang nawala
+call-graph-lost-under-one = wala pang 1% ang nawala
+call-graph-lost-percent = { $percent }% ang nawala
+
+call-camera-off = I-off ang camera
+call-camera-on = I-on ang camera
+call-screen-stop = Itigil ang pag-share ng screen
+call-screen-share = I-share ang screen
+call-waiting-camera = Hinihintay ang camera nila…
+call-waiting-screen = Hinihintay ang screen nila…
+call-fill-window = Punuin ang window
+call-fill-with-camera = Punuin ang window ng camera nila
+call-sharing-screen = Nagshe-share ng screen si { $name }
+call-their-camera-off = Naka-off ang camera nila
+call-restore = Bumalik sa call window (Esc)
+call-swap = Palitan
+
+call-camera-quality = Kalidad ng camera
+call-screen-quality = Kalidad ng screenshare
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = Frame rate
+call-adaptive = Adaptive
+call-fps = { $fps } fps
+call-rung-low = Mababa
+call-rung-medium = Katamtaman
+call-rung-high = Mataas
+call-rung-best = Pinakamahusay
+call-rung-ultra = Ultra
+call-window = Window
+call-window-change = Palitan…
+call-sound = Tunog
+call-sound-sharing = Ibinabahagi
+call-sound-not-shared = Hindi ibinabahagi
+call-sound-permission = Kailangan ng pahintulot ng system
+call-sound-unavailable = Hindi iniaalok ng window na ito
+call-their-camera = Camera nila
+call-their-screen = Screen nila
+
+call-share-unavailable = Hindi available ang screen sharing sa system na ito
+call-share-entire-screen = Buong screen
+call-share-screen = Screen { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Wala na ang screen
+call-share-window-closed = Isinara ang window
+call-share-pixel-format = Hindi suportado ang pixel format ng screen na ito
+call-in-progress = May tawag na kasalukuyang nagaganap
+
+call-camera-blocked = Naka-block ang access sa camera sa privacy settings ng system mo
+call-camera-silent = Hindi sumagot ang camera
+call-camera-open-failed = Hindi mabuksan ang camera
+call-share-looking = Naghahanap ng mga screen at window…
+call-share-screens = Mga Screen
+call-share-windows = Mga Window
+call-share-something-else = Mag-share ng iba
+call-share-button = I-share

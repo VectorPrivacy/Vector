@@ -1,1 +1,73 @@
-### sw: mirrors en-GB/startmenu.ftl. Translate a message by copying its id from English.
+### sw: machine-drafted, awaiting review by native speakers.
+start-accounts = Akaunti
+start-profile = Wasifu
+start-chat = Gumzo
+start-bookmarks = Alamisho
+start-miniapps = Programu ndogo
+start-settings = Mipangilio
+
+start-kind-dm = Ujumbe wa Moja kwa Moja
+start-kind-app = Vector
+start-kind-settings = Mipangilio
+start-kind-settings-page = Mipangilio › { $page }
+start-kind-messages = Jumbe
+start-kind-miniapps = Programu ndogo
+start-kind-miniapp = Programu ndogo
+start-kind-community = Jumuiya
+start-kind-you = Wewe
+start-kind-person = Mtu
+start-kind-not-member = Jumuiya ambayo hujajiunga nayo
+
+start-requests = Maombi
+start-app-store = Duka la Programu
+start-unknown-community = Jumuiya
+start-unknown-channel = Chaneli
+start-folder = Folda
+start-pinned = Zilizobandikwa
+start-add-pin = Ongeza Kibandiko
+start-add-account = Ongeza Akaunti
+start-you = Wewe
+
+start-results = Matokeo
+start-add-pins = Ongeza Vibandiko
+start-no-results = Hakuna matokeo ya <b>“{ $query }”</b>
+    .hint = Jaribu jina, jumuiya, Programu ndogo au mpangilio.
+    .action = Tafuta kwenye Duka la Programu
+start-nothing-to-pin = Hakuna cha kubandika kinachoitwa <b>“{ $query }”</b>
+    .hint = Bandika Programu ndogo, gumzo, jumuiya au mahali kwenye Mipangilio.
+start-message = Tuma Ujumbe
+
+start-back = Rudi
+start-close = Funga
+start-view-list = Orodha
+start-view-grid = Gridi
+start-mute = Nyamazisha
+start-unmute = Ondoa Unyamazishaji
+start-deafen = Zima usikilizaji
+start-undeafen = Washa usikilizaji
+start-input-device = Kifaa cha kuingiza
+start-output-device = Kifaa cha kutoa
+
+start-open = Fungua
+start-ungroup = Tenganisha
+start-details = Tazama Maelezo
+start-move-out = Toa kwenye Folda
+start-copy-link = Nakili Kiungo
+start-unpin = Ondoa kubandika
+start-folder-rename = Badilisha Jina la Folda
+start-pins-syncing = Bado inasawazisha vibandiko vyako, jaribu tena baada ya muda mfupi
+start-not-member = Hujajiunga na jumuiya hii
+start-unsupported = Kibandiko hiki kinafungua kitu ambacho hakipo kwenye toleo hili bado
+start-resize-tip = Buruta kubadili ukubwa (bofya mara mbili kuweka upya)
+start-folder-colour = Rangi
+start-folder-grey = Kijivu
+start-folder-name = Jina la Folda
+start-folder-red = Nyekundu
+start-folder-orange = Chungwa
+start-folder-yellow = Njano
+start-folder-green = Kijani
+start-folder-teal = Kijani-buluu
+start-folder-blue = Buluu
+start-folder-purple = Zambarau
+start-folder-pink = Waridi
+start-communities-syncing = Bado inasawazisha jumuiya zako, jaribu tena baada ya muda mfupi

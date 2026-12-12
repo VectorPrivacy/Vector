@@ -21,7 +21,7 @@ server-uploads = { $count ->
    *[other] { $count } вивантаження
 }
 server-speed-of-last = { $count ->
-    [one] Швидкість вашого останнього вивантаження
+    [1] Швидкість вашого останнього вивантаження
    *[other] Швидкість ваших останніх вивантажень: { $count }
 }
 server-meter-of = із { $size }

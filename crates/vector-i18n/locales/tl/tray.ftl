@@ -1,1 +1,10 @@
-### tl: mirrors en-GB/tray.ftl. Translate a message by copying its id from English.
+### tl: machine-drafted, awaiting review by native speakers.
+
+tray-title = Vector
+tray-open = Buksan ang Vector
+tray-hide = Itago ang Vector
+tray-quit = Isara ang Vector
+tray-unread = { $count ->
+    [one] { $count } hindi pa nababasang mensahe
+   *[other] { $count } hindi pa nababasang mensahe
+}

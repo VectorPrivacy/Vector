@@ -1,1 +1,65 @@
-### sw: mirrors en-GB/miniapps.ftl. Translate a message by copying its id from English.
+### sw: machine-drafted, awaiting review by native speakers.
+miniapp-not-found = Haikupatikana
+miniapp-gone = Programu hii haipo tena kwenye kifaa hiki
+miniapp-load-timeout = Programu ndogo ilichukua muda mrefu mno kupakia
+miniapp-read-timeout = Programu ndogo ilichukua muda mrefu mno kusomwa
+miniapp-no-isolation = Utengaji wa mtandao haupatikani kwa Programu ndogo
+miniapp-not-ready = Programu bado haiko tayari
+miniapp-unsupported = Programu ndogo haziwezi kufunguka kwenye kifaa hiki bado
+miniapp-no-cache = Hakuna folda ya akiba
+miniapp-prepare-failed = Imeshindwa kuandaa programu: { $error }
+miniapp-no-path = Njia ya faili ni tupu
+miniapp-file-missing = Faili haikupatikana: { $path }
+miniapp-unknown-file = Faili isiyojulikana
+miniapp-player = Kicheza
+
+miniapp-web-no-worker = Programu ndogo zinahitaji service worker, ambayo kivinjari hiki cha faragha hakiruhusu
+miniapp-web-ip-host = Programu ndogo zinahitaji Vector ifunguliwe kwa jina la mwenyeji, si anwani ya IP
+miniapp-web-isolated = { $name } inahitaji Chrome, Edge au kivinjari kingine cha Chromium kwenye kompyuta, au programu ya Vector
+miniapp-web-exit = Ondoka kwenye Programu Ndogo
+miniapp-web-old-browser = Kivinjari chako kinahitaji kusasishwa
+miniapp-web-old-browser-hint = Programu ndogo hufanya kazi kwenye Firefox, Chrome na Safari za hivi karibuni.
+miniapp-web-failed = Programu ndogo hii haikuweza kuanza
+miniapp-web-failed-hint = Ifunge kisha uifungue tena.
+
+miniapp-remove-title = Kuondoa Programu?
+miniapp-remove-text = Una uhakika unataka kuondoa <b>{ $name }</b> kwenye Programu ndogo zako za hivi karibuni?
+miniapp-back = Rudi
+miniapp-no-recent = Hakuna Programu ndogo za hivi karibuni
+miniapp-none-found = Hakuna Programu ndogo zilizopatikana
+miniapp-none-found-hint = Jaribu utafutaji tofauti, au tembelea Duka la Programu!
+miniapp-upload-failed = Upakiaji Umeshindwa
+
+miniapp-launch-hint = Cheza hapa, au ulete gumzo hili pamoja
+miniapp-play-invite = Cheza na Alika
+miniapp-play-alone = Cheza Peke Yako
+miniapp-open-invite = Fungua na Alika
+miniapp-open-alone = Fungua Peke Yako
+miniapp-unnamed = Programu ndogo
+miniapp-not-a-link = Si URL ya Programu ndogo
+miniapp-store-not-ready = Duka la Programu bado halijawa tayari
+miniapp-listing-not-found = Orodha haikupatikana
+miniapp-too-large = Programu hii ni kubwa mno kusakinishwa
+miniapp-hash-mismatch = Kilichopakuliwa hakikulingana na orodha yake, kwa hiyo hakikusakinishwa
+miniapp-edit-account-changed = Akaunti ilibadilika wakati wa uhariri
+miniapp-crashed = Programu ndogo Imeacha Kufanya Kazi Ghafla
+miniapp-closing = Programu inafungwa
+
+miniapp-game-invite-button = Alika kwenye mchezo wako
+miniapp-game-invite-dm = Kumwalika <b>{ $name }</b> kwenye { $app }?
+miniapp-game-invite-channel = Kualika <b>#{ $channel }</b> kwenye { $app }?
+miniapp-game-invite-which = Kumwalika <b>{ $name }</b> kwenye mchezo upi?
+miniapp-game-invite = Alika
+miniapp-game-not-now = Si sasa
+miniapp-game-invite-failed = Imeshindwa kutuma mwaliko
+miniapp-game-card-title = Cheza { $app }
+miniapp-game-card-hint = Umealikwa kujiunga na mchezo huu
+miniapp-game-join = Jiunge
+miniapp-game-joining = Inajiunga...
+miniapp-game-expired = Mchezo huu umeisha
+miniapp-public-title = Kufanya { $app } wa umma?
+miniapp-public-text = Yeyote anayeona wasifu wako anaweza kujiunga na kucheza, pamoja na yeyote atakayepewa mwaliko nao. Utabaki wa umma hadi uufunge; anzisha mchezo mpya kwa ule wa faragha.
+miniapp-public-confirm = Fanya wa Umma
+miniapp-public-failed = Imeshindwa kufanya mchezo kuwa wa umma
+miniapp-ask-to-join = Naweza kujiunga na mchezo wako wa { $app }? 🎮
+miniapp-asked-to-join = Umemwomba { $name } akualike

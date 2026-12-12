@@ -1,1 +1,46 @@
-### sw: mirrors en-GB/publish.ftl. Translate a message by copying its id from English.
+### sw: machine-drafted, awaiting review by native speakers.
+publish-title = Chapisha kwenye Duka la Programu
+publish-title-edit = Hariri Orodha
+publish-lead = Kila mtu kwenye Vector anaweza kuipata na kuisakinisha
+publish-lead-edit = Mabadiliko yanaanza kutumika bila kupakia programu tena
+
+publish-optional = (hiari)
+publish-app-id = Kitambulisho cha Programu
+publish-app-id-hint = Kitambulisho cha kipekee (herufi ndogo, bila nafasi)
+publish-prefilled = ✓ Imejazwa kutoka kwenye programu yako iliyopo. Sasisha toleo na orodha ya mabadiliko!
+publish-name = Jina
+publish-name-placeholder = Mchezo Wangu Mzuri
+publish-description = Maelezo
+publish-description-placeholder = Mstari mmoja au miwili kuhusu ni nini
+publish-version = Toleo
+publish-version-fixed = Toleo jipya ni upakiaji mpya
+publish-kind = Aina
+publish-kind-game = Mchezo
+publish-kind-app = Programu
+publish-plays-with = Hutumika Kwa
+publish-touch = Mguso
+publish-controller = Kidhibiti
+publish-keyboard = Kibodi
+publish-plays-with-hint = Vifaa vyenye vitu hivi hupendekezewa, na simu zinahitaji Mguso ili ionekane.
+publish-categories = Kategoria
+publish-categories-placeholder = multiplayer, arcade, 2d
+publish-categories-hint = Zitenganishwe kwa koma
+publish-developer = Msanidi
+publish-developer-placeholder = Nani aliitengeneza
+publish-source = Chanzo au Tovuti
+publish-whats-new = Mapya
+publish-whats-new-placeholder = Kilichobadilika kwenye toleo hili
+publish-permissions = Ruhusa
+publish-permissions-hint = Kila moja huombwa wakati wa kuanza mara ya kwanza. Ziache zote zimezimwa isipokuwa programu inahitaji moja.
+
+publish-submit = Chapisha
+publish-submitting = Inachapisha…
+publish-save = Hifadhi Mabadiliko
+publish-saving = Inahifadhi…
+publish-need-id = Kitambulisho cha Programu kinahitajika
+publish-need-name = Jina linahitajika
+publish-need-name-edit = Orodha inahitaji jina
+publish-updated = Orodha Imesasishwa
+publish-done = Imechapishwa!
+publish-done-text = { $name } imechapishwa kwenye Duka la Programu.
+publish-failed = Imeshindwa kuchapisha: { $error }

@@ -66,7 +66,7 @@ roles-perm-move = Переміщувати учасників
 roles-perm-mention-everyone = Згадувати @everyone
     .desc = Сповіщати всіх одразу та згадувати будь-яку роль.
 roles-perm-change-nickname = Змінювати псевдонім
-    .desc = Обирати, як їх називають у цій спільноті.
+    .desc = Обирати, як вас називають у цій спільноті.
 
 ## The groups the permissions are listed under
 

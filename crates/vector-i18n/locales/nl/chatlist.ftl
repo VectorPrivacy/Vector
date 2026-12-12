@@ -33,7 +33,7 @@ chats-preview-file = Bestand verstuurd
 chats-preview-sending = Versturen...
 chats-preview-payment = PIVX-betaling verstuurd
 chats-preview-sent = { $kind } verstuurd
-chats-preview-invite = Community-uitnodiging
+chats-preview-invite = Communityuitnodiging
 chats-preview-mine = Jij: { $body }
 
 ## How long ago a chat was active, in its row: short forms

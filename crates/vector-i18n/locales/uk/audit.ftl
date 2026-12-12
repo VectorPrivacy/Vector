@@ -54,13 +54,15 @@ audit-message-unpin = { $actor }: відкріплено повідомленн�
 audit-pins-update = { $actor }: змінено закріплені повідомлення у { $channel }
 audit-message-delete = { $actor }: видалено повідомлення від { $author } у { $channel }
 audit-invite-create = { $count ->
-    [one] { $actor }: створено запрошення
+    [1] { $actor }: створено запрошення
+    [one] { $actor }: створено { $count } запрошення
     [few] { $actor }: створено { $count } запрошення
     [many] { $actor }: створено { $count } запрошень
    *[other] { $actor }: створено { $count } запрошення
 }
 audit-invite-delete = { $count ->
-    [one] { $actor }: відкликано запрошення
+    [1] { $actor }: відкликано запрошення
+    [one] { $actor }: відкликано { $count } запрошення
     [few] { $actor }: відкликано { $count } запрошення
     [many] { $actor }: відкликано { $count } запрошень
    *[other] { $actor }: відкликано { $count } запрошення
