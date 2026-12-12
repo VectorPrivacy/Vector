@@ -13,6 +13,11 @@ use crate::{
 static SHADOW_COVERS: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(|| std::env::var_os("VECTOR_SHADOW_COVERS").is_none_or(|v| v != "0"));
 
+/// A picture half under an opaque fill is cut where the fill starts (`VECTOR_MEDIA_LIDS=0`: the
+/// window draws it whole when anything else is on the fill).
+static LIDS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_MEDIA_LIDS").is_none_or(|v| v != "0"));
+
 /// Past this many pixels a fill drawn over a picture is cheaper left to the GPU.
 const MAX_COVER_PIXELS: i32 = 1 << 18;
 
@@ -151,7 +156,8 @@ pub(crate) fn place(
         return no("uneven corners");
     }
     let mask = &s.content_mask;
-    let visible = s.bounds.intersect(&mask.bounds);
+    let clip = under_lids(scene, index, ix, s.bounds.intersect(&mask.bounds));
+    let visible = s.bounds.intersect(&clip);
     if visible.is_empty() {
         return no("masked out");
     }
@@ -241,7 +247,7 @@ pub(crate) fn place(
             id,
             bounds: s.bounds,
             source,
-            clip: mask.bounds,
+            clip,
             corner_radius: c.top_left.0,
             opacity: s.opacity,
             size: frame_size,
@@ -253,6 +259,40 @@ pub(crate) fn place(
         above,
         last_cover,
     })
+}
+
+/// `visible`, where sprite `ix` shows, less what opaque fills drawn after it hide along a whole
+/// side (a header or composer a list scrolls under): a layer cut there leaves the window's own
+/// drawing of the fill, and of whatever is on it, in sight.
+fn under_lids(scene: &Scene, index: &Index, ix: usize, visible: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+    if !*LIDS || visible.is_empty() {
+        return visible;
+    }
+    let order = scene.polychrome_sprites[ix].order;
+    let (l, r) = (visible.origin.x.0, visible.origin.x.0 + visible.size.width.0);
+    let (mut t, mut b) = (visible.origin.y.0, visible.origin.y.0 + visible.size.height.0);
+    let lids: smallvec::SmallVec<[(f32, f32); 4]> = index
+        .near(Kind::Quad, visible)
+        .iter()
+        .map(|&i| &scene.quads[i as usize])
+        .filter(|q| q.order > order)
+        .filter_map(Quad::opaque_rect)
+        .filter(|o| o.origin.x.0 <= l && o.origin.x.0 + o.size.width.0 >= r)
+        .map(|o| (o.origin.y.0, o.origin.y.0 + o.size.height.0))
+        .collect();
+    // Each cut can bring another lid to the edge.
+    for _ in 0..lids.len() {
+        for &(top, bottom) in &lids {
+            if top <= t && bottom > t {
+                t = bottom.min(b);
+            }
+            if bottom >= b && top < b {
+                b = top.max(t);
+            }
+        }
+    }
+    let origin = point(visible.origin.x, ScaledPixels(t));
+    Bounds { origin, size: size(visible.size.width, ScaledPixels(b - t)) }
 }
 
 /// Sprite `ix` as a compositor layer below the window, which punches the sprite's hole for
@@ -719,4 +759,79 @@ fn fade_alpha(p: [f32; 2], mask: &ContentMask<ScaledPixels>) -> f32 {
         alpha *= ((f.right.0 - p[0]) / f.right_len.0).clamp(0., 1.);
     }
     alpha
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AtlasTextureId, AtlasTextureKind, AtlasTile, TileId, hsla};
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
+        Bounds { origin: point(ScaledPixels(x), ScaledPixels(y)), size: size(ScaledPixels(w), ScaledPixels(h)) }
+    }
+
+    fn mask() -> ContentMask<ScaledPixels> {
+        ContentMask { bounds: rect(0., 0., 1000., 1000.), ..Default::default() }
+    }
+
+    /// A 100 px picture at (200, 100), and `quads` drawn after it.
+    fn scene(quads: Vec<Quad>) -> Scene {
+        let mut scene = Scene::default();
+        scene.polychrome_sprites.push(crate::PolychromeSprite {
+            order: 1,
+            hole: 0,
+            tile: AtlasTile {
+                texture_id: AtlasTextureId { index: 0, kind: AtlasTextureKind::Polychrome },
+                tile_id: TileId(0),
+                padding: 0,
+                bounds: Bounds { origin: point(DevicePixels(0), DevicePixels(0)), size: size(DevicePixels(100), DevicePixels(100)) },
+            },
+            grayscale: false.into(),
+            opacity: 1.,
+            bounds: rect(200., 100., 100., 100.),
+            content_mask: mask(),
+            corner_radii: Default::default(),
+        });
+        scene.quads = quads;
+        scene
+    }
+
+    fn fill(bounds: Bounds<ScaledPixels>, alpha: f32) -> Quad {
+        Quad { order: 2, bounds, content_mask: mask(), background: hsla(0., 0., 0., alpha).into(), ..Default::default() }
+    }
+
+    fn cut(quads: Vec<Quad>) -> (f32, f32) {
+        let scene = scene(quads);
+        let b = under_lids(&scene, &Index::new(&scene), 0, rect(200., 100., 100., 100.));
+        (b.origin.y.0, b.origin.y.0 + b.size.height.0)
+    }
+
+    #[test]
+    fn a_picture_is_cut_where_an_opaque_bar_hides_its_end() {
+        assert_eq!(cut(vec![]), (100., 200.));
+        assert_eq!(cut(vec![fill(rect(0., 0., 1000., 140.), 1.)]), (140., 200.));
+        assert_eq!(cut(vec![fill(rect(0., 170., 1000., 300.), 1.)]), (100., 170.));
+        // One bar under another, in either order.
+        let (a, b) = (rect(0., 0., 1000., 120.), rect(0., 120., 1000., 30.));
+        assert_eq!(cut(vec![fill(a, 1.), fill(b, 1.)]), (150., 200.));
+        assert_eq!(cut(vec![fill(b, 1.), fill(a, 1.)]), (150., 200.));
+        // A row the bar half covers stays.
+        assert_eq!(cut(vec![fill(rect(0., 0., 1000., 140.5), 1.)]), (140., 200.));
+        // Hidden whole.
+        let (t, b) = cut(vec![fill(rect(0., 0., 1000., 500.), 1.)]);
+        assert!(b <= t);
+    }
+
+    #[test]
+    fn only_what_truly_hides_an_end_cuts_it() {
+        let whole = (100., 200.);
+        assert_eq!(cut(vec![fill(rect(0., 0., 1000., 140.), 0.9)]), whole, "see-through");
+        assert_eq!(cut(vec![fill(rect(0., 120., 1000., 30.), 1.)]), whole, "across its middle");
+        assert_eq!(cut(vec![fill(rect(0., 0., 250., 140.), 1.)]), whole, "over half its width");
+        let under = Quad { order: 0, ..fill(rect(0., 0., 1000., 140.), 1.) };
+        assert_eq!(cut(vec![under]), whole, "drawn before it");
+        let mut round = fill(rect(190., 0., 120., 140.), 1.);
+        round.corner_radii.bottom_left = ScaledPixels(20.);
+        assert_eq!(cut(vec![round]), (120., 200.), "only down to where its corner starts");
+    }
 }

@@ -84,6 +84,12 @@ pub struct Job {
 }
 
 impl Wallpaper {
+    /// Bytes its bakes and decoded pictures hold.
+    pub fn held(&self) -> usize {
+        self.shown.iter().chain(&self.recent).map(|(_, i)| i.held_bytes()).sum::<usize>()
+            + self.decoded.iter().map(|(_, i)| i.as_raw().len()).sum::<usize>()
+    }
+
     /// The image to paint for `want`: the one baked for it, or the last while it bakes.
     pub fn image(&self, want: Option<&Key>) -> Option<Arc<RenderImage>> {
         let want = want?;

@@ -47,6 +47,8 @@ pub enum ImageFrame {
     Indexed(IndexedFrame),
     /// Opaque pixels without their alpha byte: three quarters of the bytes.
     Bgr(BgrFrame),
+    /// One of an animation's frames, packed together without loss: see [`crate::pack_frames`].
+    Packed(crate::packed::PackedFrame),
     /// A decoder's 4:2:0 picture, converted by the GPU straight into the atlas.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     Yuv(YuvFrame),
@@ -124,6 +126,7 @@ impl ImageFrame {
             ImageFrame::Bgra(f) => f.buffer().dimensions(),
             ImageFrame::Indexed(f) => (f.width, f.height),
             ImageFrame::Bgr(f) => (f.width, f.height),
+            ImageFrame::Packed(f) => (f.strip.width, f.strip.height),
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             ImageFrame::Yuv(f) => (f.width, f.height),
         }
@@ -135,6 +138,7 @@ impl ImageFrame {
             ImageFrame::Bgra(f) => f.delay(),
             ImageFrame::Indexed(f) => f.delay,
             ImageFrame::Bgr(f) => f.delay,
+            ImageFrame::Packed(f) => f.delay,
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             ImageFrame::Yuv(_) => Delay::from_numer_denom_ms(0, 1),
         }
@@ -146,6 +150,7 @@ impl ImageFrame {
             ImageFrame::Bgra(f) => *f = Frame::from_parts(std::mem::take(f.buffer_mut()), 0, 0, delay),
             ImageFrame::Indexed(f) => f.delay = delay,
             ImageFrame::Bgr(f) => f.delay = delay,
+            ImageFrame::Packed(f) => f.delay = delay,
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             ImageFrame::Yuv(_) => {}
         }
@@ -157,6 +162,7 @@ impl ImageFrame {
             ImageFrame::Bgra(f) => opaque(f.buffer().as_raw()),
             ImageFrame::Indexed(f) => f.palette.iter().all(|c| c.to_ne_bytes()[3] == 0xff),
             ImageFrame::Bgr(_) => true,
+            ImageFrame::Packed(f) => f.strip.is_opaque(),
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             ImageFrame::Yuv(_) => true,
         }
@@ -168,8 +174,40 @@ impl ImageFrame {
             ImageFrame::Bgra(f) => f.buffer().as_raw().len(),
             ImageFrame::Indexed(f) => f.indices.len() + f.palette.len() * 4,
             ImageFrame::Bgr(f) => f.pixels.len(),
+            ImageFrame::Packed(f) => f.strip.held_bytes(f.index),
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             ImageFrame::Yuv(_) => 0,
+        }
+    }
+
+    /// A frame out of its strip, held on its own; any other as it is.
+    pub fn repack(self) -> Self {
+        match &self {
+            ImageFrame::Packed(f) => {
+                let (w, h) = self.dimensions();
+                match image::RgbaImage::from_raw(w, h, f.strip.unpack_bgra(f.index)) {
+                    Some(buf) => Self::compact(Frame::from_parts(buf, 0, 0, f.delay)),
+                    None => self,
+                }
+            }
+            _ => self,
+        }
+    }
+
+    /// Whether the frame can join a packed strip.
+    pub(crate) fn packs(&self) -> bool {
+        matches!(self, ImageFrame::Bgra(_) | ImageFrame::Indexed(_) | ImageFrame::Bgr(_))
+    }
+
+    /// The frame's BGRA pixels; `None` for one only the GPU converts.
+    pub(crate) fn bgra(&self) -> Option<Cow<'_, [u8]>> {
+        match self {
+            ImageFrame::Bgra(f) => Some(Cow::Borrowed(f.buffer().as_raw().as_slice())),
+            ImageFrame::Indexed(f) => Some(Cow::Owned(f.expand())),
+            ImageFrame::Bgr(f) => Some(Cow::Owned(f.expand())),
+            ImageFrame::Packed(f) => Some(Cow::Owned(f.strip.unpack_bgra(f.index))),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            ImageFrame::Yuv(_) => None,
         }
     }
 }
@@ -328,27 +366,33 @@ impl RenderImage {
         }
     }
 
-    /// A frame as held, for a compositor layer to write out in one pass.
-    pub fn media_frame(&self, frame_index: usize) -> Option<crate::MediaFrame<'_>> {
-        self.data.get(frame_index).and_then(|frame| match frame {
-            ImageFrame::Bgra(f) => Some(crate::MediaFrame::Bgra(f.buffer().as_raw().as_slice())),
-            ImageFrame::Indexed(f) => Some(crate::MediaFrame::Indexed { palette: &f.palette, indices: &f.indices }),
-            ImageFrame::Bgr(f) => Some(crate::MediaFrame::Bgr(&f.pixels)),
+    /// An animation's frames, held packed where that is well worth it.
+    pub fn animation(frames: Vec<ImageFrame>) -> Self {
+        Self::from_frames(crate::packed::pack(frames).into())
+    }
+
+    /// `show` given a frame as held, for a compositor layer to write out in one pass.
+    pub fn with_media_frame<R>(&self, frame_index: usize, show: impl FnOnce(crate::MediaFrame<'_>) -> R) -> Option<R> {
+        Some(match self.data.get(frame_index)? {
+            ImageFrame::Bgra(f) => show(crate::MediaFrame::Bgra(f.buffer().as_raw().as_slice())),
+            ImageFrame::Indexed(f) => show(crate::MediaFrame::Indexed { palette: &f.palette, indices: &f.indices }),
+            ImageFrame::Bgr(f) => show(crate::MediaFrame::Bgr(&f.pixels)),
+            ImageFrame::Packed(f) => {
+                let mut pixels = crate::packed::frame_buffer();
+                f.strip.unpack(f.index, &mut pixels);
+                let shown = show(if f.strip.is_opaque() { crate::MediaFrame::Bgr(&pixels) } else { crate::MediaFrame::Bgra(&pixels) });
+                crate::packed::keep_frame_buffer(pixels);
+                shown
+            }
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            ImageFrame::Yuv(_) => None,
+            ImageFrame::Yuv(_) => return None,
         })
     }
 
-    /// A frame's BGRA pixels: borrowed when held so, expanded from its palette otherwise. None
-    /// for one only the GPU converts.
+    /// A frame's BGRA pixels: borrowed when held so, expanded otherwise. None for one only the
+    /// GPU converts.
     pub fn as_bytes(&self, frame_index: usize) -> Option<Cow<'_, [u8]>> {
-        self.data.get(frame_index).and_then(|frame| match frame {
-            ImageFrame::Bgra(f) => Some(Cow::Borrowed(f.buffer().as_raw().as_slice())),
-            ImageFrame::Indexed(f) => Some(Cow::Owned(f.expand())),
-            ImageFrame::Bgr(f) => Some(Cow::Owned(f.expand())),
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            ImageFrame::Yuv(_) => None,
-        })
+        self.data.get(frame_index)?.bgra()
     }
 
     /// The frame as a decoder's picture, where the GPU converts it.
@@ -360,6 +404,11 @@ impl RenderImage {
         }
     }
 
+    /// The frames, a packed strip by its first alone: what shows in any of them is the strip's.
+    fn distinct(&self) -> impl Iterator<Item = &ImageFrame> {
+        self.data.iter().filter(|f| !matches!(f, ImageFrame::Packed(p) if p.index > 0))
+    }
+
     /// Bytes the frames hold.
     pub fn held_bytes(&self) -> usize {
         self.data.iter().map(ImageFrame::held_bytes).sum()
@@ -368,7 +417,7 @@ impl RenderImage {
     /// Whether every frame is fully transparent over pixels `[x0, x1) × [y0, y1)`, clamped to
     /// the frame.
     pub fn clear_in(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
-        self.data.iter().all(|frame| {
+        self.distinct().all(|frame| {
             let (w, h) = frame.dimensions();
             let (x0, x1) = (x0.clamp(0, w as i32) as usize, x1.clamp(0, w as i32) as usize);
             let (y0, y1) = (y0.clamp(0, h as i32) as usize, y1.clamp(0, h as i32) as usize);
@@ -382,6 +431,7 @@ impl RenderImage {
                     (x0..x1).all(|x| f.palette[f.indices[y * w + x] as usize].to_ne_bytes()[3] == 0)
                 }),
                 ImageFrame::Bgr(_) => x0 >= x1 || y0 >= y1,
+                ImageFrame::Packed(f) => (y0..y1).all(|y| (x0..x1).all(|x| f.strip.clear(x, y))),
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
                 ImageFrame::Yuv(_) => x0 >= x1 || y0 >= y1,
             }
@@ -392,7 +442,7 @@ impl RenderImage {
     /// frame that is not fully transparent, as `[left, top, right, bottom)`; `None` if none is.
     pub fn ink(&self) -> Option<[u32; 4]> {
         let mut ink: Option<[u32; 4]> = None;
-        for frame in &self.data {
+        for frame in self.distinct() {
             let (w, h) = frame.dimensions();
             let clear: Box<dyn Fn(u32, u32) -> bool + '_> = match frame {
                 ImageFrame::Bgra(f) => {
@@ -408,6 +458,7 @@ impl RenderImage {
                     Box::new(move |x, y| clear[indices[y as usize * w as usize + x as usize] as usize])
                 }
                 ImageFrame::Bgr(_) => Box::new(|_, _| false),
+                ImageFrame::Packed(f) => Box::new(move |x, y| f.strip.clear(x as usize, y as usize)),
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
                 ImageFrame::Yuv(_) => Box::new(|_, _| false),
             };

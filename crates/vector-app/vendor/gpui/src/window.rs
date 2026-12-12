@@ -6447,8 +6447,8 @@ impl Window {
         self.platform_window.set_media_layers(&layers);
         draw_stats::probe_since("set_media_layers", probe);
         for (id, data, frame) in fresh {
-            if let Some(pixels) = data.media_frame(frame) {
-                self.platform_window.show_media_frame_keyed(id, frame_key(&data, frame), pixels);
+            let key = frame_key(&data, frame);
+            if data.with_media_frame(frame, |pixels| self.platform_window.show_media_frame_keyed(id, key, pixels)).is_some() {
                 self.media_frames.insert(id, (data.id, frame));
                 frame_trace::shown(id, &data, frame);
             }
@@ -6468,9 +6468,9 @@ impl Window {
                 continue;
             }
             if let Some(id) = r.media {
-                if let Some(frame) = now.media_frame(0) {
-                    let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame_keyed(id, frame_key(&now, 0), frame);
+                let probe = draw_stats::probe_start();
+                let key = frame_key(&now, 0);
+                if now.with_media_frame(0, |frame| self.platform_window.show_media_frame_keyed(id, key, frame)).is_some() {
                     draw_stats::probe_since("show_media_frame", probe);
                     self.media_frames.insert(id, (now.id, 0));
                 }
@@ -7178,13 +7178,14 @@ impl Window {
             if let Some(id) = r.media {
                 // What the layer holds, not the record: a rebuild may have moved the record on.
                 if self.media_frames.get(&id) != Some(&(r.data.id, ix))
-                    && let Some(frame) = r.data.media_frame(ix)
                 {
                     let probe = draw_stats::probe_start();
-                    self.platform_window.show_media_frame_keyed(id, frame_key(&r.data, ix), frame);
-                    draw_stats::probe_since("show_media_frame", probe);
-                    self.media_frames.insert(id, (r.data.id, ix));
-                    frame_trace::shown(id, &r.data, ix);
+                    let key = frame_key(&r.data, ix);
+                    if r.data.with_media_frame(ix, |frame| self.platform_window.show_media_frame_keyed(id, key, frame)).is_some() {
+                        draw_stats::probe_since("show_media_frame", probe);
+                        self.media_frames.insert(id, (r.data.id, ix));
+                        frame_trace::shown(id, &r.data, ix);
+                    }
                 }
                 r.shown = ix;
             } else if ix != shown {

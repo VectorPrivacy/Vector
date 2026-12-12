@@ -767,6 +767,9 @@ fn author_of(ctx: &Ctx, m: &Message) -> String {
     }
 }
 
+/// The side of an emoji sent alone, in points.
+const JUMBO: f32 = 50.;
+
 enum Jumbo {
     Stock(SharedString),
     /// A tagged `:shortcode:`, drawn once it has loaded.
@@ -777,7 +780,7 @@ enum Jumbo {
 
 /// `.dmsg-emoji-only`: one to six emoji, stock or the message's own `:shortcode:`s, and nothing else.
 fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
-    let custom = custom_emoji_at(ctx.store, ctx.media, &m.emoji_tags, true);
+    let custom = custom_emoji(ctx.store, ctx.media, &m.emoji_tags);
     let mut out = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
@@ -807,8 +810,7 @@ fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
             }
         }
         if let Some(code) = code {
-            // A close-up: the jumbo lookup takes no text box.
-            match custom.as_ref().and_then(|f| f(code, 0.))? {
+            match custom.as_ref().and_then(|f| f(code, crate::media::text_box(JUMBO)))? {
                 crate::media::Custom::Ready(image) => out.push(Jumbo::Custom(Some(image))),
                 crate::media::Custom::Pending => out.push(Jumbo::Custom(None)),
                 crate::media::Custom::Missing(_) => return None,
@@ -871,22 +873,10 @@ pub fn custom_emoji<'a>(
     media: &'a std::cell::RefCell<crate::media::Media>,
     tags: &'a [vector_core::types::EmojiTag],
 ) -> Option<impl Fn(&str, f32) -> Option<crate::media::Custom> + 'a> {
-    custom_emoji_at(store, media, tags, false)
-}
-
-/// [`custom_emoji`], `big` for a jumbo row's close-up rather than text size.
-fn custom_emoji_at<'a>(
-    store: &'a Store,
-    media: &'a std::cell::RefCell<crate::media::Media>,
-    tags: &'a [vector_core::types::EmojiTag],
-    big: bool,
-) -> Option<impl Fn(&str, f32) -> Option<crate::media::Custom> + 'a> {
     (!tags.is_empty()).then(move || {
         move |code: &str, pt: f32| {
             let tag = tags.iter().find(|t| t.shortcode == code)?;
-            let src = emoji_source(store, &tag.url);
-            let mut media = media.borrow_mut();
-            Some(if big { media.custom(&src, false) } else { media.custom_text(&src, pt) })
+            Some(media.borrow_mut().custom_text(&emoji_source(store, &tag.url), pt))
         }
     })
 }
@@ -1006,7 +996,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                 }
                 Jumbo::Stock(src) => img(src).size(px(50.)).flex_shrink_0().into_any_element(),
                 Jumbo::Custom(Some(image)) => img(gpui::ImageSource::Render(image))
-                    .size(px(50.))
+                    .size(px(crate::media::text_box(JUMBO)))
                     .object_fit(gpui::ObjectFit::Contain)
                     .flex_shrink_0()
                     .into_any_element(),
