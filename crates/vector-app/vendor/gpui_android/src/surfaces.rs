@@ -222,7 +222,7 @@ unsafe extern "C" fn completed(context: *mut c_void, stats: *mut Stats) {
     let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: CLOCK_MONOTONIC, the clock the latch time is on.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
-    let now_ns = now.tv_sec * 1_000_000_000 + now.tv_nsec;
+    let now_ns = i64::from(now.tv_sec) * 1_000_000_000 + i64::from(now.tv_nsec);
     let since_submit = c.submitted.elapsed().as_nanos() as i64;
     // Latch relative to the submit: how long after it the frame reached the screen's next pass.
     let latency = since_submit - (now_ns - latch).max(0);

@@ -58,8 +58,8 @@ jobs:
           echo "id=$ID" >> $GITHUB_OUTPUT
           echo "prerelease=$PRE" >> $GITHUB_OUTPUT
 
-  # Android APKs: the ARM pair (and the universal fallback) alongside x86_64 for Chromebooks and
-  # emulators, which ships as its own APK so the universal one doesn't grow.
+  # Android APKs, under the names every earlier sideloaded copy's updater fetches: the ARM pair and
+  # the universal fallback, plus x86_64 for Chromebooks and emulators as its own APK.
   publish-android:
     needs: release
     permissions:
@@ -69,18 +69,15 @@ jobs:
       matrix:
         include:
           - abis: arm
-            targets: --target aarch64 --target armv7
+            gradle: arm64-v8a,armeabi-v7a
           - abis: x86_64
-            targets: --target x86_64
-    runs-on: ubuntu-22.04
-
+            gradle: x86_64
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: crates/vector-app/android
     steps:
       - uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
@@ -95,30 +92,23 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android NDK
+      # Google's copy of Maven Central ahead of every repository: Central's CDN answers some
+      # runners 404.
+      - name: Maven mirror
         run: |
-          sdkmanager --install "ndk;29.0.14206865"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
-
-      - name: Install frontend dependencies
-        run: npm ci
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          beforeSettings { settings ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              settings.pluginManagement.repositories.maven { url = mirror }
+              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
+          }
+          EOF
 
       - name: Setup Android signing
         run: |
-          # Decode the keystore from base64 secret
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > $HOME/upload-keystore.jks
-
-          # Create keystore.properties file for Gradle
-          cat > src-tauri/gen/android/keystore.properties << EOF
+          cat > keystore.properties << EOF
           storeFile=$HOME/upload-keystore.jks
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -126,40 +116,48 @@ jobs:
 
       # Once more on a failure, compiled crates kept: a flake this late would cost the whole job.
       - name: Build Android APK
-        run: npx tauri android build --apk ${{ matrix.targets }} || npx tauri android build --apk ${{ matrix.targets }}
-        env:
-          NDK_HOME: ${{ env.NDK_HOME }}
-
-      - name: Fingerprint the native libraries
-        run: sha256sum src-tauri/target/*/release/libvector_lib.so
-
-      # The abi-splits config emits one APK per ARM ABI plus a universal fallback. Built alone,
-      # x86_64 is the only ABI in its universal APK, which ships under its own name.
-      - name: Collect split APKs
         run: |
-          OUT=src-tauri/gen/android/app/build/outputs/apk/universal/release
+          build() { ./gradlew --no-daemon :app:assembleRelease -PvectorAbis=${{ matrix.gradle }} -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"; }
+          build || build
+
+      - name: Collect APKs
+        run: |
+          OUT=app/build/outputs/apk/release
           if [ "${{ matrix.abis }}" = x86_64 ]; then
-            mv "$OUT/app-universal-universal-release.apk" "$OUT/Vector-x86_64.apk"
+            mv "$OUT/app-release.apk" "$OUT/Vector-x86_64.apk"
           else
-            mv "$OUT/app-universal-arm64-v8a-release.apk"   "$OUT/Vector-arm64-v8a.apk"
-            mv "$OUT/app-universal-armeabi-v7a-release.apk" "$OUT/Vector-armeabi-v7a.apk"
-            mv "$OUT/app-universal-universal-release.apk"   "$OUT/Vector.apk"
+            mv "$OUT/app-arm64-v8a-release.apk"   "$OUT/Vector-arm64-v8a.apk"
+            mv "$OUT/app-armeabi-v7a-release.apk" "$OUT/Vector-armeabi-v7a.apk"
+            mv "$OUT/app-universal-release.apk"   "$OUT/Vector.apk"
           fi
           ls -lh "$OUT"/Vector*.apk
 
-      # Upload-only via the gh CLI: it must never PATCH release fields. The old
-      # softprops step carried `draft: true`, and once the release was published
-      # the (floating) @v2 action started trying to flip it BACK to draft — an
-      # operation the Actions token is refused ("Resource not accessible by
-      # integration"), failing the whole job. Uploading assets works on drafts
-      # and published releases alike.
+      # Android installs an update only over a copy signed by the same certificate: every APK must
+      # carry the one the newest stable release's APKs carry.
+      - name: Same signer as the installed base
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern Vector.apk --output "$RUNNER_TEMP/base.apk"
+          cert() { "$BT/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1; }
+          want=$(cert "$RUNNER_TEMP/base.apk")
+          [ -n "$want" ] || { echo "no certificate read from the stable release's APK"; exit 1; }
+          for apk in app/build/outputs/apk/release/Vector*.apk; do
+            got=$(cert "$apk")
+            echo "$apk $got"
+            [ "$got" = "$want" ] || { echo "$apk is signed by $got, installs carry $want"; exit 1; }
+          done
+
+      # Upload-only via the gh CLI: it must never PATCH release fields (the Actions token is refused
+      # flipping a published release back to draft).
       - name: Upload APKs to Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for attempt in 1 2 3; do
             gh release upload "${{ needs.release.outputs.tag }}" \
-              src-tauri/gen/android/app/build/outputs/apk/universal/release/Vector*.apk \
+              app/build/outputs/apk/release/Vector*.apk \
               --clobber --repo "$GITHUB_REPOSITORY" && exit 0
             sleep $((attempt * 15))
           done

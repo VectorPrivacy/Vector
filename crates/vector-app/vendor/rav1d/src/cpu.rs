@@ -170,15 +170,21 @@ impl CpuFlags {
             }
         }
 
-        #[cfg(target_arch = "arm")]
+        // `is_arm_feature_detected!` is nightly-only; the kernel's hwcap bits say the same.
+        #[cfg(all(target_arch = "arm", any(target_os = "linux", target_os = "android")))]
         {
-            if std::arch::is_arm_feature_detected!("neon") {
+            // SAFETY: getauxval reads the process's auxiliary vector and has no preconditions.
+            let hwcap = unsafe { libc::getauxval(libc::AT_HWCAP) };
+            const NEON: libc::c_ulong = 1 << 12;
+            const ASIMDDP: libc::c_ulong = 1 << 24;
+            const I8MM: libc::c_ulong = 1 << 27;
+            if hwcap & NEON != 0 {
                 flags |= Self::NEON;
             }
-            if std::arch::is_arm_feature_detected!("dotprod") {
+            if hwcap & ASIMDDP != 0 {
                 flags |= Self::DOTPROD;
             }
-            if std::arch::is_arm_feature_detected!("i8mm") {
+            if hwcap & I8MM != 0 {
                 flags |= Self::I8MM;
             }
         }

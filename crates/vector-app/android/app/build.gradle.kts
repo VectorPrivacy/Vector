@@ -27,6 +27,9 @@ fun versionCode(): Int {
 /** F-Droid's flavour carries nothing of Google's and no in-app updater (VECTOR_FDROID, as Tauri's). */
 val fdroid = providers.environmentVariable("VECTOR_FDROID").isPresent
 
+// `-PvectorAbis=arm64-v8a,armeabi-v7a,x86_64`; a phone is arm64 unless told otherwise.
+val wantedAbis = (findProperty("vectorAbis") as String? ?: "arm64-v8a").split(',').map { it.trim() }
+
 android {
     namespace = "io.vectorapp"
     compileSdk = 36
@@ -72,6 +75,15 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    // Several ABIs: one APK each plus a universal one, as a release ships them.
+    splits {
+        abi {
+            isEnable = wantedAbis.size > 1
+            reset()
+            include(*wantedAbis.toTypedArray())
+            isUniversalApk = true
+        }
     }
     // Deflated in the APK: the download is ~2.4x smaller, at the cost of an unpacked copy on install.
     packaging {
@@ -129,6 +141,8 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
                 environment("CXX_$key", File(bin, "${clang}26-clang++$ext").path)
                 environment("AR_$key", File(bin, "llvm-ar").path)
                 environment("CARGO_TARGET_${key.uppercase()}_LINKER", File(bin, "${clang}26-clang$ext").path)
+                // Bindgen needs the NDK headers, or whisper falls back to bindings generated for 64-bit.
+                environment("BINDGEN_EXTRA_CLANG_ARGS_$key", "--sysroot=${sysroot.parentFile.path}")
             }
             val dest = jniLibs.get().dir(abi).asFile.apply { mkdirs() }
             val lib = File(crate, "target/$triple/$outDir/libvector_app.so")
@@ -153,8 +167,6 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
     }
 }
 
-// `-PvectorAbis=arm64-v8a,armeabi-v7a,x86_64`; a phone is arm64 unless told otherwise.
-val wantedAbis = (findProperty("vectorAbis") as String? ?: "arm64-v8a").split(',').map { it.trim() }
 val wantedFeatures = (findProperty("vectorFeatures") as String? ?: "tor,i2p") + if (fdroid) ",fdroid" else ""
 
 androidComponents {
