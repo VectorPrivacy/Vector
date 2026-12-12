@@ -23,6 +23,10 @@ on:
         description: Run only the Windows inline player smoke
         type: boolean
         default: false
+      mem_only:
+        description: Run only the Windows memory measurement
+        type: boolean
+        default: false
   # A release (publish.yaml) builds the updater bundles here, then signs and uploads them itself.
   workflow_call:
     inputs:
@@ -45,7 +49,7 @@ env:
 jobs:
   build:
     # The port's own pull request builds on its pushes already.
-    if: ${{ !inputs.release_tag && !inputs.smoke_only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
+    if: ${{ !inputs.release_tag && !inputs.smoke_only && !inputs.mem_only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
     strategy:
       fail-fast: false
       matrix:
@@ -397,10 +401,81 @@ jobs:
           name: inline-smoke-windows
           path: ${{ runner.temp }}/inline
 
+  # Memory as Task Manager's Memory column reports it, through near-real use on fixtures.
+  mem-windows:
+    if: inputs.mem_only
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: crates/vector-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Prepare the runner
+        shell: pwsh
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true
+          $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
+          echo "CARGO_TARGET_DIR=$drive\t" >> $env:GITHUB_ENV
+
+      - name: Cache Vulkan
+        id: vulkan-cache
+        uses: actions/cache@v5
+        with:
+          path: C:\vcpkg\installed
+          key: vulkan-x64-windows-headers-loader-spirv-tools-glslc
+
+      - name: Install Vulkan SDK
+        if: steps.vulkan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: .
+        run: |
+          vcpkg install vulkan:x64-windows vulkan-headers:x64-windows vulkan-loader:x64-windows spirv-tools:x64-windows
+          Invoke-WebRequest -Uri "https://jskitty.com/glslc.exe" -OutFile "glslc.exe"
+          $vcpkgBin = "C:\vcpkg\installed\x64-windows\bin"
+          New-Item -ItemType Directory -Force -Path $vcpkgBin
+          Move-Item "glslc.exe" "$vcpkgBin\glslc.exe" -Force
+
+      - name: Vulkan environment
+        shell: pwsh
+        run: |
+          $vcpkgBin = "C:\vcpkg\installed\x64-windows\bin"
+          echo "VULKAN_SDK=C:\vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
+          echo "CMAKE_PREFIX_PATH=C:\vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
+          echo "$vcpkgBin" >> $env:GITHUB_PATH
+
+      - name: Fixtures
+        shell: pwsh
+        working-directory: crates/vector-app/reference
+        run: |
+          python -m pip install --quiet pillow
+          python mem_fixtures.py
+
+      - name: Build
+        shell: bash
+        run: |
+          unset VCINSTALLDIR
+          cargo build --locked --profile fastrel --no-default-features --features tor,i2p,devctl
+
+      - name: Measure
+        shell: pwsh
+        working-directory: crates/vector-app/reference
+        run: ./mem_windows.ps1 -Exe "$env:CARGO_TARGET_DIR\fastrel\vector-app.exe" -Out "$env:RUNNER_TEMP\mem"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mem-windows
+          path: ${{ runner.temp }}/mem
+
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
   package:
-    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only && !inputs.mem_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
     strategy:
       fail-fast: false
       matrix:
