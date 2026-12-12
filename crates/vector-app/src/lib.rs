@@ -105,6 +105,7 @@ mod markdown;
 mod marks;
 mod lang;
 mod langnames;
+mod langsetup;
 mod lyrics;
 mod media;
 mod spell;

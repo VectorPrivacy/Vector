@@ -26,6 +26,8 @@ pub struct LoggedIn {
 }
 
 const BG_FADE: f32 = 0.3;
+/// The stage's entrance after the first launch's language setup.
+const ENTER: f32 = 0.4;
 
 impl EventEmitter<LoggedIn> for LoginView {}
 
@@ -147,6 +149,8 @@ pub struct LoginView {
     live: bool,
     /// The system's language, offered once before anything else is chosen.
     offer: Option<LangOffer>,
+    /// Coming in after the first launch's language setup: the stage fades in.
+    entered: Option<Instant>,
     /// The phone's prompt is offered, under this label.
     bio: Option<SharedString>,
     /// Its prompt is up, or the unlock it passed to is running.
@@ -237,6 +241,7 @@ impl LoginView {
             popup_bio_setup: false,
             live: false,
             offer: crate::lang::offer().map(|o| LangOffer { tag: o.tag, name: o.name, busy: None, error: None }),
+            entered: None,
             bio: None,
             bio_busy: false,
             bio_option: None,
@@ -249,6 +254,11 @@ impl LoginView {
             view.start_credential(cred_for(security), window, cx);
         }
         view
+    }
+
+    /// The stage fades in, after a page that stood where it is.
+    pub fn fade_in(&mut self) {
+        self.entered = Some(Instant::now());
     }
 
     /// The welcome screen over a live account, which stays until Create or Login commits.
@@ -1871,6 +1881,14 @@ impl Render for LoginView {
             );
         }
 
+        let entered = self.entered.map_or(1., |at| kit::bezier(0.25, 0.1, 0.25, 1.)((at.elapsed().as_secs_f32() / ENTER).min(1.)));
+        let stage = if entered < 1. {
+            window.request_animation_frame();
+            gpui::zoom(stage).shift(0., 8. * (1. - entered)).opacity(entered).into_any_element()
+        } else {
+            self.entered = None;
+            stage
+        };
         root.child(head(lock_w, lock_h))
         .child(
             // .lg-stage: centred in the window.
@@ -1887,6 +1905,7 @@ impl Render for LoginView {
         .children(account_list)
         // Above the footer's credit and links, clear of the window's own controls; under any sheet.
         .children(self.offer_pill(cx).map(|pill| {
+            let pill = if entered < 1. { gpui::zoom(pill).opacity(entered).into_any_element() } else { pill };
             div().absolute().bottom(px(if stacked { toggle_row + 6. } else { 25. } + 72.)).left_0().right_0().px(px(16.)).flex().justify_center().child(pill)
         }))
         .children(self.net_modal(vw <= 480., cx))
@@ -2016,8 +2035,8 @@ fn bg_toggle(hidden: bool, stacked: bool, vw: f32) -> gpui::Stateful<gpui::Div> 
 }
 
 /// The login frame while the account is found on disk (`.lg-booting`): three dots that fade in
-/// after 0.35 s and pulse in turn.
-pub fn booting(since: Instant, window: &mut Window) -> AnyElement {
+/// after 0.35 s and pulse in turn. A first launch's language setup takes their place.
+pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, window: &mut Window) -> AnyElement {
     let vw = f32::from(window.viewport_size().width);
     let wide = window.viewport_size().width >= px(900.);
     let stacked = vw <= 640.;
@@ -2026,7 +2045,7 @@ pub fn booting(since: Instant, window: &mut Window) -> AnyElement {
     let t = since.elapsed().as_secs_f32();
     let ease = kit::bezier(0.25, 0.1, 0.25, 1.);
     let swing = kit::bezier(0.42, 0., 0.58, 1.);
-    let shown = ease(((t - 0.35) / 0.4).clamp(0., 1.));
+    let shown = ease(((t - 0.35) / 0.4).clamp(0., 1.)) * (1. - setup.map_or(0., |s| (s.entered() * 2.).min(1.)));
     let dots = (shown > 0.).then(|| {
         window.request_animation_frame();
         div().flex().gap(px(8.)).opacity(shown).children([0., 0.15, 0.3].map(|delay: f32| {
@@ -2050,6 +2069,9 @@ pub fn booting(since: Instant, window: &mut Window) -> AnyElement {
         .child(
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().items_center().justify_center().children(dots),
         )
+        .children(setup.map(|s| {
+            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().items_center().justify_center().child(crate::langsetup::center(s, window))
+        }))
         .child(foot(wide, stacked, toggle_row))
         .child(bg_toggle(false, stacked, vw))
         .into_any_element()

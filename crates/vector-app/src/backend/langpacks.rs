@@ -56,9 +56,23 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn trusted() -> PublicKey {
+    #[cfg(feature = "devctl")]
+    if let Some(k) = std::env::var("VECTOR_LANG_SIGNER").ok().and_then(|k| PublicKey::from_hex(&k).ok()) {
+        return k;
+    }
     super::device::get(SIGNER_KEY)
         .and_then(|k| PublicKey::from_hex(&k).ok())
         .unwrap_or_else(|| PublicKey::from_hex(SIGNER).expect("the pinned key is a key"))
+}
+
+/// Where the index and packs come from instead, in devctl builds (`VECTOR_LANG_BASE`): a local
+/// server holding `index.json` and `<sha256>.vpack`, signed by `VECTOR_LANG_SIGNER`.
+fn test_base() -> Option<String> {
+    #[cfg(feature = "devctl")]
+    if let Ok(base) = std::env::var("VECTOR_LANG_BASE") {
+        return Some(base.trim_end_matches('/').to_string());
+    }
+    None
 }
 
 /// The packs folder, and the index cached there. Fixtures have no folder: a devctl build reads
@@ -162,8 +176,9 @@ fn verify(raw: &str, trusted: &PublicKey) -> Result<(Index, u64, PublicKey), Str
 pub async fn refresh() -> Result<Arc<Index>, String> {
     let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?.clone();
     let trusted = trusted();
-    let fetched = match from_release().await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
+    let fetched = match from_release(test_base().map_or_else(|| INDEX_URL.to_string(), |b| format!("{b}/{INDEX_FILE}"))).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))) {
         Ok(v) => v,
+        Err(e) if test_base().is_some() => return Err(e),
         Err(e) => {
             vector_core::log_debug!("[Languages] release: {e}; asking relays");
             from_relays(trusted).await.and_then(|raw| verify(&raw, &trusted).map(|v| (v, raw))).map_err(|_| e)?
@@ -193,9 +208,9 @@ pub async fn refresh() -> Result<Arc<Index>, String> {
     Ok(index)
 }
 
-async fn from_release() -> Result<String, String> {
+async fn from_release(url: String) -> Result<String, String> {
     let client = vector_core::net::shared_http_client();
-    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, INDEX_URL).await.send().await.map_err(|e| e.to_string())?;
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, &url).await.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(crate::t::language_index_status(resp.status().as_u16()).to_string());
     }
@@ -256,10 +271,12 @@ fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> bool {
 /// size, and keeps it. `progress` runs 0 to 1000 as it arrives.
 pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i18n::Pack, String> {
     let dir = DIR.get().ok_or_else(|| crate::t::language_pack_unsaved().to_string())?.clone();
+    let base = test_base();
     let sources = vector_core::blossom_servers::DEFAULT_BLOSSOM_SERVERS
         .iter()
+        .filter(|_| base.is_none())
         .map(|s| format!("{}/{}", s.trim_end_matches('/'), entry.sha256))
-        .chain([format!("{MIRROR}/{}.vpack", entry.sha256)]);
+        .chain([format!("{}/{}.vpack", base.as_deref().unwrap_or(MIRROR), entry.sha256)]);
     let mut last = String::new();
     for url in sources {
         progress.store(0, Ordering::Relaxed);
@@ -286,6 +303,27 @@ pub async fn download(entry: Entry, progress: Arc<AtomicU32>) -> Result<vector_i
         }
     }
     Err(last)
+}
+
+/// A first launch's language, index and pack, given up on after `max`: the welcome screen
+/// never waits on a network that isn't there.
+pub async fn first_launch(tag: &'static str, progress: Arc<AtomicU32>, max: std::time::Duration) -> Result<vector_i18n::Pack, String> {
+    let work = async {
+        vector_core::transport::wait_ready(max).await?;
+        let index = match index().filter(|_| fresh(10 * 60)) {
+            Some(index) => index,
+            None => refresh().await?,
+        };
+        let entry = index.entry(tag).cloned().ok_or_else(|| crate::t::language_not_listed().to_string())?;
+        download(entry, progress).await
+    };
+    match vector_core::rt::time::timeout(max, work).await {
+        Ok(got) => got,
+        Err(_) => {
+            vector_core::log_debug!("[Languages] first launch: {tag} took over {max:?}");
+            Err(crate::t::language_pack_unsaved().to_string())
+        }
+    }
 }
 
 async fn fetch(url: &str, entry: &Entry, progress: &AtomicU32) -> Result<Vec<u8>, String> {
