@@ -1,0 +1,134 @@
+### fa: machine-drafted, awaiting review by native speakers.
+
+call-calling = در حال تماس…
+call-incoming = تماس ورودی
+call-incoming-video = تماس تصویری ورودی
+call-connecting = در حال اتصال…
+call-peer-away = در انتظار بازگشت او…
+call-reconnecting = در حال اتصال مجدد…
+call-status-muted = { $status } · بی‌صدا
+
+call-ended = تماس پایان یافت
+call-ended-declined = رد شد
+call-ended-busy = مشغول
+call-ended-no-answer = بی‌پاسخ
+call-ended-missed = تماس بی‌پاسخ
+call-ended-connect-failed = اتصال برقرار نشد
+call-ended-disconnected = اتصال قطع شد
+call-ended-audio-failed = میکروفون در دسترس نیست
+call-ended-send-failed = دسترسی به رله‌ها ممکن نشد
+call-ended-elsewhere = در دستگاه دیگری پاسخ داده شد
+
+call-mic-off = دسترسی به میکروفون خاموش است
+call-mic-denied-muted = شما بی‌صدا هستید: Vector به میکروفون شما دسترسی ندارد.
+call-no-video = او نمی‌تواند تصویر این دستگاه را دریافت کند
+call-camera-failed = باز کردن دوربین ممکن نشد
+call-screen-failed = اشتراک‌گذاری صفحه ممکن نشد
+call-not-in-call = در تماس نیستید
+
+call-mic-access-title = دسترسی به میکروفون
+call-mic-access-text-macos = Vector به میکروفون شما دسترسی ندارد. در System Settings ← Privacy & Security ← Microphone اجازه دهید و دوباره تلاش کنید.
+call-mic-access-text-windows = Vector به میکروفون شما دسترسی ندارد. در Settings ← Privacy ← Microphone اجازه دهید و دوباره تلاش کنید.
+call-mic-access-text-other = Vector به میکروفون شما دسترسی ندارد. در تنظیمات برنامه‌های دستگاه خود اجازه دهید و دوباره تلاش کنید.
+call-mic-open-settings = باز کردن تنظیمات
+call-mute = بی‌صدا کردن میکروفون
+call-unmute = فعال کردن میکروفون
+call-hang-up = قطع تماس
+call-sound-earpiece = صدا: گوشی
+call-sound-headset = صدا: هدست
+call-sound-speaker = صدا: بلندگو
+call-sound-bluetooth = صدا: بلوتوث
+call-route-unavailable = این گزینه اکنون در دسترس نیست
+call-accept = پذیرفتن
+call-decline = رد کردن
+call-open-channel = باز کردن کانال
+call-their-volume = صدای او
+
+call-quality-excellent = عالی
+call-quality-good = خوب
+call-quality-fair = متوسط
+call-quality-poor = ضعیف
+
+call-your-voice = صدای شما
+call-processing = پردازش صدا
+call-auto-gain = تقویت خودکار
+call-echo-cancel = حذف اکو
+call-noise-suppress = حذف نویز
+call-connection = اتصال
+call-quality = کیفیت
+call-measuring = در حال اندازه‌گیری…
+call-delay = تأخیر
+call-delay-ms = { $ms } میلی‌ثانیه
+call-via-relay = از طریق رله
+call-direct = مستقیم
+call-lost = صدای ازدست‌رفته
+    .tip = لحظه‌هایی که بلندگو مجبور شد جای خالی را پر کند، چون صدا دیر رسید یا نرسید
+call-lost-none = هیچ
+call-lost-under-one = کمتر از ۱٪
+call-bitrate = نرخ بیت
+    .tip = میزان داده‌ای که صدای شما مصرف می‌کند. در اتصال خوب بالا می‌رود و با از دست رفتن بسته‌ها کم می‌شود
+call-bitrate-kbps = { $kbps } کیلوبیت بر ثانیه
+call-bitrate-lowered = کاهش‌یافته، شبکه بسته از دست می‌دهد
+call-bitrate-full = کیفیت کامل
+
+call-graph-measuring = در حال اندازه‌گیری اتصال…
+call-graph-delay = تأخیر، تا { $ms } میلی‌ثانیه
+call-graph-lost = صدای ازدست‌رفته
+call-graph-now = اکنون
+call-graph-ago = { $seconds } ثانیه پیش
+call-graph-lost-none = چیزی از دست نرفته
+call-graph-lost-under-one = کمتر از ۱٪ از دست رفته
+call-graph-lost-percent = { $percent }٪ از دست رفته
+
+call-camera-off = خاموش کردن دوربین
+call-camera-on = روشن کردن دوربین
+call-screen-stop = توقف اشتراک صفحه
+call-screen-share = اشتراک صفحه
+call-waiting-camera = در انتظار دوربین او…
+call-waiting-screen = در انتظار صفحه او…
+call-fill-window = پر کردن پنجره
+call-fill-with-camera = پر کردن پنجره با دوربین او
+call-sharing-screen = { $name } صفحه‌اش را به اشتراک گذاشته است
+call-their-camera-off = دوربین او خاموش است
+call-restore = بازگشت به پنجره تماس (Esc)
+call-swap = جابه‌جایی
+
+call-camera-quality = کیفیت دوربین
+call-screen-quality = کیفیت اشتراک صفحه
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = نرخ فریم
+call-adaptive = خودکار
+call-fps = { $fps } fps
+call-rung-low = کم
+call-rung-medium = متوسط
+call-rung-high = زیاد
+call-rung-best = بهترین
+call-rung-ultra = فوق‌العاده
+call-window = پنجره
+call-window-change = تغییر…
+call-sound = صدا
+call-sound-sharing = در حال اشتراک
+call-sound-not-shared = به اشتراک گذاشته نمی‌شود
+call-sound-permission = نیازمند مجوز سیستم
+call-sound-unavailable = این پنجره صدا ارائه نمی‌کند
+call-their-camera = دوربین او
+call-their-screen = صفحه او
+
+call-share-unavailable = اشتراک صفحه در این سیستم در دسترس نیست
+call-share-entire-screen = کل صفحه
+call-share-screen = صفحه { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = صفحه دیگر در دسترس نیست
+call-share-window-closed = پنجره بسته شد
+call-share-pixel-format = قالب پیکسل این صفحه پشتیبانی نمی‌شود
+call-in-progress = یک تماس در جریان است
+
+call-camera-blocked = دسترسی به دوربین در تنظیمات حریم خصوصی سیستم شما مسدود است
+call-camera-silent = دوربین پاسخی نداد
+call-camera-open-failed = باز کردن دوربین ممکن نشد
+call-share-looking = در جستجوی صفحه‌ها و پنجره‌ها…
+call-share-screens = صفحه‌ها
+call-share-windows = پنجره‌ها
+call-share-something-else = اشتراک چیز دیگر
+call-share-button = اشتراک‌گذاری

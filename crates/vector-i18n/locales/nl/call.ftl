@@ -1,0 +1,158 @@
+### nl: machine-drafted, awaiting review by native speakers.
+
+### A 1:1 call: its window and pill, the controls, and the connection panel.
+
+## What the call is doing, under the other person's name
+
+call-calling = Bellen…
+call-incoming = Inkomend gesprek
+call-incoming-video = Inkomend videogesprek
+call-connecting = Verbinden…
+call-peer-away = Wachten tot de ander terug is…
+call-reconnecting = Opnieuw verbinden…
+call-status-muted = { $status } · gedempt
+
+## Why a call ended
+
+call-ended = Gesprek beëindigd
+call-ended-declined = Geweigerd
+call-ended-busy = In gesprek
+call-ended-no-answer = Geen antwoord
+call-ended-missed = Gemist gesprek
+call-ended-connect-failed = Verbinden mislukt
+call-ended-disconnected = Verbinding verbroken
+call-ended-audio-failed = Microfoon niet beschikbaar
+call-ended-send-failed = Kon de relays niet bereiken
+call-ended-elsewhere = Beantwoord op een ander apparaat
+
+## Controls
+
+call-mic-off = Toegang tot de microfoon staat uit
+call-mic-denied-muted = Je staat gedempt: Vector heeft geen toegang tot je microfoon.
+call-no-video = Ze kunnen geen video ontvangen van dit apparaat
+call-camera-failed = Kon de camera niet openen
+call-screen-failed = Kon het scherm niet delen
+call-not-in-call = Niet in een gesprek
+
+## Asking for the microphone, where the system refused it.
+
+call-mic-access-title = Toegang tot microfoon
+call-mic-access-text-macos = Vector heeft geen toegang tot je microfoon. Sta dit toe in Systeeminstellingen → Privacy en beveiliging → Microfoon en probeer het daarna opnieuw.
+call-mic-access-text-windows = Vector heeft geen toegang tot je microfoon. Sta dit toe in Instellingen → Privacy → Microfoon en probeer het daarna opnieuw.
+call-mic-access-text-other = Vector heeft geen toegang tot je microfoon. Sta dit toe in de app-instellingen van je apparaat en probeer het daarna opnieuw.
+call-mic-open-settings = Instellingen openen
+call-mute = Microfoon dempen
+call-unmute = Microfoon dempen opheffen
+call-hang-up = Ophangen
+call-sound-earpiece = Geluid: Telefoon
+call-sound-headset = Geluid: Headset
+call-sound-speaker = Geluid: Luidspreker
+call-sound-bluetooth = Geluid: Bluetooth
+call-route-unavailable = Dat is nu niet beschikbaar
+call-accept = Opnemen
+call-decline = Weigeren
+call-open-channel = Kanaal openen
+call-their-volume = Hun volume
+
+## How good the connection is
+
+call-quality-excellent = Uitstekend
+call-quality-good = Goed
+call-quality-fair = Redelijk
+call-quality-poor = Slecht
+
+## The connection panel. Section headings are shown in capitals.
+
+call-your-voice = Je stem
+call-processing = Stembewerking
+call-auto-gain = Automatische versterking
+call-echo-cancel = Echo-onderdrukking
+call-noise-suppress = Ruisonderdrukking
+call-connection = Verbinding
+call-quality = Kwaliteit
+call-measuring = Meten…
+call-delay = Vertraging
+call-delay-ms = { $ms } ms
+call-via-relay = via relay
+call-direct = direct
+call-lost = Verloren audio
+    .tip = Momenten die de luidspreker moest opvullen omdat de audio te laat kwam of ontbrak
+call-lost-none = geen
+call-lost-under-one = minder dan 1%
+call-bitrate = Bitrate
+    .tip = Hoeveel data je stem gebruikt. Bij een schone verbinding gaat die omhoog en bij pakketverlies omlaag
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = verlaagd, het netwerk verliest pakketten
+call-bitrate-full = volledige kwaliteit
+
+## The connection graph and the moment under the pointer
+
+call-graph-measuring = De verbinding meten…
+call-graph-delay = vertraging, tot { $ms } ms
+call-graph-lost = verloren audio
+call-graph-now = nu
+call-graph-ago = { $seconds } s geleden
+call-graph-lost-none = niets verloren
+call-graph-lost-under-one = minder dan 1% verloren
+call-graph-lost-percent = { $percent }% verloren
+
+## Cameras and screens
+
+call-camera-off = Camera uitzetten
+call-camera-on = Camera aanzetten
+call-screen-stop = Stoppen met scherm delen
+call-screen-share = Scherm delen
+call-waiting-camera = Wachten op hun camera…
+call-waiting-screen = Wachten op hun scherm…
+call-fill-window = Venster vullen
+call-fill-with-camera = Venster vullen met hun camera
+call-sharing-screen = { $name } deelt een scherm
+call-their-camera-off = Hun camera staat uit
+call-restore = Terug naar het gespreksvenster (Esc)
+call-swap = Wisselen
+
+## The panel's picture blocks. Headings are shown in capitals.
+
+call-camera-quality = Camerakwaliteit
+call-screen-quality = Kwaliteit schermdeling
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = Framesnelheid
+call-adaptive = Adaptief
+call-fps = { $fps } fps
+call-rung-low = Laag
+call-rung-medium = Gemiddeld
+call-rung-high = Hoog
+call-rung-best = Beste
+call-rung-ultra = Ultra
+call-window = Venster
+call-window-change = Wijzigen…
+call-sound = Geluid
+call-sound-sharing = Wordt gedeeld
+call-sound-not-shared = Niet gedeeld
+call-sound-permission = Systeemtoestemming vereist
+call-sound-unavailable = Niet beschikbaar voor dit venster
+call-their-camera = Hun camera
+call-their-screen = Hun scherm
+
+## Choosing what to share
+
+call-share-unavailable = Scherm delen is niet beschikbaar op dit systeem
+call-share-entire-screen = Hele scherm
+call-share-screen = Scherm { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Het scherm is verdwenen
+call-share-window-closed = Het venster is gesloten
+call-share-pixel-format = Het pixelformaat van dit scherm wordt niet ondersteund
+call-in-progress = Er is een gesprek bezig
+
+## The camera
+
+call-camera-blocked = Toegang tot de camera is geblokkeerd in de privacy-instellingen van je systeem
+call-camera-silent = De camera reageerde niet
+call-camera-open-failed = Kon de camera niet openen
+call-share-looking = Schermen en vensters zoeken…
+call-share-screens = Schermen
+call-share-windows = Vensters
+call-share-something-else = Iets anders delen
+call-share-button = Delen

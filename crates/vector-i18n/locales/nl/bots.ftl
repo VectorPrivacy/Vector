@@ -1,0 +1,24 @@
+### nl: machine-drafted, awaiting review by native speakers.
+
+## Pressing a bot's button
+
+bot-failed = Deze interactie is mislukt
+bot-rate-limited = Rustig aan: dat waren veel tikken
+bot-gone = Die knop bestaat niet meer
+
+## A bot's private answer, shown only to the member who pressed
+
+bot-only-you = Alleen jij kunt dit zien
+bot-dismiss = Bericht sluiten
+
+## A bot's pictures, which load only through the media proxy or on request
+
+bot-load-picture = Afbeelding laden van { $host }
+bot-link = Opent { $url }
+
+## A bot's form, which it opens when a button is pressed
+
+bot-form-submit = Verzenden
+bot-form-sending = Verzenden...
+bot-form-unsupported = Dit veld wordt hier nog niet ondersteund
+bot-menu-done = Klaar

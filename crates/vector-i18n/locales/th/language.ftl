@@ -1,0 +1,25 @@
+### th: machine-drafted, awaiting review by native speakers.
+language-name = ไทย
+language-name-english = Thai
+language-built-in = มาพร้อมแอป
+language-detail = { $name } · { $coverage }% · { $size }
+language-detail-installed = { $name } · { $coverage }%
+language-detail-unnamed = { $coverage }% · { $size }
+language-detail-coverage = { $coverage }%
+language-checking = กำลังค้นหาภาษา…
+language-check-failed = โหลดรายการภาษาไม่ได้: { $error }
+language-retry = ลองอีกครั้ง
+language-downloading = กำลังดาวน์โหลด… { $percent }%
+language-download-failed = ดาวน์โหลดไม่ได้: { $error }
+language-help-translate = ช่วยแปล Vector
+language-index-status = รายการภาษาตอบกลับมาว่า { $status }
+language-index-invalid = อ่านรายการภาษาไม่ได้
+language-index-unsigned = รายการภาษานี้ไม่ได้ลงนามโดย Vector
+language-pack-mismatch = ไฟล์ที่ดาวน์โหลดไม่ตรงกับรายการภาษา
+language-pack-unsaved = บันทึกภาษาลงในอุปกรณ์นี้ไม่ได้
+language-not-listed = ยังไม่พร้อมให้ดาวน์โหลด
+language-offer = Vector มีให้ใช้ใน<b>{ $name }</b> ต้องการเปลี่ยนไหม
+language-offer-switch = เปลี่ยน
+language-offer-dismiss = ไม่เป็นไร
+language-setup = กำลังตั้งค่า Vector เป็น<b>{ $name }</b>
+language-setup-done = Vector พร้อมใช้งานใน<b>{ $name }</b>แล้ว
