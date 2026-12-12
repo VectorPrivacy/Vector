@@ -116,7 +116,7 @@ obsolete and the new one as missing. A typo fix keeps its id, and translations s
 
 ## See it in the app
 
-From `crates/vector-gpui`:
+From `crates/vector-app`:
 
 ```bash
 VECTOR_LANG_DIR=../vector-i18n/locales VECTOR_LANG=es cargo run
@@ -150,7 +150,7 @@ cargo run --features sign --bin vector-i18n -- keygen languages.key && gh secret
 ```
 
 That prints the public half, which goes in `SIGNER` in
-`crates/vector-gpui/src/backend/langpacks.rs`. Keep `languages.key` offline as the backup.
+`crates/vector-app/src/backend/langpacks.rs`. Keep `languages.key` offline as the backup.
 
 To move to a new key, CI holds both for one run: the old one in `VECTOR_LANGUAGES_OLD_KEY` signs
 an index naming the new one, and apps that see both trust the new key from then on.

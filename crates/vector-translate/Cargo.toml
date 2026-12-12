@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 description = "On-device message translation: language identification and Firefox Translations models"
 
-# Its own root until it joins the crates workspace with the GPUI client.
+# Its own root until it joins the crates workspace with the client.
 [workspace]
 
 [dependencies]

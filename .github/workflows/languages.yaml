@@ -1,7 +1,7 @@
 name: 'languages'
 # Builds every language in crates/vector-i18n/locales, signs the index with the language key,
 # and publishes both: packs to Blossom and to the `languages` release (by hash), then the index
-# beside them and on Vector's relays. The GPUI client reads releases/download/languages/index.json,
+# beside them and on Vector's relays. Vector reads releases/download/languages/index.json,
 # and the relays when it can't.
 #
 # Nothing is published until the VECTOR_LANGUAGES_KEY secret exists ("Publishing" in

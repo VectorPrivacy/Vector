@@ -37,7 +37,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=$(grep -m1 '^version' crates/vector-gpui/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          VERSION=$(grep -m1 '^version' crates/vector-app/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           TAG="${TAG_PREFIX}v$VERSION"
           PRE=false
           [[ "$VERSION" == *-* ]] && PRE=true
@@ -181,16 +181,16 @@ jobs:
   # asset so `gh attestation verify` ties each file to this workflow and commit.
   # The desktop release: every target and installer type the Tauri client shipped, under its
   # names, so each of its installs updates in place (scripts/updater-manifest.mjs).
-  build-gpui:
+  build-desktop:
     needs: release
     permissions:
       contents: read
-    uses: ./.github/workflows/gpui.yaml
+    uses: ./.github/workflows/desktop.yaml
     with:
       release_tag: ${{ needs.release.outputs.tag }}
 
-  publish-gpui:
-    needs: [release, build-gpui]
+  publish-desktop:
+    needs: [release, build-desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -200,14 +200,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: crates/vector-gpui/Cargo.toml
+          sparse-checkout: crates/vector-app/Cargo.toml
           sparse-checkout-cone-mode: false
 
       # The app compares its own version against the manifest's, so a mismatch would loop updates.
       - name: Version matches the release
         run: |
-          V=$(grep -m1 '^version' crates/vector-gpui/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
-          [ "${TAG#"${TAG_PREFIX}"v}" = "$V" ] || { echo "vector-gpui is $V, the release is $TAG"; exit 1; }
+          V=$(grep -m1 '^version' crates/vector-app/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          [ "${TAG#"${TAG_PREFIX}"v}" = "$V" ] || { echo "vector-app is $V, the release is $TAG"; exit 1; }
 
       - uses: actions/download-artifact@v4
         with:
@@ -232,8 +232,8 @@ jobs:
         run: gh release upload "$TAG" pkg/* --clobber --repo "$GITHUB_REPOSITORY"
 
   checksums:
-    needs: [release, publish-gpui, publish-android, publish-android-fdroid]
-    if: ${{ !cancelled() && needs.publish-gpui.result == 'success' && needs.publish-android.result == 'success' && needs.publish-android-fdroid.result == 'success' }}
+    needs: [release, publish-desktop, publish-android, publish-android-fdroid]
+    if: ${{ !cancelled() && needs.publish-desktop.result == 'success' && needs.publish-android.result == 'success' && needs.publish-android-fdroid.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

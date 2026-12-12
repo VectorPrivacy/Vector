@@ -22,10 +22,10 @@ on:
       - src-tauri/gen/android/**
       - .github/workflows/fdroid.yaml
       - .github/workflows/fdroid-build.yaml
-      - crates/vector-gpui/scripts/fdroid-build.sh
-      - crates/vector-gpui/android/**
-      - crates/vector-gpui/Cargo.toml
-      - crates/vector-gpui/Cargo.lock
+      - crates/vector-app/scripts/fdroid-build.sh
+      - crates/vector-app/android/**
+      - crates/vector-app/Cargo.toml
+      - crates/vector-app/Cargo.lock
 
 permissions:
   contents: read
@@ -88,8 +88,8 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-universal-release-unsigned.apk
           if-no-files-found: error
 
-  # The GPUI client's flavour, from its own recipe: the app v0.6 ships on F-Droid.
-  gpui:
+  # Vector's flavour, from its own recipe: the app v0.6 ships on F-Droid.
+  app:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -122,13 +122,13 @@ jobs:
           EOF
 
       - name: Prepare (network stage)
-        run: crates/vector-gpui/scripts/fdroid-build.sh prepare
+        run: crates/vector-app/scripts/fdroid-build.sh prepare
 
       - name: Build
-        run: crates/vector-gpui/scripts/fdroid-build.sh build
+        run: crates/vector-app/scripts/fdroid-build.sh build
 
       - uses: actions/upload-artifact@v6
         with:
           name: Vector-fdroid-unsigned
-          path: crates/vector-gpui/android/app/build/outputs/apk/release/*.apk
+          path: crates/vector-app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error

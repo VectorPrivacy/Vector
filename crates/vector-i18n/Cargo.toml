@@ -6,7 +6,7 @@ license = "MIT"
 description = "Vector's app text: the built-in en-GB catalogue, language packs, and typed lookups"
 build = "build.rs"
 
-# Its own root until it joins the crates workspace with the GPUI client.
+# Its own root until it joins the crates workspace with the client.
 [workspace]
 
 [dependencies]
