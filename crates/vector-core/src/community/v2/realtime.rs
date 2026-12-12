@@ -516,6 +516,7 @@ fn community_addresses(c: &CommunityV2) -> Vec<PublicKey> {
         out.extend(just_left_writer(ch));
     }
     out.extend(rekey_authors(c));
+    out.extend(crate::components::bot::community_keys(c).map(|k| k.public_key()));
     out
 }
 
@@ -1230,6 +1231,10 @@ pub async fn dispatch_event(event: Event, handler: Arc<dyn InboundEventHandler>)
         let Some(c) = held.route(&event.pubkey) else {
             return;
         };
+        if !durable && crate::components::bot::community_keys(c).is_some_and(|k| k.public_key() == event.pubkey) {
+            crate::components::bot::receive(event, Some(c), &*handler).await;
+            return;
+        }
         {
             let wrap = &event;
             match inbound::dispatch_wrap(&event, c, &my_pk, &*handler) {

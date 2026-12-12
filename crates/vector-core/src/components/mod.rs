@@ -4,6 +4,9 @@
 //! A message carries its tree in one `["vc", <base64url>]` tag beside its text. Clicks and form
 //! answers never ride the chat: see [`interaction`].
 
+pub mod bot;
+mod build;
+pub mod client;
 mod codec;
 mod discord;
 pub mod interaction;

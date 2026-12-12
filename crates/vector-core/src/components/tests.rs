@@ -228,8 +228,9 @@ fn an_answer_opens_only_with_its_reply_key() {
     let wrap = wrap_sealed(&seal, &reply.public_key(), Some(&reply)).unwrap();
     assert_eq!(wrap.pubkey, reply.public_key());
     assert_eq!(wrap.kind, Kind::Custom(KIND_WRAP));
-    let (from, nonce, resp) = open_response(&wrap, &reply).unwrap();
-    assert_eq!((from, nonce, resp), (bot.public_key(), ix.nonce, Response::Defer { update: false }));
+    let answer = open_response(&wrap, &reply).unwrap();
+    assert_eq!((answer.bot, answer.nonce, answer.response), (bot.public_key(), ix.nonce, Response::Defer { update: false }));
+    assert_eq!(Some(answer.id), rumor.id, "the answer's id is its rumor's");
     let stranger = Keys::generate();
     assert!(open_response(&wrap, &stranger).is_err());
 }
@@ -249,4 +250,41 @@ fn a_dm_wrap_names_the_bot_and_a_community_wrap_hides_it() {
     let counterpart = wrap_counterpart(&community, &bot.public_key()).unwrap();
     let opened = nip44::decrypt(bot.secret_key(), &counterpart, &community.content).unwrap();
     assert_eq!(opened, seal.as_json());
+}
+
+#[test]
+fn a_bot_checks_what_a_click_names() {
+    use super::bot::{check_component, check_modal};
+    use interaction::{Field, FieldValue, FailReason};
+    let tree = Components::new()
+        .row([Button::primary("go", "Go").into(), Button::danger("off", "Off").disabled(true).into()])
+        .row([StringSelect::new("pick").option("A", "a").option("B", "b").range(1, 2).into()]);
+    let click = |id: &str, kind: u8, values: &[&str]| {
+        let mut ix = Interaction::new(InteractionKind::Component, id);
+        ix.component_type = kind;
+        ix.values = values.iter().map(|v| (*v).into()).collect();
+        ix
+    };
+    assert_eq!(check_component(&tree, &click("go", 2, &[])), Ok(()));
+    assert_eq!(check_component(&tree, &click("go", 3, &[])), Err(FailReason::Invalid), "the type must match");
+    assert_eq!(check_component(&tree, &click("go", 2, &["x"])), Err(FailReason::Invalid), "a button carries no values");
+    assert_eq!(check_component(&tree, &click("off", 2, &[])), Err(FailReason::Gone));
+    assert_eq!(check_component(&tree, &click("gone", 2, &[])), Err(FailReason::Gone));
+    assert_eq!(check_component(&tree, &click("pick", 3, &["a", "b"])), Ok(()));
+    assert_eq!(check_component(&tree, &click("pick", 3, &["a", "a"])), Err(FailReason::Invalid), "no value twice");
+    assert_eq!(check_component(&tree, &click("pick", 3, &["c"])), Err(FailReason::Invalid));
+    assert_eq!(check_component(&tree, &click("pick", 3, &[])), Err(FailReason::Invalid), "at least the minimum");
+
+    let modal = Modal::new("fb", "Feedback").input("Name", TextInput::short("name").length(2, 10)).input("Notes", TextInput::paragraph("notes").optional());
+    let submit = |fields: &[(&str, &str)]| {
+        let mut ix = Interaction::new(InteractionKind::ModalSubmit, "fb");
+        ix.fields = fields.iter().map(|(k, v)| Field { custom_id: (*k).into(), value: FieldValue::Text((*v).into()) }).collect();
+        ix
+    };
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty")])), Ok(()));
+    assert_eq!(check_modal(&modal, &submit(&[("notes", "hi")])), Err(FailReason::Invalid), "a required input is missing");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "K")])), Err(FailReason::Invalid), "shorter than its minimum");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("other", "x")])), Err(FailReason::Invalid), "an input the modal lacks");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("name", "Kat")])), Err(FailReason::Invalid), "one answer each");
+    assert!(validate_modal(&modal).is_ok(), "the builder makes a valid modal");
 }

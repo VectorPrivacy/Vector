@@ -117,6 +117,8 @@ pub struct SendConfig {
     /// stamps `now + lifespan` once its upload is done, so a slow upload does not
     /// eat into the message's life. Takes precedence over `expiration` there.
     pub self_destruct_secs: Option<u64>,
+    /// A bot's embeds and components, carried in the text message's `vc` tag.
+    pub components: Option<crate::components::Wire>,
 }
 
 impl Default for SendConfig {
@@ -130,6 +132,7 @@ impl Default for SendConfig {
             upload_retry_delay: std::time::Duration::from_secs(2),
             expiration: None,
             self_destruct_secs: None,
+            components: None,
         }
     }
 }
@@ -759,6 +762,7 @@ pub async fn send_dm(
         emoji_tags: emoji_tags.clone(),
         text_spans: text_spans.clone(),
         expiration: config.expiration,
+        components: config.components.clone(),
         ..Default::default()
     };
     // The quote rides the message itself: the parent may be nowhere in the UI's memory.
@@ -792,6 +796,9 @@ pub async fn send_dm(
         ));
     }
     rumor = rumor.tags(crate::text_spans::to_nostr_tags(&text_spans));
+    if let Some(wire) = &config.components {
+        rumor = rumor.tag(wire.nostr_tag());
+    }
     // NIP-40 self-destruct: stamp the rumor so compliant receivers honor the
     // expiry; retry_send_gift_wrap mirrors it onto the outer wrap for relays.
     if let Some(exp) = config.expiration {

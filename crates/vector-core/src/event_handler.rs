@@ -150,6 +150,10 @@ pub trait InboundEventHandler: Send + Sync {
     /// A message was edited by its author. `msg` carries the new content.
     fn on_message_edited(&self, _chat_id: &str, _msg: &Message, _at: u64) {}
 
+    /// A member used one of this bot's components or private commands; it passed every check.
+    /// Answer with [`crate::components::bot::respond`] within the interaction's deadline.
+    fn on_interaction(&self, _received: crate::components::bot::Received) {}
+
     /// A message was removed by `by` (an npub): its author, or a moderator when `moderated`.
     /// `by` is `None` when the Community's own rules took it back (a post held for review
     /// that no longer stands), which reads as `moderated`; `at` is then when this device judged it.

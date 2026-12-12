@@ -483,8 +483,18 @@ pub async fn open_interaction(wrap: &Event, me: &PublicKey) -> Result<(PublicKey
     Ok((opened.sender, rumor.created_at.as_secs(), ix))
 }
 
-/// A bot's answer `wrap` opened with the interaction's reply key: who answered, and what.
-pub fn open_response(wrap: &Event, reply: &Keys) -> Result<(PublicKey, [u8; 16], Response), String> {
+/// A bot's answer, opened with the interaction's reply key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    pub bot: PublicKey,
+    pub nonce: [u8; 16],
+    pub response: Response,
+    /// Names an ephemeral message, when a later click on it is sent.
+    pub id: EventId,
+}
+
+/// A bot's answer `wrap` opened with the interaction's reply key.
+pub fn open_response(wrap: &Event, reply: &Keys) -> Result<Answer, String> {
     if wrap.kind != Kind::Custom(KIND_WRAP) || wrap.pubkey != reply.public_key() {
         return Err("not an answer to this interaction".into());
     }
@@ -496,13 +506,13 @@ pub fn open_response(wrap: &Event, reply: &Keys) -> Result<(PublicKey, [u8; 16],
     }
     seal.verify().map_err(|e| e.to_string())?;
     let rumor_json = nip44::decrypt(reply.secret_key(), &seal.pubkey, &seal.content).map_err(|e| e.to_string())?;
-    let rumor = crate::event_json::unsigned(&rumor_json).map_err(|e| e.to_string())?;
+    let mut rumor = crate::event_json::unsigned(&rumor_json).map_err(|e| e.to_string())?;
     if rumor.pubkey != seal.pubkey || rumor.kind != Kind::Custom(KIND_RESPONSE) {
         return Err("answer sender mismatch".into());
     }
     let bytes = B64.decode_to_vec(rumor.content.as_bytes()).map_err(|_| "answer is not base64")?;
-    let (nonce, resp) = Response::decode(&bytes).map_err(|e| e.to_string())?;
-    Ok((seal.pubkey, nonce, resp))
+    let (nonce, response) = Response::decode(&bytes).map_err(|e| e.to_string())?;
+    Ok(Answer { bot: seal.pubkey, nonce, response, id: rumor.id() })
 }
 
 /// Seals `ix` with this account's signer and wraps it for `bot`. `route` is the Community address
@@ -513,10 +523,12 @@ pub async fn send_wrap(ix: &Interaction, bot: &PublicKey, route: Option<&Keys>) 
     wrap_sealed(&seal, bot, route)
 }
 
-/// Seals a bot's answer and wraps it to the interaction's reply key.
-pub async fn response_wrap(resp: &Response, ix: &Interaction) -> Result<Event, String> {
+/// Seals a bot's answer and wraps it to the interaction's reply key, with the answer's rumor id.
+pub async fn response_wrap(resp: &Response, ix: &Interaction) -> Result<(Event, EventId), String> {
     let me = crate::state::my_public_key().ok_or("not logged in")?;
     let reply = ix.reply_keys()?;
-    let seal = crate::signer::seal_rumor(rumor(KIND_RESPONSE, &resp.encode(&ix.nonce), me), &reply.public_key()).await?;
-    wrap_sealed(&seal, &reply.public_key(), Some(&reply))
+    let answer = rumor(KIND_RESPONSE, &resp.encode(&ix.nonce), me);
+    let id = answer.id.ok_or("answer has no id")?;
+    let seal = crate::signer::seal_rumor(answer, &reply.public_key()).await?;
+    Ok((wrap_sealed(&seal, &reply.public_key(), Some(&reply))?, id))
 }

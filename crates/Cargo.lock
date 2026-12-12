@@ -8303,6 +8303,7 @@ dependencies = [
  "libc",
  "libcrux-ml-kem",
  "memchr",
+ "miniz_oxide",
  "ml-kem",
  "negentropy",
  "noq-proto",

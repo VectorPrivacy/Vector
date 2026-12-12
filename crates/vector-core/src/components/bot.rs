@@ -1,0 +1,326 @@
+//! A bot's side of interactions: the addresses members reach it on, the checks each one passes
+//! before a handler sees it, and the private answers.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use nostr_sdk::prelude::*;
+
+use super::interaction::{self, FailReason, FieldValue, Interaction, InteractionKind, Response, DEFER_WINDOW_SECS, MAX_AGE_SECS};
+use super::{Component, Components, Modal, Wire};
+use crate::community::v2::community::CommunityV2;
+use crate::event_handler::InboundEventHandler;
+use crate::types::Message;
+
+static ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Take interactions from here on. A bot runtime turns this on before anything loads a
+/// Community, so the addresses it listens on include its own.
+pub fn enable() {
+    ENABLED.store(true, Ordering::Relaxed);
+}
+
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
+/// Per user: at most this many interactions in [`RATE_WINDOW_MS`].
+pub const RATE_LIMIT: usize = 5;
+pub const RATE_WINDOW_MS: u64 = 5_000;
+/// A clock this far ahead of ours is still believed.
+const SKEW_SECS: u64 = 60;
+/// Ephemeral messages and open modals remembered per account.
+const REMEMBERED: usize = 4_096;
+
+/// This account's interaction address in `c`, when it takes interactions.
+pub fn community_keys(c: &CommunityV2) -> Option<Keys> {
+    if !enabled() {
+        return None;
+    }
+    let me = crate::state::my_public_key()?;
+    Some(crate::community::v2::derive::interaction_group_key(&c.community_root, c.id(), &me.to_bytes(), c.root_epoch).keys().clone())
+}
+
+/// Where an interaction came from, and where its answers go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Dm,
+    Community { id: [u8; 32], relays: Vec<String> },
+}
+
+/// An interaction that passed every check.
+#[derive(Clone, Debug)]
+pub struct Received {
+    pub user: PublicKey,
+    /// When the user acted (unix secs).
+    pub at: u64,
+    pub interaction: Interaction,
+    pub origin: Origin,
+    /// The user's npub for a DM, the Channel id (hex) in a Community.
+    pub chat_id: String,
+    /// The message the component sits on, as it is now; `None` for an ephemeral one.
+    pub message: Option<Message>,
+    /// The tree the component was found in.
+    pub components: Option<Components>,
+}
+
+struct Shown {
+    user: [u8; 32],
+    wire: Wire,
+    at: u64,
+}
+
+#[derive(Default)]
+struct Memory {
+    /// Nonces seen, with when: a replayed wrap is dropped.
+    seen: HashMap<[u8; 16], u64>,
+    rate: HashMap<[u8; 32], VecDeque<u64>>,
+    /// Ephemeral messages with components, by the answer's rumor id.
+    ephemeral: HashMap<[u8; 32], Shown>,
+    /// Modals open on a user's screen, by user and custom_id.
+    modals: HashMap<([u8; 32], Box<str>), (Modal, u64)>,
+}
+
+impl Memory {
+    fn prune(&mut self, now: u64) {
+        self.seen.retain(|_, at| *at + MAX_AGE_SECS + SKEW_SECS >= now);
+        self.ephemeral.retain(|_, s| s.at + DEFER_WINDOW_SECS >= now);
+        self.modals.retain(|_, (_, at)| *at + DEFER_WINDOW_SECS >= now);
+        let window = RATE_WINDOW_MS / 1000 + 1;
+        self.rate.retain(|_, q| q.back().is_some_and(|ms| ms / 1000 + window >= now));
+    }
+}
+
+struct BotMemory;
+fn memory() -> Arc<Mutex<Memory>> {
+    crate::db::current_session().scoped::<BotMemory, _>()
+}
+
+/// Open and check an interaction wrap, then hand it to `handler`. A failed check is answered with
+/// why; a wrap that cannot be opened, is too old, or replays one already seen is dropped.
+pub async fn receive(wrap: Event, community: Option<&CommunityV2>, handler: &dyn InboundEventHandler) {
+    let Some(me) = crate::state::my_public_key() else { return };
+    let Ok((user, at, ix)) = interaction::open_interaction(&wrap, &me).await else { return };
+    let origin = match community {
+        Some(c) => Origin::Community { id: c.id().0, relays: c.relays.clone() },
+        None => Origin::Dm,
+    };
+    match check(user, at, ix.clone(), origin.clone(), community).await {
+        Ok(Some(received)) => handler.on_interaction(received),
+        Ok(None) => {}
+        Err(reason) => {
+            let refused = Received { user, at, interaction: ix, origin, chat_id: String::new(), message: None, components: None };
+            if let Err(e) = respond(&refused, Response::Fail { reason, text: None }).await {
+                crate::log_warn!("[components] refusal not sent: {e}");
+            }
+        }
+    }
+}
+
+async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, community: Option<&CommunityV2>) -> Result<Option<Received>, FailReason> {
+    let now = crate::clock::now_secs();
+    if at + MAX_AGE_SECS < now || at > now + SKEW_SECS {
+        return Ok(None);
+    }
+    {
+        let mem = memory();
+        let mut mem = mem.lock().unwrap_or_else(|e| e.into_inner());
+        if mem.seen.len() > REMEMBERED {
+            mem.prune(now);
+        }
+        if mem.seen.insert(ix.nonce, at).is_some() {
+            return Ok(None);
+        }
+        let now_ms = crate::clock::now_ms();
+        let q = mem.rate.entry(user.to_bytes()).or_default();
+        while q.front().is_some_and(|t| t + RATE_WINDOW_MS <= now_ms) {
+            q.pop_front();
+        }
+        if q.len() >= RATE_LIMIT {
+            return Err(FailReason::RateLimited);
+        }
+        q.push_back(now_ms);
+    }
+
+    let chat_id = match community {
+        None => {
+            if ix.community.is_some() || ix.channel.is_some() {
+                return Err(FailReason::Invalid);
+            }
+            user.to_bech32().map_err(|_| FailReason::Invalid)?
+        }
+        Some(c) => {
+            if ix.community != Some(c.id().0) {
+                return Err(FailReason::Invalid);
+            }
+            if crate::db::community::is_author_banned_in(&c.id().0, &user) {
+                return Err(FailReason::Forbidden);
+            }
+            let channel = ix.channel.filter(|ch| c.channels.iter().any(|x| x.id.0 == *ch)).ok_or(FailReason::Invalid)?;
+            crate::simd::hex::bytes_to_hex_32(&channel)
+        }
+    };
+
+    let (message, components) = match ix.kind {
+        InteractionKind::Component => {
+            let id = ix.message_id.ok_or(FailReason::Invalid)?;
+            let (message, tree) = if ix.ephemeral_source {
+                let mem = memory();
+                let mem = mem.lock().unwrap_or_else(|e| e.into_inner());
+                let shown = mem.ephemeral.get(&id).filter(|s| s.user == user.to_bytes()).ok_or(FailReason::Gone)?;
+                (None, shown.wire.tree())
+            } else {
+                let message = find_own_message(&crate::simd::hex::bytes_to_hex_32(&id), &chat_id).await?;
+                let tree = message.components.as_ref().ok_or(FailReason::Gone)?.tree();
+                (Some(message), tree)
+            };
+            check_component(&tree, &ix)?;
+            (message, Some(tree))
+        }
+        InteractionKind::ModalSubmit => {
+            let modal = {
+                let mem = memory();
+                let mut mem = mem.lock().unwrap_or_else(|e| e.into_inner());
+                mem.modals.remove(&(user.to_bytes(), ix.custom_id.clone())).map(|(m, _)| m)
+            };
+            check_modal(&modal.ok_or(FailReason::Gone)?, &ix)?;
+            (None, None)
+        }
+        InteractionKind::Command | InteractionKind::Autocomplete => (None, None),
+    };
+    Ok(Some(Received { user, at, interaction: ix, origin, chat_id, message, components }))
+}
+
+/// One of this account's messages in `chat_id`, as it is now.
+async fn find_own_message(id: &str, chat_id: &str) -> Result<Message, FailReason> {
+    let resident = crate::state::STATE.lock().await.find_message(id).map(|(c, m)| (c.id.clone(), m));
+    let (chat, message) = match resident {
+        Some(found) => found,
+        None => crate::db::events::get_message_by_id(id).await.ok().flatten().ok_or(FailReason::Gone)?,
+    };
+    if chat != chat_id || !message.mine {
+        return Err(FailReason::Invalid);
+    }
+    Ok(message)
+}
+
+fn bounded(n: usize, min: u8, max: u8) -> bool {
+    n >= min as usize && n <= max as usize
+}
+
+fn entity_id(v: &str) -> bool {
+    v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The component fired exists, is enabled, and the values are ones it offers.
+pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailReason> {
+    let c = tree.find(&ix.custom_id).ok_or(FailReason::Gone)?;
+    if c.kind() != ix.component_type {
+        return Err(FailReason::Invalid);
+    }
+    if c.is_disabled() {
+        return Err(FailReason::Gone);
+    }
+    let unique = |v: &[Box<str>]| v.iter().enumerate().all(|(i, a)| !v[..i].contains(a));
+    let ok = match c {
+        Component::Button(_) => ix.values.is_empty(),
+        Component::StringSelect(s) => {
+            bounded(ix.values.len(), s.min_values, s.max_values)
+                && unique(&ix.values)
+                && ix.values.iter().all(|v| s.options.iter().any(|o| o.value == *v))
+        }
+        Component::EntitySelect(s) => bounded(ix.values.len(), s.min_values, s.max_values) && unique(&ix.values) && ix.values.iter().all(|v| entity_id(v)),
+        _ => false,
+    };
+    ok.then_some(()).ok_or(FailReason::Invalid)
+}
+
+/// Every answer belongs to an input the modal has, within its bounds, and none required is missing.
+pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
+    let tree = Components { components: modal.components.clone(), ..Default::default() };
+    let unique = |v: &[Box<str>]| v.iter().enumerate().all(|(i, a)| !v[..i].contains(a));
+    for (i, f) in ix.fields.iter().enumerate() {
+        if ix.fields[..i].iter().any(|g| g.custom_id == f.custom_id) {
+            return Err(FailReason::Invalid);
+        }
+        let input = tree.find(&f.custom_id).ok_or(FailReason::Invalid)?;
+        let ok = match (input, &f.value) {
+            (Component::TextInput(t), FieldValue::Text(s)) => {
+                let n = s.chars().count();
+                n >= t.min_length.unwrap_or(0) as usize && n <= t.max_length.unwrap_or(4_000) as usize && !(t.required && n == 0)
+            }
+            (Component::StringSelect(s), FieldValue::Values(v)) => {
+                bounded(v.len(), s.min_values, s.max_values) && unique(v) && v.iter().all(|x| s.options.iter().any(|o| o.value == *x))
+            }
+            (Component::EntitySelect(s), FieldValue::Values(v)) => bounded(v.len(), s.min_values, s.max_values) && unique(v) && v.iter().all(|x| entity_id(x)),
+            (Component::RadioGroup { options, required, .. }, FieldValue::Values(v)) => {
+                v.len() <= 1 && !(*required && v.is_empty()) && v.iter().all(|x| options.iter().any(|o| o.value == *x))
+            }
+            (Component::CheckboxGroup { options, min_values, max_values, .. }, FieldValue::Values(v)) => {
+                bounded(v.len(), *min_values, *max_values) && unique(v) && v.iter().all(|x| options.iter().any(|o| o.value == *x))
+            }
+            (Component::FileUpload { min_values, max_values, .. }, FieldValue::Values(v)) => bounded(v.len(), *min_values, *max_values),
+            (Component::Checkbox { .. }, FieldValue::Checked(_)) => true,
+            _ => false,
+        };
+        if !ok {
+            return Err(FailReason::Invalid);
+        }
+    }
+    let mut missing = false;
+    for c in &modal.components {
+        c.walk(&mut |c| {
+            let required = match c {
+                Component::TextInput(t) => t.required,
+                Component::StringSelect(s) => s.required,
+                Component::EntitySelect(s) => s.required,
+                Component::RadioGroup { required, .. } | Component::CheckboxGroup { required, .. } | Component::FileUpload { required, .. } => *required,
+                _ => false,
+            };
+            if required && !ix.fields.iter().any(|f| Some(&*f.custom_id) == c.custom_id()) {
+                missing = true;
+            }
+        });
+    }
+    if missing {
+        return Err(FailReason::Invalid);
+    }
+    Ok(())
+}
+
+/// Answer `to` privately: only the user who acted can open it. Returns the answer's id, which
+/// names an ephemeral message when a later click on it comes back.
+pub async fn respond(to: &Received, resp: Response) -> Result<EventId, String> {
+    let client = crate::state::nostr_client().ok_or("not connected")?;
+    let (wrap, id) = interaction::response_wrap(&resp, &to.interaction).await?;
+    {
+        let now = crate::clock::now_secs();
+        let mem = memory();
+        let mut mem = mem.lock().unwrap_or_else(|e| e.into_inner());
+        let full = mem.ephemeral.len() + mem.modals.len() > REMEMBERED;
+        if full {
+            mem.prune(now);
+        }
+        let user = to.user.to_bytes();
+        match &resp {
+            Response::Ephemeral { components: Some(wire), .. } if mem.ephemeral.len() < REMEMBERED => {
+                mem.ephemeral.insert(id.to_bytes(), Shown { user, wire: wire.clone(), at: now });
+            }
+            Response::Modal(m) if mem.modals.len() < REMEMBERED => {
+                mem.modals.insert((user, m.custom_id.clone()), (m.clone(), now));
+            }
+            _ => {}
+        }
+    }
+    let relays = match &to.origin {
+        Origin::Dm => crate::inbox_relays::inbox_of(&client, &crate::state::my_public_key().ok_or("not logged in")?).await,
+        Origin::Community { relays, .. } => relays.clone(),
+    };
+    let urls: Vec<RelayUrl> = relays.iter().filter_map(|r| RelayUrl::parse(r).ok()).collect();
+    let out = crate::inbox_relays::send_event_first_ok(&client, urls, &wrap).await.map_err(|e| e.to_string())?;
+    if out.success.is_empty() {
+        return Err("no relay took the answer".into());
+    }
+    Ok(id)
+}

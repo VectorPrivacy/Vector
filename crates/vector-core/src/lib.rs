@@ -580,15 +580,48 @@ pub struct PostOptions {
     /// A picture sent as a file is fitted to 2560px and re-encoded first, which also strips its
     /// metadata (camera, GPS). Off sends the file's bytes as they are.
     pub compress: bool,
+    /// Embeds and components, Discord's shapes and limits, checked when the post goes out.
+    pub ui: crate::components::Components,
 }
 
 impl Default for PostOptions {
     fn default() -> Self {
-        PostOptions { reply_to: None, expires_in_secs: None, bot: None, caption: None, compress: true }
+        PostOptions { reply_to: None, expires_in_secs: None, bot: None, caption: None, compress: true, ui: Default::default() }
     }
 }
 
 impl PostOptions {
+    pub fn embed(mut self, embed: crate::components::Embed) -> Self {
+        self.ui.embeds.push(embed);
+        self
+    }
+
+    /// A row of buttons, or one select.
+    pub fn row(mut self, components: impl IntoIterator<Item = crate::components::Component>) -> Self {
+        self.ui.components.push(crate::components::Component::ActionRow { id: 0, components: components.into_iter().collect() });
+        self
+    }
+
+    /// A top-level component; with any, the post is a Components V2 layout and takes no embeds.
+    pub fn component(mut self, component: crate::components::Component) -> Self {
+        self.ui.v2 = true;
+        self.ui.components.push(component);
+        self
+    }
+
+    pub fn ui(mut self, ui: crate::components::Components) -> Self {
+        self.ui = ui;
+        self
+    }
+
+    /// The tree as it travels, `None` when there is none.
+    pub fn wire(&self) -> std::result::Result<Option<crate::components::Wire>, VectorError> {
+        if self.ui.is_empty() {
+            return Ok(None);
+        }
+        crate::components::Wire::encode(&self.ui).map(Some).map_err(VectorError::Other)
+    }
+
     pub fn compress(mut self, on: bool) -> Self {
         self.compress = on;
         self
@@ -908,6 +941,18 @@ impl VectorCore {
     pub async fn send_dm(&self, to_npub: &str, content: &str) -> Result<sending::SendResult> {
         let config = SendConfig { self_send: false, ..SendConfig::headless() };
         sending::send_dm(to_npub, content, None, &config, Arc::new(NoOpSendCallback)).await
+            .map_err(VectorError::Other)
+    }
+
+    /// Send a text DM as [`PostOptions`] shapes it: a reply, embeds and components. A DM has no
+    /// per-message expiry, and a bot address means nothing in a 1:1 chat.
+    pub async fn post_dm(&self, to_npub: &str, content: &str, opts: &PostOptions) -> Result<sending::SendResult> {
+        if opts.expires_in_secs.is_some() {
+            return Err(VectorError::Other("DMs have no per-message expiry".into()));
+        }
+        let config = SendConfig { self_send: false, components: opts.wire()?, ..SendConfig::headless() };
+        let reply = opts.reply_to.as_deref().filter(|r| !r.is_empty());
+        sending::send_dm(to_npub, content, reply, &config, Arc::new(NoOpSendCallback)).await
             .map_err(VectorError::Other)
     }
 
@@ -1430,6 +1475,16 @@ impl VectorCore {
     /// echo. Returns the edit event id. Persistence is best-effort and only
     /// happens when the chat already exists locally.
     pub async fn edit_dm(&self, to_npub: &str, message_id: &str, new_content: &str) -> Result<String> {
+        self.edit_dm_as(to_npub, message_id, new_content, None).await
+    }
+
+    /// Replace a bot message's text and components in place: no edit mark, newest kept only.
+    /// `None` clears its components. Returns the update's event id.
+    pub async fn update_dm(&self, to_npub: &str, message_id: &str, new_content: &str, components: Option<&crate::components::Wire>) -> Result<String> {
+        self.edit_dm_as(to_npub, message_id, new_content, Some(components)).await
+    }
+
+    async fn edit_dm_as(&self, to_npub: &str, message_id: &str, new_content: &str, update: Option<Option<&crate::components::Wire>>) -> Result<String> {
         crate::db::scoped(async move {
             use nostr_sdk::prelude::*;
 
@@ -1462,24 +1517,55 @@ impl VectorCore {
                 ));
             }
             builder = builder.tags(crate::text_spans::to_nostr_tags(&text_spans));
+            // An update is dated to the millisecond: two clicks in one second must still order.
+            let now_ms = crate::clock::now_ms();
+            if let Some(components) = update {
+                builder = builder
+                    .tag(components.map_or_else(crate::components::Wire::clear_tag, |w| w.nostr_tag()))
+                    .tag(Tag::custom("ms", [(now_ms % 1000).to_string()]))
+                    .custom_created_at(Timestamp::from_secs(now_ms / 1000));
+            }
             let rumor = builder.tags(expiry_tags.clone()).finalize_unsigned_with_id(my_public_key);
             let edit_id = rumor.id.ok_or(VectorError::Other("Failed to get edit rumor ID".into()))?.to_hex();
-            let edit_ts_ms = rumor.created_at.as_secs() * 1000;
+            let edit_ts_ms = if update.is_some() { now_ms } else { rumor.created_at.as_secs() * 1000 };
 
             // Optimistic local echo + best-effort persistence.
             let msg_for_emit = {
                 let mut st = state::STATE.lock().await;
                 st.update_message_in_chat_with(to_npub, message_id, |msg, i| {
-                    msg.apply_edit(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), i);
+                    match update {
+                        Some(components) => {
+                            msg.apply_update(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), components.cloned(), i);
+                        }
+                        None => msg.apply_edit(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), i),
+                    }
                     msg.set_preview_metadata(None);
                 })
             };
             if let Some(mut msg) = msg_for_emit {
                 traits::emit_message_update(to_npub, message_id, &mut msg).await;
                 if let Ok(db_chat_id) = db::id_cache::get_chat_id_by_identifier(to_npub) {
-                    let _ = db::events::save_edit_event(
-                        &edit_id, message_id, new_content, &emoji_tags, &text_spans, db_chat_id, None, &my_npub,
-                    ).await;
+                    match update {
+                        Some(_) => {
+                            let event = crate::stored_event::StoredEventBuilder::new()
+                                .id(edit_id.clone())
+                                .kind(crate::stored_event::event_kind::COMPONENT_UPDATE)
+                                .chat_id(db_chat_id)
+                                .content(new_content.to_string())
+                                .tags(rumor.tags.iter().map(|t| t.as_slice().to_vec()).collect())
+                                .reference_id(Some(message_id.to_string()))
+                                .created_at(edit_ts_ms / 1000)
+                                .mine(true)
+                                .npub(Some(my_npub.clone()))
+                                .build();
+                            let _ = db::events::save_component_update(&event).await;
+                        }
+                        None => {
+                            let _ = db::events::save_edit_event(
+                                &edit_id, message_id, new_content, &emoji_tags, &text_spans, db_chat_id, None, &my_npub,
+                            ).await;
+                        }
+                    }
                 }
             }
 
@@ -2661,6 +2747,9 @@ impl VectorCore {
             let at = crate::clock::now_secs().saturating_add(secs);
             extra_tags.push(nostr_sdk::prelude::Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(at)));
         }
+        if let Some(wire) = opts.wire()? {
+            extra_tags.push(wire.nostr_tag());
+        }
         crate::community::v2::service::send_chat_message(&transport, &community, &ch, content, reply_ref, &emoji_pairs, extra_tags)
             .await
             .map_err(VectorError::Other)
@@ -2847,12 +2936,23 @@ impl VectorCore {
 
     /// Edit one of your own Community messages.
     pub async fn edit_community_message(&self, channel_id: &str, message_id: &str, new_content: &str) -> Result<()> {
+        self.edit_community_as(channel_id, message_id, new_content, None).await
+    }
+
+    /// Replace a bot message's text and components in place: no edit mark, newest kept only.
+    /// `None` clears its components.
+    pub async fn update_community_message(&self, channel_id: &str, message_id: &str, new_content: &str, components: Option<&crate::components::Wire>) -> Result<()> {
+        let tag = components.map_or_else(crate::components::Wire::clear_tag, |w| w.nostr_tag());
+        self.edit_community_as(channel_id, message_id, new_content, Some(tag)).await
+    }
+
+    async fn edit_community_as(&self, channel_id: &str, message_id: &str, new_content: &str, update: Option<nostr_sdk::prelude::Tag>) -> Result<()> {
         let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
         // An edit names a Role in text only: it pings nobody anew.
         let (named, _) = crate::community::mentions::resolve_in(&crate::simd::hex::bytes_to_hex_32(&id.0), new_content);
         let (plain, text_spans) = crate::text_spans::extract_own(&named);
         let new_content = plain.as_str();
-        let span_tags: Vec<nostr_sdk::prelude::Tag> = crate::text_spans::to_nostr_tags(&text_spans).collect();
+        let span_tags: Vec<nostr_sdk::prelude::Tag> = crate::text_spans::to_nostr_tags(&text_spans).chain(update).collect();
         let emoji_tags = emoji_packs::resolve_outbound_emoji_tags(new_content);
         let community = crate::db::community::load_community_v2(&id)
             .map_err(VectorError::Other)?
@@ -6270,9 +6370,11 @@ impl VectorCore {
         let my_pk = state::my_public_key()
             .ok_or(VectorError::Other("Not logged in".into()))?;
 
+        // A bot also hears interactions members wrap to it.
+        let kinds: &[Kind] = if components::bot::enabled() { &[Kind::GiftWrap, Kind::Custom(components::interaction::KIND_WRAP)] } else { &[Kind::GiftWrap] };
         let filter = Filter::new()
             .pubkey(my_pk)
-            .kind(Kind::GiftWrap)
+            .kinds(kinds.iter().copied())
             .limit(0);
 
         let output = client.subscribe(filter.clone()).await
@@ -6615,6 +6717,10 @@ impl VectorCore {
         while let Some((route, event)) = live_rx.recv().await {
             match route {
                 // DMs, files, reactions
+                LiveRoute::Dm if event.kind == nostr_sdk::prelude::Kind::Custom(components::interaction::KIND_WRAP) => {
+                    let handler = handler.clone();
+                    db::spawn_bound(async move { components::bot::receive(*event, None, &*handler).await });
+                }
                 LiveRoute::Dm => {
                     let prepared = event_handler::prepare_event(*event, &client_for_closure, my_pk).await;
                     event_handler::commit_prepared_event(prepared, true, &*handler).await;
