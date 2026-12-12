@@ -1,0 +1,395 @@
+//! The app's language. A device setting, not an account one, so the login screen reads in it.
+
+use std::path::{Path, PathBuf};
+
+use crate::backend::device;
+
+const KEY: &str = "ui_language";
+const OFFERED_KEY: &str = "language_offered";
+
+/// Icons that point along the reading direction, flipped when it runs right to left. Media
+/// controls keep their direction: time runs left to right in every language.
+const MIRRORED_ICONS: &[&str] = &[
+    "icons/chevron-left.svg",
+    "icons/chevron-right.svg",
+    "icons/chevron-double-left.svg",
+    "icons/reply.svg",
+    "icons/send.svg",
+    "icons/share.svg",
+    "ui/notice-go.svg",
+];
+const PACK_EXT: &str = "vpack";
+/// Where translating Vector starts, until the translation project has a home of its own.
+pub const TRANSLATE_URL: &str = "https://github.com/VectorPrivacy/Vector/blob/gpui/crates/vector-i18n/TRANSLATING.md";
+
+/// A count shown on its own (a badge, a tally) in the language's digits.
+pub fn num(n: impl std::fmt::Display) -> gpui::SharedString {
+    digits(n.to_string()).into()
+}
+
+/// Text built in code (a clock, `4:05`) with its digits in the language's own.
+pub fn digits(s: String) -> String {
+    vector_i18n::locale().native(s)
+}
+
+/// Fonts for what the family lacks, in the active language's regional Han forms. The system's
+/// own fallback follows the system's language, so a Japanese app on an English desktop would
+/// otherwise draw kanji in Chinese forms.
+pub fn fallbacks() -> Option<gpui::FontFallbacks> {
+    static CHAIN: std::sync::Mutex<(u64, Option<gpui::FontFallbacks>)> = std::sync::Mutex::new((u64::MAX, None));
+    let generation = vector_i18n::generation();
+    let mut chain = CHAIN.lock().unwrap_or_else(|e| e.into_inner());
+    if chain.0 != generation {
+        let fonts = han(&vector_i18n::language()).map(|h| gpui::FontFallbacks::from_fonts(han_fonts(h).iter().map(|f| f.to_string()).collect()));
+        *chain = (generation, fonts);
+    }
+    chain.1.clone()
+}
+
+/// Han fonts for what one line says, installed as GPUI's text fallbacks: kana is Japanese and
+/// Hangul Korean whatever the app's language; bare Han follows the app's, then the system's,
+/// CJK language, and where neither has one, the Chinese its characters are written in.
+pub fn text_fallbacks(text: &str) -> Option<gpui::FontFallbacks> {
+    let han = text_han(text, app_han, system_han)?;
+    static CHAINS: [std::sync::OnceLock<gpui::FontFallbacks>; 5] = [const { std::sync::OnceLock::new() }; 5];
+    Some(CHAINS[han as usize].get_or_init(|| gpui::FontFallbacks::from_fonts(han_fonts(han).iter().map(|f| f.to_string()).collect())).clone())
+}
+
+fn app_han() -> Option<Han> {
+    static APP: std::sync::Mutex<(u64, Option<Han>)> = std::sync::Mutex::new((u64::MAX, None));
+    let generation = vector_i18n::generation();
+    let mut app = APP.lock().unwrap_or_else(|e| e.into_inner());
+    if app.0 != generation {
+        *app = (generation, han(&vector_i18n::language()));
+    }
+    app.1
+}
+
+/// The first CJK language among the system's preferred ones.
+fn system_han() -> Option<Han> {
+    static SYSTEM: std::sync::OnceLock<Option<Han>> = std::sync::OnceLock::new();
+    *SYSTEM.get_or_init(|| {
+        let env = std::env::var("VECTOR_LOCALE").ok();
+        match env {
+            Some(v) => han(v.split([':', '.', '@']).next().unwrap_or("")),
+            None => sys_locale::get_locales().find_map(|t| han(t.split(['.', '@']).next().unwrap_or(""))),
+        }
+    })
+}
+
+fn text_han(text: &str, app: impl FnOnce() -> Option<Han>, system: impl FnOnce() -> Option<Han>) -> Option<Han> {
+    // Everything CJK is U+2E80 and up: three-byte leads E2 (only U+2E80..U+2FFF), E3..ED, EF, or a
+    // supplementary-plane F0. ASCII and the scripts below that are passed over without decoding.
+    if !text.bytes().any(|b| matches!(b, 0xE2..=0xED | 0xEF | 0xF0)) {
+        return None;
+    }
+    let (mut cjk, mut hangul, mut trad, mut simp) = (false, false, 0u32, 0u32);
+    for c in text.chars() {
+        match c as u32 {
+            0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F => return Some(Han::Ja),
+            0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => hangul = true,
+            0x2E80..=0x2FFF | 0x3000..=0x303F | 0x3190..=0x31EF | 0x3200..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF65 | 0x20000..=0x3FFFF => {
+                cjk = true;
+                if c as u32 >= 0x4E00 {
+                    let (t, s) = variant_sets();
+                    trad += t.binary_search(&c).is_ok() as u32;
+                    simp += s.binary_search(&c).is_ok() as u32;
+                }
+            }
+            _ => {}
+        }
+    }
+    if hangul {
+        return Some(Han::Ko);
+    }
+    if !cjk {
+        return None;
+    }
+    let written = (trad != simp).then_some(if trad > simp { Han::Tc } else { Han::Sc });
+    match app().or_else(system) {
+        Some(Han::Hk) if written != Some(Han::Sc) => Some(Han::Hk),
+        Some(h @ (Han::Sc | Han::Tc | Han::Hk)) => Some(written.unwrap_or(h)),
+        Some(h) => Some(h),
+        None => Some(written.unwrap_or(Han::Sc)),
+    }
+}
+
+fn variant_sets() -> &'static (Vec<char>, Vec<char>) {
+    static SETS: std::sync::OnceLock<(Vec<char>, Vec<char>)> = std::sync::OnceLock::new();
+    SETS.get_or_init(|| {
+        let sorted = |s: &str| {
+            let mut v: Vec<char> = s.chars().collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        (sorted(TRAD_ONLY), sorted(SIMP_ONLY))
+    })
+}
+
+/// The commonest characters each Chinese writes one way and the other another: enough of a
+/// line's own to tell which forms its reader expects.
+const TRAD_ONLY: &str = "們個這說來時會對為國學東車馬長門開關見聽語話讀書寫電視機場氣條給還過進現點後問題經濟發樣麼歡謝愛無讓認識覺頭買賣錢號網頁區應該從邊裡體實際種論當師幫備專業類義務辦處總統選線雖興變親隻屬廣陽陰顏飯館醫藥鳥魚";
+const SIMP_ONLY: &str = "们个这说来时会对为国学东车马长门开关见听语话读书写电视机场气条给还过进现点问题经济发样么欢谢爱无让认识觉头买卖钱号网页区应该从边体实际种论当师帮备专业类义务办处总统选线虽兴变亲属广阳阴颜饭馆医药鸟鱼";
+
+/// [`fallbacks`] on an element whose text doesn't inherit the window's: tooltips, drag ghosts.
+pub trait LangFonts: gpui::Styled + Sized {
+    fn lang_fonts(mut self) -> Self {
+        self.text_style().font_fallbacks = fallbacks();
+        self
+    }
+}
+
+impl<T: gpui::Styled> LangFonts for T {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+enum Han {
+    Ja,
+    Ko,
+    Sc,
+    Tc,
+    Hk,
+}
+
+fn han(tag: &str) -> Option<Han> {
+    let mut parts = tag.split(['-', '_']);
+    let lang = parts.next()?.to_ascii_lowercase();
+    let rest: Vec<&str> = parts.collect();
+    let has = |x: &str| rest.iter().any(|p| p.eq_ignore_ascii_case(x));
+    Some(match lang.as_str() {
+        "ja" => Han::Ja,
+        "ko" => Han::Ko,
+        "zh" | "yue" if has("Hans") => Han::Sc, // i18n-exempt: script subtag
+        "zh" | "yue" if has("HK") || has("MO") => Han::Hk,
+        "zh" if has("Hant") || has("TW") => Han::Tc, // i18n-exempt: script subtag
+        "yue" => Han::Hk,
+        "zh" => Han::Sc,
+        _ => return None,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn han_fonts(h: Han) -> &'static [&'static str] {
+    match h {
+        Han::Ja => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"], // i18n-exempt: font family names
+        Han::Ko => &["Apple SD Gothic Neo"], // i18n-exempt: font family names
+        Han::Sc => &["PingFang SC"], // i18n-exempt: font family names
+        Han::Tc => &["PingFang TC"], // i18n-exempt: font family names
+        Han::Hk => &["PingFang HK", "PingFang TC"], // i18n-exempt: font family names
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn han_fonts(h: Han) -> &'static [&'static str] {
+    match h {
+        Han::Ja => &["Yu Gothic UI", "Meiryo UI", "Meiryo", "MS UI Gothic"], // i18n-exempt: font family names
+        Han::Ko => &["Malgun Gothic"], // i18n-exempt: font family names
+        Han::Sc => &["Microsoft YaHei UI", "Microsoft YaHei"], // i18n-exempt: font family names
+        Han::Tc | Han::Hk => &["Microsoft JhengHei UI", "Microsoft JhengHei"], // i18n-exempt: font family names
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn han_fonts(h: Han) -> &'static [&'static str] {
+    match h {
+        Han::Ja => &["Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP", "IPAGothic", "IPAexGothic", "VL Gothic", "TakaoGothic"], // i18n-exempt: font family names
+        Han::Ko => &["Noto Sans CJK KR", "Noto Sans KR", "Source Han Sans KR", "NanumGothic", "UnDotum"], // i18n-exempt: font family names
+        Han::Sc => &["Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei"], // i18n-exempt: font family names
+        Han::Tc => &["Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans TC", "AR PL UMing TW"], // i18n-exempt: font family names
+        Han::Hk => &["Noto Sans CJK HK", "Noto Sans HK", "Source Han Sans HC", "Noto Sans CJK TC", "AR PL UMing HK"], // i18n-exempt: font family names
+    }
+}
+
+/// Where downloaded packs live, beside the device settings.
+pub fn packs_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("languages")
+}
+
+pub fn pack_path(packs: &Path, tag: &str) -> PathBuf {
+    packs.join(format!("{tag}.{PACK_EXT}"))
+}
+
+/// The saved language, after the packs downloaded to `packs` and any a translator points the
+/// app at with `VECTOR_LANG_DIR` (a folder of language folders, as in
+/// `crates/vector-i18n/locales`). `VECTOR_LANG` overrides. The system's locale and clock come
+/// first: English's date order and the clock follow them.
+pub fn init(packs: Option<PathBuf>) {
+    // VECTOR_LOCALE stands in for the system's, as `en-US` or `en-GB:24`.
+    let (locale, hour12) = match std::env::var("VECTOR_LOCALE") {
+        Ok(v) => match v.split_once(':') {
+            Some((tag, clock)) => (tag.to_string(), Some(clock == "12")),
+            None => (v, None),
+        },
+        Err(_) => (sys_locale::get_locale().unwrap_or_default(), system_hour12()),
+    };
+    vector_i18n::set_system_locale(&locale, hour12);
+    gpui::set_mirrored_icons(MIRRORED_ICONS);
+    gpui::set_text_fallbacks(text_fallbacks);
+    for e in packs.as_ref().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        if e.path().extension().is_some_and(|x| x == PACK_EXT)
+            && let Ok(bytes) = std::fs::read(e.path())
+            && let Ok(p) = vector_i18n::Pack::from_bytes(&bytes)
+        {
+            crate::backend::langpacks::note_installed(&p.tag, &bytes);
+            vector_i18n::install(p);
+        }
+    }
+    crate::backend::langpacks::init(packs);
+    if let Some(root) = std::env::var_os("VECTOR_LANG_DIR") {
+        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let tag = e.file_name().to_string_lossy().into_owned();
+            if e.path().is_dir() && tag != vector_i18n::BUILT_IN && let Ok(p) = vector_i18n::Pack::from_dir(&tag, &e.path()) {
+                vector_i18n::install(p);
+            }
+        }
+    }
+    if let Some(tag) = std::env::var("VECTOR_LANG").ok().or_else(|| device::get(KEY)) {
+        vector_i18n::set_language(&tag);
+    }
+    gpui::set_layout_rtl(vector_i18n::is_rtl());
+    #[cfg(target_os = "android")]
+    crate::android::send_strings();
+}
+
+/// The browser's store answers only asynchronously, and the device settings open with it: the
+/// downloaded packs and the saved language load once both are ready.
+#[cfg(target_family = "wasm")]
+pub async fn init_web(data_dir: &Path) {
+    let packs = packs_dir(data_dir);
+    for (name, _) in vector_core::webfiles::tree(&packs, false).await {
+        if name.ends_with(PACK_EXT)
+            && let Ok(bytes) = vector_core::webfiles::read(&packs.join(&name)).await
+            && let Ok(p) = vector_i18n::Pack::from_bytes(&bytes)
+        {
+            crate::backend::langpacks::note_installed(&p.tag, &bytes);
+            vector_i18n::install(p);
+        }
+    }
+    crate::backend::langpacks::init_web(packs).await;
+    if let Some(tag) = device::get(KEY) {
+        vector_i18n::set_language(&tag);
+    }
+    gpui::set_layout_rtl(vector_i18n::is_rtl());
+}
+
+/// Switches every window to `tag` at once and keeps it for next launch.
+pub fn set(tag: &str, cx: &mut gpui::App) {
+    vector_i18n::set_language(tag);
+    gpui::set_layout_rtl(vector_i18n::is_rtl());
+    device::set(KEY, vector_i18n::language());
+    #[cfg(target_os = "android")]
+    crate::android::send_strings();
+    cx.refresh_windows();
+}
+
+/// A pack just downloaded: listed at once, and in use at once when it is the language on screen
+/// or `switch` asks for it.
+pub fn install(pack: vector_i18n::Pack, switch: bool, cx: &mut gpui::App) {
+    let tag = pack.tag.clone();
+    vector_i18n::install(pack);
+    if switch || vector_i18n::language() == tag {
+        set(&tag, cx);
+    } else {
+        cx.refresh_windows();
+    }
+}
+
+/// The system's language as a tag (`de-DE`), from `de_DE.UTF-8` or `de-DE`.
+pub fn system_tag() -> String {
+    let raw = std::env::var("VECTOR_LOCALE").ok().map(|v| v.split(':').next().unwrap_or("").to_string()).or_else(sys_locale::get_locale).unwrap_or_default();
+    raw.split(['.', '@']).next().unwrap_or("").replace('_', "-")
+}
+
+/// What a first launch offers: the system's language, when this build knows the repository
+/// translates most of it and nothing has been chosen or offered yet.
+pub fn offer() -> Option<&'static vector_i18n::Offered> {
+    const MIN_OFFERED: u32 = 60;
+    if device::get(KEY).is_some() || device::get(OFFERED_KEY).is_some() || std::env::var_os("VECTOR_LANG").is_some() {
+        return None;
+    }
+    let system = system_tag();
+    let primary = system.split('-').next().unwrap_or("");
+    let fits = |o: &&vector_i18n::Offered| o.coverage >= MIN_OFFERED;
+    let exact = vector_i18n::OFFERED.iter().filter(fits).find(|o| o.tag.eq_ignore_ascii_case(&system));
+    exact.or_else(|| vector_i18n::OFFERED.iter().filter(fits).find(|o| !primary.is_empty() && o.tag.eq_ignore_ascii_case(primary)))
+}
+
+/// The offer was taken or turned down: it isn't made again.
+pub fn offered(tag: &str) {
+    device::set(OFFERED_KEY, tag);
+}
+
+/// The clock the system asks for, where it lets people choose one apart from their region.
+#[cfg(target_os = "macos")]
+fn system_hour12() -> Option<bool> {
+    use objc2_foundation::{NSDateFormatter, NSLocale, NSString};
+    // "j" is the locale's preferred hour, with the 24-hour switch applied: "h a" or "HH".
+    let f = NSDateFormatter::dateFormatFromTemplate_options_locale(&NSString::from_str("j"), 0, Some(&NSLocale::currentLocale()))?;
+    Some(!f.to_string().contains(['H', 'k']))
+}
+
+#[cfg(windows)]
+fn system_hour12() -> Option<bool> {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_STIMEFORMAT};
+    let mut buf = [0u16; 80];
+    // SAFETY: a null name is the user's default locale; the buffer's length is passed with it.
+    let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_STIMEFORMAT, Some(&mut buf)) };
+    let format = String::from_utf16_lossy(buf.get(..(n as usize).saturating_sub(1))?);
+    (n > 0).then(|| !format.contains('H'))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn system_hour12() -> Option<bool> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_picks_its_own_han_forms() {
+        let none = || None;
+        let ja = || Some(Han::Ja);
+        let sc = || Some(Han::Sc);
+        let hk = || Some(Han::Hk);
+        assert_eq!(text_han("hello", none, none), None);
+        assert_eq!(text_han("Привет, café", none, none), None);
+        assert_eq!(text_han("→ ✓ “quoted” €5", none, none), None);
+        assert_eq!(text_han("東京でカフェに行きました", none, none), Some(Han::Ja));
+        assert_eq!(text_han("東京でカフェ", sc, sc), Some(Han::Ja));
+        assert_eq!(text_han("ｶﾌｪ", none, none), Some(Han::Ja));
+        assert_eq!(text_han("안녕하세요 大韓民國", none, none), Some(Han::Ko));
+        assert_eq!(text_han("我们今天去学校", none, none), Some(Han::Sc));
+        assert_eq!(text_han("我們今天去學校", none, none), Some(Han::Tc));
+        assert_eq!(text_han("今天天气很好", ja, none), Some(Han::Ja));
+        assert_eq!(text_han("了解", none, ja), Some(Han::Ja));
+        assert_eq!(text_han("了解", none, none), Some(Han::Sc));
+        assert_eq!(text_han("我們今天去學校", sc, none), Some(Han::Tc));
+        assert_eq!(text_han("我們今天去學校", hk, none), Some(Han::Hk));
+        assert_eq!(text_han("我们今天去学校", hk, none), Some(Han::Sc));
+        assert_eq!(text_han("今天", hk, none), Some(Han::Hk));
+        assert_eq!(text_han("OK。", none, none), Some(Han::Sc));
+        assert_eq!(text_han("𠮷野家", ja, none), Some(Han::Ja));
+    }
+
+    #[test]
+    fn han_forms_follow_the_tag() {
+        assert_eq!(han("ja"), Some(Han::Ja));
+        assert_eq!(han("ja-JP"), Some(Han::Ja));
+        assert_eq!(han("ko_KR"), Some(Han::Ko));
+        assert_eq!(han("zh"), Some(Han::Sc));
+        assert_eq!(han("zh-Hans"), Some(Han::Sc));
+        assert_eq!(han("zh-CN"), Some(Han::Sc));
+        assert_eq!(han("zh-Hant"), Some(Han::Tc));
+        assert_eq!(han("zh-TW"), Some(Han::Tc));
+        assert_eq!(han("zh-Hant-HK"), Some(Han::Hk));
+        assert_eq!(han("zh-HK"), Some(Han::Hk));
+        assert_eq!(han("zh-Hans-HK"), Some(Han::Sc));
+        assert_eq!(han("yue"), Some(Han::Hk));
+        assert_eq!(han("en-GB"), None);
+        assert_eq!(han("pt-BR"), None);
+        assert_eq!(han(""), None);
+    }
+}

@@ -53,6 +53,8 @@ pub(crate) fn summarize_v2(c: &CommunityV2) -> Value {
             "restricted": ch.restricted(),
             "can_post": vector_core::community::v2::service::can_post(c, &ch.id),
             "public_until": ch.public_until(),
+            "timer": c.channel_timer(&ch.id),
+            "own_timer": ch.own_timer(),
         })).collect::<Vec<_>>(),
         "categories": VectorCore::categories_json(c),
         "primary_channel": c.primary_channel().map(|ch| bytes_to_hex_32(&ch.id.0)),
@@ -191,7 +193,7 @@ pub async fn send_community_message(channel_id: String, content: String, replied
             None => None,
         };
         let reply_ref = reply_owned.as_ref().map(|(id, a)| (id.as_str(), a.as_str()));
-        let expiry = vector_core::self_destruct::resolve_send_expiry(&channel_id);
+        let expiry = vector_core::self_destruct::resolve_channel_send_expiry(&community, &ch, &channel_id);
         if let Some(exp) = expiry {
             extra_tags.push(Tag::expiration(Timestamp::from_secs(exp)));
         }
@@ -526,7 +528,7 @@ pub async fn send_community_file(
         callback.on_upload_complete(&channel_id, &pending_id, &attachment.id, &attachment.url);
 
         let mut tags = vec![vector_core::community::attachments::attachment_to_imeta(&attachment)];
-        if let Some(exp) = vector_core::self_destruct::chat_duration_secs(&channel_id).and_then(vector_core::self_destruct::expiry_after) {
+        if let Some(exp) = vector_core::self_destruct::channel_duration_secs(&community, &ch, &channel_id).and_then(vector_core::self_destruct::expiry_after) {
             tags.push(Tag::expiration(Timestamp::from_secs(exp)));
         }
         let reply_owned = match reply.as_deref() {

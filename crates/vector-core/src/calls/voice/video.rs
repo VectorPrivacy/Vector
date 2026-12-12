@@ -114,6 +114,8 @@ impl Out {
 
 #[derive(Default)]
 pub(super) struct Video {
+    /// Where this call takes its video link: the platform's taker points at the newest call's.
+    taker: Mutex<Option<mpsc::Sender<LinkConn>>>,
     to_web: Mutex<Option<mpsc::Sender<Bytes>>>,
     /// What we send.
     sending: Mutex<Tracks>,
@@ -174,6 +176,10 @@ fn step(stale: usize, active: usize, clean_secs: u32) -> Step {
 }
 
 impl Video {
+    pub(super) fn taker(&self) -> Option<mpsc::Sender<LinkConn>> {
+        self.taker.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     pub(super) fn sending(&self) -> Tracks {
         *self.sending.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -272,14 +278,17 @@ impl Video {
 pub(super) fn start(v: &Arc<Voice>) -> Vec<crate::rt::JoinHandle<()>> {
     let Ok(platform) = crate::calls::platform::get() else { return Vec::new() };
     let (tx, rx) = mpsc::channel::<LinkConn>(1);
+    *v.video.taker.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx.clone());
     platform.set_video_taker(Some(tx));
     vec![crate::db::spawn_bound(link_loop(v.clone(), rx)), crate::db::spawn_bound(rate_loop(v.clone()))]
 }
 
 /// Let go of the link; dropping its sender closes the socket, which stops the captures.
-pub(super) fn stop(v: &Voice) {
+pub(super) fn stop(v: &Voice, others: &[Arc<Voice>]) {
+    v.video.taker.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Ok(platform) = crate::calls::platform::get() {
-        platform.set_video_taker(None);
+        // Another call this process is still in keeps the platform's links.
+        platform.set_video_taker(others.iter().rev().find_map(|o| o.video.taker()));
     }
     v.video.to_web.lock().unwrap_or_else(|e| e.into_inner()).take();
     *v.video.sending.lock().unwrap_or_else(|e| e.into_inner()) = Tracks::default();

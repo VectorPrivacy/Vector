@@ -3,6 +3,17 @@
 All notable changes to `vector-sdk` are documented here. This project adheres to
 [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Live presence.** A running bot shows Online to the people it grants and reads offline within
+  12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
+  or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and
+  `presence(npub)`, which answers `known: false` without a grant rather than offline.
+  `presence_delegate()` hands a scrobbler or game server a token to publish activities without the
+  nsec. See `docs/presence.md`.
+
 ## 0.14.0 (2026-11-19)
 
 Requires `vector-core` 0.13.0, and with `voice` `vector-media` 0.3.0.

@@ -49,6 +49,8 @@ pub struct MiniAppPackage {
     pub cross_origin_isolated: bool,
     /// Whether the app calls the realtime (Iroh) API.
     pub uses_realtime: bool,
+    /// Whether the app shares state through `sendUpdate`.
+    pub uses_state: bool,
     pub has_icon: bool,
     /// The size and modification time it was read at: a file replaced in place is read again.
     stamp: (u64, i64),
@@ -63,11 +65,13 @@ struct PackageMeta {
     manifest: Option<MiniAppManifest>,
     uses_realtime: bool,
     #[serde(default)]
+    uses_state: bool,
+    #[serde(default)]
     has_icon: bool,
 }
 
 /// Bumped when a read would find more than the stored metadata holds, so it's read again.
-const PACKAGE_META_VERSION: u32 = 2;
+const PACKAGE_META_VERSION: u32 = 3;
 const ICON_CAP: u64 = 8 * 1024 * 1024;
 /// Longest side of a cached listing icon: the largest tile, at up to 3x density.
 const LISTING_ICON_PX: u32 = 256;
@@ -123,22 +127,36 @@ pub(crate) fn hash_file(path: &std::path::Path) -> Result<[u8; 32], Error> {
 }
 
 /// Whether `needle` occurs in the first `cap` bytes of `reader`, read in chunks.
+#[cfg(test)]
 fn stream_contains(reader: impl Read, needle: &[u8], cap: u64) -> bool {
-    let finder = memchr::memmem::Finder::new(needle);
+    stream_finds(reader, &[needle], cap) & 1 != 0
+}
+
+/// Which of `needles` (bit i for needle i) occur in `reader`, in one pass that stops once all have.
+fn stream_finds(reader: impl Read, needles: &[&[u8]], cap: u64) -> u32 {
+    let finders: Vec<memchr::memmem::Finder> = needles.iter().map(|n| memchr::memmem::Finder::new(n)).collect();
+    let longest = needles.iter().map(|n| n.len()).max().unwrap_or(1).max(1);
+    let all = (1u32 << needles.len()) - 1;
+    let mut found = 0u32;
     let mut reader = reader.take(cap);
-    let mut buf = vec![0u8; 64 * 1024 + needle.len()];
+    let mut buf = vec![0u8; 64 * 1024 + longest];
     let mut kept = 0;
     loop {
         let n = match reader.read(&mut buf[kept..]) {
-            Ok(0) | Err(_) => return false,
+            Ok(0) | Err(_) => return found,
             Ok(n) => n,
         };
         let filled = kept + n;
-        if finder.find(&buf[..filled]).is_some() {
-            return true;
+        for (i, f) in finders.iter().enumerate() {
+            if found & (1 << i) == 0 && f.find(&buf[..filled]).is_some() {
+                found |= 1 << i;
+            }
+        }
+        if found == all {
+            return found;
         }
         // A match can straddle two reads.
-        kept = (needle.len() - 1).min(filled);
+        kept = (longest - 1).min(filled);
         buf.copy_within(filled - kept..filled, 0);
     }
 }
@@ -243,6 +261,7 @@ impl MiniAppPackage {
             file_hash,
             cross_origin_isolated: manifest.cross_origin_isolated,
             uses_realtime: meta.uses_realtime,
+            uses_state: meta.uses_state,
             has_icon: meta.has_icon,
             stamp,
         }
@@ -274,8 +293,8 @@ impl MiniAppPackage {
         if let (Some(png), Some(out)) = (&icon, icon_out) {
             write_icon(out, png);
         }
-        let uses_realtime = Self::archive_uses_realtime(&mut archive);
-        Ok(PackageMeta { v: PACKAGE_META_VERSION, manifest, uses_realtime, has_icon: icon.is_some() })
+        let (uses_realtime, uses_state) = Self::archive_multiplayer(&mut archive);
+        Ok(PackageMeta { v: PACKAGE_META_VERSION, manifest, uses_realtime, uses_state, has_icon: icon.is_some() })
     }
 
     /// The cached listing icon, written again from the archive when the image cache was cleared.
@@ -309,9 +328,10 @@ impl MiniAppPackage {
         ["icon.png", "icon.jpg", "icon.svg"].into_iter().find_map(read)
     }
 
-    /// Whether any HTML or JS entry mentions `joinRealtimeChannel`.
-    fn archive_uses_realtime<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> bool {
-        const NEEDLE: &[u8] = b"joinRealtimeChannel";
+    /// Whether any HTML or JS entry mentions `joinRealtimeChannel`, and whether any `sendUpdate`.
+    fn archive_multiplayer<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> (bool, bool) {
+        const NEEDLES: [&[u8]; 2] = [b"joinRealtimeChannel", b"sendUpdate"];
+        let mut found = 0u32;
         for i in 0..archive.len() {
             let Ok(entry) = archive.by_index(i) else { continue };
             let name = entry.name().to_lowercase();
@@ -321,11 +341,12 @@ impl MiniAppPackage {
                 continue;
             }
             // Generous: real bundles run to tens of MB. Only a deflate bomb reaches the cap.
-            if stream_contains(entry, NEEDLE, 128 * 1024 * 1024) {
-                return true;
+            found |= stream_finds(entry, &NEEDLES, 128 * 1024 * 1024);
+            if found == 0b11 {
+                break;
             }
         }
-        false
+        (found & 1 != 0, found & 2 != 0)
     }
 
     /// Read a zip entry with a hard decompressed-size cap. The archive itself
@@ -832,6 +853,14 @@ mod package_meta_tests {
         assert!(stream_contains(Trickle(&data), NEEDLE, u64::MAX));
         assert!(!stream_contains(&data[..], NEEDLE, (data.len() - 110) as u64), "past the cap");
         assert!(!stream_contains(&NEEDLE[1..], NEEDLE, u64::MAX));
+    }
+
+    #[test]
+    fn one_pass_reports_each_needle_it_saw() {
+        let data = b"webxdc.sendUpdate({payload: 1}, '')";
+        let needles: [&[u8]; 2] = [b"joinRealtimeChannel", b"sendUpdate"];
+        assert_eq!(stream_finds(&data[..], &needles, u64::MAX), 0b10);
+        assert_eq!(stream_finds(&b"x"[..], &needles, u64::MAX), 0);
     }
 
     fn png(w: u32, h: u32) -> Vec<u8> {

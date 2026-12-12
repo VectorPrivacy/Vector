@@ -15,6 +15,9 @@ use vector_core::synced_prefs::{self, ArchiveMap, IdList, NicknameMap, NotifyMap
 /// caller's return: these are triggered by user actions whose UI has already
 /// updated, and a slow relay must not hold the action open.
 pub fn publish_projection(pref: Pref) {
+    if matches!(pref, Pref::Blocks | Pref::Mutes | Pref::Nicknames | Pref::Notify) {
+        synced_prefs::mark_edited(pref);
+    }
     vector_core::db::spawn_bound(async move {
         let Some(client) = vector_core::state::nostr_client() else { return };
         // Never publish a list we have not reconciled: this device's local state
@@ -61,13 +64,17 @@ pub fn publish_projection(pref: Pref) {
                 synced_prefs::flush_rail().await;
                 return;
             }
-            Pref::Start => {
-                synced_prefs::flush_layout(Pref::Start).await;
+            Pref::Start | Pref::Presence => {
+                synced_prefs::flush_layout(pref).await;
                 return;
             }
             Pref::Banners => synced_prefs::load_hidden_banners().to_json(),
             Pref::Archive => synced_prefs::load_archive().to_json(),
             Pref::Settings => return,
+            Pref::Read | Pref::ReadRecent => {
+                vector_core::read_sync::flush().await;
+                return;
+            }
             Pref::Nicknames => {
                 let mut m = NicknameMap::default();
                 let state = vector_core::state::STATE.lock().await;
@@ -103,8 +110,14 @@ pub async fn hydrate_prefs() {
             Pref::Banners => emit_hidden_banners(&IdList::from_json(&json)),
             Pref::Archive => emit_archive(&ArchiveMap::from_json(&json)),
             Pref::Settings => settings_changed(was_live, &SyncedSettings::from_json(&json)),
+            Pref::Presence | Pref::Read | Pref::ReadRecent => {}
         }
     }
+    // Edits a quit cut off before they reached the relays.
+    for pref in synced_prefs::unsent_projections() {
+        publish_projection(pref);
+    }
+    vector_core::pinned_chats::republish_if_unsent(&client).await;
 }
 
 /// A sibling device changed one of the lists: mirror it onto local state.
@@ -122,6 +135,7 @@ pub async fn ingest_prefs_update(event: Event) {
         Pref::Banners => emit_hidden_banners(&IdList::from_json(&json)),
         Pref::Archive => emit_archive(&ArchiveMap::from_json(&json)),
         Pref::Settings => settings_changed(was_live, &SyncedSettings::from_json(&json)),
+        Pref::Presence | Pref::Read | Pref::ReadRecent => {}
     }
 }
 

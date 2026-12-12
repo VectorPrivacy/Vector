@@ -351,9 +351,9 @@ fn ipv6_loopback() -> bool {
     *AVAILABLE.get_or_init(|| std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).is_ok())
 }
 
-fn preferred_port(salt: &str, partition: &str) -> u16 {
+fn preferred_port(seed: &str, partition: &str) -> u16 {
     let mut h: u32 = 0x811c9dc5;
-    for b in salt.bytes().chain(partition.bytes()) {
+    for b in seed.bytes().chain(partition.bytes()) {
         h = (h ^ b as u32).wrapping_mul(0x01000193);
     }
     PORT_BASE + (h % PORT_SPAN as u32) as u16
@@ -576,7 +576,8 @@ async fn handle(ctx: &HostContext, req: Request<Incoming>) -> Response<Full<Byte
     };
     if path == "/webxdc.js" {
         let (npub, name) = super::scheme::get_user_info().await;
-        let js = super::scheme::generate_webxdc_bridge_js(&npub, &name);
+        let flags = super::scheme::bridge_flags(&instance).await;
+        let js = super::scheme::generate_webxdc_bridge_js(&npub, &name, flags);
         return ok(js.into_bytes(), "text/javascript", "", head_only);
     }
 
@@ -605,7 +606,8 @@ async fn handle(ctx: &HostContext, req: Request<Incoming>) -> Response<Full<Byte
         // A Permissions Policy binds to the document, so grants are read once per page load.
         let granted = crate::db::get_miniapp_granted_permissions(&instance.package.hash_hex()).unwrap_or_default();
         let (npub, name) = super::scheme::get_user_info().await;
-        let html = super::scheme::inject_webxdc_script(&data, &npub, &name);
+        let flags = super::scheme::bridge_flags(&instance).await;
+        let html = super::scheme::inject_webxdc_script(&data, &npub, &name, flags);
         return ok(html, &mime, &granted, head_only);
     }
     ok(data, &mime, "", head_only)
@@ -841,9 +843,9 @@ mod tests {
     }
 
     #[test]
-    fn preferred_ports_stay_in_range_and_depend_on_the_salt() {
+    fn preferred_ports_stay_in_range_and_depend_on_the_seed() {
         for p in ["abc", "", "z".repeat(200).as_str(), "halo-1234abcd"] {
-            let port = preferred_port("salt", p);
+            let port = preferred_port("seed", p);
             assert!((PORT_BASE..PORT_BASE + PORT_SPAN).contains(&port));
             assert!(port < 32768, "inside an ephemeral range");
         }

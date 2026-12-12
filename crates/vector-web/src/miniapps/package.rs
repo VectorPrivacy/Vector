@@ -29,6 +29,8 @@ pub struct Package {
     pub icon: Option<(Vec<u8>, &'static str)>,
     pub file_hash: String,
     pub uses_realtime: bool,
+    /// It calls `sendUpdate`: shared state, so a game another chat can join.
+    pub uses_state: bool,
 }
 
 type Archive<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
@@ -99,13 +101,15 @@ pub fn parse(bytes: &[u8], fallback_name: &str) -> Result<Package, String> {
         read_entry(&mut archive, &manifest.icon, ICON_CAP).map(|b| (b, icon_mime(&manifest.icon)))
     };
 
-    Ok(Package { uses_realtime: uses_realtime(&mut archive), manifest, icon, file_hash })
+    let (uses_realtime, uses_state) = multiplayer(&mut archive);
+    Ok(Package { uses_realtime, uses_state, manifest, icon, file_hash })
 }
 
-/// Whether any script or page calls `joinRealtimeChannel`, so a channel can be
-/// warmed before the app asks for it.
-fn uses_realtime(archive: &mut Archive<'_>) -> bool {
-    const NEEDLE: &[u8] = b"joinRealtimeChannel";
+/// Whether any script or page calls `joinRealtimeChannel` (a channel can be warmed before the
+/// app asks), and whether any calls `sendUpdate`.
+fn multiplayer(archive: &mut Archive<'_>) -> (bool, bool) {
+    const NEEDLES: [&[u8]; 2] = [b"joinRealtimeChannel", b"sendUpdate"];
+    let mut found = [false; 2];
     for i in 0..archive.len() {
         let Ok(mut entry) = archive.by_index(i) else { continue };
         let name = entry.name().to_ascii_lowercase();
@@ -113,11 +117,14 @@ fn uses_realtime(archive: &mut Archive<'_>) -> bool {
             continue;
         }
         let Ok(buf) = read_capped(&mut entry, 128 * 1024 * 1024) else { continue };
-        if buf.windows(NEEDLE.len()).any(|w| w == NEEDLE) {
-            return true;
+        for (f, n) in found.iter_mut().zip(NEEDLES) {
+            *f = *f || buf.windows(n.len()).any(|w| w == n);
+        }
+        if found == [true; 2] {
+            break;
         }
     }
-    false
+    (found[0], found[1])
 }
 
 /// A package's storage origin label, as desktop derives it: a marketplace app

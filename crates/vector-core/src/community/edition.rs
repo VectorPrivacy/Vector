@@ -131,16 +131,122 @@ pub fn build_edition_inner(
         .finalize_unsigned_with_id(author)
 }
 
+/// Text an edition carries, shared by every copy of the edition: a held window, the opened-wrap
+/// memo and a fold's own list all point at one allocation.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct EditionText(std::sync::Arc<str>);
+
+impl EditionText {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// A subkind, shared from one copy per known value.
+    pub fn subkind(raw: &str) -> Self {
+        static KNOWN: std::sync::LazyLock<Vec<EditionText>> =
+            std::sync::LazyLock::new(|| (0..=24).map(|n: u32| EditionText(n.to_string().into())).collect());
+        match raw.parse::<usize>() {
+            Ok(n) if is_tag_decimal(raw) && n < KNOWN.len() => KNOWN[n].clone(),
+            _ => raw.into(),
+        }
+    }
+}
+
+impl std::ops::Deref for EditionText {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<str> for EditionText {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for EditionText {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl serde::Serialize for EditionText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
+
+impl std::fmt::Debug for EditionText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.0, f)
+    }
+}
+
+impl std::fmt::Display for EditionText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<String> for EditionText {
+    fn from(s: String) -> Self {
+        EditionText(s.into())
+    }
+}
+
+impl From<&str> for EditionText {
+    fn from(s: &str) -> Self {
+        EditionText(s.into())
+    }
+}
+
+impl From<EditionText> for String {
+    fn from(t: EditionText) -> String {
+        t.0.to_string()
+    }
+}
+
+impl PartialEq<str> for EditionText {
+    fn eq(&self, o: &str) -> bool {
+        &*self.0 == o
+    }
+}
+
+impl PartialEq<&str> for EditionText {
+    fn eq(&self, o: &&str) -> bool {
+        &*self.0 == *o
+    }
+}
+
+impl PartialEq<String> for EditionText {
+    fn eq(&self, o: &String) -> bool {
+        *self.0 == **o
+    }
+}
+
+impl PartialEq<EditionText> for &str {
+    fn eq(&self, o: &EditionText) -> bool {
+        *self == &*o.0
+    }
+}
+
+impl PartialEq<EditionText> for str {
+    fn eq(&self, o: &EditionText) -> bool {
+        self == &*o.0
+    }
+}
+
 /// A signature-verified, parsed edition.
 #[derive(Clone, Debug)]
 pub struct ParsedEdition {
     /// The real npub that signed (and is thus accountable for) this edition.
     pub author: PublicKey,
-    pub vsk: String,
+    pub vsk: EditionText,
     pub entity_id: [u8; 32],
     pub version: u64,
     pub prev_hash: Option<[u8; 32]>,
-    pub content: String,
+    pub content: EditionText,
     /// [`version::edition_hash`] of this edition — what the next edition's `prev_hash` must cite.
     pub self_hash: [u8; 32],
     pub created_at: u64,
@@ -204,11 +310,11 @@ pub fn parse_edition_inner(inner: &Event) -> Result<ParsedEdition, EditionError>
         Some(h) => Some(decode_hash(&h, "ep")?),
         None => None,
     };
-    let content = inner.content.clone();
+    let content = EditionText::from(inner.content.as_str());
     let self_hash = version::edition_hash(&entity_id, version, prev_hash.as_ref(), content.as_bytes());
     Ok(ParsedEdition {
         author: inner.pubkey,
-        vsk,
+        vsk: EditionText::subkind(&vsk),
         entity_id,
         version,
         prev_hash,

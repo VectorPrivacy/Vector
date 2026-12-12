@@ -12,9 +12,41 @@ mod compact;
 mod db_reads;
 mod parse;
 mod pool;
+mod search;
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nostr_sdk::prelude::{Keys, ToBech32};
 use vector_core::crypto::guarded_key::bench as vault;
+
+/// Live heap bytes, for the benchmarks that report what a structure holds.
+struct Counting;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        LIVE.fetch_add(l.size(), Ordering::Relaxed);
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+        LIVE.fetch_add(new, Ordering::Relaxed);
+        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        unsafe { System.realloc(p, l, new) }
+    }
+}
+
+#[global_allocator]
+static ALLOC: Counting = Counting;
+
+pub fn live_bytes() -> usize {
+    LIVE.load(Ordering::Relaxed)
+}
 
 const ALL: &[(&str, fn())] = &[
     ("compact::messages", compact::messages),
@@ -38,6 +70,7 @@ const ALL: &[(&str, fn())] = &[
     ("crypto::chacha20_raw", parse::chacha20_raw),
     ("crypto::nip44_decrypt", parse::nip44_decrypt),
     ("crypto::chacha20_backends", parse::chacha20_backends),
+    ("search::scan", search::scan),
     ("profile::processor", vector_core::profile::sync::bench::processor),
     ("vault::designs", vault::designs),
     ("vault::set_sources", vault::set_sources),

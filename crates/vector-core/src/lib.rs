@@ -56,7 +56,6 @@ pub mod compact;
 pub mod state;
 
 // === Debug Stats ===
-#[cfg(any(debug_assertions, feature = "bench"))]
 pub mod stats;
 
 // === Crypto ===
@@ -104,6 +103,7 @@ pub mod emoji_packs;
 pub mod text_color;
 pub mod text_time;
 pub mod text_spans;
+pub mod polls;
 pub mod secrets;
 pub mod emoji_usage;
 pub mod nostr_embed;
@@ -114,9 +114,13 @@ pub mod deep_link;
 pub mod golink;
 pub mod badges;
 pub mod history_gaps;
+pub mod boot_probe;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod resume;
 pub mod bot_interface;
 pub mod webxdc;
 pub mod webxdc_permissions;
+pub mod xdc_state;
 #[cfg(feature = "xdc")]
 pub mod xdc;
 #[cfg(feature = "tor")]
@@ -125,7 +129,6 @@ pub mod tor;
 pub mod i2p;
 pub mod transport;
 pub mod svg;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod vcache;
 
 /// NIP-42 authenticator.
@@ -439,7 +442,9 @@ pub mod sending;
 pub mod pinned_chats;
 pub mod rail_layout;
 pub mod start_menu;
+pub mod read_sync;
 pub mod synced_prefs;
+pub mod presence;
 pub mod notify;
 pub mod push;
 pub mod wallpaper;
@@ -447,6 +452,7 @@ pub mod requests;
 
 // === Message Deletion (NIP-09 against retained gift-wraps) ===
 pub mod deletion;
+pub mod search;
 pub mod early;
 pub mod self_destruct;
 pub mod transfer;
@@ -1479,12 +1485,13 @@ impl VectorCore {
             inbox_relays::send_gift_wrap(&client, &receiver_pubkey, rumor.clone(), expiry_tags.clone())
                 .await.map_err(VectorError::Other)?;
 
+            // Our other devices read our 10050 inbox, which the pool's write relays may not cover.
             let self_wrap_client = client.clone();
             let self_wrap_session = crate::db::current_session();
             db::spawn_bound(async move {
                 if !self_wrap_session.is_live() { return; }
-                if let Ok(wrap) = signer::gift_wrap(&my_public_key, rumor, expiry_tags).await {
-                    let _ = crate::transport_aware(self_wrap_client.send_event(&wrap)).await;
+                if let Err(e) = inbox_relays::send_gift_wrap(&self_wrap_client, &my_public_key, rumor, expiry_tags).await {
+                    crate::log_warn!("[Edit] self copy not sent: {}", e);
                 }
             });
 
@@ -1860,7 +1867,7 @@ impl VectorCore {
             .layout()
             .0
             .into_iter()
-            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name }))
+            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name, "timer": k.own_timer().filter(|s| *s > 0) }))
             .collect()
     }
 
@@ -3002,6 +3009,24 @@ impl VectorCore {
             crate::community::transport::Evidence::Fast, 12,
         ).await;
         Ok((count, warnings))
+    }
+
+    /// The newest page of a channel alone, ingested as soon as it lands: what a reader opening it
+    /// waits on, ahead of the deeper catch-up [`sync_community_channel_page`](Self::sync_community_channel_page) does.
+    pub async fn sync_community_channel_head(&self, channel_id: &str, limit: usize) -> Result<BackfillCount> {
+        let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        let ch_id = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        let keyless = crate::db::community::load_community_v2(&id)
+            .map_err(VectorError::Other)?
+            .and_then(|c| c.channel(&ch_id).map(|ch| ch.private && ch.key.is_none()))
+            .unwrap_or(true);
+        if keyless {
+            return Ok(BackfillCount::default());
+        }
+        Ok(Self::v2_backfill_channel_counted(
+            &id, channel_id, limit, 1, None, None,
+            crate::community::transport::Evidence::Fast, 12,
+        ).await)
     }
 
     /// Fill the hole in a channel's held history that a scroll up from `before_ms` is about to
@@ -4328,7 +4353,7 @@ impl VectorCore {
                         outcomes.push(outcome);
                         sources.push(i);
                     }
-                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
+                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::PollVote { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
                     None => {}
                 }
             }
@@ -5187,6 +5212,20 @@ impl VectorCore {
     pub async fn rename_category(&self, community_id: &str, category_id: &str, name: &str) -> Result<()> {
         let v2 = Self::held_v2(community_id)?;
         crate::community::v2::service::rename_category(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, name).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Category's Self-Destruct Timer in seconds; `None` or 0 turns it off.
+    pub async fn set_category_timer(&self, community_id: &str, category_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        crate::community::v2::service::set_category_timer(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, secs).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Channel's Self-Destruct Timer in seconds: `None` inherits its Category's, 0 keeps
+    /// messages forever.
+    pub async fn set_channel_timer(&self, community_id: &str, channel_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        let channel = crate::community::ChannelId(Self::id32(channel_id, "channel_id")?);
+        crate::community::v2::service::set_channel_timer(&Self::short_transport(), &v2, &channel, secs).await.map_err(VectorError::Other)
     }
 
     /// Delete a Category; its Channels render uncategorized.

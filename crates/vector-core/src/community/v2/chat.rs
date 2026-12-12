@@ -216,7 +216,27 @@ pub fn build_reaction_rumor(
     emoji: Option<(&str, &str)>,
     at_ms: u64,
 ) -> UnsignedEvent {
+    build_reaction_rumor_until(author, channel_id, epoch, target_rumor_id_hex, target_author_hex, target_kind, emoji_content, emoji, None, at_ms)
+}
+
+/// [`build_reaction_rumor`] expiring with its target at `expiration` (unix seconds).
+#[allow(clippy::too_many_arguments)]
+pub fn build_reaction_rumor_until(
+    author: PublicKey,
+    channel_id: &ChannelId,
+    epoch: Epoch,
+    target_rumor_id_hex: &str,
+    target_author_hex: &str,
+    target_kind: u16,
+    emoji_content: &str,
+    emoji: Option<(&str, &str)>,
+    expiration: Option<u64>,
+    at_ms: u64,
+) -> UnsignedEvent {
     let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    if let Some(at) = expiration {
+        tags.push(Tag::expiration(Timestamp::from_secs(at)));
+    }
     tags.push(Tag::custom("e", [target_rumor_id_hex.to_string()]));
     tags.push(Tag::custom("p", [target_author_hex.to_string()]));
     tags.push(Tag::custom(
@@ -227,6 +247,54 @@ pub fn build_reaction_rumor(
         tags.push(emoji_tag(shortcode, url));
     }
     stream::build_rumor_ms(kind::REACTION, author, emoji_content, tags, at_ms)
+}
+
+/// Build a kind-1068 poll rumor (NIP-88): the question is its content, `extra_tags` carries the
+/// poll's description ([`crate::polls::Poll::wire_tags`]) and anything a message would.
+pub fn build_poll_rumor(author: PublicKey, channel_id: &ChannelId, epoch: Epoch, question: &str, extra_tags: Vec<Tag>, at_ms: u64) -> UnsignedEvent {
+    let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    tags.extend(extra_tags);
+    stream::build_rumor_ms(kind::POLL, author, question, tags, at_ms)
+}
+
+/// Build a kind-1018 vote rumor (NIP-88) on the poll `poll_id_hex`. `expiration` is the poll's,
+/// so a vote never outlives what it answers.
+pub fn build_poll_vote_rumor(
+    author: PublicKey,
+    channel_id: &ChannelId,
+    epoch: Epoch,
+    poll_id_hex: &str,
+    responses: Vec<Vec<String>>,
+    expiration: Option<u64>,
+    at_ms: u64,
+) -> UnsignedEvent {
+    let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    tags.push(Tag::custom("e", [poll_id_hex.to_string()]));
+    tags.extend(responses.into_iter().filter_map(|t| Tag::parse(t).ok()));
+    if let Some(at) = expiration {
+        tags.push(Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(at)));
+    }
+    stream::build_rumor_ms(kind::POLL_VOTE, author, "", tags, at_ms)
+}
+
+/// Build a kind-3333 Mini App info rumor for the app message `app_id_hex`, carrying the app's
+/// expiry so the line goes with it.
+pub fn build_xdc_info_rumor(
+    author: PublicKey,
+    channel_id: &ChannelId,
+    epoch: Epoch,
+    app_id_hex: &str,
+    body: &crate::xdc_state::InfoBody,
+    expiration: Option<u64>,
+    at_ms: u64,
+) -> UnsignedEvent {
+    let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    tags.push(Tag::custom("e", [app_id_hex.to_string()]));
+    if let Some(at) = expiration {
+        tags.push(Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(at)));
+    }
+    let content = serde_json::to_string(body).unwrap_or_default();
+    stream::build_rumor_ms(kind::XDC_INFO, author, &content, tags, at_ms)
 }
 
 /// Build a kind-5 delete rumor (NIP-09): `e` = the target rumor id, `k` = its
@@ -502,6 +570,11 @@ pub enum ChatEvent {
         new_content: String,
         emoji: Vec<(String, String)>,
     },
+    /// Kind 1018 — a NIP-88 vote on the poll `target`. Its `response` tags are read against
+    /// the poll when it folds, since only the poll declares which ids count.
+    PollVote { opened: OpenedStream, target: [u8; 32] },
+    /// Kind 3333 — a Mini App's info, summary, document and notify for the app message `target`.
+    XdcInfo { opened: OpenedStream, target: [u8; 32], body: crate::xdc_state::InfoBody },
     /// Kind 3310 — payload opaque, read `opened.rumor` directly.
     Webxdc { opened: OpenedStream },
     /// Kind 23311 — the event's presence is the whole signal.
@@ -529,6 +602,8 @@ impl ChatEvent {
             | ChatEvent::Reaction { opened, .. }
             | ChatEvent::Delete { opened, .. }
             | ChatEvent::Edit { opened, .. }
+            | ChatEvent::PollVote { opened, .. }
+            | ChatEvent::XdcInfo { opened, .. }
             | ChatEvent::Webxdc { opened }
             | ChatEvent::Typing { opened }
             | ChatEvent::VoicePresence { opened, .. }
@@ -645,7 +720,7 @@ pub fn scoped_cert_of(rumor: &UnsignedEvent) -> Option<([u8; 64], u64)> {
 pub fn writer_bit(kind: u16) -> Option<u64> {
     use crate::community::roles::Permissions;
     match kind {
-        kind::REACTION => Some(Permissions::ADD_REACTIONS),
+        kind::REACTION | kind::POLL_VOTE | kind::XDC_INFO => Some(Permissions::ADD_REACTIONS),
         kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE => Some(Permissions::CONNECT),
         kind::DELETE => None,
         _ => Some(Permissions::SEND_MESSAGES),
@@ -690,7 +765,7 @@ pub fn with_writer_cert(rumor: UnsignedEvent, wepoch: Epoch, cert: Option<Writer
 /// Voice presence stays: being in a call is CONNECT, not posting. In a Locked window everything
 /// moves, so the read address carries nothing anyone needs.
 pub fn rides_writer_address(kind: u16, locked: bool) -> bool {
-    locked || !matches!(kind, kind::REACTION | kind::DELETE | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE)
+    locked || !matches!(kind, kind::REACTION | kind::POLL_VOTE | kind::XDC_INFO | kind::DELETE | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE)
 }
 
 /// Open a chat wrap against every `(epoch, secret)` a client holds for one
@@ -723,7 +798,7 @@ pub fn open_chat_event_multi(
 fn is_chat_kind(k: u16) -> bool {
     matches!(
         k,
-        kind::MESSAGE | kind::COMMENT | kind::REACTION | kind::DELETE | kind::EDIT | kind::WEBXDC | kind::TYPING | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE
+        kind::MESSAGE | kind::COMMENT | kind::POLL | kind::POLL_VOTE | kind::XDC_INFO | kind::REACTION | kind::DELETE | kind::EDIT | kind::WEBXDC | kind::TYPING | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE
     )
 }
 
@@ -748,6 +823,19 @@ fn parse_chat_rumor(opened: OpenedStream) -> Result<ChatEvent, ChatError> {
             };
             let emoji = collect_emoji(&opened.rumor);
             Ok(ChatEvent::Message { opened, reply_to, emoji })
+        }
+        kind::POLL => {
+            let emoji = collect_emoji(&opened.rumor);
+            Ok(ChatEvent::Message { opened, reply_to: None, emoji })
+        }
+        kind::POLL_VOTE => {
+            let target = decode_id32(required_tag(&opened.rumor, TAG_TARGET)?, TAG_TARGET)?;
+            Ok(ChatEvent::PollVote { opened, target })
+        }
+        kind::XDC_INFO => {
+            let target = decode_id32(required_tag(&opened.rumor, TAG_TARGET)?, TAG_TARGET)?;
+            let body: crate::xdc_state::InfoBody = serde_json::from_str(&opened.rumor.content).map_err(|_| ChatError::BadTag("content"))?;
+            Ok(ChatEvent::XdcInfo { opened, target, body })
         }
         kind::COMMENT => {
             // A threaded reply (NIP-22, CORD-03 §3). Vector's timeline renders it
@@ -1510,5 +1598,15 @@ mod tests {
             open(&seal(&rumor, &author)),
             Err(ChatError::MissingTag(TAG_TARGET_AUTHOR))
         ));
+    }
+
+    #[test]
+    fn a_vote_rides_like_a_reaction_but_a_poll_like_a_post() {
+        use crate::community::roles::Permissions;
+        assert_eq!(writer_bit(kind::POLL_VOTE), Some(Permissions::ADD_REACTIONS));
+        assert_eq!(writer_bit(kind::POLL), Some(Permissions::SEND_MESSAGES));
+        assert!(!rides_writer_address(kind::POLL_VOTE, false), "a restricted Channel's members still vote");
+        assert!(rides_writer_address(kind::POLL_VOTE, true), "a locked one takes votes only from writers");
+        assert!(rides_writer_address(kind::POLL, false));
     }
 }

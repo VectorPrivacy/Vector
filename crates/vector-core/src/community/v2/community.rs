@@ -174,6 +174,32 @@ pub struct CategoryV2 {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+impl CategoryV2 {
+    /// The Self-Destruct Timer its Channels inherit, in seconds; `None` or `Some(0)` is off.
+    pub fn own_timer(&self) -> Option<u64> {
+        timer_in(&self.extra)
+    }
+}
+
+/// The metadata field holding a Category's or Channel's Self-Destruct Timer, in seconds.
+pub const TIMER_FIELD: &str = "message_expiration";
+
+/// The longest timer read: past it a timestamp leaves what JSON carries exactly.
+pub const MAX_TIMER_SECS: u64 = 100 * 365 * 86_400;
+
+/// A timer field as written: a whole number of seconds in range, else absent.
+pub fn timer_in(extra: &serde_json::Map<String, serde_json::Value>) -> Option<u64> {
+    extra.get(TIMER_FIELD)?.as_u64().filter(|s| *s <= MAX_TIMER_SECS)
+}
+
+/// Set or clear the timer field: `None` inherits, `Some(0)` keeps forever.
+pub fn set_timer_in(extra: &mut serde_json::Map<String, serde_json::Value>, secs: Option<u64>) {
+    match secs {
+        Some(s) => extra.insert(TIMER_FIELD.into(), s.into()),
+        None => extra.remove(TIMER_FIELD),
+    };
+}
+
 /// The most Categories a Community folds.
 pub const MAX_CATEGORIES: usize = 100;
 /// How many voice relays a Community may list.
@@ -220,6 +246,12 @@ impl ChannelV2 {
     /// Its sidebar key, when it carries a well-formed one (CORD-03 §2).
     pub fn position(&self) -> Option<&str> {
         self.meta_extra.get("position").and_then(|v| v.as_str()).filter(|k| crate::community::rank::is_rank_key(k))
+    }
+
+    /// Its own Self-Destruct Timer in seconds: `None` inherits its Category's, `Some(0)` keeps
+    /// messages forever.
+    pub fn own_timer(&self) -> Option<u64> {
+        timer_in(&self.meta_extra)
     }
 
     /// The Category it files under, whether or not that Category still stands.
@@ -436,6 +468,17 @@ impl CommunityV2 {
     /// The proven owner (the identity self-certifies at construction).
     pub fn owner(&self) -> Result<PublicKey, String> {
         self.identity.owner()
+    }
+
+    /// A Channel's Self-Destruct Timer in force, in seconds, `None` when off: its own, else its
+    /// standing Category's.
+    pub fn channel_timer(&self, id: &ChannelId) -> Option<u64> {
+        let ch = self.channel(id)?;
+        let secs = match ch.own_timer() {
+            Some(own) => own,
+            None => ch.category().and_then(|k| self.categories.iter().find(|c| c.id == k)).and_then(CategoryV2::own_timer)?,
+        };
+        (secs > 0).then_some(secs)
     }
 
     pub fn channel(&self, id: &ChannelId) -> Option<&ChannelV2> {

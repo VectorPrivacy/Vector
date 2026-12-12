@@ -32,12 +32,30 @@ if(m.event==='onApiChange'&&(!t0||Date.now()-t0<3000))off();\
 if((m.event==='onStateChange'&&m.info===0)||(m.event==='infoDelivery'&&m.info&&m.info.playerState===0))parent.postMessage({vectorPlayer:'ended'},'*');\
 else if(m.event==='onError')parent.postMessage({vectorPlayer:'error',code:+m.info||0},'*')});";
 
-fn relay_hash() -> &'static str {
-    static HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    HASH.get_or_init(|| {
-        use sha2::Digest;
-        vector_core::simd::base64::STANDARD.encode_to_string(sha2::Sha256::digest(RELAY.as_bytes()))
-    })
+/// The headless SoundCloud widget's remote: `window.__sc(method, value)` speaks the Widget API's
+/// postMessage protocol, and the widget's news posts to this window as `{ vectorPlayer: 'sc' }`.
+/// Progress is sent at most once a second: the app runs its own clock between.
+const SC_REMOTE: &str = "const f=document.querySelector('iframe'),W='https://w.soundcloud.com';let last=0;\
+const send=(m,v)=>f.contentWindow.postMessage(JSON.stringify({method:m,value:v===undefined?null:v}),W);\
+Object.defineProperty(window,'__sc',{value:send});\
+const out=(ev,v)=>postMessage({vectorPlayer:'sc',ev:ev,v:v===undefined?null:v},'*');\
+addEventListener('message',e=>{if(e.origin!==W||e.source!==f.contentWindow)return;let m;try{m=JSON.parse(e.data)}catch(_){return}\
+let v=m.value;\
+if(m.method==='ready'){for(const x of['play','pause','finish','error','seek','playProgress'])send('addEventListener',x);send('getCurrentSound')}\
+else if(m.method==='getCurrentSound'){if(!v)return;const u=v.user||{};v={title:v.title||'',artist:u.username||'',user:u.permalink_url||'',link:v.permalink_url||'',art:v.artwork_url||u.avatar_url||'',wave:v.waveform_url||'',duration:v.full_duration||v.duration||0,preview:v.policy==='SNIP'}}\
+else if(m.method==='playProgress'){const n=Date.now();if(n-last<1000)return;last=n;v={at:(v&&v.currentPosition)|0}}\
+else if(m.method==='play'||m.method==='seek'||m.method==='pause'||m.method==='finish'){last=Date.now();v={at:(v&&v.currentPosition)|0}}\
+out(m.method,v)});";
+
+fn hash(script: &str) -> String {
+    use sha2::Digest;
+    vector_core::simd::base64::STANDARD.encode_to_string(sha2::Sha256::digest(script.as_bytes()))
+}
+
+/// The CSP's script hashes: the YouTube relay and the SoundCloud remote, the only scripts served.
+fn script_hashes() -> &'static str {
+    static HASHES: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HASHES.get_or_init(|| format!("'sha256-{}' 'sha256-{}'", hash(RELAY), hash(SC_REMOTE)))
 }
 /// A webview's GET for the host page is well under this; anything longer is not the webview.
 const MAX_REQUEST: usize = 4096;
@@ -61,6 +79,7 @@ pub async fn player_url(provider: String, id: String, start: Option<u32>) -> Res
     let route = match provider.as_str() {
         "youtube" if is_youtube_id(&id) => "youtube",
         "soundcloud" if is_soundcloud_path(&id) => "soundcloud",
+        "soundcloud-headless" if is_soundcloud_path(&id) => "soundcloud-headless",
         _ => return Err("Not a link Vector can play".into()),
     };
     let players_off = vector_core::db::scoped(async { vector_core::synced_prefs::load_settings().players_off }).await;
@@ -158,6 +177,13 @@ fn page(request: &str, port: u16) -> Option<String> {
         return None;
     }
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    if let Some(track) = path.strip_prefix("/soundcloud-headless/").filter(|p| is_soundcloud_path(p)) {
+        return Some(format!(
+            "<!doctype html><meta charset=\"utf-8\"><title>Player</title>\
+<iframe src=\"{SOUNDCLOUD_WIDGET}?url=https%3A//soundcloud.com/{track}&auto_play=true&visual=false&hide_related=true&show_comments=false&show_reposts=false&show_teaser=false\" \
+referrerpolicy=\"strict-origin-when-cross-origin\" allow=\"autoplay; encrypted-media\"></iframe><script>{SC_REMOTE}</script>"
+        ));
+    }
     if let Some(track) = path.strip_prefix("/soundcloud/").filter(|p| is_soundcloud_path(p)) {
         return Some(format!(
             "<!doctype html><meta charset=\"utf-8\"><title>Player</title>\
@@ -188,10 +214,10 @@ Content-Length: {}\r\n\
 Cache-Control: no-store\r\n\
 Referrer-Policy: strict-origin-when-cross-origin\r\n\
 X-Content-Type-Options: nosniff\r\n\
-Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{}'; frame-src https://www.youtube-nocookie.com https://w.soundcloud.com; frame-ancestors {FRAME_ANCESTORS}\r\n\
+Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src {}; frame-src https://www.youtube-nocookie.com https://w.soundcloud.com; frame-ancestors {FRAME_ANCESTORS}\r\n\
 Connection: close\r\n\r\n{body}",
         body.len(),
-        relay_hash()
+        script_hashes()
     )
 }
 
@@ -251,6 +277,16 @@ mod tests {
         for bad in ["some-artist", "some-artist/sets", "a/b/c/d", "artist/tr\"ack", "artist/..", "artist//track"] {
             assert!(page(&req(bad), 4000).filter(|h| h.contains("soundcloud.com/")).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_headless_soundcloud_page_carries_its_remote() {
+        let req = |path: &str| format!("GET /soundcloud-headless/{path} HTTP/1.1\r\nHost: localhost:4000\r\n\r\n");
+        let html = page(&req("some-artist/a_track"), 4000).unwrap();
+        assert!(html.contains("w.soundcloud.com/player/?url=https%3A//soundcloud.com/some-artist/a_track&auto_play=true"));
+        assert!(html.contains(&format!("<script>{SC_REMOTE}</script>")));
+        assert!(page(&req("artist/tr\"ack"), 4000).is_none());
+        assert!(respond("200 OK", &html).contains(&hash(SC_REMOTE)));
     }
 
     #[test]

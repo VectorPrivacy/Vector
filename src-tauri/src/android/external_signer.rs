@@ -115,6 +115,13 @@ type Waiter = Arc<(Mutex<Option<SignerReply>>, Condvar)>;
 
 static INTENT_WAITERS: LazyLock<Mutex<HashMap<i32, Waiter>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// A signer prompt is up, waiting on the user.
+#[allow(dead_code)]
+pub fn prompt_open() -> bool {
+    INTENT_WAITERS.lock().is_ok_and(|w| !w.is_empty())
+}
+
 static NEXT_REQUEST_ID: AtomicI32 = AtomicI32::new(1);
 
 fn parse_reply_json(json: &str) -> SignerReply {

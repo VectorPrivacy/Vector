@@ -4,6 +4,10 @@
 
 pub use vector_calls::*;
 
+#[cfg(feature = "h264")]
+pub mod h264;
+#[cfg(feature = "calls")]
+pub mod i420;
 #[cfg(feature = "calls")]
 pub mod platform;
 #[cfg(feature = "calls")]

@@ -1704,8 +1704,9 @@ mod managed_relay_invariant {
             for (i, line) in src.lines().enumerate() {
                 let code = line.split("//").next().unwrap_or("");
                 managed += code.matches(".add_managed_relay(").count();
-                // The trait impl itself is the one legitimate caller.
-                if code.contains(".add_relay(") && !code.contains(".reconnect(false)") {
+                // The trait impl is one legitimate caller; `.reconnect(true)` marks a standalone
+                // client that no reconcile loop drives, so the choice is still explicit.
+                if code.contains(".add_relay(") && !code.contains(".reconnect(false)") && !code.contains(".reconnect(true)") {
                     offenders.push(format!("{}:{}", path.display(), i + 1));
                 }
             }
@@ -1720,7 +1721,7 @@ mod managed_relay_invariant {
 
         assert!(
             offenders.is_empty(),
-            "bare `add_relay` re-enables the pool's own reconnect; use `add_managed_relay`:\n  {}",
+            "bare `add_relay` re-enables the pool's own reconnect; use `add_managed_relay` (or `.reconnect(true)` on a standalone client):\n  {}",
             offenders.join("\n  ")
         );
     }

@@ -30,7 +30,7 @@ pub struct Message {
     /// corrects it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replied_to_emoji_tags: Option<Vec<EmojiTag>>,
-    pub preview_metadata: Option<SiteMetadata>,
+    pub preview_metadata: Option<Box<SiteMetadata>>,
     pub attachments: Vec<Attachment>,
     pub reactions: Vec<Reaction>,
     pub at: u64,
@@ -74,6 +74,15 @@ pub struct Message {
     /// manage the Channel, marked (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unauthorized: bool,
+    /// A NIP-88 poll: the content is its question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poll: Option<Box<crate::polls::Poll>>,
+    /// A Mini App's info line (CORD-XDC §7): the content is its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_info: Option<Box<crate::xdc_state::InfoLine>>,
+    /// A game invite (Vector-only): the attachment is the app, this its session's keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xdc_invite: Option<Box<crate::xdc_state::invite::Invite>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
@@ -800,6 +809,9 @@ mod tests {
             role_mentions: Vec::new(),
             writer: false,
             unauthorized: false,
+            poll: None,
+            xdc_info: None,
+            xdc_invite: None,
         };
 
         let json = serde_json::to_string(&msg).expect("serialize should succeed");

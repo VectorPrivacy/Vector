@@ -43,8 +43,10 @@ else
 fi
 
 # Everything off, then only what a survey of 12k received attachments showed in use: H.264
-# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers.
-# Anything rarer is left out on purpose: each decoder is attack surface and binary weight.
+# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers; plus
+# WebM's first generation (VP8 + Vorbis), still common in shared clips. AV1 decodes through
+# rav1d instead, so only its parser is here. Anything rarer is left out on purpose: each decoder
+# is attack surface and binary weight.
 COMMON_FLAGS=(
     --disable-everything --disable-autodetect --disable-programs --disable-doc
     --disable-network --disable-avdevice --disable-avfilter --disable-debug
@@ -52,8 +54,8 @@ COMMON_FLAGS=(
     --enable-protocol=file
     --enable-demuxer=mov,matroska
     --enable-muxer=mp4
-    --enable-parser=h264,hevc,vp9,aac,opus
-    --enable-decoder=h264,hevc,vp9,aac,opus
+    --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis
+    --enable-decoder=h264,hevc,vp8,vp9,aac,opus,vorbis
     --enable-encoder=aac
     --enable-bsf=aac_adtstoasc
     --disable-swscale --enable-swresample

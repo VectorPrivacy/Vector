@@ -1,0 +1,336 @@
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 0bd3ac7..5065b1a 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -40,6 +40,14 @@
+ #include <thread>
+ #include <vector>
+ 
++#if defined(__APPLE__) || defined(__linux__) || defined(__ANDROID__)
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#define WHISPER_CAN_MAP 1
++#endif
++
+ #ifdef _MSC_VER
+ #include <codecvt>
+ #endif
+@@ -772,6 +780,11 @@ struct whisper_model {
+     // the model backend data is read-only and can be shared between processors
+     std::vector<ggml_backend_buffer_t> buffers;
+ 
++    // An aligned model file mapped whole: its weights are these pages, not copies.
++    void * map_addr = nullptr;
++    size_t map_size = 0;
++    bool   map_owned_by_mmap = false;
++
+     // tensors
+     int n_loaded;
+     std::map<std::string, struct ggml_tensor *> tensors;
+@@ -1518,6 +1531,34 @@ static ggml_backend_buffer_type_t select_weight_buft(const whisper_hparams & hpa
+ //
+ // see the convert-pt-to-ggml.py script for details
+ //
++// The aligned container: "VWAL", version, alignment, the source's size, mtime and SHA-256, then
++// the ggml file's own header, then each tensor's header with its data at the next multiple of the
++// alignment. Mapped whole, the weights are used where they lie.
++#define WHISPER_ALIGNED_MAGIC 0x4c415756u
++#define WHISPER_ALIGNED_VERSION 1u
++
++struct whisper_aligned_source {
++    const uint8_t * addr;
++    size_t          size;
++    size_t        * pos;
++    bool            owned_by_mmap;
++    bool            consumed; // the model kept the mapping, or let it go after copying
++};
++
++static void whisper_aligned_release(void * addr, size_t size, bool owned_by_mmap) {
++#ifdef WHISPER_CAN_MAP
++    if (owned_by_mmap) {
++        munmap(addr, size);
++        return;
++    }
++#endif
++    GGML_UNUSED(size);
++    GGML_UNUSED(owned_by_mmap);
++    free(addr);
++}
++
++static thread_local whisper_aligned_source * g_whisper_aligned = nullptr;
++
+ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_context & wctx) {
+     WHISPER_LOG_INFO("%s: loading model\n", __func__);
+ 
+@@ -1528,10 +1569,31 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
+     auto & model = wctx.model;
+     auto & vocab = wctx.vocab;
+ 
++    whisper_aligned_source * aligned = g_whisper_aligned;
++    g_whisper_aligned = nullptr;
++    uint32_t align = 0;
++
+     // verify magic
+     {
+         uint32_t magic;
+         read_safe(loader, magic);
++        if (aligned && magic == WHISPER_ALIGNED_MAGIC) {
++            uint32_t version = 0;
++            uint64_t skip_u64 = 0;
++            uint8_t sha[32];
++            read_safe(loader, version);
++            read_safe(loader, align);
++            read_safe(loader, skip_u64); // source size
++            read_safe(loader, skip_u64); // source mtime
++            loader->read(loader->context, sha, sizeof(sha));
++            read_safe(loader, magic);
++            if (version != WHISPER_ALIGNED_VERSION || align < 32 || (align & (align - 1)) != 0) {
++                WHISPER_LOG_ERROR("%s: unsupported aligned model (version %u, alignment %u)\n", __func__, version, align);
++                return false;
++            }
++        } else {
++            aligned = nullptr;
++        }
+         if (magic != GGML_FILE_MAGIC) {
+             WHISPER_LOG_ERROR("%s: invalid model data (bad magic)\n", __func__);
+             return false;
+@@ -1898,6 +1960,117 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
+         ggml_free(ctx);
+     }
+ 
++    if (aligned) {
++        // Each tensor's place in the mapping, checked as the reader below checks it.
++        std::map<ggml_tensor *, size_t> offsets;
++        size_t pos = *aligned->pos;
++        size_t max_tensor = 0;
++        auto take = [&](void * dst, size_t n) -> bool {
++            if (pos + n > aligned->size) return false;
++            memcpy(dst, aligned->addr + pos, n);
++            pos += n;
++            return true;
++        };
++        while (pos < aligned->size) {
++            int32_t n_dims, length, ttype;
++            if (!take(&n_dims, 4) || !take(&length, 4) || !take(&ttype, 4)) break;
++            if (n_dims < 0 || n_dims > 4 || length <= 0 || length > 512 || ttype < 0 || ttype >= GGML_TYPE_COUNT) {
++                WHISPER_LOG_ERROR("%s: bad tensor header in aligned model\n", __func__);
++                return false;
++            }
++            int32_t ne[4] = { 1, 1, 1, 1 };
++            int64_t nelements = 1;
++            for (int i = 0; i < n_dims; ++i) {
++                if (!take(&ne[i], 4)) return false;
++                nelements *= ne[i];
++            }
++            std::string name(length, '\0');
++            if (!take(&name[0], length)) return false;
++            auto it = model.tensors.find(name);
++            if (it == model.tensors.end()) {
++                WHISPER_LOG_ERROR("%s: unknown tensor '%s' in aligned model\n", __func__, name.c_str());
++                return false;
++            }
++            ggml_tensor * tensor = it->second;
++            if (ggml_nelements(tensor) != nelements || tensor->ne[0] != ne[0] || tensor->ne[1] != ne[1] || tensor->ne[2] != ne[2]
++                || tensor->type != ggml_type(ttype)) {
++                WHISPER_LOG_ERROR("%s: tensor '%s' has the wrong shape or type in aligned model\n", __func__, name.c_str());
++                return false;
++            }
++            pos = (pos + align - 1) & ~(size_t)(align - 1);
++            const size_t nbytes = ggml_nbytes(tensor);
++            if (pos + nbytes > aligned->size) {
++                WHISPER_LOG_ERROR("%s: aligned model is truncated\n", __func__);
++                return false;
++            }
++            offsets[tensor] = pos;
++            max_tensor = std::max(max_tensor, nbytes);
++            pos += nbytes;
++        }
++        if (offsets.size() != model.tensors.size()) {
++            WHISPER_LOG_ERROR("%s: aligned model has %zu of %zu tensors\n", __func__, offsets.size(), model.tensors.size());
++            return false;
++        }
++
++        // VECTOR_WHISPER_ALIGNED=0: the weights are copied out, as from a plain model.
++        const char * mode = getenv("VECTOR_WHISPER_ALIGNED");
++        const bool copy_only = mode && strcmp(mode, "0") == 0;
++        size_t mapped = 0;
++        for (auto & p : ctx_map) {
++            ggml_backend_buffer_type_t buft = p.first;
++            ggml_context * ctx = p.second;
++            ggml_backend_dev_t dev = ggml_backend_buft_get_device(buft);
++            ggml_backend_dev_props props;
++            bool direct = false;
++            if (!copy_only && dev && ggml_backend_dev_buffer_type(dev) == buft) {
++                ggml_backend_dev_get_props(dev, &props);
++                direct = props.caps.buffer_from_host_ptr;
++            }
++            ggml_backend_buffer_t buf = nullptr;
++            if (direct) {
++                buf = ggml_backend_dev_buffer_from_host_ptr(dev, (void *) aligned->addr, aligned->size, max_tensor);
++            }
++            if (buf) {
++                for (ggml_tensor * t = ggml_get_first_tensor(ctx); t; t = ggml_get_next_tensor(ctx, t)) {
++                    if (ggml_backend_tensor_alloc(buf, t, (void *)(aligned->addr + offsets[t])) != GGML_STATUS_SUCCESS) {
++                        WHISPER_LOG_ERROR("%s: failed to place tensor '%s' in the mapping\n", __func__, t->name);
++                        ggml_backend_buffer_free(buf);
++                        return false;
++                    }
++                    mapped += ggml_nbytes(t);
++                }
++            } else {
++                buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, buft);
++                if (!buf) {
++                    return false;
++                }
++                for (ggml_tensor * t = ggml_get_first_tensor(ctx); t; t = ggml_get_next_tensor(ctx, t)) {
++                    ggml_backend_tensor_set(t, aligned->addr + offsets[t], 0, ggml_nbytes(t));
++                }
++            }
++            model.buffers.emplace_back(buf);
++            WHISPER_LOG_INFO("%s: %12s total size = %8.2f MB%s\n", __func__, ggml_backend_buffer_name(buf),
++                    ggml_backend_buffer_get_size(buf) / 1e6, direct ? " (mapped)" : "");
++        }
++        if (mapped > 0) {
++            model.map_addr = (void *) aligned->addr;
++            model.map_size = aligned->size;
++            model.map_owned_by_mmap = aligned->owned_by_mmap;
++        } else {
++            // Every weight was copied: the mapping has nothing left to serve.
++            whisper_aligned_release((void *) aligned->addr, aligned->size, aligned->owned_by_mmap);
++        }
++        aligned->consumed = true;
++        model.n_loaded = (int) offsets.size();
++        WHISPER_LOG_INFO("%s: model size    = %7.2f MB (%7.2f MB mapped)\n", __func__, aligned->size / 1e6, mapped / 1e6);
++
++        for (auto & buf : model.buffers) {
++            ggml_backend_buffer_set_usage(buf, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++        }
++        wctx.t_load_us = ggml_time_us() - t_start_us;
++        return true;
++    }
++
+     // allocate tensors in the backend buffers
+     for (auto & p : ctx_map) {
+         ggml_backend_buffer_type_t buft = p.first;
+@@ -3978,8 +4151,101 @@ struct whisper_context_params whisper_context_default_params() {
+     return result;
+ }
+ 
++// An aligned model is mapped whole (read whole where mapping isn't available) and loaded from
++// there; null when `path_model` is not one.
++static struct whisper_context * whisper_init_aligned(const char * path_model, struct whisper_context_params params) {
++#ifdef WHISPER_CAN_MAP
++    int fd = open(path_model, O_RDONLY);
++    if (fd < 0) return nullptr;
++    uint32_t magic = 0;
++    struct stat st;
++    if (pread(fd, &magic, 4, 0) != 4 || magic != WHISPER_ALIGNED_MAGIC || fstat(fd, &st) != 0 || st.st_size <= 0) {
++        close(fd);
++        return nullptr;
++    }
++    size_t size = (size_t) st.st_size;
++    void * addr = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
++    if (addr == MAP_FAILED) { close(fd); return nullptr; }
++    // Off a cold disk, init would fault the weights in a page at a time: when the file isn't in
++    // memory, one sequential read brings it in first, as a whole-file copy would, and
++    // the mapping then finds it there. Warm, only the residency check runs.
++    // VECTOR_WHISPER_WILLNEED=0 leaves it to the faults.
++    const char * willneed = getenv("VECTOR_WHISPER_WILLNEED");
++    if (!willneed || strcmp(willneed, "0") != 0) {
++        // The file's first 8 MB stand for the rest: a whole-file check costs a reload 4 ms.
++        const size_t page = (size_t) getpagesize();
++        const size_t probe = size < (8u << 20) ? size : (8u << 20);
++        std::vector<char> in((probe + page - 1) / page);
++        size_t resident = 0;
++#if defined(__APPLE__)
++        const int ok = mincore((caddr_t) addr, probe, in.data());
++#else
++        const int ok = mincore(addr, probe, (unsigned char *) in.data());
++#endif
++        if (ok == 0) {
++            for (char c : in) resident += (c & 1);
++        }
++        if (resident * 2 < in.size()) {
++            std::vector<uint8_t> chunk(8u << 20);
++            for (off_t at = 0; at < (off_t) size;) {
++                ssize_t got = pread(fd, chunk.data(), chunk.size(), at);
++                if (got <= 0) break;
++                at += got;
++            }
++        }
++    }
++    close(fd);
++    size_t pos = 0;
++    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, true, false };
++#else
++    FILE * f = fopen(path_model, "rb");
++    if (!f) return nullptr;
++    uint32_t magic = 0;
++    if (fread(&magic, 4, 1, f) != 1 || magic != WHISPER_ALIGNED_MAGIC) { fclose(f); return nullptr; }
++    fseek(f, 0, SEEK_END);
++    long len = ftell(f);
++    fseek(f, 0, SEEK_SET);
++    void * addr = len > 0 ? malloc((size_t) len) : nullptr;
++    if (!addr || fread(addr, 1, (size_t) len, f) != (size_t) len) { fclose(f); free(addr); return nullptr; }
++    fclose(f);
++    size_t size = (size_t) len, pos = 0;
++    whisper_aligned_source src = { (const uint8_t *) addr, size, &pos, false, false };
++#endif
++    struct cursor { const uint8_t * addr; size_t size; size_t * pos; };
++    cursor cur = { src.addr, size, &pos };
++    whisper_model_loader loader = {};
++    loader.context = &cur;
++    loader.read = [](void * ctx, void * output, size_t read_size) {
++        cursor * c = (cursor *) ctx;
++        size_t n = std::min(read_size, c->size - *c->pos);
++        memcpy(output, c->addr + *c->pos, n);
++        *c->pos += n;
++        return n;
++    };
++    loader.eof = [](void * ctx) {
++        cursor * c = (cursor *) ctx;
++        return *c->pos >= c->size;
++    };
++    loader.close = [](void * /*ctx*/) {};
++    g_whisper_aligned = &src;
++    auto ctx = whisper_init_with_params_no_state(&loader, params);
++    g_whisper_aligned = nullptr;
++    if (!src.consumed) {
++        whisper_aligned_release(addr, size, src.owned_by_mmap);
++    }
++    if (!ctx) {
++        WHISPER_LOG_ERROR("%s: failed to load aligned model '%s'\n", __func__, path_model);
++        return nullptr;
++    }
++    ctx->path_model = path_model;
++    return ctx;
++}
++
+ struct whisper_context * whisper_init_from_file_with_params_no_state(const char * path_model, struct whisper_context_params params) {
+     WHISPER_LOG_INFO("%s: loading model from '%s'\n", __func__, path_model);
++    if (auto * ctx = whisper_init_aligned(path_model, params)) {
++        return ctx;
++    }
+ #ifdef _MSC_VER
+     // Convert UTF-8 path to wide string (UTF-16) for Windows, resolving character encoding issues.
+     std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
+@@ -4241,6 +4507,17 @@ void whisper_free(struct whisper_context * ctx) {
+             ggml_backend_buffer_free(buf);
+         }
+ 
++        if (ctx->model.map_addr) {
++#ifdef WHISPER_CAN_MAP
++            if (ctx->model.map_owned_by_mmap) {
++                munmap(ctx->model.map_addr, ctx->model.map_size);
++            } else
++#endif
++            {
++                free(ctx->model.map_addr);
++            }
++        }
++
+         whisper_free_state(ctx->state);
+ 
+         delete ctx;

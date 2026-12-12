@@ -110,6 +110,14 @@ Live end-to-end checks of SDK bots against real relays (`cargo run -p vector-lab
 scenario runs its roles as child processes, throwaway identities and a throwaway Community, and
 exits non-zero on a failed check. Run it before a crates release.
 
+### Vector Translate (`crates/vector-translate/`)
+
+On-device message translation for the GPUI client: fastText `lid.176` language ID (a Rust port,
+checked against fastText's own output in `tests/models.rs`), Firefox Translations models run by
+a vendored fxtranslate (`vendor/fxtranslate/VECTOR.md` lists the changes), the pinned catalogue
+(`scripts/catalog.py` regenerates it) and the models folder. No network: the client downloads.
+Outgoing messages are never translated; each reader translates the original.
+
 ### Vector Web (`crates/vector-web/`, `web/`)
 
 The same frontend in a browser, over vector-core compiled to wasm32 in a dedicated worker
@@ -156,6 +164,13 @@ load-time call that names a helper a later script declares. Then `npm run svelte
 Frontend communicates with backend via `window.__TAURI__.core.invoke()`.
 
 ## Key Patterns
+
+### Never redo work that can be cached cheaply
+
+Don't repeat a computation or a read (DB, disk, network) when its result could be kept at a small
+memory cost and a cheap lookup. A boot once ran the same settings row 9,200 times; repeats like that
+add up to whole frames of CPU and pool contention. Keep the copy on the session and drop it when
+its source is written (see `db::changes` for read copies the database's own write hooks invalidate).
 
 ### 🚨 Multi-account safety — read this BEFORE writing code that touches STATE, the DB, or relays
 

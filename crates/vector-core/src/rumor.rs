@@ -132,6 +132,16 @@ pub enum RumorProcessingResult {
         /// "audio" or "video": what kind of call the offer is for.
         media: Option<String>,
     },
+    /// A Mini App's info, summary, document and notify (CORD-XDC §7)
+    XdcInfo {
+        event_id: String,
+        app_id: String,
+        body: crate::xdc_state::InfoBody,
+        sender_npub: String,
+        is_mine: bool,
+        at_ms: u64,
+        expiration: Option<u64>,
+    },
     /// Unknown event type - stored for future compatibility
     /// The frontend will render this as "Unknown Event" placeholder
     UnknownEvent(StoredEvent),
@@ -236,6 +246,9 @@ pub fn process_rumor(
         k if k.as_u16() == 15 => {
             process_file_attachment(rumor, context, download_dir)
         }
+        k if k.as_u16() == crate::xdc_state::kind::INFO => {
+            process_xdc_info(rumor, context)
+        }
         // Message edits
         k if k.as_u16() == event_kind::MESSAGE_EDIT => {
             process_edit_event(rumor, context)
@@ -332,8 +345,8 @@ fn process_text_message(
     // The URL usually IS the whole content on such a message; rendering the
     // attachment AND the raw link would show the file twice.
     let content = crate::community::attachments::strip_attachment_urls(&rumor.content, &attachments);
-    // Spans count chars of the content as sent; a stripped link would shift them.
-    let text_spans = if content == rumor.content {
+    // Spans count chars of the content as sent; links stripped from its tail shift none.
+    let text_spans = if rumor.content.starts_with(content.as_str()) {
         crate::text_spans::from_tags(rumor.tags.iter(), &content)
     } else {
         Vec::new()
@@ -366,6 +379,9 @@ fn process_text_message(
         role_mentions: crate::community::mentions::from_tags(rumor.tags.iter()),
         writer: false,
         unauthorized: false,
+        poll: None,
+        xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -620,6 +636,9 @@ fn process_file_attachment(
         role_mentions: Vec::new(),
         writer: false,
         unauthorized: false,
+        poll: None,
+        xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))
@@ -718,6 +737,21 @@ fn process_reaction(
     Ok(RumorProcessingResult::Reaction(reaction))
 }
 
+/// A Mini App's chat-visible fields (CORD-XDC §7) for the app message its `e` tag names.
+fn process_xdc_info(rumor: RumorEvent, context: RumorContext) -> Result<RumorProcessingResult, String> {
+    let app_id = unique_event_ref(&rumor).ok_or("Mini App info without its app message")?;
+    let body: crate::xdc_state::InfoBody = serde_json::from_str(&rumor.content).map_err(|e| e.to_string())?;
+    Ok(RumorProcessingResult::XdcInfo {
+        event_id: rumor.id.to_hex(),
+        app_id,
+        body,
+        sender_npub: rumor.pubkey.to_bech32().map_err(|e| e.to_string())?,
+        is_mine: context.is_mine,
+        at_ms: extract_millisecond_timestamp(&rumor),
+        expiration: extract_nip40_expiration(&rumor),
+    })
+}
+
 /// Process a message edit rumor
 ///
 /// Extracts the edited content and references the original message.
@@ -767,6 +801,19 @@ fn process_app_specific(
     rumor: RumorEvent,
     context: RumorContext,
 ) -> Result<RumorProcessingResult, String> {
+    // Presence grants and hellos ride the same d=vector app data; any of it marks the sender as a
+    // Vector peer, and our own hello from another device carries an accept.
+    if context.conversation_type == ConversationType::DirectMessage
+        && rumor.tags.find_kind("d").and_then(|t| t.content()) == Some("vector")
+        && if context.is_mine {
+            crate::presence::on_own_app_data(&context.conversation_id, &rumor.content)
+        } else {
+            crate::presence::on_app_data(&rumor.pubkey, &rumor.content)
+        }
+    {
+        return Ok(RumorProcessingResult::Ignored);
+    }
+
     // Check if this is a typing indicator
     if is_typing_indicator(&rumor) {
         let expiry_tag = rumor.tags
@@ -1313,6 +1360,25 @@ mod tests {
                 assert!(msg.content.is_empty(), "the URL renders as the file, not also as a link");
             }
             _ => panic!("Expected TextMessage carrying an attachment"),
+        }
+    }
+
+    #[test]
+    fn a_kind_14_carries_a_caption_and_several_files_in_order() {
+        let keys = test_keypair();
+        let (a, b) = ("https://blossom.example/aaa.png", "https://blossom.example/bbb.mp4");
+        let tags = Tags::from_list(vec![
+            Tag::custom("imeta", vec![format!("url {a}"), "m image/png".into(), "name cat.png".into(), "content-warning spoiler".into()]),
+            Tag::custom("imeta", vec![format!("url {b}"), "m video/mp4".into(), "name clip.mp4".into()]),
+        ]);
+        let rumor = make_rumor(&keys, Kind::PrivateDirectMessage, &format!("two things\n{a}\n{b}"), tags);
+        match process_rumor(rumor, dm_context(&keys), &temp_dir()).unwrap() {
+            RumorProcessingResult::TextMessage(msg) => {
+                assert_eq!(msg.content, "two things");
+                let names: Vec<_> = msg.attachments.iter().map(|a| a.name.as_str()).collect();
+                assert_eq!(names, ["SPOILER_cat.png", "clip.mp4"]);
+            }
+            _ => panic!("Expected TextMessage"),
         }
     }
 

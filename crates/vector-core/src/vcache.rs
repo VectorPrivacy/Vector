@@ -29,8 +29,16 @@ struct Key {
 }
 
 /// The install's key, read or made once. None until the app's folder is known.
+static KEY: OnceLock<Key> = OnceLock::new();
+
+/// The install's key read by the caller, where the store is async (the browser's) and the key
+/// file can't be read on first use.
+pub fn install_key(bytes: [u8; 32]) {
+    let bytes = Zeroizing::new(bytes);
+    let _ = KEY.set(Key { id: key_id(&bytes), bytes });
+}
+
 fn key() -> Option<&'static Key> {
-    static KEY: OnceLock<Key> = OnceLock::new();
     static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if let Some(key) = KEY.get() {
         return Some(key);
@@ -136,9 +144,10 @@ fn kind(head: &[u8], key: &Key) -> Kind {
     if head[4..8] != key.id {
         return Kind::Foreign;
     }
-    let mut nonce = [0u8; 12];
-    nonce.copy_from_slice(&head[8..HEADER]);
-    Kind::Sealed(nonce)
+    match head[8..HEADER].try_into() {
+        Ok(nonce) => Kind::Sealed(nonce),
+        Err(_) => Kind::Plain,
+    }
 }
 
 /// Sealed `plain`, ready to write.
@@ -267,7 +276,12 @@ impl Sealer {
 /// and any other file as it is. A file under a lost key reads as missing, so its caller fetches
 /// it again and the write replaces it.
 pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
-    let mut bytes = Zeroizing::new(std::fs::read(path).map_err(|e| e.to_string())?);
+    unseal(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`read`] for bytes already in hand.
+pub fn unseal(bytes: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
+    let mut bytes = Zeroizing::new(bytes);
     let Some(key) = key() else {
         return if bytes.starts_with(MAGIC) { Err("Vector's cache key isn't available".into()) } else { Ok(bytes) };
     };
@@ -323,7 +337,10 @@ pub fn seal_in_place(path: &Path) -> Result<bool, String> {
 /// Seal every legacy picture and video under `dir`, recursively; sidecars and markers stay as
 /// they are. Returns how many were sealed.
 pub fn seal_dir(dir: &Path) -> usize {
-    const MEDIA: [&str; 13] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "tif", "tiff", "mp4", "webm", "mov"];
+    const MEDIA: [&str; 22] = [
+        "png", "jpg", "jpeg", "gif", "webp", "jxl", "avif", "avifs", "heic", "heif", "heics", "heifs", "bmp", "ico", "svg", "tif",
+        "tiff", "mp4", "webm", "mov", "mkv", "m4v",
+    ];
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut sealed = 0;
     for entry in entries.flatten() {

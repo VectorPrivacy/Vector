@@ -207,6 +207,21 @@ pub fn drop_held_wallpaper_before(chat_identifier: &str, created_at: u64) -> Res
     Ok(())
 }
 
+/// Every chat's read marker with its message's second.
+pub fn read_markers() -> Result<Vec<(String, u64)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT c.chat_identifier, e.created_at FROM chats c \
+             JOIN events e ON e.id = c.last_read AND e.chat_id = c.id WHERE c.last_read != ''",
+        )
+        .map_err(|e| format!("read_markers: {e}"))?;
+    let rows = stmt
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?.max(0) as u64)))
+        .map_err(|e| format!("read_markers: {e}"))?;
+    Ok(rows.flatten().collect())
+}
+
 /// Upsert a chat to the database.
 /// Clear a chat's read marker to never-read. The [`save_slim_chat`] upsert
 /// deliberately refuses to regress `last_read` to empty (a partially-hydrated

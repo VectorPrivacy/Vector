@@ -493,6 +493,21 @@ pub fn note_message_deleted(message_id: &str) {
     if let Ok(mut set) = deleted_message_tombstones().lock() {
         set.insert(message_id);
     }
+    // A deleted Mini App takes its shared state with it; off this call, which may hold the store.
+    #[cfg(not(target_arch = "wasm32"))]
+    if tokio::runtime::Handle::try_current().is_ok() {
+        let id = message_id.to_string();
+        crate::db::spawn_bound(async move {
+            let _ = crate::xdc_state::app::purge_message(&id);
+        });
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let id = message_id.to_string();
+        crate::db::spawn_bound(async move {
+            let _ = crate::xdc_state::app::purge_message(&id);
+        });
+    }
 }
 
 /// Seed the tombstone set from the account's durable `deleted_messages` rows,
@@ -1094,7 +1109,10 @@ impl ChatState {
         };
 
         let old_last_time = self.chats[chat_idx].messages.last_timestamp();
-        self.chats[chat_idx].replied |= compact_messages.iter().any(|m| m.flags.is_mine());
+        if !self.chats[chat_idx].replied && compact_messages.iter().any(|m| m.flags.is_mine()) {
+            self.chats[chat_idx].replied = true;
+            crate::presence::audience_changed();
+        }
         let added = self.chats[chat_idx].messages.insert_batch(compact_messages);
 
         if added > 0 && self.chats[chat_idx].messages.last_timestamp() != old_last_time && chat_idx > 0 {

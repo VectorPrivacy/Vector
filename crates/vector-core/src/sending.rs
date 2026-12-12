@@ -706,7 +706,7 @@ async fn finalize_gift_wrap_sent(
 /// gift-wrap with retry → finalize → callback.on_sent → optional self-send.
 /// Our pending message into its chat. A send answers a DM request, so the pictures and
 /// wallpaper held while it waited come down now.
-async fn add_pending(receiver_npub: &str, msg: &Message) {
+pub async fn add_pending(receiver_npub: &str, msg: &Message) {
     let answered = {
         let mut state = STATE.lock().await;
         let unanswered = crate::requests::shielded() && state.dm_unanswered(receiver_npub);
@@ -1196,6 +1196,17 @@ pub fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce
     kept.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
 }
 
+/// Keep a sent blob in the web's store; it is in memory, as every web upload is.
+#[cfg(target_arch = "wasm32")]
+pub async fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce: &str, pt_len: u64, mime: &str) -> bool {
+    let crate::blossom::UploadBody::Memory(data) = body else { return false };
+    let keep = crate::media::store::Keep {
+        hash: crate::simd::hex::hex_to_bytes_32(hash), key: key.to_string(), nonce: nonce.to_string(),
+        blob_sha256: crypto::sha256_hex(data), pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
+    };
+    crate::media::store::keep_bytes(data, keep).await.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
+}
+
 async fn mark_send_failed(callback: &Arc<dyn SendCallback>, receiver_npub: &str, pending_id: &str, err: String) -> String {
     fail_pending(callback, receiver_npub, pending_id, &failure_line(&err)).await;
     err
@@ -1321,6 +1332,12 @@ pub async fn send_file_dm_from(
     let cancel = config.cancel_token.clone().or_else(|| callback.cancel_token(&pending_id));
 
     // Encrypt and upload, or reference a live blob of the same bytes and skip both.
+    // A reused blob uploads nothing, so the web seals its own copy from these.
+    #[cfg(target_arch = "wasm32")]
+    let held = match &source {
+        FileSource::Bytes(b) => Some(Arc::clone(b)),
+        _ => None,
+    };
     let plain = source;
     let sealed = match seal_or_reuse(plain, &file_hash, &params.key, &params.nonce, &pending_id, callback.clone(), cancel.clone()).await {
         Ok(sealed) => sealed,
@@ -1370,6 +1387,22 @@ pub async fn send_file_dm_from(
         // Reuse: the attachment already points at a live blob. No upload, no
         // fan-out — the send is just the message.
         None => {
+            #[cfg(target_arch = "wasm32")]
+            if let Some(plain) = held.as_deref() {
+                let hash = crate::simd::hex::hex_to_bytes_32(&file_hash);
+                let kept = crate::media::store::holds(&hash)
+                    || crate::media::store::keep_sealed(plain, hash, mime_type, crate::db::media_store::Origin::Sent)
+                        .await
+                        .inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}"))
+                        .is_ok();
+                if kept {
+                    STATE.lock().await.update_message(&pending_id, |msg| {
+                        if let Some(att) = msg.attachments.last_mut() {
+                            att.set_downloaded(true);
+                        }
+                    });
+                }
+            }
             callback.on_upload_complete(receiver_npub, &pending_id, &file_hash, &att_url);
             // A FOREIGN blob's lifetime belongs to its uploader; mirror it to
             // our servers in the background as availability insurance. Never
@@ -1387,7 +1420,6 @@ pub async fn send_file_dm_from(
             (att_url.clone(), Vec::new())
         }
         Some(encrypted) => {
-            #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
             let body = encrypted.clone();
             let accepted = match crate::blossom::upload_body_with_progress_and_failover(
                 signer.clone(), servers, encrypted, Some(mime_type),
@@ -1406,7 +1438,11 @@ pub async fn send_file_dm_from(
             };
             // The account keeps media: the blob just uploaded is the copy it keeps.
             #[cfg(not(target_arch = "wasm32"))]
-            if crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type) {
+            let kept = crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type);
+            // The web always keeps it: the sender has no file of their own to show it from.
+            #[cfg(target_arch = "wasm32")]
+            let kept = keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type).await;
+            if kept {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
                     if let Some(att) = msg.attachments.last_mut() {

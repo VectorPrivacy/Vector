@@ -243,6 +243,7 @@ pub use vector_core::{
 
 /// Custom emoji packs (NIP-30 / NIP-51) and the emoji a send can tag.
 pub use vector_core::emoji_packs::{EmojiPack, PackEmoji, SendableEmoji};
+pub use vector_core::presence::{Activity, Manual as PresenceStatus, St, View as PresenceView};
 
 /// What a [`Community::contain_raid`] call actually accomplished.
 pub use vector_core::community::v2::service::ContainmentReport;
@@ -658,6 +659,8 @@ impl VectorBot {
     /// the slash-command manifest so pickers can discover it. The DM catch-up is `listen`'s own,
     /// behind a live subscription: an invite it finds reaches the policy as it's parked.
     async fn prepare_listen(&self, _handler: &dyn InboundEventHandler) {
+        // A running bot heartbeats, so a crashed one reads offline on its own.
+        vector_core::presence::start(vector_core::presence::Device::Bot);
         #[cfg(feature = "xdc")]
         self.xdc_router().rescan_parked(self.clone()).await;
         self.process_pending_invites().await;
@@ -822,7 +825,55 @@ impl VectorBot {
 
     /// Disconnect from relays and close the local database.
     pub async fn logout(&self) {
+        vector_core::presence::shutdown().await;
         self.core.logout().await
+    }
+
+    // ---- presence ----
+
+    /// Set this bot's live status: Online by default while it runs. `Invisible` hides it.
+    pub fn set_presence(&self, status: PresenceStatus) -> Result<()> {
+        vector_core::presence::set_status(status, None).map_err(VectorError::Other)
+    }
+
+    /// What this bot is doing, shown under its name to those it grants: a game, or a track with
+    /// a live progress bar. `None` clears it.
+    pub fn set_activity(&self, activity: Option<Activity>) {
+        match activity {
+            Some(a @ Activity::Listening { .. }) => vector_core::presence::set_listening(Some(a)),
+            Some(a) => vector_core::presence::set_playing(Some(vector_core::presence::publish::Playing {
+                activity: a,
+                topic: None,
+                app_id: "bot".into(),
+            })),
+            None => {
+                vector_core::presence::set_playing(None);
+                vector_core::presence::set_listening(None);
+            }
+        }
+    }
+
+    /// Let `npub` see this bot's presence. Contacts are granted once they show they run Vector;
+    /// this grants now, as a person allowing a bot would.
+    pub fn grant_presence(&self, npub: &str) {
+        vector_core::presence::grant_now(npub);
+    }
+
+    /// Follow these people's presence live. Replaces the previous set.
+    pub fn watch_presence(&self, npubs: &[&str]) {
+        let all: Vec<String> = npubs.iter().map(|n| n.to_string()).collect();
+        vector_core::presence::watch(Vec::new(), all);
+    }
+
+    /// Someone's presence as this bot last heard it. `Unknown` without their grant, never offline.
+    pub fn presence(&self, npub: &str) -> PresenceView {
+        vector_core::presence::view(npub)
+    }
+
+    /// A token that lets another process (a scrobbler, a game server) publish this bot's
+    /// activities without its nsec. It never makes the bot look online.
+    pub fn presence_delegate(&self) -> Result<String> {
+        vector_core::presence::delegate_token().ok_or_else(|| VectorError::Other("presence isn't ready yet".into()))
     }
 }
 

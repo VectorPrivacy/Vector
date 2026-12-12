@@ -1,0 +1,205 @@
+//! "Playing <app>" for every open Mini App, and `window.vector.presence` for apps that say more.
+//! The most recently opened or focused app is the one shown; closing it falls back to the next.
+
+use std::sync::Mutex;
+
+use vector_core::presence::{Activity, publish::Playing};
+
+/// Vector-only APIs for Mini App developers; undefined in plain WebXDC hosts, so apps
+/// feature-detect `window.vector`.
+// i18n-exempt: script for the Mini App's page
+pub const VECTOR_API: &str = r#"(function () {
+    if (window.vector) return;
+    var joins = [];
+    function call(op, extra) {
+        var c = { op: op };
+        for (var k in (extra || {})) c[k] = extra[k];
+        return window.__TAURI__.core.invoke('miniapp_call', { call: c });
+    }
+    var presence = Object.freeze({
+        set: function (o) {
+            o = o || {};
+            var party = o.party && typeof o.party === 'object' ? [o.party.size | 0, o.party.max | 0] : null;
+            return call('presence_set', {
+                details: o.details == null ? null : String(o.details),
+                state: o.state == null ? null : String(o.state),
+                party: party,
+                start: typeof o.start === 'number' ? Math.floor(o.start) : null,
+                end: typeof o.end === 'number' ? Math.floor(o.end) : null,
+                joinable: o.joinable === 'public' ? 'public' : (o.joinable ? 'members' : null),
+            });
+        },
+        clear: function () { return call('presence_clear'); },
+        onJoin: function (cb) { if (typeof cb === 'function') joins.push(cb); },
+    });
+    Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence: presence }) });
+    Object.defineProperty(window, '__vectorPresenceJoin', { value: function (p) {
+        joins.forEach(function (cb) { try { cb(p); } catch (e) {} });
+    } });
+})();
+"#;
+
+/// What an app asked to show beside its name.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+pub struct Rich {
+    pub details: Option<String>,
+    pub state: Option<String>,
+    pub party: Option<[u32; 2]>,
+    pub start: Option<u64>,
+    pub end: Option<u64>,
+    pub joinable: Option<String>,
+}
+
+struct Entry {
+    label: String,
+    name: String,
+    app_id: String,
+    /// Its App Store listing, when it came from there.
+    store: Option<String>,
+    topic: Option<String>,
+    chat_id: String,
+    message_id: String,
+    /// It speaks sendUpdate or realtime, so another chat can be invited in.
+    multiplayer: bool,
+    /// The player agreed to make it Public; until then a public ask shows as members only.
+    public: bool,
+    asked: bool,
+    opened_ms: u64,
+    rich: Option<Rich>,
+}
+
+/// An open game another chat can be invited to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Game {
+    pub label: String,
+    pub name: String,
+    pub chat_id: String,
+    pub message_id: String,
+    pub store: Option<String>,
+}
+
+// Process-wide, like the Mini App windows themselves: every one closes before an account swap.
+static OPEN: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+
+fn publish(open: &[Entry]) {
+    let playing = open.last().map(|e| {
+        let r = e.rich.clone().unwrap_or_default();
+        Playing {
+            activity: Activity::Playing {
+                name: e.name.clone(),
+                app: Some(e.app_id.clone()),
+                store: e.store.clone(),
+                details: r.details,
+                state: r.state,
+                start: Some(r.start.unwrap_or(e.opened_ms)),
+                end: r.end,
+                party: r.party.filter(|[n, max]| *max > 0 && n <= max),
+                loc: None,
+                // Public lobbies hand out the session keys: until the player agrees, members only.
+                join: r.joinable.map(|j| if j == "public" && e.public { j } else { "members".to_string() }),
+            },
+            topic: e.topic.clone(),
+            app_id: e.app_id.clone(),
+        }
+    });
+    crate::presence::send("set_playing", move || vector_core::presence::set_playing(playing));
+}
+
+/// Where a window plays: its chat and app message, and whether it is multiplayer.
+pub struct Seat<'a> {
+    pub chat_id: &'a str,
+    pub message_id: &'a str,
+    pub multiplayer: bool,
+}
+
+/// A Mini App window opened (or came to the front again).
+pub fn opened(label: &str, name: &str, app_id: &str, topic: Option<String>, seat: Seat) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = match open.iter().position(|e| e.label == label) {
+        Some(i) => open.remove(i),
+        None => Entry {
+            label: label.to_string(),
+            name: vector_core::presence::wire::clean(name, 64),
+            app_id: app_id.to_string(),
+            store: crate::backend::market::id_of_hash(app_id),
+            topic,
+            chat_id: seat.chat_id.to_string(),
+            message_id: seat.message_id.to_string(),
+            multiplayer: seat.multiplayer,
+            public: false,
+            asked: false,
+            opened_ms: vector_core::clock::now_ms(),
+            rich: None,
+        },
+    };
+    open.push(entry);
+    publish(&open);
+}
+
+pub fn closed(label: &str) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let before = open.len();
+    open.retain(|e| e.label != label);
+    if open.len() != before {
+        publish(&open);
+    }
+}
+
+/// `window.vector.presence.set` / `.clear` from window `label`.
+pub fn set(label: &str, rich: Option<Rich>) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
+    let wants_public = rich.as_ref().is_some_and(|r| r.joinable.as_deref() == Some("public"));
+    e.rich = rich;
+    let ask = wants_public
+        && !e.public
+        && !e.asked
+        && e.multiplayer
+        && vector_core::xdc_state::invite::guest_topic(&e.chat_id).is_none()
+        && !(e.chat_id.is_empty() || e.chat_id == "solo");
+    if ask {
+        e.asked = true;
+        super::notify(super::Notice::AskPublic(Game {
+            label: e.label.clone(),
+            name: e.name.clone(),
+            chat_id: e.chat_id.clone(),
+            message_id: e.message_id.clone(),
+            store: e.store.clone(),
+        }));
+    }
+    publish(&open);
+}
+
+/// The player agreed: window `label`'s game is Public from now on.
+pub fn made_public(label: &str) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
+    e.public = true;
+    publish(&open);
+}
+
+/// Whether window `label` is still open as a Public game.
+pub fn is_public(label: &str) -> bool {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|e| e.label == label && e.public)
+}
+
+/// The windows playing instance `topic`: someone joined it.
+pub fn labels_for(topic: &str) -> Vec<String> {
+    OPEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|e| e.topic.as_deref() == Some(topic))
+        .map(|e| e.label.clone())
+        .collect()
+}
+
+/// Open multiplayer games played in a chat (not alone), most recent first.
+pub fn games() -> Vec<Game> {
+    OPEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .rev()
+        .filter(|e| e.multiplayer && !e.chat_id.is_empty() && e.chat_id != "solo")
+        .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), store: e.store.clone() })
+        .collect()
+}

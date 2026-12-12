@@ -1745,6 +1745,20 @@ async fn a_relay_that_caps_open_sessions_is_never_written_off_and_every_plane_st
     assert_eq!(crate::community::transport::plane_reconciles(&relay.url()), Some(true));
 }
 
+#[tokio::test]
+async fn a_finished_reconcile_has_closed_its_session_before_the_next_opens() {
+    let l = live(4);
+    let relay = WireRelay::start().await;
+    relay.cap_neg_sessions(1);
+    let reconciler = l.transport.reconciler().unwrap();
+    for _ in 0..6 {
+        let plane = Keys::generate();
+        relay.hold(plane_wraps(&plane, 1..=2));
+        let answer = reconciler.reconcile(&plane_query(&plane), &[], &relay.url(), 100).await;
+        assert!(answer.as_ref().is_ok_and(|d| d.need.len() == 2), "one session at a time fits a cap of one: {answer:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_plane_on_a_relay_that_gates_it_is_read_as_the_plane() {
     let l = live(4);

@@ -2,10 +2,13 @@
 //! roles as child processes of this same binary (a bot is one identity per process), which meet
 //! through files in a shared working directory and each write the checks they made.
 
+mod backlog;
 mod events;
 mod flood;
 mod gap;
 mod gate;
+mod invite;
+mod presence;
 #[cfg(feature = "voice")]
 mod voice;
 
@@ -184,6 +187,9 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "voice" => (vec!["owner".into(), "a".into(), "b".into()], 600),
         "flood" => (std::iter::once("owner".to_string()).chain((0..opts.bots).map(|i| format!("bot{i}"))).collect(), 900),
         "gate" => (["owner", "gate"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1200),
+        "backlog" => (std::iter::once("owner".to_string()).chain((0..opts.bots).map(|i| format!("bot{i}"))).collect(), 7200),
+        "presence" => (["a", "b", "c"].map(String::from).to_vec(), if opts.long { 1500 } else { 600 }),
+        "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
         _ => return None,
     })
 }
@@ -196,6 +202,9 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "voice" => voice::run(role, lab).await,
         "flood" => flood::run(role, lab).await,
         "gate" => gate::run(role, lab).await,
+        "backlog" => backlog::run(role, lab).await,
+        "presence" => presence::run(role, lab).await,
+        "invite" => invite::run(role, lab).await,
         _ => {}
     }
 }
@@ -277,7 +286,7 @@ async fn main() {
             "--keep" => keep = true,
             "--bots" => opts.bots = it.next().and_then(|n| n.parse().ok()).unwrap_or(4).max(2),
             "--messages" => opts.messages = it.next().and_then(|n| n.parse().ok()).unwrap_or(25).max(1),
-            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate"].map(String::from)),
+            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite"].map(String::from)),
             "-h" | "--help" => return usage(),
             s => wanted.push(s.to_string()),
         }
@@ -309,5 +318,5 @@ async fn main() {
 }
 
 fn usage() {
-    println!("vector-lab [events] [gap] [voice] [flood] [gate] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
+    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
 }

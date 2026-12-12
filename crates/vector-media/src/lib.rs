@@ -525,10 +525,8 @@ impl CallPlatform for Headless {
         Ok(Box::new(Shared(Engine::new())))
     }
 
-    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {
-        #[cfg(feature = "video")]
-        video::set_taker(_taker);
-    }
+    /// Video links go to each call directly (`voice::video_taker_in`), not through the platform.
+    fn set_video_taker(&self, _taker: Option<mpsc::Sender<LinkConn>>) {}
 }
 
 /// Make this process's voice Channel calls headless. Once per process; later calls do nothing.

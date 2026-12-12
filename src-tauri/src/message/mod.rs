@@ -47,6 +47,11 @@ pub(crate) fn upload_cancel_flags()
 }
 
 // Re-exports (use * for Tauri commands to include generated __cmd__ macros)
+/// A stripped, compressed send's pixels: JPEG, or PNG for transparency and tiny pictures.
+pub(crate) fn encode_photo(img: &::image::DynamicImage) -> Result<crate::shared::image::EncodedImage, String> {
+    crate::shared::image::encode_decoded_auto(img, crate::shared::image::JPEG_QUALITY_STANDARD)
+}
+
 pub use sending::*;
 pub use files::*;
 pub use types::{

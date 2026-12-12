@@ -176,6 +176,23 @@ pub fn events_with_attachment_hash(hash: &str) -> Result<Vec<String>, String> {
     Ok(rows.flatten().collect())
 }
 
+/// Where a file with this content hash was shared, newest first: (message id, chat identifier,
+/// a DM's npub, a group's or a channel's id).
+pub fn chats_with_attachment_hash(hash: &str) -> Result<Vec<(String, String)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.event_id, c.chat_identifier FROM attachments a JOIN events e ON e.id = a.event_id \
+             JOIN chats c ON c.id = e.chat_id \
+             WHERE a.hash = ?1 ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC LIMIT 64",
+        )
+        .map_err(|e| format!("prepare chats_with_attachment_hash: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![hash], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| format!("query chats_with_attachment_hash: {e}"))?;
+    Ok(rows.flatten().collect())
+}
+
 /// Flip one attachment's downloaded state — a single-row UPDATE keyed by (event_id, content hash),
 /// replacing the old read-modify-write of the whole tags blob.
 pub fn set_attachment_downloaded(event_id: &str, hash: &str, downloaded: bool, path: &str) -> Result<(), String> {

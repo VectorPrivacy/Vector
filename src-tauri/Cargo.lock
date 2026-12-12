@@ -5503,7 +5503,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#392a7eb2e55ffccf512c0951df83d65c38d81cab"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -5544,7 +5544,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#392a7eb2e55ffccf512c0951df83d65c38d81cab"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -5553,7 +5553,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#392a7eb2e55ffccf512c0951df83d65c38d81cab"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -5568,7 +5568,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#392a7eb2e55ffccf512c0951df83d65c38d81cab"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "async-utility",
  "async-wsocket",
@@ -11803,6 +11803,7 @@ dependencies = [
  "js-sys",
  "libc",
  "libcrux-ml-kem",
+ "memchr",
  "negentropy",
  "noq-proto",
  "nostr",
@@ -11817,6 +11818,7 @@ dependencies = [
  "roxmltree",
  "rusqlite",
  "rustls",
+ "secp256k1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -12366,7 +12368,7 @@ dependencies = [
 [[package]]
 name = "whisper-rs-sys"
 version = "0.14.1"
-source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=97540c4ce03944e54aa2da3381a64947b4a824cb#97540c4ce03944e54aa2da3381a64947b4a824cb"
+source = "git+https://github.com/VectorPrivacy/whisper-rs.git?rev=09ad0823b90aba8c43c70369e33caff8816ca64e#09ad0823b90aba8c43c70369e33caff8816ca64e"
 dependencies = [
  "bindgen",
  "cfg-if",
@@ -13132,7 +13134,7 @@ dependencies = [
  "log",
  "serde",
  "thiserror 2.0.18",
- "windows 0.61.1",
+ "windows 0.62.2",
  "windows-core 0.62.2",
 ]
 

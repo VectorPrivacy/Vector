@@ -104,10 +104,70 @@ pub async fn derive_key(password: &str, kdf: &Kdf) -> [u8; 32] {
         };
         let mut output = [0u8; 32];
         let params = argon2::Params::new(150_000, 10, 1, Some(32)).unwrap();
+        let blocks = params.block_count();
         let argon2 = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
-        argon2.hash_password_into(password.as_bytes(), salt, &mut output).unwrap();
+        match Scratch::new(blocks) {
+            Some(scratch) => argon2.hash_password_into_with_memory(password.as_bytes(), salt, &mut output, scratch).unwrap(),
+            None => argon2.hash_password_into(password.as_bytes(), salt, &mut output).unwrap(),
+        }
         output
     }).await.unwrap()
+}
+
+/// Argon2's working memory (~150 MB), mapped for one derive and unmapped the moment it ends. From
+/// the heap, malloc kept the freed block for seconds, as footprint, just as the unlocked app
+/// began drawing.
+struct Scratch {
+    #[cfg(unix)]
+    blocks: std::ptr::NonNull<argon2::Block>,
+    #[cfg(unix)]
+    count: usize,
+}
+
+impl Scratch {
+    #[cfg(unix)]
+    fn new(count: usize) -> Option<Self> {
+        let len = count.checked_mul(std::mem::size_of::<argon2::Block>())?;
+        // SAFETY: a fresh private anonymous mapping, owned by this value until its drop.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
+        if at == libc::MAP_FAILED {
+            return None;
+        }
+        Some(Self { blocks: std::ptr::NonNull::new(at.cast())?, count })
+    }
+
+    #[cfg(not(unix))]
+    fn new(_count: usize) -> Option<Self> {
+        None
+    }
+}
+
+#[cfg(unix)]
+impl AsMut<[argon2::Block]> for Scratch {
+    fn as_mut(&mut self) -> &mut [argon2::Block] {
+        // SAFETY: the mapping holds `count` page-aligned, zero-filled blocks (plain u64 words),
+        // and is borrowed mutably through this value alone.
+        unsafe { std::slice::from_raw_parts_mut(self.blocks.as_ptr(), self.count) }
+    }
+}
+
+#[cfg(not(unix))]
+impl AsMut<[argon2::Block]> for Scratch {
+    fn as_mut(&mut self) -> &mut [argon2::Block] {
+        &mut []
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let len = self.count * std::mem::size_of::<argon2::Block>();
+        // SAFETY: the mapping is this value's alone, and nothing borrows it past here.
+        unsafe {
+            zeroize::Zeroize::zeroize(std::slice::from_raw_parts_mut(self.blocks.as_ptr().cast::<u8>(), len));
+            libc::munmap(self.blocks.as_ptr().cast(), len);
+        }
+    }
 }
 
 /// Seal `plaintext` as `nonce(12) || ciphertext || tag(16)` under a fresh nonce.
@@ -351,6 +411,12 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "jxl" => "image/jxl",
+        "avif" | "avifs" => "image/avif",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "heics" => "image/heic-sequence",
+        "heifs" => "image/heif-sequence",
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
         "ico" => "image/x-icon",
@@ -446,6 +512,12 @@ pub fn extension_from_mime(mime: &str) -> String {
         "image/jpeg" | "image/jpg" => "jpg",
         "image/gif" => "gif",
         "image/webp" => "webp",
+        "image/jxl" => "jxl",
+        "image/avif" => "avif",
+        "image/heic" => "heic",
+        "image/heif" => "heif",
+        "image/heic-sequence" => "heics",
+        "image/heif-sequence" => "heifs",
         "image/svg+xml" => "svg",
         "image/bmp" | "image/x-ms-bmp" => "bmp",
         "image/x-icon" | "image/vnd.microsoft.icon" => "ico",
@@ -662,6 +734,12 @@ pub const RECOGNISED_MIMES: &[&str] = &[
     "image/x-icon",
     "image/svg+xml",
     "image/bmp",
+    "image/jxl",
+    "image/avif",
+    "image/heic",
+    "image/heif",
+    "image/heic-sequence",
+    "image/heif-sequence",
     "video/webm",
     "video/x-matroska",
     "video/quicktime",
@@ -721,6 +799,29 @@ pub fn still_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A HEIF picture's mime from its `ftyp` brands: the major brand, then the compatible ones.
+fn iso_picture(bytes: &[u8]) -> Option<&'static str> {
+    let size = u32::from_be_bytes(bytes[..4].try_into().ok()?) as usize;
+    let body = bytes.get(8..size.min(bytes.len()))?;
+    let brands = std::iter::once(body.get(..4)?).chain(body.get(8..).unwrap_or(&[]).chunks_exact(4));
+    let mut seen = None;
+    for b in brands {
+        let mime = match b {
+            b"avif" | b"avis" | b"avio" => return Some("image/avif"),
+            b"heic" | b"heix" | b"heim" | b"heis" => Some("image/heic"),
+            b"hevc" | b"hevx" => Some("image/heic-sequence"),
+            b"mif1" | b"mif2" => Some("image/heif"),
+            b"msf1" => Some("image/heif-sequence"),
+            _ => None,
+        };
+        // A specific brand outranks the generic one, and AV1 outranks HEVC.
+        if mime.is_some() && (seen.is_none() || seen == Some("image/heif") || seen == Some("image/heif-sequence")) {
+            seen = mime;
+        }
+    }
+    seen
+}
+
 pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
     if bytes.len() < 4 {
         return "application/octet-stream";
@@ -728,6 +829,8 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
     match bytes[0] {
         0x89 if bytes[1..4] == [0x50, 0x4E, 0x47] => "image/png",
         0xFF if bytes[1..3] == [0xD8, 0xFF] => "image/jpeg",
+        0xFF if bytes[1] == 0x0A => "image/jxl",
+        0x00 if bytes.len() >= 12 && bytes[1..12] == *b"\0\0\x0CJXL \r\n\x87\n" => "image/jxl",
         b'G' if bytes.len() >= 6 && (bytes[..6] == *b"GIF87a" || bytes[..6] == *b"GIF89a") => "image/gif",
         b'R' if bytes.len() > 12 && bytes[..4] == *b"RIFF" && bytes[8..12] == *b"WEBP" => "image/webp",
         0x49 if bytes[1..4] == [0x49, 0x2A, 0x00] => "image/tiff",
@@ -743,10 +846,12 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
                 "video/x-matroska"
             }
         }
-        // ISO base media: the brand sits at offset 4, after a size field.
-        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match &bytes[8..12] {
-            b"qt  " => "video/quicktime",
-            _ => "video/mp4",
+        // ISO base media: the brand sits at offset 4, after a size field. HEIF pictures (AVIF,
+        // HEIC) share the container, so their brands are read first.
+        _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match iso_picture(bytes) {
+            Some(mime) => mime,
+            None if &bytes[8..12] == b"qt  " => "video/quicktime",
+            None => "video/mp4",
         },
         _ => "application/octet-stream",
     }
@@ -910,6 +1015,24 @@ impl AtRestOpener {
             }
         }
         maybe_decrypt_blob(stored)
+    }
+
+    /// [`Self::open_blob_or_keep`] that opens a blob it owns in place: a failed open checks the
+    /// tag before touching the buffer, so the fallbacks still see the stored bytes.
+    pub fn open_blob_owned(&mut self, mut stored: Vec<u8>) -> Vec<u8> {
+        if stored.len() == 32 {
+            return stored;
+        }
+        if stored.len() >= NONCE_LEN + TAG_LEN {
+            if let Some(c) = self.cipher() {
+                if let Ok(len) = c.open_framed_in_place(&mut stored).map(|p| p.len()) {
+                    stored.copy_within(NONCE_LEN..NONCE_LEN + len, 0);
+                    stored.truncate(len);
+                    return stored;
+                }
+            }
+        }
+        maybe_decrypt_blob(&stored)
     }
 
     /// `maybe_decrypt` for one string, sharing the batch's cipher.
@@ -1315,6 +1438,27 @@ mod tests {
         mov.extend_from_slice(b"ftypqt  ");
         assert_eq!(mime_from_magic_bytes(&mov), "video/quicktime");
 
+        let ftyp = |major: &[u8; 4], compat: &[u8]| {
+            let mut b = ((16 + compat.len()) as u32).to_be_bytes().to_vec();
+            b.extend_from_slice(b"ftyp");
+            b.extend_from_slice(major);
+            b.extend_from_slice(&[0; 4]);
+            b.extend_from_slice(compat);
+            b.extend_from_slice(&[0, 0, 0, 8, b'm', b'e', b't', b'a']);
+            b
+        };
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avif", b"mif1miaf")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"miafavifMA1B")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"avis", b"msf1")), "image/avif");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"heic", b"mif1heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"mif1", b"heic")), "image/heic");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"msf1", b"hevc")), "image/heic-sequence");
+        assert_eq!(mime_from_magic_bytes(&ftyp(b"isom", b"iso2avc1mp41")), "video/mp4");
+        for m in ["image/avif", "image/heic", "image/heif", "image/heic-sequence"] {
+            assert!(RECOGNISED_MIMES.contains(&m), "{m}");
+            assert_eq!(mime_from_extension(&extension_from_mime(m)), m);
+        }
+
         let mut webm = vec![0x1A, 0x45, 0xDF, 0xA3];
         webm.extend_from_slice(&[0u8; 20]);
         webm.extend_from_slice(b"webm");
@@ -1357,6 +1501,12 @@ mod tests {
             mkv,
             b"\0\0\0\x14ftypqt  ".to_vec(),
             b"\0\0\0\x20ftypisom".to_vec(),
+            vec![0xFF, 0x0A, 0x00, 0x00],
+            b"\0\0\0\x10ftypavif\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypheic\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmif1\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftyphevc\0\0\0\0".to_vec(),
+            b"\0\0\0\x10ftypmsf1\0\0\0\0".to_vec(),
         ];
         let reachable: std::collections::HashSet<&str> =
             samples.iter().map(|b| mime_from_magic_bytes(b)).collect();

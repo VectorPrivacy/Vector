@@ -68,6 +68,11 @@ pub fn chat_message_to_message(
         wrapper_event_id: Some(opened.wrapper_id.to_hex()),
         // Self-Destruct Timer: the sender's NIP-40 expiry drives our local purge.
         expiration: chat::message_expiration(&opened.rumor),
+        poll: (opened.rumor.kind.as_u16() == super::kind::POLL)
+            .then(|| crate::polls::Poll::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())))
+            .flatten()
+            .map(Box::new),
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
         ..Default::default()
     }
 }
@@ -401,6 +406,78 @@ fn apply_chat_to_state_in(
             let _ = state.remove_message(&target_id);
             Some(ChatPersist::Removed { id: target_id, moderated: author != opened.author })
         }
+        ChatEvent::PollVote { opened, target } => {
+            let target_id = crate::simd::hex::bytes_to_hex_32(target);
+            let voter = opened.author.to_bech32().ok()?;
+            // Same-channel only, as for reactions: the vote's binding names its own channel.
+            let (chat, poll) = state.find_message(&target_id)?;
+            if chat.id != channel_id {
+                return None;
+            }
+            let picks = poll.poll.as_ref()?.picks_from_tags(opened.rumor.tags.iter().map(|t| t.as_slice()));
+            let vote = crate::polls::PollVote { id: opened.rumor_id.to_hex(), voter: voter.clone(), picks, at: opened.at_ms };
+            let mut added = false;
+            let (_c, message) = state.update_message_with(&target_id, |m, i| added = m.add_poll_vote(vote, i))?;
+            if !added {
+                return None;
+            }
+            let vote_event = crate::stored_event::StoredEventBuilder::new()
+                .id(opened.rumor_id.to_hex())
+                .kind(super::kind::POLL_VOTE)
+                .content(String::new())
+                .tags(
+                    std::iter::once(vec!["e".to_string(), target_id.clone()])
+                        .chain(message.poll.as_ref().map(|p| p.response_tags(picks)).unwrap_or_default())
+                        .chain((opened.at_ms % 1000 > 0).then(|| vec!["ms".to_string(), (opened.at_ms % 1000).to_string()]))
+                        .chain(chat::message_expiration(&opened.rumor).map(|e| vec!["expiration".to_string(), e.to_string()]))
+                        .collect(),
+                )
+                .reference_id(Some(target_id))
+                .wrapper_event_id(Some(opened.wrapper_id.to_hex()))
+                .created_at(opened.at_ms / 1000)
+                .mine(opened.author == *my_pubkey)
+                .npub(Some(voter))
+                .build();
+            Some(ChatPersist::Updated { message, edit_event: Some(Box::new(vote_event)) })
+        }
+        ChatEvent::XdcInfo { opened, target, body } => {
+            let rumor_id = opened.rumor_id.to_hex();
+            if is_stored(&rumor_id) {
+                return None;
+            }
+            let app_id = crate::simd::hex::bytes_to_hex_32(target);
+            crate::xdc_state::info::apply_card(channel_id, &app_id, body);
+            let author = opened.author.to_bech32().ok()?;
+            let Ok(me) = my_pubkey.to_bech32();
+            crate::xdc_state::info::emit_notifications(channel_id, &app_id, &author, body, &me);
+            let last = state.get_chat(channel_id).and_then(|c| c.messages.last()).map(|m| m.to_message(&state.interner));
+            let from = crate::xdc_state::info::From::opened(opened, my_pubkey)?;
+            let line = crate::xdc_state::info::line_of(body, &app_id, &from, last.as_ref())?;
+            match line {
+                crate::xdc_state::info::Line::New(msg) => {
+                    if is_stored(&msg.id) {
+                        return None;
+                    }
+                    state.ensure_community_chat(channel_id);
+                    state.add_message_to_chat(channel_id, &msg);
+                    Some(ChatPersist::New(msg))
+                }
+                crate::xdc_state::info::Line::Overwrite { target, text, at } => {
+                    let (_c, message) = state.update_message_with(&target, |m, i| m.apply_edit(text.clone(), at, Vec::new(), Vec::new(), i))?;
+                    let edit_event = crate::stored_event::StoredEventBuilder::new()
+                        .id(rumor_id)
+                        .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                        .content(text)
+                        .tags((at % 1000 > 0).then(|| vec!["ms".to_string(), (at % 1000).to_string()]).into_iter().collect())
+                        .reference_id(Some(target))
+                        .created_at(at / 1000)
+                        .mine(opened.author == *my_pubkey)
+                        .npub(Some(author))
+                        .build();
+                    Some(ChatPersist::Updated { message, edit_event: Some(Box::new(edit_event)) })
+                }
+            }
+        }
         ChatEvent::Typing { .. } | ChatEvent::Webxdc { .. } | ChatEvent::VoicePresence { .. } | ChatEvent::VoiceDirective { .. } => None,
     }
 }
@@ -409,7 +486,7 @@ fn apply_chat_to_state_in(
 /// it isn't resident: STATE holds a window, and the aggregate must land on older rows too.
 pub async fn hydrate_target(event: &ChatEvent, channel_id: &str) {
     let msg_id = match event {
-        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } => crate::simd::hex::bytes_to_hex_32(target),
+        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::PollVote { target, .. } => crate::simd::hex::bytes_to_hex_32(target),
         ChatEvent::Delete { target, .. } => {
             let id = crate::simd::hex::bytes_to_hex_32(target);
             if crate::state::STATE.lock().await.find_reaction(&id).is_some() {
@@ -437,7 +514,7 @@ pub async fn hydrate_target(event: &ChatEvent, channel_id: &str) {
 /// whose hydration has already loaded any stored target.
 pub async fn awaits_target(event: &ChatEvent) -> bool {
     let target = match event {
-        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::Delete { target, .. } => {
+        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::PollVote { target, .. } | ChatEvent::Delete { target, .. } => {
             crate::simd::hex::bytes_to_hex_32(target)
         }
         _ => return false,
@@ -556,7 +633,7 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
             handler.on_community_update(channel_id, &message.id, &message);
             match (edit_event, event) {
                 _ if !news() => {}
-                (Some(_), _) => handler.on_message_edited(channel_id, &message, at),
+                (Some(_), ChatEvent::Edit { .. }) => handler.on_message_edited(channel_id, &message, at),
                 (None, ChatEvent::Reaction { opened, .. }) => {
                     let id = opened.rumor_id.to_hex();
                     if let Some(reaction) = message.reactions.iter().find(|r| r.id == id) {
