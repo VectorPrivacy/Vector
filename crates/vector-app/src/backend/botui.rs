@@ -11,6 +11,8 @@ pub enum Outcome {
     /// A message only this member sees; `replace` swaps the private message pressed in.
     Ephemeral { id: String, content: String, wire: Option<Wire>, replace: bool },
     Modal(Modal),
+    /// The bot's activity, by the link its manifest names.
+    Launch(String),
     Failed(Option<String>),
 }
 
@@ -58,6 +60,7 @@ pub async fn press(p: Press) -> Outcome {
             Response::Modal(m) => Outcome::Modal(m),
             Response::Fail { reason, text } => Outcome::Failed(text.map(Into::into).or_else(|| why(reason))),
             Response::Autocomplete(_) => Outcome::Done,
+            Response::Launch => vector_core::bot_interface::stored_activity(&bot.to_hex()).map_or(Outcome::Failed(None), Outcome::Launch),
         };
     }
     Outcome::Failed(None)

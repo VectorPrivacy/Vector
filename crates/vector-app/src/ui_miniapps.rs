@@ -699,7 +699,7 @@ impl VectorApp {
         .detach();
     }
 
-    fn play_solo(&mut self, src: String, cx: &mut Context<Self>) {
+    pub(super) fn play_solo(&mut self, src: String, cx: &mut Context<Self>) {
         let id = format!("solo_{}", now_ms());
         let rx = backend::run(crate::miniapp::open(src, "solo".into(), id, None, None));
         cx.spawn(async move |this, cx| {

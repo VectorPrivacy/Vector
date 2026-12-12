@@ -207,6 +207,7 @@ fn interactions_and_answers_round_trip() {
         Response::Ephemeral { content: "Only you".into(), components: Some(wire), replace: true },
         Response::Autocomplete(vec![Choice { name: "Bitcoin".into(), value: "btc".into() }]),
         Response::Fail { reason: FailReason::Stale, text: Some("changed".into()) },
+        Response::Launch,
     ] {
         let (n, back) = Response::decode(&r.encode(&ix.request_id)).unwrap();
         assert_eq!((n, &back), (ix.request_id, &r));
@@ -329,6 +330,7 @@ fn a_manifest_carries_forms_that_open_without_a_round_trip() {
         commands: vec![],
         modals: forms.iter().map(|(on, modal)| StaticModal { on: (*on).into(), modal: (*modal).into() }).collect(),
         menus: vec![],
+        activity: None,
     };
     let ok = with(&[("survey:open", &text)]);
     assert!(ok.validate().is_ok());
@@ -340,4 +342,23 @@ fn a_manifest_carries_forms_that_open_without_a_round_trip() {
     assert!(with(&[("a", &text), ("a", &text)]).validate().is_err(), "one form per button");
     assert!(with(&[("a", "AAAA")]).validate().is_err(), "a form that doesn't decode is refused");
     assert!(modal_to_text(&Modal::new("x", "")).is_err(), "only a valid form is written");
+}
+
+#[test]
+fn a_manifest_names_its_activity_by_an_https_xdc_link() {
+    use crate::bot_interface::{activity_link_ok, BotManifest};
+    for ok in ["https://example.org/poker.xdc", "HTTPS://example.org/a/b.XDC?v=2#top"] {
+        assert!(activity_link_ok(ok), "{ok}");
+    }
+    for bad in ["http://example.org/poker.xdc", "https://example.org/poker.zip", "https://.xdc", "https://e.org/a b.xdc", "ftp://e.org/a.xdc", ""] {
+        assert!(!activity_link_ok(bad), "{bad}");
+    }
+    assert!(!activity_link_ok(&format!("https://e.org/{}.xdc", "a".repeat(1024))), "a link has a length cap");
+    let m = |a: &str| BotManifest { v: 1, commands: vec![], modals: vec![], menus: vec![], activity: Some(a.into()) };
+    assert!(m("https://example.org/poker.xdc").validate().is_ok());
+    assert!(m("http://example.org/poker.xdc").validate().is_err());
+    let json = serde_json::to_string(&m("https://example.org/poker.xdc")).unwrap();
+    assert!(json.contains("\"activity\""));
+    let none = BotManifest { activity: None, ..m("https://x.org/a.xdc") };
+    assert!(!serde_json::to_string(&none).unwrap().contains("activity"), "absent when unset");
 }

@@ -273,6 +273,15 @@ impl Interaction {
         self.send(Response::Ephemeral { content: text.into(), components, replace: false }).await
     }
 
+    /// Open your [activity](crate::VectorBot::activity): Vector offers the member to play it
+    /// alone or with the chat, and posts nothing until they choose.
+    pub async fn launch_activity(&self) -> Result<()> {
+        if self.kind() == InteractionKind::Autocomplete {
+            return Err(Error::Other("suggestions can't launch an activity".into()));
+        }
+        self.send(Response::Launch).await
+    }
+
     /// Open a form; its answers come back as an interaction of kind [`InteractionKind::ModalSubmit`].
     pub async fn modal(&self, modal: Modal) -> Result<()> {
         vector_core::components::validate_modal(&modal).map_err(Error::Other)?;

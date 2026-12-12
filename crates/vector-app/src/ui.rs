@@ -15177,6 +15177,12 @@ impl VectorApp {
                         let entities = |kind, types: &[u8]| crate::botui::entity_options(&store, &chat, kind, types);
                         this.bot_form = Some(crate::botform::BotForm::new(&m, chat.clone(), msg, eph, bot, &entities, cx));
                     }
+                    backend::botui::Outcome::Launch(url) => {
+                        if form {
+                            this.bot_form = None;
+                        }
+                        this.launch_activity(url, cx);
+                    }
                 }
                 this.bot_changed(cx);
             })
@@ -15275,6 +15281,10 @@ impl VectorApp {
             Outcome::Done => {
                 list.remove(at);
             }
+            Outcome::Launch(url) => {
+                list.remove(at);
+                self.launch_activity(url, cx);
+            }
             Outcome::Modal(m) => {
                 let bot = list.remove(at).bot;
                 let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
@@ -15285,6 +15295,32 @@ impl VectorApp {
             }
         }
         self.bot_changed(cx);
+    }
+
+    /// A bot's activity: fetched (or revalidated) from its link, then opened like any Mini App,
+    /// behind the same first-launch gates.
+    fn launch_activity(&mut self, url: String, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let rx = backend::run(backend::xdcurl::latest(url));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await;
+            this.update(cx, |this, cx| match res {
+                Ok(Ok(Some(r))) => {
+                    let src = r.path.to_string_lossy().into_owned();
+                    this.app_perm_gate(
+                        backend::market::Ask::File(src.clone()),
+                        move |this, cx| this.realtime_gate(src.clone(), move |this, cx| this.play_solo(src, cx), cx),
+                        cx,
+                    );
+                }
+                Ok(Err(e)) => this.show_toast(&crate::coretext::say(&e), cx),
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The timeline's rows replay their last drawing until its pane is told its data changed.

@@ -90,16 +90,26 @@ async fn validator(url: &str) -> Option<String> {
 
 /// The package `msg_id`'s link resolved to. Without `download` this only reads what is here.
 pub async fn resolve(url: String, msg_id: String, download: bool) -> Result<Option<Resolved>, String> {
+    resolve_pinned(url, Some(msg_id), download).await
+}
+
+/// The package the link serves now, pinned to no message: the cached copy while the server
+/// vouches it is unchanged.
+pub async fn latest(url: String) -> Result<Option<Resolved>, String> {
+    resolve_pinned(url, None, true).await
+}
+
+async fn resolve_pinned(url: String, msg_id: Option<String>, download: bool) -> Result<Option<Resolved>, String> {
     vector_core::db::scoped(async move {
         let dir = vector_core::db::get_app_data_dir()?.join("miniapps").join("url");
         let url_key = format!("xdcurl:{}", hex(&vector_core::crypto::sha256::digest(url.as_bytes())));
-        let msg_key = format!("xdcmsg:{}", hex(&vector_core::crypto::sha256::digest(format!("{url}|{msg_id}").as_bytes())));
-        let topic = vector_core::webxdc::derive_url_topic_id(&url, &msg_id);
+        let msg_key = msg_id.as_ref().map(|m| format!("xdcmsg:{}", hex(&vector_core::crypto::sha256::digest(format!("{url}|{m}").as_bytes()))));
+        let topic = vector_core::webxdc::derive_url_topic_id(&url, msg_id.as_deref().unwrap_or(""));
         let found = |hash: &str, name: String| {
             let path = dir.join(format!("{hash}.xdc"));
             path.exists().then(|| Resolved { path, topic: topic.clone(), name })
         };
-        if let Some((hash, name)) = get_sql_setting(msg_key.clone()).ok().flatten().as_deref().and_then(read_latch)
+        if let Some((hash, name)) = msg_key.clone().and_then(|k| get_sql_setting(k).ok().flatten()).as_deref().and_then(read_latch)
             && let Some(done) = found(&hash, name)
         {
             return Ok(Some(done));
@@ -121,7 +131,9 @@ pub async fn resolve(url: String, msg_id: String, download: bool) -> Result<Opti
                 && let Some((hash, name)) = read_latch(&saved)
                 && let Some(done) = found(&hash, name.clone())
             {
-                let _ = set_sql_setting(msg_key, json!({ "hash": hash, "name": name }).to_string());
+                if let Some(k) = msg_key {
+                    let _ = set_sql_setting(k, json!({ "hash": hash, "name": name }).to_string());
+                }
                 return Ok(Some(done));
             }
         }
@@ -144,7 +156,9 @@ pub async fn resolve(url: String, msg_id: String, download: bool) -> Result<Opti
         std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         let name = if manifest.name.is_empty() { lower.rsplit('/').next().unwrap_or("app.xdc").to_string() } else { manifest.name.clone() };
         let _ = set_sql_setting(url_key, json!({ "hash": hash, "name": name, "etag": current.unwrap_or_default() }).to_string());
-        let _ = set_sql_setting(msg_key, json!({ "hash": hash, "name": name }).to_string());
+        if let Some(k) = msg_key {
+            let _ = set_sql_setting(k, json!({ "hash": hash, "name": name }).to_string());
+        }
         Ok(Some(Resolved { path, topic, name }))
     })
     .await

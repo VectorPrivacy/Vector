@@ -323,6 +323,8 @@ pub enum Response {
     Modal(Modal),
     Autocomplete(Vec<Choice>),
     Fail { reason: FailReason, text: Option<Box<str>> },
+    /// Open the Mini App the bot's manifest names as its activity.
+    Launch,
 }
 
 impl Response {
@@ -373,6 +375,7 @@ impl Response {
                     put_s(&mut out, t);
                 }
             }
+            Response::Launch => out.push(6),
         }
         out
     }
@@ -421,6 +424,7 @@ impl Response {
                 let text = if r.byte()? == 1 { Some(r.s()?) } else { None };
                 Response::Fail { reason, text }
             }
+            6 => Response::Launch,
             _ => return Err(DecodeError::Invalid),
         };
         if !r.done() {

@@ -23,6 +23,8 @@ async fn list_inbox() {
     }
 }
 
+const ACTIVITY: &str = "https://vectorapp.io/lab/activity.xdc";
+
 fn release() -> PostOptions {
     PostOptions::default()
         .embed(Embed::new().title("Deploy?").description("main @ 3f2a, 14 commits").color(0x5865F2).field("Env", "prod", true).field("Owner", "lab", true))
@@ -87,6 +89,12 @@ async fn host(lab: Lab) {
         .run(|ctx| async move {
             let _ = ctx.reply(format!("You picked {}", ctx.str("name").unwrap_or("?"))).await;
         });
+    bot.activity(ACTIVITY);
+    bot.command("play", "Open the activity").ephemeral().run(|ctx| async move {
+        if let Some(ix) = ctx.interaction() {
+            let _ = ix.launch_activity().await;
+        }
+    });
     bot.command("secret", "Answer privately").int("n", "A number", true).ephemeral().run(|ctx| async move {
         let n = ctx.int("n").unwrap_or_default();
         let _ = ctx.reply(format!("Secret {n}, private: {}", ctx.is_private())).await;
@@ -383,6 +391,9 @@ async fn member(lab: Lab) {
         manifest.as_ref().and_then(|m| m.modal_on("survey:open")).is_some_and(|f| &*f.custom_id == "survey"),
         format!("{:?}", manifest.as_ref().map(|m| m.modals.len())),
     );
+    checks.check("the manifest names the activity", manifest.as_ref().and_then(|m| m.activity.as_deref()) == Some(ACTIVITY), format!("{:?}", manifest.as_ref().map(|m| &m.activity)));
+    let (a, _) = dm.send(dm.on(K::Command, "play", None)).await;
+    checks.check("a command launches the activity", matches!(last(&a), Some(R::Launch)), describe(&a));
     let mut survey = dm.on(K::ModalSubmit, "survey", Some(&msg));
     survey.fields = vec![interaction::Field { custom_id: "name".into(), value: interaction::FieldValue::Text("Kit".into()) }];
     let (a, _) = dm.send(survey).await;

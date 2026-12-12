@@ -1,6 +1,8 @@
 //! A poll with buttons, a region picker and a feedback form: Discord's components on Vector.
 //! Send it "poll" in a DM or a Channel it's in; `/tally` shows the votes to you alone,
 //! `/city` suggests as you type, and Apps › Count words on any message counts its words.
+//! With `VECTOR_ACTIVITY` set to an `https` link to an `.xdc`, `/play` launches it as the bot's
+//! activity.
 //!
 //! Run with:
 //! ```sh
@@ -57,6 +59,15 @@ async fn main() -> vector_sdk::Result<()> {
         .run(|ctx| async move {
             let _ = ctx.reply(format!("Hello from {}!", ctx.str("name").unwrap_or("somewhere"))).await;
         });
+
+    if let Ok(url) = std::env::var("VECTOR_ACTIVITY") {
+        bot.activity(&url);
+        bot.command("play", "Open the bot's Mini App").ephemeral().run(|ctx| async move {
+            if let Some(ix) = ctx.interaction() {
+                let _ = ix.launch_activity().await;
+            }
+        });
+    }
 
     bot.message_command("Count words", |ix| async move {
         let words = ix.message().map_or(0, |m| m.content.split_whitespace().count());

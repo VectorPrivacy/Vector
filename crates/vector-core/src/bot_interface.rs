@@ -153,6 +153,22 @@ pub struct BotManifest {
     pub modals: Vec<StaticModal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub menus: Vec<MenuCommand>,
+    /// The bot's Mini App, as an `https` link to its `.xdc`: what a Launch answer opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+/// Longest activity link a manifest may carry.
+pub const MAX_ACTIVITY_URL: usize = 1024;
+
+/// An `https` link whose path ends in `.xdc`, with nothing a URL can't hold.
+pub fn activity_link_ok(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    url.len() <= MAX_ACTIVITY_URL
+        && path.get(..8).is_some_and(|h| h.eq_ignore_ascii_case("https://"))
+        && path.len() > "https://.xdc".len()
+        && path.get(path.len() - 4..).is_some_and(|e| e.eq_ignore_ascii_case(".xdc"))
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// What a command in a context menu acts on.
@@ -288,6 +304,9 @@ impl BotManifest {
             if names.len() > MAX_MENU_COMMANDS {
                 return Err(format!("too many menu commands (max {MAX_MENU_COMMANDS} each)"));
             }
+        }
+        if self.activity.as_deref().is_some_and(|a| !activity_link_ok(a)) {
+            return Err("the activity must be an https link to an .xdc".into());
         }
         let bytes = serde_json::to_string(self).map_err(|e| e.to_string())?.len();
         if bytes > MAX_MANIFEST_BYTES {
@@ -641,6 +660,13 @@ pub fn stored_modal(bot_hex: &str, custom_id: &str) -> Option<crate::components:
     manifest.modal_on(custom_id)
 }
 
+/// The activity link a bot's stored manifest names.
+pub fn stored_activity(bot_hex: &str) -> Option<String> {
+    let rows = crate::db::bots::get_bot_manifests(&[bot_hex.to_string()]).ok()?;
+    let manifest: BotManifest = serde_json::from_str(&rows.first()?.1).ok()?;
+    manifest.activity.filter(|a| activity_link_ok(a))
+}
+
 /// Assemble picker entries from the persistent manifest store for a set of bot
 /// pubkeys (hex, pre-sorted order preserved). Bots with no stored manifest are
 /// absent; a stored row that no longer parses/validates is skipped.
@@ -790,6 +816,7 @@ mod tests {
             v: 1,
             modals: vec![],
             menus: vec![],
+            activity: None,
             commands: vec![
                 CommandSpec {
                     ephemeral: false,
@@ -851,6 +878,7 @@ mod tests {
             v: 1,
             modals: vec![],
             menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
                 ephemeral: false,
                 name: "listings".into(),
@@ -937,7 +965,7 @@ mod tests {
                 autocomplete: false,
             }],
         };
-        let m = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![] };
+        let m = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![], activity: None };
 
         // The bare npub — what a compliant picker emits.
         let p = parse_command_text(&m, &format!("/greet {npub}")).unwrap();
@@ -997,6 +1025,7 @@ mod tests {
             v: 1,
             modals: vec![],
             menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
                 ephemeral: false,
                 name: "announce".into(),
@@ -1138,6 +1167,7 @@ mod tests {
             v: 1,
             modals: vec![],
             menus: vec![],
+            activity: None,
             commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false }],
         };
         let new_ev = manifest_event(&newer, &bot_a, 200);

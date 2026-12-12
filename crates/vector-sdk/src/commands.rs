@@ -71,11 +71,13 @@ pub(crate) struct CommandRegistry {
     modals: RwLock<Vec<(String, crate::ui::Modal)>>,
     /// Commands in a member's or a message's menu.
     menus: RwLock<Vec<(bot_interface::MenuCommand, MenuHandler)>>,
+    /// The Mini App a Launch answer opens.
+    activity: RwLock<Option<String>>,
 }
 
 impl CommandRegistry {
     fn insert(&self, spec: CommandSpec, handler: CommandHandler, suggest: Vec<(String, SuggestHandler)>) -> Result<(), String> {
-        let manifest_probe = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![] };
+        let manifest_probe = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![], activity: None };
         manifest_probe.validate()?;
         let mut list = self.commands.write().unwrap_or_else(|e| e.into_inner());
         if list.len() >= bot_interface::MAX_COMMANDS {
@@ -100,6 +102,7 @@ impl CommandRegistry {
                 .filter_map(|(on, m)| Some(bot_interface::StaticModal { on: on.clone(), modal: vector_core::components::modal_to_text(m).ok()? }))
                 .collect(),
             menus: self.menus.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(m, _)| m.clone()).collect(),
+            activity: self.activity.read().unwrap_or_else(|e| e.into_inner()).clone(),
         }
     }
 
@@ -107,6 +110,7 @@ impl CommandRegistry {
         self.commands.read().unwrap_or_else(|e| e.into_inner()).is_empty()
             && self.modals.read().unwrap_or_else(|e| e.into_inner()).is_empty()
             && self.menus.read().unwrap_or_else(|e| e.into_inner()).is_empty()
+            && self.activity.read().unwrap_or_else(|e| e.into_inner()).is_none()
     }
 
     fn insert_modal(&self, on: &str, modal: crate::ui::Modal) -> Result<(), String> {
@@ -118,7 +122,7 @@ impl CommandRegistry {
         if list.iter().any(|(o, _)| o == on) {
             return Err("that button already opens a form".into());
         }
-        let probe = BotManifest { v: 1, commands: vec![], modals: vec![bot_interface::StaticModal { on: on.into(), modal: text }], menus: vec![] };
+        let probe = BotManifest { v: 1, commands: vec![], modals: vec![bot_interface::StaticModal { on: on.into(), modal: text }], menus: vec![], activity: None };
         probe.validate()?;
         list.push((on.to_string(), modal));
         vector_core::components::bot::set_static_modals(list.iter().map(|(_, m)| m.clone()));
@@ -127,7 +131,7 @@ impl CommandRegistry {
 
     fn insert_menu(&self, menu: bot_interface::MenuCommand, handler: MenuHandler) -> Result<(), String> {
         let mut list = self.menus.write().unwrap_or_else(|e| e.into_inner());
-        let mut probe = BotManifest { v: 1, commands: vec![], modals: vec![], menus: list.iter().map(|(m, _)| m.clone()).collect() };
+        let mut probe = BotManifest { v: 1, commands: vec![], modals: vec![], menus: list.iter().map(|(m, _)| m.clone()).collect(), activity: None };
         probe.menus.push(menu.clone());
         probe.validate()?;
         list.push((menu, handler));
@@ -311,6 +315,28 @@ impl VectorBot {
     /// command runs its handler and never reaches `on_message`/`on_event`.
     pub fn command(&self, name: &str, description: &str) -> CommandBuilder {
         CommandBuilder::new(self.clone(), name, description)
+    }
+
+    /// Your Mini App, like a Discord Activity: an `https` link to its `.xdc`, published in the
+    /// manifest. Answer an interaction with
+    /// [`launch_activity`](crate::ui::Interaction::launch_activity) and Vector offers the member
+    /// to play it alone or with the chat. Panics on a link that isn't `https` or `.xdc`.
+    ///
+    /// ```no_run
+    /// # fn ex(bot: vector_sdk::VectorBot) {
+    /// bot.activity("https://example.org/poker.xdc");
+    /// bot.command("poker", "Start a table").ephemeral().run(|ctx| async move {
+    ///     if let Some(ix) = ctx.interaction() {
+    ///         let _ = ix.launch_activity().await;
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn activity(&self, url: &str) {
+        if !bot_interface::activity_link_ok(url) {
+            panic!("invalid activity: {url:?} is not an https link to an .xdc");
+        }
+        *self.commands().activity.write().unwrap_or_else(|e| e.into_inner()) = Some(url.to_string());
     }
 
     /// Open `modal` straight from the button `button_id`, with no round trip: Vector reads the

@@ -31,6 +31,9 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
 - **Message and user commands.** `bot.message_command(name, ..)` and `bot.user_command(name, ..)`
   add `name` under Apps on a message's or a member's menu; the interaction carries the message
   (`ix.message()`) or the member (`ix.target_user()`). Up to 15 per bot.
+- **Activities.** `bot.activity(url)` names the bot's Mini App, an `https` link to its `.xdc`;
+  `ix.launch_activity()` opens it for the member, behind Vector's usual first-launch prompts.
+  The answer carries no link of its own: the manifest holds it.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and
