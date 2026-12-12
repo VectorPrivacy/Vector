@@ -6498,7 +6498,22 @@ impl VectorApp {
             _ => FileAction::Reveal,
         });
         let ext = att.extension.to_ascii_lowercase();
-        let viewer = cx.new(|cx| crate::model3d::viewer::ModelViewer::new(src, &ext, att.name.clone(), file, window, cx));
+        self.show_model(src, &ext, att.name.clone(), file, msg, att_id, window, cx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn show_model(
+        &mut self,
+        src: crate::model3d::Src,
+        ext: &str,
+        name: String,
+        file: Option<crate::model3d::viewer::FileAction>,
+        msg: String,
+        att_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let viewer = cx.new(|cx| crate::model3d::viewer::ModelViewer::new(src, ext, name, file, window, cx));
         cx.subscribe_in(&viewer, window, |app, _, e: &crate::model3d::viewer::Event, window, cx| match e {
             crate::model3d::viewer::Event::Closed => {
                 if let Some((viewer, ..)) = app.model_viewer.take() {
@@ -24224,6 +24239,13 @@ impl VectorApp {
     pub(crate) fn dev_play_youtube(&mut self, msg: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let p = crate::linkcard::Play { provider: "youtube", id, start: 0, title: String::new() };
         self.play_link(msg, p, window, cx);
+    }
+
+    /// A model file straight into the full-screen viewer.
+    pub(crate) fn dev_open_model(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.show_model(crate::model3d::Src::File(path), &ext, name, None, String::new(), String::new(), window, cx);
     }
 
     pub(crate) fn dev_open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
