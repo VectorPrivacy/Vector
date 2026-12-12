@@ -1,0 +1,130 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+
+audit-family-all = 所有操作
+audit-family-community = 社区
+audit-family-roles = 角色
+audit-family-members = 成员
+audit-family-channels = 频道
+audit-family-messages = 消息
+audit-family-voice = 语音
+
+audit-someone = 某人
+audit-deleted-role = 已删除的角色
+audit-private-channel = 私密频道
+audit-unknown-category = 某个分类
+audit-permission-unknown = 权限 { $bit }
+
+audit-community-create = { $actor } 创建了社区
+audit-community-update = { $actor } 更新了社区
+audit-roles-activate = { $actor } 将社区切换为新的角色系统
+audit-everyone-update = { $actor } 更改了 { $role } 的权限
+audit-role-create = { $actor } 创建了角色 { $role }
+audit-role-update = { $actor } 更新了角色 { $role }
+audit-role-delete = { $actor } 删除了角色 { $role }
+audit-member-role-give = { $actor } 授予 { $member } 角色 { $role }
+audit-member-role-take = { $actor } 移除了 { $member } 的角色 { $role }
+audit-member-roles-update = { $actor } 更改了 { $member } 的角色
+audit-member-ban = { $actor } 封禁了 { $member }
+audit-member-unban = { $actor } 解除了对 { $member } 的封禁
+audit-banlist-update = { $actor } 更新了封禁名单
+audit-member-kick = { $actor } 将 { $member } 踢出
+audit-member-timeout = { $actor } 将 { $member } 禁言
+audit-member-timeout-until = { $actor } 将 { $member } 禁言至 { $until }
+audit-member-timeout-remove = { $actor } 解除了对 { $member } 的禁言
+audit-nick-set-own = { $actor } 将自己的昵称设为 { $nick }
+audit-nick-set = { $actor } 将 { $member } 的昵称设为 { $nick }
+audit-nick-remove-own = { $actor } 移除了自己的昵称
+audit-nick-remove = { $actor } 移除了 { $member } 的昵称
+audit-channel-create = { $actor } 创建了频道 { $channel }
+audit-channel-create-private = { $actor } 创建了私密频道 { $channel }
+audit-channel-create-voice = { $actor } 创建了语音频道 { $channel }
+audit-channel-create-private-voice = { $actor } 创建了私密语音频道 { $channel }
+audit-channel-update = { $actor } 更新了 { $channel }
+audit-channel-delete = { $actor } 删除了频道 { $channel }
+audit-category-create = { $actor } 创建了分类 { $category }
+audit-category-update = { $actor } 更新了分类 { $category }
+audit-category-delete = { $actor } 删除了分类 { $category }
+audit-overwrite-create = { $actor } 在 { $channel } 中为 { $target } 设置了权限
+audit-overwrite-update = { $actor } 在 { $channel } 中更改了 { $target } 的权限
+audit-overwrite-delete = { $actor } 在 { $channel } 中清除了 { $target } 的权限
+audit-channel-sync = { $actor } 将 { $channel } 与 { $category } 同步
+audit-channel-unsync = { $actor } 取消了 { $channel } 与其分类的同步
+audit-message-pin = { $actor } 在 { $channel } 中置顶了 { $author } 的一条消息
+audit-message-unpin = { $actor } 在 { $channel } 中取消置顶了 { $author } 的一条消息
+audit-pins-update = { $actor } 更改了 { $channel } 中的置顶
+audit-message-delete = { $actor } 删除了 { $author } 在 { $channel } 中的一条消息
+audit-invite-create = { $count ->
+   *[other] { $actor } 创建了 { $count } 个邀请链接
+}
+audit-invite-delete = { $count ->
+   *[other] { $actor } 撤销了 { $count } 个邀请链接
+}
+audit-keys-lockdown = { $actor } 锁定了社区并轮换了密钥
+audit-keys-rotate = { $actor } 轮换了社区密钥
+audit-voice-mute = { $actor } 在 { $channel } 中将 { $member } 静音
+audit-voice-unmute = { $actor } 在 { $channel } 中取消了 { $member } 的静音
+audit-voice-deafen = { $actor } 在 { $channel } 中将 { $member } 设为拒听
+audit-voice-undeafen = { $actor } 在 { $channel } 中取消了 { $member } 的拒听
+audit-voice-move = { $actor } 将 { $member } 移至 { $channel }
+audit-voice-disconnect = { $actor } 将 { $member } 从 { $channel } 断开
+audit-unknown = { $actor } 做了一项更改
+
+audit-view-chat = 文字
+audit-view-voice = 语音
+audit-view-forum = 论坛
+audit-colour-none = 无
+audit-detail-rename = 名称：{ $old } → { $new }
+audit-detail-name = 名称：{ $new }
+audit-detail-description = 更改了描述
+audit-detail-description-removed = 移除了描述
+audit-detail-topic = 主题：{ $topic }
+audit-detail-topic-removed = 移除了主题
+audit-detail-icon-added = 添加了图标
+audit-detail-icon-removed = 移除了图标
+audit-detail-icon-changed = 更改了图标
+audit-detail-banner-added = 添加了横幅
+audit-detail-banner-removed = 移除了横幅
+audit-detail-banner-changed = 更改了横幅
+audit-detail-landing = 新成员从 { $channel } 开始
+audit-detail-landing-default = 新成员从默认频道开始
+audit-detail-system-off = 关闭了加入和离开消息
+audit-detail-system = 加入和离开消息发送到 { $channel }
+audit-detail-system-default = 加入和离开消息发送到默认频道
+audit-detail-relay-added = 添加了中继 { $relay }
+audit-detail-relay-removed = 移除了中继 { $relay }
+audit-detail-voice-relay-added = 添加了语音中继 { $relay }
+audit-detail-voice-relay-removed = 移除了语音中继 { $relay }
+audit-detail-recolour = 颜色：{ $old } → { $new }
+audit-detail-colour = 颜色：{ $new }
+audit-detail-permissions = 权限：{ $list }
+audit-detail-granted = 已授予：{ $list }
+audit-detail-revoked = 已撤销：{ $list }
+audit-detail-allowed = 已允许：{ $list }
+audit-detail-unallowed = 不再允许：{ $list }
+audit-detail-denied = 已拒绝：{ $list }
+audit-detail-undenied = 不再拒绝：{ $list }
+audit-detail-position = 调整了在列表中的位置
+audit-detail-display = 在成员列表中单独显示
+audit-detail-display-off = 不再在成员列表中单独显示
+audit-detail-mentionable = 任何人都可以提及
+audit-detail-mentionable-off = 不再允许所有人提及
+audit-detail-view = 类型：{ $old } → { $new }
+audit-detail-private = 设为私密
+audit-detail-moved = 移至 { $category }
+audit-detail-uncategorised = 移出了所属分类
+audit-detail-role-added = 添加了 { $role }
+audit-detail-role-removed = 移除了 { $role }
+audit-detail-no-roles = 没有任何角色
+audit-detail-roles = 拥有 { $roles }
+audit-detail-renick = 昵称：{ $old } → { $new }
+audit-detail-nick-removed = 原昵称为 { $old }
+audit-detail-no-bans = 没有被封禁的人
+audit-detail-bans = 已封禁：{ $members }
+audit-detail-partial = 社区密钥轮换时，此前的记录已被压缩，因此无法得知它更改了什么。
+
+audit-just-now = 刚刚
+audit-minutes-ago = { $count ->
+   *[other] { $count } 分钟前
+}
+audit-today-at = 今天 { $time }
+audit-yesterday-at = 昨天 { $time }

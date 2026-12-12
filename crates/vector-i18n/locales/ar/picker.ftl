@@ -1,0 +1,25 @@
+### ar: machine-drafted, awaiting review by native speakers.
+picker-emoji = الرموز التعبيرية
+picker-search-results = نتائج البحث
+picker-recently-used = المستخدمة مؤخراً
+picker-emojis = الرموز التعبيرية
+picker-search-emojis = ابحث عن رموز تعبيرية...
+picker-search-gifs = ابحث عن صور GIF...
+picker-search-kaomoji = ابحث عن Kaomoji...
+picker-rail-recents = المستخدمة مؤخراً
+picker-rail-all = كل الرموز التعبيرية
+picker-create-pack = إنشاء حزمة جديدة
+picker-edit-pack = تعديل الحزمة
+picker-gifs-no-trending = لم يُعثر على صور GIF رائجة
+picker-gifs-none = لم يُعثر على صور GIF لـ "{ $query }"
+picker-gifs-failed = تعذّر تحميل صور GIF
+picker-gifs-search-failed = فشل البحث
+picker-kaomoji-none = لا Kaomoji لـ "{ $query }"
+picker-pack-revoked-1 = سحب منشئها هذه الحزمة.
+picker-pack-revoked-2 = أزال منشئها هذه الحزمة.
+picker-pack-revoked-3 = أوقف منشئ هذه الحزمة استخدامها.
+picker-pack-missing-1 = هذه الحزمة لم تعد متاحة.
+picker-pack-missing-2 = يبدو أن هذه الحزمة اختفت.
+picker-pack-missing-3 = تعذّر العثور على هذه الحزمة بعد الآن.
+picker-pack-dead-note = ستظل الرسائل القديمة تعرض رموزها.
+picker-pack-remove = إزالة الحزمة

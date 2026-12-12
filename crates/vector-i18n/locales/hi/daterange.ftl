@@ -1,0 +1,20 @@
+### hi: machine-drafted, awaiting review by native speakers.
+
+daterange-today = आज
+daterange-yesterday = कल
+daterange-last-7 = पिछले 7 दिन
+daterange-last-30 = पिछले 30 दिन
+daterange-this-month = इस महीने
+daterange-last-month = पिछले महीने
+daterange-this-year = इस साल
+daterange-any = कभी भी
+daterange-prev = पिछला महीना
+daterange-next = अगला महीना
+daterange-pick-start = एक दिन चुनें, या कई दिनों का पहला दिन
+daterange-pick-end = अब आख़िरी दिन चुनें
+daterange-month = { $month } { $year }
+daterange-span = { $from } – { $to }
+daterange-day-hover = { $date }: { $count ->
+    [one] { $count } मैसेज
+   *[other] { $count } मैसेज
+}

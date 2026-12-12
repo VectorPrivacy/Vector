@@ -1,0 +1,134 @@
+### hi: machine-drafted, awaiting review by native speakers.
+
+call-calling = कॉल कर रहे हैं…
+call-incoming = इनकमिंग कॉल
+call-incoming-video = इनकमिंग वीडियो कॉल
+call-connecting = कनेक्ट हो रहा है…
+call-peer-away = उनके वापस आने का इंतज़ार है…
+call-reconnecting = दोबारा कनेक्ट हो रहा है…
+call-status-muted = { $status } · म्यूट
+
+call-ended = कॉल ख़त्म हुई
+call-ended-declined = अस्वीकार किया
+call-ended-busy = व्यस्त
+call-ended-no-answer = कोई जवाब नहीं
+call-ended-missed = मिस्ड कॉल
+call-ended-connect-failed = कनेक्ट नहीं हो सका
+call-ended-disconnected = कनेक्शन टूट गया
+call-ended-audio-failed = माइक्रोफ़ोन उपलब्ध नहीं है
+call-ended-send-failed = रिले तक नहीं पहुँच सके
+call-ended-elsewhere = दूसरे डिवाइस पर उठाई गई
+
+call-mic-off = माइक्रोफ़ोन की अनुमति बंद है
+call-mic-denied-muted = आप म्यूट हैं: Vector के पास आपके माइक्रोफ़ोन का एक्सेस नहीं है।
+call-no-video = वे इस डिवाइस से वीडियो नहीं पा सकते
+call-camera-failed = कैमरा नहीं खुल सका
+call-screen-failed = स्क्रीन शेयर नहीं हो सकी
+call-not-in-call = कॉल में नहीं हैं
+
+call-mic-access-title = माइक्रोफ़ोन एक्सेस
+call-mic-access-text-macos = Vector के पास आपके माइक्रोफ़ोन का एक्सेस नहीं है। System Settings → Privacy & Security → Microphone में इसे अनुमति दें, फिर दोबारा कोशिश करें।
+call-mic-access-text-windows = Vector के पास आपके माइक्रोफ़ोन का एक्सेस नहीं है। Settings → Privacy → Microphone में इसे अनुमति दें, फिर दोबारा कोशिश करें।
+call-mic-access-text-other = Vector के पास आपके माइक्रोफ़ोन का एक्सेस नहीं है। अपने डिवाइस की ऐप सेटिंग्स में इसे अनुमति दें, फिर दोबारा कोशिश करें।
+call-mic-open-settings = सेटिंग्स खोलें
+call-mute = माइक्रोफ़ोन म्यूट करें
+call-unmute = माइक्रोफ़ोन अनम्यूट करें
+call-hang-up = कॉल काटें
+call-sound-earpiece = आवाज़: फ़ोन
+call-sound-headset = आवाज़: हेडसेट
+call-sound-speaker = आवाज़: स्पीकर
+call-sound-bluetooth = आवाज़: ब्लूटूथ
+call-route-unavailable = यह अभी उपलब्ध नहीं है
+call-accept = उठाएँ
+call-decline = अस्वीकार करें
+call-open-channel = चैनल खोलें
+call-their-volume = उनकी आवाज़
+
+call-quality-excellent = बेहतरीन
+call-quality-good = अच्छा
+call-quality-fair = ठीक-ठाक
+call-quality-poor = ख़राब
+
+call-your-voice = आपकी आवाज़
+call-processing = आवाज़ प्रोसेसिंग
+call-auto-gain = ऑटोमैटिक गेन
+call-echo-cancel = इको कैंसलेशन
+call-noise-suppress = नॉइज़ सप्रेशन
+call-connection = कनेक्शन
+call-quality = क्वालिटी
+call-measuring = नाप रहे हैं…
+call-delay = देरी
+call-delay-ms = { $ms } ms
+call-via-relay = रिले से
+call-direct = सीधा
+call-lost = खोई हुई आवाज़
+    .tip = वे पल जब ऑडियो देर से आया या नहीं आया, इसलिए स्पीकर को ख़ाली जगह भरनी पड़ी
+call-lost-none = कोई नहीं
+call-lost-under-one = 1% से कम
+call-bitrate = बिटरेट
+    .tip = आपकी आवाज़ कितना डेटा इस्तेमाल करती है। साफ़ कनेक्शन पर यह बढ़ता है और पैकेट खोने पर घट जाता है
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = घटाया गया, नेटवर्क पैकेट खो रहा है
+call-bitrate-full = पूरी क्वालिटी
+
+call-graph-measuring = कनेक्शन नाप रहे हैं…
+call-graph-delay = देरी, अधिकतम { $ms } ms तक
+call-graph-lost = खोई हुई आवाज़
+call-graph-now = अभी
+call-graph-ago = { $seconds } सेकंड पहले
+call-graph-lost-none = कुछ नहीं खोया
+call-graph-lost-under-one = 1% से कम खोया
+call-graph-lost-percent = { $percent }% खोया
+
+call-camera-off = कैमरा बंद करें
+call-camera-on = कैमरा चालू करें
+call-screen-stop = स्क्रीन शेयर करना बंद करें
+call-screen-share = स्क्रीन शेयर करें
+call-waiting-camera = उनके कैमरे का इंतज़ार है…
+call-waiting-screen = उनकी स्क्रीन का इंतज़ार है…
+call-fill-window = विंडो भर दें
+call-fill-with-camera = विंडो में उनका कैमरा फ़ुल करें
+call-sharing-screen = { $name } स्क्रीन शेयर कर रहे हैं
+call-their-camera-off = उनका कैमरा बंद है
+call-restore = कॉल विंडो पर वापस जाएँ (Esc)
+call-swap = अदला-बदली
+
+call-camera-quality = कैमरा क्वालिटी
+call-screen-quality = स्क्रीनशेयर क्वालिटी
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = फ़्रेम रेट
+call-adaptive = अडैप्टिव
+call-fps = { $fps } fps
+call-rung-low = कम
+call-rung-medium = मध्यम
+call-rung-high = ज़्यादा
+call-rung-best = सर्वश्रेष्ठ
+call-rung-ultra = अल्ट्रा
+call-window = विंडो
+call-window-change = बदलें…
+call-sound = आवाज़
+call-sound-sharing = शेयर हो रही है
+call-sound-not-shared = शेयर नहीं हो रही
+call-sound-permission = सिस्टम की अनुमति चाहिए
+call-sound-unavailable = यह विंडो इसे उपलब्ध नहीं कराती
+call-their-camera = उनका कैमरा
+call-their-screen = उनकी स्क्रीन
+
+call-share-unavailable = इस सिस्टम पर स्क्रीन शेयरिंग उपलब्ध नहीं है
+call-share-entire-screen = पूरी स्क्रीन
+call-share-screen = स्क्रीन { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = स्क्रीन अब नहीं है
+call-share-window-closed = विंडो बंद हो गई
+call-share-pixel-format = इस स्क्रीन का पिक्सल फ़ॉर्मेट सपोर्ट नहीं होता
+call-in-progress = एक कॉल चल रही है
+
+call-camera-blocked = आपके सिस्टम की प्राइवेसी सेटिंग्स में कैमरे का एक्सेस ब्लॉक है
+call-camera-silent = कैमरे ने कोई जवाब नहीं दिया
+call-camera-open-failed = कैमरा नहीं खुल सका
+call-share-looking = स्क्रीन और विंडो ढूँढ रहे हैं…
+call-share-screens = स्क्रीन
+call-share-windows = विंडो
+call-share-something-else = कुछ और शेयर करें
+call-share-button = शेयर करें

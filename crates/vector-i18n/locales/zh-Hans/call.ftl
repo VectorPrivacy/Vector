@@ -1,0 +1,134 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+
+call-calling = 正在呼叫…
+call-incoming = 来电
+call-incoming-video = 视频来电
+call-connecting = 连接中…
+call-peer-away = 正在等待对方回来…
+call-reconnecting = 重新连接中…
+call-status-muted = { $status } · 已静音
+
+call-ended = 通话已结束
+call-ended-declined = 已拒绝
+call-ended-busy = 对方忙线
+call-ended-no-answer = 无人接听
+call-ended-missed = 未接来电
+call-ended-connect-failed = 无法连接
+call-ended-disconnected = 连接中断
+call-ended-audio-failed = 麦克风不可用
+call-ended-send-failed = 无法连接到中继
+call-ended-elsewhere = 已在其他设备上接听
+
+call-mic-off = 麦克风权限已关闭
+call-mic-denied-muted = 你已静音：Vector 无法访问你的麦克风。
+call-no-video = 对方无法接收此设备的视频
+call-camera-failed = 无法打开摄像头
+call-screen-failed = 无法共享屏幕
+call-not-in-call = 不在通话中
+
+call-mic-access-title = 麦克风权限
+call-mic-access-text-macos = Vector 无法访问你的麦克风。请在“系统设置 → 隐私与安全性 → 麦克风”中允许，然后重试。
+call-mic-access-text-windows = Vector 无法访问你的麦克风。请在“设置 → 隐私 → 麦克风”中允许，然后重试。
+call-mic-access-text-other = Vector 无法访问你的麦克风。请在设备的应用设置中允许，然后重试。
+call-mic-open-settings = 打开设置
+call-mute = 静音麦克风
+call-unmute = 取消静音
+call-hang-up = 挂断
+call-sound-earpiece = 声音：听筒
+call-sound-headset = 声音：耳机
+call-sound-speaker = 声音：扬声器
+call-sound-bluetooth = 声音：蓝牙
+call-route-unavailable = 目前不可用
+call-accept = 接听
+call-decline = 拒绝
+call-open-channel = 打开频道
+call-their-volume = 对方音量
+
+call-quality-excellent = 极佳
+call-quality-good = 良好
+call-quality-fair = 一般
+call-quality-poor = 较差
+
+call-your-voice = 你的声音
+call-processing = 语音处理
+call-auto-gain = 自动增益
+call-echo-cancel = 回声消除
+call-noise-suppress = 噪声抑制
+call-connection = 连接
+call-quality = 质量
+call-measuring = 检测中…
+call-delay = 延迟
+call-delay-ms = { $ms } 毫秒
+call-via-relay = 经中继
+call-direct = 直连
+call-lost = 丢失音频
+    .tip = 因音频延迟或缺失，扬声器需要补上的片段
+call-lost-none = 无
+call-lost-under-one = 低于 1%
+call-bitrate = 码率
+    .tip = 你的语音占用的数据量。连接良好时会升高，丢包时会降低
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = 已降低，网络正在丢包
+call-bitrate-full = 完整质量
+
+call-graph-measuring = 正在检测连接…
+call-graph-delay = 延迟，最高 { $ms } 毫秒
+call-graph-lost = 丢失音频
+call-graph-now = 现在
+call-graph-ago = { $seconds } 秒前
+call-graph-lost-none = 无丢失
+call-graph-lost-under-one = 丢失低于 1%
+call-graph-lost-percent = 丢失 { $percent }%
+
+call-camera-off = 关闭摄像头
+call-camera-on = 打开摄像头
+call-screen-stop = 停止共享屏幕
+call-screen-share = 共享屏幕
+call-waiting-camera = 等待对方的摄像头…
+call-waiting-screen = 等待对方的屏幕…
+call-fill-window = 填满窗口
+call-fill-with-camera = 用对方的摄像头填满窗口
+call-sharing-screen = { $name } 正在共享屏幕
+call-their-camera-off = 对方已关闭摄像头
+call-restore = 返回通话窗口（Esc）
+call-swap = 切换
+
+call-camera-quality = 摄像头画质
+call-screen-quality = 屏幕共享画质
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = 帧率
+call-adaptive = 自适应
+call-fps = { $fps } fps
+call-rung-low = 低
+call-rung-medium = 中
+call-rung-high = 高
+call-rung-best = 最佳
+call-rung-ultra = 超高
+call-window = 窗口
+call-window-change = 更改…
+call-sound = 声音
+call-sound-sharing = 共享中
+call-sound-not-shared = 未共享
+call-sound-permission = 需要系统权限
+call-sound-unavailable = 此窗口不提供
+call-their-camera = 对方的摄像头
+call-their-screen = 对方的屏幕
+
+call-share-unavailable = 此系统不支持屏幕共享
+call-share-entire-screen = 整个屏幕
+call-share-screen = 屏幕 { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = 屏幕已不存在
+call-share-window-closed = 窗口已关闭
+call-share-pixel-format = 不支持此屏幕的像素格式
+call-in-progress = 通话进行中
+
+call-camera-blocked = 系统隐私设置已禁止访问摄像头
+call-camera-silent = 摄像头没有响应
+call-camera-open-failed = 无法打开摄像头
+call-share-looking = 正在查找屏幕和窗口…
+call-share-screens = 屏幕
+call-share-windows = 窗口
+call-share-something-else = 共享其他内容
+call-share-button = 共享

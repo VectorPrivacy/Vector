@@ -1,0 +1,134 @@
+### ar: machine-drafted, awaiting review by native speakers.
+
+call-calling = جارٍ الاتصال…
+call-incoming = مكالمة واردة
+call-incoming-video = مكالمة فيديو واردة
+call-connecting = جارٍ الاتصال…
+call-peer-away = في انتظار عودته…
+call-reconnecting = جارٍ إعادة الاتصال…
+call-status-muted = { $status } · مكتوم
+
+call-ended = انتهت المكالمة
+call-ended-declined = تم الرفض
+call-ended-busy = مشغول
+call-ended-no-answer = لا يوجد رد
+call-ended-missed = مكالمة فائتة
+call-ended-connect-failed = تعذّر الاتصال
+call-ended-disconnected = انقطع الاتصال
+call-ended-audio-failed = الميكروفون غير متاح
+call-ended-send-failed = تعذّر الوصول إلى المُرحِّلات
+call-ended-elsewhere = تم الرد من جهاز آخر
+
+call-mic-off = الوصول إلى الميكروفون متوقف
+call-mic-denied-muted = صوتك مكتوم: ليس لدى Vector إذن الوصول إلى الميكروفون.
+call-no-video = لا يمكنه استقبال الفيديو من هذا الجهاز
+call-camera-failed = تعذّر فتح الكاميرا
+call-screen-failed = تعذّرت مشاركة الشاشة
+call-not-in-call = لست في مكالمة
+
+call-mic-access-title = الوصول إلى الميكروفون
+call-mic-access-text-macos = ليس لدى Vector إذن الوصول إلى الميكروفون. اسمح به من إعدادات النظام ← الخصوصية والأمان ← الميكروفون، ثم حاول مرة أخرى.
+call-mic-access-text-windows = ليس لدى Vector إذن الوصول إلى الميكروفون. اسمح به من الإعدادات ← الخصوصية ← الميكروفون، ثم حاول مرة أخرى.
+call-mic-access-text-other = ليس لدى Vector إذن الوصول إلى الميكروفون. اسمح به من إعدادات التطبيقات في جهازك، ثم حاول مرة أخرى.
+call-mic-open-settings = فتح الإعدادات
+call-mute = كتم الميكروفون
+call-unmute = إلغاء كتم الميكروفون
+call-hang-up = إنهاء المكالمة
+call-sound-earpiece = الصوت: الهاتف
+call-sound-headset = الصوت: سماعة الرأس
+call-sound-speaker = الصوت: مكبّر الصوت
+call-sound-bluetooth = الصوت: بلوتوث
+call-route-unavailable = هذا الخيار غير متاح حاليًا
+call-accept = قبول
+call-decline = رفض
+call-open-channel = فتح القناة
+call-their-volume = مستوى صوته
+
+call-quality-excellent = ممتازة
+call-quality-good = جيدة
+call-quality-fair = مقبولة
+call-quality-poor = ضعيفة
+
+call-your-voice = صوتك
+call-processing = معالجة الصوت
+call-auto-gain = التحكم التلقائي في الكسب
+call-echo-cancel = إلغاء الصدى
+call-noise-suppress = كتم الضوضاء
+call-connection = الاتصال
+call-quality = الجودة
+call-measuring = جارٍ القياس…
+call-delay = التأخير
+call-delay-ms = { $ms } م.ث
+call-via-relay = عبر مُرحِّل
+call-direct = مباشر
+call-lost = الصوت المفقود
+    .tip = لحظات اضطر فيها المتحدث إلى تعويض الصوت لأنه تأخر أو فُقد
+call-lost-none = لا شيء
+call-lost-under-one = أقل من 1%
+call-bitrate = معدل البتات
+    .tip = حجم البيانات التي يستخدمها صوتك. يرتفع عند الاتصال الجيد وينخفض عند فقدان الحزم
+call-bitrate-kbps = { $kbps } كيلوبت/ث
+call-bitrate-lowered = منخفض، فالشبكة تفقد حزمًا
+call-bitrate-full = جودة كاملة
+
+call-graph-measuring = جارٍ قياس الاتصال…
+call-graph-delay = التأخير، حتى { $ms } م.ث
+call-graph-lost = الصوت المفقود
+call-graph-now = الآن
+call-graph-ago = منذ { $seconds } ث
+call-graph-lost-none = لا شيء مفقود
+call-graph-lost-under-one = أقل من 1% مفقود
+call-graph-lost-percent = { $percent }% مفقود
+
+call-camera-off = إيقاف الكاميرا
+call-camera-on = تشغيل الكاميرا
+call-screen-stop = إيقاف مشاركة الشاشة
+call-screen-share = مشاركة الشاشة
+call-waiting-camera = في انتظار كاميراه…
+call-waiting-screen = في انتظار شاشته…
+call-fill-window = ملء النافذة
+call-fill-with-camera = ملء النافذة بكاميراه
+call-sharing-screen = { $name } يشارك شاشته
+call-their-camera-off = كاميراه متوقفة
+call-restore = العودة إلى نافذة المكالمة (Esc)
+call-swap = تبديل
+
+call-camera-quality = جودة الكاميرا
+call-screen-quality = جودة مشاركة الشاشة
+call-video-stats = { $size } · { $fps } إطار/ث · { $kbps } كيلوبت/ث
+call-video-size = { $size } · { $fps } إطار/ث
+call-frame-rate = معدل الإطارات
+call-adaptive = تكيّفي
+call-fps = { $fps } إطار/ث
+call-rung-low = منخفضة
+call-rung-medium = متوسطة
+call-rung-high = عالية
+call-rung-best = الأفضل
+call-rung-ultra = فائقة
+call-window = النافذة
+call-window-change = تغيير…
+call-sound = الصوت
+call-sound-sharing = قيد المشاركة
+call-sound-not-shared = غير مشارك
+call-sound-permission = يلزم إذن من النظام
+call-sound-unavailable = غير متاح في هذه النافذة
+call-their-camera = كاميراه
+call-their-screen = شاشته
+
+call-share-unavailable = مشاركة الشاشة غير متاحة على هذا النظام
+call-share-entire-screen = الشاشة بالكامل
+call-share-screen = الشاشة { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = الشاشة لم تعد متاحة
+call-share-window-closed = تم إغلاق النافذة
+call-share-pixel-format = تنسيق البكسل لهذه الشاشة غير مدعوم
+call-in-progress = هناك مكالمة جارية
+
+call-camera-blocked = الوصول إلى الكاميرا محظور في إعدادات الخصوصية بالنظام
+call-camera-silent = لم تستجب الكاميرا
+call-camera-open-failed = تعذّر فتح الكاميرا
+call-share-looking = جارٍ البحث عن الشاشات والنوافذ…
+call-share-screens = الشاشات
+call-share-windows = النوافذ
+call-share-something-else = مشاركة شيء آخر
+call-share-button = مشاركة

@@ -1,0 +1,25 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+picker-emoji = 表情
+picker-search-results = 搜索结果
+picker-recently-used = 最近使用
+picker-emojis = 表情
+picker-search-emojis = 搜索表情...
+picker-search-gifs = 搜索 GIF...
+picker-search-kaomoji = 搜索颜文字...
+picker-rail-recents = 最近使用
+picker-rail-all = 全部表情
+picker-create-pack = 新建表情包
+picker-edit-pack = 编辑表情包
+picker-gifs-no-trending = 没有热门 GIF
+picker-gifs-none = 没有找到“{ $query }”的 GIF
+picker-gifs-failed = 无法加载 GIF
+picker-gifs-search-failed = 搜索失败
+picker-kaomoji-none = 没有“{ $query }”的颜文字
+picker-pack-revoked-1 = 创作者已下架此表情包。
+picker-pack-revoked-2 = 此表情包已被创作者移除。
+picker-pack-revoked-3 = 此表情包的创作者已将其停用。
+picker-pack-missing-1 = 此表情包已不可用。
+picker-pack-missing-2 = 此表情包似乎消失了。
+picker-pack-missing-3 = 再也找不到此表情包了。
+picker-pack-dead-note = 旧消息中仍会显示其表情。
+picker-pack-remove = 移除表情包
