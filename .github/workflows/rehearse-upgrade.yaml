@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Runs whose artifacts this run reuses instead of rebuilding.
@@ -22,46 +23,6 @@ env:
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
 
 jobs:
-  seed:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v5
-        with: { sparse-checkout: rehearsal }
-      - name: Make a profile with Vector 0.5.2
-        shell: pwsh
-        run: |
-          Invoke-WebRequest "$env:OLD/Vector_0.5.2_x64-setup.exe" -OutFile old.exe
-          Start-Process .\old.exe -ArgumentList '/S' -Wait
-          # 0.5.2 overwrites WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS at start; rename its own (UTF-8)
-          # copy of that name so ours reaches WebView2's loader, which reads it as UTF-16.
-          $exe = "$env:LOCALAPPDATA\Vector\Vector.exe"
-          $t = Start-Process $exe -PassThru; Start-Sleep 15
-          "unpatched alive: $(-not $t.HasExited) exit: $($t.ExitCode)"
-          if (-not $t.HasExited) { Stop-Process -Id $t.Id -Force; Start-Sleep 3 }
-          python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();n=b.count(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS');print('patched',n);assert n>=1;open(p,'wb').write(b.replace(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS',b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTZ'))" $exe
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $p = Start-Process $exe -PassThru -RedirectStandardOutput vout.txt -RedirectStandardError verr.txt
-          Start-Sleep 30
-          "patched alive: $(-not $p.HasExited) exit: $($p.ExitCode)"
-          Get-WinEvent -LogName Application -MaxEvents 8 -ErrorAction SilentlyContinue | Where-Object { $_.LevelDisplayName -eq 'Error' } | Format-List TimeCreated, Message
-          Get-Process | Where-Object { $_.Name -match 'Vector|msedgewebview2' } | Select-Object Name, Id, Path | Format-Table -AutoSize
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 -ExpandProperty CommandLine
-          netstat -ano | Select-String ':9222'
-          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv
-          Get-Content vout.txt -Tail 30 -ErrorAction SilentlyContinue; Get-Content verr.txt -Tail 30 -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force seedtool | Out-Null
-          Push-Location seedtool; npm init -y | Out-Null; npm i playwright-core@1 | Out-Null; Pop-Location
-          Copy-Item rehearsal\seed.mjs seedtool\
-          New-Item -ItemType Directory -Force seed | Out-Null
-          node seedtool\seed.mjs "$env:APPDATA\io.vectorapp" seed\seed.json
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          Start-Sleep 5
-          Stop-Process -Id $p.Id -Force; Start-Sleep 3
-          Copy-Item -Recurse "$env:APPDATA\io.vectorapp" seed\data
-          Get-ChildItem -Recurse seed | Select-Object FullName, Length | Format-Table -AutoSize
-      - uses: actions/upload-artifact@v4
-        with: { name: rehearsal-seed, path: seed, retention-days: 3 }
-
   build-linux:
     if: false
     runs-on: ubuntu-22.04
@@ -169,15 +130,15 @@ jobs:
 
   rehearse-linux:
     if: false
-    needs: [seed, build-linux]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: rehearsal }
+      - name: The 0.5.2 profile
+        shell: bash
+        run: mkdir -p w/seed && tar xzf rehearsal/seed.tar.gz -C w/seed && cat w/seed/seed.json
       - uses: actions/download-artifact@v4
-        with: { name: rehearsal-seed, path: w/seed }
-      - uses: actions/download-artifact@v4
-        with: { name: rehearsal-linux, path: w/new }
+        with: { name: rehearsal-linux, path: w/new, run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}' }
       - name: Vector 0.5.2
         run: |
           mkdir -p w/old w/out && cp -r rehearsal w/
@@ -202,15 +163,15 @@ jobs:
 
   rehearse-windows:
     if: false
-    needs: [seed, build-windows]
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: rehearsal }
+      - name: The 0.5.2 profile
+        shell: bash
+        run: mkdir -p w/seed && tar xzf rehearsal/seed.tar.gz -C w/seed && cat w/seed/seed.json
       - uses: actions/download-artifact@v4
-        with: { name: rehearsal-seed, path: w/seed }
-      - uses: actions/download-artifact@v4
-        with: { name: rehearsal-windows, path: w/new }
+        with: { name: rehearsal-windows, path: w/new, run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}' }
       - name: Upgrade NSIS and MSI installs
         shell: pwsh
         run: |
@@ -226,15 +187,15 @@ jobs:
 
   rehearse-macos:
     if: false
-    needs: [seed, build-macos]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: rehearsal }
+      - name: The 0.5.2 profile
+        shell: bash
+        run: mkdir -p w/seed && tar xzf rehearsal/seed.tar.gz -C w/seed && cat w/seed/seed.json
       - uses: actions/download-artifact@v4
-        with: { name: rehearsal-seed, path: w/seed }
-      - uses: actions/download-artifact@v4
-        with: { name: rehearsal-macos, path: w/new }
+        with: { name: rehearsal-macos, path: w/new, run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}' }
       - name: Upgrade /Applications/Vector.app
         run: |
           mkdir -p w/old w/out && cp -r rehearsal w/
@@ -246,7 +207,6 @@ jobs:
         with: { name: rehearsal-out-macos, path: w/out, retention-days: 7 }
 
   android:
-    needs: seed
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -272,8 +232,9 @@ jobs:
       - name: Build the release APK (x86_64)
         working-directory: crates/vector-gpui/android
         run: ./gradlew --no-daemon :app:assembleRelease -PvectorAbis=x86_64 -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
-      - uses: actions/download-artifact@v4
-        with: { name: rehearsal-seed, path: w/seed }
+      - name: The 0.5.2 profile
+        shell: bash
+        run: mkdir -p w/seed && tar xzf rehearsal/seed.tar.gz -C w/seed && cat w/seed/seed.json
       - name: Vector 0.5.2, re-signed with the same throwaway key
         run: |
           mkdir -p w/old w/out && cp -r rehearsal w/

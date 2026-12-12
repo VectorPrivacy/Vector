@@ -9,6 +9,7 @@ exe=("$@")
 mkdir -p "$out"
 answer="${TMPDIR:-/tmp}/vector-devctl.json"
 npub=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['npub'])" "$seed")
+chat=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['chat'])" "$seed")
 pin=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['pin'])" "$seed")
 
 dev() {
@@ -37,7 +38,7 @@ for _ in $(seq 1 45); do
   [ "$after" = main ] && break
 done
 shot "$label-2-unlocked"
-dev "chat:$npub" >/dev/null
+dev "chat:$chat" >/dev/null
 sleep 6
 items=$(dev state | screen timeline_items)
 shot "$label-3-notes"

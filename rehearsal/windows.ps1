@@ -30,7 +30,7 @@ function Drive($label, $exe) {
   Dev "pin:$($seed.pin)" | Out-Null
   $after = $before
   foreach ($i in 1..45) { Start-Sleep 2; $s = Dev 'state'; if ($s) { $after = $s.screen }; if ($after -eq 'main') { break } }
-  Dev "chat:$($seed.npub)" | Out-Null; Start-Sleep 6
+  Dev "chat:$($seed.chat)" | Out-Null; Start-Sleep 6
   $s = Dev 'state'
   Dev 'shot' | Out-Null; Copy-Item "$env:TEMP\vector-devctl.png" "$out\$label-3-notes.png" -ErrorAction SilentlyContinue
   $line = (@{ label = $label; screen_before = "$before"; screen_after = "$after"; timeline_items = "$($s.timeline_items)" } | ConvertTo-Json -Compress)
