@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px, svg};
-use vector_core::components::{ButtonStyle, Component, Components, Embed, Emoji, Spacing, Wire};
+use vector_core::components::{ButtonStyle, Component, Components, Embed, Emoji, EntityKind, Spacing, Wire};
 use vector_core::types::Message;
 
 use crate::inline::{Look, OnClick};
@@ -82,6 +82,21 @@ pub fn tree(wire: &Wire) -> Rc<Components> {
         t.insert(wire.bytes().into(), c.clone());
         c
     })
+}
+
+/// A text-less bot message's line in the chat list: its first title or text.
+pub fn snippet(wire: &Wire) -> Option<String> {
+    fn text(c: &Component) -> Option<&str> {
+        match c {
+            Component::TextDisplay { content, .. } => Some(content),
+            Component::Container { components, .. } | Component::Section { components, .. } => components.iter().find_map(text),
+            _ => None,
+        }
+    }
+    let t = tree(wire);
+    let first = t.embeds.iter().find_map(|e| e.title.as_deref().or(e.description.as_deref())).or_else(|| t.components.iter().find_map(text))?;
+    let line = crate::markdown::flatten(first.lines().map(str::trim).find(|l| !l.is_empty())?);
+    Some(line.chars().take(120).collect())
 }
 
 /// Whether `m`'s author may show components: bots only, so a person can't dress a message up
@@ -422,19 +437,97 @@ fn button(spot: &Spot, key: &str, b: &vector_core::components::Button) -> AnyEle
     el.into_any_element()
 }
 
-fn select(spot: &Spot, key: &str, s: &vector_core::components::StringSelect) -> AnyElement {
+/// One choice in a dropdown.
+struct Opt<'a> {
+    value: String,
+    label: String,
+    desc: Option<String>,
+    emoji: Option<&'a Emoji>,
+}
+
+/// The people, Roles or Channels an entity menu offers in `chat`, as (id, label).
+pub fn entity_options(store: &crate::data::Store, chat: &str, kind: EntityKind, channel_types: &[u8]) -> Vec<(String, String)> {
+    let community = store.community_of(chat);
+    let users = || {
+        let npubs: Vec<&str> = match community {
+            Some(c) => c.members.iter().map(String::as_str).collect(),
+            None => vec![store.my_npub.as_str(), chat],
+        };
+        let mut v: Vec<(String, String)> = npubs
+            .into_iter()
+            .filter_map(|n| Some((nostr_sdk::prelude::PublicKey::parse(n).ok()?.to_hex(), store.chat_name(n, chat))))
+            .collect();
+        v.sort_by_cached_key(|(_, name)| name.to_lowercase());
+        v
+    };
+    let roles = || -> Vec<(String, String)> {
+        community
+            .and_then(|c| store.mention_rules.get(&c.community_id))
+            .map(|r| r.roles.iter().map(|x| (x.id.clone(), format!("@{}", x.name))).collect())
+            .unwrap_or_default()
+    };
+    match kind {
+        EntityKind::User => users(),
+        EntityKind::Role => roles(),
+        EntityKind::Mentionable => {
+            let mut v = users();
+            v.extend(roles());
+            v
+        }
+        EntityKind::Channel => community
+            .map(|c| {
+                c.channels
+                    .iter()
+                    .filter(|ch| channel_types.is_empty() || channel_types.contains(&if ch.view == "voice" { 2 } else { 0 }))
+                    .map(|ch| (ch.channel_id.clone(), format!("#{}", ch.name)))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+/// The longest list a message's dropdown draws; Discord's own cap on options.
+const MENU_MAX: usize = 25;
+
+fn select(spot: &Spot, key: &str, comp: &Component) -> AnyElement {
+    let (custom_id, placeholder, disabled, max) = match comp {
+        Component::StringSelect(s) => (&s.custom_id, &s.placeholder, s.disabled, s.max_values),
+        Component::EntitySelect(s) => (&s.custom_id, &s.placeholder, s.disabled, s.max_values),
+        _ => return div().into_any_element(),
+    };
     let target = spot.eph.unwrap_or(spot.msg);
-    let open = spot.ctx.bot.menu.as_ref().filter(|(t, id, _)| t == target && *id == s.custom_id).map(|(_, _, picks)| picks);
-    let picked: Vec<&str> = s.options.iter().filter(|o| o.default).map(|o| &*o.label).collect();
-    let label = if picked.is_empty() { s.placeholder.as_deref().unwrap_or("").to_string() } else { picked.join(", ") };
-    let off = s.disabled || spot.ctx.held || spot.pending(&s.custom_id);
+    let open = spot.ctx.bot.menu.as_ref().filter(|(t, id, _)| t == target && id == custom_id).map(|(_, _, picks)| picks);
+    let label = match comp {
+        Component::StringSelect(s) if s.options.iter().any(|o| o.default) => {
+            s.options.iter().filter(|o| o.default).map(|o| &*o.label).collect::<Vec<_>>().join(", ")
+        }
+        _ => placeholder.as_deref().unwrap_or("").to_string(),
+    };
+    let off = disabled || spot.ctx.held || spot.pending(custom_id);
     let head = closed_menu(spot, key, label, off)
-        .when(!off, |d| d.cursor_pointer().on_click(spot.act(BotAct::Menu { eph: spot.eph.map(str::to_string), custom_id: s.custom_id.clone() })));
+        .when(!off, |d| d.cursor_pointer().on_click(spot.act(BotAct::Menu { eph: spot.eph.map(str::to_string), custom_id: custom_id.clone() })));
     let Some(picks) = open else { return head.into_any_element() };
-    let multi = s.max_values > 1;
+    let options: Vec<Opt> = match comp {
+        Component::StringSelect(s) => s
+            .options
+            .iter()
+            .map(|o| Opt { value: o.value.to_string(), label: o.label.to_string(), desc: o.description.as_deref().map(str::to_string), emoji: o.emoji.as_ref() })
+            .collect(),
+        Component::EntitySelect(s) => entity_options(spot.ctx.store, &spot.ctx.chat.id, s.kind, &s.channel_types)
+            .into_iter()
+            .take(MENU_MAX)
+            .map(|(value, label)| Opt { value, label, desc: None, emoji: None })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let multi = max > 1;
+    let min = match comp {
+        Component::StringSelect(s) => s.min_values,
+        Component::EntitySelect(s) => s.min_values,
+        _ => 1,
+    };
     let list = div()
         .mt(px(4.))
-        .max_w(px(400.))
         .p(px(4.))
         .rounded(px(8.))
         .bg(c(0x1a1a1a))
@@ -442,8 +535,8 @@ fn select(spot: &Spot, key: &str, s: &vector_core::components::StringSelect) -> 
         .border_color(white_a(0.1))
         .flex()
         .flex_col()
-        .children(s.options.iter().enumerate().map(|(i, o)| {
-            let on = picks.iter().any(|p| *p == *o.value);
+        .children(options.iter().enumerate().map(|(i, o)| {
+            let on = picks.iter().any(|p| *p == o.value);
             div()
                 .id(spot.key(&format!("{key}-o{i}")))
                 .flex()
@@ -454,21 +547,21 @@ fn select(spot: &Spot, key: &str, s: &vector_core::components::StringSelect) -> 
                 .rounded(px(6.))
                 .cursor_pointer()
                 .hover(|d| d.bg(white_a(0.08)))
-                .on_click(spot.act(BotAct::MenuPick(o.value.to_string())))
-                .children(o.emoji.as_ref().and_then(|e| emoji(spot, e, 20.)))
+                .on_click(spot.act(BotAct::MenuPick(o.value.clone())))
+                .children(o.emoji.and_then(|e| emoji(spot, e, 20.)))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .child(div().truncate().text_size(px(14.)).text_color(c(TEXT)).child(o.label.to_string()))
-                        .children(o.description.as_ref().map(|d| div().truncate().text_size(px(12.)).text_color(white_a(0.5)).child(d.to_string()))),
+                        .child(div().truncate().text_size(px(14.)).text_color(c(TEXT)).child(o.label.clone()))
+                        .children(o.desc.clone().map(|d| div().truncate().text_size(px(12.)).text_color(white_a(0.5)).child(d))),
                 )
                 .when(on, |d| d.child(svg().path("icons/check.svg").size(px(14.)).text_color(c(ACCENT))))
         }))
         .when(multi, |d| {
-            let ready = picks.len() >= s.min_values as usize && !picks.is_empty();
+            let ready = picks.len() >= min as usize && !picks.is_empty();
             d.child(
                 div()
                     .id(spot.key(&format!("{key}-done")))
@@ -522,8 +615,7 @@ fn component(spot: &Spot, key: &str, comp: &Component) -> AnyElement {
             .children(components.iter().enumerate().map(|(i, c)| component(spot, &format!("{key}.{i}"), c)))
             .into_any_element(),
         Component::Button(b) => button(spot, key, b),
-        Component::StringSelect(s) => select(spot, key, s),
-        Component::EntitySelect(s) => closed_menu(spot, key, s.placeholder.as_deref().unwrap_or("").to_string(), true).into_any_element(),
+        Component::StringSelect(_) | Component::EntitySelect(_) => select(spot, key, comp),
         Component::TextDisplay { content, .. } => rich(spot, key, content, 15., 21., white_a(0.85)),
         Component::Separator { divider, spacing, .. } => {
             let gap = if *spacing == Spacing::Large { 16. } else { 8. };

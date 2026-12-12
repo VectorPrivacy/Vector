@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::{App, Entity, Focusable as _, FontWeight, SharedString, Window, div, px, svg};
 use vector_core::components::interaction::{Field, FieldValue};
-use vector_core::components::{Component, Modal, TextInputStyle};
+use vector_core::components::{Component, EntityKind, Modal, TextInputStyle};
 
 use crate::composer::TextInput;
 use crate::t;
@@ -49,11 +49,14 @@ pub enum Act {
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
 
-fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<String>, cx: &mut gpui::Context<T>) -> Option<Item> {
+/// What an entity menu offers: (id, label) for a kind and its Channel types.
+pub type Entities<'a> = &'a dyn Fn(EntityKind, &[u8]) -> Vec<(String, String)>;
+
+fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<String>, entities: Entities, cx: &mut gpui::Context<T>) -> Option<Item> {
     let (custom_id, kind, label): (Box<str>, Kind, Option<String>) = match c {
-        Component::ActionRow { components, .. } => return components.first().and_then(|c| item(c, label, description, cx)),
+        Component::ActionRow { components, .. } => return components.first().and_then(|c| item(c, label, description, entities, cx)),
         Component::Label { label, description, component, .. } => {
-            return item(component, Some(label.to_string()), description.as_deref().map(str::to_string), cx);
+            return item(component, Some(label.to_string()), description.as_deref().map(str::to_string), entities, cx);
         }
         Component::TextDisplay { content, .. } => ("".into(), Kind::Note(content.to_string()), label),
         Component::TextInput(t) => {
@@ -87,7 +90,11 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
             (custom_id.clone(), Kind::Choice { options, picked, min, max: (*max_values).max(1) }, label)
         }
         Component::Checkbox { custom_id, default, .. } => (custom_id.clone(), Kind::Check(*default), label),
-        Component::EntitySelect(s) => (s.custom_id.clone(), Kind::Unsupported, label),
+        Component::EntitySelect(s) => {
+            let options = entities(s.kind, &s.channel_types).into_iter().map(|(id, name)| (id, name, None)).collect();
+            let min = if s.required { s.min_values.max(1) } else { 0 };
+            (s.custom_id.clone(), Kind::Choice { options, picked: Vec::new(), min, max: s.max_values.max(1) }, label)
+        }
         Component::FileUpload { custom_id, .. } => (custom_id.clone(), Kind::Unsupported, label),
         _ => return None,
     };
@@ -95,8 +102,8 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
 }
 
 impl BotForm {
-    pub fn new<T: 'static>(modal: &Modal, chat: String, msg: String, eph: Option<String>, bot: String, cx: &mut gpui::Context<T>) -> Self {
-        let items = modal.components.iter().filter_map(|c| item(c, None, None, cx)).collect();
+    pub fn new<T: 'static>(modal: &Modal, chat: String, msg: String, eph: Option<String>, bot: String, entities: Entities, cx: &mut gpui::Context<T>) -> Self {
+        let items = modal.components.iter().filter_map(|c| item(c, None, None, entities, cx)).collect();
         BotForm { chat, msg, eph, bot, custom_id: modal.custom_id.clone(), title: modal.title.to_string(), items, busy: false, error: None }
     }
 

@@ -10399,6 +10399,8 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
         vec![plain(mine(t::chats_preview_payment()))]
     } else if m.content.is_empty() && !m.attachments.is_empty() {
         vec![plain(mine(t::chats_preview_sent(data::file_type(&m.attachments[0].extension).1.as_ref())))]
+    } else if m.content.is_empty() && let Some(text) = m.components.as_ref().and_then(crate::botui::snippet) {
+        vec![plain(text.into())]
     } else {
         let (before, _, after) = if m.mine {
             crate::kit::around(&t::chats_preview_mine("<body></body>"), "body")
@@ -15014,11 +15016,12 @@ impl VectorApp {
             }
             BotAct::MenuPick(value) => {
                 let Some((target, id, mut picks)) = Rc::make_mut(&mut self.bot).menu.take() else { return };
-                let (multi, max) = self.bot_select(&msg, &target, &id).map_or((false, 1), |s| (s.max_values > 1, s.max_values as usize));
-                if !multi {
+                let (kind, max) = self.bot_menu(&msg, &target, &id).unwrap_or((3, 1));
+                if max <= 1 {
                     let eph = (target != msg).then_some(target);
-                    return self.on_bot(msg, BotAct::Press { eph, custom_id: id, component_type: 3, values: vec![value] }, window, cx);
+                    return self.on_bot(msg, BotAct::Press { eph, custom_id: id, component_type: kind, values: vec![value] }, window, cx);
                 }
+                let max = max as usize;
                 match picks.iter().position(|p| *p == value) {
                     Some(at) => {
                         picks.remove(at);
@@ -15031,8 +15034,9 @@ impl VectorApp {
             }
             BotAct::MenuDone => {
                 let Some((target, id, picks)) = Rc::make_mut(&mut self.bot).menu.take() else { return };
+                let kind = self.bot_menu(&msg, &target, &id).map_or(3, |(k, _)| k);
                 let eph = (target != msg).then_some(target);
-                (id, eph, 3, picks)
+                (id, eph, kind, picks)
             }
             BotAct::Press { eph, custom_id, component_type, values } => (custom_id, eph, component_type, values),
         };
@@ -15063,8 +15067,8 @@ impl VectorApp {
         }
     }
 
-    /// The string select `id` on message `msg`, or on its private answer `target`.
-    fn bot_select(&self, msg: &str, target: &str, id: &str) -> Option<vector_core::components::StringSelect> {
+    /// The kind and most picks of dropdown `id` on message `msg`, or on its private answer `target`.
+    fn bot_menu(&self, msg: &str, target: &str, id: &str) -> Option<(u8, u8)> {
         let wire = if target == msg {
             let chat = self.open.as_ref()?.to_string();
             let store = self.store.borrow();
@@ -15073,7 +15077,8 @@ impl VectorApp {
             self.bot.ephemeral.get(msg)?.iter().find(|e| e.id == target)?.wire.clone()?
         };
         crate::botui::tree(&wire).interactive().into_iter().find_map(|c| match c {
-            vector_core::components::Component::StringSelect(s) if &*s.custom_id == id => Some(s.clone()),
+            vector_core::components::Component::StringSelect(s) if &*s.custom_id == id => Some((3, s.max_values)),
+            vector_core::components::Component::EntitySelect(s) if &*s.custom_id == id => Some((s.kind as u8, s.max_values)),
             _ => None,
         })
     }
@@ -15120,7 +15125,10 @@ impl VectorApp {
                         }
                     }
                     backend::botui::Outcome::Modal(m) => {
-                        this.bot_form = Some(crate::botform::BotForm::new(&m, chat, msg, eph, bot, cx));
+                        let store = this.store.clone();
+                        let store = store.borrow();
+                        let entities = |kind, types: &[u8]| crate::botui::entity_options(&store, &chat, kind, types);
+                        this.bot_form = Some(crate::botform::BotForm::new(&m, chat.clone(), msg, eph, bot, &entities, cx));
                     }
                 }
                 this.bot_changed(cx);
