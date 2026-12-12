@@ -1,0 +1,130 @@
+### zh-Hant: machine-drafted, awaiting review by native speakers.
+
+audit-family-all = 所有操作
+audit-family-community = 社群
+audit-family-roles = 身分組
+audit-family-members = 成員
+audit-family-channels = 頻道
+audit-family-messages = 訊息
+audit-family-voice = 語音
+
+audit-someone = 某人
+audit-deleted-role = 已刪除的身分組
+audit-private-channel = 私人頻道
+audit-unknown-category = 某個分類
+audit-permission-unknown = 權限 { $bit }
+
+audit-community-create = { $actor } 建立了社群
+audit-community-update = { $actor } 更新了社群
+audit-roles-activate = { $actor } 將社群切換為新的身分組制度
+audit-everyone-update = { $actor } 變更了 { $role } 可執行的操作
+audit-role-create = { $actor } 建立了身分組 { $role }
+audit-role-update = { $actor } 更新了身分組 { $role }
+audit-role-delete = { $actor } 刪除了身分組 { $role }
+audit-member-role-give = { $actor } 賦予 { $member } 身分組 { $role }
+audit-member-role-take = { $actor } 移除了 { $member } 的 { $role }
+audit-member-roles-update = { $actor } 變更了 { $member } 的身分組
+audit-member-ban = { $actor } 將 { $member } 停權
+audit-member-unban = { $actor } 解除了 { $member } 的停權
+audit-banlist-update = { $actor } 更新了停權名單
+audit-member-kick = { $actor } 將 { $member } 踢出
+audit-member-timeout = { $actor } 將 { $member } 禁言
+audit-member-timeout-until = { $actor } 將 { $member } 禁言至 { $until }
+audit-member-timeout-remove = { $actor } 解除了 { $member } 的禁言
+audit-nick-set-own = { $actor } 將自己的暱稱設為 { $nick }
+audit-nick-set = { $actor } 將 { $member } 的暱稱設為 { $nick }
+audit-nick-remove-own = { $actor } 移除了自己的暱稱
+audit-nick-remove = { $actor } 移除了 { $member } 的暱稱
+audit-channel-create = { $actor } 建立了頻道 { $channel }
+audit-channel-create-private = { $actor } 建立了私人頻道 { $channel }
+audit-channel-create-voice = { $actor } 建立了語音頻道 { $channel }
+audit-channel-create-private-voice = { $actor } 建立了私人語音頻道 { $channel }
+audit-channel-update = { $actor } 更新了 { $channel }
+audit-channel-delete = { $actor } 刪除了頻道 { $channel }
+audit-category-create = { $actor } 建立了分類 { $category }
+audit-category-update = { $actor } 更新了分類 { $category }
+audit-category-delete = { $actor } 刪除了分類 { $category }
+audit-overwrite-create = { $actor } 在 { $channel } 為 { $target } 設定了權限
+audit-overwrite-update = { $actor } 在 { $channel } 變更了 { $target } 的權限
+audit-overwrite-delete = { $actor } 在 { $channel } 清除了 { $target } 的權限
+audit-channel-sync = { $actor } 將 { $channel } 與 { $category } 同步
+audit-channel-unsync = { $actor } 取消了 { $channel } 與其分類的同步
+audit-message-pin = { $actor } 在 { $channel } 置頂了 { $author } 的訊息
+audit-message-unpin = { $actor } 在 { $channel } 取消置頂了 { $author } 的訊息
+audit-pins-update = { $actor } 變更了 { $channel } 的置頂
+audit-message-delete = { $actor } 在 { $channel } 刪除了 { $author } 的訊息
+audit-invite-create = { $count ->
+   *[other] { $actor } 建立了 { $count } 個邀請連結
+}
+audit-invite-delete = { $count ->
+   *[other] { $actor } 撤銷了 { $count } 個邀請連結
+}
+audit-keys-lockdown = { $actor } 鎖定了社群並輪換了金鑰
+audit-keys-rotate = { $actor } 輪換了社群的金鑰
+audit-voice-mute = { $actor } 在 { $channel } 將 { $member } 靜音
+audit-voice-unmute = { $actor } 在 { $channel } 取消了 { $member } 的靜音
+audit-voice-deafen = { $actor } 在 { $channel } 將 { $member } 拒聽
+audit-voice-undeafen = { $actor } 在 { $channel } 取消了 { $member } 的拒聽
+audit-voice-move = { $actor } 將 { $member } 移到 { $channel }
+audit-voice-disconnect = { $actor } 將 { $member } 從 { $channel } 中斷連線
+audit-unknown = { $actor } 進行了變更
+
+audit-view-chat = 文字
+audit-view-voice = 語音
+audit-view-forum = 論壇
+audit-colour-none = 無
+audit-detail-rename = 名稱：{ $old } → { $new }
+audit-detail-name = 名稱：{ $new }
+audit-detail-description = 變更了說明
+audit-detail-description-removed = 移除了說明
+audit-detail-topic = 主題：{ $topic }
+audit-detail-topic-removed = 移除了主題
+audit-detail-icon-added = 新增了圖示
+audit-detail-icon-removed = 移除了圖示
+audit-detail-icon-changed = 變更了圖示
+audit-detail-banner-added = 新增了橫幅
+audit-detail-banner-removed = 移除了橫幅
+audit-detail-banner-changed = 變更了橫幅
+audit-detail-landing = 新成員從 { $channel } 開始
+audit-detail-landing-default = 新成員從預設頻道開始
+audit-detail-system-off = 關閉了加入與離開訊息
+audit-detail-system = 加入與離開訊息會送到 { $channel }
+audit-detail-system-default = 加入與離開訊息會送到預設頻道
+audit-detail-relay-added = 新增了中繼站 { $relay }
+audit-detail-relay-removed = 移除了中繼站 { $relay }
+audit-detail-voice-relay-added = 新增了語音中繼站 { $relay }
+audit-detail-voice-relay-removed = 移除了語音中繼站 { $relay }
+audit-detail-recolour = 顏色：{ $old } → { $new }
+audit-detail-colour = 顏色：{ $new }
+audit-detail-permissions = 權限：{ $list }
+audit-detail-granted = 已授予：{ $list }
+audit-detail-revoked = 已撤銷：{ $list }
+audit-detail-allowed = 已允許：{ $list }
+audit-detail-unallowed = 不再允許：{ $list }
+audit-detail-denied = 已拒絕：{ $list }
+audit-detail-undenied = 不再拒絕：{ $list }
+audit-detail-position = 調整了它在列表中的位置
+audit-detail-display = 在成員列表中單獨顯示
+audit-detail-display-off = 不再在成員列表中單獨顯示
+audit-detail-mentionable = 任何人都可以提及
+audit-detail-mentionable-off = 不再開放所有人提及
+audit-detail-view = 類型：{ $old } → { $new }
+audit-detail-private = 設為私人
+audit-detail-moved = 移到 { $category }
+audit-detail-uncategorised = 移出了其分類
+audit-detail-role-added = 新增了 { $role }
+audit-detail-role-removed = 移除了 { $role }
+audit-detail-no-roles = 沒有任何身分組
+audit-detail-roles = 擁有 { $roles }
+audit-detail-renick = 暱稱：{ $old } → { $new }
+audit-detail-nick-removed = 原為 { $old }
+audit-detail-no-bans = 沒有人被停權
+audit-detail-bans = 已停權：{ $members }
+audit-detail-partial = 此項之前的紀錄在社群金鑰輪換時已被壓縮，因此無法得知它變更了什麼。
+
+audit-just-now = 剛剛
+audit-minutes-ago = { $count ->
+   *[other] { $count } 分鐘前
+}
+audit-today-at = 今天 { $time }
+audit-yesterday-at = 昨天 { $time }

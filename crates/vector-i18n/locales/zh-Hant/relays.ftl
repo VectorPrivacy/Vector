@@ -1,0 +1,24 @@
+### zh-Hant: machine-drafted, awaiting review by native speakers.
+relay-mode-both = 讀取與寫入
+relay-mode-read = 讀取
+relay-mode-write = 寫入
+relay-mode-read-only = 僅讀取
+relay-mode-write-only = 僅寫入
+relay-add-title = 新增中繼站
+relay-add-inside = 只有使用 { $network } 的人才能透過此中繼站傳訊給你。
+relay-add = 新增
+relay-seconds-ago = { $seconds } 秒前
+relay-minutes-ago = { $minutes } 分鐘前
+relay-no-activity = 尚無活動紀錄
+relay-enable = 啟用
+relay-disable = 停用
+relay-ping = Ping
+relay-last-check = 上次檢查
+relay-mode = 模式
+relay-activity = 近期活動
+relay-copy-logs = 複製日誌到剪貼簿
+relay-disconnected = 已中斷連線
+relay-exists = 中繼站已存在
+relay-not-found = 找不到中繼站
+relay-is-default = 無法將預設中繼站新增為自訂中繼站
+relay-not-default = 不是預設中繼站

@@ -1,0 +1,13 @@
+### ko: machine-drafted, awaiting review by native speakers.
+
+bot-failed = 상호작용에 실패했어요
+bot-rate-limited = 천천히 눌러 주세요. 너무 많이 눌렀어요
+bot-gone = 이 버튼은 더 이상 없어요
+bot-only-you = 나만 볼 수 있어요
+bot-dismiss = 메시지 닫기
+bot-load-picture = { $host }에서 사진 불러오기
+bot-link = { $url } 열기
+bot-form-submit = 제출
+bot-form-sending = 보내는 중...
+bot-form-unsupported = 이 항목은 아직 지원되지 않아요
+bot-menu-done = 완료

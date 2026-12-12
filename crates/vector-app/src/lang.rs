@@ -232,6 +232,7 @@ pub fn init(packs: Option<PathBuf>) {
         if e.path().extension().is_some_and(|x| x == PACK_EXT)
             && let Ok(bytes) = std::fs::read(e.path())
             && let Ok(p) = vector_i18n::Pack::from_bytes(&bytes)
+            && p.tag != vector_i18n::BUILT_IN_US
         {
             crate::backend::langpacks::note_installed(&p.tag, &bytes);
             vector_i18n::install(p);

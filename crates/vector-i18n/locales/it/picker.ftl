@@ -1,0 +1,25 @@
+### it: machine-drafted, awaiting review by native speakers.
+picker-emoji = Emoji
+picker-search-results = Risultati della ricerca
+picker-recently-used = Usate di recente
+picker-emojis = Emoji
+picker-search-emojis = Cerca emoji...
+picker-search-gifs = Cerca GIF...
+picker-search-kaomoji = Cerca kaomoji...
+picker-rail-recents = Usate di recente
+picker-rail-all = Tutte le emoji
+picker-create-pack = Crea nuovo pacchetto
+picker-edit-pack = Modifica pacchetto
+picker-gifs-no-trending = Nessuna GIF di tendenza
+picker-gifs-none = Nessuna GIF trovata per "{ $query }"
+picker-gifs-failed = Impossibile caricare le GIF
+picker-gifs-search-failed = Ricerca non riuscita
+picker-kaomoji-none = Nessun kaomoji per “{ $query }”
+picker-pack-revoked-1 = L'autore ha ritirato questo pacchetto.
+picker-pack-revoked-2 = Questo pacchetto è stato rimosso dal suo autore.
+picker-pack-revoked-3 = L'autore di questo pacchetto lo ha ritirato.
+picker-pack-missing-1 = Questo pacchetto non è più disponibile.
+picker-pack-missing-2 = Questo pacchetto sembra essere sparito.
+picker-pack-missing-3 = Non è stato più possibile trovare questo pacchetto.
+picker-pack-dead-note = I vecchi messaggi mostreranno comunque le sue emoji.
+picker-pack-remove = Rimuovi pacchetto

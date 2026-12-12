@@ -2873,6 +2873,13 @@ impl TextInput {
         cx.notify();
     }
 
+    /// [`set_placeholder`](Self::set_placeholder) for text that follows the app's language.
+    pub fn set_localised_placeholder(&mut self, text: fn() -> SharedString, cx: &mut Context<Self>) {
+        self.placeholder = text();
+        self.placeholder_src = Some((text, std::cell::RefCell::new((vector_i18n::generation(), self.placeholder.clone()))));
+        cx.notify();
+    }
+
     pub fn clear(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.reset(window, cx);
     }

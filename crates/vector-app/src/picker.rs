@@ -571,13 +571,13 @@ impl EmojiPicker {
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.mode = mode;
-        let placeholder = match mode {
-            Mode::Emoji => t::picker_search_emojis(),
-            Mode::Gif => t::picker_search_gifs(),
-            Mode::Kaomoji => t::picker_search_kaomoji(),
+        let placeholder: fn() -> gpui::SharedString = match mode {
+            Mode::Emoji => t::picker_search_emojis,
+            Mode::Gif => t::picker_search_gifs,
+            Mode::Kaomoji => t::picker_search_kaomoji,
         };
         self.search
-            .update(cx, |s, cx| s.set_placeholder(placeholder, cx));
+            .update(cx, |s, cx| s.set_localised_placeholder(placeholder, cx));
         if mode == Mode::Gif {
             let text = self.search.read(cx).text().trim().to_string();
             if self.gifs.phase == GifPhase::Idle || text != self.gifs.query {
