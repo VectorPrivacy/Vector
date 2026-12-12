@@ -29,3 +29,8 @@ language-not-listed = यह अभी डाउनलोड के लिए �
 language-offer = Vector <b>{ $name }</b> में उपलब्ध है। बदलें?
 language-offer-switch = बदलें
 language-offer-dismiss = नहीं, धन्यवाद
+
+## First launch, before the welcome screen, while the system's language downloads
+
+language-setup = Vector को <b>{ $name }</b> में सेट अप किया जा रहा है
+language-setup-done = Vector <b>{ $name }</b> में तैयार है

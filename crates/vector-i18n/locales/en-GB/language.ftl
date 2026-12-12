@@ -49,3 +49,10 @@ language-not-listed = It isn’t ready to download yet
 language-offer = Vector is available in <b>{ $name }</b>. Switch?
 language-offer-switch = Switch
 language-offer-dismiss = No Thanks
+
+## First launch, before the welcome screen, while the system's language downloads
+
+# $name is the language's name in itself, like "Deutsch". A loading ring follows the line.
+language-setup = Setting up Vector in <b>{ $name }</b>
+# Shown in the new language once it's in use, for a moment before the welcome screen. $name is the language's name in itself.
+language-setup-done = Vector is ready in <b>{ $name }</b>

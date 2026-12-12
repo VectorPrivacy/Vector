@@ -295,24 +295,133 @@ pub fn install(pack: vector_i18n::Pack, switch: bool, cx: &mut gpui::App) {
     }
 }
 
-/// The system's language as a tag (`de-DE`), from `de_DE.UTF-8` or `de-DE`.
-pub fn system_tag() -> String {
-    let raw = std::env::var("VECTOR_LOCALE").ok().map(|v| v.split(':').next().unwrap_or("").to_string()).or_else(sys_locale::get_locale).unwrap_or_default();
-    raw.split(['.', '@']).next().unwrap_or("").replace('_', "-")
+/// The system's languages in its order of preference, as tags (`de-DE` from `de_DE.UTF-8`).
+fn system_tags() -> Vec<String> {
+    let clean = |raw: &str| raw.split(['.', '@', ':']).next().unwrap_or("").replace('_', "-");
+    match std::env::var("VECTOR_LOCALE") {
+        Ok(v) => vec![clean(&v)],
+        Err(_) => sys_locale::get_locales().map(|t| clean(&t)).filter(|t| !t.is_empty() && t != "C" && t != "POSIX").collect(),
+    }
 }
 
-/// What a first launch offers: the system's language, when this build knows the repository
-/// translates most of it and nothing has been chosen or offered yet.
-pub fn offer() -> Option<&'static vector_i18n::Offered> {
+/// The repository's languages a first launch may switch to: most of it translated.
+fn offerable() -> impl Iterator<Item = &'static vector_i18n::Offered> {
     const MIN_OFFERED: u32 = 60;
+    vector_i18n::OFFERED.iter().filter(|o| o.coverage >= MIN_OFFERED)
+}
+
+/// The language a first launch sets itself up in: the first of the system's languages that
+/// Vector reads in, built in or downloadable. None once anything was chosen or offered, or when
+/// the system reads British English.
+pub fn first_launch() -> Option<&'static vector_i18n::Offered> {
     if device::get(KEY).is_some() || device::get(OFFERED_KEY).is_some() || std::env::var_os("VECTOR_LANG").is_some() {
         return None;
     }
-    let system = system_tag();
-    let primary = system.split('-').next().unwrap_or("");
-    let fits = |o: &&vector_i18n::Offered| o.coverage >= MIN_OFFERED;
-    let exact = vector_i18n::OFFERED.iter().filter(fits).find(|o| o.tag.eq_ignore_ascii_case(&system));
-    exact.or_else(|| vector_i18n::OFFERED.iter().filter(fits).find(|o| !primary.is_empty() && o.tag.eq_ignore_ascii_case(primary)))
+    let have: Vec<&'static vector_i18n::Offered> = offerable().collect();
+    let tags: Vec<&str> = have.iter().map(|o| o.tag).chain([vector_i18n::BUILT_IN]).collect();
+    for want in system_tags() {
+        if let Some(i) = nearest(&want, &tags) {
+            return have.get(i).copied();
+        }
+    }
+    None
+}
+
+/// What the welcome screen still offers when the first launch's setup couldn't finish.
+pub fn offer() -> Option<&'static vector_i18n::Offered> {
+    first_launch()
+}
+
+/// Whether `tag` is English, which reads well enough before its pack arrives to skip the setup
+/// page.
+pub fn is_english(tag: &str) -> bool {
+    subtags(tag).0 == "en"
+}
+
+/// `(language, script, region)`, lowercased, with a Chinese script read from its region.
+fn subtags(tag: &str) -> (String, String, String) {
+    let mut parts = tag.split(['-', '_']);
+    let mut lang = parts.next().unwrap_or("").to_ascii_lowercase();
+    // Retired and macro codes that systems still report.
+    lang = match lang.as_str() {
+        "no" => "nb",
+        "iw" => "he",
+        "in" => "id",
+        "ji" => "yi",
+        "tl" => "fil",
+        l => l,
+    }
+    .to_string();
+    let (mut script, mut region) = (String::new(), String::new());
+    for p in parts {
+        let alpha = p.bytes().all(|b| b.is_ascii_alphabetic());
+        if p.len() == 4 && alpha && script.is_empty() && region.is_empty() {
+            script = p.to_ascii_lowercase();
+        } else if region.is_empty() && ((p.len() == 2 && alpha) || (p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))) {
+            region = p.to_ascii_lowercase();
+        }
+    }
+    if script.is_empty() && (lang == "zh" || lang == "yue") {
+        script = match han(tag) {
+            Some(Han::Tc | Han::Hk) => "hant",
+            _ => "hans",
+        }
+        .into();
+    }
+    (lang, script, region)
+}
+
+/// The region whose usage a tag's region follows when there's no pack for its own: the one a
+/// bare language means, or for a region that writes like another, that one (Angola's Portuguese
+/// is Portugal's, Australia's English Britain's, Mexico's Spanish Latin America's).
+fn kin_region(lang: &str, region: &str) -> &'static str {
+    match (lang, region) {
+        ("pt", "" | "br") => "br",
+        ("pt", _) => "pt",
+        ("en", "" | "us" | "pr" | "um" | "as" | "gu" | "vi" | "mp") => "us",
+        ("en", _) => "gb",
+        ("es", "" | "es" | "gq") => "es",
+        ("es", _) => "419",
+        ("zh", "") => "cn",
+        ("fr", "") => "fr",
+        ("de", "") => "de",
+        ("ar", "") => "eg",
+        _ => "",
+    }
+}
+
+/// The index in `have` of the tag nearest `want`: the same language and never another script
+/// (a reader of one Chinese script isn't handed the other), then the same region, then its kin
+/// region, then the plain language, then any region.
+fn nearest(want: &str, have: &[&str]) -> Option<usize> {
+    if let Some(i) = have.iter().position(|h| h.eq_ignore_ascii_case(want)) {
+        return Some(i);
+    }
+    let (lang, script, region) = subtags(want);
+    if lang.is_empty() {
+        return None;
+    }
+    let kin = kin_region(&lang, &region);
+    have.iter()
+        .enumerate()
+        .filter_map(|(i, h)| {
+            let (l, s, r) = subtags(h);
+            if l != lang || (!script.is_empty() && !s.is_empty() && s != script) {
+                return None;
+            }
+            let score = if !region.is_empty() && r == region {
+                4
+            } else if !r.is_empty() && r == kin {
+                3
+            } else if r.is_empty() {
+                2
+            } else {
+                1
+            };
+            Some((score, std::cmp::Reverse(i), i))
+        })
+        .max()
+        .map(|(_, _, i)| i)
 }
 
 /// The offer was taken or turned down: it isn't made again.
@@ -372,6 +481,34 @@ mod tests {
         assert_eq!(text_han("今天", hk, none), Some(Han::Hk));
         assert_eq!(text_han("OK。", none, none), Some(Han::Sc));
         assert_eq!(text_han("𠮷野家", ja, none), Some(Han::Ja));
+    }
+
+    #[test]
+    fn a_system_language_finds_its_nearest_pack() {
+        let have = ["de", "es", "es-419", "pt-BR", "pt-PT", "zh-Hans", "zh-Hant", "en-US", "en-GB", "nb"];
+        let pick = |want: &str| nearest(want, &have).map(|i| have[i]);
+        assert_eq!(pick("de-AT"), Some("de"));
+        assert_eq!(pick("de_DE"), Some("de"));
+        assert_eq!(pick("pt-BR"), Some("pt-BR"));
+        assert_eq!(pick("pt-PT"), Some("pt-PT"));
+        assert_eq!(pick("pt"), Some("pt-BR"));
+        assert_eq!(pick("pt-AO"), Some("pt-PT"));
+        assert_eq!(pick("es-MX"), Some("es-419"));
+        assert_eq!(pick("es-ES"), Some("es"));
+        assert_eq!(pick("zh-CN"), Some("zh-Hans"));
+        assert_eq!(pick("zh-Hans-CN"), Some("zh-Hans"));
+        assert_eq!(pick("zh-TW"), Some("zh-Hant"));
+        assert_eq!(pick("zh-HK"), Some("zh-Hant"));
+        assert_eq!(pick("zh"), Some("zh-Hans"));
+        assert_eq!(pick("en-AU"), Some("en-GB"));
+        assert_eq!(pick("en-CA"), Some("en-GB"));
+        assert_eq!(pick("en"), Some("en-US"));
+        assert_eq!(pick("en-US"), Some("en-US"));
+        assert_eq!(pick("no-NO"), Some("nb"));
+        assert_eq!(pick("sv-SE"), None);
+        assert_eq!(pick(""), None);
+        assert_eq!(nearest("zh-TW", &["zh-Hans", "en-GB"]), None, "never the other Chinese script");
+        assert_eq!(nearest("es-AR", &["es-ES"]), Some(0), "any region over none");
     }
 
     #[test]

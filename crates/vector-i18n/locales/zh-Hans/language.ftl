@@ -21,3 +21,8 @@ language-not-listed = 尚未可供下载
 language-offer = Vector 提供<b>{ $name }</b>版本。要切换吗？
 language-offer-switch = 切换
 language-offer-dismiss = 不用了
+
+## First launch, before the welcome screen, while the system's language downloads
+
+language-setup = 正在设置 <b>{ $name }</b>版 Vector
+language-setup-done = Vector <b>{ $name }</b>版已就绪

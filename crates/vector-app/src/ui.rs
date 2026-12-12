@@ -100,6 +100,8 @@ pub struct VectorApp {
     pub(crate) panes: crate::pane::Panes,
     /// This build is older than the account's database: (this build, the one it needs).
     downgrade: Option<(String, String)>,
+    /// A first launch setting itself up in the system's language, over the booting frame.
+    lang_setup: Option<crate::langsetup::LangSetup>,
     /// Re-pairing the remote signer from Settings: the signer form over everything.
     reauth: Option<Entity<LoginView>>,
     /// The transport's view, as the backend last reported it.
@@ -1161,6 +1163,7 @@ impl VectorApp {
             screen: Screen::Main,
             panes: crate::pane::Panes::new(cx),
             downgrade: None,
+            lang_setup: None,
             reauth: None,
             net_view: None,
             net_seq: None,
@@ -3361,7 +3364,7 @@ impl VectorApp {
                     (Some(_), true) => {
                         this.show_login(Some(info.security_type.as_str()), window, cx)
                     }
-                    (None, _) => this.show_login(None, window, cx),
+                    (None, _) => this.first_screen(window, cx),
                 }
                 if let Some(e) = info.load_error {
                     this.notice(&t::login_loading_error(), kit::escape(&e).into(), cx);
@@ -3379,6 +3382,75 @@ impl VectorApp {
         fresh.screen = Screen::Booting(web_time::Instant::now());
         *self = fresh;
         self.probe(window, cx);
+        cx.notify();
+    }
+
+    /// The welcome screen, after a first launch sets itself up in the system's language. English
+    /// reads well enough already, so its pack loads behind the booting dots; any other language
+    /// gets a page of its own. Neither waits past its budget: a failure is the welcome screen in
+    /// British English, which still offers the language.
+    fn first_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(o) = self.live.then(crate::lang::first_launch).flatten() else {
+            return self.show_login(None, window, cx);
+        };
+        let quiet = crate::lang::is_english(o.tag);
+        let setup = crate::langsetup::LangSetup::new(o);
+        let progress = setup.progress.clone();
+        let max = if quiet { std::time::Duration::from_millis(2500) } else { crate::langsetup::budget() };
+        if !quiet {
+            self.lang_setup = Some(setup);
+        }
+        let tag = o.tag;
+        let started = web_time::Instant::now();
+        let rx = backend::run(backend::langpacks::first_launch(tag, progress, max));
+        cx.spawn_in(window, async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
+            let ok = res.is_ok();
+            // Failed before the page came in: the welcome screen follows the dots as usual.
+            let paged = !quiet && (ok || started.elapsed() > crate::langsetup::DELAY);
+            if paged && ok {
+                cx.background_executor().timer((crate::langsetup::DELAY + crate::langsetup::MIN_FETCH).saturating_sub(started.elapsed())).await;
+            }
+            match res {
+                Ok(pack) => {
+                    this.update(cx, |this, cx| {
+                        crate::lang::offered(tag);
+                        if let Some(s) = this.lang_setup.as_mut() {
+                            s.mark_ready();
+                        }
+                        crate::lang::install(pack, true, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                }
+                Err(e) => log::info!("first launch language {tag}: {e}"),
+            }
+            if paged {
+                if ok {
+                    cx.background_executor().timer(crate::langsetup::HOLD).await;
+                }
+                this.update(cx, |this, cx| {
+                    if let Some(s) = this.lang_setup.as_mut() {
+                        s.leaving = Some(web_time::Instant::now());
+                    }
+                    cx.notify();
+                })
+                .ok();
+                cx.background_executor().timer(std::time::Duration::from_secs_f32(crate::langsetup::LEAVE)).await;
+            }
+            this.update_in(cx, |this, window, cx| {
+                this.lang_setup = None;
+                if !matches!(this.screen, Screen::Booting(_)) {
+                    return;
+                }
+                this.show_login(None, window, cx);
+                if let (true, Screen::Login(view)) = (paged, &this.screen) {
+                    view.update(cx, |v, _| v.fade_in());
+                }
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 
@@ -8166,7 +8238,7 @@ impl VectorApp {
             Screen::Booting(since) => {
                 let since = *since;
                 return root
-                    .when(self.downgrade.is_none(), |d| d.child(div().absolute().inset_0().child(crate::login::booting(since, window))))
+                    .when(self.downgrade.is_none(), |d| d.child(div().absolute().inset_0().child(crate::login::booting(since, self.lang_setup.as_ref(), window))))
                     .child(div().absolute().inset_0().child(chrome(window, true, false)))
                     .children(self.downgrade.as_ref().map(|(now, needs)| crate::downgrade::render(now, needs)));
             }
