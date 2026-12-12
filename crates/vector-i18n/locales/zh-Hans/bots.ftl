@@ -1,0 +1,13 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+
+bot-failed = 此次交互失败
+bot-rate-limited = 慢一点：按得太快了
+bot-gone = 该按钮已不存在
+bot-only-you = 只有你能看到
+bot-dismiss = 关闭消息
+bot-load-picture = 从 { $host } 加载图片
+bot-link = 打开 { $url }
+bot-form-submit = 提交
+bot-form-sending = 发送中...
+bot-form-unsupported = 此处暂不支持该字段
+bot-menu-done = 完成

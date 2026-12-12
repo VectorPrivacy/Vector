@@ -10,3 +10,9 @@ model3d-fbx-too-old = このFBXは古すぎて開けません。FBX 2011以降�
 model3d-unsupported = Vectorはこの種類のモデルを開けません。
 model3d-failed = このモデルを開けませんでした。
 model3d-animation = アニメーション { $number }
+
+model3d-mode-orbit = オービット
+model3d-mode-roam = フリーローム
+model3d-roam-hint-keys = WASD または矢印キーで移動 · Q と E で下降と上昇 · ドラッグで見回す · スクロールで速度変更 · Shift で加速
+model3d-roam-hint-touch = スティックで移動 · ドラッグで見回す · ピンチで前進・後退
+model3d-roam-speed = 速度 { $speed }×

@@ -10,3 +10,9 @@ model3d-fbx-too-old = هذا الملف FBX قديم جداً ولا يمكن ف
 model3d-unsupported = لا يستطيع Vector فتح هذا النوع من النماذج.
 model3d-failed = تعذّر فتح هذا النموذج.
 model3d-animation = الحركة { $number }
+
+model3d-mode-orbit = مدار
+model3d-mode-roam = تجوال حر
+model3d-roam-hint-keys = WASD أو مفاتيح الأسهم للتحرك · Q وE للنزول والصعود · اسحب للنظر · مرّر لتغيير السرعة · اضغط Shift للإسراع
+model3d-roam-hint-touch = استخدم العصا للتحرك · اسحب للنظر · اقرص للتقدم أو التراجع
+model3d-roam-speed = السرعة { $speed }×

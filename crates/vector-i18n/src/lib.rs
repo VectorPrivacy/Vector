@@ -24,7 +24,7 @@ use std::sync::{Arc, LazyLock, RwLock};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 use unic_langid::LanguageIdentifier;
 
-pub use check::{Report, check};
+pub use check::{Report, check, check_locked, english_hashes, parse_lock, source_hash};
 pub use dates::{Civil, Clock, DateStyle, Dates};
 pub use emoji::EmojiNames;
 pub use numbers::LocaleData;
@@ -97,7 +97,8 @@ impl Pack {
         let lang = Lang::new(tag, &files, LocaleData::default(), false);
         let name = lang.format(NAME_ID, None).unwrap_or_else(|| tag.to_string());
         let english_name = lang.format(ENGLISH_NAME_ID, None).unwrap_or_default();
-        let coverage = check(&files).coverage_for(tag);
+        let lock = std::fs::read_to_string(dir.join("sources.lock")).unwrap_or_default();
+        let coverage = check_locked(&files, &lock).coverage_for(tag);
         Ok(Self { tag: tag.to_string(), name, english_name, rtl: is_rtl_tag(tag), files, data, emoji, english: english_revision(), coverage })
     }
 }

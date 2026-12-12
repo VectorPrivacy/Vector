@@ -11,3 +11,9 @@ model3d-fbx-too-old = Ce FBX est trop ancien pour être ouvert. Réexportez-le e
 model3d-unsupported = Vector ne peut pas ouvrir ce type de modèle.
 model3d-failed = Impossible d’ouvrir ce modèle.
 model3d-animation = Animation { $number }
+
+model3d-mode-orbit = Orbite
+model3d-mode-roam = Vol libre
+model3d-roam-hint-keys = WASD ou flèches pour se déplacer · Q et E pour descendre et monter · Glisser pour regarder · Molette pour changer la vitesse · Maj pour aller plus vite
+model3d-roam-hint-touch = Utilisez le joystick pour vous déplacer · Glissez pour regarder · Pincez pour avancer ou reculer
+model3d-roam-speed = Vitesse { $speed }×

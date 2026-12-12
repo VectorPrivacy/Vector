@@ -14,6 +14,9 @@ pub struct Report {
     pub missing: Vec<String>,
     /// Translated, but English no longer has them. Never shipped.
     pub obsolete: Vec<String>,
+    /// Translated against English that has since changed (per the language's `sources.lock`).
+    /// Still shown, but not counted as translated until someone re-reads it and accepts it.
+    pub stale: Vec<String>,
     /// `(id or file:line, why)`: each falls back to English until fixed.
     pub broken: Vec<(String, String)>,
 }
@@ -41,8 +44,35 @@ fn english() -> Vec<Unit> {
     units
 }
 
+/// Fingerprint of an English pattern, ignoring how its whitespace is laid out.
+pub fn source_hash(text: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for w in text.split_whitespace().flat_map(|w| [w, " "]) {
+        for b in w.bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{h:016x}")
+}
+
+/// The English fingerprint of every message and attribute, by id.
+pub fn english_hashes() -> BTreeMap<String, String> {
+    english().into_iter().map(|u| (u.id, source_hash(&u.text))).collect()
+}
+
+/// `id<TAB>hash` lines: what English said when each translation was last accepted.
+pub fn parse_lock(lock: &str) -> HashMap<String, String> {
+    lock.lines().filter_map(|l| l.split_once('\t')).map(|(i, h)| (i.to_string(), h.trim().to_string())).collect()
+}
+
 /// Checks a language's files, `(file name, source)`, against the built-in en-GB.
 pub fn check(files: &[(String, String)]) -> Report {
+    check_locked(files, "")
+}
+
+/// [`check`], also flagging a translation whose English changed since its `sources.lock` line.
+pub fn check_locked(files: &[(String, String)], lock: &str) -> Report {
+    let lock = parse_lock(lock);
     let en = english();
     let mut report = Report { total: en.len(), ..Default::default() };
     let mut ours: Vec<Unit> = vec![];
@@ -63,6 +93,7 @@ pub fn check(files: &[(String, String)]) -> Report {
         };
         match fault(u, t) {
             Some(why) => report.broken.push((u.id.clone(), why)),
+            None if lock.get(&u.id).is_some_and(|h| *h != source_hash(&u.text)) => report.stale.push(u.id.clone()),
             None => report.translated += 1,
         }
     }

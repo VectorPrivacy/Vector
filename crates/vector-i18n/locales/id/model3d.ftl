@@ -11,3 +11,9 @@ model3d-fbx-too-old = FBX ini terlalu lama untuk dibuka. Ekspor ulang sebagai FB
 model3d-unsupported = Vector tidak dapat membuka jenis model ini.
 model3d-failed = Model ini tidak dapat dibuka.
 model3d-animation = Animasi { $number }
+
+model3d-mode-orbit = Orbit
+model3d-mode-roam = Jelajah Bebas
+model3d-roam-hint-keys = WASD atau tombol panah untuk bergerak · Q dan E untuk turun dan naik · Seret untuk melihat · Gulir untuk mengubah kecepatan · Tahan Shift untuk lebih cepat
+model3d-roam-hint-touch = Gunakan stik untuk bergerak · Seret untuk melihat · Cubit untuk maju atau mundur
+model3d-roam-speed = Kecepatan { $speed }×

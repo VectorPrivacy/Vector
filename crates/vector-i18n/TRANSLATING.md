@@ -107,12 +107,19 @@ cargo run --bin vector-i18n -- status -v    # and each missing or obsolete id
 ```
 
 - **Missing**: in English, not translated yet. It shows in English meanwhile.
+- **Stale**: English changed after this was translated (`sources.lock` remembers what it said).
+  It still shows, but doesn't count toward coverage until you re-read it and run
+  `cargo run --bin vector-i18n -- accept <tag> <id>…` (or `--all` for every stale one).
 - **Obsolete**: English no longer has it. Safe to delete.
 - **Broken**: doesn't parse, uses a value English doesn't give, lacks a `*` default, or has
   different tags. It shows in English until fixed.
 
-When the meaning of an English message changes it gets a new id, so the old translation shows as
-obsolete and the new one as missing. A typo fix keeps its id, and translations stay valid.
+Edits to English are tracked by `locales/<tag>/sources.lock`: one line per translated message with
+a fingerprint of the English it was translated from (whitespace ignored). Change an English text
+and every language flags that message **stale**; a new message is **missing**; a removed one is
+**obsolete**. After translating or re-reading, run `accept <tag>` (records new translations
+only), `accept <tag> --all` (also blesses stale ones, for a typo fix) or `accept <tag> <id>…`.
+Commit the lock with the translation.
 
 ## See it in the app
 

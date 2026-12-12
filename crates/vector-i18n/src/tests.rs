@@ -392,3 +392,15 @@ fn american_english_is_compiled_in() {
     set_language(BUILT_IN);
     assert_eq!(&*t::cancelled(), "Cancelled");
 }
+
+#[test]
+fn an_edited_english_message_makes_its_translation_stale() {
+    let files = vec![("a.ftl".to_string(), "day-today = Hoy\nday-yesterday = Ayer\n".to_string())];
+    let hashes = english_hashes();
+    let lock = format!("day-today\t{}\nday-yesterday\t{}\n", hashes["day-today"], "0000000000000000");
+    let r = check_locked(&files, &lock);
+    assert_eq!(r.stale, vec!["day-yesterday".to_string()]);
+    assert_eq!(r.translated, 1, "a stale translation isn't counted");
+    assert!(check(&files).stale.is_empty(), "no lock, nothing to compare");
+    assert_eq!(source_hash("a  b\n c"), source_hash("a b c"), "layout doesn't matter");
+}

@@ -1,0 +1,13 @@
+### ur: machine-drafted, awaiting review by native speakers.
+
+bot-failed = یہ تعامل ناکام ہو گیا
+bot-rate-limited = آہستہ: بہت زیادہ بار دبایا گیا
+bot-gone = وہ بٹن اب موجود نہیں
+bot-only-you = یہ صرف آپ کو نظر آتا ہے
+bot-dismiss = پیغام ہٹائیں
+bot-load-picture = { $host } سے تصویر لوڈ کریں
+bot-link = { $url } کھولتا ہے
+bot-form-submit = جمع کریں
+bot-form-sending = بھیجا جا رہا ہے...
+bot-form-unsupported = یہ فیلڈ ابھی یہاں معاون نہیں
+bot-menu-done = مکمل

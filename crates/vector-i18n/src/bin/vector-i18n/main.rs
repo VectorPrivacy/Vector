@@ -16,6 +16,7 @@ fn main() {
     let default = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("locales");
     match args.first().map(String::as_str) {
         Some("status") => status(&args.get(1).map_or(default, PathBuf::from), args.iter().any(|a| a == "-v")),
+        Some("accept") if args.len() >= 2 => accept(&args[1], &default, &args[2..]),
         Some("new") if args.len() >= 2 => new(&args[1], &args.get(2).map_or(default, PathBuf::from)),
         Some("pack") if args.len() >= 2 => {
             let out = args.iter().position(|a| a == "-o").and_then(|i| args.get(i + 1)).map(PathBuf::from);
@@ -35,7 +36,7 @@ fn main() {
         _ => {
             eprintln!("usage: vector-i18n status [locales] [-v] | new <tag> [locales] | pack <tag> [locales] [-o file]");
             if cfg!(feature = "sign") {
-                eprintln!("       vector-i18n publish <out> [locales] [--previous index.json] | keygen <file> | blossom-auth <file>");
+                eprintln!("       vector-i18n accept <tag> [id... | --all] | publish <out> [locales] [--previous index.json] | keygen <file> | blossom-auth <file>");
             }
             std::process::exit(2);
         }
@@ -57,17 +58,21 @@ pub(crate) fn read(dir: &Path) -> Vec<(String, String)> {
 
 fn status(root: &Path, verbose: bool) {
     let tags = tags(root);
-    println!("{:<12}{:>9}{:>9}{:>10}{:>8}", "language", "coverage", "missing", "obsolete", "broken");
+    println!("{:<12}{:>9}{:>9}{:>8}{:>10}{:>8}", "language", "coverage", "missing", "stale", "obsolete", "broken");
     let mut failed = false;
     for tag in tags {
-        let r = vector_i18n::check(&read(&root.join(&tag)));
+        let lock = std::fs::read_to_string(root.join(&tag).join("sources.lock")).unwrap_or_default();
+        let r = vector_i18n::check_locked(&read(&root.join(&tag)), &lock);
         // An English variant's missing messages are en-GB's, which already read right.
         let missing = if vector_i18n::inherits_english(&tag) { 0 } else { r.missing.len() };
-        println!("{tag:<12}{:>8}%{missing:>9}{:>10}{:>8}", r.coverage_for(&tag), r.obsolete.len(), r.broken.len());
+        println!("{tag:<12}{:>8}%{missing:>9}{:>8}{:>10}{:>8}", r.coverage_for(&tag), r.stale.len(), r.obsolete.len(), r.broken.len());
         failed |= !r.broken.is_empty();
         if verbose && !vector_i18n::inherits_english(&tag) {
             for id in &r.missing {
                 println!("    missing   {id}");
+            }
+            for id in &r.stale {
+                println!("    stale     {id}");
             }
             for id in &r.obsolete {
                 println!("    obsolete  {id}");
@@ -80,6 +85,35 @@ fn status(root: &Path, verbose: bool) {
     if failed {
         std::process::exit(1);
     }
+}
+
+/// Records what English says now for the translations named (default: every one not yet
+/// recorded; `--all`: every one, which accepts the stale too). The lock is `sources.lock`.
+fn accept(tag: &str, root: &Path, args: &[String]) {
+    let dir = root.join(tag);
+    let path = dir.join("sources.lock");
+    let mut lock: std::collections::BTreeMap<String, String> =
+        vector_i18n::parse_lock(&std::fs::read_to_string(&path).unwrap_or_default()).into_iter().collect();
+    let r = vector_i18n::check(&read(&dir));
+    let english = vector_i18n::english_hashes();
+    let missing: std::collections::HashSet<&String> = r.missing.iter().collect();
+    let all = args.iter().any(|a| a == "--all");
+    let named: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let mut n = 0;
+    for (id, hash) in &english {
+        if missing.contains(id) {
+            continue;
+        }
+        let wanted = if named.is_empty() { all || !lock.contains_key(id) } else { named.contains(&id) };
+        if wanted && lock.get(id) != Some(hash) {
+            lock.insert(id.clone(), hash.clone());
+            n += 1;
+        }
+    }
+    lock.retain(|id, _| english.contains_key(id) && !missing.contains(id));
+    let text: String = lock.iter().map(|(i, h)| format!("{i}\t{h}\n")).collect();
+    std::fs::write(&path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    println!("{tag}: {n} recorded, {} in {}", lock.len(), path.display());
 }
 
 fn new(tag: &str, root: &Path) {
