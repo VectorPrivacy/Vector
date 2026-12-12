@@ -38,7 +38,6 @@ x11 = [
 
     "as-raw-xcb-connection",
     "x11rb",
-    "xkbcommon/x11",
     "xim",
     "filedescriptor",
     "open",
