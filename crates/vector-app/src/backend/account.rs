@@ -56,11 +56,10 @@ pub(super) fn is_committed(npub: &str) -> bool {
     let Ok(path) = db::account_dir(npub).map(|d| d.join("vector.db")) else {
         return false;
     };
-    let Ok(conn) =
-        rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
-        return false;
-    };
+    rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).is_ok_and(|conn| committed(&conn))
+}
+
+fn committed(conn: &rusqlite::Connection) -> bool {
     conn.query_row(
         "SELECT 1 FROM settings WHERE key IN ('pkey', 'nip55_user_pubkey') LIMIT 1", // i18n-exempt: SQL
         [],
@@ -280,19 +279,20 @@ fn opened(npub: &str, error: &mut Option<String>) -> bool {
     }
 }
 
-/// Every committed account, most recently used first.
+/// Every committed account, most recently used first. Opens each one's database: tens of
+/// milliseconds with a dozen of them, so never on the UI thread.
 pub fn accounts() -> Vec<Account> {
     let mut out: Vec<Account> = db::get_accounts()
         .unwrap_or_default()
         .into_iter()
-        .filter(|n| is_committed(n))
-        .map(|n| metadata(&n))
+        .filter_map(|n| metadata(&n))
         .collect();
     out.sort_by_key(|a| std::cmp::Reverse(a.last_active));
     out
 }
 
-fn metadata(npub: &str) -> Account {
+/// What an account's own database says of it; nothing for one whose setup never committed.
+fn metadata(npub: &str) -> Option<Account> {
     let mut meta = Account {
         npub: npub.to_string(),
         name: None,
@@ -300,14 +300,11 @@ fn metadata(npub: &str) -> Account {
         encrypted: false,
         last_active: 0,
     };
-    let Ok(path) = db::account_dir(npub).map(|d| d.join("vector.db")) else {
-        return meta;
-    };
-    let Ok(conn) =
-        rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
-        return meta;
-    };
+    let path = db::account_dir(npub).ok()?.join("vector.db");
+    let conn = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    if !committed(&conn) {
+        return None;
+    }
     if let Ok((nickname, display, name, avatar_cached)) = conn.query_row(
         "SELECT nickname, display_name, name, avatar_cached FROM profiles WHERE npub = ?1", // i18n-exempt: SQL
         [npub],
@@ -339,7 +336,7 @@ fn metadata(npub: &str) -> Account {
     meta.last_active = setting("last_active")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
-    meta
+    Some(meta)
 }
 
 pub(super) fn touch_last_active() {

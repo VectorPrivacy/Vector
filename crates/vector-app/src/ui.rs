@@ -460,6 +460,10 @@ pub struct VectorApp {
     /// `shape()` when the root last rendered.
     drawn_shape: (u64, u64),
     start: Option<crate::startmenu::StartMenu>,
+    /// How many accounts this device holds, counted without opening them.
+    account_count: usize,
+    /// This device's accounts and whether it holds all it may, as last read.
+    kept_accounts: Option<(Vec<crate::switcher::Row>, bool)>,
     /// The context menu open: where, its rows, and what each does.
     menu: Option<(gpui::Point<gpui::Pixels>, Vec<kit::MenuItem>, Vec<MenuAct>)>,
     /// The open menu's keyboard: it holds focus while open, then hands it back.
@@ -1383,6 +1387,8 @@ impl VectorApp {
             draw_hooked: false,
             drawn_shape: (0, 0),
             start: None,
+            account_count: 0,
+            kept_accounts: None,
             menu: None,
             menu_keys: None,
             menu_sliding: Default::default(),
@@ -2309,6 +2315,49 @@ impl VectorApp {
         app
     }
 
+    /// Counts this device's accounts without opening any, for the Main Menu's Accounts tab.
+    fn count_accounts(&mut self, cx: &mut Context<Self>) {
+        let rx = backend::run(async { vector_core::db::get_accounts().map_or(0, |a| a.len()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(n) = rx.await else { return };
+            this.update(cx, |this, _| this.account_count = n).ok();
+        })
+        .detach();
+    }
+
+    /// The Main Menu's Accounts tab: the accounts as last read, while they are read afresh off
+    /// the UI thread, since that opens every account's database.
+    fn load_start_accounts(&mut self, cx: &mut Context<Self>) {
+        if let (Some(sm), Some((rows, at_cap))) = (self.start.as_mut(), self.kept_accounts.clone()) {
+            (sm.accounts, sm.at_cap) = (rows, at_cap);
+        }
+        let rx = backend::run(async { (account::accounts(), account::account_cap()) });
+        cx.spawn(async move |this, cx| {
+            let Ok((accounts, cap)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let (rows, at_cap) = this.keep_accounts(accounts, cap);
+                if let Some(sm) = this.start.as_mut() {
+                    (sm.accounts, sm.at_cap) = (rows, at_cap);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Remembers a fresh read of the accounts: their rows, and whether the device is full.
+    fn keep_accounts(&mut self, accounts: Vec<account::Account>, cap: usize) -> (Vec<crate::switcher::Row>, bool) {
+        let at_cap = accounts.len() >= cap;
+        let rows: Vec<_> = accounts
+            .into_iter()
+            .map(|a| crate::switcher::Row { npub: a.npub, name: a.name, avatar: a.avatar.map(Into::into) })
+            .collect();
+        self.account_count = rows.len();
+        self.kept_accounts = Some((rows.clone(), at_cap));
+        (rows, at_cap)
+    }
+
     fn toggle_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.start.take().is_some() {
             cx.notify();
@@ -2355,21 +2404,8 @@ impl VectorApp {
             app.start_escape(window, cx)
         })
         .detach();
-        let (accounts, at_cap) = if self.live {
-            let cap = account::account_cap();
-            let rows: Vec<_> = account::accounts()
-                .into_iter()
-                .map(|a| crate::switcher::Row {
-                    npub: a.npub,
-                    name: a.name,
-                    avatar: a.avatar.map(Into::into),
-                })
-                .collect();
-            let full = rows.len() >= cap;
-            (rows, full)
-        } else {
-            (self.fixture_accounts(), false)
-        };
+        let (accounts, at_cap) = if self.live { (Vec::new(), true) } else { (self.fixture_accounts(), false) };
+        let count = if self.live { self.account_count } else { accounts.len() };
         let (layout, mic) = if self.live {
             (
                 vector_core::synced_prefs::load_start(),
@@ -2409,6 +2445,7 @@ impl VectorApp {
             search,
             folder: None,
             mic,
+            count,
             accounts,
             at_cap,
             opened: web_time::Instant::now(),
@@ -3022,11 +3059,14 @@ impl VectorApp {
                 self.on_switcher(crate::switcher::Act::Add, window, cx);
             }
             Act::Nav("accounts") => {
-                if sm.accounts.len() > 1 {
+                if sm.count > 1 {
                     sm.picking = true;
                     sm.adding = false;
                     let search = sm.search.clone();
                     search.update(cx, |i, cx| i.clear(window, cx));
+                    if self.live {
+                        self.load_start_accounts(cx);
+                    }
                 } else {
                     self.start = None;
                     self.on_switcher(crate::switcher::Act::Add, window, cx);
@@ -3904,6 +3944,7 @@ impl VectorApp {
                 self.load_chatlist_prefs();
                 self.load_rail();
                 self.load_voice_calls(cx);
+                self.count_accounts(cx);
                 self.refresh_unread(cx);
                 self.resolve_art(None, cx);
                 self.prefetch_banners(cx);
@@ -19640,15 +19681,7 @@ impl VectorApp {
                 return;
             };
             this.update(cx, |this, cx| {
-                let at_cap = accounts.len() >= cap;
-                let rows = accounts
-                    .into_iter()
-                    .map(|a| crate::switcher::Row {
-                        npub: a.npub,
-                        name: a.name,
-                        avatar: a.avatar.map(Into::into),
-                    })
-                    .collect();
+                let (rows, at_cap) = this.keep_accounts(accounts, cap);
                 this.show_switcher(rows, active, at_cap, cx);
             })
             .ok();

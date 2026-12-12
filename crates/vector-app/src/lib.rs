@@ -346,6 +346,7 @@ pub fn run() {
         }
     });
     app.run(move |cx: &mut App| {
+        vector_core::db::never_wait_on_this_thread();
         cx.text_system()
             .add_fonts(assets::fonts())
             .expect("bundled fonts");

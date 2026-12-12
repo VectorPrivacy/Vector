@@ -13,6 +13,7 @@ use crate::markdown::MONO;
 use crate::theme::*;
 use crate::timeline::DANGER;
 
+#[derive(Clone)]
 pub struct Row {
     pub npub: String,
     pub name: Option<String>,

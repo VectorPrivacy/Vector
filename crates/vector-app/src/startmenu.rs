@@ -25,6 +25,10 @@ pub struct StartMenu {
     /// The folder open in the pins' place.
     pub folder: Option<String>,
     pub mic: vector_core::calls::settings::MicState,
+    /// How many accounts this device holds: Accounts lists several, or adds to the only one.
+    pub count: usize,
+    /// Read once Accounts opens, placeholders standing in meanwhile; opening the menu touches no
+    /// account's database.
     pub accounts: Vec<crate::switcher::Row>,
     pub at_cap: bool,
     pub opened: web_time::Instant,
@@ -914,6 +918,36 @@ fn tile(
         .into_any_element()
 }
 
+/// An account's tile while the accounts are read.
+fn tile_skeleton(list: bool) -> AnyElement {
+    use crate::kit::skeleton;
+    if list {
+        return div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .px(px(10.))
+            .py(px(5.))
+            .child(skeleton(14.).size(px(28.)).flex_shrink_0())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(div().h(px(18.)).flex().items_center().child(skeleton(4.).w(px(110.)).h(px(11.))))
+                    .child(div().h(px(16.)).flex().items_center().child(skeleton(4.).w(px(130.)).h(px(10.)))),
+            )
+            .into_any_element();
+    }
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(8.))
+        .child(div().size(px(80.)).flex().items_center().justify_center().child(skeleton(32.5).size(px(65.))))
+        .child(div().h(px(24.)).flex().items_center().child(skeleton(4.).w(px(60.)).h(px(11.))))
+        .into_any_element()
+}
+
 fn nav_item(
     id: &'static str,
     label: SharedString,
@@ -1131,7 +1165,7 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
         .child(nav_item(
             "accounts",
             t::start_accounts(),
-            if sm.accounts.len() > 1 {
+            if sm.count > 1 {
                 "icons/users-multi-fill.svg"
             } else {
                 "icons/add-user.svg"
@@ -1423,6 +1457,9 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
                 )
             })
             .collect();
+        if sm.accounts.is_empty() {
+            tiles.extend((0..sm.count).map(|_| tile_skeleton(list)));
+        }
         if !sm.at_cap {
             let add = svg()
                 .path("icons/add-user.svg")
