@@ -1,0 +1,20 @@
+### te: machine-drafted, awaiting review by native speakers.
+
+bot-failed = ఈ ఇంటరాక్షన్ విఫలమైంది
+bot-rate-limited = నెమ్మదిగా: చాలా ఎక్కువసార్లు నొక్కారు
+bot-gone = ఆ బటన్ ఇక లేదు
+
+bot-only-you = ఇది మీకు మాత్రమే కనిపిస్తుంది
+bot-dismiss = సందేశాన్ని మూసివేయండి
+
+bot-load-picture = { $host } నుండి చిత్రాన్ని లోడ్ చేయండి
+bot-link = { $url } తెరుస్తుంది
+
+bot-form-submit = సమర్పించండి
+bot-form-sending = పంపుతోంది...
+bot-form-unsupported = ఈ ఫీల్డ్‌కు ఇక్కడ ఇంకా మద్దతు లేదు
+bot-menu-done = పూర్తయింది
+
+bot-you-used = మీరు <b>{ $command }</b> వాడారు
+bot-thinking = { $bot } ఆలోచిస్తోంది...
+bot-command-private = ఈ కమాండ్, దాని సమాధానం మీకు మాత్రమే కనిపిస్తాయి

@@ -1,0 +1,25 @@
+### ta: machine-drafted, awaiting review by native speakers.
+language-name = தமிழ்
+language-name-english = Tamil
+language-built-in = உள்ளமைந்தது
+language-detail = { $name } · { $coverage }% · { $size }
+language-detail-installed = { $name } · { $coverage }%
+language-detail-unnamed = { $coverage }% · { $size }
+language-detail-coverage = { $coverage }%
+language-checking = மொழிகளைத் தேடுகிறது…
+language-check-failed = மொழிப் பட்டியலை ஏற்ற முடியவில்லை: { $error }
+language-retry = மீண்டும் முயலவும்
+language-downloading = பதிவிறக்குகிறது… { $percent }%
+language-download-failed = பதிவிறக்க முடியவில்லை: { $error }
+language-help-translate = Vector-ஐ மொழிபெயர்க்க உதவுங்கள்
+language-index-status = மொழிப் பட்டியல் { $status } எனப் பதிலளித்தது
+language-index-invalid = மொழிப் பட்டியலைப் படிக்க முடியவில்லை
+language-index-unsigned = மொழிப் பட்டியலை Vector கையொப்பமிடவில்லை
+language-pack-mismatch = பதிவிறக்கம் மொழிப் பட்டியலுடன் பொருந்தவில்லை
+language-pack-unsaved = இந்தச் சாதனத்தில் மொழியைச் சேமிக்க முடியவில்லை
+language-not-listed = இது இன்னும் பதிவிறக்கத்துக்குத் தயாராகவில்லை
+language-offer = Vector <b>{ $name }</b> மொழியில் கிடைக்கிறது. மாறவா?
+language-offer-switch = மாறு
+language-offer-dismiss = வேண்டாம்
+language-setup = Vector-ஐ <b>{ $name }</b> மொழியில் அமைக்கிறது
+language-setup-done = Vector <b>{ $name }</b> மொழியில் தயார்
