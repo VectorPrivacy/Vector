@@ -8,7 +8,7 @@ moderation-epoch = 纪元 { $epoch }
 moderation-close = 关闭
 moderation-tab-members = 成员
 moderation-tab-policies = 策略
-moderation-search = 搜索成员...
+moderation-search = 搜索成员…
 
 ## Lengths of time
 
@@ -25,7 +25,7 @@ moderation-raid = { $count ->
    *[other] 突袭：已标记 { $count } 个账户。
 }
 moderation-raid-cohort = { $count } 个账户发布了“{ $sample }”。
-moderation-raid-burst = { $count } 个账户在彼此 { $span } 内加入。
+moderation-raid-burst = { $count } 个账户在 { $span } 内相继加入。
 moderation-raid-unticked = 它们默认未勾选，也就是将被移除的人。
 moderation-publishing = 正在发布。请保持此页面打开，直到完成。
 

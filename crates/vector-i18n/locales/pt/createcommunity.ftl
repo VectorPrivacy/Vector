@@ -51,6 +51,7 @@ create-community-inviting = A convidar { $done } de { $total }
 create-community-invites-failed = Falha nos convites
 create-community-invites-sent = Convites enviados
 create-community-invites-some-failed = { $count ->
+    [0] Falhou o envio de { $count } convites
     [one] Falhou o envio de { $count } convite
     [many] Falhou o envio de { $count } de convites
    *[other] Falhou o envio de { $count } convites

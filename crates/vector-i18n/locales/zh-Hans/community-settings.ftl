@@ -82,7 +82,7 @@ community-settings-bans-lede = 被封禁的成员在此社区的任何地方都�
 community-settings-bans-count = { $count } / { $max }
 community-settings-unban-all = 全部解封
 community-settings-unban = 解封 { $count } 人
-community-settings-unbanning = 正在解封 { $count } 人...
+community-settings-unbanning = 正在解封 { $count } 人…
 community-settings-selected = { $count ->
    *[other] 已选择 { $count } 位成员
 }
@@ -101,7 +101,7 @@ community-settings-audit-lede = 对此社区的每一项更改，都由更改者
 ## The save bar
 
 community-settings-saving-progress = 正在保存 { $percent }%
-community-settings-saving = 正在保存...
+community-settings-saving = 正在保存…
 community-settings-save-before-closing = 关闭前请保存或重置你的更改
 community-settings-unsaved = 你有未保存的更改
 community-settings-reset = 重置

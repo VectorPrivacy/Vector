@@ -1,12 +1,12 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 picker-emoji = الرموز التعبيرية
 picker-search-results = نتائج البحث
-picker-recently-used = المستخدمة مؤخراً
+picker-recently-used = المستخدمة مؤخرًا
 picker-emojis = الرموز التعبيرية
 picker-search-emojis = ابحث عن رموز تعبيرية...
 picker-search-gifs = ابحث عن صور GIF...
 picker-search-kaomoji = ابحث عن Kaomoji...
-picker-rail-recents = المستخدمة مؤخراً
+picker-rail-recents = المستخدمة مؤخرًا
 picker-rail-all = كل الرموز التعبيرية
 picker-create-pack = إنشاء حزمة جديدة
 picker-edit-pack = تعديل الحزمة

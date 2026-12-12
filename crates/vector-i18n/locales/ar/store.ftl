@@ -26,7 +26,7 @@ store-details = التفاصيل
 store-edit-listing = تعديل الإدراج
 store-copy-link = نسخ الرابط
 store-refresh = تحديث
-store-try-again = حاول مجدداً
+store-try-again = حاول مجددًا
 store-uninstall = إلغاء تثبيت { $name }
 store-played-now = الآن
 store-played-minutes = قبل { $count } د
@@ -45,7 +45,7 @@ store-fewer = أقل
 store-more = { $count } أخرى
 store-this-device = هذا الجهاز
 store-no-controls = لم يُعثر على أدوات تحكم
-store-add-controller = اضغط زراً في وحدة تحكم لإضافتها
+store-add-controller = اضغط زرًا في وحدة تحكم لإضافتها
 store-fit-only = المناسب فقط
 store-fits = مناسب لهذا الجهاز
 store-search = بحث
@@ -55,30 +55,30 @@ store-app-count = { $count ->
     [one] تطبيق واحد
     [two] تطبيقان
     [few] { $count } تطبيقات
-    [many] { $count } تطبيقاً
+    [many] { $count } تطبيقًا
    *[other] { $count } تطبيق
 }
-store-spotlight-together = العبوا معاً
+store-spotlight-together = العبوا معًا
 store-spotlight-new = جديد في متجر التطبيقات
 store-shelf-controller = أمسك وحدة التحكم
 store-shelf-touch = العب أثناء التنقل
 store-shelf-keys = مصمم للوحة المفاتيح والفأرة
 store-shelf-recent = عُد إلى اللعب
-store-shelf-together = العبوا معاً
-store-new-arrivals = وصل حديثاً
+store-shelf-together = العبوا معًا
+store-new-arrivals = وصل حديثًا
 store-browse = تصفّح حسب الفئة
 store-updates-ready = { $count ->
     [zero] لا تحديثات جاهزة
     [one] تحديث واحد جاهز
     [two] تحديثان جاهزان
     [few] { $count } تحديثات جاهزة
-    [many] { $count } تحديثاً جاهزاً
+    [many] { $count } تحديثًا جاهزًا
    *[other] { $count } تحديث جاهز
 }
 store-updating = جارٍ التحديث
 store-update-all = تحديث الكل
 store-no-results = لا نتائج لـ “{ $query }”
-store-no-results-hint = جرّب اسماً أو صانعاً أو نوع لعبة
+store-no-results-hint = جرّب اسمًا أو صانعًا أو نوع لعبة
 store-library-empty = لا شيء مثبّت بعد
 store-library-empty-hint = التطبيقات التي تثبّتها من متجر التطبيقات تظهر هنا
 store-discover-apps = اكتشف التطبيقات
@@ -91,7 +91,7 @@ store-unfit = { $count ->
     [one] تطبيق واحد آخر مصمم لأدوات تحكم أخرى
     [two] تطبيقان آخران مصممان لأدوات تحكم أخرى
     [few] { $count } تطبيقات أخرى مصممة لأدوات تحكم أخرى
-    [many] { $count } تطبيقاً آخر مصمم لأدوات تحكم أخرى
+    [many] { $count } تطبيقًا آخر مصمم لأدوات تحكم أخرى
    *[other] { $count } تطبيق آخر مصمم لأدوات تحكم أخرى
 }
 store-showing-unfit = عرض ما قد لا يناسب هذا الجهاز
@@ -123,7 +123,7 @@ store-app-id = معرّف التطبيق
 store-information = معلومات
 store-permissions = الأذونات
 store-permissions-loading = جارٍ تحميل الأذونات…
-store-permissions-hint = ما يمكن لـ { $name } استخدامه. أوقف أيّاً منها في أي وقت.
+store-permissions-hint = ما يمكن لـ { $name } استخدامه. أوقف أيًّا منها في أي وقت.
 store-permissions-reset = إعادة ضبط الأذونات
 store-search-placeholder = البحث في متجر التطبيقات
 store-refresh-failed = تعذّر تحديث متجر التطبيقات
@@ -135,16 +135,16 @@ store-uninstall-title = إلغاء تثبيت { $name }؟
 store-uninstall-text = سيُزال التطبيق من جهازك. يمكنك إعادة تثبيته في أي وقت.
 store-uninstall-confirm = إلغاء التثبيت
 store-uninstalled = أُلغي تثبيت التطبيق
-store-install-first = ثبّته أولاً
+store-install-first = ثبّته أولًا
 store-friends-search = البحث في الدردشات
 store-friends-community = مجتمع
 store-friends-dm = رسالة مباشرة
 store-friends-hint = أرسل { $name } إلى دردشة، وسيُفتح لك
-store-friends-no-chats = لا دردشات بعد: ابدأ واحدة لتلعبوا معاً
+store-friends-no-chats = لا دردشات بعد: ابدأ واحدة لتلعبوا معًا
 store-friends-no-match = لا دردشات مطابقة
 store-friends-send = إرسال
 store-permissions-none = لا أذونات متاحة
 store-permissions-failed = تعذّر تحميل الأذونات
 store-permissions-ask = يطلب { $name } صلاحية الوصول
-store-permissions-ask-text = فعّل ما لا تمانع في مشاركته. قد يعمل بأقل من ذلك، ويمكنك تغييرها لاحقاً من صفحته في متجر التطبيقات.
+store-permissions-ask-text = فعّل ما لا تمانع في مشاركته. قد يعمل بأقل من ذلك، ويمكنك تغييرها لاحقًا من صفحته في متجر التطبيقات.
 store-permissions-continue = متابعة

@@ -21,7 +21,7 @@ msg-save-file = फ़ाइल सेव करें
 msg-copy-markdown = (मार्कडाउन)
 msg-reveal = फ़ोल्डर में दिखाएँ
 msg-share = शेयर करें
-msg-mark-unread = अनपढ़ा चिह्नित करें
+msg-mark-unread = अपठित मार्क करें
 msg-copy-link = लिंक कॉपी करें
 
 ## Toasts

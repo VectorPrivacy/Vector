@@ -1,7 +1,7 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
 presence-online = ऑनलाइन
-presence-idle = दूर
+presence-idle = अनुपस्थित
 presence-dnd = परेशान न करें
 presence-invisible = अदृश्य
 presence-offline = ऑफ़लाइन
@@ -31,7 +31,7 @@ presence-join-full = भरा हुआ
 ## Blocking someone you share Communities with
 
 presence-block-shared-title = वहाँ भी अपना स्टेटस छिपाएँ?
-presence-block-shared-text = { $name } { $communities } में है, जहाँ वह अब भी आपका स्टेटस देख सकता है।
+presence-block-shared-text = { $name } { $communities } में भी है, जहाँ आपका स्टेटस अब भी दिख सकता है।
 presence-block-shared-hide = वहाँ छिपाएँ
 presence-block-shared-keep = दिखाते रहें
 
@@ -40,20 +40,20 @@ presence-block-shared-keep = दिखाते रहें
 settings-section-presence = स्टेटस और गतिविधि
     .keys = स्टेटस ऑनलाइन दूर व्यस्त परेशान न करें अदृश्य गतिविधि खेल रहे सुन रहे संगीत गेम डॉट presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = प्राइवेट मोड
-settings-toggle-presence-playing-contacts = कॉन्टैक्ट्स को दिखाएँ कि मैं क्या खेल रहा हूँ
-settings-toggle-presence-playing-communities = कम्युनिटी को दिखाएँ कि मैं क्या खेल रहा हूँ
-settings-toggle-presence-listening-contacts = कॉन्टैक्ट्स को दिखाएँ कि मैं क्या सुन रहा हूँ
-settings-toggle-presence-listening-communities = कम्युनिटी को दिखाएँ कि मैं क्या सुन रहा हूँ
+settings-toggle-presence-playing-contacts = कॉन्टैक्ट्स को अपनी खेलने की गतिविधि दिखाएँ
+settings-toggle-presence-playing-communities = कम्युनिटी को अपनी खेलने की गतिविधि दिखाएँ
+settings-toggle-presence-listening-contacts = कॉन्टैक्ट्स को अपना चल रहा संगीत दिखाएँ
+settings-toggle-presence-listening-communities = कम्युनिटी को अपना चल रहा संगीत दिखाएँ
 settings-toggle-presence-voice-contacts = वॉइस चैनल में होने पर कॉन्टैक्ट्स को दिखाएँ
 settings-toggle-presence-voice-communities = वॉइस चैनल में होने पर कम्युनिटी को दिखाएँ
 settings-toggle-presence-dmcall-contacts = DM कॉल में होने पर कॉन्टैक्ट्स को दिखाएँ
 settings-toggle-presence-dmcall-communities = DM कॉल में होने पर कम्युनिटी को दिखाएँ
 settings-toggle-presence-music-public = Nostr पर संगीत सार्वजनिक रूप से शेयर करें
-settings-toggle-presence-device = दिखाएँ कि मैं किस डिवाइस पर हूँ
+settings-toggle-presence-device = अपना डिवाइस दिखाएँ
 settings-presence-audience = आपका स्टेटस कौन देखता है
 settings-presence-audience-public = कॉन्टैक्ट्स और कम्युनिटी
 settings-presence-audience-private = सिर्फ़ कॉन्टैक्ट्स
-settings-presence-doing = दिखाएँ कि मैं क्या कर रहा हूँ
+settings-presence-doing = दिखाएँ कि आप क्या कर रहे हैं
 settings-presence-contacts = कॉन्टैक्ट्स
 settings-presence-communities = कम्युनिटी
 settings-presence-playing = खेलना
@@ -62,7 +62,7 @@ settings-presence-dmcall = DM कॉल
 settings-presence-listening = सुनना
 settings-presence-listening-hint = सिर्फ़ म्यूज़िक ऐप्स
 settings-presence-playing-hint = गेम और मिनी ऐप्स
-settings-presence-voice-hint = चैनल का नाम सिर्फ़ उसके सदस्य को दिखता है
+settings-presence-voice-hint = चैनल का नाम सिर्फ़ उसके सदस्यों को दिखता है
 settings-presence-dmcall-hint = कभी नहीं बताता कि किसके साथ
 settings-presence-dot-note = आपका स्टेटस डॉट उन्हें हमेशा दिखता है।
 settings-help-presence = आपका स्टेटस कौन देखता है

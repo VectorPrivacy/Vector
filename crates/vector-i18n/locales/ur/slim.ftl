@@ -17,8 +17,8 @@ slim-communities-empty = آپ کی شامل کردہ کمیونٹیز یہاں �
 slim-invite = مدعو کریں
 slim-moderate = نظم و نسق
 slim-raid-flagged = { $count ->
-    [one] { $count } اکاؤنٹ ریڈ کے طور پر نشان زد
-   *[other] { $count } اکاؤنٹس ریڈ کے طور پر نشان زد
+    [one] { $count } اکاؤنٹ یلغار کے طور پر نشان زد
+   *[other] { $count } اکاؤنٹس یلغار کے طور پر نشان زد
 }
 slim-leave = چھوڑیں
 slim-muted = خاموش

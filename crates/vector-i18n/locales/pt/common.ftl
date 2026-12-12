@@ -8,7 +8,7 @@ dialog-confirm = Confirmar
 dialog-cancel = Cancelar
 dialog-close = Fechar
 dialog-open = Abrir
-dialog-rename = Mudar o nome
+dialog-rename = Renomear
 dialog-save = Guardar
 
 ## The window's title bar
@@ -64,26 +64,31 @@ copy-id-channel = Copiar ID do canal
 ## Lengths of time
 
 time-seconds = { $count ->
+    [0] { $count } segundos
     [one] { $count } segundo
     [many] { $count } de segundos
    *[other] { $count } segundos
 }
 time-minutes = { $count ->
+    [0] { $count } minutos
     [one] { $count } minuto
     [many] { $count } de minutos
    *[other] { $count } minutos
 }
 time-hours = { $count ->
+    [0] { $count } horas
     [one] { $count } hora
     [many] { $count } de horas
    *[other] { $count } horas
 }
 time-days = { $count ->
+    [0] { $count } dias
     [one] { $count } dia
     [many] { $count } de dias
    *[other] { $count } dias
 }
 time-weeks = { $count ->
+    [0] { $count } semanas
     [one] { $count } semana
     [many] { $count } de semanas
    *[other] { $count } semanas

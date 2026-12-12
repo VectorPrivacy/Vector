@@ -121,5 +121,5 @@ community-no-relays = Tidak ada relay yang tersedia untuk menampung Komunitas
 community-no-media-servers = Tidak ada server Blossom yang dikonfigurasi.
 community-first-channel = Kanal pertama komunitas tidak bisa dihapus
 community-empty-attachment = Lampiran kosong
-community-signer-unavailable = Penanda tangan tidak tersedia: { $error }
+community-signer-unavailable = Signer tidak tersedia: { $error }
 community-upload-failed = Pengunggahan gagal: { $error }

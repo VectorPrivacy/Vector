@@ -94,7 +94,7 @@ community-settings-clear = साफ़ करें
 community-settings-audit-reading = इस कम्युनिटी का इतिहास पढ़ा जा रहा है…
 community-settings-audit-empty = यहाँ अभी तक कुछ नहीं हुआ है।
 community-settings-show-more = और दिखाएँ
-community-settings-audit-compacted = किसी ऐसी की-रोटेशन से पहले का कुछ इतिहास, जिसमें यह डिवाइस शामिल नहीं था, वापस नहीं पढ़ा जा सकता।
+community-settings-audit-compacted = किसी ऐसे कुंजी-रोटेशन से पहले का कुछ इतिहास, जिसमें यह डिवाइस शामिल नहीं था, वापस नहीं पढ़ा जा सकता।
 community-settings-sync-report = सिंक रिपोर्ट
 community-settings-refresh = रीफ़्रेश
 community-settings-audit-lede = इस कम्युनिटी में हुआ हर बदलाव, जिसने किया उसके हस्ताक्षर के साथ।
@@ -129,7 +129,7 @@ community-settings-leave-failed = छोड़ नहीं सके
 ## Relays
 
 community-settings-auth-title = यह रिले AUTH इस्तेमाल करता है
-community-settings-auth-text = AUTH रिले हर ऐप से उसकी Nostr कुंजी से साइन इन करवाते हैं। Vector आपके रूप में साइन इन करता है, इसलिए रिले हर बार कनेक्ट होने पर आपके npub को इस कम्युनिटी से जोड़ सकता है। AUTH के बिना रिले इस कम्युनिटी को सिर्फ़ Concord की गुमनाम कुंजियाँ से देखता है।
+community-settings-auth-text = AUTH रिले हर ऐप से उसकी Nostr कुंजी से साइन इन करवाते हैं। Vector आपके रूप में साइन इन करता है, इसलिए रिले हर बार कनेक्ट होने पर आपके npub को इस कम्युनिटी से जोड़ सकता है। AUTH के बिना रिले इस कम्युनिटी को सिर्फ़ Concord की गुमनाम कुंजियों से देखता है।
 
     तेज़ कनेक्शन और ज़्यादा प्राइवेसी के लिए बिना AUTH वाले रिले इस्तेमाल करें।
 community-settings-relays-max = अधिकतम { $max } रिले।

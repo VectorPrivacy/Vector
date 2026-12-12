@@ -60,12 +60,12 @@ voice-sharing-watched = { $count ->
     [one] تشارك شاشتك · مشاهد واحد
     [two] تشارك شاشتك · مشاهدان
     [few] تشارك شاشتك · { $count } مشاهدين
-    [many] تشارك شاشتك · { $count } مشاهداً
+    [many] تشارك شاشتك · { $count } مشاهدًا
    *[other] تشارك شاشتك · { $count } مشاهد
 }
 voice-no-mic = لا وصول إلى الميكروفون: لا يستطيع الآخرون سماعك
 voice-unstable = اتصالك غير مستقر
-voice-unstable-tip = معظم روابطك بطيئة أو تفقد حزماً
+voice-unstable-tip = معظم روابطك بطيئة أو تفقد حزمًا
 voice-no-audio = بدون صوت
 voice-waiting = بانتظار الآخرين · { $time }
 voice-in-call-time = { $count ->

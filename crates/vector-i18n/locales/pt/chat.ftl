@@ -30,6 +30,7 @@ hidden-unauthorized = Autor não autorizado
 hidden-no-send = Publicada onde não pode enviar
 hidden-timed-out = Enviada durante uma suspensão
 hidden-blocked-run = { $count ->
+    [0] { $count } mensagens bloqueadas
     [one] { $count } mensagem bloqueada
     [many] { $count } de mensagens bloqueadas
    *[other] { $count } mensagens bloqueadas
@@ -43,16 +44,19 @@ system-joined = <b>{ $name }</b> entrou
 system-joined-via = <b>{ $name }</b> entrou através de { $link }
 system-removed = <b>{ $name }</b> foi removido
 system-wallpaper-changed = { $count ->
+    [0] <b>{ $name }</b> alterou o papel de parede { $count } vezes
     [one] <b>{ $name }</b> alterou o papel de parede
     [many] <b>{ $name }</b> alterou o papel de parede { $count } de vezes
    *[other] <b>{ $name }</b> alterou o papel de parede { $count } vezes
 }
 system-wallpaper-removed = { $count ->
+    [0] <b>{ $name }</b> removeu o papel de parede { $count } vezes
     [one] <b>{ $name }</b> removeu o papel de parede
     [many] <b>{ $name }</b> removeu o papel de parede { $count } de vezes
    *[other] <b>{ $name }</b> removeu o papel de parede { $count } vezes
 }
 system-pins-modified = { $count ->
+    [0] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
     [one] <b>{ $name }</b> modificou as mensagens fixadas
     [many] <b>{ $name }</b> modificou as mensagens fixadas { $count } de vezes
    *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
@@ -85,7 +89,7 @@ wallpaper-uploading-percent = A enviar… { $percent }%
 ## Blocking someone from a chat
 
 block-user-title = Bloquear utilizador
-block-user-text = Tem a certeza de que quer bloquear este utilizador? Deixará de receber mensagens diretas dele.
+block-user-text = Tem a certeza de que quer bloquear este utilizador? Deixará de receber mensagens diretas desta pessoa.
 
 ## Titles of the popup when a notification setting couldn't be saved
 
@@ -138,31 +142,37 @@ chat-menu-wallpaper-remove = Remover papel de parede
 self-destruct-permanent = Permanente
 self-destruct-channel = Temporizador do canal ({ $duration })
 self-destruct-years = { $count ->
+    [0] { $count } anos
     [one] { $count } ano
     [many] { $count } de anos
    *[other] { $count } anos
 }
 self-destruct-weeks = { $count ->
+    [0] { $count } semanas
     [one] { $count } semana
     [many] { $count } de semanas
    *[other] { $count } semanas
 }
 self-destruct-days = { $count ->
+    [0] { $count } dias
     [one] { $count } dia
     [many] { $count } de dias
    *[other] { $count } dias
 }
 self-destruct-hours = { $count ->
+    [0] { $count } horas
     [one] { $count } hora
     [many] { $count } de horas
    *[other] { $count } horas
 }
 self-destruct-minutes = { $count ->
+    [0] { $count } minutos
     [one] { $count } minuto
     [many] { $count } de minutos
    *[other] { $count } minutos
 }
 self-destruct-seconds = { $count ->
+    [0] { $count } segundos
     [one] { $count } segundo
     [many] { $count } de segundos
    *[other] { $count } segundos
@@ -208,6 +218,7 @@ react-by-1 = reação de { $a }
 react-by-2 = reação de { $a } e { $b }
 react-by-3 = reação de { $a }, { $b } e { $c }
 react-by-more = { $count ->
+    [0] reação de { $a }, { $b }, { $c } e { $count } outras pessoas
     [one] reação de { $a }, { $b }, { $c } e { $count } outra pessoa
     [many] reação de { $a }, { $b }, { $c } e { $count } de outras pessoas
    *[other] reação de { $a }, { $b }, { $c } e { $count } outras pessoas
@@ -218,6 +229,7 @@ react-details = Clique com o botão direito para ver detalhes
 
 jump-present = Ir para o fim
 jump-new = { $count ->
+    [0] { $count } novas mensagens
     [one] { $count } nova mensagem
     [many] { $count } de novas mensagens
    *[other] { $count } novas mensagens

@@ -80,6 +80,7 @@ community-chat-options = Opções da conversa
 community-details-hide = Ocultar detalhes
 community-details-show = Mostrar detalhes
 community-member-count = { $count ->
+    [0] { $count } membros
     [one] { $count } membro
     [many] { $count } de membros
    *[other] { $count } membros
@@ -125,5 +126,5 @@ community-no-relays = Nenhum relay disponível para alojar a comunidade
 community-no-media-servers = Nenhum servidor Blossom configurado.
 community-first-channel = O primeiro canal da comunidade não pode ser eliminado
 community-empty-attachment = Anexo vazio
-community-signer-unavailable = Assinante indisponível: { $error }
+community-signer-unavailable = Assinador indisponível: { $error }
 community-upload-failed = Falha no envio: { $error }

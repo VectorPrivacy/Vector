@@ -19,11 +19,13 @@ invite-private-text = Revogar a última ligação de convite torna esta comunida
 invite-private-confirm = Tornar privada
 
 invite-sending = { $count ->
+    [0] A convidar { $count } pessoas…
     [one] A convidar { $count } pessoa…
     [many] A convidar { $count } de pessoas…
    *[other] A convidar { $count } pessoas…
 }
 invite-sent = { $count ->
+    [0] { $count } pessoas convidadas!
     [one] { $count } pessoa convidada!
     [many] { $count } de pessoas convidadas!
    *[other] { $count } pessoas convidadas!
@@ -36,11 +38,13 @@ invite-private = Privada
 invite-public-tip = Qualquer pessoa com uma ligação pode entrar
 invite-private-tip = Só por convite — sem ligações públicas
 invite-view-others = { $count ->
+    [0] Ver { $count } outros convites
     [one] Ver { $count } outro convite
     [many] Ver { $count } de outros convites
    *[other] Ver { $count } outros convites
 }
 invite-member-links = { $count ->
+    [0] { $name } tem { $count } ligações de convite ativas
     [one] { $name } tem { $count } ligação de convite ativa
     [many] { $name } tem { $count } de ligações de convite ativas
    *[other] { $name } tem { $count } ligações de convite ativas
@@ -51,6 +55,7 @@ invite-links-title = Ligações de convite
 invite-links-text = Qualquer pessoa com uma ligação pode entrar. Revogue todas as ligações para voltar a ser privada.
 invite-link-unlabelled = Convite · { $tail }
 invite-link-joins = { $count ->
+    [0] { $count } membros entraram por esta ligação
     [one] { $count } membro entrou por esta ligação
     [many] { $count } de membros entraram por esta ligação
    *[other] { $count } membros entraram por esta ligação

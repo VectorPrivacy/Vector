@@ -20,11 +20,13 @@ notify-unmute = Deixar de silenciar
 notify-muted-by-community = Silenciado pela comunidade
 notify-muted-until = até { $time }
 notify-mute-minutes = { $count ->
+    [0] Durante { $count } minutos
     [one] Durante { $count } minuto
     [many] Durante { $count } de minutos
    *[other] Durante { $count } minutos
 }
 notify-mute-hours = { $count ->
+    [0] Durante { $count } horas
     [one] Durante { $count } hora
     [many] Durante { $count } de horas
    *[other] Durante { $count } horas

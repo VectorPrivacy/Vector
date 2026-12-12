@@ -157,7 +157,7 @@ routing-port-range = Masukkan port dari 1 sampai 65535.
 
 routing-pref-not-loaded = Preferensi jaringan belum dimuat.
 routing-change-before-login = Jaringan hanya bisa diubah di sini sebelum masuk.
-routing-finish-signer = Selesaikan atau batalkan dulu koneksi penanda tangan.
+routing-finish-signer = Selesaikan atau batalkan dulu koneksi signer.
 routing-end-call = Akhiri panggilan untuk mengganti jaringan.
 routing-save-failed = Pilihan jaringan tidak bisa disimpan. Berlaku sampai Vector dimulai ulang.
 routing-alias-needs-network = Gunakan Tor atau I2P untuk memeriksa alamat ini.

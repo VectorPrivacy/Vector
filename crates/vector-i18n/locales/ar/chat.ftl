@@ -3,7 +3,7 @@
 day-today = اليوم
 day-yesterday = أمس
 
-typing-dm = يكتب...
+typing-dm = جارٍ الكتابة...
 
 typing-group = { $count ->
     [1] { $first } يكتب...
@@ -22,7 +22,7 @@ typing-strip = { $count ->
 hidden-blocked = رسالة محظورة
 hidden-unauthorized = ناشر غير مصرّح له
 hidden-no-send = نُشرت حيث لا يملك إذن الإرسال
-hidden-timed-out = أُرسلت أثناء الإيقاف المؤقت
+hidden-timed-out = أُرسلت أثناء التقييد المؤقت
 hidden-blocked-run = { $count ->
     [zero] لا رسائل محظورة
     [one] رسالة محظورة واحدة
@@ -69,7 +69,7 @@ compose-lock-blocked = ألغِ الحظر لإرسال الرسائل
 compose-lock-dissolved = تم حلّ هذا المجتمع.
 compose-lock-no-permission = لا يمكنك إرسال الرسائل في هذه القناة
 compose-lock-key-pending = مفتاحك للنشر هنا في الطريق
-compose-lock-timed-out = أنت موقوف مؤقتًا حتى { $until }
+compose-lock-timed-out = تم تقييدك مؤقتًا حتى { $until }
 
 chat-end-blocked = محظور: لن تصلك رسائل جديدة منه
 chat-end-dissolved = حلّ المالك هذا المجتمع.
@@ -105,8 +105,8 @@ wallpaper-bad-image = تعذّر استخدام هذه الصورة
 wallpaper-edit-mode = وضع التحرير مفعّل.
 wallpaper-static-title = خلفيات ثابتة فقط
 wallpaper-static-text = خلفيات Vector لا تتحرك. استخدمنا الإطار الأول من صورتك بدلًا من ذلك.
-wallpaper-hidden-title = خلفية الشاشة
-wallpaper-hidden-text = تم تعيين خلفيتك. لتتمكن من رؤيتها، فعّل <b>الإعدادات ← العرض ← خلفية الشاشة</b>.
+wallpaper-hidden-title = خلفية المحادثة
+wallpaper-hidden-text = تم تعيين خلفيتك. لتتمكن من رؤيتها، فعّل <b>الإعدادات ← العرض ← خلفية المحادثة</b>.
 wallpaper-not-sent = لم يتم إرسال الخلفية
 
 chat-notes = الملاحظات

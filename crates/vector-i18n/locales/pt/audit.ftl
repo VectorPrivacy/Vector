@@ -61,11 +61,13 @@ audit-message-unpin = { $actor } desafixou uma mensagem de { $author } em { $cha
 audit-pins-update = { $actor } alterou as mensagens fixadas em { $channel }
 audit-message-delete = { $actor } eliminou uma mensagem de { $author } em { $channel }
 audit-invite-create = { $count ->
+    [0] { $actor } criou { $count } ligações de convite
     [one] { $actor } criou uma ligação de convite
     [many] { $actor } criou { $count } de ligações de convite
    *[other] { $actor } criou { $count } ligações de convite
 }
 audit-invite-delete = { $count ->
+    [0] { $actor } revogou { $count } ligações de convite
     [one] { $actor } revogou uma ligação de convite
     [many] { $actor } revogou { $count } de ligações de convite
    *[other] { $actor } revogou { $count } ligações de convite
@@ -139,6 +141,7 @@ audit-detail-partial = O que veio antes disto foi compactado quando as chaves da
 
 audit-just-now = Agora mesmo
 audit-minutes-ago = { $count ->
+    [0] Há { $count } minutos
     [one] Há um minuto
     [many] Há { $count } de minutos
    *[other] Há { $count } minutos

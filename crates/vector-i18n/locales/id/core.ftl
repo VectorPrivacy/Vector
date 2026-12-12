@@ -347,7 +347,7 @@ core-community-only-set-permissions-hold = Hanya dapat mengatur izin yang dimili
 core-community-syncing-swaps-permissions-set = Sinkronisasi menukar izin yang tidak dapat diatur; minta orang yang bisa
 core-community-change-who-see-private = Tidak dapat mengubah siapa yang dapat melihat kanal privat ini: akun ini tidak memiliki akses ke sana.
 core-community-device-hold-channel-key = Perangkat ini tidak memegang kunci kanal itu
-core-community-active-signer-account = Penanda tangan aktif bukan akun ini
+core-community-active-signer-account = Signer aktif bukan akun ini
 core-community-roster-read-whole-no-key-delivered = Daftar anggota tidak dapat dibaca utuh; tidak ada kunci yang dikirim
 core-community-only-owner-moves-community = Hanya pemilik yang dapat memindahkan komunitas ke peran baru
 core-community-already-uses-new-roles = Komunitas ini sudah menggunakan peran baru
@@ -594,10 +594,10 @@ core-download-failed-save-download = Gagal menyimpan unduhan
 
 core-expiry-message-already-expired = Pesan itu sudah kedaluwarsa
 
-## Penanda tangan jarak jauh.
+## Signer jarak jauh.
 
 core-signer-network-changed-try-again = Jaringan berubah. Coba lagi.
-core-signer-connected-yet = Penanda tangan belum terhubung.
+core-signer-connected-yet = Signer belum terhubung.
 core-signer-invalid-bunker-url = URL bunker tidak valid: { $error }
 
 ## Sematan menu mulai.

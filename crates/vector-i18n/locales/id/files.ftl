@@ -4,7 +4,7 @@ file-not-sent = Belum terkirim
 file-sending = Mengirim…
 file-spoiler = Spoiler
 file-accept-to-view = Terima untuk melihat
-file-unavailable = Berkas Tidak Tersedia
+file-unavailable = File Tidak Tersedia
 file-download-failed = Unduhan Gagal
 file-resume-download = Lanjutkan Unduhan
 file-download = Unduh
@@ -33,11 +33,11 @@ file-app-online = { $count ->
    *[other] { $count } online
 }
 file-too-large-to-hold = Terlalu besar untuk ditahan tanpa disimpan
-file-already-downloading = Berkas ini sedang diunduh
+file-already-downloading = File ini sedang diunduh
 file-memory-full = Terlalu banyak media terbuka untuk menampilkan yang ini
-file-not-on-device = Berkas ini tidak ada lagi di perangkat ini
-file-save-failed = Gagal menyimpan berkas: { $error }
-file-save-mismatch = Gagal menyimpan berkas: isinya tidak terbaca sama seperti yang dikirim
-file-empty = Berkas kosong (0 byte)
-file-metadata-failed = Gagal membaca metadata berkas: { $error }
-file-read-failed = Gagal membaca berkas: { $error }
+file-not-on-device = File ini tidak ada lagi di perangkat ini
+file-save-failed = Gagal menyimpan file: { $error }
+file-save-mismatch = Gagal menyimpan file: isinya tidak terbaca sama seperti yang dikirim
+file-empty = File kosong (0 byte)
+file-metadata-failed = Gagal membaca metadata file: { $error }
+file-read-failed = Gagal membaca file: { $error }

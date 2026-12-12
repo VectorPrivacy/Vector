@@ -13,7 +13,7 @@ audio-lyrics-hide = 隐藏歌词
 audio-cover-art = 查看封面
 
 audio-album-stats = { $count ->
-   *[other] { $count } 首歌 · { $minutes } 分钟
+   *[other] { $count } 首歌 · { $minutes }分钟
 }
 audio-album-songs = { $count ->
    *[other] { $count } 首歌

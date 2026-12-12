@@ -105,22 +105,22 @@ chat-menu-wallpaper-remove = 移除壁纸
 self-destruct-permanent = 永久
 self-destruct-channel = 频道计时（{ $duration }）
 self-destruct-years = { $count ->
-   *[other] { $count } 年
+   *[other] { $count }年
 }
 self-destruct-weeks = { $count ->
-   *[other] { $count } 周
+   *[other] { $count }周
 }
 self-destruct-days = { $count ->
-   *[other] { $count } 天
+   *[other] { $count }天
 }
 self-destruct-hours = { $count ->
-   *[other] { $count } 小时
+   *[other] { $count }小时
 }
 self-destruct-minutes = { $count ->
-   *[other] { $count } 分钟
+   *[other] { $count }分钟
 }
 self-destruct-seconds = { $count ->
-   *[other] { $count } 秒
+   *[other] { $count }秒
 }
 
 chat-timeline = 消息

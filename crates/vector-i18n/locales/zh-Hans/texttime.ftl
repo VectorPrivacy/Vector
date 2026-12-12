@@ -1,40 +1,40 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
 time-relative-now = 现在
 time-in-seconds = { $count ->
-   *[other] { $count } 秒后
+   *[other] { $count }秒后
 }
 time-in-minutes = { $count ->
-   *[other] { $count } 分钟后
+   *[other] { $count }分钟后
 }
 time-in-hours = { $count ->
-   *[other] { $count } 小时后
+   *[other] { $count }小时后
 }
 time-in-days = { $count ->
-   *[other] { $count } 天后
+   *[other] { $count }天后
 }
 time-in-months = { $count ->
-   *[other] { $count } 个月后
+   *[other] { $count }个月后
 }
 time-in-years = { $count ->
-   *[other] { $count } 年后
+   *[other] { $count }年后
 }
 time-ago-seconds = { $count ->
-   *[other] { $count } 秒前
+   *[other] { $count }秒前
 }
 time-ago-minutes = { $count ->
-   *[other] { $count } 分钟前
+   *[other] { $count }分钟前
 }
 time-ago-hours = { $count ->
-   *[other] { $count } 小时前
+   *[other] { $count }小时前
 }
 time-ago-days = { $count ->
-   *[other] { $count } 天前
+   *[other] { $count }天前
 }
 time-ago-months = { $count ->
-   *[other] { $count } 个月前
+   *[other] { $count }个月前
 }
 time-ago-years = { $count ->
-   *[other] { $count } 年前
+   *[other] { $count }年前
 }
 time-date-at = { $date } { $time }
 time-date-at-zone = { $date } { $time } { $zone }

@@ -3,7 +3,7 @@
 chats-archived = आर्काइव की गई चैट
 
 chats-mark-read = पढ़ा हुआ मार्क करें
-chats-mark-unread = अनपढ़ा मार्क करें
+chats-mark-unread = अपठित मार्क करें
 chats-pin = पिन करें
 chats-unpin = अनपिन करें
 chats-archive = आर्काइव करें
@@ -59,4 +59,4 @@ chats-get-started-text = अपनी पहली प्राइवेट च�
 welcome-pick = शुरू करने के लिए कोई बातचीत चुनें
 welcome-title = Vector में आपका स्वागत है!
 welcome-text = Vector के बारे में जानने, प्राइवेसी पर बात करने और नए दोस्त बनाने के लिए <link>पब्लिक कम्युनिटी से जुड़ें</link>।
-badge-unread = अनपढ़े मैसेज
+badge-unread = अपठित मैसेज

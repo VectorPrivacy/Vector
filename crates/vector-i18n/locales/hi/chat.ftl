@@ -27,9 +27,9 @@ hidden-blocked-run = { $count ->
 }
 hidden-hide = { $what } · छिपाएँ
 
-system-left = <b>{ $name }</b> चले गए
-system-joined = <b>{ $name }</b> जुड़ गए
-system-joined-via = <b>{ $name }</b> { $link } के ज़रिए जुड़ गए
+system-left = <b>{ $name }</b> ने छोड़ दिया
+system-joined = <b>{ $name }</b> ने जॉइन किया
+system-joined-via = <b>{ $name }</b> ने { $link } के ज़रिए जॉइन किया
 system-removed = <b>{ $name }</b> को हटा दिया गया
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> ने वॉलपेपर बदला
@@ -70,7 +70,7 @@ chat-mute-failed = म्यूट
 
 unread-jump-syncing = सिंक हो रहा है…
 unread-jump-syncing-percent = सिंक हो रहा है… { $percent }%
-unread-jump-unreachable = पहले अनपढ़े मैसेज तक नहीं पहुँच सके।
+unread-jump-unreachable = पहले अपठित मैसेज तक नहीं पहुँच सके।
 
 emoji-unavailable-title = इमोजी उपलब्ध नहीं
 emoji-unavailable-text = यह इमोजी लोड नहीं हो सका (हो सकता है होस्ट ऑफ़लाइन हो, या फ़ाइल हटा दी गई हो)।
@@ -140,7 +140,7 @@ chat-start-channel-alone = यह चैनल की बिल्कुल श�
 chat-start-limited = यह आपकी हिस्ट्री की शुरुआत है।
 chat-start-notes = यह आपके नोट्स की शुरुआत है।
 chat-start-dm = यह आपकी बातचीत की शुरुआत है।
-unread-jump-lots = बहुत सारी अनपढ़ी हिस्ट्री है: लोड करते रहें?
+unread-jump-lots = बहुत सारी अपठित हिस्ट्री है: लोड करते रहें?
 unread-jump-count = { NUMBER($count) }+ नए मैसेज
 
 request-title = मैसेज रिक्वेस्ट

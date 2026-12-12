@@ -7,6 +7,7 @@ search-indexing = A ler as suas mensagens…
 search-none = Sem resultados
 search-none-hint = Tente menos palavras ou retire um filtro.
 search-results = { $count ->
+    [0] { $count } resultados
     [one] { $count } resultado
     [many] { $count } de resultados
    *[other] { $count } resultados
@@ -34,7 +35,7 @@ search-today = Hoje
 search-yesterday = Ontem
 search-date-hint = Uma data, como 2026-11-18, 2026-11 ou 2026
 search-remove-filter = Remover filtro
-search-you = Tu
+search-you = Eu
 search-in-chat = Pesquisar na conversa
 search-mini-messages = Mensagens
 search-mini = Pesquisar

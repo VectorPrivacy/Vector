@@ -1,7 +1,7 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
 presence-online = آن لائن
-presence-idle = دور
+presence-idle = غیر حاضر
 presence-dnd = ڈسٹرب نہ کریں
 presence-invisible = غیر مرئی
 presence-offline = آف لائن
@@ -34,10 +34,10 @@ presence-block-shared-keep = دکھاتے رہیں
 settings-section-presence = حالت اور سرگرمی
     .keys = حالت آن لائن دور مصروف ڈسٹرب نہ کریں غیر مرئی سرگرمی کھیل سن رہے موسیقی گیم ڈاٹ presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = نجی موڈ
-settings-toggle-presence-playing-contacts = رابطوں کو دکھائیں کہ میں کیا کھیل رہا ہوں
-settings-toggle-presence-playing-communities = کمیونٹیز کو دکھائیں کہ میں کیا کھیل رہا ہوں
-settings-toggle-presence-listening-contacts = رابطوں کو دکھائیں کہ میں کیا سن رہا ہوں
-settings-toggle-presence-listening-communities = کمیونٹیز کو دکھائیں کہ میں کیا سن رہا ہوں
+settings-toggle-presence-playing-contacts = رابطوں کو میری گیم سرگرمی دکھائیں
+settings-toggle-presence-playing-communities = کمیونٹیز کو میری گیم سرگرمی دکھائیں
+settings-toggle-presence-listening-contacts = رابطوں کو میری سننے کی سرگرمی دکھائیں
+settings-toggle-presence-listening-communities = کمیونٹیز کو میری سننے کی سرگرمی دکھائیں
 settings-toggle-presence-voice-contacts = جب میں وائس چینل میں ہوں تو رابطوں کو دکھائیں
 settings-toggle-presence-voice-communities = جب میں وائس چینل میں ہوں تو کمیونٹیز کو دکھائیں
 settings-toggle-presence-dmcall-contacts = جب میں براہِ راست پیغام کی کال میں ہوں تو رابطوں کو دکھائیں
@@ -47,7 +47,7 @@ settings-toggle-presence-device = دکھائیں کہ میں کس ڈیوائس �
 settings-presence-audience = آپ کی حالت کون دیکھتا ہے
 settings-presence-audience-public = رابطے اور کمیونٹیز
 settings-presence-audience-private = صرف رابطے
-settings-presence-doing = دکھائیں کہ میں کیا کر رہا ہوں
+settings-presence-doing = میری سرگرمی دکھائیں
 settings-presence-contacts = رابطے
 settings-presence-communities = کمیونٹیز
 settings-presence-playing = کھیل رہے ہیں

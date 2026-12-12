@@ -72,5 +72,5 @@ miniapp-public-title = { $app } को पब्लिक करें?
 miniapp-public-text = जो भी आपकी प्रोफ़ाइल देखता है वह जुड़कर खेल सकता है, और वे भी जिन्हें वे इन्वाइट आगे भेजें। यह तब तक पब्लिक रहता है जब तक आप इसे बंद न करें; प्राइवेट गेम के लिए नया गेम शुरू करें।
 miniapp-public-confirm = पब्लिक करें
 miniapp-public-failed = गेम को पब्लिक नहीं किया जा सका
-miniapp-ask-to-join = क्या मैं आपके { $app } गेम में आ सकता हूँ? 🎮
+miniapp-ask-to-join = क्या मैं आपके { $app } गेम में आ सकूँ? 🎮
 miniapp-asked-to-join = { $name } से आपको इन्वाइट करने को कहा गया

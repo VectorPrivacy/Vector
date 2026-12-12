@@ -124,7 +124,7 @@ audit-detail-partial = 社区密钥轮换时，此前的记录已被压缩，因
 
 audit-just-now = 刚刚
 audit-minutes-ago = { $count ->
-   *[other] { $count } 分钟前
+   *[other] { $count }分钟前
 }
 audit-today-at = 今天 { $time }
 audit-yesterday-at = 昨天 { $time }

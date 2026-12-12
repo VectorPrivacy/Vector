@@ -86,8 +86,8 @@ community-member-count = { $count ->
 
 ## Unread hints
 
-community-unread-messages = अनपढ़े मैसेज
-community-unread-mentions = अनपढ़े मेंशन
+community-unread-messages = अपठित मैसेज
+community-unread-mentions = अपठित मेंशन
 
 ## The member list
 

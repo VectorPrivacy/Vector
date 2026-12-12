@@ -4,7 +4,7 @@ search-placeholder-in = البحث في { $chat }
 search-placeholder-everything = البحث في الدردشات والرسائل
 search-indexing = جارٍ قراءة رسائلك…
 search-none = لا نتائج
-search-none-hint = جرّب كلمات أقل، أو أزل مرشحاً.
+search-none-hint = جرّب كلمات أقل، أو أزل مرشحًا.
 search-results = { $count ->
     [zero] لا نتائج
     [one] نتيجة واحدة

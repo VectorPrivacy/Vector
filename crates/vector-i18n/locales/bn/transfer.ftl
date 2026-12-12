@@ -1,6 +1,6 @@
 ### bn: machine-drafted, awaiting review by native speakers.
 transfer-approve-title = স্থানান্তর অনুমোদন করুন
-transfer-approve-pin = নতুন ডিভাইসে এই অ্যাকাউন্ট পাঠাতে আপনার পিন দিন।
+transfer-approve-pin = নতুন ডিভাইসে এই অ্যাকাউন্ট পাঠাতে আপনার পিন কোড দিন।
 transfer-approve-password = নতুন ডিভাইসে এই অ্যাকাউন্ট পাঠাতে আপনার পাসওয়ার্ড দিন।
 transfer-title-match = সংখ্যাটি মিলিয়ে দেখুন
 transfer-title-approve = নতুন ডিভাইসে সাইন ইন করবেন?

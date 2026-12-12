@@ -15,6 +15,7 @@ daterange-pick-end = Agora escolhe o último dia
 daterange-month = { $month } de { $year }
 daterange-span = { $from } – { $to }
 daterange-day-hover = { $date }: { $count ->
+    [0] { $count } mensagens
     [one] { $count } mensagem
     [many] { $count } de mensagens
    *[other] { $count } mensagens

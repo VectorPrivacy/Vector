@@ -28,11 +28,13 @@ policies-builtin-running = A vigiar vagas de raids · em execução
 policies-builtin-replaced = Substituída pela sua própria versão abaixo.
 policies-inspect = Ver as regras
 policies-active = { $count ->
+    [0] { $count } regras · ativas
     [one] { $count } regra · ativa
     [many] { $count } de regras · ativas
    *[other] { $count } regras · ativas
 }
 policies-paused = { $count ->
+    [0] { $count } regras · em pausa
     [one] { $count } regra · em pausa
     [many] { $count } de regras · em pausa
    *[other] { $count } regras · em pausa
@@ -63,16 +65,19 @@ policies-preview-head = Nos últimos 7 dias isto teria sinalizado { $count ->
    *[other] <b>{ $cited }</b> mensagens
 }.
 policies-preview-nothing = { $count ->
+    [0] Verificada com { $count } mensagens, e nada acionou esta regra. Normalmente é boa notícia, mas também significa que a pré-visualização não consegue dizer se a regra funciona. Experimente uma palavra que saiba que alguém já usou.
     [one] Verificada com { $count } mensagem, e nada acionou esta regra. Normalmente é boa notícia, mas também significa que a pré-visualização não consegue dizer se a regra funciona. Experimente uma palavra que saiba que alguém já usou.
     [many] Verificada com { $count } de mensagens, e nada acionou esta regra. Normalmente é boa notícia, mas também significa que a pré-visualização não consegue dizer se a regra funciona. Experimente uma palavra que saiba que alguém já usou.
    *[other] Verificada com { $count } mensagens, e nada acionou esta regra. Normalmente é boa notícia, mas também significa que a pré-visualização não consegue dizer se a regra funciona. Experimente uma palavra que saiba que alguém já usou.
 }
 policies-shielded-name = { $count ->
+    [0] { $name } ({ $count } msgs)
     [one] { $name } ({ $count } msg)
     [many] { $name } ({ $count } de msgs)
    *[other] { $name } ({ $count } msgs)
 }
 policies-shielded = { $count ->
+    [0] { $count } membros fiáveis também corresponderam a esta regra e só foram poupados pela sua reputação: { $names }. Se esta regra se destina a raiders, está a apanhar conversa normal.
     [one] { $count } membro fiável também correspondeu a esta regra e só foi poupado pela sua reputação: { $names }. Se esta regra se destina a raiders, está a apanhar conversa normal.
     [many] { $count } de membros fiáveis também corresponderam a esta regra e só foram poupados pela sua reputação: { $names }. Se esta regra se destina a raiders, está a apanhar conversa normal.
    *[other] { $count } membros fiáveis também corresponderam a esta regra e só foram poupados pela sua reputação: { $names }. Se esta regra se destina a raiders, está a apanhar conversa normal.

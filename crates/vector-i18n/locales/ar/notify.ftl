@@ -2,7 +2,7 @@
 notify-new-message = رسالة جديدة
 notify-someone = شخص ما
 notify-you-have-a-new-message = لديك رسالة جديدة
-notify-web-offer-text = يمكن لـ Vector إعلامك عند وصول الرسائل أثناء عمله في الخلفية.<br><br>يمكنك تغيير هذا لاحقاً من الإعدادات.
+notify-web-offer-text = يمكن لـ Vector إعلامك عند وصول الرسائل أثناء عمله في الخلفية.<br><br>يمكنك تغيير هذا لاحقًا من الإعدادات.
 notify-web-allow = سماح
 notify-settings = إعدادات الإشعارات
 notify-unavailable = إعدادات الإشعارات غير متاحة

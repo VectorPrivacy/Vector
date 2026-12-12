@@ -16,7 +16,7 @@ voice-muted-by-mod = Silenciado por um moderador
 voice-deafened = Ensurdecido
 voice-deafened-by-mod = Ensurdecido por um moderador
 voice-live = Em direto
-voice-you = Tu
+voice-you = Eu
 voice-stage-compact = Mostrar só os rostos
 voice-stage-minimise = Recolher numa linha
 voice-stage-expand = Mostrar a chamada toda
@@ -48,12 +48,14 @@ voice-bigger = Maior
 voice-hide = Ocultar
 voice-nobody = Ainda ninguém está aqui
 voice-in-call = { $count ->
+    [0] { $count } na chamada
     [one] { $count } na chamada
     [many] { $count } de pessoas na chamada
    *[other] { $count } na chamada
 }
 voice-sharing = A partilhar o seu ecrã
 voice-sharing-watched = { $count ->
+    [0] A partilhar o seu ecrã · { $count } a ver
     [one] A partilhar o seu ecrã · { $count } a ver
     [many] A partilhar o seu ecrã · { $count } de pessoas a ver
    *[other] A partilhar o seu ecrã · { $count } a ver
@@ -64,6 +66,7 @@ voice-unstable-tip = A maioria das suas ligações está lenta ou a perder pacot
 voice-no-audio = Sem áudio
 voice-waiting = A aguardar os outros · { $time }
 voice-in-call-time = { $count ->
+    [0] { $count } na chamada · { $time }
     [one] { $count } na chamada · { $time }
     [many] { $count } de pessoas na chamada · { $time }
    *[other] { $count } na chamada · { $time }

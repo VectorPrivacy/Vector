@@ -19,7 +19,7 @@ msg-save-file = فائل محفوظ کریں
 msg-copy-markdown = (مارک ڈاؤن)
 msg-reveal = فولڈر میں دکھائیں
 msg-share = شیئر کریں
-msg-mark-unread = غیر پڑھا نشان زد کریں
+msg-mark-unread = نہ پڑھا ہوا نشان زد کریں
 msg-copy-link = لنک کاپی کریں
 
 msg-link-copied = پیغام کا لنک کاپی ہو گیا

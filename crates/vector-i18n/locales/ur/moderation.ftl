@@ -1,5 +1,5 @@
 ### ur: machine-drafted, awaiting review by native speakers.
-### ماڈریشن کنسول: اس کے اراکین، ریڈ کی وارننگ، اور ہٹانے اور پابندی کی کارروائیاں۔
+### ماڈریشن کنسول: اس کے اراکین، یلغار کی وارننگ، اور ہٹانے اور پابندی کی کارروائیاں۔
 
 ## Header and tabs
 
@@ -18,22 +18,22 @@ moderation-search = اراکین تلاش کریں...
 
 moderation-ago-unknown = نامعلوم
 # $count is a number of seconds.
-moderation-ago-seconds = { $count }s
+moderation-ago-seconds = { $count } سیکنڈ
 # $count is a number of minutes.
-moderation-ago-minutes = { $count }m
+moderation-ago-minutes = { $count } منٹ
 # $count is a number of hours.
-moderation-ago-hours = { $count }h
+moderation-ago-hours = { $count } گھنٹے
 # $count is a number of days.
-moderation-ago-days = { $count }d
+moderation-ago-days = { $count } دن
 # $count is a number of years, with one decimal place.
-moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) }y
+moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) } سال
 
 ## The raid warning
 
 # $count is how many accounts look like raiders.
 moderation-raid = { $count ->
-    [one] ریڈ: { $count } اکاؤنٹ نشان زد۔
-   *[other] ریڈ: { $count } اکاؤنٹس نشان زد۔
+    [one] یلغار: { $count } اکاؤنٹ نشان زد۔
+   *[other] یلغار: { $count } اکاؤنٹس نشان زد۔
 }
 # $count is how many accounts posted the same thing, $sample the start of what they posted.
 moderation-raid-cohort = { $count } نے “{ $sample }” پوسٹ کیا۔

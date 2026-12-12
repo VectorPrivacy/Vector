@@ -21,10 +21,10 @@ chats-preview-members = { $count ->
     [one] { $count } সদস্য
    *[other] { $count } সদস্য
 }
-chats-preview-file = একটি ফাইল পাঠিয়েছে
+chats-preview-file = একটি ফাইল পাঠিয়েছেন
 chats-preview-sending = পাঠানো হচ্ছে...
-chats-preview-payment = একটি PIVX পেমেন্ট পাঠিয়েছে
-chats-preview-sent = { $kind } পাঠিয়েছে
+chats-preview-payment = একটি PIVX পেমেন্ট পাঠিয়েছেন
+chats-preview-sent = { $kind } পাঠিয়েছেন
 chats-preview-invite = কমিউনিটি আমন্ত্রণ
 chats-preview-mine = আপনি: { $body }
 

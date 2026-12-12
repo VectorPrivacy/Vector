@@ -85,6 +85,7 @@ roles-owner = Proprietário
 roles-none = Ainda não há cargos. Crie um para começar a dar permissões aos membros.
 roles-unnamed = Cargo sem nome
 roles-held = { $count ->
+    [0] { $count } membros
     [one] { $count } membro
     [many] { $count } de membros
    *[other] { $count } membros

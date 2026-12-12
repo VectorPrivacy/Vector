@@ -1,7 +1,7 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
 bot-failed = यह इंटरैक्शन विफल रहा
-bot-rate-limited = धीरे: बहुत ज़्यादा बार दबाया गया
+bot-rate-limited = रुकिए: बहुत बार दबाया गया
 bot-gone = वह बटन अब मौजूद नहीं है
 bot-only-you = यह सिर्फ़ आपको दिखता है
 bot-dismiss = मैसेज हटाएँ

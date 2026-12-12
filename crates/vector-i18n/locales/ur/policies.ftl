@@ -27,7 +27,7 @@ policies-save-failed = پالیسی محفوظ نہیں ہو سکی
 ## The policy list
 
 policies-builtin = Vector کے ڈیفالٹس
-policies-builtin-running = ریڈ کی لہروں پر نظر · چل رہا ہے
+policies-builtin-running = یلغار کی لہروں پر نظر · چل رہا ہے
 policies-builtin-replaced = نیچے آپ کے اپنے ورژن سے بدل دیا گیا۔
 policies-inspect = اصول دیکھیں
 # $count is how many rules the policy has.
@@ -80,8 +80,8 @@ policies-shielded-name = { $count ->
 }
 # $count is how many trusted members matched, $names who, separated by commas.
 policies-shielded = { $count ->
-    [one] { $count } قابلِ اعتماد رکن بھی اس اصول سے مطابقت رکھتا تھا اور صرف اپنی حیثیت کی وجہ سے بچا: { $names }۔ اگر یہ اصول ریڈرز کے لیے ہے تو یہ عام گفتگو کو پکڑ رہا ہے۔
-   *[other] { $count } قابلِ اعتماد اراکین بھی اس اصول سے مطابقت رکھتے تھے اور صرف اپنی حیثیت کی وجہ سے بچے: { $names }۔ اگر یہ اصول ریڈرز کے لیے ہے تو یہ عام گفتگو کو پکڑ رہا ہے۔
+    [one] { $count } قابلِ اعتماد رکن بھی اس اصول سے مطابقت رکھتا تھا اور صرف اپنی حیثیت کی وجہ سے بچا: { $names }۔ اگر یہ اصول حملہ آوروں کے لیے ہے تو یہ عام گفتگو کو پکڑ رہا ہے۔
+   *[other] { $count } قابلِ اعتماد اراکین بھی اس اصول سے مطابقت رکھتے تھے اور صرف اپنی حیثیت کی وجہ سے بچے: { $names }۔ اگر یہ اصول حملہ آوروں کے لیے ہے تو یہ عام گفتگو کو پکڑ رہا ہے۔
 }
 # $rules names the rules the preview couldn't check, separated by commas.
 policies-unchecked = یہاں جانچا نہیں گیا: { $rules }

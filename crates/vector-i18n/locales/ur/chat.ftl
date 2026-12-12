@@ -60,7 +60,7 @@ chat-end-dissolved = یہ کمیونٹی مالک نے ختم کر دی۔
 chat-end-dissolved-named = { $name } کو مالک نے ختم کر دیا۔
 
 wallpaper-remove-title = وال پیپر ہٹائیں؟
-wallpaper-remove-text = اس سے وال پیپر ہٹ جائے گا اور ڈیفالٹ تھیم بحال ہو جائے گی۔ یہ تبدیلی آپ کے رابطے اور آپ کے دوسرے آلات پر بھی مطابقت پذیر ہوتی ہے۔
+wallpaper-remove-text = اس سے وال پیپر ہٹ جائے گا اور ڈیفالٹ تھیم بحال ہو جائے گی۔ یہ تبدیلی آپ کے رابطے اور آپ کی دوسری ڈیوائسز پر بھی مطابقت پذیر ہوتی ہے۔
 wallpaper-uploading = اپ لوڈ ہو رہا ہے…
 wallpaper-uploading-percent = اپ لوڈ ہو رہا ہے… { $percent }%
 

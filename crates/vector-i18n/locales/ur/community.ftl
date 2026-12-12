@@ -78,8 +78,8 @@ go-broken = وہ لنک ٹوٹا ہوا ہے
 go-not-member = آپ اس کمیونٹی میں نہیں ہیں
 go-channel-unavailable = وہ چینل آپ کے لیے دستیاب نہیں
 go-message-deleted = وہ پیغام حذف کر دیا گیا
-go-message-not-yet = وہ پیغام ابھی اس آلے پر نہیں ہے
-go-message-missing = وہ پیغام اس آلے پر نہیں ہے
+go-message-not-yet = وہ پیغام ابھی اس ڈیوائس پر نہیں ہے
+go-message-missing = وہ پیغام اس ڈیوائس پر نہیں ہے
 
 ## A channel row's buttons, and the header's
 

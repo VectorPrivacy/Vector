@@ -5,6 +5,6 @@ tray-open = Vector खोलें
 tray-hide = Vector छिपाएँ
 tray-quit = Vector बंद करें
 tray-unread = { $count ->
-    [one] { $count } अनपढ़ा मैसेज
-   *[other] { $count } अनपढ़े मैसेज
+    [one] { $count } अपठित मैसेज
+   *[other] { $count } अपठित मैसेज
 }

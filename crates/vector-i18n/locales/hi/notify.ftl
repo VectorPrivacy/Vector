@@ -30,4 +30,4 @@ notify-mute-hours = { $count ->
     [one] { $count } घंटे के लिए
    *[other] { $count } घंटे के लिए
 }
-notify-mute-forever = जब तक मैं वापस चालू न करूँ
+notify-mute-forever = जब तक वापस चालू न करें

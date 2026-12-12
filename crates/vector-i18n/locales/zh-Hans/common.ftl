@@ -43,19 +43,19 @@ copy-id-channel = 复制频道 ID
     .done = 已复制频道 ID
 
 time-seconds = { $count ->
-   *[other] { $count } 秒
+   *[other] { $count }秒
 }
 time-minutes = { $count ->
-   *[other] { $count } 分钟
+   *[other] { $count }分钟
 }
 time-hours = { $count ->
-   *[other] { $count } 小时
+   *[other] { $count }小时
 }
 time-days = { $count ->
-   *[other] { $count } 天
+   *[other] { $count }天
 }
 time-weeks = { $count ->
-   *[other] { $count } 周
+   *[other] { $count }周
 }
 
 countdown-days = { $days }天{ $hours }小时

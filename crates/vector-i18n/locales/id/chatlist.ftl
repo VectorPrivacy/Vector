@@ -10,7 +10,7 @@ chats-mark-read = Tandai Sudah Dibaca
 chats-mark-unread = Tandai Belum Dibaca
 # Pins the chat to the top of the list.
 chats-pin = Sematkan
-chats-unpin = Lepas Semat
+chats-unpin = Lepas Sematan
 chats-archive = Arsipkan
 chats-unarchive = Batal Arsip
 chats-block = Blokir

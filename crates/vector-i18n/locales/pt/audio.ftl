@@ -13,11 +13,13 @@ audio-lyrics-hide = Ocultar letra
 audio-cover-art = Ver capa
 
 audio-album-stats = { $count ->
+    [0] { $count } músicas · { $minutes } min
     [one] { $count } música · { $minutes } min
     [many] { $count } de músicas · { $minutes } min
    *[other] { $count } músicas · { $minutes } min
 }
 audio-album-songs = { $count ->
+    [0] { $count } músicas
     [one] { $count } música
     [many] { $count } de músicas
    *[other] { $count } músicas
@@ -27,6 +29,7 @@ audio-repeat = Repetir
 audio-repeat-one = Repetir uma
 audio-repeat-all = Repetir todas
 audio-show-all = { $count ->
+    [0] Mostrar todas as { $count } músicas
     [one] Mostrar { $count } música
     [many] Mostrar { $count } de músicas
    *[other] Mostrar todas as { $count } músicas

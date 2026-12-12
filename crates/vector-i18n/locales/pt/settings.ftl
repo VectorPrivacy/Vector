@@ -41,7 +41,7 @@ settings-section-clock = Relógio
 settings-section-storage = Armazenamento
     .keys = armazenamento utilização espaço limpar transferência automática limite galeria mostrar guardar manter ficheiros sem encriptação multimédia qualidade de vídeo compressão comprimir storage usage clear auto-download download limit gallery show save keep files unencrypted media video quality compression compress
 settings-section-security = Segurança
-    .keys = segurança pin palavra-passe senha biometria assinante bunker encriptação chave bloqueio automático inatividade ausente oculto minimizar security password biometric signer encryption key auto-lock autolock lock idle timeout inactivity away hidden minimise
+    .keys = segurança pin palavra-passe senha biometria assinador bunker encriptação chave bloqueio automático inatividade ausente oculto minimizar security password biometric signer encryption key auto-lock autolock lock idle timeout inactivity away hidden minimise
 settings-section-updates = Atualizações
     .keys = atualizações versão lançamento novidades transferir instalar updates version release changelog download install
 settings-section-advanced = Avançado
@@ -166,7 +166,7 @@ settings-perf-rest-60 = 1 minuto
 settings-perf-rest-300 = 5 minutos
 settings-perf-rest-900 = 15 minutos
 settings-perf-models = Modelos de voz e tradução
-settings-perf-models-soon = Descarregar cedo
+settings-perf-models-soon = Libertar cedo
 settings-perf-models-default = Equilibrado
 settings-perf-models-later = Manter carregados mais tempo
 
@@ -275,7 +275,7 @@ settings-relay-disconnected = Desligado
 settings-relay-terminated = Terminado
 settings-relay-shutdown = Encerrado
 settings-relay-banned = Banido
-settings-relay-sleeping = Em suspensão
+settings-relay-sleeping = Adormecido
 settings-relay-disabled = Desativado
 settings-server-online = Online
 settings-server-offline = Offline
@@ -296,16 +296,16 @@ settings-clock-fast = Os seus relays indicam que o relógio deste dispositivo es
 
 ## Security
 
-settings-signer = Assinante remoto
+settings-signer = Assinador remoto
 settings-signer-reauthorize = Autorizar novamente
-settings-signer-key = Chave do assinante
+settings-signer-key = Chave do assinador
 settings-signer-note = A sua chave de identidade está na sua aplicação de assinatura. O Vector guarda apenas uma chave de emparelhamento do dispositivo.
-settings-signer-offline = Assinante offline
+settings-signer-offline = Assinador offline
 settings-signer-offline-note = A sua chave de identidade fica na sua aplicação de assinatura. O Vector não guarda nada neste dispositivo.
-settings-signer-reauthorized = Assinante autorizado novamente.
-settings-signer-not-offline = Esta não é uma conta com assinante offline.
+settings-signer-reauthorized = Assinador autorizado novamente.
+settings-signer-not-offline = Esta não é uma conta com assinador offline.
 settings-signer-app-missing = Não está instalada nenhuma aplicação de assinatura compatível. Instale o Amber e tente novamente.
-settings-signer-other-identity = O assinante devolveu uma identidade diferente da desta conta. Termine a sessão e volte a adicionar a conta para usar outra identidade.
+settings-signer-other-identity = O assinador devolveu uma identidade diferente da desta conta. Termine a sessão e volte a adicionar a conta para usar outra identidade.
 settings-encryption = Encriptação local
 settings-change-password = Alterar palavra-passe
 settings-change-pin = Alterar PIN
@@ -425,12 +425,13 @@ settings-storage-delete-failed-text = Não foi possível eliminar: { $error }
 settings-storage-clear-failed-text = Não foi possível limpar o armazenamento: { $error }
 settings-storage-progress = { $done } de { $total }
 settings-storage-clear-title = Limpar armazenamento?
-settings-storage-clear-text = Elimine os ficheiros desta conta, bem como a cache. Isto não pode ser anulado.
+settings-storage-clear-text = Elimina os ficheiros desta conta, bem como a cache. Isto não pode ser anulado.
 settings-keep-files = Manter ficheiros
 settings-keep-downloading = Transferências em curso
 settings-keep-downloading-text = Desative isto quando as transferências terminarem.
 settings-keep-stop-title = Deixar de manter ficheiros?
 settings-keep-stop-text = { $count ->
+    [0] { $count } ficheiros guardados ({ $size }) serão eliminados deste dispositivo. Voltam a ser carregados quando os abrir.
     [one] { $count } ficheiro guardado ({ $size }) será eliminado deste dispositivo. Volta a ser carregado quando o abrir.
     [many] { $count } de ficheiros guardados ({ $size }) serão eliminados deste dispositivo. Voltam a ser carregados quando os abrir.
    *[other] { $count } ficheiros guardados ({ $size }) serão eliminados deste dispositivo. Voltam a ser carregados quando os abrir.
@@ -450,6 +451,7 @@ settings-sound-too-long-text = Os sons de notificação têm de ter 10 segundos 
 
 settings-link-copied = Ligação das definições copiada
 settings-logs-copied = { $count ->
+    [0] Copiadas { $count } entradas de registo para a área de transferência
     [one] Copiada { $count } entrada de registo para a área de transferência
     [many] Copiadas { $count } de entradas de registo para a área de transferência
    *[other] Copiadas { $count } entradas de registo para a área de transferência
@@ -459,7 +461,7 @@ settings-voice-download-failed = Falha na transferência: { $error }
 settings-voice-delete-title = Eliminar modelo?
 settings-voice-delete-text = Tem a certeza de que quer eliminar o modelo "{ $model }"? Isto liberta espaço em disco, mas terá de o transferir novamente para o usar.
 settings-mic-test-stopped = O teste do microfone parou
-settings-logout-title = Vai ficar incógnito?
+settings-logout-title = Passar a incógnito?
 settings-logout-text = Terminar sessão no Vector apaga por completo a base de dados, <b>certifique-se de que tem uma cópia de segurança das suas chaves antes de terminar a sessão!</b><br><br>Dito isto, quer continuar?
 
 ## Installing an update in the app

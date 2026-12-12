@@ -8,6 +8,6 @@ bot-dismiss = 关闭消息
 bot-load-picture = 从 { $host } 加载图片
 bot-link = 打开 { $url }
 bot-form-submit = 提交
-bot-form-sending = 发送中...
+bot-form-sending = 发送中…
 bot-form-unsupported = 此处暂不支持该字段
 bot-menu-done = 完成

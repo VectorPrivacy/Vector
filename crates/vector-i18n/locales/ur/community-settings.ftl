@@ -107,7 +107,7 @@ community-settings-clear = صاف کریں
 community-settings-audit-reading = اس کمیونٹی کی تاریخ پڑھی جا رہی ہے…
 community-settings-audit-empty = یہاں ابھی تک کچھ نہیں ہوا۔
 community-settings-show-more = مزید دکھائیں
-community-settings-audit-compacted = کلید کی تبدیلی سے پہلے کی کچھ تاریخ، جس کا یہ آلہ حصہ نہیں تھا، واپس پڑھی نہیں جا سکتی۔
+community-settings-audit-compacted = کلید کی تبدیلی سے پہلے کی کچھ تاریخ، جس کی یہ ڈیوائس رکن نہیں تھی، واپس پڑھی نہیں جا سکتی۔
 community-settings-sync-report = سنک رپورٹ
 community-settings-refresh = تازہ کریں
 community-settings-audit-lede = اس کمیونٹی میں ہونے والی ہر تبدیلی، اس کے کرنے والے کے دستخط کے ساتھ۔
@@ -130,7 +130,7 @@ community-settings-unnamed = کمیونٹی
 community-settings-report-reading = کنٹرول پلین پڑھا جا رہا ہے…
 community-settings-report-flagged = توجہ طلب
 community-settings-report-full = مکمل رپورٹ
-community-settings-report-lede = یہ آلہ کمیونٹی کو کیسے پڑھتا ہے۔ صرف ورژنز اور مختصر IDs، شیئر کرنا محفوظ ہے۔
+community-settings-report-lede = یہ ڈیوائس کمیونٹی کو کیسے پڑھتی ہے۔ صرف ورژنز اور مختصر IDs، شیئر کرنا محفوظ ہے۔
 community-settings-report-close = بند کریں
 community-settings-report-copy = رپورٹ کاپی کریں
 

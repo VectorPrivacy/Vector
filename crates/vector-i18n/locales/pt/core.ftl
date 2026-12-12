@@ -42,21 +42,25 @@ core-upload-invalid-server-url = URL de servidor inválido: { $error }
 core-upload-clock-slow = { $host } indica que o relógio deste dispositivo está cerca de { $span } atrasado. { $hint }
 core-upload-clock-fast = { $host } indica que o relógio deste dispositivo está cerca de { $span } adiantado. { $hint }
 core-span-seconds = { $count ->
+    [0] { $count } segundos
     [one] { $count } segundo
     [many] { $count } de segundos
    *[other] { $count } segundos
 }
 core-span-minutes = { $count ->
+    [0] { $count } minutos
     [one] { $count } minuto
     [many] { $count } de minutos
    *[other] { $count } minutos
 }
 core-span-hours = { $count ->
+    [0] { $count } horas
     [one] { $count } hora
     [many] { $count } de horas
    *[other] { $count } horas
 }
 core-span-days = { $count ->
+    [0] { $count } dias
     [one] { $count } dia
     [many] { $count } de dias
    *[other] { $count } dias
@@ -226,6 +230,7 @@ core-preset-expressions = { $count ->
    *[other] { $count } expressões
 } comparadas com cada mensagem.
 core-preset-hits = { $count ->
+    [0] { $count } ocorrências
     [one] { $count } ocorrência
     [many] { $count } de ocorrências
    *[other] { $count } ocorrências
@@ -242,11 +247,13 @@ core-policy-posted-same-message-other = Publicou a mesma mensagem que { $count -
 core-policy-joined-burst = Entrou numa rajada de { $count }
 core-policy-barely-posted = Quase não publicou
 core-policy-repeated-one-message-times = Repetiu uma mensagem { $count ->
+    [0] { $count } vezes
     [one] uma vez
     [many] { $count } de vezes
    *[other] { $count } vezes
 }
 core-policy-posted-flagged-link = Publicou { $count ->
+    [0] { $count } ligações assinaladas
     [one] { $count } ligação assinalada
     [many] { $count } de ligações assinaladas
    *[other] { $count } ligações assinaladas
@@ -257,6 +264,7 @@ core-policy-posted-flagged-link-s = Publicou { $count ->
    *[other] { $count } ligações assinaladas
 }: { $domains }
 core-policy-used-time = Usou { $name } { $count ->
+    [0] ({ $count } vezes)
     [one] (uma vez)
     [many] ({ $count } de vezes)
    *[other] ({ $count } vezes)
@@ -271,9 +279,10 @@ core-policy-sent-messages = Enviou { $count ->
 
 ## Why the raid check suspects a member, or clears one.
 
-core-raid-community-owner = Dono da comunidade
+core-raid-community-owner = Proprietário da comunidade
 core-raid-holds-role = Tem um cargo
 core-raid-posted-same-message-other = Publicou a mesma mensagem que { $count ->
+    [0] { $count } outros membros
     [one] { $count } outro membro
     [many] { $count } de outros membros
    *[other] { $count } outros membros
@@ -281,6 +290,7 @@ core-raid-posted-same-message-other = Publicou a mesma mensagem que { $count ->
 core-raid-joined-last-24h = Entrou nas últimas 24 h
 core-raid-never-posted = Nunca publicou
 core-raid-only-message = Apenas { $count ->
+    [0] { $count } mensagens
     [one] { $count } mensagem
     [many] { $count } de mensagens
    *[other] { $count } mensagens
@@ -317,7 +327,7 @@ core-community-channel-is-public-every-member-already = O canal é público — 
 core-community-not-authorized-manage-channel = Sem autorização para gerir o acesso a este canal
 core-community-channel-no-permission-less = O canal não tem nenhum cargo de acesso sem permissões para conceder
 core-community-channel-public-there-no = O canal é público — não há acesso para revogar
-core-community-owner-supreme-cannot-removed = O dono é supremo e não pode ser removido
+core-community-owner-supreme-cannot-removed = O proprietário é supremo e não pode ser removido
 core-community-channel-access-role-not = O cargo de acesso deste canal ainda não foi consolidado — tente novamente quando o plano de controlo o fornecer
 core-community-we-hold-no-key = Não temos nenhuma chave deste canal, por isso não o podemos rodar
 core-community-roster-read-whole-no = A lista de membros não pôde ser lida por inteiro, por isso nenhum canal foi rodado ainda
@@ -346,11 +356,11 @@ core-community-nickname-most-characters = Uma alcunha tem no máximo { $max } ca
 core-community-change-nickname-here = Não pode alterar a sua alcunha aqui
 core-community-only-change-nicknames-members = Só pode alterar as alcunhas de membros abaixo de si, com Gerir alcunhas
 core-community-do-not-outrank-member = Não tem uma posição superior à deste membro
-core-community-rescuing-stranded-members-requires = Resgatar membros isolados requer autoridade de rotação (dono ou BAN)
+core-community-rescuing-stranded-members-requires = Resgatar membros isolados requer autoridade de rotação (proprietário ou BAN)
 core-community-rescue-requires-split-community = O resgate requer uma comunidade dividida (sem chave pública de controlo)
 core-community-dissolved-accepts-no-new = Esta comunidade foi dissolvida — não aceita novas ações de moderação
 core-community-hide-message-channel = Não pode ocultar essa mensagem neste canal
-core-community-only-owner-dissolve-community = Só o dono pode dissolver uma comunidade
+core-community-only-owner-dissolve-community = Só o proprietário pode dissolver uma comunidade
 core-community-been-dissolved-cannot-founded = Esta comunidade foi dissolvida; não pode ser refundada
 core-community-founding-requires-ban-permission = Refundar requer a permissão BAN e uma posição superior à de todos os membros removidos
 core-community-control-plane-too-deep = O plano de controlo da comunidade é demasiado profundo para ser lido por inteiro agora; a refundação parou para que nenhum membro fique para trás.
@@ -365,8 +375,8 @@ core-community-admin-rights-synced-device = Os seus direitos de administrador ai
 core-community-founded-mid-action-epoch = A comunidade foi refundada a meio da ação (época { $old } -> { $new }); tente novamente
 core-community-hold-community-staff-write = Não tem a chave de escrita da equipa desta comunidade, por isso ainda não pode promover alguém a equipa
 core-community-held-staff-write-key = A chave de escrita da equipa guardada desta comunidade está corrompida; sincronize novamente antes de promover
-core-community-only-community-owner-grant = Só o dono da comunidade pode conceder @admin
-core-community-only-community-owner-revoke = Só o dono da comunidade pode revogar @admin
+core-community-only-community-owner-grant = Só o proprietário da comunidade pode conceder @admin
+core-community-only-community-owner-revoke = Só o proprietário da comunidade pode revogar @admin
 core-community-managing-roles-needs-manage = Gerir cargos requer a permissão Gerir cargos
 core-community-role-current-state-could = O estado atual deste cargo não pôde ser obtido; tente novamente quando os relays fornecerem o plano de controlo
 core-community-holds-most-roles = Uma comunidade tem no máximo { $max } cargos
@@ -385,14 +395,14 @@ core-community-only-delete-roles-beneath = Só pode eliminar cargos abaixo do se
 core-community-give-everyone-permissions-hold = Não pode dar a todos permissões que não tem
 core-community-only-channel-permissions-set = Só as permissões de canal podem ser definidas por canal
 core-community-no-such-channel-category = Esse canal ou categoria não existe
-core-community-owner-holds-every-permission = O dono tem todas as permissões em todo o lado
+core-community-owner-holds-every-permission = O proprietário tem todas as permissões em todo o lado
 core-community-only-set-permissions-hold = Só pode definir permissões que tem, para cargos e membros abaixo de si
 core-community-syncing-swaps-permissions-set = A sincronização troca permissões que não pode definir; peça a quem possa
 core-community-change-who-see-private = Não pode alterar quem vê este canal privado: nem você tem acesso a ele.
 core-community-device-hold-channel-key = Este dispositivo não tem a chave desse canal
-core-community-active-signer-account = O assinante ativo não é esta conta
+core-community-active-signer-account = O assinador ativo não é esta conta
 core-community-roster-read-whole-no-key-delivered = A lista de membros não pôde ser lida por inteiro; nenhuma chave foi entregue
-core-community-only-owner-moves-community = Só o dono passa uma comunidade para os novos cargos
+core-community-only-owner-moves-community = Só o proprietário passa uma comunidade para os novos cargos
 core-community-already-uses-new-roles = Esta comunidade já usa os novos cargos
 core-community-moves-new-roles-most = Uma comunidade passa para os novos cargos com no máximo { $max } canais
 core-community-too-many-roles-carry = Demasiados cargos para transportar
@@ -400,15 +410,15 @@ core-community-the-control-plane-couldn-t-be = O plano de controlo não pôde se
 core-community-member-holds-permissions-their = Este membro tem permissões que você não tem, por isso as suas decisões não podem ser mantidas; peça a alguém que as tenha
 core-community-member-decided-more-than = Este membro decidiu mais do que um registo consegue guardar; nada foi alterado
 core-community-member-earlier-record-being = O registo anterior deste membro não está a ser fornecido; nada foi alterado, tente novamente daqui a pouco
-core-community-only-owner-sets-owner = Só o dono define os cargos do dono
-core-community-owner-holds-roles-only = O dono só tem cargos nos novos cargos
+core-community-only-owner-sets-owner = Só o proprietário define os cargos do proprietário
+core-community-owner-holds-roles-only = O proprietário só tem cargos nos novos cargos
 core-community-only-change-roles-members = Só pode alterar os cargos de membros abaixo de si
 core-community-grant-beneath-own-role = Não pode conceder "{ $role }": não está abaixo do seu cargo
 core-community-remove-beneath-own-role = Não pode remover "{ $role }": não está abaixo do seu cargo
 core-community-member-holds-most-roles = Um membro tem no máximo { $max } cargos
 core-community-give-opens-access-someone = Não pode dar { $what }: abre { $channels } a que não tem acesso. Alguém com acesso tem de o fazer, ou obtenha primeiro acesso.
 core-community-member-current-grant-could = A atribuição atual deste membro não pôde ser obtida; tente novamente quando os relays fornecerem o plano de controlo
-core-community-editing-banlist-needs-ban = Editar a lista de banimentos requer a permissão BAN
+core-community-editing-banlist-needs-ban = Editar a lista de banidos requer a permissão BAN
 core-community-you-do-not-outrank-a-member = Não tem uma posição superior à de um membro visado por este banimento
 core-community-private-channel-details-sealed = Os detalhes deste canal privado estão selados com uma chave que este dispositivo não tem
 core-community-history-read-full-try = O histórico desta comunidade não pôde ser lido por completo; tente novamente daqui a um momento
@@ -426,6 +436,7 @@ core-move-said-saved-test-but = { $relay } disse que guardou um { $what } de tes
 core-move-only-reached-over-device = { $relay } só pode ser contactado por { $kind }, e este dispositivo não está a usar { $kind } neste momento, por isso não foi possível verificá-lo e nada foi alterado.
 core-move-checking = A verificar { $relay }
 core-move-checking-relays = A verificar { $count ->
+    [0] { $count } relays
     [one] { $count } relay
     [many] { $count } de relays
    *[other] { $count } relays
@@ -646,7 +657,7 @@ core-expiry-message-already-expired = Essa mensagem já expirou
 ## Remote signers.
 
 core-signer-network-changed-try-again = A rede mudou. Tente novamente.
-core-signer-connected-yet = O seu assinante ainda não está ligado.
+core-signer-connected-yet = O seu assinador ainda não está ligado.
 core-signer-invalid-bunker-url = URL de bunker inválido: { $error }
 
 ## Start menu pins.

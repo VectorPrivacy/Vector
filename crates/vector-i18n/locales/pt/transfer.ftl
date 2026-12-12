@@ -36,6 +36,7 @@ transfer-number-label = Número mostrado no novo dispositivo
 transfer-approve = Aprovar
 transfer-deny = Recusar
 transfer-wrong-number = { $count ->
+    [0] Esse não é o número do novo dispositivo. Restam { $count } tentativas.
     [one] Esse não é o número do novo dispositivo. Resta { $count } tentativa.
     [many] Esse não é o número do novo dispositivo. Restam { $count } de tentativas.
    *[other] Esse não é o número do novo dispositivo. Restam { $count } tentativas.
@@ -52,7 +53,7 @@ transfer-stopped = A transferência parou.
 transfer-arrival-expired = A conta que chegou expirou. Começa novamente.
 transfer-finish-failed = Não foi possível concluir o início de sessão: { $error }
 transfer-not-waiting = A transferência já não aguarda aprovação
-transfer-signer-account = A chave desta conta está na sua aplicação de assinante, por isso não há nada a enviar daqui. Inicie sessão com o seu assinante no outro dispositivo.
+transfer-signer-account = A chave desta conta está na sua aplicação de assinatura, por isso não há nada a enviar daqui. Inicie sessão com o seu assinador no outro dispositivo.
 transfer-sign-in-first = Inicie primeiro sessão
 transfer-account-changed = A conta mudou, por isso nada foi enviado
 transfer-key-mismatch = A chave guardada neste dispositivo não corresponde à conta, por isso nada foi enviado

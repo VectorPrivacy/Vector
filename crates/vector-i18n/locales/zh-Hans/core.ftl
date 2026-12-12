@@ -1,7 +1,7 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
 
-core-upload-stalled-accepted-nothing-bytes = 上传停滞：{ $server } 已有 { $seconds } 秒未接收任何数据（已发送 { $sent }/{ $total } 字节）
-core-upload-stalled-received-all-bytes = 上传停滞：{ $server } 已收到全部 { $total } 字节，但 { $seconds } 秒内未响应
+core-upload-stalled-accepted-nothing-bytes = 上传停滞：{ $server } 已有 { $seconds }秒未接收任何数据（已发送 { $sent }/{ $total }字节）
+core-upload-stalled-received-all-bytes = 上传停滞：{ $server } 已收到全部 { $total }字节，但 { $seconds }秒内未响应
 core-upload-request-failed = 上传请求失败：{ $error }
 core-upload-no-upload-attempts-were = 未尝试任何上传
 core-upload-accepted-upload-but-blob = { $server } 已接收上传，但无法取回该文件
@@ -16,7 +16,7 @@ core-upload-allows-files-up-account = { $host } 对你的账号允许最大 { $l
 core-upload-accept-file-large = { $host } 不接受这么大的文件。
 core-upload-accept-kind-file = { $host } 不接受此类文件。
 core-upload-only-takes-uploads-from = { $host } 只接受其认可的 Vector 账号上传。{ $detail }
-core-upload-rate-limiting-try-again = { $host } 对你限流了，请 { $seconds } 秒后重试。
+core-upload-rate-limiting-try-again = { $host } 对你限流了，请 { $seconds }秒后重试。
 core-upload-is-rate-limiting-you-try-again = { $host } 对你限流了，请稍后重试。
 core-upload-out-space = { $host } 空间不足。
 core-upload-blocked-file = { $host } 已屏蔽此文件。
@@ -42,16 +42,16 @@ core-upload-invalid-server-url = 服务器网址无效：{ $error }
 core-upload-clock-slow = { $host } 表示此设备的时钟慢了约 { $span }。{ $hint }
 core-upload-clock-fast = { $host } 表示此设备的时钟快了约 { $span }。{ $hint }
 core-span-seconds = { $count ->
-   *[other] { $count } 秒
+   *[other] { $count }秒
 }
 core-span-minutes = { $count ->
-   *[other] { $count } 分钟
+   *[other] { $count }分钟
 }
 core-span-hours = { $count ->
-   *[other] { $count } 小时
+   *[other] { $count }小时
 }
 core-span-days = { $count ->
-   *[other] { $count } 天
+   *[other] { $count }天
 }
 
 core-media-server-url-cannot-empty = 网址不能为空
@@ -81,8 +81,8 @@ core-voice-channel-key-hasn-arrived = 此频道的密钥尚未送达
 core-voice-connect-channel = 你无法连接此频道
 core-voice-share-video-channel = 你无法在此频道分享视频
 core-voice-not-in-that-call = 不在该通话中
-core-voice-moderator-muted-call = 版主已在此通话中将你静音
-core-voice-moderator-deafened-call = 版主已在此通话中将你设为拒听
+core-voice-moderator-muted-call = 管理员已在此通话中将你静音
+core-voice-moderator-deafened-call = 管理员已在此通话中将你设为拒听
 core-voice-video-ready-call-yet = 此通话的视频尚未就绪
 core-voice-they-share-video-here = 对方无法在此分享视频
 core-voice-no-such-channel = 没有这个频道
@@ -103,12 +103,12 @@ core-preset-blocked-subdomains-included = 已屏蔽 { $count ->
 }，含其子域名。
 core-preset-same-message-repeated = 重复相同消息
 core-preset-one-account-posting-same = 同一账号在 { $minutes ->
-   *[other] { $minutes } 分钟
+   *[other] { $minutes }分钟
 }内反复发送相同内容。大小写、标点和数字会被忽略，改动它们也无济于事。
 core-preset-one-account-posting-the-same-thing = 同一账号反复发送相同内容。大小写、标点和数字会被忽略，改动它们也无济于事。
 core-preset-posting-too-fast = 发送过快
 core-preset-one-account-messages-counted = 统计同一账号在任意 { $seconds ->
-   *[other] { $seconds } 秒
+   *[other] { $seconds }秒
 }内发送的消息，不论内容。
 core-preset-mass-tagging = 大量 @ 提及
 core-preset-how-many-distinct-people = 一条消息提及了多少个不同的人。重复提及同一个人只算一次。
@@ -116,11 +116,11 @@ core-preset-many-accounts-one-line = 多个账号，同一句话
 core-preset-more-separate-accounts-posting = 有 { $count } 个或更多不同账号同时发送同一句话。这是突袭的典型特征。
 core-preset-join-flood = 集中涌入
 core-preset-more-joins-within-minutes = { $minutes ->
-   *[other] { $minutes } 分钟
+   *[other] { $minutes }分钟
 }内有 { $count } 人或更多加入。
 core-preset-new-account = 新账号
 core-preset-joined-less-than-hours = 加入不满 { $hours ->
-   *[other] { $hours } 小时
+   *[other] { $hours }小时
 }。
 core-preset-barely-posted = 几乎没发过言
 core-preset-posted-most = 最多发过 { $count ->
@@ -195,7 +195,7 @@ core-preset-then = { $first }，然后 { $next }
 core-policy-posted-same-message-other = 与另外 { $count ->
    *[other] { $count } 名成员
 }发送了相同的消息：“{ $quoted }”
-core-policy-joined-burst = 在 { $count } 人的集中加入中入群
+core-policy-joined-burst = 随 { $count } 人集中加入
 core-policy-barely-posted = 几乎没发过言
 core-policy-repeated-one-message-times = 重复发送同一条消息 { $count ->
    *[other] { $count } 次
@@ -211,7 +211,7 @@ core-policy-used-time = 使用了 { $name } { $count ->
 }
 core-policy-matched-rule = 命中规则 { $rule }
 core-policy-long-standing-member = 老成员
-core-policy-sent-messages = 在 { $seconds } 秒内发送了 { $count ->
+core-policy-sent-messages = 在 { $seconds }秒内发送了 { $count ->
    *[other] { $count } 条消息
 }
 
@@ -234,7 +234,7 @@ core-community-relay-stopped-answering = 中继已停止响应
 core-community-still-connecting-wait-moment = { $network } 仍在连接中，请稍候再试。
 core-community-none-community-relays-reachable = 此社区的中继在 { $network } 上均无法连接。
 core-community-no-relay-accepted-event = 没有中继接受该事件
-core-community-no-relay-accepted-the-event-within = { $seconds } 秒内没有中继接受该事件
+core-community-no-relay-accepted-the-event-within = { $seconds }秒内没有中继接受该事件
 core-community-only-community-staff-hold = 只有社区管理人员持有此社区的写入密钥，请让管理员重新发送你的晋升
 core-community-already-invite-link-labeled = 你已有一个标签为“{ $label }”的邀请链接，请换一个标签。
 core-community-needs-permission = { $action }需要“{ $permission }”权限
@@ -422,7 +422,7 @@ core-send-invalid-npub = npub 无效：{ $error }
 core-i2p-service-port-i2p-sam = 端口 { $port } 上的服务不是 I2P SAM 桥。
 core-i2p-sam-port = 端口 { $port } 上的 SAM { $version }
 core-i2p-not-answering = 无响应
-core-i2p-building = 正在建立… { $seconds } 秒
+core-i2p-building = 正在建立… { $seconds }秒
 core-i2p-off-i2p-only = 已关闭（仅 I2P）
 core-i2p-no-outproxy-answering = 没有出口代理响应
 core-i2p-through = 经由 { $name }
@@ -565,7 +565,7 @@ core-tor-onion-service-needs-key = 此洋葱服务需要 Vector 没有的密钥�
 core-tor-onion-address-valid = 该洋葱地址无效。
 core-tor-reach-server = Tor 无法连接此服务器。
 core-tor-needs-data-directories = Tor 需要其数据目录。
-core-tor-timed-out-after = Tor 在 { $seconds } 秒后超时。
+core-tor-timed-out-after = Tor 在 { $seconds }秒后超时。
 core-tor-closed-connection = Tor 关闭了连接。
 core-tor-program-port-tor = 此端口上的程序不是 Tor。
 core-tor-refused-vector-connection = Tor 拒绝了 Vector 的连接。

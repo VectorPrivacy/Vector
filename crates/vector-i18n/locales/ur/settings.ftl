@@ -88,7 +88,7 @@ settings-toggle-advanced = ایڈوانسڈ موڈ
 settings-toggle-notif-global-mute = اطلاعات کی تمام آوازیں خاموش کریں
 settings-toggle-notif-mute-everyone = @Everyone پنگ خاموش کریں
 settings-toggle-auto-download-enabled = میڈیا خودکار ڈاؤن لوڈ کریں
-settings-toggle-keep-media = فائلیں اس آلے پر رکھیں
+settings-toggle-keep-media = فائلیں اس ڈیوائس پر رکھیں
 settings-toggle-keep-unencrypted = غیر خفیہ رکھیں
 settings-toggle-gallery = گیلری میں دکھائیں
 settings-toggle-clock-decentralised = غیر مرکزی گھڑی
@@ -189,23 +189,23 @@ settings-link-privacy = رازداری کی پالیسی
 
 settings-storage-images = تصاویر
     .ask = تمام تصاویر حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کی گئی { $size } تصاویر حذف ہو جائیں گی۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کی گئی { $size } تصاویر حذف ہو جائیں گی۔
     .again = اگر وہ ابھی دستیاب ہوں تو آپ انہیں بعد میں ان کی چیٹس سے دوبارہ ڈاؤن لوڈ کر سکتے ہیں۔
 settings-storage-video = ویڈیو
     .ask = تمام ویڈیوز حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کی گئی { $size } ویڈیوز حذف ہو جائیں گی۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کی گئی { $size } ویڈیوز حذف ہو جائیں گی۔
     .again = اگر وہ ابھی دستیاب ہوں تو آپ انہیں بعد میں ان کی چیٹس سے دوبارہ ڈاؤن لوڈ کر سکتے ہیں۔
 settings-storage-audio = آڈیو
     .ask = تمام آڈیو حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کی گئی { $size } آڈیو اور صوتی پیغامات حذف ہو جائیں گے۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کی گئی { $size } آڈیو اور صوتی پیغامات حذف ہو جائیں گے۔
     .again = اگر وہ ابھی دستیاب ہوں تو آپ انہیں بعد میں ان کی چیٹس سے دوبارہ ڈاؤن لوڈ کر سکتے ہیں۔
 settings-storage-apps = ایپس
     .ask = تمام منی ایپس حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کی گئی { $size } منی ایپس حذف ہو جائیں گی۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کی گئی { $size } منی ایپس حذف ہو جائیں گی۔
     .again = اگر وہ ابھی دستیاب ہوں تو آپ انہیں بعد میں ان کی چیٹس سے دوبارہ ڈاؤن لوڈ کر سکتے ہیں۔
 settings-storage-ai = AI
     .ask = AI ماڈل حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کیے گئے { $size } AI ماڈل حذف ہو جائیں گے۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کیے گئے { $size } AI ماڈل حذف ہو جائیں گے۔
     .again = صوتی نقل کو ضرورت پڑنے پر ماڈل دوبارہ ڈاؤن لوڈ کرنا ہوگا۔
 settings-storage-cache = کیش
     .ask = کیش صاف کریں؟
@@ -213,7 +213,7 @@ settings-storage-cache = کیش
     .again = Vector وقت کے ساتھ یہ کیش خود بخود دوبارہ بنا لیتا ہے۔
 settings-storage-files = فائلیں
     .ask = تمام فائلیں حذف کریں؟
-    .text = اس سے اس آلے سے ڈاؤن لوڈ کی گئی { $size } فائلیں حذف ہو جائیں گی۔
+    .text = اس سے اس ڈیوائس سے ڈاؤن لوڈ کی گئی { $size } فائلیں حذف ہو جائیں گی۔
     .again = اگر وہ ابھی دستیاب ہوں تو آپ انہیں بعد میں ان کی چیٹس سے دوبارہ ڈاؤن لوڈ کر سکتے ہیں۔
 
 settings-storage-slice = { $name } · { $percent }%
@@ -258,19 +258,19 @@ settings-server-untested = غیر آزمودہ
 settings-server-disabled = غیر فعال
 
 settings-clock-checking = آپ کے ریلے کے ساتھ وقت کی جانچ ہو رہی ہے…
-settings-clock-too-few = تین سے کم ریلے وقت پر متفق ہوئے، اس لیے اس آلے کی گھڑی استعمال ہو رہی ہے۔
-settings-clock-matches = اس آلے کی گھڑی آپ کے ریلے سے مطابقت رکھتی ہے۔
-settings-clock-slow-fixed = اس آلے کی گھڑی { $span } سست ہے۔ Vector آپ کے ریلے کا وقت استعمال کر رہا ہے۔
-settings-clock-fast-fixed = اس آلے کی گھڑی { $span } تیز ہے۔ Vector آپ کے ریلے کا وقت استعمال کر رہا ہے۔
-settings-clock-slow = آپ کے ریلے کے مطابق اس آلے کی گھڑی { $span } سست ہے۔
-settings-clock-fast = آپ کے ریلے کے مطابق اس آلے کی گھڑی { $span } تیز ہے۔
+settings-clock-too-few = تین سے کم ریلے وقت پر متفق ہوئے، اس لیے اس ڈیوائس کی گھڑی استعمال ہو رہی ہے۔
+settings-clock-matches = اس ڈیوائس کی گھڑی آپ کے ریلے سے مطابقت رکھتی ہے۔
+settings-clock-slow-fixed = اس ڈیوائس کی گھڑی { $span } سست ہے۔ Vector آپ کے ریلے کا وقت استعمال کر رہا ہے۔
+settings-clock-fast-fixed = اس ڈیوائس کی گھڑی { $span } تیز ہے۔ Vector آپ کے ریلے کا وقت استعمال کر رہا ہے۔
+settings-clock-slow = آپ کے ریلے کے مطابق اس ڈیوائس کی گھڑی { $span } سست ہے۔
+settings-clock-fast = آپ کے ریلے کے مطابق اس ڈیوائس کی گھڑی { $span } تیز ہے۔
 
 settings-signer = ریموٹ دستخط کنندہ
 settings-signer-reauthorize = دوبارہ اجازت دیں
 settings-signer-key = دستخط کنندہ کی کلید
-settings-signer-note = آپ کی شناختی کلید آپ کی دستخط کنندہ ایپ میں ہے۔ Vector صرف ایک آلہ جوڑنے کی کلید رکھتا ہے۔
+settings-signer-note = آپ کی شناختی کلید آپ کی دستخط کنندہ ایپ میں ہے۔ Vector صرف ایک ڈیوائس جوڑنے کی کلید رکھتا ہے۔
 settings-signer-offline = آف لائن دستخط کنندہ
-settings-signer-offline-note = آپ کی شناختی کلید آپ کی دستخط کنندہ ایپ میں رہتی ہے۔ Vector اس آلے پر کچھ نہیں رکھتا۔
+settings-signer-offline-note = آپ کی شناختی کلید آپ کی دستخط کنندہ ایپ میں رہتی ہے۔ Vector اس ڈیوائس پر کچھ نہیں رکھتا۔
 settings-signer-reauthorized = دستخط کنندہ کو دوبارہ اجازت مل گئی۔
 settings-signer-not-offline = یہ آف لائن دستخط کنندہ والا اکاؤنٹ نہیں ہے۔
 settings-signer-app-missing = کوئی مطابقت پذیر دستخط کنندہ ایپ انسٹال نہیں ہے۔ Amber انسٹال کر کے دوبارہ کوشش کریں۔
@@ -284,7 +284,7 @@ settings-unlock-pin = انلاک: PIN
 settings-unlock-password = انلاک: پاس ورڈ
 settings-use-pin = PIN استعمال کریں
 settings-use-biometrics = بایومیٹرکس استعمال کریں
-settings-transfer = دوسرے آلے پر سائن ان کریں
+settings-transfer = دوسری ڈیوائس پر سائن ان کریں
 settings-transfer-start = شروع کریں
 settings-security-advanced = ایڈوانسڈ
 settings-private-keys = نجی کلیدیں
@@ -390,11 +390,11 @@ settings-keep-downloading = ڈاؤن لوڈ جاری ہیں
 settings-keep-downloading-text = ڈاؤن لوڈ مکمل ہونے کے بعد اسے بند کریں۔
 settings-keep-stop-title = فائلیں رکھنا بند کریں؟
 settings-keep-stop-text = { $count ->
-    [one] { $count } رکھی ہوئی فائل ({ $size }) اس آلے سے حذف ہو جائے گی۔ کھولنے پر یہ دوبارہ لوڈ ہو جاتی ہے۔
-   *[other] { $count } رکھی ہوئی فائلیں ({ $size }) اس آلے سے حذف ہو جائیں گی۔ کھولنے پر یہ دوبارہ لوڈ ہو جاتی ہیں۔
+    [one] { $count } رکھی ہوئی فائل ({ $size }) اس ڈیوائس سے حذف ہو جائے گی۔ کھولنے پر یہ دوبارہ لوڈ ہو جاتی ہے۔
+   *[other] { $count } رکھی ہوئی فائلیں ({ $size }) اس ڈیوائس سے حذف ہو جائیں گی۔ کھولنے پر یہ دوبارہ لوڈ ہو جاتی ہیں۔
 }
 settings-keep-plain-title = میڈیا غیر خفیہ رکھیں؟
-settings-keep-plain-text = Vector جو کچھ رکھتا ہے وہ { $folder } میں عام فائل بن جائے گا۔ اس آلے کی فائلوں تک رسائی رکھنے والی کوئی بھی ایپ یا شخص انہیں کھول سکتا ہے۔
+settings-keep-plain-text = Vector جو کچھ رکھتا ہے وہ { $folder } میں عام فائل بن جائے گا۔ اس ڈیوائس کی فائلوں تک رسائی رکھنے والی کوئی بھی ایپ یا شخص انہیں کھول سکتا ہے۔
 settings-keep-plain = غیر خفیہ رکھیں
 
 settings-sound-too-large = فائل بہت بڑی ہے
@@ -433,7 +433,7 @@ settings-update-other-key = یہ اپ ڈیٹ انسٹال شدہ ایپ سے م�
 settings-update-unverifiable = اپ ڈیٹ کے دستخط کی تصدیق نہیں ہو سکی، اس لیے انسٹال نہیں ہوئی
 settings-update-install-failed = اپ ڈیٹ انسٹال نہیں ہو سکی ({ $status })
 
-settings-storage-keep-first = پہلے "فائلیں اس آلے پر رکھیں" آن کریں۔
+settings-storage-keep-first = پہلے "فائلیں اس ڈیوائس پر رکھیں" آن کریں۔
 settings-storage-change-later = ڈاؤن لوڈ مکمل ہونے کے بعد اسے بدلیں۔
 settings-storage-no-types = صاف کرنے کے لیے کوئی فائل کی قسم نہیں
 settings-storage-keep-busy = ڈاؤن لوڈ مکمل ہونے کے بعد اسے بند کریں۔

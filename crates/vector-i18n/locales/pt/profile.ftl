@@ -51,5 +51,5 @@ profile-remove-banner = Remover banner
 profile-image-load-failed = Não foi possível carregar a imagem do disco
 profile-image-type = Tipo de ficheiro não permitido para avatares (só são permitidas imagens)
 profile-not-connected = Sem ligação
-profile-signer-unavailable = Assinante indisponível: { $error }
+profile-signer-unavailable = Assinador indisponível: { $error }
 profile-broadcast-failed = Falha ao difundir a atualização para a rede.

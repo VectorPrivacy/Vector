@@ -45,7 +45,7 @@ roles-perm-threads = 在子区发言
     .desc = 在子区中回复。
 roles-perm-attach = 添加附件
     .desc = 分享图片、视频和文件。
-roles-perm-react = 添加回应
+roles-perm-react = 添加表情回应
     .desc = 对消息做出回应。
 roles-perm-history = 阅读历史消息
     .desc = 阅读在他们能看到频道之前发布的内容。
@@ -79,7 +79,7 @@ roles-group-chat = 聊天
 ## The role list
 
 roles-title = 角色
-roles-loading = 正在加载...
+roles-loading = 正在加载…
 roles-private-channel = 一个私密频道
 roles-owner = 所有者
 roles-none = 还没有角色。创建一个，开始为成员授予权限。
@@ -121,7 +121,7 @@ roles-permissions-lede = 你只能开启自己拥有的权限。
 roles-all-hold = 所有人都已持有此角色。
 roles-no-matches = 无匹配项。
 roles-cancel = 取消
-roles-adding = 正在添加...
+roles-adding = 正在添加…
 roles-add = 添加
 roles-add-count = 添加 { $count } 人
 roles-nobody = 还没有人持有此角色。

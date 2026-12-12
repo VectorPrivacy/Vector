@@ -40,6 +40,7 @@ packs-bad-format = Ups! Formato não suportado!
 packs-bad-format-text = Use PNG, JPG, GIF ou WebP.
 packs-unreadable = Ups! Não foi possível ler!
 packs-unreadable-text = { $count ->
+    [0] Não foi possível importar { $count } imagens. Tente PNG, JPG, GIF ou WebP.
     [one] Não foi possível importar essa imagem. Tente PNG, JPG, GIF ou WebP.
     [many] Não foi possível importar { $count } de imagens. Tente PNG, JPG, GIF ou WebP.
    *[other] Não foi possível importar { $count } imagens. Tente PNG, JPG, GIF ou WebP.
@@ -66,6 +67,7 @@ packs-delete-title = Eliminar este pacote?
 packs-delete-text = Esta ação remove permanentemente os ficheiros de emoji dos seus servidores de média e o pacote do Nostr. Não pode ser anulada.
 packs-deleting = A eliminar pacote
 packs-deleting-files = { $count ->
+    [0] A remover { $count } ficheiros dos servidores de média…
     [one] A remover { $count } ficheiro dos servidores de média…
     [many] A remover { $count } de ficheiros dos servidores de média…
    *[other] A remover { $count } ficheiros dos servidores de média…
@@ -74,6 +76,7 @@ packs-deleting-nostr = A remover do Nostr…
 packs-deleting-emoji = A eliminar o emoji { $done } de { $total } dos servidores de média…
 packs-deleting-icon = A eliminar o ícone do pacote ({ $done } de { $total })…
 packs-deleting-orphans = { $count ->
+    [0] A limpar { $count } ficheiros órfãos…
     [one] A limpar { $count } ficheiro órfão…
     [many] A limpar { $count } de ficheiros órfãos…
    *[other] A limpar { $count } ficheiros órfãos…
@@ -90,11 +93,13 @@ packs-card-remove = Remover
 packs-add-pack = Adicionar pacote
 packs-copy-share-link = Copiar ligação de partilha
 packs-details-count = { $count ->
+    [0] <b>{ $count }</b> emojis
     [one] <b>{ $count }</b> emoji
     [many] <b>{ $count }</b> de emojis
    *[other] <b>{ $count }</b> emojis
 }
 packs-emoji-count = { $count ->
+    [0] { $count } emojis
     [one] { $count } emoji
     [many] { $count } de emojis
    *[other] { $count } emojis

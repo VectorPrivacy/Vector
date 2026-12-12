@@ -25,6 +25,7 @@ chats-archived-hint = Conversa arquivada. Puxe ou deslize para lá do topo das c
 chats-preview-start = Iniciar uma conversa
 chats-preview-empty = Ainda sem mensagens
 chats-preview-members = { $count ->
+    [0] { $count } membros
     [one] { $count } membro
     [many] { $count } de membros
    *[other] { $count } membros
@@ -34,7 +35,7 @@ chats-preview-sending = A enviar...
 chats-preview-payment = Enviou um pagamento PIVX
 chats-preview-sent = Enviou: { $kind }
 chats-preview-invite = Convite para comunidade
-chats-preview-mine = Tu: { $body }
+chats-preview-mine = Eu: { $body }
 
 ## How long ago a chat was active
 

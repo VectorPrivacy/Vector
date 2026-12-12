@@ -4,16 +4,16 @@ preview-compressing-percent = Mengompres... { $percent }%
 preview-compressing = Mengompres...
 preview-compress-saving = ~{ $size } ({ $percent }% lebih kecil)
 preview-compress-no-savings = Tidak ada penghematan berarti
-preview-compress-failed = Gagal mengompres berkas ini
+preview-compress-failed = Gagal mengompres file ini
 preview-compress-image = Kompres Gambar
 preview-compress-video = Kompres Video
 preview-keep-metadata = Pertahankan Metadata
 preview-keep-metadata-hint = Termasuk lokasi, kamera & tanggal
 preview-zip-files = { $size } ({ $files ->
-   *[other] { $files } berkas
+   *[other] { $files } file
 })
 preview-zip-files-folders = { $size } ({ $files ->
-   *[other] { $files } berkas
+   *[other] { $files } file
 }, { $folders ->
    *[other] { $folders } folder
 })
@@ -37,9 +37,9 @@ preview-zip-nothing = Tidak ada yang di-zip
 preview-zip-too-deep = Direktori bersarang terlalu dalam (>128 tingkat)
 preview-zip-read-dir-failed = Gagal membaca direktori { $path }: { $error }
 preview-zip-read-entry-failed = Gagal membaca entri: { $error }
-preview-zip-create-failed = Gagal membuat berkas zip: { $error }
+preview-zip-create-failed = Gagal membuat file zip: { $error }
 preview-zip-add-dir-failed = Gagal menambahkan direktori: { $error }
-preview-zip-start-file-failed = Gagal memulai berkas di dalam zip: { $error }
-preview-zip-read-file-failed = Gagal membaca berkas { $path }: { $error }
+preview-zip-start-file-failed = Gagal memulai file di dalam zip: { $error }
+preview-zip-read-file-failed = Gagal membaca file { $path }: { $error }
 preview-zip-write-failed = Gagal menulis ke zip: { $error }
 preview-zip-finish-failed = Gagal menyelesaikan zip: { $error }

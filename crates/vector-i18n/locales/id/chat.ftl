@@ -68,8 +68,8 @@ system-wallpaper-removed = { $count ->
 }
 # $count is how many times in a row.
 system-pins-modified = { $count ->
-    [1] <b>{ $name }</b> mengubah Pin
-   *[other] <b>{ $name }</b> mengubah Pin sebanyak { $count } kali
+    [1] <b>{ $name }</b> mengubah Sematan
+   *[other] <b>{ $name }</b> mengubah Sematan sebanyak { $count } kali
 }
 # <b> marks who changed a channel's Self-Destruct Timer. $duration is the new timer, like "7 Days".
 system-timer-set = <b>{ $name }</b> mengatur Timer Hapus Otomatis ke { $duration }

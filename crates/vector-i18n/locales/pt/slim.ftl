@@ -16,6 +16,7 @@ slim-communities-empty = As comunidades em que entrar ficam aqui.
 slim-invite = Convidar
 slim-moderate = Moderar
 slim-raid-flagged = { $count ->
+    [0] { $count } contas sinalizadas como raid
     [one] { $count } conta sinalizada como raid
     [many] { $count } de contas sinalizadas como raid
    *[other] { $count } contas sinalizadas como raid

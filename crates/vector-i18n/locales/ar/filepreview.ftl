@@ -13,7 +13,7 @@ preview-zip-files = { $size } ({ $files ->
     [one] ملف واحد
     [two] ملفان
     [few] { $files } ملفات
-    [many] { $files } ملفاً
+    [many] { $files } ملفًا
    *[other] { $files } ملف
 })
 preview-zip-files-folders = { $size } ({ $files ->
@@ -21,17 +21,17 @@ preview-zip-files-folders = { $size } ({ $files ->
     [one] ملف واحد
     [two] ملفان
     [few] { $files } ملفات
-    [many] { $files } ملفاً
+    [many] { $files } ملفًا
    *[other] { $files } ملف
 }، { $folders ->
     [zero] لا مجلدات
     [one] مجلد واحد
     [two] مجلدان
     [few] { $folders } مجلدات
-    [many] { $folders } مجلداً
+    [many] { $folders } مجلدًا
    *[other] { $folders } مجلد
 })
-preview-zip-too-large = { $size } — كبير جداً
+preview-zip-too-large = { $size } — كبير جدًا
 preview-zip-more = ...و{ $count } أخرى
 preview-zip-deep = مجلدات متداخلة بعمق...
 preview-spoiler = حرق أحداث
@@ -42,13 +42,13 @@ preview-publish = نشر
 preview-send = إرسال
 preview-done = تم
 preview-remove = إزالة
-preview-too-large = كبير جداً
+preview-too-large = كبير جدًا
 preview-sending-when-ready = سيُرسل عند الجاهزية
 preview-zip-name = أرشيف
 preview-zip-folder = مجلد
 preview-zip-empty = المجلد فارغ
 preview-zip-nothing = لا شيء لضغطه
-preview-zip-too-deep = تداخل المجلدات عميق جداً (أكثر من 128 مستوى)
+preview-zip-too-deep = تداخل المجلدات عميق جدًا (أكثر من 128 مستوى)
 preview-zip-read-dir-failed = تعذّرت قراءة المجلد { $path }: { $error }
 preview-zip-read-entry-failed = تعذّرت قراءة عنصر: { $error }
 preview-zip-create-failed = تعذّر إنشاء ملف zip: { $error }

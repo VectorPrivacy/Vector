@@ -3,7 +3,7 @@
 ## A payment in a chat
 
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = वॉलेट बंद हो चुका है - अपनी कुंजियाँ के लिए टैप करें
+oldwallet-bubble-hint = वॉलेट बंद हो चुका है - अपनी कुंजियों के लिए टैप करें
 
 ## The export card
 
@@ -18,10 +18,10 @@ oldwallet-qr = QR कोड
 oldwallet-codes = चैट में मिले कोड
 oldwallet-codes-hint = हो सकता है ये पहले ही क्लेम हो चुके हों। MyPIVXWallet में प्रोमो के अंतर्गत इन्हें रिडीम करें।
 oldwallet-how = इम्पोर्ट कैसे करें
-oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): वॉलेट इम्पोर्ट करें चुनें और की पेस्ट करें।
-oldwallet-how-core = <b>PIVX Core</b>: Window › Console खोलें और हर की के बाद <b>importprivkey</b> चलाएँ।
-oldwallet-none = इस अकाउंट में अब कोई वॉलेट की नहीं बची।
-oldwallet-unreadable = वॉलेट की पढ़ी नहीं जा सकी
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): वॉलेट इम्पोर्ट करें चुनें और कुंजी पेस्ट करें।
+oldwallet-how-core = <b>PIVX Core</b>: Window › Console खोलें और हर कुंजी के बाद <b>importprivkey</b> चलाएँ।
+oldwallet-none = इस अकाउंट में अब कोई वॉलेट कुंजी नहीं बची।
+oldwallet-unreadable = वॉलेट कुंजी पढ़ी नहीं जा सकी
 oldwallet-failed = आपकी वॉलेट कुंजियाँ एक्सपोर्ट नहीं हो सकीं
 oldwallet-copied-all = कुंजियाँ कॉपी हो गईं
 

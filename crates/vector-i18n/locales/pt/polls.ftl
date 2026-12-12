@@ -24,6 +24,7 @@ poll-needs-two = Uma sondagem precisa de uma pergunta e de pelo menos duas respo
 poll-label = Sondagem
 poll-label-multiple = Sondagem · Escolha múltipla
 poll-votes = { $count ->
+    [0] { $count } votos
     [one] { $count } voto
     [many] { $count } de votos
    *[other] { $count } votos

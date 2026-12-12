@@ -15,11 +15,13 @@ server-unit-ms = ms
 server-unit-mbits = Mbit/s
 server-mbits = { $speed } Mbit/s
 server-uploads = { $count ->
+    [0] { $count } envios
     [one] { $count } envio
     [many] { $count } de envios
    *[other] { $count } envios
 }
 server-speed-of-last = { $count ->
+    [0] Velocidade dos seus últimos { $count } envios
     [one] Velocidade do seu último envio
     [many] Velocidade dos seus últimos { $count } de envios
    *[other] Velocidade dos seus últimos { $count } envios
@@ -32,6 +34,7 @@ server-your-plan = O seu plano
 server-per-file = por ficheiro
 server-storage = Armazenamento
 server-files = { $count ->
+    [0] { $count } ficheiros
     [one] { $count } ficheiro
     [many] { $count } de ficheiros
    *[other] { $count } ficheiros

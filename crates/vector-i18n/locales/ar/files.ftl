@@ -17,9 +17,9 @@ file-failed-retry = فشل: { $reason } · اضغط لإعادة المحاول�
 file-failed = فشل: { $reason }
 file-why-missing = غير موجود على الخادم ({ $code })
 file-why-refused = رفضه الخادم ({ $code })
-file-why-busy = الخادم مشغول، حاول لاحقاً
+file-why-busy = الخادم مشغول، حاول لاحقًا
 file-why-down = الخادم متوقف ({ $code })
-file-why-timeout = استغرق الخادم وقتاً طويلاً
+file-why-timeout = استغرق الخادم وقتًا طويلًا
 file-why-unreachable = تعذّر الوصول إلى الخادم
 file-tap-to-load = اضغط للتحميل · { $host }
 file-unavailable-gone = غير متاح · حُذف، أو فقده خادمه
@@ -33,12 +33,12 @@ file-app-online = { $count ->
     [one] متصل واحد
     [two] متصلان
     [few] { $count } متصلين
-    [many] { $count } متصلاً
+    [many] { $count } متصلًا
    *[other] { $count } متصل
 }
-file-too-large-to-hold = كبير جداً بحيث لا يمكن الاحتفاظ به دون حفظه
+file-too-large-to-hold = كبير جدًا بحيث لا يمكن الاحتفاظ به دون حفظه
 file-already-downloading = هذا الملف قيد التنزيل بالفعل
-file-memory-full = وسائط كثيرة جداً مفتوحة لعرض هذا
+file-memory-full = وسائط كثيرة جدًا مفتوحة لعرض هذا
 file-not-on-device = هذا الملف لم يعد على هذا الجهاز
 file-save-failed = تعذّر حفظ الملف: { $error }
 file-save-mismatch = تعذّر حفظ الملف: لم يُقرأ كما أُرسل

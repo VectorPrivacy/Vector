@@ -1,6 +1,6 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
-preview-compressing-percent = 压缩中... { $percent }%
-preview-compressing = 压缩中...
+preview-compressing-percent = 压缩中… { $percent }%
+preview-compressing = 压缩中…
 preview-compress-saving = 约 { $size }（缩小 { $percent }%）
 preview-compress-no-savings = 压缩效果不明显
 preview-compress-failed = 无法压缩此文件
@@ -17,8 +17,8 @@ preview-zip-files-folders = { $size }（{ $files ->
    *[other] { $folders } 个文件夹
 }）
 preview-zip-too-large = { $size } — 太大
-preview-zip-more = ...还有 { $count } 项
-preview-zip-deep = 嵌套过深...
+preview-zip-more = …还有 { $count } 项
+preview-zip-deep = 嵌套过深…
 preview-spoiler = 剧透
 preview-spoiler-remove = 取消剧透标记
 preview-spoiler-mark = 标记为剧透

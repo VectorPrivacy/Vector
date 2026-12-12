@@ -2,7 +2,7 @@
 composer-attach-poll = استطلاع
 poll-create = إنشاء استطلاع
 poll-question = السؤال
-poll-question-placeholder = اطرح سؤالاً...
+poll-question-placeholder = اطرح سؤالًا...
 poll-answers = الإجابات
 poll-answer-placeholder = الإجابة { $number }
 poll-add-answer = إضافة إجابة
@@ -15,7 +15,7 @@ poll-days = { $days ->
     [one] يوم
     [two] يومان
     [few] { $days } أيام
-    [many] { $days } يوماً
+    [many] { $days } يومًا
    *[other] { $days } يوم
 }
 poll-no-end = بلا نهاية
@@ -30,7 +30,7 @@ poll-votes = { $count ->
     [one] صوت واحد
     [two] صوتان
     [few] { $count } أصوات
-    [many] { $count } صوتاً
+    [many] { $count } صوتًا
    *[other] { $count } صوت
 }
 poll-vote = تصويت
@@ -43,6 +43,6 @@ poll-select-one = اختر إجابة واحدة
 poll-select-many = اختر إجابة واحدة أو أكثر
 poll-already-voted = لقد صوّتت بالفعل في هذا الاستطلاع
 poll-closed = انتهى هذا الاستطلاع
-poll-pick-first = اختر إجابة أولاً
+poll-pick-first = اختر إجابة أولًا
 poll-vote-denied = لا يمكنك التصويت في هذه القناة
-poll-missing = ذلك الاستطلاع لم يعد موجوداً
+poll-missing = ذلك الاستطلاع لم يعد موجودًا

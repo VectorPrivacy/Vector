@@ -36,6 +36,7 @@ community-settings-relay-scheme = Use wss://, ou ws:// para um endereço .onion 
 community-settings-relay-listed = Esse relay já está na lista.
 community-settings-voice-relay-scheme = Um relay de voz é um endereço https://.
 community-settings-voice-relays-max = { $count ->
+    [0] No máximo { $count } relays de voz.
     [one] No máximo { $count } relay de voz.
     [many] No máximo { $count } de relays de voz.
    *[other] No máximo { $count } relays de voz.
@@ -86,6 +87,7 @@ community-settings-unban-all = Desbanir todos
 community-settings-unban = Desbanir { $count }
 community-settings-unbanning = A desbanir { $count }...
 community-settings-selected = { $count ->
+    [0] { $count } membros selecionados
     [one] { $count } membro selecionado
     [many] { $count } de membros selecionados
    *[other] { $count } membros selecionados
@@ -154,21 +156,25 @@ community-settings-audit-unread = Não foi possível ler o registo de auditoria.
 
 community-settings-caution-throttled = { $relays } abrandou uma pequena rajada de eventos de teste. Uma comunidade num relay com limite de ritmo pode perder publicações e dessincronizar-se quando há muita atividade.
 community-settings-caution-tor = { $count ->
+    [0] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão.
     [one] { $relays } só pode ser alcançado através do Tor. Os membros que usam o Vector em modo Normal ou I2P não o alcançarão.
     [many] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão.
    *[other] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão.
 }
 community-settings-caution-tor-last = { $count ->
+    [0] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
     [one] { $relays } só pode ser alcançado através do Tor. Os membros que usam o Vector em modo Normal ou I2P não o alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
     [many] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
    *[other] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
 }
 community-settings-caution-i2p = { $count ->
+    [0] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão.
     [one] { $relays } só pode ser alcançado através do I2P. Os membros que usam o Vector em modo Normal ou Tor não o alcançarão.
     [many] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão.
    *[other] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão.
 }
 community-settings-caution-i2p-last = { $count ->
+    [0] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
     [one] { $relays } só pode ser alcançado através do I2P. Os membros que usam o Vector em modo Normal ou Tor não o alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
     [many] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.
    *[other] { $relays } só podem ser alcançados através do I2P. Os membros que usam o Vector em modo Normal ou Tor não os alcançarão e, sem mais nenhum relay, perderiam esta comunidade.

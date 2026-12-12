@@ -42,6 +42,7 @@ routing-bridges = Usar pontes
 routing-multi-circuit = Multicircuito
 routing-bridges-none = Nenhuma ponte configurada.
 routing-bridges-count = { $count ->
+    [0] { $count } pontes configuradas
     [one] { $count } ponte configurada
     [many] { $count } de pontes configuradas
    *[other] { $count } pontes configuradas
@@ -56,6 +57,7 @@ routing-circuits = Circuitos
 routing-circuit-active = Circuito ativo
 routing-circuits-external = Esse Tor constrói os circuitos. Novo dá a cada servidor um circuito novo.
 routing-circuits-active = { $count ->
+    [0] circuitos ativos
     [one] circuito ativo
     [many] de circuitos ativos
    *[other] circuitos ativos
@@ -169,7 +171,7 @@ routing-port-range = Introduza uma porta de 1 a 65535.
 
 routing-pref-not-loaded = A preferência de rede não está carregada.
 routing-change-before-login = A rede só pode ser alterada aqui antes de iniciar sessão.
-routing-finish-signer = Conclua ou cancele primeiro a ligação do assinante.
+routing-finish-signer = Conclua ou cancele primeiro a ligação do assinador.
 routing-end-call = Termine a chamada para mudar de rede.
 routing-save-failed = Não foi possível guardar a escolha de rede. Aplica-se até o Vector reiniciar.
 routing-alias-needs-network = Use Tor ou I2P para verificar este endereço.

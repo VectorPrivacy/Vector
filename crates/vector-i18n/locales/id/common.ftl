@@ -99,7 +99,7 @@ countdown-hours = { $hours }j { $minutes }m
 ## The Main Menu toggle on anything that can be pinned there
 
 main-menu-pin = Sematkan ke Menu Utama
-main-menu-unpin = Lepas Semat
+main-menu-unpin = Lepas Sematan
 
 ## Numbers
 

@@ -29,16 +29,16 @@ time-in-days = { $count ->
     [one] خلال يوم واحد
     [two] خلال يومين
     [few] خلال { $count } أيام
-    [many] خلال { $count } يوماً
-   *[other] خلال { $count } يوماً
+    [many] خلال { $count } يومًا
+   *[other] خلال { $count } يومًا
 }
 time-in-months = { $count ->
     [zero] خلال 0 شهر
     [one] خلال شهر واحد
     [two] خلال شهرين
     [few] خلال { $count } أشهر
-    [many] خلال { $count } شهراً
-   *[other] خلال { $count } شهراً
+    [many] خلال { $count } شهرًا
+   *[other] خلال { $count } شهرًا
 }
 time-in-years = { $count ->
     [zero] خلال 0 سنة
@@ -77,16 +77,16 @@ time-ago-days = { $count ->
     [one] قبل يوم واحد
     [two] قبل يومين
     [few] قبل { $count } أيام
-    [many] قبل { $count } يوماً
-   *[other] قبل { $count } يوماً
+    [many] قبل { $count } يومًا
+   *[other] قبل { $count } يومًا
 }
 time-ago-months = { $count ->
     [zero] قبل 0 شهر
     [one] قبل شهر واحد
     [two] قبل شهرين
     [few] قبل { $count } أشهر
-    [many] قبل { $count } شهراً
-   *[other] قبل { $count } شهراً
+    [many] قبل { $count } شهرًا
+   *[other] قبل { $count } شهرًا
 }
 time-ago-years = { $count ->
     [zero] قبل 0 سنة
@@ -105,5 +105,5 @@ time-style-since = الوقت المنقضي
 time-style-time = الوقت
 time-style-date = التاريخ
 time-style-date-time = التاريخ والوقت
-time-suggest-countdown = اجعله عدّاً تنازلياً: { $when }
+time-suggest-countdown = اجعله عدًّا تنازليًا: { $when }
 time-suggest-local = أظهره بتوقيت كل شخص: { $when }

@@ -31,7 +31,7 @@ packs-shortcode-taken = Ups! Nama Sudah Dipakai!
 packs-shortcode-taken-text = :{ $shortcode }: sudah dipakai emoji lain di paket ini. Pilih nama yang berbeda.
 packs-shortcode-taken-title = Shortcode Ganda.
 packs-crop-failed = Ups! Gagal Memangkas!
-packs-too-big = Ups! Ukuran Berkas Melebihi Batas!
+packs-too-big = Ups! Ukuran File Melebihi Batas!
 packs-too-big-text = Gambar ini tidak dapat diperkecil hingga di bawah 256 KB. Coba yang lebih kecil atau lebih sederhana.
 packs-crop-too-big = Ups! Terlalu Besar Setelah Dipangkas!
 packs-crop-too-big-text = Memangkasnya menjadi persegi membuat hasil enkodenya melebihi batas 256 KB. Coba versi yang sudah persegi, atau perkecil sedikit sebelum menambahkan.
@@ -61,16 +61,16 @@ packs-save-failed-title = Progres Aman.
 packs-discard-title = Buang Paket Ini?
 packs-discard-text = Paket ini belum pernah disimpan. Emoji yang ditambahkan akan hilang.
 packs-delete-title = Hapus Paket Ini?
-packs-delete-text = Tindakan ini menghapus permanen berkas emoji dari server media dan paketnya dari Nostr. Tindakan ini tidak dapat dibatalkan.
+packs-delete-text = Tindakan ini menghapus permanen file emoji dari server media dan paketnya dari Nostr. Tindakan ini tidak dapat dibatalkan.
 packs-deleting = Menghapus Paket
 packs-deleting-files = { $count ->
-   *[other] Menghapus { $count } berkas dari server media…
+   *[other] Menghapus { $count } file dari server media…
 }
 packs-deleting-nostr = Menghapus dari Nostr…
 packs-deleting-emoji = Menghapus emoji { $done } dari { $total } dari server media…
 packs-deleting-icon = Menghapus ikon paket ({ $done } dari { $total })…
 packs-deleting-orphans = { $count ->
-   *[other] Membersihkan { $count } berkas yatim…
+   *[other] Membersihkan { $count } file yatim…
 }
 packs-deleting-pack = Menghapus paket dari Nostr…
 packs-loading = Memuat paket…
@@ -89,8 +89,8 @@ packs-details-count = { $count ->
 packs-emoji-count = { $count ->
    *[other] { $count } emoji
 }
-packs-image-unreadable = Gambar tidak dapat dibaca (berkas tidak didukung atau rusak)
-packs-file-too-large = Berkas berukuran { $size } KB, maksimum { $max } KB.
-packs-file-empty = Berkas kosong.
+packs-image-unreadable = Gambar tidak dapat dibaca (file tidak didukung atau rusak)
+packs-file-too-large = File berukuran { $size } KB, maksimum { $max } KB.
+packs-file-empty = File kosong.
 packs-no-media-servers = Tidak ada server Blossom yang dikonfigurasi.
 packs-needs-emoji = Paket butuh setidaknya satu emoji.

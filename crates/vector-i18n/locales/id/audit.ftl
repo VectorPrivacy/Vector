@@ -100,7 +100,7 @@ audit-message-pin = { $actor } menyematkan pesan dari { $author } di { $channel 
 # $actor is who did it, $author who wrote the message, $channel where it is.
 audit-message-unpin = { $actor } melepas semat pesan dari { $author } di { $channel }
 # $actor is who did it, $channel the channel.
-audit-pins-update = { $actor } mengubah pin di { $channel }
+audit-pins-update = { $actor } mengubah sematan di { $channel }
 # $actor is who did it, $author who wrote the message, $channel where it was.
 audit-message-delete = { $actor } menghapus pesan dari { $author } di { $channel }
 # $actor is who did it, $count how many links.

@@ -52,6 +52,7 @@ store-fits = Serve neste dispositivo
 store-search = Pesquisar
 store-results = Resultados
 store-app-count = { $count ->
+    [0] { $count } aplicações
     [one] { $count } aplicação
     [many] { $count } de aplicações
    *[other] { $count } aplicações
@@ -66,6 +67,7 @@ store-shelf-together = Jogar em conjunto
 store-new-arrivals = Novidades
 store-browse = Explorar por categoria
 store-updates-ready = { $count ->
+    [0] { $count } atualizações prontas
     [one] { $count } atualização pronta
     [many] { $count } de atualizações prontas
    *[other] { $count } atualizações prontas
@@ -82,6 +84,7 @@ store-up-to-date-hint = Todas as suas aplicações estão na versão mais recent
 store-nothing-fits = Nada aqui serve neste dispositivo
 store-nothing-fits-hint = Estas são feitas para outros controlos
 store-unfit = { $count ->
+    [0] Mais { $count } são feitas para outros controlos
     [one] Mais { $count } é feita para outros controlos
     [many] Mais { $count } de aplicações são feitas para outros controlos
    *[other] Mais { $count } são feitas para outros controlos
