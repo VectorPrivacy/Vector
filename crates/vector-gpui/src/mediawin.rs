@@ -48,8 +48,8 @@ fn options(natural: (u32, u32), clip: bool, from: &Window, cx: &App) -> WindowOp
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(display.map(|d| d.id()), fitted, cx))),
         window_min_size: Some(min),
         app_id: Some("io.vectorapp.gpui".into()),
-        // A clip plays at its own rate while another window has the keyboard, as picture in picture does.
-        inactive_frame_interval: if clip { None } else { WindowOptions::default().inactive_frame_interval },
+        // Media plays at its own rate while another window has the keyboard, as picture in picture does.
+        inactive_frame_interval: None,
         ..Default::default()
     }
 }
@@ -57,7 +57,10 @@ fn options(natural: (u32, u32), clip: bool, from: &Window, cx: &App) -> WindowOp
 /// The viewer's picture in a window of its own.
 pub fn open_image(hand: crate::viewer::Handoff, from: &Window, cx: &mut App) {
     let opts = options(hand.shown_size(), false, from, cx);
-    match cx.open_window(opts, |window, cx| cx.new(|cx| crate::viewer::Viewer::windowed(hand, window, cx))) {
+    match cx.open_window(opts, |window, cx| {
+        window.set_animate_unfocused(true);
+        cx.new(|cx| crate::viewer::Viewer::windowed(hand, window, cx))
+    }) {
         Ok(handle) => {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         }
@@ -83,6 +86,7 @@ pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32)
     let opts = options(natural, true, from, cx);
     let key = att.clone();
     let made = cx.open_window(opts, |window, cx| {
+        window.set_animate_unfocused(true);
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);

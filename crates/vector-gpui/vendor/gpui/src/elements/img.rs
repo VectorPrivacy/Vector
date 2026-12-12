@@ -369,7 +369,7 @@ impl Element for Img {
                                 if frame_count > 1 && !cx.reduce_motion() && !still {
                                     if let Some(at) = crate::window::animations_held() {
                                         state.frame_index = ticked_frame(&data, at, anim_tick()).0;
-                                    } else if window.is_window_active() && !animations_asleep() {
+                                    } else if window.animations_run() {
                                         // Every copy of a picture reads one clock, so all show the same frame.
                                         let current_time = Instant::now();
                                         let tick = anim_tick().min(fastest_frame(&data));

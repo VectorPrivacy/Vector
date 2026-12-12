@@ -260,7 +260,7 @@ impl Viewer {
         let now = Instant::now();
         s.seen = now;
         let mut retired = Vec::new();
-        let due = s.tick(now, window.is_window_active() && !gpui::animations_asleep(), &mut retired);
+        let due = s.tick(now, window.animations_run(), &mut retired);
         if !retired.is_empty() {
             self.image = s.current.clone();
             let old = std::mem::replace(&mut self.shown, turned(&self.image, self.turns));

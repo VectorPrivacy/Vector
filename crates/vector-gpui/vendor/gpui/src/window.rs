@@ -1512,6 +1512,8 @@ pub struct Window {
     pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) button_layout_observers: SingleSubscriberSet<AnyObserver>,
     active: Rc<Cell<bool>>,
+    /// Animations step while another window has focus and nobody touches the app.
+    animate_unfocused: Cell<bool>,
     visibility: WindowVisibility,
     pub(crate) visibility_observers:
         SingleSubscriberSet<Box<dyn FnMut(WindowVisibility, &mut Window, &mut App) -> bool>>,
@@ -2744,6 +2746,7 @@ impl Window {
             appearance_observers: SingleSubscriberSet::new(),
             button_layout_observers: SingleSubscriberSet::new(),
             active,
+            animate_unfocused: Cell::new(false),
             visibility,
             visibility_observers: SingleSubscriberSet::new(),
             hovered,
@@ -3753,6 +3756,17 @@ impl Window {
     /// Returns whether this window is focused by the operating system (receiving key events).
     pub fn is_window_active(&self) -> bool {
         self.active.get()
+    }
+
+    /// Keeps this window's animations stepping when it isn't focused and input is idle, for a
+    /// window that exists to show moving media (a picture-in-picture).
+    pub fn set_animate_unfocused(&self, on: bool) {
+        self.animate_unfocused.set(on);
+    }
+
+    /// Whether animated pictures in this window move now.
+    pub fn animations_run(&self) -> bool {
+        self.animate_unfocused.get() || (self.is_window_active() && !crate::elements::animations_asleep())
     }
 
     /// Returns whether this window is considered to be the window
@@ -7034,9 +7048,8 @@ impl Window {
         // A pending redraw still steps first: cached panes replay these tiles, so a hover
         // elsewhere that redraws the window must not hold them on their old frame.
         let dirty = self.invalidator.is_dirty();
-        if !self.is_window_active()
+        if !self.animations_run()
             || cx.reduce_motion()
-            || crate::elements::animations_asleep()
             || (*REST_FULL_DRAW && self.last_full_draw.elapsed() > FULL_DRAW_EVERY)
         {
             self.refresh();
