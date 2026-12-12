@@ -378,7 +378,8 @@ fn stats(m: &Moderation) -> impl IntoElement {
         .border_color(white_a(0.06))
         .children(cells.into_iter().enumerate().map(|(i, (n, label, tone))| {
             div()
-                .flex_1()
+                .flex_grow(1.)
+                .min_w_0()
                 .relative()
                 .flex()
                 .flex_col()
@@ -406,7 +407,7 @@ fn stats(m: &Moderation) -> impl IntoElement {
                         .child(crate::lang::num(n)),
                 )
                 .child(
-                    crate::kit::spaced(label.to_uppercase(), 0.95)
+                    crate::kit::spaced_cut(label.to_uppercase(), 0.95)
                         .text_size(px(10.5))
                         .line_height(px(11.5))
                         .text_color(white_a(0.4)),
@@ -780,9 +781,10 @@ fn mod_btn(
     narrow: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let red = c(crate::timeline::DANGER);
+    let (line, cut) = crate::kit::fit_line(label.clone());
     div()
         .id(id)
-        .when(narrow, |d| d.flex_1().min_w_0().justify_center())
+        .when(narrow, |d| d.flex_grow(1.).min_w_0().justify_center())
         .px(px(14.))
         .py(px(9.))
         .flex()
@@ -816,7 +818,8 @@ fn mod_btn(
                 .flex_shrink_0()
                 .text_color(if danger { red } else { white_a(0.75) }),
         )
-        .child(label)
+        .child(line)
+        .tooltip(crate::kit::cut_tip(cut, label))
 }
 
 fn foot(m: &Moderation, narrow: bool, on: &OnAct) -> impl IntoElement {
@@ -880,7 +883,7 @@ fn foot(m: &Moderation, narrow: bool, on: &OnAct) -> impl IntoElement {
             div()
                 .flex()
                 .gap(px(8.))
-                .when(narrow, |d| d.w_full())
+                .when(narrow, |d| d.w_full().flex_wrap())
                 .child(mod_btn(
                     "mod-revoke",
                     "icons/locked.svg",

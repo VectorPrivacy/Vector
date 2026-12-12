@@ -96,8 +96,8 @@ fn values_that_read_right_to_left_keep_their_isolation() {
 fn pseudo_locales_mark_every_message() {
     let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
     set_language(PSEUDO_ACCENTED);
-    assert_eq!(&*t::day_today(), "[Ŧǿḓȧẏ··]");
-    assert_eq!(&*t::typing_strip(1, "Ann", "", ""), "[<b>Ann</b> īş ŧẏƥīƞɠ·······]");
+    assert_eq!(&*t::day_today(), "[Ŧǿḓȧẏ·····]");
+    assert_eq!(&*t::typing_strip(1, "Ann", "", ""), "[<b>Ann</b> īş ŧẏƥīƞɠ················]");
     set_language(PSEUDO_IDS);
     assert_eq!(&*t::typing_dm(), "typing-dm");
     set_language(PSEUDO_MIRRORED);

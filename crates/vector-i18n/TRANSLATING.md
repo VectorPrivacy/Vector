@@ -123,7 +123,8 @@ VECTOR_LANG_DIR=../vector-i18n/locales VECTOR_LANG=es cargo run
 ```
 
 Long words and clipped labels show up quickly this way. `VECTOR_LANG=en-XA` shows English
-accented and stretched by a third, which is how the app is tested for longer languages.
+accented and stretched as much as real translations grow (short labels double, long text
+gains a third), which is how the app is tested for longer languages.
 
 To try the language as people will get it, build its download:
 

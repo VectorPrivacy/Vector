@@ -231,7 +231,9 @@ fn small_option(
         .items_center()
         .w(px(55.5));
     match label {
-        Some(label) => d
+        Some(label) => {
+            let (line, cut) = crate::kit::fit_line(label.clone());
+            d.tooltip(crate::kit::cut_tip(cut, label))
             .h(px(52.5))
             .pt(px(if edit { 8.3 } else { 6. }))
             .child(
@@ -242,12 +244,14 @@ fn small_option(
                     .flex_shrink_0(),
             )
             .child(
-                div()
-                    .mt(px(if edit { -1.5 } else { -1.5 }))
+                line
+                    .mt(px(-1.5))
+                    .px(px(3.))
+                    .w_full()
                     .text_size(px(9.))
-                    .line_height(px(18.))
-                    .child(label),
-            ),
+                    .line_height(px(18.)),
+            )
+        }
         None => d
             .h(px(55.5))
             .pt(px(7.5))

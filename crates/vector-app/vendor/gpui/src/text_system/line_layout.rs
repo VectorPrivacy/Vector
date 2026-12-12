@@ -712,15 +712,21 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
+            let bidi = wrap_width
+                .filter(|w| unwrapped_layout.width > *w && max_lines.is_none() && has_rtl(&text))
+                .map(|w| self.layout_bidi_lines(&text, font_size, runs, w));
+            let (unwrapped_layout, wrap_boundaries) = if let Some(laid) = bidi {
+                laid
+            } else if let Some(wrap_width) = wrap_width {
+                let wrap_boundaries = unwrapped_layout.compute_wrap_boundaries(
                     text.as_ref(),
                     wrap_width,
                     max_lines,
                     &mut self.wrap_scratch.borrow_mut(),
-                )
+                );
+                (unwrapped_layout, wrap_boundaries)
             } else {
-                SmallVec::new()
+                (unwrapped_layout, SmallVec::new())
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -744,6 +750,101 @@ impl LineLayoutCache {
 
             layout
         }
+    }
+
+    /// Mixed-direction text wraps in reading order: lines are cut where the text breaks, then
+    /// each line is laid out (and reordered) on its own, in the paragraph's direction. The
+    /// glyph-order wrap reads a reordered line's positions as if they ran left to right.
+    fn layout_bidi_lines(
+        &self,
+        text: &SharedString,
+        font_size: Pixels,
+        runs: &[FontRun],
+        wrap_width: Pixels,
+    ) -> (Arc<LineLayout>, SmallVec<[WrapBoundary; 1]>) {
+        const RLM: &str = "\u{200f}";
+        let rtl_base = text.chars().find_map(strong_rtl).unwrap_or(false);
+        let measure = |range: Range<usize>| -> Arc<LineLayout> {
+            let piece = &text[range.clone()];
+            let starts_ltr = piece.chars().find_map(strong_rtl) == Some(false);
+            if rtl_base && starts_ltr {
+                // Keeps the paragraph's direction on a line that opens with a left-to-right word.
+                let marked = format!("{RLM}{piece}");
+                let mut clipped = clip_runs(runs, range.clone());
+                if let Some(first) = clipped.first_mut() {
+                    first.len += RLM.len();
+                }
+                self.layout_line::<SharedString>(marked.into(), font_size, &clipped, None)
+            } else {
+                self.layout_line::<String>(piece.to_string(), font_size, &clip_runs(runs, range), None)
+            }
+        };
+        let shift = |range: &Range<usize>| -> usize {
+            let piece = &text[range.clone()];
+            if rtl_base && piece.chars().find_map(strong_rtl) == Some(false) { RLM.len() } else { 0 }
+        };
+        let breaks: Vec<usize> = LineWrapper::break_indices(text)
+            .filter(|&i| i > 0 && i <= text.len())
+            .collect();
+        let trimmed = |a: usize, b: usize| a + text[a..b].trim_end().len();
+        let mut lines: Vec<Range<usize>> = Vec::new();
+        let mut start = 0;
+        while start < text.len() {
+            let mut end = None;
+            for &b in breaks.iter().filter(|&&b| b > start) {
+                let t = trimmed(start, b);
+                if t > start && measure(start..t).width > wrap_width {
+                    break;
+                }
+                end = Some(b);
+            }
+            // A word wider than the line takes a line of its own.
+            let end = end
+                .or_else(|| breaks.iter().copied().find(|&b| b > start))
+                .unwrap_or(text.len());
+            lines.push(start..end);
+            start = end;
+        }
+        let mut laid = LineLayout {
+            font_size,
+            len: text.len(),
+            ..Default::default()
+        };
+        let mut boundaries = SmallVec::new();
+        for range in lines {
+            let t = trimmed(range.start, range.end);
+            if t == range.start {
+                continue;
+            }
+            let shift = shift(&(range.start..t));
+            let line = measure(range.start..t);
+            let mut glyphs: Vec<(FontId, ShapedGlyph)> = line
+                .runs
+                .iter()
+                .flat_map(|r| r.glyphs.iter().map(move |g| (r.font_id, g.clone())))
+                .filter(|(_, g)| g.index >= shift)
+                .collect();
+            glyphs.sort_by(|a, b| a.1.position.x.0.total_cmp(&b.1.position.x.0));
+            let left = glyphs.first().map_or(px(0.), |(_, g)| g.position.x.min(px(0.)));
+            for (k, (font_id, mut glyph)) in glyphs.into_iter().enumerate() {
+                glyph.index = glyph.index - shift + range.start;
+                glyph.position.x += laid.width - left;
+                if k == 0 && !laid.runs.is_empty() {
+                    boundaries.push(WrapBoundary {
+                        run_ix: laid.runs.len() - usize::from(laid.runs.last().is_some_and(|r| r.font_id == font_id)),
+                        glyph_ix: laid.runs.last().filter(|r| r.font_id == font_id).map_or(0, |r| r.glyphs.len()),
+                    });
+                }
+                match laid.runs.last_mut().filter(|r| r.font_id == font_id) {
+                    Some(run) => run.glyphs.push(glyph),
+                    None => laid.runs.push(ShapedRun { font_id, glyphs: vec![glyph] }),
+                }
+            }
+            laid.width += line.width - left;
+            laid.ascent = laid.ascent.max(line.ascent);
+            laid.descent = laid.descent.max(line.descent);
+        }
+        (Arc::new(laid), boundaries)
     }
 
     pub fn layout_line<Text>(
@@ -1155,4 +1256,33 @@ mod tests {
         let positions = glyph_x_positions(&layout);
         assert_eq!(positions, vec![0.5, 0.5]);
     }
+}
+
+/// Whether a character is a strong right-to-left (`Some(true)`) or left-to-right letter.
+fn strong_rtl(c: char) -> Option<bool> {
+    let rtl = matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF);
+    if rtl {
+        Some(true)
+    } else if c.is_alphabetic() {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn has_rtl(text: &str) -> bool {
+    !text.is_ascii() && text.chars().any(|c| strong_rtl(c) == Some(true))
+}
+
+fn clip_runs(runs: &[FontRun], range: Range<usize>) -> SmallVec<[FontRun; 2]> {
+    let mut out = SmallVec::new();
+    let mut at = 0;
+    for run in runs {
+        let (a, b) = (at.max(range.start), (at + run.len).min(range.end));
+        if a < b {
+            out.push(FontRun { len: b - a, font_id: run.font_id });
+        }
+        at += run.len;
+    }
+    out
 }

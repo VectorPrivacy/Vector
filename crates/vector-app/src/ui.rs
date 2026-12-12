@@ -8967,18 +8967,24 @@ impl VectorApp {
             (crate::settings::UpdPhase::Available, Some((v, _))) => v.clone(),
             _ => return None,
         };
+        let label = t::settings_update_banner(version.as_str());
+        let (line, cut) = kit::fit_line(label.clone());
         Some(
             div()
                 .absolute()
                 .top_0()
                 .left_0()
                 .right_0()
+                // Clear of the window controls either side, so it stays centred.
+                .px(px(CHROME_SIDE))
                 .h_full()
                 .flex()
                 .justify_center()
                 .child(
                     div()
                         .id("chrome-update")
+                        .tooltip(kit::cut_tip(cut, label))
+                        .min_w_0()
                         .h_full()
                         .px(px(12.))
                         .flex()
@@ -8990,7 +8996,7 @@ impl VectorApp {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_settings("updates", window, cx)
                         }))
-                        .child(t::settings_update_banner(version.as_str())),
+                        .child(line),
                 ),
         )
     }
@@ -9015,6 +9021,9 @@ fn keyboard_step(back: bool, window: &mut Window, cx: &mut gpui::App) {
 
 /// The title strip; over the login screens it is only its controls, on the same art. A phone's
 /// window has no strip.
+/// The widest end of the title strip: help and three window controls.
+const CHROME_SIDE: f32 = 37. * 4. + 8.;
+
 fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
     if cfg!(any(target_os = "android", target_family = "wasm")) {
         return div();

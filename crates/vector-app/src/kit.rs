@@ -206,6 +206,143 @@ impl gpui::Element for SpacedCut {
     }
 }
 
+/// The least a [`fit_line`] label shrinks before it cuts.
+pub const FIT_FLOOR: f32 = 0.8;
+
+/// A one-line label for a box that cannot grow (a captioned icon, a fixed button): drawn as it
+/// is when it fits, else shrunk up to [`FIT_FLOOR`], else cut with "…". `cut` turns true while
+/// it is cut, for [`cut_tip`].
+pub fn fit_line(text: impl Into<SharedString>) -> (gpui::Div, std::rc::Rc<std::cell::Cell<bool>>) {
+    let text = text.into();
+    let cut = std::rc::Rc::new(std::cell::Cell::new(false));
+    let el = div()
+        .flex()
+        .justify_center()
+        .min_w_0()
+        .max_w_full()
+        .overflow_hidden()
+        .spoken(text.clone())
+        .child(FitLine { text, cut: cut.clone() });
+    (el, cut)
+}
+
+/// A tooltip with the whole of a [`fit_line`] label, shown only while it is cut.
+pub fn cut_tip(
+    cut: std::rc::Rc<std::cell::Cell<bool>>,
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+    let full = tooltip(text);
+    move |w, cx| {
+        if cut.get() {
+            full(w, cx)
+        } else {
+            cx.new(|_| Tip(SharedString::default())).into()
+        }
+    }
+}
+
+struct FitLine {
+    text: SharedString,
+    cut: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+pub struct FitShape {
+    natural: f32,
+    size: gpui::Pixels,
+    height: gpui::Pixels,
+    style: gpui::TextStyle,
+}
+
+impl gpui::Element for FitLine {
+    type RequestLayoutState = FitShape;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, FitShape) {
+        let style = window.text_style();
+        let size = style.font_size.to_pixels(window.rem_size());
+        let height = style.line_height_in_pixels(window.rem_size());
+        let natural = f32::from(
+            window.text_system().shape_line(self.text.clone(), size, &[style.to_run(self.text.len())], None).width,
+        )
+        .ceil();
+        let mut layout = gpui::Style::default();
+        layout.size.width = px(natural).into();
+        layout.size.height = height.into();
+        layout.min_size.width = px(0.).into();
+        layout.flex_shrink = 1.;
+        (window.request_layout(layout, [], cx), FitShape { natural, size, height, style })
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: gpui::Bounds<gpui::Pixels>,
+        _: &mut FitShape,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: gpui::Bounds<gpui::Pixels>,
+        s: &mut FitShape,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let room = f32::from(bounds.size.width);
+        let shape = |text: SharedString, size: gpui::Pixels, window: &mut Window| {
+            let run = s.style.to_run(text.len());
+            window.text_system().shape_line(text, size, &[run], None)
+        };
+        let (line, cut) = if s.natural <= room + 0.5 {
+            (shape(self.text.clone(), s.size, window), false)
+        } else if s.natural * FIT_FLOOR <= room {
+            (shape(self.text.clone(), s.size * (room / s.natural), window), false)
+        } else {
+            let small = s.size * FIT_FLOOR;
+            let ends: Vec<usize> = self.text.grapheme_indices(true).map(|(i, g)| i + g.len()).collect();
+            let with_dots = |n: usize| -> SharedString {
+                let keep = if n == 0 { 0 } else { ends[n - 1] };
+                format!("{}…", self.text[..keep].trim_end()).into()
+            };
+            // The most graphemes that fit beside the ellipsis.
+            let (mut lo, mut hi) = (0, ends.len());
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if f32::from(shape(with_dots(mid), small, window).width) <= room {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            (shape(with_dots(lo), small, window), true)
+        };
+        self.cut.set(cut);
+        let x = (room - f32::from(line.width)).max(0.) / 2.;
+        let origin = gpui::point(bounds.left() + px(x), bounds.top());
+        line.paint(origin, s.height, gpui::TextAlign::Left, None, window, cx).ok();
+    }
+}
+
 /// How far a sideways scroller has moved from its start, whichever way the layout runs.
 pub fn scrolled(handle: &gpui::ScrollHandle) -> f32 {
     f32::from(handle.offset().x).abs()

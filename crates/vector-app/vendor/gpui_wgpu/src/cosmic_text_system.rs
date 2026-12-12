@@ -841,7 +841,11 @@ impl CosmicTextSystemState {
         if let Some((sink, missing_glyphs)) = self.missing_glyph_sink.as_ref().zip(missing_glyphs) {
             sink.report(missing_glyphs);
         }
-        reorder_bidi(text, &mut runs, layout.w);
+        reorder_bidi(
+            text,
+            &mut runs,
+            layout.glyphs.iter().map(|g| (g.start, g.x, g.w)),
+        );
 
         LineLayout {
             font_size,
@@ -931,7 +935,13 @@ impl CosmicTextSystemState {
 /// Places every glyph cluster where UAX #9 orders it. cosmic-text keeps the words of a
 /// right-to-left run in reading order inside a left-to-right line, though each word is shaped
 /// right.
-fn reorder_bidi(text: &str, runs: &mut [ShapedRun], width: f32) {
+/// `laid` is every glyph cosmic-text placed: its cluster, left edge and advance. Clusters move by
+/// their own advances, since zero-width marks (bidi isolates) share an edge with their neighbour.
+fn reorder_bidi(
+    text: &str,
+    runs: &mut [ShapedRun],
+    laid: impl Iterator<Item = (usize, f32, f32)>,
+) {
     use unicode_bidi::{BidiClass, BidiInfo, bidi_class};
     if !text
         .chars()
@@ -944,37 +954,29 @@ fn reorder_bidi(text: &str, runs: &mut [ShapedRun], width: f32) {
         return;
     };
     let (levels, visual) = bidi.visual_runs(para, para.range.clone());
-    // Each cluster's leftmost glyph as laid, and its width up to the next cluster on screen.
-    let mut left: std::collections::BTreeMap<usize, f32> = std::collections::BTreeMap::new();
-    for glyph in runs.iter().flat_map(|r| r.glyphs.iter()) {
-        let x = f32::from(glyph.position.x);
-        left.entry(glyph.index)
-            .and_modify(|l| *l = l.min(x))
-            .or_insert(x);
-    }
-    let mut by_x: Vec<(usize, f32)> = left.iter().map(|(&i, &x)| (i, x)).collect();
-    by_x.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let mut advance: std::collections::HashMap<usize, f32> =
-        std::collections::HashMap::with_capacity(by_x.len());
-    for (k, &(i, x)) in by_x.iter().enumerate() {
-        let next = by_x.get(k + 1).map_or(width, |n| n.1);
-        advance.insert(i, (next - x).max(0.));
+    // Each cluster's leftmost glyph as laid, and the sum of its glyphs' advances.
+    let mut clusters: std::collections::BTreeMap<usize, (f32, f32)> =
+        std::collections::BTreeMap::new();
+    for (i, x, w) in laid {
+        let c = clusters.entry(i).or_insert((x, 0.));
+        c.0 = c.0.min(x);
+        c.1 += w;
     }
     let mut placed: std::collections::HashMap<usize, f32> =
-        std::collections::HashMap::with_capacity(by_x.len());
-    let mut x = by_x.first().map_or(0., |c| c.1.min(0.));
+        std::collections::HashMap::with_capacity(clusters.len());
+    let mut x = clusters.values().map(|c| c.0).fold(0f32, f32::min);
     for run in visual {
         let rtl = levels.get(run.start).is_some_and(|l| l.is_rtl());
-        let clusters = left.range(run.clone()).map(|(&i, _)| i);
-        let order: Vec<usize> = if rtl { clusters.rev().collect() } else { clusters.collect() };
-        for i in order {
+        let in_run = clusters.range(run.clone());
+        let order: Vec<(&usize, &(f32, f32))> = if rtl { in_run.rev().collect() } else { in_run.collect() };
+        for (&i, &(_, w)) in order {
             placed.insert(i, x);
-            x += advance[&i];
+            x += w;
         }
     }
     for glyph in runs.iter_mut().flat_map(|r| r.glyphs.iter_mut()) {
-        if let (Some(to), Some(from)) = (placed.get(&glyph.index), left.get(&glyph.index)) {
-            glyph.position.x += gpui::px(to - from);
+        if let (Some(to), Some(from)) = (placed.get(&glyph.index), clusters.get(&glyph.index)) {
+            glyph.position.x += gpui::px(to - from.0);
         }
     }
 }

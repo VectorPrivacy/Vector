@@ -31,11 +31,17 @@ fn accented(c: char) -> char {
     }
 }
 
-/// Brackets show where one message ends and the next begins; the padding is the ~30% a
-/// longer language needs.
+/// Brackets show where one message ends and the next begins. Padding follows how much real
+/// translations grow: short labels double ("Off" → "Desactivado"), long prose gains ~30%.
 pub(crate) fn stretch(s: &str) -> String {
     let n = s.chars().count();
-    let pad = n.div_ceil(3);
+    let pad = match n {
+        0..=10 => n,
+        11..=20 => (n * 4).div_ceil(5),
+        21..=30 => (n * 3).div_ceil(5),
+        31..=50 => (n * 2).div_ceil(5),
+        _ => (n * 3).div_ceil(10),
+    };
     let mut out = String::with_capacity(s.len() + pad * 2 + 2);
     out.push('[');
     out.push_str(s);
@@ -52,6 +58,7 @@ mod tests {
     fn accents_text_but_not_markup() {
         assert_eq!(accent("Hi <b>Bob</b>!"), "Ħī <b>Ɓǿƀ</b>!");
         assert_eq!(accent("12:30"), "12:30");
-        assert_eq!(stretch("Call"), "[Call··]");
+        assert_eq!(stretch("Call"), "[Call····]");
+        assert_eq!(stretch(&"x".repeat(60)).chars().count(), 60 + 18 + 2);
     }
 }

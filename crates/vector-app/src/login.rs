@@ -1366,16 +1366,20 @@ fn lg_btn(id: &'static str, label: SharedString, kind: u8) -> gpui::Stateful<gpu
 
 fn lg_title(text: SharedString, lock: bool, color: u32) -> gpui::Div {
     div()
+        .max_w_full()
+        .px(px(16.))
         .flex()
         .items_center()
         .justify_center()
         .gap(px(10.))
         .mb(px(25.))
         .when(lock, |d| {
-            d.child(img("icons/login/lock.svg").w(px(22.)).h(px(29.)))
+            d.child(img("icons/login/lock.svg").flex_shrink_0().w(px(22.)).h(px(29.)))
         })
         .child(
-            kit::spaced(&text, 1.6)
+            kit::spaced_wrap(&text, 1.6)
+                .justify_center()
+                .text_center()
                 .font_weight(FontWeight::BOLD)
                 .text_size(px(16.))
                 .line_height(px(24.))
@@ -1607,7 +1611,7 @@ impl LoginView {
                 .into_any_element(),
             Step::Import => {
                 let back = cx.entity();
-                let mut block = div().flex().flex_col().items_center();
+                let mut block = div().max_w_full().flex().flex_col().items_center();
                 if self.method == "signer" {
                     block = block.child(self.signer_block(cx));
                 } else if self.method == "key" {
@@ -1647,7 +1651,7 @@ impl LoginView {
     }
 
     fn encrypt(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let mut block = div().flex().flex_col().items_center();
+        let mut block = div().max_w_full().flex().flex_col().items_center();
         if self.cred == Cred::Choose && !self.busy {
             return block
                 .gap(px(16.))
@@ -1994,6 +1998,10 @@ fn foot(wide: bool, stacked: bool, toggle_row: f32) -> gpui::Div {
         .child(
             div()
                 .flex()
+                .flex_wrap()
+                .justify_center()
+                .max_w_full()
+                .px(px(12.))
                 .items_center()
                 .gap(px(6.))
                 .text_size(px(if wide { 12. } else { 8. }))
