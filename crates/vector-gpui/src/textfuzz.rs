@@ -227,38 +227,57 @@ fn no_text_panics_a_parser() {
     assert!(failed.is_empty(), "inputs that panicked: {failed:#?}");
 }
 
-/// Deep nesting and long runs, on the stack a main thread gets.
+/// Deep nesting and long runs, on the stack a main thread gets, and no parser that grows faster
+/// than its text: eight times the run may take at most sixteen times as long. Growth rather than
+/// seconds, which a slow runner fails.
 #[test]
 fn deep_and_long_text_parses() {
-    let cases: Vec<String> = [
+    const SHORT: usize = 2_500;
+    const LONG: usize = 8 * SHORT;
+    // Below this a timing is mostly noise.
+    const FLOOR: std::time::Duration = std::time::Duration::from_millis(50);
+    let tokens: Vec<&str> = vec![
         ">", "> ", "[", "](", "*", "**", "_", "~~", "`", "(", "<", "<b>", "- ", "  ", "1. ", "|", "#{", "\n", "a", "😀", ":a:", "npub1",
         "https://", "**a", "||", "![", "&amp;", "\\", "#", "e\u{301}", "東京", "שלום ",
-    ]
-    .iter()
-    .flat_map(|t| [t.repeat(20_000), format!("{}x", t.repeat(5_000))])
-    .chain([format!("{}x{}", "> ".repeat(3_000), "\n".repeat(10)), "- ".repeat(2_000) + "\n" + &"  - x\n".repeat(2_000)])
-    .collect();
-    let slow = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let out = slow.clone();
+    ];
+    let deep = [format!("{}x{}", "> ".repeat(3_000), "\n".repeat(10)), "- ".repeat(2_000) + "\n" + &"  - x\n".repeat(2_000)];
+    let grew = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let out = grew.clone();
     crate::thread::Builder::new()
         .stack_size(8 << 20)
         .spawn(move || {
-            for s in &cases {
+            let time = |s: &str| {
                 let t = web_time::Instant::now();
                 all(s, &mut Rng(7));
-                out.lock().unwrap().push((t.elapsed().as_millis(), s.chars().take(12).collect::<String>(), s.len()));
+                t.elapsed()
+            };
+            for s in &deep {
+                all(s, &mut Rng(7));
+            }
+            for t in &tokens {
+                all(&format!("{}x", t.repeat(5_000)), &mut Rng(7));
+                let (short, long) = (t.repeat(SHORT), t.repeat(LONG));
+                let (mut a, mut b) = (time(&short), time(&long));
+                // One busy moment on a shared runner stretches a single timing: the best of three.
+                for _ in 0..2 {
+                    if b < FLOOR || b <= a * 16 {
+                        break;
+                    }
+                    a = a.min(time(&short));
+                    b = b.min(time(&long));
+                }
+                out.lock().unwrap().push((t.chars().take(8).collect::<String>(), a, b));
             }
         })
         .unwrap()
         .join()
         .expect("a parser panicked or overflowed on deep or long text");
-    let worst = slow.lock().unwrap().iter().map(|t| t.0).max().unwrap_or(0);
-    assert!(worst < 20_000, "one text took {worst} ms through the parsers");
+    let grew = grew.lock().unwrap();
     if std::env::var_os("TEXTFUZZ_TIMES").is_some() {
-        let mut v = slow.lock().unwrap().clone();
-        v.sort_by(|a, b| b.0.cmp(&a.0));
-        for (ms, head, len) in v.iter().take(12) {
-            eprintln!("{ms:>6} ms  {len:>7} bytes  {head:?}");
+        for (t, a, b) in grew.iter() {
+            eprintln!("{:>6} ms {:>6} ms  x{:<5.1} {t:?}", a.as_millis(), b.as_millis(), b.as_secs_f64() / a.as_secs_f64().max(1e-9));
         }
     }
+    let fast: Vec<_> = grew.iter().filter(|(_, a, b)| *b >= FLOOR && *b > *a * 16).collect();
+    assert!(fast.is_empty(), "parsers that grow faster than their text ({SHORT} then {LONG} repeats): {fast:?}");
 }
