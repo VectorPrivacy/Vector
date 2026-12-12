@@ -60,6 +60,8 @@ const LABEL_COMMUNITY: &str = "concord/community";
 const LABEL_EPOCH_COMMITMENT: &str = "concord/epoch-key-commitment";
 /// CORD-XDC: a Channel epoch's Mini App state root, and what derives from it.
 const LABEL_XDC_ROOT: &str = "concord/xdc-root";
+/// Vector extension: a bot's private interaction address in a Community.
+const LABEL_INTERACTION: &str = "vector/ix";
 const LABEL_XDC_STATE: &str = "concord/xdc-state";
 
 const ZERO32: [u8; 32] = [0u8; 32];
@@ -236,6 +238,16 @@ impl std::fmt::Debug for GroupKey {
 }
 
 // ── Plane keys (CORD-02 §5, CORD-03 §1, CORD-06 §2) ─────────────────────────
+
+/// A bot's interaction address in a Community: only members can derive it, so a relay never learns
+/// which bot, or which Community, a click is for. Rotates with the root epoch.
+pub fn interaction_group_key(community_root: &[u8; 32], community_id: &CommunityId, bot_xonly: &[u8; 32], epoch: Epoch) -> GroupKey {
+    let mut h = crate::crypto::sha256::Sha256::new();
+    h.update(community_id.0);
+    h.update(bot_xonly);
+    let id = h.finalize();
+    GroupKey::derive(LABEL_INTERACTION, community_root, &id, Some(epoch.0))
+}
 
 /// A Channel's Chat Plane group key. `secret` is the `community_root` for a
 /// Public Channel (at the root epoch) or the Channel's independent key for a

@@ -118,6 +118,7 @@ pub mod boot_probe;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod resume;
 pub mod bot_interface;
+pub mod components;
 pub mod webxdc;
 pub mod webxdc_permissions;
 pub mod xdc_state;
