@@ -47,7 +47,7 @@ fn options(natural: (u32, u32), clip: bool, from: &Window, cx: &App) -> WindowOp
         titlebar: Some(TitlebarOptions { title: Some(TITLE.into()), ..Default::default() }),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(display.map(|d| d.id()), fitted, cx))),
         window_min_size: Some(min),
-        app_id: Some("io.vectorapp.gpui".into()),
+        app_id: Some("io.vectorapp".into()),
         // Media plays at its own rate while another window has the keyboard, as picture in picture does.
         inactive_frame_interval: None,
         ..Default::default()

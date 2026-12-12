@@ -1,4 +1,4 @@
-name: GPUI build
+name: Vector desktop
 
 # The GPUI client on the platforms the cloud box can't build for. Its own workspace and lockfile,
 # so nothing here touches the Tauri client's build.
@@ -445,8 +445,6 @@ jobs:
     env:
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-      # A release's bundles take the Tauri client's names; a test package keeps its own.
-      VECTOR_RELEASE: ${{ inputs.release_tag && '1' || '' }}
     defaults:
       run:
         working-directory: crates/vector-gpui
@@ -593,14 +591,13 @@ jobs:
         shell: pwsh
         run: |
           $arch = if ("${{ matrix.target }}" -like "aarch64-*") { "arm64" } else { "x64" }
-          $prefix = if ($env:VECTOR_RELEASE -eq "1") { "Vector" } else { "Vector-GPUI" }
           $pkg = "$env:RUNNER_TEMP\pkg"
           New-Item -ItemType Directory -Force -Path $pkg | Out-Null
           $exe = "$env:CARGO_TARGET_DIR\${{ matrix.out }}\vector-gpui.exe"
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
           $icon = "$env:GITHUB_WORKSPACE\src-tauri\icons\icon.ico"
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DSOURCE=$exe" "/DICON=$icon" "/DVERSION=$version" `
-            "/DOUTFILE=$pkg\${prefix}_${version}_$arch-setup.exe" scripts\installer.nsi
+            "/DOUTFILE=$pkg\Vector_${version}_$arch-setup.exe" scripts\installer.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # MSI versions are numeric: a preview's number is the fourth field, as tauri-bundler writes it.
@@ -616,7 +613,7 @@ jobs:
             -ext WixUIExtension -out $obj scripts\installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us `
-            -out "$pkg\${prefix}_${version}_${arch}_en-US.msi" $obj
+            -out "$pkg\Vector_${version}_${arch}_en-US.msi" $obj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem $pkg
 
@@ -630,6 +627,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vector-gpui-${{ matrix.target }}
+          name: vector-desktop-${{ matrix.target }}
           path: ${{ runner.temp }}/pkg
           retention-days: 14

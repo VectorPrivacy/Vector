@@ -366,7 +366,7 @@ pub fn run() {
                     titlebar: chrome::titlebar(),
                     window_decorations: Some(WindowDecorations::Client),
                     window_min_size: Some(min),
-                    app_id: Some("io.vectorapp.gpui".into()),
+                    app_id: Some("io.vectorapp".into()),
                     // A bench window behind others is inactive: paced as the focused one it stands for.
                     #[cfg(feature = "devctl")]
                     inactive_frame_interval: std::env::var_os("VECTOR_BENCH_ACTIVE").is_none().then_some(std::time::Duration::from_micros(33_333)),

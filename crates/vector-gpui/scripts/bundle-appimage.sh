@@ -2,7 +2,6 @@
 # The Linux updater bundle, built the way the Tauri bundler builds Vector's AppImage
 # (linuxdeploy + its GTK plugin, WebKitGTK's helper processes copied in for Mini Apps).
 #   scripts/bundle-appimage.sh <dir holding vector-gpui and vector-gpui-miniapp> <out dir>
-# VECTOR_RELEASE=1 names it as a release's (Vector_…); otherwise Vector-GPUI_….
 set -euo pipefail
 
 bins=$(realpath "$1")
@@ -10,7 +9,7 @@ out=$(realpath -m "$2")
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$here/../.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
-prefix=$([ "${VECTOR_RELEASE:-}" = 1 ] && echo Vector || echo Vector-GPUI)
+prefix=Vector
 
 case "$(uname -m)" in
   x86_64) arch=x86_64; name=amd64; multiarch=x86_64-linux-gnu ;;
@@ -30,18 +29,19 @@ dd if=/dev/zero bs=1 count=3 seek=8 conv=notrunc of="$tools/linuxdeploy-$arch.Ap
 app="$out/Vector.AppDir"
 rm -rf "$app"
 mkdir -p "$app/usr/bin" "$app/usr/share/applications" "$app/usr/share/icons/hicolor/256x256/apps"
-install -m755 "$bins/vector-gpui" "$bins/vector-gpui-miniapp" "$app/usr/bin/"
-install -m644 "$repo/src-tauri/icons/128x128@2x.png" "$app/usr/share/icons/hicolor/256x256/apps/vector-gpui.png"
-cat > "$app/usr/share/applications/vector-gpui.desktop" <<DESKTOP
+install -m755 "$bins/vector-gpui" "$app/usr/bin/Vector"
+install -m755 "$bins/vector-gpui-miniapp" "$app/usr/bin/"
+install -m644 "$repo/src-tauri/icons/128x128@2x.png" "$app/usr/share/icons/hicolor/256x256/apps/Vector.png"
+cat > "$app/usr/share/applications/Vector.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Vector
 Comment=Private messaging
-Exec=vector-gpui %u
-Icon=vector-gpui
+Exec=Vector %u
+Icon=Vector
 Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/vector;
-StartupWMClass=io.vectorapp.gpui
+StartupWMClass=io.vectorapp
 DESKTOP
 cp /usr/bin/xdg-open /usr/bin/xdg-mime "$app/usr/bin/"
 
@@ -56,9 +56,9 @@ for f in WebKitNetworkProcess WebKitWebProcess injected-bundle/libwebkit2gtkinje
 done
 
 cp "$tools/AppRun-$arch" "$app/AppRun"
-cp "$app/usr/share/icons/hicolor/256x256/apps/vector-gpui.png" "$app/vector-gpui.png"
-ln -sf vector-gpui.png "$app/.DirIcon"
-ln -sf usr/share/applications/vector-gpui.desktop "$app/vector-gpui.desktop"
+cp "$app/usr/share/icons/hicolor/256x256/apps/Vector.png" "$app/Vector.png"
+ln -sf Vector.png "$app/.DirIcon"
+ln -sf usr/share/applications/Vector.desktop "$app/Vector.desktop"
 
 export PATH="$tools:$PATH" ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 OUTPUT="$out/${prefix}_${version}_$name.AppImage"
 "$tools/linuxdeploy-$arch.AppImage" --appimage-extract-and-run --appdir "$app" \

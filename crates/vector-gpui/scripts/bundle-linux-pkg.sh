@@ -2,7 +2,6 @@
 # The deb and rpm, laid out to replace the Tauri client's `vector` package in place: same package
 # name, /usr/bin/Vector, Vector.desktop. The Tauri updater installs them with `dpkg -i` / `rpm -U`.
 #   scripts/bundle-linux-pkg.sh <dir holding vector-gpui and vector-gpui-miniapp> <out dir>
-# VECTOR_RELEASE=1 names the files as a release's (Vector_…); otherwise Vector-GPUI_….
 # rpmbuild is optional: without it only the deb is made.
 set -euo pipefail
 
@@ -13,7 +12,7 @@ repo=$(cd "$here/../.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 # A preview (0.6.0-1) sorts before its release in both: dpkg and rpm read `~` that way.
 pkgversion=${version//-/\~}
-prefix=$([ "${VECTOR_RELEASE:-}" = 1 ] && echo Vector || echo Vector-GPUI)
+prefix=Vector
 
 case "$(uname -m)" in
   x86_64) debarch=amd64 rpmarch=x86_64 ;;
@@ -80,7 +79,7 @@ Icon=Vector
 Terminal=false
 Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/vector;
-StartupWMClass=io.vectorapp.gpui
+StartupWMClass=io.vectorapp
 DESKTOP
 
 summary="A humble attempt at a modern, private, complete Nostr chat client."

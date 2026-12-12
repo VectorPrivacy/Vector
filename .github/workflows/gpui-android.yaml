@@ -1,4 +1,4 @@
-name: GPUI Android
+name: Vector Android
 
 # The GPUI client for Android phones, compiled with the runner's NDK: its platform
 # (crates/vector-gpui/vendor/gpui_android) and the client itself. Its own concurrency group, so
@@ -182,7 +182,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vector-gpui-android-arm64-debug
+          name: vector-android-arm64-debug
           path: crates/vector-gpui/android/app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
@@ -253,6 +253,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vector-gpui-android-emulator-${{ matrix.api }}
+          name: vector-android-emulator-${{ matrix.api }}
           path: smoke/
           retention-days: 14

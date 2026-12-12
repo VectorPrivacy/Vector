@@ -211,7 +211,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: vector-gpui-*
+          pattern: vector-desktop-*
           path: pkg
           merge-multiple: true
 

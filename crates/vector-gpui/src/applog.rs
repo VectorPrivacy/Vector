@@ -196,7 +196,8 @@ mod logcat {
             }
         }
 
-        const PREFIX: &str = "vector-gpui-debug-";
+        const PREFIX: &str = "vector-debug-";
+        const LEGACY_PREFIX: &str = "vector-gpui-debug-";
         const KEPT: usize = 5;
 
         /// From here on, and everything since launch, into a file of this launch's own in `dir`:
@@ -229,6 +230,11 @@ mod logcat {
             logs.sort_unstable_by(|a, b| b.cmp(a));
             for old in logs.iter().skip(KEPT) {
                 let _ = std::fs::remove_file(dir.join(old));
+            }
+            for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if old.file_name().to_string_lossy().starts_with(LEGACY_PREFIX) {
+                    let _ = std::fs::remove_file(old.path());
+                }
             }
         }
     }

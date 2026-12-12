@@ -3,7 +3,6 @@
 # permissions and signature through an artifact upload, plus the .app.tar.gz the in-app updater
 # unpacks (backend/install.rs).
 # Usage: scripts/bundle-macos.sh <binary> <out-dir>
-# VECTOR_RELEASE=1 names it Vector, as the bundle that replaces the Tauri client; otherwise Vector GPUI.
 set -euo pipefail
 
 bin="$1"
@@ -12,11 +11,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tauri="$here/../../src-tauri"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 minos=$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = "\(.*\)"/\1/p' "$here/.cargo/config.toml")
-if [ "${VECTOR_RELEASE:-}" = 1 ]; then
-  name="Vector" exe="Vector" prefix="Vector"
-else
-  name="Vector GPUI" exe="vector-gpui" prefix="Vector-GPUI"
-fi
+name="Vector" exe="Vector" prefix="Vector"
 app="$out/$name.app"
 
 rm -rf "$app"

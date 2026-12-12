@@ -84,7 +84,7 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Vector-fdroid-unsigned
+          name: Vector-Tauri-fdroid-unsigned
           path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-universal-release-unsigned.apk
           if-no-files-found: error
 
@@ -129,6 +129,6 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Vector-GPUI-fdroid-unsigned
+          name: Vector-fdroid-unsigned
           path: crates/vector-gpui/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
