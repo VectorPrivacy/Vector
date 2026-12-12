@@ -264,6 +264,7 @@ pub async fn init_web(data_dir: &Path) {
         if name.ends_with(PACK_EXT)
             && let Ok(bytes) = vector_core::webfiles::read(&packs.join(&name)).await
             && let Ok(p) = vector_i18n::Pack::from_bytes(&bytes)
+            && p.tag != vector_i18n::BUILT_IN_US
         {
             crate::backend::langpacks::note_installed(&p.tag, &bytes);
             vector_i18n::install(p);
