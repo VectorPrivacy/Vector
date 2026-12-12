@@ -71,6 +71,7 @@ pub struct Shot {
     pub h: u32,
     pub pivot: Quat,
     pub distance: f32,
+    pub cam: Option<(glam::Vec3, glam::Vec3)>,
     pub clip: Option<(usize, f32)>,
 }
 
@@ -205,7 +206,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                 let clip = shot.clip.and_then(|(i, t)| Some((model.scene.clips.get(i)?, t)));
                 let pose = clip.map(|(c, t)| anim::pose(&model.scene.rest(), c, t));
                 let morph = clip.map(|(c, t)| anim::weights(model.scene.nodes.len(), c, t));
-                match g.render(model, target, &gpu::Shot { pivot: shot.pivot, distance: shot.distance, pose, morph }) {
+                match g.render(model, target, &gpu::Shot { pivot: shot.pivot, distance: shot.distance, cam: shot.cam, pose, morph }) {
                     Ok(bgra) => {
                         let _ = slot.out.send(Out::Frame { w, h, bgra });
                     }
@@ -298,7 +299,7 @@ mod tests {
         if std::env::var_os("MODEL3D_STEPS").is_some() {
             g.probe_steps(&target, &mark);
         }
-        let mut shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), pose: None, morph: None };
+        let mut shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose: None, morph: None };
         g.render(&model, &target, &shot).unwrap();
         mark("first frame");
         for i in 0..90 {
@@ -362,7 +363,7 @@ mod tests {
                 let clip = model.scene.clips.first();
                 let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
                 let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-                let _ = g.render(&model, &target, &super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), pose, morph });
+                let _ = g.render(&model, &target, &super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph });
             }
             return;
         }
@@ -417,7 +418,7 @@ mod tests {
                 let clip = model.scene.clips.first();
                 let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
                 let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-                let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), pose, morph };
+                let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph };
                 let _ = g.render(&model, &target, &shot);
             }));
             let wrapped = run.is_err() && WRAPS.lock().unwrap_or_else(|e| e.into_inner()).len() > wraps_before;
@@ -470,7 +471,7 @@ mod tests {
             let clip = model.scene.clips.first();
             let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
             let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-            let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), pose, morph };
+            let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph };
             let t2 = web_time::Instant::now();
             let px = g.render(&model, &target, &shot).unwrap();
             eprintln!("{}: parse {parsed:?}, frame {:?}, clips {:?}", p.display(), t2.elapsed(), model.scene.clips.iter().map(|c| (&c.name, c.duration)).collect::<Vec<_>>());

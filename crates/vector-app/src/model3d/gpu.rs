@@ -175,6 +175,8 @@ impl Target {
 pub struct Shot {
     pub pivot: Quat,
     pub distance: f32,
+    /// A free camera's eye and facing; without it the camera looks at the model from `distance`.
+    pub cam: Option<(Vec3, Vec3)>,
     pub pose: Option<Vec<super::scene::Trs>>,
     /// Animated morph weights per node; a node the clip leaves alone keeps its own.
     pub morph: Option<Vec<Option<Vec<f32>>>>,
@@ -733,9 +735,19 @@ impl Gpu {
             offsets.push(joints.len() as u32);
             joints.extend(p.iter().copied());
         }
-        let eye = Vec3::new(0.6, 0.45, 1.).normalize() * shot.distance;
-        let view = Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y);
-        let proj = Mat4::perspective_rh(FOV.to_radians(), w as f32 / h.max(1) as f32, shot.distance / 100., shot.distance * 100.);
+        let (eye, view, near, far) = match shot.cam {
+            None => {
+                let eye = Vec3::new(0.6, 0.45, 1.).normalize() * shot.distance;
+                (eye, Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y), shot.distance / 100., shot.distance * 100.)
+            }
+            Some((eye, fwd)) => {
+                // The model is the whole world: depth spans just its sphere, with room for a pose.
+                let (d, r) = (eye.length(), model.radius);
+                let near = ((d - r * 1.5) * 0.8).max(r * 0.002);
+                (eye, Mat4::look_to_rh(eye, fwd, Vec3::Y), near, (d + r * 3.).max(near * 4.))
+            }
+        };
+        let proj = Mat4::perspective_rh(FOV.to_radians(), w as f32 / h.max(1) as f32, near, far);
 
         struct Draw<'a> {
             part: &'a Part,

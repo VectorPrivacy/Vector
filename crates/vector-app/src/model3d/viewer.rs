@@ -1,17 +1,20 @@
 //! `ModelViewer.svelte`: a model full screen in the image viewer's frame. Drag to turn, wheel
 //! to zoom, double-click to reset; an animated model gets its clips, a scrubber and speed.
+//! Free Roam flies the camera instead: keys or an on-screen stick move it, a drag looks.
+//! Frames swap in the presented scene, so a turning or flying model costs no render.
 
 use crate::kit::Tipped as _;
 use std::time::Duration;
 
 use futures::StreamExt;
 use gpui::prelude::*;
-use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Window, canvas, div, px, svg};
+use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, ScrollEvent, Window, canvas, div, px, svg};
+use web_time::Instant;
 use crate::pic::img;
 
 use super::Src;
 use super::stage::wheel_y;
-use super::view::{Phase, View};
+use super::view::{Mode, Phase, View};
 use crate::theme::{ACCENT, INTER, c, ca};
 
 pub enum Event {
@@ -35,11 +38,34 @@ pub struct ModelViewer {
     scrub: Option<Bounds<Pixels>>,
     scrubbing: bool,
     picking: bool,
+    /// A step is booked for the next frame.
+    armed: bool,
+    drawn: Instant,
+    /// Free Roam's help shows for a while after it starts; its speed after a change.
+    hint_until: Option<Instant>,
+    pace_until: Option<Instant>,
+    stick_at: Option<Bounds<Pixels>>,
 }
 
 impl EventEmitter<Event> for ModelViewer {}
 
 const THUMB: f32 = 16.;
+const STICK: f32 = 128.;
+const KNOB: f32 = 52.;
+/// The scrubber and clock under a playing model redraw at most this often; the model itself
+/// swaps frames at the display's rate.
+const BAR_EVERY: Duration = Duration::from_millis(33);
+const HINT_FOR: Duration = Duration::from_secs(6);
+const PACE_FOR: Duration = Duration::from_millis(1200);
+
+fn touch_ui(window: &Window) -> bool {
+    cfg!(target_os = "android") || window.last_input_was_touch()
+}
+
+fn pace_text(pace: f32) -> String {
+    let s = format!("{pace:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
 
 fn fmt(t: f32) -> String {
     let t = t.max(0.);
@@ -51,15 +77,228 @@ impl ModelViewer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let (wake, mut rx) = futures::channel::mpsc::unbounded();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             while rx.next().await.is_some() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                if this.update_in(cx, |v, window, cx| v.arm(window, cx)).is_err() {
                     break;
                 }
             }
         })
         .detach();
-        Self { focus, view: View::new(src, ext, true, wake), name, file, scrub: None, scrubbing: false, picking: false }
+        Self {
+            focus,
+            view: View::new(src, ext, true, wake),
+            name,
+            file,
+            scrub: None,
+            scrubbing: false,
+            picking: false,
+            armed: false,
+            drawn: Instant::now(),
+            hint_until: None,
+            pace_until: None,
+            stick_at: None,
+        }
+    }
+
+    /// Books one step on the next frame.
+    fn arm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.armed {
+            return;
+        }
+        self.armed = true;
+        let me = cx.entity().downgrade();
+        window.on_next_frame(move |window, cx| {
+            me.update(cx, |v, cx| v.step(window, cx)).ok();
+        });
+    }
+
+    /// Whether frames swap in the presented scene rather than through a render.
+    fn live(&self) -> bool {
+        self.view.live.is_some() && self.view.frame.is_some() && self.view.opacity() >= 1.
+    }
+
+    /// One display frame: the clock, the camera and the engine's latest picture.
+    fn step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.armed = false;
+        let active = window.is_window_active();
+        if !active {
+            self.view.release();
+        }
+        self.view.fast = window.modifiers().shift;
+        let before = self.view.frame.as_ref().map(std::sync::Arc::as_ptr);
+        let was_live = self.live();
+        let moving = self.view.tick(active);
+        let fresh = self.view.frame.as_ref().map(std::sync::Arc::as_ptr) != before;
+        if was_live && self.live() {
+            if fresh {
+                window.present_live();
+            }
+        } else if fresh || self.view.frame.is_some() {
+            cx.notify();
+        }
+        for old in self.view.retired.drain(..) {
+            let _ = window.drop_image(old);
+        }
+        let bar = self.view.playing && !self.view.clips.is_empty();
+        if bar && self.drawn.elapsed() >= BAR_EVERY {
+            cx.notify();
+        }
+        if moving {
+            self.arm(window, cx);
+        }
+    }
+
+    fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        if mode == self.view.mode {
+            return;
+        }
+        self.view.set_mode(mode);
+        self.hint_until = (mode == Mode::Roam).then(|| Instant::now() + HINT_FOR);
+        self.pace_until = None;
+        if mode == Mode::Roam {
+            self.later(HINT_FOR, cx);
+        }
+        window.focus(&self.focus, cx);
+        self.arm(window, cx);
+        cx.notify();
+    }
+
+    /// Redraws once `after` has passed, for a note that goes away on its own.
+    fn later(&self, after: Duration, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(after).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+
+    fn stick_to(&mut self, at: gpui::Point<Pixels>) {
+        let Some(b) = self.stick_at else { return };
+        let c = b.center();
+        let r = STICK / 2.;
+        let (x, y) = (f32::from(at.x - c.x) / r, f32::from(at.y - c.y) / r);
+        let len = x.hypot(y).max(1.);
+        self.view.stick = (x / len, -y / len);
+    }
+
+    fn mode_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode = self.view.mode;
+        let seg = |id: &'static str, m: Mode, label: gpui::SharedString| {
+            let on = mode == m;
+            div()
+                .id(id)
+                .h(px(30.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .text_size(px(13.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(if on { c(0xffffff) } else { ca(255, 255, 255, 0.6) })
+                .when(on, |d| d.bg(ca(255, 255, 255, 0.16)))
+                .when(!on, |d| d.hover(|d| d.text_color(c(0xffffff))).cursor_pointer())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |v, _, window, cx| v.set_mode(m, window, cx)))
+                .child(label)
+        };
+        div()
+            .id("model-viewer-mode")
+            .absolute()
+            .top(px(20.))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .flex()
+                    .p(px(5.))
+                    .gap(px(2.))
+                    .rounded_full()
+                    .bg(gpui::rgba(0x171717c0))
+                    .border_1()
+                    .border_color(ca(255, 255, 255, 0.08))
+                    .occlude()
+                    .child(seg("model-viewer-orbit", Mode::Orbit, crate::t::model3d_mode_orbit()))
+                    .child(seg("model-viewer-roam", Mode::Roam, crate::t::model3d_mode_roam())),
+            )
+    }
+
+    fn stick(&self, bottom: f32, cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity().downgrade();
+        let (sx, sy) = self.view.stick;
+        let r = STICK / 2. - KNOB / 2.;
+        let held = self.view.stick != (0., 0.);
+        div()
+            .id("model-viewer-stick")
+            .absolute()
+            .left(px(28.))
+            .bottom(px(bottom))
+            .size(px(STICK))
+            .rounded_full()
+            .bg(ca(255, 255, 255, if held { 0.12 } else { 0.07 }))
+            .border_1()
+            .border_color(ca(255, 255, 255, 0.14))
+            .occlude()
+            .child(
+                canvas(
+                    {
+                        let me = me.clone();
+                        move |b, _, cx| {
+                            me.update(cx, |v, _| v.stick_at = Some(b)).ok();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(STICK / 2. - KNOB / 2. + sx * r))
+                    .top(px(STICK / 2. - KNOB / 2. - sy * r))
+                    .size(px(KNOB))
+                    .rounded_full()
+                    .bg(ca(255, 255, 255, if held { 0.55 } else { 0.32 })),
+            )
+            .child(crate::kit::touch_claim("model-viewer-stick", move |phase, at, w, cx| {
+                me.update(cx, |v, cx| {
+                    match phase {
+                        gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => v.view.stick = (0., 0.),
+                        _ => v.stick_to(at),
+                    }
+                    v.arm(w, cx);
+                    cx.notify();
+                })
+                .ok();
+            }))
+    }
+
+    fn roam_note(&self, touch: bool, bottom: f32) -> Option<impl IntoElement> {
+        let now = Instant::now();
+        let text = if self.pace_until.is_some_and(|t| t > now) {
+            crate::t::model3d_roam_speed(pace_text(self.view.pace))
+        } else if self.hint_until.is_some_and(|t| t > now) {
+            if touch { crate::t::model3d_roam_hint_touch() } else { crate::t::model3d_roam_hint_keys() }
+        } else {
+            return None;
+        };
+        Some(
+            div().absolute().bottom(px(bottom)).left_0().right_0().flex().justify_center().px(px(24.)).child(
+                div()
+                    .max_w(px(620.))
+                    .py(px(8.))
+                    .px(px(14.))
+                    .rounded(px(10.))
+                    .bg(ca(20, 20, 20, 0.82))
+                    .text_size(px(13.))
+                    .text_center()
+                    .text_color(ca(255, 255, 255, 0.8))
+                    .child(text),
+            ),
+        )
     }
 
     /// Every picture it holds, for the atlas to let go of as it closes.
@@ -285,18 +524,20 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .cursor_pointer()
         .bg(gpui::rgba(0x17171770))
         .hover(|s| s.bg(c(0x171717)))
+        .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 impl Render for ModelViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.view.set_size(f32::from(window.viewport_size().width), f32::from(window.viewport_size().height), window.scale_factor());
-        if self.view.tick(window.is_window_active()) {
-            crate::model3d::stage::ask(window, cx, self.view.due());
-        }
+        self.drawn = Instant::now();
+        self.arm(window, cx);
         for old in self.view.retired.drain(..) {
             let _ = window.drop_image(old);
         }
+        let roam = self.view.mode == Mode::Roam;
+        let touch = touch_ui(window);
         let dragging = self.view.dragging();
         let scrubbing = self.scrubbing;
         let measure = canvas(
@@ -308,15 +549,16 @@ impl Render for ModelViewer {
                         return;
                     }
                     let m = me.clone();
-                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
                         if phase.bubble() {
                             m.update(cx, |v, cx| {
                                 if v.scrubbing {
                                     v.scrub_to(f32::from(e.position.x));
+                                    cx.notify();
                                 } else {
                                     v.view.moved(f32::from(e.position.x), f32::from(e.position.y));
+                                    v.arm(w, cx);
                                 }
-                                cx.notify();
                             })
                             .ok();
                         }
@@ -347,17 +589,39 @@ impl Render for ModelViewer {
             .bg(gpui::black().opacity(0.95))
             .font_family(INTER)
             .occlude()
-            .cursor(if dragging { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand })
-            .on_key_down(cx.listener(|v, e: &KeyDownEvent, _, cx| {
-                if e.keystroke.key == "escape" {
-                    v.close(cx);
-                }
+            .cursor(match (roam, dragging) {
+                (true, _) => gpui::CursorStyle::Crosshair,
+                (false, true) => gpui::CursorStyle::ClosedHand,
+                (false, false) => gpui::CursorStyle::OpenHand,
+            })
+            .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
                 cx.stop_propagation();
+                let k = &e.keystroke;
+                if k.key == "escape" {
+                    v.close(cx);
+                } else if !(k.modifiers.platform || k.modifiers.control || k.modifiers.alt) && v.view.key(&k.key, true) {
+                    v.arm(window, cx);
+                }
             }))
-            .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| {
+            .on_key_up(cx.listener(|v, e: &KeyUpEvent, window, cx| {
+                if v.view.key(&e.keystroke.key, false) {
+                    v.arm(window, cx);
+                }
+            }))
+            .on_scroll(cx.listener(|v, e: &ScrollEvent, window, cx| {
                 cx.stop_propagation();
                 v.view.wheel(wheel_y(e));
-                cx.notify();
+                if v.view.mode == Mode::Roam {
+                    v.pace_until = Some(Instant::now() + PACE_FOR);
+                    v.later(PACE_FOR, cx);
+                    cx.notify();
+                }
+                v.arm(window, cx);
+            }))
+            .on_pinch(cx.listener(|v, e: &PinchEvent, window, cx| {
+                cx.stop_propagation();
+                v.view.pinch(e.delta);
+                v.arm(window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Left,
@@ -371,9 +635,39 @@ impl Render for ModelViewer {
                     cx.notify();
                 }),
             )
-            .child(measure);
+            .child(measure)
+            .child({
+                let me = cx.entity().downgrade();
+                crate::kit::touch_claim("model-viewer-touch", move |phase, at, w, cx| {
+                    me.update(cx, |v, cx| {
+                        let (x, y) = (f32::from(at.x), f32::from(at.y));
+                        match phase {
+                            gpui::TouchPhase::Started => v.view.down(x, y),
+                            gpui::TouchPhase::Moved => v.view.moved(x, y),
+                            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                                v.view.up();
+                            }
+                        }
+                        v.picking = false;
+                        v.arm(w, cx);
+                    })
+                    .ok();
+                })
+            });
         if let Some(frame) = self.view.frame.clone() {
-            root = root.child(img(frame).absolute().inset_0().size_full());
+            root = root.child(if self.view.opacity() >= 1. {
+                let live = self.view.live.get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(frame.clone()))).clone();
+                *live.borrow_mut() = frame;
+                canvas(|_, _, _| {}, move |b, _, window, _| {
+                    let _ = window.paint_live_image(b, gpui::Corners::default(), live);
+                })
+                .absolute()
+                .inset_0()
+                .size_full()
+                .into_any_element()
+            } else {
+                img(frame).absolute().inset_0().size_full().into_any_element()
+            });
         }
         match &self.view.phase {
             Phase::Loading => root = root.child(note(crate::t::model3d_loading().to_string(), ca(255, 255, 255, 0.55))),
@@ -381,12 +675,15 @@ impl Render for ModelViewer {
             Phase::Unavailable => root = root.child(note(crate::t::model3d_viewer_failed().to_string(), ca(255, 140, 117, 0.9))),
             Phase::Ready => {}
         }
+        let ready = self.view.ready();
+        let name_room = (f32::from(window.viewport_size().width) / 2. - 24. - 130.).max(80.);
         root = root.child(
             div()
                 .absolute()
                 .top(px(28.))
                 .left(px(24.))
                 .right(px(90.))
+                .when(ready, |d| d.max_w(px(name_room)))
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
@@ -436,8 +733,21 @@ impl Render for ModelViewer {
                 .child(svg().path("ui/mv-reset.svg").size_full().text_color(c(0xffffff))),
         );
         root = root.child(controls);
-        if !self.view.clips.is_empty() && self.view.ready() {
+        if ready {
+            root = root.child(self.mode_toggle(cx));
+        }
+        let bar = !self.view.clips.is_empty() && ready;
+        if bar {
             root = root.child(self.anim_bar(cx));
+        }
+        if roam && ready {
+            let above = if bar { 96. } else { 28. };
+            if touch {
+                root = root.child(self.stick(above, cx));
+            }
+            if let Some(note) = self.roam_note(touch, if touch { above + STICK + 16. } else { above }) {
+                root = root.child(note);
+            }
         }
         root.with_animation("model-viewer-fade", gpui::Animation::new(Duration::from_millis(200)), |d, t| d.opacity(t))
     }

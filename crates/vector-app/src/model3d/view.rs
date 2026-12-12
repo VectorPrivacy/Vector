@@ -20,6 +20,41 @@ const PEDESTAL_SPEED: f32 = 0.35;
 const PEDESTAL_FRAME: f32 = 1. / 30.;
 pub const SPEEDS: [f32; 4] = [0.25, 0.5, 1., 2.];
 const FADE: f32 = 0.25;
+/// Free Roam: radians per pixel dragged, and model radii flown per second at pace 1.
+const LOOK_PER_PX: f32 = 0.004;
+const FLY: f32 = 0.9;
+const FAST: f32 = 4.;
+const PACE: (f32, f32) = (1. / 16., 16.);
+const PITCH: f32 = 1.55;
+
+pub const FWD: u8 = 1;
+pub const BACK: u8 = 2;
+pub const LEFT: u8 = 4;
+pub const RIGHT: u8 = 8;
+pub const UP: u8 = 16;
+pub const DOWN: u8 = 32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Mode {
+    /// The camera circles the model; a drag turns the model.
+    #[default]
+    Orbit,
+    /// The camera flies: keys or the stick move it, a drag looks around.
+    Roam,
+}
+
+#[derive(Clone, Copy)]
+struct Roam {
+    eye: Vec3,
+    yaw: f32,
+    pitch: f32,
+}
+
+impl Roam {
+    fn facing(&self) -> Vec3 {
+        Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), -self.yaw.cos() * self.pitch.cos())
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub enum Phase {
@@ -66,11 +101,25 @@ pub struct View {
     pub fullscreen: bool,
     pub retired: Vec<Arc<RenderImage>>,
     pub seen: Option<Instant>,
+    pub mode: Mode,
+    roam: Roam,
+    roam_home: Roam,
+    radius: f32,
+    /// Free Roam's held directions, `FWD`…`DOWN`.
+    pub keys: u8,
+    pub fast: bool,
+    /// The on-screen stick, -1 to 1 each way: x strafes, y flies forward.
+    pub stick: (f32, f32),
+    /// Free Roam's speed, a multiple of the model's size per second.
+    pub pace: f32,
+}
+
+fn eye_dir() -> Vec3 {
+    Vec3::new(0.6, 0.45, 1.).normalize()
 }
 
 fn axes() -> (Vec3, Vec3) {
-    let eye = Vec3::new(0.6, 0.45, 1.).normalize();
-    let fwd = -eye;
+    let fwd = -eye_dir();
     let right = fwd.cross(Vec3::Y).normalize();
     (right, right.cross(fwd))
 }
@@ -108,6 +157,14 @@ impl View {
             retired: Vec::new(),
             seen: None,
             live: None,
+            mode: Mode::Orbit,
+            roam: Roam { eye: Vec3::ZERO, yaw: 0., pitch: 0. },
+            roam_home: Roam { eye: Vec3::ZERO, yaw: 0., pitch: 0. },
+            radius: 1.,
+            keys: 0,
+            fast: false,
+            stick: (0., 0.),
+            pace: 1.,
         }
     }
 
@@ -152,6 +209,7 @@ impl View {
                     self.distance = fit;
                     self.limits = (radius * 1.05, fit * 4.);
                     self.home = (self.pivot, fit);
+                    self.radius = radius;
                     self.clips = clips;
                     self.phase = Phase::Ready;
                     self.spinning = true;
@@ -186,7 +244,8 @@ impl View {
         self.dirty = false;
         self.inflight = true;
         let clip = (!self.clips.is_empty()).then(|| (self.clip, self.time()));
-        let shot = Shot { w: self.px.0, h: self.px.1, pivot: self.pivot, distance: self.distance, clip };
+        let cam = (self.mode == Mode::Roam).then(|| (self.roam.eye, self.roam.facing()));
+        let shot = Shot { w: self.px.0, h: self.px.1, pivot: self.pivot, distance: self.distance, cam, clip };
         let _ = super::engine().send(Job::Render { id: self.id, shot });
     }
 
@@ -207,7 +266,7 @@ impl View {
             if self.spinning {
                 moving = true;
                 self.spun += dt;
-                if self.spun >= PEDESTAL_FRAME {
+                if self.spun >= self.pedestal_frame() {
                     self.pivot = Quat::from_rotation_y(self.spun * PEDESTAL_SPEED) * self.pivot;
                     self.spun = 0.;
                     self.dirty = true;
@@ -226,8 +285,108 @@ impl View {
                 }
             }
         }
+        if runs && self.ready() && self.fly(dt) {
+            moving = true;
+        }
         self.submit();
         moving || (self.ready_at.is_some() && self.opacity() < 1.)
+    }
+
+    /// Full screen, the pedestal turns every display frame: its steps would show at that size.
+    fn pedestal_frame(&self) -> f32 {
+        if self.fullscreen { 0. } else { PEDESTAL_FRAME }
+    }
+
+    fn flying(&self) -> bool {
+        self.mode == Mode::Roam && (self.keys != 0 || self.stick != (0., 0.))
+    }
+
+    /// Free Roam's camera moves `dt` seconds along what is held: true while something is.
+    fn fly(&mut self, dt: f32) -> bool {
+        if !self.flying() {
+            return false;
+        }
+        let axis = |plus: u8, minus: u8| (self.keys & plus != 0) as i8 as f32 - (self.keys & minus != 0) as i8 as f32;
+        let ahead = (axis(FWD, BACK) + self.stick.1).clamp(-1., 1.);
+        let side = (axis(RIGHT, LEFT) + self.stick.0).clamp(-1., 1.);
+        let rise = axis(UP, DOWN);
+        let fwd = self.roam.facing();
+        let right = fwd.cross(Vec3::Y).normalize_or_zero();
+        let dir = fwd * ahead + right * side + Vec3::Y * rise;
+        if dir != Vec3::ZERO && dt > 0. {
+            let speed = self.radius * FLY * self.pace * if self.fast { FAST } else { 1. };
+            self.roam.eye = (self.roam.eye + dir.clamp_length_max(1.) * speed * dt).clamp_length_max(self.radius * 50.);
+            self.dirty = true;
+        }
+        true
+    }
+
+    /// Orbit or Free Roam. Free Roam starts where the orbit camera stands, facing the model.
+    pub fn set_mode(&mut self, mode: Mode) {
+        if mode == self.mode {
+            return;
+        }
+        self.mode = mode;
+        self.keys = 0;
+        self.stick = (0., 0.);
+        self.coast = None;
+        self.press = None;
+        if mode == Mode::Roam {
+            self.spinning = false;
+            let f = -eye_dir();
+            self.roam_home = Roam { eye: eye_dir() * self.distance, yaw: f.x.atan2(-f.z), pitch: f.y.asin() };
+            self.roam = self.roam_home;
+        }
+        self.dirty = true;
+    }
+
+    /// A held direction pressed or let go; false for a key Free Roam doesn't fly with.
+    pub fn key(&mut self, key: &str, down: bool) -> bool {
+        let bit = match key {
+            "w" | "up" => FWD,
+            "s" | "down" => BACK,
+            "a" | "left" => LEFT,
+            "d" | "right" => RIGHT,
+            "e" | "space" => UP,
+            "q" => DOWN,
+            _ => return false,
+        };
+        if self.mode != Mode::Roam {
+            return false;
+        }
+        if down {
+            self.keys |= bit;
+        } else {
+            self.keys &= !bit;
+        }
+        true
+    }
+
+    /// Everything held lets go, as when the window loses the keyboard.
+    pub fn release(&mut self) {
+        self.keys = 0;
+        self.stick = (0., 0.);
+    }
+
+    fn look(&mut self, dx: f32, dy: f32) {
+        self.roam.yaw = (self.roam.yaw + dx * LOOK_PER_PX).rem_euclid(std::f32::consts::TAU);
+        self.roam.pitch = (self.roam.pitch - dy * LOOK_PER_PX).clamp(-PITCH, PITCH);
+        self.dirty = true;
+    }
+
+    /// A pinch: Orbit zooms, Free Roam steps along where it faces.
+    pub fn pinch(&mut self, delta: f32) {
+        if !self.ready() {
+            return;
+        }
+        if self.mode == Mode::Roam {
+            let step = self.radius * 2. * delta;
+            self.roam.eye = (self.roam.eye + self.roam.facing() * step).clamp_length_max(self.radius * 50.);
+            self.dirty = true;
+        } else {
+            self.touched();
+            self.zoom(1. / (1. + delta).max(0.1));
+        }
     }
 
     fn turn(&mut self, dx: f32, dy: f32) {
@@ -261,7 +420,7 @@ impl View {
         if !self.ready() {
             return None;
         }
-        if self.playing || self.coast.is_some() || (self.ready_at.is_some() && self.opacity() < 1.) {
+        if self.playing || self.coast.is_some() || self.flying() || (self.ready_at.is_some() && self.opacity() < 1.) {
             return Some(Duration::ZERO);
         }
         self.spinning.then(|| self.due())
@@ -269,10 +428,10 @@ impl View {
 
     /// A pedestal turn steps at its own rate, not the display's.
     pub fn due(&self) -> Duration {
-        if self.playing || self.coast.is_some() || self.press.is_some() || (self.ready_at.is_some() && self.opacity() < 1.) {
+        if self.playing || self.coast.is_some() || self.press.is_some() || self.flying() || (self.ready_at.is_some() && self.opacity() < 1.) {
             return Duration::ZERO;
         }
-        Duration::from_secs_f32((PEDESTAL_FRAME - self.spun).max(0.))
+        Duration::from_secs_f32((self.pedestal_frame() - self.spun).max(0.))
     }
 
     pub fn dragging(&self) -> bool {
@@ -295,7 +454,11 @@ impl View {
         if p.travel > 4. {
             self.touched();
         }
-        self.turn(dx, dy);
+        if self.mode == Mode::Roam {
+            self.look(dx, dy);
+        } else {
+            self.turn(dx, dy);
+        }
     }
 
     /// The press ends: true when it was a tap.
@@ -303,7 +466,7 @@ impl View {
         let Some(p) = self.press.take() else { return false };
         let now = Instant::now();
         // A flick still moving when released coasts; a drag that stopped first doesn't.
-        if (now - p.vel_at).as_millis() < 60 && p.travel > 4. {
+        if self.mode == Mode::Orbit && (now - p.vel_at).as_millis() < 60 && p.travel > 4. {
             self.coast = Some((p.vel, now));
         }
         p.travel <= 4. && (now - p.at).as_millis() < 500
@@ -314,12 +477,22 @@ impl View {
         if !self.ready() {
             return;
         }
+        if self.mode == Mode::Roam {
+            self.pace = (self.pace * (-delta_y * 0.002).exp()).clamp(PACE.0, PACE.1);
+            return;
+        }
         self.touched();
         self.zoom((delta_y * 0.01).exp());
     }
 
     pub fn reset(&mut self) {
         self.coast = None;
+        if self.mode == Mode::Roam {
+            self.roam = self.roam_home;
+            self.pace = 1.;
+            self.dirty = true;
+            return;
+        }
         self.pivot = self.home.0;
         self.distance = self.home.1;
         self.spinning = true;
