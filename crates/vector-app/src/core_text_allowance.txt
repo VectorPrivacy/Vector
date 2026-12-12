@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (2822 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (2829 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -148,7 +148,7 @@ transport/i2p_config.rs 1
 transport/mod.rs 3
 transport/prefs.rs 4
 transport/prelogin.rs 6
-transport/tests.rs 40
+transport/tests.rs 44
 transport/twins.rs 1
 transport/ws.rs 3
 vcache.rs 12
