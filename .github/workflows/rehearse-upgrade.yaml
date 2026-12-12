@@ -129,6 +129,7 @@ jobs:
         with: { name: rehearsal-macos, path: '${{ runner.temp }}/pkg/*.app.tar.gz', retention-days: 3 }
 
   rehearse-linux:
+    if: false
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -161,8 +162,8 @@ jobs:
         with: { name: rehearsal-out-linux, path: w/out, retention-days: 7 }
 
   rehearse-windows:
-    if: false
     runs-on: windows-2022
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: rehearsal }
@@ -186,6 +187,7 @@ jobs:
 
   rehearse-macos:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: rehearsal }

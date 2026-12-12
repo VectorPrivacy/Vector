@@ -14,7 +14,8 @@ pin=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['pin'])" "$
 
 dev() {
   rm -f "$answer"
-  timeout 30 "${exe[@]}" "dev:$1" >/dev/null 2>&1
+  # perl's alarm, as macOS has no coreutils timeout.
+  perl -e 'alarm shift; exec @ARGV' 30 "${exe[@]}" "dev:$1" >/dev/null 2>&1
   for _ in $(seq 1 20); do [ -s "$answer" ] && break; sleep 0.5; done
   cat "$answer" 2>/dev/null || echo '{}'
 }

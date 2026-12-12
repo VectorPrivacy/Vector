@@ -35,7 +35,7 @@ sleep 25
 log relaunched "$(pgrep -f "$app/Contents/MacOS/Vector" >/dev/null && echo true || echo false)"
 export TMPDIR="${TMPDIR:-/tmp}"
 bash "$w/rehearsal/drive.sh" macos "$out" "$w/seed/seed.json" "$report" "$app/Contents/MacOS/Vector"
-"$app/Contents/MacOS/Vector" dev:shot >/dev/null 2>&1; sleep 2; cp "$TMPDIR/vector-devctl.png" "$out/macos-3-devshot.png" 2>/dev/null
+perl -e 'alarm shift; exec @ARGV' 30 "$app/Contents/MacOS/Vector" dev:shot >/dev/null 2>&1; sleep 2; cp "$TMPDIR/vector-devctl.png" "$out/macos-3-devshot.png" 2>/dev/null
 screencapture -x "$out/macos-4-screen.png" 2>/dev/null || true
 pkill -f "Vector.app/Contents/MacOS"; sleep 3
 python3 "$w/rehearsal/check_db.py" "$data" "$w/seed/seed.json" "$EXPECT_SCHEMA" macos "$report"
