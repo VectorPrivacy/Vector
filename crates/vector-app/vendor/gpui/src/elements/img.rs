@@ -842,7 +842,11 @@ impl Asset for ImageAssetLoader {
                 {
                     cache.put(name, max, square, bytes.len(), decode_from.elapsed(), frame.buffer());
                 }
-                let mut image = RenderImage::new(data);
+                let mut image = if data.len() > 1 {
+                    RenderImage::animation(data.into_iter().map(crate::ImageFrame::compact).collect())
+                } else {
+                    RenderImage::new(data)
+                };
                 image.partial = partial;
                 Ok(Arc::new(image))
             } else if let Some(decoder) = image::ImageReader::new(std::io::Cursor::new(&bytes))

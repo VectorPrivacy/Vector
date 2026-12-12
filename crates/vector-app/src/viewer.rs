@@ -427,7 +427,7 @@ fn turned(image: &Arc<RenderImage>, turns: u8) -> Arc<RenderImage> {
         return image.clone();
     }
     let compact = image.frame_count() > 1;
-    Arc::new(RenderImage::from_frames(
+    Arc::new(RenderImage::animation(
         frames.into_iter().map(|f| if compact { gpui::ImageFrame::compact(f) } else { f.into() }).collect(),
     ))
 }

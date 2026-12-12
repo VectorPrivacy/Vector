@@ -2293,7 +2293,8 @@ impl VectorApp {
             for tick in 1u32.. {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
-                if this.update(cx, |this, _| this.log_memory()).is_err() {
+                let owners = tick == 4 || tick >= 20;
+                if this.update(cx, |this, cx| this.log_memory(owners, cx)).is_err() {
                     break;
                 }
             }
@@ -3974,7 +3975,7 @@ impl VectorApp {
 
     /// The chat list or Community sidebar. Where its pane isn't drawn (phone width, Settings,
     /// the app hub) the root draws what the change shows in.
-    fn log_memory(&self) {
+    fn log_memory(&self, owners: bool, cx: &gpui::App) {
         let m = crate::memprobe::mem();
         let f = |k: &str| m.get(k).and_then(serde_json::Value::as_f64).unwrap_or(0.);
         let store = self.store.borrow();
@@ -3986,6 +3987,18 @@ impl VectorApp {
             f("gpu_atlas"), f("gpu_instances"), f("gpu_paths"),
             media.decoded_bytes() as f64 / 1048576., media.videos.held() as f64 / 1048576.,
             store.chats.len(), messages, store.profiles.len(), store.communities.len(),
+        );
+        // Walking the stores takes longer, so not every time.
+        if !owners {
+            return;
+        }
+        // The same heap by owner: what none of these name is the frameworks', the network's and SQLite's.
+        let mb = |n: usize| n as f64 / 1048576.;
+        let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
+        let (markdown, _) = crate::markdown::cache::held();
+        vector_core::log_net_fail!(
+            "[mem-owners] assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {}", // i18n-exempt: log line
+            mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(),
         );
     }
 
@@ -10437,9 +10450,9 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
         let mut atoms = crate::preview::atoms(&crate::embeds::for_preview(&content), usize::MAX, &look);
         if !m.emoji_tags.is_empty() {
             let media = crate::media::shared();
-            let custom = |code: &str, _: f32| {
+            let custom = |code: &str, pt: f32| {
                 let tag = m.emoji_tags.iter().find(|t| t.shortcode == code)?;
-                Some(media.borrow_mut().custom(&timeline::emoji_source(store, &tag.url), false))
+                Some(media.borrow_mut().custom_text(&timeline::emoji_source(store, &tag.url), pt))
             };
             atoms = crate::preview::with_customs(atoms, &custom);
             // Emoji alone close up, as the timeline's jumbo row does: chained ones form a picture.
@@ -19430,6 +19443,9 @@ impl VectorApp {
             self.media.borrow_mut().videos.recycle(old);
         }
         let shed = timed && window.shed_idle_frame();
+        if timed {
+            gpui::rest_packed(std::time::Duration::from_secs(5));
+        }
         if timed {
             cx.evict_idle_images(idle, Some(window));
         }

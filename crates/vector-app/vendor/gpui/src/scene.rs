@@ -1090,7 +1090,7 @@ pub struct Quad {
 impl Quad {
     /// The whole device pixels this quad paints fully opaque, if it is an opaque fill under a plain
     /// rectangular mask. A border blends over an opaque fill and stays opaque.
-    fn opaque_rect(&self) -> Option<Bounds<ScaledPixels>> {
+    pub(crate) fn opaque_rect(&self) -> Option<Bounds<ScaledPixels>> {
         let mask = &self.content_mask;
         let square = |c: &Corners<ScaledPixels>| {
             c.top_left.0 == 0.0 && c.top_right.0 == 0.0 && c.bottom_right.0 == 0.0 && c.bottom_left.0 == 0.0
