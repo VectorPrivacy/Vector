@@ -11804,6 +11804,7 @@ dependencies = [
  "libc",
  "libcrux-ml-kem",
  "memchr",
+ "miniz_oxide",
  "negentropy",
  "noq-proto",
  "nostr",
