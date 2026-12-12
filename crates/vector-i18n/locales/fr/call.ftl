@@ -27,7 +27,7 @@ call-ended-elsewhere = Répondu sur un autre appareil
 ## Controls
 
 call-mic-off = L’accès au microphone est désactivé
-call-mic-denied-muted = Votre micro est coupé¤: Vector n’a pas accès à votre microphone.
+call-mic-denied-muted = Votre micro est coupé : Vector n’a pas accès à votre microphone.
 call-no-video = Cette personne ne peut pas recevoir de vidéo depuis cet appareil
 call-camera-failed = Impossible d’ouvrir la caméra
 call-screen-failed = Impossible de partager l’écran
@@ -43,10 +43,10 @@ call-mic-open-settings = Ouvrir les paramètres
 call-mute = Couper le microphone
 call-unmute = Réactiver le microphone
 call-hang-up = Raccrocher
-call-sound-earpiece = Son¤: téléphone
-call-sound-headset = Son¤: casque
-call-sound-speaker = Son¤: haut-parleur
-call-sound-bluetooth = Son¤: Bluetooth
+call-sound-earpiece = Son : téléphone
+call-sound-headset = Son : casque
+call-sound-speaker = Son : haut-parleur
+call-sound-bluetooth = Son : Bluetooth
 call-route-unavailable = Indisponible pour le moment
 call-accept = Accepter
 call-decline = Refuser
@@ -77,7 +77,7 @@ call-direct = directe
 call-lost = Audio perdu
     .tip = Moments que le haut-parleur a dû combler parce que l’audio était en retard ou manquant
 call-lost-none = aucun
-call-lost-under-one = moins de 1¤%
+call-lost-under-one = moins de 1 %
 call-bitrate = Débit
     .tip = Quantité de données utilisée par votre voix. Elle augmente sur une bonne connexion et diminue quand des paquets sont perdus
 call-bitrate-kbps = { $kbps } kbit/s
@@ -92,8 +92,8 @@ call-graph-lost = audio perdu
 call-graph-now = maintenant
 call-graph-ago = il y a { $seconds } s
 call-graph-lost-none = rien de perdu
-call-graph-lost-under-one = moins de 1¤% perdu
-call-graph-lost-percent = { $percent }¤% perdu
+call-graph-lost-under-one = moins de 1 % perdu
+call-graph-lost-percent = { $percent } % perdu
 
 ## Cameras and screens
 

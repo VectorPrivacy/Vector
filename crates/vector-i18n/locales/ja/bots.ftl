@@ -8,6 +8,6 @@ bot-dismiss = メッセージを閉じる
 bot-load-picture = { $host } から画像を読み込む
 bot-link = { $url } を開く
 bot-form-submit = 送信
-bot-form-sending = 送信中...
+bot-form-sending = 送信中…
 bot-form-unsupported = このフィールドはまだ対応していません
 bot-menu-done = 完了

@@ -96,7 +96,7 @@ community-settings-unban-all = Tout débannir
 # $count is how many selected members the button unbans.
 community-settings-unban = Débannir { $count }
 # $count is how many members are being unbanned.
-community-settings-unbanning = Débannissement de { $count }...
+community-settings-unbanning = Débannissement de { $count }…
 # $count is how many banned members are selected.
 community-settings-selected = { $count ->
     [one] { $count } membre sélectionné
@@ -119,7 +119,7 @@ community-settings-audit-lede = Chaque modification de cette communauté, signé
 
 # $percent is how much of an upload has gone.
 community-settings-saving-progress = Enregistrement { $percent } %
-community-settings-saving = Enregistrement...
+community-settings-saving = Enregistrement…
 community-settings-save-before-closing = Enregistrez ou annulez vos modifications avant de fermer
 community-settings-unsaved = Vous avez des modifications non enregistrées
 community-settings-reset = Réinitialiser

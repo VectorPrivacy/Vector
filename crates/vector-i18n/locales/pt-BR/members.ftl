@@ -14,7 +14,7 @@ member-ban = Banir
 ## Toasts. $name is the member's name in this community.
 
 # $name is the member's name.
-member-timed-out = { $name } foi colocado de castigo
+member-timed-out = Castigo aplicado a { $name }
 # $name is the member's name.
 member-timeout-lifted = O castigo de { $name } foi removido
 
@@ -22,10 +22,10 @@ member-timeout-lifted = O castigo de { $name } foi removido
 
 member-kick-title = Expulsar membro
 # $name is the member's name.
-member-kick-text = Expulsar <b>{ $name }</b>? Será removido da comunidade, mas poderá voltar com um novo convite.
+member-kick-text = Expulsar <b>{ $name }</b>? A pessoa será removida da comunidade, mas poderá voltar com um novo convite.
 member-ban-title = Banir membro
 # $name is the member's name.
-member-ban-text = Banir <b>{ $name }</b>? Será removido da comunidade e não poderá voltar a menos que você o desbana.
+member-ban-text = Banir <b>{ $name }</b>? A pessoa será removida da comunidade e não poderá voltar a menos que seja desbanida.
 member-ban-failed = Não foi possível banir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".

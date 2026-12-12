@@ -50,7 +50,7 @@ system-joined = <b>{ $name }</b> entrou
 # $link is the label of the invite link they joined through.
 system-joined-via = <b>{ $name }</b> entrou por { $link }
 # <b> marks who was removed.
-system-removed = <b>{ $name }</b> foi removido(a)
+system-removed = A pessoa <b>{ $name }</b> foi removida
 # The same event several times in a row shows as one line; $count is how many.
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> mudou o papel de parede
@@ -100,7 +100,7 @@ wallpaper-uploading-percent = Enviando… { $percent }%
 ## Blocking someone from a chat
 
 block-user-title = Bloquear Usuário
-block-user-text = Tem certeza de que quer bloquear este usuário? Você não receberá mais mensagens diretas dele.
+block-user-text = Tem certeza de que quer bloquear este usuário? Você não receberá mais mensagens diretas desta pessoa.
 
 ## Titles of the popup when a notification setting couldn't be saved
 

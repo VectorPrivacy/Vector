@@ -6,7 +6,7 @@ moderation-epoch = エポック { $epoch }
 moderation-close = 閉じる
 moderation-tab-members = メンバー
 moderation-tab-policies = ポリシー
-moderation-search = メンバーを検索...
+moderation-search = メンバーを検索…
 
 moderation-ago-unknown = 不明
 moderation-ago-seconds = { $count }秒

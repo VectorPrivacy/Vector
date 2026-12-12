@@ -8,7 +8,7 @@ newchat-no-matches = Aucun résultat.
 newchat-hub = <hub>Explorez le Vector Hub</hub> pour découvrir des communautés à rejoindre et faire de nouvelles rencontres.
 
 newchat-invite = Invitation à une communauté
-newchat-invite-loading = Chargement de l’invitation...
+newchat-invite-loading = Chargement de l’invitation…
 newchat-invite-failed = Invitation indisponible
     .desc = Impossible de charger cette invitation. Elle a peut-être été révoquée ou a expiré, ou ses relais sont injoignables.
 newchat-invited = Vous êtes invité à rejoindre

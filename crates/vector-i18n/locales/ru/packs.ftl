@@ -57,7 +57,8 @@ packs-bad-format = Ой! Формат не поддерживается!
 packs-bad-format-text = Используйте PNG, JPG, GIF или WebP.
 packs-unreadable = Ой! Не удалось прочитать!
 packs-unreadable-text = { $count ->
-    [one] Не удалось импортировать это изображение. Попробуйте PNG, JPG, GIF или WebP.
+    [1] Не удалось импортировать это изображение. Попробуйте PNG, JPG, GIF или WebP.
+    [one] Не удалось импортировать { $count } изображение. Попробуйте PNG, JPG, GIF или WebP.
     [few] Не удалось импортировать { $count } изображения. Попробуйте PNG, JPG, GIF или WebP.
     [many] Не удалось импортировать { $count } изображений. Попробуйте PNG, JPG, GIF или WebP.
    *[other] Не удалось импортировать { $count } изображения. Попробуйте PNG, JPG, GIF или WebP.

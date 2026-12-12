@@ -1,7 +1,7 @@
 ### ja: machine-drafted, awaiting review by native speakers.
 audio-not-found = 音声ファイルが見つかりません
 audio-video-not-found = 動画ファイルが見つかりません
-audio-model-downloading = モデルをダウンロード中...
+audio-model-downloading = モデルをダウンロード中…
 audio-play = 再生
 audio-pause = 一時停止
 audio-previous = 前へ
@@ -30,7 +30,7 @@ video-full-screen = 全画面表示
 video-exit-full-screen = 全画面表示を終了
 media-pop-out = 別ウィンドウで開く
 video-popped-out = 別ウィンドウで再生中
-transcript-downloading = ダウンロード中... { $percent }%
+transcript-downloading = ダウンロード中… { $percent }%
 transcript-ready = 準備完了！
 transcript-download-failed = ダウンロードに失敗しました
 transcript-error = エラー：{ $error }

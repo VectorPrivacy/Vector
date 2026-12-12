@@ -93,7 +93,7 @@ community-unread-mentions = Ungelesene Erwähnungen
 
 community-section-admin = Admin
 community-section-members = Mitglieder
-community-owner = Inhaber
+community-owner = Eigentümer
 community-bot = Bot
 community-departed = Schreibt nach dem Verlassen
 community-unannounced = Beitritt nie angekündigt
@@ -107,7 +107,7 @@ community-invite-card = Community-Einladung
 community-invite-accept = Einladung annehmen
 community-invite-decline = Einladung ablehnen
 community-invite-from = Von
-community-invite-owner = Inhaber
+community-invite-owner = Eigentümer
 community-invite-sent = Gesendet
 community-invite-received = Erhalten
 community-invite-expires = Läuft ab

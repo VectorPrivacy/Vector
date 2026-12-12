@@ -71,7 +71,7 @@ roles-group-voice = ボイス
 roles-group-chat = チャット
 
 roles-title = ロール
-roles-loading = 読み込み中...
+roles-loading = 読み込み中…
 roles-private-channel = プライベートチャンネル
 roles-owner = オーナー
 roles-none = ロールはまだありません。作成して、メンバーに権限を付与しましょう。
@@ -109,7 +109,7 @@ roles-permissions-lede = 自分が持っている権限のみオンにできま�
 roles-all-hold = 全員がすでにこのロールを持っています。
 roles-no-matches = 一致なし
 roles-cancel = キャンセル
-roles-adding = 追加中...
+roles-adding = 追加中…
 roles-add = 追加
 roles-add-count = { $count }人を追加
 roles-nobody = このロールを持つ人はまだいません。

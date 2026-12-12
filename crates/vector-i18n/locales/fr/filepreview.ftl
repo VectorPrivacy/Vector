@@ -1,8 +1,8 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
-preview-compressing-percent = Compression... { $percent }%
-preview-compressing = Compression...
-preview-compress-saving = ~{ $size } ({ $percent }% plus léger)
+preview-compressing-percent = Compression… { $percent } %
+preview-compressing = Compression…
+preview-compress-saving = ~{ $size } ({ $percent } % plus léger)
 preview-compress-no-savings = Gain négligeable
 preview-compress-failed = Impossible de compresser ce fichier
 preview-compress-image = Compresser l’image
@@ -25,8 +25,8 @@ preview-zip-files-folders = { $size } ({ $files ->
    *[other] { $folders } dossiers
 })
 preview-zip-too-large = { $size } — Trop volumineux
-preview-zip-more = ...et { $count } de plus
-preview-zip-deep = Imbrication profonde...
+preview-zip-more = …et { $count } de plus
+preview-zip-deep = Imbrication profonde…
 
 preview-spoiler = Divulgâcheur
 preview-spoiler-remove = Retirer le divulgâcheur

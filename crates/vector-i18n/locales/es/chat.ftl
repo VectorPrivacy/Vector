@@ -33,7 +33,7 @@ hidden-hide = { $what } · Ocultar
 system-left = <b>{ $name }</b> salió
 system-joined = <b>{ $name }</b> se unió
 system-joined-via = <b>{ $name }</b> se unió mediante { $link }
-system-removed = <b>{ $name }</b> fue expulsado
+system-removed = Se eliminó a <b>{ $name }</b>
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> cambió el fondo de pantalla
     [many] <b>{ $name }</b> cambió el fondo de pantalla { $count } de veces
@@ -57,7 +57,7 @@ compose-lock-blocked = Desbloquea para enviar mensajes
 compose-lock-dissolved = Esta comunidad ha sido disuelta.
 compose-lock-no-permission = No puedes enviar mensajes en este canal
 compose-lock-key-pending = Tu clave para publicar aquí está en camino
-compose-lock-timed-out = Estás aislado temporalmente hasta { $until }
+compose-lock-timed-out = Tienes un aislamiento temporal hasta { $until }
 
 chat-end-blocked = Bloqueado: no recibirás mensajes nuevos de esta persona
 chat-end-dissolved = El propietario disolvió esta comunidad.

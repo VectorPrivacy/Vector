@@ -4,7 +4,7 @@ composer-attach-poll = Sondage
 
 poll-create = Créer un sondage
 poll-question = Question
-poll-question-placeholder = Poser une question...
+poll-question-placeholder = Poser une question…
 poll-answers = Réponses
 poll-answer-placeholder = Réponse { $number }
 poll-add-answer = Ajouter une réponse
@@ -20,7 +20,7 @@ poll-days = { $days ->
 poll-no-end = Sans fin
 poll-visible-note = Les membres peuvent voir qui a voté pour quoi.
 poll-post = Publier le sondage
-poll-posting = Publication...
+poll-posting = Publication…
 poll-needs-two = Un sondage a besoin d’une question et d’au moins deux réponses.
 
 poll-label = Sondage
@@ -33,7 +33,7 @@ poll-votes = { $count ->
 poll-vote = Voter
 poll-see-voters = Voir qui a voté
 poll-no-voters = Aucun vote pour l’instant
-poll-voting = Vote...
+poll-voting = Vote…
 poll-ended = Terminé
 poll-ends-in = Se termine dans { $span }
 poll-select-one = Choisissez une réponse

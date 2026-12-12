@@ -26,14 +26,15 @@ chats-preview-start = Démarrer une conversation
 chats-preview-empty = Aucun message pour l’instant
 chats-preview-members = { $count ->
     [one] { $count } membre
+    [many] { $count } de membres
    *[other] { $count } membres
 }
 chats-preview-file = Fichier envoyé
 chats-preview-sending = Envoi…
 chats-preview-payment = Paiement PIVX envoyé
-chats-preview-sent = Envoyé¤: { $kind }
+chats-preview-sent = Envoyé : { $kind }
 chats-preview-invite = Invitation à une communauté
-chats-preview-mine = Vous¤: { $body }
+chats-preview-mine = Vous : { $body }
 
 ## How long ago
 
@@ -72,6 +73,6 @@ chats-get-started-text = Créez votre première discussion privée.
 ## The empty main pane
 
 welcome-pick = Choisissez une conversation pour commencer
-welcome-title = Bienvenue sur Vector¤!
+welcome-title = Bienvenue sur Vector !
 welcome-text = N’hésitez pas à <link>rejoindre la communauté publique</link> pour en savoir plus sur Vector, discuter de confidentialité et vous faire de nouveaux amis.
 badge-unread = Messages non lus

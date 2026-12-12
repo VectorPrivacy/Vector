@@ -31,30 +31,33 @@ hidden-blocked-run = { $count ->
 }
 hidden-hide = { $what } · Скрыть
 
-system-left = <b>{ $name }</b> вышел(-а)
-system-joined = <b>{ $name }</b> присоединился(-ась)
-system-joined-via = <b>{ $name }</b> присоединился(-ась) по ссылке { $link }
-system-removed = <b>{ $name }</b> исключён(-а)
+system-left = <b>{ $name }</b> больше не в чате
+system-joined = <b>{ $name }</b> теперь в чате
+system-joined-via = <b>{ $name }</b> теперь в чате по ссылке { $link }
+system-removed = Исключён участник: <b>{ $name }</b>
 system-wallpaper-changed = { $count ->
-    [one] <b>{ $name }</b> сменил(а) обои
-    [few] <b>{ $name }</b> сменил(а) обои { $count } раза
-    [many] <b>{ $name }</b> сменил(а) обои { $count } раз
-   *[other] <b>{ $name }</b> сменил(а) обои { $count } раза
+    [1] <b>{ $name }</b>: обои изменены
+    [one] <b>{ $name }</b>: обои изменены { $count } раз
+    [few] <b>{ $name }</b>: обои изменены { $count } раза
+    [many] <b>{ $name }</b>: обои изменены { $count } раз
+   *[other] <b>{ $name }</b>: обои изменены { $count } раза
 }
 system-wallpaper-removed = { $count ->
-    [one] <b>{ $name }</b> убрал(а) обои
-    [few] <b>{ $name }</b> убрал(а) обои { $count } раза
-    [many] <b>{ $name }</b> убрал(а) обои { $count } раз
-   *[other] <b>{ $name }</b> убрал(а) обои { $count } раза
+    [1] <b>{ $name }</b>: обои убраны
+    [one] <b>{ $name }</b>: обои убраны { $count } раз
+    [few] <b>{ $name }</b>: обои убраны { $count } раза
+    [many] <b>{ $name }</b>: обои убраны { $count } раз
+   *[other] <b>{ $name }</b>: обои убраны { $count } раза
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> изменил(а) закреплённые
-    [few] <b>{ $name }</b> изменил(а) закреплённые { $count } раза
-    [many] <b>{ $name }</b> изменил(а) закреплённые { $count } раз
-   *[other] <b>{ $name }</b> изменил(а) закреплённые { $count } раза
+    [1] <b>{ $name }</b>: изменены закреплённые
+    [one] <b>{ $name }</b>: изменены закреплённые { $count } раз
+    [few] <b>{ $name }</b>: изменены закреплённые { $count } раза
+    [many] <b>{ $name }</b>: изменены закреплённые { $count } раз
+   *[other] <b>{ $name }</b>: изменены закреплённые { $count } раза
 }
-system-timer-set = <b>{ $name }</b> установил(а) Таймер самоуничтожения: { $duration }
-system-timer-off = <b>{ $name }</b> выключил(а) Таймер самоуничтожения
+system-timer-set = <b>{ $name }</b>: Таймер самоуничтожения — { $duration }
+system-timer-off = <b>{ $name }</b>: Таймер самоуничтожения выключен
 system-via-tip = Ссылка-приглашение от { $name }
 
 compose-lock-blocked = Разблокируйте, чтобы отправлять сообщения
@@ -89,7 +92,7 @@ emoji-unavailable-why = Не удалось загрузить это эмодз
 block-user-done = Пользователь заблокирован
 unblock-user-done = Пользователь разблокирован
 unblock-user-title = Разблокировать пользователя
-unblock-user-text = Точно разблокировать { $name }?
+unblock-user-text = Точно разблокировать пользователя «{ $name }»?
 request-accept-failed = Не удалось принять
 wallpaper-remove-failed = Обои не убраны
 wallpaper-processing = Обработка изображения...
@@ -184,8 +187,8 @@ react-by-1 = реакция от { $a }
 react-by-2 = реакция от { $a } и { $b }
 react-by-3 = реакция от { $a }, { $b } и { $c }
 react-by-more = { $count ->
-    [one] реакция от { $a }, { $b }, { $c } и ещё { $count } человека
-    [few] реакция от { $a }, { $b }, { $c } и ещё { $count } человек
+    [one] реакция от { $a }, { $b }, { $c } и ещё { $count } человек
+    [few] реакция от { $a }, { $b }, { $c } и ещё { $count } человека
     [many] реакция от { $a }, { $b }, { $c } и ещё { $count } человек
    *[other] реакция от { $a }, { $b }, { $c } и ещё { $count } человека
 }

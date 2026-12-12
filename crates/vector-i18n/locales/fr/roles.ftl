@@ -59,9 +59,9 @@ roles-perm-video = Vidéo
     .desc = Partager sa caméra ou son écran dans les appels.
 roles-perm-priority = Voix prioritaire
     .desc = Être entendu par-dessus les autres pendant qu’il parle.
-roles-perm-mute = Rendre des membres muets
+roles-perm-mute = Couper le micro de membres
     .desc = Couper le micro de membres de rang inférieur dans les appels.
-roles-perm-deafen = Rendre sourds des membres
+roles-perm-deafen = Couper le son de membres
     .desc = Couper le son de membres de rang inférieur dans les appels.
 roles-perm-move = Déplacer des membres
     .desc = Déplacer des membres de rang inférieur d’un appel à l’autre.
@@ -81,7 +81,7 @@ roles-group-chat = Discussion
 ## The role list
 
 roles-title = Rôles
-roles-loading = Chargement...
+roles-loading = Chargement…
 # Stands in for a channel whose name isn't known
 roles-private-channel = un canal privé
 # Marks the community's owner at the top of the role list
@@ -135,7 +135,7 @@ roles-permissions-lede = Vous ne pouvez activer que les permissions que vous dé
 roles-all-hold = Tout le monde détient déjà ce rôle.
 roles-no-matches = Aucun résultat.
 roles-cancel = Annuler
-roles-adding = Ajout...
+roles-adding = Ajout…
 roles-add = Ajouter
 # $count is how many picked members the button adds.
 roles-add-count = Ajouter { $count }

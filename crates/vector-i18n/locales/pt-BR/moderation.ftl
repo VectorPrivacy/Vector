@@ -160,11 +160,11 @@ moderation-removing-progress = Removendo { $done }/{ $total }
 moderation-removing-percent = { $percent }% — deixe isto aberto até terminar.
 moderation-rotating = Rotacionando chaves…
 # $count is how many members were banned.
-moderation-banned = { $count } banidos e rotacionado.
+moderation-banned = { $count } banidos. Chaves rotacionadas.
 # $count is how many members were removed.
-moderation-removed = { $count } removidos e rotacionado.
+moderation-removed = { $count } removidos. Chaves rotacionadas.
 # $count is how many members were removed, $refused how many refused it.
-moderation-removed-refused = { $count } removidos e rotacionado. { $refused } recusaram.
+moderation-removed-refused = { $count } removidos. Chaves rotacionadas. { $refused } recusaram.
 moderation-rotated = Chaves rotacionadas.
 moderation-ban-failed = Não foi possível banir
 moderation-ban-unrotated = Banido, mas as chaves NÃO foram rotacionadas

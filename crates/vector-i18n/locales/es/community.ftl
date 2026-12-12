@@ -28,7 +28,7 @@ community-leave-text = ¿Salir de "<b>{ $name }</b>"? Necesitarás una invitaci�
 ## A member posting without a membership on record
 
 community-departed-title = Miembro que se fue
-community-departed-text = Se fue o fue expulsado, pero sigue publicando. Esto puede ser sospechoso, vigílalo.
+community-departed-text = Salió o se le expulsó, pero sigue publicando. Esto puede ser sospechoso, vigílalo.
 community-unannounced-title = Miembro sin anunciar
 community-unannounced-text = Se unió y publica sin haber publicado nunca un evento de entrada. Esto puede ser sospechoso, vigílalo.
 

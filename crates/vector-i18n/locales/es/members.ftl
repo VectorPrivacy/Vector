@@ -12,7 +12,7 @@ member-ban = Banear
 
 ## Toasts
 
-member-timed-out = { $name } está aislado temporalmente
+member-timed-out = { $name } tiene un aislamiento temporal
 member-timeout-lifted = Se quitó el aislamiento de { $name }
 
 ## Confirmations

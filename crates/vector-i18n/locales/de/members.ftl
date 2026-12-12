@@ -30,7 +30,7 @@ member-timeout-ending = Auszeit endet gleich
 
 member-anon = Anonym
 member-loading = Wird geladen …
-member-owner = Inhaber
+member-owner = Eigentümer
 member-role-remove = { $role } entfernen
 member-send-message = Nachricht senden
 member-private-channels = Private Kanäle

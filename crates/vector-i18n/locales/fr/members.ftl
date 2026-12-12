@@ -18,7 +18,7 @@ member-ban = Bannir
 # $name is the member's name.
 member-timed-out = { $name } est en exclusion temporaire
 # $name is the member's name.
-member-timeout-lifted = L’exclusion temporaire de { $name } est levée
+member-timeout-lifted = Exclusion temporaire levée pour { $name }
 
 ## Confirmations. <b> is bold; $name is the member's name in this community.
 

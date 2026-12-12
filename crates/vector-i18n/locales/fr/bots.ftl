@@ -1,9 +1,9 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
 bot-failed = Cette interaction a échoué
-bot-rate-limited = Doucement : trop d’appuis d’un coup
+bot-rate-limited = Doucement : trop d’appuis d’un coup
 bot-gone = Ce bouton n’existe plus
-bot-only-you = Vous seul pouvez voir ceci
+bot-only-you = Visible uniquement par vous
 bot-dismiss = Ignorer le message
 bot-load-picture = Charger l’image depuis { $host }
 bot-link = Ouvre { $url }

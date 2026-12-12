@@ -152,14 +152,14 @@ core-preset-more-joins-within-minutes = { $count } и более вступле�
    *[other] { $minutes } минуты
 }.
 core-preset-new-account = Новый аккаунт
-core-preset-joined-less-than-hours = Вступил менее { $hours ->
+core-preset-joined-less-than-hours = Вступление менее { $hours ->
     [one] { $hours } часа
     [few] { $hours } часов
     [many] { $hours } часов
    *[other] { $hours } часа
 } назад.
-core-preset-barely-posted = Почти не писал
-core-preset-posted-most = Написал не более { $count ->
+core-preset-barely-posted = Почти нет сообщений
+core-preset-posted-most = Не более { $count ->
     [one] { $count } сообщения
     [few] { $count } сообщений
     [many] { $count } сообщений
@@ -172,7 +172,7 @@ core-preset-someone-posts-link-domain = Кто-то публикует ссыл�
 core-preset-domains-block = Домены для блокировки
 core-preset-one-per-line-matches = По одному в строке. Совпадает с доменом и его поддоменами.
 core-preset-one-account-posting-same-thing-over-over = Один аккаунт снова и снова пишет одно и то же в течение получаса. Регистр, знаки препинания и цифры не учитываются, поэтому их замена не поможет.
-core-preset-one-message-naming-crowd = Одно сообщение, упоминающее целую толпу. Считаются разные люди, поэтому двадцать пингов одному человеку — это один человек: неприятно, но не рейд.
+core-preset-one-message-naming-crowd = Одно сообщение, упоминающее целую толпу. Считаются разные люди, поэтому двадцать упоминаний одному человеку — это один человек: неприятно, но не рейд.
 core-preset-one-account-posting-faster = Один аккаунт пишет быстрее, чем человек способен печатать, независимо от содержания. Ловит спамера, который чуть меняет текст, чтобы каждый раз выглядеть иначе.
 core-preset-over-how-many-seconds = За сколько секунд
 core-preset-span-counts-within-10 = Интервал, в пределах которого идёт подсчёт. 10 ловит всплеск; 60 ловит затяжной поток.
@@ -205,7 +205,7 @@ core-preset-filter-ignores-these-channels = Фильтр полностью иг
 core-preset-mass-tagging-name = Массовые упоминания
 core-preset-one-message-names-crowd = Одно сообщение, упоминающее толпу, а не отдельного человека.
 core-preset-post-tagging-twelve-people = Сообщение, упоминающее сразу двенадцать человек
-core-preset-counts-distinct-people-per = Считает разных людей в сообщении: двадцать пингов одному человеку — это один человек, потому что так и есть.
+core-preset-counts-distinct-people-per = Считает разных людей в сообщении: двадцать упоминаний одному человеку — это один человек, потому что так и есть.
 core-preset-announcement-channels-where-tagging = Каналы объявлений, где упоминание всех — как раз цель.
 core-preset-rate-limit = Ограничение частоты
 core-preset-too-many-messages-too = Слишком много сообщений за короткое время от одного аккаунта, независимо от содержания.
@@ -237,41 +237,43 @@ core-preset-hits = { $count ->
 }
 core-preset-then = { $first }, затем { $next }
 
-core-policy-posted-same-message-other = Написал то же сообщение, что и { $count } { $count ->
-    [one] другой участник
-    [few] других участника
+core-policy-posted-same-message-other = Такое же сообщение у { $count } { $count ->
+    [one] другого участника
+    [few] других участников
     [many] других участников
-   *[other] других участника
+   *[other] других участников
 } — «{ $quoted }»
-core-policy-joined-burst = Вступил в наплыве из { $count }
-core-policy-barely-posted = Почти ничего не писал
-core-policy-repeated-one-message-times = Повторил одно сообщение { $count ->
-    [one] один раз
+core-policy-joined-burst = Вступление в составе наплыва из { $count }
+core-policy-barely-posted = Почти нет сообщений
+core-policy-repeated-one-message-times = Одно сообщение повторено { $count ->
+    [1] один раз
+    [one] { $count } раз
     [few] { $count } раза
     [many] { $count } раз
    *[other] { $count } раза
 }
-core-policy-posted-flagged-link = Опубликовал { $count ->
-    [one] { $count } отмеченную ссылку
-    [few] { $count } отмеченные ссылки
-    [many] { $count } отмеченных ссылок
-   *[other] { $count } отмеченной ссылки
+core-policy-posted-flagged-link = { $count ->
+    [one] Опубликована { $count } отмеченная ссылка
+    [few] Опубликованы { $count } отмеченные ссылки
+    [many] Опубликовано { $count } отмеченных ссылок
+   *[other] Опубликовано { $count } отмеченной ссылки
 }
-core-policy-posted-flagged-link-s = Опубликовал { $count ->
-    [one] { $count } отмеченную ссылку
-    [few] { $count } отмеченные ссылки
-    [many] { $count } отмеченных ссылок
-   *[other] { $count } отмеченной ссылки
+core-policy-posted-flagged-link-s = { $count ->
+    [one] Опубликована { $count } отмеченная ссылка
+    [few] Опубликованы { $count } отмеченные ссылки
+    [many] Опубликовано { $count } отмеченных ссылок
+   *[other] Опубликовано { $count } отмеченной ссылки
 }: { $domains }
-core-policy-used-time = Использовал { $name } { $count ->
-    [one] (один раз)
+core-policy-used-time = Использовано: { $name } { $count ->
+    [1] (один раз)
+    [one] ({ $count } раз)
     [few] ({ $count } раза)
     [many] ({ $count } раз)
    *[other] ({ $count } раза)
 }
 core-policy-matched-rule = Сработало правило { $rule }
 core-policy-long-standing-member = Давний участник
-core-policy-sent-messages = Отправил { $count ->
+core-policy-sent-messages = Отправлено { $count ->
     [one] { $count } сообщение
     [few] { $count } сообщения
     [many] { $count } сообщений
@@ -280,14 +282,14 @@ core-policy-sent-messages = Отправил { $count ->
 
 core-raid-community-owner = Владелец сообщества
 core-raid-holds-role = Имеет роль
-core-raid-posted-same-message-other = Написал то же сообщение, что и { $count } { $count ->
-    [one] другой участник
-    [few] других участника
+core-raid-posted-same-message-other = Такое же сообщение у { $count } { $count ->
+    [one] другого участника
+    [few] других участников
     [many] других участников
-   *[other] других участника
+   *[other] других участников
 }
-core-raid-joined-last-24h = Вступил за последние 24 ч
-core-raid-never-posted = Ни разу не писал
+core-raid-joined-last-24h = Вступление за последние 24 ч
+core-raid-never-posted = Ни одного сообщения
 core-raid-only-message = Всего { $count ->
     [one] { $count } сообщение
     [few] { $count } сообщения
@@ -353,13 +355,13 @@ core-community-nickname-most-characters = Псевдоним — не более
 core-community-change-nickname-here = Вы не можете менять псевдоним здесь
 core-community-only-change-nicknames-members = Менять псевдонимы можно только участникам ниже вас, с правом «Управление псевдонимами»
 core-community-do-not-outrank-member = Вы не выше этого участника
-core-community-rescuing-stranded-members-requires = Для спасения отрезанных участников нужны права на смену ключей (владелец или BAN)
+core-community-rescuing-stranded-members-requires = Для спасения отрезанных участников нужны права на смену ключей (владелец или право «Блокировка участников»)
 core-community-rescue-requires-split-community = Для спасения нужно разделённое сообщество (ключ управления не хранится)
 core-community-dissolved-accepts-no-new = Это сообщество распущено — новые действия модерации не принимаются
 core-community-hide-message-channel = Вы не можете скрыть это сообщение в этом канале
 core-community-only-owner-dissolve-community = Распустить сообщество может только владелец
 core-community-been-dissolved-cannot-founded = Это сообщество распущено; его нельзя основать заново
-core-community-founding-requires-ban-permission = Для повторного основания нужно право BAN и положение выше всех удаляемых участников
+core-community-founding-requires-ban-permission = Для повторного основания нужно право «Блокировка участников» и положение выше всех удаляемых участников
 core-community-control-plane-too-deep = Плоскость управления сообщества сейчас слишком глубока, чтобы прочитать её целиком; повторное основание остановлено, чтобы никто из участников не потерялся.
 core-community-do-member = Вы не можете сделать это с этим участником
 core-community-move-them-voice-channel = Переместите его в голосовой канал
@@ -415,7 +417,7 @@ core-community-remove-beneath-own-role = Нельзя снять «{ $role }»: 
 core-community-member-holds-most-roles = У участника может быть не более { $max } ролей
 core-community-give-opens-access-someone = Нельзя выдать { $what }: это даёт доступ к: { $channels }, а у вас его нет. Это должен сделать тот, у кого есть доступ, или сначала получите доступ.
 core-community-member-current-grant-could = Не удалось получить текущие права этого участника; повторите, когда релеи отдадут плоскость управления
-core-community-editing-banlist-needs-ban = Для редактирования списка блокировок нужно право BAN
+core-community-editing-banlist-needs-ban = Для редактирования списка блокировок нужно право «Блокировка участников»
 core-community-you-do-not-outrank-a-member = Вы не выше участника, на которого направлена эта блокировка
 core-community-private-channel-details-sealed = Данные этого приватного канала зашифрованы ключом, которого нет на этом устройстве
 core-community-history-read-full-try = Историю этого сообщества не удалось прочитать полностью; повторите через мгновение
@@ -590,8 +592,8 @@ core-embed-repost-say-what-reposted = В этом репосте не сказа
 core-embed-reposted-post-wasn-found = Репостнутый пост не найден
 core-embed-unsupported-nostr-event-kind = Неподдерживаемое событие Nostr (тип { $kind })
 
-core-notify-sent-message = Отправил(а) сообщение
-core-notify-sent-you-a-message = Отправил(а) вам сообщение
+core-notify-sent-message = Отправлено сообщение
+core-notify-sent-you-a-message = Вам отправлено сообщение
 core-notify-new-message = Новое сообщение
 core-notify-received-message = Вы получили сообщение
 

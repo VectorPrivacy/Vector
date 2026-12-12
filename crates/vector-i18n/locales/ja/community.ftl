@@ -53,8 +53,8 @@ go-broken = このリンクは壊れています
 go-not-member = このコミュニティのメンバーではありません
 go-channel-unavailable = そのチャンネルは利用できません
 go-message-deleted = そのメッセージは削除されました
-go-message-not-yet = そのメッセージはまだこのデバイスにありません
-go-message-missing = そのメッセージはこのデバイスにありません
+go-message-not-yet = そのメッセージはまだこの端末にありません
+go-message-missing = そのメッセージはこの端末にありません
 
 community-channel-invite = 人を招待
 community-channel-edit = チャンネルを編集

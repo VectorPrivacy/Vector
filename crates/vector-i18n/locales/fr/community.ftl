@@ -47,7 +47,7 @@ community-description-placeholder = Dites aux gens ce qui vous réunit
 
 community-nickname-title = Changer de surnom
 # $name is the member's name.
-community-nickname-title-other = Changer le surnom de { $name }
+community-nickname-title-other = Changer le surnom pour { $name }
 community-nickname-placeholder = Surnom
 community-nickname-text-mine = Tout le monde dans cette communauté le voit. Laissez vide pour garder votre propre nom.
 community-nickname-text-theirs = Tout le monde dans cette communauté le voit. Laissez vide pour qu’elle ou il garde son propre nom.

@@ -56,11 +56,11 @@ security-changed = Méthode de déverrouillage mise à jour
 security-change-failed = Échec du changement de clé
 security-change-failed-text = Impossible de changer l’identifiant : { $error }
 
-security-preparing = Préparation...
-security-phase-decrypting = Déchiffrement des messages... { $done } / { $total }
-security-phase-encrypting = Chiffrement des messages... { $done } / { $total }
-security-phase-rekeying = Rechiffrement des messages... { $done } / { $total }
-security-phase-finalizing = Finalisation...
+security-preparing = Préparation…
+security-phase-decrypting = Déchiffrement des messages… { $done } / { $total }
+security-phase-encrypting = Chiffrement des messages… { $done } / { $total }
+security-phase-rekeying = Rechiffrement des messages… { $done } / { $total }
+security-phase-finalizing = Finalisation…
 security-dont-close = Ne fermez pas l’application pendant cette opération
 
 security-keys-ask = Afficher les clés privées ?
@@ -89,7 +89,7 @@ security-account-changed = Le compte a changé, rien n’a été modifié
 security-export-external = Ceci est un compte à signataire externe. Votre clé d’identité se trouve dans votre application de signature, jamais sur cet appareil : il n’y a donc rien à exporter ici.
 security-export-account-changed = Le compte a changé, rien n’a donc été exporté
 
-security-rekey-starting = Démarrage...
+security-rekey-starting = Démarrage…
 security-rekey-keep-open = Ne fermez pas l’application pendant cette opération
 
 security-biometric-offer-title = Protéger par biométrie ?

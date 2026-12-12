@@ -65,7 +65,7 @@ wallpaper-uploading = Wird hochgeladen…
 wallpaper-uploading-percent = Wird hochgeladen… { $percent } %
 
 block-user-title = Nutzer blockieren
-block-user-text = Möchtest du diesen Nutzer wirklich blockieren? Du erhältst keine Direktnachrichten mehr von ihm.
+block-user-text = Möchtest du diesen Nutzer wirklich blockieren? Du erhältst keine Direktnachrichten mehr von dieser Person.
 
 chat-notify-failed = Benachrichtigungseinstellungen
 chat-mute-failed = Stummschalten

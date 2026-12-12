@@ -28,9 +28,9 @@ community-leave-text = Покинуть «<b>{ $name }</b>»? Чтобы вер�
 ## A member posting without a membership on record
 
 community-departed-title = Вышедший участник
-community-departed-text = Он вышел или был исключён, но всё ещё пишет. Это может быть подозрительно, следите за ним.
+community-departed-text = Этот участник вышел или был исключён, но всё ещё пишет. Это может быть подозрительно, понаблюдайте за ним.
 community-unannounced-title = Незаявленный участник
-community-unannounced-text = Он вступил и пишет, ни разу не опубликовав событие о вступлении. Это может быть подозрительно, следите за ним.
+community-unannounced-text = Этот участник пишет, ни разу не опубликовав событие о вступлении. Это может быть подозрительно, понаблюдайте за ним.
 
 community-private-channel = приватный канал
 community-name-placeholder = Название сообщества

@@ -58,7 +58,7 @@ msg-bar-delete-limited = Supprimer le message (limité)
 msg-bar-hide = Masquer le message
 
 msg-dissolves-in = Le message se dissout dans { $left }
-msg-dissolving = Dissolution...
+msg-dissolving = Dissolution…
 
 invite-card-title = Invitation à une communauté
 invite-card-unavailable = Invitation indisponible

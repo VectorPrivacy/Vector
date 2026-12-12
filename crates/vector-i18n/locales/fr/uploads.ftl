@@ -32,4 +32,4 @@ file-stage-decrypting = Déchiffrement
 file-stage-verifying = Vérification
 file-stage-saving = Enregistrement
 file-stage-sending = Envoi
-file-stage-stage-percent = { $stage } { $percent }%
+file-stage-stage-percent = { $stage } { $percent } %

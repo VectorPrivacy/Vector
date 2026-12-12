@@ -1,6 +1,6 @@
 ### ja: machine-drafted, awaiting review by native speakers.
-preview-compressing-percent = 圧縮中... { $percent }%
-preview-compressing = 圧縮中...
+preview-compressing-percent = 圧縮中… { $percent }%
+preview-compressing = 圧縮中…
 preview-compress-saving = 約{ $size }（{ $percent }% 削減）
 preview-compress-no-savings = ほとんど縮小できません
 preview-compress-failed = このファイルを圧縮できませんでした
@@ -17,8 +17,8 @@ preview-zip-files-folders = { $size }（{ $files ->
    *[other] { $folders }個のフォルダ
 }）
 preview-zip-too-large = { $size } — 大きすぎます
-preview-zip-more = ...ほか{ $count }件
-preview-zip-deep = 深くネストされています...
+preview-zip-more = …ほか{ $count }件
+preview-zip-deep = 深くネストされています…
 preview-spoiler = ネタバレ
 preview-spoiler-remove = ネタバレ指定を解除
 preview-spoiler-mark = ネタバレに指定

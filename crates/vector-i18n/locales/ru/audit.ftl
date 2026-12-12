@@ -14,66 +14,66 @@ audit-private-channel = приватный канал
 audit-unknown-category = категория
 audit-permission-unknown = Разрешение { $bit }
 
-audit-community-create = { $actor } создал(а) сообщество
-audit-community-update = { $actor } изменил(а) сообщество
-audit-roles-activate = { $actor } перевёл(а) сообщество на новые роли
-audit-everyone-update = { $actor } изменил(а) права { $role }
-audit-role-create = { $actor } создал(а) роль { $role }
-audit-role-update = { $actor } изменил(а) роль { $role }
-audit-role-delete = { $actor } удалил(а) роль { $role }
-audit-member-role-give = { $actor } выдал(а) { $member } роль { $role }
-audit-member-role-take = { $actor } забрал(а) роль { $role } у { $member }
-audit-member-roles-update = { $actor } изменил(а) роли { $member }
-audit-member-ban = { $actor } заблокировал(а) { $member }
-audit-member-unban = { $actor } разблокировал(а) { $member }
-audit-banlist-update = { $actor } обновил(а) список блокировок
-audit-member-kick = { $actor } исключил(а) { $member }
-audit-member-timeout = { $actor } назначил(а) тайм-аут для { $member }
-audit-member-timeout-until = { $actor } назначил(а) тайм-аут для { $member } до { $until }
-audit-member-timeout-remove = { $actor } снял(а) тайм-аут с { $member }
-audit-nick-set-own = { $actor } установил(а) себе псевдоним { $nick }
-audit-nick-set = { $actor } установил(а) псевдоним { $nick } для { $member }
-audit-nick-remove-own = { $actor } убрал(а) свой псевдоним
-audit-nick-remove = { $actor } убрал(а) псевдоним у { $member }
-audit-channel-create = { $actor } создал(а) канал { $channel }
-audit-channel-create-private = { $actor } создал(а) приватный канал { $channel }
-audit-channel-create-voice = { $actor } создал(а) голосовой канал { $channel }
-audit-channel-create-private-voice = { $actor } создал(а) приватный голосовой канал { $channel }
-audit-channel-update = { $actor } изменил(а) { $channel }
-audit-channel-delete = { $actor } удалил(а) канал { $channel }
-audit-category-create = { $actor } создал(а) категорию { $category }
-audit-category-update = { $actor } изменил(а) категорию { $category }
-audit-category-delete = { $actor } удалил(а) категорию { $category }
-audit-overwrite-create = { $actor } задал(а) права для { $target } в { $channel }
-audit-overwrite-update = { $actor } изменил(а) права для { $target } в { $channel }
-audit-overwrite-delete = { $actor } сбросил(а) права для { $target } в { $channel }
-audit-channel-sync = { $actor } синхронизировал(а) { $channel } с { $category }
-audit-channel-unsync = { $actor } отключил(а) синхронизацию { $channel } с категорией
-audit-message-pin = { $actor } закрепил(а) сообщение от { $author } в { $channel }
-audit-message-unpin = { $actor } открепил(а) сообщение от { $author } в { $channel }
-audit-pins-update = { $actor } изменил(а) закреплённые в { $channel }
-audit-message-delete = { $actor } удалил(а) сообщение от { $author } в { $channel }
+audit-community-create = { $actor }: сообщество создано
+audit-community-update = { $actor }: сообщество изменено
+audit-roles-activate = { $actor }: сообщество переведено на новые роли
+audit-everyone-update = { $actor }: изменены права роли { $role }
+audit-role-create = { $actor }: создана роль { $role }
+audit-role-update = { $actor }: изменена роль { $role }
+audit-role-delete = { $actor }: удалена роль { $role }
+audit-member-role-give = { $actor }: участнику { $member } выдана роль { $role }
+audit-member-role-take = { $actor }: у участника { $member } отозвана роль { $role }
+audit-member-roles-update = { $actor }: изменены роли участника { $member }
+audit-member-ban = { $actor }: участник { $member } заблокирован
+audit-member-unban = { $actor }: участник { $member } разблокирован
+audit-banlist-update = { $actor }: список блокировок обновлён
+audit-member-kick = { $actor }: участник { $member } исключён
+audit-member-timeout = { $actor }: участнику { $member } назначен тайм-аут
+audit-member-timeout-until = { $actor }: участнику { $member } назначен тайм-аут до { $until }
+audit-member-timeout-remove = { $actor }: с участника { $member } снят тайм-аут
+audit-nick-set-own = { $actor }: установлен собственный псевдоним { $nick }
+audit-nick-set = { $actor }: участнику { $member } установлен псевдоним { $nick }
+audit-nick-remove-own = { $actor }: собственный псевдоним убран
+audit-nick-remove = { $actor }: у участника { $member } убран псевдоним
+audit-channel-create = { $actor }: создан канал { $channel }
+audit-channel-create-private = { $actor }: создан приватный канал { $channel }
+audit-channel-create-voice = { $actor }: создан голосовой канал { $channel }
+audit-channel-create-private-voice = { $actor }: создан приватный голосовой канал { $channel }
+audit-channel-update = { $actor }: изменён канал { $channel }
+audit-channel-delete = { $actor }: удалён канал { $channel }
+audit-category-create = { $actor }: создана категория { $category }
+audit-category-update = { $actor }: изменена категория { $category }
+audit-category-delete = { $actor }: удалена категория { $category }
+audit-overwrite-create = { $actor }: заданы права для { $target } в { $channel }
+audit-overwrite-update = { $actor }: изменены права для { $target } в { $channel }
+audit-overwrite-delete = { $actor }: сброшены права для { $target } в { $channel }
+audit-channel-sync = { $actor }: синхронизированы { $channel } и { $category }
+audit-channel-unsync = { $actor }: синхронизация { $channel } с категорией отключена
+audit-message-pin = { $actor }: закреплено сообщение от { $author } в { $channel }
+audit-message-unpin = { $actor }: откреплено сообщение от { $author } в { $channel }
+audit-pins-update = { $actor }: изменены закреплённые в { $channel }
+audit-message-delete = { $actor }: удалено сообщение от { $author } в { $channel }
 audit-invite-create = { $count ->
-    [one] { $actor } создал(а) ссылку-приглашение
-    [few] { $actor } создал(а) { $count } ссылки-приглашения
-    [many] { $actor } создал(а) { $count } ссылок-приглашений
-   *[other] { $actor } создал(а) { $count } ссылки-приглашения
+    [one] { $actor }: создана { $count } ссылка-приглашение
+    [few] { $actor }: созданы { $count } ссылки-приглашения
+    [many] { $actor }: создано { $count } ссылок-приглашений
+   *[other] { $actor }: созданы { $count } ссылки-приглашения
 }
 audit-invite-delete = { $count ->
-    [one] { $actor } отозвал(а) ссылку-приглашение
-    [few] { $actor } отозвал(а) { $count } ссылки-приглашения
-    [many] { $actor } отозвал(а) { $count } ссылок-приглашений
-   *[other] { $actor } отозвал(а) { $count } ссылки-приглашения
+    [one] { $actor }: отозвана { $count } ссылка-приглашение
+    [few] { $actor }: отозваны { $count } ссылки-приглашения
+    [many] { $actor }: отозвано { $count } ссылок-приглашений
+   *[other] { $actor }: отозваны { $count } ссылки-приглашения
 }
-audit-keys-lockdown = { $actor } закрыл(а) сообщество и сменил(а) его ключи
-audit-keys-rotate = { $actor } сменил(а) ключи сообщества
-audit-voice-mute = { $actor } отключил(а) микрофон у { $member } в { $channel }
-audit-voice-unmute = { $actor } включил(а) микрофон у { $member } в { $channel }
-audit-voice-deafen = { $actor } отключил(а) прослушивание у { $member } в { $channel }
-audit-voice-undeafen = { $actor } включил(а) прослушивание у { $member } в { $channel }
-audit-voice-move = { $actor } переместил(а) { $member } в { $channel }
-audit-voice-disconnect = { $actor } отключил(а) { $member } от { $channel }
-audit-unknown = { $actor } внёс(-ла) изменение
+audit-keys-lockdown = { $actor }: сообщество закрыто, его ключи сменены
+audit-keys-rotate = { $actor }: ключи сообщества сменены
+audit-voice-mute = { $actor }: у { $member } отключён микрофон в { $channel }
+audit-voice-unmute = { $actor }: у { $member } включён микрофон в { $channel }
+audit-voice-deafen = { $actor }: у { $member } отключено прослушивание в { $channel }
+audit-voice-undeafen = { $actor }: у { $member } включено прослушивание в { $channel }
+audit-voice-move = { $actor }: { $member } перемещён в { $channel }
+audit-voice-disconnect = { $actor }: { $member } отключён от { $channel }
+audit-unknown = { $actor }: внесено изменение
 
 audit-view-chat = Текст
 audit-view-voice = Голос
@@ -130,7 +130,7 @@ audit-detail-partial = Предыдущие записи были сжаты п�
 
 audit-just-now = Только что
 audit-minutes-ago = { $count ->
-    [one] Минуту назад
+    [one] { $count } минуту назад
     [few] { $count } минуты назад
     [many] { $count } минут назад
    *[other] { $count } минуты назад

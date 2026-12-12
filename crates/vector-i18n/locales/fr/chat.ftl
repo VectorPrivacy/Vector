@@ -32,6 +32,7 @@ hidden-no-send = Publié là où l’envoi est interdit
 hidden-timed-out = Envoyé pendant une exclusion temporaire
 hidden-blocked-run = { $count ->
     [one] { $count } message bloqué
+    [many] { $count } de messages bloqués
    *[other] { $count } messages bloqués
 }
 hidden-hide = { $what } · Masquer
@@ -56,7 +57,7 @@ system-pins-modified = { $count ->
 }
 system-timer-set = <b>{ $name }</b> a réglé le minuteur d’autodestruction sur { $duration }
 system-timer-off = <b>{ $name }</b> a désactivé le minuteur d’autodestruction
-system-via-tip = Lien d’invitation de { $name }
+system-via-tip = Lien d’invitation partagé par { $name }
 
 ## Why the composer can't send
 
@@ -68,7 +69,7 @@ compose-lock-timed-out = Vous êtes en exclusion temporaire jusqu’au { $until 
 
 ## What closes the timeline
 
-chat-end-blocked = Bloqué¤: vous ne recevrez plus de nouveaux messages de cette personne
+chat-end-blocked = Bloqué : vous ne recevrez plus de nouveaux messages de cette personne
 chat-end-dissolved = Cette communauté a été dissoute par son propriétaire.
 chat-end-dissolved-named = { $name } a été dissoute par son propriétaire.
 
@@ -77,7 +78,7 @@ chat-end-dissolved-named = { $name } a été dissoute par son propriétaire.
 wallpaper-remove-title = Supprimer le fond d’écran ?
 wallpaper-remove-text = Cela supprimera le fond d’écran et rétablira le thème par défaut. Ce changement est synchronisé avec votre contact et vos autres appareils.
 wallpaper-uploading = Envoi…
-wallpaper-uploading-percent = Envoi… { $percent }¤%
+wallpaper-uploading-percent = Envoi… { $percent } %
 
 ## Blocking someone from a chat
 
@@ -92,7 +93,7 @@ chat-mute-failed = Sourdine
 ## Jumping to the first unread message
 
 unread-jump-syncing = Synchronisation…
-unread-jump-syncing-percent = Synchronisation… { $percent }¤%
+unread-jump-syncing-percent = Synchronisation… { $percent } %
 unread-jump-unreachable = Impossible d’atteindre le premier message non lu.
 
 ## A custom emoji that didn't load
@@ -169,11 +170,11 @@ history-retry = Réessayer
 chat-unread-divider = Nouveau
 chat-start-channel-title = Bienvenue dans #{ $name }
 chat-start-channel = Ceci est le début du canal.
-chat-start-channel-alone = Ceci est tout le début du canal, dites bonjour¤! 👋
+chat-start-channel-alone = Ceci est tout le début du canal, dites bonjour ! 👋
 chat-start-limited = Ceci est le début de votre historique.
 chat-start-notes = Ceci est le début de vos notes.
 chat-start-dm = Ceci est le début de votre conversation.
-unread-jump-lots = Beaucoup d’historique non lu¤: continuer à charger ?
+unread-jump-lots = Beaucoup d’historique non lu : continuer à charger ?
 unread-jump-count = { NUMBER($count) }+ nouveaux messages
 
 ## A message request
@@ -195,12 +196,13 @@ wallpaper-brightness = Luminosité
 
 ## Who reacted
 
-react-by-1 = réaction de { $a }
-react-by-2 = réaction de { $a } et { $b }
-react-by-3 = réaction de { $a }, { $b } et { $c }
+react-by-1 = réaction par { $a }
+react-by-2 = réaction par { $a } et { $b }
+react-by-3 = réaction par { $a }, { $b } et { $c }
 react-by-more = { $count ->
-    [one] réaction de { $a }, { $b }, { $c } et { $count } autre
-   *[other] réaction de { $a }, { $b }, { $c } et { $count } autres
+    [one] réaction par { $a }, { $b }, { $c } et { $count } autre
+    [many] réaction par { $a }, { $b }, { $c } et { $count } autres
+   *[other] réaction par { $a }, { $b }, { $c } et { $count } autres
 }
 react-details = Clic droit pour les détails
 
@@ -209,6 +211,7 @@ react-details = Clic droit pour les détails
 jump-present = Aller au dernier message
 jump-new = { $count ->
     [one] { $count } nouveau message
+    [many] { $count } de nouveaux messages
    *[other] { $count } nouveaux messages
 }
 jump-new-many = 99+ nouveaux messages

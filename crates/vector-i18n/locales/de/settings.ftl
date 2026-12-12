@@ -11,7 +11,7 @@ settings-page-updates = Updates
 settings-page-danger = Gefahrenzone
 settings-page-performance = Leistung
 
-settings-section-voice = Sprache
+settings-section-voice = Sprachfunktionen
     .keys = sprache stimme whisper transkribieren transkription übersetzen modell herunterladen voice transcribe translate model download
 settings-section-privacy = Privatsphäre
     .keys = privatsphäre datenschutz webvorschau vorschau videoplayer youtube einbettungen url tracking schreibanzeige tippen proxy medien privacy web previews video players typing indicators media
@@ -242,7 +242,7 @@ settings-origin-custom = Eigener
 settings-latency = { $ms } ms
 settings-relay-initialized = Initialisiert
 settings-relay-pending = Ausstehend
-settings-relay-connecting = Verbindet
+settings-relay-connecting = Verbindet sich
 settings-relay-connected = Verbunden
 settings-relay-disconnected = Nicht verbunden
 settings-relay-terminated = Beendet

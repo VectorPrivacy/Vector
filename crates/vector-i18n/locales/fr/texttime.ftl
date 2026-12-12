@@ -54,7 +54,7 @@ time-date-at = { $date } à { $time }
 time-date-at-zone = { $date } à { $time } { $zone }
 
 time-picker-title = Heure
-time-picker-hint = Essayez “tomorrow 5pm”, “next monday”, “dec 25” ou “in 2 hours”
+time-picker-hint = Essayez « tomorrow 5pm », « next monday », « dec 25 » ou « in 2 hours »
 time-style-countdown = Compte à rebours
 time-style-since = Temps écoulé
 time-style-time = Heure

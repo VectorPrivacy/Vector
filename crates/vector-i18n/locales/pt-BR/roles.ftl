@@ -34,7 +34,7 @@ roles-perm-manage-messages = Gerenciar Mensagens
 roles-perm-pin = Fixar Mensagens
     .desc = Fixar mensagens em um canal para todos verem.
 roles-perm-timeout = Castigar Membros
-    .desc = Silenciar por um tempo membros abaixo do seu cargo.
+    .desc = Colocar de castigo membros abaixo do seu cargo, impedindo-os de participar por um tempo.
 roles-perm-manage-nicknames = Gerenciar Apelidos
     .desc = Alterar os apelidos de membros abaixo do seu cargo.
 roles-perm-view-channels = Ver Canais
@@ -56,7 +56,7 @@ roles-perm-speak = Falar
 roles-perm-video = Vídeo
     .desc = Compartilhar a câmera ou a tela nas chamadas.
 roles-perm-priority = Voz Prioritária
-    .desc = Ser ouvido acima dos outros enquanto fala.
+    .desc = Ter a voz ouvida acima das demais enquanto fala.
 roles-perm-mute = Silenciar Membros
     .desc = Silenciar o microfone de membros abaixo do seu cargo nas chamadas.
 roles-perm-deafen = Ensurdecer Membros
@@ -66,7 +66,7 @@ roles-perm-move = Mover Membros
 roles-perm-mention-everyone = Mencionar @everyone
     .desc = Notificar todo mundo de uma vez e mencionar qualquer cargo.
 roles-perm-change-nickname = Alterar Apelido
-    .desc = Escolher como é chamado nesta comunidade.
+    .desc = Escolher o seu apelido nesta comunidade.
 
 ## The groups the permissions are listed under
 

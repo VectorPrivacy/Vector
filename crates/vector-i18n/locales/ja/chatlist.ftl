@@ -21,7 +21,7 @@ chats-preview-members = { $count ->
    *[other] メンバー{ $count }人
 }
 chats-preview-file = ファイルを送信しました
-chats-preview-sending = 送信中...
+chats-preview-sending = 送信中…
 chats-preview-payment = PIVXの支払いを送信しました
 chats-preview-sent = { $kind }を送信しました
 chats-preview-invite = コミュニティへの招待

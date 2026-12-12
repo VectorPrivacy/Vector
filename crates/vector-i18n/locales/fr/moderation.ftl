@@ -13,7 +13,7 @@ moderation-epoch = Époque { $epoch }
 moderation-close = Fermer
 moderation-tab-members = Membres
 moderation-tab-policies = Politiques
-moderation-search = Rechercher des membres...
+moderation-search = Rechercher des membres…
 
 ## Lengths of time, written short: 5s, 3m, 2h, 4d, 1.5y
 

@@ -68,20 +68,20 @@ community-settings-bans-lede = BANされたメンバーは、このコミュニ�
 community-settings-bans-count = { $count } / { $max }
 community-settings-unban-all = すべてのBANを解除
 community-settings-unban = { $count }人のBANを解除
-community-settings-unbanning = { $count }人のBANを解除中...
+community-settings-unbanning = { $count }人のBANを解除中…
 community-settings-selected = { $count }人のメンバーを選択中
 community-settings-clear = クリア
 
 community-settings-audit-reading = このコミュニティの履歴を読み込み中…
 community-settings-audit-empty = まだ何も起きていません。
 community-settings-show-more = もっと見る
-community-settings-audit-compacted = このデバイスが関わっていない鍵のローテーション以前の履歴の一部は、読み戻せません。
+community-settings-audit-compacted = この端末が関わっていない鍵のローテーション以前の履歴の一部は、読み戻せません。
 community-settings-sync-report = 同期レポート
 community-settings-refresh = 更新
 community-settings-audit-lede = このコミュニティへのすべての変更を、実行した人の署名付きで記録します。
 
 community-settings-saving-progress = 保存中 { $percent }%
-community-settings-saving = 保存中...
+community-settings-saving = 保存中…
 community-settings-save-before-closing = 閉じる前に変更を保存またはリセットしてください
 community-settings-unsaved = 保存されていない変更があります
 community-settings-reset = リセット
@@ -92,7 +92,7 @@ community-settings-unnamed = コミュニティ
 community-settings-report-reading = コントロールプレーンを読み込み中…
 community-settings-report-flagged = 要確認
 community-settings-report-full = 完全なレポート
-community-settings-report-lede = このデバイスがコミュニティをどう読み取っているかを示します。バージョンと短いIDのみで、共有しても安全です。
+community-settings-report-lede = この端末がコミュニティをどう読み取っているかを示します。バージョンと短いIDのみで、共有しても安全です。
 community-settings-report-close = 閉じる
 community-settings-report-copy = レポートをコピー
 

@@ -78,7 +78,7 @@ countdown-hours = { $hours } h { $minutes } min
 main-menu-pin = Épingler au menu principal
 main-menu-unpin = Désépingler
 
-percent = { $value }¤%
+percent = { $value } %
 
 either = { $first } ou { $second }
 

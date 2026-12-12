@@ -9,7 +9,7 @@ call-reconnecting = Повторное подключение…
 call-status-muted = { $status } · микрофон отключён
 
 call-ended = Звонок завершён
-call-ended-declined = Отклонён
+call-ended-declined = Отклонено
 call-ended-busy = Занято
 call-ended-no-answer = Нет ответа
 call-ended-missed = Пропущенный звонок
