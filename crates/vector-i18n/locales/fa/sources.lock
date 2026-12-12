@@ -219,6 +219,7 @@ bio-translate-tip	a3372420a7af3458
 block-user-done	242dc0d2e40505d6
 block-user-text	ee0bd45526d99c72
 block-user-title	ea07c2472f1aaf7b
+bot-command-private	c779c0a502bebb71
 bot-dismiss	aa33b75d546e1de0
 bot-failed	dad27beab1136f12
 bot-form-sending	9a403c900a86a6f7
@@ -230,6 +231,8 @@ bot-load-picture	59fa01426b89ef07
 bot-menu-done	7301490d0bb8e4a3
 bot-only-you	c2c3135fab71848d
 bot-rate-limited	02a79fae386cd470
+bot-thinking	504dde177372defa
+bot-you-used	69703a76c8970aeb
 call-accept	f2699ee42ff8288b
 call-adaptive	7f89bf6930b45881
 call-auto-gain	ea5deaf12675239d

@@ -13,3 +13,7 @@ bot-form-submit = Tuma
 bot-form-sending = Inatuma...
 bot-form-unsupported = Sehemu hii bado haitumiki hapa
 bot-menu-done = Imekamilika
+
+bot-you-used = Ulitumia <b>{ $command }</b>
+bot-thinking = { $bot } inafikiri...
+bot-command-private = Ni wewe pekee utakayeona amri hii na jibu lake

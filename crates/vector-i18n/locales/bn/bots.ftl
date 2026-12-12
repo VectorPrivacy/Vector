@@ -11,3 +11,9 @@ bot-form-submit = জমা দিন
 bot-form-sending = পাঠানো হচ্ছে...
 bot-form-unsupported = এই ফিল্ড এখানে এখনও সমর্থিত নয়
 bot-menu-done = সম্পন্ন
+
+## Private bot commands
+
+bot-you-used = আপনি <b>{ $command }</b> ব্যবহার করেছেন
+bot-thinking = { $bot } ভাবছে...
+bot-command-private = শুধু আপনিই এই কমান্ড এবং এর উত্তর দেখতে পাবেন

@@ -336,6 +336,11 @@ pub fn offer() -> Option<&'static vector_i18n::Offered> {
     first_launch()
 }
 
+/// Whether `tag` ships inside the binary, so switching to it downloads nothing.
+pub fn is_built_in(tag: &str) -> bool {
+    tag == vector_i18n::BUILT_IN_US
+}
+
 /// Whether `tag` is English, which reads well enough before its pack arrives to skip the setup
 /// page.
 pub fn is_english(tag: &str) -> bool {

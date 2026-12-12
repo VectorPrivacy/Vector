@@ -11,3 +11,6 @@ bot-form-submit = Gửi
 bot-form-sending = Đang gửi...
 bot-form-unsupported = Phiên bản này chưa hỗ trợ trường này
 bot-menu-done = Xong
+bot-you-used = Bạn đã dùng <b>{ $command }</b>
+bot-thinking = { $bot } đang suy nghĩ...
+bot-command-private = Chỉ bạn thấy được lệnh này và câu trả lời của nó

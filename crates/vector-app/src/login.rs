@@ -271,6 +271,14 @@ impl LoginView {
     /// Switch: the index names the pack, the pack is checked against it, then everything reads in it.
     fn offer_switch(&mut self, cx: &mut Context<Self>) {
         let Some(o) = self.offer.as_mut().filter(|o| o.busy.is_none()) else { return };
+        if crate::lang::is_built_in(o.tag) {
+            let tag = o.tag;
+            crate::lang::offered(tag);
+            self.offer = None;
+            crate::lang::set(tag, cx);
+            cx.notify();
+            return;
+        }
         // Nothing leaves before a network is chosen; the welcome screen asks for one.
         if self.live && vector_core::transport::state() == vector_core::transport::TransportState::Unknown {
             o.error = Some(t::routing_choose().to_string());

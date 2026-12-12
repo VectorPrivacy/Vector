@@ -3439,6 +3439,11 @@ impl VectorApp {
         let Some(o) = self.live.then(crate::lang::first_launch).flatten() else {
             return self.show_login(None, window, cx);
         };
+        if crate::lang::is_built_in(o.tag) {
+            crate::lang::offered(o.tag);
+            crate::lang::set(o.tag, cx);
+            return self.show_login(None, window, cx);
+        }
         let quiet = crate::lang::is_english(o.tag);
         let setup = crate::langsetup::LangSetup::new(o);
         let progress = setup.progress.clone();

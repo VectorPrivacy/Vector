@@ -11,3 +11,7 @@ bot-form-submit = सबमिट करें
 bot-form-sending = भेजा जा रहा है...
 bot-form-unsupported = यह फ़ील्ड अभी यहाँ सपोर्ट नहीं है
 bot-menu-done = हो गया
+
+bot-you-used = आपने <b>{ $command }</b> इस्तेमाल किया
+bot-thinking = { $bot } सोच रहा है...
+bot-command-private = यह कमांड और उसका जवाब सिर्फ़ आपको दिखेगा

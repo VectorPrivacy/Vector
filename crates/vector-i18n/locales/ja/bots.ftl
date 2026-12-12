@@ -11,3 +11,7 @@ bot-form-submit = 送信
 bot-form-sending = 送信中…
 bot-form-unsupported = このフィールドはまだ対応していません
 bot-menu-done = 完了
+
+bot-you-used = <b>{ $command }</b> を使用しました
+bot-thinking = { $bot } が考え中…
+bot-command-private = このコマンドと返答はあなただけに表示されます

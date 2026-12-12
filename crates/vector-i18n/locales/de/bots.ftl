@@ -11,3 +11,9 @@ bot-form-submit = Absenden
 bot-form-sending = Wird gesendet...
 bot-form-unsupported = Dieses Feld wird hier noch nicht unterstützt
 bot-menu-done = Fertig
+
+## Private bot commands
+
+bot-you-used = Du hast <b>{ $command }</b> verwendet
+bot-thinking = { $bot } denkt nach...
+bot-command-private = Nur du siehst diesen Befehl und seine Antwort

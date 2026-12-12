@@ -11,3 +11,6 @@ bot-form-submit = جمع کریں
 bot-form-sending = بھیجا جا رہا ہے...
 bot-form-unsupported = یہ فیلڈ ابھی یہاں معاون نہیں
 bot-menu-done = مکمل
+bot-you-used = آپ نے <b>{ $command }</b> استعمال کیا
+bot-thinking = { $bot } پر کام جاری ہے...
+bot-command-private = یہ کمانڈ اور اس کا جواب صرف آپ کو نظر آئے گا

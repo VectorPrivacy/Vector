@@ -14,3 +14,7 @@ bot-form-submit = Isumite
 bot-form-sending = Ipinapadala...
 bot-form-unsupported = Hindi pa suportado rito ang field na ito
 bot-menu-done = Tapos na
+
+bot-you-used = Ginamit mo ang <b>{ $command }</b>
+bot-thinking = Nag-iisip si { $bot }...
+bot-command-private = Ikaw lang ang makakakita ng command na ito at ng sagot nito

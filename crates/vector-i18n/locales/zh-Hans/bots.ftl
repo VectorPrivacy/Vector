@@ -11,3 +11,6 @@ bot-form-submit = 提交
 bot-form-sending = 发送中…
 bot-form-unsupported = 此处暂不支持该字段
 bot-menu-done = 完成
+bot-you-used = 你使用了 <b>{ $command }</b>
+bot-thinking = { $bot } 正在思考…
+bot-command-private = 只有你能看到此命令及其回复

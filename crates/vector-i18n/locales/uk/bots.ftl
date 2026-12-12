@@ -11,3 +11,6 @@ bot-form-submit = Надіслати
 bot-form-sending = Надсилання...
 bot-form-unsupported = Це поле тут ще не підтримується
 bot-menu-done = Готово
+bot-you-used = Використано <b>{ $command }</b>
+bot-thinking = { $bot } думає...
+bot-command-private = Цю команду та відповідь на неї бачите лише ви

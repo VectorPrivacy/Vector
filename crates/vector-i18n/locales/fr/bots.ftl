@@ -11,3 +11,7 @@ bot-form-submit = Envoyer
 bot-form-sending = Envoi…
 bot-form-unsupported = Ce champ n’est pas encore pris en charge ici
 bot-menu-done = Terminé
+
+bot-you-used = Vous avez utilisé <b>{ $command }</b>
+bot-thinking = { $bot } réfléchit…
+bot-command-private = Vous seul verrez cette commande et sa réponse
