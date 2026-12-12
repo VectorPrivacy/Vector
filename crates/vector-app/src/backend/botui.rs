@@ -1,0 +1,70 @@
+//! A member's presses on a bot's components: sent privately, answered privately.
+
+use vector_core::components::client::{self, Answered};
+use vector_core::components::interaction::{FailReason, Interaction, InteractionKind, Response};
+use vector_core::components::{Modal, Wire};
+
+/// What a press came to, once the bot has finished answering.
+pub enum Outcome {
+    /// Done: any public change arrives as an update to the message.
+    Done,
+    /// A message only this member sees; `replace` swaps the private message pressed in.
+    Ephemeral { id: String, content: String, wire: Option<Wire>, replace: bool },
+    Modal(Modal),
+    Failed(Option<String>),
+}
+
+/// What was pressed, picked or submitted, and where.
+pub struct Press {
+    pub chat: String,
+    /// The message the component sits on: a public one, or a private answer's id.
+    pub message: String,
+    pub bot: String,
+    pub ephemeral: bool,
+    pub kind: InteractionKind,
+    pub custom_id: String,
+    pub component_type: u8,
+    pub values: Vec<String>,
+    pub fields: Vec<vector_core::components::interaction::Field>,
+}
+
+pub async fn press(p: Press) -> Outcome {
+    let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&p.bot) else { return Outcome::Failed(None) };
+    let mut ix = Interaction::new(p.kind, &p.custom_id);
+    ix.component_type = p.component_type;
+    ix.message_id = vector_core::simd::hex::hex_to_bytes_32_checked(&p.message);
+    ix.ephemeral_source = p.ephemeral;
+    ix.values = p.values.into_iter().map(Into::into).collect();
+    ix.fields = p.fields;
+    let mut rx = match client::send_in(&p.chat, ix, bot).await {
+        Ok(rx) => rx,
+        Err(e) => return Outcome::Failed(Some(e)),
+    };
+    while let Some(a) = rx.recv().await {
+        let Answered::Answer(answer) = a else { return Outcome::Failed(None) };
+        return match answer.response {
+            Response::Defer { .. } => continue,
+            Response::Ack { .. } => Outcome::Done,
+            Response::Ephemeral { content, components, replace } => {
+                Outcome::Ephemeral { id: answer.id.to_hex(), content: content.into(), wire: components, replace }
+            }
+            Response::Modal(m) => Outcome::Modal(m),
+            Response::Fail { reason, text } => Outcome::Failed(text.map(Into::into).or_else(|| why(reason))),
+            Response::Autocomplete(_) => Outcome::Done,
+        };
+    }
+    Outcome::Failed(None)
+}
+
+fn why(reason: FailReason) -> Option<String> {
+    match reason {
+        FailReason::RateLimited => Some(crate::t::bot_rate_limited().to_string()),
+        FailReason::Gone | FailReason::Stale => Some(crate::t::bot_gone().to_string()),
+        _ => None,
+    }
+}
+
+/// Whether a bot's pictures load on sight: only through the user's media proxy.
+pub async fn pictures_proxied() -> bool {
+    vector_core::proxy::enabled() && vector_core::proxy::server_offering(vector_core::proxy::PROXY_EXT).await.is_some()
+}

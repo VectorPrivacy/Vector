@@ -111,3 +111,17 @@ pub async fn send(ix: Interaction, bot: PublicKey, route: Route<'_>) -> Result<t
     });
     Ok(rx)
 }
+
+/// [`send`] about a message in `chat`, a DM's npub or a Channel's id: the route, Community and
+/// Channel come from the chat.
+pub async fn send_in(chat: &str, mut ix: Interaction, bot: PublicKey) -> Result<tokio::sync::mpsc::Receiver<Answered>, String> {
+    if chat.starts_with("npub1") {
+        return send(ix, bot, Route::Dm).await;
+    }
+    let channel = crate::simd::hex::hex_to_bytes_32(chat);
+    let community = crate::db::community::community_id_for_channel(chat)?
+        .and_then(|id| crate::db::community::load_community_v2(&crate::community::CommunityId(crate::simd::hex::hex_to_bytes_32(&id))).ok().flatten())
+        .ok_or("no such Channel")?;
+    (ix.community, ix.channel) = (Some(community.id().0), Some(channel));
+    send(ix, bot, Route::Community(&community)).await
+}

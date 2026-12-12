@@ -1,0 +1,341 @@
+//! A bot's form (Discord's modal): its inputs and choices in one card, sent only to the bot.
+
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::{App, Entity, Focusable as _, FontWeight, SharedString, Window, div, px, svg};
+use vector_core::components::interaction::{Field, FieldValue};
+use vector_core::components::{Component, Modal, TextInputStyle};
+
+use crate::composer::TextInput;
+use crate::t;
+use crate::theme::*;
+
+pub enum Kind {
+    Text { input: Entity<TextInput>, required: bool, min: u16, max: u16 },
+    /// A menu, radio group or checkbox group: options picked from a list.
+    Choice { options: Vec<(String, String, Option<String>)>, picked: Vec<usize>, min: u8, max: u8 },
+    Check(bool),
+    Note(String),
+    Unsupported,
+}
+
+pub struct Item {
+    pub custom_id: Box<str>,
+    pub label: Option<String>,
+    pub description: Option<String>,
+    pub kind: Kind,
+}
+
+pub struct BotForm {
+    pub chat: String,
+    /// The message whose component opened it, and the private answer it sits on, if any.
+    pub msg: String,
+    pub eph: Option<String>,
+    pub bot: String,
+    pub custom_id: Box<str>,
+    pub title: String,
+    pub items: Vec<Item>,
+    pub busy: bool,
+    pub error: Option<SharedString>,
+}
+
+pub enum Act {
+    Pick(usize, usize),
+    Toggle(usize),
+    Close,
+    Submit,
+}
+
+pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
+
+fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<String>, cx: &mut gpui::Context<T>) -> Option<Item> {
+    let (custom_id, kind, label): (Box<str>, Kind, Option<String>) = match c {
+        Component::ActionRow { components, .. } => return components.first().and_then(|c| item(c, label, description, cx)),
+        Component::Label { label, description, component, .. } => {
+            return item(component, Some(label.to_string()), description.as_deref().map(str::to_string), cx);
+        }
+        Component::TextDisplay { content, .. } => ("".into(), Kind::Note(content.to_string()), label),
+        Component::TextInput(t) => {
+            let placeholder = t.placeholder.as_deref().unwrap_or("").to_string();
+            let paragraph = t.style == TextInputStyle::Paragraph;
+            let input = cx.new(|cx| {
+                let i = TextInput::new(placeholder, cx);
+                if paragraph { i.multiline(px(160.)) } else { i }
+            });
+            if let Some(v) = &t.value {
+                input.update(cx, |i, cx| i.set_text(v, cx));
+            }
+            let kind = Kind::Text { input, required: t.required, min: t.min_length.unwrap_or(0), max: t.max_length.unwrap_or(4_000) };
+            (t.custom_id.clone(), kind, label.or_else(|| t.label.as_deref().map(str::to_string)))
+        }
+        Component::StringSelect(s) => {
+            let options = s.options.iter().map(|o| (o.value.to_string(), o.label.to_string(), o.description.as_deref().map(str::to_string))).collect();
+            let picked = s.options.iter().enumerate().filter(|(_, o)| o.default).map(|(i, _)| i).collect();
+            let min = if s.required { s.min_values.max(1) } else { 0 };
+            (s.custom_id.clone(), Kind::Choice { options, picked, min, max: s.max_values.max(1) }, label)
+        }
+        Component::RadioGroup { custom_id, options, required, .. } => {
+            let picked = options.iter().enumerate().filter(|(_, o)| o.default).map(|(i, _)| i).take(1).collect();
+            let options = options.iter().map(|o| (o.value.to_string(), o.label.to_string(), o.description.as_deref().map(str::to_string))).collect();
+            (custom_id.clone(), Kind::Choice { options, picked, min: u8::from(*required), max: 1 }, label)
+        }
+        Component::CheckboxGroup { custom_id, options, min_values, max_values, required, .. } => {
+            let picked = options.iter().enumerate().filter(|(_, o)| o.default).map(|(i, _)| i).collect();
+            let options = options.iter().map(|o| (o.value.to_string(), o.label.to_string(), o.description.as_deref().map(str::to_string))).collect();
+            let min = if *required { (*min_values).max(1) } else { *min_values };
+            (custom_id.clone(), Kind::Choice { options, picked, min, max: (*max_values).max(1) }, label)
+        }
+        Component::Checkbox { custom_id, default, .. } => (custom_id.clone(), Kind::Check(*default), label),
+        Component::EntitySelect(s) => (s.custom_id.clone(), Kind::Unsupported, label),
+        Component::FileUpload { custom_id, .. } => (custom_id.clone(), Kind::Unsupported, label),
+        _ => return None,
+    };
+    Some(Item { custom_id, label, description, kind })
+}
+
+impl BotForm {
+    pub fn new<T: 'static>(modal: &Modal, chat: String, msg: String, eph: Option<String>, bot: String, cx: &mut gpui::Context<T>) -> Self {
+        let items = modal.components.iter().filter_map(|c| item(c, None, None, cx)).collect();
+        BotForm { chat, msg, eph, bot, custom_id: modal.custom_id.clone(), title: modal.title.to_string(), items, busy: false, error: None }
+    }
+
+    /// The answers, or `None` while one breaks its field's rules.
+    pub fn fields(&self, cx: &App) -> Option<Vec<Field>> {
+        let mut out = Vec::new();
+        for it in &self.items {
+            let value = match &it.kind {
+                Kind::Text { input, required, min, max } => {
+                    let text = input.read(cx).text().trim().to_string();
+                    let n = text.chars().count();
+                    if (*required && n == 0) || (n > 0 && n < *min as usize) || n > *max as usize {
+                        return None;
+                    }
+                    FieldValue::Text(text.into())
+                }
+                Kind::Choice { options, picked, min, max } => {
+                    if picked.len() < *min as usize || picked.len() > *max as usize {
+                        return None;
+                    }
+                    FieldValue::Values(picked.iter().map(|&i| options[i].0.as_str().into()).collect())
+                }
+                Kind::Check(on) => FieldValue::Checked(*on),
+                Kind::Note(_) | Kind::Unsupported => continue,
+            };
+            out.push(Field { custom_id: it.custom_id.clone(), value });
+        }
+        Some(out)
+    }
+
+    pub fn pick(&mut self, item: usize, option: usize) {
+        if let Some(Item { kind: Kind::Choice { picked, max, .. }, .. }) = self.items.get_mut(item) {
+            if let Some(at) = picked.iter().position(|&p| p == option) {
+                picked.remove(at);
+            } else if *max == 1 {
+                *picked = vec![option];
+            } else if picked.len() < *max as usize {
+                picked.push(option);
+            }
+        }
+    }
+
+    pub fn toggle(&mut self, item: usize) {
+        if let Some(Item { kind: Kind::Check(on), .. }) = self.items.get_mut(item) {
+            *on = !*on;
+        }
+    }
+}
+
+fn mark(on: bool, round: bool) -> impl IntoElement {
+    div()
+        .size(px(16.))
+        .flex_shrink_0()
+        .border_2()
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|d| if round { d.rounded_full() } else { d.rounded(px(4.)) })
+        .when(on, |d| d.border_color(c(ACCENT)).bg(c(ACCENT)).child(svg().path("icons/check.svg").size(px(11.)).text_color(c(0x000000))))
+        .when(!on, |d| d.border_color(white_a(0.35)))
+}
+
+fn field(i: usize, it: &Item, on: &OnAct, window: &Window, cx: &App) -> gpui::AnyElement {
+    let body: gpui::AnyElement = match &it.kind {
+        Kind::Text { input, .. } => div()
+            .px(px(12.))
+            .py(px(8.))
+            .rounded(px(8.))
+            .bg(c(0x1a1a1a))
+            .border_1()
+            .border_color(if input.focus_handle(cx).is_focused(window) { c(ACCENT) } else { c(0x2c2e2f) })
+            .child(input.clone())
+            .into_any_element(),
+        Kind::Choice { options, picked, max, .. } => div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .children(options.iter().enumerate().map(|(j, (_, label, desc))| {
+                let on_pick = on.clone();
+                let chosen = picked.contains(&j);
+                div()
+                    .id(SharedString::from(format!("bf-{i}-{j}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(10.))
+                    .py(px(7.))
+                    .rounded(px(8.))
+                    .cursor_pointer()
+                    .bg(if chosen { crate::theme::ta(ACCENT, 0.08) } else { white_a(0.05) })
+                    .hover(|d| d.bg(white_a(0.09)))
+                    .on_click(move |_, w, cx| on_pick(Act::Pick(i, j), w, cx))
+                    .child(mark(chosen, *max == 1))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .child(div().text_size(px(14.)).text_color(c(TEXT)).child(label.clone()))
+                            .children(desc.as_ref().map(|d| div().text_size(px(12.)).text_color(white_a(0.5)).child(d.clone()))),
+                    )
+            }))
+            .into_any_element(),
+        Kind::Check(checked) => {
+            let on = on.clone();
+            div()
+                .id(SharedString::from(format!("bf-{i}")))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .cursor_pointer()
+                .on_click(move |_, w, cx| on(Act::Toggle(i), w, cx))
+                .child(mark(*checked, false))
+                .into_any_element()
+        }
+        Kind::Note(text) => div().text_size(px(14.)).text_color(white_a(0.8)).child(text.clone()).into_any_element(),
+        Kind::Unsupported => div().text_size(px(13.)).text_color(white_a(0.45)).child(t::bot_form_unsupported()).into_any_element(),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .children(it.label.as_ref().map(|l| {
+            let required = matches!(&it.kind, Kind::Text { required: true, .. } | Kind::Choice { min: 1.., .. });
+            div()
+                .flex()
+                .gap(px(4.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(13.))
+                .text_color(c(TEXT))
+                .child(l.clone())
+                .when(required, |d| d.child(div().text_color(c(DANGER)).child("*")))
+        }))
+        .children(it.description.as_ref().map(|d| div().text_size(px(12.)).text_color(white_a(0.5)).child(d.clone())))
+        .child(body)
+        .into_any_element()
+}
+
+pub fn view(f: &BotForm, on: &OnAct, window: &Window, cx: &App) -> impl IntoElement + use<> {
+    let valid = !f.busy && f.fields(cx).is_some();
+    let (close, submit, cancel) = (on.clone(), on.clone(), on.clone());
+    let card = div()
+        .id("bf-card")
+        .w_full()
+        .max_w(px(480.))
+        .max_h(gpui::relative(0.9))
+        .flex()
+        .flex_col()
+        .pt(px(18.))
+        .pb(px(16.))
+        .px(px(20.))
+        .rounded(px(18.))
+        .border_1()
+        .border_color(c(0x2c2e2f))
+        .bg(c(0x101010))
+        .occlude()
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap(px(12.))
+                .mb(px(16.))
+                .child(div().font_weight(FontWeight::BOLD).text_size(px(19.)).line_height(px(24.)).text_color(c(0xffffff)).child(f.title.clone()))
+                .child(
+                    div()
+                        .id("bf-close")
+                        .px(px(6.))
+                        .py(px(4.))
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(white_a(0.4))
+                        .hover(|d| d.text_color(c(0xffffff)))
+                        .on_click(move |_, w, cx| close(Act::Close, w, cx))
+                        .child("✕"),
+                ),
+        )
+        .child(
+            div()
+                .id("bf-fields")
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .overflow_y_scroll()
+                .children(f.items.iter().enumerate().map(|(i, it)| field(i, it, on, window, cx))),
+        )
+        .children(f.error.clone().map(|e| div().mt(px(10.)).text_size(px(12.5)).text_color(c(DANGER)).child(e)))
+        .child(
+            div()
+                .mt(px(18.))
+                .flex()
+                .justify_end()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .id("bf-cancel")
+                        .h(px(34.))
+                        .px(px(14.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(c(0xcfcfcf))
+                        .hover(|d| d.text_color(c(0xffffff)).underline())
+                        .on_click(move |_, w, cx| cancel(Act::Close, w, cx))
+                        .child(t::dialog_cancel()),
+                )
+                .child(
+                    div()
+                        .id("bf-submit")
+                        .h(px(34.))
+                        .px(px(14.))
+                        .rounded(px(8.))
+                        .flex()
+                        .items_center()
+                        .bg(c(PRIMARY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(14.))
+                        .text_color(c(0x000000))
+                        .when(!valid, |d| d.opacity(0.45))
+                        .when(valid, |d| d.cursor_pointer().on_click(move |_, w, cx| submit(Act::Submit, w, cx)))
+                        .child(if f.busy { t::bot_form_sending() } else { t::bot_form_submit() }),
+                ),
+        );
+    let close = on.clone();
+    gpui::deferred(
+        div()
+            .id("bf-overlay")
+            .absolute()
+            .inset_0()
+            .bg(ca(0, 0, 0, 0.72))
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            .occlude()
+            .on_click(move |_, w, cx| close(Act::Close, w, cx))
+            .child(crate::kit::pop("bf-pop", card, 160)),
+    )
+    .with_priority(13)
+}
