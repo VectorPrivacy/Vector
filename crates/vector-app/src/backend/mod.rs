@@ -458,3 +458,23 @@ pub fn mic_available() -> bool {
 pub fn mic_available() -> bool {
     true
 }
+
+/// The core's copy of a profile's detail for [`crate::data::details`]; `Err` while the core is busy.
+pub fn profile_detail(npub: &str) -> Result<Option<crate::data::ProfileDetail>, ()> {
+    let state = vector_core::STATE.try_lock().map_err(|_| ())?;
+    Ok(state.get_profile(npub).map(|p| crate::data::ProfileDetail::from_slim(vector_core::SlimProfile::from_profile(p, &state.interner))))
+}
+
+/// Sends a profile the core was too busy to read as a profile update, once it is free.
+pub fn fetch_profile_detail(npub: &str) {
+    let npub = npub.to_string();
+    let _ = run(async move {
+        let slim = {
+            let state = vector_core::STATE.lock().await;
+            state.get_profile(&npub).map(|p| vector_core::SlimProfile::from_profile(p, &state.interner))
+        };
+        if let Some(slim) = slim {
+            vector_core::emit_event("profile_update", &slim);
+        }
+    });
+}

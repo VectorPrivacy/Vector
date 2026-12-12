@@ -500,11 +500,12 @@ pub fn pane(
         });
     let muted = store.chat(&s.npub).is_some_and(|c| c.muted);
     let editing = s.edit.as_ref().filter(|_| mine);
-    let banner = (!p.banner_cached().is_empty()
+    let detail = p.detail();
+    let banner = (!detail.banner_cached.is_empty()
         && !store.pictures_held(&p.id)
         && !editing.is_some_and(|e| e.removed_banner))
-    .then(|| store.media_root.join(p.banner_cached()));
-    let dark = mine || !p.banner().is_empty();
+    .then(|| store.media_root.join(&*detail.banner_cached));
+    let dark = mine || !detail.banner.is_empty();
     let banner_h = if dark { 200. } else { 115. };
 
     // ── header ──
@@ -758,7 +759,7 @@ pub fn pane(
             .items_center()
             .child(banner_box)
             .child(avatar)
-            .child(edit_fields(e, p.banner().trim().is_empty(), on));
+            .child(edit_fields(e, detail.banner.trim().is_empty(), on));
         return frame(body, header, true);
     }
 
@@ -1066,7 +1067,7 @@ pub fn pane(
         );
     }
 
-    let about = p.about().trim().to_string();
+    let about = detail.about.trim().to_string();
     let placeholder = about.is_empty();
     body = body
         .child(

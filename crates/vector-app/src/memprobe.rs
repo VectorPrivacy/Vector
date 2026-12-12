@@ -331,6 +331,7 @@ pub fn store_heap(store: &crate::data::Store) -> String {
         (about, urls, names, cached, other) = (about + a, urls + u, names + n, cached + cache, other + o);
         fixed += entry(size_of::<String>() + c(k), size_of::<Box<crate::data::UiProfile>>()) + size_of::<crate::data::UiProfile>();
     }
+    about += crate::data::details::census().1;
     fixed += (store.profiles.capacity() - store.profiles.len()) * entry(size_of::<String>(), size_of::<Box<crate::data::UiProfile>>());
     let profiles = about + urls + names + cached + other + fixed;
     let chats: usize = store.chats.iter().map(|ch| {

@@ -104,6 +104,7 @@ impl VectorApp {
         let mut writer = None;
         for field in [Field::Bio, Field::Status] {
             let raw = field.raw(p);
+            let raw = &*raw;
             if self.translations.borrow().offer_read(field, npub, raw, &to) {
                 continue;
             }

@@ -3809,6 +3809,8 @@ impl VectorApp {
                 }
                 {
                     let mut store = self.store.borrow_mut();
+                    crate::data::details::reset(&boot.npub, false);
+                    crate::data::details::set_loader(backend::profile_detail, backend::fetch_profile_detail);
                     store.my_npub = boot.npub;
                     *store.profiles.edit() = boot
                         .profiles
@@ -19397,7 +19399,7 @@ impl VectorApp {
                         .centered()
                         .multiline(px(100000.))
                         .keep_on_submit();
-                    i.set_text(me.about(), cx);
+                    i.set_text(&me.detail().about, cx);
                     i
                 });
                 for input in [&name, &bio] {
@@ -19412,7 +19414,7 @@ impl VectorApp {
                     bio,
                     removed_banner: false,
                     snap_name: me.name.trim().to_string(),
-                    snap_about: me.about().trim().to_string(),
+                    snap_about: me.detail().about.trim().to_string(),
                     avatar: None,
                     banner: None,
                 });
@@ -19441,11 +19443,13 @@ impl VectorApp {
                 let (name_changed, about_changed) = (name != e.snap_name, about != e.snap_about);
                 if let Some(me) = self.store.borrow_mut().profiles.edit().get_mut(&npub) {
                     me.name = name.clone();
-                    me.set_about(about.clone());
-                    if e.removed_banner {
-                        me.clear_banner();
-                    }
                 }
+                crate::data::details::edit_mine(|d| {
+                    d.about = about.as_str().into();
+                    if e.removed_banner {
+                        (d.banner, d.banner_cached) = Default::default();
+                    }
+                });
                 self.show_toast(&t::profile_saved(), cx);
                 if !self.live || !(name_changed || about_changed || e.removed_banner) {
                     return;
@@ -22888,9 +22892,10 @@ impl VectorApp {
             .borrow()
             .profiles
             .get(npub)
-            .map(|p| p.banner_cached().to_string());
-        if banner && let Some(me) = self.store.borrow_mut().profiles.edit().get_mut(npub) {
-            me.set_banner_cached(pick.path.to_string_lossy().into_owned());
+            .map(|p| p.detail().banner_cached.to_string());
+        if banner && self.store.borrow_mut().profiles.edit().contains_key(npub) {
+            let path = pick.path.to_string_lossy().into_owned();
+            crate::data::details::edit_mine(|d| d.banner_cached = path.into());
         }
         if !self.live {
             return;
@@ -22905,10 +22910,10 @@ impl VectorApp {
             };
             this.update(cx, |this, cx| {
                 if banner
-                    && let (Some(me), Some(prev)) =
-                        (this.store.borrow_mut().profiles.edit().get_mut(&npub), prev)
+                    && let Some(prev) = prev
+                    && this.store.borrow_mut().profiles.edit().contains_key(&npub)
                 {
-                    me.set_banner_cached(prev);
+                    crate::data::details::edit_mine(|d| d.banner_cached = prev.into());
                 }
                 this.notice(&if banner { t::profile_banner_upload_failed() } else { t::profile_avatar_upload_failed() }, err, cx);
             })

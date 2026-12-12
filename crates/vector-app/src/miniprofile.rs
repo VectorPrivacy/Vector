@@ -187,7 +187,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         Some(p) if !veiled && !crate::presence::status_mirrors_track(store, npub, &p.status().purpose) => crate::profile::status_title(p),
         _ => String::new(),
     };
-    let about = if veiled { String::new() } else { p.map(|p| p.about().trim().to_string()).unwrap_or_default() };
+    let about = if veiled { String::new() } else { p.map(|p| p.detail().about.trim().to_string()).unwrap_or_default() };
     let fingerprint = if veiled {
         String::new()
     } else if npub.len() > 16 {
@@ -196,8 +196,10 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         npub.to_string()
     };
     let banner = p
-        .filter(|p| !veiled && !p.banner_cached().is_empty() && !store.pictures_held(npub))
-        .map(|p| store.media_root.join(p.banner_cached()));
+        .filter(|_| !veiled && !store.pictures_held(npub))
+        .map(|p| p.detail())
+        .filter(|d| !d.banner_cached.is_empty())
+        .map(|d| store.media_root.join(&*d.banner_cached));
     let bot = p.is_some_and(|p| p.bot);
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
