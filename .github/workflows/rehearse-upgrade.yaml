@@ -1,0 +1,282 @@
+name: Rehearse 0.5.2 upgrade
+
+# Real Vector 0.5.2 installs, holding a profile 0.5.2 itself made, upgraded to this branch's build
+# the way 0.5.2's updater installs an update. Nothing is published: no release, tag or manifest,
+# and the Android leg signs with a key made in the run.
+on:
+  push:
+    branches: [claude/project-thread-646ckv]
+    paths: ['.github/workflows/rehearse-upgrade.yaml', 'rehearsal/**']
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: 1.98.0
+  CARGO_TERM_COLOR: always
+  OLD: https://github.com/VectorPrivacy/Vector/releases/download/v0.5.2
+  FEATURES: --no-default-features --features tor,i2p,devctl
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
+jobs:
+  seed:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: rehearsal }
+      - name: Make a profile with Vector 0.5.2
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "$env:OLD/Vector_0.5.2_x64-setup.exe" -OutFile old.exe
+          Start-Process .\old.exe -ArgumentList '/S' -Wait
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $p = Start-Process "$env:LOCALAPPDATA\Vector\Vector.exe" -PassThru
+          New-Item -ItemType Directory -Force seedtool | Out-Null
+          Push-Location seedtool; npm init -y | Out-Null; npm i playwright-core@1 | Out-Null; Pop-Location
+          Copy-Item rehearsal\seed.mjs seedtool\
+          New-Item -ItemType Directory -Force seed | Out-Null
+          node seedtool\seed.mjs "$env:APPDATA\io.vectorapp" seed\seed.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Sleep 5
+          Stop-Process -Id $p.Id -Force; Start-Sleep 3
+          Copy-Item -Recurse "$env:APPDATA\io.vectorapp" seed\data
+          Get-ChildItem -Recurse seed | Select-Object FullName, Length | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with: { name: rehearsal-seed, path: seed, retention-days: 3 }
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    defaults: { run: { working-directory: crates/vector-gpui } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: '${{ env.RUST_TOOLCHAIN }}' }
+      - name: Dependencies
+        run: |
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc > /dev/null
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-jammy.list https://packages.lunarg.com/vulkan/lunarg-vulkan-jammy.list
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf libasound2-dev \
+            libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
+            libvulkan-dev libssl-dev libzstd-dev clang cmake xdg-utils rpm vulkan-sdk
+      - name: Build
+        run: cargo build --release --locked $FEATURES
+      - name: Bundle
+        env: { TOOLS: '${{ runner.temp }}/appimage-tools' }
+        run: |
+          scripts/bundle-appimage.sh target/release "$RUNNER_TEMP/pkg"
+          scripts/bundle-linux-pkg.sh target/release "$RUNNER_TEMP/pkg"
+          ls -l "$RUNNER_TEMP/pkg"
+      - uses: actions/upload-artifact@v4
+        with: { name: rehearsal-linux, path: '${{ runner.temp }}/pkg', retention-days: 3 }
+
+  build-windows:
+    runs-on: windows-2022
+    defaults: { run: { working-directory: crates/vector-gpui } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: '${{ env.RUST_TOOLCHAIN }}' }
+      - name: Prepare the runner
+        shell: pwsh
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true
+          $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
+          echo "CARGO_TARGET_DIR=$drive\t" >> $env:GITHUB_ENV
+      - name: Vulkan SDK
+        shell: pwsh
+        working-directory: .
+        run: |
+          vcpkg install vulkan:x64-windows vulkan-headers:x64-windows vulkan-loader:x64-windows spirv-tools:x64-windows
+          Invoke-WebRequest -Uri "https://jskitty.com/glslc.exe" -OutFile "glslc.exe"
+          $vcpkgBin = "C:\vcpkg\installed\x64-windows\bin"
+          New-Item -ItemType Directory -Force -Path $vcpkgBin | Out-Null
+          Move-Item "glslc.exe" "$vcpkgBin\glslc.exe" -Force
+          echo "VULKAN_SDK=C:\vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
+          echo "CMAKE_PREFIX_PATH=C:\vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
+          echo "$vcpkgBin" >> $env:GITHUB_PATH
+      - name: Build
+        shell: bash
+        run: |
+          unset VCINSTALLDIR
+          cargo build --release --locked $FEATURES
+      - name: Bundle
+        shell: pwsh
+        run: |
+          $pkg = "$env:RUNNER_TEMP\pkg"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          $exe = "$env:CARGO_TARGET_DIR\release\vector-gpui.exe"
+          Copy-Item $exe "$pkg\Vector.exe"
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $icon = "$env:GITHUB_WORKSPACE\src-tauri\icons\icon.ico"
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DSOURCE=$exe" "/DICON=$icon" "/DVERSION=$version" `
+            "/DOUTFILE=$pkg\Vector_${version}_x64-setup.exe" scripts\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $msiVersion = $version -replace '-', '.'
+          $wix = if ($env:WIX) { "$env:WIX\bin" } else { "" }
+          if (-not $wix -or -not (Test-Path "$wix\candle.exe")) {
+            $wix = "$env:RUNNER_TEMP\wix"
+            Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile "$env:RUNNER_TEMP\wix.zip"
+            Expand-Archive "$env:RUNNER_TEMP\wix.zip" -DestinationPath $wix
+          }
+          $obj = "$env:RUNNER_TEMP\installer.wixobj"
+          & "$wix\candle.exe" -nologo -arch x64 "-dVersion=$msiVersion" "-dSource=$exe" "-dIcon=$icon" -ext WixUIExtension -out $obj scripts\installer.wxs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us -out "$pkg\Vector_${version}_x64_en-US.msi" $obj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem $pkg
+      - uses: actions/upload-artifact@v4
+        with: { name: rehearsal-windows, path: '${{ runner.temp }}/pkg', retention-days: 3 }
+
+  build-macos:
+    runs-on: macos-15
+    defaults: { run: { working-directory: crates/vector-gpui } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: '${{ env.RUST_TOOLCHAIN }}' }
+      - name: Build
+        run: |
+          export SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+          cargo build --release --locked $FEATURES
+      - name: Bundle
+        run: |
+          scripts/bundle-macos.sh target/release/vector-gpui "$RUNNER_TEMP/pkg"
+          ls -l "$RUNNER_TEMP/pkg"
+      - uses: actions/upload-artifact@v4
+        with: { name: rehearsal-macos, path: '${{ runner.temp }}/pkg/*.app.tar.gz', retention-days: 3 }
+
+  rehearse-linux:
+    needs: [seed, build-linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: rehearsal }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-seed, path: w/seed }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-linux, path: w/new }
+      - name: Vector 0.5.2
+        run: |
+          mkdir -p w/old w/out && cp -r rehearsal w/
+          for f in Vector_0.5.2_amd64.AppImage Vector_0.5.2_amd64.deb Vector-0.5.2-1.x86_64.rpm; do curl -sSfLo "w/old/$f" "$OLD/$f"; done
+          echo "EXPECT_SCHEMA=$(curl -sSfL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/crates/vector-core/src/db/schema.rs | sed -n 's/^pub const HIGHEST_MIGRATION_ID: u32 = \([0-9]*\);/\1/p')" >> "$GITHUB_ENV"
+      - name: AppImage
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfuse2 xvfb dbus-x11 mesa-vulkan-drivers imagemagick
+          Xvfb :99 -screen 0 1280x800x24 & sleep 2
+          eval "$(dbus-launch --sh-syntax)"
+          bash w/rehearsal/linux-appimage.sh "$PWD/w"
+      - name: deb (clean Ubuntu 22.04)
+        if: always()
+        run: docker run --rm -e EXPECT_SCHEMA -v "$PWD/w:/w" ubuntu:22.04 bash /w/rehearsal/linux-pkg.sh deb /w
+      - name: rpm (clean Fedora 41)
+        if: always()
+        run: docker run --rm -e EXPECT_SCHEMA -v "$PWD/w:/w" fedora:41 bash /w/rehearsal/linux-pkg.sh rpm /w
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal-out-linux, path: w/out, retention-days: 7 }
+
+  rehearse-windows:
+    needs: [seed, build-windows]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: rehearsal }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-seed, path: w/seed }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-windows, path: w/new }
+      - name: Upgrade NSIS and MSI installs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force w\old, w\out | Out-Null
+          Copy-Item -Recurse rehearsal w\
+          foreach ($f in 'Vector_0.5.2_x64-setup.exe', 'Vector_0.5.2_x64_en-US.msi') { Invoke-WebRequest "$env:OLD/$f" -OutFile "w\old\$f" }
+          $schema = (Invoke-WebRequest "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/crates/vector-core/src/db/schema.rs").Content
+          $env:EXPECT_SCHEMA = [regex]::Match($schema, 'HIGHEST_MIGRATION_ID: u32 = (\d+)').Groups[1].Value
+          & .\w\rehearsal\windows.ps1 "$PWD\w"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal-out-windows, path: w/out, retention-days: 7 }
+
+  rehearse-macos:
+    needs: [seed, build-macos]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: rehearsal }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-seed, path: w/seed }
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-macos, path: w/new }
+      - name: Upgrade /Applications/Vector.app
+        run: |
+          mkdir -p w/old w/out && cp -r rehearsal w/
+          curl -sSfLo w/old/Vector_aarch64.app.tar.gz "$OLD/Vector_aarch64.app.tar.gz"
+          export EXPECT_SCHEMA=$(curl -sSfL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/crates/vector-core/src/db/schema.rs | sed -n 's/^pub const HIGHEST_MIGRATION_ID: u32 = \([0-9]*\);/\1/p')
+          bash w/rehearsal/macos.sh "$PWD/w" "$PWD/w/old/Vector_aarch64.app.tar.gz" "$(ls "$PWD"/w/new/*.app.tar.gz)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal-out-macos, path: w/out, retention-days: 7 }
+
+  android:
+    needs: seed
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: '${{ env.RUST_TOOLCHAIN }}', targets: x86_64-linux-android }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          beforeSettings { settings ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              settings.pluginManagement.repositories.maven { url = mirror }
+              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
+          }
+          EOF
+      - name: Throwaway signing key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/rehearsal.jks" -alias rehearsal -keyalg RSA -keysize 2048 \
+            -validity 2 -storepass rehearsal -keypass rehearsal -dname "CN=Upgrade Rehearsal"
+          printf 'storeFile=%s\nkeyAlias=rehearsal\npassword=rehearsal\n' "$RUNNER_TEMP/rehearsal.jks" > crates/vector-gpui/android/keystore.properties
+      - name: Build the release APK (x86_64)
+        working-directory: crates/vector-gpui/android
+        run: ./gradlew --no-daemon :app:assembleRelease -PvectorAbis=x86_64 -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
+      - uses: actions/download-artifact@v4
+        with: { name: rehearsal-seed, path: w/seed }
+      - name: Vector 0.5.2, re-signed with the same throwaway key
+        run: |
+          mkdir -p w/old w/out && cp -r rehearsal w/
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          curl -sSfLo w/old/real.apk "$OLD/Vector-x86_64.apk"
+          "$bt/apksigner" verify --print-certs w/old/real.apk | grep -m2 -E 'DN|SHA-256' | tee w/out/release-cert-0.5.2.txt
+          cp w/old/real.apk w/old/unsigned.apk && zip -q -d w/old/unsigned.apk 'META-INF/*'
+          "$bt/zipalign" -f -p 4 w/old/unsigned.apk w/old/aligned.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/rehearsal.jks" --ks-pass pass:rehearsal --out w/old/old.apk w/old/aligned.apk
+          cp crates/vector-gpui/android/app/build/outputs/apk/release/app-release.apk w/new.apk
+          "$bt/apksigner" verify --print-certs w/new.apk | grep -m1 SHA-256 | tee w/out/new-cert.txt
+          "$bt/aapt2" dump badging w/new.apk | head -3 | tee w/out/new-badging.txt
+          echo "EXPECT_SCHEMA=$(sed -n 's/^pub const HIGHEST_MIGRATION_ID: u32 = \([0-9]*\);/\1/p' crates/vector-core/src/db/schema.rs)" >> "$GITHUB_ENV"
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash w/rehearsal/android.sh "$PWD/w" "$PWD/w/old/old.apk" "$PWD/w/new.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal-out-android, path: w/out, retention-days: 7 }

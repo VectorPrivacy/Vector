@@ -1,6 +1,6 @@
 [package]
 name = "vector-gpui"
-version = "0.6.0-1"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "Vector: the private Nostr messenger, natively rendered on every platform."
