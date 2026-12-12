@@ -37,7 +37,13 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Vector\Vector.exe"
           python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();n=b.count(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS');print('patched',n);assert n>=1;open(p,'wb').write(b.replace(b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS',b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTZ'))" $exe
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $p = Start-Process "$env:LOCALAPPDATA\Vector\Vector.exe" -PassThru
+          $p = Start-Process $exe -PassThru -RedirectStandardOutput vout.txt -RedirectStandardError verr.txt
+          Start-Sleep 30
+          Get-Process | Where-Object { $_.Name -match 'Vector|msedgewebview2' } | Select-Object Name, Id, Path | Format-Table -AutoSize
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 -ExpandProperty CommandLine
+          netstat -ano | Select-String ':9222'
+          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv
+          Get-Content vout.txt -Tail 30 -ErrorAction SilentlyContinue; Get-Content verr.txt -Tail 30 -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force seedtool | Out-Null
           Push-Location seedtool; npm init -y | Out-Null; npm i playwright-core@1 | Out-Null; Pop-Location
           Copy-Item rehearsal\seed.mjs seedtool\
