@@ -990,10 +990,51 @@ where
     ).await
 }
 
+/// `fut`, or `None` as soon as `cancel` is set. Dropping `fut` aborts whatever it is
+/// blocked in (DNS, connect, TLS, auth signing, a network wait), not just the body pump.
+pub async fn or_cancelled<F: std::future::Future>(cancel: Option<&Arc<AtomicBool>>, fut: F) -> Option<F::Output> {
+    let Some(flag) = cancel else { return Some(fut.await) };
+    let pressed = async {
+        while !flag.load(Ordering::Acquire) {
+            crate::rt::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = pressed => None,
+        out = fut => Some(out),
+    }
+}
+
 /// [`upload_blob_with_progress_and_failover`] for any [`UploadBody`], a file on
-/// disk included.
+/// disk included. A cancel stops it in any phase within ~50 ms.
 #[allow(clippy::too_many_arguments)]
 pub async fn upload_body_with_progress_and_failover<T>(
+    signer: T,
+    server_urls: Vec<String>,
+    body: UploadBody,
+    mime_type: Option<&str>,
+    is_encrypted: bool,
+    progress_callback: ProgressCallback,
+    retry_count: Option<u32>,
+    retry_spacing: Option<std::time::Duration>,
+    cancel_flag: Option<Arc<AtomicBool>>,
+) -> Result<AcceptedUpload, String>
+where
+    T: VectorSigner + Clone,
+{
+    let flag = cancel_flag.clone();
+    let failover = failover_upload(
+        signer, server_urls, body, mime_type, is_encrypted,
+        progress_callback, retry_count, retry_spacing, cancel_flag,
+    );
+    or_cancelled(flag.as_ref(), failover)
+        .await
+        .unwrap_or_else(|| Err("Upload cancelled".to_string()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn failover_upload<T>(
     signer: T,
     server_urls: Vec<String>,
     body: UploadBody,

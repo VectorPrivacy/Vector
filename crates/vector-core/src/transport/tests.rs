@@ -2616,3 +2616,77 @@ async fn a_fetch_allowed_only_off_clearnet_never_goes_direct() {
     assert_eq!(&body[..], b"page");
     shard.shutdown().await;
 }
+
+/// Cancel lands within a beat whatever the upload is stuck in: a network that never comes up, a
+/// dial that never connects, or a server that takes the connection and never answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancel_stops_an_upload_in_every_phase() {
+    let _s = scene();
+    crate::db::close_database();
+    let acct = test_account();
+    crate::db::init_database(&acct).unwrap();
+    budget::override_for_test(Op::Startup, Some(Duration::from_secs(60)));
+    let signer = crate::signer::ActiveSigner::Keys(nostr_sdk::prelude::Keys::generate());
+    let cancel_after = |ms: u64| {
+        let flag = Arc::new(AtomicBool::new(false));
+        let f = flag.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            f.store(true, Ordering::SeqCst);
+        });
+        flag
+    };
+    let upload = |servers: Vec<String>, flag: Arc<AtomicBool>| {
+        let signer = signer.clone();
+        async move {
+            let t0 = web_time::Instant::now();
+            let r = crate::blossom::upload_body_with_progress_and_failover(
+                signer,
+                servers,
+                crate::blossom::UploadBody::Memory(Arc::new(vec![7u8; 4096])),
+                Some("image/png"),
+                true,
+                Arc::new(|_, _| Ok(())),
+                Some(3),
+                Some(Duration::from_millis(100)),
+                Some(flag),
+            )
+            .await;
+            (r, t0.elapsed())
+        }
+    };
+    let quick = |phase: &str, (r, took): (Result<crate::blossom::AcceptedUpload, String>, Duration)| {
+        assert_eq!(r.err().as_deref(), Some("Upload cancelled"), "{phase}");
+        assert!(took < Duration::from_millis(600), "{phase}: cancel took {took:?}");
+    };
+
+    // Accepts, reads nothing, answers nothing.
+    let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mute_at = mute.local_addr().unwrap();
+    let held = tokio::spawn(async move {
+        let mut socks = Vec::new();
+        while let Ok((s, _)) = mute.accept().await {
+            socks.push(s);
+        }
+    });
+    quick("silent server", upload(vec![format!("http://{mute_at}/")], cancel_after(300)).await);
+
+    // A network that never comes up.
+    set_preference(Some(Kind::Tor));
+    let never = Mock::new(Kind::Tor, false, MockDial::Hang);
+    drop(host::uninstall());
+    host::activate(never.clone(), live(), false).unwrap();
+    quick("network never up", upload(vec!["http://files.example.com/".into()], cancel_after(300)).await);
+
+    // Up, but the dial hangs.
+    let hang = Mock::new(Kind::Tor, true, MockDial::Hang);
+    drop(host::uninstall());
+    host::activate(hang.clone(), live(), false).unwrap();
+    quick("dial hangs", upload(vec!["http://files.example.com/".into()], cancel_after(300)).await);
+
+    // Already pressed: nothing is dialled.
+    quick("pressed first", upload(vec!["http://files.example.com/".into()], cancel_after(0)).await);
+
+    held.abort();
+    crate::db::close_database();
+}

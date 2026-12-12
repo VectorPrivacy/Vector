@@ -37,6 +37,22 @@ pub fn cancel_upload(pending_id: &str) {
     }
 }
 
+/// A cancelled upload's bubble leaves the chat, state and disk instead of turning red.
+pub(super) fn drop_if_cancelled(chat_id: &str, id: &str) -> bool {
+    let cancelled = {
+        let mut c = CANCELLED.lock().unwrap_or_else(|e| e.into_inner());
+        c.iter().position(|c| c == id).map(|at| c.swap_remove(at))
+    };
+    let Some(id) = cancelled else { return false };
+    let chat_id = chat_id.to_string();
+    db::spawn_bound(async move {
+        STATE.lock().await.remove_message(&id);
+        let _ = db::events::delete_event(&id).await;
+        vector_core::emit_event("message_removed", &json!({ "id": id, "chat_id": chat_id, "reason": "cancelled" }));
+    });
+    true
+}
+
 /// The optimistic bubble, upload progress, then its sent or failed update: the desktop's.
 #[derive(Clone, Copy)]
 pub struct Callback;
@@ -126,17 +142,7 @@ impl SendCallback for Callback {
     }
 
     fn on_persist(&self, chat_id: &str, msg: &Message) {
-        let cancelled = {
-            let mut c = CANCELLED.lock().unwrap_or_else(|e| e.into_inner());
-            c.iter().position(|id| *id == msg.id).map(|at| c.swap_remove(at))
-        };
-        if let Some(id) = cancelled {
-            let chat_id = chat_id.to_string();
-            db::spawn_bound(async move {
-                STATE.lock().await.remove_message(&id);
-                let _ = db::events::delete_event(&id).await;
-                vector_core::emit_event("message_removed", &json!({ "id": id, "chat_id": chat_id, "reason": "cancelled" }));
-            });
+        if drop_if_cancelled(chat_id, &msg.id) {
             return;
         }
         let (chat_id, msg) = (chat_id.to_string(), msg.clone());

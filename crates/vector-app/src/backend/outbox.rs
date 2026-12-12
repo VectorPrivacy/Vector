@@ -112,9 +112,6 @@ async fn dispatch_dm(receiver: String, content: String, replied_to: String, prep
         let cancel = Callback.cancel_token(&pending_id);
 
         let uploaded = community_files::upload_all(&receiver, &pending_id, prepared, cancel.clone()).await?;
-        if cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Err("Upload cancelled".to_string()); // i18n-exempt: matched by the UI
-        }
 
         let urls = uploaded.iter().map(|a| a.url.as_str());
         let wire = std::iter::once(content.as_str()).filter(|c| !c.is_empty()).chain(urls).collect::<Vec<_>>().join("\n");

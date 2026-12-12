@@ -1103,7 +1103,10 @@ pub async fn seal_or_reuse(
     // Every verified send or download of these bytes left url+key+nonce behind. Liveness
     // is proven, never assumed: a dead or unreachable blob falls through to a fresh upload.
     if let Ok(Some(r)) = crate::db::attachments::find_reusable_by_hash(hash) {
-        if crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)).await {
+        let served = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)))
+            .await
+            .ok_or_else(|| "Upload cancelled".to_string())?;
+        if served {
             crate::log_info!("[SmartForward] {} reused ({}, {} KB) — no upload", &hash[..8.min(hash.len())], if r.mine { "own blob" } else { "foreign blob, mirroring in background" }, r.size / 1024);
             return Ok(Sealed::Reused(r));
         }
@@ -1465,14 +1468,14 @@ pub async fn send_file_dm_from(
             // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
             // rumor as NIP-17 `fallback` tags so the message survives its primary
             // host dying later; zero mirrors never delays or fails the send.
-            let mirror_urls = crate::blossom::mirror_blob_to_servers(
+            let mirror_urls = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::mirror_blob_to_servers(
                 signer.clone(),
                 &upload_url,
                 crate::state::get_blossom_servers(),
                 2,
                 std::time::Duration::from_secs(5),
                 std::slice::from_ref(&accepted.server),
-            ).await;
+            )).await.unwrap_or_default();
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
@@ -1485,10 +1488,9 @@ pub async fn send_file_dm_from(
         }
     };
 
-    // A cancel during the mirror fan-out or the publish must not deliver: the
-    // bubble is already gone on the sender's side.
+    // A cancel during the mirror fan-out must not deliver; failing the bubble is what removes it.
     if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err("Upload cancelled".to_string());
+        return Err(mark_send_failed(&callback, receiver_npub, &pending_id, "Upload cancelled".to_string()).await);
     }
 
     // Build Kind 15
