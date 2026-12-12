@@ -73,6 +73,8 @@ pub fn chat_message_to_message(
             .flatten()
             .map(Box::new),
         xdc_invite: crate::xdc_state::invite::Invite::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
         ..Default::default()
     }
 }
@@ -338,15 +340,29 @@ fn apply_chat_to_state_in(
                 .map(|(shortcode, url)| crate::types::EmojiTag { shortcode: shortcode.clone(), url: url.clone() })
                 .collect();
             let text_spans = crate::text_spans::from_tags(opened.rumor.tags.iter(), new_content);
-            let (_c, message) = state.update_message_with(&target_id, |m, i| m.apply_edit(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), i))?;
+            let update = crate::components::Wire::update_from_tags(opened.rumor.tags.iter().map(|t| t.as_slice()));
+            let mut fresh = true;
+            let (_c, message) = state.update_message_with(&target_id, |m, i| match update.clone() {
+                Some(wire) => fresh = m.apply_update(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), wire, i),
+                None => m.apply_edit(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), i),
+            })?;
+            if !fresh {
+                return None;
+            }
+            let (stored_kind, update_tag) = match &update {
+                Some(Some(w)) => (crate::stored_event::event_kind::COMPONENT_UPDATE, Some(w.to_tag())),
+                Some(None) => (crate::stored_event::event_kind::COMPONENT_UPDATE, Some(vec![crate::components::TAG.to_string(), String::new()])),
+                None => (crate::stored_event::event_kind::MESSAGE_EDIT, None),
+            };
             // Persist as a folded MESSAGE_EDIT event (chat_id set at save time), emoji
             // tags included, or the reload fold re-strips what the live fold kept.
             let edit_event = crate::stored_event::StoredEventBuilder::new()
                 .id(opened.rumor_id.to_hex())
-                .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                .kind(stored_kind)
                 .content(new_content.clone())
                 .tags(
                     emoji.iter().map(|(s, u)| vec!["emoji".to_string(), s.clone(), u.clone()])
+                        .chain(update_tag)
                         .chain(text_spans.iter().map(|s| s.to_tag_parts()))
                         // To the millisecond: what a later stop or restrict judges it by.
                         .chain((edited_at % 1000 > 0).then(|| vec!["ms".to_string(), (edited_at % 1000).to_string()]))
@@ -633,7 +649,9 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
             handler.on_community_update(channel_id, &message.id, &message);
             match (edit_event, event) {
                 _ if !news() => {}
-                (Some(_), ChatEvent::Edit { .. }) => handler.on_message_edited(channel_id, &message, at),
+                (Some(ev), ChatEvent::Edit { .. }) if ev.kind != crate::stored_event::event_kind::COMPONENT_UPDATE => {
+                    handler.on_message_edited(channel_id, &message, at)
+                }
                 (None, ChatEvent::Reaction { opened, .. }) => {
                     let id = opened.rumor_id.to_hex();
                     if let Some(reaction) = message.reactions.iter().find(|r| r.id == id) {
@@ -717,7 +735,11 @@ async fn save_edit_event(channel_id: &str, ev: &crate::stored_event::StoredEvent
     if let Ok(cid) = crate::db::id_cache::get_or_create_chat_id(channel_id) {
         ev.chat_id = cid;
     }
-    let _ = crate::db::events::save_event(&ev).await;
+    if ev.kind == crate::stored_event::event_kind::COMPONENT_UPDATE {
+        let _ = crate::db::events::save_component_update(&ev).await;
+    } else {
+        let _ = crate::db::events::save_event(&ev).await;
+    }
 }
 
 /// The typed outcome of dispatching one v2 wrap.
@@ -1784,6 +1806,62 @@ mod tests {
         assert_eq!(content.as_deref(), Some("edited!"), "the edit applied to the stored message");
         let edit_id = events.iter().find_map(|e| matches!(e, ChatEvent::Edit { .. }).then(|| e.opened().rumor_id.to_hex())).unwrap();
         assert!(crate::db::events::event_exists(&edit_id).unwrap(), "the MESSAGE_EDIT event is persisted (folds on reload)");
+    }
+
+    /// A bot's component update replaces text and tree in place with no edit mark, keeps only
+    /// the newest on disk, and a reload shows the same.
+    #[tokio::test]
+    async fn component_updates_apply_in_place_and_keep_only_the_newest() {
+        use crate::components::{Button, ButtonStyle, Component, Components, Wire};
+        let (_tmp, _guard, me) = init();
+        let relay = MemoryRelay::new();
+        let community = service::create_community(&relay, "Bot", vec!["wss://r".into()], None).await.unwrap();
+        let general = community.channels[0].id;
+        let cid = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let group = super::super::derive::channel_group_key(&community.community_root, &general, community.root_epoch);
+        let tree = |label: &str| {
+            let button = Component::Button(Button { style: ButtonStyle::Primary, label: Some(label.into()), custom_id: Some("go".into()), ..Default::default() });
+            Wire::encode(&Components { components: vec![Component::ActionRow { id: 0, components: vec![button] }], ..Default::default() }).unwrap()
+        };
+
+        let msg_id = service::send_chat_message(&relay, &community, &general, "pick", None, &[], vec![tree("one").nostr_tag()]).await.unwrap();
+        service::send_edit_tagged(&relay, &community, &general, &msg_id, "picked", &[], vec![tree("two").nostr_tag()]).await.unwrap();
+        service::send_edit_tagged(&relay, &community, &general, &msg_id, "done", &[], vec![tree("three").nostr_tag()]).await.unwrap();
+
+        // Sends echo through this same inbound path; a relay replay of the older update must
+        // then change nothing.
+        let q = crate::community::transport::Query { kinds: vec![stream::KIND_WRAP], authors: vec![group.pk_hex()], ..Default::default() };
+        let wraps = relay.fetch(&q, &community.relays).await.unwrap();
+        let mut updates: Vec<ChatEvent> = wraps.iter()
+            .filter_map(|w| chat::open_chat_event(w, &group, &general, community.root_epoch).ok())
+            .filter(|e| matches!(e, ChatEvent::Edit { .. }))
+            .collect();
+        updates.sort_by_key(|e| e.opened().at_ms);
+        assert_eq!(updates.len(), 2);
+        let replay = {
+            let mut st = crate::state::STATE.lock().await;
+            apply_chat_to_state(&mut st, &updates[0], &cid, &me.public_key())
+        };
+        assert!(replay.is_none(), "a stale update is dropped");
+
+        let live = crate::state::STATE.lock().await.find_message(&msg_id).map(|(_, m)| m).unwrap();
+        assert_eq!(live.content, "done");
+        assert!(!live.edited, "an update carries no edit mark");
+        assert_eq!(live.components, Some(tree("three")));
+
+        let rows: i64 = {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            conn.query_row("SELECT COUNT(*) FROM events WHERE kind = ?1", [crate::stored_event::event_kind::COMPONENT_UPDATE as i32], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(rows, 1, "only the newest update is on disk");
+
+        let chat_db = crate::db::id_cache::get_chat_id_by_identifier(&cid).unwrap();
+        let reloaded = crate::db::events::get_message_views(chat_db, 50, 0).await.unwrap()
+            .into_iter().find(|m| m.id == msg_id).expect("reloaded");
+        assert_eq!(reloaded.content, "done");
+        assert!(!reloaded.edited);
+        assert_eq!(reloaded.components, Some(tree("three")));
+        assert!(reloaded.updated_at > 0);
     }
 
     /// Colour spans ride the message and its edit as tags, fold onto the resident

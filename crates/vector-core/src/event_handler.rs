@@ -150,6 +150,10 @@ pub trait InboundEventHandler: Send + Sync {
     /// A message was edited by its author. `msg` carries the new content.
     fn on_message_edited(&self, _chat_id: &str, _msg: &Message, _at: u64) {}
 
+    /// A member used one of this bot's components or private commands; it passed every check.
+    /// Answer with [`crate::components::bot::respond`] within the interaction's deadline.
+    fn on_interaction(&self, _received: crate::components::bot::Received) {}
+
     /// A message was removed by `by` (an npub): its author, or a moderator when `moderated`.
     /// `by` is `None` when the Community's own rules took it back (a post held for review
     /// that no longer stands), which reads as `moderated`; `at` is then when this device judged it.
@@ -855,11 +859,11 @@ mod received_wrap_deletion_tests {
         crate::db::events::save_message(&contact, &ours).await.unwrap();
         crate::state::STATE.lock().await.add_message_to_participant(&contact, &ours);
         let edit = |id: &str| crate::stored_event::StoredEventBuilder::new().id(id.to_string()).kind(crate::stored_event::event_kind::MESSAGE_EDIT).content("forged".to_string()).build();
-        let forged = commit_edit(&mut edit(&"d".repeat(64)), &contact, &ours.id, "forged", 1_700_000_001_000, vec![], vec![], &"e".repeat(64), false, &NoOpEventHandler).await;
+        let forged = commit_edit(&mut edit(&"d".repeat(64)), &contact, &ours.id, "forged", 1_700_000_001_000, vec![], vec![], None, &"e".repeat(64), false, &NoOpEventHandler).await;
         assert!(!forged, "the contact's edit of our message is refused");
         let content = crate::state::STATE.lock().await.find_message(&ours.id).map(|(_, m)| m.content);
         assert_eq!(content.as_deref(), Some("ours"));
-        let own = commit_edit(&mut edit(&"f".repeat(64)), &contact, &ours.id, "ours, edited", 1_700_000_002_000, vec![], vec![], &"e".repeat(64), true, &NoOpEventHandler).await;
+        let own = commit_edit(&mut edit(&"f".repeat(64)), &contact, &ours.id, "ours, edited", 1_700_000_002_000, vec![], vec![], None, &"e".repeat(64), true, &NoOpEventHandler).await;
         assert!(own, "our own edit applies");
     }
 
@@ -1129,8 +1133,8 @@ pub async fn commit_prepared_event(
                 RumorProcessingResult::Reaction(reaction) => {
                     commit_reaction(reaction, &contact, is_mine, &wrapper_event_id, rumor_at_ms, handler).await
                 }
-                RumorProcessingResult::Edit { message_id, new_content, edited_at, emoji_tags, text_spans, mut event } => {
-                    commit_edit(&mut event, &contact, &message_id, &new_content, edited_at, emoji_tags, text_spans, &wrapper_event_id, is_mine, handler).await
+                RumorProcessingResult::Edit { message_id, new_content, edited_at, emoji_tags, text_spans, update, mut event } => {
+                    commit_edit(&mut event, &contact, &message_id, &new_content, edited_at, emoji_tags, text_spans, update, &wrapper_event_id, is_mine, handler).await
                 }
                 RumorProcessingResult::TypingIndicator { profile_id, until } => {
                     let active_typers = {
@@ -1519,6 +1523,7 @@ async fn commit_edit(
     edited_at: u64,
     emoji_tags: Vec<crate::types::EmojiTag>,
     text_spans: Vec<crate::text_spans::TextSpan>,
+    update: Option<Option<crate::components::Wire>>,
     wrapper_event_id: &str,
     is_mine: bool,
     handler: &dyn InboundEventHandler,
@@ -1539,18 +1544,28 @@ async fn commit_edit(
         event.chat_id = chat_id;
     }
     event.wrapper_event_id = Some(wrapper_event_id.to_string());
-    let _ = crate::db::events::save_event(event).await;
+    let is_update = update.is_some();
+    if is_update {
+        if !crate::db::events::save_component_update(event).await.unwrap_or(false) {
+            return false;
+        }
+    } else {
+        let _ = crate::db::events::save_event(event).await;
+    }
 
     hydrate_dm_target(contact, message_id).await;
     let msg_for_emit = {
         let mut state = crate::state::STATE.lock().await;
-        state.update_message_in_chat_with(contact, message_id, |msg, i| {
-            msg.apply_edit(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), i);
+        state.update_message_in_chat_with(contact, message_id, |msg, i| match update {
+            Some(wire) => {
+                msg.apply_update(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), wire, i);
+            }
+            None => msg.apply_edit(new_content.to_string(), edited_at, emoji_tags.clone(), text_spans.clone(), i),
         })
     };
     if let Some(mut msg) = msg_for_emit {
         crate::traits::emit_message_update(contact, message_id, &mut msg).await;
-        if crate::news::first_telling_hex(&event.id) {
+        if !is_update && crate::news::first_telling_hex(&event.id) {
             handler.on_message_edited(contact, &msg, edited_at);
         }
     }
@@ -1598,7 +1613,7 @@ async fn commit_xdc_info(
                 .mine(is_mine)
                 .npub(Some(sender_npub))
                 .build();
-            let done = commit_edit(&mut event, contact, &target, &text, at, Vec::new(), Vec::new(), wrapper_event_id, is_mine, handler).await;
+            let done = commit_edit(&mut event, contact, &target, &text, at, Vec::new(), Vec::new(), None, wrapper_event_id, is_mine, handler).await;
             let _ = crate::db::wrappers::save_processed_wrapper(&wrapper_event_id_bytes, wrapper_created_at, crate::db::wrappers::TRANSPORT_NIP17);
             done
         }

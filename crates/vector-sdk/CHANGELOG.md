@@ -7,6 +7,18 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
 
 ### Added
 
+- **Embeds, buttons, selects and modals, in Discord's shapes and limits.** `PostOptions::embed`,
+  `row`, `component` (Components V2) and `ui`, with builders in `vector_sdk::ui` (`Embed::new()`,
+  `Button::primary(id, label)`, `StringSelect::new(id).option(..)`, `Modal::new(id, title).input(..)`).
+  The tree travels as a compact binary tag, about a third of Discord's JSON. `Channel::update`
+  replaces a message's text and components in place, with no "(edited)" mark.
+- **Interactions.** A click, a choice or a submitted form arrives as
+  `BotEvent::Interaction(Interaction)`, already checked: the component exists and is enabled, the
+  values are ones it offers, the member isn't banned, isn't replaying and is under 5 per 5 seconds.
+  Answer with `update`, `reply`, `ephemeral` (only the member sees it), `modal`, `autocomplete` or
+  `fail`; `defer` when the work is slow. Unanswered for 2 seconds, it is deferred for you; dropped
+  unanswered, it fails at once. Interactions travel privately to the bot and are never stored on
+  relays. See the `buttons_bot` example.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and

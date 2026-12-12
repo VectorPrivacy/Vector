@@ -321,7 +321,8 @@ impl View {
         true
     }
 
-    /// Orbit or Free Roam. Free Roam starts where the orbit camera stands, facing the model.
+    /// Orbit or Free Roam. Free Roam starts where the orbit camera stands, facing the model;
+    /// Orbit comes back turning on its pedestal.
     pub fn set_mode(&mut self, mode: Mode) {
         if mode == self.mode {
             return;
@@ -336,6 +337,9 @@ impl View {
             let f = -eye_dir();
             self.roam_home = Roam { eye: eye_dir() * self.distance, yaw: f.x.atan2(-f.z), pitch: f.y.asin() };
             self.roam = self.roam_home;
+        } else {
+            self.spinning = true;
+            self.spun = 0.;
         }
         self.dirty = true;
     }

@@ -439,6 +439,10 @@ pub struct VectorApp {
     poll_picks: HashMap<String, u32>,
     /// Polls whose vote is on its way.
     poll_voting: HashSet<String>,
+    /// Bot component presses and private answers; cloned on write, so a frame shares it free.
+    bot: Rc<crate::botui::State>,
+    /// A bot's form, open over the chat.
+    bot_form: Option<crate::botform::BotForm>,
     game_joining: HashSet<String>,
     /// The chat the game invite prompt floats over, while it's out.
     game_prompt: Option<SharedString>,
@@ -1373,6 +1377,8 @@ impl VectorApp {
             poll_compose: None,
             poll_picks: HashMap::new(),
             poll_voting: HashSet::new(),
+            bot: Default::default(),
+            bot_form: None,
             game_joining: HashSet::new(),
             game_prompt: None,
             translations: Default::default(),
@@ -5245,6 +5251,7 @@ impl VectorApp {
         if !self.live {
             return;
         }
+        self.probe_bot_pictures(cx);
         // History beyond the boot's last message comes from the database.
         let chat_id = id.to_string();
         messaging::set_active_chat(Some(chat_id.clone()));
@@ -5872,6 +5879,7 @@ impl VectorApp {
                     self.cast_poll_vote(&chat, &id, window, cx);
                 }
             }
+            Act::Bot(a) => self.on_bot(id, a, window, cx),
             Act::Rerun(name) => self.rerun_command(name, window, cx),
             Act::Embed(a) => {
                 let clip = match &a {
@@ -8955,6 +8963,13 @@ impl VectorApp {
                     kit::faded(crate::createchannel::view(m, &on, window, cx), shown, 13)
                 })
             }))
+            .children(self.bot_form.as_ref().map(|f| {
+                let app = cx.entity().downgrade();
+                let on: crate::botform::OnAct = Rc::new(move |act, window, cx| {
+                    app.update(cx, |app, cx| app.on_bot_form(act, window, cx)).ok();
+                });
+                crate::botform::view(f, &on, window, cx).into_any_element()
+            }))
             .children(self.start.is_some().then(|| {
                 let app = cx.entity().downgrade();
                 let on: crate::startmenu::OnAct = Rc::new(move |act, window, cx| {
@@ -11576,6 +11591,7 @@ impl VectorApp {
         let live = self.live;
         let invites = Rc::new(self.invite_previews.clone());
         let polls = Rc::new((self.poll_picks.clone(), self.poll_voting.clone(), self.game_joining.clone()));
+        let bot_state = self.bot.clone();
         let rules: Option<Rc<crate::mentions::Rules>> = store
             .community_of(&id)
             .map(|c| match store.mention_rules.get(&c.community_id) {
@@ -11663,6 +11679,7 @@ impl VectorApp {
                     swiped: swiped.as_ref().map(|(id, s)| (id.as_str(), *s)),
                     poll_picks: &polls.0,
                     poll_voting: &polls.1,
+                    bot: &bot_state,
                     game_joining: &polls.2,
                     translations: &translations,
                 };
@@ -14966,6 +14983,203 @@ impl VectorApp {
                     Err(e) => this.show_toast(&e, cx),
                 }
                 cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A bot's component used: the press goes privately to the bot, and its answer lands under
+    /// the message.
+    fn on_bot(&mut self, msg: String, a: crate::botui::BotAct, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::botui::BotAct;
+        let (custom_id, eph, component_type, values) = match a {
+            BotAct::Link(url) => return self.on_text(msg, Target::Link(url.into()), window, cx),
+            BotAct::LoadPictures => {
+                Rc::make_mut(&mut self.bot).shown.insert(msg);
+                return self.bot_changed(cx);
+            }
+            BotAct::Dismiss(eph) => {
+                if let Some(list) = Rc::make_mut(&mut self.bot).ephemeral.get_mut(&msg) {
+                    list.retain(|e| e.id != eph);
+                }
+                return self.bot_changed(cx);
+            }
+            BotAct::Menu { eph, custom_id } => {
+                let target = eph.unwrap_or(msg);
+                let state = Rc::make_mut(&mut self.bot);
+                let same = state.menu.as_ref().is_some_and(|(t, id, _)| *t == target && *id == custom_id);
+                state.menu = (!same).then(|| (target, custom_id, Vec::new()));
+                return self.bot_changed(cx);
+            }
+            BotAct::MenuPick(value) => {
+                let Some((target, id, mut picks)) = Rc::make_mut(&mut self.bot).menu.take() else { return };
+                let (multi, max) = self.bot_select(&msg, &target, &id).map_or((false, 1), |s| (s.max_values > 1, s.max_values as usize));
+                if !multi {
+                    let eph = (target != msg).then_some(target);
+                    return self.on_bot(msg, BotAct::Press { eph, custom_id: id, component_type: 3, values: vec![value] }, window, cx);
+                }
+                match picks.iter().position(|p| *p == value) {
+                    Some(at) => {
+                        picks.remove(at);
+                    }
+                    None if picks.len() < max => picks.push(value),
+                    None => {}
+                }
+                Rc::make_mut(&mut self.bot).menu = Some((target, id, picks));
+                return self.bot_changed(cx);
+            }
+            BotAct::MenuDone => {
+                let Some((target, id, picks)) = Rc::make_mut(&mut self.bot).menu.take() else { return };
+                let eph = (target != msg).then_some(target);
+                (id, eph, 3, picks)
+            }
+            BotAct::Press { eph, custom_id, component_type, values } => (custom_id, eph, component_type, values),
+        };
+        let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        let Some(bot) = self.bot_of(&chat, &msg, eph.as_deref()) else { return };
+        let press = backend::botui::Press {
+            chat,
+            message: eph.clone().unwrap_or_else(|| msg.clone()),
+            bot,
+            ephemeral: eph.is_some(),
+            kind: vector_core::components::interaction::InteractionKind::Component,
+            custom_id: custom_id.to_string(),
+            component_type,
+            values,
+            fields: Vec::new(),
+        };
+        self.send_bot(press, msg, eph, window, cx);
+    }
+
+    /// Who wrote the message, or the private answer, a component sits on.
+    fn bot_of(&self, chat: &str, msg: &str, eph: Option<&str>) -> Option<String> {
+        match eph {
+            Some(e) => self.bot.ephemeral.get(msg).and_then(|l| l.iter().find(|x| x.id == e)).map(|x| x.bot.clone()),
+            None => {
+                let store = self.store.borrow();
+                store.chat(chat).and_then(|c| c.messages.iter().rev().find(|m| m.id == msg)).map(|m| m.npub.clone().unwrap_or_else(|| chat.to_string()))
+            }
+        }
+    }
+
+    /// The string select `id` on message `msg`, or on its private answer `target`.
+    fn bot_select(&self, msg: &str, target: &str, id: &str) -> Option<vector_core::components::StringSelect> {
+        let wire = if target == msg {
+            let chat = self.open.as_ref()?.to_string();
+            let store = self.store.borrow();
+            store.chat(&chat)?.messages.iter().rev().find(|m| m.id == msg)?.components.clone()?
+        } else {
+            self.bot.ephemeral.get(msg)?.iter().find(|e| e.id == target)?.wire.clone()?
+        };
+        crate::botui::tree(&wire).interactive().into_iter().find_map(|c| match c {
+            vector_core::components::Component::StringSelect(s) if &*s.custom_id == id => Some(s.clone()),
+            _ => None,
+        })
+    }
+
+    fn send_bot(&mut self, press: backend::botui::Press, msg: String, eph: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let key = (press.message.clone(), Box::<str>::from(press.custom_id.as_str()));
+        let state = Rc::make_mut(&mut self.bot);
+        if !state.pending.insert(key.clone()) {
+            return;
+        }
+        state.failed.remove(&msg);
+        self.bot_changed(cx);
+        let (chat, bot, form) = (press.chat.clone(), press.bot.clone(), press.kind == vector_core::components::interaction::InteractionKind::ModalSubmit);
+        let rx = backend::run(backend::botui::press(press));
+        cx.spawn_in(window, async move |this, cx| {
+            let outcome = rx.await.unwrap_or(backend::botui::Outcome::Failed(None));
+            this.update_in(cx, |this, _, cx| {
+                Rc::make_mut(&mut this.bot).pending.remove(&key);
+                let failed = |why: Option<String>| why.map_or_else(crate::t::bot_failed, |w| crate::coretext::say(&w).into_owned().into());
+                match outcome {
+                    backend::botui::Outcome::Failed(why) if form => {
+                        if let Some(f) = this.bot_form.as_mut() {
+                            f.busy = false;
+                            f.error = Some(failed(why));
+                        }
+                    }
+                    backend::botui::Outcome::Failed(why) => {
+                        Rc::make_mut(&mut this.bot).failed.insert(msg, failed(why));
+                    }
+                    backend::botui::Outcome::Done => {
+                        if form {
+                            this.bot_form = None;
+                        }
+                    }
+                    backend::botui::Outcome::Ephemeral { id, content, wire, replace } => {
+                        if form {
+                            this.bot_form = None;
+                        }
+                        let list = Rc::make_mut(&mut this.bot).ephemeral.entry(msg).or_default();
+                        let answer = crate::botui::Eph { id, bot, content, wire };
+                        match eph.filter(|_| replace).and_then(|e| list.iter().position(|x| x.id == e)) {
+                            Some(at) => list[at] = answer,
+                            None => list.push(answer),
+                        }
+                    }
+                    backend::botui::Outcome::Modal(m) => {
+                        this.bot_form = Some(crate::botform::BotForm::new(&m, chat, msg, eph, bot, cx));
+                    }
+                }
+                this.bot_changed(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The timeline's rows replay their last drawing until its pane is told its data changed.
+    fn bot_changed(&mut self, cx: &mut Context<Self>) {
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    fn on_bot_form(&mut self, act: crate::botform::Act, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::botform::Act;
+        let Some(f) = self.bot_form.as_mut() else { return };
+        match act {
+            Act::Pick(i, j) => f.pick(i, j),
+            Act::Toggle(i) => f.toggle(i),
+            Act::Close => self.bot_form = None,
+            Act::Submit => {
+                let Some(fields) = f.fields(cx).filter(|_| !f.busy) else { return };
+                f.busy = true;
+                f.error = None;
+                let press = backend::botui::Press {
+                    chat: f.chat.clone(),
+                    message: f.eph.clone().unwrap_or_else(|| f.msg.clone()),
+                    bot: f.bot.clone(),
+                    ephemeral: f.eph.is_some(),
+                    kind: vector_core::components::interaction::InteractionKind::ModalSubmit,
+                    custom_id: f.custom_id.to_string(),
+                    component_type: 0,
+                    values: Vec::new(),
+                    fields,
+                };
+                let (msg, eph) = (f.msg.clone(), f.eph.clone());
+                self.send_bot(press, msg, eph, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Bot pictures load on sight only when the media proxy fetches them; asked again every
+    /// ten minutes, as the setting and its server can change.
+    fn probe_bot_pictures(&mut self, cx: &mut Context<Self>) {
+        if self.bot.probed.is_some_and(|t| t.elapsed().as_secs() < 600) {
+            return;
+        }
+        Rc::make_mut(&mut self.bot).probed = Some(web_time::Instant::now());
+        let rx = backend::run(backend::botui::pictures_proxied());
+        cx.spawn(async move |this, cx| {
+            let proxied = rx.await.unwrap_or(false);
+            this.update(cx, |this, cx| {
+                if this.bot.proxied != proxied {
+                    Rc::make_mut(&mut this.bot).proxied = proxied;
+                    this.bot_changed(cx);
+                }
             })
             .ok();
         })

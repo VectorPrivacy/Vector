@@ -281,6 +281,9 @@ pub use vector_core::community::roles::OverwriteTarget;
 
 pub mod policy;
 
+pub mod ui;
+pub use ui::Interaction;
+
 #[cfg(feature = "xdc")]
 pub mod xdc;
 
@@ -1151,6 +1154,8 @@ impl VectorBotBuilder {
     pub async fn build(self) -> Result<VectorBot> {
         // No connection before this account's network is loaded.
         vector_core::transport::strict_boot();
+        // Before any Community loads, so its address list includes this bot's interaction address.
+        vector_core::components::bot::enable();
         #[cfg(feature = "tor")]
         let wants_tor = self.tor;
         #[cfg(not(feature = "tor"))]
@@ -1517,16 +1522,21 @@ impl Channel {
     /// ```
     pub async fn post(&self, text: &str, opts: PostOptions) -> Result<String> {
         match self.kind {
-            ChannelKind::Dm => {
-                if opts.expires_in_secs.is_some() {
-                    return Err(Error::Other("DMs have no per-message expiry".into()));
-                }
-                match opts.reply_to.as_deref() {
-                    Some(parent) => self.reply(parent, text).await,
-                    None => self.send(text).await,
-                }
-            }
+            ChannelKind::Dm => self.core.post_dm(&self.id, text, &opts).await.map(|r| r.event_id.unwrap_or(r.pending_id)),
             ChannelKind::Community => self.core.post_community_message(&self.id, text, &opts).await,
+        }
+    }
+
+    /// Replace one of this bot's messages in place: its text and its embeds and components
+    /// (`None` removes them), with no "(edited)" mark. Only the newest version is kept.
+    pub async fn update(&self, message_id: &str, text: &str, ui: Option<&ui::Components>) -> Result<()> {
+        let wire = match ui.filter(|u| !u.is_empty()) {
+            Some(u) => Some(ui::Wire::encode(u).map_err(Error::Other)?),
+            None => None,
+        };
+        match self.kind {
+            ChannelKind::Dm => self.core.update_dm(&self.id, message_id, text, wire.as_ref()).await.map(|_| ()),
+            ChannelKind::Community => self.core.update_community_message(&self.id, message_id, text, wire.as_ref()).await,
         }
     }
 
@@ -2469,6 +2479,10 @@ pub enum BotEvent {
     /// said so (unix seconds): a catch-up can deliver a player's signals out of
     /// order, so the latest `at` per player is their state.
     XdcPresence { chat_id: String, topic: String, npub: String, online: bool, at: u64 },
+    /// A member clicked a button, chose in a select, submitted a modal or ran a private command
+    /// of this bot's. It passed every check (the component exists and is enabled, the values are
+    /// ones it offers, the member isn't banned or over the rate limit); answer it. See [`ui`].
+    Interaction(Interaction),
 }
 
 /// Adapts a user `on_event` closure into an [`InboundEventHandler`], mapping every hook to a [`BotEvent`].
@@ -2637,6 +2651,9 @@ where
     }
     fn on_subscription_ready(&self, communities: usize) {
         self.emit(BotEvent::Ready { communities });
+    }
+    fn on_interaction(&self, received: vector_core::components::bot::Received) {
+        self.emit(BotEvent::Interaction(Interaction::new(received)));
     }
     fn on_webxdc_signal(&self, contact: &str, npub: &str, topic: &str, node_addr: Option<&str>, event_id: &str, created_at: u64) {
         self.xdc_presence(contact, npub, topic, node_addr, event_id, created_at);

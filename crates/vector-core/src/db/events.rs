@@ -478,6 +478,9 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     if let Some(invite) = &message.xdc_invite {
         tags.push(invite.to_tag());
     }
+    if let Some(wire) = &message.components {
+        tags.push(wire.to_tag());
+    }
 
     // Bot routing targets (npubs) — persist so the passive "ran /cmd with
     // Bot" render survives a reload.
@@ -633,6 +636,74 @@ async fn save_system_event_inner(
 
 /// One edit as the reload fold reads it: when, the new content, and its emoji and colour tags.
 type FoldedEdit = (u64, String, Vec<crate::types::EmojiTag>, Vec<crate::text_spans::TextSpan>);
+
+/// A bot's component update as the reload fold reads it.
+struct FoldedUpdate {
+    at: u64,
+    content: String,
+    emoji: Vec<crate::types::EmojiTag>,
+    spans: Vec<crate::text_spans::TextSpan>,
+    wire: Option<crate::components::Wire>,
+}
+
+impl FoldedUpdate {
+    fn read(event: &StoredEvent, at_rest: &mut crate::crypto::AtRestOpener) -> FoldedUpdate {
+        let content = at_rest.open(event.content.clone()).unwrap_or_else(|_| event.content.clone());
+        FoldedUpdate {
+            at: event.created_at * 1000 + ms_tag(&event.tags),
+            emoji: crate::types::EmojiTag::extract_from_stored(&event.tags),
+            spans: crate::text_spans::from_stored(&event.tags, &content),
+            wire: crate::components::Wire::from_tags(event.tags.iter().map(Vec::as_slice)),
+            content,
+        }
+    }
+
+    /// Lay this update over the folded text when it is newer than the last edit; returns the
+    /// tree and when it was set.
+    fn apply(
+        update: Option<FoldedUpdate>,
+        last_edit: u64,
+        content: &mut String,
+        emoji: &mut Vec<crate::types::EmojiTag>,
+        spans: &mut Vec<crate::text_spans::TextSpan>,
+    ) -> Option<(Option<crate::components::Wire>, u64)> {
+        let u = update.filter(|u| u.at > last_edit)?;
+        *content = u.content;
+        *emoji = u.emoji;
+        *spans = u.spans;
+        Some((u.wire, u.at))
+    }
+}
+
+/// Store a bot's component update as its message's only update row: older rows go, and an
+/// update older than the one held is not written. False when nothing was written.
+pub async fn save_component_update(event: &StoredEvent) -> Result<bool, String> {
+    let Some(target) = event.reference_id.as_deref() else { return Ok(false) };
+    let at = event.created_at * 1000 + ms_tag(&event.tags);
+    let kind = event_kind::COMPONENT_UPDATE as i32;
+    let tags_json = serde_json::to_string(&event.tags).unwrap_or_else(|_| "[]".to_string());
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let newer_held = {
+        let mut stmt = conn
+            .prepare_cached("SELECT id, created_at, tags FROM events WHERE kind = ?1 AND reference_id = ?2")
+            .map_err(|e| format!("prepare update lookup: {e}"))?;
+        let rows = stmt
+            .query_map(rusqlite::params![kind, target], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))
+            .map_err(|e| format!("update lookup: {e}"))?;
+        let newer = rows.filter_map(Result::ok).any(|(id, secs, tags)| id == event.id || stored_at_ms(secs as u64, &tags) >= at);
+        newer
+    };
+    if newer_held {
+        return Ok(false);
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| format!("save update tx: {e}"))?;
+    tx.execute("DELETE FROM events WHERE kind = ?1 AND reference_id = ?2", rusqlite::params![kind, target])
+        .map_err(|e| format!("drop older update: {e}"))?;
+    crate::crypto::seal_batch(|sealer| insert_event_row(&tx, event, &tags_json, sealer))?;
+    tx.commit().map_err(|e| format!("save update commit: {e}"))?;
+    Ok(true)
+}
 
 /// Save a message edit as a kind=16 event referencing the original message.
 #[allow(clippy::too_many_arguments)]
@@ -1654,6 +1725,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
 
     let mut reactions_by_msg: HashMap<String, Vec<Reaction>> = HashMap::new();
     let mut edits_by_msg: HashMap<String, Vec<FoldedEdit>> = HashMap::new();
+    let mut updates_by_msg: HashMap<String, FoldedUpdate> = HashMap::new();
     let mut votes_by_msg: HashMap<String, Vec<StoredEvent>> = HashMap::new();
 
     crate::crypto::open_batch(|at_rest| {
@@ -1683,6 +1755,12 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
                         let edit_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
                         let edit_spans = crate::text_spans::from_stored(&event.tags, &decrypted);
                         edits_by_msg.entry(ref_id.clone()).or_default().push((event.created_at * 1000 + ms_tag(&event.tags), decrypted, edit_emoji, edit_spans));
+                    }
+                    k if k == event_kind::COMPONENT_UPDATE => {
+                        let update = FoldedUpdate::read(&event, at_rest);
+                        if updates_by_msg.get(ref_id).is_none_or(|held| held.at < update.at) {
+                            updates_by_msg.insert(ref_id.clone(), update);
+                        }
                     }
                     _ => {}
                 }
@@ -1736,7 +1814,8 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
         // displayed (latest) content renders its custom emoji, not the original's.
         let original_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
         let original_spans = crate::text_spans::from_stored(&event.tags, &original_content);
-        let (content, edited, edit_history, emoji_tags, text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
+        let last_edit = edits_by_msg.get(&event.id).and_then(|e| e.last()).map_or(0, |(ts, ..)| *ts);
+        let (mut content, edited, edit_history, mut emoji_tags, mut text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
             let mut history = Vec::with_capacity(edits.len() + 1);
             history.push(crate::types::EditEntry { content: original_content.clone(), edited_at: at });
             for (ts, c, _, _) in &edits {
@@ -1749,6 +1828,9 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
         } else {
             (original_content, false, None, original_emoji, original_spans)
         };
+        let stored_wire = crate::components::Wire::from_tags(event.tags.iter().map(Vec::as_slice));
+        let (components, updated_at) = FoldedUpdate::apply(updates_by_msg.remove(&event.id), last_edit, &mut content, &mut emoji_tags, &mut text_spans)
+            .unwrap_or((stored_wire, 0));
 
         let preview_metadata = event.preview_metadata
             .and_then(|json| serde_json::from_str(&crate::crypto::maybe_decrypt_text(&json)).ok());
@@ -1774,6 +1856,8 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             poll,
             xdc_info: crate::xdc_state::InfoLine::from_tags(event.tags.iter().map(Vec::as_slice)).map(Box::new),
             xdc_invite: crate::xdc_state::invite::Invite::from_tags(event.tags.iter().map(Vec::as_slice)).map(Box::new),
+            components,
+            updated_at,
         });
     }
 
@@ -2092,6 +2176,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
 
     let mut reactions_by_msg: HashMap<String, Vec<Reaction>> = HashMap::new();
     let mut edits_by_msg: HashMap<String, Vec<FoldedEdit>> = HashMap::new();
+    let mut updates_by_msg: HashMap<String, FoldedUpdate> = HashMap::new();
 
     crate::crypto::open_batch(|at_rest| {
         for event in related_events {
@@ -2118,6 +2203,12 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                         let edit_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
                         let edit_spans = crate::text_spans::from_stored(&event.tags, &decrypted);
                         edits_by_msg.entry(ref_id.clone()).or_default().push((event.created_at * 1000 + ms_tag(&event.tags), decrypted, edit_emoji, edit_spans));
+                    }
+                    k if k == event_kind::COMPONENT_UPDATE => {
+                        let update = FoldedUpdate::read(&event, at_rest);
+                        if updates_by_msg.get(ref_id).is_none_or(|held| held.at < update.at) {
+                            updates_by_msg.insert(ref_id.clone(), update);
+                        }
                     }
                     _ => {}
                 }
@@ -2178,7 +2269,8 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             let addressed_bots = extract_bot_tags(&stored_tags);
             let expiration = extract_expiration_tag(&stored_tags);
             // Newest edit's emoji and colour tags win so the latest content renders correctly.
-            let (content, edited, edit_history, emoji_tags, text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
+            let last_edit = edits_by_msg.get(&event.id).and_then(|e| e.last()).map_or(0, |(ts, ..)| *ts);
+            let (mut content, edited, edit_history, mut emoji_tags, mut text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
                 let (latest, latest_emoji, latest_spans) = edits.last()
                     .map(|(_, c, e, s)| (c.clone(), e.clone(), s.clone()))
                     .unwrap_or_else(|| (original_content.clone(), original_emoji.clone(), original_spans.clone()));
@@ -2190,6 +2282,9 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             } else {
                 (original_content, false, None, original_emoji, original_spans)
             };
+            let stored_wire = crate::components::Wire::from_tags(stored_tags.iter().map(Vec::as_slice));
+            let (components, updated_at) = FoldedUpdate::apply(updates_by_msg.remove(&event.id), last_edit, &mut content, &mut emoji_tags, &mut text_spans)
+                .unwrap_or((stored_wire, 0));
 
             let preview_metadata = event.preview_metadata
                 .and_then(|json| serde_json::from_str(&at_rest.open_or_keep(json)).ok());
@@ -2212,6 +2307,8 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 poll: stored_poll(&stored_tags, Vec::new()),
                 xdc_info: crate::xdc_state::InfoLine::from_tags(stored_tags.iter().map(Vec::as_slice)).map(Box::new),
                 xdc_invite: crate::xdc_state::invite::Invite::from_tags(stored_tags.iter().map(Vec::as_slice)).map(Box::new),
+                components,
+                updated_at,
             });
         }
     });

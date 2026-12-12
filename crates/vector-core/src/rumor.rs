@@ -206,6 +206,9 @@ pub enum RumorProcessingResult {
         emoji_tags: Vec<crate::types::EmojiTag>,
         /// Coloured runs of the new content
         text_spans: Vec<crate::text_spans::TextSpan>,
+        /// A bot's component update (the edit carries a `vc` tag): applied in place, unmarked.
+        /// `Some(None)` clears the message's components.
+        update: Option<Option<crate::components::Wire>>,
         /// The stored event for persistence
         event: StoredEvent,
     },
@@ -382,6 +385,8 @@ fn process_text_message(
         poll: None,
         xdc_info: None,
         xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -639,6 +644,8 @@ fn process_file_attachment(
         poll: None,
         xdc_info: None,
         xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))
@@ -768,6 +775,8 @@ fn process_edit_event(
     // kept) by the edit renders as its image rather than literal text.
     let emoji_tags = crate::types::EmojiTag::extract_from_tags(rumor.tags.iter());
     let text_spans = crate::text_spans::from_tags(rumor.tags.iter(), &rumor.content);
+    let update = crate::components::Wire::update_from_tags(rumor.tags.iter().map(|t| t.as_slice()));
+    let stored_kind = if update.is_some() { event_kind::COMPONENT_UPDATE } else { event_kind::MESSAGE_EDIT };
 
     let tags: Vec<Vec<String>> = rumor.tags.iter()
         .map(|tag| {
@@ -777,7 +786,7 @@ fn process_edit_event(
 
     let event = StoredEventBuilder::new()
         .id(rumor.id.to_hex())
-        .kind(event_kind::MESSAGE_EDIT)
+        .kind(stored_kind)
         .content(rumor.content.clone())
         .tags(tags)
         .reference_id(Some(message_id.clone()))
@@ -792,6 +801,7 @@ fn process_edit_event(
         edited_at,
         emoji_tags,
         text_spans,
+        update,
         event,
     })
 }

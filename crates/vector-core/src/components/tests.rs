@@ -1,0 +1,290 @@
+use super::interaction::*;
+use super::*;
+use serde_json::json;
+
+fn confirm() -> serde_json::Value {
+    json!({"components":[{"type":1,"components":[
+        {"type":2,"style":4,"label":"Delete","custom_id":"backup:delete"},
+        {"type":2,"style":2,"label":"Cancel","custom_id":"backup:cancel"}]}]})
+}
+
+fn embed_buttons() -> serde_json::Value {
+    json!({"embeds":[{"title":"Backup complete","description":"12 files, 48 MB, stored 2026-11-25.","color":5876403,
+        "timestamp":"2026-11-25T10:30:00.000Z",
+        "fields":[{"name":"Files","value":"12","inline":true},{"name":"Size","value":"48 MB","inline":true}],
+        "footer":{"text":"Jade Vault"}}],
+     "components":[{"type":1,"components":[
+        {"type":2,"style":1,"label":"View files","custom_id":"backup:view"},
+        {"type":2,"style":5,"label":"Docs","url":"https://example.com/docs"}]}]})
+}
+
+fn picker() -> serde_json::Value {
+    let games = ["Minecraft", "Valorant", "Fortnite", "Rust", "Terraria", "Factorio", "Overwatch", "Apex", "Dota", "League", "Chess", "Tetris"];
+    let opts: Vec<_> = games
+        .iter()
+        .map(|n| json!({"label":n,"value":n.to_lowercase(),"description":format!("Get pinged for {n}"),"emoji":{"name":"🎮"}}))
+        .collect();
+    json!({"components":[
+        {"type":1,"components":[{"type":3,"custom_id":"roles:games","placeholder":"Pick your games","min_values":0,"max_values":12,"options":opts}]},
+        {"type":1,"components":[{"type":2,"style":2,"label":"Clear all","custom_id":"roles:clear"}]}]})
+}
+
+fn leaderboard() -> serde_json::Value {
+    let mut inner = vec![
+        json!({"type":10,"content":"## Weekly leaderboard\nTop chatters this week"}),
+        json!({"type":14,"divider":true,"spacing":1}),
+    ];
+    for i in 1..=5 {
+        inner.push(json!({"type":9,"components":[{"type":10,"content":format!("**#{i}** user{i} — {} msgs", 1000 - i * 37)}],
+            "accessory":{"type":2,"style":2,"label":"Profile","custom_id":format!("lb:profile:{i}")}}));
+    }
+    inner.push(json!({"type":1,"components":[
+        {"type":2,"style":2,"label":"◀","custom_id":"lb:page:0"},{"type":2,"style":2,"label":"▶","custom_id":"lb:page:2"}]}));
+    json!({"flags":32768,"components":[{"type":17,"accent_color":5876403,"components":inner}]})
+}
+
+fn samples() -> Vec<(&'static str, serde_json::Value)> {
+    vec![("confirm", confirm()), ("embed", embed_buttons()), ("picker", picker()), ("leaderboard", leaderboard())]
+}
+
+#[test]
+fn every_sample_round_trips_through_the_wire_and_back_to_discord_json() {
+    for (name, j) in samples() {
+        let tree = Components::from_discord_json(&j).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let wire = Wire::encode(&tree).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(wire.tree(), tree, "{name}");
+        let again = Components::from_discord_json(&tree.to_discord_json()).unwrap();
+        assert_eq!(again, tree, "{name}");
+        let tagged = Wire::from_tag_value(&wire.tag_value()).unwrap();
+        assert_eq!(tagged, wire, "{name}");
+    }
+}
+
+#[test]
+fn the_wire_is_well_under_half_of_discord_json() {
+    for (name, j) in samples() {
+        let json_len = serde_json::to_vec(&j).unwrap().len();
+        let tag_len = Wire::encode(&Components::from_discord_json(&j).unwrap()).unwrap().tag_value().len();
+        assert!(tag_len * 2 < json_len, "{name}: tag {tag_len} vs json {json_len}");
+    }
+}
+
+#[test]
+fn hostile_bytes_never_panic() {
+    let wire = Wire::encode(&Components::from_discord_json(&leaderboard()).unwrap()).unwrap();
+    let raw = codec::encode_body(&wire.tree());
+    let mut framed = vec![codec::VERSION];
+    framed.extend_from_slice(&raw);
+    for cut in 0..framed.len() {
+        let _ = decode(&framed[..cut]);
+    }
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    for _ in 0..20_000 {
+        let mut b = framed.clone();
+        for _ in 0..4 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let at = (seed as usize) % b.len();
+            b[at] = (seed >> 32) as u8;
+        }
+        let _ = Wire::from_bytes(&b);
+    }
+}
+
+#[test]
+fn a_deflate_bomb_is_refused() {
+    let zeros = vec![0u8; 4 * MAX_INFLATED];
+    let mut bomb = vec![codec::VERSION | 0x80];
+    bomb.extend(miniz_oxide::deflate::compress_to_vec(&zeros, 9));
+    assert_eq!(decode(&bomb), Err(DecodeError::Inflate));
+}
+
+#[test]
+fn deep_nesting_is_refused() {
+    let mut body = Vec::new();
+    codec::put_u(&mut body, 1);
+    codec::put_u(&mut body, 1);
+    let mut node: Vec<u8> = Vec::new();
+    for _ in 0..12 {
+        let mut inner = vec![0u8];
+        codec::put_u(&mut inner, 1);
+        inner.extend_from_slice(&node);
+        let mut next = vec![kind::ACTION_ROW];
+        codec::put_u(&mut next, inner.len() as u64);
+        next.extend(inner);
+        node = next;
+    }
+    body.extend(node);
+    let mut framed = vec![codec::VERSION];
+    framed.extend(body);
+    assert_eq!(decode(&framed), Err(DecodeError::TooDeep));
+}
+
+#[test]
+fn unknown_types_are_skipped_in_place() {
+    let tree = Components::from_discord_json(&confirm()).unwrap();
+    let mut body = Vec::new();
+    codec::put_u(&mut body, 0);
+    codec::put_u(&mut body, 2);
+    body.extend([99u8, 3, 1, 2, 3]);
+    codec::put_component(&mut body, &tree.components[0]);
+    let mut framed = vec![codec::VERSION];
+    framed.extend(body);
+    let got = decode(&framed).unwrap();
+    assert_eq!(got.components[0], Component::Unknown { kind: 99 });
+    assert_eq!(got.components[1], tree.components[0]);
+}
+
+#[test]
+fn discord_rules_are_enforced() {
+    let bad = |j: serde_json::Value| Components::from_discord_json(&j).and_then(|t| Wire::encode(&t).map(|_| ())).unwrap_err();
+    assert!(bad(json!({"components":[{"type":1,"components":[
+        {"type":2,"style":1,"label":"a","custom_id":"x"},{"type":2,"style":1,"label":"b","custom_id":"x"}]}]})).contains("twice"));
+    assert!(bad(json!({"components":[{"type":1,"components":[{"type":2,"style":5,"label":"go","url":"javascript:alert(1)"}]}]})).contains("url"));
+    assert!(bad(json!({"components":[{"type":1,"components":[{"type":2,"style":1,"label":"go"}]}]})).contains("custom_id"));
+    assert!(bad(json!({"components":[{"type":10,"content":"v2 only"}]})).contains("action rows"));
+    assert!(bad(json!({"flags":32768,"embeds":[{"title":"x"}],"components":[{"type":10,"content":"hi"}]})).contains("no embeds"));
+    let six: Vec<_> = (0..6).map(|i| json!({"type":2,"style":2,"label":"b","custom_id":format!("b{i}")})).collect();
+    assert!(bad(json!({"components":[{"type":1,"components":six}]})).contains("action row"));
+    assert!(bad(json!({"components":[{"type":1,"components":[{"type":4,"custom_id":"t","style":1}]}]})).contains("modal"));
+    assert!(bad(json!({"embeds":[{"title":"x".repeat(257)}]})).contains("title"));
+}
+
+#[test]
+fn a_modal_round_trips_and_is_checked() {
+    let m = Modal::from_discord_json(&json!({"custom_id":"report","title":"Report a bug","components":[
+        {"type":18,"label":"What happened?","component":{"type":4,"custom_id":"what","style":2,"max_length":2000}},
+        {"type":18,"label":"Severity","component":{"type":21,"custom_id":"sev","options":[{"value":"low","label":"Low"},{"value":"high","label":"High"}]}},
+        {"type":18,"label":"Areas","component":{"type":22,"custom_id":"areas","options":[{"value":"ui","label":"UI"},{"value":"net","label":"Network"}]}},
+        {"type":18,"label":"Send logs","component":{"type":23,"custom_id":"logs","default":true}}]}))
+    .unwrap();
+    validate_modal(&m).unwrap();
+    let resp = Response::Modal(m.clone());
+    let (nonce, back) = Response::decode(&resp.encode(&[7; 16])).unwrap();
+    assert_eq!(nonce, [7; 16]);
+    assert_eq!(back, resp);
+    assert_eq!(Modal::from_discord_json(&m.to_discord_json()).unwrap(), m);
+}
+
+#[test]
+fn iso8601_matches_known_instants() {
+    assert_eq!(parse_iso8601("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(parse_iso8601("2026-11-25T10:30:00.123Z"), Some(1_795_602_600_123));
+    assert_eq!(parse_iso8601("2026-11-25T12:30:00+02:00"), Some(1_795_602_600_000));
+    assert_eq!(format_iso8601(1_795_602_600_123), "2026-11-25T10:30:00.123Z");
+    assert_eq!(parse_iso8601("2000-02-29T23:59:59Z").map(format_iso8601).as_deref(), Some("2000-02-29T23:59:59.000Z"));
+    assert_eq!(parse_iso8601("nope"), None);
+}
+
+fn sample_interaction() -> Interaction {
+    let mut ix = Interaction::new(InteractionKind::ModalSubmit, "report");
+    ix.message_id = Some([1; 32]);
+    ix.version = Some([2; 32]);
+    ix.channel = Some([3; 32]);
+    ix.community = Some([4; 32]);
+    ix.values = vec!["a".into(), "b".into()];
+    ix.fields = vec![
+        Field { custom_id: "what".into(), value: FieldValue::Text("it broke".into()) },
+        Field { custom_id: "areas".into(), value: FieldValue::Values(vec!["ui".into()]) },
+        Field { custom_id: "logs".into(), value: FieldValue::Checked(true) },
+    ];
+    ix.focused = Some(1);
+    ix
+}
+
+#[test]
+fn interactions_and_answers_round_trip() {
+    let ix = sample_interaction();
+    assert_eq!(Interaction::decode(&ix.encode()).unwrap(), ix);
+    let bare = Interaction::new(InteractionKind::Component, "backup:delete");
+    assert_eq!(Interaction::decode(&bare.encode()).unwrap(), bare);
+    let wire = Wire::encode(&Components::from_discord_json(&confirm()).unwrap()).unwrap();
+    for r in [
+        Response::Ack { edit_id: Some([9; 32]) },
+        Response::Ack { edit_id: None },
+        Response::Defer { update: true },
+        Response::Ephemeral { content: "Only you".into(), components: Some(wire), replace: true },
+        Response::Autocomplete(vec![Choice { name: "Bitcoin".into(), value: "btc".into() }]),
+        Response::Fail { reason: FailReason::Stale, text: Some("changed".into()) },
+    ] {
+        let (n, back) = Response::decode(&r.encode(&ix.nonce)).unwrap();
+        assert_eq!((n, &back), (ix.nonce, &r));
+    }
+    for cut in 0..ix.encode().len() {
+        let _ = Interaction::decode(&ix.encode()[..cut]);
+    }
+}
+
+#[test]
+fn an_answer_opens_only_with_its_reply_key() {
+    use nostr_sdk::prelude::*;
+    let bot = Keys::generate();
+    let ix = Interaction::new(InteractionKind::Component, "x");
+    let reply = ix.reply_keys().unwrap();
+    let rumor = interaction::rumor(KIND_RESPONSE, &Response::Defer { update: false }.encode(&ix.nonce), bot.public_key());
+    let seal_content = nip44::encrypt(bot.secret_key(), &reply.public_key(), rumor.as_json(), nip44::Version::default()).unwrap();
+    let seal = EventBuilder::new(Kind::Seal, seal_content).finalize(&bot).unwrap();
+    let wrap = wrap_sealed(&seal, &reply.public_key(), Some(&reply)).unwrap();
+    assert_eq!(wrap.pubkey, reply.public_key());
+    assert_eq!(wrap.kind, Kind::Custom(KIND_WRAP));
+    let answer = open_response(&wrap, &reply).unwrap();
+    assert_eq!((answer.bot, answer.nonce, answer.response), (bot.public_key(), ix.nonce, Response::Defer { update: false }));
+    assert_eq!(Some(answer.id), rumor.id, "the answer's id is its rumor's");
+    let stranger = Keys::generate();
+    assert!(open_response(&wrap, &stranger).is_err());
+}
+
+#[test]
+fn a_dm_wrap_names_the_bot_and_a_community_wrap_hides_it() {
+    use nostr_sdk::prelude::*;
+    let user = Keys::generate();
+    let bot = Keys::generate();
+    let seal = EventBuilder::new(Kind::Seal, "x").finalize(&user).unwrap();
+    let dm = wrap_sealed(&seal, &bot.public_key(), None).unwrap();
+    assert_eq!(wrap_counterpart(&dm, &bot.public_key()), Some(dm.pubkey));
+    let address = Keys::generate();
+    let community = wrap_sealed(&seal, &bot.public_key(), Some(&address)).unwrap();
+    assert_eq!(community.pubkey, address.public_key());
+    assert!(!community.as_json().contains(&bot.public_key().to_hex()));
+    let counterpart = wrap_counterpart(&community, &bot.public_key()).unwrap();
+    let opened = nip44::decrypt(bot.secret_key(), &counterpart, &community.content).unwrap();
+    assert_eq!(opened, seal.as_json());
+}
+
+#[test]
+fn a_bot_checks_what_a_click_names() {
+    use super::bot::{check_component, check_modal};
+    use interaction::{Field, FieldValue, FailReason};
+    let tree = Components::new()
+        .row([Button::primary("go", "Go").into(), Button::danger("off", "Off").disabled(true).into()])
+        .row([StringSelect::new("pick").option("A", "a").option("B", "b").range(1, 2).into()]);
+    let click = |id: &str, kind: u8, values: &[&str]| {
+        let mut ix = Interaction::new(InteractionKind::Component, id);
+        ix.component_type = kind;
+        ix.values = values.iter().map(|v| (*v).into()).collect();
+        ix
+    };
+    assert_eq!(check_component(&tree, &click("go", 2, &[])), Ok(()));
+    assert_eq!(check_component(&tree, &click("go", 3, &[])), Err(FailReason::Invalid), "the type must match");
+    assert_eq!(check_component(&tree, &click("go", 2, &["x"])), Err(FailReason::Invalid), "a button carries no values");
+    assert_eq!(check_component(&tree, &click("off", 2, &[])), Err(FailReason::Gone));
+    assert_eq!(check_component(&tree, &click("gone", 2, &[])), Err(FailReason::Gone));
+    assert_eq!(check_component(&tree, &click("pick", 3, &["a", "b"])), Ok(()));
+    assert_eq!(check_component(&tree, &click("pick", 3, &["a", "a"])), Err(FailReason::Invalid), "no value twice");
+    assert_eq!(check_component(&tree, &click("pick", 3, &["c"])), Err(FailReason::Invalid));
+    assert_eq!(check_component(&tree, &click("pick", 3, &[])), Err(FailReason::Invalid), "at least the minimum");
+
+    let modal = Modal::new("fb", "Feedback").input("Name", TextInput::short("name").length(2, 10)).input("Notes", TextInput::paragraph("notes").optional());
+    let submit = |fields: &[(&str, &str)]| {
+        let mut ix = Interaction::new(InteractionKind::ModalSubmit, "fb");
+        ix.fields = fields.iter().map(|(k, v)| Field { custom_id: (*k).into(), value: FieldValue::Text((*v).into()) }).collect();
+        ix
+    };
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty")])), Ok(()));
+    assert_eq!(check_modal(&modal, &submit(&[("notes", "hi")])), Err(FailReason::Invalid), "a required input is missing");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "K")])), Err(FailReason::Invalid), "shorter than its minimum");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("other", "x")])), Err(FailReason::Invalid), "an input the modal lacks");
+    assert_eq!(check_modal(&modal, &submit(&[("name", "Kitty"), ("name", "Kat")])), Err(FailReason::Invalid), "one answer each");
+    assert!(validate_modal(&modal).is_ok(), "the builder makes a valid modal");
+}

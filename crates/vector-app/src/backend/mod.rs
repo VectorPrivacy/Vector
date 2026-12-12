@@ -16,6 +16,7 @@ pub mod webpick;
 pub mod attachments;
 pub mod chatlist;
 pub mod badges;
+pub mod botui;
 pub mod bunker;
 #[cfg(not(target_family = "wasm"))]
 pub mod embedvideo;

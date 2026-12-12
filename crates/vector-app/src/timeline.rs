@@ -64,6 +64,8 @@ pub enum Act {
     Edit,
     Retry,
     Delete,
+    /// A bot's button, menu or link.
+    Bot(crate::botui::BotAct),
     /// Fetch this attachment (or retry it).
     Download(String),
     CancelDownload(String),
@@ -240,6 +242,8 @@ pub struct Ctx<'a> {
     pub poll_picks: &'a HashMap<String, u32>,
     /// Polls whose vote is on its way.
     pub poll_voting: &'a HashSet<String>,
+    /// Presses on bot components, and the private answers to them.
+    pub bot: &'a crate::botui::State,
     /// Game invites whose Join is underway.
     pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
@@ -511,6 +515,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
             .child(content(ctx, m, cmd))
+            .children(crate::botui::view(ctx, m))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
             .children(m.xdc_invite.as_deref().map(|i| game_invite_card(ctx, m, i)))
             .children(m.xdc_invite.is_none().then(|| crate::attachments::attachments(ctx, m)).flatten())
