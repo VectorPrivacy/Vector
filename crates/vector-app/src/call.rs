@@ -867,11 +867,12 @@ fn meter(level: Rc<Cell<f32>>, active: bool) -> impl IntoElement {
             gpui::canvas(
                 |_, _, _| {},
                 move |b, _, window, _| {
-                    let width = b.size.width;
+                    // The cover slides off toward the track's start, which RTL mirrors.
+                    let width = if gpui::layout_rtl() { b.size.width } else { -b.size.width };
                     let make: Rc<dyn Fn(f32) -> [gpui::BoxShadow; 2]> = Rc::new(move |l| {
                         let cover = |color| gpui::BoxShadow {
                             color,
-                            offset: gpui::point(-width * (1. - l.clamp(0., 1.)), px(0.)),
+                            offset: gpui::point(width * (1. - l.clamp(0., 1.)), px(0.)),
                             blur_radius: px(0.),
                             spread_radius: px(0.),
                             inset: true,

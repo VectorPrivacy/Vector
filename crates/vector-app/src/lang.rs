@@ -17,6 +17,8 @@ const MIRRORED_ICONS: &[&str] = &[
     "icons/send.svg",
     "icons/share.svg",
     "ui/notice-go.svg",
+    "ui/details-toggle.svg",
+    "ui/details-toggle-open.svg",
 ];
 const PACK_EXT: &str = "vpack";
 /// Where translating Vector starts, until the translation project has a home of its own.
