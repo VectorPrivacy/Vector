@@ -22,7 +22,7 @@ typing-strip = { $count ->
 hidden-blocked = بلاک شدہ پیغام
 hidden-unauthorized = غیر مجاز پوسٹ کرنے والا
 hidden-no-send = ایسی جگہ پوسٹ کیا جہاں وہ بھیج نہیں سکتے
-hidden-timed-out = عارضی پابندی کے دوران بھیجا گیا
+hidden-timed-out = ٹائم آؤٹ کے دوران بھیجا گیا
 hidden-blocked-run = { $count ->
     [one] { $count } بلاک شدہ پیغام
    *[other] { $count } بلاک شدہ پیغامات
@@ -45,15 +45,15 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> نے پن میں ترمیم کی
    *[other] <b>{ $name }</b> نے پن میں { $count } بار ترمیم کی
 }
-system-timer-set = <b>{ $name }</b> نے خود بخود حذف ٹائمر { $duration } پر مقرر کیا
-system-timer-off = <b>{ $name }</b> نے خود بخود حذف ٹائمر بند کر دیا
+system-timer-set = <b>{ $name }</b> نے خودکار حذف ٹائمر { $duration } پر مقرر کیا
+system-timer-off = <b>{ $name }</b> نے خودکار حذف ٹائمر بند کر دیا
 system-via-tip = { $name } کا دعوتی لنک
 
 compose-lock-blocked = پیغام بھیجنے کے لیے بلاک ہٹائیں
 compose-lock-dissolved = یہ کمیونٹی ختم کر دی گئی ہے۔
 compose-lock-no-permission = آپ اس چینل میں پیغام نہیں بھیج سکتے
 compose-lock-key-pending = یہاں پوسٹ کرنے کی آپ کی کلید آنے والی ہے
-compose-lock-timed-out = آپ پر { $until } تک عارضی پابندی ہے
+compose-lock-timed-out = آپ { $until } تک ٹائم آؤٹ پر ہیں
 
 chat-end-blocked = بلاک شدہ: آپ کو ان کے نئے پیغامات موصول نہیں ہوں گے
 chat-end-dissolved = یہ کمیونٹی مالک نے ختم کر دی۔
@@ -97,7 +97,7 @@ chat-notes = نوٹس
 chat-notes-subtitle = خود کے لیے خفیہ نوٹس
 chat-call = کال
 chat-options = چیٹ کے اختیارات
-chat-menu-self-destruct = خود بخود حذف ٹائمر
+chat-menu-self-destruct = خودکار حذف ٹائمر
 chat-menu-auto-translate = خودکار ترجمہ
 chat-menu-edit-channel = چینل میں ترمیم کریں
 chat-menu-wallpaper-change = وال پیپر بدلیں

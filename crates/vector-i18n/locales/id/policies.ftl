@@ -18,8 +18,8 @@ policies-sensitivity-strict = Ketat: satu kecocokan, dengan keyakinan lebih ting
 
 policies-not-ready = Kebijakan ini belum siap.
 policies-no-rules = Tambahkan setidaknya satu aturan sebelum melihat pratinjau.
-policies-no-domains = Salah satu aturanmu tidak memiliki domain.
-policies-no-words = Salah satu aturanmu tidak memiliki kata.
+policies-no-domains = Salah satu aturan tidak memiliki domain.
+policies-no-words = Salah satu aturan tidak memiliki kata.
 policies-invalid = Kebijakan ini tidak valid.
 policies-save-failed = Tidak bisa menyimpan kebijakan
 
@@ -27,7 +27,7 @@ policies-save-failed = Tidak bisa menyimpan kebijakan
 
 policies-builtin = Bawaan Vector
 policies-builtin-running = Mengawasi gelombang raid · berjalan
-policies-builtin-replaced = Digantikan oleh versimu sendiri di bawah.
+policies-builtin-replaced = Digantikan oleh versi sendiri di bawah.
 policies-inspect = Lihat aturannya
 policies-active = { $count } aturan · aktif
 policies-paused = { $count } aturan · dijeda
@@ -48,7 +48,7 @@ policies-spoiler-placeholder = Filter spoiler
 
 policies-preview-failed = Belum siap: { $reason }
 policies-preview-head = Selama 7 hari terakhir ini akan menandai <b>{ $count }</b> anggota dan mengutip <b>{ $cited }</b> pesan.
-policies-preview-nothing = Diperiksa terhadap { $count } pesan, dan tidak ada yang memicu aturan ini. Biasanya kabar baik, tetapi itu juga berarti pratinjau tidak bisa memberi tahu apakah aturannya berfungsi. Coba kata yang kamu tahu pernah dipakai seseorang.
+policies-preview-nothing = Diperiksa terhadap { $count } pesan, dan tidak ada yang memicu aturan ini. Biasanya kabar baik, tetapi itu juga berarti pratinjau tidak bisa memberi tahu apakah aturannya berfungsi. Coba kata yang diketahui pernah dipakai seseorang.
 policies-shielded-name = { $name } ({ $count } pesan)
 policies-shielded = { $count } anggota tepercaya juga cocok dengan aturan ini dan hanya lolos karena reputasinya: { $names }. Jika aturan ini ditujukan untuk perusuh, ia menjaring percakapan biasa.
 policies-unchecked = Tidak diperiksa di sini: { $rules }

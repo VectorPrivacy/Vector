@@ -2,11 +2,11 @@
 
 miniapp-not-found = Introuvable
 miniapp-gone = Cette application n’est plus sur cet appareil
-miniapp-load-timeout = La mini-appli a mis trop de temps à se charger
-miniapp-read-timeout = La mini-appli a mis trop de temps à être lue
-miniapp-no-isolation = Isolation réseau indisponible pour les mini-applis
+miniapp-load-timeout = La mini-app a mis trop de temps à se charger
+miniapp-read-timeout = La mini-app a mis trop de temps à être lue
+miniapp-no-isolation = Isolation réseau indisponible pour les mini-apps
 miniapp-not-ready = L’application n’est pas encore prête
-miniapp-unsupported = Les mini-applis ne peuvent pas encore s’ouvrir sur cet appareil
+miniapp-unsupported = Les mini-apps ne peuvent pas encore s’ouvrir sur cet appareil
 miniapp-no-cache = Aucun dossier de cache
 miniapp-prepare-failed = Impossible de préparer l’application : { $error }
 miniapp-no-path = Chemin de fichier vide
@@ -14,20 +14,20 @@ miniapp-file-missing = Fichier introuvable : { $path }
 miniapp-unknown-file = Fichier inconnu
 miniapp-player = Lecteur
 
-miniapp-web-no-worker = Les mini-applis ont besoin d’un service worker, que ce navigateur privé n’autorise pas
-miniapp-web-ip-host = Les mini-applis nécessitent d’ouvrir Vector par un nom d’hôte, pas une adresse IP
+miniapp-web-no-worker = Les mini-apps ont besoin d’un service worker, que ce navigateur privé n’autorise pas
+miniapp-web-ip-host = Les mini-apps nécessitent d’ouvrir Vector par un nom d’hôte, pas une adresse IP
 miniapp-web-isolated = { $name } nécessite Chrome, Edge ou un autre navigateur Chromium sur ordinateur, ou l’application Vector
-miniapp-web-exit = Quitter la mini-appli
+miniapp-web-exit = Quitter la mini-app
 miniapp-web-old-browser = Votre navigateur doit être mis à jour
-miniapp-web-old-browser-hint = Les mini-applis fonctionnent dans les dernières versions de Firefox, Chrome et Safari.
-miniapp-web-failed = Cette mini-appli n’a pas pu démarrer
+miniapp-web-old-browser-hint = Les mini-apps fonctionnent dans les dernières versions de Firefox, Chrome et Safari.
+miniapp-web-failed = Cette mini-app n’a pas pu démarrer
 miniapp-web-failed-hint = Fermez-la et rouvrez-la.
 
 miniapp-remove-title = Retirer l’application ?
-miniapp-remove-text = Voulez-vous vraiment retirer <b>{ $name }</b> de vos mini-applis récentes ?
+miniapp-remove-text = Voulez-vous vraiment retirer <b>{ $name }</b> de vos mini-apps récentes ?
 miniapp-back = Retour
-miniapp-no-recent = Aucune mini-appli récente
-miniapp-none-found = Aucune mini-appli trouvée
+miniapp-no-recent = Aucune mini-app récente
+miniapp-none-found = Aucune mini-app trouvée
 miniapp-none-found-hint = Essayez une autre recherche, ou jetez un œil à l’App Store !
 miniapp-upload-failed = Échec de l’envoi
 
@@ -36,14 +36,14 @@ miniapp-play-invite = Jouer et inviter
 miniapp-play-alone = Jouer seul
 miniapp-open-invite = Ouvrir et inviter
 miniapp-open-alone = Ouvrir seul
-miniapp-unnamed = Mini-appli
-miniapp-not-a-link = Pas une URL de mini-appli
+miniapp-unnamed = Mini-app
+miniapp-not-a-link = Pas une URL de mini-app
 miniapp-store-not-ready = L’App Store n’est pas encore prêt
 miniapp-listing-not-found = Fiche introuvable
 miniapp-too-large = Cette application est trop volumineuse pour être installée
 miniapp-hash-mismatch = Le téléchargement ne correspondait pas à sa fiche, il n’a donc pas été installé
 miniapp-edit-account-changed = Le compte a changé pendant la modification
-miniapp-crashed = La mini-appli a planté de façon inattendue
+miniapp-crashed = La mini-app a planté de façon inattendue
 miniapp-closing = L’application se ferme
 
 miniapp-game-invite-button = Inviter à votre partie

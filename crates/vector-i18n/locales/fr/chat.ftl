@@ -29,7 +29,7 @@ typing-strip = { $count ->
 hidden-blocked = Message bloqué
 hidden-unauthorized = Expéditeur non autorisé
 hidden-no-send = Publié là où l’envoi est interdit
-hidden-timed-out = Envoyé pendant une sourdine temporaire
+hidden-timed-out = Envoyé pendant une exclusion temporaire
 hidden-blocked-run = { $count ->
     [one] { $count } message bloqué
    *[other] { $count } messages bloqués
@@ -62,9 +62,9 @@ system-via-tip = Lien d’invitation de { $name }
 
 compose-lock-blocked = Débloquez pour envoyer des messages
 compose-lock-dissolved = Cette communauté a été dissoute.
-compose-lock-no-permission = Vous ne pouvez pas envoyer de messages dans ce salon
+compose-lock-no-permission = Vous ne pouvez pas envoyer de messages dans ce canal
 compose-lock-key-pending = Votre clé pour publier ici est en route
-compose-lock-timed-out = Vous êtes en sourdine temporaire jusqu’au { $until }
+compose-lock-timed-out = Vous êtes en exclusion temporaire jusqu’au { $until }
 
 ## What closes the timeline
 
@@ -126,7 +126,7 @@ chat-call = Appeler
 chat-options = Options de la discussion
 chat-menu-self-destruct = Minuteur d’autodestruction
 chat-menu-auto-translate = Traduction automatique
-chat-menu-edit-channel = Modifier le salon
+chat-menu-edit-channel = Modifier le canal
 chat-menu-wallpaper-change = Changer le fond d’écran
 chat-menu-wallpaper-remove = Supprimer le fond d’écran
 
@@ -168,8 +168,8 @@ history-failed = Impossible de charger les anciens messages
 history-retry = Réessayer
 chat-unread-divider = Nouveau
 chat-start-channel-title = Bienvenue dans #{ $name }
-chat-start-channel = Ceci est le début du salon.
-chat-start-channel-alone = Ceci est tout le début du salon, dites bonjour¤! 👋
+chat-start-channel = Ceci est le début du canal.
+chat-start-channel-alone = Ceci est tout le début du canal, dites bonjour¤! 👋
 chat-start-limited = Ceci est le début de votre historique.
 chat-start-notes = Ceci est le début de vos notes.
 chat-start-dm = Ceci est le début de votre conversation.

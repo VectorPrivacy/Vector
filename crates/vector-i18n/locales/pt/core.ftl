@@ -536,7 +536,7 @@ core-image-not-image-vector-read = Não é uma imagem que o Vector consiga ler (
 core-image-read-strip-metadata = Este { $format } não pôde ser lido para remover os seus metadados
 core-image-x-too-many-pixels = Esta imagem tem { $width }x{ $height }: demasiados píxeis para recodificar
 core-image-brought-under-kb = Esta imagem não pode ser reduzida para menos de { $size } KB
-core-image-gif-declares-x-canvas = Este GIF declara uma tela de { $width }x{ $height }; o máximo é 4096x4096
+core-image-gif-declares-x-canvas = Este GIF declara um ecrã de { $width }x{ $height }; o máximo é 4096x4096
 
 ## Finding where to deliver a direct message.
 
@@ -800,7 +800,7 @@ core-permission-capture-screen-window = Capturar o seu ecrã ou janela
 core-permission-connect-midi-instruments-controllers = Ligar a instrumentos e controladores MIDI
 core-permission-play-video-floating-window = Reproduzir vídeo numa janela flutuante
 core-permission-prevent-screen-from-sleeping = Impedir que o ecrã entre em suspensão
-core-permission-choose-which-speaker-use = Escolher o altifalante a usar para o áudio
+core-permission-choose-which-speaker-use = Escolhar o altifalante a usar para o áudio
 core-permission-detect-device-acceleration-movement = Detetar a aceleração e o movimento do dispositivo
 core-permission-detect-device-rotation-orientation = Detetar a rotação e a orientação do dispositivo
 core-permission-access-compass-magnetic-field = Aceder aos dados da bússola e do campo magnético

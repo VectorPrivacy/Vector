@@ -178,6 +178,6 @@ file-type-embedded-opentype = Embedded OpenType
 file-type-calendar-file = Файл календаря
 file-type-vcard-contact = Контакт vCard
 file-type-torrent-file = Торрент-файл
-file-type-mini-app = Мини‑приложение
+file-type-mini-app = Мини-приложение
 file-type-unknown-file = Неизвестный файл
 file-type-attachment = Вложение

@@ -31,7 +31,7 @@ publish-developer-placeholder = Qui l’a créée
 publish-source = Source ou site web
 publish-whats-new = Nouveautés
 publish-whats-new-placeholder = Ce qui a changé dans cette version
-publish-permissions = Autorisations
+publish-permissions = Permissions
 publish-permissions-hint = Chacune est demandée au premier lancement. Laissez-les toutes désactivées sauf si l’application en a besoin.
 
 publish-submit = Publier

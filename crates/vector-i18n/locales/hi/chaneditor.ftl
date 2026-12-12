@@ -15,14 +15,14 @@ channel-editor-section-view = ऐसे खुलेगा
     .keys = टेक्स्ट वॉइस खुलना व्यू view text voice opens
 channel-editor-section-private = प्राइवेसी
     .keys = प्राइवेट प्राइवेसी निजी पब्लिक छिपा हुआ की private privacy public hidden key
-channel-editor-section-timer = सेल्फ-डिस्ट्रक्ट टाइमर
+channel-editor-section-timer = सेल्फ़-डिस्ट्रक्ट टाइमर
     .keys = टाइमर अपने आप डिलीट गायब एक्सपायर मैसेज हटाना self destruct timer disappearing expire expiry ephemeral delete
 channel-editor-section-sync = कैटेगरी सिंक
     .keys = सिंक कैटेगरी sync category inherit
 channel-editor-section-lock = लॉकडाउन
     .keys = लॉक लॉकडाउन स्पैम रीड ओनली घोषणाएँ lock lockdown locked spam read only announcements
-channel-editor-section-targets = रोल और मेंबर
-    .keys = रोल मेंबर सब लोग एवरीवन ओवरराइट कौन roles members everyone overwrite who
+channel-editor-section-targets = रोल और सदस्य
+    .keys = रोल सदस्य सब लोग एवरीवन ओवरराइट कौन roles members everyone overwrite who
 channel-editor-section-perm-channel = चैनल
     .keys = देखना भेजना थ्रेड फ़ाइल रिएक्शन हिस्ट्री मैसेज मैनेज छिपाना view send threads attach files reactions history manage messages hide
 channel-editor-section-perm-voice = वॉइस
@@ -43,7 +43,7 @@ channel-editor-perm-react = रिएक्शन जोड़ें
 channel-editor-perm-history = मैसेज हिस्ट्री पढ़ें
     .desc = चैनल दिखने से पहले की बातें पढ़ें।
 channel-editor-perm-manage = मैसेज मैनेज करें
-    .desc = यहाँ अपने से नीचे के मेंबर के मैसेज छिपाएँ।
+    .desc = यहाँ अपने से नीचे के सदस्य के मैसेज छिपाएँ।
 channel-editor-perm-connect = कनेक्ट करें
     .desc = चैनल की कॉल में शामिल हों।
 channel-editor-perm-speak = बोलें
@@ -52,15 +52,15 @@ channel-editor-perm-video = वीडियो
     .desc = कैमरा या स्क्रीन शेयर करें।
 channel-editor-perm-priority = प्रायोरिटी स्पीकर
     .desc = बोलते समय दूसरों की आवाज़ कम करें।
-channel-editor-perm-mute = मेंबर म्यूट करें
+channel-editor-perm-mute = सदस्यों को म्यूट करें
     .desc = कॉल में दूसरों को म्यूट करें।
-channel-editor-perm-deafen = मेंबर डीफ़न करें
+channel-editor-perm-deafen = सदस्यों को डीफ़न करें
     .desc = दूसरों को कॉल सुनने से रोकें।
-channel-editor-perm-move = मेंबर मूव करें
+channel-editor-perm-move = सदस्यों को मूव करें
     .desc = दूसरों को एक कॉल से दूसरी कॉल में ले जाएँ।
-channel-editor-perm-timeout = मेंबर को टाइमआउट दें
-    .desc = यहाँ अपने से नीचे के मेंबर को टाइमआउट दें।
-channel-editor-perm-closed = प्राइवेट चैनल सिर्फ़ उन्हीं रोल और मेंबर के लिए खुलता है जिन्हें आप अनुमति दें।
+channel-editor-perm-timeout = सदस्यों को टाइमआउट करें
+    .desc = यहाँ अपने से नीचे के सदस्यों को टाइमआउट करें।
+channel-editor-perm-closed = प्राइवेट चैनल सिर्फ़ उन्हीं रोल और सदस्यों के लिए खुलता है जिन्हें आप अनुमति दें।
 
 ## Overview
 
@@ -71,16 +71,16 @@ channel-editor-view-voice = वॉइस
 channel-editor-category-name = कैटेगरी का नाम
 channel-editor-channel-name = चैनल का नाम
 channel-editor-topic-hint = यह चैनल किसलिए है
-channel-editor-timer-lede = यहाँ के नए मैसेज इतने समय बाद सबके लिए डिलीट हो जाते हैं, हर डिवाइस और रिले पर। मेंबर अपने मैसेज के लिए इससे छोटा टाइमर चुन सकते हैं। बदलाव सिर्फ़ नए मैसेज पर लागू होते हैं।
+channel-editor-timer-lede = यहाँ के नए मैसेज इतने समय बाद सबके लिए डिलीट हो जाते हैं, हर डिवाइस और रिले पर। सदस्य अपने मैसेज के लिए इससे छोटा टाइमर चुन सकते हैं। बदलाव सिर्फ़ नए मैसेज पर लागू होते हैं।
 channel-editor-timer-lede-category = इस कैटेगरी के चैनलों के नए मैसेज इतने समय बाद सबके लिए डिलीट हो जाते हैं, जब तक कोई चैनल अपना टाइमर न रखे।
 # $duration is that timer, like "7 Days".
 channel-editor-timer-inherit = कैटेगरी ({ $duration })
 channel-editor-timer-inherit-off = कैटेगरी (बंद)
 channel-editor-timer-off = बंद
-channel-editor-opens-as-lede = मेंबर का क्लाइंट चैनल को कैसे खोलेगा। इससे यह नहीं बदलता कि कौन क्या कर सकता है।
+channel-editor-opens-as-lede = सदस्य का क्लाइंट चैनल को कैसे खोलेगा। इससे यह नहीं बदलता कि कौन क्या कर सकता है।
 channel-editor-private = प्राइवेट चैनल
-channel-editor-private-voice = सिर्फ़ वही मेंबर और रोल जुड़ सकते हैं जिन्हें आप आने दें।
-channel-editor-private-text = सिर्फ़ वही मेंबर और रोल इसे देख सकते हैं जिन्हें आप आने दें।
+channel-editor-private-voice = सिर्फ़ वही सदस्य और रोल जुड़ सकते हैं जिन्हें आप आने दें।
+channel-editor-private-text = सिर्फ़ वही सदस्य और रोल इसे देख सकते हैं जिन्हें आप आने दें।
 
 ## Permissions page
 
@@ -93,8 +93,8 @@ channel-editor-own = यह चैनल अपनी अनुमतिया�
 channel-editor-own-held = यह चैनल अपनी अनुमतियाँ खुद तय करता है। सिंक करने से आपके रोल से ऊपर तय किए गए नियम बदल जाएँगे, इसलिए यह सिर्फ़ आपसे ऊपर वाला कर सकता है।
 channel-editor-stop-sync = सिंक रोकें
 channel-editor-sync = कैटेगरी के साथ सिंक करें
-channel-editor-locked = लॉक है। सिर्फ़ वही रोल और मेंबर यहाँ पोस्ट, रिएक्ट या कॉल में शामिल हो सकते हैं जिन्हें आप अनुमति दें।
-channel-editor-lock-note = सिर्फ़ वही रोल और मेंबर पोस्ट, रिएक्ट या कॉल में शामिल हो सकते हैं जिन्हें आप अनुमति दें, और बाकी किसी का भेजा कुछ भी इसके पाठकों तक नहीं पहुँचता।
+channel-editor-locked = लॉक है। सिर्फ़ वही रोल और सदस्य यहाँ पोस्ट, रिएक्ट या कॉल में शामिल हो सकते हैं जिन्हें आप अनुमति दें।
+channel-editor-lock-note = सिर्फ़ वही रोल और सदस्य पोस्ट, रिएक्ट या कॉल में शामिल हो सकते हैं जिन्हें आप अनुमति दें, और बाकी किसी का भेजा कुछ भी इसके पाठकों तक नहीं पहुँचता।
 channel-editor-unlock = अनलॉक करें
 channel-editor-lock-category = कैटेगरी लॉक करें
 channel-editor-lock-channel = चैनल लॉक करें
@@ -106,7 +106,7 @@ channel-editor-targets = चुनें कि किसके लिए नि
 # $target is the role or member whose rules show.
 channel-editor-for = { $target } के लिए
 channel-editor-roles = रोल
-channel-editor-members = मेंबर
+channel-editor-members = सदस्य
 # $count is how many more members match than the list shows.
 channel-editor-search-more = बाकी { $count } खोजने के लिए सर्च करें।
 # $query is what was typed into the search.
@@ -115,7 +115,7 @@ channel-editor-deleted-role = डिलीट किया गया रोल
 channel-editor-why-support = यहाँ इसके नियमों में ऐसी अनुमतियाँ हैं जो आपके रोल नहीं देते, इसलिए इन्हें सिर्फ़ आपसे ऊपर वाला बदल सकता है।
 channel-editor-why-everyone = यहाँ @everyone बदलने के लिए आपके किसी रोल के पास रोल मैनेज करने की अनुमति होनी चाहिए।
 channel-editor-why-self = ये यहाँ आपके अपने नियम हैं, इसलिए इन्हें सिर्फ़ आपसे ऊपर वाला बदल सकता है।
-channel-editor-why-member = इस मेंबर का रोल आपके रोल के बराबर या ऊपर है, इसलिए आप यहाँ उसके नियम देख सकते हैं पर बदल नहीं सकते।
+channel-editor-why-member = इस सदस्य का रोल आपके रोल के बराबर या ऊपर है, इसलिए आप यहाँ उसके नियम देख सकते हैं पर बदल नहीं सकते।
 channel-editor-why-role = यह रोल आपके रोल के बराबर या ऊपर है, इसलिए आप यहाँ इसके नियम देख सकते हैं पर बदल नहीं सकते।
 
 ## The save bar and the footer
@@ -136,7 +136,7 @@ channel-editor-delete-channel = चैनल डिलीट करें
 ## Placeholders
 
 channel-editor-topic-placeholder = चैनल के ऊपर दिखेगा
-channel-editor-find-target = रोल या मेंबर खोजें
+channel-editor-find-target = रोल या सदस्य खोजें
 
 ## Deleting
 

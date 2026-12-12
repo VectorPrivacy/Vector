@@ -4,8 +4,8 @@ chats-archived = আর্কাইভ করা চ্যাট
 
 chats-mark-read = পড়া হয়েছে চিহ্নিত করুন
 chats-mark-unread = না-পড়া চিহ্নিত করুন
-chats-pin = পিন
-chats-unpin = আনপিন
+chats-pin = পিন করুন
+chats-unpin = পিন সরান
 chats-archive = আর্কাইভ
 chats-unarchive = আর্কাইভ থেকে সরান
 chats-block = ব্লক

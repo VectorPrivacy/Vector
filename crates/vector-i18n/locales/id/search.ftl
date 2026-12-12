@@ -3,7 +3,7 @@
 search-placeholder = Cari pesan
 search-placeholder-in = Cari di { $chat }
 search-placeholder-everything = Cari obrolan dan pesan
-search-indexing = Membaca pesanmu…
+search-indexing = Membaca pesan…
 search-none = Tidak ada hasil
 search-none-hint = Coba kata yang lebih sedikit, atau hapus filter.
 search-results = { $count ->
@@ -32,7 +32,7 @@ search-today = Hari ini
 search-yesterday = Kemarin
 search-date-hint = Tanggal, seperti 2026-11-18, 2026-11, atau 2026
 search-remove-filter = Hapus filter
-search-you = Kamu
+search-you = Saya
 search-in-chat = Cari di Obrolan
 search-mini-messages = Pesan
 search-mini = Cari

@@ -6,8 +6,8 @@ voice-volume = آواز
 
 voice-server-mute = سرور پر خاموش کریں
 voice-server-unmute = سرور پر خاموشی ختم کریں
-voice-server-deafen = سرور پر آواز بند کریں
-voice-server-undeafen = سرور پر آواز بحال کریں
+voice-server-deafen = سرور پر سننا بند کریں
+voice-server-undeafen = سرور پر سننا بحال کریں
 voice-move-to = { $channel } میں منتقل کریں
 voice-disconnect = منقطع کریں
 
@@ -15,8 +15,8 @@ voice-sharing-their-screen = اپنی اسکرین شیئر کر رہے ہیں
 voice-camera-on = کیمرا آن ہے
 voice-muted = خاموش
 voice-muted-by-mod = ماڈریٹر نے خاموش کیا
-voice-deafened = آواز بند
-voice-deafened-by-mod = ماڈریٹر نے آواز بند کی
+voice-deafened = سننا بند
+voice-deafened-by-mod = ماڈریٹر نے سننا بند کی
 voice-live = لائیو
 voice-you = آپ
 voice-stage-compact = صرف چہرے دکھائیں
@@ -35,8 +35,8 @@ voice-show-their-screen = ان کی اسکرین دکھائیں
 
 voice-mute-key = خاموش ({ $key })
 voice-unmute-key = خاموشی ختم ({ $key })
-voice-deafen-key = آواز بند ({ $key })
-voice-undeafen-key = آواز بحال ({ $key })
+voice-deafen-key = سننا بند ({ $key })
+voice-undeafen-key = سننا بحال ({ $key })
 voice-camera-turn-off = اپنا کیمرا بند کریں
 voice-camera-turn-on = اپنا کیمرا آن کریں
 voice-screen-stop = اسکرین شیئر کرنا بند کریں

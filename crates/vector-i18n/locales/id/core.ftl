@@ -13,17 +13,17 @@ core-upload-accept-files = { $host } tidak menerima file { $kind }.
 core-upload-refused-files-before = { $host } pernah menolak file berukuran { $size }.
 core-upload-today-upload-allowance-used = Kuota unggah { $limit } hari ini di { $host } sudah habis ({ $used } telah diunggah). Kuota direset pada tengah malam UTC.
 core-upload-today-s-upload-allowance-on-is = Kuota unggah hari ini di { $host } sudah habis. Kuota direset pada tengah malam UTC.
-core-upload-storage-full-delete-some = Penyimpananmu di { $host } penuh ({ $used } dari { $limit }). Hapus beberapa file di sana, atau gunakan server lain.
-core-upload-storage-full = Penyimpananmu di { $host } penuh.
-core-upload-allows-files-up-account = { $host } mengizinkan file hingga { $limit } untuk akunmu.
+core-upload-storage-full-delete-some = Penyimpanan di { $host } penuh ({ $used } dari { $limit }). Hapus beberapa file di sana, atau gunakan server lain.
+core-upload-storage-full = Penyimpanan di { $host } penuh.
+core-upload-allows-files-up-account = { $host } mengizinkan file hingga { $limit } untuk akun.
 core-upload-accept-file-large = { $host } tidak menerima file sebesar ini.
 core-upload-accept-kind-file = { $host } tidak menerima jenis file ini.
 core-upload-only-takes-uploads-from = { $host } hanya menerima unggahan dari akun Vector yang dikenalnya. { $detail }
-core-upload-rate-limiting-try-again = { $host } membatasi lajumu; coba lagi dalam { $seconds } dtk.
-core-upload-is-rate-limiting-you-try-again = { $host } membatasi lajumu; coba lagi sebentar lagi.
+core-upload-rate-limiting-try-again = { $host } membatasi laju; coba lagi dalam { $seconds } dtk.
+core-upload-is-rate-limiting-you-try-again = { $host } membatasi laju; coba lagi sebentar lagi.
 core-upload-out-space = Ruang penyimpanan { $host } habis.
 core-upload-blocked-file = { $host } memblokir file ini.
-core-upload-vector-checking-time-relays = Vector sedang memeriksa waktu dengan relay-mu; coba lagi sebentar lagi.
+core-upload-vector-checking-time-relays = Vector sedang memeriksa waktu dengan relay; coba lagi sebentar lagi.
 core-upload-turn-decentralised-clock-settings = Aktifkan Jam Terdesentralisasi di Pengaturan, atau atur jam perangkat ini agar diperbarui otomatis.
 core-upload-rejected-upload-signature-timestamp = { $host } menolak stempel waktu tanda tangan unggahan — jam perangkat ini mungkin salah.
 core-upload-rejected-upload-authorization = { $host } menolak otorisasi unggahan ({ $detail }).
@@ -67,7 +67,7 @@ core-media-server-invalid-url = URL tidak valid: { $error }
 ## Bereaksi terhadap pesan.
 
 core-reaction-message-reached-reaction-limit = Pesan ini telah mencapai batas reaksi
-core-reaction-used-all-new-reactions = Kamu telah menggunakan semua reaksi baru pada pesan ini
+core-reaction-used-all-new-reactions = Telah menggunakan semua reaksi baru pada pesan ini
 
 ## Panggilan satu lawan satu.
 
@@ -86,14 +86,14 @@ core-call-screen-recording-off-vector = Perekaman layar dimatikan untuk Vector d
 
 core-voice-not-call = Tidak dalam panggilan ini
 core-voice-unavailable = Suara tidak tersedia: { $error }
-core-voice-end-call-first = Akhiri panggilanmu terlebih dahulu
+core-voice-end-call-first = Akhiri panggilan terlebih dahulu
 core-voice-channel = Itu bukan kanal suara
 core-voice-channel-key-hasn-arrived = Kunci kanal ini belum tiba
-core-voice-connect-channel = Kamu tidak dapat terhubung ke kanal ini
-core-voice-share-video-channel = Kamu tidak dapat membagikan video di kanal ini
+core-voice-connect-channel = Tidak dapat terhubung ke kanal ini
+core-voice-share-video-channel = Tidak dapat membagikan video di kanal ini
 core-voice-not-in-that-call = Tidak dalam panggilan itu
-core-voice-moderator-muted-call = Moderator membisukanmu dalam panggilan ini
-core-voice-moderator-deafened-call = Moderator mematikan suara masukmu dalam panggilan ini
+core-voice-moderator-muted-call = Dibisukan moderator dalam panggilan ini
+core-voice-moderator-deafened-call = Moderator mematikan suara masuk dalam panggilan ini
 core-voice-video-ready-call-yet = Video belum siap dalam panggilan ini
 core-voice-they-share-video-here = Mereka tidak dapat membagikan video di sini
 core-voice-no-such-channel = Kanal tidak ditemukan
@@ -109,7 +109,7 @@ core-preset-window = { $count ->
 core-preset-trips = Aktif pada { $thresholds }.
 core-preset-list-matched-whole-words = { $count ->
    *[other] { $count } kata
-} dalam daftar, dicocokkan sebagai kata utuh kecuali kamu mengapitnya dengan *.
+} dalam daftar, dicocokkan sebagai kata utuh kecuali diapit dengan *.
 core-preset-link-domains = Domain tautan
 core-preset-blocked-subdomains-included = { $count ->
    *[other] { $count } domain
@@ -139,10 +139,10 @@ core-preset-barely-posted = Hampir tidak pernah memposting
 core-preset-posted-most = Memposting paling banyak { $count ->
    *[other] { $count } pesan
 }.
-core-preset-someone-posts-word-from = Seseorang memposting kata dari daftarmu.
+core-preset-someone-posts-word-from = Seseorang memposting kata dari daftar.
 core-preset-words-catch = Kata yang dijaring
 core-preset-one-per-line-use = Satu per baris. Gunakan *kata* untuk mencocokkan di dalam kata yang lebih panjang.
-core-preset-someone-posts-link-domain = Seseorang memposting tautan ke domain dalam daftarmu.
+core-preset-someone-posts-link-domain = Seseorang memposting tautan ke domain dalam daftar.
 core-preset-domains-block = Domain yang diblokir
 core-preset-one-per-line-matches = Satu per baris. Mencocokkan domain dan subdomainnya.
 core-preset-one-account-posting-same-thing-over-over = Satu akun memposting hal yang sama berulang kali dalam setengah jam. Huruf besar/kecil, tanda baca, dan angka diabaikan, jadi mengubahnya tidak membantu.
@@ -152,26 +152,26 @@ core-preset-over-how-many-seconds = Dalam berapa detik
 core-preset-span-counts-within-10 = Rentang waktu penghitungan. 10 menjaring lonjakan singkat; 60 menjaring banjir yang berkelanjutan.
 core-preset-separate-accounts-posting-same = Akun-akun terpisah memposting kalimat yang sama pada saat yang sama. Ciri khas raid.
 core-preset-vector-defaults = Bawaan Vector
-core-preset-raid-detection-running-here = Deteksi raid, sudah berjalan di sini. Buka untuk membaca setiap aturan, atau simpan versimu sendiri.
+core-preset-raid-detection-running-here = Deteksi raid, sudah berjalan di sini. Buka untuk membaca setiap aturan, atau simpan versi sendiri.
 core-preset-swarm-fresh-accounts-posting = Sekawanan akun baru memposting satu kalimat
-core-preset-built-anti-raid-policy = Kebijakan Anti-Raid Bawaan: mendeteksi raid secara proaktif dan memberimu peringatan beserta daftar tersangka untuk ditangani dengan cepat.
+core-preset-built-anti-raid-policy = Kebijakan Anti-Raid Bawaan: mendeteksi raid secara proaktif dan memberi peringatan beserta daftar tersangka untuk ditangani dengan cepat.
 core-preset-what-these-rules-do = Fungsi aturan-aturan ini
 core-preset-every-rule-runs-here = Setiap aturan yang berjalan di sini, berurutan.
 core-preset-how-much-takes-trip = Seberapa banyak yang memicu suatu aturan, dan seberapa yakin hasilnya.
 core-preset-scam-links = Tautan Penipuan
 core-preset-blocks-link-shorteners-redirectors = Memblokir pemendek tautan dan pengalih yang dipakai untuk menyembunyikan penipuan.
-core-preset-claim-airdrop-bit-ly = Klaim airdrop-mu di bit.ly/…
-core-preset-only-catches-shorteners-bundled = Hanya menjaring pemendek dalam daftar bawaan, ditambah domain apa pun yang kamu tambahkan.
+core-preset-claim-airdrop-bit-ly = Klaim airdrop di bit.ly/…
+core-preset-only-catches-shorteners-bundled = Hanya menjaring pemendek dalam daftar bawaan, ditambah domain apa pun yang ditambahkan.
 core-preset-also-block-these-domains = Blokir juga domain ini
 core-preset-one-per-line-bundled = Satu per baris. Daftar pemendek bawaan selalu disertakan.
 core-preset-never-flag-these-domains = Jangan pernah tandai domain ini
-core-preset-own-links-docs-anything = Tautanmu sendiri, dokumen, apa pun yang kamu percayai.
+core-preset-own-links-docs-anything = Tautan sendiri, dokumen, apa pun yang dipercaya.
 core-preset-no-spam = Anti Spam
 core-preset-same-message-over-over = Pesan yang sama berulang kali, dari satu akun atau banyak akun.
 core-preset-same-pitch-twelve-times = Promosi yang sama, dua belas kali
 core-preset-counts-shapes-not-words = Menghitung pola, bukan kata: mengubah huruf besar/kecil, tanda baca, atau angka tidak membantu spammer.
 core-preset-word-filter = Filter Kata
-core-preset-any-list-words-choose = Daftar kata apa pun yang kamu pilih, dengan pengecualian per kanal.
+core-preset-any-list-words-choose = Daftar kata apa pun yang dipilih, dengan pengecualian per kanal.
 core-preset-spoilers-slurs-scam-phrase = Spoiler, hinaan, atau frasa penipuan
 core-preset-whole-words-default-filtering = Kata utuh secara bawaan, jadi memfilter "art" tidak mengenai "start".
 core-preset-allowed-these-channels = Diizinkan di kanal ini
@@ -186,12 +186,12 @@ core-preset-too-many-messages-too = Terlalu banyak pesan terlalu cepat dari satu
 core-preset-twelve-messages-ten-seconds = Dua belas pesan dalam sepuluh detik
 core-preset-counts-messages-not-content = Menghitung pesan, bukan isi: pengetik cepat di kanal yang ramai bisa memicunya, jadi pratinjau sebelum mengaktifkan.
 core-preset-start-from-scratch = Mulai dari nol
-core-preset-empty-policy-name-add = Kebijakan kosong. Beri nama, tambahkan aturan yang kamu mau, pratinjau sebelum apa pun berjalan.
+core-preset-empty-policy-name-add = Kebijakan kosong. Beri nama, tambahkan aturan yang diinginkan, pratinjau sebelum apa pun berjalan.
 core-preset-whatever-community-actually-needs = Apa pun yang benar-benar dibutuhkan komunitas ini
-core-preset-policy-no-rules-catches = Kebijakan tanpa aturan tidak menjaring apa pun, dan pratinjau akan memberitahumu.
+core-preset-policy-no-rules-catches = Kebijakan tanpa aturan tidak menjaring apa pun, dan pratinjau akan memberi tahu.
 core-preset-policy-name = Nama kebijakan
-core-preset-what-will-see-list = Yang akan kamu lihat di daftar.
-core-preset-add-many-like-any = Tambahkan sebanyak yang kamu mau. Salah satunya saja sudah cukup untuk menjatuhkan vonis.
+core-preset-what-will-see-list = Yang akan terlihat di daftar.
+core-preset-add-many-like-any = Tambahkan sebanyak yang diinginkan. Salah satunya saja sudah cukup untuk menjatuhkan vonis.
 core-preset-these-channels-ignored-entirely = Kanal-kanal ini diabaikan sepenuhnya.
 core-preset-new-policy = Kebijakan baru
 core-preset-words = Kata
@@ -254,8 +254,8 @@ core-community-still-connecting-wait-moment = { $network } masih menghubungkan. 
 core-community-none-community-relays-reachable = Tidak ada relay komunitas ini yang dapat dijangkau lewat { $network }.
 core-community-no-relay-accepted-event = Tidak ada relay yang menerima event
 core-community-no-relay-accepted-the-event-within = Tidak ada relay yang menerima event dalam { $seconds } dtk
-core-community-only-community-staff-hold = Hanya staf komunitas yang memegang kunci tulis komunitas ini; minta admin mengirim ulang promosimu
-core-community-already-invite-link-labeled = Kamu sudah memiliki tautan undangan berlabel “{ $label }”. Pilih label lain.
+core-community-only-community-staff-hold = Hanya staf komunitas yang memegang kunci tulis komunitas ini; minta admin mengirim ulang promosi
+core-community-already-invite-link-labeled = Sudah memiliki tautan undangan berlabel “{ $label }”. Pilih label lain.
 core-community-needs-permission = { $action } memerlukan izin { $permission }
 core-community-category-needs-name = Kategori memerlukan nama
 core-community-holds-most-categories = Satu komunitas maksimal memiliki { $max } kategori
@@ -263,12 +263,12 @@ core-community-no-room-another-category = Tidak ada ruang untuk kategori lain
 core-community-no-room-between-those = Tidak ada ruang di antara kategori tersebut
 core-community-no-room-between-those-channels = Tidak ada ruang di antara kanal tersebut
 core-community-category-sets-own-permissions = Kategori ini memiliki izin sendiri, jadi kanal di dalamnya memerlukan Kelola Peran untuk mengubahnya
-core-community-duplicate-private-channel-read = Kamu tidak dapat menggandakan kanal privat yang tidak dapat kamu baca
-core-community-channel-permissions-set-above = Kanal ini memiliki izin yang ditetapkan di atas perananmu, jadi hanya yang berperan lebih tinggi yang dapat menggandakannya
+core-community-duplicate-private-channel-read = Tidak dapat menggandakan kanal privat yang tidak dapat dibaca
+core-community-channel-permissions-set-above = Kanal ini memiliki izin yang ditetapkan di atas peran tertinggi sendiri, jadi hanya yang berperan lebih tinggi yang dapat menggandakannya
 core-community-channel-made-but-not = Kanal berhasil dibuat, tetapi tidak semuanya tersalin: { $error }
 core-community-no-room-order-these = Tidak ada ruang untuk mengurutkan ini
 core-community-making-channel-private-needs = Menjadikan kanal privat mengharuskan komunitas menggunakan peran baru
-core-community-only-edit-private-channel = Kamu hanya dapat mengedit kanal privat yang dapat kamu baca
+core-community-only-edit-private-channel = Hanya dapat mengedit kanal privat yang dapat dibaca
 core-community-channel-public-every-member = Kanal ini publik: setiap anggota sudah dapat membacanya
 core-community-channel-is-public-every-member-already = Kanal ini publik — setiap anggota sudah dapat membacanya
 core-community-not-authorized-manage-channel = Tidak berwenang mengelola akses kanal ini
@@ -281,8 +281,8 @@ core-community-roster-read-whole-no = Daftar anggota tidak dapat dibaca utuh, ja
 core-community-the-roster-couldn-t-be-read = Daftar anggota tidak dapat dibaca utuh, jadi belum ada kanal yang diputar kuncinya; mencoba lagi pada sinkronisasi berikutnya
 core-community-too-many-invite-links = Terlalu banyak tautan undangan untuk disinkronkan: cabut beberapa, atau biarkan kedaluwarsa, terlebih dahulu
 core-community-private-channel-key-not = Kunci kanal privat ini belum tiba
-core-community-copy-invite-list-read = Salinan daftar undanganmu tidak dapat dibaca, jadi tidak ditimpa: { $error }
-core-community-channel-pins-sealed-under = Sematan kanal ini disegel dengan kunci yang tidak kamu miliki; menyematkan akan menghapusnya
+core-community-copy-invite-list-read = Salinan daftar undangan tidak dapat dibaca, jadi tidak ditimpa: { $error }
+core-community-channel-pins-sealed-under = Sematan kanal ini disegel dengan kunci yang tidak dimiliki; menyematkan akan menghapusnya
 core-community-channel-already-holds-pins = Kanal ini sudah memiliki { $max } sematan; lepas satu terlebih dahulu
 core-community-message-not-found-device = Pesan tidak ditemukan di riwayat perangkat ini
 core-community-message-wrap-no-longer = Wrap pesan ini tidak lagi disajikan oleh relay komunitas ini
@@ -295,57 +295,57 @@ core-community-control-plane-read-whole = Control Plane tidak dapat dibaca utuh
 core-community-invite-expired = Undangan ini telah kedaluwarsa
 core-community-invite-link-been-revoked = Tautan undangan ini telah dicabut
 core-community-invite-bundle-not-found = Paket undangan tidak ditemukan di relay
-core-community-timed-out-here-until = Kamu terkena timeout di sini hingga { $time }
+core-community-timed-out-here-until = Terkena timeout di sini hingga { $time }
 core-community-not-authorized-kick-member = Tidak berwenang mengeluarkan anggota ini
-core-community-only-time-out-members = Kamu hanya dapat memberi timeout kepada anggota di bawahmu, dengan Timeout Anggota
+core-community-only-time-out-members = Hanya dapat memberi timeout kepada anggota berperan lebih rendah, dengan Timeout Anggota
 core-community-nickname-hold-line-breaks = Nama panggilan tidak boleh berisi pemisah baris atau karakter kontrol
 core-community-nickname-most-characters = Nama panggilan maksimal { $max } karakter
-core-community-change-nickname-here = Kamu tidak dapat mengubah nama panggilanmu di sini
-core-community-only-change-nicknames-members = Kamu hanya dapat mengubah nama panggilan anggota di bawahmu, dengan Kelola Nama Panggilan
-core-community-do-not-outrank-member = Kamu tidak memiliki peringkat lebih tinggi dari anggota ini
-core-community-rescuing-stranded-members-requires = Menyelamatkan anggota yang terdampar memerlukan wewenang rotasi (pemilik atau BAN)
+core-community-change-nickname-here = Tidak dapat mengubah nama panggilan di sini
+core-community-only-change-nicknames-members = Hanya dapat mengubah nama panggilan anggota berperan lebih rendah, dengan Kelola Nama Panggilan
+core-community-do-not-outrank-member = Tidak memiliki peringkat lebih tinggi dari anggota ini
+core-community-rescuing-stranded-members-requires = Menyelamatkan anggota yang terdampar memerlukan wewenang rotasi (pemilik atau izin Cekal Anggota)
 core-community-rescue-requires-split-community = Penyelamatan memerlukan komunitas terpisah (tanpa control pk)
 core-community-dissolved-accepts-no-new = Komunitas ini telah dibubarkan — tidak menerima tindakan moderasi baru
-core-community-hide-message-channel = Kamu tidak dapat menyembunyikan pesan itu di kanal ini
+core-community-hide-message-channel = Tidak dapat menyembunyikan pesan itu di kanal ini
 core-community-only-owner-dissolve-community = Hanya pemilik yang dapat membubarkan komunitas
 core-community-been-dissolved-cannot-founded = Komunitas ini telah dibubarkan; tidak dapat didirikan ulang
-core-community-founding-requires-ban-permission = Mendirikan ulang memerlukan izin BAN dan peringkat di atas setiap anggota yang dihapus
+core-community-founding-requires-ban-permission = Mendirikan ulang memerlukan izin Cekal Anggota dan peringkat di atas setiap anggota yang dihapus
 core-community-control-plane-too-deep = Control plane komunitas terlalu dalam untuk dibaca seluruhnya saat ini; pendirian ulang dihentikan agar tidak ada anggota yang tertinggal.
-core-community-do-member = Kamu tidak dapat melakukan itu pada anggota ini
+core-community-do-member = Tidak dapat melakukan itu pada anggota ini
 core-community-move-them-voice-channel = Pindahkan mereka ke kanal suara
-core-community-banned-from-community = Kamu diblokir dari komunitas ini
+core-community-banned-from-community = Dicekal dari komunitas ini
 core-community-fragment-would-not-open = Sebuah fragmen tidak dapat dibuka, dan mungkin itu salinan terbaru — penulisan ditolak
 core-community-no-relay-we-write = Tidak ada relay tempat kami menulis yang menjawab pembacaan
 core-community-hold-fragments-refusing-rewrite = Memegang { $count } dari { $total } fragmen — menolak menulis ulang kumpulan yang belum kami baca sepenuhnya
 core-community-tombstone-published-but-relays = Tombstone telah dipublikasikan tetapi tidak ada di relay
-core-community-admin-rights-synced-device = Hak adminmu belum tersinkron di perangkat ini — buka ulang komunitas lalu coba lagi
+core-community-admin-rights-synced-device = Hak admin belum tersinkron di perangkat ini — buka ulang komunitas lalu coba lagi
 core-community-founded-mid-action-epoch = Komunitas didirikan ulang di tengah tindakan (epoch { $old } -> { $new }); coba lagi
-core-community-hold-community-staff-write = Kamu tidak memegang kunci tulis staf komunitas ini, jadi belum dapat mempromosikan ke staf
+core-community-hold-community-staff-write = Tidak memegang kunci tulis staf komunitas ini, jadi belum dapat mempromosikan ke staf
 core-community-held-staff-write-key = Kunci tulis staf komunitas ini yang tersimpan rusak; sinkronkan ulang sebelum mempromosikan
 core-community-only-community-owner-grant = Hanya pemilik komunitas yang dapat memberikan @admin
 core-community-only-community-owner-revoke = Hanya pemilik komunitas yang dapat mencabut @admin
 core-community-managing-roles-needs-manage = Mengelola peran memerlukan izin Kelola Peran
 core-community-role-current-state-could = Status terkini peran ini tidak dapat diambil; coba lagi setelah relay menyajikan control plane
 core-community-holds-most-roles = Satu komunitas maksimal memiliki { $max } peran
-core-community-there-no-room-beneath = Tidak ada ruang di bawah perananmu untuk peran baru; urutkan ulang peran terlebih dahulu
-core-community-give-role-permissions-hold = Kamu tidak dapat memberi peran izin yang tidak kamu miliki
-core-community-only-edit-roles-beneath = Kamu hanya dapat mengedit peran di bawah perananmu
+core-community-there-no-room-beneath = Tidak ada ruang di bawah peran tertinggi sendiri untuk peran baru; urutkan ulang peran terlebih dahulu
+core-community-give-role-permissions-hold = Tidak dapat memberi peran izin yang tidak dimiliki
+core-community-only-edit-roles-beneath = Hanya dapat mengedit peran di bawah peran tertinggi sendiri
 core-community-role-channel-changed-once = Kanal suatu peran tidak dapat diubah setelah dibuat
-core-community-move-permissions-hold = Kamu tidak dapat memindahkan "{ $role }": peran itu memiliki izin yang tidak kamu miliki
+core-community-move-permissions-hold = Tidak dapat memindahkan "{ $role }": peran itu memiliki izin yang tidak dimiliki
 core-community-still-uses-legacy-roster = Komunitas ini masih menggunakan daftar anggota lama
 core-community-roles-read-try-again = Peran komunitas tidak dapat dibaca; coba lagi
 core-community-no-room-left-bottom = Tidak ada ruang tersisa di bagian bawah; urutkan ulang peran terlebih dahulu
-core-community-only-move-roles-beneath = Kamu hanya dapat memindahkan peran di bawah perananmu, ke posisi di bawah perananmu
+core-community-only-move-roles-beneath = Hanya dapat memindahkan peran di bawah peran tertinggi sendiri, dan hanya ke posisi di bawahnya
 core-community-no-room-between-those-roles-move = Tidak ada ruang di antara peran tersebut; pindahkan peran di sebelahnya terlebih dahulu
-core-community-moving-there-would-take = Memindahkan "{ $role }" ke sana akan mencabutnya dari anggota yang tidak dapat kamu beri peran itu
-core-community-only-delete-roles-beneath = Kamu hanya dapat menghapus peran di bawah perananmu
-core-community-give-everyone-permissions-hold = Kamu tidak dapat memberi semua orang izin yang tidak kamu miliki
+core-community-moving-there-would-take = Memindahkan "{ $role }" ke sana akan mencabutnya dari anggota yang tidak dapat diberi peran itu
+core-community-only-delete-roles-beneath = Hanya dapat menghapus peran di bawah peran tertinggi sendiri
+core-community-give-everyone-permissions-hold = Tidak dapat memberi semua orang izin yang tidak dimiliki
 core-community-only-channel-permissions-set = Hanya izin kanal yang dapat diatur per kanal
 core-community-no-such-channel-category = Kanal atau kategori tidak ditemukan
 core-community-owner-holds-every-permission = Pemilik memegang setiap izin di mana pun
-core-community-only-set-permissions-hold = Kamu hanya dapat mengatur izin yang kamu miliki, untuk peran dan anggota di bawahmu
-core-community-syncing-swaps-permissions-set = Sinkronisasi menukar izin yang tidak dapat kamu atur; minta orang yang bisa
-core-community-change-who-see-private = Kamu tidak dapat mengubah siapa yang dapat melihat kanal privat ini: kamu sendiri tidak memiliki akses ke sana.
+core-community-only-set-permissions-hold = Hanya dapat mengatur izin yang dimiliki, untuk peran dan anggota berperan lebih rendah
+core-community-syncing-swaps-permissions-set = Sinkronisasi menukar izin yang tidak dapat diatur; minta orang yang bisa
+core-community-change-who-see-private = Tidak dapat mengubah siapa yang dapat melihat kanal privat ini: akun ini tidak memiliki akses ke sana.
 core-community-device-hold-channel-key = Perangkat ini tidak memegang kunci kanal itu
 core-community-active-signer-account = Penanda tangan aktif bukan akun ini
 core-community-roster-read-whole-no-key-delivered = Daftar anggota tidak dapat dibaca utuh; tidak ada kunci yang dikirim
@@ -354,19 +354,19 @@ core-community-already-uses-new-roles = Komunitas ini sudah menggunakan peran ba
 core-community-moves-new-roles-most = Komunitas hanya dapat pindah ke peran baru dengan maksimal { $max } kanal
 core-community-too-many-roles-carry = Terlalu banyak peran untuk dipindahkan
 core-community-the-control-plane-couldn-t-be = Control plane tidak dapat dibaca utuh; tidak ada yang diubah
-core-community-member-holds-permissions-their = Anggota ini memiliki izin yang tidak kamu miliki, jadi keputusan mereka tidak dapat dipertahankan; minta orang yang memilikinya
+core-community-member-holds-permissions-their = Anggota ini memiliki izin yang tidak dimiliki, jadi keputusan mereka tidak dapat dipertahankan; minta orang yang memilikinya
 core-community-member-decided-more-than = Anggota ini memutuskan lebih banyak dari yang dapat ditampung satu catatan; tidak ada yang diubah
 core-community-member-earlier-record-being = Catatan sebelumnya milik anggota ini tidak disajikan; tidak ada yang diubah, coba lagi sebentar lagi
 core-community-only-owner-sets-owner = Hanya pemilik yang dapat mengatur peran pemilik
 core-community-owner-holds-roles-only = Pemilik hanya memegang peran pada peran baru
-core-community-only-change-roles-members = Kamu hanya dapat mengubah peran anggota di bawahmu
-core-community-grant-beneath-own-role = Kamu tidak dapat memberikan "{ $role }": peran itu tidak berada di bawah perananmu
-core-community-remove-beneath-own-role = Kamu tidak dapat mencabut "{ $role }": peran itu tidak berada di bawah perananmu
+core-community-only-change-roles-members = Hanya dapat mengubah peran anggota berperan lebih rendah
+core-community-grant-beneath-own-role = Tidak dapat memberikan "{ $role }": peran itu tidak berada di bawah peran tertinggi sendiri
+core-community-remove-beneath-own-role = Tidak dapat mencabut "{ $role }": peran itu tidak berada di bawah peran tertinggi sendiri
 core-community-member-holds-most-roles = Satu anggota maksimal memiliki { $max } peran
-core-community-give-opens-access-someone = Kamu tidak dapat memberikan { $what }: ini membuka { $channels } yang tidak dapat kamu akses. Orang yang memiliki akses harus melakukannya, atau dapatkan akses terlebih dahulu.
+core-community-give-opens-access-someone = Tidak dapat memberikan { $what }: ini membuka { $channels } yang tidak dapat diakses. Orang yang memiliki akses harus melakukannya, atau dapatkan akses terlebih dahulu.
 core-community-member-current-grant-could = Pemberian peran terkini anggota ini tidak dapat diambil; coba lagi setelah relay menyajikan control plane
-core-community-editing-banlist-needs-ban = Mengedit daftar blokir memerlukan izin BAN
-core-community-you-do-not-outrank-a-member = Kamu tidak memiliki peringkat lebih tinggi dari anggota yang menjadi target blokir ini
+core-community-editing-banlist-needs-ban = Mengedit daftar cekal memerlukan izin Cekal Anggota
+core-community-you-do-not-outrank-a-member = Tidak memiliki peringkat lebih tinggi dari anggota yang menjadi target cekal ini
 core-community-private-channel-details-sealed = Detail kanal privat ini disegel dengan kunci yang tidak dimiliki perangkat ini
 core-community-history-read-full-try = Riwayat komunitas ini tidak dapat dibaca seluruhnya; coba lagi sebentar lagi
 
@@ -408,20 +408,20 @@ core-move-community-no-longer-held = Komunitas ini tidak lagi dipegang
 core-move-community-relays-changed-while = Relay komunitas berubah selama pemindahan ini, jadi tidak ada yang diumumkan; coba lagi
 core-move-none-current-relays-took = Tidak ada relay saat ini yang menerima pengumuman, jadi anggota tidak dapat mengetahui pemindahan dan tidak ada yang diubah ({ $error })
 core-move-take-announcement = { $relay } tidak menerima pengumuman ({ $error })
-core-move-updating-community-list = Memperbarui daftar komunitasmu
+core-move-updating-community-list = Memperbarui daftar komunitas
 
 ## Memposting di kanal komunitas.
 
-core-channel-join-calls-channel = Kamu tidak dapat bergabung dalam panggilan di kanal ini
+core-channel-join-calls-channel = Tidak dapat bergabung dalam panggilan di kanal ini
 core-channel-only-channel-writers-post = Hanya penulis kanal ini yang dapat memposting di sini
 
-## Membuka kunci dan mengenkripsi datamu.
+## Membuka kunci dan mengenkripsi data.
 
 core-crypto-account-changed-before-write = Akun berganti sebelum penulisan ini; kuncinya tidak lagi terbuka
 core-crypto-decryption-failed-wrong-key = Dekripsi gagal (kunci salah atau data rusak)
 core-crypto-account-key-derivation-from = Derivasi kunci akun ini berasal dari Vector yang lebih baru; perbarui untuk membukanya
 core-crypto-account-key-derivation-record = Catatan derivasi kunci akun ini rusak
-core-crypto-account-encryption-changed-while = Enkripsi akun ini berubah saat membuka kunci; masukkan PIN-mu lagi
+core-crypto-account-encryption-changed-while = Enkripsi akun ini berubah saat membuka kunci; masukkan PIN lagi
 core-crypto-incorrect-password = Kata sandi salah
 core-crypto-encryption-failed = Enkripsi gagal: { $error }
 core-crypto-file-too-large-encrypt = File terlalu besar untuk dienkripsi sebagai satu lampiran (lebih dari 64 GiB)
@@ -435,9 +435,9 @@ core-delete-account-changed-before-deletion = Akun berganti sebelum penghapusan 
 ## Paket emoji.
 
 core-emoji-pack-not-found-any = Paket tidak ditemukan di relay mana pun
-core-emoji-equip-most-packs-remove = Kamu dapat memasang maksimal { $max } paket. Hapus satu untuk menambah yang lain.
+core-emoji-equip-most-packs-remove = Dapat memasang maksimal { $max } paket. Hapus satu untuk menambah yang lain.
 core-emoji-pack-hold-most-emojis = Satu paket maksimal berisi { $max } emoji.
-core-emoji-cannot-delete-pack-own = Tidak dapat menghapus paket yang bukan milikmu
+core-emoji-cannot-delete-pack-own = Tidak dapat menghapus paket yang bukan miliknya
 core-emoji-account-swapped-during-reorder = Akun berganti saat mengurutkan ulang — dibatalkan
 
 ## Mengirim pesan dan file.
@@ -460,8 +460,8 @@ core-i2p-off-i2p-only = Mati (Hanya-I2P)
 core-i2p-no-outproxy-answering = Tidak ada outproxy yang menjawab
 core-i2p-through = Melalui { $name }
 core-i2p-not-used-yet = Belum digunakan
-core-i2p-reach-i2p-router-127 = Tidak dapat menjangkau router I2P-mu di 127.0.0.1:{ $port }.
-core-i2p-router-open-session = Routermu tidak dapat membuka sesi: { $error }
+core-i2p-reach-i2p-router-127 = Tidak dapat menjangkau router I2P di 127.0.0.1:{ $port }.
+core-i2p-router-open-session = Router tidak dapat membuka sesi: { $error }
 core-i2p-lost-i2p-session-reconnecting = Sesi I2P terputus. Menghubungkan kembali.
 core-i2p-refused-port = Port { $port } ditolak ({ $code })
 core-i2p-busy = Sibuk ({ $code })
@@ -471,10 +471,10 @@ core-i2p-no-router-answered-port = Tidak ada router yang menjawab di port { $por
 core-i2p-found-router-sam = Router ditemukan. SAM { $version }.
 core-i2p-no-router-answered-on-this-port = Tidak ada router yang menjawab di port ini.
 core-i2p-port-sam-bridge = Port ini bukan jembatan SAM.
-core-i2p-router-asks-sam-username = Routermu meminta nama pengguna dan kata sandi SAM.
-core-i2p-router-turned-down-sam = Routermu menolak nama pengguna atau kata sandi SAM.
-core-i2p-router-sam-too-old = SAM router-mu terlalu lama. Vector memerlukan 3.2 atau lebih baru.
-core-i2p-router-speaks-sam-vector = Routermu menggunakan SAM { $version }. Vector memerlukan 3.2 atau lebih baru.
+core-i2p-router-asks-sam-username = Router meminta nama pengguna dan kata sandi SAM.
+core-i2p-router-turned-down-sam = Router menolak nama pengguna atau kata sandi SAM.
+core-i2p-router-sam-too-old = SAM router terlalu lama. Vector memerlukan 3.2 atau lebih baru.
+core-i2p-router-speaks-sam-vector = Router menggunakan SAM { $version }. Vector memerlukan 3.2 atau lebih baru.
 core-i2p-looking = Mencari…
 core-i2p-tunnels = Tunnel
 core-i2p-ready = Siap
@@ -515,7 +515,7 @@ core-app-private-channel-no-key = Kanal privat ini belum memiliki kunci (menungg
 core-app-moderation-tools-require-concord = Alat moderasi memerlukan komunitas Concord v2
 core-app-policies-require-concord-v2 = Kebijakan memerlukan komunitas Concord v2
 core-app-policy-exceeds-maximum-document = Kebijakan melebihi ukuran dokumen maksimum
-core-app-none-relays-answered = Tidak ada relay-mu yang menjawab
+core-app-none-relays-answered = Tidak ada relay yang menjawab
 core-app-founding-requires-concord-v2 = Mendirikan ulang memerlukan komunitas Concord v2
 core-app-kicking-requires-concord-v2 = Mengeluarkan anggota memerlukan komunitas Concord v2
 core-app-pins-only-available-concord = Sematan hanya tersedia di komunitas Concord v2
@@ -560,20 +560,20 @@ core-embed-unsupported-nostr-event-kind = Event Nostr tidak didukung (kind { $ki
 ## Notifikasi saat pratinjau pesan disembunyikan.
 
 core-notify-sent-message = Mengirim pesan
-core-notify-sent-you-a-message = Mengirimimu pesan
+core-notify-sent-you-a-message = Mengirim pesan
 core-notify-new-message = Pesan baru
-core-notify-received-message = Kamu menerima pesan
+core-notify-received-message = Ada pesan baru
 
 ## Obrolan yang disematkan.
 
-core-pins-pin-up-chats-unpin = Kamu dapat menyematkan hingga { $max } obrolan — lepas sematan satu terlebih dahulu
+core-pins-pin-up-chats-unpin = Dapat menyematkan hingga { $max } obrolan — lepas sematan satu terlebih dahulu
 core-pins-chat-not-pinned = Obrolan itu tidak disematkan
 
-## Profilmu.
+## Profil.
 
-core-profile-relays-one-vector-read = Profilmu di relay bukan yang dapat dibaca Vector, jadi dibiarkan apa adanya
-core-profile-find-profile-relays = Tidak dapat menemukan profilmu di relay-mu
-core-profile-read-profile-from-relays = Tidak dapat membaca profilmu dari relay-mu
+core-profile-relays-one-vector-read = Profil di relay bukan yang dapat dibaca Vector, jadi dibiarkan apa adanya
+core-profile-find-profile-relays = Tidak dapat menemukan profil di relay
+core-profile-read-profile-from-relays = Tidak dapat membaca profil dari relay
 
 ## Rail komunitas dan foldernya.
 
@@ -597,19 +597,19 @@ core-expiry-message-already-expired = Pesan itu sudah kedaluwarsa
 ## Penanda tangan jarak jauh.
 
 core-signer-network-changed-try-again = Jaringan berubah. Coba lagi.
-core-signer-connected-yet = Penanda tanganmu belum terhubung.
+core-signer-connected-yet = Penanda tangan belum terhubung.
 core-signer-invalid-bunker-url = URL bunker tidak valid: { $error }
 
 ## Sematan menu mulai.
 
 core-start-pinned = Itu tidak dapat disematkan
-core-start-pins-were-arranged-newer = Sematanmu diatur oleh Vector yang lebih baru; perbarui untuk mengubahnya
+core-start-pins-were-arranged-newer = Sematan diatur oleh Vector yang lebih baru; perbarui untuk mengubahnya
 core-start-holds-up-pins = Menu Mulai menampung hingga { $max } sematan
 
-## Pengaturan yang disinkronkan antar perangkatmu.
+## Pengaturan yang disinkronkan antar perangkat.
 
 core-sync-archive-full-chats = Arsip penuh ({ $max } obrolan)
-core-sync-still-syncing-settings-try = Masih menyinkronkan pengaturanmu, coba lagi sebentar lagi
+core-sync-still-syncing-settings-try = Masih menyinkronkan pengaturan, coba lagi sebentar lagi
 core-sync-list-full-would-no = Daftar ini penuh: tidak akan muat lagi dalam satu event
 
 ## Tor: menghubungkan, bridge, dan layanan onion.
@@ -642,14 +642,14 @@ core-tor-waiting-tor-port-open = Menunggu Tor di port { $port }. Buka Tor Browse
 core-tor-waiting-tor-open-tor = Menunggu Tor. Buka Tor Browser atau jalankan tor.
 core-tor-vector-built-without-tor = Vector dibangun tanpa fitur `tor`.
 core-tor-install-via-brew-install = Instal lewat `brew install obfs4proxy`.
-core-tor-install-via-apt-install = Instal lewat `apt install obfs4proxy` (atau pengelola paket distro-mu).
+core-tor-install-via-apt-install = Instal lewat `apt install obfs4proxy` (atau pengelola paket distro).
 core-tor-download-obfs4proxy-exe-from = Unduh `obfs4proxy.exe` dari torproject.org dan tambahkan ke PATH.
 core-tor-obfs4-supported-android-yet = Obfs4 belum didukung di Android.
-core-tor-install-obfs4proxy-platform-add = Instal `obfs4proxy` untuk platformmu dan tambahkan ke PATH.
+core-tor-install-obfs4proxy-platform-add = Instal `obfs4proxy` untuk platform dan tambahkan ke PATH.
 core-tor-obfs4-bridges-configured-but = Bridge Obfs4 dikonfigurasi tetapi `obfs4proxy` (atau `lyrebird`) tidak ditemukan. { $hint }
 core-tor-not-running = Tor tidak berjalan
 
-## Memindahkan akunmu ke perangkat lain.
+## Memindahkan akun ke perangkat lain.
 
 core-transfer-code-look-right-number = Kode itu tampaknya salah. Kode berupa angka dan tiga kata, seperti 7-orbit-lemon-stage.
 core-transfer-one-code-words-check = "{ $word }" bukan salah satu kata kode. Periksa ejaannya.
@@ -661,18 +661,18 @@ core-transfer-another-device-tried-use = Perangkat lain mencoba menggunakan kode
 core-transfer-both-devices-signed-new = Kedua perangkat sudah masuk. Di perangkat baru, pilih Masuk dengan perangkat lain di layar masuk.
 core-transfer-neither-device-signed-signed = Tidak ada perangkat yang masuk. Di perangkat yang sudah masuk, buka Pengaturan dan pilih Masuk di perangkat lain.
 core-transfer-other-device-running-different = Perangkat lain menjalankan versi Vector yang berbeda. Perbarui keduanya lalu coba lagi.
-core-transfer-declined-other-device = Transfer ditolak di perangkat lainmu.
+core-transfer-declined-other-device = Transfer ditolak di perangkat lain.
 core-transfer-account-arrive-intact-nothing = Akun tidak tiba dengan utuh, jadi tidak ada yang disimpan. Coba lagi.
 core-transfer-number-entered-wrong-too = Angka dimasukkan salah terlalu sering. Mulai lagi.
 core-transfer-something-went-wrong-between = Terjadi masalah antar perangkat. Coba lagi.
 core-transfer-both-devices-same-side = Kedua perangkat berada di sisi transfer yang sama. Satu harus sudah masuk dan satunya baru.
-core-transfer-the-number-was-entered-wrong-too = Angka dimasukkan salah terlalu sering di perangkat lainmu. Mulai lagi.
-core-transfer-other-device-stopped-waiting = Perangkat lainmu berhenti menunggu. Mulai lagi.
-core-transfer-cancelled-other-device = Transfer dibatalkan di perangkat lainmu.
-core-transfer-lost-connection-relays-check = Koneksi ke relay terputus. Periksa koneksimu dan pastikan jam perangkat sudah benar.
-core-transfer-nothing-happened-while-transfer = Tidak ada aktivitas selama beberapa saat, jadi transfer dihentikan. Mulai lagi saat kamu siap.
+core-transfer-the-number-was-entered-wrong-too = Angka dimasukkan salah terlalu sering di perangkat lain. Mulai lagi.
+core-transfer-other-device-stopped-waiting = Perangkat lain berhenti menunggu. Mulai lagi.
+core-transfer-cancelled-other-device = Transfer dibatalkan di perangkat lain.
+core-transfer-lost-connection-relays-check = Koneksi ke relay terputus. Periksa koneksi dan pastikan jam perangkat sudah benar.
+core-transfer-nothing-happened-while-transfer = Tidak ada aktivitas selama beberapa saat, jadi transfer dihentikan. Mulai lagi saat siap.
 core-transfer-code-expired-start-again = Kode kedaluwarsa. Mulai lagi untuk mendapatkan yang baru.
-core-transfer-reach-relays-check-connection = Tidak dapat menjangkau relay. Periksa koneksimu lalu coba lagi.
+core-transfer-reach-relays-check-connection = Tidak dapat menjangkau relay. Periksa koneksi lalu coba lagi.
 
 ## Cara Vector terhubung: jaringan, alamat, dan statusnya.
 
@@ -681,7 +681,7 @@ core-network-enter-b32-i2p-address = Masukkan alamat .b32.i2p.
 core-network-enter-onion-address = Masukkan alamat .onion.
 core-network-addresses-supported-yet = Alamat { $kind } belum didukung.
 core-network-already-running = Sebuah jaringan sudah berjalan.
-core-network-add-up-8-outproxies = Kamu dapat menambahkan hingga 8 outproxy.
+core-network-add-up-8-outproxies = Dapat menambahkan hingga 8 outproxy.
 core-network-enter-name-up-32 = Masukkan nama hingga 32 karakter.
 core-network-enter-b32-i2p-i2p = Masukkan alamat .b32.i2p atau .i2p.
 core-network-outproxy-already-list = Outproxy ini sudah ada dalam daftar.
@@ -691,7 +691,7 @@ core-network-i2p-address = Alamat I2P
 core-network-vector-still-connecting = Vector masih menghubungkan.
 core-network-still-connecting = { $network } masih menghubungkan.
 core-network-cant-reach-tor = Tidak dapat menjangkau Tor di 127.0.0.1:{ $port }.
-core-network-i2p-name-router-address = Nama I2P ini tidak ada di buku alamat routermu. Gunakan alamat .b32.i2p-nya.
+core-network-i2p-name-router-address = Nama I2P ini tidak ada di buku alamat router. Gunakan alamat .b32.i2p-nya.
 core-network-i2p-address-online-right = Alamat I2P ini sedang tidak online.
 core-network-outproxy-reach-server = Outproxy { $name } tidak dapat menjangkau server ini.
 core-network-no-outproxy-here-allows = Tidak ada outproxy di sini yang mengizinkan port { $port }.
@@ -726,9 +726,9 @@ core-wallpaper-wallpapers-must-image-files = Wallpaper harus berupa file gambar.
 core-wallpaper-svg-too-complex-use = SVG itu terlalu rumit untuk dijadikan wallpaper.
 core-wallpaper-no-wallpaper-preview-publish = Tidak ada pratinjau wallpaper untuk dipublikasikan. Pilih gambar terlebih dahulu.
 core-wallpaper-upload-failed = Unggah wallpaper gagal: { $error }
-core-wallpaper-send-wallpaper-check-relays = Tidak dapat mengirim wallpaper. Pastikan relay yang kamu dan kontakmu gunakan bersama dapat dijangkau, lalu coba lagi. ({ $error })
+core-wallpaper-send-wallpaper-check-relays = Tidak dapat mengirim wallpaper. Pastikan relay yang digunakan bersama kontak bersama dapat dijangkau, lalu coba lagi. ({ $error })
 core-wallpaper-download-failed = Unduh wallpaper gagal: { $error }
-core-wallpaper-remove-wallpaper-check-relays = Tidak dapat menghapus wallpaper. Pastikan relay yang kamu dan kontakmu gunakan bersama dapat dijangkau, lalu coba lagi. ({ $error })
+core-wallpaper-remove-wallpaper-check-relays = Tidak dapat menghapus wallpaper. Pastikan relay yang digunakan bersama kontak bersama dapat dijangkau, lalu coba lagi. ({ $error })
 
 ## Yang dapat diminta Mini App.
 
@@ -740,17 +740,17 @@ core-permission-midi-devices = Perangkat MIDI
 core-permission-keep-screen = Biarkan Layar Menyala
 core-permission-speaker-selection = Pilihan Speaker
 core-permission-light-sensor = Sensor Cahaya
-core-permission-access-microphone-voice-chat = Mengakses mikrofonmu untuk obrolan suara atau perekaman
-core-permission-access-camera-video-calls = Mengakses kameramu untuk panggilan video atau foto
-core-permission-access-device-location = Mengakses lokasi perangkatmu
-core-permission-read-text-from-clipboard = Membaca teks dari papan klipmu
-core-permission-copy-text-clipboard = Menyalin teks ke papan klipmu
+core-permission-access-microphone-voice-chat = Mengakses mikrofon untuk obrolan suara atau perekaman
+core-permission-access-camera-video-calls = Mengakses kamera untuk panggilan video atau foto
+core-permission-access-device-location = Mengakses lokasi perangkat
+core-permission-read-text-from-clipboard = Membaca teks dari papan klip
+core-permission-copy-text-clipboard = Menyalin teks ke papan klip
 core-permission-enter-fullscreen-mode = Masuk ke mode layar penuh
 core-permission-automatically-play-audio-video = Memutar audio dan video secara otomatis
-core-permission-capture-screen-window = Menangkap layar atau jendelamu
+core-permission-capture-screen-window = Menangkap layar atau jendela
 core-permission-connect-midi-instruments-controllers = Terhubung ke instrumen dan pengontrol MIDI
 core-permission-play-video-floating-window = Memutar video di jendela mengambang
-core-permission-prevent-screen-from-sleeping = Mencegah layarmu tertidur
+core-permission-prevent-screen-from-sleeping = Mencegah layar tertidur
 core-permission-choose-which-speaker-use = Memilih speaker yang digunakan untuk audio
 core-permission-detect-device-acceleration-movement = Mendeteksi akselerasi dan gerakan perangkat
 core-permission-detect-device-rotation-orientation = Mendeteksi rotasi dan orientasi perangkat

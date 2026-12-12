@@ -39,7 +39,7 @@ msg-delete-failed = Échec de la suppression
 msg-edit-failed = Échec de la modification
 msg-retry-impossible = Impossible de réessayer
 msg-retry-file-missing = Ce fichier n’est plus sur cet appareil. Joignez-le à nouveau pour l’envoyer.
-msg-react-denied = Vous ne pouvez pas réagir dans ce salon
+msg-react-denied = Vous ne pouvez pas réagir dans ce canal
 msg-react-not-sent = Réaction non envoyée : { $error }
 msg-not-sent = Non envoyé : { $error }
 msg-accept-to-download = Acceptez la demande pour télécharger des fichiers
@@ -51,7 +51,7 @@ msg-jump-unshown = Ce message ne peut pas être affiché
 msg-jump-not-local = Ce message n’est pas dans votre historique local
 
 msg-bar-retry-why = Réessayer l’envoi. { $why }
-msg-bar-delete-failed = Supprimer le message échoué
+msg-bar-delete-failed = Supprimer le message en échec
 msg-bar-react = Ajouter une réaction
 msg-bar-delete = Supprimer le message
 msg-bar-delete-limited = Supprimer le message (limité)

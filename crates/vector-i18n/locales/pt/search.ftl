@@ -3,9 +3,9 @@
 search-placeholder = Pesquisar mensagens
 search-placeholder-in = Pesquisar em { $chat }
 search-placeholder-everything = Pesquisar conversas e mensagens
-search-indexing = A ler as tuas mensagens…
+search-indexing = A ler as suas mensagens…
 search-none = Sem resultados
-search-none-hint = Tenta menos palavras ou retira um filtro.
+search-none-hint = Tente menos palavras ou retire um filtro.
 search-results = { $count ->
     [one] { $count } resultado
     [many] { $count } de resultados
@@ -47,7 +47,7 @@ search-filter-date = Data
 search-recent-chats = Conversas recentes
 search-recent-people = Pessoas
 search-all-channels = Todos os canais
-search-pick-dates = Escolher datas num calendário
+search-pick-dates = Escolhar datas num calendário
 search-places = Conversas
 search-messages = Mensagens
 search-see-all = Ver todos os { $count }

@@ -23,8 +23,8 @@ channel-name = Nama Kanal
 channel-category-name = Nama Kategori
 channel-duplicate-note = Pengaturan dan izin yang sama, riwayat baru.
 channel-private = Kanal Privat
-channel-private-text = Hanya anggota dan peran yang kamu izinkan yang dapat melihatnya.
-channel-private-voice = Hanya anggota dan peran yang kamu izinkan yang dapat bergabung.
+channel-private-text = Hanya anggota dan peran yang diizinkan yang dapat melihatnya.
+channel-private-voice = Hanya anggota dan peran yang diizinkan yang dapat bergabung.
 
 ## Nama saran, di kolom nama yang kosong
 

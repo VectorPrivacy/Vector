@@ -46,7 +46,7 @@ copy-id-role = Copier l’ID du rôle
     .done = ID du rôle copié
 copy-id-community = Copier l’ID de la communauté
     .done = ID de la communauté copié
-copy-id-channel = Copier l’ID du salon
+copy-id-channel = Copier l’ID du canal
     .done = ID du canal copié
 
 ## Lengths of time

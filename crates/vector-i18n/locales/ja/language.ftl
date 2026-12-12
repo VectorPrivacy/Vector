@@ -21,3 +21,8 @@ language-not-listed = まだダウンロードできません
 language-offer = Vectorは <b>{ $name }</b> で利用できます。切り替えますか？
 language-offer-switch = 切り替える
 language-offer-dismiss = いいえ
+
+## First launch, before the welcome screen, while the system's language downloads
+
+language-setup = Vectorを<b>{ $name }</b>で設定中
+language-setup-done = Vectorを<b>{ $name }</b>で使えるようになりました

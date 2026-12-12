@@ -5,7 +5,7 @@
 community-settings-page-overview = Ikhtisar
 community-settings-page-relays = Relay
 community-settings-page-roles = Peran
-community-settings-page-bans = Blokir
+community-settings-page-bans = Cekal
 community-settings-page-audit = Log Audit
 
 ## Sections
@@ -24,8 +24,8 @@ community-settings-section-relay-list = Relay Hosting
     .keys = relay server hosting jaringan nostr
 community-settings-section-voice-relays = Relay Suara
     .keys = relay suara iroh panggilan audio voice relays calls
-community-settings-section-ban-list = Anggota yang Diblokir
-    .keys = blokir diblokir buka blokir dikeluarkan ban banned unban blocked removed
+community-settings-section-ban-list = Anggota yang Dicekal
+    .keys = cekal dicekal cabut cekal dikeluarkan ban banned unban blocked removed
 community-settings-section-audit-list = Log Audit
     .keys = log audit riwayat perubahan tindakan siapa kapan catatan history changes actions
 
@@ -71,16 +71,16 @@ community-settings-voice-relays-lede = Kanal suara terhubung lewat relay ini, te
 ## Bans
 
 community-settings-no-matches = Tidak ada yang cocok.
-community-settings-no-bans = Tidak ada yang diblokir dari komunitas ini.
+community-settings-no-bans = Tidak ada yang dicekal dari komunitas ini.
 community-settings-select-all = Pilih semua ({ $count })
 community-settings-deselect-all = Batalkan semua ({ $count })
 community-settings-select-matches = Pilih yang cocok ({ $count })
 community-settings-deselect-matches = Batalkan yang cocok ({ $count })
-community-settings-bans-lede = Anggota yang diblokir dibungkam di seluruh komunitas ini dan tidak bisa bergabung kembali sampai blokirnya dibuka.
+community-settings-bans-lede = Anggota yang dicekal dibungkam di seluruh komunitas ini dan tidak bisa bergabung kembali sampai cekalnya dicabut.
 community-settings-bans-count = { $count } dari { $max }
-community-settings-unban-all = Buka Semua Blokir
-community-settings-unban = Buka Blokir { $count }
-community-settings-unbanning = Membuka blokir { $count }...
+community-settings-unban-all = Cabut Semua Cekal
+community-settings-unban = Cabut Cekal { $count }
+community-settings-unbanning = Mencabut cekal { $count }...
 community-settings-selected = { $count } anggota dipilih
 community-settings-clear = Bersihkan
 
@@ -98,7 +98,7 @@ community-settings-audit-lede = Setiap perubahan pada komunitas ini, ditandatang
 
 community-settings-saving-progress = Menyimpan { $percent }%
 community-settings-saving = Menyimpan...
-community-settings-save-before-closing = Simpan atau atur ulang perubahanmu sebelum menutup
+community-settings-save-before-closing = Simpan atau atur ulang perubahan sebelum menutup
 community-settings-unsaved = Ada perubahan yang belum disimpan
 community-settings-reset = Atur Ulang
 community-settings-save = Simpan Perubahan
@@ -124,7 +124,7 @@ community-settings-leave-failed = Gagal Keluar
 ## Relays
 
 community-settings-auth-title = Relay ini memakai AUTH
-community-settings-auth-text = Relay AUTH meminta setiap aplikasi masuk dengan kunci Nostr-nya. Vector masuk sebagai kamu, sehingga relay bisa mengaitkan npub-mu dengan komunitas ini setiap kali kamu terhubung. Tanpa AUTH, relay hanya melihat komunitas ini lewat kunci anonim Concord.
+community-settings-auth-text = Relay AUTH meminta setiap aplikasi masuk dengan kunci Nostr-nya. Vector masuk dengan identitas akun ini, sehingga relay bisa mengaitkan npub dengan komunitas ini setiap kali terhubung. Tanpa AUTH, relay hanya melihat komunitas ini lewat kunci anonim Concord.
 
     Untuk koneksi lebih cepat dan privasi lebih baik, gunakan relay tanpa AUTH.
 community-settings-relays-max = Maksimal { $max } relay.
@@ -137,7 +137,7 @@ community-settings-move-anyway = Tetap Pindah
 community-settings-moving = Pindah ke relay baru
 community-settings-moved = Semua orang akan mengikuti komunitas ke relay barunya
 community-settings-moved-gaps = Sudah pindah, dengan beberapa bagian hilang
-community-settings-unban-failed = Gagal membuka blokir
+community-settings-unban-failed = Gagal mencabut cekal
 community-settings-report-copied = Laporan Sinkronisasi disalin
 community-settings-report-unread = Laporan tidak bisa dibaca.
 community-settings-audit-unread = Log audit tidak bisa dibaca.

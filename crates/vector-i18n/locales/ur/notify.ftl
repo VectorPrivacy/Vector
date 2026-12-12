@@ -2,7 +2,7 @@
 
 notify-new-message = نیا پیغام
 notify-someone = کوئی
-notify-you-have-a-new-message = آپ کا نیا پیغام آیا ہے
+notify-you-have-a-new-message = آپ کو نیا پیغام ملا ہے
 notify-web-offer-text = جب Vector پس منظر میں ہو تو پیغام آنے پر یہ آپ کو مطلع کر سکتا ہے۔<br><br>آپ یہ بعد میں ترتیبات میں بدل سکتے ہیں۔
 notify-web-allow = اجازت دیں
 

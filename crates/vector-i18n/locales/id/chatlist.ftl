@@ -40,7 +40,7 @@ chats-preview-sent = Mengirim { $kind }
 # Stands in for a community invite link.
 chats-preview-invite = Undangan Komunitas
 # The last message was yours. $body is the preview, which may hold emoji and mentions.
-chats-preview-mine = Kamu: { $body }
+chats-preview-mine = Saya: { $body }
 
 ## How long ago a chat was active, in its row: short forms
 
@@ -78,9 +78,9 @@ chats-new-message = Pesan Baru
 chats-new-community = Komunitas Baru
 chats-tab-messages = Pesan
 chats-tab-requests = Permintaan
-chats-requests-empty = Orang baru yang mengirim pesan kepadamu muncul di sini.
+chats-requests-empty = Orang baru yang mengirim pesan muncul di sini.
 chats-get-started = Mulai
-chats-get-started-text = Buat chat pribadi pertamamu.
+chats-get-started-text = Buat chat pribadi pertama.
 
 ## The empty main pane
 

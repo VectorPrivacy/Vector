@@ -28,3 +28,6 @@ language-not-listed = Он пока не готов к скачиванию
 language-offer = Vector доступен на языке: <b>{ $name }</b>. Переключиться?
 language-offer-switch = Переключить
 language-offer-dismiss = Нет, спасибо
+
+language-setup = Vector настраивается на языке: <b>{ $name }</b>
+language-setup-done = Vector готов на языке: <b>{ $name }</b>

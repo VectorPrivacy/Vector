@@ -16,7 +16,7 @@ voice-muted-by-mod = Dibisukan oleh moderator
 voice-deafened = Suara masuk dimatikan
 voice-deafened-by-mod = Suara masuk dimatikan oleh moderator
 voice-live = Langsung
-voice-you = Kamu
+voice-you = Saya
 voice-stage-compact = Tampilkan wajah saja
 voice-stage-minimise = Ringkas jadi satu baris
 voice-stage-expand = Tampilkan seluruh panggilan
@@ -34,14 +34,14 @@ voice-mute-key = Bisukan ({ $key })
 voice-unmute-key = Bunyikan ({ $key })
 voice-deafen-key = Matikan suara masuk ({ $key })
 voice-undeafen-key = Nyalakan suara masuk ({ $key })
-voice-camera-turn-off = Matikan kameramu
-voice-camera-turn-on = Nyalakan kameramu
-voice-screen-stop = Berhenti membagikan layarmu
-voice-screen-share = Bagikan layarmu
+voice-camera-turn-off = Matikan kamera
+voice-camera-turn-on = Nyalakan kamera
+voice-screen-stop = Berhenti membagikan layar
+voice-screen-share = Bagikan layar
 voice-leave = Tinggalkan panggilan
 voice-join = Gabung Suara
 voice-joining = Bergabung…
-voice-your-screen = Layarmu
+voice-your-screen = Layar
 voice-their-screen = Layar { $name }
 voice-smaller = Lebih kecil
 voice-bigger = Lebih besar
@@ -50,19 +50,19 @@ voice-nobody = Belum ada siapa pun di sini
 voice-in-call = { $count ->
    *[other] { $count } dalam panggilan
 }
-voice-sharing = Membagikan layarmu
+voice-sharing = Membagikan layar
 voice-sharing-watched = { $count ->
-   *[other] Membagikan layarmu · { $count } menonton
+   *[other] Membagikan layar · { $count } menonton
 }
-voice-no-mic = Tidak ada akses mikrofon: yang lain tidak dapat mendengarmu
-voice-unstable = Koneksimu tidak stabil
-voice-unstable-tip = Sebagian besar tautanmu lambat atau kehilangan paket
+voice-no-mic = Tidak ada akses mikrofon: yang lain tidak dapat mendengar
+voice-unstable = Koneksi tidak stabil
+voice-unstable-tip = Sebagian besar tautan lambat atau kehilangan paket
 voice-no-audio = Tanpa audio
 voice-waiting = Menunggu yang lain · { $time }
 voice-in-call-time = { $count ->
    *[other] { $count } dalam panggilan · { $time }
 }
 voice-fallback-name = Suara
-voice-here-you = Kamu sedang dalam panggilan suara di sini
+voice-here-you = Sedang dalam panggilan suara di sini
 voice-here-someone = Seseorang sedang dalam panggilan suara
 voice-restore = Kembali ke kanal (Esc)

@@ -6,7 +6,7 @@ start-accounts = Аккаунты
 start-profile = Профиль
 start-chat = Чат
 start-bookmarks = Закладки
-start-miniapps = Мини‑приложения
+start-miniapps = Мини-приложения
 start-settings = Настройки
 
 ## A search result's or pin's kind, under its name
@@ -16,8 +16,8 @@ start-kind-app = Vector
 start-kind-settings = Настройки
 start-kind-settings-page = Настройки › { $page }
 start-kind-messages = Сообщения
-start-kind-miniapps = Мини‑приложения
-start-kind-miniapp = Мини‑приложение
+start-kind-miniapps = Мини-приложения
+start-kind-miniapp = Мини-приложение
 start-kind-community = Сообщество
 start-kind-you = Вы
 start-kind-person = Человек
@@ -40,10 +40,10 @@ start-you = Вы
 start-results = Результаты
 start-add-pins = Закрепить
 start-no-results = Ничего не найдено по запросу <b>«{ $query }»</b>
-    .hint = Попробуйте имя, сообщество, мини‑приложение или настройку.
+    .hint = Попробуйте имя, сообщество, мини-приложение или настройку.
     .action = Искать в App Store
 start-nothing-to-pin = Нечего закрепить по запросу <b>«{ $query }»</b>
-    .hint = Закрепите мини‑приложение, чат, сообщество или раздел настроек.
+    .hint = Закрепите мини-приложение, чат, сообщество или раздел настроек.
 start-message = Написать
 
 ## Buttons

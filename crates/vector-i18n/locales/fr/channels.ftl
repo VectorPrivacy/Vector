@@ -22,5 +22,5 @@ channel-private-text = Seuls les membres et les rôles que vous autorisez peuven
 channel-private-voice = Seuls les membres et les rôles que vous autorisez peuvent le rejoindre.
 
 channel-placeholder-category = Nouvelle catégorie
-channel-placeholder-voice = Salon
+channel-placeholder-voice = Canal
 channel-placeholder-text = nouveau-canal

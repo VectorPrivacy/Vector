@@ -50,7 +50,7 @@ system-via-tip = { $name } का इन्वाइट लिंक
 compose-lock-blocked = मैसेज भेजने के लिए अनब्लॉक करें
 compose-lock-dissolved = यह कम्युनिटी भंग कर दी गई है।
 compose-lock-no-permission = आप इस चैनल में मैसेज नहीं भेज सकते
-compose-lock-key-pending = यहाँ पोस्ट करने की आपकी की (key) रास्ते में है
+compose-lock-key-pending = यहाँ पोस्ट करने की आपकी कुंजी रास्ते में है
 compose-lock-timed-out = आप { $until } तक टाइमआउट में हैं
 
 chat-end-blocked = ब्लॉक किया गया: आपको उनसे नए मैसेज नहीं मिलेंगे

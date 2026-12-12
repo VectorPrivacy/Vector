@@ -9,22 +9,22 @@
 command-text-arg = Pesan yang akan diwarnai
 command-message-arg = Teks sebelum pesan
 # $colours is "colours" or "colors".
-command-rainbow = Kirim pesanmu dengan warna pelangi
+command-rainbow = Kirim pesan dengan warna pelangi
 # $colour is "colour" or "color".
-command-gradient = Ubah warna pesanmu secara bertahap dari satu warna ke warna lain
+command-gradient = Ubah warna pesan secara bertahap dari satu warna ke warna lain
 # $colour is "colour" or "color".
 command-gradient-from = Warna awal: nama atau #hex
 # $colour is "colour" or "color".
 command-gradient-to = Warna akhir: nama atau #hex
 # $colour is "colour" or "color".
-command-colour = Kirim pesanmu dalam satu warna
+command-colour = Kirim pesan dalam satu warna
 # $colour is "colour" or "color".
 command-colour-arg = Warnanya: nama atau #hex
 command-time = Waktu yang dilihat semua orang di zona waktunya sendiri
 # The examples are typed in English, which is what Vector reads, so keep them as they are.
 command-time-arg = Seperti “friday 8pm” atau “in 2 hours”
 # $face is a text face, like ¯\_(ツ)_/¯.
-command-face = Tambahkan { $face } ke pesanmu
+command-face = Tambahkan { $face } ke pesan
 command-coinflip = Lempar koin: gambar atau angka
 # Sent into the chat. ** makes the result bold.
 command-coinflip-heads = 🪙 Lempar koin: **Gambar**

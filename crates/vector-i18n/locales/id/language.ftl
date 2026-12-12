@@ -24,3 +24,6 @@ language-not-listed = Belum siap diunduh
 language-offer = Vector tersedia dalam <b>{ $name }</b>. Ganti?
 language-offer-switch = Ganti
 language-offer-dismiss = Tidak, Terima Kasih
+
+language-setup = Menyiapkan Vector dalam <b>{ $name }</b>
+language-setup-done = Vector siap dalam <b>{ $name }</b>

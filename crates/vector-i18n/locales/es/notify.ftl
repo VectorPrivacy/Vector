@@ -30,4 +30,4 @@ notify-mute-hours = { $count ->
     [many] Durante { $count } de horas
    *[other] Durante { $count } horas
 }
-notify-mute-forever = Hasta que lo reactive
+notify-mute-forever = Hasta que lo reactives

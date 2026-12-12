@@ -20,7 +20,7 @@ core-upload-rate-limiting-try-again = { $host } te está limitando la velocidad;
 core-upload-is-rate-limiting-you-try-again = { $host } te está limitando la velocidad; inténtalo de nuevo en breve.
 core-upload-out-space = { $host } se ha quedado sin espacio.
 core-upload-blocked-file = { $host } ha bloqueado este archivo.
-core-upload-vector-checking-time-relays = Vector está comprobando la hora con tus relays; inténtalo de nuevo en un momento.
+core-upload-vector-checking-time-relays = Vector está comprobando la hora con tus relés; inténtalo de nuevo en un momento.
 core-upload-turn-decentralised-clock-settings = Activa el Reloj descentralizado en Ajustes, o configura el reloj de este dispositivo para que se actualice automáticamente.
 core-upload-rejected-upload-signature-timestamp = { $host } rechazó la marca de tiempo de la firma de la subida: puede que el reloj de este dispositivo esté mal.
 core-upload-rejected-upload-authorization = { $host } rechazó la autorización de la subida ({ $detail }).
@@ -253,11 +253,11 @@ core-raid-long-standing-active-member = Miembro activo de larga data
 core-raid-varied-conversation-history = Historial de conversación variado
 
 core-community-svg-supported-community-icons = No se admite SVG para los iconos ni los banners de las comunidades
-core-community-relay-stopped-answering = El relay dejó de responder
+core-community-relay-stopped-answering = El relé dejó de responder
 core-community-still-connecting-wait-moment = { $network } sigue conectándose. Espera un momento e inténtalo de nuevo.
-core-community-none-community-relays-reachable = Ninguno de los relays de esta comunidad es accesible en { $network }.
-core-community-no-relay-accepted-event = Ningún relay aceptó el evento
-core-community-no-relay-accepted-the-event-within = Ningún relay aceptó el evento en { $seconds } s
+core-community-none-community-relays-reachable = Ninguno de los relés de esta comunidad es accesible en { $network }.
+core-community-no-relay-accepted-event = Ningún relé aceptó el evento
+core-community-no-relay-accepted-the-event-within = Ningún relé aceptó el evento en { $seconds } s
 core-community-only-community-staff-hold = Solo el equipo de la comunidad tiene la clave de escritura de esta comunidad; pide a un administrador que vuelva a enviar tu promoción
 core-community-already-invite-link-labeled = Ya tienes un enlace de invitación con la etiqueta “{ $label }”. Elige otra etiqueta.
 core-community-needs-permission = { $action } necesita el permiso { $permission }
@@ -289,7 +289,7 @@ core-community-copy-invite-list-read = No se pudo leer una copia de tu lista de 
 core-community-channel-pins-sealed-under = Los mensajes fijados de este canal están sellados con una clave que no tienes; fijar uno los borraría
 core-community-channel-already-holds-pins = Este canal ya tiene { $max } mensajes fijados; desfija uno primero
 core-community-message-not-found-device = Mensaje no encontrado en el historial de este dispositivo
-core-community-message-wrap-no-longer = Los relays de esta comunidad ya no sirven el envoltorio del mensaje
+core-community-message-wrap-no-longer = Los relés de esta comunidad ya no sirven el envoltorio del mensaje
 core-community-message-from-key-epoch = Ese mensaje es de una época de clave que este dispositivo ya no tiene
 core-community-message-seal-form-cannot = La forma de sello de este mensaje no se puede fijar
 core-community-message-proof-did-not = La prueba de este mensaje no se verificó
@@ -298,10 +298,10 @@ core-community-no-invite-list-found = No se encontró ninguna lista de invitacio
 core-community-control-plane-read-whole = No se pudo leer el plano de control completo
 core-community-invite-expired = Esta invitación ha caducado
 core-community-invite-link-been-revoked = Este enlace de invitación ha sido revocado
-core-community-invite-bundle-not-found = Paquete de invitación no encontrado en los relays
-core-community-timed-out-here-until = Estás en pausa aquí hasta { $time }
+core-community-invite-bundle-not-found = Paquete de invitación no encontrado en los relés
+core-community-timed-out-here-until = Estás aislado temporalmente aquí hasta { $time }
 core-community-not-authorized-kick-member = No tienes autorización para expulsar a este miembro
-core-community-only-time-out-members = Solo puedes poner en pausa a miembros por debajo de ti, con Poner en pausa a miembros
+core-community-only-time-out-members = Solo puedes aislar temporalmente a miembros por debajo de ti, con Aislar temporalmente a miembros
 core-community-nickname-hold-line-breaks = Un apodo no puede contener saltos de línea ni caracteres de control
 core-community-nickname-most-characters = Un apodo puede tener como máximo { $max } caracteres
 core-community-change-nickname-here = No puedes cambiar tu apodo aquí
@@ -317,11 +317,11 @@ core-community-founding-requires-ban-permission = Volver a fundar requiere el pe
 core-community-control-plane-too-deep = El plano de control de la comunidad es demasiado profundo para leerlo entero ahora; se detuvo la refundación para que no quede ningún miembro atrás.
 core-community-do-member = No puedes hacer eso con este miembro
 core-community-move-them-voice-channel = Pásalo a un canal de voz
-core-community-banned-from-community = Estás bloqueado en esta comunidad
+core-community-banned-from-community = Estás baneado de esta comunidad
 core-community-fragment-would-not-open = Un fragmento no se pudo abrir y podría ser la copia más reciente: se rechaza escribir
-core-community-no-relay-we-write = Ningún relay en el que escribimos respondió a la lectura
+core-community-no-relay-we-write = Ningún relé en el que escribimos respondió a la lectura
 core-community-hold-fragments-refusing-rewrite = Tenemos { $count } de { $total } fragmentos: se rechaza reescribir un conjunto que no hemos leído por completo
-core-community-tombstone-published-but-relays = La lápida se publicó pero no está en los relays
+core-community-tombstone-published-but-relays = La lápida se publicó pero no está en los relés
 core-community-admin-rights-synced-device = Tus permisos de administrador aún no están sincronizados en este dispositivo: vuelve a abrir la comunidad e inténtalo de nuevo
 core-community-founded-mid-action-epoch = La comunidad se refundó durante la acción (época { $old } -> { $new }); inténtalo de nuevo
 core-community-hold-community-staff-write = No tienes la clave de escritura del equipo de esta comunidad, así que aún no puedes promover a miembros al equipo
@@ -329,7 +329,7 @@ core-community-held-staff-write-key = La clave de escritura del equipo guardada 
 core-community-only-community-owner-grant = Solo el propietario de la comunidad puede conceder @admin
 core-community-only-community-owner-revoke = Solo el propietario de la comunidad puede revocar @admin
 core-community-managing-roles-needs-manage = Gestionar roles requiere el permiso Gestionar roles
-core-community-role-current-state-could = No se pudo obtener el estado actual de este rol; inténtalo de nuevo cuando los relays sirvan el plano de control
+core-community-role-current-state-could = No se pudo obtener el estado actual de este rol; inténtalo de nuevo cuando los relés sirvan el plano de control
 core-community-holds-most-roles = Una comunidad admite como máximo { $max } roles
 core-community-there-no-room-beneath = No hay espacio por debajo de tu rol para uno nuevo; reordena primero los roles
 core-community-give-role-permissions-hold = No puedes dar a un rol permisos que no tienes
@@ -369,25 +369,25 @@ core-community-grant-beneath-own-role = No puedes conceder "{ $role }": no está
 core-community-remove-beneath-own-role = No puedes quitar "{ $role }": no está por debajo de tu propio rol
 core-community-member-holds-most-roles = Un miembro puede tener como máximo { $max } roles
 core-community-give-opens-access-someone = No puedes dar { $what }: abre { $channels } a los que no tienes acceso. Tiene que hacerlo alguien con acceso, o consigue acceso primero.
-core-community-member-current-grant-could = No se pudo obtener la concesión actual de este miembro; inténtalo de nuevo cuando los relays sirvan el plano de control
-core-community-editing-banlist-needs-ban = Editar la lista de bloqueados requiere el permiso BAN
+core-community-member-current-grant-could = No se pudo obtener la concesión actual de este miembro; inténtalo de nuevo cuando los relés sirvan el plano de control
+core-community-editing-banlist-needs-ban = Editar la lista de baneos requiere el permiso BAN
 core-community-you-do-not-outrank-a-member = No estás por encima de un miembro al que apunta este bloqueo
 core-community-private-channel-details-sealed = Los detalles de este canal privado están sellados con una clave que este dispositivo no tiene
 core-community-history-read-full-try = No se pudo leer el historial de esta comunidad por completo; inténtalo de nuevo en un momento
 
-core-move-relay-address = { $address } no es una dirección de relay
-core-move-community-needs-least-one = Una comunidad necesita al menos un relay
-core-move-community-lists-most-relays = Una comunidad puede listar como máximo { $max } relays
+core-move-relay-address = { $address } no es una dirección de relé
+core-move-community-needs-least-one = Una comunidad necesita al menos un relé
+core-move-community-lists-most-relays = Una comunidad puede listar como máximo { $max } relés
 core-move-answer = { $relay } no respondió
 core-move-account-changed-during-move = La cuenta cambió durante el traslado
 core-move-accept-which-concord-community = { $relay } no acepta { $what }, que una comunidad Concord necesita, así que no se cambió nada. Dijo: { $error }
-core-move-rate-limiting-check-relay = Estaba limitando la velocidad de la comprobación, y un relay que descarta lo que acepta bajo carga perdería las publicaciones de esta comunidad cuando esté ocupado.
+core-move-rate-limiting-check-relay = Estaba limitando la velocidad de la comprobación, y un relé que descarta lo que acepta bajo carga perdería las publicaciones de esta comunidad cuando esté ocupado.
 core-move-said-saved-test-but = { $relay } dijo que guardó una prueba de { $what } pero no la devuelve, así que no se cambió nada.{ $load }
 core-move-only-reached-over-device = { $relay } solo es accesible mediante { $kind }, y este dispositivo no está usando { $kind } ahora, así que no se pudo comprobar y no se cambió nada.
 core-move-checking = Comprobando { $relay }
 core-move-checking-relays = Comprobando { $count ->
-    [one] { $count } relay
-   *[other] { $count } relays
+    [one] { $count } relé
+   *[other] { $count } relés
 }
 core-move-copying-message-history-far = Copiando el historial de mensajes ({ $count } hasta ahora)
 core-move-refused-some-message-history = { $relay } rechazó parte del historial de mensajes ({ $error })
@@ -395,24 +395,24 @@ core-move-catching-up-anything-posted = Poniéndose al día con lo publicado mie
 core-move-channel-histories-read-whole = { $count ->
     [one] { $count } historial de canal no se pudo leer
    *[other] { $count } historiales de canales no se pudieron leer
-} completo desde los relays antiguos, así que puede que falten publicaciones antiguas en los nuevos
-core-move-reading-community-from-relays = Leyendo la comunidad desde sus relays
-core-move-none-relays-could-read = No se pudo leer ninguno de sus relays
+} completo desde los relés antiguos, así que puede que falten publicaciones antiguas en los nuevos
+core-move-reading-community-from-relays = Leyendo la comunidad desde sus relés
+core-move-none-relays-could-read = No se pudo leer ninguno de sus relés
 core-move-read-end = No se pudo leer { $relay } hasta el final
 core-move-read-whole = No se pudo leer completo
 core-move-community-rules-read-full = Las reglas de esta comunidad no se pudieron leer por completo ({ $error }), así que no se cambió nada.
 core-move-parts-community-history-read = { $count ->
     [one] { $count } parte del historial de la comunidad no se pudo leer
    *[other] { $count } partes del historial de la comunidad no se pudieron leer
-} completa desde sus relays antiguos
+} completa desde sus relés antiguos
 core-move-copying-community-structure = Copiando la estructura de la comunidad
 core-move-accept-all-community-events = { $relay } no aceptó todos los eventos de la comunidad, así que no se cambió nada. Dijo: { $error }
 core-move-confirming-holds = Confirmando que { $relay } lo guarda
 core-move-accepted-community-events-but = { $relay } aceptó los eventos de la comunidad pero no los devuelve todos, así que no se cambió nada.
 core-move-announcing-move = Anunciando el traslado
 core-move-community-no-longer-held = Esta comunidad ya no está guardada
-core-move-community-relays-changed-while = Los relays de la comunidad cambiaron mientras se hacía este traslado, así que no se anunció nada; inténtalo de nuevo
-core-move-none-current-relays-took = Ninguno de los relays actuales aceptó el anuncio, así que los miembros no podrían enterarse del traslado y no se cambió nada ({ $error })
+core-move-community-relays-changed-while = Los relés de la comunidad cambiaron mientras se hacía este traslado, así que no se anunció nada; inténtalo de nuevo
+core-move-none-current-relays-took = Ninguno de los relés actuales aceptó el anuncio, así que los miembros no podrían enterarse del traslado y no se cambió nada ({ $error })
 core-move-take-announcement = { $relay } no aceptó el anuncio ({ $error })
 core-move-updating-community-list = Actualizando tu lista de comunidades
 
@@ -432,18 +432,18 @@ core-crypto-file-changed-while-being = El archivo cambió mientras se enviaba. V
 
 core-delete-account-changed-before-deletion = La cuenta cambió antes de firmar la eliminación
 
-core-emoji-pack-not-found-any = Paquete no encontrado en ningún relay
+core-emoji-pack-not-found-any = Paquete no encontrado en ningún relé
 core-emoji-equip-most-packs-remove = Puedes equipar como máximo { $max } paquetes. Quita uno para añadir otro.
 core-emoji-pack-hold-most-emojis = Un paquete puede contener como máximo { $max } emojis.
 core-emoji-cannot-delete-pack-own = No puedes eliminar un paquete que no es tuyo
 core-emoji-account-swapped-during-reorder = La cuenta cambió durante la reordenación: se canceló
 
-core-send-too-large-send-once = Demasiado grande para enviar: { $size } una vez cifrado, los relays aceptan como máximo 64 KB
+core-send-too-large-send-once = Demasiado grande para enviar: { $size } una vez cifrado, los relés aceptan como máximo 64 KB
 core-send-read-file = No se pudo leer el archivo: { $error }
 core-send-upload-failed = Falló la subida:
 core-send-upload-failed-error = Falló la subida: { $error }
-core-send-no-relay-accepted-message = Ningún relay aceptó el mensaje.
-core-send-failed-send-dm-after = No se pudo enviar el MD tras { $max } intentos (ningún relay aceptó el gift-wrap)
+core-send-no-relay-accepted-message = Ningún relé aceptó el mensaje.
+core-send-failed-send-dm-after = No se pudo enviar el mensaje directo tras { $max } intentos (ningún relé aceptó el gift-wrap)
 core-send-invalid-npub = npub no válida: { $error }
 
 core-i2p-service-port-i2p-sam = El servicio del puerto { $port } no es un puente SAM de I2P.
@@ -481,13 +481,13 @@ core-image-x-too-many-pixels = Esta imagen es de { $width }x{ $height }: demasia
 core-image-brought-under-kb = Esta imagen no se puede reducir por debajo de { $size } KB
 core-image-gif-declares-x-canvas = Este GIF declara un lienzo de { $width }x{ $height }; el máximo es 4096x4096
 
-core-inbox-i2p-only-their-inbox = Solo I2P está activado, así que sus relays de bandeja de entrada están desactivados.
-core-inbox-their-inbox-relays-only = Sus relays de bandeja de entrada solo son accesibles mediante { $network }.
-core-inbox-none-their-inbox-relays = Ninguno de sus relays de bandeja de entrada es accesible en esta red.
-core-inbox-i2p-only-vector-find = Solo I2P está activado, así que Vector no puede encontrar sus relays de bandeja de entrada.
-core-inbox-vector-find-their-inbox = Vector no puede encontrar sus relays de bandeja de entrada en esta red.
+core-inbox-i2p-only-their-inbox = Solo I2P está activado, así que sus relés de bandeja de entrada están desactivados.
+core-inbox-their-inbox-relays-only = Sus relés de bandeja de entrada solo son accesibles mediante { $network }.
+core-inbox-none-their-inbox-relays = Ninguno de sus relés de bandeja de entrada es accesible en esta red.
+core-inbox-i2p-only-vector-find = Solo I2P está activado, así que Vector no puede encontrar sus relés de bandeja de entrada.
+core-inbox-vector-find-their-inbox = Vector no puede encontrar sus relés de bandeja de entrada en esta red.
 
-core-app-dms-no-per-message = Los MD no tienen caducidad por mensaje
+core-app-dms-no-per-message = Los mensajes directos no tienen caducidad por mensaje
 core-app-only-own-author-withdraw = Solo su propio autor puede retirar una reacción
 core-app-empty-image-file = Archivo de imagen vacío
 core-app-no-blossom-servers-configured = No hay servidores Blossom configurados
@@ -503,7 +503,7 @@ core-app-private-channel-no-key = Este canal privado aún no tiene clave (espera
 core-app-moderation-tools-require-concord = Las herramientas de moderación requieren una comunidad Concord v2
 core-app-policies-require-concord-v2 = Las políticas requieren una comunidad Concord v2
 core-app-policy-exceeds-maximum-document = La política supera el tamaño máximo de documento
-core-app-none-relays-answered = Ninguno de tus relays respondió
+core-app-none-relays-answered = Ninguno de tus relés respondió
 core-app-founding-requires-concord-v2 = Volver a fundar requiere una comunidad Concord v2
 core-app-kicking-requires-concord-v2 = Expulsar requiere una comunidad Concord v2
 core-app-pins-only-available-concord = Los mensajes fijados solo están disponibles en comunidades Concord v2
@@ -516,9 +516,9 @@ core-app-rescuing-requires-concord-v2 = Rescatar requiere una comunidad Concord 
 core-app-community-image-url-refused = URL de imagen de la comunidad rechazada: { $error }
 core-app-community-image-too-large = Imagen de la comunidad demasiado grande
 core-app-community-image-failed-integrity = La imagen de la comunidad no pasó su comprobación de integridad
-core-app-relay-address = { $relay } no es una dirección de relay
-core-app-voice-relay-https-address = { $relay }: un relay de voz es una dirección https://
-core-app-most-voice-relays = Como máximo { $max } relays de voz
+core-app-relay-address = { $relay } no es una dirección de relé
+core-app-voice-relay-https-address = { $relay }: un relé de voz es una dirección https://
+core-app-most-voice-relays = Como máximo { $max } relés de voz
 core-app-join-leave-messages-go = Los mensajes de entrada y salida van a un canal de chat
 core-app-new-members-start-public = Los miembros nuevos empiezan en un canal público de texto o de foro
 core-app-send-uncompressed-share = { $error }; envíalo sin comprimir para compartirlo tal cual
@@ -534,7 +534,7 @@ core-net-vector-open-local-proxy = Vector no pudo abrir su proxy local.
 core-net-network-changed = La red cambió.
 
 core-embed-not-post-article-video = No es una referencia a una publicación, artículo o vídeo
-core-embed-not-found-any-relay = No encontrado en ningún relay
+core-embed-not-found-any-relay = No encontrado en ningún relé
 core-embed-repost-say-what-reposted = Esta republicación no indica qué republicó
 core-embed-reposted-post-wasn-found = No se encontró la publicación republicada
 core-embed-unsupported-nostr-event-kind = Evento de Nostr no compatible (tipo { $kind })
@@ -547,9 +547,9 @@ core-notify-received-message = Recibiste un mensaje
 core-pins-pin-up-chats-unpin = Puedes fijar hasta { $max } chats: desfija uno primero
 core-pins-chat-not-pinned = Ese chat no está fijado
 
-core-profile-relays-one-vector-read = Tu perfil en los relays no es uno que Vector pueda leer, así que se dejó como estaba
-core-profile-find-profile-relays = No se encontró tu perfil en tus relays
-core-profile-read-profile-from-relays = No se pudo leer tu perfil desde tus relays
+core-profile-relays-one-vector-read = Tu perfil en los relés no es uno que Vector pueda leer, así que se dejó como estaba
+core-profile-find-profile-relays = No se encontró tu perfil en tus relés
+core-profile-read-profile-from-relays = No se pudo leer tu perfil desde tus relés
 
 core-rail-arranged-newer-version-vector = Esta barra la organizó una versión más nueva de Vector
 core-rail-holds-most-folders = Una barra admite como máximo { $max } carpetas
@@ -568,9 +568,9 @@ core-signer-network-changed-try-again = La red cambió. Inténtalo de nuevo.
 core-signer-connected-yet = Tu firmante aún no está conectado.
 core-signer-invalid-bunker-url = URL de bunker no válida: { $error }
 
-core-start-pinned = Eso no se puede fijar
-core-start-pins-were-arranged-newer = Tus elementos fijados los organizó una versión más nueva de Vector; actualiza para cambiarlos
-core-start-holds-up-pins = Inicio admite hasta { $max } elementos fijados
+core-start-pinned = Eso no se puede anclar
+core-start-pins-were-arranged-newer = Tus elementos anclados los organizó una versión más nueva de Vector; actualiza para cambiarlos
+core-start-holds-up-pins = Inicio admite hasta { $max } elementos anclados
 
 core-sync-archive-full-chats = El archivo está lleno ({ $max } chats)
 core-sync-still-syncing-settings-try = Aún se están sincronizando tus ajustes; inténtalo de nuevo en un momento
@@ -583,7 +583,7 @@ core-tor-no-tor-exit-allows = Ningún nodo de salida de Tor permite este puerto.
 core-tor-exit-find-server = El nodo de salida de Tor no pudo encontrar este servidor.
 core-tor-exit-reach-server = El nodo de salida de Tor no pudo conectar con este servidor.
 core-tor-server-closed-connection = Este servidor cerró la conexión.
-core-tor-relays-busy-try-again = Los relays de Tor están ocupados. Inténtalo de nuevo.
+core-tor-relays-busy-try-again = Los relés de Tor están ocupados. Inténtalo de nuevo.
 core-tor-onion-service-found = No se encuentra este servicio onion.
 core-tor-onion-service-online-right = Este servicio onion no está en línea ahora mismo.
 core-tor-reach-onion-service = No se pudo conectar con este servicio onion.
@@ -629,10 +629,10 @@ core-transfer-both-devices-same-side = Ambos dispositivos están en el mismo lad
 core-transfer-the-number-was-entered-wrong-too = El número se introdujo mal demasiadas veces en tu otro dispositivo. Empieza de nuevo.
 core-transfer-other-device-stopped-waiting = Tu otro dispositivo dejó de esperar. Empieza de nuevo.
 core-transfer-cancelled-other-device = La transferencia fue cancelada en tu otro dispositivo.
-core-transfer-lost-connection-relays-check = Se perdió la conexión con los relays. Revisa tu conexión y que el reloj del dispositivo sea correcto.
+core-transfer-lost-connection-relays-check = Se perdió la conexión con los relés. Revisa tu conexión y que el reloj del dispositivo sea correcto.
 core-transfer-nothing-happened-while-transfer = No pasó nada durante un rato, así que la transferencia se detuvo. Empieza de nuevo cuando estés listo.
 core-transfer-code-expired-start-again = El código caducó. Empieza de nuevo para obtener uno nuevo.
-core-transfer-reach-relays-check-connection = No se pudo conectar con los relays. Revisa tu conexión e inténtalo de nuevo.
+core-transfer-reach-relays-check-connection = No se pudo conectar con los relés. Revisa tu conexión e inténtalo de nuevo.
 
 core-network-valid-server-address = Esa no es una dirección de servidor válida.
 core-network-enter-b32-i2p-address = Introduce una dirección .b32.i2p.
@@ -655,7 +655,7 @@ core-network-outproxy-reach-server = El outproxy { $name } no pudo conectar con 
 core-network-no-outproxy-here-allows = Ningún outproxy de aquí permite el puerto { $port }.
 core-network-timed-out = Tiempo de espera agotado.
 core-network-use-wss-ws-i2p = Usa wss://, o ws:// para una dirección .i2p o .onion.
-core-network-relay-url-must-include = La URL del relay debe incluir un host
+core-network-relay-url-must-include = La URL del relé debe incluir un host
 core-network-server-only-reachable-over = Este servidor solo es accesible mediante { $network }.
 core-network-vector-reach-addresses-yet = Vector aún no puede conectar con direcciones de { $network }.
 core-network-i2p-only-server-off = Solo I2P está activado, así que este servidor está desactivado.
@@ -669,8 +669,8 @@ core-network-through-outproxy = A través del outproxy { $name }
 core-network-through-an-outproxy = A través de un outproxy
 core-network-build-include = Esta versión no incluye { $network }.
 core-network-look-up-i2p-only = No se puede consultar en modo Solo I2P.
-core-network-relay-list = Este relay no indica { $noun }.
-core-network-relay-lists = Este relay indica { $noun }.
+core-network-relay-list = Este relé no indica { $noun }.
+core-network-relay-lists = Este relé indica { $noun }.
 core-network-checked-serves = Comprobado. Sirve { $host }.
 core-network-address-serve-vector-use = Esta dirección no sirve { $host }. Vector no la usará.
 core-network-connect-check-address = Conéctate a { $network } para comprobar esta dirección.
@@ -682,9 +682,9 @@ core-wallpaper-wallpapers-must-image-files = Los fondos de pantalla deben ser ar
 core-wallpaper-svg-too-complex-use = Ese SVG es demasiado complejo para usarlo como fondo de pantalla.
 core-wallpaper-no-wallpaper-preview-publish = No hay vista previa de fondo que publicar. Elige primero una imagen.
 core-wallpaper-upload-failed = Falló la subida del fondo de pantalla: { $error }
-core-wallpaper-send-wallpaper-check-relays = No se pudo enviar el fondo de pantalla. Comprueba que los relays que compartes con tu contacto sean accesibles e inténtalo de nuevo. ({ $error })
+core-wallpaper-send-wallpaper-check-relays = No se pudo enviar el fondo de pantalla. Comprueba que los relés que compartes con tu contacto sean accesibles e inténtalo de nuevo. ({ $error })
 core-wallpaper-download-failed = Falló la descarga del fondo de pantalla: { $error }
-core-wallpaper-remove-wallpaper-check-relays = No se pudo quitar el fondo de pantalla. Comprueba que los relays que compartes con tu contacto sean accesibles e inténtalo de nuevo. ({ $error })
+core-wallpaper-remove-wallpaper-check-relays = No se pudo quitar el fondo de pantalla. Comprueba que los relés que compartes con tu contacto sean accesibles e inténtalo de nuevo. ({ $error })
 
 core-permission-read-clipboard = Leer el portapapeles
 core-permission-write-clipboard = Escribir en el portapapeles

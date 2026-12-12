@@ -1,6 +1,6 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
-composer-placeholder = Escreve uma mensagem...
+composer-placeholder = Escreva uma mensagem...
 composer-replying-to = A responder a <b>{ $name }</b>
 composer-emoji = Emoji
 composer-send = Enviar
@@ -18,7 +18,7 @@ composer-recording-error = Erro de gravação
 composer-processing = A processar...
 composer-voice-failed = Falha na mensagem de voz
 composer-slide-cancel = Desliza para cancelar
-composer-hold-record = Mantém premido para gravar
+composer-hold-record = Mantenha premido para gravar
 composer-dictate = Converter em texto
 composer-spell-no-guesses = Sem sugestões
 composer-spell-ignore = Ignorar ortografia

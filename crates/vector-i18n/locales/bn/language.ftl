@@ -21,3 +21,6 @@ language-not-listed = এটি এখনও ডাউনলোডের জন�
 language-offer = Vector <b>{ $name }</b> ভাষায় পাওয়া যাচ্ছে। বদলাবেন?
 language-offer-switch = বদলান
 language-offer-dismiss = না, ধন্যবাদ
+
+language-setup = <b>{ $name }</b>-এ Vector সেট আপ হচ্ছে
+language-setup-done = Vector এখন <b>{ $name }</b>-এ প্রস্তুত

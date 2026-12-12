@@ -42,5 +42,5 @@ poll-select-many = Choisissez une ou plusieurs réponses
 poll-already-voted = Vous avez déjà voté dans ce sondage
 poll-closed = Ce sondage est terminé
 poll-pick-first = Choisissez d’abord une réponse
-poll-vote-denied = Vous ne pouvez pas voter dans ce salon
+poll-vote-denied = Vous ne pouvez pas voter dans ce canal
 poll-missing = Ce sondage n’est plus là

@@ -67,7 +67,7 @@ countdown-days = { $days }দি { $hours }ঘ
 countdown-hours = { $hours }ঘ { $minutes }মি
 
 main-menu-pin = প্রধান মেনুতে পিন করুন
-main-menu-unpin = আনপিন
+main-menu-unpin = পিন সরান
 
 percent = { $value }%
 

@@ -178,6 +178,6 @@ community-settings-caution-i2p-last = { $count ->
 
 community-art-upload-stopped = O envio parou
 community-art-icon-failed = Não foi possível atualizar o ícone
-community-art-pick-icon = Escolher ícone da comunidade
-community-art-pick-image = Escolher imagem
+community-art-pick-icon = Escolhar ícone da comunidade
+community-art-pick-image = Escolhar imagem
 community-art-unreadable = Não foi possível ler essa imagem

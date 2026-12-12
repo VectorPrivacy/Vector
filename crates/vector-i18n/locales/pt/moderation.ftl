@@ -98,7 +98,7 @@ moderation-remove-text = { $count ->
 }
 moderation-remove-slow = Isto publica uma remoção por membro, por isso { $count } vão demorar algum tempo.
 moderation-rotate-title = Rodar chaves
-moderation-rotate-text = Cria uma nova época para todos os que estão atualmente na comunidade. Use isto quando uma ligação de convite vazou mas os membros são todos genuínos.
+moderation-rotate-text = Cria uma nova época para todos os que estão atualmente na comunidade. Use isto quando uma ligação de convite foi divulgada mas os membros são todos genuínos.
 moderation-links-live = { $count ->
     [one] 1 ligação de convite ainda está ativa. Quem a tiver pode voltar a entrar logo a seguir. Revogue-a primeiro.
     [many] { $count } de ligações de convite ainda estão ativas. Quem tiver uma pode voltar a entrar logo a seguir. Revogue-as primeiro.

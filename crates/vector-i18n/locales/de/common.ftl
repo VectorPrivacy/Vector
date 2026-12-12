@@ -67,7 +67,7 @@ countdown-days = { $days } T { $hours } Std.
 countdown-hours = { $hours } Std. { $minutes } Min.
 
 main-menu-pin = An Hauptmenü anheften
-main-menu-unpin = Lösen
+main-menu-unpin = Loslösen
 
 percent = { $value } %
 

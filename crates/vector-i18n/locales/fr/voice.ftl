@@ -73,4 +73,4 @@ voice-in-call-time = { $count ->
 voice-fallback-name = Vocal
 voice-here-you = Vous êtes dans un appel vocal ici
 voice-here-someone = Quelqu’un est dans un appel vocal
-voice-restore = Retour au salon (Échap)
+voice-restore = Retour au canal (Échap)

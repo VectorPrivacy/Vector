@@ -3,8 +3,8 @@
 member-view-profile = Ver Perfil
 member-nickname = Alterar Apelido
 member-roles = Cargos
-member-timeout = Suspender
-member-timeout-lift = Remover suspensão
+member-timeout = Castigo
+member-timeout-lift = Remover castigo
 # .hint is dimmed beside the row.
 member-kick = Expulsar
     .hint = pode voltar com um convite
@@ -14,9 +14,9 @@ member-ban = Banir
 ## Toasts. $name is the member's name in this community.
 
 # $name is the member's name.
-member-timed-out = { $name } foi suspenso
+member-timed-out = { $name } foi colocado de castigo
 # $name is the member's name.
-member-timeout-lifted = A suspensão de { $name } foi removida
+member-timeout-lifted = O castigo de { $name } foi removido
 
 ## Confirmations. <b> is bold; $name is the member's name in this community.
 
@@ -29,8 +29,8 @@ member-ban-text = Banir <b>{ $name }</b>? Será removido da comunidade e não po
 member-ban-failed = Não foi possível banir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".
-member-timeout-ends = A suspensão termina em { $left }
-member-timeout-ending = Suspensão terminando
+member-timeout-ends = O castigo termina em { $left }
+member-timeout-ending = Castigo terminando
 
 ## A member's small profile card
 

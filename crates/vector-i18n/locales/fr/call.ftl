@@ -36,7 +36,7 @@ call-not-in-call = Pas en appel
 ## Asking for the microphone
 
 call-mic-access-title = Accès au microphone
-call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres Système → Confidentialité et sécurité → Microphone, puis réessayez.
+call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres système → Confidentialité et sécurité → Microphone, puis réessayez.
 call-mic-access-text-windows = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres → Confidentialité → Microphone, puis réessayez.
 call-mic-access-text-other = Vector n’a pas accès à votre microphone. Autorisez-le dans les paramètres des applications de votre appareil, puis réessayez.
 call-mic-open-settings = Ouvrir les paramètres
@@ -50,7 +50,7 @@ call-sound-bluetooth = Son¤: Bluetooth
 call-route-unavailable = Indisponible pour le moment
 call-accept = Accepter
 call-decline = Refuser
-call-open-channel = Ouvrir le salon
+call-open-channel = Ouvrir le canal
 call-their-volume = Son de l’interlocuteur
 
 ## How good the connection is
@@ -129,7 +129,7 @@ call-window-change = Changer…
 call-sound = Son
 call-sound-sharing = Partagé
 call-sound-not-shared = Non partagé
-call-sound-permission = Autorisation système requise
+call-sound-permission = Permission système requise
 call-sound-unavailable = Non proposé par cette fenêtre
 call-their-camera = Sa caméra
 call-their-screen = Son écran

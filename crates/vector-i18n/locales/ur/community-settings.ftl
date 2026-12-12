@@ -5,7 +5,7 @@
 
 community-settings-page-overview = جائزہ
 community-settings-page-relays = ریلے
-community-settings-page-roles = کردار
+community-settings-page-roles = رول
 community-settings-page-bans = پابندیاں
 community-settings-page-audit = آڈٹ لاگ
 
@@ -26,7 +26,7 @@ community-settings-section-relay-list = میزبان ریلے
 community-settings-section-voice-relays = صوتی ریلے
     .keys = صوتی ریلے آواز کال voice relays iroh calls audio
 community-settings-section-ban-list = پابندی شدہ اراکین
-    .keys = پابندی پابندی شدہ پابندی ہٹائیں بلاک خارج bans banned unban blocked removed
+    .keys = پابندی پابندیاں پابندی شدہ پابندی ہٹائیں بین بلاک خارج bans banned unban blocked removed
 community-settings-section-audit-list = آڈٹ لاگ
     .keys = آڈٹ لاگ تاریخ تبدیلیاں کارروائیاں کس نے کب ریکارڈ audit log history changes actions who when record
 

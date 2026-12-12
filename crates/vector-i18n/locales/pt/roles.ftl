@@ -66,7 +66,7 @@ roles-perm-move = Mover membros
 roles-perm-mention-everyone = Mencionar @everyone
     .desc = Notificar todos de uma vez e mencionar qualquer cargo.
 roles-perm-change-nickname = Alterar alcunha
-    .desc = Escolher o nome pelo qual são conhecidos nesta comunidade.
+    .desc = Escolhar o nome pelo qual são conhecidos nesta comunidade.
 
 ## Groups
 

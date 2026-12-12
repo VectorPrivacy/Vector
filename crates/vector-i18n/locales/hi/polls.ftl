@@ -12,14 +12,14 @@ poll-answer-placeholder = जवाब { $number }
 poll-add-answer = जवाब जोड़ें
 poll-remove-answer = जवाब { $number } हटाएँ
 poll-multiple = कई जवाब चुनने दें
-poll-multiple-desc = मेंबर एक से ज़्यादा चुन सकते हैं
+poll-multiple-desc = सदस्य एक से ज़्यादा चुन सकते हैं
 poll-duration = अवधि
 poll-days = { $days ->
     [one] { $days } दिन
    *[other] { $days } दिन
 }
 poll-no-end = कोई अंत नहीं
-poll-visible-note = मेंबर देख सकते हैं कि किसने क्या वोट दिया।
+poll-visible-note = सदस्य देख सकते हैं कि किसने क्या वोट दिया।
 poll-post = पोल पोस्ट करें
 poll-posting = पोस्ट हो रहा है...
 poll-needs-two = पोल में एक सवाल और कम से कम दो जवाब होने चाहिए।

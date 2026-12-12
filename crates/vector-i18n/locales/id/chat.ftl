@@ -82,14 +82,14 @@ system-via-tip = Tautan undangan dari { $name }
 
 compose-lock-blocked = Buka blokir untuk mengirim pesan
 compose-lock-dissolved = Komunitas ini telah dibubarkan.
-compose-lock-no-permission = Kamu tidak dapat mengirim pesan di kanal ini
+compose-lock-no-permission = Tidak dapat mengirim pesan di kanal ini
 compose-lock-key-pending = Kunci untuk memposting di sini sedang dalam perjalanan
 # $until is a weekday and time, like "Tue 03:15 PM".
-compose-lock-timed-out = Kamu terkena timeout hingga { $until }
+compose-lock-timed-out = Terkena timeout hingga { $until }
 
 ## What closes the timeline
 
-chat-end-blocked = Diblokir: kamu tidak akan menerima pesan baru dari mereka
+chat-end-blocked = Diblokir: tidak akan menerima pesan baru dari mereka
 chat-end-dissolved = Komunitas ini dibubarkan oleh pemilik.
 # $name is the community's name.
 chat-end-dissolved-named = { $name } dibubarkan oleh pemilik.
@@ -97,7 +97,7 @@ chat-end-dissolved-named = { $name } dibubarkan oleh pemilik.
 ## A chat's wallpaper
 
 wallpaper-remove-title = Hapus wallpaper?
-wallpaper-remove-text = Wallpaper akan dihapus dan tema kembali ke bawaan. Perubahan ini disinkronkan ke kontakmu dan perangkat lainmu.
+wallpaper-remove-text = Wallpaper akan dihapus dan tema kembali ke bawaan. Perubahan ini disinkronkan ke kontak dan perangkat lain.
 wallpaper-uploading = Mengunggah…
 # $percent is how much has gone up, from 1 to 100.
 wallpaper-uploading-percent = Mengunggah… { $percent }%
@@ -105,7 +105,7 @@ wallpaper-uploading-percent = Mengunggah… { $percent }%
 ## Blocking someone from a chat
 
 block-user-title = Blokir Pengguna
-block-user-text = Yakin ingin memblokir pengguna ini? Kamu tidak akan lagi menerima pesan langsung dari mereka.
+block-user-text = Yakin ingin memblokir pengguna ini? Tidak akan lagi menerima pesan langsung dari mereka.
 
 ## Titles of the popup when a notification setting couldn't be saved
 
@@ -139,10 +139,10 @@ wallpaper-processing = Memproses gambar...
 wallpaper-bad-image = Gambar itu tidak dapat digunakan
 wallpaper-edit-mode = Mode Edit aktif.
 wallpaper-static-title = Hanya wallpaper statis
-wallpaper-static-text = Wallpaper Vector tidak beranimasi. Kami mengambil frame pertama dari gambarmu untuk digunakan.
+wallpaper-static-text = Wallpaper Vector tidak beranimasi. Kami mengambil frame pertama dari gambar untuk digunakan.
 wallpaper-hidden-title = Wallpaper Latar Belakang
 # <b> is bold. The path names the switch in Settings.
-wallpaper-hidden-text = Wallpapermu sudah diatur. Jika ingin melihatnya, aktifkan <b>Settings → Display → Background Wallpaper</b>.
+wallpaper-hidden-text = Wallpaper sudah diatur. Jika ingin melihatnya, aktifkan <b>Settings → Display → Background Wallpaper</b>.
 wallpaper-not-sent = Wallpaper tidak terkirim
 
 ## A chat's header
@@ -202,9 +202,9 @@ chat-unread-divider = Baru
 chat-start-channel-title = Selamat datang di #{ $name }
 chat-start-channel = Ini adalah awal dari kanal.
 chat-start-channel-alone = Ini adalah awal sekali dari kanal, ayo sapa semua! 👋
-chat-start-limited = Ini adalah awal dari riwayatmu.
-chat-start-notes = Ini adalah awal dari catatanmu.
-chat-start-dm = Ini adalah awal dari percakapanmu.
+chat-start-limited = Ini adalah awal dari riwayat.
+chat-start-notes = Ini adalah awal dari catatan.
+chat-start-dm = Ini adalah awal dari percakapan.
 unread-jump-lots = Banyak riwayat belum dibaca: lanjut memuat?
 # $count is how many new messages, at most 99.
 unread-jump-count = { NUMBER($count) }+ pesan baru

@@ -228,22 +228,22 @@ settings-link-privacy = Kebijakan Privasi
 settings-storage-images = Gambar
     .ask = Hapus semua Gambar?
     .text = Ini akan menghapus gambar unduhan sebesar { $size } dari perangkat ini.
-    .again = Kamu dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
+    .again = Dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-video = Video
     .ask = Hapus semua Video?
     .text = Ini akan menghapus video unduhan sebesar { $size } dari perangkat ini.
-    .again = Kamu dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
+    .again = Dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-audio = Audio
     .ask = Hapus semua Audio?
     .text = Ini akan menghapus audio dan pesan suara unduhan sebesar { $size } dari perangkat ini.
-    .again = Kamu dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
+    .again = Dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-apps = Aplikasi
     .ask = Hapus semua Mini App?
     .text = Ini akan menghapus Mini App unduhan sebesar { $size } dari perangkat ini.
-    .again = Kamu dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
+    .again = Dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-ai = AI
     .ask = Hapus Model AI?
@@ -258,7 +258,7 @@ settings-storage-cache = Cache
 settings-storage-files = File
     .ask = Hapus semua File?
     .text = Ini akan menghapus file unduhan sebesar { $size } dari perangkat ini.
-    .again = Kamu dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
+    .again = Dapat mengunduhnya lagi nanti dari chat masing-masing, jika masih tersedia.
 
 # The chart's caption for one kind of file. $name is its name (Images, Video...); $percent is its
 # share of the total, a number or "<1".
@@ -274,7 +274,7 @@ settings-video-quality-small = Kecil
 settings-video-quality-balanced = Seimbang
 settings-video-quality-high = Tinggi
 settings-video-quality-original = Asli
-settings-storage-decrypting = Mendekripsi file yang kamu simpan
+settings-storage-decrypting = Mendekripsi file yang disimpan
 settings-storage-moving = Memindahkan file ke Vector
 settings-clear-storage = Bersihkan Penyimpanan
 settings-storage-clear = Bersihkan
@@ -309,26 +309,26 @@ settings-server-disabled = Dinonaktifkan
 
 ## Clock
 
-settings-clock-checking = Memeriksa waktu dengan relaymu…
-settings-clock-too-few = Kurang dari tiga relaymu yang sepakat soal waktu, jadi jam perangkat ini yang dipakai.
-settings-clock-matches = Jam perangkat ini sesuai dengan relaymu.
+settings-clock-checking = Memeriksa waktu dengan relay…
+settings-clock-too-few = Kurang dari tiga relay yang sepakat soal waktu, jadi jam perangkat ini yang dipakai.
+settings-clock-matches = Jam perangkat ini sesuai dengan relay.
 # $span is how far apart the clocks are, like "5 minutes".
-settings-clock-slow-fixed = Jam perangkat ini lambat { $span }. Vector memakai waktu dari relaymu.
+settings-clock-slow-fixed = Jam perangkat ini lambat { $span }. Vector memakai waktu dari relay.
 # $span is how far apart the clocks are, like "5 minutes".
-settings-clock-fast-fixed = Jam perangkat ini cepat { $span }. Vector memakai waktu dari relaymu.
+settings-clock-fast-fixed = Jam perangkat ini cepat { $span }. Vector memakai waktu dari relay.
 # $span is how far apart the clocks are, like "5 minutes".
-settings-clock-slow = Menurut relaymu, jam perangkat ini lambat { $span }.
+settings-clock-slow = Menurut relay, jam perangkat ini lambat { $span }.
 # $span is how far apart the clocks are, like "5 minutes".
-settings-clock-fast = Menurut relaymu, jam perangkat ini cepat { $span }.
+settings-clock-fast = Menurut relay, jam perangkat ini cepat { $span }.
 
 ## Security
 
 settings-signer = Signer Jarak Jauh
 settings-signer-reauthorize = Otorisasi Ulang
 settings-signer-key = Kunci signer
-settings-signer-note = Kunci identitasmu berada di aplikasi signer. Vector hanya menyimpan kunci pemasangan perangkat.
+settings-signer-note = Kunci identitas berada di aplikasi signer. Vector hanya menyimpan kunci pemasangan perangkat.
 settings-signer-offline = Signer Offline
-settings-signer-offline-note = Kunci identitasmu tetap berada di aplikasi signer. Vector tidak menyimpan apa pun di perangkat ini.
+settings-signer-offline-note = Kunci identitas tetap berada di aplikasi signer. Vector tidak menyimpan apa pun di perangkat ini.
 settings-signer-reauthorized = Signer diotorisasi ulang.
 settings-signer-not-offline = Ini bukan akun signer offline.
 settings-signer-app-missing = Tidak ada aplikasi signer yang kompatibel terpasang. Pasang Amber lalu coba lagi.
@@ -349,7 +349,7 @@ settings-private-keys = Kunci Pribadi
 settings-private-keys-show = Tampilkan
 settings-auto-lock = Kunci Setelah
 settings-auto-lock-off = Mati
-settings-auto-lock-needs-encryption = Aktifkan Enkripsi Lokal untuk kunci otomatis: Vector terkunci di balik PIN atau kata sandimu.
+settings-auto-lock-needs-encryption = Aktifkan Enkripsi Lokal untuk kunci otomatis: Vector terkunci di balik PIN atau kata sandi.
 settings-lock-now = Kunci Vector
 settings-lock-now-btn = Kunci Sekarang
 
@@ -357,8 +357,8 @@ settings-lock-now-btn = Kunci Sekarang
 
 settings-update-current = Versi Saat Ini
 # $version is the newest version, like "0.5.2".
-settings-update-outdated = Klienmu saat ini sudah usang. Versi terbaru adalah { $version }.
-settings-update-latest = Klienmu sudah yang terbaru.
+settings-update-outdated = Klien saat ini sudah usang. Versi terbaru adalah { $version }.
+settings-update-latest = Klien sudah yang terbaru.
     .more = Saat ini menggunakan rilis terbaru.
 settings-update-preview = Ini adalah Build Pratinjau.
     .more = Dirilis lebih awal dari versi resmi. Build Pratinjau adalah prototipe publik untuk menguji fitur baru dan menemukan bug, jadi masukan dari pengguna membantu menyempurnakan rilis akhir. Harap maklum jika ada bug, fitur belum selesai, dan ketidakstabilan sesekali.
@@ -375,7 +375,7 @@ settings-update-restart = Mulai Ulang Sekarang
 # The button that hands an Android update to the app store that installed Vector. $store is that store's own name, such as Google Play.
 settings-update-via = Perbarui lewat { $store }
 # Stands in for a store's name when it has none.
-settings-update-your-store = toko aplikasimu
+settings-update-your-store = toko aplikasi
 settings-update-download-install = Unduh & Pasang
 settings-update-install = Pasang Pembaruan
 settings-update-allow-installs = Izinkan pemasangan dari Vector, lalu ketuk lagi
@@ -437,7 +437,7 @@ settings-push-allow = Izinkan
 settings-push-not-now = Nanti Saja
 settings-background-offer-title = Notifikasi Latar Belakang
 # <b> is bold, <br> a line break.
-settings-background-offer-text = Vector dapat berjalan di latar belakang untuk mengirim <b>notifikasi instan</b>.<br><br>Ini memerlukan penonaktifan optimasi baterai untuk Vector agar Android tidak menghentikan layanannya.<br><br>Kamu dapat mengubahnya nanti di Pengaturan.
+settings-background-offer-text = Vector dapat berjalan di latar belakang untuk mengirim <b>notifikasi instan</b>.<br><br>Ini memerlukan penonaktifan optimasi baterai untuk Vector agar Android tidak menghentikan layanannya.<br><br>Dapat mengubahnya nanti di Pengaturan.
 
 ## Relays: adding, removing and disabling
 
@@ -452,7 +452,7 @@ settings-relay-remove-title = Hapus Relay?
 settings-relay-remove-text = Yakin ingin menghapus <b>{ $relay }</b>?
 settings-server-remove-title = Hapus server media?
 # <b> is bold. $server is the server's address.
-settings-server-remove-text = <b>{ $server }</b> akan dihapus dari daftarmu. Unggahan yang sudah ada di server itu tetap dapat diakses.
+settings-server-remove-text = <b>{ $server }</b> akan dihapus dari daftar. Unggahan yang sudah ada di server itu tetap dapat diakses.
 settings-server-add-title = Tambah Server Media
 # <b> is bold.
 settings-server-add-text = Masukkan alamat server yang kompatibel dengan Blossom. Domain saja seperti <b>blossom.primal.net</b> sudah cukup. Vector menambahkan <b>https://</b> secara otomatis.
@@ -477,11 +477,11 @@ settings-storage-clear-title = Bersihkan Penyimpanan?
 settings-storage-clear-text = Menghapus file akun ini beserta cache. Tindakan ini tidak dapat dibatalkan.
 settings-keep-files = Simpan File
 settings-keep-downloading = Unduhan sedang berjalan
-settings-keep-downloading-text = Matikan ini setelah unduhanmu selesai.
+settings-keep-downloading-text = Matikan ini setelah unduhan selesai.
 settings-keep-stop-title = Berhenti menyimpan file?
 # $count is how many files and $size how much space they take, like "12 MB".
 settings-keep-stop-text = { $count ->
-   *[other] { $count } file tersimpan ({ $size }) akan dihapus dari perangkat ini. File dimuat lagi saat kamu membukanya.
+   *[other] { $count } file tersimpan ({ $size }) akan dihapus dari perangkat ini. File dimuat lagi saat dibuka.
 }
 settings-keep-plain-title = Simpan media tanpa enkripsi?
 # $folder is where the files go.
@@ -505,11 +505,11 @@ settings-logs-none = Tidak ada log untuk disalin!
 settings-voice-download-failed = Unduhan gagal: { $error }
 settings-voice-delete-title = Hapus Model?
 # $model is the model's name.
-settings-voice-delete-text = Yakin ingin menghapus model "{ $model }"? Ini akan membebaskan ruang disk, tetapi kamu perlu mengunduhnya lagi untuk menggunakannya.
+settings-voice-delete-text = Yakin ingin menghapus model "{ $model }"? Ini akan membebaskan ruang disk, tetapi perlu diunduh lagi untuk menggunakannya.
 settings-mic-test-stopped = Uji mikrofon dihentikan
 settings-logout-title = Mau Mode Penyamaran?
 # <b> is bold, <br> a line break.
-settings-logout-text = Keluar dari Vector akan menghapus seluruh database, <b>pastikan kamu sudah mencadangkan kuncimu sebelum keluar!</b><br><br>Meski begitu, apakah kamu ingin melanjutkan?
+settings-logout-text = Keluar dari Vector akan menghapus seluruh database, <b>pastikan sudah mencadangkan kunci sebelum keluar!</b><br><br>Meski begitu, apakah ingin melanjutkan?
 
 ## Installing an update in the app
 
@@ -539,7 +539,7 @@ settings-update-empty = Pembaruan tidak berisi aplikasi
 settings-update-installer-failed = Tidak dapat memulai installer: { $error }
 settings-update-unsupported = Tidak ada pembaruan dalam aplikasi di platform ini
 settings-update-nothing-to-start = Tidak ada yang dimulai
-settings-update-other-key = Pembaruan ini ditandatangani oleh kunci yang berbeda dari aplikasi terpasang. Pasang ulang dari tempat pertama kamu mendapatkan Vector.
+settings-update-other-key = Pembaruan ini ditandatangani oleh kunci yang berbeda dari aplikasi terpasang. Pasang ulang dari tempat pertama mendapatkan Vector.
 settings-update-unverifiable = Tidak dapat memverifikasi tanda tangan pembaruan, sehingga tidak dipasang
 # $status is the system's answer, for a bug report.
 settings-update-install-failed = Pembaruan tidak dapat dipasang ({ $status })
@@ -547,9 +547,9 @@ settings-update-install-failed = Pembaruan tidak dapat dipasang ({ $status })
 ## Why a storage change was refused
 
 settings-storage-keep-first = Aktifkan Simpan File di Perangkat Ini terlebih dahulu.
-settings-storage-change-later = Ubah ini setelah unduhanmu selesai.
+settings-storage-change-later = Ubah ini setelah unduhan selesai.
 settings-storage-no-types = Tidak ada jenis file untuk dibersihkan
-settings-storage-keep-busy = Matikan ini setelah unduhanmu selesai.
+settings-storage-keep-busy = Matikan ini setelah unduhan selesai.
 settings-storage-clear-busy = Bersihkan ini setelah file selesai dipindahkan.
 
 ## Checking for updates

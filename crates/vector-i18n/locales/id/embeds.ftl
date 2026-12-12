@@ -57,5 +57,5 @@ embed-video-host-status = Host video menjawab { $status }
 embed-video-short-range = Host video mengirim rentang yang lebih pendek
 embed-link-preview = Pratinjau Tautan
 embed-plays-from = Diputar dari { $service }
-embed-opens-browser = Dibuka di browsermu
+embed-opens-browser = Dibuka di browser
 embed-soundcloud-preview = { $title } (pratinjau)

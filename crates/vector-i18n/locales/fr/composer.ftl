@@ -11,7 +11,7 @@ composer-staged-remove = Retirer { $name }
 composer-attach-file = Fichier
 composer-attach-folder = Dossier
 composer-attach-commands = Commandes
-composer-attach-miniapps = Mini-applis
+composer-attach-miniapps = Mini-apps
 
 composer-no-words = Aucun mot entendu dans cet enregistrement
 composer-transcribe-failed = Impossible de convertir en texte
@@ -31,7 +31,7 @@ composer-copy = Copier
 composer-paste = Coller
 composer-select-all = Tout sélectionner
 
-mention-channels = Salons
+mention-channels = Canaux
 mention-members = Membres
 mention-time = Heure
 mention-role = Rôle

@@ -42,7 +42,7 @@ android-biometric-screen-lock = Utiliser le verrouillage d’écran
 android-biometric-enable = Activer le déverrouillage biométrique
 android-biometric-unlock = Déverrouiller Vector
 
-android-miniapp-exit = Fermer la Mini App
-android-miniapp-resume = Retour à la Mini App
-android-miniapp-crashed = La Mini App s’est arrêtée de façon inattendue
+android-miniapp-exit = Fermer la mini-app
+android-miniapp-resume = Retour à la mini-app
+android-miniapp-crashed = La mini-app s’est arrêtée de façon inattendue
 android-player-crashed = Le lecteur s’est arrêté de façon inattendue

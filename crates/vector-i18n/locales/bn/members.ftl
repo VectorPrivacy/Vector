@@ -10,7 +10,7 @@ member-kick = বের করে দিন
 member-ban = নিষিদ্ধ করুন
     .hint = আবার যোগ দিতে পারবে না
 
-member-timed-out = { $name } সাময়িকভাবে নিষিদ্ধ
+member-timed-out = { $name }-এর সাময়িক নিষেধ চলছে
 member-timeout-lifted = { $name }-এর সাময়িক নিষেধ তুলে নেওয়া হয়েছে
 
 member-kick-title = সদস্যকে বের করে দিন

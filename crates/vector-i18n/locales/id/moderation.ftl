@@ -43,7 +43,7 @@ moderation-kept-note = Semua orang dipertahankan secara bawaan. Hapus centang se
 moderation-no-match = Tidak ada anggota yang cocok.
 moderation-protected = Dilindungi
 moderation-badge-owner = Pemilik
-moderation-badge-you = Kamu
+moderation-badge-you = Saya
 moderation-badge-staff = Staf
 moderation-badge-regular = Reguler
 moderation-badge-check = Periksa
@@ -57,14 +57,14 @@ moderation-meta-via = lewat { $label }
 
 moderation-staying = <b>{ $count }</b> tetap
 moderation-removing = <b>{ $count }</b> dikeluarkan
-moderation-banlist = daftar blokir { $count }/{ $max }
+moderation-banlist = daftar cekal { $count }/{ $max }
 moderation-revoke = Cabut { $count } undangan
 moderation-no-invites = Tidak ada tautan undangan
 moderation-remove-rotate = Keluarkan { $count } & rotasi
 moderation-rotate = Rotasi kunci
-moderation-ban-rotate-count = Blokir { $count } & rotasi
-moderation-ban-rotate = Blokir & rotasi
-moderation-banlist-full = Daftar blokir menampung { $max }; hanya { $room } slot yang kosong. Gunakan rotasi saja: tanpa batas.
+moderation-ban-rotate-count = Cekal { $count } & rotasi
+moderation-ban-rotate = Cekal & rotasi
+moderation-banlist-full = Daftar cekal menampung { $max }; hanya { $room } slot yang kosong. Gunakan rotasi saja: tanpa batas.
 
 ## Confirming an action
 
@@ -79,8 +79,8 @@ moderation-links-live = { $count ->
     [1] 1 tautan undangan masih aktif. Siapa pun yang memegangnya bisa langsung bergabung kembali setelah ini. Cabut dulu.
    *[other] { $count } tautan undangan masih aktif. Siapa pun yang memegangnya bisa langsung bergabung kembali setelah ini. Cabut dulu.
 }
-moderation-ban-title = Blokir dan rotasi
-moderation-ban-text = Blokir { $count } anggota dan rotasi kunci di sekitar mereka. Mereka ditambahkan ke daftar blokir, dicabut semua perannya, dan tidak bisa bergabung kembali sampai blokirnya dibuka.
+moderation-ban-title = Cekal dan rotasi
+moderation-ban-text = Cekal { $count } anggota dan rotasi kunci di sekitar mereka. Mereka ditambahkan ke daftar cekal, dicabut semua perannya, dan tidak bisa bergabung kembali sampai cekalnya dicabut.
 
 ## Progress and results
 
@@ -88,16 +88,16 @@ moderation-revoking = Mencabut tautan undangan…
 moderation-revoked = { $count } tautan undangan dicabut
 moderation-revoked-some = { $count } dicabut, { $failed } gagal
 moderation-revoke-failed = Tidak bisa mencabut
-moderation-banning = Memblokir { $count }…
+moderation-banning = Mencekal { $count }…
 moderation-removing-progress = Mengeluarkan { $done }/{ $total }
 moderation-removing-percent = { $percent }% — biarkan ini terbuka sampai selesai.
 moderation-rotating = Merotasi kunci…
-moderation-banned = { $count } diblokir dan dirotasi.
+moderation-banned = { $count } dicekal dan dirotasi.
 moderation-removed = { $count } dikeluarkan dan dirotasi.
 moderation-removed-refused = { $count } dikeluarkan dan dirotasi. { $refused } menolak.
 moderation-rotated = Kunci dirotasi.
-moderation-ban-failed = Tidak bisa memblokir
-moderation-ban-unrotated = Diblokir, tetapi kunci TIDAK dirotasi
-moderation-ban-unrotated-text = { $count } akun diblokir dan tidak bisa memposting. Akun itu masih memegang kunci saat ini dan bisa MEMBACA sampai rotasi berlangsung. Gunakan Rotasi kunci untuk menyelesaikannya.
+moderation-ban-failed = Tidak bisa mencekal
+moderation-ban-unrotated = Dicekal, tetapi kunci TIDAK dirotasi
+moderation-ban-unrotated-text = { $count } akun dicekal dan tidak bisa memposting. Akun itu masih memegang kunci saat ini dan bisa MEMBACA sampai rotasi berlangsung. Gunakan Rotasi kunci untuk menyelesaikannya.
 moderation-remove-failed = Tidak bisa menyelesaikan pengeluaran
 moderation-no-data = Tidak ada data moderasi.

@@ -42,7 +42,7 @@ android-biometric-screen-lock = Использовать блокировку э
 android-biometric-enable = Включить биометрическую разблокировку
 android-biometric-unlock = Разблокировать Vector
 
-android-miniapp-exit = Закрыть мини‑приложение
-android-miniapp-resume = Вернуться в мини‑приложение
-android-miniapp-crashed = Мини‑приложение неожиданно остановилось
+android-miniapp-exit = Закрыть мини-приложение
+android-miniapp-resume = Вернуться в мини-приложение
+android-miniapp-crashed = Мини-приложение неожиданно остановилось
 android-player-crashed = Проигрыватель неожиданно остановился

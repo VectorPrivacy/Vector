@@ -87,7 +87,7 @@ moderation-staying = <b>{ $count }</b> conservés
 # $count is how many members are being removed. The <b> part is emphasised.
 moderation-removing = <b>{ $count }</b> retirés
 # How full the banlist is. $count is how many are banned, $max the most it holds.
-moderation-banlist = liste de bannis { $count }/{ $max }
+moderation-banlist = liste des bannis { $count }/{ $max }
 # $count is how many live invite links there are.
 moderation-revoke = { $count ->
     [one] Révoquer { $count } invitation
@@ -103,9 +103,9 @@ moderation-ban-rotate-count = Bannir { $count } et renouveler
 moderation-ban-rotate = Bannir et renouveler
 # $max is the most the banlist holds, $room how many places are left.
 moderation-banlist-full = { $room ->
-    [one] La liste de bannis contient { $max } entrées ; il ne reste que { $room } place. Renouvelez plutôt : il n’y a pas de plafond.
-    [many] La liste de bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
-   *[other] La liste de bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
+    [one] La liste des bannis contient { $max } entrées ; il ne reste que { $room } place. Renouvelez plutôt : il n’y a pas de plafond.
+    [many] La liste des bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
+   *[other] La liste des bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
 }
 
 ## Confirming an action
@@ -137,9 +137,9 @@ moderation-links-live = { $count ->
 moderation-ban-title = Bannir et renouveler
 # $count is how many members are banned.
 moderation-ban-text = { $count ->
-    [one] Bannir { $count } membre et renouveler les clés autour de lui. Il est ajouté à la liste de bannis, privé de tout rôle, et ne peut pas revenir tant qu’il n’est pas débanni.
-    [many] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste de bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
-   *[other] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste de bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
+    [one] Bannir { $count } membre et renouveler les clés autour de lui. Il est ajouté à la liste des bannis, privé de tout rôle, et ne peut pas revenir tant qu’il n’est pas débanni.
+    [many] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste des bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
+   *[other] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste des bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
 }
 
 ## Progress and results

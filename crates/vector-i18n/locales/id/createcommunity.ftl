@@ -8,14 +8,14 @@ create-community-step-invite = Undang
 
 ## Each step's title and lead line
 
-create-community-name-title = Beri nama komunitasmu
+create-community-name-title = Beri nama komunitas
     .lead = Pilih nama dan, jika mau, sebuah ikon. Keduanya bisa diubah nanti.
 create-community-access-title = Siapa yang bisa bergabung?
-    .lead = Kamu bisa mengubahnya nanti lewat Undang Orang.
-create-community-share-title = Bagikan tautan undanganmu
-    .lead = Komunitasmu sudah aktif. Kirim tautan ini ke mana pun orang-orangmu berada.
-create-community-invite-title = Undang teman-temanmu
-    .lead = Hanya orang yang kamu undang yang bisa bergabung. Pilih beberapa sekarang, atau undang nanti.
+    .lead = Bisa mengubahnya nanti lewat Undang Orang.
+create-community-share-title = Bagikan tautan undangan
+    .lead = Komunitas sudah aktif. Kirim tautan ini ke mana pun orang-orang berada.
+create-community-invite-title = Undang teman-teman
+    .lead = Hanya orang yang diundang yang bisa bergabung. Pilih beberapa sekarang, atau undang nanti.
 
 ## The form
 
@@ -23,7 +23,7 @@ create-community-icon = Pilih ikon komunitas
 create-community-private = Privat
     .desc = Hanya anggota yang bisa mengundang orang lain masuk.
 create-community-public = Publik
-    .desc = Siapa pun dengan tautan undangan bisa bergabung. Kamu langsung mendapat satu untuk dibagikan.
+    .desc = Siapa pun dengan tautan undangan bisa bergabung. Satu langsung didapat untuk dibagikan.
 
 ## A public community's invite link
 
@@ -35,7 +35,7 @@ create-community-link-retry = Coba Lagi
 create-community-link-copy = Salin Tautan
 create-community-link-copied = Tersalin
 create-community-link-qr = Tampilkan QR
-create-community-link-note = Kamu bisa membuat tautan lagi, atau mematikan yang ini, kapan saja di Undang Orang.
+create-community-link-note = Bisa membuat tautan lagi, atau mematikan yang ini, kapan saja di Undang Orang.
 
 ## Buttons
 
@@ -51,11 +51,11 @@ create-community-skip = Lewati dulu
 
 create-community-name-placeholder = Nama Komunitas
 create-community-friends-search = Cari teman, atau tempel npub
-create-community-link-making = Membuat tautanmu
+create-community-link-making = Membuat tautan
 create-community-link-ready = Tautan undangan siap di Undang Orang
-create-community-stage-creating = Membuat komunitasmu
+create-community-stage-creating = Membuat komunitas
 create-community-stage-online = Mengaktifkannya secara online
-create-community-stage-owner = Menjadikanmu pemilik
+create-community-stage-owner = Menjadikan pemilik
 create-community-stage-done = Hampir selesai
 create-community-failed = Pembuatan komunitas gagal
 create-community-avatar-failed = Komunitas dibuat, tetapi pengunggahan avatar gagal

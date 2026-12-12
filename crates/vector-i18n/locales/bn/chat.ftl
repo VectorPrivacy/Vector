@@ -57,7 +57,7 @@ compose-lock-timed-out = { $until } পর্যন্ত আপনার সা
 
 chat-end-blocked = ব্লক করা হয়েছে: তাদের কাছ থেকে নতুন বার্তা পাবেন না
 chat-end-dissolved = মালিক এই কমিউনিটি বিলুপ্ত করেছেন।
-chat-end-dissolved-named = মালিক { $name } বিলুপ্ত করেছেন।
+chat-end-dissolved-named = { $name } মালিক কর্তৃক বিলুপ্ত করা হয়েছে।
 
 wallpaper-remove-title = ওয়ালপেপার সরাবেন?
 wallpaper-remove-text = এটি ওয়ালপেপার সরিয়ে ডিফল্ট থিমে ফিরিয়ে দেবে। এই পরিবর্তন আপনার কন্টাক্ট ও অন্যান্য ডিভাইসের সাথে সিঙ্ক হয়।

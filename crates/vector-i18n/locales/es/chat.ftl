@@ -22,7 +22,7 @@ typing-strip = { $count ->
 hidden-blocked = Mensaje bloqueado
 hidden-unauthorized = Autor no autorizado
 hidden-no-send = Publicado donde no podía enviar
-hidden-timed-out = Enviado durante una suspensión temporal
+hidden-timed-out = Enviado durante un aislamiento temporal
 hidden-blocked-run = { $count ->
     [one] { $count } mensaje bloqueado
     [many] { $count } de mensajes bloqueados
@@ -45,9 +45,9 @@ system-wallpaper-removed = { $count ->
    *[other] <b>{ $name }</b> quitó el fondo de pantalla { $count } veces
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> modificó los fijados
-    [many] <b>{ $name }</b> modificó los fijados { $count } de veces
-   *[other] <b>{ $name }</b> modificó los fijados { $count } veces
+    [one] <b>{ $name }</b> modificó los mensajes fijados
+    [many] <b>{ $name }</b> modificó los mensajes fijados { $count } de veces
+   *[other] <b>{ $name }</b> modificó los mensajes fijados { $count } veces
 }
 system-timer-set = <b>{ $name }</b> estableció el temporizador de autodestrucción en { $duration }
 system-timer-off = <b>{ $name }</b> desactivó el temporizador de autodestrucción
@@ -57,7 +57,7 @@ compose-lock-blocked = Desbloquea para enviar mensajes
 compose-lock-dissolved = Esta comunidad ha sido disuelta.
 compose-lock-no-permission = No puedes enviar mensajes en este canal
 compose-lock-key-pending = Tu clave para publicar aquí está en camino
-compose-lock-timed-out = Estás suspendido temporalmente hasta { $until }
+compose-lock-timed-out = Estás aislado temporalmente hasta { $until }
 
 chat-end-blocked = Bloqueado: no recibirás mensajes nuevos de esta persona
 chat-end-dissolved = El propietario disolvió esta comunidad.

@@ -29,6 +29,6 @@ oldwallet-copied-all = Ключи скопированы
 
 oldwallet-tile = Ключи PIVX
 oldwallet-restored = Ключи PIVX восстановлены
-oldwallet-restored-text = Ваши ключи PIVX снова в панели мини‑приложений.
+oldwallet-restored-text = Ваши ключи PIVX снова в панели мини-приложений.
 
 pay-link = Оплатить

@@ -2,8 +2,8 @@
 
 notify-new-message = Pesan Baru
 notify-someone = Seseorang
-notify-you-have-a-new-message = Kamu punya pesan baru
-notify-web-offer-text = Vector dapat memberi tahumu saat pesan masuk ketika berjalan di latar belakang.<br><br>Kamu dapat mengubahnya nanti di Pengaturan.
+notify-you-have-a-new-message = Ada pesan baru
+notify-web-offer-text = Vector dapat memberi tahu saat pesan masuk ketika berjalan di latar belakang.<br><br>Dapat mengubahnya nanti di Pengaturan.
 notify-web-allow = Izinkan
 notify-settings = Pengaturan Notifikasi
 notify-unavailable = Pengaturan notifikasi tidak tersedia

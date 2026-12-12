@@ -8,7 +8,7 @@ community-show-banner = Afficher la bannière
 ## The community's menu
 
 community-invite = Inviter des personnes
-community-nickname = Changer de pseudo
+community-nickname = Changer de surnom
 community-settings = Paramètres de la communauté
 community-moderation = Modération
 # Beside Moderation during a raid. $count is how many members are flagged.
@@ -45,13 +45,13 @@ community-description-placeholder = Dites aux gens ce qui vous réunit
 
 ## Setting a nickname in a community
 
-community-nickname-title = Changer de pseudo
+community-nickname-title = Changer de surnom
 # $name is the member's name.
-community-nickname-title-other = Changer le pseudo de { $name }
-community-nickname-placeholder = Pseudo
+community-nickname-title-other = Changer le surnom de { $name }
+community-nickname-placeholder = Surnom
 community-nickname-text-mine = Tout le monde dans cette communauté le voit. Laissez vide pour garder votre propre nom.
 community-nickname-text-theirs = Tout le monde dans cette communauté le voit. Laissez vide pour qu’elle ou il garde son propre nom.
-community-nickname-failed = Impossible de définir le pseudo
+community-nickname-failed = Impossible de définir le surnom
 
 ## Joining
 

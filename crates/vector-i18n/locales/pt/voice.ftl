@@ -41,7 +41,7 @@ voice-screen-share = Partilhar o ecrã
 voice-leave = Sair da chamada
 voice-join = Entrar na voz
 voice-joining = A entrar…
-voice-your-screen = O teu ecrã
+voice-your-screen = O seu ecrã
 voice-their-screen = Ecrã de { $name }
 voice-smaller = Menor
 voice-bigger = Maior
@@ -52,15 +52,15 @@ voice-in-call = { $count ->
     [many] { $count } de pessoas na chamada
    *[other] { $count } na chamada
 }
-voice-sharing = A partilhar o teu ecrã
+voice-sharing = A partilhar o seu ecrã
 voice-sharing-watched = { $count ->
-    [one] A partilhar o teu ecrã · { $count } a ver
-    [many] A partilhar o teu ecrã · { $count } de pessoas a ver
-   *[other] A partilhar o teu ecrã · { $count } a ver
+    [one] A partilhar o seu ecrã · { $count } a ver
+    [many] A partilhar o seu ecrã · { $count } de pessoas a ver
+   *[other] A partilhar o seu ecrã · { $count } a ver
 }
-voice-no-mic = Sem acesso ao microfone: os outros não te ouvem
-voice-unstable = A tua ligação está instável
-voice-unstable-tip = A maioria das tuas ligações está lenta ou a perder pacotes
+voice-no-mic = Sem acesso ao microfone: os outros não o ouvem
+voice-unstable = A sua ligação está instável
+voice-unstable-tip = A maioria das suas ligações está lenta ou a perder pacotes
 voice-no-audio = Sem áudio
 voice-waiting = A aguardar os outros · { $time }
 voice-in-call-time = { $count ->
@@ -69,6 +69,6 @@ voice-in-call-time = { $count ->
    *[other] { $count } na chamada · { $time }
 }
 voice-fallback-name = Voz
-voice-here-you = Estás numa chamada de voz aqui
+voice-here-you = Está numa chamada de voz aqui
 voice-here-someone = Alguém está numa chamada de voz
 voice-restore = Voltar ao canal (Esc)

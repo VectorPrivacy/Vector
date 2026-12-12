@@ -66,7 +66,7 @@ invite-card-unavailable-text = یہ دعوت لوڈ نہیں ہو سکی — ہ�
 invite-card-open = کھولیں
 invite-card-join = شامل ہوں
 
-preview-divider = تقسیم کار
+preview-divider = لکیر
 preview-codeblock = کوڈ بلاک
 preview-codeblock-named = { $name } کوڈ بلاک
 msg-react-not-yours = جو ردِعمل آپ کا نہیں اسے واپس نہیں لیا جا سکتا

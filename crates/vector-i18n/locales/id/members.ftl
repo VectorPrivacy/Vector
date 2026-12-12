@@ -7,7 +7,7 @@ member-timeout = Timeout
 member-timeout-lift = Cabut timeout
 member-kick = Keluarkan
     .hint = bisa bergabung kembali dengan undangan
-member-ban = Blokir
+member-ban = Cekal
     .hint = tidak bisa bergabung kembali
 
 ## Toasts
@@ -19,9 +19,9 @@ member-timeout-lifted = Timeout { $name } dicabut
 
 member-kick-title = Keluarkan anggota
 member-kick-text = Keluarkan <b>{ $name }</b>? Mereka akan dikeluarkan dari komunitas tetapi bisa bergabung kembali dengan undangan baru.
-member-ban-title = Blokir anggota
-member-ban-text = Blokir <b>{ $name }</b>? Mereka akan dikeluarkan dari komunitas dan tidak bisa bergabung kembali kecuali kamu membuka blokirnya.
-member-ban-failed = Tidak bisa memblokir
+member-ban-title = Cekal anggota
+member-ban-text = Cekal <b>{ $name }</b>? Mereka akan dikeluarkan dari komunitas dan tidak bisa bergabung kembali kecuali cekalnya dicabut.
+member-ban-failed = Tidak bisa mencekal
 
 member-timeout-ends = Timeout berakhir dalam { $left }
 member-timeout-ending = Timeout berakhir

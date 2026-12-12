@@ -3,10 +3,10 @@
 ### Le menu d’un membre de communauté, où qu’on le touche, et ce que demandent ses lignes de modération.
 
 member-view-profile = Voir le profil
-member-nickname = Changer de pseudo
+member-nickname = Changer de surnom
 member-roles = Rôles
-member-timeout = Mettre en retrait
-member-timeout-lift = Lever le retrait
+member-timeout = Exclure temporairement
+member-timeout-lift = Lever l’exclusion
 # .hint is dimmed beside the row.
 member-kick = Expulser
     .hint = peut revenir avec une invitation
@@ -16,9 +16,9 @@ member-ban = Bannir
 ## Toasts. $name is the member's name in this community.
 
 # $name is the member's name.
-member-timed-out = { $name } est en retrait
+member-timed-out = { $name } est en exclusion temporaire
 # $name is the member's name.
-member-timeout-lifted = Le retrait de { $name } est levé
+member-timeout-lifted = L’exclusion temporaire de { $name } est levée
 
 ## Confirmations. <b> is bold; $name is the member's name in this community.
 
@@ -31,8 +31,8 @@ member-ban-text = Bannir <b>{ $name }</b> ? Il sera retiré de la communauté e
 member-ban-failed = Impossible de bannir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".
-member-timeout-ends = Le retrait se termine dans { $left }
-member-timeout-ending = Fin du retrait
+member-timeout-ends = L’exclusion temporaire se termine dans { $left }
+member-timeout-ending = Fin de l’exclusion temporaire
 
 ## A member's small profile card
 

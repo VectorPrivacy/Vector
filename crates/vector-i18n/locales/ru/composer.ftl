@@ -13,7 +13,7 @@ composer-staged-remove = Убрать { $name }
 composer-attach-file = Файл
 composer-attach-folder = Папка
 composer-attach-commands = Команды
-composer-attach-miniapps = Мини‑приложения
+composer-attach-miniapps = Мини-приложения
 
 ## Voice messages and dictation
 

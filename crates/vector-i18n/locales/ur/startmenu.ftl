@@ -44,8 +44,8 @@ start-view-list = فہرست
 start-view-grid = گرڈ
 start-mute = خاموش
 start-unmute = خاموشی ختم
-start-deafen = آواز بند
-start-undeafen = آواز بحال
+start-deafen = سننا بند
+start-undeafen = سننا بحال
 start-input-device = ان پٹ ڈیوائس
 start-output-device = آؤٹ پٹ ڈیوائس
 

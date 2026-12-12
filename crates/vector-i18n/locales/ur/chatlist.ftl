@@ -1,6 +1,6 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
-chats-archived = محفوظ شدہ چیٹس
+chats-archived = آرکائیو شدہ چیٹس
 
 chats-mark-read = پڑھا ہوا نشان زد کریں
 chats-mark-unread = نہ پڑھا ہوا نشان زد کریں

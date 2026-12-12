@@ -2,8 +2,8 @@
 
 notify-new-message = Nova mensagem
 notify-someone = Alguém
-notify-you-have-a-new-message = Tens uma nova mensagem
-notify-web-offer-text = O Vector pode avisar-te quando chegarem mensagens enquanto estiver em segundo plano.<br><br>Podes alterar isto mais tarde nas Definições.
+notify-you-have-a-new-message = Tem uma nova mensagem
+notify-web-offer-text = O Vector pode avisá-lo quando chegarem mensagens enquanto estiver em segundo plano.<br><br>Pode alterar isto mais tarde nas Definições.
 notify-web-allow = Permitir
 notify-settings = Definições de notificações
 notify-unavailable = Definições de notificações indisponíveis

@@ -29,7 +29,7 @@ call-ended-elsewhere = Dijawab di perangkat lain
 ## Controls
 
 call-mic-off = Akses mikrofon dimatikan
-call-mic-denied-muted = Kamu dibisukan: Vector tidak punya akses ke mikrofonmu.
+call-mic-denied-muted = Dibisukan: Vector tidak punya akses ke mikrofon.
 call-no-video = Mereka tidak dapat menerima video dari perangkat ini
 call-camera-failed = Tidak dapat membuka kamera
 call-screen-failed = Tidak dapat membagikan layar
@@ -39,9 +39,9 @@ call-not-in-call = Tidak sedang dalam panggilan
 ## keeps the setting, as that system words it.
 
 call-mic-access-title = Akses Mikrofon
-call-mic-access-text-macos = Vector tidak punya akses ke mikrofonmu. Izinkan di System Settings → Privacy & Security → Microphone, lalu coba lagi.
-call-mic-access-text-windows = Vector tidak punya akses ke mikrofonmu. Izinkan di Settings → Privacy → Microphone, lalu coba lagi.
-call-mic-access-text-other = Vector tidak punya akses ke mikrofonmu. Izinkan di pengaturan aplikasi perangkatmu, lalu coba lagi.
+call-mic-access-text-macos = Vector tidak punya akses ke mikrofon. Izinkan di System Settings → Privacy & Security → Microphone, lalu coba lagi.
+call-mic-access-text-windows = Vector tidak punya akses ke mikrofon. Izinkan di Settings → Privacy → Microphone, lalu coba lagi.
+call-mic-access-text-other = Vector tidak punya akses ke mikrofon. Izinkan di pengaturan aplikasi perangkat, lalu coba lagi.
 call-mic-open-settings = Buka Pengaturan
 call-mute = Bisukan mikrofon
 call-unmute = Aktifkan mikrofon
@@ -66,7 +66,7 @@ call-quality-poor = Buruk
 
 ## The connection panel. Section headings are shown in capitals.
 
-call-your-voice = Suaramu
+call-your-voice = Suara
 call-processing = Pemrosesan suara
 call-auto-gain = Gain otomatis
 call-echo-cancel = Peredam gema
@@ -84,7 +84,7 @@ call-lost = Audio hilang
 call-lost-none = tidak ada
 call-lost-under-one = di bawah 1%
 call-bitrate = Bitrate
-    .tip = Jumlah data yang dipakai suaramu. Naik saat koneksi bersih dan turun saat paket data hilang
+    .tip = Jumlah data yang dipakai suara. Naik saat koneksi bersih dan turun saat paket data hilang
 # $kbps is whole kilobits a second.
 call-bitrate-kbps = { $kbps } kbit/dtk
 call-bitrate-lowered = diturunkan, jaringan menjatuhkan paket
@@ -167,7 +167,7 @@ call-in-progress = Panggilan sedang berlangsung
 
 ## The camera
 
-call-camera-blocked = Akses kamera diblokir di pengaturan privasi sistemmu
+call-camera-blocked = Akses kamera diblokir di pengaturan privasi sistem
 call-camera-silent = Kamera tidak merespons
 call-camera-open-failed = Tidak dapat membuka kamera
 call-share-looking = Mencari layar dan jendela…

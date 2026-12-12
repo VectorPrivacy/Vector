@@ -52,7 +52,7 @@ channel-editor-perm-deafen = Ensordecer miembros
     .desc = Impedir que otros oigan la llamada.
 channel-editor-perm-move = Mover miembros
     .desc = Mover a otros entre llamadas.
-channel-editor-perm-timeout = Aislar miembros
+channel-editor-perm-timeout = Aislar temporalmente a miembros
     .desc = Aislar temporalmente aquí a miembros por debajo de ellos.
 channel-editor-perm-closed = Un canal privado solo se abre a los roles y miembros que autorices.
 

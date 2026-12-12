@@ -21,7 +21,7 @@ call-ended-elsewhere = Contestada en otro dispositivo
 
 call-mic-off = El acceso al micrófono está desactivado
 call-mic-denied-muted = Estás en silencio: Vector no tiene acceso a tu micrófono.
-call-no-video = No pueden recibir video desde este dispositivo
+call-no-video = No pueden recibir vídeo desde este dispositivo
 call-camera-failed = No se pudo abrir la cámara
 call-screen-failed = No se pudo compartir la pantalla
 call-not-in-call = No estás en una llamada
@@ -35,7 +35,7 @@ call-mute = Silenciar micrófono
 call-unmute = Activar micrófono
 call-hang-up = Colgar
 call-sound-earpiece = Sonido: Auricular
-call-sound-headset = Sonido: Audífonos
+call-sound-headset = Sonido: Auriculares
 call-sound-speaker = Sonido: Altavoz
 call-sound-bluetooth = Sonido: Bluetooth
 call-route-unavailable = No está disponible en este momento

@@ -96,7 +96,7 @@ core-voice-connect-channel = আপনি এই চ্যানেলে সং
 core-voice-share-video-channel = আপনি এই চ্যানেলে ভিডিও শেয়ার করতে পারবেন না
 core-voice-not-in-that-call = ওই কলে নেই
 core-voice-moderator-muted-call = একজন মডারেটর এই কলে আপনাকে মিউট করেছেন
-core-voice-moderator-deafened-call = একজন মডারেটর এই কলে আপনার শব্দ বন্ধ করেছেন
+core-voice-moderator-deafened-call = একজন মডারেটর এই কলে আপনার শোনা বন্ধ করেছেন
 core-voice-video-ready-call-yet = এই কলে ভিডিও এখনো প্রস্তুত নয়
 core-voice-they-share-video-here = তারা এখানে ভিডিও শেয়ার করতে পারবেন না
 core-voice-no-such-channel = এমন কোনো চ্যানেল নেই
@@ -305,7 +305,7 @@ core-community-too-many-invite-links = সিঙ্ক করার জন্য
 core-community-private-channel-key-not = এই প্রাইভেট চ্যানেলের কী এখনো আসেনি
 core-community-copy-invite-list-read = আপনার আমন্ত্রণ তালিকার একটি কপি পড়া যায়নি, তাই সেটি ওভাররাইট করা হয়নি: { $error }
 core-community-channel-pins-sealed-under = এই চ্যানেলের পিনগুলো এমন একটি কী দিয়ে সিল করা যা আপনার কাছে নেই; পিন করলে সেগুলো মুছে যাবে
-core-community-channel-already-holds-pins = এই চ্যানেলে আগে থেকেই { $max }টি পিন আছে; আগে একটি আনপিন করুন
+core-community-channel-already-holds-pins = এই চ্যানেলে আগে থেকেই { $max }টি পিন আছে; আগে একটি পিন সরিয়ে নিন
 core-community-message-not-found-device = এই ডিভাইসের ইতিহাসে বার্তাটি পাওয়া যায়নি
 core-community-message-wrap-no-longer = বার্তাটির র‍্যাপ আর এই কমিউনিটির রিলেগুলো থেকে পাওয়া যায় না
 core-community-message-from-key-epoch = বার্তাটি এমন একটি কী ইপকের, যা এই ডিভাইসে আর নেই
@@ -591,7 +591,7 @@ core-notify-received-message = আপনি একটি বার্তা প�
 
 ## Pinned chats.
 
-core-pins-pin-up-chats-unpin = আপনি সর্বোচ্চ { $max }টি চ্যাট পিন করতে পারেন — আগে একটি আনপিন করুন
+core-pins-pin-up-chats-unpin = আপনি সর্বোচ্চ { $max }টি চ্যাট পিন করতে পারেন — আগে একটি পিন সরিয়ে নিন
 core-pins-chat-not-pinned = ওই চ্যাট পিন করা নেই
 
 ## Your profile.

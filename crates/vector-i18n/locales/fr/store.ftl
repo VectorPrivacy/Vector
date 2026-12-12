@@ -122,10 +122,10 @@ store-source = Source
 store-app-id = ID de l’application
 store-information = Informations
 
-store-permissions = Autorisations
-store-permissions-loading = Chargement des autorisations…
+store-permissions = Permissions
+store-permissions-loading = Chargement des permissions…
 store-permissions-hint = Ce que { $name } peut utiliser. Désactivez-en à tout moment.
-store-permissions-reset = Réinitialiser les autorisations
+store-permissions-reset = Réinitialiser les permissions
 
 store-search-placeholder = Rechercher dans l’App Store
 store-refresh-failed = Impossible d’actualiser l’App Store
@@ -148,7 +148,7 @@ store-friends-no-match = Aucune discussion ne correspond
 store-friends-send = Envoyer
 
 store-permissions-none = Aucune autorisation disponible
-store-permissions-failed = Impossible de charger les autorisations
+store-permissions-failed = Impossible de charger les permissions
 store-permissions-ask = { $name } demande l’accès
 store-permissions-ask-text = Activez ce que vous acceptez de partager. Elle peut fonctionner avec moins, et vous pourrez modifier cela plus tard sur sa page de l’App Store.
 store-permissions-continue = Continuer

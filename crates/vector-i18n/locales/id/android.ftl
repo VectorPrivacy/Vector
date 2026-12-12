@@ -34,11 +34,11 @@ android-service-tagline-standby = Siaga
 ## Kanal notifikasi, seperti yang tampil di pengaturan Android
 
 android-channel-ring = Panggilan masuk
-android-channel-ring-about = Berdering saat seseorang meneleponmu
+android-channel-ring-about = Berdering saat seseorang menelepon
 android-channel-missed = Panggilan tak terjawab
-android-channel-missed-about = Panggilan yang tidak kamu jawab
+android-channel-missed-about = Panggilan yang tidak dijawab
 android-channel-calls = Panggilan
-android-channel-calls-about = Ditampilkan saat kamu dalam panggilan
+android-channel-calls-about = Ditampilkan saat sedang dalam panggilan
 android-channel-messages = Pesan
 android-channel-messages-about = Notifikasi pesan baru
 android-channel-service = Layanan Latar Belakang

@@ -178,6 +178,6 @@ file-type-embedded-opentype = OpenType intégré
 file-type-calendar-file = Fichier de calendrier
 file-type-vcard-contact = Contact vCard
 file-type-torrent-file = Fichier torrent
-file-type-mini-app = Mini-appli
+file-type-mini-app = Mini-app
 file-type-unknown-file = Fichier inconnu
 file-type-attachment = Pièce jointe

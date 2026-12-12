@@ -22,3 +22,8 @@ language-not-listed = Noch nicht zum Download bereit
 language-offer = Vector gibt es auf <b>{ $name }</b>. Wechseln?
 language-offer-switch = Wechseln
 language-offer-dismiss = Nein danke
+
+## First launch, before the welcome screen, while the system's language downloads
+
+language-setup = Vector wird auf <b>{ $name }</b> eingerichtet
+language-setup-done = Vector ist bereit auf <b>{ $name }</b>

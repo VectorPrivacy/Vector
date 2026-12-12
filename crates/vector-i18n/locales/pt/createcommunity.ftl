@@ -13,7 +13,7 @@ create-community-share-title = Partilhe a ligação de convite
 create-community-invite-title = Convide os seus amigos
     .lead = Só as pessoas que convidar podem entrar. Escolha algumas agora ou convide-as mais tarde.
 
-create-community-icon = Escolher ícone da comunidade
+create-community-icon = Escolhar ícone da comunidade
 create-community-private = Privada
     .desc = Só os membros podem convidar outras pessoas.
 create-community-public = Pública

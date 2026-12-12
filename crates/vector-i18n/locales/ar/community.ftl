@@ -46,7 +46,7 @@ community-join-text = تمت دعوتك للانضمام إلى { $name }.
 community-joining = جارٍ الانضمام إلى { $name }…
 community-join-failed = فشل الانضمام
 community-join-refused = تعذّر الانضمام
-community-removed-by-admin = أزالك مشرف من هذا المجتمع
+community-removed-by-admin = أزالك مسؤول من هذا المجتمع
 community-move-failed = تعذّر نقله
 
 go-broken = هذا الرابط معطوب
@@ -75,7 +75,7 @@ community-member-count = { $count ->
 community-unread-messages = رسائل غير مقروءة
 community-unread-mentions = إشارات غير مقروءة
 
-community-section-admin = المشرفون
+community-section-admin = المسؤولون
 community-section-members = الأعضاء
 community-owner = المالك
 community-bot = بوت

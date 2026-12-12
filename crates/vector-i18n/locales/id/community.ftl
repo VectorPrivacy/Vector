@@ -22,8 +22,8 @@ channel-menu-delete-category = Hapus Kategori
 ## Leaving or deleting a community
 
 community-delete-title = Hapus komunitas ini?
-community-delete-text = Ini mengakhiri "<b>{ $name }</b>" secara permanen untuk semua orang, termasuk kamu. Tidak ada pesan baru yang bisa dikirim dan tidak ada yang bisa bergabung kembali. Orang masih bisa menghapus pesan lama mereka sendiri. Tindakan ini tidak bisa dibatalkan.<br><br>Ketik nama komunitas untuk mengonfirmasi:
-community-leave-text = Keluar dari "<b>{ $name }</b>"? Kamu memerlukan undangan baru untuk bergabung kembali.
+community-delete-text = Ini mengakhiri "<b>{ $name }</b>" secara permanen untuk semua orang, termasuk pembuatnya. Tidak ada pesan baru yang bisa dikirim dan tidak ada yang bisa bergabung kembali. Orang masih bisa menghapus pesan lama mereka sendiri. Tindakan ini tidak bisa dibatalkan.<br><br>Ketik nama komunitas untuk mengonfirmasi:
+community-leave-text = Keluar dari "<b>{ $name }</b>"? Perlu undangan baru untuk bergabung kembali.
 
 ## A member posting without a membership on record
 
@@ -41,7 +41,7 @@ community-description-placeholder = Ceritakan apa yang mempertemukan semua orang
 community-nickname-title = Ubah Nama Panggilan
 community-nickname-title-other = Ubah Nama Panggilan { $name }
 community-nickname-placeholder = Nama panggilan
-community-nickname-text-mine = Semua orang di komunitas ini melihatnya. Kosongkan untuk memakai namamu sendiri.
+community-nickname-text-mine = Semua orang di komunitas ini melihatnya. Kosongkan untuk memakai nama sendiri.
 community-nickname-text-theirs = Semua orang di komunitas ini melihatnya. Kosongkan untuk memakai nama mereka sendiri.
 community-nickname-failed = Tidak bisa mengatur nama panggilan
 
@@ -54,18 +54,18 @@ community-invalid-invite-why = Tautan undangan ini tidak bisa dimuat.
     { $error }
 community-invite-loading = Memuat undangan komunitas…
 community-join-title = Bergabung dengan { $name }?
-community-join-text = Kamu diundang untuk bergabung dengan { $name }.
+community-join-text = Diundang untuk bergabung dengan { $name }.
 community-joining = Bergabung dengan { $name }…
 community-join-failed = Gagal Bergabung
 community-join-refused = Tidak Bisa Bergabung
-community-removed-by-admin = Kamu dikeluarkan dari komunitas ini oleh admin
+community-removed-by-admin = Dikeluarkan dari komunitas ini oleh admin
 community-move-failed = Tidak bisa memindahkannya
 
 ## Opening a go link
 
 go-broken = Tautan itu rusak
-go-not-member = Kamu tidak ada di komunitas ini
-go-channel-unavailable = Kanal itu tidak tersedia untukmu
+go-not-member = Bukan anggota komunitas ini
+go-channel-unavailable = Kanal itu tidak tersedia
 go-message-deleted = Pesan itu telah dihapus
 go-message-not-yet = Pesan itu belum ada di perangkat ini
 go-message-missing = Pesan itu tidak ada di perangkat ini

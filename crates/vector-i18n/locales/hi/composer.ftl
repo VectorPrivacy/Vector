@@ -41,7 +41,7 @@ composer-select-all = सब चुनें
 ## Suggestions while typing @ or #
 
 mention-channels = चैनल
-mention-members = मेंबर
+mention-members = सदस्य
 mention-time = समय
 mention-role = रोल
 mention-time-hint = ऐसा समय जो सबको उनके अपने टाइम ज़ोन में दिखे

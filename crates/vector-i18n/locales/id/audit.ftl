@@ -46,11 +46,11 @@ audit-member-role-take = { $actor } mencabut { $role } dari { $member }
 # $actor is who did it, $member whose roles changed.
 audit-member-roles-update = { $actor } mengubah peran { $member }
 # $actor is who did it, $member who was banned.
-audit-member-ban = { $actor } memblokir { $member }
+audit-member-ban = { $actor } mencekal { $member }
 # $actor is who did it, $member who was unbanned.
-audit-member-unban = { $actor } membuka blokir { $member }
+audit-member-unban = { $actor } mencabut cekal { $member }
 # $actor is who did it.
-audit-banlist-update = { $actor } memperbarui daftar blokir
+audit-banlist-update = { $actor } memperbarui daftar cekal
 # $actor is who did it, $member who was kicked.
 audit-member-kick = { $actor } mengeluarkan { $member }
 # $actor is who did it, $member who was timed out.
@@ -209,9 +209,9 @@ audit-detail-roles = Memiliki { $roles }
 audit-detail-renick = Nama panggilan: { $old } → { $new }
 # $old is the nickname that was removed.
 audit-detail-nick-removed = Sebelumnya { $old }
-audit-detail-no-bans = Tidak ada yang diblokir
+audit-detail-no-bans = Tidak ada yang dicekal
 # $members names everyone banned, separated by commas.
-audit-detail-bans = Diblokir: { $members }
+audit-detail-bans = Dicekal: { $members }
 audit-detail-partial = Entri sebelum ini telah dipadatkan saat kunci komunitas dirotasi, sehingga perubahannya tidak diketahui.
 
 ## When an entry happened
