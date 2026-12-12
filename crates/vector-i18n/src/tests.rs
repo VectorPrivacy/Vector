@@ -381,3 +381,14 @@ fn compiled_english_says_what_fluent_says() {
         }
     }
 }
+
+#[test]
+fn american_english_is_compiled_in() {
+    let _g = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(languages().iter().any(|l| l.tag == BUILT_IN_US));
+    assert!(set_language(BUILT_IN_US));
+    assert_eq!(&*t::cancelled(), "Canceled");
+    assert_eq!(&*t::day_today(), "Today", "everything else is en-GB's");
+    set_language(BUILT_IN);
+    assert_eq!(&*t::cancelled(), "Cancelled");
+}

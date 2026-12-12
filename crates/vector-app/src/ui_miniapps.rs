@@ -61,7 +61,7 @@ impl VectorApp {
     /// `showAttachmentPanelMiniApps`.
     pub(super) fn show_miniapps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 family: INTER,
                 size: px(13.),
                 line_height: px(16.),

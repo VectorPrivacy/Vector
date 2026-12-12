@@ -263,7 +263,7 @@ impl VectorApp {
 
     fn load_tor_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.routing().is_some_and(|r| r.tor_port.is_none()) {
-            let input = cx.new(|cx| TextInput::new(t::routing_port_auto(), cx).with_look(port_look()).centered().max_chars(5).keep_on_submit());
+            let input = cx.new(|cx| TextInput::localised(t::routing_port_auto, cx).with_look(port_look()).centered().max_chars(5).keep_on_submit());
             cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.net_act(NetAct::SaveTorPort, window, cx)).detach();
             cx.observe(&input, |app, input, cx| {
                 let text = input.read(cx).text().to_string();

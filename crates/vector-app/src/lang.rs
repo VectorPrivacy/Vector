@@ -282,6 +282,7 @@ pub fn set(tag: &str, cx: &mut gpui::App) {
     device::set(KEY, vector_i18n::language());
     #[cfg(target_os = "android")]
     crate::android::send_strings();
+    crate::tray::sync();
     cx.refresh_windows();
 }
 

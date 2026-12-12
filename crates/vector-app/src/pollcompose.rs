@@ -57,7 +57,7 @@ pub fn answer_input(number: usize, cx: &mut gpui::Context<TextInput>) -> TextInp
 }
 
 pub fn question_input(cx: &mut gpui::Context<TextInput>) -> TextInput {
-    TextInput::new(t::poll_question_placeholder(), cx)
+    TextInput::localised(t::poll_question_placeholder, cx)
         .with_look(crate::composer::Look { size: px(15.), line_height: px(18.), ..crate::kit::field_look() })
         .keep_on_submit()
         .max_chars(MAX_QUESTION)

@@ -183,17 +183,17 @@ impl LoginView {
             ..Default::default()
         };
         let key = cx.new(|cx| {
-            TextInput::new(t::login_key_placeholder(), cx)
+            TextInput::localised(t::login_key_placeholder, cx)
                 .with_look(field.clone())
                 .keep_on_submit()
         });
         let password = cx.new(|cx| {
-            TextInput::new(t::login_password_placeholder(), cx)
+            TextInput::localised(t::login_password_placeholder, cx)
                 .with_look(field.clone())
                 .keep_on_submit()
         });
         let bunker_url = cx.new(|cx| {
-            TextInput::new(t::login_bunker_placeholder(), cx)
+            TextInput::localised(t::login_bunker_placeholder, cx)
                 .with_look(Look { masked: false, masked_size: None, ..field.clone() })
                 .keep_on_submit()
         });

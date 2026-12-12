@@ -50,6 +50,20 @@ fn main() {
     let mut out = String::new();
     writeln!(out, "/// The built-in en-GB catalogue, file by file.").unwrap();
     writeln!(out, "pub(crate) const EN_GB: &[(&str, &str)] = &[\n{sources}];").unwrap();
+    let mut us: Vec<_> = std::fs::read_dir(root.join("en-US"))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "ftl"))
+        .collect();
+    us.sort();
+    println!("cargo:rerun-if-changed={}", root.join("en-US").display());
+    let mut en_us = String::new();
+    for p in &us {
+        let name = p.file_name().unwrap().to_string_lossy();
+        writeln!(en_us, "    ({name:?}, include_str!({:?})),", p.display().to_string()).unwrap();
+    }
+    writeln!(out, "/// en-US: what American spelling changes, compiled in beside en-GB.\npub(crate) const EN_US: &[(&str, &str)] = &[\n{en_us}];").unwrap();
     writeln!(out, "/// Every message and attribute the code can ask for, by index.").unwrap();
     writeln!(out, "pub(crate) const IDS: &[&str] = &[").unwrap();
     for u in &units {

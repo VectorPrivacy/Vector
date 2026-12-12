@@ -171,7 +171,7 @@ impl EmojiPicker {
             ..Default::default()
         };
         let name = cx.new(|cx| {
-            TextInput::new(t::packs_name_placeholder(), cx)
+            TextInput::localised(t::packs_name_placeholder, cx)
                 .with_look(look)
                 .max_chars(NAME_MAX)
                 .keep_on_submit()

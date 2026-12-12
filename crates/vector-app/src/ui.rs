@@ -864,7 +864,7 @@ impl VectorApp {
         }
         let store: Shared = Rc::new(RefCell::new(store));
         let input = cx.new(|cx| {
-            let mut t = TextInput::new(t::composer_placeholder(), cx)
+            let mut t = TextInput::localised(t::composer_placeholder, cx)
                 .multiline(px(126.))
                 .held()
                 .twemoji()
@@ -2364,7 +2364,7 @@ impl VectorApp {
             return;
         }
         let search = cx.new(|cx| {
-            let mut i = TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            let mut i = TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 size: px(15.),
                 line_height: px(18.),
                 weight: FontWeight::NORMAL,
@@ -2666,7 +2666,7 @@ impl VectorApp {
                     })
                 });
                 let input = cx.new(|cx| {
-                    TextInput::new(t::start_folder(), cx)
+                    TextInput::localised(t::start_folder, cx)
                         .with_look(kit::field_look())
                         .keep_on_submit()
                         .submit_empty()
@@ -13916,7 +13916,7 @@ impl VectorApp {
         let cached = self.store.borrow().rosters.get(&id).cloned();
         if self.community.as_ref().is_none_or(|v| v.id != id) {
             let search = cx.new(|cx| {
-                let mut i = TextInput::new(t::search_mini(), cx).with_look(crate::community::member_search_look(self.is_slim));
+                let mut i = TextInput::localised(t::search_mini, cx).with_look(crate::community::member_search_look(self.is_slim));
                 i.set_nav(true);
                 i
             });
@@ -15135,7 +15135,7 @@ impl VectorApp {
             excluded.extend(v.admins.iter().cloned());
         }
         let filter = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 weight: FontWeight::MEDIUM,
                 placeholder: white_a(0.35),
                 ..kit::field_look()
@@ -15271,7 +15271,7 @@ impl VectorApp {
         popup.confirm = t::invite_label_create();
         popup.cancel = Some(t::dialog_cancel());
         let input = cx.new(|cx| {
-            TextInput::new(t::invite_label_placeholder(), cx)
+            TextInput::localised(t::invite_label_placeholder, cx)
                 .with_look(kit::field_look())
                 .keep_on_submit()
                 .submit_empty()
@@ -15444,7 +15444,7 @@ impl VectorApp {
             })
         };
         let search = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 size: px(14.),
                 line_height: px(17.),
                 weight: FontWeight::NORMAL,
@@ -15454,7 +15454,7 @@ impl VectorApp {
         });
         let name_in = field(&t::community_name_placeholder(), &name, crate::commsettings::NAME_MAX, cx);
         let description_in = cx.new(|cx| {
-            let mut t = TextInput::new(t::community_description_placeholder(), cx)
+            let mut t = TextInput::localised(t::community_description_placeholder, cx)
                 .with_look(crate::composer::Look {
                     size: px(15.),
                     line_height: px(22.5),
@@ -15486,7 +15486,7 @@ impl VectorApp {
                 .keep_on_submit()
         });
         let audit_query = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 size: px(16.),
                 line_height: px(19.),
                 weight: FontWeight::MEDIUM,
@@ -15495,7 +15495,7 @@ impl VectorApp {
             })
         });
         let ban_query = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 size: px(16.),
                 line_height: px(19.),
                 weight: FontWeight::MEDIUM,
@@ -15505,7 +15505,7 @@ impl VectorApp {
         });
         let role_name = field(&t::roles_new_name(), "", crate::roles::NAME_MAX, cx);
         let role_query = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 size: px(16.),
                 line_height: px(19.),
                 weight: FontWeight::MEDIUM,
@@ -19442,7 +19442,7 @@ impl VectorApp {
             Act::Nickname => {
                 p.more_open = false;
                 let input = cx.new(|cx| {
-                    TextInput::new(t::profile_nickname(), cx)
+                    TextInput::localised(t::profile_nickname, cx)
                         .with_look(kit::field_look())
                         .keep_on_submit()
                         .submit_empty()
@@ -19693,7 +19693,7 @@ impl VectorApp {
         cx.hold_next_frame(OPEN_HOLD);
         use crate::settings::{Home, Settings};
         let slim = self.is_slim;
-        let search = cx.new(|cx| TextInput::new(t::search(), cx).with_look(settings_search_look(slim)));
+        let search = cx.new(|cx| TextInput::localised(t::search, cx).with_look(settings_search_look(slim)));
         cx.subscribe_in(
             &search,
             window,
@@ -22143,7 +22143,7 @@ impl VectorApp {
 
     fn open_new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = cx.new(|cx| {
-            TextInput::new(t::newchat_search(), cx).with_look(
+            TextInput::localised(t::newchat_search, cx).with_look(
                 crate::composer::Look {
                     placeholder: white_a(0.35),
                     ..kit::field_look()
@@ -22234,7 +22234,7 @@ impl VectorApp {
 
     fn open_create_community(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = cx.new(|cx| {
-            TextInput::new(t::create_community_name_placeholder(), cx)
+            TextInput::localised(t::create_community_name_placeholder, cx)
                 .max_chars(crate::createcommunity::NAME_MAX)
                 .keep_on_submit()
                 .with_look(crate::composer::Look {
@@ -22259,7 +22259,7 @@ impl VectorApp {
         )
         .detach();
         let filter = cx.new(|cx| {
-            TextInput::new(t::create_community_friends_search(), cx).with_look(
+            TextInput::localised(t::create_community_friends_search, cx).with_look(
                 crate::composer::Look {
                     placeholder: white_a(0.35),
                     ..kit::field_look()
@@ -23330,7 +23330,7 @@ impl VectorApp {
             ..Default::default()
         };
         let input = cx.new(|cx| {
-            let mut i = TextInput::new(t::profile_status_placeholder(), cx)
+            let mut i = TextInput::localised(t::profile_status_placeholder, cx)
                 .with_look(look)
                 .twemoji()
                 .keep_on_submit()

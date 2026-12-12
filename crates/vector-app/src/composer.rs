@@ -81,6 +81,8 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
+    /// Re-resolved when the language changes; `placeholder` is the fallback.
+    placeholder_src: Option<(fn() -> SharedString, std::cell::RefCell<(u64, SharedString)>)>,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -1740,7 +1742,7 @@ impl TextInput {
         let mut style = window.text_style();
         let content = self.content.clone();
         let (text, color) = if content.is_empty() {
-            (self.placeholder.clone(), self.look.placeholder)
+            (self.placeholder_text(), self.look.placeholder)
         } else if self.look.masked {
             if let Some(size) = self.look.masked_size {
                 style.font_size = size.into();
@@ -2296,7 +2298,7 @@ impl Render for TextInput {
         div()
             .id("text-input")
             .role(role)
-            .aria_placeholder(self.placeholder.clone())
+            .aria_placeholder(self.placeholder_text())
             .when(cfg!(target_os = "android") && !self.held, |d| {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
                 d.on_mouse_down_out(cx.listener(|this, _, window, cx| {
@@ -2443,11 +2445,29 @@ impl EventEmitter<CancelInput> for TextInput {}
 impl EventEmitter<Pasted> for TextInput {}
 
 impl TextInput {
+    /// A field whose placeholder follows the app's language.
+    pub fn localised(text: fn() -> SharedString, cx: &mut Context<Self>) -> Self {
+        let mut t = Self::new(text(), cx);
+        t.placeholder_src = Some((text, std::cell::RefCell::new((vector_i18n::generation(), t.placeholder.clone()))));
+        t
+    }
+
+    fn placeholder_text(&self) -> SharedString {
+        let Some((text, cache)) = &self.placeholder_src else { return self.placeholder.clone() };
+        let generation = vector_i18n::generation();
+        let mut c = cache.borrow_mut();
+        if c.0 != generation {
+            *c = (generation, text());
+        }
+        c.1.clone()
+    }
+
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
             content: "".into(),
             placeholder: placeholder.into(),
+            placeholder_src: None,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -2849,6 +2869,7 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         self.placeholder = placeholder.into();
+        self.placeholder_src = None;
         cx.notify();
     }
 

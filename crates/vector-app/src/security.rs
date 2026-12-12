@@ -116,7 +116,7 @@ impl SecurityFlow {
             ..kit::field_look()
         };
         let password = cx.new(|cx| {
-            TextInput::new(t::security_password(), cx)
+            TextInput::localised(t::security_password, cx)
                 .with_look(look)
                 .keep_on_submit()
         });

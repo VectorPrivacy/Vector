@@ -15,7 +15,7 @@ impl VectorApp {
     pub(super) fn show_nexus(&mut self, view: Option<View>, window: &mut Window, cx: &mut Context<Self>) {
         if self.nexus.is_none() {
             let search = cx.new(|cx| {
-                TextInput::new(t::store_search_placeholder(), cx).with_look(nexus_search_look(false))
+                TextInput::localised(t::store_search_placeholder, cx).with_look(nexus_search_look(false))
             });
             cx.subscribe_in(&search, window, |app, _, _: &InputChanged, _, cx| {
                 if let Some(n) = app.nexus.as_mut() {
@@ -671,7 +671,7 @@ impl VectorApp {
 
     fn open_picker(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let search = cx.new(|cx| {
-            TextInput::new(t::store_friends_search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::store_friends_search, cx).with_look(crate::composer::Look {
                 family: RUBIK,
                 size: px(15.),
                 line_height: px(18.),

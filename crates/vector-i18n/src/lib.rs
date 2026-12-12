@@ -312,7 +312,19 @@ fn english_at(index: usize, args: Option<&FluentArgs>) -> String {
 fn english_text(id: &str) -> Option<String> {
     IDS.iter().position(|i| *i == id).map(|i| english_at(i, None))
 }
-static REGISTRY: LazyLock<RwLock<Registry>> = LazyLock::new(|| RwLock::new(Registry { packs: vec![], langs: vec![] }));
+static REGISTRY: LazyLock<RwLock<Registry>> =
+    LazyLock::new(|| RwLock::new(Registry { packs: vec![Arc::new(built_in_us())], langs: vec![] }));
+
+/// The tag of the English variant compiled into the binary beside en-GB; never downloaded.
+pub const BUILT_IN_US: &str = "en-US";
+
+fn built_in_us() -> Pack {
+    let files: Vec<(String, String)> = EN_US.iter().map(|(f, s)| (f.to_string(), s.to_string())).collect();
+    let lang = Lang::new(BUILT_IN_US, &files, LocaleData::default(), false);
+    let name = lang.format(NAME_ID, None).unwrap_or_else(|| BUILT_IN_US.to_string());
+    let english_name = lang.format(ENGLISH_NAME_ID, None).unwrap_or_default();
+    Pack { tag: BUILT_IN_US.to_string(), name, english_name, rtl: false, files, data: LocaleData::default(), emoji: String::new(), english: english_revision(), coverage: 100 }
+}
 static ACTIVE: LazyLock<RwLock<Arc<Active>>> =
     LazyLock::new(|| RwLock::new(Arc::new(Active::build(BUILT_IN, vec![], true, false, Pseudo::None))));
 static GENERATION: AtomicU64 = AtomicU64::new(0);

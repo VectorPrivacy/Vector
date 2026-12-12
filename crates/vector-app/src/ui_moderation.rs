@@ -24,7 +24,7 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) {
         let query = cx.new(|cx| {
-            TextInput::new(t::moderation_search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::moderation_search, cx).with_look(crate::composer::Look {
                 size: px(13.),
                 line_height: px(16.),
                 weight: FontWeight::NORMAL,

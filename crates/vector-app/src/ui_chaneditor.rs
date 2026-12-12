@@ -51,7 +51,7 @@ impl VectorApp {
             ..kit::field_look()
         };
         let search = cx.new(|cx| {
-            TextInput::new(t::search(), cx).with_look(crate::composer::Look {
+            TextInput::localised(t::search, cx).with_look(crate::composer::Look {
                 placeholder: c(0xb2b2b2),
                 ..look(14., 17., FontWeight::NORMAL)
             })
@@ -62,7 +62,7 @@ impl VectorApp {
             t
         });
         let topic_in = cx.new(|cx| {
-            let mut t = TextInput::new(t::channel_editor_topic_placeholder(), cx)
+            let mut t = TextInput::localised(t::channel_editor_topic_placeholder, cx)
                 .with_look(crate::composer::Look {
                     placeholder: c(0x5c5c5c),
                     ..look(15., 22.5, FontWeight::NORMAL)
@@ -72,7 +72,7 @@ impl VectorApp {
             t
         });
         let add_query = cx.new(|cx| {
-            TextInput::new(t::channel_editor_find_target(), cx)
+            TextInput::localised(t::channel_editor_find_target, cx)
                 .with_look(look(14., 17., FontWeight::NORMAL))
                 .keep_on_submit()
         });

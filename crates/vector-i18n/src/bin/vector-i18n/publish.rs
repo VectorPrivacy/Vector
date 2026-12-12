@@ -59,6 +59,10 @@ pub fn publish(root: &Path, out: &Path, prev: Option<&Path>) {
     let mut failed = false;
     println!("{:<12}{:>9}{:>9}  {}", "language", "coverage", "bytes", "sha256");
     for tag in crate::tags(root) {
+        if tag == vector_i18n::BUILT_IN_US {
+            println!("{tag:<12}  compiled into the app, not published");
+            continue;
+        }
         match crate::build(&tag, root) {
             Ok((p, bytes)) => {
                 if p.coverage < MIN_LISTED {
