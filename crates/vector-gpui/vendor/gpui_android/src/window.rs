@@ -717,6 +717,14 @@ impl WindowState {
 }
 
 impl PlatformWindow for AndroidWindow {
+    fn haptic(&self, kind: gpui::Haptic) {
+        bridge::haptic(match kind {
+            gpui::Haptic::Press => 0,
+            gpui::Haptic::Lift => 1,
+            gpui::Haptic::Tick => 2,
+        });
+    }
+
     fn supports_native_views(&self) -> bool {
         gpui::native_view_sink().is_some()
     }

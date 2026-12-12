@@ -1484,7 +1484,7 @@ pub(crate) fn press(key: &SharedString) {
     PRESSED.with_borrow_mut(|p| *p = Some(key.clone()));
 }
 
-fn is_pressed(key: &SharedString) -> bool {
+pub(crate) fn is_pressed(key: &SharedString) -> bool {
     PRESSED.with_borrow(|p| p.as_ref() == Some(key))
 }
 

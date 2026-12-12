@@ -1685,6 +1685,7 @@ fn waveform(
     let display: Rc<[f32]> = p.map_or_else(|| Rc::from([]), |p| Rc::from(p.display.as_slice()));
     let has_wave = p.is_some_and(|p| p.wave.is_some());
     let seekable = duration > 0;
+    let touch_key = SharedString::from(format!("wave-{id}"));
     let (start, total) = if span.1 > span.0 { (span.0, span.1 - span.0) } else { (0, duration) };
     let spoken = format!("{} / {}", format_time(p.map_or(0, |p| p.position().saturating_sub(start))), format_time(total));
     div()
@@ -1786,6 +1787,26 @@ fn waveform(
                             if phase.bubble() && dragging.get() && e.dragging() {
                                 on_seek(frac(e.position.x), false, window, cx);
                             }
+                        });
+                    }
+                    {
+                        // A finger scrubs from touch-down, as the video bar does: a pan would scroll the chat.
+                        let (on_seek, hitbox, key) = (on_seek.clone(), hitbox.clone(), touch_key.clone());
+                        window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+                            if !phase.bubble() {
+                                return;
+                            }
+                            match e.phase {
+                                gpui::TouchPhase::Started if !window.default_prevented() && hitbox.is_hovered(window) => {
+                                    window.prevent_default();
+                                    crate::video::press(&key);
+                                }
+                                gpui::TouchPhase::Moved if crate::video::is_pressed(&key) => {}
+                                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if crate::video::release(&key) => {}
+                                _ => return,
+                            }
+                            let done = matches!(e.phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled);
+                            on_seek(frac(e.position.x).clamp(0., 1.), done, window, cx);
                         });
                     }
                     window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {

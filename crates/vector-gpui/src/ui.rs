@@ -163,6 +163,8 @@ pub struct VectorApp {
     hovered: Option<String>,
     /// The row mid swipe-to-reply.
     reply_swipe: Option<timeline::ReplySwipe>,
+    #[cfg(target_os = "android")]
+    dissolve_tick: Option<(web_time::Instant, gpui::Task<()>)>,
     /// The message whose reaction menu is open.
     picker: Option<String>,
     popup: Option<(kit::Popup, PopupAct)>,
@@ -1198,6 +1200,8 @@ impl VectorApp {
             mode: Mode::Normal,
             hovered: None,
             reply_swipe: None,
+            #[cfg(target_os = "android")]
+            dissolve_tick: None,
             picker: None,
             popup: None,
             perf: Default::default(),
@@ -5631,7 +5635,13 @@ impl VectorApp {
         }
         let Some(swipe) = self.reply_swipe.as_mut().filter(|s| s.id == id) else { return };
         match swipe.drag.feed(e, |dx| dx < 0.) {
-            Some(crate::pull::Step::Move(dx)) => swipe.moved(dx),
+            Some(crate::pull::Step::Move(dx)) => {
+                let crossings = swipe.crossings();
+                swipe.moved(dx);
+                if swipe.crossings() != crossings {
+                    window.haptic(gpui::Haptic::Tick);
+                }
+            }
             Some(crate::pull::Step::End(let_go)) => {
                 let can = self.message(&id).is_some_and(|m| !(m.mine && (m.pending || m.failed)));
                 let Some(swipe) = self.reply_swipe.as_mut() else { return };
@@ -5643,6 +5653,24 @@ impl VectorApp {
         }
         cx.stop_propagation();
         crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// Touch has no hover, so a dissolving message's countdown is on show: redraw it when it next reads differently.
+    #[cfg(target_os = "android")]
+    fn arm_dissolve(&mut self, secs: u64, cx: &mut Context<Self>) {
+        if self.dissolve_tick.as_ref().is_some_and(|(due, _)| *due <= web_time::Instant::now() + std::time::Duration::from_secs(secs)) {
+            return;
+        }
+        let due = web_time::Instant::now() + std::time::Duration::from_secs(secs);
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(secs)).await;
+            this.update(cx, |this, cx| {
+                this.dissolve_tick = None;
+                crate::pane::notify_keyed(&this.panes.timeline, cx);
+            })
+            .ok();
+        });
+        self.dissolve_tick = Some((due, task));
     }
 
     fn message(&self, id: &str) -> Option<Message> {
@@ -6659,6 +6687,8 @@ impl VectorApp {
             return;
         }
         if !att.resident && !att.path.is_empty() {
+            #[cfg(target_os = "android")]
+            self.warn_apk_source(&att.extension, cx);
             let path = std::path::PathBuf::from(&att.path);
             let path = if path.is_absolute() {
                 path
@@ -7745,6 +7775,12 @@ impl VectorApp {
         let before = shell(self);
         let me = cx.entity().downgrade();
         cx.defer(move |cx| crate::relayinfo::pump(me, cx));
+        // A held press that opened a menu and then moved has lifted its item instead.
+        if self.menu.is_some() && cx.has_active_drag() {
+            self.menu = None;
+            self.menu_trail.clear();
+            cx.notify();
+        }
         self.sync_menu_keys(window, cx);
         // The timeline is a cached pane: its cursor ring comes and goes with focus.
         let focused = self.timeline_focus.is_focused(window);
@@ -11350,6 +11386,8 @@ impl VectorApp {
         let clock = self.started.elapsed().as_secs_f32();
         let app = cx.entity().downgrade();
         let app_media = app.clone();
+        #[cfg(target_os = "android")]
+        let app_dissolve = app.clone();
         let on_act: timeline::OnAct = Rc::new(move |msg_id, act, window, cx| {
             let msg_id = msg_id.to_string();
             app.update(cx, |app, cx| app.on_act(msg_id, act, window, cx))
@@ -11609,6 +11647,16 @@ impl VectorApp {
                         if let Some(m) = chat.messages.get(*index) {
                             for a in &m.attachments {
                                 ctx.translations.rev(&crate::translation::voice_key(&a.id)).hash(&mut h);
+                            }
+                            #[cfg(target_os = "android")]
+                            if let Some(at) = m.expiration {
+                                timeline::dissolve::label(at).hash(&mut h);
+                                if let Some(secs) = timeline::dissolve::wait(at) {
+                                    let app = app_dissolve.clone();
+                                    cx.defer(move |cx| {
+                                        app.update(cx, |app, cx| app.arm_dissolve(secs, cx)).ok();
+                                    });
+                                }
                             }
                         }
                         // Hover redraws only the rows it shows on: the one under the pointer and its streak's head.

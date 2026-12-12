@@ -884,6 +884,15 @@ impl raw_window_handle::HasDisplayHandle for WebWindow {
 }
 
 impl PlatformWindow for WebWindow {
+    fn haptic(&self, kind: gpui::Haptic) {
+        let ms = match kind {
+            gpui::Haptic::Press => 14,
+            gpui::Haptic::Lift => 8,
+            gpui::Haptic::Tick => 6,
+        };
+        self.inner.browser_window.navigator().vibrate_with_duration(ms);
+    }
+
     fn bounds(&self) -> Bounds<Pixels> {
         self.inner.state.borrow().bounds
     }

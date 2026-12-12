@@ -358,6 +358,10 @@ pub(crate) fn show_keyboard(show: bool) {
     call_void(if show { "showKeyboard" } else { "hideKeyboard" }, "()V", &[]);
 }
 
+pub(crate) fn haptic(kind: i32) {
+    call_void("haptic", "(I)V", &[jni::objects::JValue::Int(kind)]);
+}
+
 pub(crate) fn set_back_enabled(enabled: bool) {
     call_void("setBackEnabled", "(Z)V", &[jni::objects::JValue::Bool(enabled.into())]);
 }

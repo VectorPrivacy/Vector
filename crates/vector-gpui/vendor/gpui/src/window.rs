@@ -1536,6 +1536,7 @@ pub struct Window {
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
+    touch_lift: bool,
     /// A long press's start is offered to secondary-click listeners before anything else.
     long_press_menus: bool,
     pub(crate) refreshing: bool,
@@ -2768,6 +2769,7 @@ impl Window {
             touch_prediction_enabled: true,
             long_press_timer: None,
             long_press_capture: None,
+            touch_lift: false,
             long_press_menus: false,
             refreshing: false,
             hard_refresh: false,
@@ -4196,6 +4198,24 @@ impl Window {
     /// Returns whether the given entity has captured the current long press.
     pub fn has_long_press_capture<T: 'static>(&self, entity: &Entity<T>) -> bool {
         self.long_press_capture == Some(entity.entity_id())
+    }
+
+    /// The held long press now carries a drag: its moves and release reach drag listeners as a
+    /// pressed pointer's.
+    pub(crate) fn lift_touch_drag(&mut self) {
+        self.touch_lift = true;
+        self.haptic(crate::Haptic::Lift);
+    }
+
+    /// Where the finger of the touch under way is now. A pan's scroll steps hold to one axis and
+    /// name where it began; this follows the finger itself, for a pan that moves something freely.
+    pub fn touch_position(&self) -> Option<Point<Pixels>> {
+        self.touch_gestures.finger()
+    }
+
+    /// A short tactile tick, where the platform has one.
+    pub fn haptic(&self, kind: crate::Haptic) {
+        self.platform_window.haptic(kind);
     }
 
     /// Whether the long press being dispatched is on offer to secondary-click listeners: a touch
@@ -8340,13 +8360,56 @@ impl Window {
                 if started {
                     let claimed = self.default_prevented;
                     self.touch_gestures.resolve_long_press(claimed);
-                    if !claimed {
+                    if claimed {
+                        self.haptic(crate::Haptic::Press);
+                    } else {
                         self.long_press_capture = None;
                     }
+                }
+                if self.touch_lift {
+                    self.carry_touch_lift(&long_press, cx);
                 }
                 if ended {
                     self.long_press_capture = None;
                 }
+            }
+        }
+    }
+
+    fn carry_touch_lift(&mut self, long_press: &crate::LongPressEvent, cx: &mut App) {
+        if !cx.has_active_drag() {
+            self.touch_lift = false;
+            return;
+        }
+        self.mouse_position = long_press.position;
+        cx.propagate_event = true;
+        self.default_prevented = false;
+        match long_press.phase {
+            crate::TouchPhase::Started => {}
+            crate::TouchPhase::Moved => self.dispatch_mouse_event(
+                &MouseMoveEvent {
+                    position: long_press.position,
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers: Modifiers::default(),
+                },
+                cx,
+            ),
+            crate::TouchPhase::Ended => {
+                self.touch_lift = false;
+                self.dispatch_mouse_event(
+                    &MouseUpEvent {
+                        button: MouseButton::Left,
+                        position: long_press.position,
+                        modifiers: Modifiers::default(),
+                        click_count: 1,
+                    },
+                    cx,
+                );
+            }
+            crate::TouchPhase::Cancelled => {
+                self.touch_lift = false;
+                cx.active_drag = None;
+                self.refresh();
             }
         }
     }
@@ -12606,6 +12669,97 @@ mod tests {
                 assert!(window.latch_scroll(2, true), "a new pan must not stay with the old scroller");
             })
             .unwrap();
+    }
+
+    struct Lifted;
+
+    struct LiftRows {
+        menu: bool,
+        log: Rc<RefCell<Vec<&'static str>>>,
+    }
+
+    impl Render for LiftRows {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let log = self.log.clone();
+            let mut held = div()
+                .id("held")
+                .w(px(100.))
+                .h(px(40.))
+                .on_drag(Lifted, |_, _, _, cx| cx.new(|_| crate::Empty));
+            if self.menu {
+                let log = log.clone();
+                held = held.on_mouse_down(MouseButton::Right, move |_, _, _| log.borrow_mut().push("menu"));
+            }
+            let _ = cx;
+            div().flex().flex_col().child(held).child(
+                div()
+                    .id("target")
+                    .w(px(100.))
+                    .h(px(40.))
+                    .on_drop(move |_: &Lifted, _, _| log.borrow_mut().push("drop")),
+            )
+        }
+    }
+
+    fn finger<T: 'static>(window: crate::WindowHandle<T>, cx: &mut TestAppContext, phase: TouchPhase, y: f32) {
+        window
+            .update(cx, |_, window, cx| {
+                window.dispatch_event(
+                    TouchEvent {
+                        id: TouchId(7),
+                        phase,
+                        position: point(px(10.), px(y)),
+                        predicted_position: None,
+                        force: None,
+                        time: None,
+                    }
+                    .to_platform_input(),
+                    cx,
+                );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn a_held_press_lifts_a_draggable_and_drops_it(cx: &mut TestAppContext) {
+        for menu in [true, false] {
+            let log = Rc::new(RefCell::new(Vec::new()));
+            let window = cx.add_window({
+                let log = log.clone();
+                move |_, _| LiftRows { menu, log }
+            });
+            cx.run_until_parked();
+            finger(window, cx, TouchPhase::Started, 10.);
+            cx.executor().advance_clock(Duration::from_millis(501));
+            cx.executor().run_until_parked();
+            // Within a menu's wobble the menu stays and nothing lifts.
+            finger(window, cx, TouchPhase::Moved, 19.);
+            window.update(cx, |_, _, cx| assert_eq!(cx.has_active_drag(), !menu)).unwrap();
+            finger(window, cx, TouchPhase::Moved, 40.);
+            finger(window, cx, TouchPhase::Moved, 60.);
+            window.update(cx, |_, _, cx| assert!(cx.has_active_drag())).unwrap();
+            finger(window, cx, TouchPhase::Ended, 60.);
+            window.update(cx, |_, _, cx| assert!(!cx.has_active_drag())).unwrap();
+            let want: &[&str] = if menu { &["menu", "drop"] } else { &["drop"] };
+            assert_eq!(log.borrow().as_slice(), want);
+        }
+    }
+
+    #[gpui::test]
+    fn a_quick_pan_over_a_draggable_lifts_nothing(cx: &mut TestAppContext) {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let window = cx.add_window({
+            let log = log.clone();
+            move |_, _| LiftRows { menu: true, log }
+        });
+        cx.run_until_parked();
+        finger(window, cx, TouchPhase::Started, 10.);
+        finger(window, cx, TouchPhase::Moved, 60.);
+        cx.executor().advance_clock(Duration::from_millis(501));
+        cx.executor().run_until_parked();
+        finger(window, cx, TouchPhase::Ended, 60.);
+        window.update(cx, |_, _, cx| assert!(!cx.has_active_drag())).unwrap();
+        assert!(log.borrow().is_empty());
     }
 
     fn dispatch_touch<T: 'static>(

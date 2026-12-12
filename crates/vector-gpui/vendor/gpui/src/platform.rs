@@ -1474,6 +1474,17 @@ fn premultiply_px(p: &mut [u8]) {
 }
 
 #[expect(missing_docs)]
+/// What a [`PlatformWindow::haptic`] tick marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Haptic {
+    /// A press and hold was taken: a menu opened or an item can be lifted.
+    Press,
+    /// A held item lifted to follow the finger.
+    Lift,
+    /// A small confirmation, such as a swipe crossing its trigger.
+    Tick,
+}
+
 pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn bounds(&self) -> Bounds<Pixels>;
     fn is_maximized(&self) -> bool;
@@ -1646,6 +1657,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     #[cfg(target_os = "macos")]
     fn set_traffic_light_position(&self, _position: Point<Pixels>) {}
     fn show_character_palette(&self) {}
+    /// A short tactile tick; nothing where the device has none.
+    fn haptic(&self, _kind: Haptic) {}
     fn titlebar_double_click(&self, _is_resizable: bool, _is_minimizable: bool) {}
     fn on_move_tab_to_new_window(&self, _callback: Box<dyn FnMut()>) {}
     fn on_merge_all_windows(&self, _callback: Box<dyn FnMut()>) {}

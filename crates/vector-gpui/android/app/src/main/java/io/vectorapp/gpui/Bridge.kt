@@ -6,9 +6,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.Surface
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -94,6 +96,16 @@ object Bridge {
     @JvmStatic fun releaseLeft() = ui { it.view.claimLeft(null) }
 
     @JvmStatic fun hideKeyboard() = ui { it.view.hideKeyboard() }
+
+    /** 0 a press and hold taken, 1 an item lifted, 2 a small confirmation. Follows the system's touch feedback setting. */
+    @JvmStatic fun haptic(kind: Int) = ui {
+        val constant = when (kind) {
+            0 -> HapticFeedbackConstants.LONG_PRESS
+            1 -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.VIRTUAL_KEY
+            else -> if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.KEYBOARD_PRESS else HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        it.view.performHapticFeedback(constant)
+    }
 
     @JvmStatic fun setBackEnabled(enabled: Boolean) {
         main.post { back.isEnabled = enabled }

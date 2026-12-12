@@ -50,6 +50,9 @@ type StackSafe<T> = stacksafe::StackSafe<T>;
 type StackSafe<T> = T;
 
 const DRAG_THRESHOLD: f64 = 2.;
+/// How far a held finger travels before it lifts: past a menu's wobble when the hold opened one.
+const LIFT_FROM_MENU: f64 = 14.;
+const LIFT_HELD: f64 = 6.;
 const DEFAULT_TOOLTIP_SHOW_DELAY: Duration = Duration::from_millis(500);
 const HOVERABLE_TOOLTIP_HIDE_DELAY: Duration = Duration::from_millis(500);
 
@@ -1867,6 +1870,29 @@ impl HoverListenerMode {
     }
 }
 
+fn start_drag(
+    listener: DragListener,
+    cursor_offset: Point<Pixels>,
+    cursor_style: Option<crate::CursorStyle>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let drag = (listener.render)(listener.value.as_ref(), cursor_offset, window, cx);
+    let external_payload_source = listener.external_payload.map(|external_payload| {
+        let value = listener.value.clone();
+        Box::new(move |window: &mut Window, cx: &mut App| external_payload(value.as_ref(), window, cx))
+            as ExternalDragPayloadSource
+    });
+    cx.active_drag = Some(AnyDrag {
+        view: drag,
+        value: listener.value,
+        cursor_offset,
+        cursor_style,
+        external_payload_source,
+    });
+    window.refresh();
+}
+
 pub(crate) struct DragListener {
     value: Arc<dyn Any>,
     render: Box<dyn Fn(&dyn Any, Point<Pixels>, &mut Window, &mut App) -> AnyView + 'static>,
@@ -3159,6 +3185,7 @@ impl Interactivity {
             })
         }
 
+        let has_menu = !self.long_press_listeners.is_empty();
         for listener in self.long_press_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
@@ -3218,7 +3245,7 @@ impl Interactivity {
 
         let drag_cursor_style = self.base_style.as_ref().mouse_cursor;
 
-        let mut drag_listener = mem::take(&mut self.drag_listener);
+        let drag_listener = Rc::new(RefCell::new(mem::take(&mut self.drag_listener)));
         let drop_listeners = mem::take(&mut self.drop_listeners);
         let click_listeners = mem::take(&mut self.click_listeners);
         let aux_click_listeners = mem::take(&mut self.aux_click_listeners);
@@ -3261,7 +3288,7 @@ impl Interactivity {
         if let Some(element_state) = element_state {
             if !click_listeners.is_empty()
                 || !aux_click_listeners.is_empty()
-                || drag_listener.is_some()
+                || drag_listener.borrow().is_some()
             {
                 let pending_mouse_down = element_state
                     .pending_mouse_down
@@ -3296,6 +3323,7 @@ impl Interactivity {
                 window.on_mouse_event({
                     let pending_mouse_down = pending_mouse_down.clone();
                     let hitbox = hitbox.clone();
+                    let drag_listener = drag_listener.clone();
                     move |event: &MouseMoveEvent, phase, window, cx| {
                         if phase == DispatchPhase::Capture {
                             return;
@@ -3305,38 +3333,59 @@ impl Interactivity {
                         if let Some(mouse_down) = pending_mouse_down.clone()
                             && !cx.has_active_drag()
                             && (event.position - mouse_down.position).magnitude() > DRAG_THRESHOLD
-                            && let Some(listener) = drag_listener.take()
                             && mouse_down.button == MouseButton::Left
+                            && let Some(listener) = drag_listener.borrow_mut().take()
                         {
                             *clicked_state.borrow_mut() = ElementClickedState::default();
                             let cursor_offset = event.position - hitbox.origin;
-                            let drag = (listener.render)(
-                                listener.value.as_ref(),
-                                cursor_offset,
-                                window,
-                                cx,
-                            );
-                            let external_payload_source =
-                                listener.external_payload.map(|external_payload| {
-                                    let value = listener.value.clone();
-                                    Box::new(move |window: &mut Window, cx: &mut App| {
-                                        external_payload(value.as_ref(), window, cx)
-                                    })
-                                        as ExternalDragPayloadSource
-                                });
-                            cx.active_drag = Some(AnyDrag {
-                                view: drag,
-                                value: listener.value,
-                                cursor_offset,
-                                cursor_style: drag_cursor_style,
-                                external_payload_source,
-                            });
+                            start_drag(listener, cursor_offset, drag_cursor_style, window, cx);
                             pending_mouse_down.take();
-                            window.refresh();
                             cx.stop_propagation();
                         }
                     }
                 });
+
+                // A touch screen lifts a draggable with press and hold, then a move: the hold
+                // alone is the element's own menu when it has one, as on Android's launcher.
+                if drag_listener.borrow().is_some() {
+                    let hitbox = hitbox.clone();
+                    let drag_listener = drag_listener.clone();
+                    let held: Rc<Cell<Option<Point<Pixels>>>> = Rc::default();
+                    window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                        if !phase.bubble() {
+                            return;
+                        }
+                        match event.phase {
+                            TouchPhase::Started => {
+                                if window.default_prevented() || !hitbox.is_hovered(window) {
+                                    return;
+                                }
+                                held.set(Some(event.start_position));
+                                if !has_menu {
+                                    window.prevent_default();
+                                    cx.stop_propagation();
+                                }
+                            }
+                            TouchPhase::Moved => {
+                                if held.get() != Some(event.start_position) || cx.has_active_drag() {
+                                    return;
+                                }
+                                let slop = if has_menu { LIFT_FROM_MENU } else { LIFT_HELD };
+                                if (event.position - event.start_position).magnitude() <= slop {
+                                    return;
+                                }
+                                held.set(None);
+                                let Some(listener) = drag_listener.borrow_mut().take() else {
+                                    return;
+                                };
+                                let cursor_offset = event.start_position - hitbox.origin;
+                                start_drag(listener, cursor_offset, drag_cursor_style, window, cx);
+                                window.lift_touch_drag();
+                            }
+                            TouchPhase::Ended | TouchPhase::Cancelled => held.set(None),
+                        }
+                    });
+                }
 
                 if is_focused {
                     // Record the focus generation at which an enter/space key

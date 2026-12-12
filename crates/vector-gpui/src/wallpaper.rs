@@ -527,6 +527,25 @@ pub fn preview_bar(blur: u8, dim: u8, dragging: Rc<Cell<Option<bool>>>, on: &OnA
                                 }
                             });
                         }
+                        {
+                            let (on, hitbox) = (on.clone(), hitbox.clone());
+                            let key = gpui::SharedString::from(if is_blur { "wallpaper-blur" } else { "wallpaper-dim" });
+                            window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+                                if !phase.bubble() {
+                                    return;
+                                }
+                                match e.phase {
+                                    gpui::TouchPhase::Started if !window.default_prevented() && hitbox.is_hovered(window) => {
+                                        window.prevent_default();
+                                        crate::video::press(&key);
+                                    }
+                                    gpui::TouchPhase::Moved if crate::video::is_pressed(&key) => {}
+                                    gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if crate::video::release(&key) => {}
+                                    _ => return,
+                                }
+                                on(Act::Slide(is_blur, value_at(e.position.x)), window, cx);
+                            });
+                        }
                         let dragging = dragging.clone();
                         window.on_mouse_event(move |_: &MouseUpEvent, phase, _, _| {
                             if phase.bubble() && dragging.get() == Some(is_blur) {

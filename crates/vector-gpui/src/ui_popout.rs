@@ -761,8 +761,9 @@ impl VectorApp {
             let g = div()
                 .id(SharedString::from(format!("grip-{corner:?}")))
                 .absolute()
-                .size(px(18.))
+                .size(px(if cfg!(target_os = "android") { 28. } else { 18. }))
                 .group("popout-grip")
+                .on_scroll(finger_pan(on.clone(), Some(corner)))
                 .cursor(if corner.top() == corner.left() { CursorStyle::ResizeUpLeftDownRight } else { CursorStyle::ResizeUpRightDownLeft })
                 .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, w, cx| {
                     cx.stop_propagation();
@@ -861,6 +862,7 @@ impl VectorApp {
                     .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, w, cx| {
                         on_down(Act::Press(e.position, None), w, cx)
                     })
+                    .on_scroll(finger_pan(on.clone(), None))
                     .on_mouse_move(move |e: &MouseMoveEvent, w, cx| {
                         if e.pressed_button.is_none() {
                             let (x, y) = (f32::from(e.position.x) - left, f32::from(e.position.y) - top);
@@ -941,6 +943,42 @@ fn seek_line(frac: f32, accent: gpui::Hsla, scrubbing: bool, on: On) -> impl Int
 
 const SCRUB: SharedString = SharedString::new_static("popout-scrub");
 
+thread_local! {
+    static PANNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A finger pan on the box moves it (or, from a grip, resizes it) on both axes, while a tap
+/// still reaches the controls it lands on.
+fn finger_pan(on: On, corner: Option<Corner>) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + 'static {
+    move |e, w, cx| {
+        if e.source != gpui::ScrollSource::Touch {
+            return;
+        }
+        let held = PANNING.get();
+        match e.touch_phase {
+            gpui::TouchPhase::Started => {
+                PANNING.set(true);
+                on(Act::Press(e.position, corner), w, cx);
+                if let Some(at) = w.touch_position() {
+                    on(Act::Drag(at), w, cx);
+                }
+            }
+            gpui::TouchPhase::Moved if held => {
+                if let Some(at) = w.touch_position() {
+                    on(Act::Drag(at), w, cx);
+                }
+            }
+            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if held => {
+                PANNING.set(false);
+                on(Act::Release, w, cx);
+            }
+            _ if !held => return,
+            _ => {}
+        }
+        cx.stop_propagation();
+    }
+}
+
 fn scrub_events(bounds: Bounds<Pixels>, hitbox: &gpui::Hitbox, scrubbing: bool, on: On, window: &mut Window) {
     window.set_cursor_style(CursorStyle::PointingHand, hitbox);
     let at = move |x: Pixels| (f32::from(x - bounds.origin.x) / f32::from(bounds.size.width).max(1.)).clamp(0., 1.);
@@ -952,6 +990,25 @@ fn scrub_events(bounds: Bounds<Pixels>, hitbox: &gpui::Hitbox, scrubbing: bool, 
                 crate::video::press(&SCRUB);
                 on(Act::Seek(at(e.position.x), false), window, cx);
             }
+        });
+    }
+    {
+        let (on, hitbox) = (on.clone(), hitbox.clone());
+        window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+            if !phase.bubble() {
+                return;
+            }
+            match e.phase {
+                gpui::TouchPhase::Started if !window.default_prevented() && hitbox.is_hovered(window) => {
+                    window.prevent_default();
+                    crate::video::press(&SCRUB);
+                }
+                gpui::TouchPhase::Moved if crate::video::is_pressed(&SCRUB) => {}
+                gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled if crate::video::release(&SCRUB) => {}
+                _ => return,
+            }
+            let done = matches!(e.phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled);
+            on(Act::Seek(at(e.position.x), done), window, cx);
         });
     }
     if scrubbing {

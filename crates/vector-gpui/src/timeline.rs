@@ -144,6 +144,10 @@ impl ReplySwipe {
         Self { id, drag: Default::default(), off: 0., past: false, crossings: 0, released: None }
     }
 
+    pub fn crossings(&self) -> u32 {
+        self.crossings
+    }
+
     /// The finger at `dx` px from where it began.
     pub fn moved(&mut self, dx: f32) {
         let mut off = dx.min(0.);
@@ -536,7 +540,19 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                                 crate::kit::tooltip(text)(w, cx)
                             })
                             .child(svg().path("ui/self-destruct.svg").size_full().text_color(c(ACCENT))),
-                    ),
+                    )
+                    .when(cfg!(target_os = "android"), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(9.))
+                                .left(px(21.))
+                                .text_size(px(10.))
+                                .line_height(px(14.))
+                                .text_color(white_a(0.45))
+                                .child(dissolve_label(at)),
+                        )
+                    }),
                 )
             })
             .when(!ctx.held && !m.content.is_empty(), |d| {
@@ -1795,6 +1811,46 @@ pub fn countdown(secs: u64) -> String {
     }
 }
 
+fn dissolve_label(_at: u64) -> String {
+    #[cfg(target_os = "android")]
+    return dissolve::label(_at);
+    #[cfg(not(target_os = "android"))]
+    String::new()
+}
+
+/// A dissolving message's countdown, shown beside its clock where there is no hover to read it.
+#[cfg(target_os = "android")]
+pub mod dissolve {
+    fn left(at: u64) -> u64 {
+        at.saturating_sub(vector_core::clock::now_secs())
+    }
+
+    pub fn label(at: u64) -> String {
+        match left(at) {
+            0 => String::new(),
+            n => super::countdown(n),
+        }
+    }
+
+    /// Seconds until [`label`] next reads differently; none once it is gone.
+    pub fn wait(at: u64) -> Option<u64> {
+        match left(at) {
+            0 => None,
+            n if n < 3600 => Some(1),
+            n if n < 86_400 => Some(n % 60 + 1),
+            n => Some(n % 3600 + 1),
+        }
+    }
+
+    pub fn atom(at: u64) -> super::Atom {
+        super::Atom::Text {
+            text: format!(" {}", label(at)).into(),
+            look: super::Look::new(super::RUBIK, 10., 14., super::white_a(0.45)),
+            kind: super::Kind::Plain,
+        }
+    }
+}
+
 /// `(edited)` (and later marks) at the end of the text's last line.
 /// The paragraph a message's text ends on, inside a closing quote, list item or heading too, so
 /// marks after it sit on its last line; `None` when it ends on code, a table or a rule.
@@ -1837,6 +1893,10 @@ fn trailing_atoms(m: &Message) -> Vec<Atom> {
             tip: m.expiration.map(|at| crate::inline::Tip::Dissolve(at as i64)),
             alt: SharedString::default(),
         });
+        #[cfg(target_os = "android")]
+        if let Some(at) = m.expiration {
+            out.push(dissolve::atom(at));
+        }
     }
     out
 }

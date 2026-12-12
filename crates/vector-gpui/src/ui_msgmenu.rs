@@ -342,6 +342,14 @@ impl VectorApp {
         .detach();
     }
 
+    /// Installing needs Vector trusted as a source, which only Settings can grant: say so before the tap lands there.
+    #[cfg(target_os = "android")]
+    pub(super) fn warn_apk_source(&mut self, extension: &str, cx: &mut Context<Self>) {
+        if extension.eq_ignore_ascii_case("apk") && !vector_media::android::storage::can_install_apks() {
+            self.show_toast(&t::msg_apk_allow_source(), cx);
+        }
+    }
+
     /// A phone's Open or Share: the file as another app can read it, plain for this launch only.
     #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
     pub(super) fn hand_out_attachment(&mut self, msg: String, att: String, share: bool, cx: &mut Context<Self>) {
@@ -350,6 +358,9 @@ impl VectorApp {
             let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
             if a.extension.eq_ignore_ascii_case("xdc") && !share {
                 return self.open_file(msg, att, cx);
+            }
+            if !share {
+                self.warn_apk_source(&a.extension, cx);
             }
             let path = if a.path.is_empty() || a.resident {
                 String::new()

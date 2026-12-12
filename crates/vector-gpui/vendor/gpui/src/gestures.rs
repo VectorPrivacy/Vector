@@ -1075,6 +1075,18 @@ impl TouchGestureRecognizer {
         };
     }
 
+    /// Where the finger of the touch under way is now, raw and on both axes.
+    pub(crate) fn finger(&self) -> Option<Point<Pixels>> {
+        match &self.state {
+            TouchGestureState::Idle => None,
+            TouchGestureState::Pending { touch, .. }
+            | TouchGestureState::Panning { touch, .. }
+            | TouchGestureState::Caught(touch)
+            | TouchGestureState::LongPressing(touch)
+            | TouchGestureState::TouchDragging(touch) => Some(touch.last_position),
+        }
+    }
+
     pub(crate) fn has_momentum(&self) -> bool {
         self.momentum.is_some()
     }
