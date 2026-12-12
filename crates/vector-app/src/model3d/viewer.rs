@@ -288,7 +288,7 @@ impl ModelViewer {
         Some(
             div().absolute().bottom(px(bottom)).left_0().right_0().flex().justify_center().px(px(24.)).child(
                 div()
-                    .max_w(px(620.))
+                    .max_w(px(960.))
                     .py(px(8.))
                     .px(px(14.))
                     .rounded(px(10.))
