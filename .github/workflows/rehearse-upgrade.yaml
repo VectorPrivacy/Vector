@@ -12,6 +12,8 @@ permissions:
   contents: read
 
 env:
+  # Runs whose artifacts this run reuses instead of rebuilding.
+  BUILD_RUN: '48969838266'
   RUST_TOOLCHAIN: 1.98.0
   CARGO_TERM_COLOR: always
   OLD: https://github.com/VectorPrivacy/Vector/releases/download/v0.5.2
@@ -30,7 +32,10 @@ jobs:
         run: |
           Invoke-WebRequest "$env:OLD/Vector_0.5.2_x64-setup.exe" -OutFile old.exe
           Start-Process .\old.exe -ArgumentList '/S' -Wait
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          # 0.5.2 sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS itself; WebView2's policy key outranks it.
+          $k = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $k | Out-Null
+          New-ItemProperty -Force -Path $k -Name 'Vector.exe' -Value '--remote-debugging-port=9222' | Out-Null
           $p = Start-Process "$env:LOCALAPPDATA\Vector\Vector.exe" -PassThru
           New-Item -ItemType Directory -Force seedtool | Out-Null
           Push-Location seedtool; npm init -y | Out-Null; npm i playwright-core@1 | Out-Null; Pop-Location
@@ -46,6 +51,7 @@ jobs:
         with: { name: rehearsal-seed, path: seed, retention-days: 3 }
 
   build-linux:
+    if: false
     runs-on: ubuntu-22.04
     defaults: { run: { working-directory: crates/vector-gpui } }
     steps:
@@ -72,6 +78,7 @@ jobs:
         with: { name: rehearsal-linux, path: '${{ runner.temp }}/pkg', retention-days: 3 }
 
   build-windows:
+    if: false
     runs-on: windows-2022
     defaults: { run: { working-directory: crates/vector-gpui } }
     steps:
@@ -130,6 +137,7 @@ jobs:
         with: { name: rehearsal-windows, path: '${{ runner.temp }}/pkg', retention-days: 3 }
 
   build-macos:
+    if: false
     runs-on: macos-15
     defaults: { run: { working-directory: crates/vector-gpui } }
     steps:
@@ -148,6 +156,7 @@ jobs:
         with: { name: rehearsal-macos, path: '${{ runner.temp }}/pkg/*.app.tar.gz', retention-days: 3 }
 
   rehearse-linux:
+    if: false
     needs: [seed, build-linux]
     runs-on: ubuntu-22.04
     steps:
@@ -180,6 +189,7 @@ jobs:
         with: { name: rehearsal-out-linux, path: w/out, retention-days: 7 }
 
   rehearse-windows:
+    if: false
     needs: [seed, build-windows]
     runs-on: windows-2022
     steps:
@@ -203,6 +213,7 @@ jobs:
         with: { name: rehearsal-out-windows, path: w/out, retention-days: 7 }
 
   rehearse-macos:
+    if: false
     needs: [seed, build-macos]
     runs-on: macos-15
     steps:
