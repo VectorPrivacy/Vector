@@ -129,7 +129,7 @@ community-settings-leave-failed = छोड़ नहीं सके
 ## Relays
 
 community-settings-auth-title = यह रिले AUTH इस्तेमाल करता है
-community-settings-auth-text = AUTH रिले हर ऐप से उसकी Nostr की से साइन इन करवाते हैं। Vector आपके रूप में साइन इन करता है, इसलिए रिले हर बार कनेक्ट होने पर आपके npub को इस कम्युनिटी से जोड़ सकता है। AUTH के बिना रिले इस कम्युनिटी को सिर्फ़ Concord की गुमनाम कीज़ से देखता है।
+community-settings-auth-text = AUTH रिले हर ऐप से उसकी Nostr कुंजी से साइन इन करवाते हैं। Vector आपके रूप में साइन इन करता है, इसलिए रिले हर बार कनेक्ट होने पर आपके npub को इस कम्युनिटी से जोड़ सकता है। AUTH के बिना रिले इस कम्युनिटी को सिर्फ़ Concord की गुमनाम कुंजियाँ से देखता है।
 
     तेज़ कनेक्शन और ज़्यादा प्राइवेसी के लिए बिना AUTH वाले रिले इस्तेमाल करें।
 community-settings-relays-max = अधिकतम { $max } रिले।

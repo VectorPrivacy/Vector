@@ -31,7 +31,7 @@ channel-editor-section-perm-voice = वॉइस
 ## Permissions
 
 channel-editor-perm-view = चैनल देखें
-    .desc = चैनल देखें और पढ़ें। प्राइवेट चैनल की की इसी के साथ मिलती है।
+    .desc = चैनल देखें और पढ़ें। प्राइवेट चैनल की कुंजी इसी के साथ मिलती है।
 channel-editor-perm-send = मैसेज भेजें
     .desc = यहाँ पोस्ट करें। @everyone के लिए बंद होने पर सिर्फ़ वही पोस्ट कर सकते हैं जिन्हें आप अनुमति दें।
 channel-editor-perm-threads = थ्रेड में भेजें

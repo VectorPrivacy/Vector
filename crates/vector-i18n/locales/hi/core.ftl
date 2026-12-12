@@ -444,7 +444,7 @@ core-channel-only-channel-writers-post = यहाँ सिर्फ़ इस 
 
 core-crypto-account-changed-before-write = लिखने से पहले अकाउंट बदल गया; उसकी कुंजी अब अनलॉक नहीं है
 core-crypto-decryption-failed-wrong-key = डिक्रिप्शन नाकाम रहा (गलत कुंजी या खराब डेटा)
-core-crypto-account-key-derivation-from = इस अकाउंट की की-डेरिवेशन Vector के नए वर्शन की है; अनलॉक करने के लिए अपडेट करें
+core-crypto-account-key-derivation-from = इस अकाउंट की कुंजी-डेरिवेशन Vector के नए वर्शन की है; अनलॉक करने के लिए अपडेट करें
 core-crypto-account-key-derivation-record = इस अकाउंट का की-डेरिवेशन रिकॉर्ड खराब है
 core-crypto-account-encryption-changed-while = अनलॉक करते समय इस अकाउंट का एन्क्रिप्शन बदल गया; अपना PIN फिर से डालें
 core-crypto-incorrect-password = पासवर्ड गलत है
@@ -530,7 +530,7 @@ core-app-empty-image-file = खाली तस्वीर फ़ाइल
 core-app-no-blossom-servers-configured = कोई Blossom सर्वर सेट नहीं है
 core-app-not-vector-invite-link = यह Vector का इन्वाइट लिंक नहीं है
 core-app-community-been-dissolved-invite = यह कम्युनिटी भंग हो चुकी है — इन्वाइट हटा दिया गया
-core-app-npub-hex-pubkey = { $bot } न npub है न हेक्स पब्लिक की
+core-app-npub-hex-pubkey = { $bot } न npub है न हेक्स पब्लिक कुंजी
 core-app-empty-file = खाली फ़ाइल
 core-app-community-been-dissolved = यह कम्युनिटी भंग हो चुकी है
 core-app-reacted-message-not-found = जिस मैसेज पर रिएक्ट किया गया वह नहीं मिला

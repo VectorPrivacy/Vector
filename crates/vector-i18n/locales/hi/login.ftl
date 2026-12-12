@@ -16,7 +16,7 @@ login-net-use = इस्तेमाल करें
 ## Signing in
 
 login-method-qr = QR कोड
-login-method-key = प्राइवेट की
+login-method-key = प्राइवेट कुंजी
 login-method-signer = रिमोट साइनर
 login-sign-in-with = साइन इन करें
 login-sign-in-with-about = साइन इन के इन तरीकों के बारे में
@@ -26,7 +26,7 @@ login-bunker-placeholder = Amber आदि से bunker://
 login-select-profile = प्रोफ़ाइल चुनें
 login-create-account = अकाउंट बनाएँ
 login-login = लॉगिन
-login-enter-key = अपनी प्राइवेट की डालें
+login-enter-key = अपनी प्राइवेट कुंजी डालें
 login-with-qr = QR कोड से लॉगिन करें
 login-another-device = दूसरे डिवाइस से साइन इन करें
 login-back-changed-mind = इरादा बदल गया? <back>वापस जाएँ</back>
@@ -43,8 +43,8 @@ login-create-pin = PIN बनाएँ
 login-recommended = *अनुशंसित विकल्प
 login-recommended-options = *अनुशंसित विकल्प
 login-setting-up = आपका अकाउंट सेट हो रहा है...
-login-decrypting = आपकी की डिक्रिप्ट हो रही है...
-login-encrypting = आपकी की एन्क्रिप्ट हो रही है...
+login-decrypting = आपकी कुंजी डिक्रिप्ट हो रही है...
+login-encrypting = आपकी कुंजी एन्क्रिप्ट हो रही है...
 login-strengthening = आपका एन्क्रिप्शन मज़बूत किया जा रहा है…
 login-strengthening-at = आपका एन्क्रिप्शन मज़बूत किया जा रहा है… { $percent }%
 login-enter-pin = अपना डिक्रिप्शन PIN डालें
@@ -74,7 +74,7 @@ login-biometric-changed-password = बायोमेट्रिक बदल �
 login-biometric-unavailable = अनलॉक अभी उपलब्ध नहीं है। Vector फिर शुरू करके दोबारा कोशिश करें।
 login-biometric-recovery-state = डिवाइस सिक्योरिटी बदल गई
 login-biometric-recovery-title = डिवाइस सिक्योरिटी बदल गई
-login-biometric-recovery-text = इस डिवाइस का एन्क्रिप्टेड डेटा अब अनलॉक नहीं किया जा सकता: इसकी हार्डवेयर की अमान्य हो गई है (स्क्रीन लॉक हटाया गया, या डेटा नए डिवाइस पर ले जाया गया)।<br><br><b>इस डिवाइस को रीसेट करें और नेटवर्क से रीस्टोर करने के लिए अपनी कीज़ से साइन इन करें।</b>
+login-biometric-recovery-text = इस डिवाइस का एन्क्रिप्टेड डेटा अब अनलॉक नहीं किया जा सकता: इसकी हार्डवेयर की अमान्य हो गई है (स्क्रीन लॉक हटाया गया, या डेटा नए डिवाइस पर ले जाया गया)।<br><br><b>इस डिवाइस को रीसेट करें और नेटवर्क से रीस्टोर करने के लिए अपनी कुंजियाँ से साइन इन करें।</b>
 
 ## The welcome screen's footer
 
@@ -108,7 +108,7 @@ login-signer-copied = कॉपी हो गया
 ## Help and notices around signing in
 
 login-methods-title = साइन इन के तरीके
-login-methods-text = <b>QR कोड</b><br>ऐसा डिवाइस इस्तेमाल करें जिस पर आप पहले से साइन इन हैं। वहाँ सेटिंग्स खोलें और दूसरे डिवाइस पर साइन इन चुनें, फिर इस डिवाइस पर दिखा कोड स्कैन करें या टाइप करें। दोनों डिवाइस एक नंबर की पुष्टि करते हैं, इसलिए आपकी कीज़ बिना किसी और के पढ़े इनके बीच पहुँच जाती हैं।<br><br><b>प्राइवेट की</b><br>अपनी nsec पेस्ट करें या सीड फ़्रेज़ टाइप करें। तब अच्छा है जब आपकी की का बैकअप हो और पास में कोई दूसरा डिवाइस न हो।<br><br><b>रिमोट साइनर</b><br>अपनी की Amber या nsec.app जैसे साइनर ऐप में रखें, जो Vector के हर साइन को मंज़ूर करता है। उसका bunker:// लिंक पेस्ट करें, या Vector का दिखाया कोड स्कैन करके पेयर करें।
+login-methods-text = <b>QR कोड</b><br>ऐसा डिवाइस इस्तेमाल करें जिस पर आप पहले से साइन इन हैं। वहाँ सेटिंग्स खोलें और दूसरे डिवाइस पर साइन इन चुनें, फिर इस डिवाइस पर दिखा कोड स्कैन करें या टाइप करें। दोनों डिवाइस एक नंबर की पुष्टि करते हैं, इसलिए आपकी कुंजियाँ बिना किसी और के पढ़े इनके बीच पहुँच जाती हैं।<br><br><b>प्राइवेट कुंजी</b><br>अपनी nsec पेस्ट करें या सीड फ़्रेज़ टाइप करें। तब अच्छा है जब आपकी कुंजी का बैकअप हो और पास में कोई दूसरा डिवाइस न हो।<br><br><b>रिमोट साइनर</b><br>अपनी की Amber या nsec.app जैसे साइनर ऐप में रखें, जो Vector के हर साइन को मंज़ूर करता है। उसका bunker:// लिंक पेस्ट करें, या Vector का दिखाया कोड स्कैन करके पेयर करें।
 login-loading-error = लोडिंग एरर
 login-signer-open-title = अपने साइनर में मंज़ूर करें
 login-signer-open-text = आपके साइनर ने आपसे यह पेज खोलने को कहा है। यह आपके ब्राउज़र में खुलता है, आपके प्राइवेट नेटवर्क के बाहर।<br><code>{ $link }</code>
@@ -129,8 +129,8 @@ login-extension-timeout = आपके साइनर एक्सटेंश�
 login-extension-refused = आपके साइनर एक्सटेंशन ने मना कर दिया। उसे खोलें, Vector को अनुमति दें, फिर दोबारा कोशिश करें।
 login-signer-app-missing = कोई संगत साइनर ऐप इंस्टॉल नहीं है। ऑफ़लाइन साइन इन के लिए Amber इंस्टॉल करें।
 login-signer-setup-lost = ऑफ़लाइन साइनर सेटअप की स्थिति नहीं मिली। कृपया Amber से साइन इन फिर से चलाएँ।
-login-no-private-key = प्राइवेट की नहीं मिली
-login-invalid-stored-key = सेव की गई की अमान्य है
+login-no-private-key = प्राइवेट कुंजी नहीं मिली
+login-invalid-stored-key = सेव की गई कुंजी अमान्य है
 login-remove-failed = अकाउंट डायरेक्टरी हटाने में विफल: { $error }
 
 ## Why the remote signer couldn't be set up. "Bunker" is the remote signer's link.

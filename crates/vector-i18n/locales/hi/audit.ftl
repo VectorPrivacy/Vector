@@ -61,8 +61,8 @@ audit-invite-delete = { $count ->
     [one] { $actor } ने एक इन्वाइट लिंक रद्द किया
    *[other] { $actor } ने { $count } इन्वाइट लिंक रद्द किए
 }
-audit-keys-lockdown = { $actor } ने कम्युनिटी को लॉकडाउन किया और उसकी की (keys) रोटेट कीं
-audit-keys-rotate = { $actor } ने कम्युनिटी की की (keys) रोटेट कीं
+audit-keys-lockdown = { $actor } ने कम्युनिटी को लॉकडाउन किया और उसकी कुंजियाँ रोटेट कीं
+audit-keys-rotate = { $actor } ने कम्युनिटी की कुंजियाँ रोटेट कीं
 audit-voice-mute = { $actor } ने { $channel } में { $member } को म्यूट किया
 audit-voice-unmute = { $actor } ने { $channel } में { $member } को अनम्यूट किया
 audit-voice-deafen = { $actor } ने { $channel } में { $member } को डेफ़न किया
@@ -122,7 +122,7 @@ audit-detail-renick = निकनेम: { $old } → { $new }
 audit-detail-nick-removed = पहले था: { $old }
 audit-detail-no-bans = कोई बैन नहीं है
 audit-detail-bans = बैन किए गए: { $members }
-audit-detail-partial = कम्युनिटी की की (keys) रोटेट होने पर इससे पहले का रिकॉर्ड कॉम्पैक्ट कर दिया गया था, इसलिए पता नहीं कि इसने क्या बदला।
+audit-detail-partial = कम्युनिटी की कुंजियाँ रोटेट होने पर इससे पहले का रिकॉर्ड कॉम्पैक्ट कर दिया गया था, इसलिए पता नहीं कि इसने क्या बदला।
 
 audit-just-now = अभी
 audit-minutes-ago = { $count ->

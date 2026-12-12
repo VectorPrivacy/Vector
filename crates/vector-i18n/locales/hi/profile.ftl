@@ -52,8 +52,8 @@ profile-message = मैसेज
 profile-mute = म्यूट करें
 profile-unmute = अनम्यूट करें
 profile-no-description = अभी कोई विवरण नहीं
-profile-my-npub = मेरी nPub की
-profile-npub = nPub की
+profile-my-npub = मेरी nPub कुंजी
+profile-npub = nPub कुंजी
 profile-copy-npub = npub कॉपी करें
 
 ## Editing your profile
