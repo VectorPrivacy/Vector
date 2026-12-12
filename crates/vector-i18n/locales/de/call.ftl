@@ -1,0 +1,134 @@
+### de: machine-drafted, awaiting review by native speakers.
+
+call-calling = Ruft an…
+call-incoming = Eingehender Anruf
+call-incoming-video = Eingehender Videoanruf
+call-connecting = Verbindung wird hergestellt…
+call-peer-away = Warte, bis die Person zurück ist…
+call-reconnecting = Verbindung wird neu hergestellt…
+call-status-muted = { $status } · stummgeschaltet
+
+call-ended = Anruf beendet
+call-ended-declined = Abgelehnt
+call-ended-busy = Besetzt
+call-ended-no-answer = Keine Antwort
+call-ended-missed = Verpasster Anruf
+call-ended-connect-failed = Verbindung fehlgeschlagen
+call-ended-disconnected = Verbindung verloren
+call-ended-audio-failed = Mikrofon nicht verfügbar
+call-ended-send-failed = Relays nicht erreichbar
+call-ended-elsewhere = Auf einem anderen Gerät angenommen
+
+call-mic-off = Mikrofonzugriff ist deaktiviert
+call-mic-denied-muted = Du bist stummgeschaltet: Vector hat keinen Zugriff auf dein Mikrofon.
+call-no-video = Die Person kann von diesem Gerät kein Video empfangen
+call-camera-failed = Kamera konnte nicht geöffnet werden
+call-screen-failed = Bildschirm konnte nicht geteilt werden
+call-not-in-call = Nicht in einem Anruf
+
+call-mic-access-title = Mikrofonzugriff
+call-mic-access-text-macos = Vector hat keinen Zugriff auf dein Mikrofon. Erlaube ihn unter Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon und versuche es dann erneut.
+call-mic-access-text-windows = Vector hat keinen Zugriff auf dein Mikrofon. Erlaube ihn unter Einstellungen → Datenschutz → Mikrofon und versuche es dann erneut.
+call-mic-access-text-other = Vector hat keinen Zugriff auf dein Mikrofon. Erlaube ihn in den App-Einstellungen deines Geräts und versuche es dann erneut.
+call-mic-open-settings = Einstellungen öffnen
+call-mute = Mikrofon stummschalten
+call-unmute = Mikrofon einschalten
+call-hang-up = Auflegen
+call-sound-earpiece = Ton: Hörmuschel
+call-sound-headset = Ton: Headset
+call-sound-speaker = Ton: Lautsprecher
+call-sound-bluetooth = Ton: Bluetooth
+call-route-unavailable = Das ist gerade nicht verfügbar
+call-accept = Annehmen
+call-decline = Ablehnen
+call-open-channel = Kanal öffnen
+call-their-volume = Lautstärke der Person
+
+call-quality-excellent = Ausgezeichnet
+call-quality-good = Gut
+call-quality-fair = Mittel
+call-quality-poor = Schlecht
+
+call-your-voice = Deine Stimme
+call-processing = Sprachverarbeitung
+call-auto-gain = Automatische Verstärkung
+call-echo-cancel = Echounterdrückung
+call-noise-suppress = Rauschunterdrückung
+call-connection = Verbindung
+call-quality = Qualität
+call-measuring = Wird gemessen…
+call-delay = Verzögerung
+call-delay-ms = { $ms } ms
+call-via-relay = über Relay
+call-direct = direkt
+call-lost = Verlorenes Audio
+    .tip = Momente, die der Lautsprecher auffüllen musste, weil das Audio zu spät kam oder fehlte
+call-lost-none = keins
+call-lost-under-one = unter 1 %
+call-bitrate = Bitrate
+    .tip = Wie viele Daten deine Stimme benötigt. Sie steigt bei sauberer Verbindung und sinkt, wenn Pakete verloren gehen
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = gesenkt, das Netzwerk verliert Pakete
+call-bitrate-full = volle Qualität
+
+call-graph-measuring = Verbindung wird gemessen…
+call-graph-delay = Verzögerung, bis zu { $ms } ms
+call-graph-lost = verlorenes Audio
+call-graph-now = jetzt
+call-graph-ago = vor { $seconds } s
+call-graph-lost-none = nichts verloren
+call-graph-lost-under-one = unter 1 % verloren
+call-graph-lost-percent = { $percent } % verloren
+
+call-camera-off = Kamera ausschalten
+call-camera-on = Kamera einschalten
+call-screen-stop = Bildschirmfreigabe beenden
+call-screen-share = Bildschirm teilen
+call-waiting-camera = Warte auf die Kamera der Person…
+call-waiting-screen = Warte auf den Bildschirm der Person…
+call-fill-window = Fenster ausfüllen
+call-fill-with-camera = Fenster mit der Kamera der Person ausfüllen
+call-sharing-screen = { $name } teilt einen Bildschirm
+call-their-camera-off = Die Kamera der Person ist aus
+call-restore = Zurück zum Anruffenster (Esc)
+call-swap = Tauschen
+
+call-camera-quality = Kameraqualität
+call-screen-quality = Qualität der Bildschirmfreigabe
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = Bildrate
+call-adaptive = Adaptiv
+call-fps = { $fps } fps
+call-rung-low = Niedrig
+call-rung-medium = Mittel
+call-rung-high = Hoch
+call-rung-best = Beste
+call-rung-ultra = Ultra
+call-window = Fenster
+call-window-change = Ändern…
+call-sound = Ton
+call-sound-sharing = Wird geteilt
+call-sound-not-shared = Nicht geteilt
+call-sound-permission = Systemberechtigung erforderlich
+call-sound-unavailable = Von diesem Fenster nicht angeboten
+call-their-camera = Kamera der Person
+call-their-screen = Bildschirm der Person
+
+call-share-unavailable = Bildschirmfreigabe ist auf diesem System nicht verfügbar
+call-share-entire-screen = Gesamter Bildschirm
+call-share-screen = Bildschirm { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Der Bildschirm ist nicht mehr da
+call-share-window-closed = Das Fenster wurde geschlossen
+call-share-pixel-format = Das Pixelformat dieses Bildschirms wird nicht unterstützt
+call-in-progress = Ein Anruf läuft
+
+call-camera-blocked = Der Kamerazugriff ist in den Datenschutzeinstellungen deines Systems blockiert
+call-camera-silent = Die Kamera hat nicht geantwortet
+call-camera-open-failed = Kamera konnte nicht geöffnet werden
+call-share-looking = Suche nach Bildschirmen und Fenstern…
+call-share-screens = Bildschirme
+call-share-windows = Fenster
+call-share-something-else = Etwas anderes teilen
+call-share-button = Teilen

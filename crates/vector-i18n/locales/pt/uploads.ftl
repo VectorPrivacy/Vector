@@ -1,0 +1,33 @@
+### pt: machine-drafted, awaiting review by native speakers.
+
+upload-cancelled = Envio cancelado
+upload-open-routing = Abrir encaminhamento
+upload-compression-failed = Falha na compressão
+upload-no-server-title = Nenhum servidor de média aceita este ficheiro
+upload-no-server-text = Este ficheiro tem <b>{ $size }</b>.{ $reasons }<br><br>Reduz o ficheiro ou adiciona um servidor em Definições → Rede.
+upload-no-server-accepted = Nenhum servidor de média aceitou o ficheiro
+upload-servers-hint = Os teus servidores de média estão em Definições → Rede.
+upload-net-i2p-only = O modo só I2P está ativo
+upload-net-other = Precisa de outra rede
+upload-net-changed = A rede mudou
+upload-net-missing = Rede não incluída nesta versão
+upload-net-connecting = Ainda sem ligação
+upload-allowance = Quota de envio esgotada
+upload-storage-full = Armazenamento cheio
+upload-too-large = Ficheiro demasiado grande
+upload-bad-type = Tipo de ficheiro não suportado
+upload-unknown-account = O servidor de média não reconhece a tua conta
+upload-clock = Verifica o relógio deste dispositivo
+upload-slow-down = Abranda um momento
+upload-rejected = O servidor de média rejeitou a tua conta
+upload-unreachable = Servidor de média inacessível
+upload-no-server = Nenhum servidor de média configurado
+upload-failed = Falha no envio do ficheiro
+upload-failed-text = O Vector não conseguiu enviar este ficheiro. Verifica a tua ligação e tenta novamente, ou escolhe outro ficheiro.
+file-stage-encrypting = A encriptar
+file-stage-starting = A iniciar envio
+file-stage-decrypting = A desencriptar
+file-stage-verifying = A verificar
+file-stage-saving = A guardar
+file-stage-sending = A enviar
+file-stage-stage-percent = { $stage } { $percent }%

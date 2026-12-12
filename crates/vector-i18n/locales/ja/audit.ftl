@@ -1,0 +1,130 @@
+### ja: machine-drafted, awaiting review by native speakers.
+
+audit-family-all = すべてのアクション
+audit-family-community = コミュニティ
+audit-family-roles = ロール
+audit-family-members = メンバー
+audit-family-channels = チャンネル
+audit-family-messages = メッセージ
+audit-family-voice = ボイス
+
+audit-someone = 誰か
+audit-deleted-role = 削除されたロール
+audit-private-channel = プライベートチャンネル
+audit-unknown-category = カテゴリ
+audit-permission-unknown = 権限 { $bit }
+
+audit-community-create = { $actor }がコミュニティを作成しました
+audit-community-update = { $actor }がコミュニティを更新しました
+audit-roles-activate = { $actor }がコミュニティを新しいロールに切り替えました
+audit-everyone-update = { $actor }が{ $role }の権限を変更しました
+audit-role-create = { $actor }がロール{ $role }を作成しました
+audit-role-update = { $actor }がロール{ $role }を更新しました
+audit-role-delete = { $actor }がロール{ $role }を削除しました
+audit-member-role-give = { $actor }が{ $member }にロール{ $role }を付与しました
+audit-member-role-take = { $actor }が{ $member }から{ $role }を外しました
+audit-member-roles-update = { $actor }が{ $member }のロールを変更しました
+audit-member-ban = { $actor }が{ $member }を追放しました
+audit-member-unban = { $actor }が{ $member }の追放を解除しました
+audit-banlist-update = { $actor }がBANリストを更新しました
+audit-member-kick = { $actor }が{ $member }を退出させました
+audit-member-timeout = { $actor }が{ $member }をタイムアウトにしました
+audit-member-timeout-until = { $actor }が{ $member }を{ $until }までタイムアウトにしました
+audit-member-timeout-remove = { $actor }が{ $member }のタイムアウトを解除しました
+audit-nick-set-own = { $actor }がニックネームを{ $nick }に設定しました
+audit-nick-set = { $actor }が{ $member }のニックネームを{ $nick }に設定しました
+audit-nick-remove-own = { $actor }がニックネームを削除しました
+audit-nick-remove = { $actor }が{ $member }のニックネームを削除しました
+audit-channel-create = { $actor }がチャンネル{ $channel }を作成しました
+audit-channel-create-private = { $actor }がプライベートチャンネル{ $channel }を作成しました
+audit-channel-create-voice = { $actor }がボイスチャンネル{ $channel }を作成しました
+audit-channel-create-private-voice = { $actor }がプライベートボイスチャンネル{ $channel }を作成しました
+audit-channel-update = { $actor }が{ $channel }を更新しました
+audit-channel-delete = { $actor }がチャンネル{ $channel }を削除しました
+audit-category-create = { $actor }がカテゴリ{ $category }を作成しました
+audit-category-update = { $actor }がカテゴリ{ $category }を更新しました
+audit-category-delete = { $actor }がカテゴリ{ $category }を削除しました
+audit-overwrite-create = { $actor }が{ $channel }で{ $target }の権限を設定しました
+audit-overwrite-update = { $actor }が{ $channel }で{ $target }の権限を変更しました
+audit-overwrite-delete = { $actor }が{ $channel }で{ $target }の権限をクリアしました
+audit-channel-sync = { $actor }が{ $channel }を{ $category }と同期しました
+audit-channel-unsync = { $actor }が{ $channel }とカテゴリの同期を解除しました
+audit-message-pin = { $actor }が{ $channel }で{ $author }のメッセージをピン留めしました
+audit-message-unpin = { $actor }が{ $channel }で{ $author }のメッセージのピン留めを解除しました
+audit-pins-update = { $actor }が{ $channel }のピン留めを変更しました
+audit-message-delete = { $actor }が{ $channel }で{ $author }のメッセージを削除しました
+audit-invite-create = { $count ->
+   *[other] { $actor }が招待リンクを{ $count }件作成しました
+}
+audit-invite-delete = { $count ->
+   *[other] { $actor }が招待リンクを{ $count }件無効にしました
+}
+audit-keys-lockdown = { $actor }がコミュニティをロックダウンし、鍵をローテーションしました
+audit-keys-rotate = { $actor }がコミュニティの鍵をローテーションしました
+audit-voice-mute = { $actor }が{ $channel }で{ $member }をミュートしました
+audit-voice-unmute = { $actor }が{ $channel }で{ $member }のミュートを解除しました
+audit-voice-deafen = { $actor }が{ $channel }で{ $member }をスピーカーミュートしました
+audit-voice-undeafen = { $actor }が{ $channel }で{ $member }のスピーカーミュートを解除しました
+audit-voice-move = { $actor }が{ $member }を{ $channel }に移動しました
+audit-voice-disconnect = { $actor }が{ $member }を{ $channel }から切断しました
+audit-unknown = { $actor }が変更を加えました
+
+audit-view-chat = テキスト
+audit-view-voice = ボイス
+audit-view-forum = フォーラム
+audit-colour-none = なし
+audit-detail-rename = 名前：{ $old } → { $new }
+audit-detail-name = 名前：{ $new }
+audit-detail-description = 説明を変更しました
+audit-detail-description-removed = 説明を削除しました
+audit-detail-topic = トピック：{ $topic }
+audit-detail-topic-removed = トピックを削除しました
+audit-detail-icon-added = アイコンを追加しました
+audit-detail-icon-removed = アイコンを削除しました
+audit-detail-icon-changed = アイコンを変更しました
+audit-detail-banner-added = バナーを追加しました
+audit-detail-banner-removed = バナーを削除しました
+audit-detail-banner-changed = バナーを変更しました
+audit-detail-landing = 新規メンバーは{ $channel }から始まります
+audit-detail-landing-default = 新規メンバーはデフォルトのチャンネルから始まります
+audit-detail-system-off = 参加・退出メッセージをオフにしました
+audit-detail-system = 参加・退出メッセージは{ $channel }に送られます
+audit-detail-system-default = 参加・退出メッセージはデフォルトのチャンネルに送られます
+audit-detail-relay-added = リレー{ $relay }を追加しました
+audit-detail-relay-removed = リレー{ $relay }を削除しました
+audit-detail-voice-relay-added = ボイスリレー{ $relay }を追加しました
+audit-detail-voice-relay-removed = ボイスリレー{ $relay }を削除しました
+audit-detail-recolour = 色：{ $old } → { $new }
+audit-detail-colour = 色：{ $new }
+audit-detail-permissions = 権限：{ $list }
+audit-detail-granted = 付与：{ $list }
+audit-detail-revoked = 取り消し：{ $list }
+audit-detail-allowed = 許可：{ $list }
+audit-detail-unallowed = 許可を解除：{ $list }
+audit-detail-denied = 拒否：{ $list }
+audit-detail-undenied = 拒否を解除：{ $list }
+audit-detail-position = リスト内の順序を変更しました
+audit-detail-display = メンバーリストで個別に表示します
+audit-detail-display-off = メンバーリストで個別に表示しなくなりました
+audit-detail-mentionable = 誰でもメンションできます
+audit-detail-mentionable-off = 誰でもメンションできる状態を解除しました
+audit-detail-view = タイプ：{ $old } → { $new }
+audit-detail-private = プライベートにしました
+audit-detail-moved = { $category }に移動しました
+audit-detail-uncategorised = カテゴリから外しました
+audit-detail-role-added = { $role }を追加しました
+audit-detail-role-removed = { $role }を外しました
+audit-detail-no-roles = ロールなし
+audit-detail-roles = 保有ロール：{ $roles }
+audit-detail-renick = ニックネーム：{ $old } → { $new }
+audit-detail-nick-removed = 以前：{ $old }
+audit-detail-no-bans = 追放されたメンバーはいません
+audit-detail-bans = 追放：{ $members }
+audit-detail-partial = これより前の履歴は、コミュニティの鍵のローテーション時に圧縮されたため、変更内容は不明です。
+
+audit-just-now = たった今
+audit-minutes-ago = { $count ->
+   *[other] { $count }分前
+}
+audit-today-at = 今日 { $time }
+audit-yesterday-at = 昨日 { $time }

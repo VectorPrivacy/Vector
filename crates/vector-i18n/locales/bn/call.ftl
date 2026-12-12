@@ -1,0 +1,134 @@
+### bn: machine-drafted, awaiting review by native speakers.
+
+call-calling = কল করা হচ্ছে…
+call-incoming = ইনকামিং কল
+call-incoming-video = ইনকামিং ভিডিও কল
+call-connecting = সংযোগ হচ্ছে…
+call-peer-away = তাদের ফিরে আসার অপেক্ষা…
+call-reconnecting = আবার সংযোগ হচ্ছে…
+call-status-muted = { $status } · মিউট
+
+call-ended = কল শেষ
+call-ended-declined = প্রত্যাখ্যাত
+call-ended-busy = ব্যস্ত
+call-ended-no-answer = উত্তর নেই
+call-ended-missed = মিসড কল
+call-ended-connect-failed = সংযোগ করা যায়নি
+call-ended-disconnected = সংযোগ বিচ্ছিন্ন হয়েছে
+call-ended-audio-failed = মাইক্রোফোন পাওয়া যাচ্ছে না
+call-ended-send-failed = রিলেতে পৌঁছানো যায়নি
+call-ended-elsewhere = অন্য ডিভাইসে রিসিভ করা হয়েছে
+
+call-mic-off = মাইক্রোফোনের অ্যাক্সেস বন্ধ
+call-mic-denied-muted = আপনি মিউট অবস্থায় আছেন: Vector-এর মাইক্রোফোনে অ্যাক্সেস নেই।
+call-no-video = এই ডিভাইস থেকে তারা ভিডিও পেতে পারছে না
+call-camera-failed = ক্যামেরা খোলা যায়নি
+call-screen-failed = স্ক্রিন শেয়ার করা যায়নি
+call-not-in-call = কলে নেই
+
+call-mic-access-title = মাইক্রোফোন অ্যাক্সেস
+call-mic-access-text-macos = Vector-এর মাইক্রোফোনে অ্যাক্সেস নেই। সিস্টেম সেটিংস → গোপনীয়তা ও নিরাপত্তা → মাইক্রোফোন থেকে অনুমতি দিয়ে আবার চেষ্টা করুন।
+call-mic-access-text-windows = Vector-এর মাইক্রোফোনে অ্যাক্সেস নেই। সেটিংস → গোপনীয়তা → মাইক্রোফোন থেকে অনুমতি দিয়ে আবার চেষ্টা করুন।
+call-mic-access-text-other = Vector-এর মাইক্রোফোনে অ্যাক্সেস নেই। আপনার ডিভাইসের অ্যাপ সেটিংস থেকে অনুমতি দিয়ে আবার চেষ্টা করুন।
+call-mic-open-settings = সেটিংস খুলুন
+call-mute = মাইক্রোফোন মিউট করুন
+call-unmute = মাইক্রোফোন আনমিউট করুন
+call-hang-up = কল কাটুন
+call-sound-earpiece = শব্দ: ফোন
+call-sound-headset = শব্দ: হেডসেট
+call-sound-speaker = শব্দ: স্পিকার
+call-sound-bluetooth = শব্দ: ব্লুটুথ
+call-route-unavailable = এটি এখন পাওয়া যাচ্ছে না
+call-accept = গ্রহণ করুন
+call-decline = প্রত্যাখ্যান করুন
+call-open-channel = চ্যানেল খুলুন
+call-their-volume = তাদের ভলিউম
+
+call-quality-excellent = চমৎকার
+call-quality-good = ভালো
+call-quality-fair = মোটামুটি
+call-quality-poor = খারাপ
+
+call-your-voice = আপনার কণ্ঠ
+call-processing = ভয়েস প্রসেসিং
+call-auto-gain = স্বয়ংক্রিয় গেইন
+call-echo-cancel = ইকো বাতিলকরণ
+call-noise-suppress = নয়েজ দমন
+call-connection = সংযোগ
+call-quality = মান
+call-measuring = মাপা হচ্ছে…
+call-delay = বিলম্ব
+call-delay-ms = { $ms } ms
+call-via-relay = রিলের মাধ্যমে
+call-direct = সরাসরি
+call-lost = হারানো অডিও
+    .tip = অডিও দেরিতে আসায় বা না আসায় স্পিকারকে যে মুহূর্তগুলো পূরণ করতে হয়েছে
+call-lost-none = নেই
+call-lost-under-one = ১%-এর কম
+call-bitrate = বিটরেট
+    .tip = আপনার কণ্ঠ কতটা ডেটা ব্যবহার করছে। ভালো সংযোগে এটি বাড়ে, প্যাকেট হারালে কমে
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = কমানো হয়েছে, নেটওয়ার্কে প্যাকেট হারাচ্ছে
+call-bitrate-full = পূর্ণ মান
+
+call-graph-measuring = সংযোগ মাপা হচ্ছে…
+call-graph-delay = বিলম্ব, সর্বোচ্চ { $ms } ms
+call-graph-lost = হারানো অডিও
+call-graph-now = এখন
+call-graph-ago = { $seconds } সে. আগে
+call-graph-lost-none = কিছু হারায়নি
+call-graph-lost-under-one = ১%-এর কম হারিয়েছে
+call-graph-lost-percent = { $percent }% হারিয়েছে
+
+call-camera-off = ক্যামেরা বন্ধ করুন
+call-camera-on = ক্যামেরা চালু করুন
+call-screen-stop = স্ক্রিন শেয়ার বন্ধ করুন
+call-screen-share = স্ক্রিন শেয়ার করুন
+call-waiting-camera = তাদের ক্যামেরার অপেক্ষা…
+call-waiting-screen = তাদের স্ক্রিনের অপেক্ষা…
+call-fill-window = উইন্ডো জুড়ে দেখান
+call-fill-with-camera = তাদের ক্যামেরা উইন্ডো জুড়ে দেখান
+call-sharing-screen = { $name } স্ক্রিন শেয়ার করছেন
+call-their-camera-off = তাদের ক্যামেরা বন্ধ
+call-restore = কল উইন্ডোতে ফিরে যান (Esc)
+call-swap = অদলবদল
+
+call-camera-quality = ক্যামেরার মান
+call-screen-quality = স্ক্রিন শেয়ারের মান
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = ফ্রেম রেট
+call-adaptive = স্বয়ংক্রিয়
+call-fps = { $fps } fps
+call-rung-low = কম
+call-rung-medium = মাঝারি
+call-rung-high = উচ্চ
+call-rung-best = সেরা
+call-rung-ultra = আল্ট্রা
+call-window = উইন্ডো
+call-window-change = বদলান…
+call-sound = শব্দ
+call-sound-sharing = শেয়ার হচ্ছে
+call-sound-not-shared = শেয়ার হচ্ছে না
+call-sound-permission = সিস্টেমের অনুমতি প্রয়োজন
+call-sound-unavailable = এই উইন্ডো দেয় না
+call-their-camera = তাদের ক্যামেরা
+call-their-screen = তাদের স্ক্রিন
+
+call-share-unavailable = এই সিস্টেমে স্ক্রিন শেয়ারিং উপলব্ধ নয়
+call-share-entire-screen = পুরো স্ক্রিন
+call-share-screen = স্ক্রিন { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = স্ক্রিনটি আর নেই
+call-share-window-closed = উইন্ডোটি বন্ধ হয়ে গেছে
+call-share-pixel-format = এই স্ক্রিনের পিক্সেল ফরম্যাট সমর্থিত নয়
+call-in-progress = একটি কল চলছে
+
+call-camera-blocked = সিস্টেমের গোপনীয়তা সেটিংসে ক্যামেরার অ্যাক্সেস বন্ধ করা আছে
+call-camera-silent = ক্যামেরা সাড়া দেয়নি
+call-camera-open-failed = ক্যামেরা খোলা যায়নি
+call-share-looking = স্ক্রিন ও উইন্ডো খোঁজা হচ্ছে…
+call-share-screens = স্ক্রিন
+call-share-windows = উইন্ডো
+call-share-something-else = অন্য কিছু শেয়ার করুন
+call-share-button = শেয়ার

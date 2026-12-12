@@ -1,0 +1,226 @@
+### pt: machine-drafted, awaiting review by native speakers.
+
+## Date dividers in the message timeline
+
+day-today = Hoje
+day-yesterday = Ontem
+
+## Typing
+
+typing-dm = A escrever...
+
+typing-group = { $count ->
+    [1] { $first } está a escrever...
+    [2] { $first } e { $second } estão a escrever...
+    [3] { $first }, { $second } e { $third } estão a escrever...
+   *[other] Várias pessoas estão a escrever...
+}
+
+typing-strip = { $count ->
+    [1] <b>{ $first }</b> está a escrever
+    [2] <b>{ $first }</b> e <b>{ $second }</b> estão a escrever
+    [3] <b>{ $first }</b>, <b>{ $second }</b> e <b>{ $third }</b> estão a escrever
+   *[other] Várias pessoas estão a escrever
+}
+
+## Messages shown collapsed, on the button that reveals them
+
+hidden-blocked = Mensagem bloqueada
+hidden-unauthorized = Autor não autorizado
+hidden-no-send = Publicada onde não pode enviar
+hidden-timed-out = Enviada durante uma suspensão
+hidden-blocked-run = { $count ->
+    [one] { $count } mensagem bloqueada
+    [many] { $count } de mensagens bloqueadas
+   *[other] { $count } mensagens bloqueadas
+}
+hidden-hide = { $what } · Ocultar
+
+## Membership and chat events, as lines in the timeline
+
+system-left = <b>{ $name }</b> saiu
+system-joined = <b>{ $name }</b> entrou
+system-joined-via = <b>{ $name }</b> entrou através de { $link }
+system-removed = <b>{ $name }</b> foi removido
+system-wallpaper-changed = { $count ->
+    [one] <b>{ $name }</b> alterou o papel de parede
+    [many] <b>{ $name }</b> alterou o papel de parede { $count } de vezes
+   *[other] <b>{ $name }</b> alterou o papel de parede { $count } vezes
+}
+system-wallpaper-removed = { $count ->
+    [one] <b>{ $name }</b> removeu o papel de parede
+    [many] <b>{ $name }</b> removeu o papel de parede { $count } de vezes
+   *[other] <b>{ $name }</b> removeu o papel de parede { $count } vezes
+}
+system-pins-modified = { $count ->
+    [one] <b>{ $name }</b> modificou as mensagens fixadas
+    [many] <b>{ $name }</b> modificou as mensagens fixadas { $count } de vezes
+   *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
+}
+system-timer-set = <b>{ $name }</b> definiu o Temporizador de autodestruição para { $duration }
+system-timer-off = <b>{ $name }</b> desativou o Temporizador de autodestruição
+system-via-tip = Ligação de convite de { $name }
+
+## Why the composer can't send, shown as its placeholder
+
+compose-lock-blocked = Desbloqueie para enviar mensagens
+compose-lock-dissolved = Esta comunidade foi dissolvida.
+compose-lock-no-permission = Não pode enviar mensagens neste canal
+compose-lock-key-pending = A sua chave para publicar aqui está a caminho
+compose-lock-timed-out = Está em suspensão até { $until }
+
+## What closes the timeline
+
+chat-end-blocked = Bloqueado: não vai receber novas mensagens desta pessoa
+chat-end-dissolved = Esta comunidade foi dissolvida pelo proprietário.
+chat-end-dissolved-named = { $name } foi dissolvida pelo proprietário.
+
+## A chat's wallpaper
+
+wallpaper-remove-title = Remover papel de parede?
+wallpaper-remove-text = Isto remove o papel de parede e repõe o tema predefinido. A alteração é sincronizada com o seu contacto e com os seus outros dispositivos.
+wallpaper-uploading = A enviar…
+wallpaper-uploading-percent = A enviar… { $percent }%
+
+## Blocking someone from a chat
+
+block-user-title = Bloquear utilizador
+block-user-text = Tem a certeza de que quer bloquear este utilizador? Deixará de receber mensagens diretas dele.
+
+## Titles of the popup when a notification setting couldn't be saved
+
+chat-notify-failed = Definições de notificações
+chat-mute-failed = Silenciar
+
+## Jumping to the first unread message
+
+unread-jump-syncing = A sincronizar…
+unread-jump-syncing-percent = A sincronizar… { $percent }%
+unread-jump-unreachable = Não foi possível chegar à primeira mensagem não lida.
+
+## A custom emoji that didn't load, on clicking it
+
+emoji-unavailable-title = Emoji indisponível
+emoji-unavailable-text = Não foi possível carregar este emoji (o anfitrião pode estar offline ou o ficheiro foi removido).
+emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
+
+## Blocking and unblocking: the toast once it's done
+
+block-user-done = Utilizador bloqueado
+unblock-user-done = Utilizador desbloqueado
+unblock-user-title = Desbloquear utilizador
+unblock-user-text = Tem a certeza de que quer desbloquear { $name }?
+request-accept-failed = Falha ao aceitar
+wallpaper-remove-failed = Papel de parede não removido
+wallpaper-processing = A processar imagem...
+wallpaper-bad-image = Não foi possível usar essa imagem
+wallpaper-edit-mode = O modo de edição está ativado.
+wallpaper-static-title = Apenas papéis de parede estáticos
+wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usámos o primeiro fotograma da sua imagem.
+wallpaper-hidden-title = Papel de parede de fundo
+wallpaper-hidden-text = O seu papel de parede está definido. Para o poder ver, ative <b>Definições → Ecrã → Papel de parede de fundo</b>.
+wallpaper-not-sent = Papel de parede não enviado
+
+## A chat's header
+
+chat-notes = Notas
+chat-notes-subtitle = Notas pessoais encriptadas
+chat-call = Ligar
+chat-options = Opções da conversa
+chat-menu-self-destruct = Temporizador de autodestruição
+chat-menu-auto-translate = Tradução automática
+chat-menu-edit-channel = Editar canal
+chat-menu-wallpaper-change = Alterar papel de parede
+chat-menu-wallpaper-remove = Remover papel de parede
+
+## How long new messages last, in the Self-Destruct Timer menu
+
+self-destruct-permanent = Permanente
+self-destruct-channel = Temporizador do canal ({ $duration })
+self-destruct-years = { $count ->
+    [one] { $count } ano
+    [many] { $count } de anos
+   *[other] { $count } anos
+}
+self-destruct-weeks = { $count ->
+    [one] { $count } semana
+    [many] { $count } de semanas
+   *[other] { $count } semanas
+}
+self-destruct-days = { $count ->
+    [one] { $count } dia
+    [many] { $count } de dias
+   *[other] { $count } dias
+}
+self-destruct-hours = { $count ->
+    [one] { $count } hora
+    [many] { $count } de horas
+   *[other] { $count } horas
+}
+self-destruct-minutes = { $count ->
+    [one] { $count } minuto
+    [many] { $count } de minutos
+   *[other] { $count } minutos
+}
+self-destruct-seconds = { $count ->
+    [one] { $count } segundo
+    [many] { $count } de segundos
+   *[other] { $count } segundos
+}
+
+## The timeline
+
+chat-timeline = Mensagens
+day-divider = <b>{ $day }</b>, { $time }
+history-loading = A carregar mensagens mais antigas…
+history-failed = Não foi possível carregar mensagens mais antigas
+history-retry = Repetir
+chat-unread-divider = Nova
+chat-start-channel-title = Bem-vindo a #{ $name }
+chat-start-channel = Este é o início do canal.
+chat-start-channel-alone = Este é mesmo o início do canal, diga olá! 👋
+chat-start-limited = Este é o início do seu histórico.
+chat-start-notes = Este é o início das suas notas.
+chat-start-dm = Este é o início da sua conversa.
+unread-jump-lots = Muito histórico por ler: continuar a carregar?
+unread-jump-count = { NUMBER($count) }+ novas mensagens
+
+## A message request, above the composer
+
+request-title = Pedido de mensagem
+request-load-pictures = Aceite para carregar multimédia e perfil
+request-load = Aceite para carregar multimédia
+request-block = Bloquear
+request-accept = Aceitar
+emoji-why-cancelled = Cancelado
+emoji-why-not-found = Não encontrado
+emoji-why-invalid = Imagem inválida
+emoji-why-too-large = Imagem demasiado grande
+emoji-why-no-cache = Sem pasta de cache
+emoji-why-bad-url = URL do emoji inválido
+emoji-why-integrity = A imagem falhou a verificação de integridade
+wallpaper-blur = Desfocar
+wallpaper-brightness = Brilho
+
+## Who reacted, on hovering a reaction
+
+react-by-1 = reação de { $a }
+react-by-2 = reação de { $a } e { $b }
+react-by-3 = reação de { $a }, { $b } e { $c }
+react-by-more = { $count ->
+    [one] reação de { $a }, { $b }, { $c } e { $count } outra pessoa
+    [many] reação de { $a }, { $b }, { $c } e { $count } de outras pessoas
+   *[other] reação de { $a }, { $b }, { $c } e { $count } outras pessoas
+}
+react-details = Clique com o botão direito para ver detalhes
+
+## The button back to the newest message
+
+jump-present = Ir para o fim
+jump-new = { $count ->
+    [one] { $count } nova mensagem
+    [many] { $count } de novas mensagens
+   *[other] { $count } novas mensagens
+}
+jump-new-many = 99+ novas mensagens
+share-choose-chat = Escolha uma conversa para encaminhar
