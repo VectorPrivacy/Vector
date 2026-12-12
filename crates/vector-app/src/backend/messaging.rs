@@ -499,6 +499,7 @@ pub async fn chat_commands(chat: String) -> crate::commands::Snapshot {
     crate::commands::Snapshot {
         bots: snap.bots,
         commands: snap.commands.iter().flat_map(|b| crate::commands::bot_commands(&b.bot, &b.commands)).collect(),
+        menus: snap.commands.iter().flat_map(|b| crate::commands::bot_menus(&b.bot, &b.menus)).collect(),
         fresh: snap.fresh,
     }
 }

@@ -306,5 +306,38 @@ fn a_private_command_carries_only_named_text_arguments() {
     assert_eq!(check_command(&run(&[("note", text(&"x".repeat(2_000)))])), Err(FailReason::Invalid), "within the argument limit");
     let mut on_message = run(&[]);
     on_message.message_id = Some([7; 32]);
-    assert_eq!(check_command(&on_message), Err(FailReason::Invalid), "a command sits on no message");
+    assert_eq!(check_command(&on_message), Err(FailReason::Invalid), "a typed command sits on no message");
+    on_message.component_type = 3;
+    assert_eq!(check_command(&on_message), Ok(()), "a message's menu command names it");
+    let mut on_user = run(&[]);
+    on_user.component_type = 2;
+    assert_eq!(check_command(&on_user), Err(FailReason::Invalid), "a member's menu command names them");
+    on_user.values = vec!["ab".repeat(32).into()];
+    assert_eq!(check_command(&on_user), Ok(()));
+    on_user.fields = vec![Field { custom_id: "x".into(), value: text("1") }];
+    assert_eq!(check_command(&on_user), Err(FailReason::Invalid), "a menu command has no arguments");
+}
+
+#[test]
+fn a_manifest_carries_forms_that_open_without_a_round_trip() {
+    use crate::bot_interface::{BotManifest, StaticModal};
+    let form = Modal::new("survey", "Survey").input("Name", TextInput::short("name"));
+    let text = modal_to_text(&form).unwrap();
+    assert_eq!(modal_from_text(&text), Some(form.clone()));
+    let with = |forms: &[(&str, &str)]| BotManifest {
+        v: 1,
+        commands: vec![],
+        modals: forms.iter().map(|(on, modal)| StaticModal { on: (*on).into(), modal: (*modal).into() }).collect(),
+        menus: vec![],
+    };
+    let ok = with(&[("survey:open", &text)]);
+    assert!(ok.validate().is_ok());
+    assert_eq!(ok.modal_on("survey:open"), Some(form));
+    assert_eq!(ok.modal_on("other"), None);
+    let back: BotManifest = serde_json::from_str(&serde_json::to_string(&ok).unwrap()).unwrap();
+    assert!(back.modal_on("survey:open").is_some(), "the form survives the manifest's JSON");
+    assert!(with(&[("", &text)]).validate().is_err(), "a button id is required");
+    assert!(with(&[("a", &text), ("a", &text)]).validate().is_err(), "one form per button");
+    assert!(with(&[("a", "AAAA")]).validate().is_err(), "a form that doesn't decode is refused");
+    assert!(modal_to_text(&Modal::new("x", "")).is_err(), "only a valid form is written");
 }

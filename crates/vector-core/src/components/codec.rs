@@ -741,3 +741,18 @@ pub(crate) fn put_nodes(out: &mut Vec<u8>, list: &[Component]) {
 pub(crate) fn read_nodes(r: &mut R) -> Result<Vec<Component>, DecodeError> {
     nodes(r, 0)
 }
+
+/// A form framed like a tree, for a bot's manifest.
+pub(crate) fn encode_modal(m: &Modal) -> Vec<u8> {
+    let mut body = Vec::with_capacity(64);
+    put_s(&mut body, &m.custom_id);
+    put_s(&mut body, &m.title);
+    put_nodes(&mut body, &m.components);
+    frame(body)
+}
+
+pub(crate) fn decode_modal(bytes: &[u8]) -> Result<Modal, DecodeError> {
+    let body = unframe(bytes)?;
+    let mut r = R::new(&body);
+    Ok(Modal { custom_id: r.s()?, title: r.s()?, components: read_nodes(&mut r)? })
+}

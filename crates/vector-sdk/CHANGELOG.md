@@ -23,17 +23,25 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
   the member sees the command or its answer, wherever they run it. `ctx.reply` answers only them;
   `ctx.interaction()` answers with components or a form; `ctx.is_private()` tells the two apart.
   Clients without private commands still send it as text, and it runs as before.
-
-### Fixed
-
-- A DM's buttons still answer after the bot restarts: a sent message that carries components is
-  stored with the bot's history.
+- **Forms that open at once.** `bot.static_modal(button_id, Modal)` publishes the form in the
+  manifest, so a click opens it with no round trip; the answers arrive as a normal submit, checked
+  against the manifest's form. Clients without it still ask the bot, which answers with the form.
+- **Autocomplete.** `.autocomplete(arg, |ctx| ..)` on a string, integer or number argument suggests values
+  as the member types (`ctx.typed`, the other `ctx.args`), up to 25, at 20 asks per 5 seconds.
+- **Message and user commands.** `bot.message_command(name, ..)` and `bot.user_command(name, ..)`
+  add `name` under Apps on a message's or a member's menu; the interaction carries the message
+  (`ix.message()`) or the member (`ix.target_user()`). Up to 15 per bot.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and
   `presence(npub)`, which answers `known: false` without a grant rather than offline.
   `presence_delegate()` hands a scrobbler or game server a token to publish activities without the
   nsec. See `docs/presence.md`.
+
+### Fixed
+
+- A DM's buttons still answer after the bot restarts: a sent message that carries components is
+  stored with the bot's history.
 
 ## 0.14.0 (2026-11-19)
 

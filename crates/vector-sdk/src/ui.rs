@@ -124,17 +124,41 @@ impl Interaction {
         nostr_sdk::prelude::ToBech32::to_bech32(&self.rx().user).unwrap_or_default()
     }
 
+    /// A menu command's target kind: a member or a message.
+    pub fn menu_target(&self) -> Option<vector_core::bot_interface::MenuTarget> {
+        use vector_core::bot_interface::MenuTarget;
+        match (self.kind(), self.rx().interaction.component_type) {
+            (InteractionKind::Command, 2) => Some(MenuTarget::User),
+            (InteractionKind::Command, 3) => Some(MenuTarget::Message),
+            _ => None,
+        }
+    }
+
+    /// The member a user command was picked on (npub).
+    pub fn target_user(&self) -> Option<String> {
+        use nostr_sdk::prelude::ToBech32;
+        if self.menu_target() != Some(vector_core::bot_interface::MenuTarget::User) {
+            return None;
+        }
+        nostr_sdk::prelude::PublicKey::from_hex(self.rx().interaction.values.first()?).ok()?.to_bech32().ok()
+    }
+
+    /// For suggestions: which of the command's arguments is being typed, by its place.
+    pub fn focused(&self) -> Option<u8> {
+        self.rx().interaction.focused
+    }
+
     /// When they acted (unix secs).
     pub fn at(&self) -> u64 {
         self.rx().at
     }
 
-    /// A select's chosen values; a private command's arguments.
+    /// A select's chosen values.
     pub fn values(&self) -> Vec<&str> {
         self.rx().interaction.values.iter().map(|v| &**v).collect()
     }
 
-    /// A submitted modal's answers.
+    /// A submitted modal's answers; a command's arguments, by name.
     pub fn fields(&self) -> &[Field] {
         &self.rx().interaction.fields
     }
@@ -147,7 +171,8 @@ impl Interaction {
         })
     }
 
-    /// The message the component sits on, as it is now. `None` for an ephemeral message.
+    /// The message the component sits on, as it is now; the one a message command was picked on.
+    /// `None` for an ephemeral message.
     pub fn message(&self) -> Option<&Message> {
         self.rx().message.as_ref()
     }

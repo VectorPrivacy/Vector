@@ -1,5 +1,6 @@
 //! A poll with buttons, a region picker and a feedback form: Discord's components on Vector.
-//! Send it "poll" in a DM or a Channel it's in; `/tally` shows the votes to you alone.
+//! Send it "poll" in a DM or a Channel it's in; `/tally` shows the votes to you alone,
+//! `/city` suggests as you type, and Apps › Count words on any message counts its words.
 //!
 //! Run with:
 //! ```sh
@@ -40,6 +41,28 @@ async fn main() -> vector_sdk::Result<()> {
         }
     });
 
+    // Opens straight from the manifest: no round trip to the bot, so no wait even on a slow relay.
+    bot.static_modal("feedback", Modal::new("feedback:form", "Feedback").input("What should we fix first?", TextInput::paragraph("text").length(1, 1000)));
+
+    bot.command("city", "Name your nearest city")
+        .string("name", "Start typing", true)
+        .autocomplete("name", |ctx| async move {
+            let typed = ctx.typed.to_lowercase();
+            ["Amsterdam", "Berlin", "Buenos Aires", "London", "Lisbon", "Tokyo"]
+                .iter()
+                .filter(|c| c.to_lowercase().starts_with(&typed))
+                .map(|c| (c.to_string(), c.to_string()))
+                .collect()
+        })
+        .run(|ctx| async move {
+            let _ = ctx.reply(format!("Hello from {}!", ctx.str("name").unwrap_or("somewhere"))).await;
+        });
+
+    bot.message_command("Count words", |ix| async move {
+        let words = ix.message().map_or(0, |m| m.content.split_whitespace().count());
+        let _ = ix.ephemeral(&format!("That message has {words} word{}.", if words == 1 { "" } else { "s" }), None).await;
+    });
+
     bot.run(move |_bot, event| {
         let votes = votes.clone();
         async move {
@@ -56,11 +79,6 @@ async fn main() -> vector_sdk::Result<()> {
                             ix.update("", Some(poll(yes, no))).await
                         }
                         "region" => ix.ephemeral(&format!("Noted: {}", ix.values().join(", ")), None).await,
-                        "feedback" => {
-                            let form = Modal::new("feedback:form", "Feedback")
-                                .input("What should we fix first?", TextInput::paragraph("text").length(1, 1000));
-                            ix.modal(form).await
-                        }
                         "feedback:form" => ix.ephemeral(&format!("Thanks! You said: {}", ix.text("text").unwrap_or_default()), None).await,
                         _ => ix.fail(Some("That button isn't mine any more.")).await,
                     };

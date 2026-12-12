@@ -93,6 +93,7 @@ impl VectorApp {
             if m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(&m, commands.as_deref()).is_none() {
                 rows.push((kit::MenuItem::new(t::msg_edit(), "edit"), act(MsgAct::Act(timeline::Act::Edit))));
             }
+            rows.extend(self.bot_menu_row(super::BotTarget::Message(id.clone())));
         }
         if !m.content.is_empty() {
             // Beside a file's own copy, a bare "Copy" would not say which it takes.

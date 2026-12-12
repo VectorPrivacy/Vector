@@ -32,6 +32,8 @@ pub struct Arg {
     pub required: bool,
     pub description: String,
     pub choices: Vec<String>,
+    /// The bot suggests values as the member types.
+    pub autocomplete: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,7 +68,7 @@ impl Cmd {
 }
 
 fn arg(name: &str, kind: ArgType, required: bool, description: String) -> Arg {
-    Arg { name: name.into(), kind, required, description, choices: Vec::new() }
+    Arg { name: name.into(), kind, required, description, choices: Vec::new(), autocomplete: false }
 }
 
 /// Commands built into Vector, listed after every bot's; a bot declaring the same name wins.
@@ -165,6 +167,7 @@ pub fn bot_commands(bot: &str, specs: &[vector_core::bot_interface::CommandSpec]
                     required: a.required,
                     description: crate::kit::one_line(&a.description).into_owned(),
                     choices: a.choices.clone(),
+                    autocomplete: a.autocomplete,
                 })
                 .collect(),
             builtin: None,
@@ -311,7 +314,29 @@ pub enum View {
 pub struct Snapshot {
     pub bots: usize,
     pub commands: Vec<Cmd>,
+    /// Commands run from a message's or a member's menu.
+    pub menus: Vec<MenuCmd>,
     pub fresh: bool,
+}
+
+/// A bot command offered on a message's or a member's menu, under Apps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuCmd {
+    pub bot: String,
+    pub name: String,
+    pub target: vector_core::bot_interface::MenuTarget,
+}
+
+/// One bot's entry as `get_chat_commands` answers it.
+pub fn bot_entry(b: &serde_json::Value) -> Option<(Vec<Cmd>, Vec<MenuCmd>)> {
+    let bot = b.get("bot")?.as_str()?;
+    let specs: Vec<vector_core::bot_interface::CommandSpec> = serde_json::from_value(b.get("commands")?.clone()).ok()?;
+    let menus: Vec<vector_core::bot_interface::MenuCommand> = b.get("menus").and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default();
+    Some((bot_commands(bot, &specs), bot_menus(bot, &menus)))
+}
+
+pub fn bot_menus(bot: &str, menus: &[vector_core::bot_interface::MenuCommand]) -> Vec<MenuCmd> {
+    menus.iter().map(|m| MenuCmd { bot: bot.into(), name: m.name.clone(), target: m.target }).collect()
 }
 
 #[derive(Default)]
@@ -986,6 +1011,27 @@ mod tests {
         assert_eq!(p.recents, vec!["system:rainbow", "system:flip", "system:shrug"]);
         p.armed = Some(("c".into(), SYSTEM.into(), "gradient".into()));
         assert!(matches!(p.route(&ctx, "/gradient red x"), Route::Error(_)));
+    }
+
+    #[test]
+    fn a_bot_entry_carries_its_menu_commands() {
+        use vector_core::bot_interface::MenuTarget;
+        let b = serde_json::json!({
+            "bot": "npub1bot",
+            "commands": [{ "name": "roll", "description": "Roll a die" }],
+            "menus": [{ "name": "Count words", "target": "message" }, { "name": "Wave", "target": "user" }],
+        });
+        let (cmds, menus) = bot_entry(&b).unwrap();
+        assert_eq!(cmds[0].name, "roll");
+        assert_eq!(
+            menus,
+            [
+                MenuCmd { bot: "npub1bot".into(), name: "Count words".into(), target: MenuTarget::Message },
+                MenuCmd { bot: "npub1bot".into(), name: "Wave".into(), target: MenuTarget::User },
+            ]
+        );
+        let (_, none) = bot_entry(&serde_json::json!({ "bot": "npub1bot", "commands": [] })).unwrap();
+        assert!(none.is_empty());
     }
 
     #[test]

@@ -30,6 +30,13 @@ pub struct Press {
 
 pub async fn press(p: Press) -> Outcome {
     let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&p.bot) else { return Outcome::Failed(None) };
+    // A form in the bot's manifest opens at once; only its answers go to the bot.
+    if p.kind == InteractionKind::Component
+        && p.component_type == 2
+        && let Some(form) = vector_core::bot_interface::stored_modal(&bot.to_hex(), &p.custom_id)
+    {
+        return Outcome::Modal(form);
+    }
     let mut ix = Interaction::new(p.kind, &p.custom_id);
     ix.component_type = p.component_type;
     ix.message_id = vector_core::simd::hex::hex_to_bytes_32_checked(&p.message);
@@ -54,6 +61,27 @@ pub async fn press(p: Press) -> Outcome {
         };
     }
     Outcome::Failed(None)
+}
+
+/// The bot's suggestions for argument `focused` of `/command`, given what is typed so far:
+/// `(label, value)` pairs, none when it doesn't answer.
+pub async fn suggest(chat: String, bot: String, command: String, args: Vec<(String, String)>, focused: u8) -> Vec<(String, String)> {
+    let Ok(bot) = nostr_sdk::prelude::PublicKey::parse(&bot) else { return Vec::new() };
+    let mut ix = Interaction::new(InteractionKind::Autocomplete, &command);
+    ix.focused = Some(focused);
+    ix.fields = args
+        .into_iter()
+        .map(|(k, v)| vector_core::components::interaction::Field { custom_id: k.into(), value: vector_core::components::interaction::FieldValue::Text(v.into()) })
+        .collect();
+    let Ok(mut rx) = client::send_in(&chat, ix, bot).await else { return Vec::new() };
+    while let Some(Answered::Answer(answer)) = rx.recv().await {
+        match answer.response {
+            Response::Defer { .. } => continue,
+            Response::Autocomplete(choices) => return choices.into_iter().map(|c| (c.name.into(), c.value.into())).collect(),
+            _ => break,
+        }
+    }
+    Vec::new()
 }
 
 fn why(reason: FailReason) -> Option<String> {

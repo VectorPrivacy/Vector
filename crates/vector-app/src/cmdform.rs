@@ -53,7 +53,14 @@ pub struct CommandForm {
     pub focused: Option<usize>,
     menu: Option<Menu>,
     members: Vec<Member>,
+    /// Counts edits to arguments the bot suggests for: only the newest one is asked about.
+    asked: u64,
+    /// A suggestion just put in its field, which needs no suggestions of its own.
+    picked: Option<(usize, String)>,
 }
+
+/// Typing pauses this long before the bot is asked for suggestions.
+const SUGGEST_AFTER: std::time::Duration = std::time::Duration::from_millis(250);
 
 fn input_look(resolved: bool) -> Look {
     Look {
@@ -112,7 +119,7 @@ impl CommandForm {
                 Part { arg: a.clone(), field, npub: None }
             })
             .collect();
-        Self { cmd, chat, parts, invalid: None, focused: None, menu: None, members }
+        Self { cmd, chat, parts, invalid: None, focused: None, menu: None, members, asked: 0, picked: None }
     }
 
     pub fn current_hint(&self) -> String {
@@ -140,6 +147,9 @@ impl CommandForm {
                     let pos = if at_end { t.text().len() } else { 0 };
                     t.set_caret(pos, cx);
                 });
+                if p.arg.autocomplete {
+                    self.ask_suggestions(i, cx);
+                }
             }
             Field::Pick { focus, .. } => {
                 window.focus(focus, cx);
@@ -188,12 +198,54 @@ impl CommandForm {
         t.update(cx, |t, _| t.set_nav(open));
     }
 
+    /// Asks the bot what to suggest for argument `i`, once typing pauses.
+    fn ask_suggestions(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.asked += 1;
+        let ask = self.asked;
+        let args: Vec<(String, String)> = (0..self.parts.len())
+            .map(|k| (k, self.parts[k].arg.name.clone(), self.value(k, cx)))
+            .filter(|(k, _, v)| *k == i || !v.is_empty())
+            .map(|(_, n, v)| (n, v))
+            .collect();
+        let (chat, bot, name) = (self.chat.clone(), self.cmd.bot.clone(), self.cmd.name.clone());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SUGGEST_AFTER).await;
+            if this.read_with(cx, |f, _| f.asked != ask).unwrap_or(true) {
+                return;
+            }
+            let Ok(choices) = crate::backend::run(crate::backend::botui::suggest(chat, bot, name, args, i as u8)).await else { return };
+            this.update(cx, |f, cx| {
+                if f.asked != ask || f.focused != Some(i) {
+                    return;
+                }
+                let open = !choices.is_empty();
+                f.menu = open.then(|| Menu { part: i, options: choices.into_iter().map(|(label, value)| (value, label, None)).collect(), active: 0 });
+                if let Some(Part { field: Field::Text(t), .. }) = f.parts.get(i) {
+                    t.update(cx, |t, _| t.set_nav(open));
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn pick(&mut self, k: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else { return };
         let Some((v, label, _)) = menu.options.get(k).cloned() else { return };
         let i = menu.part;
+        let user = self.parts[i].arg.kind == ArgType::User;
         match &mut self.parts[i].field {
             Field::Pick { value, .. } => *value = v,
+            Field::Text(t) if !user => {
+                let t = t.clone();
+                self.asked += 1;
+                self.picked = Some((i, v.clone()));
+                t.update(cx, |t, cx| {
+                    t.set_nav(false);
+                    t.set_text(&v, cx);
+                });
+            }
             Field::Text(t) => {
                 let t = t.clone();
                 t.update(cx, |t, cx| {
@@ -255,7 +307,9 @@ impl CommandForm {
                 t.update(cx, |t, cx| t.set_look(input_look(false), cx));
             }
             self.open_members(i, cx);
-        } else if matches!(p.arg.kind, ArgType::Int | ArgType::Number)
+            return cx.notify();
+        }
+        if matches!(p.arg.kind, ArgType::Int | ArgType::Number)
             && let Field::Text(t) = &p.field
         {
             let int = p.arg.kind == ArgType::Int;
@@ -273,6 +327,12 @@ impl CommandForm {
                     t.set_text(&out, cx);
                 }
             });
+        }
+        if self.parts[i].arg.autocomplete {
+            let typed = self.value(i, cx);
+            if self.picked.take().is_none_or(|(k, v)| k != i || v != typed) {
+                self.ask_suggestions(i, cx);
+            }
         }
         cx.notify();
     }

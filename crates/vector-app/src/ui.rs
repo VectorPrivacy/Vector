@@ -534,6 +534,14 @@ enum Mode {
     },
 }
 
+/// What a bot's menu command acts on.
+#[derive(Clone)]
+pub(super) enum BotTarget {
+    Message(String),
+    /// An npub.
+    User(String),
+}
+
 /// What a popup's confirm does.
 #[derive(Clone)]
 /// What a context menu row does.
@@ -637,6 +645,8 @@ enum MenuAct {
     },
     ViewProfile(String),
     MemberNickname(String, String),
+    /// A bot's menu command: (bot, command, what it acts on).
+    BotMenu(String, String, BotTarget),
     /// View Profile atop a member's menu: (npub, community, anchor key).
     MemberMini(String, String, SharedString),
     MemberTimeout(String, String, u64),
@@ -2524,6 +2534,7 @@ impl VectorApp {
             MenuAct::SelfDestruct(chat) => self.open_self_destruct(chat, at),
             MenuAct::AutoTranslate(chat) => self.translate_auto_toggle(chat, cx),
             MenuAct::Msg(id, act) => self.message_menu_act(id, act, window, cx),
+            MenuAct::BotMenu(bot, name, target) => self.run_menu_command(bot, name, target, cx),
             MenuAct::ChangeWallpaper(chat) => self.pick_wallpaper(chat, cx),
             MenuAct::RemoveWallpaper(chat) => {
                 let mut popup = kit::Popup::notice(t::wallpaper_remove_title());
@@ -15179,22 +15190,9 @@ impl VectorApp {
     pub(super) fn run_private_command(&mut self, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
         use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
         let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
-        let anchor = self.store.borrow().chat(&chat).and_then(|c| c.messages.last()).map_or_else(|| chat.clone(), |m| m.id.clone());
-        let state = Rc::make_mut(&mut self.bot);
-        state.runs += 1;
-        let run = format!("run-{}", state.runs);
-        let placeholder = crate::botui::Eph {
-            command: Some(vector_core::bot_interface::command_text(&name, &args).into()),
-            waiting: true,
-            ..crate::botui::Eph::answer(run.clone(), bot.clone(), String::new(), None)
-        };
-        state.ephemeral.entry(anchor.clone()).or_default().push(placeholder);
-        self.bot_changed(cx);
-        if !self.live {
-            return self.private_answer(&anchor, &run, backend::botui::Outcome::Failed(None), cx);
-        }
+        let label = vector_core::bot_interface::command_text(&name, &args);
         let press = backend::botui::Press {
-            chat: chat.clone(),
+            chat,
             message: String::new(),
             bot,
             ephemeral: false,
@@ -15204,6 +15202,53 @@ impl VectorApp {
             values: Vec::new(),
             fields: args.into_iter().map(|(k, v)| Field { custom_id: k.into(), value: FieldValue::Text(v.into()) }).collect(),
         };
+        self.run_bot_command(None, label, press, cx);
+    }
+
+    /// A bot's menu command on a message or a member: its answer shows under that message,
+    /// or under the newest one for a member.
+    pub(super) fn run_menu_command(&mut self, bot: String, name: String, target: BotTarget, cx: &mut Context<Self>) {
+        use vector_core::components::interaction::InteractionKind;
+        let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        let (anchor, message, values, component_type) = match target {
+            BotTarget::Message(id) => (Some(id.clone()), id, Vec::new(), 3),
+            BotTarget::User(npub) => {
+                let Ok(pk) = nostr_sdk::prelude::PublicKey::parse(&npub) else { return };
+                (None, String::new(), vec![pk.to_hex()], 2)
+            }
+        };
+        let press = backend::botui::Press {
+            chat,
+            message,
+            bot,
+            ephemeral: false,
+            kind: InteractionKind::Command,
+            custom_id: name.clone(),
+            component_type,
+            values,
+            fields: Vec::new(),
+        };
+        self.run_bot_command(anchor, name, press, cx);
+    }
+
+    /// Shows "You used `label`" with the bot thinking, then its private answer in place.
+    fn run_bot_command(&mut self, anchor: Option<String>, label: String, press: backend::botui::Press, cx: &mut Context<Self>) {
+        let anchor = anchor.unwrap_or_else(|| {
+            self.store.borrow().chat(&press.chat).and_then(|c| c.messages.last()).map_or_else(|| press.chat.clone(), |m| m.id.clone())
+        });
+        let state = Rc::make_mut(&mut self.bot);
+        state.runs += 1;
+        let run = format!("run-{}", state.runs);
+        let placeholder = crate::botui::Eph {
+            command: Some(label.into()),
+            waiting: true,
+            ..crate::botui::Eph::answer(run.clone(), press.bot.clone(), String::new(), None)
+        };
+        state.ephemeral.entry(anchor.clone()).or_default().push(placeholder);
+        self.bot_changed(cx);
+        if !self.live {
+            return self.private_answer(&anchor, &run, backend::botui::Outcome::Failed(None), cx);
+        }
         let rx = backend::run(backend::botui::press(press));
         cx.spawn(async move |this, cx| {
             let outcome = rx.await.unwrap_or(backend::botui::Outcome::Failed(None));

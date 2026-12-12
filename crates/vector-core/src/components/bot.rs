@@ -27,6 +27,8 @@ pub fn enabled() -> bool {
 
 /// Per user: at most this many interactions in [`RATE_WINDOW_MS`].
 pub const RATE_LIMIT: usize = 5;
+/// Suggestions as a member types have their own budget, so typing never blocks a press.
+pub const AUTOCOMPLETE_LIMIT: usize = 20;
 pub const RATE_WINDOW_MS: u64 = 5_000;
 /// A clock this far ahead of ours is still believed.
 const SKEW_SECS: u64 = 60;
@@ -73,9 +75,10 @@ struct Shown {
 
 #[derive(Default)]
 struct Memory {
-    /// Nonces seen, with when: a replayed wrap is dropped.
+    /// Request ids seen, with when: a replayed wrap is dropped.
     seen: HashMap<[u8; 16], u64>,
-    rate: HashMap<[u8; 32], VecDeque<u64>>,
+    /// Recent interactions by user, and whether they were suggestions.
+    rate: HashMap<([u8; 32], bool), VecDeque<u64>>,
     /// Ephemeral messages with components, by the answer's rumor id.
     ephemeral: HashMap<[u8; 32], Shown>,
     /// Modals open on a user's screen, by user and custom_id.
@@ -95,6 +98,19 @@ impl Memory {
 struct BotMemory;
 fn memory() -> Arc<Mutex<Memory>> {
     crate::db::current_session().scoped::<BotMemory, _>()
+}
+
+struct StaticModals;
+fn static_modals() -> Arc<Mutex<HashMap<Box<str>, Modal>>> {
+    crate::db::current_session().scoped::<StaticModals, _>()
+}
+
+/// The forms this bot's manifest opens with no round trip: a submit of one is checked against it.
+pub fn set_static_modals(forms: impl IntoIterator<Item = Modal>) {
+    let map = static_modals();
+    let mut map = map.lock().unwrap_or_else(|e| e.into_inner());
+    map.clear();
+    map.extend(forms.into_iter().map(|m| (m.custom_id.clone(), m)));
 }
 
 /// Open and check an interaction wrap, then hand it to `handler`. A failed check is answered with
@@ -133,11 +149,12 @@ async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, commun
             return Ok(None);
         }
         let now_ms = crate::clock::now_ms();
-        let q = mem.rate.entry(user.to_bytes()).or_default();
+        let suggest = ix.kind == InteractionKind::Autocomplete;
+        let q = mem.rate.entry((user.to_bytes(), suggest)).or_default();
         while q.front().is_some_and(|t| t + RATE_WINDOW_MS <= now_ms) {
             q.pop_front();
         }
-        if q.len() >= RATE_LIMIT {
+        if q.len() >= if suggest { AUTOCOMPLETE_LIMIT } else { RATE_LIMIT } {
             return Err(FailReason::RateLimited);
         }
         q.push_back(now_ms);
@@ -171,7 +188,7 @@ async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, commun
                 let shown = mem.ephemeral.get(&id).filter(|s| s.user == user.to_bytes()).ok_or(FailReason::Gone)?;
                 (None, shown.wire.tree())
             } else {
-                let message = find_own_message(&crate::simd::hex::bytes_to_hex_32(&id), &chat_id).await?;
+                let message = find_message(&crate::simd::hex::bytes_to_hex_32(&id), &chat_id, true).await?;
                 let tree = message.components.as_ref().ok_or(FailReason::Gone)?.tree();
                 (Some(message), tree)
             };
@@ -179,31 +196,46 @@ async fn check(user: PublicKey, at: u64, ix: Interaction, origin: Origin, commun
             (message, Some(tree))
         }
         InteractionKind::ModalSubmit => {
-            let modal = {
+            let remembered = {
                 let mem = memory();
                 let mut mem = mem.lock().unwrap_or_else(|e| e.into_inner());
                 mem.modals.remove(&(user.to_bytes(), ix.custom_id.clone())).map(|(m, _)| m)
             };
+            let modal = remembered.or_else(|| static_modals().lock().unwrap_or_else(|e| e.into_inner()).get(&ix.custom_id).cloned());
             check_modal(&modal.ok_or(FailReason::Gone)?, &ix)?;
-            (None, None)
+            let message = match ix.message_id.filter(|_| !ix.ephemeral_source) {
+                Some(id) => find_message(&crate::simd::hex::bytes_to_hex_32(&id), &chat_id, true).await.ok(),
+                None => None,
+            };
+            (message, None)
         }
         InteractionKind::Command => {
             check_command(&ix)?;
+            let message = match ix.message_id {
+                Some(id) => Some(find_message(&crate::simd::hex::bytes_to_hex_32(&id), &chat_id, false).await?),
+                None => None,
+            };
+            (message, None)
+        }
+        InteractionKind::Autocomplete => {
+            check_command(&ix)?;
+            if ix.focused.is_none_or(|f| f as usize >= crate::bot_interface::MAX_ARGS) {
+                return Err(FailReason::Invalid);
+            }
             (None, None)
         }
-        InteractionKind::Autocomplete => (None, None),
     };
     Ok(Some(Received { user, at, interaction: ix, origin, chat_id, message, components }))
 }
 
-/// One of this account's messages in `chat_id`, as it is now.
-async fn find_own_message(id: &str, chat_id: &str) -> Result<Message, FailReason> {
+/// A message in `chat_id` as it is now; `own` asks for one of this account's.
+async fn find_message(id: &str, chat_id: &str, own: bool) -> Result<Message, FailReason> {
     let resident = crate::state::STATE.lock().await.find_message(id).map(|(c, m)| (c.id.clone(), m));
     let (chat, message) = match resident {
         Some(found) => found,
         None => crate::db::events::get_message_by_id(id).await.ok().flatten().ok_or(FailReason::Gone)?,
     };
-    if chat != chat_id || !message.mine {
+    if chat != chat_id || (own && !message.mine) {
         return Err(FailReason::Invalid);
     }
     Ok(message)
@@ -240,13 +272,20 @@ pub fn check_component(tree: &Components, ix: &Interaction) -> Result<(), FailRe
     ok.then_some(()).ok_or(FailReason::Invalid)
 }
 
-/// A private command carries its arguments as named text fields, each at most once; the bot's own
-/// manifest types them.
+/// A private command, or a request for suggestions, carries its arguments as named text fields,
+/// each at most once; the bot's own manifest types them. A menu command names its target: a
+/// member, or a message.
 pub fn check_command(ix: &Interaction) -> Result<(), FailReason> {
     use crate::bot_interface::{MAX_ARGS, MAX_ARG_VALUE_LEN, MAX_NAME_LEN};
-    let ok = ix.custom_id.len() <= MAX_NAME_LEN
-        && ix.values.is_empty()
-        && ix.message_id.is_none()
+    // Discord's command types: 1 typed, 2 from a member's menu, 3 from a message's.
+    let target = match ix.component_type {
+        0 | 1 => ix.values.is_empty() && ix.message_id.is_none(),
+        2 => ix.kind == InteractionKind::Command && ix.values.len() == 1 && entity_id(&ix.values[0]) && ix.message_id.is_none() && ix.fields.is_empty(),
+        3 => ix.kind == InteractionKind::Command && ix.values.is_empty() && ix.message_id.is_some() && ix.fields.is_empty(),
+        _ => false,
+    };
+    let ok = target
+        && ix.custom_id.chars().count() <= MAX_NAME_LEN
         && ix.fields.len() <= MAX_ARGS
         && ix.fields.iter().enumerate().all(|(i, f)| {
             !ix.fields[..i].iter().any(|g| g.custom_id == f.custom_id) && matches!(&f.value, FieldValue::Text(t) if t.len() <= MAX_ARG_VALUE_LEN)
