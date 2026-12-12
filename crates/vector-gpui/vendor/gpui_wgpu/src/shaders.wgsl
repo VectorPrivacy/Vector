@@ -1494,7 +1494,8 @@ fn fs_path_rasterization(input: PathRasterizationVarying) -> @location(0) vec4<f
     let dx = dpdx(input.st_position);
     let dy = dpdy(input.st_position);
     let bounds = Bounds(input.bounds.xy, input.bounds.zw);
-    if (any(distance_from_clip_rect_impl(input.position.xy, bounds) < vec4<f32>(0.0))) {
+    let position = input.position.xy + path_origin();
+    if (any(distance_from_clip_rect_impl(position, bounds) < vec4<f32>(0.0))) {
         return vec4<f32>(0.0);
     }
 
@@ -1513,12 +1514,17 @@ fn fs_path_rasterization(input: PathRasterizationVarying) -> @location(0) vec4<f
     if (tag == 1u) {
         color = linear_gradient_at((input.params.x >> 8u) & 0xffu, input.gradient_t, input.color0, input.color1);
     } else {
-        color = gradient_color(tag, bitcast<f32>(input.params.y), input.position.xy, bounds, input.solid);
+        color = gradient_color(tag, bitcast<f32>(input.params.y), position, bounds, input.solid);
     }
     return vec4<f32>(color.rgb * color.a * alpha, color.a * alpha);
 }
 
 // --- paths --- //
+
+// Where the path texture's corner sits on screen, in device pixels: `globals.pad` as x | y << 16.
+fn path_origin() -> vec2<f32> {
+    return vec2<f32>(f32(globals.pad & 0xffffu), f32(globals.pad >> 16u));
+}
 
 struct PathSprite {
     bounds: Bounds,
@@ -1536,9 +1542,9 @@ fn vs_path(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
     let sprite = load_path_sprite(instance_id);
     // Don't apply content mask because it was already accounted for when rasterizing the path.
     let device_position = to_device_position(unit_vertex, sprite.bounds);
-    // For screen-space intermediate texture, convert screen position to texture coordinates
+    // The intermediate texture covers the paths' reach, its corner at `path_origin`.
     let screen_position = sprite.bounds.origin + unit_vertex * sprite.bounds.size;
-    let texture_coords = screen_position / globals.viewport_size;
+    let texture_coords = (screen_position - path_origin()) / vec2<f32>(textureDimensions(t_sprite));
 
     var out = PathVarying();
     out.position = device_position;

@@ -261,6 +261,7 @@ pub(crate) fn core(data_dir: PathBuf) -> &'static tokio::runtime::Runtime {
         }
         let _ = std::fs::create_dir_all(&data_dir);
         device::init(Some(data_dir.clone()));
+        crate::tradeoffs::apply();
         vector_core::VectorCore::init(vector_core::CoreConfig {
             data_dir,
             event_emitter: Some(Box::new(Emitter)),

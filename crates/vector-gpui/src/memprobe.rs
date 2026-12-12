@@ -124,7 +124,21 @@ pub fn mem() -> serde_json::Value {
         // Clean pages are mostly the binary's code, which a debug build pages in as paths run.
         "dirty": (kb("Private_Dirty:") / 1024. * 10.).round() / 10., // i18n-exempt: /proc field names
         "rss": (kb("Rss:") / 1024. * 10.).round() / 10., // i18n-exempt: /proc field names
+        "gpu": gpu(),
     })
+}
+
+/// The renderer's own GPU bytes, in MB: atlas pages and the path textures.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn gpu() -> serde_json::Value {
+    let (atlas, paths) = gpui_wgpu::gpu_bytes::now();
+    let mb = |b: i64| (b as f64 / 1048576. * 10.).round() / 10.;
+    serde_json::json!({ "atlas": mb(atlas), "paths": mb(paths) })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android", target_family = "wasm")))]
+fn gpu() -> serde_json::Value {
+    serde_json::Value::Null
 }
 
 #[cfg(target_os = "macos")]

@@ -191,7 +191,7 @@ fn linger() {
     static SECS: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
         std::env::var("VECTOR_WHISPER_LINGER_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60)
     });
-    let ttl = std::time::Duration::from_secs(*SECS);
+    let ttl = crate::tradeoffs::model_linger(std::time::Duration::from_secs(*SECS));
     if ttl.is_zero() {
         return;
     }

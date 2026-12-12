@@ -49,9 +49,6 @@ pub struct Transfer {
     pub sent_at: Option<web_time::Instant>,
 }
 
-/// Decoded pictures and resting clips' frames held past which the costliest off screen go at
-/// once, before their idle time.
-const DECODED_BUDGET: usize = 64 << 20;
 /// Asked for this recently: spared, it may be on its way to the screen.
 const GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Each half-life off screen doubles what an entry's bytes weigh against the budget.
@@ -531,7 +528,7 @@ impl Media {
 
     /// Decoded pictures and resting clips off screen past their idle time, taken out of the
     /// caches for their atlas textures to be dropped; one drawn again later is decoded again.
-    /// The larger an entry, the shorter its idle time. Past [`DECODED_BUDGET`] the costliest go
+    /// The larger an entry, the shorter its idle time. Past `tradeoffs::decoded_budget` the costliest go
     /// too, cost being bytes doubled every [`HALF_LIFE`] off screen: a big picture scrolled past
     /// goes before a small one, and a recent one before an old one only when far larger.
     /// Nothing `shown` (in the frame on screen) or asked for within [`GRACE`] goes.
@@ -561,7 +558,7 @@ impl Media {
         stale.sort_unstable_by(|a, b| cost(b).total_cmp(&cost(a)));
         let mut out = Vec::new();
         for (held_by, age, bytes) in stale {
-            if age <= idle_for(bytes, idle).as_secs_f64() && held <= DECODED_BUDGET {
+            if age <= idle_for(bytes, idle).as_secs_f64() && held <= crate::tradeoffs::decoded_budget() {
                 continue;
             }
             match held_by {
@@ -591,7 +588,7 @@ impl Media {
     /// A decode landed and the held bytes may be past the budget: the next frame sweeps.
     pub fn pressed(&mut self) -> bool {
         let landed = std::mem::take(&mut self.pressed) | self.videos.take_landed();
-        landed && self.decoded_bytes() + self.videos.held() > DECODED_BUDGET
+        landed && self.decoded_bytes() + self.videos.held() > crate::tradeoffs::decoded_budget()
     }
 
     /// Whether rows have drawn since without `key`: scrolled past, its decode waits for the next
@@ -1029,6 +1026,11 @@ pub fn swap_red_blue(bytes: &mut [u8]) {
     }
 }
 
+/// A decoded still as the caches hold it: palette indices, or no alpha byte when opaque.
+fn held_still(bgra: image::RgbaImage) -> RenderImage {
+    RenderImage::from_frames(vec![ImageFrame::compact(Frame::new(bgra))].into())
+}
+
 /// A thumbhash's blur at the size it encodes (at most 32 px a side).
 pub fn decode_thumbhash(hash: &str) -> Option<RenderImage> {
     let bytes = fast_thumbhash::base91_decode(hash).ok()?;
@@ -1214,9 +1216,6 @@ fn over(src: image::Rgba<u8>, dst: image::Rgba<u8>) -> image::Rgba<u8> {
 }
 
 
-/// Decoded bytes one held animation may hold at its drawn size: past it, it streams. A caller
-/// that asks for every frame held keeps every other frame (twice as long each) until it fits.
-const ANIMATION_BUDGET: usize = 24 << 20;
 
 /// What a picture decodes to: every frame held, or an animation too long to hold at the size it
 /// draws, played from its bytes a few frames ahead.
@@ -1226,7 +1225,7 @@ pub enum Picture {
 }
 
 /// `decode_as`, streaming a GIF, animated WebP, APNG or HEIF sequence whose frames at `max` outgrow
-/// [`ANIMATION_BUDGET`], at `stream_max`: never shrunk below the drawn size, never a frame dropped.
+/// `tradeoffs::animation_budget`, at `stream_max`: never shrunk below the drawn size, never a frame dropped.
 pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: bool, stream_max: (u32, u32)) -> Option<Picture> {
     if ext != "svg"
         && !still
@@ -1234,13 +1233,13 @@ pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: 
     {
         let to = within_max((w, h), max);
         let pixels = to.0 as usize * to.1 as usize * count;
-        if pixels * 4 > ANIMATION_BUDGET {
+        if pixels * 4 > crate::tradeoffs::animation_budget() {
             // Held as palette indices, a byte a pixel, it may still fit: decoded once rather
             // than on every loop. Kept only if no frame had to go for it.
-            if pixels <= ANIMATION_BUDGET
+            if pixels <= crate::tradeoffs::animation_budget()
                 && let Some((i, w, h)) = decode_as(&bytes, ext, max, false)
                 && i.frame_count() > count.div_ceil(2)
-                && i.held_bytes() <= ANIMATION_BUDGET
+                && i.held_bytes() <= crate::tradeoffs::animation_budget()
             {
                 return Some(Picture::Held(i, w, h));
             }
@@ -1253,15 +1252,15 @@ pub fn decode_or_stream(bytes: Arc<Vec<u8>>, ext: &str, max: (u32, u32), still: 
 }
 
 /// `max` for a small preview of an animation: shrunk further, down to `floor` on its shorter
-/// side, until every frame fits [`ANIMATION_BUDGET`], so none is dropped to make room.
+/// side, until every frame fits `tradeoffs::animation_budget`, so none is dropped to make room.
 pub fn preview_max(bytes: &Arc<Vec<u8>>, max: (u32, u32), floor: u32) -> (u32, u32) {
     let Some((w, h, count)) = streamable(bytes) else { return max };
     let (tw, th) = within_max((w, h), max);
     let held = tw as f64 * th as f64 * 4. * count as f64;
-    if held <= ANIMATION_BUDGET as f64 {
+    if held <= crate::tradeoffs::animation_budget() as f64 {
         return max;
     }
-    let shrink = (ANIMATION_BUDGET as f64 / held).sqrt();
+    let shrink = (crate::tradeoffs::animation_budget() as f64 / held).sqrt();
     let short = tw.min(th) as f64;
     let s = shrink.max(f64::from(floor) / short).min(1.);
     (((tw as f64 * s).floor() as u32).max(1), ((th as f64 * s).floor() as u32).max(1))
@@ -1691,7 +1690,7 @@ fn frames_of(
         let frame = ImageFrame::compact(Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1)));
         bytes += frame.held_bytes();
         kept.push(frame);
-        if bytes > ANIMATION_BUDGET && kept.len() > 1 {
+        if bytes > crate::tradeoffs::animation_budget() && kept.len() > 1 {
             let mut halved = Vec::with_capacity(kept.len() / 2 + 1);
             let mut it = kept.into_iter();
             while let Some(mut frame) = it.next() {
@@ -1827,13 +1826,13 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
             Some((t, Some(t)))
         };
         if let Some((img, w, h)) = gpui::jpeg_into(bytes, need, |_, _, w, h| (0, 0, w, h), FilterType::CatmullRom, true) {
-            return Some((RenderImage::new(vec![Frame::new(img)]), w, h));
+            return Some((held_still(img), w, h));
         }
     }
     if bytes.starts_with(b"\x89PNG")
         && let Some((img, w, h)) = png_into(bytes, max)
     {
-        return Some((RenderImage::new(vec![Frame::new(img)]), w, h));
+        return Some((held_still(img), w, h));
     }
     let img = if ext == "svg" {
         let png = vector_core::svg::rasterize_png(bytes, 1024).ok()?;
@@ -1860,7 +1859,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
         img
     };
     Some((
-        RenderImage::new(vec![Frame::new(to_bgra(img.into_rgba8()))]),
+        held_still(to_bgra(img.into_rgba8())),
         w,
         h,
     ))
@@ -1962,7 +1961,7 @@ fn heif(bytes: &[u8], max: (u32, u32), still: bool) -> Option<(RenderImage, u32,
         return Some((RenderImage::from_frames(frames.into()), w, h));
     }
     let (img, w, h) = crate::heif::decode(bytes, max)?;
-    Some((RenderImage::new(vec![Frame::new(img)]), w, h))
+    Some((held_still(img), w, h))
 }
 
 /// Someone else's picture, within limits: a small file can claim a huge canvas.
@@ -2429,14 +2428,14 @@ mod tests {
         for (i, name) in small.iter().enumerate() {
             held(&mut media, name, 1, Duration::from_secs(20 + i as u64));
         }
-        assert!(media.decoded_bytes() > super::DECODED_BUDGET);
+        assert!(media.decoded_bytes() > crate::tradeoffs::decoded_budget());
         media.custom.insert("loading".into(), super::Custom::Pending);
         media.used.insert((3, "loading".into()), Instant::now() - Duration::from_secs(600));
         assert_eq!(media.sweep(IDLE, |_| false).len(), 3);
         // A 32 MB picture off screen 3 s outweighs a 1 MB one off screen 39 s.
         assert_eq!(kept(&media, &["big2", "big3", "big4", "big5"]), ["big2"]);
         assert!(small.iter().all(|n| media.custom.contains_key(n)));
-        assert!(media.decoded_bytes() <= super::DECODED_BUDGET);
+        assert!(media.decoded_bytes() <= crate::tradeoffs::decoded_budget());
         assert!(matches!(media.custom.get("loading"), Some(super::Custom::Pending)));
     }
 
@@ -2657,7 +2656,7 @@ mod budget_tests {
             panic!("36 MB of frames as colours is 9 MB as indices: held");
         };
         assert_eq!(image.frame_count(), 300, "no frame dropped");
-        assert!(image.held_bytes() <= super::ANIMATION_BUDGET);
+        assert!(image.held_bytes() <= crate::tradeoffs::animation_budget());
     }
 
     #[test]

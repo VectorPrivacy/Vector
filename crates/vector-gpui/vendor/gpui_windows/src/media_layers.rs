@@ -116,6 +116,7 @@ impl MediaLayers {
         let fits = match frame {
             MediaFrame::Bgra(bgra) => bgra.len() >= w * h * 4,
             MediaFrame::Indexed { indices, .. } => indices.len() >= w * h,
+            MediaFrame::Bgr(bgr) => bgr.len() >= w * h * 3,
         };
         if w == 0 || h == 0 || !fits {
             return Ok(());

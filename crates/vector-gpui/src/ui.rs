@@ -7693,7 +7693,8 @@ impl VectorApp {
 /// How long animations run without input. A window in the background lets them sleep sooner:
 /// presenting their frames keeps the GPU driver's working memory (some 230 MB on a Mac) held.
 fn animation_idle(active: bool) {
-    gpui::set_animation_idle(std::time::Duration::from_secs(if active { 300 } else { 60 }));
+    let rest = crate::tradeoffs::animation_rest();
+    gpui::set_animation_idle(if active { rest } else { rest.min(std::time::Duration::from_secs(60)) });
 }
 
 impl Render for VectorApp {
@@ -18937,11 +18938,11 @@ impl VectorApp {
     /// Decoded pictures off screen for a while, out of memory and off the GPU; `timed`, GPUI's
     /// own image cache too.
     fn sweep_pictures(&mut self, timed: bool, window: &mut Window, cx: &mut Context<Self>) {
-        const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+        let idle = crate::tradeoffs::picture_idle();
         let (gone, frames, released) = {
             let mut media = self.media.borrow_mut();
             let released = timed && media.videos.let_go();
-            let gone = media.sweep(IDLE, |image| window.image_on_screen(image));
+            let gone = media.sweep(idle, |image| window.image_on_screen(image));
             (gone, std::mem::take(&mut media.videos.retired), released)
         };
         let any = released || !gone.is_empty() || !frames.is_empty();
@@ -18966,7 +18967,7 @@ impl VectorApp {
             self.media.borrow_mut().videos.recycle(old);
         }
         if timed {
-            cx.evict_idle_images(IDLE, Some(window));
+            cx.evict_idle_images(idle, Some(window));
         }
         if any {
             crate::trim::soon();
@@ -21575,6 +21576,16 @@ impl VectorApp {
                         if self.live {
                             backend::prefs::set_sql(crate::message::video_compression::QUALITY_SETTING, value.to_string());
                         }
+                    }
+                    "perf-pictures" | "perf-animations" | "perf-rest" | "perf-models" => {
+                        let key = match id {
+                            "perf-pictures" => crate::tradeoffs::PICTURES,
+                            "perf-animations" => crate::tradeoffs::ANIMATIONS,
+                            "perf-rest" => crate::tradeoffs::REST,
+                            _ => crate::tradeoffs::MODELS,
+                        };
+                        crate::tradeoffs::set(key, value);
+                        animation_idle(window.is_window_active());
                     }
                     "tray-icon" => {
                         backend::device::set(crate::tray::STYLE_KEY, value);

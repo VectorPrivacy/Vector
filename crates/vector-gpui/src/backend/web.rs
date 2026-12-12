@@ -59,6 +59,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
         vector_core::db::set_app_version(env!("CARGO_PKG_VERSION").to_string());
         vector_core::db::set_download_dir(PathBuf::from("/downloads"));
         super::device::init(Some(data_dir.clone()));
+        crate::tradeoffs::apply();
         let key_dir = data_dir.clone();
         vector_core::VectorCore::init(vector_core::CoreConfig { data_dir, event_emitter: Some(Box::new(Emitter)) })
             .map_err(|e| format!("vector-core init: {e}"))?; // i18n-exempt: developer error

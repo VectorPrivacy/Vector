@@ -1408,6 +1408,8 @@ pub enum MediaFrame<'a> {
         /// A palette slot per pixel, row by row.
         indices: &'a [u8],
     },
+    /// Opaque pixels as B, G, R: three bytes each.
+    Bgr(&'a [u8]),
 }
 
 impl MediaFrame<'_> {
@@ -1439,6 +1441,16 @@ impl MediaFrame<'_> {
                         for (px, &i) in out.chunks_exact_mut(4).zip(src) {
                             px.copy_from_slice(&lut_pm[i as usize].to_ne_bytes());
                         }
+                        continue;
+                    }
+                }
+                Self::Bgr(bgr) => {
+                    let Some(src) = bgr.get(y * width * 3..(y + 1) * width * 3) else { return };
+                    if covered {
+                        scratch.clear();
+                        scratch.extend(src.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]));
+                    } else {
+                        crate::bgr_to_bgra(src, out);
                         continue;
                     }
                 }

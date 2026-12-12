@@ -114,6 +114,7 @@ mod untrack;
 mod memprobe;
 mod model3d;
 mod nearview;
+mod tradeoffs;
 mod trim;
 mod handoff;
 #[cfg(target_os = "linux")]

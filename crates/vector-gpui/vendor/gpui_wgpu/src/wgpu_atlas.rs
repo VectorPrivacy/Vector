@@ -280,6 +280,7 @@ impl WgpuAtlasTextures {
         });
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        crate::gpu_bytes::ATLAS.fetch_add(texture_bytes(&texture), std::sync::atomic::Ordering::Relaxed);
 
         let texture_list = &mut self.storage[kind];
         let index = texture_list.free_list.pop();
@@ -399,6 +400,17 @@ struct WgpuAtlasTexture {
     view: wgpu::TextureView,
     format: wgpu::TextureFormat,
     live_atlas_keys: u32,
+}
+
+fn texture_bytes(t: &wgpu::Texture) -> i64 {
+    let bpp = t.format().block_copy_size(None).unwrap_or(4) as i64;
+    t.width() as i64 * t.height() as i64 * bpp
+}
+
+impl Drop for WgpuAtlasTexture {
+    fn drop(&mut self) {
+        crate::gpu_bytes::ATLAS.fetch_sub(texture_bytes(&self.texture), std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl WgpuAtlasTexture {

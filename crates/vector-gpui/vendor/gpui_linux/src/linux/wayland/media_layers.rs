@@ -160,6 +160,7 @@ impl MediaLayers {
         let fits = match frame {
             MediaFrame::Bgra(bgra) => bgra.len() >= (w * h * 4) as usize,
             MediaFrame::Indexed { indices, .. } => indices.len() >= (w * h) as usize,
+            MediaFrame::Bgr(bgr) => bgr.len() >= (w * h * 3) as usize,
         };
         if w <= 0 || h <= 0 || !fits || layer.placed.is_none() {
             return;

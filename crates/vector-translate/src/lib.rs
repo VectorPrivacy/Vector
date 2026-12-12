@@ -34,6 +34,19 @@ const PRIOR_FLOOR: f32 = 0.1;
 /// Models are dropped after this long unused.
 const IDLE: Duration = Duration::from_secs(180);
 
+static IDLE_SHARE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
+/// How long an unused engine stays loaded, as a share of its own default in percent: a client
+/// trading memory against reload time.
+pub fn set_idle_share(percent: u32) {
+    IDLE_SHARE.store(percent.max(1), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `default` scaled by [`set_idle_share`].
+pub fn idle_after(default: Duration) -> Duration {
+    default * IDLE_SHARE.load(std::sync::atomic::Ordering::Relaxed) / 100
+}
+
 /// What a translation needs downloaded first.
 #[derive(Debug, Clone)]
 pub struct Need {
@@ -743,7 +756,7 @@ impl Worker {
                     Err(_) => return,
                 }
             } else {
-                match recv_timeout(&rx, IDLE) {
+                match recv_timeout(&rx, idle_after(IDLE)) {
                     Ok(j) => j,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         self.lid = None;

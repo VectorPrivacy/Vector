@@ -11,6 +11,7 @@ settings-page-privacy = Privacy
 settings-page-security = Security
 settings-page-updates = Updates
 settings-page-danger = Danger Zone
+settings-page-performance = Performance
 
 ## Sections inside the pages. Each section's .keys are the words a search finds it by, separated by spaces.
 
@@ -44,8 +45,10 @@ settings-section-updates = Updates
     .keys = updates version release changelog download install
 settings-section-advanced = Advanced
     .keys = advanced mode developer bot ids copy id identifier
-settings-section-performance = Performance
+settings-section-performance = Performance Report
     .keys = performance benchmark speed frames hitch lag stutter report
+settings-section-tradeoffs = Memory and Speed
+    .keys = memory ram speed performance cache pictures images gifs animations models whisper translation
 settings-section-logs = Logs
     .keys = copy logs crash debug
 settings-section-logout = Logout
@@ -153,6 +156,24 @@ settings-notif-sound-remove = Remove custom sound
 settings-logout = Logout
 settings-copy-logs = Copy Logs
 settings-copy-logs-button = Copy
+
+## Memory and Speed: where Vector trades memory for speed. Each row is a choice of three or two.
+
+settings-perf-pictures = Picture Memory
+settings-perf-pictures-lean = Lean
+settings-perf-pictures-balanced = Balanced
+settings-perf-pictures-generous = Generous
+settings-perf-animations = Animated Pictures
+settings-perf-animations-hold = Keep Frames Ready
+settings-perf-animations-stream = Decode While Playing
+settings-perf-rest = Animations Rest After
+settings-perf-rest-60 = 1 Minute
+settings-perf-rest-300 = 5 Minutes
+settings-perf-rest-900 = 15 Minutes
+settings-perf-models = Speech and Translation Models
+settings-perf-models-soon = Unload Soon
+settings-perf-models-default = Balanced
+settings-perf-models-later = Keep Loaded Longer
 
 ## Performance: a benchmark that drives the app for about a minute, and a report of how
 ## smoothly it has drawn since it started.

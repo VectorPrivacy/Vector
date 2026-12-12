@@ -24,6 +24,23 @@ const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
 /// Path textures are window-sized, four times over for MSAA, and most frames draw no paths, so
 /// they go after this many frames without one; a spinner that comes and goes keeps them.
 const PATH_TEXTURE_IDLE_FRAMES: u32 = 60;
+/// A path texture this many pixels or fewer is kept whatever the frame's paths need.
+const PATH_TEXTURE_KEPT: u64 = 256 * 256;
+
+/// `[x, y, width, height]` of the frame that the paths reach, in whole device pixels.
+fn path_reach(paths: &[gpui::Path<ScaledPixels>], size: Size<DevicePixels>) -> [u32; 4] {
+    let (fw, fh) = (size.width.0.max(1) as f32, size.height.0.max(1) as f32);
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in paths {
+        let c = p.clipped_bounds();
+        b = [b[0].min(c.origin.x.0), b[1].min(c.origin.y.0), b[2].max(c.origin.x.0 + c.size.width.0), b[3].max(c.origin.y.0 + c.size.height.0)];
+    }
+    let x0 = b[0].floor().clamp(0., fw - 1.);
+    let y0 = b[1].floor().clamp(0., fh - 1.);
+    let x1 = b[2].ceil().clamp(x0 + 1., fw);
+    let y1 = b[3].ceil().clamp(y0 + 1., fh);
+    [x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32]
+}
 
 const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
 
@@ -229,6 +246,7 @@ impl WgpuResources {
         self.path_msaa_texture = None;
         self.path_msaa_view = None;
         self.path_intermediate_bind_group = None;
+        crate::gpu_bytes::PATHS.store(0, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -252,6 +270,10 @@ struct WgpuRendererCore {
     target_format: wgpu::TextureFormat,
     max_texture_size: u32,
     pathless_frames: u32,
+    /// Where this frame's path texture sits on screen and the frame's size: the texture covers
+    /// only what the frame's paths reach, not the whole frame.
+    path_origin: (u32, u32),
+    path_frame: (u32, u32),
     backdrops: Option<crate::backdrop::Backdrops>,
     frame_size: (u32, u32),
     /// Where the main pass draws, over what it held, when only part of the frame changed.
@@ -1576,6 +1598,8 @@ impl WgpuRendererCore {
             target_format,
             max_texture_size,
             pathless_frames: 0,
+            path_origin: (0, 0),
+            path_frame: (0, 0),
             instance_spares: std::collections::VecDeque::new(),
             backdrops: None,
             frame_size: (0, 0),
@@ -1595,18 +1619,22 @@ impl WgpuRendererCore {
         &mut self.resources
     }
 
-    /// Path rendering goes through an intermediate texture that must match the frame
-    /// target's dimensions, so the textures are keyed by size and rebuilt on mismatch.
-    fn ensure_intermediate_textures(&mut self, size: Size<DevicePixels>) {
-        let width = size.width.0 as u32;
-        let height = size.height.0 as u32;
-        if self
-            .resources
-            .path_intermediate_texture
-            .as_ref()
-            .is_some_and(|texture| texture.width() == width && texture.height() == height)
-        {
+    /// Path rendering goes through an intermediate texture (and its multisampled twin) at
+    /// least `width`×`height`: one large enough is kept, unless it is far larger than needed.
+    fn ensure_intermediate_textures(&mut self, width: u32, height: u32) {
+        if self.resources.path_intermediate_texture.as_ref().is_some_and(|texture| {
+            let (w, h) = (texture.width(), texture.height());
+            w >= width && h >= height && (w as u64 * h as u64) <= (width as u64 * height as u64 * 4).max(PATH_TEXTURE_KEPT)
+        }) {
             return;
+        }
+        let max = self.max_texture_size;
+        let (width, height) = (width.next_multiple_of(64).min(max), height.next_multiple_of(64).min(max));
+        if let Some(texture) = &self.resources.path_intermediate_texture {
+            texture.destroy();
+        }
+        if let Some(texture) = &self.resources.path_msaa_texture {
+            texture.destroy();
         }
 
         let format = self.target_format;
@@ -1630,6 +1658,8 @@ impl WgpuRendererCore {
         resources.path_msaa_texture = path_msaa_texture;
         resources.path_msaa_view = path_msaa_view;
         resources.path_intermediate_bind_group = None;
+        let samples = u64::from(path_sample_count.max(1)) + u64::from(path_sample_count > 1);
+        crate::gpu_bytes::PATHS.store((u64::from(width) * u64::from(height) * 4 * samples) as i64, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn render_frame(
@@ -1677,7 +1707,10 @@ impl WgpuRendererCore {
             }
         } else {
             self.pathless_frames = 0;
-            self.ensure_intermediate_textures(size);
+            let reach = path_reach(&scene.paths, size);
+            self.path_origin = (reach[0], reach[1]);
+            self.path_frame = (size.width.0 as u32, size.height.0 as u32);
+            self.ensure_intermediate_textures(reach[2], reach[3]);
         }
 
         let gamma_params = GammaParams {
@@ -1690,7 +1723,7 @@ impl WgpuRendererCore {
         let globals = GlobalParams {
             viewport_size: [size.width.0 as f32, size.height.0 as f32],
             premultiplied_alpha: premultiplied_alpha as u32,
-            pad: 0,
+            pad: self.path_origin.0 | (self.path_origin.1 << 16),
             proj: projection_rows(scene),
         };
         let path_globals = GlobalParams {
@@ -2344,6 +2377,9 @@ impl WgpuRendererCore {
                 ..Default::default()
             });
 
+            // The frame drawn shifted so the texture's corner is the paths' reach's.
+            let ((ox, oy), (fw, fh)) = (self.path_origin, self.path_frame);
+            pass.set_viewport(-(ox as f32), -(oy as f32), fw as f32, fh as f32, 0., 1.);
             pass.set_pipeline(&resources.pipelines.path_rasterization);
             pass.set_bind_group(0, &resources.path_globals_bind_group, &[]);
             pass.set_bind_group(1, &vertex_binding.bind_group, &[]);

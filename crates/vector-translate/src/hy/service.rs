@@ -98,7 +98,7 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
                 if let Some(j) = s.jobs.pop_back() {
                     break (j, s.config.clone());
                 }
-                let (g, t) = cv.wait_timeout(s, IDLE).unwrap_or_else(|e| e.into_inner());
+                let (g, t) = cv.wait_timeout(s, crate::idle_after(IDLE)).unwrap_or_else(|e| e.into_inner());
                 s = g;
                 if t.timed_out() && s.jobs.is_empty() {
                     loaded = None;

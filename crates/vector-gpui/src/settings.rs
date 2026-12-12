@@ -123,9 +123,15 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             vec![anchor("updates", t::settings_section_updates, t::settings_section_updates_keys)],
         ));
     }
+    out.push(cat(
+"performance", t::settings_page_performance, "speedometer",
+        vec![
+            fresh("tradeoffs", t::settings_section_tradeoffs, "0.6", t::settings_section_tradeoffs_keys),
+            // The benchmark and the session's hitch report (`ui_perf.rs`).
+            anchor("performance", t::settings_section_performance, t::settings_section_performance_keys),
+        ],
+    ));
     let mut danger = vec![anchor("advanced", t::settings_section_advanced, t::settings_section_advanced_keys)];
-    // The benchmark and the session's hitch report (`ui_perf.rs`).
-    danger.push(anchor("performance", t::settings_section_performance, t::settings_section_performance_keys));
     danger.push(anchor("logs", t::settings_section_logs, t::settings_section_logs_keys));
     danger.push(anchor("logout", t::settings_section_logout, t::settings_section_logout_keys));
     out.push(Category {
@@ -338,6 +344,10 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "notifPrivacy" => (t::settings_help_notif_privacy(), t::settings_help_notif_privacy_text()),
         "clock" => (t::settings_help_clock(), t::settings_help_clock_text()),
         "keepMedia" => (t::settings_help_keep_media(), t::settings_help_keep_media_text()),
+        "perfPictures" => (t::settings_help_perf_pictures(), t::settings_help_perf_pictures_text()),
+        "perfAnimations" => (t::settings_help_perf_animations(), t::settings_help_perf_animations_text()),
+        "perfRest" => (t::settings_help_perf_rest(), t::settings_help_perf_rest_text()),
+        "perfModels" => (t::settings_help_perf_models(), t::settings_help_perf_models_text()),
         "gallery" => (
             t::settings_help_gallery(),
             t::settings_help_gallery_text(crate::backend::mediaport::public_folder().to_string()),
@@ -1452,6 +1462,49 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
     }
     if crate::tray::SUPPORTED {
         col = col.child(tray_block(s, on));
+    }
+    col.into_any_element()
+}
+
+fn perf_choices(id: &'static str) -> &'static [crate::kit::Choice] {
+    use crate::kit::{Choice, choices, interned};
+    let ch = |value: &'static str, label: SharedString| Choice { value, label: interned(&label) };
+    match id {
+        "perf-pictures" => choices(id, || vec![
+            ch("lean", t::settings_perf_pictures_lean()),
+            ch("balanced", t::settings_perf_pictures_balanced()),
+            ch("generous", t::settings_perf_pictures_generous()),
+        ]),
+        "perf-animations" => choices(id, || vec![
+            ch("hold", t::settings_perf_animations_hold()),
+            ch("stream", t::settings_perf_animations_stream()),
+        ]),
+        "perf-rest" => choices(id, || vec![
+            ch("60", t::settings_perf_rest_60()),
+            ch("300", t::settings_perf_rest_300()),
+            ch("900", t::settings_perf_rest_900()),
+        ]),
+        _ => choices(id, || vec![
+            ch("soon", t::settings_perf_models_soon()),
+            ch("default", t::settings_perf_models_default()),
+            ch("later", t::settings_perf_models_later()),
+        ]),
+    }
+}
+
+/// Memory and Speed: each place Vector trades memory for speed, as this device chooses.
+fn tradeoffs_block(s: &Settings, on: &OnAct) -> AnyElement {
+    use crate::tradeoffs as tr;
+    let rows: [(&'static str, &'static str, SharedString, &'static str); 4] = [
+        ("perf-pictures", tr::PICTURES, t::settings_perf_pictures(), "perfPictures"),
+        ("perf-animations", tr::ANIMATIONS, t::settings_perf_animations(), "perfAnimations"),
+        ("perf-rest", tr::REST, t::settings_perf_rest(), "perfRest"),
+        ("perf-models", tr::MODELS, t::settings_perf_models(), "perfModels"),
+    ];
+    let mut col = div().flex().flex_col();
+    for (id, key, label, help) in rows {
+        let select = dropdown(id, perf_choices(id), tr::get(key), s, on);
+        col = col.child(line(id, label, Some(help), select, on));
     }
     col.into_any_element()
 }
@@ -4336,6 +4389,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "streamer" => streamer_block(s, on),
         "routing" => crate::routing::block(&s.net, s.phone, on),
         "blocked" => blocked_block(s, on),
+        "tradeoffs" => tradeoffs_block(s, on),
         "advanced" => row(s, "advanced", on, false),
         "logs" => line(
             "logs",
