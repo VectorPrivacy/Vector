@@ -8427,7 +8427,7 @@ impl VectorApp {
                                         .ok();
                                 });
                                 let t = self.profile_in.shown(0.4, window);
-                                self.bio_watch(&store, &p.npub, cx);
+                                self.profile_text_watch(&store, &p.npub, cx);
                                 let tr = self.translations.borrow();
                                 let el = crate::profile::pane(&store, &self.media, p, &on, Some(&tr), window, cx);
                                 drop(tr);
@@ -8684,7 +8684,7 @@ impl VectorApp {
                 let on: crate::miniprofile::OnAct = Rc::new(move |act, window, cx| {
                     app.update(cx, |app, cx| app.on_mini(act, window, cx)).ok();
                 });
-                self.bio_watch(&store, &m.npub, cx);
+                self.profile_text_watch(&store, &m.npub, cx);
                 crate::miniprofile::render(m, &store, Some(&self.translations.borrow()), kit::safe_size(window), &self.anchors, &on)
             }))
             .children({
@@ -19219,7 +19219,7 @@ impl VectorApp {
                 self.show_mini(who, None, Some(at), cx)
             }
             Act::Link(url) => self.follow_url(&url, window, cx),
-            Act::Translate(a) => self.bio_translate_act(&npub, a, cx),
+            Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;

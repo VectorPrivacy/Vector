@@ -88,12 +88,46 @@ pub struct Translations {
     by_msg: HashMap<String, Translation>,
     /// Messages waiting on a download, to translate once it lands.
     waiting: Vec<String>,
-    /// Bios read by the detector, by npub: whether each is in another language.
-    bios: HashMap<String, Bio>,
+    /// Profile text read by the detector, by npub and [`Field`]: whether each is in another language.
+    read: HashMap<String, [Option<Read>; 2]>,
 }
 
-/// One bio's detection, for the text it was made from.
-struct Bio {
+/// Someone's profile text that translates in place, as a message does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Field {
+    Bio,
+    Status,
+}
+
+impl Field {
+    /// Where its translation and its detection are kept.
+    pub fn key(self, npub: &str) -> String {
+        match self {
+            Field::Bio => format!("bio:{npub}"),
+            Field::Status => format!("status:{npub}"),
+        }
+    }
+
+    /// What its text is made from, unchanged while the text is.
+    pub fn raw(self, p: &crate::data::UiProfile) -> &str {
+        match self {
+            Field::Bio => p.about().trim(),
+            Field::Status => &p.status().title,
+        }
+    }
+
+    /// Its text, as the profile screens show it.
+    pub fn text(self, p: &crate::data::UiProfile) -> String {
+        match self {
+            Field::Bio => p.about().trim().to_string(),
+            Field::Status => crate::profile::status_title(p),
+        }
+    }
+}
+
+/// One profile text's detection, for the text it was made from.
+struct Read {
+    raw: String,
     source: String,
     /// The reader's language it was read against.
     to: String,
@@ -101,8 +135,8 @@ struct Bio {
     foreign: Option<bool>,
 }
 
-/// The smallest share a bio's language must hold before it's offered for translation.
-const BIO_SURE: f32 = 0.5;
+/// The smallest share a profile text's language must hold before it's offered for translation.
+const OFFER_SURE: f32 = 0.5;
 
 impl Translations {
     pub fn get(&self, id: &str) -> Option<&Translation> {
@@ -294,37 +328,45 @@ impl Translations {
         jobs
     }
 
-    /// Whether `about` still needs reading by the detector; marks it as being read.
-    pub fn bio_detect(&mut self, npub: &str, about: &str, to: &str) -> bool {
-        if self.bios.get(npub).is_some_and(|b| b.source == about && b.to == to) {
-            return false;
-        }
-        self.bios.insert(npub.to_string(), Bio { source: about.to_string(), to: to.to_string(), foreign: None });
-        true
+    fn read(&self, field: Field, npub: &str) -> Option<&Read> {
+        self.read.get(npub)?[field as usize].as_ref()
     }
 
-    /// The detector's verdict on a bio, kept while the bio reads the same.
-    pub fn bio_detected(&mut self, npub: &str, about: &str, got: &vector_translate::Detected, to: &str) {
+    /// Whether `field`'s text, made from `raw`, was read against `to` already.
+    pub fn offer_read(&self, field: Field, npub: &str, raw: &str, to: &str) -> bool {
+        self.read(field, npub).is_some_and(|b| b.raw == raw && b.to == to)
+    }
+
+    /// Marks `text` (made from `raw`) as being read by the detector.
+    pub fn offer_detect(&mut self, field: Field, npub: &str, raw: &str, text: &str, to: &str) {
+        let slots = self.read.entry(npub.to_string()).or_default();
+        slots[field as usize] = Some(Read { raw: raw.to_string(), source: text.to_string(), to: to.to_string(), foreign: None });
+    }
+
+    /// The detector's verdict on a profile text, kept while it reads the same.
+    pub fn offer_detected(&mut self, field: Field, npub: &str, text: &str, got: &vector_translate::Detected, to: &str) {
         let foreign = match got {
-            vector_translate::Detected::Lang(l, p) => *p >= BIO_SURE && base(l) != base(to),
+            vector_translate::Detected::Lang(l, p) => *p >= OFFER_SURE && base(l) != base(to),
             _ => false,
         };
-        if let Some(b) = self.bios.get_mut(npub).filter(|b| b.source == about && b.to == to) {
+        let slot = self.read.get_mut(npub).and_then(|s| s[field as usize].as_mut());
+        if let Some(b) = slot.filter(|b| b.source == text && b.to == to) {
             b.foreign = Some(foreign);
         }
     }
 
-    /// What a bio shows: its translation in place of `about`, if it shows, and the pill after
-    /// it. `lid`: the detector is here, so only bios it reads as foreign are offered.
-    pub fn bio(&self, npub: &str, about: &str, lid: bool) -> (Option<&str>, Option<Atom>) {
-        if let Some(t) = self.by_msg.get(&bio_key(npub)).filter(|t| t.source == about && !t.hidden) {
-            return (t.text(about), tag(t));
+    /// What a profile text shows: its translation in place of `text`, if it shows, and the pill
+    /// after it. `lid`: the detector is here, so only text it reads as foreign is offered.
+    pub fn offered(&self, field: Field, npub: &str, text: &str, lid: bool) -> (Option<&str>, Option<Atom>) {
+        let key = field.key(npub);
+        if let Some(t) = self.by_msg.get(&key).filter(|t| t.source == text && !t.hidden) {
+            return (t.text(text), tag(t));
         }
-        let foreign = self.bios.get(npub).is_some_and(|b| b.source == about && b.foreign == Some(true));
+        let foreign = self.read(field, npub).is_some_and(|b| b.source == text && b.foreign == Some(true));
         if lid && !foreign {
             return (None, None);
         }
-        (None, Some(offer(foreign)))
+        (None, Some(offer(foreign, field)))
     }
 
     /// One frame: true while anything still moves.
@@ -345,20 +387,15 @@ pub fn voice_key(att: &str) -> String {
     format!("voice:{att}")
 }
 
-/// Someone else's bio as it shows here: [`Translations::bio`], or nothing while translation
-/// isn't available on this device.
-pub fn bio_of<'a>(tr: Option<&'a Translations>, npub: &str, about: &'a str, mine: bool) -> (Option<&'a str>, Option<Atom>) {
+/// Someone else's profile text as it shows here: [`Translations::offered`], or nothing while
+/// translation isn't available on this device.
+pub fn offered<'a>(tr: Option<&'a Translations>, field: Field, npub: &str, text: &'a str, mine: bool) -> (Option<&'a str>, Option<Atom>) {
     match tr {
-        Some(tr) if !mine && crate::backend::translate::translator().is_some() && vector_translate::has_words(about) => {
-            tr.bio(npub, about, crate::backend::translate::has_lid())
+        Some(tr) if !mine && crate::backend::translate::translator().is_some() && vector_translate::has_words(text) => {
+            tr.offered(field, npub, text, crate::backend::translate::has_lid())
         }
         _ => (None, None),
     }
-}
-
-/// Where a profile's bio keeps its translation.
-pub fn bio_key(npub: &str) -> String {
-    format!("bio:{npub}")
 }
 
 fn base(lang: &str) -> &str {
@@ -431,9 +468,9 @@ pub fn tag(t: &Translation) -> Option<Atom> {
     })))
 }
 
-/// The pill offering a bio's translation: labelled when the detector read the bio as foreign,
-/// else the globe alone (no detector yet to tell).
-fn offer(labelled: bool) -> Atom {
+/// The pill offering a profile text's translation: labelled when the detector read it as
+/// foreign, else the globe alone (no detector yet to tell).
+fn offer(labelled: bool, field: Field) -> Atom {
     use crate::inline::{Part, Pill, Target};
     let mut parts = vec![Part::Icon("icons/globe.svg")];
     if labelled {
@@ -442,7 +479,10 @@ fn offer(labelled: bool) -> Atom {
     Atom::Pill(std::rc::Rc::new(Pill {
         parts,
         look: Look::new(RUBIK, 10., 14., white_a(0.45)),
-        tip: Some(crate::t::bio_translate_tip()),
+        tip: Some(match field {
+            Field::Bio => crate::t::bio_translate_tip(),
+            Field::Status => crate::t::status_translate_tip(),
+        }),
         target: Target::Action(format!("{ACTION}ask").into()),
     }))
 }
@@ -461,29 +501,42 @@ mod tests {
     fn a_bio_is_read_once_per_text_and_offered_only_when_foreign() {
         let mut tr = Translations::default();
         let fr = "Ancien jeune con militant, maintenant vieux con rôliste";
-        assert!(tr.bio_detect("npub1a", fr, "en"));
-        assert!(!tr.bio_detect("npub1a", fr, "en"));
-        assert!(tr.bio("npub1a", fr, true).1.is_none());
-        tr.bio_detected("npub1a", fr, &Detected::Lang("fr".into(), 0.9), "en");
-        assert!(tr.bio("npub1a", fr, true).1.is_some());
+        assert!(!tr.offer_read(Field::Bio, "npub1a", fr, "en"));
+        tr.offer_detect(Field::Bio, "npub1a", fr, fr, "en");
+        assert!(tr.offer_read(Field::Bio, "npub1a", fr, "en"));
+        assert!(tr.offered(Field::Bio, "npub1a", fr, true).1.is_none());
+        tr.offer_detected(Field::Bio, "npub1a", fr, &Detected::Lang("fr".into(), 0.9), "en");
+        assert!(tr.offered(Field::Bio, "npub1a", fr, true).1.is_some());
         // Another reader's language, or an edited bio, is read again.
-        assert!(tr.bio_detect("npub1a", fr, "fr"));
-        tr.bio_detected("npub1a", fr, &Detected::Lang("fr".into(), 0.9), "fr");
-        assert!(tr.bio("npub1a", fr, true).1.is_none());
-        assert!(tr.bio_detect("npub1a", "Hello there, I make games", "fr"));
-        tr.bio_detected("npub1a", "Hello there, I make games", &Detected::Lang("en".into(), 0.3), "fr");
-        assert!(tr.bio("npub1a", "Hello there, I make games", true).1.is_none());
+        assert!(!tr.offer_read(Field::Bio, "npub1a", fr, "fr"));
+        tr.offer_detect(Field::Bio, "npub1a", fr, fr, "fr");
+        tr.offer_detected(Field::Bio, "npub1a", fr, &Detected::Lang("fr".into(), 0.9), "fr");
+        assert!(tr.offered(Field::Bio, "npub1a", fr, true).1.is_none());
+        tr.offer_detect(Field::Bio, "npub1a", "Hello there, I make games", "Hello there, I make games", "fr");
+        tr.offer_detected(Field::Bio, "npub1a", "Hello there, I make games", &Detected::Lang("en".into(), 0.3), "fr");
+        assert!(tr.offered(Field::Bio, "npub1a", "Hello there, I make games", true).1.is_none());
         // No detector yet: the globe alone offers it.
-        assert!(tr.bio("npub1b", fr, false).1.is_some());
+        assert!(tr.offered(Field::Bio, "npub1b", fr, false).1.is_some());
+    }
+
+    #[test]
+    fn a_bio_and_a_status_are_read_apart() {
+        let mut tr = Translations::default();
+        let fr = "Parano.. ou pas .. à voir..";
+        tr.offer_detect(Field::Bio, "npub1a", fr, fr, "en");
+        tr.offer_detect(Field::Status, "npub1a", fr, fr, "en");
+        tr.offer_detected(Field::Status, "npub1a", fr, &Detected::Lang("fr".into(), 0.8), "en");
+        assert!(tr.offered(Field::Status, "npub1a", fr, true).1.is_some());
+        assert!(tr.offered(Field::Bio, "npub1a", fr, true).1.is_none());
     }
 
     #[test]
     fn a_bio_translation_is_kept_for_its_text() {
         let mut tr = Translations::default();
-        let key = bio_key("npub1a");
+        let key = Field::Bio.key("npub1a");
         tr.put(&key, "Bonjour à tous".into(), "fr".into(), "en".into(), "Hello everyone".into());
-        assert_eq!(tr.bio("npub1a", "Bonjour à tous", true).0, Some("Hello everyone"));
-        assert_eq!(tr.bio("npub1a", "Bonsoir à tous", true).0, None);
+        assert_eq!(tr.offered(Field::Bio, "npub1a", "Bonjour à tous", true).0, Some("Hello everyone"));
+        assert_eq!(tr.offered(Field::Bio, "npub1a", "Bonsoir à tous", true).0, None);
         assert!(matches!(parse("translate:ask"), Some(Act::Toggle)));
     }
 }

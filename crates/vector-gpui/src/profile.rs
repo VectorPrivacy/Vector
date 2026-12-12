@@ -44,8 +44,8 @@ pub enum Act {
     Mention(String),
     /// A link in the bio.
     Link(String),
-    /// The bio's translation pill.
-    Translate(crate::translation::Act),
+    /// A translation pill: after the bio, or the status.
+    Translate(crate::translation::Field, crate::translation::Act),
     /// Our own dot: open or close the quick status picker.
     QuickStatus,
     CloseQuick,
@@ -376,6 +376,21 @@ pub(crate) fn rich(
     look: crate::inline::Look,
     mentions: bool,
 ) -> crate::inline::Inline {
+    rich_tr(store, media, text, tags, (None, None), look, mentions)
+}
+
+/// [`rich`] with its translation in its place when one shows (`tr`), and the translation's pill
+/// after it.
+pub(crate) fn rich_tr(
+    store: &Store,
+    media: Option<&std::cell::RefCell<crate::media::Media>>,
+    text: &str,
+    tags: &[vector_core::types::EmojiTag],
+    tr: (Option<&str>, Option<crate::inline::Atom>),
+    look: crate::inline::Look,
+    mentions: bool,
+) -> crate::inline::Inline {
+    let text = tr.0.unwrap_or(text);
     let revealed = std::collections::HashSet::new();
     let custom = media.and_then(|media| crate::timeline::custom_emoji(store, media, tags));
     let name_of = |npub: &str| store.name(npub);
@@ -393,7 +408,21 @@ pub(crate) fn rich(
             go: None,
         },
     );
-    crate::inline::inline(atoms, look)
+    tagged(atoms, tr.1, look)
+}
+
+/// `atoms` with a translation's pill after them, a space apart.
+fn tagged(atoms: impl Into<std::rc::Rc<[crate::inline::Atom]>>, tag: Option<crate::inline::Atom>, look: crate::inline::Look) -> crate::inline::Inline {
+    let atoms = atoms.into();
+    match tag {
+        Some(tag) => {
+            let mut v: Vec<crate::inline::Atom> = atoms.iter().cloned().collect();
+            let space = crate::inline::Atom::Text { text: " ".into(), look: look.clone(), kind: crate::inline::Kind::Plain };
+            v.extend([space, crate::inline::Atom::Gap(6.), tag]);
+            crate::inline::inline(v, look)
+        }
+        None => crate::inline::inline(atoms, look),
+    }
 }
 
 /// A bio as messages draw it: links clickable, Vector links as pills, npubs as mentions; its
@@ -407,7 +436,7 @@ pub(crate) fn bio(
     look: crate::inline::Look,
 ) -> crate::inline::Inline {
     let (shown, tag) = tr;
-    let key = if shown.is_some() { crate::translation::bio_key(npub) } else { npub.to_string() };
+    let key = if shown.is_some() { crate::translation::Field::Bio.key(npub) } else { npub.to_string() };
     let about = shown.unwrap_or(about);
     let revealed = std::collections::HashSet::new();
     let custom = media.and_then(|media| crate::timeline::custom_emoji(store, media, &[]));
@@ -428,15 +457,7 @@ pub(crate) fn bio(
             go: Some(&go),
         },
     );
-    match tag {
-        Some(tag) => {
-            let mut v: Vec<crate::inline::Atom> = atoms.iter().cloned().collect();
-            let space = crate::inline::Atom::Text { text: " ".into(), look: look.clone(), kind: crate::inline::Kind::Plain };
-            v.extend([space, crate::inline::Atom::Gap(6.), tag]);
-            crate::inline::inline(v, look)
-        }
-        None => crate::inline::inline(atoms, look),
-    }
+    tagged(atoms, tag, look)
 }
 
 pub fn pane(
@@ -460,6 +481,7 @@ pub fn pane(
     let mine = p.mine;
     let name = store.name(&s.npub);
     let status = if crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) { String::new() } else { status_title(p) };
+    let (status_shown, status_tag) = crate::translation::offered(tr, crate::translation::Field::Status, &s.npub, &status, mine);
     let status_text = if status.is_empty() && mine && !crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) {
         t::profile_set_status().to_string()
     } else {
@@ -551,7 +573,7 @@ pub fn pane(
                 )
                 .when(!status.is_empty(), |d| {
                     d.child(div().w_full().flex().justify_center().opacity(0.8).child(
-                        rich(store, Some(media), &status, &p.status().emoji_tags, crate::inline::Look::new(INTER, 14., 21., c(TEXT)), false)
+                        rich(store, Some(media), status_shown.unwrap_or(&status), &p.status().emoji_tags, crate::inline::Look::new(INTER, 14., 21., c(TEXT)), false)
                             .single_line(),
                     ))
                 })
@@ -784,18 +806,28 @@ pub fn pane(
         .flex()
         .justify_center()
         .when(status_text.is_empty(), |d| d.h_0())
-        .child(
-            rich(
+        .child({
+            let on = on.clone();
+            rich_tr(
                 store,
                 Some(media),
                 &status_text,
                 if status.is_empty() { &[] } else { &p.status().emoji_tags },
+                (status_shown, status_tag),
                 crate::inline::Look::new(INTER, 14., 21., c(TEXT)),
                 false,
             )
             .clamp(3)
-            .centre(),
-        );
+            .centre()
+            .id("profile-status-text")
+            .on_click(Rc::new(move |t, w, cx| {
+                if let crate::inline::Target::Action(a) = t
+                    && let Some(act) = crate::translation::parse(&a)
+                {
+                    on(Act::Translate(crate::translation::Field::Status, act), w, cx)
+                }
+            }))
+        });
     body = body.child(status_line);
     if let Some(v) = store.presence.get(&s.npub).filter(|v| v.known && !store.stream_hidden(&s.npub)) {
         let invisible = mine && v.st.is_none() && crate::presence::my_manual(store) == vector_core::presence::Manual::Invisible;
@@ -1051,7 +1083,7 @@ pub fn pane(
                     t::profile_no_description().into_any_element()
                 } else {
                     let on = on.clone();
-                    let tr = crate::translation::bio_of(tr, &s.npub, &about, mine);
+                    let tr = crate::translation::offered(tr, crate::translation::Field::Bio, &s.npub, &about, mine);
                     bio(store, Some(media), &s.npub, &about, tr, crate::inline::Look::new(INTER, 14., 24., c(TEXT)))
                         .centre()
                         .id("profile-description")
@@ -1060,7 +1092,7 @@ pub fn pane(
                             crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
                             crate::inline::Target::Action(a) => {
                                 if let Some(act) = crate::translation::parse(&a) {
-                                    on(Act::Translate(act), w, cx)
+                                    on(Act::Translate(crate::translation::Field::Bio, act), w, cx)
                                 }
                             }
                             _ => {}

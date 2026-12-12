@@ -52,8 +52,8 @@ pub enum Act {
     View(String),
     /// A link in the bio.
     Link(String),
-    /// The bio's translation pill.
-    Translate(crate::translation::Act),
+    /// A translation pill: after the bio, or the status.
+    Translate(crate::translation::Field, crate::translation::Act),
     AddRole(Point<Pixels>),
     RemoveRole(String),
     /// Join the game they're playing, in an instance this device holds.
@@ -238,6 +238,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         .cursor_pointer()
         .on_click(click(on, Act::View(m.npub.clone())))
         .child(crate::ui::avatar(store, npub, 64.));
+    let status_tr = crate::translation::offered(tr, crate::translation::Field::Status, npub, &status, store.my_npub == npub);
     let status = (!status.is_empty()).then(|| {
         div()
             .absolute()
@@ -256,7 +257,21 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
             // Their device in their status colour, when known; the avatar's dot says the rest.
             .children(mark)
             .child(
-                div().min_w_0().overflow_hidden().child(if crate::profile::status_has_emoji(store, npub) {
+                div().min_w_0().overflow_hidden().child(if status_tr.0.is_some() || status_tr.1.is_some() {
+                    let on = on.clone();
+                    let tags = p.map(|p| p.status().emoji_tags.as_slice()).unwrap_or_default();
+                    crate::profile::rich_tr(store, None, &status, tags, status_tr, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), false)
+                        .single_line()
+                        .id("mini-profile-status")
+                        .on_click(Rc::new(move |t, w, cx| {
+                            if let crate::inline::Target::Action(a) = t
+                                && let Some(act) = crate::translation::parse(&a)
+                            {
+                                on(Act::Translate(crate::translation::Field::Status, act), w, cx)
+                            }
+                        }))
+                        .into_any_element()
+                } else if crate::profile::status_has_emoji(store, npub) {
                     crate::profile::status(store, npub, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92))).into_any_element()
                 } else {
                     crate::inline::emoji_line(&status, crate::inline::Look::new(INTER, 11.5, 24., white_a(0.92)), 13., 2.).into_any_element()
@@ -450,7 +465,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                     .justify_center()
                     .child({
                         let on = on.clone();
-                        let tr = crate::translation::bio_of(tr, &m.npub, &about, store.my_npub == m.npub);
+                        let tr = crate::translation::offered(tr, crate::translation::Field::Bio, &m.npub, &about, store.my_npub == m.npub);
                         crate::profile::bio(store, None, &m.npub, &about, tr, crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)))
                             .clamp(4)
                             .centre()
@@ -460,7 +475,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                                 crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
                                 crate::inline::Target::Action(a) => {
                                     if let Some(act) = crate::translation::parse(&a) {
-                                        on(Act::Translate(act), w, cx)
+                                        on(Act::Translate(crate::translation::Field::Bio, act), w, cx)
                                     }
                                 }
                                 _ => {}

@@ -91,44 +91,55 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// Someone else's bio on screen: read once by the detector, again only when it changes,
-    /// so only a bio in another language is offered for translation.
-    pub(super) fn bio_watch(&self, store: &crate::data::Store, npub: &str, cx: &mut Context<Self>) {
+    /// Someone else's bio and status on screen: each read once by the detector, again only when
+    /// it changes, so only text in another language is offered for translation.
+    pub(super) fn profile_text_watch(&self, store: &crate::data::Store, npub: &str, cx: &mut Context<Self>) {
+        use crate::translation::Field;
         if npub == store.my_npub || !backend::translate::has_lid() {
             return;
         }
         let Some(t) = backend::translate::translator() else { return };
-        let Some(about) = store.profiles.get(npub).map(|p| p.about().trim().to_string()) else { return };
+        let Some(p) = store.profiles.get(npub) else { return };
         let to = backend::translate::target();
-        if !vector_translate::has_words(&about) || !self.translations.borrow_mut().bio_detect(npub, &about, &to) {
-            return;
-        }
-        let (tx, rx) = futures::channel::oneshot::channel();
-        t.detect(about.clone(), writer_of(store, npub), Box::new(move |d| {
-            let _ = tx.send(d);
-        }));
-        let npub = npub.to_string();
-        cx.spawn(async move |this, cx| {
-            let Ok(got) = rx.await else { return };
-            this.update(cx, |this, cx| {
-                this.translations.borrow_mut().bio_detected(&npub, &about, &got, &to);
-                cx.notify();
+        let mut writer = None;
+        for field in [Field::Bio, Field::Status] {
+            let raw = field.raw(p);
+            if self.translations.borrow().offer_read(field, npub, raw, &to) {
+                continue;
+            }
+            let text = field.text(p);
+            self.translations.borrow_mut().offer_detect(field, npub, raw, &text, &to);
+            if !vector_translate::has_words(&text) {
+                continue;
+            }
+            let writer = writer.get_or_insert_with(|| writer_of(store, npub)).clone();
+            let (tx, rx) = futures::channel::oneshot::channel();
+            t.detect(text.clone(), writer, Box::new(move |d| {
+                let _ = tx.send(d);
+            }));
+            let (to, npub) = (to.clone(), npub.to_string());
+            cx.spawn(async move |this, cx| {
+                let Ok(got) = rx.await else { return };
+                this.update(cx, |this, cx| {
+                    this.translations.borrow_mut().offer_detected(field, &npub, &text, &got, &to);
+                    cx.notify();
+                })
+                .ok();
             })
-            .ok();
-        })
-        .detach();
+            .detach();
+        }
     }
 
-    /// The pill after a profile's bio: translate it, flip it, or fetch what it needs.
-    pub(crate) fn bio_translate_act(&mut self, npub: &str, act: Act, cx: &mut Context<Self>) {
-        let id = crate::translation::bio_key(npub);
+    /// The pill after a profile's bio or status: translate it, flip it, or fetch what it needs.
+    pub(crate) fn profile_translate_act(&mut self, npub: &str, field: crate::translation::Field, act: Act, cx: &mut Context<Self>) {
+        let id = field.key(npub);
         let job = match act {
             Act::Toggle => {
                 let store = self.store.borrow();
-                let Some(about) = store.profiles.get(npub).map(|p| p.about().trim().to_string()) else { return };
+                let Some(text) = store.profiles.get(npub).map(|p| field.text(p)) else { return };
                 let writer = writer_of(&store, npub);
                 drop(store);
-                self.translations.borrow_mut().toggle(&id, &about, &writer, backend::translate::target())
+                self.translations.borrow_mut().toggle(&id, &text, &writer, backend::translate::target())
             }
             Act::Flip => {
                 self.translations.borrow_mut().flip(&id);
@@ -144,7 +155,7 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// Redraws what shows translations: the timeline, and an open profile's bio.
+    /// Redraws what shows translations: the timeline, and an open profile's bio and status.
     fn translate_redraw(&self, cx: &mut Context<Self>) {
         crate::pane::notify(&self.panes.timeline, cx);
         if self.profile.is_some() || self.mini_profile.is_some() {
