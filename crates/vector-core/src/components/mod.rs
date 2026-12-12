@@ -59,6 +59,18 @@ impl Wire {
         tags.into_iter().find(|t| t.first().map(String::as_str) == Some(TAG)).and_then(|t| Self::from_tag_value(t.get(1)?))
     }
 
+    /// An edit carrying a `vc` tag is a component update: applied in place, with no edit mark.
+    /// `Some(None)` clears the tree (`["vc", ""]`).
+    pub fn update_from_tags<'a, I: IntoIterator<Item = &'a [String]>>(tags: I) -> Option<Option<Wire>> {
+        let t = tags.into_iter().find(|t| t.first().map(String::as_str) == Some(TAG))?;
+        Some(t.get(1).and_then(|v| Self::from_tag_value(v)))
+    }
+
+    /// The update tag that clears a message's tree.
+    pub fn clear_tag() -> nostr_sdk::prelude::Tag {
+        nostr_sdk::prelude::Tag::custom(TAG, [String::new()])
+    }
+
     pub fn tag_value(&self) -> String {
         B64.encode_to_string(&self.0)
     }

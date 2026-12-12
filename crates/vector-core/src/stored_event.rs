@@ -56,6 +56,8 @@ pub mod event_kind {
     pub const REACTION: u16 = 7;
     /// NIP-78: Application-specific data (typing indicators, peer ads, etc.)
     pub const APPLICATION_SPECIFIC: u16 = 30078;
+    /// Vector-specific, local only: a bot's newest component update of a message, one row each
+    pub const COMPONENT_UPDATE: u16 = 3342;
 }
 
 /// System event types for group member changes (stored as integers).

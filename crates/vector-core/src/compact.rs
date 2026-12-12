@@ -1654,7 +1654,7 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
-    /// A poll or a Mini App info line: a message is at most one.
+    /// A poll, Mini App info line, invite or bot UI: a message is at most one.
     special: Option<Box<Special>>,
     /// The newest edit's text is the message content, held there once
     tail_is_content: bool,
@@ -1665,6 +1665,14 @@ enum Special {
     Poll(CompactPoll),
     Info(crate::xdc_state::InfoLine),
     Invite(Box<crate::xdc_state::invite::Invite>),
+    Bot(BotUi),
+}
+
+/// A bot's embeds and components, and when an update last replaced them.
+#[derive(Clone, Debug)]
+struct BotUi {
+    wire: Option<crate::components::Wire>,
+    updated_at: u64,
 }
 
 impl Special {
@@ -1689,9 +1697,17 @@ impl Special {
         }
     }
 
+    fn bot(&self) -> Option<&BotUi> {
+        match self {
+            Special::Bot(b) => Some(b),
+            _ => None,
+        }
+    }
+
     fn heap_bytes(&self) -> usize {
         std::mem::size_of::<Special>()
             + match self {
+                Special::Bot(b) => b.wire.as_ref().map_or(0, |w| w.bytes().len()),
                 Special::Poll(p) => p.heap_bytes(),
                 Special::Info(i) => i.heap_bytes(),
                 Special::Invite(i) => std::mem::size_of::<crate::xdc_state::invite::Invite>() + i.heap_bytes(),
@@ -1925,6 +1941,44 @@ impl CompactMessage {
             tail.content = Box::default();
             extras.tail_is_content = true;
         }
+    }
+
+    /// A bot's embeds and components on this message.
+    pub fn components(&self) -> Option<&crate::components::Wire> {
+        self.extras.as_deref()?.special.as_deref()?.bot()?.wire.as_ref()
+    }
+
+    /// Apply a bot's component update: text and components change in place, with no edit mark
+    /// and no history. False when it is older than the last update, or the message is a poll,
+    /// info line or invite.
+    pub fn apply_update(
+        &mut self,
+        new_content: String,
+        at: u64,
+        emoji_tags: Vec<crate::types::EmojiTag>,
+        text_spans: Vec<crate::text_spans::TextSpan>,
+        components: Option<crate::components::Wire>,
+        interner: &mut NpubInterner,
+    ) -> bool {
+        let extras = self.extras.get_or_insert_with(Default::default);
+        let last = match extras.special.as_deref() {
+            Some(Special::Bot(b)) => b.updated_at,
+            Some(_) => return false,
+            None => 0,
+        };
+        if at <= last {
+            return false;
+        }
+        if std::mem::take(&mut extras.tail_is_content) {
+            if let Some(tail) = extras.edits.last_mut() {
+                tail.content = self.content.clone();
+            }
+        }
+        self.content = new_content.into_boxed_str();
+        extras.emoji_tags = intern_emoji_tags(&emoji_tags, interner);
+        extras.spans = hold_spans(text_spans);
+        extras.special = Some(Box::new(Special::Bot(BotUi { wire: components, updated_at: at })));
+        true
     }
 
     /// Get replied_to_has_attachment from flags
@@ -2455,6 +2509,9 @@ impl CompactMessage {
                 (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
                 (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
                 (None, None, Some(i)) => Some(Box::new(Special::Invite(i))),
+                (None, None, None) if msg.components.is_some() || msg.updated_at > 0 => {
+                    Some(Box::new(Special::Bot(BotUi { wire: msg.components, updated_at: msg.updated_at })))
+                }
                 (None, None, None) => None,
             },
             tail_is_content,
@@ -2522,6 +2579,8 @@ impl CompactMessage {
             poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
             xdc_info: extras.and_then(|x| x.special.as_deref()?.info()).map(|i| Box::new(i.clone())),
             xdc_invite: extras.and_then(|x| x.special.as_deref()?.invite()).map(|i| Box::new(i.clone())),
+            components: self.components().cloned(),
+            updated_at: extras.and_then(|x| x.special.as_deref()?.bot()).map_or(0, |b| b.updated_at),
         }
     }
 }
@@ -3677,6 +3736,8 @@ mod tests {
             poll: None,
             xdc_info: None,
             xdc_invite: None,
+            components: None,
+            updated_at: 0,
         }
     }
 
@@ -4802,6 +4863,29 @@ mod tests {
         assert_eq!(out.text_spans, vec![span]);
         assert_eq!(out.emoji_tags, vec![tag]);
         assert_eq!(out.edit_history.unwrap().iter().map(|e| e.content.as_str()).collect::<Vec<_>>(), ["a", "older", "b"]);
+    }
+
+    #[test]
+    fn a_component_update_replaces_in_place_and_keeps_edit_history() {
+        use crate::components::{Components, Embed, Wire};
+        let wire = |t: &str| Wire::encode(&Components { embeds: vec![Embed { title: Some(t.into()), ..Default::default() }], ..Default::default() }).unwrap();
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: hex64(81), content: "a".into(), at: 1000, components: Some(wire("one")), ..Default::default() };
+        let mut c = CompactMessage::from_message(&msg, &mut interner);
+        assert_eq!(c.components(), Some(&wire("one")));
+        c.apply_edit("b".into(), 2000, Vec::new(), Vec::new(), &mut interner);
+        assert!(c.apply_update("c".into(), 3000, Vec::new(), Vec::new(), Some(wire("two")), &mut interner));
+        assert!(!c.apply_update("stale".into(), 2500, Vec::new(), Vec::new(), None, &mut interner));
+        let out = c.to_message(&interner);
+        assert_eq!(out.content, "c");
+        assert_eq!(out.components, Some(wire("two")));
+        assert_eq!(out.updated_at, 3000);
+        assert_eq!(out.edit_history.unwrap().iter().map(|e| e.content.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(c.apply_update("d".into(), 4000, Vec::new(), Vec::new(), None, &mut interner));
+        assert_eq!(c.components(), None, "an update can clear the tree");
+
+        let back = CompactMessage::from_message(&c.to_message(&interner), &mut interner).to_message(&interner);
+        assert_eq!((back.content.as_str(), back.updated_at), ("d", 4000));
     }
 
     // ========================================================================
