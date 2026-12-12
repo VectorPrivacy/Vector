@@ -1,0 +1,141 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+store-title = Loja de Apps
+store-needs-keys = um teclado
+store-needs-pad = um controle
+store-needs-touch = uma tela sensível ao toque
+store-needs-keys-pad = um teclado ou um controle
+store-needs-keys-touch = um teclado ou uma tela sensível ao toque
+store-needs-pad-touch = um controle ou uma tela sensível ao toque
+store-needs-all = um teclado, um controle ou uma tela sensível ao toque
+store-needs-none = teclado e mouse
+store-for = Para { $needs }
+store-made-for = Feito para { $needs }, que este dispositivo parece não ter
+store-control-touch = Toque
+store-control-keys = Teclado e Mouse
+store-control-pad = Controle
+store-play = Jogar
+store-open = Abrir
+store-launching = Iniciando...
+store-opening = Abrindo...
+store-update = Atualizar
+store-install = Instalar
+store-update-ready = Atualização pronta
+store-see-all = Ver Tudo
+store-play-with-friends = Jogar com Amigos
+store-details = Detalhes
+store-edit-listing = Editar Anúncio
+store-copy-link = Copiar Link
+store-refresh = Atualizar
+store-try-again = Tentar Novamente
+store-uninstall = Desinstalar { $name }
+store-played-now = agora mesmo
+store-played-minutes = há { $count } min
+store-played-hours = há { $count } h
+store-played-days = há { $count } d
+store-played = Jogado { $when }
+store-not-played = Ainda não jogado
+store-discover = Descobrir
+store-library = Biblioteca
+store-updates = Atualizações
+store-all-apps = Todos os Apps
+store-all = Todos
+store-categories = Categorias
+store-apps-tools = Apps e Ferramentas
+store-fewer = Menos
+store-more = Mais { $count }
+store-this-device = Este Dispositivo
+store-no-controls = Nenhum controle encontrado
+store-add-controller = Pressione um botão em um controle para adicioná-lo
+store-fit-only = Só o Que Cabe
+store-fits = Compatível com Este Dispositivo
+store-search = Pesquisar
+store-results = Resultados
+store-app-count = { $count ->
+    [one] { $count } app
+    [many] { $count } de apps
+   *[other] { $count } apps
+}
+store-spotlight-together = Jogue Junto
+store-spotlight-new = Novidades na Loja de Apps
+store-shelf-controller = Pegue Seu Controle
+store-shelf-touch = Jogue em Qualquer Lugar
+store-shelf-keys = Feitos para Teclado e Mouse
+store-shelf-recent = Volte a Jogar
+store-shelf-together = Jogue Junto
+store-new-arrivals = Recém-chegados
+store-browse = Navegar por Categoria
+store-updates-ready = { $count ->
+    [one] { $count } atualização pronta
+    [many] { $count } de atualizações prontas
+   *[other] { $count } atualizações prontas
+}
+store-updating = Atualizando
+store-update-all = Atualizar Tudo
+store-no-results = Nenhum resultado para “{ $query }”
+store-no-results-hint = Tente um nome, um criador ou um tipo de jogo
+store-library-empty = Nada instalado ainda
+store-library-empty-hint = Os apps que você instalar pela Loja de Apps ficam aqui
+store-discover-apps = Descobrir Apps
+store-up-to-date = Tudo em dia
+store-up-to-date-hint = Todos os seus apps estão na versão mais recente
+store-nothing-fits = Nada aqui é compatível com este dispositivo
+store-nothing-fits-hint = Estes foram feitos para outros controles
+store-unfit = { $count ->
+    [one] Mais { $count } foi feito para outros controles
+    [many] Mais { $count } de apps foram feitos para outros controles
+   *[other] Mais { $count } foram feitos para outros controles
+}
+store-showing-unfit = Mostrando o que pode não ser compatível com este dispositivo
+store-show = Mostrar
+store-hide = Ocultar
+store-loading = Abrindo a Loja de Apps
+store-failed = A Loja de Apps não carregou
+store-unknown-maker = Criador desconhecido
+store-version = Versão
+store-you-have = Você tem { $version }
+store-size = Tamanho
+store-released = Lançamento
+store-players = Jogadores
+store-kind = Tipo
+store-multiplayer = Multijogador
+store-solo = Solo
+store-app = App
+store-game = Jogo
+store-plays-with = Joga com
+store-about = Sobre
+store-whats-new = Novidades
+store-version-number = Versão { $version }
+store-publisher = Publicador
+store-developer = Desenvolvedor
+store-category = Categoria
+store-installed = Instalado
+store-source = Origem
+store-app-id = ID do App
+store-information = Informações
+store-permissions = Permissões
+store-permissions-loading = Carregando permissões…
+store-permissions-hint = O que { $name } pode usar. Desative qualquer uma quando quiser.
+store-permissions-reset = Redefinir Permissões
+store-search-placeholder = Pesquisar na Loja de Apps
+store-refresh-failed = Não foi possível atualizar a Loja de Apps
+store-link-copied = Link do App Copiado
+store-installing = Instalando
+store-uninstalling = Desinstalando...
+store-failed-action = Falhou
+store-uninstall-title = Desinstalar { $name }?
+store-uninstall-text = Isso vai remover o app do seu dispositivo. Você pode reinstalá-lo quando quiser.
+store-uninstall-confirm = Desinstalar
+store-uninstalled = App desinstalado
+store-install-first = Instale-o primeiro
+store-friends-search = Pesquisar conversas
+store-friends-community = Comunidade
+store-friends-dm = Mensagem direta
+store-friends-hint = Envie { $name } para uma conversa e ele abre para você
+store-friends-no-chats = Nenhuma conversa ainda: comece uma para jogar junto
+store-friends-no-match = Nenhuma conversa corresponde
+store-friends-send = Enviar
+store-permissions-none = Nenhuma permissão disponível
+store-permissions-failed = Falha ao carregar as permissões
+store-permissions-ask = { $name } pede acesso
+store-permissions-ask-text = Ative o que você aceita compartilhar. Ele pode funcionar com menos, e você pode mudar isso depois na página dele na Loja de Apps.
+store-permissions-continue = Continuar
