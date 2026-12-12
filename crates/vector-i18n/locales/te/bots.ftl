@@ -18,3 +18,4 @@ bot-menu-done = పూర్తయింది
 bot-you-used = మీరు <b>{ $command }</b> వాడారు
 bot-thinking = { $bot } ఆలోచిస్తోంది...
 bot-command-private = ఈ కమాండ్, దాని సమాధానం మీకు మాత్రమే కనిపిస్తాయి
+bot-menu-apps = యాప్‌లు

@@ -17,3 +17,4 @@ bot-menu-done = تمام
 bot-you-used = شما از <b>{ $command }</b> استفاده کردید
 bot-thinking = { $bot } در حال فکر کردن است...
 bot-command-private = فقط شما این دستور و پاسخ آن را خواهید دید
+bot-menu-apps = اپ‌ها

@@ -18,3 +18,4 @@ bot-menu-done = Selesai
 bot-you-used = Anda menggunakan <b>{ $command }</b>
 bot-thinking = { $bot } sedang berfikir...
 bot-command-private = Hanya anda akan melihat arahan ini dan jawapannya
+bot-menu-apps = Apl

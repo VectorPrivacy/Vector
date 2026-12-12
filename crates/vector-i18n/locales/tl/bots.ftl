@@ -18,3 +18,4 @@ bot-menu-done = Tapos na
 bot-you-used = Ginamit mo ang <b>{ $command }</b>
 bot-thinking = Nag-iisip si { $bot }...
 bot-command-private = Ikaw lang ang makakakita ng command na ito at ng sagot nito
+bot-menu-apps = Mga App

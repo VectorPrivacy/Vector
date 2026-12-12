@@ -14,3 +14,4 @@ bot-menu-done = Xong
 bot-you-used = Bạn đã dùng <b>{ $command }</b>
 bot-thinking = { $bot } đang suy nghĩ...
 bot-command-private = Chỉ bạn thấy được lệnh này và câu trả lời của nó
+bot-menu-apps = Ứng dụng

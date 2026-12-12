@@ -26,3 +26,4 @@ bot-menu-done = Klaar
 bot-you-used = Je gebruikte <b>{ $command }</b>
 bot-thinking = { $bot } denkt na...
 bot-command-private = Alleen jij ziet dit commando en het antwoord
+bot-menu-apps = Apps

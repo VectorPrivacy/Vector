@@ -14,3 +14,4 @@ bot-menu-done = مکمل
 bot-you-used = آپ نے <b>{ $command }</b> استعمال کیا
 bot-thinking = { $bot } پر کام جاری ہے...
 bot-command-private = یہ کمانڈ اور اس کا جواب صرف آپ کو نظر آئے گا
+bot-menu-apps = ایپس
