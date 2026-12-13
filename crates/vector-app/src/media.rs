@@ -1026,9 +1026,16 @@ pub fn swap_red_blue(bytes: &mut [u8]) {
     }
 }
 
-/// A decoded still as the caches hold it: palette indices, or no alpha byte when opaque.
+/// Pixels up to which a still is held packed: unpacking a photo to upload it again would take a
+/// millisecond or more of the frame that shows it.
+const PACKED_STILL: u32 = 128 << 10;
+
+/// A decoded still as the caches hold it: small ones packed without loss, the rest as palette
+/// indices or without the alpha byte when opaque.
 fn held_still(bgra: image::RgbaImage) -> RenderImage {
-    RenderImage::from_frames(vec![ImageFrame::compact(Frame::new(bgra))].into())
+    let small = bgra.width().saturating_mul(bgra.height()) <= PACKED_STILL;
+    let frame = ImageFrame::compact(Frame::new(bgra));
+    RenderImage::from_frames(vec![if small { gpui::pack_still(frame) } else { frame }].into())
 }
 
 /// A thumbhash's blur at the size it encodes (at most 32 px a side).
@@ -2308,6 +2315,24 @@ mod tests {
             let bgra = pixels(colours, 97 * 61);
             let f = gpui::IndexedFrame::from_bgra(97, 61, &bgra, Delay::from_numer_denom_ms(40, 1)).expect("fits a palette");
             assert_eq!(f.expand(), bgra, "{colours} colours");
+        }
+    }
+
+    #[test]
+    fn a_packed_still_reads_back_its_pixels_every_time_and_drops_its_first_copy() {
+        for alpha in [false, true] {
+            let (w, h) = (203u32, 117u32);
+            let bgra: Vec<u8> = (0..w * h).flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                [(x + y) as u8, (x * 2) as u8, (y * 3) as u8, if alpha { (x / 8 * 8) as u8 } else { 255 }]
+            }).collect();
+            let image = gpui::RenderImage::from_frames(vec![gpui::pack_still(gpui::ImageFrame::compact(frame_of(w, h, bgra.clone())))].into());
+            let first = image.held_bytes();
+            for _ in 0..3 {
+                assert!(image.as_bytes(0).as_deref() == Some(&bgra[..]), "alpha {alpha}");
+            }
+            assert!(image.held_bytes() * 2 < first, "{first} bytes, then {}", image.held_bytes());
+            assert_eq!(image.delay(0), Delay::from_numer_denom_ms(70, 1));
         }
     }
 

@@ -849,7 +849,7 @@ impl Asset for ImageAssetLoader {
                 let mut image = if data.len() > 1 {
                     RenderImage::animation(data.into_iter().map(crate::ImageFrame::compact).collect())
                 } else {
-                    RenderImage::new(data)
+                    RenderImage::from_frames(data.into_iter().map(|f| crate::pack_still(crate::ImageFrame::compact(f))).collect())
                 };
                 image.partial = partial;
                 Ok(Arc::new(image))

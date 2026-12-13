@@ -43,6 +43,8 @@ pub(crate) struct Strip {
     seen: Option<Box<[u8]>>,
     /// The frame last unpacked: the next one is stored as its difference.
     at: Mutex<Option<(usize, Vec<u8>, Instant)>>,
+    /// A still as it was decoded, until its first reader takes it: that upload unpacks nothing.
+    fresh: Mutex<Option<ImageFrame>>,
 }
 
 /// Strips keeping an unpacked frame.
@@ -65,7 +67,8 @@ pub(crate) fn keep_frame_buffer(buffer: Vec<u8>) {
     }
 }
 
-/// Lets go of the unpacked frame of every animation that hasn't stepped in `idle`.
+/// Lets go of the unpacked frame of every animation that hasn't stepped in `idle`, and with
+/// no `idle` of every still's that waits for its first reader.
 pub fn rest_packed(idle: Duration) {
     SPARE.take();
     FRAME.take();
@@ -75,14 +78,20 @@ pub fn rest_packed(idle: Duration) {
         if at.as_ref().is_some_and(|(_, _, when)| when.elapsed() >= idle) {
             *at = None;
         }
-        at.is_some()
+        let mut fresh = strip.fresh.lock().unwrap_or_else(|e| e.into_inner());
+        // One not shown yet would be unpacked by the frame that shows it: only pressure takes it.
+        if idle.is_zero() {
+            *fresh = None;
+        }
+        at.is_some() || fresh.is_some()
     });
 }
+
+static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("VECTOR_PACK_FRAMES").is_some_and(|v| v == "0"));
 
 /// `frames` packed, [`STRIP`] together, where that is well worth it, else as they came.
 /// `VECTOR_PACK_FRAMES=0` leaves all as they came.
 pub fn pack(frames: Vec<ImageFrame>) -> Vec<ImageFrame> {
-    static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("VECTOR_PACK_FRAMES").is_some_and(|v| v == "0"));
     if *OFF || frames.len() < 2 {
         return frames;
     }
@@ -94,16 +103,34 @@ pub fn pack(frames: Vec<ImageFrame>) -> Vec<ImageFrame> {
     out
 }
 
-fn pack_strip(frames: Vec<ImageFrame>) -> Vec<ImageFrame> {
-    let Some(first) = frames.first() else { return frames };
-    let (w, h) = first.dimensions();
+/// A still packed on its own, where that is well worth it, else as it came.
+pub fn pack_still(frame: ImageFrame) -> ImageFrame {
+    if *OFF {
+        return frame;
+    }
+    let mut frames = vec![frame];
+    if let Some(packed) = strip_of(&frames) {
+        let (strip, delay) = (Arc::new(packed), frames[0].delay());
+        *strip.fresh.lock().unwrap_or_else(|e| e.into_inner()) = Some(frames.remove(0));
+        WARM.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&strip));
+        return ImageFrame::Packed(PackedFrame { strip, index: 0, delay });
+    }
+    frames.remove(0)
+}
+
+/// `frames` as one strip, where that holds under three quarters of their bytes.
+fn strip_of(frames: &[ImageFrame]) -> Option<Strip> {
+    let (w, h) = frames.first()?.dimensions();
     if w == 0 || h == 0 || frames.iter().any(|f| f.dimensions() != (w, h) || !f.packs()) {
-        return frames;
+        return None;
     }
     let held: usize = frames.iter().map(ImageFrame::held_bytes).sum();
     let opaque = frames.iter().all(ImageFrame::is_opaque);
-    let Some(strip) = Strip::new(&frames, w, h, if opaque { 3 } else { 4 }, held / 4 * 3) else { return frames };
-    let strip = Arc::new(strip);
+    Strip::new(frames, w, h, if opaque { 3 } else { 4 }, held / 4 * 3)
+}
+
+fn pack_strip(frames: Vec<ImageFrame>) -> Vec<ImageFrame> {
+    let Some(strip) = strip_of(&frames).map(Arc::new) else { return frames };
     frames
         .iter()
         .enumerate()
@@ -146,6 +173,7 @@ impl Strip {
             ends: ends.into(),
             seen: seen.map(Into::into),
             at: Mutex::new(None),
+            fresh: Mutex::new(None),
         })
     }
 
@@ -155,7 +183,8 @@ impl Strip {
     }
 
     pub(crate) fn held_bytes(&self, index: usize) -> usize {
-        self.packed(index).len()
+        let fresh = self.fresh.lock().unwrap_or_else(|e| e.into_inner());
+        self.packed(index).len() + fresh.as_ref().map_or(0, ImageFrame::held_bytes)
     }
 
     pub(crate) fn is_opaque(&self) -> bool {
@@ -175,6 +204,16 @@ impl Strip {
 
     /// Frame `index` written to `out` as B, G, R, A.
     pub(crate) fn unpack_bgra(self: &Arc<Self>, index: usize) -> Vec<u8> {
+        let fresh = self.fresh.lock().unwrap_or_else(|e| e.into_inner()).take();
+        match fresh {
+            Some(ImageFrame::Bgra(f)) => return f.into_buffer().into_raw(),
+            Some(f) => {
+                if let Some(bytes) = f.bgra() {
+                    return bytes.into_owned();
+                }
+            }
+            None => {}
+        }
         let mut out = Vec::new();
         self.unpack_as(index, 4, &mut out);
         out

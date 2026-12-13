@@ -121,7 +121,7 @@ pub use anyhow::Result;
 pub use app::*;
 pub use asset_cache::*;
 pub use assets::*;
-pub use packed::{PackedFrame, STRIP as PACKED_STRIP, pack as pack_frames, rest_packed};
+pub use packed::{PackedFrame, STRIP as PACKED_STRIP, pack as pack_frames, pack_still, rest_packed};
 pub use color::*;
 pub use element::*;
 pub use elements::*;
