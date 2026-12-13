@@ -12,7 +12,6 @@ bot-link = { $url } తెరుస్తుంది
 
 bot-form-submit = సమర్పించండి
 bot-form-sending = పంపుతోంది...
-bot-form-unsupported = ఈ ఫీల్డ్‌కు ఇక్కడ ఇంకా మద్దతు లేదు
 bot-menu-done = పూర్తయింది
 
 bot-you-used = మీరు <b>{ $command }</b> వాడారు

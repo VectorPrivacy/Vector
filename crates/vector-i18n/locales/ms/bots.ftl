@@ -12,7 +12,6 @@ bot-link = Membuka { $url }
 
 bot-form-submit = Hantar
 bot-form-sending = Menghantar...
-bot-form-unsupported = Medan ini belum disokong di sini
 bot-menu-done = Selesai
 
 bot-you-used = Anda menggunakan <b>{ $command }</b>

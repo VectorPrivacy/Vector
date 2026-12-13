@@ -8,7 +8,6 @@ bot-load-picture = { $host } தளத்திலிருந்து பட�
 bot-link = { $url }-ஐத் திறக்கும்
 bot-form-submit = சமர்ப்பி
 bot-form-sending = அனுப்புகிறது...
-bot-form-unsupported = இந்தப் புலம் இங்கே இன்னும் ஆதரிக்கப்படவில்லை
 bot-menu-done = முடிந்தது
 bot-you-used = நீங்கள் <b>{ $command }</b> பயன்படுத்தினீர்கள்
 bot-thinking = { $bot } சிந்திக்கிறது...
