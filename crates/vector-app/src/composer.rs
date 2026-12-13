@@ -2777,6 +2777,11 @@ impl TextInput {
         self.write(&t, window, cx);
     }
 
+    /// Types `text` at the caret, replacing a selection.
+    pub fn type_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.write(text, window, cx);
+    }
+
     fn newline(&mut self, _: &Newline, window: &mut Window, cx: &mut Context<Self>) {
         if self.multiline.is_some() {
             self.replace_text_in_range(None, "\n", window, cx);

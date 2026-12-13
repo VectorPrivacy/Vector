@@ -101,6 +101,8 @@ mod inline;
 mod spring;
 mod invite;
 mod kit;
+mod keybinds;
+mod keysheet;
 mod linkcard;
 mod login;
 mod markdown;

@@ -96,7 +96,7 @@ impl VectorApp {
         .detach();
     }
 
-    fn on_pins(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_pins(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             Act::Toggle => self.pins.open = !self.pins.open,
             Act::Close => self.pins.open = false,

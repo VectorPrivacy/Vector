@@ -97,6 +97,10 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
         cat(
 "audio", t::settings_page_audio, "volume-max", audio),
         cat(
+"keybinds", t::settings_page_keybinds, "keyboard",
+            vec![fresh("keybinds", t::settings_section_keybinds, "0.6", t::settings_section_keybinds_keys)],
+        ),
+        cat(
 "notifications", t::settings_page_notifications, "bell", notifications),
         cat(
 "network", t::settings_page_network, "globe",
@@ -152,6 +156,20 @@ pub struct Offers {
     pub voice: bool,
     pub routing: bool,
     pub updates: bool,
+}
+
+/// The Keyboard Shortcuts section's buttons.
+#[derive(Clone, Copy, PartialEq)]
+pub enum KeyAct {
+    /// Start listening for the keys that will be this action's shortcut.
+    Record(crate::keybinds::Action),
+    Clear(crate::keybinds::Action),
+    Reset(crate::keybinds::Action),
+    ResetAll,
+    /// Take the chord a conflict names.
+    Replace,
+    Dismiss,
+    Sheet,
 }
 
 /// Where a toggle's value lives.
@@ -563,6 +581,7 @@ pub struct Settings {
     pub slim_geo: Rc<std::cell::RefCell<SlimGeo>>,
     pub langs: LangView,
     pub translate: TranslateView,
+    pub keys: Rc<std::cell::RefCell<crate::keybinds::Keymap>>,
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
@@ -708,6 +727,7 @@ pub enum Act {
     /// Fetch Hy-MT3, or remove it.
     TranslateHyGet,
     TranslateHyRemove,
+    Key(KeyAct),
     /// Hy-MT3 (true) or Firefox Translations does the translating; the other only stands in.
     TranslateEngine(bool),
 }
@@ -1493,6 +1513,154 @@ fn perf_choices(id: &'static str) -> &'static [crate::kit::Choice] {
 }
 
 /// Memory and Speed: each place Vector trades memory for speed, as this device chooses.
+/// Every shortcut with its keys: click one to record another, with a way back to the default.
+fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
+    use crate::keybinds::{DEFS, Group, Notice, Refusal};
+    let km = s.keys.borrow();
+    let act = |a: KeyAct| {
+        let on = on.clone();
+        move |_: &gpui::ClickEvent, w: &mut Window, cx: &mut App| on(Act::Key(a), w, cx)
+    };
+    let mut col = div().flex().flex_col().gap(px(4.)).child(
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .mb(px(8.))
+            .child(div().min_w_0().text_size(px(13.)).text_color(white_a(0.5)).child(t::keys_hint()))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(small_button("keys-sheet", t::keys_show_sheet(), || Act::Key(KeyAct::Sheet), on))
+                    .child(
+                        div()
+                            .id("keys-reset-all")
+                            .h(px(32.))
+                            .px(px(14.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(c(0x333333))
+                            .bg(c(0x262626))
+                            .text_size(px(12.))
+                            .text_color(c(0xffffff))
+                            .when(km.all_default(), |d| d.opacity(0.4))
+                            .when(!km.all_default(), |d| {
+                                d.cursor_pointer().hover(|d| d.bg(c(0x333333))).on_click(act(KeyAct::ResetAll))
+                            })
+                            .child(t::keys_reset_all()),
+                    ),
+            ),
+    );
+    if let Some(notice) = &km.notice {
+        let (text, replace) = match notice {
+            Notice::Conflict { chord, other, .. } => {
+                (t::keys_conflict((crate::keybinds::def(*other).label)().to_string(), chord.text().to_string()), true)
+            }
+            Notice::Refused(_, Refusal::Plain) => (t::keys_refused_plain(), false),
+            Notice::Refused(chord, Refusal::Reserved) => (t::keys_refused_reserved(chord.text().to_string()), false),
+        };
+        col = col.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .mb(px(8.))
+                .p(px(12.))
+                .rounded(px(8.))
+                .bg(c(0x1b1c1d))
+                .border_1()
+                .border_color(c(0x333333))
+                .child(div().flex_1().min_w(px(180.)).text_size(px(13.)).text_color(c(0xffffff)).child(text))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .when(replace, |d| d.child(small_button("keys-replace", t::keys_replace(), || Act::Key(KeyAct::Replace), on)))
+                        .child(small_button("keys-dismiss", t::dialog_cancel(), || Act::Key(KeyAct::Dismiss), on)),
+                ),
+        );
+    }
+    for g in Group::ALL {
+        col = col.child(
+            div()
+                .mt(px(10.))
+                .mb(px(2.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(white_a(0.45))
+                .child(g.label().to_uppercase()),
+        );
+        for d in DEFS.iter().filter(|d| d.group == g) {
+            let recording = km.recording == Some(d.action);
+            let chip = div()
+                .id(SharedString::from(format!("key-{}", d.id)))
+                .w(px(190.))
+                .h(px(32.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(if recording { c(crate::theme::ACCENT) } else { c(0x333333) })
+                .bg(c(0x171717))
+                .hover(|d| d.bg(c(0x222222)))
+                .cursor_pointer()
+                .on_click(act(KeyAct::Record(d.action)))
+                .child(if recording {
+                    div().text_size(px(12.)).text_color(c(crate::theme::ACCENT)).child(t::keys_press()).into_any_element()
+                } else if let Some(chord) = km.chord(d.action) {
+                    crate::keysheet::caps(chord).into_any_element()
+                } else {
+                    div().text_size(px(12.)).text_color(white_a(0.4)).child(t::keys_unbound()).into_any_element()
+                });
+            let small = |id: String, label: &'static str, tip: SharedString, show: bool, a: KeyAct| {
+                div()
+                    .id(SharedString::from(id))
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.))
+                    .text_size(px(16.))
+                    .text_color(white_a(0.55))
+                    .tip(tip)
+                    .when(!show, |d| d.invisible())
+                    .when(show, |d| d.cursor_pointer().hover(|d| d.bg(c(0x2a2a2a)).text_color(c(0xffffff))).on_click(act(a)))
+                    .child(label)
+            };
+            let row = div()
+                .min_h(px(40.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .child(div().min_w_0().flex_shrink(1.).text_size(px(16.)).text_color(c(0xffffff)).child((d.label)()))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        // i18n-exempt: glyphs
+                        .child(small(format!("key-reset-{}", d.id), "↺", t::keys_reset(), !km.is_default(d.action), KeyAct::Reset(d.action)))
+                        // i18n-exempt: glyphs
+                        .child(small(format!("key-clear-{}", d.id), "✕", t::keys_clear(), km.chord(d.action).is_some(), KeyAct::Clear(d.action)))
+                        .child(chip),
+                );
+            col = col.child(row);
+        }
+    }
+    col.into_any_element()
+}
+
 fn tradeoffs_block(s: &Settings, on: &OnAct) -> AnyElement {
     use crate::tradeoffs as tr;
     let rows: [(&'static str, &'static str, SharedString, &'static str); 4] = [
@@ -4390,6 +4558,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "routing" => crate::routing::block(&s.net, s.phone, on),
         "blocked" => blocked_block(s, on),
         "tradeoffs" => tradeoffs_block(s, on),
+        "keybinds" => keybinds_block(s, on),
         "advanced" => row(s, "advanced", on, false),
         "logs" => line(
             "logs",

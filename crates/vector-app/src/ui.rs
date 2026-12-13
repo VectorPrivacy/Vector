@@ -128,6 +128,9 @@ pub struct VectorApp {
     locking: bool,
     store: Shared,
     open: Option<SharedString>,
+    /// The chat left for the one open now.
+    prev_open: Option<SharedString>,
+    keys: Rc<RefCell<crate::keybinds::Keymap>>,
     /// The chat whose media was last in view: leaving it, however, floats what plays.
     media_chat: Option<SharedString>,
     timeline: ListState,
@@ -791,6 +794,8 @@ enum CallGo {
 
 #[path = "ui_art.rs"]
 mod art_ops;
+#[path = "ui_keys.rs"]
+mod keys_ops;
 #[path = "ui_slim.rs"]
 mod slim_ops;
 #[path = "ui_chaneditor.rs"]
@@ -1125,7 +1130,14 @@ impl VectorApp {
             let main = window.window_handle();
             cx.intercept_keystrokes(move |e, window, cx| {
                 let k = &e.keystroke;
-                if k.key != "escape" || k.modifiers.modified() || window.window_handle() != main {
+                if window.window_handle() != main {
+                    return;
+                }
+                if app.update(cx, |app, cx| app.record_key(k, cx)).unwrap_or(false) {
+                    cx.stop_propagation();
+                    return;
+                }
+                if k.key != "escape" || k.modifiers.modified() {
                     return;
                 }
                 // i18n-exempt: key context names
@@ -1198,6 +1210,8 @@ impl VectorApp {
             locking: false,
             store,
             open: None,
+            prev_open: None,
+            keys: Rc::new(RefCell::new(crate::keybinds::Keymap::load())),
             media_chat: None,
             timeline: ListState::new(0, ListAlignment::Top, px(600.)),
             rows: Rc::default(),
@@ -5178,6 +5192,9 @@ impl VectorApp {
         if id.starts_with("npub1") {
             self.store.borrow_mut().ensure_dm(&id);
         }
+        if let Some(cur) = self.open.clone().filter(|c| *c != id) {
+            self.prev_open = Some(cur);
+        }
         if self.open.as_ref() != Some(&id) {
             // Measured in the last chat's layout (a Community's pane is narrower): a wallpaper
             // keyed to it would show cropped until the real size rebakes it.
@@ -8286,16 +8303,7 @@ impl VectorApp {
                 if window.context_stack().iter().any(|k| k.contains("Select") || k.contains("Menu")) {
                     return;
                 }
-                // Cmd/Ctrl+K searches every chat, Cmd/Ctrl+F the open one, from wherever focus is.
-                let m = &e.keystroke.modifiers;
-                let primary = if cfg!(target_os = "macos") { m.platform && !m.control } else { m.control && !m.platform };
-                if primary && !m.alt && !m.shift && matches!(e.keystroke.key.as_str(), "k" | "f") && matches!(app.screen, Screen::Main) {
-                    let here = e.keystroke.key == "f" && app.open.is_some();
-                    app.open_search(here, window, cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                if app.voice_key(e, cx) {
+                if app.key_down(e, false, window, cx) {
                     cx.stop_propagation();
                     return;
                 }
@@ -8340,6 +8348,10 @@ impl VectorApp {
                 {
                     cx.stop_propagation();
                     cx.notify();
+                    return;
+                }
+                if app.key_down(e, true, window, cx) || app.type_to_focus(e, window, cx) {
+                    cx.stop_propagation();
                 }
             }))
             .size_full()
@@ -8471,7 +8483,18 @@ impl VectorApp {
                 },
             )
         });
+        let key_sheet = self.keys.borrow().sheet.then(|| {
+            let app = cx.entity().downgrade();
+            crate::keysheet::sheet(&self.keys.borrow(), move |_, cx| {
+                app.update(cx, |app, cx| {
+                    app.keys.borrow_mut().sheet = false;
+                    cx.notify();
+                })
+                .ok();
+            })
+        });
         root.children(net_dialog)
+            .children(key_sheet)
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.perf_view(cx).map(|p| gpui::deferred(p).with_priority(15)))
@@ -20343,6 +20366,7 @@ impl VectorApp {
             slim_geo: Default::default(),
             langs: Default::default(),
             translate: self.translate_view.clone(),
+            keys: self.keys.clone(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -22277,6 +22301,7 @@ impl VectorApp {
                 popup.cancel = Some(t::dialog_cancel());
                 self.popup = Some((popup, PopupAct::Unblock { npub }));
             }
+            Act::Key(a) => self.key_act(a, cx),
             Act::PerfBench => self.perf_bench(false, window, cx),
             Act::PerfSession => self.perf_session(window, cx),
             Act::PerfHandoff => {

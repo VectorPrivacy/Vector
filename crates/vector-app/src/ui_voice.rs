@@ -426,21 +426,8 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// Cmd/Ctrl+Shift+M and +D, from anywhere in the app while in a voice call.
-    pub(super) fn voice_key(&mut self, e: &gpui::KeyDownEvent, cx: &mut Context<Self>) -> bool {
-        let m = &e.keystroke.modifiers;
-        if !(m.control || m.platform) || !m.shift || m.alt || self.voice.session.is_none() {
-            return false;
-        }
-        match e.keystroke.key.as_str() {
-            "m" => self.voice_mic(cx),
-            "d" => {
-                let on = !self.voice.session.as_ref().is_some_and(|s| s.deafened);
-                self.voice_set(None, Some(on), cx);
-            }
-            _ => return false,
-        }
-        cx.notify();
-        true
+    pub(super) fn voice_deafen(&mut self, cx: &mut Context<Self>) {
+        let on = !self.voice.session.as_ref().is_some_and(|s| s.deafened);
+        self.voice_set(None, Some(on), cx);
     }
 }
