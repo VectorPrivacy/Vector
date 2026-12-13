@@ -312,8 +312,8 @@ impl MetalAtlasTextures {
         Ok(texture_list.textures[index].insert(atlas_texture))
     }
 
-    /// Moves the tiles of sparsely filled picture pages onto as few pages as hold them, the last
-    /// one cut to what it needs, and lets the emptied pages go. The pixels are copied as they
+    /// Moves the tiles of picture pages with room to spare onto as few pages as hold them, big
+    /// tiles onto pages of their own size and the last one cut to what it needs, and lets the emptied pages go. The pixels are copied as they
     /// are. Does nothing unless it frees [`PACK_SAVES`] texels or more.
     fn pack(&mut self) -> AtlasMoves {
         let mut moves = AtlasMoves::default();
@@ -326,7 +326,7 @@ impl MetalAtlasTextures {
         let mut sources: Vec<(usize, usize, &MetalAtlasTexture)> = self.polychrome_textures.textures.iter().flatten()
             .map(|t| (t.used(), t.size().width.0 as usize * t.size().height.0 as usize, t))
             .filter(|(used, texels, t)| {
-                used * 10 < texels * 7 && t.placed.values().all(|b| b.size.width.0 <= PAGE && b.size.height.0 <= PAGE)
+                used * 20 < texels * 17 && t.placed.values().all(|b| b.size.width.0 <= PAGE && b.size.height.0 <= PAGE)
             })
             .collect();
         sources.sort_by_key(|(used, texels, t)| (used * 1000 / texels, t.id.index));
@@ -346,8 +346,14 @@ impl MetalAtlasTextures {
         // Tall ones first, so a shelf wastes little; the rest of the order only keeps runs alike.
         tiles.sort_by_key(|(id, tile, at)| (-at.size.height.0, -at.size.width.0, id.index, tile.0));
         let mut pages: Vec<(BucketedAtlasAllocator, Vec<usize>)> = Vec::new();
+        let mut alone = Vec::new();
         for (ix, (.., at)) in tiles.iter().enumerate() {
             let size = size_to_etagere(at.size);
+            // A big tile leaves room few others fit: a page of exactly its size wastes none.
+            if size.width * size.height * 4 >= PAGE * PAGE {
+                alone.push(ix);
+                continue;
+            }
             let fits = pages.iter_mut().any(|(page, on)| {
                 let fits = page.allocate(size).is_some();
                 if fits {
@@ -364,25 +370,27 @@ impl MetalAtlasTextures {
             }
         }
         // A page holding little goes on a shorter one.
-        let heights: Vec<i32> = pages.iter().map(|(_, on)| {
-            [PAGE / 4, PAGE / 2].into_iter().find(|&height| {
+        let shared = pages.into_iter().map(|(_, on)| {
+            let height = [PAGE / 4, PAGE / 2].into_iter().find(|&height| {
                 let mut page = BucketedAtlasAllocator::new(etagere::Size::new(PAGE, height));
                 on.iter().all(|&ix| page.allocate(size_to_etagere(tiles[ix].2.size)).is_some())
-            }).unwrap_or(PAGE)
-        }).collect();
-        let needs: usize = heights.iter().map(|&h| h as usize * PAGE as usize).sum();
+            }).unwrap_or(PAGE);
+            (Size { width: DevicePixels(PAGE), height: DevicePixels(height) }, on)
+        });
+        let pages: Vec<(Size<DevicePixels>, Vec<usize>)> =
+            alone.into_iter().map(|ix| (tiles[ix].2.size, vec![ix])).chain(shared).collect();
+        let needs: usize = pages.iter().map(|(s, _)| s.width.0 as usize * s.height.0 as usize).sum();
         if held < needs + PACK_SAVES {
             return moves;
         }
         let mut made = Vec::new();
         let mut bytes = Vec::new();
-        for ((_, on), height) in pages.iter().zip(heights) {
-            let size = Size { width: DevicePixels(PAGE), height: DevicePixels(height) };
+        for (size, on) in pages {
             let Ok(new) = self.push_page(size, AtlasTextureKind::Polychrome).map(|t| t.id) else {
                 return self.unmake(made);
             };
             made.push(new);
-            for &ix in on {
+            for ix in on {
                 let (old, tile, at) = tiles[ix];
                 let Some(from) = self.texture(old).map(|t| t.metal_texture.clone()) else { return self.unmake(made) };
                 let Some(to) = self.polychrome_textures.textures[new.index as usize].as_mut() else { return self.unmake(made) };
@@ -735,6 +743,25 @@ mod tests {
             atlas.remove(&key(i));
         }
         assert!(atlas.pages().is_empty());
+    }
+
+    #[test]
+    fn a_big_tile_gets_a_page_of_its_own_size() {
+        let Some(atlas) = create_atlas() else { return };
+        let size = Size { width: DevicePixels(701), height: DevicePixels(703) };
+        let bytes: Vec<u8> = (0..701 * 703 * 4).map(|b| (b * 13 + b / 701) as u8).collect();
+        let tiles: Vec<AtlasTile> = (0..3).map(|i| {
+            atlas.get_or_insert_padded_with(make_image_key(i, 0), &mut || Ok(Some((size, Cow::Borrowed(&bytes[..]))))).unwrap().unwrap()
+        }).collect();
+        let was = pixels(&atlas, tiles[0]);
+        let moves = atlas.pack();
+        assert!(atlas.pages().iter().all(|p| p.size == padded_size(size) && p.tiles == 1), "{:?}", atlas.pages());
+        for mut tile in tiles {
+            moves.follow(&mut tile);
+            assert!(pixels(&atlas, tile) == was);
+        }
+        atlas.remove(&make_image_key(1, 0));
+        assert_eq!(atlas.pages().len(), 2, "its page goes with it");
     }
 
     #[test]
