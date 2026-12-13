@@ -15493,8 +15493,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// Bot pictures load on sight only when the media proxy fetches them; asked again every
-    /// ten minutes, as the setting and its server can change.
+    /// Bot pictures load on sight only when the media proxy or Tor/I2P fetches them; asked again
+    /// every ten minutes, as the setting and its server can change.
     fn probe_bot_pictures(&mut self, cx: &mut Context<Self>) {
         if self.bot.probed.is_some_and(|t| t.elapsed().as_secs() < 600) {
             return;

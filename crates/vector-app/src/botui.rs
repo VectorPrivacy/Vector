@@ -66,7 +66,7 @@ pub struct State {
     pub ephemeral: HashMap<String, Vec<Eph>>,
     /// Messages whose pictures the member chose to load directly.
     pub shown: HashSet<String>,
-    /// The media proxy fetches bot pictures, so they load on sight.
+    /// The media proxy or an anonymity network fetches bot pictures, so they load on sight.
     pub proxied: bool,
     pub probed: Option<web_time::Instant>,
     /// The open dropdown: where it sits, which one, and what is picked so far.
@@ -319,7 +319,7 @@ fn picture(spot: &Spot, url: &str, max_w: f32, max_h: f32, round: f32) -> Option
     if !url.starts_with("https://") {
         return None;
     }
-    if !spot.pictures {
+    if !spot.pictures && !crate::backend::botui::inside_network(url) {
         return Some(
             div()
                 .id(spot.key(&format!("pic-{url}")))

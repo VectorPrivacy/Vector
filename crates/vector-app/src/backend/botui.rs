@@ -110,7 +110,21 @@ fn why(reason: FailReason) -> Option<String> {
     }
 }
 
-/// Whether a bot's pictures load on sight: only through the user's media proxy.
+/// Whether a bot's pictures load on sight: only where the fetch hides the member from the
+/// bot's host, through their media proxy or an anonymity network that really reaches clearnet.
 pub async fn pictures_proxied() -> bool {
-    vector_core::proxy::enabled() && vector_core::proxy::server_offering(vector_core::proxy::PROXY_EXT).await.is_some()
+    if vector_core::proxy::enabled() && vector_core::proxy::server_offering(vector_core::proxy::PROXY_EXT).await.is_some() {
+        return true;
+    }
+    use vector_core::transport::{self, Kind};
+    matches!(transport::preference(), Some(Kind::Tor | Kind::I2p))
+        && matches!(transport::state(), transport::TransportState::Active { .. })
+        && transport::route_view("https://example.com/").class == "exit"
+}
+
+/// A host that lives inside the chosen anonymity network, so fetching it reveals nothing.
+pub fn inside_network(url: &str) -> bool {
+    use vector_core::transport;
+    matches!(transport::state(), transport::TransportState::Active { .. })
+        && matches!(transport::route_view(url).class.as_str(), "native" | "twin")
 }
