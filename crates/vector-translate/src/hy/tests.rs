@@ -67,3 +67,48 @@ fn reloads_quickly() {
         eprintln!("round {round}: load {load:?}, first translation {took:?} ({out}), memory {}", rss());
     }
 }
+
+/// What a GPU backend leaves in memory once freed. Needs a Mac's GPU.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore]
+fn a_freed_gpu_backend_leaves_no_shaders_behind() {
+    use whisper_rs_sys as g;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Stats(u32, usize, usize, usize);
+    unsafe extern "C" {
+        fn malloc_zone_statistics(zone: *mut std::ffi::c_void, stats: *mut Stats);
+    }
+    let held = || {
+        let mut s = Stats::default();
+        unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut s) };
+        s.1 as f64 / 1048576.
+    };
+    let before = held();
+    let (dev, _) = model::gpu().expect("a GPU");
+    let listed = held();
+    let mut last = 0.;
+    for round in 0..3 {
+        let t = std::time::Instant::now();
+        unsafe {
+            let b = g::ggml_backend_dev_init(dev, std::ptr::null());
+            assert!(!b.is_null());
+            let up = held();
+            g::ggml_backend_free(b);
+            last = held();
+            eprintln!("round {round}: before {before:.1} MB, device {listed:.1}, backend up {up:.1}, freed {last:.1}, {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+    // With the model, as after a translation and its idle unload.
+    if let Ok(path) = std::env::var("HY_MODEL") {
+        let mut hy = Hy::load(Path::new(&path), Device::Gpu).unwrap();
+        let (out, _) = hy.translate("en", "de", "Good night!").unwrap();
+        assert_eq!(out, "Gute Nacht!");
+        let loaded = held();
+        drop(hy);
+        last = held();
+        eprintln!("after a translation: model loaded {loaded:.1} MB, unloaded {last:.1}");
+    }
+    assert!(last - before < 8., "{:.1} MB stay after the backend went", last - before);
+}
