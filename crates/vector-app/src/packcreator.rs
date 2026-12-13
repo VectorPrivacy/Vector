@@ -71,6 +71,8 @@ pub struct Creator {
     dirty: bool,
     busy: HashMap<u64, Busy>,
     hovered: Option<u64>,
+    /// The cell lifted for a reorder: it dims and shrinks in place.
+    dragging: Option<u64>,
     dragover: bool,
     max: usize,
     scroll: ScrollHandle,
@@ -198,6 +200,7 @@ impl EmojiPicker {
             dirty: false,
             busy: HashMap::new(),
             hovered: None,
+            dragging: None,
             dragover: false,
             max: if self.live() {
                 vector_core::emoji_packs::effective_max_emojis_per_pack()
@@ -567,33 +570,21 @@ impl EmojiPicker {
                     size = true;
                     continue;
                 }
-                let Some((w, h)) = crate::backend::packs::dims(&bytes) else {
+                if crate::backend::packs::dims(&bytes).is_none() {
                     format = true;
                     continue;
-                };
-                let bytes = if w != h {
-                    let Some(rect) = Self::crop(&this, &bytes, cx).await else { continue };
-                    match cx.background_executor().spawn(async move { crate::crop::crop_emoji(bytes, rect, MAX_EMOJI_BYTES) }).await {
-                        Ok(out) if out.len() > MAX_EMOJI_BYTES => {
-                            crop_size = true;
-                            continue;
-                        }
-                        Ok(out) => out,
-                        Err(e) => {
-                            this.update(cx, |this, cx| this.show_error(&t::packs_crop_failed(), &e, "", "", cx)).ok();
-                            continue;
-                        }
+                }
+                let Some(rect) = Self::crop(&this, &bytes, cx).await else { continue };
+                let bytes = match cx.background_executor().spawn(async move { crate::crop::crop_emoji(bytes, rect, MAX_EMOJI_BYTES) }).await {
+                    Ok(out) if out.len() > MAX_EMOJI_BYTES => {
+                        crop_size = true;
+                        continue;
                     }
-                } else if bytes.len() > MAX_EMOJI_BYTES {
-                    match cx.background_executor().spawn(async move { fit(bytes, w) }).await {
-                        Ok(out) if out.len() <= MAX_EMOJI_BYTES => out,
-                        _ => {
-                            size = true;
-                            continue;
-                        }
+                    Ok(out) => out,
+                    Err(e) => {
+                        this.update(cx, |this, cx| this.show_error(&t::packs_crop_failed(), &e, "", "", cx)).ok();
+                        continue;
                     }
-                } else {
-                    bytes
                 };
                 let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("emoji").to_string();
                 let b = bytes.clone();
@@ -693,35 +684,26 @@ impl EmojiPicker {
             if bytes.len() > MAX_EMOJI_SOURCE {
                 return error(&this, cx, &t::packs_too_big(), &t::packs_too_big_text());
             }
-            let Some((w, h)) = crate::backend::packs::dims(&bytes) else {
+            if crate::backend::packs::dims(&bytes).is_none() {
                 return error(&this, cx, &t::packs_bad_format(), &t::packs_bad_format_text());
             };
-            let bytes = if w != h {
-                let Some(rect) = Self::crop(&this, &bytes, cx).await else { return };
-                match cx.background_executor().spawn(async move { crate::crop::crop_emoji(bytes, rect, MAX_EMOJI_BYTES) }).await {
-                    Ok(out) if out.len() <= MAX_EMOJI_BYTES => out,
-                    Ok(_) => {
-                        this.update(cx, |this, cx| {
-                            this.show_error(
-                                &t::packs_crop_too_big(),
-                                &t::packs_crop_too_big_text(),
-                                &t::packs_crop_too_big_title(),
-                                &t::packs_got_it().to_uppercase(),
-                                cx,
-                            )
-                        })
-                        .ok();
-                        return;
-                    }
-                    Err(e) => return error(&this, cx, &t::packs_crop_failed(), &e),
+            let Some(rect) = Self::crop(&this, &bytes, cx).await else { return };
+            let bytes = match cx.background_executor().spawn(async move { crate::crop::crop_emoji(bytes, rect, MAX_EMOJI_BYTES) }).await {
+                Ok(out) if out.len() <= MAX_EMOJI_BYTES => out,
+                Ok(_) => {
+                    this.update(cx, |this, cx| {
+                        this.show_error(
+                            &t::packs_crop_too_big(),
+                            &t::packs_crop_too_big_text(),
+                            &t::packs_crop_too_big_title(),
+                            &t::packs_got_it().to_uppercase(),
+                            cx,
+                        )
+                    })
+                    .ok();
+                    return;
                 }
-            } else if bytes.len() > MAX_EMOJI_BYTES {
-                match cx.background_executor().spawn(async move { fit(bytes, w) }).await {
-                    Ok(out) if out.len() <= MAX_EMOJI_BYTES => out,
-                    _ => return error(&this, cx, &t::packs_too_big(), &t::packs_too_big_text()),
-                }
-            } else {
-                bytes
+                Err(e) => return error(&this, cx, &t::packs_crop_failed(), &e),
             };
             let b = bytes.clone();
             let preview = cx.background_executor().spawn(async move { decode_preview(&b) }).await;
@@ -1287,9 +1269,11 @@ impl EmojiPicker {
                     .on_click(cx.listener(|this, _, _, cx| this.creator_delete(cx))),
             );
 
+        let me = cx.entity().downgrade();
         let mut cells: Vec<AnyElement> = Vec::new();
         for (idx, e) in cr.emojis.iter().enumerate() {
             let id = e.id;
+            let preview = e.preview.clone();
             let hovered = cr.hovered == Some(id) && !saving;
             let face: AnyElement = if e.broken.is_some() {
                 div()
@@ -1310,9 +1294,18 @@ impl EmojiPicker {
                 }
             };
             let busy = cr.busy.get(&id).copied();
+            let lifted = cr.dragging == Some(id);
+            // Each cell is painted where it last stood and glides to its slot; first sight snaps.
+            let (col, row) = ((idx % 6) as f32 * (CELL_SIDE + 4.), (idx / 6) as f32 * (CELL_SIDE + 4.));
+            let glide = |axis: &str, to: f32| {
+                crate::kit::ease(format!("pc-{axis}-{id}").into(), to, 0.24, crate::kit::bezier(0.2, 0.8, 0.2, 1.)) - to
+            };
+            let (dx, dy) = (glide("x", col), glide("y", row));
+            let lift = |k: &str, to: f32| crate::kit::ease(format!("pc-{k}-{id}").into(), to, 0.16, crate::kit::css_ease());
+            let (scale, fade) = (lift("s", if lifted { 0.9 } else { 1. }), lift("o", if lifted { 0.35 } else { 1. }));
             let shortcode: SharedString = format!(":{}:", e.shortcode).into();
             cells.push(
-                div()
+                gpui::zoom(div()
                     .id(SharedString::from(format!("creator-cell-{id}")))
                     .relative()
                     .flex_1()
@@ -1361,10 +1354,42 @@ impl EmojiPicker {
                                 }
                             }),
                         )
-                        .on_drag(DragCell(id, e.preview.clone()), |d, _, _, cx| {
-                            cx.new(|_| d.clone())
+                        .on_drag(DragCell(id, idx, preview), {
+                            let me = me.clone();
+                            move |d, _, _, cx| {
+                                me.update(cx, |this, cx| {
+                                    if let Some(cr) = this.creator.as_mut() {
+                                        cr.dragging = Some(d.0);
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                                let me = me.clone();
+                                cx.new(|cx| {
+                                    // Released on a drop or a cancel alike.
+                                    cx.on_release(move |_, cx| {
+                                        me.update(cx, |this, cx| {
+                                            if let Some(cr) = this.creator.as_mut() {
+                                                cr.dragging = None;
+                                            }
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                    })
+                                    .detach();
+                                    d.clone()
+                                })
+                            }
                         })
-                        .drag_over::<DragCell>(|s, _, _, _| s.border_color(c(PRIMARY)))
+                        // The bar sits on the side the cell will land: after the target when moving
+                        // down the list, before it when moving up.
+                        .drag_over::<DragCell>(move |s, d: &DragCell, _, _| {
+                            if d.0 == id {
+                                return s;
+                            }
+                            let s = s.bg(crate::theme::ta(crate::theme::ACCENT, 0.1));
+                            if d.1 < idx { s.border_r_4() } else { s.border_l_4() }.border_color(c(PRIMARY))
+                        })
                         .on_drop(cx.listener(
                             move |this, d: &DragCell, _, cx| this.creator_move(d.0, id, cx),
                         ))
@@ -1452,6 +1477,10 @@ impl EmojiPicker {
                                     .into_any_element(),
                             })
                     }))
+                    )
+                    .scale(scale)
+                    .opacity(fade)
+                    .shift(dx, dy)
                     .into_any_element(),
             );
         }
@@ -1939,29 +1968,33 @@ async fn upload_retrying(bytes: Arc<Vec<u8>>, icon: bool) -> Result<String, Stri
     Err(last)
 }
 
-/// A creator cell being dragged, drawn small under the pointer.
+/// A creator cell being dragged: the id, where it started, and its picture.
 #[derive(Clone)]
-pub struct DragCell(u64, Option<Arc<RenderImage>>);
+pub struct DragCell(u64, usize, Option<Arc<RenderImage>>);
 
 impl Render for DragCell {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .size(px(CELL_SIDE * 0.6))
+            .size(px(CELL_SIDE))
             .rounded(px(8.))
             .bg(ca(40, 40, 40, 0.92))
-            .opacity(0.9)
+            .border_1()
+            .border_color(white_a(0.18))
+            .shadow_lg()
+            .opacity(0.92)
             .flex()
             .items_center()
             .justify_center()
             .children(
-                self.1
+                self.2
                     .clone()
-                    .map(|p| img(gpui::ImageSource::Render(p)).size(px(CELL_SIDE * 0.42))),
+                    .map(|p| img(gpui::ImageSource::Render(p)).size(px(CELL_SIDE * 0.7))),
             )
     }
 }
 
 /// A square picture over the upload cap, shrunk (and re-encoded, frames and all) until it fits.
+#[cfg(test)]
 fn fit(bytes: Vec<u8>, side: u32) -> Result<Vec<u8>, String> {
     let whole = vector_core::image_crop::CropRect { x: 0, y: 0, w: side, h: side, sw: None, sh: None };
     crate::crop::crop_emoji(bytes, whole, MAX_EMOJI_BYTES)
