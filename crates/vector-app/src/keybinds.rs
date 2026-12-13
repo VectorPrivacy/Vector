@@ -312,6 +312,8 @@ pub struct Keymap {
     pub notice: Option<Notice>,
     /// The cheat sheet is open.
     pub sheet: bool,
+    /// What the settings page's field has typed.
+    pub filter: String,
 }
 
 const STORE_KEY: &str = "keybinds";
@@ -336,7 +338,7 @@ impl Keymap {
             };
             chords.insert(d.action, chord);
         }
-        let mut km = Keymap { chords, by_chord: HashMap::new(), recording: None, notice: None, sheet: false };
+        let mut km = Keymap { chords, by_chord: HashMap::new(), recording: None, notice: None, sheet: false, filter: String::new() };
         km.index();
         km
     }

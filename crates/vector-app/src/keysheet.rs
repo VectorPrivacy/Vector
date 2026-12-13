@@ -10,26 +10,26 @@ use crate::theme::*;
 /// One key: a rounded cap, the way it sits on a keyboard.
 fn cap(label: SharedString) -> gpui::Div {
     div()
-        .min_w(px(26.))
-        .h(px(26.))
-        .px(px(7.))
+        .min_w(px(22.))
+        .h(px(22.))
+        .px(px(6.))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(6.))
-        .bg(c(0x1b1c1d))
-        .border_1()
-        .border_color(c(0x333333))
-        .text_size(px(12.))
-        .line_height(px(16.))
+        .rounded(px(5.))
+        .bg(white_a(0.07))
+        .border_b_2()
+        .border_color(ca(0, 0, 0, 0.5))
+        .text_size(px(11.))
+        .line_height(px(14.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(c(0xffffff))
+        .text_color(white_a(0.85))
         .child(label)
 }
 
 /// A chord as its caps in a row.
 pub fn caps(chord: &Chord) -> gpui::Div {
-    div().flex().items_center().gap(px(4.)).children(chord.caps().into_iter().map(cap))
+    div().flex().items_center().gap(px(3.)).children(chord.caps().into_iter().map(cap))
 }
 
 /// The cheat sheet: every action with its keys as they are bound now. `close` runs on a click

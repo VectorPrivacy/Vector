@@ -582,6 +582,8 @@ pub struct Settings {
     pub langs: LangView,
     pub translate: TranslateView,
     pub keys: Rc<std::cell::RefCell<crate::keybinds::Keymap>>,
+    /// The Keybinds section's own filter field.
+    pub key_filter: Entity<TextInput>,
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
@@ -1513,49 +1515,59 @@ fn perf_choices(id: &'static str) -> &'static [crate::kit::Choice] {
 }
 
 /// Memory and Speed: each place Vector trades memory for speed, as this device chooses.
-/// Every shortcut with its keys: click one to record another, with a way back to the default.
+/// Every shortcut as a quiet row: click it to record another; reset and remove show on hover.
 fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
     use crate::keybinds::{DEFS, Group, Notice, Refusal};
     let km = s.keys.borrow();
     let act = |a: KeyAct| {
         let on = on.clone();
-        move |_: &gpui::ClickEvent, w: &mut Window, cx: &mut App| on(Act::Key(a), w, cx)
+        move |_: &gpui::ClickEvent, w: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            on(Act::Key(a), w, cx)
+        }
     };
-    let mut col = div().flex().flex_col().gap(px(4.)).child(
+    let all_default = km.all_default();
+    let mut col = div().flex().flex_col().child(
         div()
             .flex()
             .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .mb(px(8.))
-            .child(div().min_w_0().text_size(px(13.)).text_color(white_a(0.5)).child(t::keys_hint()))
+            .gap(px(8.))
+            .mb(px(6.))
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(180.))
+                    .h(px(34.))
+                    .px(px(12.))
                     .flex()
-                    .gap(px(8.))
-                    .child(small_button("keys-sheet", t::keys_show_sheet(), || Act::Key(KeyAct::Sheet), on))
-                    .child(
-                        div()
-                            .id("keys-reset-all")
-                            .h(px(32.))
-                            .px(px(14.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(6.))
-                            .border_1()
-                            .border_color(c(0x333333))
-                            .bg(c(0x262626))
-                            .text_size(px(12.))
-                            .text_color(c(0xffffff))
-                            .when(km.all_default(), |d| d.opacity(0.4))
-                            .when(!km.all_default(), |d| {
-                                d.cursor_pointer().hover(|d| d.bg(c(0x333333))).on_click(act(KeyAct::ResetAll))
-                            })
-                            .child(t::keys_reset_all()),
-                    ),
+                    .items_center()
+                    .rounded(px(8.))
+                    .bg(c(0x141414))
+                    .border_1()
+                    .border_color(c(0x262626))
+                    .child(s.key_filter.clone()),
+            )
+            .child(small_button("keys-sheet", t::keys_show_sheet(), || Act::Key(KeyAct::Sheet), on))
+            .child(
+                div()
+                    .id("keys-reset-all")
+                    .h(px(32.))
+                    .px(px(14.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(c(0x333333))
+                    .bg(c(0x262626))
+                    .text_size(px(12.))
+                    .text_color(c(0xffffff))
+                    .when(all_default, |d| d.opacity(0.4))
+                    .when(!all_default, |d| d.cursor_pointer().hover(|d| d.bg(c(0x333333))).on_click(act(KeyAct::ResetAll)))
+                    .child(t::keys_reset_all()),
             ),
-    );
+    )
+    .child(div().mb(px(6.)).text_size(px(13.)).text_color(white_a(0.4)).child(t::keys_hint()));
     if let Some(notice) = &km.notice {
         let (text, replace) = match notice {
             Notice::Conflict { chord, other, .. } => {
@@ -1571,12 +1583,10 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .items_center()
                 .justify_between()
                 .gap(px(10.))
-                .mb(px(8.))
+                .my(px(6.))
                 .p(px(12.))
                 .rounded(px(8.))
-                .bg(c(0x1b1c1d))
-                .border_1()
-                .border_color(c(0x333333))
+                .bg(c(0x171717))
                 .child(div().flex_1().min_w(px(180.)).text_size(px(13.)).text_color(c(0xffffff)).child(text))
                 .child(
                     div()
@@ -1587,76 +1597,119 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                 ),
         );
     }
+    let query = km.filter.trim().to_lowercase();
+    let mut shown = 0;
     for g in Group::ALL {
+        let rows: Vec<_> = DEFS
+            .iter()
+            .filter(|d| d.group == g)
+            .filter(|d| {
+                query.is_empty()
+                    || (d.label)().to_lowercase().contains(&query)
+                    || km.chord(d.action).is_some_and(|c| c.text().to_lowercase().contains(&query))
+            })
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
         col = col.child(
             div()
-                .mt(px(10.))
-                .mb(px(2.))
+                .mt(px(14.))
+                .mb(px(4.))
                 .text_size(px(12.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(white_a(0.45))
+                .text_color(white_a(0.4))
                 .child(g.label().to_uppercase()),
         );
-        for d in DEFS.iter().filter(|d| d.group == g) {
+        for d in rows {
+            shown += 1;
             let recording = km.recording == Some(d.action);
-            let chip = div()
-                .id(SharedString::from(format!("key-{}", d.id)))
-                .w(px(190.))
-                .h(px(32.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(if recording { c(crate::theme::ACCENT) } else { c(0x333333) })
-                .bg(c(0x171717))
-                .hover(|d| d.bg(c(0x222222)))
-                .cursor_pointer()
-                .on_click(act(KeyAct::Record(d.action)))
-                .child(if recording {
-                    div().text_size(px(12.)).text_color(c(crate::theme::ACCENT)).child(t::keys_press()).into_any_element()
-                } else if let Some(chord) = km.chord(d.action) {
-                    crate::keysheet::caps(chord).into_any_element()
-                } else {
-                    div().text_size(px(12.)).text_color(white_a(0.4)).child(t::keys_unbound()).into_any_element()
-                });
-            let small = |id: String, label: &'static str, tip: SharedString, show: bool, a: KeyAct| {
+            let group = SharedString::from(format!("key-row-{}", d.id));
+            let keys: AnyElement = if recording {
+                div()
+                    .text_size(px(12.))
+                    .text_color(white_a(0.7))
+                    .child(t::keys_press())
+                    .with_animation(
+                        SharedString::from(format!("key-pulse-{}", d.id)),
+                        gpui::Animation::new(std::time::Duration::from_millis(1100)).repeat().with_easing(gpui::ease_in_out),
+                        |d, t| d.opacity(0.35 + 0.65 * (1. - (2. * t - 1.).abs())),
+                    )
+                    .into_any_element()
+            } else if let Some(chord) = km.chord(d.action) {
+                crate::keysheet::caps(chord).into_any_element()
+            } else {
+                div().text_size(px(12.)).text_color(white_a(0.35)).child(t::keys_unbound()).into_any_element()
+            };
+            let hover_btn = |id: String, glyph: &'static str, tip: SharedString, show: bool, a: KeyAct| {
                 div()
                     .id(SharedString::from(id))
-                    .size(px(28.))
+                    .size(px(24.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .rounded(px(6.))
-                    .text_size(px(16.))
-                    .text_color(white_a(0.55))
+                    .text_size(px(14.))
+                    .text_color(white_a(0.5))
                     .tip(tip)
                     .when(!show, |d| d.invisible())
-                    .when(show, |d| d.cursor_pointer().hover(|d| d.bg(c(0x2a2a2a)).text_color(c(0xffffff))).on_click(act(a)))
-                    .child(label)
+                    .when(show, |d| d.cursor_pointer().hover(|d| d.bg(white_a(0.08)).text_color(c(0xffffff))).on_click(act(a)))
+                    .child(glyph)
             };
-            let row = div()
-                .min_h(px(40.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(10.))
-                .child(div().min_w_0().flex_shrink(1.).text_size(px(16.)).text_color(c(0xffffff)).child((d.label)()))
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        // i18n-exempt: glyphs
-                        .child(small(format!("key-reset-{}", d.id), "↺", t::keys_reset(), !km.is_default(d.action), KeyAct::Reset(d.action)))
-                        // i18n-exempt: glyphs
-                        .child(small(format!("key-clear-{}", d.id), "✕", t::keys_clear(), km.chord(d.action).is_some(), KeyAct::Clear(d.action)))
-                        .child(chip),
-                );
-            col = col.child(row);
+            let modified = !km.is_default(d.action);
+            col = col.child(
+                div()
+                    .id(SharedString::from(format!("key-{}", d.id)))
+                    .group(group.clone())
+                    .min_h(px(44.))
+                    .px(px(8.))
+                    .mx(px(-8.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .rounded(px(8.))
+                    .border_b_1()
+                    .border_color(c(0x1c1c1c))
+                    .cursor_pointer()
+                    .when(recording, |d| d.bg(white_a(0.04)))
+                    .hover(|d| d.bg(white_a(0.03)))
+                    .on_click(act(KeyAct::Record(d.action)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_shrink(1.)
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(15.))
+                            .text_color(c(0xffffff))
+                            .child((d.label)())
+                            .when(modified, |d| d.child(div().size(px(5.)).rounded_full().flex_shrink_0().bg(white_a(0.45)))),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .opacity(0.)
+                                    .group_hover(group.clone(), |d| d.opacity(1.))
+                                    // i18n-exempt: glyphs
+                                    .child(hover_btn(format!("key-reset-{}", d.id), "↺", t::keys_reset(), modified, KeyAct::Reset(d.action)))
+                                    // i18n-exempt: glyphs
+                                    .child(hover_btn(format!("key-clear-{}", d.id), "✕", t::keys_clear(), km.chord(d.action).is_some(), KeyAct::Clear(d.action))),
+                            )
+                            .child(div().min_w(px(120.)).flex().justify_end().child(keys)),
+                    ),
+            );
         }
+    }
+    if shown == 0 {
+        col = col.child(div().mt(px(16.)).text_size(px(14.)).text_color(white_a(0.45)).child(t::keys_no_match()));
     }
     col.into_any_element()
 }

@@ -20367,6 +20367,17 @@ impl VectorApp {
             langs: Default::default(),
             translate: self.translate_view.clone(),
             keys: self.keys.clone(),
+            key_filter: {
+                let filter = cx.new(|cx| TextInput::localised(t::keys_search, cx).with_look(settings_search_look(false)));
+                cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {
+                    app.keys.borrow_mut().filter = input.read(cx).text().to_owned();
+                    crate::pane::notify(&app.panes.settings, cx);
+                    cx.notify();
+                })
+                .detach();
+                self.keys.borrow_mut().filter.clear();
+                filter
+            },
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });

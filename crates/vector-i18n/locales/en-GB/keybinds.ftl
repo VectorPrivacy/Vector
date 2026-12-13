@@ -8,6 +8,8 @@ settings-section-keybinds = Keyboard Shortcuts
 
 keys-hint = Click a shortcut, then press the keys you want. Esc cancels. Typing a letter anywhere in a chat also jumps to the message box.
 keys-press = Press keys…
+keys-search = Search shortcuts
+keys-no-match = No shortcuts match.
 keys-unbound = Not set
 keys-clear = Remove shortcut
 keys-reset = Restore default
