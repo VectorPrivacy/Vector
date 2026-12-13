@@ -38,6 +38,11 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
   10 files of the listed types, 25 MB each. The member's client encrypts them and uploads to their
   own Blossom servers; `ix.files(id)` lists them and `bot.download_file(&file)` fetches and
   decrypts one.
+- **Radio groups, checkbox groups and checkboxes in forms.** `Component::radio`,
+  `Component::checkboxes` and `Component::checkbox`, with `ChoiceOption::new(label, value)`;
+  read the answers with `ix.picked(id)` and `ix.checked(id)`.
+- **Porting from Discord.** `docs/bots-from-discord.md` maps discord.py and discord.js onto the
+  SDK, and the `discord_patterns_bot` example ports four everyday patterns.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and

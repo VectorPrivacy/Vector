@@ -341,6 +341,43 @@ fn a_form_takes_files_of_its_types_within_its_counts() {
 }
 
 #[test]
+fn a_form_takes_one_radio_pick_a_bounded_set_of_ticks_and_a_checkbox() {
+    use super::bot::check_modal;
+    use interaction::{Field, FieldValue, FailReason};
+    let opts = |names: &[&str]| names.iter().map(|n| ChoiceOption::new(n.to_uppercase(), *n)).collect::<Vec<_>>();
+    let modal = Modal::new("prefs", "Settings")
+        .input("Theme", Component::radio("theme", opts(&["dark", "light"]), true))
+        .input("Ping me for", Component::checkboxes("pings", opts(&["news", "polls", "events"]), 1, 2))
+        .input("Show tips", Component::checkbox("tips", true));
+    assert!(validate_modal(&modal).is_ok(), "the builders make a valid form");
+    let one = Modal::new("x", "X").input("Pick", Component::radio("r", opts(&["only"]), true));
+    assert!(validate_modal(&one).is_err(), "a radio group needs two options");
+    let submit = |theme: &[&str], pings: &[&str], tips: bool| {
+        let values = |v: &[&str]| FieldValue::Values(v.iter().map(|x| (*x).into()).collect());
+        let mut ix = Interaction::new(InteractionKind::ModalSubmit, "prefs");
+        ix.fields = vec![
+            Field { custom_id: "theme".into(), value: values(theme) },
+            Field { custom_id: "pings".into(), value: values(pings) },
+            Field { custom_id: "tips".into(), value: FieldValue::Checked(tips) },
+        ];
+        ix
+    };
+    assert_eq!(check_modal(&modal, &submit(&["dark"], &["news", "events"], false)), Ok(()));
+    for (ix, why) in [
+        (submit(&["dark", "light"], &["news"], true), "one radio pick at most"),
+        (submit(&[], &["news"], true), "a required radio pick is missing"),
+        (submit(&["blue"], &["news"], true), "a radio value it doesn't offer"),
+        (submit(&["dark"], &[], true), "under the tick minimum"),
+        (submit(&["dark"], &["news", "polls", "events"], true), "over the tick maximum"),
+        (submit(&["dark"], &["news", "news"], true), "a tick twice"),
+    ] {
+        assert_eq!(check_modal(&modal, &ix), Err(FailReason::Invalid), "{why}");
+    }
+    let back = Modal::from_discord_json(&modal.to_discord_json()).unwrap();
+    assert_eq!(back, modal, "the form survives Discord's JSON");
+}
+
+#[test]
 fn a_private_command_carries_only_named_text_arguments() {
     use super::bot::check_command;
     use interaction::{Field, FieldValue, FailReason};

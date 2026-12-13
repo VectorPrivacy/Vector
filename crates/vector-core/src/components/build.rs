@@ -244,9 +244,37 @@ impl Component {
     pub fn file_upload(custom_id: impl Into<String>, min: u8, max: u8, types: &[&str]) -> Self {
         Component::FileUpload { id: 0, custom_id: s(custom_id), min_values: min, max_values: max, required: min > 0, file_types: types.iter().map(|t| (*t).into()).collect() }
     }
+    /// A modal's radio group: 2 to 10 options, one picked (or none, when not `required`).
+    pub fn radio(custom_id: impl Into<String>, options: impl IntoIterator<Item = ChoiceOption>, required: bool) -> Self {
+        Component::RadioGroup { id: 0, custom_id: s(custom_id), options: options.into_iter().collect(), required }
+    }
+    /// A modal's checkbox group: 1 to 10 options, `min` to `max` of them ticked. Required when
+    /// `min` is above 0.
+    pub fn checkboxes(custom_id: impl Into<String>, options: impl IntoIterator<Item = ChoiceOption>, min: u8, max: u8) -> Self {
+        Component::CheckboxGroup { id: 0, custom_id: s(custom_id), options: options.into_iter().collect(), min_values: min, max_values: max, required: min > 0 }
+    }
+    /// A modal's single checkbox, ticked to start with when `default`.
+    pub fn checkbox(custom_id: impl Into<String>, default: bool) -> Self {
+        Component::Checkbox { id: 0, custom_id: s(custom_id), default }
+    }
     /// A modal input with its label above it.
     pub fn label(label: impl Into<String>, description: Option<&str>, input: impl Into<Component>) -> Self {
         Component::Label { id: 0, label: s(label), description: description.map(Into::into), component: Box::new(input.into()) }
+    }
+}
+
+impl ChoiceOption {
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
+        ChoiceOption { label: s(label), value: s(value), ..Default::default() }
+    }
+    pub fn description(mut self, v: impl Into<String>) -> Self {
+        self.description = Some(s(v));
+        self
+    }
+    /// Picked or ticked when the form opens.
+    pub fn selected(mut self, on: bool) -> Self {
+        self.default = on;
+        self
     }
 }
 

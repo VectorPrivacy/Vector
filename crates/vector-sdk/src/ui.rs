@@ -171,6 +171,19 @@ impl Interaction {
         })
     }
 
+    /// What was picked in a modal's select, radio or checkbox group (empty when nothing was).
+    pub fn picked(&self, custom_id: &str) -> Vec<&str> {
+        self.fields().iter().find(|f| &*f.custom_id == custom_id).map_or_else(Vec::new, |f| match &f.value {
+            FieldValue::Values(v) => v.iter().map(|x| &**x).collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    /// Whether a modal's checkbox was ticked.
+    pub fn checked(&self, custom_id: &str) -> bool {
+        self.fields().iter().any(|f| &*f.custom_id == custom_id && f.value == FieldValue::Checked(true))
+    }
+
     /// The files attached to a form's file upload, already checked against it. Fetch one with
     /// [`VectorBot::download_file`](crate::VectorBot::download_file).
     pub fn files(&self, custom_id: &str) -> &[FileRef] {
