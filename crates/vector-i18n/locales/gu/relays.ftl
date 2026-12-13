@@ -1,0 +1,24 @@
+### gu: machine-drafted, awaiting review by native speakers.
+relay-mode-both = વાંચો અને લખો
+relay-mode-read = વાંચો
+relay-mode-write = લખો
+relay-mode-read-only = ફક્ત વાંચન
+relay-mode-write-only = ફક્ત લેખન
+relay-add-title = રિલે ઉમેરો
+relay-add-inside = આ રિલે પર ફક્ત { $network } વાપરનારા લોકો તમને મોકલી શકે.
+relay-add = ઉમેરો
+relay-seconds-ago = { $seconds } સેકન્ડ પહેલાં
+relay-minutes-ago = { $minutes } મિનિટ પહેલાં
+relay-no-activity = હજી કોઈ પ્રવૃત્તિ નોંધાઈ નથી
+relay-enable = ચાલુ કરો
+relay-disable = નિષ્ક્રિય કરો
+relay-ping = પિંગ
+relay-last-check = છેલ્લી ચકાસણી
+relay-mode = મોડ
+relay-activity = તાજેતરની પ્રવૃત્તિ
+relay-copy-logs = લૉગ ક્લિપબોર્ડ પર કૉપિ કરો
+relay-disconnected = કનેક્ટ નથી
+relay-exists = રિલે પહેલેથી છે
+relay-not-found = રિલે મળ્યો નહીં
+relay-is-default = ડિફૉલ્ટ રિલેને કસ્ટમ રિલે તરીકે ઉમેરી શકાતો નથી
+relay-not-default = ડિફૉલ્ટ રિલે નથી

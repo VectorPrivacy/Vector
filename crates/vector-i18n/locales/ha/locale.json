@@ -1,0 +1,79 @@
+{
+  "dates": {
+    "am_pm": [
+      "SF",
+      "YM"
+    ],
+    "date_time": "{0}, {1}",
+    "hour12": false,
+    "months": [
+      "Janairu",
+      "Faburairu",
+      "Maris",
+      "Afirilu",
+      "Mayu",
+      "Yuni",
+      "Yuli",
+      "Agusta",
+      "Satumba",
+      "Oktoba",
+      "Nuwamba",
+      "Disamba"
+    ],
+    "months_short": [
+      "Jan",
+      "Fab",
+      "Mar",
+      "Afi",
+      "May",
+      "Yun",
+      "Yul",
+      "Agu",
+      "Sat",
+      "Okt",
+      "Nuw",
+      "Dis"
+    ],
+    "patterns": [
+      "y-MM-dd",
+      "y-MM-dd",
+      "d MMM, y",
+      "d MMMM, y",
+      "EEEE d MMMM, y",
+      "MMM d",
+      "EEE, MMM d",
+      "y MMM d, EEE",
+      "EEE"
+    ],
+    "times": [
+      "h:mm a",
+      "h:mm:ss a",
+      "HH:mm",
+      "HH:mm:ss"
+    ],
+    "week_start": 1,
+    "weekdays": [
+      "Lahadi",
+      "Litinin",
+      "Talata",
+      "Laraba",
+      "Alhamis",
+      "Jummaʼa",
+      "Asabar"
+    ],
+    "weekdays_short": [
+      "Lah",
+      "Lit",
+      "Tal",
+      "Lar",
+      "Alh",
+      "Jum",
+      "Asa"
+    ]
+  },
+  "decimal": ".",
+  "group": ",",
+  "list_last": ", da ",
+  "list_pair": " da ",
+  "list_sep": ", "
+}
