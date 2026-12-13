@@ -1627,13 +1627,37 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
             let group = SharedString::from(format!("key-row-{}", d.id));
             let keys: AnyElement = if recording {
                 div()
-                    .text_size(px(12.))
-                    .text_color(white_a(0.7))
+                    .id(SharedString::from(format!("key-pill-{}", d.id)))
+                    .h(px(22.))
+                    .pl(px(8.))
+                    .pr(px(3.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .text_size(px(11.))
+                    .text_color(white_a(0.75))
                     .child(t::keys_press())
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("key-cancel-{}", d.id)))
+                            .size(px(16.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .text_color(white_a(0.5))
+                            .hover(|d| d.bg(white_a(0.1)).text_color(c(0xffffff)))
+                            .cursor_pointer()
+                            .on_click(act(KeyAct::Record(d.action)))
+                            // i18n-exempt: glyph
+                            .child("✕"),
+                    )
                     .with_animation(
                         SharedString::from(format!("key-pulse-{}", d.id)),
                         gpui::Animation::new(std::time::Duration::from_millis(1100)).repeat().with_easing(gpui::ease_in_out),
-                        |d, t| d.opacity(0.35 + 0.65 * (1. - (2. * t - 1.).abs())),
+                        |d, t| d.border_color(white_a(0.12 + 0.3 * (1. - (2. * t - 1.).abs()))),
                     )
                     .into_any_element()
             } else if let Some(chord) = km.chord(d.action) {
@@ -1672,7 +1696,6 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                     .border_b_1()
                     .border_color(c(0x1c1c1c))
                     .cursor_pointer()
-                    .when(recording, |d| d.bg(white_a(0.04)))
                     .hover(|d| d.bg(white_a(0.03)))
                     .on_click(act(KeyAct::Record(d.action)))
                     .child(
@@ -1697,6 +1720,7 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                                 div()
                                     .flex()
                                     .opacity(0.)
+                                    .when(recording, |d| d.hidden())
                                     .group_hover(group.clone(), |d| d.opacity(1.))
                                     // i18n-exempt: glyphs
                                     .child(hover_btn(format!("key-reset-{}", d.id), "↺", t::keys_reset(), modified, KeyAct::Reset(d.action)))
