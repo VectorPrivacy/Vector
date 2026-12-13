@@ -801,6 +801,34 @@ impl AudioReader {
         self.eof = false;
     }
 
+    /// The samples for `from..to` ms at the track's rate, silence where the file has none. Reading
+    /// stops at the first frame past `to`, so a window costs its own length.
+    pub fn window(&mut self, from: u64, to: u64) -> Vec<f32> {
+        let rate = self.rate as f64;
+        let (from_s, to_s) = (from as f64 / 1000., to as f64 / 1000.);
+        self.seek(from);
+        let mut raw = Vec::new();
+        let mut begin = None;
+        loop {
+            let held = raw.len();
+            let Some(ts) = self.next(&mut raw) else { break };
+            let start = *begin.get_or_insert(ts.unwrap_or(from_s));
+            let at = ts.unwrap_or(start + held as f64 / rate);
+            if at >= to_s {
+                break;
+            }
+        }
+        let begin: f64 = begin.unwrap_or(from_s);
+        let want = ((to_s - from_s) * rate) as usize;
+        let mut out = Vec::with_capacity(want);
+        // A file whose sound starts after `from` is silent until then.
+        out.resize(((begin - from_s).max(0.) * rate) as usize, 0.);
+        let skip = (((from_s - begin).max(0.)) * rate) as usize;
+        out.extend(raw.iter().skip(skip).take(want.saturating_sub(out.len())));
+        out.truncate(want);
+        out
+    }
+
     /// The next frame's samples onto `out`, with its time in seconds where it has one; None at the end.
     pub fn next(&mut self, out: &mut Vec<f32>) -> Option<Option<f64>> {
         loop {

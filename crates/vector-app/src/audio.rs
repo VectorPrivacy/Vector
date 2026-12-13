@@ -724,6 +724,7 @@ impl Audio {
     pub fn on_event(&mut self, name: &str, v: &serde_json::Value) -> Option<String> {
         if name == "whisper_download_progress" {
             let pct = v.get("progress").and_then(|p| p.as_f64()).unwrap_or(0.) as u32;
+            crate::captions::model_progress(pct);
             if self.transcripts.download.as_ref().is_some_and(|d| d.until.is_none()) {
                 self.transcripts.progress(pct);
             }

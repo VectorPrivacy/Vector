@@ -19,6 +19,8 @@ fn setting(key: &str) -> Option<String> {
 /// The account's chosen model, and whether voice notes are read into the reader's language.
 pub fn choice() -> (String, bool) {
     let model = setting("whisper_model_name").unwrap_or_else(|| DEFAULT_MODEL.to_string());
+    #[cfg(feature = "devctl")]
+    let model = std::env::var("VECTOR_WHISPER_MODEL").unwrap_or(model);
     let translate = setting("whisper_auto_translate").as_deref() == Some("true");
     (model, translate)
 }
@@ -95,6 +97,8 @@ fn device_mb() -> u64 {
 }
 
 pub fn set(key: &'static str, value: impl ToString) {
+    #[cfg(not(target_family = "wasm"))]
+    crate::captions::touch();
     let _ = vector_core::db::settings::set_sql_setting(key.to_string(), value.to_string());
 }
 
@@ -162,6 +166,24 @@ async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::Tran
 #[cfg(target_family = "wasm")]
 async fn run(model: &str, translate: bool, audio: Audio) -> Result<whisper::TranscriptionResult, String> {
     whisper::transcribe(model, translate, audio).await
+}
+
+/// One window of a longer recording as captions read it: 16 kHz mono samples, the language once
+/// known, Whisper's own English where asked, and a flag that stops the pass early. Half the cores, so the video keeps the rest.
+#[cfg(not(target_family = "wasm"))]
+pub async fn window(
+    model: String,
+    pcm: Vec<f32>,
+    language: Option<String>,
+    english: bool,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<whisper::TranscriptionResult, String> {
+    let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2)) as i32;
+    let w = whisper::Window { language, threads: Some(threads), cancel: Some(cancel) };
+    let app = app()?;
+    let r = whisper::transcribe_window(&app, &model, english, pcm, w).await.map_err(|e| e.to_string());
+    linger();
+    r
 }
 
 /// Transcribe a file, downloading the model first if it isn't here.

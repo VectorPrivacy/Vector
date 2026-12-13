@@ -329,6 +329,34 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 eprintln!("[devctl] wdelete: {}", crate::backend::transcribe::delete(model).await); // i18n-exempt: dev log
             });
         }
+        // cc:on|off|translate|asis|size:<s>|bg:<b>|spoken:<code|auto>: this device's caption preferences;
+        // ccstate: what each clip's track holds.
+        "cc" => {
+            use crate::captions::{Background, Size, set};
+            match rest {
+                "on" => set(|p| p.on = true),
+                "off" => set(|p| p.on = false),
+                "translate" => set(|p| p.translate = true),
+                "asis" => set(|p| p.translate = false),
+                r => {
+                    if let Some(v) = r.strip_prefix("size:") {
+                        if let Some(sz) = Size::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(v)) {
+                            set(|p| p.size = sz);
+                        }
+                    } else if let Some(v) = r.strip_prefix("bg:") {
+                        if let Some(b) = Background::ALL.into_iter().find(|b| format!("{b:?}").eq_ignore_ascii_case(v)) {
+                            set(|p| p.background = b);
+                        }
+                    } else if let Some(v) = r.strip_prefix("spoken:") {
+                        set(|p| p.spoken = Some(v.to_string()).filter(|v| v != "auto"));
+                    } else if let Some(v) = r.strip_prefix("to:") {
+                        crate::backend::translate::set_target(v);
+                    }
+                }
+            }
+            answer(json!(format!("{:?}", crate::captions::prefs())));
+        }
+        "ccstate" => answer(crate::captions::dev_state()),
         "wmodels" => answer(json!(crate::backend::transcribe::models().iter().map(|m| json!([m.name, m.downloaded])).collect::<Vec<_>>())),
         // The app's own quit, as the menu's Quit runs it.
         "quit" => cx.quit(),

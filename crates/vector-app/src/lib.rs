@@ -180,6 +180,8 @@ mod t;
 mod texttime;
 mod theme;
 mod timeline;
+mod captions;
+mod captionview;
 mod transcript;
 mod translation;
 mod wallpaper;

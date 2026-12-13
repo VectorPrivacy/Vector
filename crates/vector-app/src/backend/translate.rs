@@ -274,6 +274,7 @@ pub fn target() -> String {
 
 pub fn set_target(lang: &str) {
     super::device::set(TARGET_KEY, lang);
+    crate::captions::touch();
 }
 
 /// Every language the Firefox models read.

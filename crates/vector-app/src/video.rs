@@ -16,6 +16,7 @@ use crate::pic::img;
 use vector_media::audio_engine::AudioInput;
 
 use crate::audio::AudioInputSpec;
+use crate::captionview::{Cc, CcAct, Page};
 use crate::theme::*;
 
 pub const EXTENSIONS: &[&str] = &["mp4", "webm", "mov", "mkv", "m4v"];
@@ -65,6 +66,8 @@ pub enum Act {
     LevelHover(usize, bool),
     /// Into a window of its own, or that window to the front.
     PopOut,
+    /// Captions: the buttons and their panel.
+    Captions(CcAct),
 }
 
 pub enum Work {
@@ -180,6 +183,7 @@ pub struct Clip {
     still: Option<Instant>,
     /// Since when it has been loading: a wait too short to notice shows no spinner.
     waiting: Option<Instant>,
+    pub(crate) cc: Cc,
 }
 
 impl Default for Clip {
@@ -202,6 +206,7 @@ impl Default for Clip {
             scrub: None,
             still: None,
             waiting: None,
+            cc: Cc::default(),
         }
     }
 }
@@ -248,6 +253,7 @@ impl Clip {
     fn controls(&self) -> bool {
         !self.playing
             || self.scrub.is_some()
+            || self.cc.page.is_some()
             || self.level_open()
             || (self.hovered && self.moved.is_some_and(|t| t.elapsed() < IDLE))
     }
@@ -340,9 +346,25 @@ impl Videos {
 
     /// Returns true when this started a clip, so other sound stops.
     pub fn act(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
+        let sync = matches!(act, Act::Toggle | Act::Seek(_, true) | Act::Speed | Act::Captions(_));
+        let held = if sync { input.clone() } else { None };
+        let started = self.act_inner(att, input, act);
+        if sync {
+            self.cc_sync(att, held);
+        }
+        started
+    }
+
+    fn act_inner(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
         let scale = self.scale.max(1.);
         match act {
             Act::Toggle => {
+                // A click on the picture shuts an open panel rather than playing.
+                if let Some(c) = self.clips.get_mut(att)
+                    && c.cc.page.take().is_some()
+                {
+                    return false;
+                }
                 let playing = self.clips.get(att).is_some_and(|c| c.playing || c.loading);
                 if playing {
                     self.pause(att);
@@ -439,6 +461,109 @@ impl Videos {
                 false
             }
             Act::PopOut => false,
+            Act::Captions(a) => {
+                self.captions_act(att, a);
+                false
+            }
+        }
+    }
+
+    fn captions_act(&mut self, att: &str, a: CcAct) {
+        use crate::captions::set;
+        let Some(c) = self.clips.get_mut(att) else { return };
+        match a {
+            CcAct::Toggle => set(|p| p.on = !p.on),
+            CcAct::Panel => c.cc.page = if c.cc.page.is_some() { None } else { Some(Page::Main) },
+            CcAct::Page(p) => c.cc.page = Some(p),
+            CcAct::Size(s) => {
+                set(|p| p.size = s);
+                c.cc.page = Some(Page::Main);
+            }
+            CcAct::Background(b) => {
+                set(|p| p.background = b);
+                c.cc.page = Some(Page::Main);
+            }
+            CcAct::Translate(to) => {
+                if let Some(l) = &to {
+                    crate::backend::translate::set_target(l);
+                }
+                set(|p| p.translate = to.is_some());
+                c.cc.page = Some(Page::Main);
+            }
+            CcAct::Retry => {
+                crate::captions::clear_slow();
+                c.cc.page = None;
+            }
+            CcAct::Spoken(l) => {
+                set(|p| p.spoken = l);
+                c.cc.page = Some(Page::Main);
+            }
+        }
+    }
+
+    /// Captions heard for a clip while they are on and it plays; the worker leaves with them.
+    fn cc_sync(&mut self, att: &str, input: Option<AudioInputSpec>) {
+        let prefs = crate::captions::prefs();
+        let Some(c) = self.clips.get_mut(att) else { return };
+        if !prefs.on {
+            c.cc.worker = None;
+            return;
+        }
+        let Some(info) = c.info.as_ref().filter(|i| i.audio) else { return };
+        if c.cc.worker.as_ref().is_some_and(|w| w.finished()) {
+            c.cc.worker = None;
+        }
+        c.cc.slow = crate::captions::effective_model(&crate::backend::transcribe::choice().0).is_none();
+        if c.cc.slow {
+            return;
+        }
+        #[cfg(not(target_family = "wasm"))]
+        if c.cc.worker.is_none()
+            && let Some(input) = input
+        {
+            let track = crate::captions::track(att);
+            let pos = c.position();
+            let here = c.playing
+                || c.loading
+                || c.play.is_some()
+                || !track.covers(pos)
+                || (prefs.translate && track.at(pos, true).is_none() && track.at(pos, false).is_some());
+            if !here {
+                return;
+            }
+            c.cc.track = Some(track.clone());
+            c.cc.ask_at = None;
+            c.cc.worker = Some(crate::captions::Worker::start(track, info.duration, move || caption_sound(&input), crate::captions::Models));
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = (info, input);
+    }
+
+    /// Hands the worker where the clip stands, and asks for a redraw when its cues changed.
+    fn cc_feed(c: &mut Clip, want: &mut impl FnMut(Duration)) {
+        if c.cc.worker.is_none() && c.cc.track.is_none() && c.cc.page.is_none() {
+            return;
+        }
+        let seq = crate::captions::seq();
+        if c.cc.ask_at != Some(seq) {
+            let p = crate::captions::prefs();
+            c.cc.ask = crate::captions::Ask { target: p.translate.then(crate::backend::translate::target), spoken: p.spoken };
+            c.cc.ask_at = Some(seq);
+            c.cc.slow = crate::captions::effective_model(&crate::backend::transcribe::choice().0).is_none();
+        }
+        let (pos, speed, playing) = (c.position(), c.speed, c.playing || c.loading);
+        if let Some(w) = &c.cc.worker {
+            w.feed(pos, speed, playing, c.cc.ask.clone());
+        }
+        if let Some(t) = &c.cc.track {
+            let s = t.seq();
+            if s != c.cc.seen.0 || seq != c.cc.seen.1 {
+                c.cc.seen = (s, seq);
+                want(Duration::ZERO);
+            }
+            if matches!(t.phase(), crate::captions::Phase::Working | crate::captions::Phase::Model | crate::captions::Phase::Fetching) {
+                want(Duration::from_millis(250));
+            }
         }
     }
 
@@ -674,6 +799,7 @@ impl Videos {
                 want(Duration::ZERO);
             }
             c.waiting = if c.loading { c.waiting.or_else(|| Some(Instant::now())) } else { None };
+            Self::cc_feed(c, &mut want);
             let gain = c.gain();
             let Some(p) = &mut c.play else { continue };
             let duration = c.info.as_ref().map_or(0, |i| i.duration);
@@ -1014,6 +1140,39 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
     })
 }
 
+/// A clip's sound as captions read it: 16 kHz mono from any moment.
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+struct Hearing(ff::AudioReader);
+
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+impl crate::captions::Sound for Hearing {
+    fn read(&mut self, from: u64, to: u64) -> Vec<f32> {
+        let rate = self.0.rate();
+        let raw = self.0.window(from, to);
+        if rate == 16_000 {
+            return raw;
+        }
+        if rate % 16_000 == 0 {
+            let n = (rate / 16_000) as usize;
+            return raw.chunks(n).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+        }
+        crate::simd::audio::linear_resample_mono(&raw, rate, 16_000)
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn caption_sound(input: &AudioInputSpec) -> Result<Box<dyn crate::captions::Sound>, String> {
+    #[cfg(feature = "video")]
+    {
+        return Ok(Box::new(Hearing(ff::AudioReader::open(&input.open()?)?)));
+    }
+    #[cfg(not(feature = "video"))]
+    {
+        let _ = input;
+        Err("no decoder".into()) // i18n-exempt: developer error
+    }
+}
+
 /// A track decoded whole stops here (half an hour at 48 kHz): its container's duration can lie.
 const WHOLE_MAX_SAMPLES: usize = 48_000 * 60 * 30;
 
@@ -1172,6 +1331,9 @@ mod ff {
             0
         }
         pub fn seek(&mut self, _: u64) {}
+        pub fn window(&mut self, _: u64, _: u64) -> Vec<f32> {
+            Vec::new()
+        }
         pub fn next(&mut self, _: &mut Vec<f32>) -> Option<Option<f64>> {
             None
         }
@@ -1212,6 +1374,8 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let (top, bottom) = (px(radius.0), px(radius.1));
     let info = clip.info.as_ref();
     let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));
+    #[cfg(feature = "devctl")]
+    let w = std::env::var("VECTOR_VIDEO_W").ok().and_then(|v| v.parse().ok()).unwrap_or(w);
     let picture = clip.picture();
     let duration = info.map_or(0, |i| i.duration);
     let pos = clip.position().min(duration);
@@ -1230,6 +1394,11 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let o9 = on.clone();
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
     let narrow_level = w < 380. && info.is_some_and(|i| i.audio);
+    let cc_able = crate::captions::available() && info.is_some_and(|i| i.audio);
+    // Where the bar has room the captions sit in it; else at the picture's top right.
+    let cc_in_bar = cc_able && w >= 420.;
+    let prefs = crate::captions::prefs();
+    let cc_buttons = || crate::captionview::buttons(id, prefs.on, clip.cc.page.is_some(), clip.cc.slow, &on);
     let button = |icon: &'static str, key: &'static str, label: SharedString, act: Act, on: OnAct| {
         div()
             .id(SharedString::from(format!("{key}-{id}")))
@@ -1373,6 +1542,10 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                 .when(extra.pop && w >= 220., |d| {
                     d.child(button("ui/media-popout.svg", "vpop", crate::t::media_pop_out(), Act::PopOut, o9))
                 })
+                .when(cc_in_bar, |d| {
+                    let (a, b) = cc_buttons();
+                    d.child(a).child(b)
+                })
                 .child(button(
                     if full { "ui/video-exit-full.svg" } else { "ui/video-full.svg" },
                     "vfull",
@@ -1409,6 +1582,20 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
             .justify_center()
             .child(div().size(px(36.)).child(crate::attachments::spinner(36., 3., 1., 0.25, white_a(0.2 * spun), white_a(spun))))
     });
+    let cc_bottom = if shown { 52. } else { 14. };
+    let cc_line = cc_able.then(|| match clip.cc.line(pos, &prefs) {
+        Some(line) => Some(crate::captionview::overlay(line.into(), w, h, cc_bottom, &prefs)),
+        None => clip.cc.status(pos, &prefs, true).map(|t| crate::captionview::note(t, cc_bottom)),
+    });
+    let cc_corner = (cc_able && !cc_in_bar && shown).then(|| {
+        let (a, b) = cc_buttons();
+        div().absolute().top(px(8.)).right(px(8.)).flex().gap(px(2.)).p(px(2.)).rounded(px(18.)).bg(gpui::black().opacity(0.45)).child(a).child(b)
+    });
+    let cc_panel = clip.cc.page.filter(|_| cc_able && shown).map(|page| {
+        let heard = clip.cc.track.as_ref().and_then(|t| t.language());
+        let panel = crate::captionview::panel(id, page, &prefs, heard.as_deref(), clip.cc.slow, (h - 70.).max(120.), &on);
+        div().absolute().right(px(8.)).when(cc_in_bar, |d| d.bottom(px(52.))).when(!cc_in_bar, |d| d.top(px(46.))).child(panel)
+    });
     div()
         .id(SharedString::from(format!("video-{id}")))
         .relative()
@@ -1429,7 +1616,10 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         .children(picture.map(|p| img(p).size_full().object_fit(ObjectFit::Contain).rounded_t(top).rounded_b(bottom)))
         .children(veil)
         .children(spin)
+        .children(cc_line.flatten())
         .when(shown, |d| d.child(bar))
+        .children(cc_corner)
+        .children(cc_panel)
         .into_any_element()
 }
 

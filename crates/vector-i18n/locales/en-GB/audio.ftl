@@ -58,3 +58,33 @@ transcript-language = Language Detected:
 transcript-none = No transcription available
 video-sound-stopped = The sound stopped loading
 viewer-scroll-zoom = Scroll to zoom
+
+## Captions over a video
+
+# The button that turns captions on or off, and the heading of their settings.
+captions-toggle = Captions
+captions-settings = Caption settings
+captions-translate = Translate
+captions-translate-off = Off
+captions-spoken = Spoken language
+captions-auto = Auto-detect
+# $language is the language heard in the video.
+captions-auto-heard = Auto-detect ({ $language })
+captions-size = Size
+captions-size-small = Small
+captions-size-medium = Medium
+captions-size-large = Large
+captions-size-huge = Huge
+captions-background = Background
+captions-bg-clear = None
+captions-bg-shaded = Shaded
+captions-bg-solid = Solid
+captions-back = Back
+# Shown over the video while the first captions are being made.
+captions-loading = Listening...
+# Shown over the video while the speech model downloads. $percent is from 0 to 100.
+captions-model = Getting the speech model... { $percent }%
+captions-fetching = Getting the translation...
+captions-unavailable = Captions are not available for this video
+captions-slow = Captions can't keep up on this device
+captions-retry = Try captions again

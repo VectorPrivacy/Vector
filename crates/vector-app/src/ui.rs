@@ -1995,7 +1995,7 @@ impl VectorApp {
             }
         }
         // Fixtures: VECTOR_EMBED_VIDEO=idle|loading|failed|ready|preview|grid|stream gives the video embed a file of its
-        // own, in that state.
+        // own, in that state (`VECTOR_EMBED_CLIP=<path>` swaps the ready file).
         if let Ok(state) = std::env::var("VECTOR_EMBED_VIDEO") {
             let url = "https://cdn.example.org/vector-tour.mp4".to_string();
             if let Some((_, v)) = app.store.borrow_mut().fixture_embeds.iter_mut().find(|(_, v)| v["class"] == "video") {
@@ -2008,7 +2008,9 @@ impl VectorApp {
                 v["media"][1] = serde_json::json!({ "url": "https://cdn.example.org/tile.mp4", "is_video": true, "width": 480, "height": 640, "size": 48_000_000u64, "duration": 12.0, "poster": "media/portrait.png", "sha256": null, "fallbacks": [] });
             }
             use crate::embeds::VideoState;
-            let clip = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4"));
+            let clip = std::env::var_os("VECTOR_EMBED_CLIP")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4")));
             let mut media = app.media.borrow_mut();
             match state.as_str() {
                 "loading" => drop(media.embed_videos.insert(url, VideoState::Loading(42))),

@@ -27,6 +27,29 @@ static WHISPER_CTX_CACHE: Mutex<Option<CachedWhisperCtx>> = Mutex::new(None);
 /// milliseconds, and lets go of the context.
 pub static WHISPER_ABORT: AtomicBool = AtomicBool::new(false);
 
+/// The flag that stops the window being read now; set while the cache lock is held.
+static ACTIVE_CANCEL: Mutex<Option<std::sync::Arc<AtomicBool>>> = Mutex::new(None);
+
+struct ActiveCancel;
+impl ActiveCancel {
+    fn set(flag: Option<std::sync::Arc<AtomicBool>>) -> Self {
+        *ACTIVE_CANCEL.lock().unwrap_or_else(|e| e.into_inner()) = flag;
+        ActiveCancel
+    }
+}
+impl Drop for ActiveCancel {
+    fn drop(&mut self) {
+        *ACTIVE_CANCEL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+/// whisper-rs hands a callback's state to the trampoline as the closure type itself, which only a
+/// closure with no state survives: this reads its flags from statics.
+fn aborted() -> bool {
+    WHISPER_ABORT.load(Ordering::Relaxed)
+        || ACTIVE_CANCEL.try_lock().is_ok_and(|g| g.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)))
+}
+
 /// Weights and GPU buffers stay resident only through a burst of use.
 const WHISPER_CTX_TTL: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 
@@ -273,7 +296,25 @@ fn has_repetition_loop(sections: &[TranscriptionSection]) -> bool {
     false
 }
 
+/// How a window of a longer recording is read (live captions): the language already known, fewer
+/// threads so playback keeps its cores, and a flag that stops the pass at its next check.
+pub struct Window {
+    pub language: Option<String>,
+    pub threads: Option<i32>,
+    pub cancel: Option<std::sync::Arc<AtomicBool>>,
+}
+
 pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    transcribe_in(handle, model_name, translate, audio, None).await
+}
+
+/// [`transcribe`] for one window of a longer recording: no retry passes (a window that loops is
+/// dropped), and silence between sentences is left unwritten.
+pub async fn transcribe_window<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Window) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    transcribe_in(handle, model_name, translate, audio, Some(window)).await
+}
+
+async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     use std::time::Instant;
     let t_total = Instant::now();
 
@@ -358,12 +399,16 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
     let cached = cache_guard.as_mut().unwrap();
 
     // --- Phase 3: Parameter setup ---
+    let windowed = window.is_some();
+    let language = window.as_ref().and_then(|w| w.language.clone());
+    // The cache lock is held to the end, so this window is the only one that can be cancelled.
+    let cancel_guard = ActiveCancel::set(window.as_ref().and_then(|w| w.cancel.clone()));
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
+    params.set_abort_callback_safe(aborted);
     params.set_print_realtime(false);
     params.set_print_progress(false);
     params.set_print_timestamps(true);
-    params.set_language(Some("auto"));
+    params.set_language(Some(language.as_deref().unwrap_or("auto")));
     params.set_token_timestamps(true);
     params.set_max_len(30);
     params.set_split_on_word(true);
@@ -377,7 +422,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
         params.set_single_segment(true);
     }
 
-    let n_threads = whisper_threads();
+    let n_threads = window.as_ref().and_then(|w| w.threads).unwrap_or_else(whisper_threads);
     params.set_n_threads(n_threads);
 
     // ACFT models support dynamic audio_ctx: encoder processes only actual audio
@@ -453,7 +498,9 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
             };
 
             let trimmed = segment.trim();
-            if !trimmed.is_empty() &&
+            // Music and room noise between sentences: Whisper writes stock phrases over them.
+            let silent = windowed && seg.no_speech_probability() > 0.6 && avg_prob < 0.6;
+            if !silent && !trimmed.is_empty() &&
                !trimmed.eq(",") &&
                !trimmed.eq(".") &&
                !trimmed.eq("[BLANK_AUDIO]") {
@@ -478,6 +525,9 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
         if has_repetition_loop(&sections) {
             println!("[Whisper]   repetition loop detected — overriding confidence to 0%");
             overall = 0.0;
+            if windowed {
+                sections.clear();
+            }
         }
 
         (sections, overall, lang_str, language)
@@ -493,7 +543,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
     let mut retries_used = 0;
 
     // Retry if confidence is too low (includes repetition-detected = 0%)
-    if overall_confidence < MIN_CONFIDENCE && !sections.is_empty() {
+    if overall_confidence < MIN_CONFIDENCE && !sections.is_empty() && !windowed {
         // Retry 1: beam search (explores multiple hypotheses, breaks repetition loops)
         // Retry 2: beam search + elevated temperature (more sampling diversity)
         let retry_configs: [(i32, f32); 2] = [(5, 0.0), (5, 0.6)];
@@ -510,7 +560,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
             let mut retry_params = FullParams::new(
                 SamplingStrategy::BeamSearch { beam_size, patience: 1.0 }
             );
-            retry_params.set_abort_callback_safe(|| WHISPER_ABORT.load(Ordering::Relaxed));
+            retry_params.set_abort_callback_safe(aborted);
             retry_params.set_print_realtime(false);
             retry_params.set_print_progress(false);
             retry_params.set_print_timestamps(true);
@@ -570,6 +620,7 @@ pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tra
     }
 
     // Release the cache lock — inference is done
+    drop(cancel_guard);
     drop(cache_guard);
 
     // --- Timing summary ---
