@@ -747,6 +747,11 @@ impl MetalRenderer {
         true
     }
 
+    /// Whether a frame was drawn in the last `span`.
+    pub fn drew_within(&self, span: std::time::Duration) -> bool {
+        self.last_draw.is_some_and(|at| at.elapsed() < span)
+    }
+
     /// A frame is coming to a window whose pool was let go: restore the size and take the first
     /// drawable on another thread while GPUI lays the frame out.
     pub fn prewarm(&mut self) {

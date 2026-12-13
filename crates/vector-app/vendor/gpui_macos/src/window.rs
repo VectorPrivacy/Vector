@@ -654,6 +654,8 @@ enum FrameSource {
 struct MacWindowState {
     handle: AnyWindowHandle,
     path_release_pending: bool,
+    /// [`shed_out_of_sight`] is waiting.
+    shed_pending: bool,
     /// A frame was drawn while the window was out of sight and not shown: present once it is back.
     unpresented: bool,
     /// The last input or activation: a window someone is using is drawn whatever AppKit says
@@ -1132,6 +1134,7 @@ impl MacWindow {
             let state = Rc::new(Mutex::new(MacWindowState {
                 handle,
                 path_release_pending: false,
+                shed_pending: false,
                 unpresented: false,
                 last_touch: None,
                 hidden: false,
@@ -2033,6 +2036,7 @@ impl PlatformWindow for MacWindow {
                 let began = std::time::Instant::now();
                 // Drawn and presented in the transaction that orders the window in, so the
                 // compositor never shows what the layer held from before it was hidden.
+                lock.hidden = false;
                 lock.last_touch = Some(std::time::Instant::now());
                 lock.renderer.prewarm();
                 if let Some(mut callback) = lock.request_frame_callback.take() {
@@ -2043,7 +2047,6 @@ impl PlatformWindow for MacWindow {
                     lock.request_frame_callback = Some(callback);
                     lock.renderer.set_presents_with_transaction(false);
                 }
-                lock.hidden = false;
                 lock.unpresented = false;
                 let window = lock.native_window;
                 drop(lock);
@@ -2245,15 +2248,24 @@ impl PlatformWindow for MacWindow {
     fn draw(&self, scene: &gpui::Scene) {
         let mut this = self.0.lock();
         this.link_idle.drew();
+        let in_sight = this.native_window().occlusionState().contains(NSWindowOcclusionState::Visible);
+        // Ordered out: `show` draws before the window is back.
+        if this.hidden {
+            this.unpresented = true;
+            return;
+        }
         // Out of sight (covered, minimised, another Space, the display asleep or the session
         // locked) the compositor may hold every drawable for a second: nothing is drawn until
         // the window is back, which presents the latest frame.
         if *gpui_apple::metal_renderer::DRAWABLE_GATE
             && this.last_touch.is_none_or(|at| at.elapsed() > std::time::Duration::from_secs(2))
-            && !this.native_window().occlusionState().contains(NSWindowOcclusionState::Visible)
+            && !in_sight
         {
             this.unpresented = true;
             return;
+        }
+        if !in_sight {
+            shed_out_of_sight(&mut this, Rc::downgrade(&self.0));
         }
         if !this.media.joins_present() {
             this.renderer.draw(scene);
@@ -3324,6 +3336,8 @@ extern "C" fn window_did_change_occlusion_state(this: &AnyObject, _: Sel, _: *mu
         }
     } else {
         lock.stop_display_link();
+        // With the link stopped no idle pause comes to let the spare drawables go.
+        lock.renderer.shed_drawables();
     }
     drop(lock);
     // The only visibility source: AppKit posts this for covering, minimizing,
@@ -3732,6 +3746,33 @@ fn shed_when_still(
         .detach();
 }
 
+/// A window drawn while out of sight has no running link to notice it fall still: its spare
+/// drawables go once it has drawn nothing for a while.
+fn shed_out_of_sight(lock: &mut MacWindowState, state: std::rc::Weak<Mutex<MacWindowState>>) {
+    if std::mem::replace(&mut lock.shed_pending, true) {
+        return;
+    }
+    let background = lock.background_executor.clone();
+    lock.foreground_executor
+        .spawn(async move {
+            loop {
+                background.timer(gpui_apple::metal_renderer::DRAWABLES_IDLE).await;
+                let Some(state) = state.upgrade() else { return };
+                let mut lock = state.lock();
+                if lock.renderer.drew_within(gpui_apple::metal_renderer::DRAWABLES_IDLE) {
+                    continue;
+                }
+                lock.shed_pending = false;
+                // Back in sight, the link's own pause sees to it.
+                if !lock.native_window().occlusionState().contains(NSWindowOcclusionState::Visible) {
+                    lock.renderer.shed_drawables();
+                }
+                return;
+            }
+        })
+        .detach();
+}
+
 /// Input or activation: the window is in use, so it draws (see `last_touch`), and a frame held
 /// back while it seemed out of sight is presented now.
 fn touched(lock: &mut MacWindowState, state: &Rc<Mutex<MacWindowState>>) {
@@ -3766,9 +3807,9 @@ fn resume_link(state: &std::rc::Weak<Mutex<MacWindowState>>, idle: &std::rc::Wea
             frame_source.set_suspended(false);
         }
         // A window out of sight takes no drawable: one asked for then can wait a second.
-        if !*gpui_apple::metal_renderer::DRAWABLE_GATE
-            || lock.native_window().occlusionState().contains(NSWindowOcclusionState::Visible)
-        {
+        let in_sight = !*gpui_apple::metal_renderer::DRAWABLE_GATE
+            || lock.native_window().occlusionState().contains(NSWindowOcclusionState::Visible);
+        if in_sight && !lock.hidden {
             lock.renderer.prewarm();
         }
     }
