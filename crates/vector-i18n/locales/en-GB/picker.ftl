@@ -36,3 +36,5 @@ picker-pack-missing-2 = This pack seems to have disappeared.
 picker-pack-missing-3 = This pack couldn't be found anymore.
 picker-pack-dead-note = Old messages will still show its emojis.
 picker-pack-remove = Remove Pack
+# The context menu row on a custom emoji in the picker: copies the emoji's link.
+picker-copy-url = Copy URL

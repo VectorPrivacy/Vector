@@ -343,6 +343,38 @@ impl VectorApp {
         .detach();
     }
 
+    /// A custom emoji's cached file, by the same two routes as an attachment: held in memory
+    /// under Private Clipboard, else a plain file other apps can paste.
+    pub(super) fn copy_emoji(&mut self, path: String, name: String, cx: &mut Context<Self>) {
+        let private = crate::fileclip::is_private();
+        let held_name = name.clone();
+        let rx = crate::backend::run(async move {
+            if private {
+                let bytes = crate::fileclip::bytes_of(None, path).await?;
+                Ok::<_, String>((Some(bytes), None))
+            } else {
+                Ok((None, Some(crate::fileclip::materialize(None, path, name.clone()).await?)))
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(got) = rx.await else { return };
+            this.update(cx, |this, cx| match got {
+                Ok((Some(bytes), _)) => {
+                    crate::fileclip::write_private(bytes, held_name, cx);
+                    this.show_toast(&t::msg_file_copied_private(), cx);
+                }
+                Ok((None, Some(file))) => match crate::fileclip::write(vec![file], cx) {
+                    Ok(()) => this.show_toast(&t::msg_file_copied(), cx),
+                    Err(e) => this.show_toast(&e, cx),
+                },
+                Ok(_) => {}
+                Err(e) => this.show_toast(&e, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Installing needs Vector trusted as a source, which only Settings can grant: say so before the tap lands there.
     #[cfg(target_os = "android")]
     pub(super) fn warn_apk_source(&mut self, extension: &str, cx: &mut Context<Self>) {

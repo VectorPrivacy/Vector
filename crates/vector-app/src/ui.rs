@@ -599,6 +599,8 @@ enum MenuAct {
     },
     Copy(String),
     CopyLink(String),
+    /// A custom emoji's cached file and its name as copied.
+    CopyEmoji(String, String),
     NotifyLevel(String, Option<&'static str>),
     NotifyMute(String, i64),
     SuppressEveryone(String, bool),
@@ -1039,6 +1041,34 @@ impl VectorApp {
         cx.subscribe(&emoji_picker, |app, _, crate::picker::GifMenu(url, at), cx| {
             let rows = vec![(kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::CopyLink(url.clone()))];
             app.show_menu(*at, rows, cx);
+        })
+        .detach();
+        cx.subscribe(&emoji_picker, |app, _, crate::picker::EmojiMenu(code, url, at), cx| {
+            let (code, url, at) = (code.clone(), url.clone(), *at);
+            // The cached file names the picture's real type; a miss still offers the URL.
+            let local = timeline::emoji_source(&app.store.borrow(), &url);
+            let rx = local.starts_with("https://").then(|| backend::run(backend::images::emoji(local.clone(), false)));
+            cx.spawn(async move |this, cx| {
+                let file = match rx {
+                    Some(rx) => rx.await.ok().and_then(Result::ok),
+                    None => Some(local),
+                };
+                this.update(cx, |app, cx| {
+                    let mut rows = vec![(kit::MenuItem::new(t::picker_copy_url(), "share"), MenuAct::CopyLink(url))];
+                    if let Some(path) = file {
+                        let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+                        let label = match ext.len() {
+                            1..=4 => t::msg_copy_kind(ext.to_ascii_uppercase()),
+                            _ => t::msg_copy_file(),
+                        };
+                        let name = crate::fileclip::named(&code, "", &ext);
+                        rows.push((kit::MenuItem::new(label, "copy"), MenuAct::CopyEmoji(path, name)));
+                    }
+                    app.show_menu(at, rows, cx);
+                })
+                .ok();
+            })
+            .detach();
         })
         .detach();
         cx.subscribe(
@@ -2668,6 +2698,7 @@ impl VectorApp {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
                 self.toast = Some((t::copied_link(), web_time::Instant::now()));
             }
+            MenuAct::CopyEmoji(path, name) => self.copy_emoji(path, name, cx),
             MenuAct::NotifyLevel(scope, level) => {
                 let rx = backend::run(backend::prefs::set_notify_level(scope, level));
                 self.report(rx, t::chat_notify_failed(), cx);

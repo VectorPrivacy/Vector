@@ -259,6 +259,8 @@ pub struct PickedCustom(pub String, pub String, pub bool);
 pub struct RemovePack(pub String);
 /// A GIF's context menu, at the pointer: the URL a pick would send.
 pub struct GifMenu(pub String, pub gpui::Point<gpui::Pixels>);
+/// A custom emoji's context menu, at the pointer: its shortcode and URL.
+pub struct EmojiMenu(pub String, pub String, pub gpui::Point<gpui::Pixels>);
 /// A pack tab or header's context menu, at the pointer.
 pub struct PackMenu(pub String, pub bool, pub bool, pub gpui::Point<gpui::Pixels>);
 /// The rail's new order, as `reorder_emoji_packs` takes it.
@@ -409,6 +411,7 @@ impl EventEmitter<PackMenu> for EmojiPicker {}
 impl EventEmitter<ReorderPacks> for EmojiPicker {}
 impl EventEmitter<PickedGif> for EmojiPicker {}
 impl EventEmitter<GifMenu> for EmojiPicker {}
+impl EventEmitter<EmojiMenu> for EmojiPicker {}
 impl EventEmitter<PickedText> for EmojiPicker {}
 impl EventEmitter<Dismissed> for EmojiPicker {}
 
@@ -1812,6 +1815,14 @@ impl EmojiPicker {
                             .rounded(px(6.))
                             .cursor_pointer()
                             .hover(|s| s.bg(white_a(0.1)))
+                            .on_mouse_down(gpui::MouseButton::Right, {
+                                let (picker, e) = (picker.clone(), e.clone());
+                                move |ev, _, cx| {
+                                    cx.stop_propagation();
+                                    let at = ev.position;
+                                    picker.update(cx, |_, cx| cx.emit(EmojiMenu(e.code.clone(), e.url.clone(), at))).ok();
+                                }
+                            })
                             .on_click(move |ev, _, cx| {
                                 let shift = ev.modifiers().shift;
                                 picker
@@ -1869,7 +1880,15 @@ impl EmojiPicker {
                                 .rounded(px(6.))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(white_a(0.08)))
-                                .on_click(move |ev, _, cx| {
+                                .on_mouse_down(gpui::MouseButton::Right, {
+                                let (picker, e) = (picker.clone(), e.clone());
+                                move |ev, _, cx| {
+                                    cx.stop_propagation();
+                                    let at = ev.position;
+                                    picker.update(cx, |_, cx| cx.emit(EmojiMenu(e.code.clone(), e.url.clone(), at))).ok();
+                                }
+                            })
+                            .on_click(move |ev, _, cx| {
                                     let shift = ev.modifiers().shift;
                                     picker
                                         .update(cx, |_, cx| {
