@@ -1,8 +1,8 @@
 use anyhow::{Context as _, Result, ensure};
 use etagere::BucketedAtlasAllocator;
 use gpui::{
-    AtlasBackend, AtlasKey, AtlasState, AtlasTextureId, AtlasTextureKind, AtlasTextureList,
-    AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size, padded_size, texel_bytes,
+    AtlasBackend, AtlasKey, AtlasMoves, AtlasPage, AtlasState, AtlasTextureId, AtlasTextureKind, AtlasTextureList,
+    AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size, TileId, padded_size, texel_bytes,
     write_edge_padded,
 };
 use objc2::{rc::Retained, runtime::ProtocolObject};
@@ -11,7 +11,14 @@ use objc2_metal::{
     MTLTextureDescriptor, MTLTextureUsage,
 };
 use parking_lot::Mutex;
-use std::{borrow::Cow, ptr::NonNull};
+use std::{borrow::Cow, collections::HashMap, ptr::NonNull, time::{Duration, Instant}};
+
+/// A page's usual width and height.
+const PAGE: i32 = 1024;
+/// Packing that frees fewer texels than this (2 MB) isn't worth its copies.
+const PACK_SAVES: usize = 512 * 1024;
+/// Texels one packing copies at most (8 MB), so it ends well inside a frame; the next one goes on.
+const PACK_COPIES: usize = 2 * 1024 * 1024;
 
 pub struct MetalAtlas(Mutex<AtlasState<MetalAtlasTextures>>);
 
@@ -27,12 +34,18 @@ impl MetalAtlas {
             polychrome_textures: AtlasTextureList::default(),
             scratch: Vec::new(),
             fills: Vec::new(),
+            filled: None,
+            changed: false,
         })))
     }
 
     /// Tiles waiting for the GPU to convert their pictures into them, for this draw to encode.
     pub(crate) fn take_fills(&self) -> Vec<YuvFill> {
-        std::mem::take(&mut self.0.lock().backend.fills)
+        let backend = &mut self.0.lock().backend;
+        if !backend.fills.is_empty() {
+            backend.filled = Some(Instant::now());
+        }
+        std::mem::take(&mut backend.fills)
     }
 
     /// Returns the GPU texture backing `id`, or `None` once every tile in it
@@ -55,6 +68,10 @@ struct MetalAtlasTextures {
     /// A small tile padded whole, or a large one's border columns.
     scratch: Vec<u8>,
     fills: Vec<YuvFill>,
+    /// When the GPU was last handed tiles to write.
+    filled: Option<Instant>,
+    /// Whether a tile came or went since the last [`Self::pack`].
+    changed: bool,
 }
 
 /// A padded tile the GPU writes from a decoder's picture.
@@ -82,6 +99,26 @@ impl PlatformAtlas for MetalAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         self.0.lock().remove(key);
+    }
+
+    fn pack(&self) -> AtlasMoves {
+        let mut state = self.0.lock();
+        let moves = state.backend.pack();
+        if !moves.is_empty() {
+            state.follow(&moves);
+        }
+        moves
+    }
+
+    fn pages(&self) -> Vec<AtlasPage> {
+        let state = self.0.lock();
+        let lists = [&state.backend.monochrome_textures, &state.backend.polychrome_textures];
+        lists.into_iter().flat_map(|l| l.textures.iter().flatten()).map(|t| AtlasPage {
+            kind: t.id.kind,
+            size: t.size(),
+            tiles: t.placed.len(),
+            used: t.used(),
+        }).collect()
     }
 
     fn get_or_insert_yuv(&self, key: AtlasKey, frame: &gpui::YuvFrame) -> Result<Option<AtlasTile>> {
@@ -161,7 +198,8 @@ impl AtlasBackend for MetalAtlasTextures {
 
         if let Some(mut texture) = texture_slot.take() {
             texture.allocator.deallocate(tile.tile_id.into());
-            texture.decrement_ref_count();
+            texture.placed.remove(&tile.tile_id.0);
+            self.changed = true;
             if texture.is_unreferenced() {
                 textures.free_list.push(id.index as usize);
             } else {
@@ -177,6 +215,7 @@ impl MetalAtlasTextures {
         size: Size<DevicePixels>,
         texture_kind: AtlasTextureKind,
     ) -> Result<AtlasTile> {
+        self.changed = true;
         {
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -202,18 +241,19 @@ impl MetalAtlasTextures {
         min_size: Size<DevicePixels>,
         kind: AtlasTextureKind,
     ) -> Result<&mut MetalAtlasTexture> {
-        const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
-            width: DevicePixels(1024),
-            height: DevicePixels(1024),
-        };
         // Max texture size on all modern Apple GPUs. Anything bigger than that crashes in validateWithDevice.
         const MAX_ATLAS_SIZE: Size<DevicePixels> = Size {
             width: DevicePixels(16384),
             height: DevicePixels(16384),
         };
-        let size = min_size.min(&MAX_ATLAS_SIZE).max(&DEFAULT_ATLAS_SIZE);
+        let size = min_size.min(&MAX_ATLAS_SIZE).max(&Size { width: DevicePixels(PAGE), height: DevicePixels(PAGE) });
+        self.push_page(size, kind)
+    }
+
+    /// A new, empty page of exactly `size`.
+    fn push_page(&mut self, size: Size<DevicePixels>, kind: AtlasTextureKind) -> Result<&mut MetalAtlasTexture> {
         let texture_descriptor = MTLTextureDescriptor::new();
-        // SAFETY: Both dimensions are clamped to the existing 1024..=16384 atlas size limits.
+        // SAFETY: Both dimensions are clamped to the existing 16384 limit and at least one shelf tall.
         unsafe {
             texture_descriptor.setWidth(size.width.0 as usize);
             texture_descriptor.setHeight(size.height.0 as usize);
@@ -266,10 +306,110 @@ impl MetalAtlasTextures {
             },
             allocator: etagere::BucketedAtlasAllocator::new(size_to_etagere(size)),
             metal_texture,
-            live_atlas_keys: 0,
+            placed: HashMap::new(),
         };
 
         Ok(texture_list.textures[index].insert(atlas_texture))
+    }
+
+    /// Moves the tiles of sparsely filled picture pages onto as few pages as hold them, the last
+    /// one cut to what it needs, and lets the emptied pages go. The pixels are copied as they
+    /// are. Does nothing unless it frees [`PACK_SAVES`] texels or more.
+    fn pack(&mut self) -> AtlasMoves {
+        let mut moves = AtlasMoves::default();
+        // Tiles the GPU may still be writing can't be read yet.
+        let filling = !self.fills.is_empty() || self.filled.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        if !self.supports_shared_storage || filling || !std::mem::take(&mut self.changed) {
+            return moves;
+        }
+        let page = etagere::Size::new(PAGE, PAGE);
+        let mut sources: Vec<(usize, usize, &MetalAtlasTexture)> = self.polychrome_textures.textures.iter().flatten()
+            .map(|t| (t.used(), t.size().width.0 as usize * t.size().height.0 as usize, t))
+            .filter(|(used, texels, t)| {
+                used * 10 < texels * 7 && t.placed.values().all(|b| b.size.width.0 <= PAGE && b.size.height.0 <= PAGE)
+            })
+            .collect();
+        sources.sort_by_key(|(used, texels, t)| (used * 1000 / texels, t.id.index));
+        let mut tiles = Vec::new();
+        let mut sparse = Vec::new();
+        let (mut held, mut copied) = (0, 0);
+        for (used, texels, texture) in sources {
+            if copied > 0 && copied + used > PACK_COPIES {
+                self.changed = true;
+                break;
+            }
+            copied += used;
+            held += texels;
+            sparse.push(texture.id);
+            tiles.extend(texture.placed.iter().map(|(&tile, &at)| (texture.id, TileId(tile), at)));
+        }
+        // Tall ones first, so a shelf wastes little; the rest of the order only keeps runs alike.
+        tiles.sort_by_key(|(id, tile, at)| (-at.size.height.0, -at.size.width.0, id.index, tile.0));
+        let mut pages: Vec<(BucketedAtlasAllocator, Vec<usize>)> = Vec::new();
+        for (ix, (.., at)) in tiles.iter().enumerate() {
+            let size = size_to_etagere(at.size);
+            let fits = pages.iter_mut().any(|(page, on)| {
+                let fits = page.allocate(size).is_some();
+                if fits {
+                    on.push(ix);
+                }
+                fits
+            });
+            if !fits {
+                let mut page = BucketedAtlasAllocator::new(page);
+                if page.allocate(size).is_none() {
+                    return moves;
+                }
+                pages.push((page, vec![ix]));
+            }
+        }
+        // A page holding little goes on a shorter one.
+        let heights: Vec<i32> = pages.iter().map(|(_, on)| {
+            [PAGE / 4, PAGE / 2].into_iter().find(|&height| {
+                let mut page = BucketedAtlasAllocator::new(etagere::Size::new(PAGE, height));
+                on.iter().all(|&ix| page.allocate(size_to_etagere(tiles[ix].2.size)).is_some())
+            }).unwrap_or(PAGE)
+        }).collect();
+        let needs: usize = heights.iter().map(|&h| h as usize * PAGE as usize).sum();
+        if held < needs + PACK_SAVES {
+            return moves;
+        }
+        let mut made = Vec::new();
+        let mut bytes = Vec::new();
+        for ((_, on), height) in pages.iter().zip(heights) {
+            let size = Size { width: DevicePixels(PAGE), height: DevicePixels(height) };
+            let Ok(new) = self.push_page(size, AtlasTextureKind::Polychrome).map(|t| t.id) else {
+                return self.unmake(made);
+            };
+            made.push(new);
+            for &ix in on {
+                let (old, tile, at) = tiles[ix];
+                let Some(from) = self.texture(old).map(|t| t.metal_texture.clone()) else { return self.unmake(made) };
+                let Some(to) = self.polychrome_textures.textures[new.index as usize].as_mut() else { return self.unmake(made) };
+                let Some(placed) = to.allocate(at.size) else { return self.unmake(made) };
+                read_region(&from, at, &mut bytes);
+                let copied = AtlasUpload::new(AtlasTextureKind::Polychrome, at.size, &bytes)
+                    .and_then(|upload| to.upload(placed.bounds.origin, &upload));
+                if copied.is_err() {
+                    return self.unmake(made);
+                }
+                moves.record((old, tile, at.origin), (new, placed.tile_id, placed.bounds.origin));
+            }
+        }
+        for id in sparse {
+            self.polychrome_textures.textures[id.index as usize] = None;
+            self.polychrome_textures.free_list.push(id.index as usize);
+        }
+        moves
+    }
+
+    /// Lets go of the pages a [`Self::pack`] that failed halfway made: no tile moved.
+    fn unmake(&mut self, made: Vec<AtlasTextureId>) -> AtlasMoves {
+        for id in made {
+            self.polychrome_textures.textures[id.index as usize] = None;
+            self.polychrome_textures.free_list.push(id.index as usize);
+        }
+        AtlasMoves::default()
     }
 
     fn texture(&self, id: AtlasTextureId) -> Option<&MetalAtlasTexture> {
@@ -286,7 +426,8 @@ struct MetalAtlasTexture {
     id: AtlasTextureId,
     allocator: BucketedAtlasAllocator,
     metal_texture: Retained<ProtocolObject<dyn MTLTexture>>,
-    live_atlas_keys: u32,
+    /// Where each live tile sits, borders included, by tile id.
+    placed: HashMap<u32, Bounds<DevicePixels>>,
 }
 
 impl Drop for MetalAtlasTexture {
@@ -312,7 +453,7 @@ impl MetalAtlasTexture {
             },
             padding: 0,
         };
-        self.live_atlas_keys += 1;
+        self.placed.insert(tile.tile_id.0, tile.bounds);
         Some(tile)
     }
 
@@ -358,12 +499,20 @@ impl MetalAtlasTexture {
         Ok(())
     }
 
-    fn decrement_ref_count(&mut self) {
-        self.live_atlas_keys -= 1;
+    fn is_unreferenced(&self) -> bool {
+        self.placed.is_empty()
     }
 
-    fn is_unreferenced(&mut self) -> bool {
-        self.live_atlas_keys == 0
+    fn size(&self) -> Size<DevicePixels> {
+        Size {
+            width: DevicePixels(self.metal_texture.width() as i32),
+            height: DevicePixels(self.metal_texture.height() as i32),
+        }
+    }
+
+    /// Texels its live tiles cover.
+    fn used(&self) -> usize {
+        self.placed.values().map(|b| b.size.width.0 as usize * b.size.height.0 as usize).sum()
     }
 }
 
@@ -402,6 +551,22 @@ impl<'a> AtlasUpload<'a> {
             bytes,
             bytes_per_row,
         })
+    }
+}
+
+/// The pixels of `at` in `texture`, which the GPU must not be writing.
+fn read_region(texture: &ProtocolObject<dyn MTLTexture>, at: Bounds<DevicePixels>, out: &mut Vec<u8>) {
+    let (w, h) = (at.size.width.0 as usize, at.size.height.0 as usize);
+    out.clear();
+    out.resize(w * h * 4, 0);
+    let region = MTLRegion {
+        origin: MTLOrigin { x: at.origin.x.0 as usize, y: at.origin.y.0 as usize, z: 0 },
+        size: MTLSize { width: w, height: h, depth: 1 },
+    };
+    // SAFETY: the region is a tile the page's allocator placed inside it, the texture is BGRA in
+    // shared storage, and `out` holds `h` rows of `w` texels.
+    unsafe {
+        texture.getBytes_bytesPerRow_fromRegion_mipmapLevel(NonNull::from(&mut out[..]).cast(), w * 4, region, 0);
     }
 }
 
@@ -513,6 +678,75 @@ mod tests {
         atlas.remove(&big_key_a);
         let tile_b = insert_tile(&atlas, big_key_b, big);
         assert_eq!(tile_b.texture_id, keeper_tile.texture_id);
+    }
+
+    fn pixels(atlas: &MetalAtlas, tile: AtlasTile) -> Vec<u8> {
+        let mut out = Vec::new();
+        // The border too: what a linear sampler reads at the tile's edge.
+        let mut at = tile.bounds;
+        at.origin.x.0 -= 1;
+        at.origin.y.0 -= 1;
+        at.size = padded_size(at.size);
+        read_region(&atlas.metal_texture(tile.texture_id).expect("page"), at, &mut out);
+        out
+    }
+
+    #[test]
+    fn packing_moves_every_pixel_and_frees_the_sparse_pages() {
+        let Some(atlas) = create_atlas() else { return };
+        let side = |i: usize| 60 + (i * 37 % 90) as i32;
+        let key = |i: usize| make_image_key(i, 0);
+        let mut tiles = Vec::new();
+        for i in 0..600 {
+            let size = Size { width: DevicePixels(side(i)), height: DevicePixels(side(i * 3 + 1)) };
+            let n = size.width.0 as usize * size.height.0 as usize * 4;
+            let bytes: Vec<u8> = (0..n).map(|b| (b * 31 + i * 7 + b / 251) as u8).collect();
+            let tile = atlas.get_or_insert_padded_with(key(i), &mut || Ok(Some((size, Cow::Borrowed(&bytes[..]))))).unwrap().unwrap();
+            tiles.push(tile);
+        }
+        let before = atlas.pages();
+        assert!(before.len() >= 5, "{before:?}");
+        for i in (0..600).filter(|i| i % 20 != 0) {
+            atlas.remove(&key(i));
+        }
+        let kept: Vec<(usize, Vec<u8>)> = (0..600).step_by(20).map(|i| (i, pixels(&atlas, tiles[i]))).collect();
+        assert_eq!(atlas.pages().len(), before.len(), "a few tiles hold every page");
+        let moves = atlas.pack();
+        assert!(!moves.is_empty());
+        let after = atlas.pages();
+        assert_eq!(after.len(), 1, "{after:?}");
+        assert!(after[0].size.height.0 < PAGE, "{after:?}");
+        assert_eq!(after[0].tiles, kept.len());
+        for (i, was) in kept {
+            let now = atlas.get_or_insert_with(key(i), &mut || panic!("still held")).unwrap().unwrap();
+            let mut held = tiles[i];
+            moves.follow(&mut held);
+            assert_eq!(held, now, "a scene's tile follows its key");
+            // A picture cut to what shows keeps its offset into the tile.
+            let mut cut = tiles[i];
+            cut.bounds.origin.x.0 += 5;
+            moves.follow(&mut cut);
+            assert_eq!(cut.bounds.origin.x.0, now.bounds.origin.x.0 + 5);
+            assert!(pixels(&atlas, now) == was, "tile {i} changed");
+        }
+        assert!(atlas.pack().is_empty(), "nothing changed since");
+        // Removing and adding still work on the packed page.
+        for i in (0..600).step_by(20) {
+            atlas.remove(&key(i));
+        }
+        assert!(atlas.pages().is_empty());
+    }
+
+    #[test]
+    fn full_pages_stay_where_they_are() {
+        let Some(atlas) = create_atlas() else { return };
+        let big = Size { width: DevicePixels(1000), height: DevicePixels(1000) };
+        let tile = insert_tile(&atlas, make_image_key(1, 0), big);
+        insert_tile(&atlas, make_image_key(2, 0), big);
+        // Larger than a page, so on one of its own.
+        insert_tile(&atlas, make_image_key(3, 0), Size { width: DevicePixels(2000), height: DevicePixels(40) });
+        assert!(atlas.pack().is_empty());
+        assert!(atlas.metal_texture(tile.texture_id).is_some());
     }
 
     #[test]

@@ -2132,6 +2132,17 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
+    /// Moves the tiles of sparsely filled pages onto fewer, letting the emptied pages go. The
+    /// caller owes every tile it still holds to [`AtlasMoves::follow`] before the next draw.
+    fn pack(&self) -> AtlasMoves {
+        AtlasMoves::default()
+    }
+
+    /// Each page's kind, size, live tiles and the texels they cover.
+    fn pages(&self) -> Vec<AtlasPage> {
+        Vec::new()
+    }
+
     /// A padded tile the GPU fills from `frame` before the next draw samples it; None where the
     /// atlas cannot convert on the GPU.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -2142,6 +2153,51 @@ pub trait PlatformAtlas {
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
         false
+    }
+}
+
+/// A page of the atlas, for a memory census.
+#[derive(Clone, Copy, Debug)]
+pub struct AtlasPage {
+    /// What the page holds.
+    pub kind: AtlasTextureKind,
+    /// Its size in texels.
+    pub size: Size<DevicePixels>,
+    /// Tiles in use.
+    pub tiles: usize,
+    /// Texels those tiles cover, borders included.
+    pub used: usize,
+}
+
+/// Where [`PlatformAtlas::pack`] moved tiles: old page and tile to the new ones and the shift.
+#[derive(Default)]
+pub struct AtlasMoves(FxHashMap<(AtlasTextureId, TileId), (AtlasTextureId, TileId, Point<DevicePixels>)>);
+
+impl AtlasMoves {
+    /// Whether nothing moved.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Records a tile placed at `from` in page `old` as now at `to` in page `new`.
+    #[doc(hidden)]
+    pub fn record(
+        &mut self,
+        old: (AtlasTextureId, TileId, Point<DevicePixels>),
+        new: (AtlasTextureId, TileId, Point<DevicePixels>),
+    ) {
+        let shift = Point { x: new.2.x - old.2.x, y: new.2.y - old.2.y };
+        self.0.insert((old.0, old.1), (new.0, new.1, shift));
+    }
+
+    /// Points `tile`, whole or cut down to what shows, at where its pixels are now.
+    pub fn follow(&self, tile: &mut AtlasTile) {
+        if let Some((texture, id, shift)) = self.0.get(&(tile.texture_id, tile.tile_id)) {
+            tile.texture_id = *texture;
+            tile.tile_id = *id;
+            tile.bounds.origin.x += shift.x;
+            tile.bounds.origin.y += shift.y;
+        }
     }
 }
 
@@ -2259,6 +2315,13 @@ impl<Backend> AtlasState<Backend> {
 
     pub fn contains(&self, key: &AtlasKey) -> bool {
         self.tiles_by_key.contains_key(key)
+    }
+
+    /// Points every key's tile at where `moves` put it.
+    pub fn follow(&mut self, moves: &AtlasMoves) {
+        for tile in self.tiles_by_key.values_mut() {
+            moves.follow(tile);
+        }
     }
 
     pub fn clear(&mut self, reset_backend: impl FnOnce(&mut Backend)) {
@@ -2502,7 +2565,7 @@ pub enum AtlasTextureKind {
     Subpixel = 2,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct TileId(pub u32);

@@ -2299,12 +2299,12 @@ impl VectorApp {
         .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
         // launch, then every 15.
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             for tick in 1u32.. {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
                 let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
-                if this.update(cx, |this, cx| this.log_memory(owners, cx)).is_err() {
+                if this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx)).is_err() {
                     break;
                 }
             }
@@ -3986,7 +3986,7 @@ impl VectorApp {
 
     /// The chat list or Community sidebar. Where its pane isn't drawn (phone width, Settings,
     /// the app hub) the root draws what the change shows in.
-    fn log_memory(&self, owners: bool, cx: &gpui::App) {
+    fn log_memory(&self, owners: bool, pages: &[gpui::AtlasPage], cx: &gpui::App) {
         let m = crate::memprobe::mem();
         let f = |k: &str| m.get(k).and_then(serde_json::Value::as_f64).unwrap_or(0.);
         let store = self.store.borrow();
@@ -4014,8 +4014,8 @@ impl VectorApp {
         let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
         let (markdown, _) = crate::markdown::cache::held();
         vector_core::log_net_fail!(
-            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {}", // i18n-exempt: log line
-            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(),
+            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {} | {}", // i18n-exempt: log line
+            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(), atlas_pages(pages),
         );
     }
 
@@ -19607,6 +19607,7 @@ impl VectorApp {
         }
         if timed {
             cx.evict_idle_images(idle, Some(window));
+            pack_atlas(window);
         }
         if any || shed {
             crate::trim::soon();
@@ -25205,4 +25206,22 @@ impl VectorApp {
             )
             .into_any_element()
     }
+}
+
+/// The GPU atlas's sparsely filled pages packed onto fewer, once the window draws nothing.
+/// `VECTOR_PACK_ATLAS=0` leaves them.
+fn pack_atlas(window: &mut Window) {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("VECTOR_PACK_ATLAS").is_none_or(|v| v != "0"));
+    if *ON {
+        window.pack_idle_atlas();
+    }
+}
+
+/// The atlas's pages for the log: size in texels, share in use and tiles.
+pub(crate) fn atlas_pages(pages: &[gpui::AtlasPage]) -> String {
+    let list: Vec<String> = pages.iter().map(|p| {
+        let (w, h) = (p.size.width.0, p.size.height.0);
+        format!("{w}x{h}{} {}% {}", if p.kind == gpui::AtlasTextureKind::Polychrome { "" } else { "m" }, p.used * 100 / (w * h).max(1) as usize, p.tiles) // i18n-exempt: log line
+    }).collect();
+    format!("atlas {}", list.join(", ")) // i18n-exempt: log line
 }

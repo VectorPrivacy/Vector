@@ -226,6 +226,18 @@ fn sort_stable<T>(items: &mut [T], keys: &mut Vec<(u64, u32)>, key: impl Fn(&T) 
 
 #[expect(missing_docs)]
 impl Scene {
+    /// Points every picture, drawn or recorded for a replay, at where `moves` put its tile.
+    pub(crate) fn follow_atlas(&mut self, moves: &crate::AtlasMoves) {
+        for sprite in &mut self.polychrome_sprites {
+            moves.follow(&mut sprite.tile);
+        }
+        for op in &mut self.paint_operations {
+            if let PaintOperation::Primitive(Primitive::PolychromeSprite(sprite)) = op {
+                moves.follow(&mut sprite.tile);
+            }
+        }
+    }
+
     /// Pixels each kind of primitive covers, clipped to its mask and the target, in targets:
     /// quads, shadows, glyphs, pictures (and surfaces), paths, backdrops.
     pub fn fill(&self, target: Size<ScaledPixels>) -> [f32; 6] {

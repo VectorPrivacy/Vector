@@ -1519,6 +1519,8 @@ pub struct Window {
     layout_engine: Option<TaffyLayoutEngine>,
     /// `draw_count` at the last [`Window::shed_idle_frame`] call, and when it last shed.
     shed_seen: u64,
+    /// `draw_count` at the last [`Window::pack_idle_atlas`] call.
+    pack_seen: u64,
     shed_at: Option<u64>,
     shed_room: Option<FrameRoom>,
     pub(crate) keep_ltr: bool,
@@ -2764,6 +2766,7 @@ impl Window {
             viewport_size: content_size,
             layout_engine: Some(TaffyLayoutEngine::new()),
             shed_seen: 0,
+            pack_seen: 0,
             shed_at: None,
             shed_room: None,
             keep_ltr: false,
@@ -4303,6 +4306,33 @@ impl Window {
         self.shed_room = Some(room);
         self.shed_at = Some(self.draw_count);
         true
+    }
+
+    /// Packs the atlas onto fewer pages once the window has drawn nothing since the last call:
+    /// call it on a slow timer. The pixels move as they are, so nothing needs drawing again.
+    pub fn pack_idle_atlas(&mut self) -> bool {
+        let drawn = std::mem::replace(&mut self.pack_seen, self.draw_count) != self.draw_count;
+        if drawn {
+            return false;
+        }
+        let moves = self.sprite_atlas.pack();
+        if moves.is_empty() {
+            return false;
+        }
+        for frame in [&mut self.rendered_frame, &mut self.next_frame] {
+            for scene in [&mut frame.scene, &mut frame.overlay] {
+                scene.follow_atlas(&moves);
+            }
+            for r in &mut frame.animated {
+                moves.follow(&mut r.tile);
+            }
+        }
+        true
+    }
+
+    /// The atlas's pages, for a memory census.
+    pub fn atlas_pages(&self) -> Vec<crate::AtlasPage> {
+        self.sprite_atlas.pages()
     }
 
     /// Whether content is scrolling under a pointer that has not moved: hover then flips

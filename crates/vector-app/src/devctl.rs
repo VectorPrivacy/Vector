@@ -387,6 +387,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),
         "caches" => answer(app.dev_caches()),
         "mem" => answer(crate::memprobe::mem()),
+        "pages" => answer(json!(crate::ui::atlas_pages(&window.atlas_pages()))),
         #[cfg(feature = "alloc-owners")]
         "blocks" => answer(json!(crate::bigalloc::report(40))),
         // What a full pressure relief hands back now, in MB: malloc's free pages it holds.
