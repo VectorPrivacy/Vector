@@ -274,6 +274,8 @@ pub enum Route {
     Plain,
     /// A known command with bad arguments: the send is refused and the draft kept.
     Error(String),
+    /// An unknown `/word` while the bots' lists are still arriving: refused, as it may be private.
+    Unsettled,
     /// A builtin rewrote the text.
     Text(String),
     /// A bot's command, tagged to it.
@@ -619,8 +621,9 @@ impl Picker {
             return Route::Plain;
         }
         let Some(cmd) = self.resolve(ctx, &name) else {
-            // A bot's private command must not leave as public text just because its list has not arrived.
-            return if ctx.snapshot.is_none() || ctx.loading { Route::Error(t::command_finding_bots().into()) } else { Route::Plain };
+            // A bot's private command must not leave as public text just because its list has not arrived:
+            // an answer that isn't fresh is only what was stored, with the relays still being asked.
+            return if ctx.loading || ctx.snapshot.is_none_or(|s| !s.fresh) { Route::Unsettled } else { Route::Plain };
         };
         let after = &rest[next..];
         if let Some(t) = cmd.builtin.and_then(|b| builtin_text(b, after.trim())) {
@@ -1015,6 +1018,24 @@ mod tests {
         assert_eq!(p.recents, vec!["system:rainbow", "system:flip", "system:shrug"]);
         p.armed = Some(("c".into(), SYSTEM.into(), "gradient".into()));
         assert!(matches!(p.route(&ctx, "/gradient red x"), Route::Error(_)));
+    }
+
+    #[test]
+    fn an_unknown_command_waits_for_the_bots_lists() {
+        let f = |_: &str| (SharedString::from(""), None);
+        let mut p = Picker::default();
+        let spec = serde_json::json!({ "bot": "npub1bot", "commands": [{ "name": "secret", "description": "A private answer", "ephemeral": true }] });
+        let stored = Snapshot { bots: 1, ..Default::default() };
+        let without = Snapshot { bots: 1, fresh: true, ..Default::default() };
+        let with = Snapshot { bots: 1, commands: bot_entry(&spec).unwrap().0, fresh: true, ..Default::default() };
+        let at = |snapshot, loading| Ctx { chat: "c", snapshot, loading, effects: true, bot_name: &f };
+        assert_eq!(p.route(&at(None, false), "/secret 7"), Route::Unsettled);
+        assert_eq!(p.route(&at(Some(&stored), true), "/secret 7"), Route::Unsettled);
+        assert_eq!(p.route(&at(Some(&stored), false), "/secret 7"), Route::Unsettled, "only what was stored, the relays still asked");
+        assert!(matches!(p.route(&at(None, false), "/shrug"), Route::Text(_)), "Vector's own never wait");
+        assert_eq!(p.route(&at(None, false), "hello"), Route::Plain);
+        assert_eq!(p.route(&at(Some(&without), false), "/secret 7"), Route::Plain, "no bot here has it");
+        assert!(matches!(p.route(&at(Some(&with), false), "/secret"), Route::Private { .. }));
     }
 
     #[test]

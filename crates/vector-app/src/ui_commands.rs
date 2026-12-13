@@ -276,6 +276,11 @@ impl VectorApp {
                 self.run_private_command(bot, name, args, cx);
                 Some(Routed::Ran)
             }
+            Route::Unsettled if matches!(self.mode, super::Mode::Edit { .. }) => Some(Routed::Send(text.to_string(), None)),
+            Route::Unsettled => {
+                self.show_toast(&crate::t::command_finding_bots(), cx);
+                None
+            }
             Route::Error(e) => {
                 self.show_toast(&e, cx);
                 None
