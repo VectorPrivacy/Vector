@@ -86,12 +86,21 @@ static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::
 
 /// Bumped by every change of theme: what was drawn in the old one's colours is stale.
 pub fn generation() -> u32 {
-    GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+    let g = GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let g = g.wrapping_add(TEST_BUMPS.with(std::cell::Cell::get));
+    g
+}
+
+#[cfg(test)]
+thread_local! {
+    // Per thread, like the caches that read it: one test's theme change can't stale another's.
+    static TEST_BUMPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
 pub fn bump_generation() {
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    TEST_BUMPS.with(|b| b.set(b.get() + 1));
 }
 /// The chosen theme's `.input-box` and `.progress-bar-fill` gradients, every stop.
 static STOPS: std::sync::Mutex<[Vec<(u32, f32)>; 2]> = std::sync::Mutex::new([Vec::new(), Vec::new()]);
