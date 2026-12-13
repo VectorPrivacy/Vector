@@ -403,9 +403,24 @@ pub async fn respond(to: &Received, resp: Response) -> Result<EventId, String> {
         Origin::Community { relays, .. } => relays.clone(),
     };
     let urls: Vec<RelayUrl> = relays.iter().filter_map(|r| RelayUrl::parse(r).ok()).collect();
-    let out = crate::inbox_relays::send_event_first_ok(&client, urls, &wrap).await.map_err(|e| e.to_string())?;
-    if out.success.is_empty() {
-        return Err("no relay took the answer".into());
+    // A member waits on this answer, so a refusal (a relay's burst cap, a dropped socket) is
+    // tried again a few times inside their wait rather than lost.
+    let mut wait = std::time::Duration::from_millis(250);
+    for attempt in 0..ANSWER_ATTEMPTS {
+        let out = crate::inbox_relays::send_event_first_ok(&client, urls.clone(), &wrap).await.map_err(|e| e.to_string());
+        if out.as_ref().is_ok_and(|o| !o.success.is_empty()) {
+            return Ok(id);
+        }
+        if attempt + 1 == ANSWER_ATTEMPTS {
+            return Err(out.err().unwrap_or_else(|| "no relay took the answer".into()));
+        }
+        let jitter = std::time::Duration::from_millis(rand::random::<u64>() % 250);
+        crate::rt::time::sleep(wait + jitter).await;
+        wait *= 3;
     }
-    Ok(id)
+    unreachable!("the last attempt returns")
 }
+
+/// Tries to publish an answer: spaced 0.25 s, 0.75 s and 2.25 s (plus jitter), inside the 6 s a
+/// member waits for a first answer.
+const ANSWER_ATTEMPTS: usize = 4;

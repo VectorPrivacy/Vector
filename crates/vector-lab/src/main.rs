@@ -10,6 +10,7 @@ mod gap;
 mod gate;
 mod invite;
 mod presence;
+mod stress;
 #[cfg(feature = "voice")]
 mod voice;
 
@@ -192,6 +193,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "presence" => (["a", "b", "c"].map(String::from).to_vec(), if opts.long { 1500 } else { 600 }),
         "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
         "components" => (["bot", "member"].map(String::from).to_vec(), 900),
+        "stress" => (["bot", "bot2"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1800),
         _ => return None,
     })
 }
@@ -208,6 +210,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "presence" => presence::run(role, lab).await,
         "invite" => invite::run(role, lab).await,
         "components" => components::run(role, lab).await,
+        "stress" => stress::run(role, lab).await,
         _ => {}
     }
 }
@@ -321,5 +324,5 @@ async fn main() {
 }
 
 fn usage() {
-    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
+    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [stress] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
 }

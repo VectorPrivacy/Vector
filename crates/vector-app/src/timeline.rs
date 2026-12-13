@@ -2062,7 +2062,8 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             .or_else(|| parent.and_then(|p| p.npub.clone()))
             .unwrap_or_else(|| ctx.chat.id.clone())
     };
-    let snippet: AnyElement = match content.filter(|c| !c.is_empty()) {
+    let content = content.filter(|c| !c.is_empty()).or_else(|| parent.and_then(|p| p.components.as_ref()).and_then(crate::botui::snippet));
+    let snippet: AnyElement = match content {
         Some(text) => {
             let mut look = Look::new(RUBIK, 13., 16.9, white_a(0.45));
             look.weight = FontWeight::NORMAL;

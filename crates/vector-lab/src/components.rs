@@ -17,7 +17,7 @@ pub async fn run(role: &str, lab: Lab) {
     }
 }
 
-async fn list_inbox() {
+pub(crate) async fn list_inbox() {
     if let Some(client) = vector_core::nostr_client() {
         let _ = vector_core::inbox_relays::publish_inbox_relays(&client).await;
     }
@@ -164,7 +164,7 @@ async fn host(lab: Lab) {
 }
 
 /// The message `id` once it is held here, waiting up to `secs`.
-async fn held(id: &str, secs: u64, ok: impl Fn(&Message) -> bool) -> Option<Message> {
+pub(crate) async fn held(id: &str, secs: u64, ok: impl Fn(&Message) -> bool) -> Option<Message> {
     let t = Instant::now();
     loop {
         let m = vector_core::state::STATE.lock().await.find_message(id).map(|(_, m)| m);
@@ -178,18 +178,18 @@ async fn held(id: &str, secs: u64, ok: impl Fn(&Message) -> bool) -> Option<Mess
     }
 }
 
-fn id32(hex: &str) -> [u8; 32] {
+pub(crate) fn id32(hex: &str) -> [u8; 32] {
     vector_core::simd::hex::hex_to_bytes_32(hex)
 }
 
-struct Clicks<'a> {
-    bot: nostr::PublicKey,
-    route: Route<'a>,
-    community: Option<([u8; 32], [u8; 32])>,
+pub(crate) struct Clicks<'a> {
+    pub bot: nostr::PublicKey,
+    pub route: Route<'a>,
+    pub community: Option<([u8; 32], [u8; 32])>,
 }
 
 impl Clicks<'_> {
-    fn on(&self, kind: interaction::InteractionKind, custom_id: &str, message: Option<&str>) -> interaction::Interaction {
+    pub fn on(&self, kind: interaction::InteractionKind, custom_id: &str, message: Option<&str>) -> interaction::Interaction {
         let mut ix = interaction::Interaction::new(kind, custom_id);
         ix.message_id = message.map(id32);
         if let Some((c, ch)) = self.community {
@@ -199,7 +199,7 @@ impl Clicks<'_> {
     }
 
     /// Every answer up to the final one, and how long the first took (ms).
-    async fn send(&self, ix: interaction::Interaction) -> (Vec<Answered>, u64) {
+    pub async fn send(&self, ix: interaction::Interaction) -> (Vec<Answered>, u64) {
         let t = Instant::now();
         let mut first = 0;
         let mut out = Vec::new();
@@ -223,14 +223,14 @@ impl Clicks<'_> {
     }
 }
 
-fn last(a: &[Answered]) -> Option<&interaction::Response> {
+pub(crate) fn last(a: &[Answered]) -> Option<&interaction::Response> {
     match a.last() {
         Some(Answered::Answer(x)) => Some(&x.response),
         _ => None,
     }
 }
 
-fn describe(a: &[Answered]) -> String {
+pub(crate) fn describe(a: &[Answered]) -> String {
     a.iter()
         .map(|x| match x {
             Answered::Answer(x) => format!("{:?}", x.response),

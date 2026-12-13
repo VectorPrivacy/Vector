@@ -449,3 +449,69 @@ fn a_manifest_names_its_activity_by_an_https_xdc_link() {
     let none = BotManifest { activity: None, ..m("https://x.org/a.xdc") };
     assert!(!serde_json::to_string(&none).unwrap().contains("activity"), "absent when unset");
 }
+
+/// Every decoder that reads a stranger's bytes (a member's interaction on the bot, a bot's answer
+/// and form on the member) refuses mangled input without panicking.
+#[test]
+fn hostile_interactions_answers_and_forms_never_panic() {
+    let iters: usize = std::env::var("VECTOR_FUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000);
+    let mut ix = sample_interaction();
+    ix.fields.push(Field {
+        custom_id: "cv".into(),
+        value: FieldValue::Files(vec![FileRef {
+            url: format!("https://blossom.example/{}", "ab".repeat(32)).into(),
+            key: rand::random(),
+            nonce: rand::random(),
+            size: 9,
+            name: "cv.pdf".into(),
+            mime: "application/pdf".into(),
+        }]),
+    });
+    let form = Modal::new("prefs", "Settings")
+        .input("Theme", Component::radio("theme", [ChoiceOption::new("Dark", "dark"), ChoiceOption::new("Light", "light")], true))
+        .input("Notes", TextInput::paragraph("notes").optional())
+        .input("File", Component::file_upload("f", 0, 2, &["image/*"]));
+    let wire = Wire::encode(&Components::from_discord_json(&leaderboard()).unwrap()).unwrap();
+    let seeds: Vec<Vec<u8>> = vec![
+        ix.encode(),
+        Response::Modal(form.clone()).encode(&[3; 16]),
+        Response::Ephemeral { content: "Only you".into(), components: Some(wire), replace: true }.encode(&[4; 16]),
+        Response::Autocomplete(vec![Choice { name: "A".into(), value: "a".into() }; 5]).encode(&[5; 16]),
+        codec::encode_modal(&form),
+    ];
+    let probe = |b: &[u8]| {
+        let _ = Interaction::decode(b);
+        let _ = Response::decode(b);
+        let _ = codec::decode_modal(b);
+    };
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for s in &seeds {
+        for cut in 0..s.len() {
+            probe(&s[..cut]);
+        }
+        for _ in 0..iters / seeds.len() {
+            let mut b = s.clone();
+            for _ in 0..1 + next() % 6 {
+                let at = (next() as usize) % b.len();
+                match next() % 4 {
+                    0 => b[at] = next() as u8,
+                    1 => b[at] = 0xff,
+                    2 => b.insert(at, next() as u8),
+                    _ => {
+                        b.remove(at);
+                        if b.is_empty() {
+                            b.push(0);
+                        }
+                    }
+                }
+            }
+            probe(&b);
+        }
+    }
+}
