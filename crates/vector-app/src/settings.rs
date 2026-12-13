@@ -90,8 +90,8 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
 "appearance", t::settings_page_appearance, "palette",
             vec![
                 anchor("display", t::settings_section_display, t::settings_section_display_keys),
-                fresh("language", t::settings_section_language, "0.6", t::settings_section_language_keys),
                 fresh("translation", t::settings_section_translation, "0.6", t::settings_section_translation_keys),
+                fresh("language", t::settings_section_language, "0.6", t::settings_section_language_keys),
             ],
         ),
         cat(
@@ -584,6 +584,8 @@ pub struct Settings {
     pub keys: Rc<std::cell::RefCell<crate::keybinds::Keymap>>,
     /// The Keybinds section's own filter field.
     pub key_filter: Entity<TextInput>,
+    /// The language list's search field.
+    pub lang_filter: Entity<TextInput>,
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
@@ -602,6 +604,10 @@ pub struct TranslateView {
 /// The Language section's own state; the list itself is the index and the installed packs.
 #[derive(Default)]
 pub struct LangView {
+    /// The list of languages is open under the current one.
+    pub open: bool,
+    /// The list's search text.
+    pub filter: String,
     pub checking: bool,
     pub error: Option<String>,
     /// The language downloading, and how far, 0 to 1000.
@@ -723,6 +729,8 @@ pub enum Act {
     /// Switch to a language, downloading it first when it isn't here yet.
     Language(String),
     LanguagesRetry,
+    /// Opens or closes the list of languages.
+    LanguageList,
     HelpTranslate,
     /// Remove a language's translation models.
     TranslateRemove(&'static str),
@@ -1076,7 +1084,21 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
     let active = vector_i18n::language();
     let l = &s.langs;
     let mut list = div().flex().flex_col().gap(px(2.));
-    for row in lang_rows() {
+    let all = lang_rows();
+    let needle = l.filter.trim().to_lowercase();
+    let mut rows: Vec<LangRow> = if !l.open {
+        all.into_iter().filter(|r| r.tag == active).collect()
+    } else {
+        all.into_iter()
+            .filter(|r| needle.is_empty() || r.name.to_lowercase().contains(&needle) || r.english_name.to_lowercase().contains(&needle) || r.tag.to_lowercase().contains(&needle))
+            .collect()
+    };
+    // Installed first, then the downloads; the built-in language leads either way.
+    if l.open {
+        rows.sort_by_key(|r| (r.tag != vector_i18n::BUILT_IN, r.size.is_some()));
+    }
+    let none = l.open && rows.is_empty();
+    for row in rows {
         let is_active = row.tag == active;
         let busy = l.busy.as_ref().filter(|(t, _)| *t == row.tag).map(|(_, p)| p.load(std::sync::atomic::Ordering::Relaxed).min(1000));
         // A name English writes the same way isn't repeated under itself.
@@ -1094,6 +1116,7 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
                 (None, None) => t::language_detail_coverage(row.coverage),
             }
         };
+        let lacks = crate::fontcheck::cached(&row.name).flatten();
         let trailing: AnyElement = if let Some(p) = busy {
             div()
                 .w(px(64.))
@@ -1103,6 +1126,20 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .bg(white_a(0.1))
                 .child(div().h_full().rounded_full().bg(c(ACCENT)).w(px(64. * p as f32 / 1000.)))
                 .into_any_element()
+        } else if is_active && !l.open {
+            div()
+                .h(px(32.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(c(0x333333))
+                .bg(c(0x262626))
+                .text_size(px(12.))
+                .text_color(c(0xffffff))
+                .child(t::language_change())
+                .into_any_element()
         } else if is_active {
             svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(ACCENT)).into_any_element()
         } else if row.size.is_some() {
@@ -1111,6 +1148,7 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
             div().into_any_element()
         };
         let tag = row.tag.clone();
+        let toggles = is_active && !l.open;
         list = list.child(
             div()
                 .id(SharedString::from(format!("lang-{}", row.tag)))
@@ -1121,8 +1159,8 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .py(px(9.))
                 .rounded(px(8.))
                 .when(is_active, |d| d.bg(c(0x1b1b1b)))
-                .when(!is_active, |d| d.hover(|d| d.bg(c(0x151515))).cursor_pointer())
-                .on_click(click(on, move || Act::Language(tag.clone())))
+                .when(!is_active || toggles, |d| d.hover(|d| d.bg(c(0x151515))).cursor_pointer())
+                .on_click(click(on, move || if toggles { Act::LanguageList } else { Act::Language(tag.clone()) }))
                 .child(
                     div()
                         .flex_1()
@@ -1131,7 +1169,19 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
                         .flex_col()
                         .gap(px(2.))
                         .child(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(row.name))
-                        .child(div().text_size(px(13.)).line_height(px(16.)).text_color(c(0x8a8a8a)).child(detail)),
+                        .child(div().text_size(px(13.)).line_height(px(16.)).text_color(c(0x8a8a8a)).child(detail))
+                        .children(lacks.map(|m| {
+                            div()
+                                .mt(px(2.))
+                                .flex()
+                                .items_start()
+                                .gap(px(8.))
+                                .text_size(px(13.))
+                                .line_height(px(17.))
+                                .text_color(c(0xb2b2b2))
+                                .child(div().size(px(7.)).mt(px(5.)).rounded_full().flex_shrink_0().bg(c(0xFCA559)))
+                                .child(div().flex_1().min_w_0().child(t::language_fonts_missing(m.package)))
+                        })),
                 )
                 .child(trailing),
         );
@@ -1161,9 +1211,33 @@ fn language_block(s: &Settings, on: &OnAct) -> AnyElement {
     } else {
         l.failed.as_ref().map(|(_, e)| warn(t::language_download_failed(e.as_str())).into_any_element())
     };
+    let search = l.open.then(|| {
+        div()
+            .mb(px(10.))
+            .h(px(34.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .rounded(px(8.))
+            .bg(c(0x141414))
+            .border_1()
+            .border_color(c(0x262626))
+            .child(s.lang_filter.clone())
+    });
+    let list = if l.open {
+        div()
+            .id("lang-scroll")
+            .max_h(px(420.))
+            .overflow_y_scroll()
+            .child(list.children(none.then(|| div().px(px(12.)).py(px(9.)).text_size(px(14.)).text_color(c(0x8a8a8a)).child(t::language_search_none()))))
+            .into_any_element()
+    } else {
+        list.into_any_element()
+    };
     div()
         .flex()
         .flex_col()
+        .children(search)
         .child(list)
         .children(status.map(|st| div().mt(px(12.)).text_size(px(14.)).line_height(px(20.)).child(st)))
         .child(

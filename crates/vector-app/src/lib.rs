@@ -107,6 +107,7 @@ mod linkcard;
 mod login;
 mod markdown;
 mod marks;
+mod fontcheck;
 mod lang;
 mod langnames;
 mod langsetup;

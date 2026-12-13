@@ -20377,6 +20377,18 @@ impl VectorApp {
                 self.keys.borrow_mut().filter.clear();
                 filter
             },
+            lang_filter: {
+                let filter = cx.new(|cx| TextInput::localised(t::language_search, cx).with_look(settings_search_look(false)));
+                cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {
+                    if let Some(s) = app.settings.as_mut() {
+                        s.langs.filter = input.read(cx).text().to_owned();
+                    }
+                    crate::pane::notify(&app.panes.settings, cx);
+                    cx.notify();
+                })
+                .detach();
+                filter
+            },
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
@@ -21842,7 +21854,28 @@ impl VectorApp {
         }
         if into_language {
             self.load_languages(false, cx);
+            self.check_fonts(cx);
         }
+    }
+
+    /// Asks fontconfig, off the UI thread, which listed languages have no font here.
+    fn check_fonts(&mut self, cx: &mut Context<Self>) {
+        let mut names: Vec<String> = crate::settings::lang_rows().into_iter().map(|r| r.name).collect();
+        names.dedup();
+        let (tx, rx) = futures::channel::oneshot::channel();
+        crate::fontcheck::prefetch(names, move || {
+            let _ = tx.send(());
+        });
+        cx.spawn(async move |this, cx| {
+            if rx.await.is_ok() {
+                this.update(cx, |this, cx| {
+                    crate::pane::notify(&this.panes.settings, cx);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     /// The Language section's list, fetched as the section opens unless fetched lately.
@@ -21863,6 +21896,7 @@ impl VectorApp {
                 }
                 if res.is_ok() {
                     this.update_languages(cx);
+                    this.check_fonts(cx);
                 }
                 cx.notify();
             })
@@ -22570,6 +22604,9 @@ impl VectorApp {
                 self.popup = Some((popup, PopupAct::Logout));
             }
             Act::Language(tag) => {
+                if let Some(s) = self.settings.as_mut() {
+                    s.langs.open = false;
+                }
                 if tag == vector_i18n::language() {
                 } else if vector_i18n::languages().iter().any(|l| l.tag == tag) {
                     crate::lang::set(&tag, cx);
@@ -22578,6 +22615,13 @@ impl VectorApp {
                 }
             }
             Act::LanguagesRetry => self.load_languages(true, cx),
+            Act::LanguageList => {
+                if let Some(s) = self.settings.as_mut() {
+                    s.langs.open = !s.langs.open;
+                    s.langs.filter.clear();
+                }
+                self.check_fonts(cx);
+            }
             Act::HelpTranslate => self.open_web(crate::lang::TRANSLATE_URL, cx),
             Act::TranslateRemove(lang) => {
                 backend::translate::remove(lang, &backend::translate::target());

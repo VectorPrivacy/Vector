@@ -504,6 +504,22 @@ struct SelectKeys {
     hi: std::rc::Rc<std::cell::Cell<usize>>,
     /// The option last scrolled into view.
     shown: std::cell::Cell<usize>,
+    /// What has been typed: filters a long list, jumps in a short one.
+    query: std::rc::Rc<std::cell::RefCell<(String, std::time::Instant)>>,
+}
+
+/// Lists longer than this get a search row.
+const SEARCH_OVER: usize = 12;
+
+/// A short list's type-ahead forgets what was typed after this long.
+const TYPE_AHEAD: std::time::Duration = std::time::Duration::from_millis(1000);
+
+fn fresh_query() -> std::rc::Rc<std::cell::RefCell<(String, std::time::Instant)>> {
+    std::rc::Rc::new(std::cell::RefCell::new((String::new(), std::time::Instant::now())))
+}
+
+fn label_matches(label: &str, query: &str) -> bool {
+    query.is_empty() || label.to_lowercase().contains(query)
 }
 
 /// Where a select's button last drew, inside the band of the window its clipping ancestors
@@ -743,10 +759,11 @@ pub fn select_look(
                     focus: None,
                     hi: std::rc::Rc::new(std::cell::Cell::new(at)),
                     shown: std::cell::Cell::new(usize::MAX),
+                    query: fresh_query(),
                 });
             }
         }
-        o.as_ref().map(|k| (k.focus.clone(), k.hi.clone()))
+        o.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.query.clone()))
     })).flatten();
     if !open {
         OPEN_SELECT.with(|o| {
@@ -797,6 +814,7 @@ pub fn select_look(
                     focus: Some(focus),
                     hi: std::rc::Rc::new(std::cell::Cell::new(usize::MAX)),
                     shown: std::cell::Cell::new(usize::MAX),
+                    query: fresh_query(),
                 }));
             }
         })
@@ -847,16 +865,21 @@ pub fn select_look(
         let above = f32::from(place.button.top() - place.band.top()) - 24.;
         let up = place.button.size.height > px(0.) && below < natural.min(SELECT_CAP) && above > below;
         let room = (if up { above } else { below }).min(SELECT_CAP).max(96.);
-        let mut list = div()
+        let searchable = choices.len() > SEARCH_OVER;
+        let query = keys.as_ref().map(|(_, _, q)| q.clone());
+        let typed: String = query.as_ref().map(|q| q.borrow().0.clone()).unwrap_or_default();
+        // A long list narrows to what was typed; a short one keeps every row.
+        let shown_rows: std::rc::Rc<[bool]> = choices.iter().map(|c| !searchable || label_matches(c.label, &typed)).collect();
+        let mut outer = div()
             .id(SharedString::from(format!("vselect-list-{id:?}")))
             .absolute()
             .map(|d| if up { d.bottom(px(42.)) } else { d.top(px(42.)) })
             .left_0()
             .right_0()
             .max_h(px(room))
-            .overflow_y_scroll()
-            .track_scroll(&place.scroll)
-            .p(px(4.))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
             .border_1()
             .border_color(c(0x2a2a2a))
             .rounded(px(8.))
@@ -872,44 +895,136 @@ pub fn select_look(
                 let close = on_toggle.clone();
                 close_on_outside(d.occlude(), move |w, cx| close(w, cx))
             });
-        let hi = keys.as_ref().map(|(_, hi)| hi.get()).unwrap_or(usize::MAX);
+        let hi = keys.as_ref().map(|(_, hi, _)| hi.get()).unwrap_or(usize::MAX);
         OPEN_SELECT.with(|o| {
             if let Some(k) = o.borrow().as_ref().filter(|k| k.id == id && k.shown.get() != hi && hi != usize::MAX) {
                 k.shown.set(hi);
-                place.scroll.scroll_to_item(hi);
+                let at = shown_rows.iter().take(hi).filter(|v| **v).count();
+                place.scroll.scroll_to_item(at);
             }
         });
-        if let Some((Some(focus), hi)) = keys {
+        if let Some((Some(focus), hi, query)) = keys {
             let (pick, toggle, live) = (on_pick.clone(), on_toggle.clone(), live.clone());
+            let labels: std::rc::Rc<[&'static str]> = choices.iter().map(|c| c.label).collect();
             // i18n-exempt: key context
-            list = list.track_focus(&focus).key_context("Select").on_key_down(move |e, w, cx| {
+            outer = outer.track_focus(&focus).key_context("Select").on_key_down(move |e, w, cx| {
+                let key = e.keystroke.key.as_str();
+                let m = e.keystroke.modifiers;
+                let text = e.keystroke.key_char.as_deref().filter(|t| !m.control && !m.platform && !m.alt && t.chars().all(|ch| !ch.is_control()));
+                let typing = text.is_some() && (key != "space" || !query.borrow().0.is_empty());
+                let visible = |q: &str| -> Vec<bool> { labels.iter().map(|l| !searchable || label_matches(l, q)).collect() };
                 let step = |dir: isize| {
                     let n = live.len() as isize;
+                    let vis = visible(&query.borrow().0);
                     let mut at = hi.get() as isize;
                     for _ in 0..n {
                         at = (at + dir).rem_euclid(n);
-                        if live[at as usize].1 {
+                        if live[at as usize].1 && vis[at as usize] {
                             hi.set(at as usize);
                             return;
                         }
                     }
                 };
-                match e.keystroke.key.as_str() {
-                    "escape" | "tab" => toggle(w, cx),
-                    "down" => step(1),
-                    "up" => step(-1),
-                    "enter" | "space" => {
-                        if let Some(&(v, true)) = live.get(hi.get()) {
-                            pick(v, w, cx);
-                        }
+                let retarget = |q: &str, from: usize| {
+                    let vis = visible(q);
+                    let ok = |i: usize| live[i].1 && vis[i];
+                    let want = |i: usize| if searchable { true } else { labels[i].to_lowercase().starts_with(q) };
+                    if let Some(i) = (from..live.len()).chain(0..from).find(|&i| ok(i) && want(i)) {
+                        hi.set(i);
+                    } else if searchable {
+                        hi.set(usize::MAX - 1);
                     }
-                    _ => return,
+                };
+                if typing {
+                    let t = text.unwrap_or_default().to_lowercase();
+                    {
+                        let mut q = query.borrow_mut();
+                        if !searchable && q.1.elapsed() > TYPE_AHEAD {
+                            q.0.clear();
+                        }
+                        q.0.push_str(&t);
+                        q.1 = std::time::Instant::now();
+                    }
+                    let q = query.borrow().0.clone();
+                    // Another press of one letter walks the rows that start with it.
+                    let from = if !searchable && q.chars().count() > 1 && q.chars().all(|ch| q.starts_with(ch)) { hi.get().saturating_add(1) } else { 0 };
+                    let q = if from > 0 { q.chars().take(1).collect() } else { q };
+                    retarget(&q, if from > 0 { from % live.len().max(1) } else { 0 });
+                    OPEN_SELECT.with(|o| {
+                        if let Some(k) = o.borrow().as_ref() {
+                            k.shown.set(usize::MAX);
+                        }
+                    });
+                } else {
+                    match key {
+                        "escape" if !query.borrow().0.is_empty() && searchable => {
+                            query.borrow_mut().0.clear();
+                            retarget("", hi.get().min(live.len().saturating_sub(1)));
+                        }
+                        "escape" | "tab" => toggle(w, cx),
+                        "backspace" if searchable => {
+                            query.borrow_mut().0.pop();
+                            let q = query.borrow().0.clone();
+                            retarget(&q, 0);
+                            OPEN_SELECT.with(|o| {
+                                if let Some(k) = o.borrow().as_ref() {
+                                    k.shown.set(usize::MAX);
+                                }
+                            });
+                        }
+                        "down" => step(1),
+                        "up" => step(-1),
+                        "enter" | "space" => {
+                            if let Some(&(v, true)) = live.get(hi.get()) {
+                                pick(v, w, cx);
+                            }
+                        }
+                        _ => return,
+                    }
                 }
                 cx.stop_propagation();
                 w.refresh();
             });
         }
+        if searchable {
+            // The search row sits on the menu's own surface: no box, only a faint rule below.
+            let placeholder = typed.is_empty();
+            outer = outer.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_shrink_0()
+                    .h(px(38.))
+                    .px(px(14.))
+                    .border_b_1()
+                    .border_color(white_a(0.06))
+                    .text_size(px(font))
+                    .child(gpui::svg().path("icons/search.svg").size(px(14.)).flex_shrink_0().text_color(c(0x6b6b6b)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(c(if placeholder { 0x6b6b6b } else { 0xffffff }))
+                            .child(if placeholder { crate::t::select_search() } else { SharedString::from(typed.clone()) }),
+                    ),
+            );
+        }
+        let mut list = div()
+            .id(SharedString::from(format!("vselect-scroll-{id:?}")))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&place.scroll)
+            .p(px(4.));
+        if searchable && !shown_rows.iter().any(|v| *v) {
+            list = list.child(div().h(px(34.)).px(px(8.)).flex().items_center().text_size(px(font)).text_color(c(0x6b6b6b)).child(crate::t::select_no_match()));
+        }
         for (ix, choice) in choices.iter().enumerate() {
+            if !shown_rows[ix] {
+                continue;
+            }
             let selected = choice.value == value;
             let off = disabled.contains(&choice.value);
             let pick = on_pick.clone();
@@ -948,7 +1063,7 @@ pub fn select_look(
                     }),
             );
         }
-        let list = gpui::zoom(list).shift(0., if up { 4. } else { -4. } * (1. - slide)).opacity(shown);
+        let list = gpui::zoom(outer.child(list)).shift(0., if up { 4. } else { -4. } * (1. - slide)).opacity(shown);
         root = root.child(gpui::deferred(list).with_priority(look.priority));
     }
     root.into_any_element()

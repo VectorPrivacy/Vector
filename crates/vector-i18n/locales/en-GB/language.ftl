@@ -43,6 +43,16 @@ language-pack-unsaved = The language couldn’t be saved on this device
 # The repository translates the language, but no download of it is listed yet.
 language-not-listed = It isn’t ready to download yet
 
+# Opens the list of languages beside the current one.
+language-change = Change
+# Placeholder of the language list's search field.
+language-search = Search languages
+# Nothing in the language list matched the search.
+language-search-none = No language matches
+# Under a language whose script no installed font covers (Linux). $package names what to
+# install, like "fonts-noto-core".
+language-fonts-missing = No installed font covers this script, so it may show as boxes. Install { $package } and restart Vector.
+
 ## The welcome screen, on first launch, when the system's language can be downloaded
 
 # $name is the language's name in itself, like "Español".

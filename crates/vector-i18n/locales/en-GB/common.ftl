@@ -125,3 +125,10 @@ picker-filter-images = Images
 picker-filter-image = Image
 picker-filter-audio = Audio Files
 picker-filter-files = Files
+
+## A long dropdown's search
+
+# Placeholder in the search row at the top of a long dropdown.
+select-search = Search
+# A long dropdown's search matched nothing.
+select-no-match = No matches
