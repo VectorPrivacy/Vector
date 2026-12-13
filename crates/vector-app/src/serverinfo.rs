@@ -485,6 +485,9 @@ fn blurb(text: impl Into<SharedString>) -> gpui::Div {
     div().text_size(px(12.)).line_height(px(17.4)).text_color(ca(246, 246, 246, 0.55)).child(text.into())
 }
 
+/// The tallest one capability group grows before it scrolls.
+const CAPS_MAX_H: f32 = 240.;
+
 /// `BlossomCaps.svelte` under its "What we’ve learned" header.
 pub fn learned(caps: &Load<Vec<Value>>) -> AnyElement {
     let body: AnyElement = match caps {
@@ -517,7 +520,14 @@ pub fn learned(caps: &Load<Vec<Value>>) -> AnyElement {
             };
             let rows = |items: &[&Value], kind: u8| {
                 let n = items.len();
-                div().flex().flex_col().children(items.iter().enumerate().map(move |(i, cap)| row(cap, kind, i + 1 == n)))
+                div()
+                    .id(SharedString::from(format!("caps-rows-{kind}")))
+                    .max_h(px(CAPS_MAX_H))
+                    .overflow_y_scroll()
+                    .edge_fade(px(24.))
+                    .flex()
+                    .flex_col()
+                    .children(items.iter().enumerate().map(move |(i, cap)| row(cap, kind, i + 1 == n)))
             };
             if !accepted.is_empty() {
                 col = col.child(group(&t::server_caps_accepts(), ACCENT)).child(rows(&accepted, 1));

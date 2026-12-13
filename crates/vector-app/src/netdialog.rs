@@ -149,7 +149,7 @@ fn button(id: &'static str, h: f32) -> gpui::Stateful<gpui::Div> {
         .cursor_pointer()
 }
 
-fn card(id: &'static str, body: impl IntoElement, on: &OnAct) -> AnyElement {
+fn card(id: &'static str, body: impl IntoElement, vh: f32, on: &OnAct) -> AnyElement {
     let close = on.clone();
     gpui::deferred(
         div()
@@ -169,6 +169,9 @@ fn card(id: &'static str, body: impl IntoElement, on: &OnAct) -> AnyElement {
                     .id(id)
                     .w_full()
                     .max_w(px(422.))
+                    .max_h(px((vh - 32.).max(120.)))
+                    .flex()
+                    .flex_col()
                     .rounded(px(16.))
                     .border_1()
                     .border_color(c(0x262626))
@@ -184,7 +187,15 @@ fn card(id: &'static str, body: impl IntoElement, on: &OnAct) -> AnyElement {
                     }])
                     // A click on the card stays in it.
                     .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(body),
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("{id}-scroll")))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .edge_fade(px(24.))
+                            .child(body),
+                    ),
                 160,
             )),
     )
@@ -192,7 +203,7 @@ fn card(id: &'static str, body: impl IntoElement, on: &OnAct) -> AnyElement {
     .into_any_element()
 }
 
-fn add_relay(input: &Entity<TextInput>, mode: &'static str, on: &OnAct, cx: &App) -> AnyElement {
+fn add_relay(input: &Entity<TextInput>, mode: &'static str, vh: f32, on: &OnAct, cx: &App) -> AnyElement {
     let host = input.read(cx).text().trim().to_lowercase();
     let host = host
         .trim_start_matches("wss://")
@@ -314,7 +325,7 @@ fn add_relay(input: &Entity<TextInput>, mode: &'static str, on: &OnAct, cx: &App
                     .child(t::relay_add()),
             ),
     );
-    card("add-relay", div().child(header).child(body), on)
+    card("add-relay", div().child(header).child(body), vh, on)
 }
 
 /// `.relay-form-select`: a native select's look, with its list under it.
@@ -412,6 +423,7 @@ fn relay(
     mode_open: bool,
     copied: bool,
     net: (&crate::routes::RouteBook, Option<&crate::routes::Alias>, Option<&[serde_json::Value]>),
+    vh: f32,
     on: &OnAct,
     cx: &App,
 ) -> AnyElement {
@@ -650,7 +662,7 @@ fn relay(
                         .child(t::dialog_close()),
                 ),
         );
-    card("relay-info", body, on)
+    card("relay-info", body, vh, on)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -666,6 +678,7 @@ fn server(
     cx: &App,
 ) -> AnyElement {
     let (book, alias, circuit) = net;
+    let vh = f32::from(window.viewport_size().height);
     use crate::serverinfo::{self as si, Load};
     let state = if info.enabled {
         info.status.state
@@ -779,12 +792,13 @@ fn server(
                     .child(t::dialog_close()),
             ),
     );
-    card("server-info", body, on)
+    card("server-info", body, vh, on)
 }
 
 pub fn view(d: &NetDialog, book: &crate::routes::RouteBook, on: &OnAct, window: &mut Window, cx: &App) -> AnyElement {
+    let vh = f32::from(window.viewport_size().height);
     match d {
-        NetDialog::AddRelay { input, mode } => add_relay(input, mode, on, cx),
+        NetDialog::AddRelay { input, mode } => add_relay(input, mode, vh, on, cx),
         NetDialog::Relay {
             row,
             metrics,
@@ -793,7 +807,7 @@ pub fn view(d: &NetDialog, book: &crate::routes::RouteBook, on: &OnAct, window: 
             copied,
             alias,
             circuit,
-        } => relay(row, metrics, logs, *mode_open, *copied, (book, alias.as_ref(), circuit.as_deref()), on, cx),
+        } => relay(row, metrics, logs, *mode_open, *copied, (book, alias.as_ref(), circuit.as_deref()), vh, on, cx),
         NetDialog::Server { info, stats, doc, caps, chart, alias, circuit } => {
             server(info, stats.as_ref(), doc, caps, chart, (book, alias.as_ref(), circuit.as_deref()), window, on, cx)
         }
