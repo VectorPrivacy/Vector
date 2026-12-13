@@ -64,7 +64,7 @@ pub fn publish_projection(pref: Pref) {
                 synced_prefs::flush_rail().await;
                 return;
             }
-            Pref::Start | Pref::Presence => {
+            Pref::Start | Pref::Presence | Pref::Gifs => {
                 synced_prefs::flush_layout(pref).await;
                 return;
             }
@@ -110,7 +110,7 @@ pub async fn hydrate_prefs() {
             Pref::Banners => emit_hidden_banners(&IdList::from_json(&json)),
             Pref::Archive => emit_archive(&ArchiveMap::from_json(&json)),
             Pref::Settings => settings_changed(was_live, &SyncedSettings::from_json(&json)),
-            Pref::Presence | Pref::Read | Pref::ReadRecent => {}
+            Pref::Presence | Pref::Gifs | Pref::Read | Pref::ReadRecent => {}
         }
     }
     // Edits a quit cut off before they reached the relays.
@@ -135,7 +135,7 @@ pub async fn ingest_prefs_update(event: Event) {
         Pref::Banners => emit_hidden_banners(&IdList::from_json(&json)),
         Pref::Archive => emit_archive(&ArchiveMap::from_json(&json)),
         Pref::Settings => settings_changed(was_live, &SyncedSettings::from_json(&json)),
-        Pref::Presence | Pref::Read | Pref::ReadRecent => {}
+        Pref::Presence | Pref::Gifs | Pref::Read | Pref::ReadRecent => {}
     }
 }
 
