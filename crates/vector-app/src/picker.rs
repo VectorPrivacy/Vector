@@ -2482,7 +2482,12 @@ impl Render for EmojiPicker {
         .size_full();
 
         let main: AnyElement = if self.creator.is_some() && self.query.is_empty() {
-            let body = self.creator_body(cx);
+            // The flag is shared: another view's check could take it before this view's pump
+            // reads it, so this view asks for its own next frame.
+            let (body, moving) = crate::kit::scoped_easing(|| self.creator_body(cx));
+            if moving {
+                window.request_animation_frame();
+            }
             if let Some((m, live)) = &self.media {
                 crate::media::pump(m, cx.entity().downgrade(), *live, cx);
             }

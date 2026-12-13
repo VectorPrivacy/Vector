@@ -1614,6 +1614,13 @@ pub fn keep_moving() {
     EASING.set(true);
 }
 
+/// Runs `build`, answering whether an [`ease`] it drew still moves, and leaving the shared flag as it was.
+pub fn scoped_easing<R>(build: impl FnOnce() -> R) -> (R, bool) {
+    let outer = EASING.replace(false);
+    let r = build();
+    (r, EASING.replace(outer))
+}
+
 /// Whether an [`ease`] built since the last call is still moving: its view wants another frame.
 pub fn easing() -> bool {
     EASING.replace(false)
