@@ -8,6 +8,7 @@ use gpui::{AnyElement, Context, FontWeight, ListOffset, Pixels, Point, Task, div
 
 use super::{MenuAct, ROW_PITCH, VectorApp, backend, kit};
 use crate::data::Store;
+use crate::lang::LangFonts as _;
 use crate::theme::*;
 
 /// Wheel travel past the top that commits a reveal.
@@ -608,27 +609,27 @@ impl VectorApp {
 #[derive(Clone)]
 pub(super) struct PinDrag {
     key: String,
-    name: gpui::SharedString,
 }
 
-struct PinGhost(gpui::SharedString);
+struct PinGhost {
+    store: Option<super::Shared>,
+    id: String,
+}
 
 impl gpui::Render for PinGhost {
     fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        let row = self.store.as_ref().and_then(|s| {
+            let store = s.borrow();
+            store.chat(&self.id).map(|chat| super::chat_row(&store, chat, false, true))
+        });
         div()
-            .w(px(220.))
-            .h(px(50.))
-            .px(px(12.))
-            .flex()
-            .items_center()
             .rounded(px(10.))
-            .bg(c(0x161616))
+            .bg(c(LIST_BG))
             .opacity(0.92)
             .shadow_lg()
             .font_family(RUBIK)
-            .text_size(px(15.))
-            .text_color(c(0xffffff))
-            .child(div().truncate().child(self.0.clone()))
+            .lang_fonts()
+            .children(row)
     }
 }
 
@@ -637,12 +638,14 @@ impl gpui::Render for PinGhost {
 pub(super) fn pin_draggable(
     row: gpui::Stateful<gpui::Div>,
     key: String,
-    name: gpui::SharedString,
     keys: std::rc::Rc<Vec<String>>,
     view: gpui::WeakEntity<VectorApp>,
 ) -> gpui::Stateful<gpui::Div> {
-    let mut row = row.relative().on_drag(PinDrag { key: key.clone(), name }, |d: &PinDrag, _, _, cx| {
-        cx.new(|_| PinGhost(d.name.clone()))
+    let ghost_view = view.clone();
+    let mut row = row.relative().on_drag(PinDrag { key: key.clone() }, move |d: &PinDrag, _, _, cx| {
+        let store = ghost_view.upgrade().map(|v| v.read(cx).store.clone());
+        let key = d.key.clone();
+        cx.new(|_| PinGhost { store, id: key })
     });
     for top in [true, false] {
         let (key, keys, view) = (key.clone(), keys.clone(), view.clone());

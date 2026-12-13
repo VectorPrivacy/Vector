@@ -10544,8 +10544,7 @@ fn wide_chat_row(store: &Store, chat: &SerializableChat, open: Option<&str>, arc
             menu_view.update(cx, |app, cx| app.chat_row_menu(id, at, cx)).ok();
         });
     if pinned && !archived {
-        let name = store.name(&chat.id).into();
-        row = chatlist_ops::pin_draggable(row, chat.id.clone(), name, pin_keys.clone(), view.clone());
+        row = chatlist_ops::pin_draggable(row, chat.id.clone(), pin_keys.clone(), view.clone());
     }
     row.into_any_element()
 }
