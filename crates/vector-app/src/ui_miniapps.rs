@@ -613,14 +613,10 @@ impl VectorApp {
                     .id("miniapp-launch-overlay")
                     .absolute()
                     .inset_0()
-                    .p(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
                     .bg(ca(0, 0, 0, 0.88))
                     .occlude()
                     .on_mouse_down(gpui::MouseButton::Left, backdrop)
-                    .child(card),
+                    .child(crate::kit::stage("miniapp-launch-stage", 16., card)),
             )
             .with_priority(9)
             .into_any_element(),

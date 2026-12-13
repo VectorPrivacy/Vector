@@ -103,7 +103,9 @@ pub fn modal(
         .text_color(c(0xffffff))
         .text_center()
         .on_click(|_, _, cx| cx.stop_propagation())
-        .when(extras.tabs.len() > 1, |d| d.h(px(640.)).max_h_full().overflow_y_scroll())
+        .max_h_full()
+        .overflow_y_scroll()
+        .when(extras.tabs.len() > 1, |d| d.h(px(640.)))
         .children(match (extras.tabs.len() > 1, extras.on_tab) {
             (true, Some(pick)) => Some(tab_bar(&extras.tabs, kind, pick)),
             _ => None,

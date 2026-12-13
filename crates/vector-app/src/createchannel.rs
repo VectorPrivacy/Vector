@@ -178,7 +178,6 @@ pub fn view(m: &CreateChannel, on: &OnAct, window: &Window, cx: &App) -> impl In
             spread_radius: px(0.),
             inset: false,
         }])
-        .occlude()
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(
             div()
@@ -401,13 +400,9 @@ pub fn view(m: &CreateChannel, on: &OnAct, window: &Window, cx: &App) -> impl In
             .absolute()
             .inset_0()
             .bg(ca(0, 0, 0, 0.72))
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(px(16.))
             .occlude()
             .on_click(move |_, w, cx| close(Act::Close, w, cx))
-            .child(crate::kit::pop("ccm-pop", card, 160)),
+            .child(crate::kit::stage("ccm-stage", 16., crate::kit::pop("ccm-pop", card, 160))),
     )
     .with_priority(13)
 }

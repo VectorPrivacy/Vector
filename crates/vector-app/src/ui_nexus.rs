@@ -752,7 +752,7 @@ impl VectorApp {
         self.gated_invite(grid, chat, cx);
     }
 
-    pub(super) fn nexus_picker_view(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn nexus_picker_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let n = self.nexus.as_ref()?;
         let (id, search) = n.picker.as_ref()?;
         let app = n.app(id)?;
@@ -909,7 +909,7 @@ impl VectorApp {
         }
         let card = crate::security::card("nx-pick")
             .w(px(420.))
-            .max_h(px(620.))
+            .max_h(px(620f32.min(f32::from(window.viewport_size().height) - 32.)))
             .gap(px(12.))
             .pb(px(10.))
             .overflow_hidden()
@@ -1083,7 +1083,7 @@ impl VectorApp {
         cx.notify();
     }
 
-    pub(super) fn perm_prompt_view(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn perm_prompt_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.perm_prompt.as_ref()?;
         let me = cx.entity().downgrade();
         let answer = |allow: bool| {
@@ -1096,7 +1096,7 @@ impl VectorApp {
             .id("ma-perm-list")
             .flex()
             .flex_col()
-            .max_h(px(0.46 * 900.))
+            .max_h(px(0.46 * f32::from(window.viewport_size().height)))
             .overflow_y_scroll()
             .rounded(px(14.))
             .bg(c(0x0c0c0c))
@@ -1156,14 +1156,10 @@ impl VectorApp {
                     .id("ma-perm-overlay")
                     .absolute()
                     .inset_0()
-                    .p(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
                     .bg(ca(0, 0, 0, 0.88))
                     .occlude()
                     .on_mouse_down(gpui::MouseButton::Left, backdrop)
-                    .child(card),
+                    .child(crate::kit::stage("ma-perm-stage", 16., card)),
             )
             .with_priority(10)
             .into_any_element(),

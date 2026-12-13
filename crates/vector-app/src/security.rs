@@ -1017,13 +1017,9 @@ pub(crate) fn overlay(
             .id(id)
             .absolute()
             .inset_0()
-            .p(px(16.))
-            .flex()
-            .items_center()
-            .justify_center()
             .bg(ca(0, 0, 0, 0.88))
             .occlude()
-            .child(crate::kit::pop("vcard-pop", card, 160)),
+            .child(kit::stage("vcard-stage", 16., kit::pop("vcard-pop", card, 160))),
     )
     .with_priority(priority)
     .into_any_element()
@@ -1041,14 +1037,10 @@ pub(crate) fn overlay_dismiss(
             .id(id)
             .absolute()
             .inset_0()
-            .p(px(16.))
-            .flex()
-            .items_center()
-            .justify_center()
             .bg(ca(0, 0, 0, 0.88))
             .occlude()
             .on_click(dismiss)
-            .child(crate::kit::pop("vcard-pop", card.on_click(|_, _, cx| cx.stop_propagation()), 160)),
+            .child(kit::stage("vcard-stage", 16., kit::pop("vcard-pop", card.on_click(|_, _, cx| cx.stop_propagation()), 160))),
     )
     .with_priority(priority)
     .into_any_element()

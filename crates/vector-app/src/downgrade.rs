@@ -115,13 +115,9 @@ pub fn render(current: &str, required: &str) -> AnyElement {
         .id("downgrade-block")
         .absolute()
         .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(px(20.))
         .bg(ca(0, 0, 0, 0.92))
         .occlude()
-        .child(card)
+        .child(crate::kit::stage("downgrade-stage", 20., card))
         .into_any_element()
 }
 

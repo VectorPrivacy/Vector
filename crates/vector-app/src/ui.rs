@@ -8316,8 +8316,8 @@ impl VectorApp {
             }
         }
         let launch = self.launch_view(cx);
-        let pick = self.nexus_picker_view(cx);
-        let perm = self.perm_prompt_view(cx);
+        let pick = self.nexus_picker_view(window, cx);
+        let perm = self.perm_prompt_view(window, cx);
         let publish = self.publish_view(window, cx);
         let root = div()
             .track_focus(&self.root_focus)

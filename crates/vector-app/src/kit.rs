@@ -1108,6 +1108,17 @@ impl Popup {
     }
 }
 
+/// What an overlay holds: `el` centred, or scrolled as a whole when the window is too short for it.
+/// A card with a long list caps that list itself, so its buttons stay in reach.
+/// `el` must not occlude: that would keep the wheel from reaching the scroller behind it.
+pub fn stage(id: &'static str, pad: f32, el: impl IntoElement) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .size_full()
+        .overflow_y_scroll()
+        .child(div().w_full().min_h_full().flex().items_center().justify_center().p(px(pad)).child(el))
+}
+
 /// A modal's card: the neutral gray frame every dialog shares.
 pub fn modal_card() -> gpui::Div {
     div()
@@ -1151,7 +1162,7 @@ pub fn popup(
     answer: impl Fn(bool, &mut Window, &mut App) + 'static + Clone,
 ) -> AnyElement {
     let ok = answer.clone();
-    let mut content = div().flex().flex_col().items_center().p(px(5.)).mb(px(10.));
+    let mut content = div().flex().flex_col().items_center().p(px(5.));
     if let Some(picture) = &p.picture {
         let path = std::path::PathBuf::from(picture.as_str());
         content = content.child(crate::pic::img_face(path, 100.).size(px(100.)).rounded_full().object_fit(gpui::ObjectFit::Cover).mb(px(26.)));
@@ -1230,10 +1241,12 @@ pub fn popup(
     let card = modal_card()
         .p(px(30.))
         .max_w_full()
+        .max_h_full()
         .font_family(INTER)
         .text_color(c(TEXT))
-        .child(content)
-        .child(buttons);
+        // Long text scrolls; the answers stay in reach.
+        .child(div().id("popup-scroll").flex_1().min_h_0().mb(px(10.)).overflow_y_scroll().edge_fade(px(24.)).child(content))
+        .child(buttons.flex_shrink_0());
     gpui::deferred(
         div()
             .id("popup-container")
@@ -1242,11 +1255,11 @@ pub fn popup(
             .flex()
             .items_center()
             .justify_center()
-            .px(px(10.))
+            .p(px(10.))
             .bg(ca(0, 0, 0, 0.85))
             .occlude()
             // A reading width on a wide window; a narrow one gives the card all it has.
-            .child(div().w_full().max_w(px(POPUP_MAX_W)).flex().justify_center().child(card))
+            .child(div().w_full().h_full().max_w(px(POPUP_MAX_W)).flex().items_center().justify_center().child(card))
             // `.popup-container`: the dimming fades in over 0.2 s; the card itself shows at once.
             .with_animation(
                 "popup-dim",

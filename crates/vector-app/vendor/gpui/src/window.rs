@@ -3021,8 +3021,8 @@ impl ContentMask<Pixels> {
     }
 
     /// Intersect the content mask with the given content mask. A corner keeps the rounding of the
-    /// mask whose corner it is; one inside both masks' corners is square. An outer fade holds
-    /// over everything inside it.
+    /// mask whose corner it is; one inside both masks' corners is square. Where both fade an
+    /// edge, the ramp further in holds: the other's lies outside what shows.
     pub fn intersect(&self, other: &Self) -> Self {
         let bounds = self.bounds.intersect(&other.bounds);
         let most = bounds.size.width.min(bounds.size.height) / 2.;
@@ -3033,12 +3033,14 @@ impl ContentMask<Pixels> {
             let theirs = if near(here, at(&other.bounds)) { radius(&other.corner_radii) } else { px(0.) };
             mine.max(theirs).min(most)
         };
-        let (outer, inner) = (&self.fade, &other.fade);
-        let pick = |o: (Pixels, Pixels), i: (Pixels, Pixels)| if o.1 > px(0.) { o } else { i };
-        let (top, top_len) = pick((outer.top, outer.top_len), (inner.top, inner.top_len));
-        let (bottom, bottom_len) = pick((outer.bottom, outer.bottom_len), (inner.bottom, inner.bottom_len));
-        let (left, left_len) = pick((outer.left, outer.left_len), (inner.left, inner.left_len));
-        let (right, right_len) = pick((outer.right, outer.right_len), (inner.right, inner.right_len));
+        let (a, b) = (&self.fade, &other.fade);
+        let pick = |a: (Pixels, Pixels), b: (Pixels, Pixels), a_further_in: bool| {
+            if b.1 <= px(0.) || (a.1 > px(0.) && a_further_in) { a } else { b }
+        };
+        let (top, top_len) = pick((a.top, a.top_len), (b.top, b.top_len), a.top >= b.top);
+        let (bottom, bottom_len) = pick((a.bottom, a.bottom_len), (b.bottom, b.bottom_len), a.bottom <= b.bottom);
+        let (left, left_len) = pick((a.left, a.left_len), (b.left, b.left_len), a.left >= b.left);
+        let (right, right_len) = pick((a.right, a.right_len), (b.right, b.right_len), a.right <= b.right);
         ContentMask {
             bounds,
             corner_radii: Corners {

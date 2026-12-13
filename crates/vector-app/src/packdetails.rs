@@ -294,14 +294,10 @@ pub fn view(
         .occlude()
         .absolute()
         .inset_0()
-        .p(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
         .bg(ca(0, 0, 0, 0.78))
         .font_family(INTER)
         .on_click(move |_, w, cx| backdrop(Act::Close, w, cx))
-        .child(crate::kit::rise(
+        .child(crate::kit::stage("pack-details-stage", 24., crate::kit::rise(
             "pack-details-rise",
             div()
                 .id("pack-details-card")
@@ -352,7 +348,7 @@ pub fn view(
             240,
             (0., 12., 0.98),
             crate::kit::bezier(0.16, 1., 0.3, 1.),
-        ))
+        )))
         // `pack-details-fade`
         .with_animation(
             "pack-details-fade",

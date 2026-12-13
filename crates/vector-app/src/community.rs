@@ -1885,7 +1885,6 @@ pub fn invite_details(
             spread_radius: px(0.),
             inset: false,
         }])
-        .occlude()
         .on_click(|_, _, cx| cx.stop_propagation())
         .flex()
         .flex_col()
@@ -1957,14 +1956,10 @@ pub fn invite_details(
             .id("invite-details-overlay")
             .absolute()
             .inset_0()
-            .px(px(19.))
             .bg(ca(0, 0, 0, 0.85))
-            .flex()
-            .items_center()
-            .justify_center()
             .occlude()
             .on_click(close)
-            .child(crate::kit::pop("pop-dialog", card, 160)),
+            .child(crate::kit::stage("invite-details-stage", 19., crate::kit::pop("pop-dialog", card, 160))),
     )
     .with_priority(13)
 }
