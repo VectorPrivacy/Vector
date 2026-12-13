@@ -1085,7 +1085,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                 let live = ctx.media.borrow().live_of(src);
                 let gif = ext == "gif" || live.is_some();
                 let size = (open.w, open.h);
-                let star = (gif && crate::gifstar::roomy(w, h) && (crate::gifstar::is_fav(url) || ctx.hovered == Some(m.id.as_str()))).then(|| {
+                let star = (gif && crate::gifstar::roomy(w, h) && (crate::gifstar::is_fav(url) || crate::gifstar::busy(url) || ctx.hovered == Some(m.id.as_str()))).then(|| {
                     let faved = {
                         let (act, mid) = (ctx.on_act.clone(), m.id.clone());
                         Rc::new(move |win: &mut gpui::Window, cx: &mut gpui::App| act(&mid, Act::GifFaved, win, cx)) as Rc<dyn Fn(&mut gpui::Window, &mut gpui::App)>

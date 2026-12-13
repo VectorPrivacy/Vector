@@ -77,6 +77,12 @@ struct Gifs {
     debounce: Option<gpui::Task<()>>,
     /// The Favourites folder is open.
     fav_open: bool,
+    /// The favourite the folder tile previews this opening, and its small still.
+    cover: Option<(String, Option<Arc<gpui::RenderImage>>)>,
+    /// When the grid last changed shape: a cover over it fades off from then.
+    veil_at: Option<web_time::Instant>,
+    /// Whether the last paint carried the folder tile.
+    tile_was: bool,
 }
 
 impl Default for Gifs {
@@ -96,6 +102,9 @@ impl Default for Gifs {
             scroll: ScrollHandle::new(),
             debounce: None,
             fav_open: false,
+            cover: None,
+            veil_at: None,
+            tile_was: false,
         }
     }
 }
@@ -611,6 +620,7 @@ impl EmojiPicker {
 
     /// The open picker warms the trending page, so GIF mode shows it at once.
     pub fn prefetch_gifs(&mut self, cx: &mut Context<Self>) {
+        self.pick_cover(cx);
         if self
             .gifs
             .trending
@@ -778,6 +788,40 @@ impl EmojiPicker {
         cx.notify();
     }
 
+    /// A random favourite for the folder tile, drawn from a small still: the GPU stretches it soft.
+    fn pick_cover(&mut self, cx: &mut Context<Self>) {
+        let entries = crate::gifstar::entries();
+        if entries.is_empty() {
+            self.gifs.cover = None;
+            return;
+        }
+        let url = entries[vector_core::clock::now_ms() as usize % entries.len()].url.clone();
+        self.gifs.cover = Some((url.clone(), None));
+        let rx = crate::backend::run(crate::backend::gifs::preview(url.clone()));
+        cx.spawn(async move |this, cx| {
+            let Some(bytes) = rx.await.ok().flatten() else { return };
+            let image = cx
+                .background_executor()
+                .spawn(async move { crate::media::decode_gif_cover(&bytes, 24) })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some((u, slot)) = &mut this.gifs.cover
+                    && *u == url
+                {
+                    *slot = image.map(Arc::new);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The grid is about to change shape: a cover fades off it.
+    fn gif_veil(&mut self) {
+        self.gifs.veil_at = Some(web_time::Instant::now());
+    }
+
     fn gif_preview(&mut self, id: &str, side: u32, cx: &mut Context<Self>) {
         if self.gifs.previews.contains_key(id) {
             return;
@@ -807,7 +851,7 @@ impl EmojiPicker {
         .detach();
     }
 
-    fn gif_body(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn gif_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // Two columns across the panel's 400px, less its 8px sides, 4px scrollbar room and the gap.
         let side = (400. - 16. - 4. - GIF_GAP) / 2.;
         let device = (side * window.scale_factor()).round() as u32;
@@ -846,6 +890,15 @@ impl EmojiPicker {
         };
         if self.gifs.fav_open && crate::gifstar::count() == 0 {
             self.gifs.fav_open = false;
+            self.gif_veil();
+        }
+        let tile = !self.gifs.fav_open && self.gifs.query.is_empty() && crate::gifstar::count() > 0;
+        if tile != self.gifs.tile_was {
+            self.gifs.tile_was = tile;
+            self.gif_veil();
+            if tile && !self.gifs.cover.as_ref().is_some_and(|(u, _)| crate::gifstar::is_fav(u)) {
+                self.pick_cover(cx);
+            }
         }
         let phase = if self.gifs.fav_open { GifPhase::Ready } else { self.gifs.phase.clone() };
         let content: AnyElement = match phase {
@@ -898,7 +951,7 @@ impl EmojiPicker {
                     cells.push(self.gif_cell(gif, side, cx));
                 }
                 if folder {
-                    return self.gif_frame(grid(cells).into_any_element(), true, cx);
+                    return self.gif_frame(grid(cells).into_any_element(), true, window, cx);
                 }
                 if self.gifs.loading_more {
                     cells.extend((0..GIF_PAGE).map(|i| skeleton(100 + i).into_any_element()));
@@ -914,11 +967,19 @@ impl EmojiPicker {
                 grid(cells).into_any_element()
             }
         };
-        self.gif_frame(content, false, cx)
+        self.gif_frame(content, false, window, cx)
     }
 
     /// The scrolling grid, under the folder's back bar while it is open.
-    fn gif_frame(&mut self, content: AnyElement, folder: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn gif_frame(&mut self, content: AnyElement, folder: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let veil = self.gifs.veil_at.and_then(|at| {
+            let t = at.elapsed().as_secs_f32() / 0.24;
+            if t >= 1. {
+                return None;
+            }
+            window.request_animation_frame();
+            Some(div().absolute().inset_0().bg(c(0x0a0a0a).opacity(1. - t * t * (3. - 2. * t))))
+        });
         let bar = folder.then(|| {
             div()
                 .flex()
@@ -937,6 +998,7 @@ impl EmojiPicker {
                         .hover(|s| s.bg(white_a(0.1)))
                         .tip(t::picker_gifs_back())
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.gif_veil();
                             this.gifs.fav_open = false;
                             this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
                             cx.notify();
@@ -965,6 +1027,7 @@ impl EmojiPicker {
             .px(px(8.))
             .pb(px(8.))
             .bg(c(0x0a0a0a))
+            .relative()
             .children(bar)
             .child(
                 div()
@@ -976,60 +1039,59 @@ impl EmojiPicker {
                     .pr(px(4.))
                     .child(content),
             )
+            .children(veil)
             .into_any_element()
     }
 
-    /// The first box of the trending grid while favourites exist: opens them.
+    /// The first box of the trending grid while favourites exist: opens them. A soft still of
+    /// one favourite sits under a grey cover in the box's own colour.
     fn gif_folder_tile(&mut self, side: f32, cx: &mut Context<Self>) -> AnyElement {
+        let still = self.gifs.cover.as_ref().and_then(|(_, i)| i.clone());
         div()
             .id("gif-fav-folder")
+            .relative()
             .w_full()
             .h(px(side))
             .rounded(px(8.))
+            .overflow_hidden()
             .bg(c(0x1a1a1a))
             .border_2()
             .border_color(gpui::transparent_black())
             .hover(|s| s.border_color(c(PRIMARY)))
             .active(|s| s.border_color(c(PRIMARY)).opacity(0.8))
             .cursor_pointer()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(6.))
             .on_click(cx.listener(|this, _, _, cx| {
+                this.gif_veil();
                 this.gifs.fav_open = true;
                 this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
                 cx.notify();
             }))
+            .children(still.map(|i| {
+                img(i).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover)
+            }))
+            .child(div().absolute().inset_0().bg(c(0x1a1a1a).opacity(0.72)))
             .child(
                 div()
-                    .relative()
-                    .size(px(64.))
-                    .child(svg().path("icons/folder.svg").size(px(64.)).text_color(white_a(0.3)))
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(4.))
                     .child(
                         div()
-                            .absolute()
-                            .inset_0()
-                            .pt(px(6.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(svg().path("icons/star.svg").size(px(24.)).text_color(c(0xffc83d))),
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(white_a(0.92))
+                            .child(t::picker_gifs_favourites()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(white_a(0.55))
+                            .child(t::picker_gifs_favourites_count(crate::gifstar::count() as u64)),
                     ),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(white_a(0.9))
-                    .child(t::picker_gifs_favourites()),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(white_a(0.4))
-                    .child(t::picker_gifs_favourites_count(crate::gifstar::count() as u64)),
             )
             .into_any_element()
     }

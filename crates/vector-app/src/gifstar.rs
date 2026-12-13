@@ -14,9 +14,12 @@ use crate::theme::*;
 const GOLD: u32 = 0xffc83d;
 const BOX: f32 = 28.;
 const GLYPH: f32 = 15.;
-const BURST: f32 = 0.7;
+const BURST: f32 = 0.85;
 const SHRINK: f32 = 0.26;
-const SPARKS: usize = 6;
+const SPARKS: usize = 9;
+/// Faux gravity on the sparks, px/s².
+const GRAVITY: f32 = 150.;
+const DRAG: f32 = 3.2;
 /// A GIF drawn smaller than this on either side carries no star: it would smother it.
 pub const MIN_SIDE: f32 = 120.;
 
@@ -79,6 +82,27 @@ fn playing(url: &str) -> Option<(f32, bool, u64)> {
         }
         Some((age, on, serial))
     })
+}
+
+/// A toggle of `url` is still playing: its star stays up through it.
+pub fn busy(url: &str) -> bool {
+    playing(url).is_some()
+}
+
+/// A spark's launch for toggle `serial`: speed px/s, heading (radians, 0 = right, up favoured),
+/// size px and lifetime as a share of the burst, each drawn from the toggle so no two bursts match.
+fn spark(serial: u64, k: usize) -> (f32, f32, f32, f32) {
+    let mut x = serial.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (k as u64 + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mut next = || {
+        x ^= x >> 30;
+        x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x ^= x >> 27;
+        x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        (x >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let heading = -std::f32::consts::FRAC_PI_2 + (next() - 0.5) * std::f32::consts::TAU * 0.92;
+    (60. + next() * 110., heading, 4.5 + next() * 4., 0.55 + next() * 0.45)
 }
 
 fn out(t: f32) -> f32 {
@@ -149,25 +173,27 @@ pub fn star(
             ),
         );
     }
-    if let Some((age, true, _)) = play {
-        let p = ((age / BURST - 0.12) / 0.88).clamp(0., 1.);
-        if p > 0. && p < 1. {
-            for k in 0..SPARKS {
-                // Offset so no spark flies straight up or sideways into the edge.
-                let angle = (k as f32 + 0.5) / SPARKS as f32 * std::f32::consts::TAU;
-                let dist = 9. + 20. * out(p);
-                let side = 7. * (1. - 0.45 * p);
-                let (x, y) = (BOX / 2. + angle.cos() * dist - side / 2., BOX / 2. + angle.sin() * dist - side / 2.);
-                glyphs = glyphs.child(
-                    div().absolute().left(px(x)).top(px(y)).child(
-                        svg()
-                            .path("icons/star.svg")
-                            .size(px(side))
-                            .text_color(gold((1. - p).powf(1.4))),
-                    ),
-                );
+    if let Some((age, true, serial)) = play {
+        let mut sparks = div().absolute().left(px(BOX / 2.)).top(px(BOX / 2.)).size_0();
+        for k in 0..SPARKS {
+            let (speed, heading, size, life) = spark(serial, k);
+            let lived = age / (BURST * life);
+            if !(0. ..1.).contains(&lived) || age < 0.04 {
+                continue;
             }
+            let (vx, vy) = (heading.cos() * speed, heading.sin() * speed);
+            let run = (1. - (-DRAG * age).exp()) / DRAG;
+            let (x, y) = (vx * run, vy * run + 0.5 * GRAVITY * age * age);
+            let fade = if lived < 0.4 { 1. } else { (1. - (lived - 0.4) / 0.6).powf(1.3) };
+            let side = size * (1. - 0.4 * lived);
+            sparks = sparks.child(
+                div().absolute().left(px(x - side / 2.)).top(px(y - side / 2.)).child(
+                    svg().path("icons/star.svg").size(px(side)).text_color(gold(fade)),
+                ),
+            );
         }
+        // Over the pictures and everything else, as an effect.
+        glyphs = glyphs.child(gpui::deferred(sparks).with_priority(8).overlay());
     }
     if moving {
         // Asked from inside the keyed row, which is what keeps it from replaying a stale frame.
@@ -201,6 +227,7 @@ pub fn star(
         .child(glyphs);
     match vis {
         Vis::Always => button.into_any_element(),
+        Vis::Group(_) if fav || moving => button.into_any_element(),
         Vis::Group(name) => button.opacity(0.).group_hover(name, |s| s.opacity(1.)).into_any_element(),
     }
 }
