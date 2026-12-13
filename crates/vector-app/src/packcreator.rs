@@ -1273,8 +1273,9 @@ impl EmojiPicker {
         let mut cells: Vec<AnyElement> = Vec::new();
         for (idx, e) in cr.emojis.iter().enumerate() {
             let id = e.id;
-            let preview = e.preview.clone();
             let hovered = cr.hovered == Some(id) && !saving;
+            // The lifted copy draws what the cell shows, a published emoji's picture included.
+            let mut picture = e.preview.clone();
             let face: AnyElement = if e.broken.is_some() {
                 div()
                     .text_size(px(19.))
@@ -1287,9 +1288,10 @@ impl EmojiPicker {
                     .into_any_element()
             } else {
                 match emoji_src(&e.src, false) {
-                    Some(crate::media::Custom::Ready(i)) => img(gpui::ImageSource::Render(i))
-                        .size(px(CELL_SIDE * 0.7))
-                        .into_any_element(),
+                    Some(crate::media::Custom::Ready(i)) => {
+                        picture = Some(i.clone());
+                        img(gpui::ImageSource::Render(i)).size(px(CELL_SIDE * 0.7)).into_any_element()
+                    }
                     _ => div().into_any_element(),
                 }
             };
@@ -1354,7 +1356,7 @@ impl EmojiPicker {
                                 }
                             }),
                         )
-                        .on_drag(DragCell(id, idx, preview), {
+                        .on_drag(DragCell(id, idx, picture), {
                             let me = me.clone();
                             move |d, _, _, cx| {
                                 me.update(cx, |this, cx| {
