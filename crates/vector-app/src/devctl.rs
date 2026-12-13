@@ -390,6 +390,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "pages" => answer(json!(crate::ui::atlas_pages(&window.atlas_pages()))),
         #[cfg(feature = "alloc-owners")]
         "blocks" => answer(json!(crate::bigalloc::report(40))),
+        #[cfg(feature = "alloc-owners")]
+        "peak" => {
+            answer(json!(crate::bigalloc::report_peak(40)));
+            crate::bigalloc::reset_peak();
+        }
         // What a full pressure relief hands back now, in MB: malloc's free pages it holds.
         #[cfg(target_os = "macos")]
         "relieve" => {

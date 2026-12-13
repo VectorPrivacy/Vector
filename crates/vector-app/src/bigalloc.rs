@@ -5,6 +5,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const FROM: usize = 64 << 10;
 const DEPTH: usize = 40;
@@ -15,6 +16,54 @@ struct Block {
 }
 
 static LIVE: Mutex<Option<HashMap<usize, Block>>> = Mutex::new(None);
+/// Bytes in [`LIVE`], and by path what it held when that was largest.
+static HELD: AtomicUsize = AtomicUsize::new(0);
+static PEAK: Mutex<(usize, Option<ByPath>)> = Mutex::new((0, None));
+/// The peak is written down again only past this much more, so a climb isn't copied per block.
+const CLIMB: usize = 4 << 20;
+
+/// Bytes and blocks by the stack that made them.
+type ByPath = HashMap<[usize; DEPTH], (usize, usize)>;
+
+fn by_path(live: &HashMap<usize, Block>) -> ByPath {
+    let mut by = ByPath::new();
+    for b in live.values() {
+        let e = by.entry(b.frames).or_default();
+        e.0 += b.size;
+        e.1 += 1;
+    }
+    by
+}
+
+/// The process's counters when its footprint was largest.
+static WORST: Mutex<Option<(f64, serde_json::Value)>> = Mutex::new(None);
+
+/// Watches the footprint four times a second, for [`worst`].
+pub fn watch() {
+    // spawn-detached: reads the process's own counters for as long as it runs.
+    crate::thread::spawn(|| {
+        loop {
+            let m = crate::memprobe::mem();
+            let now = m["footprint"].as_f64().unwrap_or(0.);
+            let mut worst = WORST.lock().unwrap_or_else(|e| e.into_inner());
+            if worst.as_ref().is_none_or(|(was, _)| now > *was) {
+                *worst = Some((now, m));
+            }
+            drop(worst);
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    });
+}
+
+/// The counters at the largest footprint since the last call.
+pub fn worst() -> String {
+    WORST.lock().unwrap_or_else(|e| e.into_inner()).take().map_or_else(String::new, |(_, m)| m.to_string())
+}
+
+/// Forgets the peak, for the next stretch of use to make its own.
+pub fn reset_peak() {
+    apart(|| *PEAK.lock().unwrap_or_else(|e| e.into_inner()) = (0, None));
+}
 
 thread_local! {
     /// The table's own allocations, and the backtrace's, are not recorded.
@@ -38,7 +87,15 @@ fn add(ptr: *mut u8, size: usize) {
         let mut frames = [0; DEPTH];
         // SAFETY: fills at most DEPTH return addresses of this thread's own stack.
         unsafe { libc::backtrace(frames.as_mut_ptr().cast(), DEPTH as i32) };
-        LIVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(ptr as usize, Block { size, frames });
+        let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+        let live = live.get_or_insert_with(HashMap::new);
+        let was = live.insert(ptr as usize, Block { size, frames }).map_or(0, |b| b.size);
+        let held = HELD.fetch_add(size, Ordering::Relaxed) + size - was;
+        HELD.fetch_sub(was, Ordering::Relaxed);
+        let mut peak = PEAK.lock().unwrap_or_else(|e| e.into_inner());
+        if held > peak.0 + CLIMB {
+            *peak = (held, Some(by_path(live)));
+        }
     });
 }
 
@@ -48,7 +105,9 @@ fn remove(ptr: *mut u8, size: usize) {
     }
     apart(|| {
         if let Some(live) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            live.remove(&(ptr as usize));
+            if let Some(b) = live.remove(&(ptr as usize)) {
+                HELD.fetch_sub(b.size, Ordering::Relaxed);
+            }
         }
     });
 }
@@ -102,18 +161,20 @@ fn name(ip: usize) -> Option<String> {
     }
 }
 
-/// The largest holders: total, blocks, and the path, innermost first.
+/// The largest holders now: total, blocks, and the path, innermost first.
 pub fn report(most: usize) -> Vec<String> {
+    describe(most, || LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(by_path))
+}
+
+/// The largest holders when the most was held.
+pub fn report_peak(most: usize) -> Vec<String> {
+    describe(most, || PEAK.lock().unwrap_or_else(|e| e.into_inner()).1.clone())
+}
+
+fn describe(most: usize, by: impl FnOnce() -> Option<ByPath>) -> Vec<String> {
     let mut out = Vec::new();
     apart(|| {
-        let mut by: HashMap<[usize; DEPTH], (usize, usize)> = HashMap::new();
-        if let Some(live) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            for b in live.values() {
-                let e = by.entry(b.frames).or_default();
-                e.0 += b.size;
-                e.1 += 1;
-            }
-        }
+        let by = by().unwrap_or_default();
         let mut names: HashMap<usize, Option<String>> = HashMap::new();
         let mut sums: HashMap<String, (usize, usize)> = HashMap::new();
         let (mut all, mut count) = (0, 0);

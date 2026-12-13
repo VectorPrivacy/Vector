@@ -2299,6 +2299,8 @@ impl VectorApp {
         .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
         // launch, then every 15.
+        #[cfg(feature = "alloc-owners")]
+        crate::bigalloc::watch();
         cx.spawn_in(window, async move |this, cx| {
             for tick in 1u32.. {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
@@ -4008,6 +4010,11 @@ impl VectorApp {
             for line in crate::bigalloc::report(40) {
                 vector_core::log_net_fail!("[mem-blocks] {line}"); // i18n-exempt: log line
             }
+            vector_core::log_net_fail!("[mem-peak] {}", crate::bigalloc::worst()); // i18n-exempt: log line
+            for line in crate::bigalloc::report_peak(40) {
+                vector_core::log_net_fail!("[mem-peak] {line}"); // i18n-exempt: log line
+            }
+            crate::bigalloc::reset_peak();
         });
         // The same heap by owner: what none of these name is the frameworks', the network's and SQLite's.
         let mb = |n: usize| n as f64 / 1048576.;
