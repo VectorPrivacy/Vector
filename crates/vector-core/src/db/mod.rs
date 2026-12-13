@@ -2109,8 +2109,10 @@ mod pool_generation_tests {
     #[test]
     fn a_first_write_with_nothing_out_opens_at_once() {
         let dir = tempfile::tempdir().unwrap();
+        // Creating the database syncs a new file, which a busy disk can stretch past the bound.
+        let session = writer_session(&dir);
         let t = web_time::Instant::now();
-        let _w = writer_session(&dir).acquire_write().unwrap();
+        let _w = session.acquire_write().unwrap();
         assert!(t.elapsed() < WRITER_WAIT / 2, "{:?}", t.elapsed());
     }
 
