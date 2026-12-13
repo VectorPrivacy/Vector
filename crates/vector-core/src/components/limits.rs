@@ -33,6 +33,8 @@ pub const MAX_MODAL_TOP: usize = 5;
 pub const MAX_LABEL: usize = 45;
 pub const MAX_LABEL_DESCRIPTION: usize = 100;
 pub const MAX_UPLOAD_FILES: u8 = 10;
+/// The largest file a form takes.
+pub const MAX_FORM_FILE_BYTES: u64 = 25 * 1024 * 1024;
 pub const MAX_CHOICES: usize = 10;
 
 fn chars(s: &str) -> usize {

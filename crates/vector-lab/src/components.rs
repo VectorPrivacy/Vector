@@ -55,6 +55,10 @@ async fn answer(ix: Interaction) {
         }
         "fb" => ix.reply(&format!("Thanks, {}", ix.text("name").unwrap_or("?")), PostOptions::default()).await.map(|_| ()),
         "pick" => ix.ephemeral(&format!("Region {}", ix.values().join(",")), None).await,
+        "upload" => {
+            let got: Vec<String> = ix.files("doc").iter().map(|f| format!("{} {}", f.name, f.size)).collect();
+            ix.ephemeral(&format!("Got {}", got.join(", ")), None).await
+        }
         "survey" => ix.ephemeral(&format!("Survey from {}, on the message: {}", ix.text("name").unwrap_or("?"), ix.message().is_some()), None).await,
         "slow" => {
             tokio::time::sleep(Duration::from_secs(3)).await;
@@ -74,6 +78,7 @@ async fn host(lab: Lab) {
     let seen = Seen::default();
     let gathered = seen.clone();
     bot.static_modal("survey:open", Modal::new("survey", "Survey").input("Name", TextInput::short("name")));
+    bot.static_modal("upload:open", Modal::new("upload", "Upload").input("Notes", Component::file_upload("doc", 1, 2, &[".txt"])));
     bot.message_command("Count words", |ix| async move {
         let words = ix.message().map_or(0, |m| m.content.split_whitespace().count());
         let _ = ix.ephemeral(&format!("{words} words"), None).await;
@@ -394,6 +399,22 @@ async fn member(lab: Lab) {
     checks.check("the manifest names the activity", manifest.as_ref().and_then(|m| m.activity.as_deref()) == Some(ACTIVITY), format!("{:?}", manifest.as_ref().map(|m| &m.activity)));
     let (a, _) = dm.send(dm.on(K::Command, "play", None)).await;
     checks.check("a command launches the activity", matches!(last(&a), Some(R::Launch)), describe(&a));
+    // A form's files: the bot gets their names, sizes and keys; one of a type it doesn't take is refused.
+    let blob = format!("https://blossom.example/{}", "ab".repeat(32));
+    let file = |name: &str| {
+        let fresh = || vector_sdk::nostr::Keys::generate().public_key().to_bytes();
+        let nonce: [u8; 16] = fresh()[..16].try_into().expect("16 of 32 bytes");
+        interaction::FileRef { url: blob.as_str().into(), key: fresh(), nonce, size: 5, name: name.into(), mime: "text/plain".into() }
+    };
+    let upload = |files: Vec<interaction::FileRef>| {
+        let mut ix = dm.on(K::ModalSubmit, "upload", None);
+        ix.fields = vec![interaction::Field { custom_id: "doc".into(), value: interaction::FieldValue::Files(files) }];
+        ix
+    };
+    let (a, _) = dm.send(upload(vec![file("notes.txt")])).await;
+    checks.check("a form's files reach the bot", matches!(last(&a), Some(R::Ephemeral { content, .. }) if &**content == "Got notes.txt 5"), describe(&a));
+    let (a, _) = dm.send(upload(vec![file("notes.exe")])).await;
+    checks.check("a file of a type the form doesn't take is refused", matches!(last(&a), Some(R::Fail { reason: FailReason::Invalid, .. })), describe(&a));
     let mut survey = dm.on(K::ModalSubmit, "survey", Some(&msg));
     survey.fields = vec![interaction::Field { custom_id: "name".into(), value: interaction::FieldValue::Text("Kit".into()) }];
     let (a, _) = dm.send(survey).await;

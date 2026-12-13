@@ -12,7 +12,6 @@ bot-link = Otwiera { $url }
 
 bot-form-submit = Wyślij
 bot-form-sending = Wysyłanie...
-bot-form-unsupported = To pole nie jest tu jeszcze obsługiwane
 bot-menu-done = Gotowe
 
 bot-you-used = Użyto <b>{ $command }</b>

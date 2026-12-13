@@ -125,3 +125,37 @@ pub async fn send_in(chat: &str, mut ix: Interaction, bot: PublicKey) -> Result<
     (ix.community, ix.channel) = (Some(community.id().0), Some(channel));
     send(ix, bot, Route::Community(&community)).await
 }
+
+/// Encrypts a file for a form and puts it on this account's Blossom servers: only the bot the
+/// form goes to gets its key.
+pub async fn upload_file(name: &str, bytes: Vec<u8>) -> Result<interaction::FileRef, String> {
+    use std::sync::Arc;
+    if bytes.len() as u64 > crate::components::MAX_FORM_FILE_BYTES {
+        return Err(format!("{name} is over {}", crate::crypto::format_bytes(crate::components::MAX_FORM_FILE_BYTES)));
+    }
+    let extension = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mime = crate::crypto::mime_from_extension(&extension);
+    let (key, nonce): ([u8; 32], [u8; 16]) = (rand::random(), rand::random());
+    let params = crate::crypto::EncryptionParams { key: crate::simd::hex::bytes_to_hex_string(&key), nonce: crate::simd::hex::bytes_to_hex_string(&nonce) };
+    let size = bytes.len() as u64;
+    let sealed = crate::crypto::encrypt_data(&bytes, &params)?;
+    let signer = crate::signer::active_signer().map_err(|e| e.to_string())?;
+    let servers = crate::blossom_servers::compute_enabled_servers();
+    if servers.is_empty() {
+        return Err("No Blossom servers configured".into());
+    }
+    let quiet: crate::blossom::ProgressCallback = Arc::new(|_, _| Ok(()));
+    let accepted = crate::blossom::upload_blob_with_progress_and_failover(
+        signer,
+        servers,
+        Arc::new(sealed),
+        Some(mime),
+        true,
+        quiet,
+        Some(3),
+        Some(std::time::Duration::from_secs(2)),
+        None,
+    )
+    .await?;
+    Ok(interaction::FileRef { url: accepted.url.into(), key, nonce, size, name: name.into(), mime: mime.into() })
+}

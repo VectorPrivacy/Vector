@@ -293,6 +293,32 @@ pub fn check_command(ix: &Interaction) -> Result<(), FailReason> {
     ok.then_some(()).ok_or(FailReason::Invalid)
 }
 
+/// Whether a file upload that names `types` (`.pdf`, `image/png`, `image/*`) takes this file;
+/// one that names none takes any.
+pub fn file_type_ok(name: &str, mime: &str, types: &[Box<str>]) -> bool {
+    types.is_empty()
+        || types.iter().any(|t| match t.strip_suffix("/*") {
+            Some(family) => mime.split('/').next().is_some_and(|m| m.eq_ignore_ascii_case(family)),
+            None if t.starts_with('.') => name.len() > t.len() && name.get(name.len() - t.len()..).is_some_and(|e| e.eq_ignore_ascii_case(t)),
+            None => mime.eq_ignore_ascii_case(t),
+        })
+}
+
+/// A form's file: an `https` Blossom link, a plain name and type, within the size cap, and of a
+/// type the upload takes.
+pub fn file_ok(f: &crate::components::interaction::FileRef, types: &[Box<str>]) -> bool {
+    let name = f.name.chars().count();
+    let typed = file_type_ok(&f.name, &f.mime, types);
+    f.url.len() <= 1024
+        && f.url.starts_with("https://")
+        && crate::blossom::blob_hash(&f.url).is_some()
+        && (1..=255).contains(&name)
+        && !f.name.chars().any(|c| c.is_control() || c == '/' || c == '\\')
+        && f.mime.len() <= 127
+        && f.size <= crate::components::MAX_FORM_FILE_BYTES
+        && typed
+}
+
 /// Every answer belongs to an input the modal has, within its bounds, and none required is missing.
 pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
     let tree = Components { components: modal.components.clone(), ..Default::default() };
@@ -317,7 +343,9 @@ pub fn check_modal(modal: &Modal, ix: &Interaction) -> Result<(), FailReason> {
             (Component::CheckboxGroup { options, min_values, max_values, .. }, FieldValue::Values(v)) => {
                 bounded(v.len(), *min_values, *max_values) && unique(v) && v.iter().all(|x| options.iter().any(|o| o.value == *x))
             }
-            (Component::FileUpload { min_values, max_values, .. }, FieldValue::Values(v)) => bounded(v.len(), *min_values, *max_values),
+            (Component::FileUpload { min_values, max_values, file_types, .. }, FieldValue::Files(v)) => {
+                bounded(v.len(), *min_values, *max_values) && v.iter().all(|f| file_ok(f, file_types))
+            }
             (Component::Checkbox { .. }, FieldValue::Checked(_)) => true,
             _ => false,
         };

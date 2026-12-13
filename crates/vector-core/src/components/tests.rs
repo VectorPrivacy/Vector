@@ -291,6 +291,56 @@ fn a_bot_checks_what_a_click_names() {
 }
 
 #[test]
+fn a_form_takes_files_of_its_types_within_its_counts() {
+    use super::bot::check_modal;
+    use interaction::{Field, FieldValue, FailReason, FileRef};
+    let modal = Modal::new("cv", "Apply").input("Your CV", Component::file_upload("cv", 1, 2, &[".pdf", "image/*"]));
+    assert!(validate_modal(&modal).is_ok());
+    let file = |name: &str, mime: &str, url: &str, size: u64| FileRef {
+        url: url.into(),
+        key: rand::random(),
+        nonce: rand::random(),
+        size,
+        name: name.into(),
+        mime: mime.into(),
+    };
+    let blob = format!("https://blossom.example/{}", "ab".repeat(32));
+    let submit = |files: Vec<FileRef>| {
+        let mut ix = Interaction::new(InteractionKind::ModalSubmit, "cv");
+        ix.fields = vec![Field { custom_id: "cv".into(), value: FieldValue::Files(files) }];
+        ix
+    };
+    let pdf = file("cv.PDF", "application/pdf", &blob, 1000);
+    let png = file("me.png", "image/png", &blob, 1000);
+    assert_eq!(check_modal(&modal, &submit(vec![pdf.clone()])), Ok(()));
+    assert_eq!(check_modal(&modal, &submit(vec![pdf.clone(), png.clone()])), Ok(()), "by extension and by family");
+    assert_eq!(check_modal(&modal, &submit(vec![pdf.clone(), png.clone(), pdf.clone()])), Err(FailReason::Invalid), "over its maximum");
+    assert_eq!(check_modal(&modal, &submit(vec![])), Err(FailReason::Invalid), "under its minimum");
+    let mut no_files = submit(vec![]);
+    no_files.fields.clear();
+    assert_eq!(check_modal(&modal, &no_files), Err(FailReason::Invalid), "a required upload is missing");
+    for (bad, why) in [
+        (file("cv.docx", "application/msword", &blob, 1), "a type it doesn't take"),
+        (file("cv.pdf", "application/pdf", &blob.replace("https", "http"), 1), "plain http"),
+        (file("cv.pdf", "application/pdf", "https://blossom.example/cv.pdf", 1), "not a Blossom address"),
+        (file("cv.pdf", "application/pdf", &blob, MAX_FORM_FILE_BYTES + 1), "over the size cap"),
+        (file("../cv.pdf", "application/pdf", &blob, 1), "a path, not a name"),
+    ] {
+        assert_eq!(check_modal(&modal, &submit(vec![bad])), Err(FailReason::Invalid), "{why}");
+    }
+    let mut ix = submit(vec![pdf.clone(), png]);
+    ix.request_id = rand::random();
+    let back = Interaction::decode(&ix.encode()).unwrap();
+    assert_eq!(back, ix, "files travel whole");
+    assert!(!format!("{pdf:?}").contains(&format!("{:?}", pdf.key)), "a key never lands in a log");
+    let a = pdf.attachment();
+    assert_eq!((a.extension.as_str(), a.size, a.key.len(), a.nonce.len()), ("pdf", 1000, 64, 32));
+    let params = crate::crypto::EncryptionParams { key: a.key.clone(), nonce: a.nonce.clone() };
+    let sealed = crate::crypto::encrypt_data(b"curriculum vitae", &params).unwrap();
+    assert_eq!(crate::crypto::decrypt_data(&sealed, &a.key, &a.nonce).unwrap(), b"curriculum vitae", "the bot opens what the member sealed");
+}
+
+#[test]
 fn a_private_command_carries_only_named_text_arguments() {
     use super::bot::check_command;
     use interaction::{Field, FieldValue, FailReason};

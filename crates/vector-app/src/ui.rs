@@ -15335,11 +15335,14 @@ impl VectorApp {
         match act {
             Act::Pick(i, j) => f.pick(i, j),
             Act::Toggle(i) => f.toggle(i),
+            Act::Unpick(i, j) => f.unpick(i, j),
+            Act::Choose(i) => return self.choose_form_files(i, cx),
             Act::Close => self.bot_form = None,
             Act::Submit => {
-                let Some(fields) = f.fields(cx).filter(|_| !f.busy) else { return };
+                let Some(mut fields) = f.fields(cx).filter(|_| !f.busy) else { return };
                 f.busy = true;
                 f.error = None;
+                let uploads = f.uploads();
                 let press = backend::botui::Press {
                     chat: f.chat.clone(),
                     message: f.eph.clone().unwrap_or_else(|| f.msg.clone()),
@@ -15349,13 +15352,79 @@ impl VectorApp {
                     custom_id: f.custom_id.to_string(),
                     component_type: 0,
                     values: Vec::new(),
-                    fields,
+                    fields: Vec::new(),
                 };
                 let (msg, eph) = (f.msg.clone(), f.eph.clone());
-                self.send_bot(press, msg, eph, window, cx);
+                if uploads.is_empty() || !self.live {
+                    let press = backend::botui::Press { fields, ..press };
+                    self.send_bot(press, msg, eph, window, cx);
+                } else {
+                    f.uploading = true;
+                    let rx = backend::run(backend::botui::upload_files(uploads));
+                    cx.spawn_in(window, async move |this, cx| {
+                        let res = rx.await.unwrap_or_else(|_| Err(String::new()));
+                        this.update_in(cx, |this, window, cx| {
+                            let Some(f) = this.bot_form.as_mut() else { return };
+                            f.uploading = false;
+                            match res {
+                                Ok(files) => {
+                                    fields.extend(files);
+                                    this.send_bot(backend::botui::Press { fields, ..press }, msg, eph, window, cx);
+                                }
+                                Err(e) => {
+                                    f.busy = false;
+                                    f.error = Some(if e.is_empty() { t::bot_failed() } else { crate::coretext::say(&e).into_owned().into() });
+                                }
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
             }
         }
         cx.notify();
+    }
+
+    /// The file picker for a form's upload: what fits its count, size and types is added.
+    fn choose_form_files(&mut self, item: usize, cx: &mut Context<Self>) {
+        let Some((room, types)) = self.bot_form.as_ref().and_then(|f| f.room(item)).filter(|(room, _)| *room > 0) else { return };
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: room > 1, prompt: None, filters: None });
+        cx.spawn(async move |this, cx| {
+            let Some(paths) = rx.await.ok().and_then(Result::ok).flatten() else { return };
+            let picked = cx
+                .background_executor()
+                .spawn(async move {
+                    let cap = vector_core::components::MAX_FORM_FILE_BYTES;
+                    let mut ok = Vec::new();
+                    let mut refused = None;
+                    for path in crate::picked::adopt(paths) {
+                        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        let ext = std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                        let mime = vector_core::crypto::mime_from_extension(&ext);
+                        let size = backend::pasted::len(&path).unwrap_or(u64::MAX);
+                        if size > cap {
+                            refused = Some(t::bot_form_file_too_big(vector_core::crypto::format_bytes(cap), name.as_str()));
+                        } else if !vector_core::components::bot::file_type_ok(&name, mime, &types) {
+                            refused = Some(t::bot_form_file_type(name.as_str()));
+                        } else {
+                            ok.push((path, name));
+                        }
+                    }
+                    (ok, refused)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                let Some(f) = this.bot_form.as_mut() else { return };
+                let (ok, refused) = picked;
+                f.add_files(item, ok);
+                f.error = refused;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Bot pictures load on sight only when the media proxy fetches them; asked again every

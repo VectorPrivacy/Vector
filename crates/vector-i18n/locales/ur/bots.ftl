@@ -9,7 +9,6 @@ bot-load-picture = { $host } سے تصویر لوڈ کریں
 bot-link = { $url } کھولتا ہے
 bot-form-submit = جمع کریں
 bot-form-sending = بھیجا جا رہا ہے...
-bot-form-unsupported = یہ فیلڈ ابھی یہاں معاون نہیں
 bot-menu-done = مکمل
 bot-you-used = آپ نے <b>{ $command }</b> استعمال کیا
 bot-thinking = { $bot } پر کام جاری ہے...

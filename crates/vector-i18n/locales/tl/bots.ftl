@@ -12,7 +12,6 @@ bot-link = Magbubukas ng { $url }
 
 bot-form-submit = Isumite
 bot-form-sending = Ipinapadala...
-bot-form-unsupported = Hindi pa suportado rito ang field na ito
 bot-menu-done = Tapos na
 
 bot-you-used = Ginamit mo ang <b>{ $command }</b>

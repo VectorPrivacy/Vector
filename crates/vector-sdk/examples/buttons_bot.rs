@@ -11,7 +11,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use vector_sdk::ui::{Button, Components, Embed, Modal, StringSelect, TextInput};
+use vector_sdk::ui::{Button, Component, Components, Embed, Modal, StringSelect, TextInput};
 use vector_sdk::{BotEvent, PostOptions, VectorBot};
 
 fn poll(yes: u32, no: u32) -> Components {
@@ -44,7 +44,12 @@ async fn main() -> vector_sdk::Result<()> {
     });
 
     // Opens straight from the manifest: no round trip to the bot, so no wait even on a slow relay.
-    bot.static_modal("feedback", Modal::new("feedback:form", "Feedback").input("What should we fix first?", TextInput::paragraph("text").length(1, 1000)));
+    bot.static_modal(
+        "feedback",
+        Modal::new("feedback:form", "Feedback")
+            .input("What should we fix first?", TextInput::paragraph("text").length(1, 1000))
+            .input("A screenshot, if it helps", Component::file_upload("shot", 0, 1, &["image/*"])),
+    );
 
     bot.command("city", "Name your nearest city")
         .string("name", "Start typing", true)
@@ -74,7 +79,7 @@ async fn main() -> vector_sdk::Result<()> {
         let _ = ix.ephemeral(&format!("That message has {words} word{}.", if words == 1 { "" } else { "s" }), None).await;
     });
 
-    bot.run(move |_bot, event| {
+    bot.run(move |bot, event| {
         let votes = votes.clone();
         async move {
             match event {
@@ -90,7 +95,16 @@ async fn main() -> vector_sdk::Result<()> {
                             ix.update("", Some(poll(yes, no))).await
                         }
                         "region" => ix.ephemeral(&format!("Noted: {}", ix.values().join(", ")), None).await,
-                        "feedback:form" => ix.ephemeral(&format!("Thanks! You said: {}", ix.text("text").unwrap_or_default()), None).await,
+                        "feedback:form" => {
+                            let mut thanks = format!("Thanks! You said: {}", ix.text("text").unwrap_or_default());
+                            for shot in ix.files("shot") {
+                                match bot.download_file(shot).await {
+                                    Ok(bytes) => thanks.push_str(&format!("\nGot {} ({} bytes).", shot.name, bytes.len())),
+                                    Err(e) => thanks.push_str(&format!("\nCouldn't fetch {}: {e}", shot.name)),
+                                }
+                            }
+                            ix.ephemeral(&thanks, None).await
+                        }
                         _ => ix.fail(Some("That button isn't mine any more.")).await,
                     };
                     if let Err(e) = done {

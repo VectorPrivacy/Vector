@@ -808,6 +808,21 @@ impl VectorBot {
         self.core.download_attachment_from(attachment, author_npub).await
     }
 
+    /// Download a file a member attached to a form and decrypt it, refusing anything over the
+    /// size a form takes.
+    ///
+    /// ```no_run
+    /// # async fn ex(bot: vector_sdk::VectorBot, ix: vector_sdk::ui::Interaction) {
+    /// for file in ix.files("cv") {
+    ///     let bytes = bot.download_file(file).await;
+    /// }
+    /// # }
+    /// ```
+    pub async fn download_file(&self, file: &crate::ui::FileRef) -> Result<Vec<u8>> {
+        let cap = vector_core::components::MAX_FORM_FILE_BYTES as usize + 64;
+        self.core.download_attachment_within(&file.attachment(), None, cap).await.map_err(|e| VectorError::Other(e.to_string()))
+    }
+
     /// Upload a local image (avatar, banner, …) to Blossom and return its public URL. Unlike
     /// [`send_file`](Channel::send_file)'s encrypted attachments, this is uploaded in the clear so
     /// other clients can fetch it directly — pass the URL to [`update_profile`](Self::update_profile).

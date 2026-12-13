@@ -9,7 +9,6 @@ bot-load-picture = Muat gambar dari { $host }
 bot-link = Membuka { $url }
 bot-form-submit = Kirim
 bot-form-sending = Mengirim...
-bot-form-unsupported = Kolom ini belum didukung di sini
 bot-menu-done = Selesai
 
 bot-you-used = Anda menggunakan <b>{ $command }</b>

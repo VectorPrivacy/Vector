@@ -9,7 +9,6 @@ bot-load-picture = Resmi { $host } adresinden yükle
 bot-link = { $url } adresini açar
 bot-form-submit = Gönder
 bot-form-sending = Gönderiliyor...
-bot-form-unsupported = Bu alan henüz burada desteklenmiyor
 bot-menu-done = Bitti
 bot-you-used = <b>{ $command }</b> komutunu kullandın
 bot-thinking = { $bot } düşünüyor...

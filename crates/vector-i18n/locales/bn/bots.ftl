@@ -9,7 +9,6 @@ bot-load-picture = { $host } থেকে ছবি লোড করুন
 bot-link = { $url } খোলে
 bot-form-submit = জমা দিন
 bot-form-sending = পাঠানো হচ্ছে...
-bot-form-unsupported = এই ফিল্ড এখানে এখনও সমর্থিত নয়
 bot-menu-done = সম্পন্ন
 
 ## Private bot commands

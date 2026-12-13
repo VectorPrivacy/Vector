@@ -34,6 +34,10 @@ All notable changes to `vector-sdk` are documented here. This project adheres to
 - **Activities.** `bot.activity(url)` names the bot's Mini App, an `https` link to its `.xdc`;
   `ix.launch_activity()` opens it for the member, behind Vector's usual first-launch prompts.
   The answer carries no link of its own: the manifest holds it.
+- **Files in forms.** `Component::file_upload(id, min, max, &[".pdf", "image/*"])` asks for up to
+  10 files of the listed types, 25 MB each. The member's client encrypts them and uploads to their
+  own Blossom servers; `ix.files(id)` lists them and `bot.download_file(&file)` fetches and
+  decrypts one.
 - **Live presence.** A running bot shows Online to the people it grants and reads offline within
   12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
   or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and

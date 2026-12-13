@@ -75,6 +75,43 @@ pub enum FieldValue {
     /// Selects, radio and checkbox groups.
     Values(Vec<Box<str>>),
     Checked(bool),
+    /// A file upload's files.
+    Files(Vec<FileRef>),
+}
+
+/// A file attached to a form: AES-GCM encrypted on a Blossom server. Only the member and the
+/// bot hold its key.
+#[derive(Clone, PartialEq)]
+pub struct FileRef {
+    pub url: Box<str>,
+    pub key: [u8; 32],
+    pub nonce: [u8; 16],
+    /// The plaintext's size in bytes.
+    pub size: u64,
+    pub name: Box<str>,
+    pub mime: Box<str>,
+}
+
+impl std::fmt::Debug for FileRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileRef").field("url", &self.url).field("size", &self.size).field("name", &self.name).field("mime", &self.mime).finish_non_exhaustive()
+    }
+}
+
+impl FileRef {
+    /// As an attachment, for the download and decrypt every attachment goes through.
+    pub fn attachment(&self) -> crate::types::Attachment {
+        let extension = std::path::Path::new(&*self.name).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_lowercase();
+        crate::types::Attachment {
+            url: self.url.to_string(),
+            key: crate::simd::hex::bytes_to_hex_string(&self.key),
+            nonce: crate::simd::hex::bytes_to_hex_string(&self.nonce),
+            name: self.name.to_string(),
+            size: self.size,
+            extension,
+            ..Default::default()
+        }
+    }
 }
 
 /// What a user did. `message_id`, `version` and `channel` are rumor ids and a Channel id in bytes.
@@ -182,6 +219,18 @@ impl Interaction {
                         }
                     }
                     FieldValue::Checked(c) => out.push(2 + *c as u8),
+                    FieldValue::Files(files) => {
+                        out.push(4);
+                        put_u(&mut out, files.len() as u64);
+                        for f in files {
+                            put_s(&mut out, &f.url);
+                            out.extend_from_slice(&f.key);
+                            out.extend_from_slice(&f.nonce);
+                            put_u(&mut out, f.size);
+                            put_s(&mut out, &f.name);
+                            put_s(&mut out, &f.mime);
+                        }
+                    }
                 }
             }
         }
@@ -242,6 +291,21 @@ impl Interaction {
                         FieldValue::Values(vs)
                     }
                     b @ (2 | 3) => FieldValue::Checked(b == 3),
+                    4 => {
+                        let n = r.len()?;
+                        if n > crate::components::MAX_UPLOAD_FILES as usize {
+                            return Err(DecodeError::TooMany);
+                        }
+                        let mut files = Vec::with_capacity(n);
+                        for _ in 0..n {
+                            let url = bounded(&mut r)?;
+                            let key = r.take(32)?.try_into().map_err(|_| DecodeError::Truncated)?;
+                            let nonce = r.take(16)?.try_into().map_err(|_| DecodeError::Truncated)?;
+                            let size = r.u()?;
+                            files.push(FileRef { url, key, nonce, size, name: bounded(&mut r)?, mime: bounded(&mut r)? });
+                        }
+                        FieldValue::Files(files)
+                    }
                     _ => return Err(DecodeError::Invalid),
                 };
                 fields.push(Field { custom_id, value });

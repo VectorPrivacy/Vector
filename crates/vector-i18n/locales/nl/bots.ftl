@@ -20,7 +20,6 @@ bot-link = Opent { $url }
 
 bot-form-submit = Verzenden
 bot-form-sending = Verzenden...
-bot-form-unsupported = Dit veld wordt hier nog niet ondersteund
 bot-menu-done = Klaar
 
 bot-you-used = Je gebruikte <b>{ $command }</b>

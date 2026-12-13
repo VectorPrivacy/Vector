@@ -16,8 +16,9 @@ pub enum Kind {
     /// A menu, radio group or checkbox group: options picked from a list.
     Choice { options: Vec<(String, String, Option<String>)>, picked: Vec<usize>, min: u8, max: u8 },
     Check(bool),
+    /// Files to upload when the form is sent: (path, shown name).
+    Files { picked: Vec<(std::path::PathBuf, String)>, min: u8, max: u8, types: Vec<Box<str>> },
     Note(String),
-    Unsupported,
 }
 
 pub struct Item {
@@ -37,12 +38,18 @@ pub struct BotForm {
     pub title: String,
     pub items: Vec<Item>,
     pub busy: bool,
+    /// Its files are on their way up.
+    pub uploading: bool,
     pub error: Option<SharedString>,
 }
 
 pub enum Act {
     Pick(usize, usize),
     Toggle(usize),
+    /// Choose files for an upload.
+    Choose(usize),
+    /// Take one chosen file back out.
+    Unpick(usize, usize),
     Close,
     Submit,
 }
@@ -95,7 +102,10 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
             let min = if s.required { s.min_values.max(1) } else { 0 };
             (s.custom_id.clone(), Kind::Choice { options, picked: Vec::new(), min, max: s.max_values.max(1) }, label)
         }
-        Component::FileUpload { custom_id, .. } => (custom_id.clone(), Kind::Unsupported, label),
+        Component::FileUpload { custom_id, min_values, max_values, required, file_types, .. } => {
+            let min = if *required { (*min_values).max(1) } else { *min_values };
+            (custom_id.clone(), Kind::Files { picked: Vec::new(), min, max: (*max_values).max(1), types: file_types.clone() }, label)
+        }
         _ => return None,
     };
     Some(Item { custom_id, label, description, kind })
@@ -104,7 +114,7 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
 impl BotForm {
     pub fn new<T: 'static>(modal: &Modal, chat: String, msg: String, eph: Option<String>, bot: String, entities: Entities, cx: &mut gpui::Context<T>) -> Self {
         let items = modal.components.iter().filter_map(|c| item(c, None, None, entities, cx)).collect();
-        BotForm { chat, msg, eph, bot, custom_id: modal.custom_id.clone(), title: modal.title.to_string(), items, busy: false, error: None }
+        BotForm { chat, msg, eph, bot, custom_id: modal.custom_id.clone(), title: modal.title.to_string(), items, busy: false, uploading: false, error: None }
     }
 
     /// The answers, or `None` while one breaks its field's rules.
@@ -127,7 +137,14 @@ impl BotForm {
                     FieldValue::Values(picked.iter().map(|&i| options[i].0.as_str().into()).collect())
                 }
                 Kind::Check(on) => FieldValue::Checked(*on),
-                Kind::Note(_) | Kind::Unsupported => continue,
+                // Uploaded on send: see `uploads`.
+                Kind::Files { picked, min, max, .. } => {
+                    if picked.len() < *min as usize || picked.len() > *max as usize {
+                        return None;
+                    }
+                    continue;
+                }
+                Kind::Note(_) => continue,
             };
             out.push(Field { custom_id: it.custom_id.clone(), value });
         }
@@ -143,6 +160,43 @@ impl BotForm {
             } else if picked.len() < *max as usize {
                 picked.push(option);
             }
+        }
+    }
+
+    /// The files each upload sends, by its custom_id.
+    pub fn uploads(&self) -> Vec<(Box<str>, Vec<(std::path::PathBuf, String)>)> {
+        self.items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                Kind::Files { picked, .. } if !picked.is_empty() => Some((it.custom_id.clone(), picked.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Room left in upload `item`, and the types it takes.
+    pub fn room(&self, item: usize) -> Option<(usize, Vec<Box<str>>)> {
+        match &self.items.get(item)?.kind {
+            Kind::Files { picked, max, types, .. } => Some(((*max as usize).saturating_sub(picked.len()), types.clone())),
+            _ => None,
+        }
+    }
+
+    pub fn add_files(&mut self, item: usize, files: Vec<(std::path::PathBuf, String)>) {
+        if let Some(Item { kind: Kind::Files { picked, max, .. }, .. }) = self.items.get_mut(item) {
+            for f in files {
+                if picked.len() < *max as usize && !picked.iter().any(|p| p.0 == f.0) {
+                    picked.push(f);
+                }
+            }
+        }
+    }
+
+    pub fn unpick(&mut self, item: usize, file: usize) {
+        if let Some(Item { kind: Kind::Files { picked, .. }, .. }) = self.items.get_mut(item)
+            && file < picked.len()
+        {
+            picked.remove(file);
         }
     }
 
@@ -219,15 +273,66 @@ fn field(i: usize, it: &Item, on: &OnAct, window: &Window, cx: &App) -> gpui::An
                 .child(mark(*checked, false))
                 .into_any_element()
         }
+        Kind::Files { picked, max, .. } => {
+            let choose = on.clone();
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(picked.iter().enumerate().map(|(j, (_, name))| {
+                    let unpick = on.clone();
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(10.))
+                        .py(px(6.))
+                        .rounded(px(8.))
+                        .bg(white_a(0.05))
+                        .child(svg().path("icons/file.svg").size(px(14.)).flex_shrink_0().text_color(white_a(0.6)))
+                        .child(div().flex_1().min_w_0().truncate().text_size(px(13.5)).text_color(c(TEXT)).child(name.clone()))
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("bf-{i}-x{j}")))
+                                .px(px(4.))
+                                .cursor_pointer()
+                                .text_size(px(12.))
+                                .text_color(white_a(0.45))
+                                .hover(|d| d.text_color(c(0xffffff)))
+                                .on_click(move |_, w, cx| unpick(Act::Unpick(i, j), w, cx))
+                                .child("✕"),
+                        )
+                }))
+                .when(picked.len() < *max as usize, |d| {
+                    d.child(
+                        div()
+                            .id(SharedString::from(format!("bf-{i}-add")))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.))
+                            .py(px(9.))
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_dashed()
+                            .border_color(white_a(0.18))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(white_a(0.05)))
+                            .on_click(move |_, w, cx| choose(Act::Choose(i), w, cx))
+                            .child(svg().path("icons/attachment.svg").size(px(14.)).text_color(white_a(0.7)))
+                            .child(div().text_size(px(13.5)).text_color(white_a(0.8)).child(if *max > 1 { t::bot_form_choose_files() } else { t::bot_form_choose_file() })),
+                    )
+                })
+                .into_any_element()
+        }
         Kind::Note(text) => div().text_size(px(14.)).text_color(white_a(0.8)).child(text.clone()).into_any_element(),
-        Kind::Unsupported => div().text_size(px(13.)).text_color(white_a(0.45)).child(t::bot_form_unsupported()).into_any_element(),
     };
     div()
         .flex()
         .flex_col()
         .gap(px(6.))
         .children(it.label.as_ref().map(|l| {
-            let required = matches!(&it.kind, Kind::Text { required: true, .. } | Kind::Choice { min: 1.., .. });
+            let required = matches!(&it.kind, Kind::Text { required: true, .. } | Kind::Choice { min: 1.., .. } | Kind::Files { min: 1.., .. });
             div()
                 .flex()
                 .gap(px(4.))
@@ -326,7 +431,7 @@ pub fn view(f: &BotForm, on: &OnAct, window: &Window, cx: &App) -> impl IntoElem
                         .text_color(c(0x000000))
                         .when(!valid, |d| d.opacity(0.45))
                         .when(valid, |d| d.cursor_pointer().on_click(move |_, w, cx| submit(Act::Submit, w, cx)))
-                        .child(if f.busy { t::bot_form_sending() } else { t::bot_form_submit() }),
+                        .child(if f.uploading { t::bot_form_uploading() } else if f.busy { t::bot_form_sending() } else { t::bot_form_submit() }),
                 ),
         );
     let close = on.clone();

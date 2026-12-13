@@ -36,7 +36,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
-pub use vector_core::components::interaction::{Choice, FailReason, Field, FieldValue, InteractionKind};
+pub use vector_core::components::interaction::{Choice, FailReason, Field, FieldValue, FileRef, InteractionKind};
 pub use vector_core::components::{
     Button, ButtonStyle, ChoiceOption, Component, Components, DefaultKind, DefaultValue, Embed, EmbedAuthor, EmbedField,
     EmbedFooter, Emoji, EntityKind, EntitySelect, GalleryItem, Modal, SelectOption, Spacing, StringSelect, TextInput,
@@ -168,6 +168,15 @@ impl Interaction {
         self.fields().iter().find(|f| &*f.custom_id == custom_id).and_then(|f| match &f.value {
             FieldValue::Text(t) => Some(&**t),
             _ => None,
+        })
+    }
+
+    /// The files attached to a form's file upload, already checked against it. Fetch one with
+    /// [`VectorBot::download_file`](crate::VectorBot::download_file).
+    pub fn files(&self, custom_id: &str) -> &[FileRef] {
+        self.fields().iter().find(|f| &*f.custom_id == custom_id).map_or(&[], |f| match &f.value {
+            FieldValue::Files(files) => files.as_slice(),
+            _ => &[],
         })
     }
 

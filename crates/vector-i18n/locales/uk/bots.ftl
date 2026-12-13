@@ -9,7 +9,6 @@ bot-load-picture = Завантажити зображення з { $host }
 bot-link = Відкриває { $url }
 bot-form-submit = Надіслати
 bot-form-sending = Надсилання...
-bot-form-unsupported = Це поле тут ще не підтримується
 bot-menu-done = Готово
 bot-you-used = Використано <b>{ $command }</b>
 bot-thinking = { $bot } думає...

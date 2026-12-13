@@ -11,7 +11,6 @@ bot-link = Hufungua { $url }
 
 bot-form-submit = Tuma
 bot-form-sending = Inatuma...
-bot-form-unsupported = Sehemu hii bado haitumiki hapa
 bot-menu-done = Imekamilika
 
 bot-you-used = Ulitumia <b>{ $command }</b>

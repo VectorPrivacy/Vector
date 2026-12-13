@@ -25,8 +25,6 @@ bot-link = Opens { $url }
 
 bot-form-submit = Submit
 bot-form-sending = Sending...
-# In place of a form field this version of Vector can't show, like a file upload.
-bot-form-unsupported = This field isn't supported here yet
 # Lets a member open a bot's dropdown menu and pick from it, then send the picks.
 bot-menu-done = Done
 
@@ -40,3 +38,16 @@ bot-thinking = { $bot } is thinking...
 bot-command-private = Only you will see this command and its answer
 # A submenu on a message's or a member's right-click menu that lists the commands bots offer for it.
 bot-menu-apps = Apps
+
+## A file upload in a bot's form
+
+# Button in a bot's form that opens the file picker, when the form takes one file.
+bot-form-choose-file = Choose a file
+# Button in a bot's form that opens the file picker, when the form takes several files.
+bot-form-choose-files = Choose files
+# Under a bot's form when a chosen file is too large. $name is the file's name, $max a size like "25 MB".
+bot-form-file-too-big = { $name } is over { $max }
+# Under a bot's form when a chosen file is a type the form doesn't take. $name is the file's name.
+bot-form-file-type = The form doesn't take { $name }
+# The form's send button while its files upload.
+bot-form-uploading = Uploading...

@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (2999 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3008 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -53,13 +53,13 @@ community/v2/service/tests/xdc_state.rs 14
 community/v2/service/writing.rs 31
 community/v2/stream.rs 18
 components/bot.rs 3
-components/client.rs 4
+components/client.rs 5
 components/codec.rs 1
 components/discord.rs 13
 components/interaction.rs 12
 components/limits.rs 74
 components/mod.rs 3
-components/tests.rs 46
+components/tests.rs 54
 crypto/chachapoly/mod.rs 1
 crypto/chachapoly/poly1305.rs 1
 crypto/chachapoly/tests.rs 3

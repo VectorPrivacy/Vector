@@ -9,7 +9,6 @@ bot-load-picture = Carica immagine da { $host }
 bot-link = Apre { $url }
 bot-form-submit = Invia
 bot-form-sending = Invio in corso...
-bot-form-unsupported = Questo campo non è ancora supportato qui
 bot-menu-done = Fatto
 
 bot-you-used = Hai usato <b>{ $command }</b>

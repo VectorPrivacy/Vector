@@ -87,6 +87,21 @@ pub async fn suggest(chat: String, bot: String, command: String, args: Vec<(Stri
     Vec::new()
 }
 
+/// Each upload's files, encrypted and on Blossom, as the fields a form sends.
+pub async fn upload_files(uploads: Vec<(Box<str>, Vec<(std::path::PathBuf, String)>)>) -> Result<Vec<vector_core::components::interaction::Field>, String> {
+    use vector_core::components::interaction::{Field, FieldValue};
+    let mut out = Vec::with_capacity(uploads.len());
+    for (custom_id, files) in uploads {
+        let mut refs = Vec::with_capacity(files.len());
+        for (path, name) in files {
+            let bytes = super::pasted::read(&path).map_err(|e| e.to_string())?;
+            refs.push(vector_core::components::client::upload_file(&name, bytes.to_vec()).await?);
+        }
+        out.push(Field { custom_id, value: FieldValue::Files(refs) });
+    }
+    Ok(out)
+}
+
 fn why(reason: FailReason) -> Option<String> {
     match reason {
         FailReason::RateLimited => Some(crate::t::bot_rate_limited().to_string()),

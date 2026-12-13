@@ -9,7 +9,6 @@ bot-load-picture = { $host }에서 사진 불러오기
 bot-link = { $url } 열기
 bot-form-submit = 제출
 bot-form-sending = 보내는 중...
-bot-form-unsupported = 이 항목은 아직 지원되지 않아요
 bot-menu-done = 완료
 
 bot-you-used = 사용한 명령어: <b>{ $command }</b>

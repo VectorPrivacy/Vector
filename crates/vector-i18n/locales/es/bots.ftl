@@ -9,7 +9,6 @@ bot-load-picture = Cargar imagen de { $host }
 bot-link = Abre { $url }
 bot-form-submit = Enviar
 bot-form-sending = Enviando...
-bot-form-unsupported = Este campo aún no es compatible aquí
 bot-menu-done = Listo
 
 ## Private bot commands

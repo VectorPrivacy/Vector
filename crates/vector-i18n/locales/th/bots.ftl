@@ -8,7 +8,6 @@ bot-load-picture = โหลดรูปภาพจาก { $host }
 bot-link = เปิด { $url }
 bot-form-submit = ส่ง
 bot-form-sending = กำลังส่ง...
-bot-form-unsupported = ยังไม่รองรับช่องนี้ที่นี่
 bot-menu-done = เสร็จสิ้น
 bot-you-used = คุณใช้ <b>{ $command }</b>
 bot-thinking = { $bot } กำลังคิด...

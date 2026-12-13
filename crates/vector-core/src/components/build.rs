@@ -239,6 +239,11 @@ impl Component {
     pub fn gallery(urls: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Component::MediaGallery { id: 0, items: urls.into_iter().map(|u| GalleryItem { url: s(u), description: None, spoiler: false }).collect() }
     }
+    /// A modal's file upload: `min` to `max` files (at most 10), each of `types` (".pdf",
+    /// "image/png", "image/*"), or any type when `types` is empty. Required when `min` is above 0.
+    pub fn file_upload(custom_id: impl Into<String>, min: u8, max: u8, types: &[&str]) -> Self {
+        Component::FileUpload { id: 0, custom_id: s(custom_id), min_values: min, max_values: max, required: min > 0, file_types: types.iter().map(|t| (*t).into()).collect() }
+    }
     /// A modal input with its label above it.
     pub fn label(label: impl Into<String>, description: Option<&str>, input: impl Into<Component>) -> Self {
         Component::Label { id: 0, label: s(label), description: description.map(Into::into), component: Box::new(input.into()) }

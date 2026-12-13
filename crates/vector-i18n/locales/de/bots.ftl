@@ -9,7 +9,6 @@ bot-load-picture = Bild von { $host } laden
 bot-link = Öffnet { $url }
 bot-form-submit = Absenden
 bot-form-sending = Wird gesendet...
-bot-form-unsupported = Dieses Feld wird hier noch nicht unterstützt
 bot-menu-done = Fertig
 
 ## Private bot commands
