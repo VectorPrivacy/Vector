@@ -13782,6 +13782,7 @@ dependencies = [
  "rsqlite-vfs",
  "rusqlite",
  "rust-embed",
+ "rustc-demangle",
  "serde",
  "serde_json",
  "simd-adler32",

@@ -2303,7 +2303,7 @@ impl VectorApp {
             for tick in 1u32.. {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
-                let owners = tick == 4 || tick >= 20;
+                let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
                 if this.update(cx, |this, cx| this.log_memory(owners, cx)).is_err() {
                     break;
                 }
@@ -4003,13 +4003,19 @@ impl VectorApp {
         if !owners {
             return;
         }
+        #[cfg(feature = "alloc-owners")]
+        crate::backend::run(async {
+            for line in crate::bigalloc::report(40) {
+                vector_core::log_net_fail!("[mem-blocks] {line}"); // i18n-exempt: log line
+            }
+        });
         // The same heap by owner: what none of these name is the frameworks', the network's and SQLite's.
         let mb = |n: usize| n as f64 / 1048576.;
         let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
         let (markdown, _) = crate::markdown::cache::held();
         vector_core::log_net_fail!(
-            "[mem-owners] assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {}", // i18n-exempt: log line
-            mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(),
+            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {}", // i18n-exempt: log line
+            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(),
         );
     }
 
@@ -19595,6 +19601,9 @@ impl VectorApp {
         let shed = timed && window.shed_idle_frame();
         if timed {
             gpui::rest_packed(std::time::Duration::from_secs(5));
+            for image in self.wallpaper.rest(idle) {
+                let _ = window.drop_image(image);
+            }
         }
         if timed {
             cx.evict_idle_images(idle, Some(window));

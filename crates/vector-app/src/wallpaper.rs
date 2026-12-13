@@ -67,6 +67,10 @@ pub struct Wallpaper {
     pub waking: bool,
     /// The last wallpaper looked for on disk, not looked for again every frame.
     looked: Option<Key>,
+    /// Bakes no longer kept, for the window to let go of.
+    retired: Vec<Arc<RenderImage>>,
+    /// When the bake shown last changed.
+    changed: Option<Instant>,
     /// This session's first sweep, for what a crash or another client left behind.
     pub swept_once: bool,
 }
@@ -90,6 +94,27 @@ impl Wallpaper {
             + self.decoded.iter().map(|(_, i)| i.as_raw().len()).sum::<usize>()
     }
 
+    /// The spare bakes and decoded pictures let go once no chat has changed the wallpaper for
+    /// `idle`: a stored one's bake reads back from disk. Returns what the window should drop.
+    pub fn rest(&mut self, idle: Duration) -> Vec<Arc<RenderImage>> {
+        if self.preview.is_none() && self.running.is_none() && self.changed.is_some_and(|at| at.elapsed() >= idle) {
+            self.changed = None;
+            self.decoded.clear();
+            // One not stored would bake afresh.
+            let (gone, kept) = std::mem::take(&mut self.recent).into_iter().partition(|(k, _)| k.stored);
+            self.recent = kept;
+            self.retired.extend(gone.into_iter().map(|(_, i): (Key, _)| i));
+            self.looked = None;
+        }
+        std::mem::take(&mut self.retired)
+    }
+
+    /// Shows `bake`; the one it replaces goes.
+    fn show(&mut self, bake: (Key, Arc<RenderImage>)) {
+        self.changed = Some(Instant::now());
+        self.retired.extend(self.shown.replace(bake).map(|(_, i)| i));
+    }
+
     /// The image to paint for `want`: the one baked for it, or the last while it bakes.
     pub fn image(&self, want: Option<&Key>) -> Option<Arc<RenderImage>> {
         let want = want?;
@@ -111,7 +136,7 @@ impl Wallpaper {
         if let Some(i) = self.recent.iter().position(|(k, _)| *k == want) {
             let back = self.recent.remove(i);
             self.keep_shown();
-            self.shown = Some(back);
+            self.show(back);
             self.queued = None;
             return None;
         }
@@ -126,7 +151,7 @@ impl Wallpaper {
             if let Some(found) = saved_bake(&want) {
                 self.keep_shown();
                 let exact = found.0 == want;
-                self.shown = Some(found);
+                self.show(found);
                 if exact {
                     self.queued = None;
                     return None;
@@ -144,7 +169,7 @@ impl Wallpaper {
             self.looked = Some(want.clone());
             if let Some(found) = saved_exact(&want) {
                 self.keep_shown();
-                self.shown = Some(found);
+                self.show(found);
                 self.queued = None;
                 return None;
             }
@@ -202,7 +227,7 @@ impl Wallpaper {
                 if self.shown.as_ref().is_some_and(|(k, _)| k.path != key.path || k.ts != key.ts) {
                     self.keep_shown();
                 }
-                self.shown = Some((key, image));
+                self.show((key, image));
             }
             None => self.failed = Some(key),
         }
@@ -213,10 +238,12 @@ impl Wallpaper {
     /// The shown bake moves to the recent ones, replacing an older bake of the same picture.
     fn keep_shown(&mut self) {
         let Some((key, image)) = self.shown.take() else { return };
-        self.recent.retain(|(k, _)| k.path != key.path || k.ts != key.ts);
+        let (old, kept) = std::mem::take(&mut self.recent).into_iter().partition(|(k, _)| k.path == key.path && k.ts == key.ts);
+        self.recent = kept;
+        self.retired.extend(old.into_iter().map(|(_, i): (Key, _)| i));
         self.recent.push((key, image));
         if self.recent.len() > RECENT {
-            self.recent.remove(0);
+            self.retired.push(self.recent.remove(0).1);
         }
     }
 
@@ -246,6 +273,11 @@ impl Wallpaper {
     }
 }
 
+/// A bake as it is kept: without its alpha when opaque, as a photo is.
+fn held(img: image::RgbaImage) -> RenderImage {
+    RenderImage::from_frames(vec![gpui::ImageFrame::opaque_compact(image::Frame::new(img))].into())
+}
+
 /// How far below the pane's size a bake can sit: blurred, a picture the GPU stretches back up
 /// looks the same, at a fraction of the blur, dim and upload.
 fn bake_scale(blur: u8) -> f32 {
@@ -272,7 +304,7 @@ pub fn bake(job: Job) -> (Key, Option<Arc<image::RgbaImage>>, Option<Arc<RenderI
     let (w, h) = bake_size(&key);
     let file = key.stored.then(|| bake_file(&key)).flatten();
     if let Some(img) = file.as_deref().and_then(|f| crate::bakes::load(f, None)) {
-        return (key, decoded, Some(Arc::new(RenderImage::new(vec![image::Frame::new(img)]))));
+        return (key, decoded, Some(Arc::new(held(img))));
     }
     let src = match decoded {
         Some(d) => Some(d),
@@ -296,7 +328,7 @@ pub fn bake(job: Job) -> (Key, Option<Arc<image::RgbaImage>>, Option<Arc<RenderI
     if let Some(f) = &file {
         crate::bakes::store(f, &out, &source_tag(&key), SIZES_KEPT);
     }
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(out)]));
+    let image = Arc::new(held(out));
     (key, Some(src), Some(image))
 }
 
@@ -350,7 +382,7 @@ fn bake_file(key: &Key) -> Option<PathBuf> {
 fn saved_exact(key: &Key) -> Option<(Key, Arc<RenderImage>)> {
     let file = bake_file(key)?;
     let img = crate::bakes::load(&file, None)?;
-    Some((key.clone(), Arc::new(RenderImage::new(vec![image::Frame::new(img)]))))
+    Some((key.clone(), Arc::new(held(img))))
 }
 
 /// `key`'s saved bake at its size, else its newest at any size (the GPU stretches it until a
@@ -365,7 +397,7 @@ fn saved_bake(key: &Key) -> Option<(Key, Arc<RenderImage>)> {
     let f = bake_scale(key.blur);
     let size = if (w, h) == bake_size(key) { key.size } else { ((w as f32 / f).round() as u32, (h as f32 / f).round() as u32) };
     let found = Key { size, ..key.clone() };
-    Some((found, Arc::new(RenderImage::new(vec![image::Frame::new(img)]))))
+    Some((found, Arc::new(held(img))))
 }
 
 /// The account's bake folder, where its chats' wallpapers live.
@@ -628,6 +660,30 @@ mod tests {
         assert!(w.image(Some(&a)).is_some(), "a chat with no wallpaper keeps the others");
         assert!(w.want(Some(b.clone())).is_none());
         assert!(w.image(Some(&b)).is_some());
+    }
+
+    #[test]
+    fn spare_bakes_go_after_a_rest_and_every_bake_replaced_is_let_go() {
+        let mut w = Wallpaper::default();
+        let stored = |name: &str| Key { stored: true, ..key(name) };
+        for name in ["a.jpg", "b.jpg", "c.jpg"] {
+            bake_now(&mut w, &stored(name));
+        }
+        assert!(w.rest(Duration::from_secs(60)).is_empty(), "just used");
+        assert_eq!(w.recent.len(), 2);
+        assert_eq!(w.rest(Duration::ZERO).len(), 2, "all but the one shown");
+        assert!(w.recent.is_empty() && w.image(Some(&stored("c.jpg"))).is_some());
+        // A bake for another size replaces the one shown.
+        w.show((Key { size: (200, 160), ..stored("c.jpg") }, pic()));
+        assert_eq!(w.rest(Duration::from_secs(60)).len(), 1);
+        // More than the spares kept.
+        for i in 0..RECENT + 2 {
+            bake_now(&mut w, &key(&format!("{i}.jpg")));
+        }
+        assert_eq!(w.rest(Duration::from_secs(60)).len(), 2);
+        // A wallpaper never stored would have to bake again: it stays.
+        w.rest(Duration::ZERO);
+        assert_eq!(w.recent.len(), RECENT);
     }
 
     fn photo(tag: &str, w: u32, h: u32) -> PathBuf {

@@ -204,6 +204,8 @@ mod video;
 mod av1;
 mod avis;
 mod formats;
+#[cfg(feature = "alloc-owners")]
+mod bigalloc;
 #[cfg(feature = "bench")]
 pub mod bench;
 mod heif;
@@ -279,6 +281,8 @@ pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::ne
 
 #[cfg(not(target_family = "wasm"))]
 pub fn run() {
+    #[cfg(feature = "alloc-owners")]
+    bigalloc::start();
     trim::cap_arenas();
     // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
     // CAMetalDisplayLink's five and 30 MB less at 1200×800; `VECTOR_FRAME_PACING=link` keeps the latter.

@@ -31,6 +31,8 @@ required-features = ["bench"]
 default = ["video", "tor", "i2p"]
 # Measuring only: every allocation recorded with its stack; `dev:dhat` writes dhat-heap.json.
 dhat-heap = ["dep:dhat", "devctl"]
+# Measuring only: vector.log names the code holding each large block, every minute at first.
+alloc-owners = ["dep:rustc-demangle"]
 # Embedded Tor (Arti) and I2P through the user's router: the networks Routing offers.
 tor = ["vector-core/tor"]
 i2p = ["vector-core/i2p"]
@@ -51,6 +53,7 @@ bench = []
 
 [dependencies]
 dhat = { version = "0.3", optional = true }
+rustc-demangle = { version = "0.1", optional = true }
 gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc", default-features = false, features = ["x11", "wayland", "font-kit"] }
 vector-core = { path = "../vector-core", features = ["calls", "xdc"] }
