@@ -1,0 +1,51 @@
+### hu: machine-drafted, awaiting review by native speakers.
+
+notify-new-message = Új üzenet
+
+notify-someone = Valaki
+
+notify-you-have-a-new-message = Új üzeneted érkezett
+
+notify-web-offer-text = A Vector értesíthet, ha üzenet érkezik, miközben a háttérben fut.<br><br>Ezt később a Beállításokban módosíthatod.
+
+notify-web-allow = Engedélyezés
+
+notify-settings = Értesítési beállítások
+
+notify-unavailable = Az értesítési beállítások nem érhetők el
+
+notify-level-all = Minden üzenet
+
+notify-level-mentions = Említések
+
+notify-level-nothing = Semmi
+
+notify-use-default = Közösség alapértelmezésének használata ({ $level })
+
+notify-everyone-allow = Engedélyezés
+
+notify-everyone-suppress = Elnyomás
+
+notify-everyone-off = kikapcsolva az alkalmazás beállításaiban
+
+notify-mute = Némítás
+
+notify-muted = Némítva
+
+notify-unmute = Némítás feloldása
+
+notify-muted-by-community = A közösség némította
+
+notify-muted-until = eddig: { $time }
+
+notify-mute-minutes = { $count ->
+    [one] { $count } percre
+   *[other] { $count } percre
+}
+
+notify-mute-hours = { $count ->
+    [one] { $count } órára
+   *[other] { $count } órára
+}
+
+notify-mute-forever = Amíg vissza nem kapcsolom

@@ -1,0 +1,17 @@
+secret-key-title = Toto je súkromný kľúč
+secret-seed-title = Toto je záchranná fráza
+secret-wallet-title = Toto je kľúč peňaženky
+secret-key-text = Tvoja správa obsahuje **nsec**: súkromný kľúč k účtu Nostr. Kto ho má, môže čítať všetky súkromné správy, písať ako tento účet a natrvalo ho prevziať. Po odoslaní sa to nedá vziať späť.
+secret-seed-text = Tvoja správa vyzerá ako **záchranná fráza**. Kto ju má, môže okamžite a natrvalo vybrať všetko z tej peňaženky.
+secret-wallet-text = Tvoja správa vyzerá ako **súkromný kľúč peňaženky**. Kto ho má, môže okamžite a natrvalo vybrať všetko z tej peňaženky.
+secret-community = Toto je komunita. Uvidí to každý v **{ $place }** a aj každý, kto sa pripojí neskôr.
+secret-key-scam = Tvoj súkromný kľúč nikdy nikto nepotrebuje: ani Vector, ani podpora, ani priateľ. Ak o neho požiadal **{ $place }**, je to takmer určite podvod.
+secret-wallet-scam = Podvodníci sa vydávajú za podporu, súťaže a priateľov, aby o toto požiadali. Ak o to požiadal **{ $place }**, zastav sa a over, kto to naozaj je.
+secret-timer-offer = Ak je to naozaj úmysel, najprv zapni **časovač samodeštrukcie**, aby to nezostalo navždy v zariadeniach a relé.
+secret-timer-on = Časovač samodeštrukcie tohto chatu je zapnutý, takže to nezostane v zariadeniach a relé.
+secret-keep = Neodosielať
+secret-set-timer = Nastaviť časovač samodeštrukcie
+secret-send = Odoslať aj tak
+secret-send-wait = Odoslať aj tak ({ $seconds })
+secret-this-community = táto komunita
+secret-pick-timer = Vyber časovač a potom to odošli znova

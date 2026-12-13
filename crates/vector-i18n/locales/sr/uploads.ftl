@@ -1,0 +1,33 @@
+upload-cancelled = Отпремање је отказано
+upload-open-routing = Отвори усмеравање
+upload-compression-failed = Компресија није успела
+upload-no-server-title = Ниједан медијски сервер неће прихватити ову датотеку
+upload-no-server-text = Ова датотека има <b>{ $size }</b>.{ $reasons }<br><br>Смањи датотеку или додај сервер у Подешавања → Мрежа.
+
+upload-no-server-accepted = Ниједан медијски сервер није прихватио датотеку
+upload-servers-hint = Твоји медијски сервери налазе се у Подешавања → Мрежа.
+upload-net-i2p-only = Укључен је режим само I2P
+upload-net-other = Потребна је друга мрежа
+upload-net-changed = Мрежа се променила
+upload-net-missing = Мрежа није у овој верзији
+upload-net-connecting = Још није повезано
+upload-allowance = Квота за отпремање је искоришћена
+upload-storage-full = Складиште је пуно
+upload-too-large = Датотека је превелика
+upload-bad-type = Тип датотеке није подржан
+upload-unknown-account = Медијски сервер не препознаје твој налог
+upload-clock = Провери сат на овом уређају
+upload-slow-down = Успори мало
+upload-rejected = Медијски сервер је одбио твој налог
+upload-unreachable = Медијски сервер је недоступан
+upload-no-server = Ниједан медијски сервер није подешен
+upload-failed = Слање датотеке није успело
+upload-failed-text = Vector није могао да пошаље ову датотеку. Провери везу и покушај поново или изабери другу датотеку.
+
+file-stage-encrypting = Шифровање
+file-stage-starting = Почетак отпремања
+file-stage-decrypting = Дешифровање
+file-stage-verifying = Провера
+file-stage-saving = Чување
+file-stage-sending = Слање
+file-stage-stage-percent = { $stage } { $percent }%

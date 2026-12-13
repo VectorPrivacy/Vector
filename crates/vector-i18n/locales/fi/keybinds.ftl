@@ -1,0 +1,73 @@
+settings-page-keybinds = Pikanäppäimet
+settings-section-keybinds = Pikanäppäimet
+    .keys = pikanäppäimet näppäinoikotiet näppäimet näppäin määritä muuta oikotie discord pikaopas
+
+keys-hint = Napsauta pikanäppäintä ja paina sitten haluamiasi näppäimiä. Esc peruu. Kirjaimen kirjoittaminen missä tahansa keskustelussa siirtää myös viestikenttään.
+keys-press = Paina näppäimiä…
+keys-search = Etsi pikanäppäimiä
+keys-no-match = Yksikään pikanäppäin ei vastaa hakua.
+keys-unbound = Ei asetettu
+keys-clear = Poista pikanäppäin
+keys-reset = Palauta oletus
+keys-reset-all = Palauta kaikki oletuksiin
+keys-show-sheet = Näytä pikaopas
+keys-replace = Korvaa
+
+keys-conflict = { $chord } on jo käytössä toiminnolle: “{ $action }”. Korvaaminen jättää kyseisen toiminnon ilman pikanäppäintä.
+
+keys-refused-plain = Pikanäppäimeen tarvitaan muokkausnäppäin, kuten Ctrl, Alt tai Vaihto, jotta se ei häiritse kirjoittamista. Esc ja funktionäppäimet toimivat yksinään.
+
+keys-refused-reserved = { $chord } on varattu tekstin muokkaamiseen viestikentässä.
+
+keys-sheet-title = Pikanäppäimet
+keys-sheet-customise = Mukauta Asetuksissa
+
+keys-group-navigation = Navigointi
+keys-group-messages = Keskustelu
+keys-group-voice = Ääni ja puhelut
+keys-group-app = Sovellus
+
+keys-quick-switcher = Pikavaihto
+keys-search-chat = Hae tästä keskustelusta
+keys-prev-channel = Edellinen keskustelu tai kanava
+keys-next-channel = Seuraava keskustelu tai kanava
+keys-prev-unread = Edellinen lukematon
+keys-next-unread = Seuraava lukematon
+keys-prev-mention = Edellinen lukematon maininta
+keys-next-mention = Seuraava lukematon maininta
+keys-prev-community = Edellinen yhteisö
+keys-next-community = Seuraava yhteisö
+keys-back-chat = Palaa edelliseen keskusteluun
+keys-mark-read = Merkitse keskustelu luetuksi
+keys-mark-community-read = Merkitse yhteisö luetuksi
+keys-oldest-unread = Siirry vanhimpaan lukemattomaan viestiin
+keys-focus-composer = Siirry viestikenttään
+keys-upload-file = Liitä tiedosto
+keys-emoji-picker = Näytä tai piilota emojivalitsin
+keys-toggle-members = Näytä tai piilota jäsenluettelo
+keys-toggle-pins = Näytä tai piilota kiinnitetyt viestit
+keys-new-chat = Aloita uusi keskustelu
+keys-new-community = Luo yhteisö
+keys-toggle-mute = Mykistä tai poista mykistys
+keys-toggle-deafen = Mykistä kuuloke tai palauta se
+keys-return-to-voice = Palaa aktiiviselle äänikanavalle
+keys-start-call = Aloita puhelu
+keys-answer-call = Vastaa saapuvaan puheluun
+keys-end-call = Hylkää tai lopeta puhelu
+keys-open-settings = Avaa asetukset
+keys-cheat-sheet = Näytä pikanäppäimet
+
+keys-key-ctrl = Ctrl
+keys-key-alt = Alt
+keys-key-shift = Vaihto
+keys-key-win = Win
+keys-key-esc = Esc
+keys-key-page-up = Sivu ylös
+keys-key-page-down = Sivu alas
+keys-key-enter = Enter
+keys-key-backspace = Askelpalautin
+keys-key-delete = Delete
+keys-key-tab = Sarkain
+keys-key-space = Välilyönti
+keys-key-home = Home
+keys-key-end = End

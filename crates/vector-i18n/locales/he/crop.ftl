@@ -1,0 +1,14 @@
+crop-square-title = חיתוך לריבוע
+crop-square-hint = גוררים כדי להזיז, וגוררים פינה כדי לשנות גודל.
+crop-avatar-title = חיתוך תמונת פרופיל
+crop-avatar-hint = גוררים כדי להזיז, או גוררים פינה כדי לשנות גודל.
+crop-preview = תצוגה מקדימה
+crop-unreadable = לא ניתן היה לקרוא את התמונה
+crop-banner-title = חיתוך באנר
+crop-icon-title = חיתוך סמל
+crop-community-icon-title = חיתוך סמל הקהילה
+crop-confirm = חיתוך
+crop-file-title = חיתוך תמונה
+crop-file-hint = גוררים כדי להזיז, או גוררים פינה או קצה כדי לשנות גודל.
+crop-shape-free = חופשי
+crop-shape-original = מקורי

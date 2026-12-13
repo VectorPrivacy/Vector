@@ -1,0 +1,15 @@
+golink-broken = Неисправна веза
+golink-broken-tip = Ова веза је неисправна или непотпуна
+golink-unknown-community = Непозната заједница
+golink-unknown-community-tip = Заједница у којој ниси
+golink-unknown-channel = Непознат канал
+golink-unknown-channel-tip = Канал који ти није доступан
+golink-channel = канал
+golink-private-channel-tip = Приватни канал у заједници { $name }
+golink-deleted = обрисано
+golink-deleted-message = Обрисана порука
+golink-not-here-yet = Још није на овом уређају
+golink-message = Порука
+golink-message-in-tip = Порука у { $room }, { $name }
+golink-room-in-tip = { $room } у { $name }
+golink-message-with-tip = Порука са { $name }

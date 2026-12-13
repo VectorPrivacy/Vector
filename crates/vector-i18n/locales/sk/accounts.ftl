@@ -1,0 +1,14 @@
+account-unnamed = Bez mena
+account-add = Pridať profil
+account-max = Maximum účtov
+account-logout-failed = Odhlásenie zlyhalo
+account-delete-failed = Odstránenie zlyhalo
+account-switch-failed = Prepnutie zlyhalo
+account-delete-streamer = Ak chceš odstrániť iný účet, vypni režim streamera.
+account-this = Tento účet
+account-remove-title = Odstrániť profil?
+account-remove-text = { $name } bude natrvalo odstránený z tohto zariadenia aj so súbormi, ktoré Vector uchováva. Ak ho chceš neskôr obnoviť, maj poistenú záchrannú frázu alebo nsec a ulož si súbory, ktoré chceš zachovať.
+account-remove-last = Toto je tvoj jediný účet Vector v tomto zariadení. Odstránia sa aj všetky stiahnuté prílohy. Skôr než budeš pokračovať, skopíruj si súbory, ktoré chceš zachovať.
+account-syncing = Tvoj účet sa synchronizuje — skús to o chvíľu
+account-sign-out-first = Najprv sa z tohto účtu odhlás
+account-changed = Účet sa zmenil. Skús to znova.

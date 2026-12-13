@@ -1,0 +1,54 @@
+chats-archived = צ'אטים בארכיון
+chats-mark-read = סימון כנקרא
+chats-mark-unread = סימון כלא נקרא
+chats-pin = הצמדה
+chats-unpin = ביטול הצמדה
+chats-archive = העברה לארכיון
+chats-unarchive = הוצאה מהארכיון
+chats-block = חסימה
+chats-mark-all-read = סימון הכול כנקרא
+chats-unarchived = הצ'אט הוצא מהארכיון
+chats-archived-toast = הצ'אט הועבר לארכיון
+chats-archived-hint = הצ'אט הועבר לארכיון. כדי למצוא אותו אפשר למשוך או לגלול מעל לראש רשימת הצ'אטים.
+chats-preview-file = נשלח קובץ
+chats-preview-sending = שולח...
+chats-preview-sent = נשלח: { $kind }
+chats-preview-invite = הזמנה לקהילה
+chats-preview-mine = אני: { $body }
+ago-now = עכשיו
+ago-minutes = { $count } ד׳
+ago-hours = { $count } ש׳
+ago-days = { $count } י׳
+ago-weeks = { $count } שב׳
+ago-months = { $count } חד׳
+ago-years = { $count } שנה
+rail-messages = הודעות
+rail-new-messages = הודעות חדשות
+rail-communities = קהילות
+rail-create-community = יצירת קהילה
+rail-expand = הרחבת סרגל הצד
+rail-collapse-tip = כיווץ סרגל הצד
+rail-collapse = כיווץ
+rail-set-status = הגדרת סטטוס
+rail-switch-account = החלפת חשבון
+chats-title = צ'אטים
+chats-new-tip = הודעה או קהילה חדשה
+chats-new-message = הודעה חדשה
+chats-new-community = קהילה חדשה
+chats-tab-messages = הודעות
+chats-tab-requests = בקשות
+chats-requests-empty = אנשים חדשים ששולחים לך הודעה מופיעים כאן.
+chats-get-started = בואו נתחיל
+chats-get-started-text = אפשר ליצור את הצ'אט הפרטי הראשון שלך.
+welcome-pick = אפשר לבחור שיחה כדי להתחיל
+welcome-title = ברוכים הבאים ל-Vector!
+welcome-text = מוזמנים <link>להצטרף לקהילה הציבורית</link> כדי ללמוד עוד על Vector, לדבר על פרטיות ולהכיר חברים חדשים.
+badge-unread = הודעות שלא נקראו
+chats-preview-start = אפשר להתחיל שיחה
+chats-preview-empty = עדיין אין הודעות
+chats-preview-members = { $count ->
+    [one] חבר/ה אחד/ת
+    [two] שני חברים
+   *[other] { $count } חברים
+}
+chats-preview-payment = נשלח תשלום PIVX

@@ -1,0 +1,33 @@
+upload-cancelled = Opplasting avbrutt
+upload-open-routing = Åpne ruting
+upload-compression-failed = Komprimeringen mislyktes
+upload-no-server-title = Ingen medieserver tar imot denne filen
+upload-no-server-text = Denne filen er <b>{ $size }</b>.{ $reasons }<br><br>Gjør filen mindre, eller legg til en server i Innstillinger → Nettverk.
+
+upload-no-server-accepted = Ingen medieserver godtok filen
+upload-servers-hint = Medieserverne dine finner du i Innstillinger → Nettverk.
+upload-net-i2p-only = Bare I2P er på
+upload-net-other = Krever et annet nettverk
+upload-net-changed = Nettverket ble endret
+upload-net-missing = Nettverket finnes ikke i denne versjonen
+upload-net-connecting = Ikke tilkoblet ennå
+upload-allowance = Opplastingskvoten er brukt opp
+upload-storage-full = Lagringsplassen er full
+upload-too-large = Filen er for stor
+upload-bad-type = Filtypen støttes ikke
+upload-unknown-account = Medieserveren gjenkjenner ikke kontoen din
+upload-clock = Sjekk klokken på denne enheten
+upload-slow-down = Ta det litt rolig
+upload-rejected = Medieserveren avviste kontoen din
+upload-unreachable = Medieserveren kan ikke nås
+upload-no-server = Ingen medieserver er konfigurert
+upload-failed = Filen ble ikke sendt
+upload-failed-text = Vector kunne ikke sende denne filen. Sjekk tilkoblingen din og prøv igjen, eller velg en annen fil.
+
+file-stage-encrypting = Krypterer
+file-stage-starting = Starter opplasting
+file-stage-decrypting = Dekrypterer
+file-stage-verifying = Verifiserer
+file-stage-saving = Lagrer
+file-stage-sending = Sender
+file-stage-stage-percent = { $stage } { $percent } %

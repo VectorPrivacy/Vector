@@ -1,0 +1,177 @@
+day-today = I dag
+day-yesterday = I går
+
+typing-dm = Skriver …
+
+typing-group = { $count ->
+    [1] { $first } skriver …
+    [2] { $first } og { $second } skriver …
+    [3] { $first }, { $second } og { $third } skriver …
+   *[other] Flere skriver …
+}
+
+typing-strip = { $count ->
+    [1] <b>{ $first }</b> skriver
+    [2] <b>{ $first }</b> og <b>{ $second }</b> skriver
+    [3] <b>{ $first }</b>, <b>{ $second }</b> og <b>{ $third }</b> skriver
+   *[other] Flere skriver
+}
+
+hidden-blocked = Blokkert melding
+hidden-unauthorized = Avsender uten tillatelse
+hidden-no-send = Sendt der de ikke kan sende
+hidden-timed-out = Sendt under tidsavbrudd
+hidden-blocked-run = { $count ->
+    [one] { $count } blokkert melding
+   *[other] { $count } blokkerte meldinger
+}
+hidden-hide = { $what } · Skjul
+
+system-left = <b>{ $name }</b> har forlatt chatten
+system-joined = <b>{ $name }</b> har blitt med
+system-joined-via = <b>{ $name }</b> ble med via { $link }
+system-removed = <b>{ $name }</b> ble fjernet
+system-wallpaper-changed = { $count ->
+    [one] <b>{ $name }</b> endret bakgrunnsbildet
+   *[other] <b>{ $name }</b> endret bakgrunnsbildet { $count } ganger
+}
+system-wallpaper-removed = { $count ->
+    [one] <b>{ $name }</b> fjernet bakgrunnsbildet
+   *[other] <b>{ $name }</b> fjernet bakgrunnsbildet { $count } ganger
+}
+system-pins-modified = { $count ->
+    [one] <b>{ $name }</b> endret de festede meldingene
+   *[other] <b>{ $name }</b> endret de festede meldingene { $count } ganger
+}
+system-via-tip = Invitasjonslenken til { $name }
+
+compose-lock-blocked = Fjern blokkeringen for å sende meldinger
+compose-lock-dissolved = Dette fellesskapet er oppløst.
+compose-lock-no-permission = Du kan ikke sende meldinger i denne kanalen
+compose-lock-key-pending = Nøkkelen din for å skrive her er på vei
+compose-lock-timed-out = Du har tidsavbrudd til { $until }
+
+chat-end-blocked = Blokkert: du får ikke nye meldinger fra dem
+chat-end-dissolved = Dette fellesskapet ble oppløst av eieren.
+chat-end-dissolved-named = { $name } ble oppløst av eieren.
+
+wallpaper-remove-title = Fjerne bakgrunnsbildet?
+wallpaper-remove-text = Dette fjerner bakgrunnsbildet og går tilbake til standardtemaet. Endringen synkroniseres til kontakten din og de andre enhetene dine.
+wallpaper-uploading = Laster opp …
+wallpaper-uploading-percent = Laster opp … { $percent } %
+
+block-user-title = Blokker bruker
+block-user-text = Er du sikker på at du vil blokkere denne brukeren? Du får ikke lenger direktemeldinger fra dem.
+
+chat-notify-failed = Varslingsinnstillinger
+chat-mute-failed = Demp
+
+unread-jump-syncing = Synkroniserer …
+unread-jump-syncing-percent = Synkroniserer … { $percent } %
+unread-jump-unreachable = Kunne ikke nå den første uleste meldingen.
+
+emoji-unavailable-title = Emoji utilgjengelig
+emoji-unavailable-text = Denne emojien kunne ikke lastes (verten kan være frakoblet, eller filen er fjernet).
+emoji-unavailable-why = Denne emojien kunne ikke lastes ({ $why }).
+
+block-user-done = Bruker blokkert
+unblock-user-done = Blokkeringen er fjernet
+unblock-user-title = Fjern blokkering
+unblock-user-text = Er du sikker på at du vil fjerne blokkeringen av { $name }?
+request-accept-failed = Kunne ikke godta
+wallpaper-remove-failed = Bakgrunnsbildet ble ikke fjernet
+wallpaper-processing = Behandler bildet …
+wallpaper-bad-image = Kunne ikke bruke det bildet
+wallpaper-edit-mode = Redigeringsmodus er på.
+wallpaper-static-title = Bare statiske bakgrunnsbilder
+wallpaper-static-text = Bakgrunnsbilder i Vector animeres ikke. Vi tok første ramme av bildet ditt og brukte den i stedet.
+wallpaper-hidden-title = Bakgrunnsbilde
+wallpaper-hidden-text = Bakgrunnsbildet ditt er satt. Hvis du vil se det, slå på <b>Innstillinger → Visning → Bakgrunnsbilde</b>.
+wallpaper-not-sent = Bakgrunnsbildet ble ikke sendt
+
+chat-notes = Notater
+chat-notes-subtitle = Krypterte notater til deg selv
+chat-call = Ring
+chat-options = Chatvalg
+chat-menu-self-destruct = Selvdestruksjon
+chat-menu-auto-translate = Automatisk oversettelse
+chat-menu-edit-channel = Rediger kanal
+chat-menu-wallpaper-change = Endre bakgrunnsbilde
+chat-menu-wallpaper-remove = Fjern bakgrunnsbilde
+
+self-destruct-permanent = Permanent
+self-destruct-weeks = { $count ->
+    [one] { $count } uke
+   *[other] { $count } uker
+}
+self-destruct-days = { $count ->
+    [one] { $count } dag
+   *[other] { $count } dager
+}
+self-destruct-hours = { $count ->
+    [one] { $count } time
+   *[other] { $count } timer
+}
+self-destruct-minutes = { $count ->
+    [one] { $count } minutt
+   *[other] { $count } minutter
+}
+self-destruct-seconds = { $count ->
+    [one] { $count } sekund
+   *[other] { $count } sekunder
+}
+
+chat-timeline = Meldinger
+day-divider = <b>{ $day }</b>, { $time }
+history-loading = Laster eldre meldinger …
+history-failed = Kunne ikke laste eldre meldinger
+history-retry = Prøv igjen
+chat-unread-divider = Ny
+chat-start-channel-title = Velkommen til #{ $name }
+chat-start-channel = Dette er starten på kanalen.
+chat-start-channel-alone = Dette er helt starten på kanalen – si hei! 👋
+chat-start-limited = Dette er starten på historikken din.
+chat-start-notes = Dette er starten på notatene dine.
+chat-start-dm = Dette er starten på samtalen deres.
+unread-jump-lots = Mye ulest historikk: fortsette å laste?
+unread-jump-count = { NUMBER($count) }+ nye meldinger
+
+request-title = Meldingsforespørsel
+request-load-pictures = Godta for å laste medier og profil
+request-load = Godta for å laste medier
+request-block = Blokker
+request-accept = Godta
+emoji-why-cancelled = Avbrutt
+emoji-why-not-found = Ikke funnet
+emoji-why-invalid = Ugyldig bilde
+emoji-why-too-large = Bildet er for stort
+emoji-why-no-cache = Ingen hurtigminnemappe
+emoji-why-bad-url = Ugyldig emoji-URL
+emoji-why-integrity = Bildet besto ikke integritetskontrollen
+wallpaper-blur = Uskarphet
+wallpaper-brightness = Lysstyrke
+
+react-by-1 = reaksjon fra { $a }
+react-by-2 = reaksjon fra { $a } og { $b }
+react-by-3 = reaksjon fra { $a }, { $b } og { $c }
+react-by-more = { $count ->
+    [one] reaksjon fra { $a }, { $b }, { $c } og { $count } til
+   *[other] reaksjon fra { $a }, { $b }, { $c } og { $count } til
+}
+react-details = Høyreklikk for detaljer
+
+jump-present = Hopp til nåtid
+jump-new = { $count ->
+    [one] { $count } ny melding
+   *[other] { $count } nye meldinger
+}
+jump-new-many = 99+ nye meldinger
+share-choose-chat = Velg en chat å videresende til
+
+system-timer-set = <b>{ $name }</b> satte selvdestruksjon til { $duration }
+system-timer-off = <b>{ $name }</b> slo av selvdestruksjon
+self-destruct-channel = Kanaltid ({ $duration })
+self-destruct-years = { $count ->
+    [one] { $count } år
+   *[other] { $count } år
+}

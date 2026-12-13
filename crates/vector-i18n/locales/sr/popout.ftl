@@ -1,0 +1,14 @@
+popout-place = { $community } › { $channel }
+popout-track = { $number } од { $total }
+popout-voice-message = Гласовна порука
+popout-video = Видео
+popout-audio = Звук
+popout-transcript-hide = Сакриј транскрипт
+popout-transcript-show = Прикажи транскрипт
+popout-transcribe = Транскрибуј
+popout-songs = Песме
+popout-songs-hide = Сакриј песме
+popout-show-video = Прикажи видео
+popout-sound-only = Само звук
+popout-show-in-chat = Прикажи у ћаскању
+popout-close = Затвори

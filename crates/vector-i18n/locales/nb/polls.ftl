@@ -1,0 +1,42 @@
+composer-attach-poll = Avstemning
+
+poll-create = Opprett avstemning
+poll-question = Spørsmål
+poll-question-placeholder = Still et spørsmål …
+poll-answers = Svar
+poll-answer-placeholder = Svar { $number }
+poll-add-answer = Legg til svar
+poll-remove-answer = Fjern svar { $number }
+poll-multiple = Tillat flere svar
+poll-multiple-desc = Medlemmer kan velge mer enn ett
+poll-duration = Varighet
+poll-days = { $days ->
+    [one] { $days } dag
+   *[other] { $days } dager
+}
+poll-no-end = Ingen slutt
+poll-visible-note = Medlemmer kan se hvem som stemte på hva.
+poll-post = Publiser avstemning
+poll-posting = Publiserer …
+poll-needs-two = En avstemning trenger et spørsmål og minst to svar.
+
+poll-label = Avstemning
+poll-label-multiple = Avstemning · Flervalg
+poll-votes = { $count ->
+    [one] { $count } stemme
+   *[other] { $count } stemmer
+}
+poll-vote = Stem
+poll-see-voters = Se hvem som stemte
+poll-no-voters = Ingen stemmer ennå
+poll-voting = Stemmer …
+poll-ended = Avsluttet
+poll-ends-in = Slutter om { $span }
+poll-select-one = Velg ett svar
+poll-select-many = Velg ett eller flere svar
+
+poll-already-voted = Du har allerede stemt i denne avstemningen
+poll-closed = Denne avstemningen er avsluttet
+poll-pick-first = Velg et svar først
+poll-vote-denied = Du kan ikke stemme i denne kanalen
+poll-missing = Den avstemningen finnes ikke lenger
