@@ -9471,12 +9471,21 @@ fn rail(
     active: Option<&str>,
     voice: &HashMap<String, bool>,
     mode: RailMode,
+    height: f32,
     on_c: &crate::community::OnAct,
     on_me: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
     on_collapse: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
     navbar: Option<Navbar>,
 ) -> impl IntoElement {
     let slim = mode.collapsed;
+    // Fixed chrome, top to bottom: Messages, divider, navbar tabs, account. Collapse and the
+    // unread rows take what the window leaves, in that order; the Communities list takes the rest.
+    let (messages_h, account_h) = (if slim { 61. } else { 56. }, 70.);
+    let tabs_h = if navbar.is_some() { 6. + NAV_TABS.len() as f32 * 42. - 2. } else { 0. };
+    let base_h = messages_h + 1. + tabs_h + account_h;
+    let show_collapse = mode.locked || base_h + 52. <= height;
+    let spare = height - base_h - if mode.locked || !show_collapse { 0. } else { 52. };
+    let rows_fit = if slim { ((spare - 5.) / 53.).floor() } else { ((spare - 34.) / 31.).floor() }.clamp(0., 3.) as usize;
     let unread: Vec<&SerializableChat> = store
         .chats
         .iter()
@@ -9486,7 +9495,7 @@ fn rail(
                 && open.is_none_or(|o| *o != c.id)
                 && !store.is_request(c)
         })
-        .take(3)
+        .take(rows_fit)
         .collect();
     let any_unread = store
         .chats
@@ -9775,7 +9784,7 @@ fn rail(
         )
         .children(navbar.as_ref().map(|n| nav_tabs(n, slim)))
         .when(mode.locked, |d| d.child(div().mt(px(10.)).mb(px(2.))))
-        .when(!mode.locked, |d| {
+        .when(!mode.locked && show_collapse, |d| {
             // #ws-rail-collapse
             d.child(
                 div()
@@ -11602,6 +11611,7 @@ impl VectorApp {
             self.community.as_ref().map(|v| v.id.as_str()),
             &store.communities.iter().filter_map(|c| Some((c.community_id.clone(), self.voice.badge(&store, &c.community_id)?))).collect(),
             rail_mode,
+            f32::from(window.viewport_size().height),
             &on_community,
             {
                 let app = cx.entity().downgrade();
