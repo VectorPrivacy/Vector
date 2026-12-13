@@ -522,7 +522,7 @@ pub fn entity_options(store: &crate::data::Store, chat: &str, kind: EntityKind, 
     let community = store.community_of(chat);
     let users = || {
         let npubs: Vec<&str> = match community {
-            Some(c) => c.members.iter().map(String::as_str).collect(),
+            Some(c) => store.rosters.get(&c.community_id).map_or(&c.members, |r| &r.0).iter().map(String::as_str).collect(),
             None => vec![store.my_npub.as_str(), chat],
         };
         let mut v: Vec<(String, String)> = npubs

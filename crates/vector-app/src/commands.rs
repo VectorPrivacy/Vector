@@ -618,7 +618,10 @@ impl Picker {
         if name.is_empty() {
             return Route::Plain;
         }
-        let Some(cmd) = self.resolve(ctx, &name) else { return Route::Plain };
+        let Some(cmd) = self.resolve(ctx, &name) else {
+            // A bot's private command must not leave as public text just because its list has not arrived.
+            return if ctx.snapshot.is_none() || ctx.loading { Route::Error(t::command_finding_bots().into()) } else { Route::Plain };
+        };
         let after = &rest[next..];
         if let Some(t) = cmd.builtin.and_then(|b| builtin_text(b, after.trim())) {
             self.bump(&cmd);
@@ -995,7 +998,8 @@ mod tests {
     use super::*;
 
     fn ctx<'a>(f: &'a dyn Fn(&str) -> (SharedString, Option<std::path::PathBuf>)) -> Ctx<'a> {
-        Ctx { chat: "c", snapshot: None, loading: false, effects: true, bot_name: f }
+        static EMPTY: Snapshot = Snapshot { bots: 0, commands: Vec::new(), menus: Vec::new(), fresh: true };
+        Ctx { chat: "c", snapshot: Some(&EMPTY), loading: false, effects: true, bot_name: f }
     }
 
     #[test]
