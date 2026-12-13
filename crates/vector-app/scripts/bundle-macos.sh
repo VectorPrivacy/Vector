@@ -23,6 +23,8 @@ cp "$bin" "$app/Contents/MacOS/$exe"
 strip -S "$app/Contents/MacOS/$exe"
 cp "$tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 
+# MallocSpaceEfficient: macOS's malloc otherwise keeps what a burst of decodes frees, dirty, for
+# as long as the app runs, and no call hands it back. It is read before main, so it goes here.
 # Tauri's identifier and URL scheme: an update in place keeps its data, notifications and links.
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -40,6 +42,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>$minos</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>LSEnvironment</key>
+  <dict>
+    <key>MallocSpaceEfficient</key><string>1</string>
+  </dict>
   <key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
   <key>CFBundleURLTypes</key>
   <array>
