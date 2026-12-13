@@ -33,6 +33,7 @@ pub const SETTINGS_D_TAG: &str = "vector/settings";
 pub const ARCHIVE_D_TAG: &str = "vector/archive";
 pub const START_D_TAG: &str = "vector/start";
 pub const PRESENCE_D_TAG: &str = "vector/presence";
+pub const GIFS_D_TAG: &str = "vector/gifs";
 
 const BLOCKS_LOCAL_KEY: &str = "synced_blocks_local";
 const MUTES_LOCAL_KEY: &str = "synced_mutes_local";
@@ -44,6 +45,7 @@ const SETTINGS_LOCAL_KEY: &str = "synced_settings_local";
 const ARCHIVE_LOCAL_KEY: &str = "synced_archive_local";
 const START_LOCAL_KEY: &str = "synced_start_local";
 const PRESENCE_LOCAL_KEY: &str = "synced_presence_local";
+const GIFS_LOCAL_KEY: &str = "synced_gifs_local";
 /// The newest `created_at` of an archive copy this device holds, adopted or published.
 const ARCHIVE_SEEN_KEY: &str = "synced_archive_seen";
 /// Persisted, so a change survives a quit until the relays have it.
@@ -438,11 +440,13 @@ pub enum Pref {
     Read,
     /// The read markers `Read` lacks.
     ReadRecent,
+    /// Favourite GIFs, merged as a last-writer-wins set ([`crate::gif_favs`]).
+    Gifs,
 }
 
 /// Every list, in the order hydration walks them. `Notify` comes after `Mutes`
 /// so a device holding both applies the richer one last and wins the overlap.
-pub const ALL_PREFS: [Pref; 12] = [
+pub const ALL_PREFS: [Pref; 13] = [
     Pref::Blocks,
     Pref::Mutes,
     Pref::Nicknames,
@@ -455,6 +459,7 @@ pub const ALL_PREFS: [Pref; 12] = [
     Pref::Presence,
     Pref::Read,
     Pref::ReadRecent,
+    Pref::Gifs,
 ];
 
 /// Every self-synced list's d tag, for the live subscriptions: built from [`ALL_PREFS`],
@@ -481,6 +486,7 @@ impl Pref {
             Pref::Presence => PRESENCE_D_TAG,
             Pref::Read => crate::read_sync::READ_D_TAG,
             Pref::ReadRecent => crate::read_sync::READ_RECENT_D_TAG,
+            Pref::Gifs => GIFS_D_TAG,
         }
     }
     fn local_key(self) -> &'static str {
@@ -497,6 +503,7 @@ impl Pref {
             Pref::Presence => PRESENCE_LOCAL_KEY,
             Pref::Read => "synced_read_local",
             Pref::ReadRecent => "synced_read_recent_local",
+            Pref::Gifs => GIFS_LOCAL_KEY,
         }
     }
     /// The d-tag → list routing used by the self-sync handler.
@@ -514,6 +521,7 @@ impl Pref {
             PRESENCE_D_TAG => Some(Pref::Presence),
             crate::read_sync::READ_D_TAG => Some(Pref::Read),
             crate::read_sync::READ_RECENT_D_TAG => Some(Pref::ReadRecent),
+            GIFS_D_TAG => Some(Pref::Gifs),
             _ => None,
         }
     }
@@ -1143,11 +1151,13 @@ const RAIL_PUBLISH_IDLE: std::time::Duration = std::time::Duration::from_millis(
 struct RailPublishGen;
 struct StartPublishGen;
 struct PresencePublishGen;
+struct GifsPublishGen;
 
 fn layout_gen(pref: Pref) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
     match pref {
         Pref::Start => crate::db::current_session().scoped::<StartPublishGen, _>(),
         Pref::Presence => crate::db::current_session().scoped::<PresencePublishGen, _>(),
+        Pref::Gifs => crate::db::current_session().scoped::<GifsPublishGen, _>(),
         _ => crate::db::current_session().scoped::<RailPublishGen, _>(),
     }
 }
@@ -1160,7 +1170,7 @@ impl Pref {
 
     /// An arrangement the user drags about: saved at once, published once the dragging stops.
     fn is_layout(self) -> bool {
-        matches!(self, Pref::Rail | Pref::Start | Pref::Presence)
+        matches!(self, Pref::Rail | Pref::Start | Pref::Presence | Pref::Gifs)
     }
 }
 
@@ -1271,6 +1281,7 @@ impl Pref {
             Pref::Settings => SETTINGS_SEEN_KEY,
             Pref::Read => "synced_read_seen",
             Pref::ReadRecent => "synced_read_recent_seen",
+            Pref::Gifs => "synced_gifs_seen",
         }
     }
     /// Set from a local edit until a publish of it lands; persisted, so a quit is recovered at login.
@@ -1288,6 +1299,7 @@ impl Pref {
             Pref::Settings => "synced_settings_dirty",
             Pref::Read => "synced_read_dirty",
             Pref::ReadRecent => "synced_read_recent_dirty",
+            Pref::Gifs => "synced_gifs_dirty",
         }
     }
 }
@@ -1352,6 +1364,9 @@ fn adopt(pref: Pref, json: &str, created_at: u64) -> Result<bool, String> {
             raise_seen(pref, created_at)
         });
     }
+    if pref == Pref::Gifs {
+        return adopt_gifs(json, created_at);
+    }
     if created_at <= seen(pref) {
         return Ok(false);
     }
@@ -1359,6 +1374,44 @@ fn adopt(pref: Pref, json: &str, created_at: u64) -> Result<bool, String> {
     raise_seen(pref, created_at)?;
     set_unsent(pref, false)?;
     Ok(true)
+}
+
+/// Favourites merge whatever the copy's age, so an older copy can still add to this device's set.
+/// What the relays lack goes out again; what they hold already settles any unsent mark.
+fn adopt_gifs(json: &str, created_at: u64) -> Result<bool, String> {
+    let (merged, changed, relays_lack) = crate::gif_favs::merge_remote(&crate::gif_favs::load(), json);
+    if changed {
+        save_local_raw(Pref::Gifs, &merged.to_json())?;
+    }
+    raise_seen(Pref::Gifs, created_at)?;
+    set_unsent(Pref::Gifs, relays_lack)?;
+    if relays_lack {
+        schedule_layout_publish(Pref::Gifs);
+    }
+    Ok(changed)
+}
+
+/// Change the favourites under the prefs lock and queue their publish. `f` answers whether it changed anything.
+pub fn edit_favs(f: impl FnOnce(&mut crate::gif_favs::Favs) -> Result<bool, String>) -> Result<bool, String> {
+    let changed = {
+        let lock = prefs_lock();
+        let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut favs = crate::gif_favs::load();
+        let changed = f(&mut favs)?;
+        if changed {
+            let json = favs.to_json();
+            if !fits(&json) {
+                return Err(LIST_FULL.to_string());
+            }
+            save_local_raw(Pref::Gifs, &json)?;
+            stamp_edit(Pref::Gifs);
+        }
+        changed
+    };
+    if changed {
+        schedule_layout_publish(Pref::Gifs);
+    }
+    Ok(changed)
 }
 
 /// The document to publish, the `created_at` to sign it with and the edit it carries. Signed after

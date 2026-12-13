@@ -156,6 +156,7 @@ mod paste_md {
 }
 mod pic;
 mod picker;
+mod gifstar;
 mod policies;
 mod mediawin;
 mod popout;

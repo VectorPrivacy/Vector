@@ -35,6 +35,15 @@ const PACK_ROW: f32 = 38.;
 const PACK_THUMB: f32 = 28.;
 const PACK_BOX: f32 = 34.;
 
+/// What a grid cell's key sends: a favourite is keyed by its link, a listing's GIF by its id.
+fn gif_link(key: &str) -> String {
+    if key.contains("://") {
+        key.to_string()
+    } else {
+        crate::backend::gifs::original_url(key)
+    }
+}
+
 #[derive(Clone, PartialEq)]
 enum GifPhase {
     Idle,
@@ -66,6 +75,8 @@ struct Gifs {
     thumbs: HashMap<String, Option<Arc<gpui::RenderImage>>>,
     scroll: ScrollHandle,
     debounce: Option<gpui::Task<()>>,
+    /// The Favourites folder is open.
+    fav_open: bool,
 }
 
 impl Default for Gifs {
@@ -84,6 +95,7 @@ impl Default for Gifs {
             thumbs: HashMap::new(),
             scroll: ScrollHandle::new(),
             debounce: None,
+            fav_open: false,
         }
     }
 }
@@ -624,6 +636,7 @@ impl EmojiPicker {
     }
 
     fn gif_search_later(&mut self, text: String, cx: &mut Context<Self>) {
+        self.gifs.fav_open = false;
         self.gifs.debounce = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(300))
@@ -831,7 +844,11 @@ impl EmojiPicker {
             }
             rows
         };
-        let content: AnyElement = match self.gifs.phase.clone() {
+        if self.gifs.fav_open && crate::gifstar::count() == 0 {
+            self.gifs.fav_open = false;
+        }
+        let phase = if self.gifs.fav_open { GifPhase::Ready } else { self.gifs.phase.clone() };
+        let content: AnyElement = match phase {
             GifPhase::Idle | GifPhase::Loading => grid(
                 (0..GIF_PAGE)
                     .map(|i| skeleton(i).into_any_element())
@@ -857,105 +874,31 @@ impl EmojiPicker {
                 .child(message)
                 .into_any_element(),
             GifPhase::Ready => {
+                let folder = self.gifs.fav_open;
                 let view = self.gifs.scroll.bounds().size.height.max(px(280.));
                 let top = -self.gifs.scroll.offset().y;
                 let reach = ((f32::from(top + view) + 200.) / pitch).ceil() as usize * 2;
-                let wanted: Vec<String> = self
-                    .gifs
-                    .items
-                    .iter()
-                    .take(reach)
-                    .map(|g| g.id.clone())
-                    .collect();
+                let items: Vec<Gif> = if folder {
+                    crate::gifstar::entries()
+                        .into_iter()
+                        .map(|e| Gif { id: e.url, title: String::new(), thumbhash: e.th })
+                        .collect()
+                } else {
+                    self.gifs.items.clone()
+                };
+                let wanted: Vec<String> = items.iter().take(reach).map(|g| g.id.clone()).collect();
                 for id in wanted {
                     self.gif_preview(&id, device, cx);
                 }
-                let mut cells = Vec::with_capacity(self.gifs.items.len() + GIF_PAGE);
-                for gif in self.gifs.items.clone() {
-                    let thumb = match &gif.thumbhash {
-                        Some(h) => self
-                            .gifs
-                            .thumbs
-                            .entry(gif.id.clone())
-                            .or_insert_with(|| {
-                                crate::media::decode_thumbhash(h).map(Arc::new)
-                            })
-                            .clone(),
-                        None => None,
-                    };
-                    let inner: AnyElement = match self.gifs.previews.get(&gif.id) {
-                        Some(Preview::Ready(image)) => img(image.clone())
-                            .absolute()
-                            .inset_0()
-                            .size_full()
-                            .object_fit(gpui::ObjectFit::Cover)
-                            .into_any_element(),
-                        Some(Preview::Failed) => div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                svg()
-                                    .path("icons/image.svg")
-                                    .size(px(24.))
-                                    .text_color(white_a(0.3)),
-                            )
-                            .into_any_element(),
-                        _ => div()
-                            .size_full()
-                            .relative()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .children(thumb.map(|t| {
-                                img(t)
-                                    .absolute()
-                                    .inset_0()
-                                    .size_full()
-                                    .object_fit(gpui::ObjectFit::Cover)
-                            }))
-                            .child(crate::attachments::spinner(
-                                24.,
-                                2.,
-                                0.8,
-                                0.25,
-                                white_a(0.1),
-                                c(PRIMARY),
-                            ))
-                            .into_any_element(),
-                    };
-                    let id = gif.id.clone();
-                    cells.push(
-                        div()
-                            .id(SharedString::from(format!("gif-{}", gif.id)))
-                            .relative()
-                            .w_full()
-                            .h(px(side))
-                            .rounded(px(8.))
-                            .overflow_hidden()
-                            .bg(c(0x1a1a1a))
-                            .border_2()
-                            .border_color(gpui::transparent_black())
-                            .hover(|s| s.border_color(c(PRIMARY)))
-                            .active(|s| s.border_color(c(PRIMARY)).opacity(0.8))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                gpui::MouseButton::Right,
-                                cx.listener({
-                                    let id = id.clone();
-                                    move |_, ev: &gpui::MouseDownEvent, _, cx| {
-                                        cx.stop_propagation();
-                                        cx.emit(GifMenu(crate::backend::gifs::original_url(&id), ev.position))
-                                    }
-                                }),
-                            )
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(PickedGif(crate::backend::gifs::original_url(&id)))
-                            }))
-                            .child(inner)
-                            .into_any_element(),
-                    );
+                let mut cells = Vec::with_capacity(items.len() + GIF_PAGE);
+                if !folder && self.gifs.query.is_empty() && crate::gifstar::count() > 0 {
+                    cells.push(self.gif_folder_tile(side, cx));
+                }
+                for gif in items {
+                    cells.push(self.gif_cell(gif, side, cx));
+                }
+                if folder {
+                    return self.gif_frame(grid(cells).into_any_element(), true, cx);
                 }
                 if self.gifs.loading_more {
                     cells.extend((0..GIF_PAGE).map(|i| skeleton(100 + i).into_any_element()));
@@ -971,6 +914,49 @@ impl EmojiPicker {
                 grid(cells).into_any_element()
             }
         };
+        self.gif_frame(content, false, cx)
+    }
+
+    /// The scrolling grid, under the folder's back bar while it is open.
+    fn gif_frame(&mut self, content: AnyElement, folder: bool, cx: &mut Context<Self>) -> AnyElement {
+        let bar = folder.then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(36.))
+                .child(
+                    div()
+                        .id("gif-fav-back")
+                        .size(px(28.))
+                        .rounded(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(white_a(0.1)))
+                        .tip(t::picker_gifs_back())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.gifs.fav_open = false;
+                            this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
+                            cx.notify();
+                        }))
+                        .child(svg().path("icons/chevron-left.svg").size(px(16.)).text_color(white_a(0.8))),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(white_a(0.9))
+                        .child(t::picker_gifs_favourites()),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(white_a(0.4))
+                        .child(t::picker_gifs_favourites_count(crate::gifstar::count() as u64)),
+                )
+        });
         div()
             .flex_1()
             .min_h_0()
@@ -979,6 +965,7 @@ impl EmojiPicker {
             .px(px(8.))
             .pb(px(8.))
             .bg(c(0x0a0a0a))
+            .children(bar)
             .child(
                 div()
                     .id("gif-grid")
@@ -989,6 +976,145 @@ impl EmojiPicker {
                     .pr(px(4.))
                     .child(content),
             )
+            .into_any_element()
+    }
+
+    /// The first box of the trending grid while favourites exist: opens them.
+    fn gif_folder_tile(&mut self, side: f32, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("gif-fav-folder")
+            .w_full()
+            .h(px(side))
+            .rounded(px(8.))
+            .bg(c(0x1a1a1a))
+            .border_2()
+            .border_color(gpui::transparent_black())
+            .hover(|s| s.border_color(c(PRIMARY)))
+            .active(|s| s.border_color(c(PRIMARY)).opacity(0.8))
+            .cursor_pointer()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.gifs.fav_open = true;
+                this.gifs.scroll.set_offset(gpui::point(px(0.), px(0.)));
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .relative()
+                    .size(px(64.))
+                    .child(svg().path("icons/folder.svg").size(px(64.)).text_color(white_a(0.3)))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .pt(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(svg().path("icons/star.svg").size(px(24.)).text_color(c(0xffc83d))),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(white_a(0.9))
+                    .child(t::picker_gifs_favourites()),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(white_a(0.4))
+                    .child(t::picker_gifs_favourites_count(crate::gifstar::count() as u64)),
+            )
+            .into_any_element()
+    }
+
+    /// One GIF's box: its picture, the star on its corner, a click to send, a right-click for its menu.
+    fn gif_cell(&mut self, gif: Gif, side: f32, cx: &mut Context<Self>) -> AnyElement {
+        let thumb = match &gif.thumbhash {
+            Some(h) => self
+                .gifs
+                .thumbs
+                .entry(gif.id.clone())
+                .or_insert_with(|| crate::media::decode_thumbhash(h).map(Arc::new))
+                .clone(),
+            None => None,
+        };
+        let inner: AnyElement = match self.gifs.previews.get(&gif.id) {
+            Some(Preview::Ready(image)) => img(image.clone())
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(gpui::ObjectFit::Cover)
+                .into_any_element(),
+            Some(Preview::Failed) => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path("icons/image.svg").size(px(24.)).text_color(white_a(0.3)))
+                .into_any_element(),
+            _ => div()
+                .size_full()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(thumb.map(|t| {
+                    img(t)
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover)
+                }))
+                .child(crate::attachments::spinner(24., 2., 0.8, 0.25, white_a(0.1), c(PRIMARY)))
+                .into_any_element(),
+        };
+        let id = gif.id.clone();
+        let group = SharedString::from(format!("gifcell-{}", gif.id));
+        let me = cx.entity().downgrade();
+        let faved: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |_, cx| {
+            me.update(cx, |_, cx| cx.notify()).ok();
+        });
+        div()
+            .id(SharedString::from(format!("gif-{}", gif.id)))
+            .group(group.clone())
+            .relative()
+            .w_full()
+            .h(px(side))
+            .rounded(px(8.))
+            .overflow_hidden()
+            .bg(c(0x1a1a1a))
+            .border_2()
+            .border_color(gpui::transparent_black())
+            .hover(|s| s.border_color(c(PRIMARY)))
+            .active(|s| s.border_color(c(PRIMARY)).opacity(0.8))
+            .cursor_pointer()
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener({
+                    let id = id.clone();
+                    move |_, ev: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(GifMenu(gif_link(&id), ev.position))
+                    }
+                }),
+            )
+            .on_click(cx.listener({
+                let id = id.clone();
+                move |_, _, _, cx| cx.emit(PickedGif(gif_link(&id)))
+            }))
+            .child(inner)
+            .child({
+                let link = gif_link(&id);
+                let vis = if crate::gifstar::is_fav(&link) { crate::gifstar::Vis::Always } else { crate::gifstar::Vis::Group(group) };
+                crate::gifstar::star(&link, vis, (0, 0), gif.thumbhash.clone(), faved)
+            })
             .into_any_element()
     }
 
@@ -1041,7 +1167,7 @@ impl EmojiPicker {
                     .first()
                     .filter(|_| self.gifs.phase == GifPhase::Ready)
                 {
-                    cx.emit(PickedGif(crate::backend::gifs::original_url(&g.id)));
+                    cx.emit(PickedGif(gif_link(&g.id)));
                 }
             }
         }

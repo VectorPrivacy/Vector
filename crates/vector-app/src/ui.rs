@@ -550,6 +550,8 @@ pub(super) enum BotTarget {
 /// What a context menu row does.
 enum MenuAct {
     FoldRail,
+    /// Favourite or unfavourite a GIF picked from the picker, by link.
+    FavGif(String),
     /// Pick this account's live status.
     Presence(vector_core::presence::Manual),
     /// How one Community sees this account's status.
@@ -1039,7 +1041,15 @@ impl VectorApp {
         )
         .detach();
         cx.subscribe(&emoji_picker, |app, _, crate::picker::GifMenu(url, at), cx| {
-            let rows = vec![(kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::CopyLink(url.clone()))];
+            let fav = if crate::gifstar::is_fav(url) {
+                kit::MenuItem::new(t::gif_unfavourite(), "x")
+            } else {
+                kit::MenuItem::new(t::gif_favourite(), "star")
+            };
+            let rows = vec![
+                (fav, MenuAct::FavGif(url.clone())),
+                (kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::CopyLink(url.clone())),
+            ];
             app.show_menu(*at, rows, cx);
         })
         .detach();
@@ -2695,6 +2705,13 @@ impl VectorApp {
             MenuAct::Copy(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
                 self.toast = Some((t::copied(), web_time::Instant::now()));
+            }
+            MenuAct::FavGif(url) => {
+                if let Err(e) = crate::gifstar::toggle(&url, (0, 0), None) {
+                    vector_core::log_warn!("[GifFavs] {e}");
+                    self.show_toast(&t::gif_favourites_full(), cx);
+                }
+                self.emoji_picker.update(cx, |_, cx| cx.notify());
             }
             MenuAct::CopyLink(url) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
@@ -4375,6 +4392,11 @@ impl VectorApp {
             }
             "community_invite_received" | "community_invites_purged" => self.reload_invites(cx),
             "emoji_packs_updated" => self.reload_subscribed_packs(cx),
+            "gif_favourites_updated" => {
+                crate::gifstar::reload();
+                self.notify_timeline(cx);
+                self.emoji_picker.update(cx, |_, cx| cx.notify());
+            }
             "pinned_chats_updated" | "archived_chats_updated" => self.chatlist_event(name, &payload, cx),
             "chat_muted" => {
                 let muted = payload.get("value").and_then(Value::as_bool).unwrap_or(false);
@@ -5942,6 +5964,8 @@ impl VectorApp {
             Act::AuthorMenu(npub, key, at) => self.author_menu(npub, key, at, cx),
             Act::MessageMenu(at) => self.message_menu(id, at, None, cx),
             Act::AttachmentMenu(att, at) => self.message_menu(id, at, Some(att), cx),
+            Act::GifMenu(url, size, at) => self.message_menu_with(id, at, None, Some((url, size)), cx),
+            Act::GifFaved => self.notify_timeline(cx),
             Act::Swipe(e) => self.reply_swipe(id, &e, window, cx),
             Act::RetryHistory => {
                 if let Some(open) = self.open.clone() {

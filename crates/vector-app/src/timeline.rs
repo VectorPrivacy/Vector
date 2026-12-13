@@ -49,6 +49,10 @@ pub enum Act {
     MessageMenu(gpui::Point<gpui::Pixels>),
     /// Right-click on one of its attachments: that file's items, then the message's.
     AttachmentMenu(String, gpui::Point<gpui::Pixels>),
+    /// Right-click on a GIF in the text: its link and size, for the favourite item above the message's.
+    GifMenu(String, (u32, u32), gpui::Point<gpui::Pixels>),
+    /// A GIF's star toggled: repaint the timeline.
+    GifFaved,
     /// A finger's scroll over the row, which may be a swipe to reply.
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.
@@ -1061,7 +1065,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
     for (i, piece) in pieces.iter().enumerate() {
         let b = match piece {
             Piece::Block(b, _) => b,
-            Piece::Picture { image, w, h, ext, src } => {
+            Piece::Picture { image, w, h, ext, src, url } => {
                 // `.inline-image`: its own size, no taller than 400px nor wider than the bubble.
                 let open = crate::viewer::Open {
                     image: image.clone(),
@@ -1078,17 +1082,36 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                     w = ctx.content_w;
                 }
                 let (on_act, mid) = (ctx.on_act.clone(), m.id.clone());
+                let live = ctx.media.borrow().live_of(src);
+                let gif = ext == "gif" || live.is_some();
+                let size = (open.w, open.h);
+                let star = (gif && crate::gifstar::roomy(w, h) && (crate::gifstar::is_fav(url) || ctx.hovered == Some(m.id.as_str()))).then(|| {
+                    let faved = {
+                        let (act, mid) = (ctx.on_act.clone(), m.id.clone());
+                        Rc::new(move |win: &mut gpui::Window, cx: &mut gpui::App| act(&mid, Act::GifFaved, win, cx)) as Rc<dyn Fn(&mut gpui::Window, &mut gpui::App)>
+                    };
+                    crate::gifstar::star(url, crate::gifstar::Vis::Always, size, None, faved)
+                });
+                let menu = gif.then(|| {
+                    let (act, mid, url) = (ctx.on_act.clone(), m.id.clone(), url.clone());
+                    move |e: &gpui::MouseDownEvent, win: &mut gpui::Window, cx: &mut gpui::App| {
+                        cx.stop_propagation();
+                        act(&mid, Act::GifMenu(url.clone(), size, e.position), win, cx)
+                    }
+                });
                 col = col.child(
                     div()
                         .id(SharedString::from(format!("linked-{}-{i}", m.id)))
+                        .relative()
                         .w(px(w))
                         .max_w_full()
                         .cursor_pointer()
+                        .when_some(menu, |d, menu| d.on_mouse_down(gpui::MouseButton::Right, menu))
                         .on_click(move |_, win, cx| {
                             cx.stop_propagation();
                             on_act(&mid, Act::View(open.clone()), win, cx)
                         })
-                        .child(match ctx.media.borrow().live_of(src) {
+                        .child(match live {
                             Some(live) => div()
                                 .w_full()
                                 .h(px(h))
@@ -1103,7 +1126,8 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                                 .hover(|s| s.opacity(0.9))
                                 .into_any_element(),
                         })
-                        .when(ctx.media.borrow().image_types, |d| d.children(crate::attachments::ext_badge(ext, w, h))),
+                        .when(ctx.media.borrow().image_types, |d| d.children(crate::attachments::ext_badge(ext, w, h)))
+                        .children(star),
                 );
                 prev_bottom = Some(0.);
                 prev_para = false;
@@ -1146,6 +1170,8 @@ enum Piece {
         ext: String,
         /// What the linked cache reads it from, for the viewer's full-size copy.
         src: String,
+        /// The link as written, which a favourite keeps.
+        url: String,
     },
 }
 
@@ -1236,7 +1262,7 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
                     if !run.is_empty() {
                         out.push(Piece::Block(para(std::mem::take(&mut run)), cont));
                     }
-                    out.push(Piece::Picture { image, w, h, ext: url_ext(&url), src });
+                    out.push(Piece::Picture { image, w, h, ext: url_ext(&url), src, url: url.to_string() });
                     cont = true;
                     // A space the link was set off by goes with it.
                     if let Some(Atom::Text { text, look, kind }) = atoms.get(end)

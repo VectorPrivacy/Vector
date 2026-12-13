@@ -21,6 +21,16 @@ picker-gifs-no-trending = No trending GIFs found
 # $query is what was searched for, cut short with "..." when long.
 picker-gifs-none = No GIFs found for "{ $query }"
 picker-gifs-failed = Failed to load GIFs
+picker-gifs-favourites = Favourites
+# $count is how many GIFs the Favourites folder holds.
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+   *[other] { $count } GIFs
+}
+picker-gifs-back = Back
+gif-favourite = Favourite GIF
+gif-unfavourite = Unfavourite GIF
+gif-favourites-full = Your favourite GIFs are full
 picker-gifs-search-failed = Search failed
 # $query is what was searched for.
 picker-kaomoji-none = No kaomoji for “{ $query }”

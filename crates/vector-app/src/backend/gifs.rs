@@ -133,9 +133,11 @@ fn preview_dir() -> Option<PathBuf> {
 pub async fn preview(id: String) -> Option<Vec<u8>> {
     #[cfg(feature = "devctl")]
     if let Some(dir) = local_dir() {
-        return std::fs::read(dir.join(format!("{id}.gif"))).ok();
+        let stem = id.strip_suffix("/original.gif").and_then(|u| u.rsplit('/').next()).unwrap_or(&id);
+        return std::fs::read(dir.join(format!("{stem}.gif"))).ok();
     }
-    let url = original_url(&encode(&id));
+    // A favourite is keyed by its link, which may be any host's.
+    let url = if id.starts_with("https://") { id } else { original_url(&encode(&id)) };
     #[cfg(target_family = "wasm")]
     return held_preview(url).await;
     #[cfg(not(target_family = "wasm"))]

@@ -21,11 +21,17 @@ pub(super) enum MsgAct {
     HandOut(String, bool),
     Delete { limited: bool, attachments: bool },
     Hide,
+    FavGif(String, (u32, u32)),
 }
 
 impl VectorApp {
     /// `att`: an attachment right-clicked, whose own items come first.
     pub(super) fn message_menu(&mut self, id: String, at: Point<Pixels>, att: Option<String>, cx: &mut Context<Self>) {
+        self.message_menu_with(id, at, att, None, cx)
+    }
+
+    /// `gif`: a GIF in the text right-clicked, whose favourite item comes first.
+    pub(super) fn message_menu_with(&mut self, id: String, at: Point<Pixels>, att: Option<String>, gif: Option<(String, (u32, u32))>, cx: &mut Context<Self>) {
         let Some(m) = self.message(&id) else { return };
         let act = |a: MsgAct| MenuAct::Msg(id.clone(), a);
         if m.mine && m.failed {
@@ -51,6 +57,15 @@ impl VectorApp {
             store.community_of(&chat).map_or((None, false), |c| (Some(c.community_id.clone()), c.dissolved))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
+        if let Some((url, size)) = gif {
+            let item = if crate::gifstar::is_fav(&url) {
+                kit::MenuItem::new(t::gif_unfavourite(), "x")
+            } else {
+                kit::MenuItem::new(t::gif_favourite(), "star")
+            };
+            rows.push((item, act(MsgAct::FavGif(url, size))));
+            rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
+        }
         if let Some(a) = att
             .and_then(|att| m.attachments.iter().find(|a| a.id == att))
             .filter(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty()))
@@ -229,6 +244,13 @@ impl VectorApp {
                 p.confirm = t::dialog_confirm();
                 p.cancel = Some(t::dialog_cancel());
                 self.popup = Some((p, PopupAct::Delete { id, failed: false }));
+            }
+            MsgAct::FavGif(url, size) => {
+                if let Err(e) = crate::gifstar::toggle(&url, size, None) {
+                    vector_core::log_warn!("[GifFavs] {e}");
+                    self.show_toast(&t::gif_favourites_full(), cx);
+                }
+                self.notify_timeline(cx);
             }
             MsgAct::Hide => {
                 let mut p = kit::Popup::notice(t::msg_hide_title());

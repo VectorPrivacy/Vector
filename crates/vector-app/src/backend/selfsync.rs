@@ -108,6 +108,7 @@ async fn hydrate() {
     for (pref, json) in synced_prefs::hydrate_all(&client).await {
         apply(pref, &json).await;
     }
+    vector_core::emit_event("gif_favourites_updated", &());
     // Edits a quit cut off before they reached the relays.
     for pref in synced_prefs::unsent_projections() {
         super::prefs::publish_projection(pref);
@@ -143,6 +144,7 @@ async fn apply(pref: Pref, json: &str) {
         }
         // Core reloads it as it lands.
         Pref::Presence => {}
+        Pref::Gifs => vector_core::emit_event("gif_favourites_updated", &()),
         Pref::Read | Pref::ReadRecent => super::read_sync::apply_landed().await,
     }
 }
