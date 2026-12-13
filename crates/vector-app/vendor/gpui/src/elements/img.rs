@@ -593,6 +593,10 @@ impl Element for Img {
                         .object_fit
                         .get_bounds(bounds, data.size(layout_state.frame_index));
                     let corner_radii = style.corner_radii.to_pixels(window.rem_size());
+                    if let ObjectFit::CoverPart { whole, at } = self.style.object_fit {
+                        window.paint_image_part(bounds, new_bounds, whole, at, data).log_err();
+                        return;
+                    }
                     match layout_state.clock.take() {
                         Some(clock) => window.paint_animated_image(
                             bounds,

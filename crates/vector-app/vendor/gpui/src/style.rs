@@ -26,6 +26,7 @@ pub struct DebugBelow;
 impl crate::Global for DebugBelow {}
 
 /// How to fit the image into the bounds of the element.
+#[derive(Clone, Copy)]
 pub enum ObjectFit {
     /// The image will be stretched to fill the bounds of the element.
     Fill,
@@ -37,6 +38,14 @@ pub enum ObjectFit {
     ScaleDown,
     /// The image will maintain its original size.
     None,
+    /// The image is this part of a larger one, and lands where that part would with the whole
+    /// scaled to cover the bounds of the element.
+    CoverPart {
+        /// The larger image's size.
+        whole: Size<DevicePixels>,
+        /// Where the image's top left corner is in it.
+        at: Point<DevicePixels>,
+    },
 }
 
 impl ObjectFit {
@@ -134,6 +143,8 @@ impl ObjectFit {
                 origin: bounds.origin,
                 size: image_size,
             },
+            // The whole's: the part is cut out as it paints, on the pixels the whole would take.
+            ObjectFit::CoverPart { whole, .. } => ObjectFit::Cover.get_bounds(bounds, *whole),
         }
     }
 }

@@ -7504,6 +7504,57 @@ impl Window {
         Ok(())
     }
 
+    /// Paints `data`, the part at `at` of a `whole`-sized image shown at `image_bounds`, on the
+    /// very pixels [`Self::paint_image`] would put that part of the whole.
+    pub fn paint_image_part(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        image_bounds: Bounds<Pixels>,
+        whole: Size<DevicePixels>,
+        at: Point<DevicePixels>,
+        data: Arc<RenderImage>,
+    ) -> Result<()> {
+        self.invalidator.debug_assert_paint();
+        let visible = bounds.intersect(&image_bounds);
+        if visible.size.width <= Pixels::ZERO || visible.size.height <= Pixels::ZERO {
+            return Ok(());
+        }
+        let tile = image_tile(&*self.sprite_atlas, &data, 0)?.context("an image with no frame")?;
+        self.anim_painted.insert(data.id, (self.last_full_draw, data.frame_count()));
+        // What the whole would draw: these device pixels from these texels of it.
+        let on = self.snap_bounds(visible);
+        let from = Bounds { origin: Point::default(), size: whole };
+        let from = sub_tile(AtlasTile { bounds: from, ..tile }, visible, image_bounds).bounds;
+        if from.size.width.0 <= 0 || from.size.height.0 <= 0 {
+            return Ok(());
+        }
+        let (sx, sy) = (on.size.width.0 / from.size.width.0 as f32, on.size.height.0 / from.size.height.0 as f32);
+        let part = Bounds {
+            origin: point(
+                ScaledPixels(on.origin.x.0 + (at.x.0 - from.origin.x.0) as f32 * sx),
+                ScaledPixels(on.origin.y.0 + (at.y.0 - from.origin.y.0) as f32 * sy),
+            ),
+            size: size(
+                ScaledPixels(tile.bounds.size.width.0 as f32 * sx),
+                ScaledPixels(tile.bounds.size.height.0 as f32 * sy),
+            ),
+        };
+        let mask = self.snapped_content_mask();
+        let content_mask = ContentMask { bounds: mask.bounds.intersect(&on), ..mask };
+        let opacity = self.element_opacity();
+        self.next_frame.scene.insert_primitive(PolychromeSprite {
+            order: 0,
+            hole: 0,
+            grayscale: false.into(),
+            bounds: part,
+            content_mask,
+            corner_radii: Corners::default(),
+            tile,
+            opacity,
+        });
+        Ok(())
+    }
+
     /// Paint a surface into the scene for the next frame at the current z-index.
     ///
     /// This method should only be called as part of the paint phase of element drawing.

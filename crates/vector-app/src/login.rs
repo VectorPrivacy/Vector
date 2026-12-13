@@ -1938,11 +1938,26 @@ fn lockup_size(vw: f32) -> (f32, f32) {
     (w, 44. * w / 429.72)
 }
 
+/// The share of the window, from the left, the art leaves bare.
+const ART_SOLID: f32 = 0.5719;
+
+/// The part of `cctv.png` that can show right of the fade at any window's shape: left, top,
+/// width, height. `login-cctv.png` is that cut, the same pixels in a third of the memory.
+const ART_CUT: [i32; 4] = [966, 136, 835, 932];
+const ART_SIZE: (i32, i32) = (1920, 1080);
+
+fn art_fit() -> ObjectFit {
+    ObjectFit::CoverPart {
+        whole: gpui::size(ART_SIZE.0.into(), ART_SIZE.1.into()),
+        at: gpui::point(ART_CUT[0].into(), ART_CUT[1].into()),
+    }
+}
+
 /// `.lg-art`: the camera, faded out towards the centre.
 fn art(shown: f32) -> gpui::Div {
     // Where the fade is solid the page shows its own background, and past it the fade is clear:
     // painting the camera and the fade only between saves over a screen of blended fill.
-    const SOLID: f32 = 0.5719;
+    const SOLID: f32 = ART_SOLID;
     const CLEAR: f32 = 0.9156;
     let band = 1. - SOLID;
     div()
@@ -1952,13 +1967,13 @@ fn art(shown: f32) -> gpui::Div {
         .opacity(shown)
         .child(
             div().absolute().top_0().bottom_0().right_0().left(gpui::relative(SOLID)).overflow_hidden().child(
-                img("icons/login/cctv.png")
+                img("ui/login-cctv.png")
                     .absolute()
                     .left(gpui::relative((-0.0935 - SOLID) / band))
                     .top(gpui::relative(-0.1508))
                     .w(gpui::relative(1.1679 / band))
                     .h(gpui::relative(1.1679))
-                    .object_fit(ObjectFit::Cover)
+                    .object_fit(art_fit())
                     .opacity(0.2),
             ),
         )
@@ -2096,5 +2111,36 @@ pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, wind
 impl Focusable for LoginView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.pin_focus.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ART_CUT, ART_SIZE, ART_SOLID, art_fit};
+    use gpui::{bounds, point, px, size};
+
+    #[test]
+    fn the_cut_art_holds_all_that_shows_at_any_window_shape() {
+        let [x, y, w, h] = ART_CUT;
+        for i in 0..400 {
+            // From a tenth as wide as it is tall to ten times as wide.
+            let (vw, vh) = (100. * 100f32.powf(i as f32 / 399.), 1000.);
+            let area = bounds(point(px(-0.0935 * vw), px(-0.1508 * vh)), size(px(1.1679 * vw), px(1.1679 * vh)));
+            let whole = art_fit().get_bounds(area, size(w.into(), h.into()));
+            let texel = whole.size.width / ART_SIZE.0 as f32;
+            let cut = bounds(whole.origin + point(texel * x as f32, texel * y as f32), size(texel * w as f32, texel * h as f32));
+            // With a texel to spare all round, for the sampler.
+            assert!(cut.left() + texel <= px(ART_SOLID * vw) && cut.right() - texel >= px(vw), "{vw} {cut:?}");
+            assert!(cut.top() + texel <= px(0.) && cut.bottom() - texel >= px(vh), "{vw} {cut:?}");
+        }
+    }
+
+    #[test]
+    fn the_cut_art_is_the_same_pixels() {
+        let whole = image::load_from_memory(include_bytes!("../../../src/icons/login/cctv.png")).unwrap().into_rgba8();
+        let cut = image::load_from_memory(include_bytes!("../assets/icons/login-cctv.png")).unwrap().into_rgba8();
+        let [x, y, w, h] = ART_CUT.map(|v| v as u32);
+        assert_eq!(cut.dimensions(), (w, h));
+        assert!(cut.enumerate_pixels().all(|(i, j, p)| p == whole.get_pixel(x + i, y + j)));
     }
 }

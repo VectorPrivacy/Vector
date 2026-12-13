@@ -1,5 +1,5 @@
 //! Compiled-in assets. `icons/` is the Tauri client's own icon folder, so an icon it adds or
-//! redraws reaches this client on the next build; `ui/` holds what the Svelte markup inlines.
+//! redraws reaches this client on the next build (`build.rs` copies it); `ui/` holds what the Svelte markup inlines.
 
 use std::borrow::Cow;
 
@@ -8,7 +8,7 @@ use gpui::{AssetSource, SharedString};
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
-#[folder = "$CARGO_MANIFEST_DIR/../../src/icons"]
+#[folder = "$OUT_DIR/icons"]
 struct SharedIcons;
 
 #[derive(RustEmbed)]

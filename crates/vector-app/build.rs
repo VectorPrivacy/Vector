@@ -93,6 +93,7 @@ fn main() {
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("emoji_data.rs");
     std::fs::write(dest, out).unwrap();
     kaomoji();
+    icons();
     twemoji();
     if std::env::var_os("CARGO_FEATURE_VIDEO_STATIC").is_some() {
         link_ffmpeg_system_libs();
@@ -205,6 +206,29 @@ const WEB_STUBS: &[&str] = &[
     "paste_md",
     "shared__animated_webp=../../../src-tauri/src/shared/animated_webp.rs",
 ];
+
+/// The Tauri client's icons less what this client draws from a file of its own.
+fn icons() {
+    const OWN: [&str; 1] = ["login/cctv.png"];
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/icons");
+    println!("cargo:rerun-if-changed={}", from.display());
+    let to = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("icons");
+    // Afresh each time, so an icon removed or renamed there goes from here.
+    let _ = std::fs::remove_dir_all(&to);
+    let mut dirs = vec![std::path::PathBuf::new()];
+    while let Some(dir) = dirs.pop() {
+        std::fs::create_dir_all(to.join(&dir)).expect("icons copy");
+        for entry in std::fs::read_dir(from.join(&dir)).expect("icons folder") {
+            let entry = entry.expect("icon entry");
+            let path = dir.join(entry.file_name());
+            if entry.path().is_dir() {
+                dirs.push(path);
+            } else if !OWN.iter().any(|own| path == std::path::Path::new(own)) {
+                std::fs::copy(entry.path(), to.join(&path)).expect("icon copy");
+            }
+        }
+    }
+}
 
 /// Twemoji, each file brotli-compressed on its own so one emoji decodes without the rest: 3.7 MB
 /// of SVG becomes 1.5 MB in the binary. A 64 KiB window bounds the decoder's buffer.
