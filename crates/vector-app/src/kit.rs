@@ -2058,6 +2058,17 @@ pub fn tooltip(
     }
 }
 
+/// [`tooltip`] with its text worked out when it shows, not when the element builds.
+pub fn tooltip_lazy(
+    text: impl Fn() -> SharedString + 'static,
+) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
+    let at = presses();
+    move |_, cx| {
+        let shown = if presses() == at { text() } else { SharedString::default() };
+        cx.new(|_| Tip(shown)).into()
+    }
+}
+
 /// `countdownTip`: a hover label counting down each second to `until` (unix seconds), from
 /// `now` (unix seconds) at build.
 pub fn countdown_tip(

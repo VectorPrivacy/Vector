@@ -775,9 +775,10 @@ fn author_of(ctx: &Ctx, m: &Message) -> String {
 const JUMBO: f32 = 50.;
 
 enum Jumbo {
-    Stock(SharedString),
-    /// A tagged `:shortcode:`, drawn once it has loaded.
-    Custom(Option<std::sync::Arc<gpui::RenderImage>>),
+    /// The twemoji asset and the character.
+    Stock(SharedString, SharedString),
+    /// A tagged `:shortcode:` with its `:code:`, drawn once it has loaded.
+    Custom(Option<std::sync::Arc<gpui::RenderImage>>, SharedString),
     /// A line break the sender typed.
     Break,
 }
@@ -808,15 +809,15 @@ fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
         emoji::only_emoji_count(stock)?;
         for g in unicode_segmentation::UnicodeSegmentation::graphemes(stock, true) {
             if let Some(src) = emoji::twemoji(g) {
-                out.push(Jumbo::Stock(src));
+                out.push(Jumbo::Stock(src, g.to_string().into()));
             } else if g == "\n" || g == "\r\n" {
                 out.push(Jumbo::Break);
             }
         }
         if let Some(code) = code {
             match custom.as_ref().and_then(|f| f(code, crate::media::text_box(JUMBO)))? {
-                crate::media::Custom::Ready(image) => out.push(Jumbo::Custom(Some(image))),
-                crate::media::Custom::Pending => out.push(Jumbo::Custom(None)),
+                crate::media::Custom::Ready(image) => out.push(Jumbo::Custom(Some(image), format!(":{code}:").into())),
+                crate::media::Custom::Pending => out.push(Jumbo::Custom(None, format!(":{code}:").into())),
                 crate::media::Custom::Missing(_) => return None,
             }
         }
@@ -992,19 +993,39 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
     if !headed && let Some(glyphs) = jumbo(ctx, m, &bare) {
         let mut lines = div().flex().flex_col().py(px(4.));
         let mut row = div().flex().items_center().min_h(px(50.));
-        for glyph in glyphs {
-            let el = match glyph {
+        for (n, glyph) in glyphs.into_iter().enumerate() {
+            let (el, alt) = match glyph {
                 Jumbo::Break => {
                     lines = lines.child(std::mem::replace(&mut row, div().flex().items_center().min_h(px(50.))));
                     continue;
                 }
-                Jumbo::Stock(src) => img(src).size(px(50.)).flex_shrink_0().into_any_element(),
-                Jumbo::Custom(Some(image)) => img(gpui::ImageSource::Render(image))
-                    .size(px(crate::media::text_box(JUMBO)))
-                    .object_fit(gpui::ObjectFit::Contain)
-                    .flex_shrink_0()
-                    .into_any_element(),
-                Jumbo::Custom(None) => crate::kit::emoji_loading(50.).into_any_element(),
+                Jumbo::Stock(src, alt) => (img(src).size(px(50.)).flex_shrink_0().into_any_element(), Some(alt)),
+                Jumbo::Custom(Some(image), alt) => (
+                    img(gpui::ImageSource::Render(image))
+                        .size(px(crate::media::text_box(JUMBO)))
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .flex_shrink_0()
+                        .into_any_element(),
+                    Some(alt),
+                ),
+                Jumbo::Custom(None, _) => (crate::kit::emoji_loading(50.).into_any_element(), None),
+            };
+            let el = match alt {
+                Some(alt) => {
+                    let (act, id) = (ctx.on_act.clone(), m.id.clone());
+                    div()
+                        .id(SharedString::from(format!("jumbo-{}-{n}", m.id)))
+                        .flex_shrink_0()
+                        .cursor_pointer()
+                        .tooltip({
+                            let alt = alt.clone();
+                            crate::kit::tooltip_lazy(move || crate::emoji::hover_name(&alt).unwrap_or_default())
+                        })
+                        .on_click(move |_, w, cx| act(&id, Act::Text(Target::Emoji(alt.clone())), w, cx))
+                        .child(el)
+                        .into_any_element()
+                }
+                None => el,
             };
             row = row.child(el);
         }
@@ -1913,6 +1934,7 @@ fn trailing_atoms(m: &Message) -> Vec<Atom> {
             drop: -2.,
             tip: m.expiration.map(|at| crate::inline::Tip::Dissolve(at as i64)),
             alt: SharedString::default(),
+            emoji: false,
         });
         #[cfg(target_os = "android")]
         if let Some(at) = m.expiration {

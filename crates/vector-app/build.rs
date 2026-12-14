@@ -49,10 +49,16 @@ fn main() {
     println!("cargo:rerun-if-changed={src}");
     let js = std::fs::read_to_string(src).expect("emoji dataset");
     let mut out = String::from("pub static EMOJIS: &[Emoji] = &[\n");
+    // The dataset's own section comments are its categories.
+    const GROUPS: [&str; 9] = ["Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Travel & Places", "Activities", "Objects", "Symbols", "Flags"];
+    let mut group = 0usize;
     for line in js.lines() {
         let t = line.trim();
         if t.starts_with("// Apply") {
             break;
+        }
+        if let Some(g) = t.strip_prefix("// ").and_then(|n| GROUPS.iter().position(|g| *g == n)) {
+            group = g;
         }
         let Some(emoji) = field(t, "emoji") else {
             continue;
@@ -87,7 +93,7 @@ fn main() {
                     .ok()
             })
             .unwrap_or(99);
-        writeln!(out, "    Emoji {{ emoji: {emoji:?}, name: {name:?}, display: {display:?}, shortcode: {shortcode:?}, freq: {freq} }},").unwrap();
+        writeln!(out, "    Emoji {{ emoji: {emoji:?}, name: {name:?}, display: {display:?}, shortcode: {shortcode:?}, freq: {freq}, group: {group} }},").unwrap();
     }
     out.push_str("];\n");
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("emoji_data.rs");

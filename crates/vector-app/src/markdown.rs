@@ -647,6 +647,7 @@ impl Builder<'_> {
                         size: pt,
                         drop: size * 0.2 + (pt - size * 1.15) / 2., tip: None,
                         alt: t[start..end].to_string().into(),
+                        emoji: true,
                     });
                 }
                 crate::media::Custom::Pending => {
@@ -684,6 +685,7 @@ impl Builder<'_> {
                     size: size * 1.15,
                     drop: size * 0.2, tip: None,
                     alt: g.to_string().into(),
+                    emoji: true,
                 });
                 run_start = i + g.len();
             }

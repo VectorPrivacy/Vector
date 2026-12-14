@@ -97,6 +97,8 @@ pub struct Emoji {
     pub shortcode: &'static str,
     /// Unicode popularity rank; 99 unranked.
     pub freq: u8,
+    /// Its category: an index into the dataset's nine sections, in picker order.
+    pub group: u8,
 }
 
 include!(concat!(env!("OUT_DIR"), "/emoji_data.rs"));
@@ -258,6 +260,50 @@ pub fn named(e: &Emoji, q: &str) -> bool {
 /// The 24 most used, the dataset's order breaking ties (`getMostUsedEmojis`).
 pub fn by_char(ch: &str) -> Option<&'static Emoji> {
     EMOJIS.iter().find(|e| e.emoji == ch)
+}
+
+/// The dataset's entry for a grapheme, whichever way the sender spelled its variation selector.
+pub fn lookup(g: &str) -> Option<&'static Emoji> {
+    by_char(g).or_else(|| {
+        let bare = |s: &str| -> Vec<char> { s.chars().filter(|&c| c != '\u{fe0f}').collect() };
+        let want = bare(g);
+        EMOJIS.iter().find(|e| bare(e.emoji) == want)
+    })
+}
+
+/// An emoji's category name.
+pub fn group_name(e: &Emoji) -> gpui::SharedString {
+    const NAMES: [fn() -> gpui::SharedString; 9] = [
+        crate::t::emojipop_group_0,
+        crate::t::emojipop_group_1,
+        crate::t::emojipop_group_2,
+        crate::t::emojipop_group_3,
+        crate::t::emojipop_group_4,
+        crate::t::emojipop_group_5,
+        crate::t::emojipop_group_6,
+        crate::t::emojipop_group_7,
+        crate::t::emojipop_group_8,
+    ];
+    NAMES[(e.group as usize).min(NAMES.len() - 1)]()
+}
+
+/// What an in-chat emoji is called on hover: a custom one's `:shortcode:` (as in the picker),
+/// a stock one's name.
+pub fn hover_name(alt: &str) -> Option<gpui::SharedString> {
+    if alt.len() > 2 && alt.starts_with(':') && alt.ends_with(':') {
+        return Some(alt.to_string().into());
+    }
+    lookup(alt).map(|e| if e.shortcode.is_empty() { name_of(e) } else { format!(":{}:", e.shortcode).into() })
+}
+
+/// A stock emoji's plain name, "Grinning face", in the reader's language when the pack has it.
+pub fn display_name(e: &Emoji) -> gpui::SharedString {
+    if let Some(n) = vector_i18n::emoji_names().and_then(|n| n.name(e.emoji).map(str::to_string)) {
+        return n.into();
+    }
+    let plain = if e.display.is_empty() { e.name } else { e.display };
+    let mut chars = plain.chars();
+    chars.next().map_or_else(Default::default, |f| f.to_uppercase().chain(chars).collect::<String>().into())
 }
 
 pub fn most_used(used: impl Fn(&str) -> f64) -> Vec<&'static Emoji> {

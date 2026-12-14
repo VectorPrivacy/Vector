@@ -480,6 +480,7 @@ pub struct VectorApp {
     voice: crate::voice::Voice,
     voice_ticking: bool,
     mini_profile: Option<crate::miniprofile::Mini>,
+    emoji_pop: Option<crate::emojipop::Pop>,
     /// Redraws an open mini profile's track progress once a second.
     presence_tick: Option<gpui::Task<()>>,
     /// Whether this device reads as idle to its contacts.
@@ -830,6 +831,8 @@ mod rail_ops;
 mod voice_ops;
 #[path = "ui_miniprofile.rs"]
 mod miniprofile_ops;
+#[path = "ui_emojipop.rs"]
+mod emojipop_ops;
 #[path = "ui_members.rs"]
 mod members_ops;
 #[path = "ui_scrollbar.rs"]
@@ -1465,6 +1468,7 @@ impl VectorApp {
             voice: Default::default(),
             voice_ticking: false,
             mini_profile: None,
+            emoji_pop: None,
             presence_tick: None,
             idle: false,
             window_active: true,
@@ -5779,6 +5783,7 @@ impl VectorApp {
                 self.popup = Some((p, PopupAct::Notice));
             }
             Target::Action(a) if let Some(act) = crate::translation::parse(&a) => self.translate_act(&msg_id, act, cx),
+            Target::Emoji(alt) => self.show_emoji(msg_id, alt, window, cx),
             Target::Action(_) | Target::Seek(_) => {}
         }
     }
@@ -7903,6 +7908,11 @@ impl VectorApp {
             self.message_menu(id, at, None, cx);
             cx.stop_propagation();
         } else if k.key == "escape" {
+            if self.emoji_pop.take().is_some() {
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
             self.msg_cursor = None;
             window.focus(&self.input.focus_handle(cx), cx);
             crate::pane::notify(&self.panes.timeline, cx);
@@ -8959,6 +8969,7 @@ impl VectorApp {
                 });
                 crate::secretguard::render(g, &on)
             }))
+            .children(self.emoji_card(window, cx))
             .children(self.mini_profile.as_ref().map(|m| {
                 let app = cx.entity().downgrade();
                 let on: crate::miniprofile::OnAct = Rc::new(move |act, window, cx| {
@@ -18987,6 +18998,7 @@ impl VectorApp {
         if self.menu.take().is_some()
             || self.net_info.take().is_some()
             || self.mini_profile.take().is_some()
+            || self.emoji_pop.take().is_some()
             || self.edit_history.take().is_some()
             || self.reaction_details.take().is_some()
             || self.secret_guard.take().is_some()

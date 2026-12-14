@@ -85,6 +85,7 @@ mod chrome;
 mod deeplink;
 mod embeds;
 mod emoji;
+mod emojipop;
 #[cfg(not(target_family = "wasm"))]
 mod fileclip;
 #[cfg(target_family = "wasm")]
