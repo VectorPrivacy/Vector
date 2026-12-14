@@ -2054,9 +2054,17 @@ fn bg_toggle(hidden: bool, stacked: bool, vw: f32) -> gpui::Stateful<gpui::Div> 
         .gap(px(4.))
         .text_size(px(8.))
         .line_height(px(8.))
-        .text_color(c(CHROME_HELP))
-        .hover(|s| s.text_color(c(0x5b6060)))
+        .text_color(c(0x737878))
+        .hover(|s| s.text_color(c(0xaeb4b4)))
         .cursor_pointer()
+        .rounded(px(12.))
+        .shadow(vec![gpui::BoxShadow {
+            color: ca(0, 0, 0, 0.92),
+            offset: gpui::point(px(0.), px(0.)),
+            blur_radius: px(18.),
+            spread_radius: px(6.),
+            inset: false,
+        }])
         .child(div().w(px(17.)).h(px(16.)).flex().items_center().child(if hidden {
             img("icons/login/eye.svg").w(px(17.)).h(px(12.))
         } else {
