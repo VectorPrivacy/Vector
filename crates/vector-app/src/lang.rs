@@ -238,6 +238,7 @@ pub fn init(packs: Option<PathBuf>) {
             vector_i18n::install(p);
         }
     }
+    let live = packs.is_some();
     crate::backend::langpacks::init(packs);
     if let Some(root) = std::env::var_os("VECTOR_LANG_DIR") {
         for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
@@ -250,9 +251,22 @@ pub fn init(packs: Option<PathBuf>) {
     if let Some(tag) = std::env::var("VECTOR_LANG").ok().or_else(|| device::get(KEY)) {
         vector_i18n::set_language(&tag);
     }
+    // Fixture runs keep British English, whatever the machine's own.
+    if live {
+        adopt_english();
+    }
     gpui::set_layout_rtl(vector_i18n::is_rtl());
     #[cfg(target_os = "android")]
     crate::android::send_strings();
+}
+
+/// English is never offered: a built-in variant the system reads is simply taken.
+fn adopt_english() {
+    if let Some(o) = first_launch().filter(|o| is_built_in(o.tag)) {
+        offered(o.tag);
+        device::set(KEY, o.tag);
+        vector_i18n::set_language(o.tag);
+    }
 }
 
 /// The browser's store answers only asynchronously, and the device settings open with it: the
@@ -274,6 +288,7 @@ pub async fn init_web(data_dir: &Path) {
     if let Some(tag) = device::get(KEY) {
         vector_i18n::set_language(&tag);
     }
+    adopt_english();
     gpui::set_layout_rtl(vector_i18n::is_rtl());
 }
 
@@ -334,7 +349,7 @@ pub fn first_launch() -> Option<&'static vector_i18n::Offered> {
 
 /// What the welcome screen still offers when the first launch's setup couldn't finish.
 pub fn offer() -> Option<&'static vector_i18n::Offered> {
-    first_launch()
+    first_launch().filter(|o| !is_english(o.tag))
 }
 
 /// Whether `tag` ships inside the binary, so switching to it downloads nothing.
