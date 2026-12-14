@@ -354,25 +354,40 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn asking_the_checker_dispatches_none_of_the_callers_messages() {
+        use windows::Win32::Foundation::HWND;
         use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, PostMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP};
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP};
         use windows::core::w;
 
+        let nap = || std::thread::sleep(std::time::Duration::from_millis(30));
         // As the app's main thread is: a single-threaded apartment with a window.
-        // SAFETY: plain Win32 calls on this thread's own message-only window.
-        unsafe {
+        // SAFETY: a message-only window owned by this thread.
+        let window = unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-            let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
-            let waiting = || PeekMessageW(&mut MSG::default(), Some(window), WM_APP, WM_APP, PM_REMOVE).as_bool();
-            let t = "teh quick brwn fox";
-            for _ in 0..20 {
-                PostMessageW(Some(window), WM_APP, Default::default(), Default::default()).unwrap();
-                let s = backend();
-                s.misspelled(t);
-                s.correction(t, 0..3);
-                s.guesses(t, 10..14);
-                assert!(waiting(), "a spell check dispatched the caller's messages");
+            CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap()
+        };
+        let checker = backend();
+        let text = "teh quick brwn fox";
+        let asks: [&dyn Fn(); 3] = [
+            &|| drop(checker.misspelled(text)),
+            &|| drop(checker.correction(text, 0..3)),
+            &|| drop(checker.guesses(text, 10..14)),
+        ];
+        for ask in asks {
+            let to = window.0 as isize;
+            // A sent message is delivered the moment its target pumps, and holds its sender until then.
+            // SAFETY: the window outlives the sender, which is joined below.
+            let sender = std::thread::spawn(move || unsafe { SendMessageW(HWND(to as *mut _), WM_APP, None, None) });
+            nap();
+            ask();
+            nap();
+            let dispatched = sender.is_finished();
+            while !sender.is_finished() {
+                // SAFETY: peeking this thread's own queue.
+                let _ = unsafe { PeekMessageW(&mut MSG::default(), None, 0, 0, PM_REMOVE) };
             }
+            sender.join().unwrap();
+            assert!(!dispatched, "a spell check dispatched the caller's messages");
         }
     }
 }
