@@ -1466,7 +1466,7 @@ fn engine_row(
 /// The picker's mark: a check on the engine in use, an empty space the same size on the other.
 fn check_mark(chosen: bool) -> AnyElement {
     if chosen {
-        svg().path("icons/check.svg").size(px(18.)).flex_shrink_0().text_color(c(0xb2b2b2)).into_any_element()
+        div().size(px(18.)).flex_shrink_0().flex().items_center().justify_center().child(svg().path("icons/check.svg").size(px(14.)).text_color(c(ACCENT))).into_any_element()
     } else {
         div().size(px(18.)).flex_shrink_0().into_any_element()
     }

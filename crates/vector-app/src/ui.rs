@@ -11268,7 +11268,7 @@ impl VectorApp {
         let mut acts = vec![MenuAct::SearchHere, MenuAct::SelfDestruct(chat.clone())];
         if backend::translate::translator().is_some() {
             let on = backend::translate::auto(&chat);
-            items.push(kit::MenuItem { hint: on.then(|| "\u{2713}".into()), ..kit::MenuItem::new(t::chat_menu_auto_translate(), "globe") });
+            items.push(kit::MenuItem { checked: on, ..kit::MenuItem::new(t::chat_menu_auto_translate(), "globe") });
             acts.push(MenuAct::AutoTranslate(chat.clone()));
         }
         let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone());
@@ -11320,7 +11320,7 @@ impl VectorApp {
             .iter()
             .map(|(label, secs)| kit::MenuItem {
                 label: label.clone(),
-                hint: (*secs == current).then(|| "\u{2713}".into()),
+                checked: *secs == current,
                 ..Default::default()
             })
             .collect();
