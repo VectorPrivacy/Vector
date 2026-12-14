@@ -81,7 +81,6 @@ captions-bg-shaded = Shaded
 captions-bg-solid = Solid
 captions-back = Back
 # Shown over the video while the first captions are being made.
-captions-loading = Listening...
 # Shown over the video while the speech model downloads. $percent is from 0 to 100.
 captions-model = Getting the speech model... { $percent }%
 captions-fetching = Getting the translation...

@@ -1586,7 +1586,10 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let cc_bottom = if shown { 52. } else { 14. };
     let cc_line = cc_able.then(|| match clip.cc.line(pos, &prefs) {
         Some(line) => Some(crate::captionview::overlay(line.into(), w, h, cc_bottom, &prefs)),
-        None => clip.cc.status(pos, &prefs, true).map(|t| crate::captionview::note(t, cc_bottom)),
+        None => clip.cc.status(pos, &prefs, true).map(|h| match h {
+            crate::captionview::Hold::Say(t) => crate::captionview::note(t, cc_bottom),
+            crate::captionview::Hold::Busy => crate::captionview::busy(cc_bottom),
+        }),
     });
     let cc_corner = (cc_able && !cc_in_bar && shown).then(|| {
         let (a, b) = cc_buttons();
@@ -1595,7 +1598,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let cc_panel = clip.cc.page.filter(|_| cc_able && shown).map(|page| {
         let heard = clip.cc.track.as_ref().and_then(|t| t.language());
         let pw = (w - 12.).clamp(120., 270.);
-        let room = if cc_in_bar { h - 60. } else { h - 54. };
+        let room = if cc_in_bar { h - 60. } else { h - 92. };
         let panel = crate::captionview::panel(id, page, &prefs, heard.as_deref(), clip.cc.slow, pw, room.max(70.), &on);
         div().absolute().right(px(6.)).when(cc_in_bar, |d| d.bottom(px(52.))).when(!cc_in_bar, |d| d.top(px(46.))).child(panel)
     });

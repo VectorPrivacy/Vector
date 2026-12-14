@@ -62,24 +62,51 @@ impl Cc {
     }
 
     /// The note over the video while captions aren't coming yet.
-    pub fn status(&self, ms: u64, prefs: &Prefs, audio: bool) -> Option<SharedString> {
+    pub fn status(&self, ms: u64, prefs: &Prefs, audio: bool) -> Option<Hold> {
         use crate::captions::Phase;
         if !prefs.on || !audio {
             return None;
         }
         if self.slow {
-            return Some(crate::t::captions_slow().into());
+            return Some(Hold::Say(crate::t::captions_slow().into()));
         }
         let t = self.track.as_ref()?;
         match t.phase() {
-            Phase::TooSlow => Some(crate::t::captions_slow().into()),
-            Phase::Model => Some(crate::t::captions_model(crate::captions::model_percent()).into()),
-            Phase::Fetching => Some(crate::t::captions_fetching().into()),
-            Phase::Failed(_) => Some(crate::t::captions_unavailable().into()),
-            Phase::Working if !t.covers(ms) => Some(crate::t::captions_loading().into()),
+            Phase::TooSlow => Some(Hold::Say(crate::t::captions_slow().into())),
+            Phase::Model => Some(Hold::Say(crate::t::captions_model(crate::captions::model_percent()).into())),
+            Phase::Fetching => Some(Hold::Say(crate::t::captions_fetching().into())),
+            Phase::Failed(_) => Some(Hold::Say(crate::t::captions_unavailable().into())),
+            Phase::Working if !t.covers(ms) => Some(Hold::Busy),
             _ => None,
         }
     }
+}
+
+/// What stands in for a caption that isn't there yet.
+pub enum Hold {
+    /// A line of words: a download, a failure.
+    Say(SharedString),
+    /// Still listening.
+    Busy,
+}
+
+/// A small gray spinner where the caption will be.
+pub fn busy(bottom: f32) -> AnyElement {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(px(bottom))
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .p(px(6.))
+                .rounded(px(14.))
+                .bg(gpui::black().opacity(0.55))
+                .child(crate::attachments::spinner(16., 2., 0.8, 0.25, white_a(0.15), white_a(0.7))),
+        )
+        .into_any_element()
 }
 
 /// The caption over the picture: `bottom` px up from its foot, in a clip `w` by `h`.
@@ -172,7 +199,7 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
         let stacked = compact && value.is_some();
         div()
             .id(SharedString::from(key))
-            .h(px(if stacked { 42. } else { 34. }))
+            .h(px(if stacked { 44. } else { 34. }))
             .px(px(12.))
             .flex()
             .flex_none()
@@ -184,7 +211,7 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
                 cx.stop_propagation();
                 on(Act::Captions(act.clone()), w, cx)
             })
-            .child(div().w(px(14.)).flex_none().when(checked, |d| d.child(svg().path("icons/check.svg").size(px(14.)).text_color(gpui::white()))))
+            .when(!stacked || checked, |d| d.child(div().w(px(14.)).flex_none().when(checked, |d| d.child(svg().path("icons/check.svg").size(px(14.)).text_color(gpui::white())))))
             .when(!stacked, |d| {
                 d.child(div().when(value.is_none(), |d| d.flex_1().min_w_0().truncate()).when(value.is_some(), |d| d.flex_none()).child(label.clone()))
                     .when(value.is_some(), |d| d.child(div().flex_1()))
@@ -197,8 +224,9 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(div().truncate().child(label.clone()))
-                        .children(value.clone().map(|v| div().truncate().text_size(px(11.)).text_color(white_a(0.6)).child(v))),
+                        .justify_center()
+                        .child(div().h(px(16.)).line_height(px(16.)).truncate().child(label.clone()))
+                        .children(value.clone().map(|v| div().h(px(14.)).line_height(px(14.)).truncate().text_size(px(11.)).text_color(white_a(0.6)).child(v))),
                 )
             })
             .when(more, |d| d.child(div().text_color(white_a(0.6)).child("›")))
