@@ -297,34 +297,58 @@ fn join(planes: &[u8], w: usize, stride: usize, channels: usize, bytes: usize, o
     }
 }
 
-/// One row of [`join`], sixteen pixels at a time: fixed lengths compile to interleaved stores.
+/// One row of [`join`], sixteen pixels at a time.
 fn join_row<const N: usize>(row: &mut [u8], g: &[u8], b: &[u8], r: &[u8], a: Option<&[u8]>) {
     let w = g.len();
-    let px = |row: &mut [u8], i: usize| {
-        row[i * N] = b[i].wrapping_add(g[i]);
-        row[i * N + 1] = g[i];
-        row[i * N + 2] = r[i].wrapping_add(g[i]);
-        if N == 4 {
-            row[i * N + 3] = a.map_or(0xff, |a| a[i]);
-        }
-    };
     let whole = w - w % BLOCK;
     let clear = [0xff; BLOCK];
     for (n, out) in row[..whole * N].chunks_exact_mut(BLOCK * N).enumerate() {
         let at = n * BLOCK..(n + 1) * BLOCK;
         let of = |v: &[u8]| -> [u8; BLOCK] { v[at.clone()].try_into().unwrap_or([0; BLOCK]) };
-        let (g, b, r, a) = (of(g), of(b), of(r), a.map_or(clear, of));
-        for i in 0..BLOCK {
-            out[i * N] = b[i].wrapping_add(g[i]);
-            out[i * N + 1] = g[i];
-            out[i * N + 2] = r[i].wrapping_add(g[i]);
-            if N == 4 {
-                out[i * N + 3] = a[i];
-            }
-        }
+        join_block::<N>(out, of(g), of(b), of(r), a.map_or(clear, of));
     }
     for i in whole..w {
-        px(row, i);
+        join_pixel(&mut row[i * N..(i + 1) * N], g[i], b[i], r[i], a.map_or(0xff, |a| a[i]));
+    }
+}
+
+#[inline(always)]
+fn join_pixel(out: &mut [u8], g: u8, b: u8, r: u8, a: u8) {
+    out[0] = b.wrapping_add(g);
+    out[1] = g;
+    out[2] = r.wrapping_add(g);
+    if let Some(alpha) = out.get_mut(3) {
+        *alpha = a;
+    }
+}
+
+#[cfg(any(test, not(target_arch = "aarch64")))]
+#[inline(always)]
+fn join_block_scalar<const N: usize>(out: &mut [u8], g: [u8; BLOCK], b: [u8; BLOCK], r: [u8; BLOCK], a: [u8; BLOCK]) {
+    for (i, px) in out.chunks_exact_mut(N).enumerate() {
+        join_pixel(px, g[i], b[i], r[i], a[i]);
+    }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+use join_block_scalar as join_block;
+
+/// Interleaved stores, which the compiler does not find in the scalar loop.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn join_block<const N: usize>(out: &mut [u8], g: [u8; BLOCK], b: [u8; BLOCK], r: [u8; BLOCK], a: [u8; BLOCK]) {
+    use std::arch::aarch64::*;
+    assert!((N == 3 || N == 4) && out.len() == BLOCK * N);
+    // SAFETY: NEON is baseline on aarch64; each load reads a 16-byte array and the store writes
+    // the `BLOCK * N` bytes `out` was just checked to have.
+    unsafe {
+        let (g, b, r) = (vld1q_u8(g.as_ptr()), vld1q_u8(b.as_ptr()), vld1q_u8(r.as_ptr()));
+        let (b, r) = (vaddq_u8(b, g), vaddq_u8(r, g));
+        if N == 4 {
+            vst4q_u8(out.as_mut_ptr(), uint8x16x4_t(b, g, r, vld1q_u8(a.as_ptr())));
+        } else {
+            vst3q_u8(out.as_mut_ptr(), uint8x16x3_t(b, g, r));
+        }
     }
 }
 
@@ -388,13 +412,57 @@ fn width(block: &[u8]) -> u32 {
 }
 
 /// A byte per bit of `bits`, 1 where it is set.
+#[cfg(any(test, not(target_arch = "aarch64")))]
 #[inline(always)]
 fn spread(bits: u8) -> u64 {
     (((u64::from(bits) * ONES) & 0x8040_2010_0804_0201).wrapping_add(0x7f * ONES) >> 7) & ONES
 }
 
-/// A block's bit planes, lowest first, two bytes each, as its bytes with the zigzag undone.
-fn unpack_block(planes: &[u8], out: &mut [u8; BLOCK]) {
+/// A block's bit planes, the first `len` bytes of `from`, lowest first and two bytes each, as
+/// its bytes with the zigzag undone.
+/// All eight planes whatever it holds: their number changes too often for a branch to guess.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn unpack_block(from: &[u8], len: usize, out: &mut [u8; BLOCK]) {
+    use std::arch::aarch64::*;
+    const OWN: [u128; BLOCK + 1] = {
+        let mut own = [u128::MAX; BLOCK + 1];
+        let mut n = 0;
+        while n < BLOCK {
+            own[n] = (1 << (n * 8)) - 1;
+            n += 1;
+        }
+        own
+    };
+    let all = from.first_chunk::<BLOCK>().copied().unwrap_or_else(|| {
+        let mut all = [0; BLOCK];
+        all[..from.len()].copy_from_slice(from);
+        all
+    });
+    let held = u128::from_le_bytes(all) & OWN[len];
+    // SAFETY: NEON is baseline on aarch64; the load reads 16 bytes of `held`, the store fills `out`.
+    unsafe {
+        let v = vld1q_u8(held.to_le_bytes().as_ptr());
+        // Each half 8 planes of 8 pixels: a bit matrix, turned by three swaps.
+        let v = vreinterpretq_u64_u8(vcombine_u8(vget_low_u8(vuzp1q_u8(v, v)), vget_low_u8(vuzp2q_u8(v, v))));
+        let t = vandq_u64(veorq_u64(v, vshrq_n_u64::<7>(v)), vdupq_n_u64(0x00aa_00aa_00aa_00aa));
+        let v = veorq_u64(v, veorq_u64(t, vshlq_n_u64::<7>(t)));
+        let t = vandq_u64(veorq_u64(v, vshrq_n_u64::<14>(v)), vdupq_n_u64(0x0000_cccc_0000_cccc));
+        let v = veorq_u64(v, veorq_u64(t, vshlq_n_u64::<14>(t)));
+        let t = vandq_u64(veorq_u64(v, vshrq_n_u64::<28>(v)), vdupq_n_u64(0x0000_0000_f0f0_f0f0));
+        let v = vreinterpretq_u8_u64(veorq_u64(v, veorq_u64(t, vshlq_n_u64::<28>(t))));
+        let sign = vnegq_s8(vreinterpretq_s8_u8(vandq_u8(v, vdupq_n_u8(1))));
+        vst1q_u8(out.as_mut_ptr(), veorq_u8(vshrq_n_u8::<1>(v), vreinterpretq_u8_s8(sign)));
+    }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn unpack_block(from: &[u8], len: usize, out: &mut [u8; BLOCK]) {
+    unpack_block_scalar(&from[..len], out)
+}
+
+#[cfg(any(test, not(target_arch = "aarch64")))]
+fn unpack_block_scalar(planes: &[u8], out: &mut [u8; BLOCK]) {
     let (mut lo, mut hi) = (0u64, 0u64);
     for (bit, p) in planes.chunks_exact(2).enumerate() {
         lo |= spread(p[0]) << bit;
@@ -415,11 +483,11 @@ fn unpack_plane(src: &mut &[u8], plane: &mut [u8], stride: usize, steps: bool, s
         let Some((widths, mut bits)) = rest.split_at_checked(blocks.div_ceil(2)) else { return };
         for (i, out) in diff.chunks_exact_mut(BLOCK).enumerate() {
             let n = (widths[i / 2] >> (i % 2 * 4) & 15).min(8) as usize;
-            let Some((planes, rest)) = bits.split_at_checked(n * 2) else { return };
-            bits = rest;
+            let Some((_, rest)) = bits.split_at_checked(n * 2) else { return };
             if let Ok(out) = out.try_into() {
-                unpack_block(planes, out);
+                unpack_block(bits, n * 2, out);
             }
+            bits = rest;
         }
         *src = bits;
         let (above, row) = plane.split_at_mut(y * stride);
@@ -441,6 +509,49 @@ fn unpack_plane(src: &mut &[u8], plane: &mut [u8], stride: usize, steps: bool, s
         }
         if steps {
             std::mem::swap(was, was_up);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_block_unpacks_as_the_scalar_code_does() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        for n in 0..=8 {
+            for _ in 0..500 {
+                // With and without another block's bytes after its own.
+                let planes: Vec<u8> = (0..n * 2 + (seed % 20) as usize)
+                    .map(|_| {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        seed as u8
+                    })
+                    .collect();
+                let (mut a, mut b) = ([0; BLOCK], [0; BLOCK]);
+                unpack_block(&planes, n * 2, &mut a);
+                unpack_block_scalar(&planes[..n * 2], &mut b);
+                assert_eq!(a, b, "{n} planes {planes:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_row_joins_as_the_scalar_code_does() {
+        let plane = |k: usize| (0..BLOCK).map(|i| (i * 37 + k * 91) as u8).collect::<Vec<_>>().try_into().unwrap();
+        for k in 0..64 {
+            let (g, b, r, a) = (plane(k), plane(k + 1), plane(k + 2), plane(k + 3));
+            let (mut x, mut y) = ([0; BLOCK * 4], [0; BLOCK * 4]);
+            join_block::<4>(&mut x, g, b, r, a);
+            join_block_scalar::<4>(&mut y, g, b, r, a);
+            assert_eq!(x, y);
+            let (mut x, mut y) = ([0; BLOCK * 3], [0; BLOCK * 3]);
+            join_block::<3>(&mut x, g, b, r, a);
+            join_block_scalar::<3>(&mut y, g, b, r, a);
+            assert_eq!(x, y);
         }
     }
 }

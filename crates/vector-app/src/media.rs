@@ -2203,24 +2203,67 @@ mod tests {
                     "{:17}every frame x{loops}: {all:6.1} ms (best {best:.1}) = {:.3} ms/frame, cpu {:.3}+{:.3} ms/frame, {frames} frames, service now {:.1} MB",
                     "", all / frames.max(1) as f64, per(after[0].0 - before[0].0), per(after[1].0 - before[1].0), after[1].1,
                 );
-                // Played at its own pace, as a clip too long to hold is: the decoder never rests.
                 let bytes = std::sync::Arc::new(again);
                 let Some((w, h, _)) = crate::media::streamable(&bytes) else { continue };
+                let to = crate::media::within_max((w, h), crate::media::LINKED_MAX);
                 let before = usage();
-                let t = std::time::Instant::now();
-                let Some(mut s) = crate::media::Stream::start(bytes, (w, h), crate::media::within_max((w, h), crate::media::LINKED_MAX)) else { continue };
-                let (mut shown, mut late, mut due) = (0u32, 0u32, t.elapsed());
-                while t.elapsed() < Duration::from_secs(6) {
-                    due += Duration::from_millis(s.delay.into());
-                    std::thread::sleep(due.saturating_sub(t.elapsed()));
-                    late += u32::from(matches!(s.frames.try_recv().map(|(_, d)| s.delay = d), Err(std::sync::mpsc::TryRecvError::Empty)));
-                    shown += 1;
+                let (t, mut frames) = (std::time::Instant::now(), 0);
+                for _ in 0..loops {
+                    let mut source = crate::media::frame_source(&bytes).unwrap();
+                    while source.advance().is_some() {
+                        std::hint::black_box(source.take((to != (w, h)).then_some(to)));
+                        frames += 1;
+                    }
                 }
-                let (after, secs) = (usage(), t.elapsed().as_secs_f64() * 10.);
+                let (all, after) = (t.elapsed().as_secs_f64() * 1000., usage());
+                let per = |x: f64| x / frames.max(1) as f64;
                 println!(
-                    "{:17}played: cpu {:.2}+{:.2} % of a core, {shown} frames {late} late, footprint {:.1}+{:.1} MB",
-                    "", (after[0].0 - before[0].0) / secs, (after[1].0 - before[1].0) / secs, after[0].1, after[1].1,
+                    "{:17}decode alone: {:.3} ms/frame, cpu {:.3}+{:.3} ms/frame",
+                    "", per(all), per(after[0].0 - before[0].0), per(after[1].0 - before[1].0),
                 );
+                // At its own pace for six seconds: from its held frames as the chat replays it, then streamed.
+                let held = crate::media::decode_as(&bytes, ext, crate::media::LINKED_MAX, false).filter(|_| kind == "held");
+                if let Some((i, ..)) = &held {
+                    let (n, t) = (i.frame_count(), std::time::Instant::now());
+                    for at in (0..n).cycle().take(n * 20) {
+                        std::hint::black_box(i.as_bytes(at));
+                    }
+                    println!("{:17}unpack: {:.3} ms/frame", "", t.elapsed().as_secs_f64() * 50. / n as f64);
+                }
+                for how in ["held", "streamed"] {
+                    let before = usage();
+                    let t = std::time::Instant::now();
+                    let (mut shown, mut late, mut due) = (0u32, 0u32, Duration::ZERO);
+                    let mut pace = |ms: u32| {
+                        due += Duration::from_millis(ms.into());
+                        std::thread::sleep(due.saturating_sub(t.elapsed()));
+                        shown += 1;
+                        due < Duration::from_secs(6)
+                    };
+                    if how == "held" {
+                        let Some((i, ..)) = &held else { continue };
+                        for at in (0..i.frame_count()).cycle() {
+                            std::hint::black_box(i.as_bytes(at));
+                            let (n, d) = i.delay(at).numer_denom_ms();
+                            if !pace(n / d.max(1)) {
+                                break;
+                            }
+                        }
+                    } else {
+                        let Some(mut s) = crate::media::Stream::start(bytes.clone(), (w, h), to) else { continue };
+                        while pace(s.delay) {
+                            match s.frames.try_recv() {
+                                Ok((_, delay)) => s.delay = delay,
+                                Err(_) => late += 1,
+                            }
+                        }
+                    }
+                    let (after, secs) = (usage(), t.elapsed().as_secs_f64() * 10.);
+                    println!(
+                        "{:17}{how}: cpu {:.2}+{:.2} % of a core, {shown} frames {late} late, footprint {:.1}+{:.1} MB",
+                        "", (after[0].0 - before[0].0) / secs, (after[1].0 - before[1].0) / secs, after[0].1, after[1].1,
+                    );
+                }
             }
         }
     }

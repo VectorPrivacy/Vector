@@ -231,12 +231,10 @@ impl Video {
         let tb = f64::from(stream.time_base());
         let rot = rotation(&stream);
         let params = stream.parameters();
-        // SAFETY: the stream's codec parameters, read while `src` owns them.
-        let pixels = unsafe { (*params.as_ptr()).width.max(0) as u64 * (*params.as_ptr()).height.max(0) as u64 };
-        let fps = f64::from(stream.avg_frame_rate());
+        let (pixels, fps) = (pixels(&stream), f64::from(stream.avg_frame_rate()));
         let threads = if threads > 0 { threads } else { playback_threads(pixels, fps) };
         let decoder = if params.id() == ffmpeg::codec::Id::AV1 {
-            // SAFETY: as above.
+            // SAFETY: the stream's codec parameters, read while `src` owns them.
             let size = unsafe { ((*params.as_ptr()).width.max(0) as u32, (*params.as_ptr()).height.max(0) as u32) };
             Dec::Av1(crate::av1::Decoder::new(threads, threads)?, size)
         } else {
@@ -429,7 +427,8 @@ impl Sequence {
         if count < 2 {
             return None;
         }
-        let video = Video::of(src, index, 2)?;
+        let threads = clip_threads(pixels(&src.input.stream(index)?), rate);
+        let video = Video::of(src, index, threads)?;
         #[cfg(target_os = "macos")]
         let hardware = clip_hardware(&video);
         let (w, h) = video.size();
@@ -487,11 +486,11 @@ impl Sequence {
     }
 }
 
-/// A short clip decodes in software until its frames are large: below this the hardware saves
-/// no CPU, and opening its session delays the first frame. `VECTOR_VT_CLIPS=0/1` forces either.
+/// A short clip decodes in software until its frames are large: below this one software thread
+/// plays it for the same CPU, and opening a hardware session delays the first frame. `VECTOR_VT_CLIPS=0/1` forces either.
 #[cfg(target_os = "macos")]
 fn clip_hardware(v: &Video) -> bool {
-    const FROM: u64 = 960 * 720;
+    const FROM: u64 = 1920 * 1080;
     let codec = v.src.input.stream(v.index).map(|s| s.parameters().id());
     let (w, h) = v.size();
     matches!(codec, Some(ffmpeg::codec::Id::AV1 | ffmpeg::codec::Id::H264))
@@ -500,6 +499,19 @@ fn clip_hardware(v: &Video) -> bool {
             Ok("1") => true,
             _ => u64::from(w) * u64::from(h) >= FROM,
         }
+}
+
+/// A frame's pixels as coded.
+fn pixels(stream: &ffmpeg::format::stream::Stream) -> u64 {
+    let params = stream.parameters();
+    // SAFETY: the stream's codec parameters, alive while `params` is.
+    unsafe { (*params.as_ptr()).width.max(0) as u64 * (*params.as_ptr()).height.max(0) as u64 }
+}
+
+/// One thread where it keeps up, as handing frames between threads costs more CPU and memory:
+/// the pixels a second a slow phone's core decodes and converts.
+fn clip_threads(pixels: u64, fps: f64) -> usize {
+    if pixels as f64 * fps <= 30e6 { 1 } else { 2 }
 }
 
 /// Each frame thread holds frames of its own: FFmpeg's default of one per core costs ~80 MB a
@@ -974,6 +986,14 @@ mod tests {
             drop(rx);
             t.join().unwrap();
         }
+    }
+
+    #[test]
+    fn small_clips_decode_on_one_thread() {
+        assert_eq!(clip_threads(480 * 480, 25.), 1);
+        assert_eq!(clip_threads(1280 * 720, 30.), 1);
+        assert_eq!(clip_threads(1280 * 720, 60.), 2);
+        assert_eq!(clip_threads(1920 * 1080, 30.), 2);
     }
 
     /// The same frames at the same times from either decoder, so a clip looks alike at any size.

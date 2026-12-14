@@ -111,6 +111,20 @@ pub fn convert(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8]) {
     convert_with(f, ow, oh, rot, out, true)
 }
 
+/// The fewest pixels worth handing to another thread, under a millisecond's work.
+const SHARE: usize = 1 << 18;
+
+/// Runs `f` on each `ow`-pixel row, on this thread until sharing gives every task [`SHARE`]
+/// pixels: waking the pool costs more than a small picture does.
+fn each_row(out: &mut [u8], ow: usize, f: impl Fn(usize, &mut [u8]) + Sync) {
+    let line = ow.max(1) * 4;
+    if out.len() / 4 < SHARE * 2 {
+        out.chunks_exact_mut(line).enumerate().for_each(|(y, row)| f(y, row));
+    } else {
+        out.par_chunks_mut(line).with_min_len(SHARE.div_ceil(ow.max(1))).enumerate().for_each(|(y, row)| f(y, row));
+    }
+}
+
 fn convert_with(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8], fast: bool) {
     debug_assert_eq!(out.len(), ow * oh * 4);
     let swap = rot == 90 || rot == 270;
@@ -126,7 +140,7 @@ fn convert_with(f: &Yuv, ow: usize, oh: usize, rot: u16, out: &mut [u8], fast: b
     if fast && !swap && f.depth == Depth::U8 {
         return upright_u8(f, &cols, &rows, [ky, crv, cgu, cgv, cbu], y_off, (sx, sy), ow, out);
     }
-    out.par_chunks_mut(ow * 4).enumerate().for_each(|(oy, line)| {
+    each_row(out, ow, |oy, line| {
         let r = rows[oy];
         for (ox, px) in line.chunks_exact_mut(4).enumerate() {
             let c = cols[ox];
@@ -172,7 +186,7 @@ fn upright_u8(f: &Yuv, cols: &[Tap], rows: &[Tap], m: [i32; 5], y_off: i32, shif
             (c.i0 as usize, c.i1 as usize, c.f as i32, if nv { x * 2 } else { x })
         })
         .collect();
-    out.par_chunks_mut(ow * 4).enumerate().for_each(|(oy, line)| {
+    each_row(out, ow, |oy, line| {
         let r = rows[oy];
         let (yf, cy) = (r.f as i32, (r.near >> sy) as usize);
         let y0 = &f.y.data[r.i0 as usize * f.y.stride..];
@@ -203,6 +217,15 @@ fn upright_u8(f: &Yuv, cols: &[Tap], rows: &[Tap], m: [i32; 5], y_off: i32, shif
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_row_is_visited_once_however_it_is_shared() {
+        for (w, h) in [(7, 5), (640, 480), (1920, 1080)] {
+            let mut out = vec![0u8; w * h * 4];
+            each_row(&mut out, w, |y, row| row.iter_mut().for_each(|b| *b += (y % 251) as u8 + 1));
+            assert!(out.chunks_exact(w * 4).enumerate().all(|(y, row)| row.iter().all(|&b| b == (y % 251) as u8 + 1)));
+        }
+    }
 
     fn flat(y: u8, u: u8, v: u8) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         (vec![y; 16], vec![u; 4], vec![v; 4])
