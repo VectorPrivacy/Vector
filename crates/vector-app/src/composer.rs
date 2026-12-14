@@ -2037,14 +2037,14 @@ impl Element for TextElement {
                 Vec::new(),
             )
         } else if layout.has_bidi() {
-            let tint = crate::theme::ta(crate::theme::ACCENT, 0.25);
+            let tint = crate::theme::selection();
             let rects = layout.spans(start..end, bounds.size.width).into_iter().map(|(x0, x1, y)| {
                 fill(Bounds::from_corners(o + point(x0, y), o + point(x1, y + line_height)), tint)
             });
             (None, rects.collect())
         } else {
             let (a, b) = (layout.position(start), layout.position(end));
-            let tint = crate::theme::ta(crate::theme::ACCENT, 0.25);
+            let tint = crate::theme::selection();
             let mut rects = Vec::new();
             if a.y == b.y {
                 rects.push(Bounds::from_corners(

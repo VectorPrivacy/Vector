@@ -24,6 +24,11 @@ pub fn ta(token: u32, a: f32) -> Hsla {
     ca((h >> 16) as u8, (h >> 8) as u8, h as u8, a)
 }
 
+/// Text selection fill; every theme shares the one grey.
+pub fn selection() -> Hsla {
+    ca(255, 255, 255, 0.225)
+}
+
 /// `rgba(r, g, b, a)` from CSS.
 pub fn ca(r: u8, g: u8, b: u8, a: f32) -> Hsla {
     Rgba {

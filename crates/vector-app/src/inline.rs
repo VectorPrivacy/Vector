@@ -1545,7 +1545,7 @@ impl Element for Inline {
             && let Some(picked) = crate::select::range_in(key, || plain_len(&self.atoms))
         {
             for r in rects(&self.atoms, &s, picked, window) {
-                window.paint_quad(fill(Bounds::new(bounds.origin + r.origin, r.size), crate::theme::ta(crate::theme::ACCENT, 0.28)));
+                window.paint_quad(fill(Bounds::new(bounds.origin + r.origin, r.size), crate::theme::selection()));
             }
         }
         if let Some((atom, glide, color)) = &self.glide {
