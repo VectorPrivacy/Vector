@@ -13,6 +13,11 @@ use crate::theme::*;
 impl VectorApp {
     /// `showMiniApps` / `showMarketplacePanel`: the Library when anything is installed, else Discover.
     pub(super) fn show_nexus(&mut self, view: Option<View>, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings = None;
+        self.profile = None;
+        self.new_chat = None;
+        self.create_community = None;
+        self.switcher = None;
         if self.nexus.is_none() {
             let search = cx.new(|cx| {
                 TextInput::localised(t::store_search_placeholder, cx).with_look(nexus_search_look(false))

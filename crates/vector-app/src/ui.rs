@@ -2566,7 +2566,7 @@ impl VectorApp {
             }
             MenuAct::Bookmark => {
                 let me = self.store.borrow().my_npub.clone();
-                self.settings = None;
+                self.leave_panes(cx);
                 self.store.borrow_mut().ensure_dm(&me);
                 self.open_chat(me.into(), window, cx);
             }
@@ -3176,7 +3176,7 @@ impl VectorApp {
                 let parts: Vec<&str> = key.split('/').collect();
                 match parts.as_slice() {
                     ["dm", npub] => {
-                        self.settings = None;
+                        self.leave_panes(cx);
                         self.store.borrow_mut().ensure_dm(npub);
                         self.open_chat(npub.to_string().into(), window, cx);
                     }
@@ -3194,8 +3194,7 @@ impl VectorApp {
                         self.open_settings(cat, window, cx);
                     }
                     ["requests"] => {
-                        self.settings = None;
-                        self.profile = None;
+                        self.leave_panes(cx);
                         self.requests_tab = true;
                     }
                     ["nexus"] => self.show_nexus(None, window, cx),
@@ -14140,9 +14139,7 @@ impl VectorApp {
                 self.reload_roster(id.clone(), cx);
             }
         }
-        self.settings = None;
-        self.profile = None;
-        self.new_chat = None;
+        self.leave_panes(cx);
         self.start = None;
         match landing {
             Some(ch) => self.open_channel(ch, window, cx),
@@ -14353,22 +14350,19 @@ impl VectorApp {
         }
         match act {
             Act::Open(id) => {
-                self.settings = None;
-                self.close_nexus(cx);
+                self.leave_panes(cx);
                 self.open_community(id, window, cx)
             }
             Act::Home => {
                 self.leave_community();
-                self.settings = None;
-                self.close_nexus(cx);
+                self.leave_panes(cx);
                 if !self.is_slim {
                     self.open_dm_home(window, cx);
                 }
             }
             Act::Dm(id) => {
                 self.leave_community();
-                self.settings = None;
-                self.close_nexus(cx);
+                self.leave_panes(cx);
                 self.open_chat(id.into(), window, cx);
             }
             Act::Channel(id) => {
@@ -18249,6 +18243,7 @@ impl VectorApp {
         match a.action_type.as_str() {
             "profile" => self.open_profile(a.target, cx),
             "chat" => {
+                self.leave_panes(cx);
                 let community = self.store.borrow().community_of(&a.target).map(|c| c.community_id.clone());
                 if let Some(community) = community {
                     if self.community.as_ref().map(|c| c.id.as_str()) != Some(community.as_str()) {
@@ -18279,7 +18274,7 @@ impl VectorApp {
             "nexus" if a.target.is_empty() => self.show_nexus(None, window, cx),
             "nexus" => self.nexus_show_app(a.target, window, cx),
             "requests" | "home" => {
-                self.go_home();
+                self.go_home(cx);
                 if a.action_type == "requests" {
                     self.requests_tab = true;
                 } else {
@@ -18303,7 +18298,7 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 this.shared = Some(shared);
                 this.stash_draft(cx);
-                this.go_home();
+                this.go_home(cx);
                 if this.live {
                     messaging::set_active_chat(None);
                 }
@@ -18325,11 +18320,9 @@ impl VectorApp {
     }
 
     /// The chat list, with nothing over it.
-    fn go_home(&mut self) {
+    fn go_home(&mut self, cx: &mut Context<Self>) {
         self.leave_community();
-        self.profile = None;
-        self.settings = None;
-        self.new_chat = None;
+        self.leave_panes(cx);
         self.open = None;
     }
 
@@ -19894,14 +19887,22 @@ impl VectorApp {
     /// Settings and the App Store take the whole pane and outrank the chat and Profile pages.
     fn leave_full_panes(&mut self, cx: &mut Context<Self>) {
         self.settings = None;
+        self.new_chat = None;
+        self.create_community = None;
         self.close_nexus(cx);
+    }
+
+    /// Whatever fills the main pane gives way, so the next screen opens onto the list.
+    fn leave_panes(&mut self, cx: &mut Context<Self>) {
+        self.leave_full_panes(cx);
+        self.profile = None;
+        self.switcher = None;
     }
 
     fn open_profile(&mut self, npub: String, cx: &mut Context<Self>) {
         cx.hold_next_frame(OPEN_HOLD);
         self.leave_full_panes(cx);
         let back = self.open.take();
-        self.new_chat = None;
         if self.live {
             backend::prefs::refresh(npub.clone());
             let watched = npub.clone();
@@ -20377,9 +20378,7 @@ impl VectorApp {
             None
         }
         .unwrap_or_else(|| "full".into());
-        self.profile = None;
-        self.new_chat = None;
-        self.switcher = None;
+        self.leave_panes(cx);
         self.settings = Some(Settings {
             cat,
             search,
@@ -22842,8 +22841,7 @@ impl VectorApp {
                     .collect(),
             )
         };
-        self.profile = None;
-        self.switcher = None;
+        self.leave_panes(cx);
         self.new_chat = Some(crate::newchat::NewChat {
             filter,
             picked: None,
@@ -22957,9 +22955,7 @@ impl VectorApp {
             )
         };
         self.leave_community();
-        self.profile = None;
-        self.settings = None;
-        self.new_chat = None;
+        self.leave_panes(cx);
         self.open = None;
         self.create_community = Some(crate::createcommunity::CreateCommunity {
             step: 1,

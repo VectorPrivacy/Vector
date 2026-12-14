@@ -128,7 +128,7 @@ impl VectorApp {
             Action::NextCommunity => return self.step_community(true, window, cx),
             Action::BackChat => {
                 let Some(id) = self.prev_open.take() else { return false };
-                self.settings = None;
+                self.leave_panes(cx);
                 if self.store.borrow().community_of(&id).is_some() {
                     self.open_channel(id.to_string(), window, cx);
                 } else {
@@ -172,7 +172,7 @@ impl VectorApp {
             Action::ToggleDeafen => self.voice_deafen(cx),
             Action::ReturnToVoice => {
                 let Some(channel) = self.voice.session.as_ref().map(|s| s.channel_id.clone()) else { return false };
-                self.settings = None;
+                self.leave_panes(cx);
                 self.open_channel(channel, window, cx);
             }
             Action::StartCall => {
@@ -251,7 +251,7 @@ impl VectorApp {
                 .cloned()
         };
         let Some(id) = found else { return false };
-        self.settings = None;
+        self.leave_panes(cx);
         if self.community.is_some() {
             self.open_channel(id, window, cx);
         } else {

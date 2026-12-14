@@ -328,11 +328,7 @@ impl VectorApp {
                 let Some(hit) = s.found.hits.get(i).cloned() else { return };
                 self.search = None;
                 self.release_search_thumbs(window, cx);
-                self.settings = None;
-                self.profile = None;
-                self.close_nexus(cx);
-                self.new_chat = None;
-                self.create_community = None;
+                self.leave_panes(cx);
                 if self.is_slim {
                     self.slim.drawer = false;
                 }
