@@ -1168,14 +1168,9 @@ impl LoginView {
         if key == "backspace" {
             self.pin.pop();
             self.revert_error_title(cx);
-        } else if let Some(ch) = e
-            .keystroke
-            .key_char
-            .as_deref()
-            .filter(|k| k.len() == 1 && k.as_bytes()[0].is_ascii_digit())
-        {
+        } else if let Some(ch) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) {
             if self.pin.len() < 6 {
-                self.pin.push_str(ch);
+                self.pin.push(ch);
             }
             if self.pin.len() == 6 {
                 let pin = Zeroizing::new(std::mem::take(&mut self.pin));
@@ -1191,7 +1186,7 @@ impl LoginView {
             return;
         }
         self.pin.clear();
-        self.pin.extend(digits.chars().filter(|c| c.is_ascii_digit()).take(6));
+        self.pin.extend(digits.chars().filter_map(crate::scan::ascii_digit).take(6));
         if self.pin.len() == 6 {
             let pin = Zeroizing::new(std::mem::take(&mut self.pin));
             self.credential_entered(pin, window, cx);

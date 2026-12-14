@@ -8,6 +8,52 @@ pub fn digit(c: char) -> bool {
     c.is_ascii_digit() || (!c.is_ascii() && c.general_category() == G::DecimalNumber)
 }
 
+/// A decimal digit of any script as its ASCII twin, so a PIN reads the same whatever keyboard typed it.
+pub fn ascii_digit(c: char) -> Option<char> {
+    if c.is_ascii() || !digit(c) {
+        return c.is_ascii_digit().then_some(c);
+    }
+    // Unicode lays every script's digits out as contiguous 0-9 runs.
+    let mut start = c as u32;
+    while let Some(p) = start.checked_sub(1).and_then(char::from_u32).filter(|p| digit(*p)) {
+        start = p as u32;
+    }
+    char::from_digit((c as u32 - start) % 10, 10)
+}
+
+/// The one digit a keystroke typed, as ASCII.
+pub fn key_digit(key_char: Option<&str>) -> Option<char> {
+    let mut chars = key_char?.chars();
+    chars.next().filter(|_| chars.next().is_none()).and_then(ascii_digit)
+}
+
+#[cfg(test)]
+mod digit_tests {
+    use super::{ascii_digit, key_digit};
+
+    #[test]
+    fn every_script_s_digits_read_as_ascii() {
+        for (zero, name) in [('0', "ascii"), ('\u{660}', "arabic-indic"), ('\u{6F0}', "persian"), ('\u{966}', "devanagari"), ('\u{9E6}', "bengali"), ('\u{E50}', "thai"), ('\u{1040}', "myanmar"), ('\u{FF10}', "fullwidth"), ('\u{1D7F6}', "math monospace")] {
+            for v in 0..10u32 {
+                let c = char::from_u32(zero as u32 + v).unwrap();
+                assert_eq!(ascii_digit(c), char::from_digit(v, 10), "{name} {v}");
+            }
+        }
+        for c in ['a', '/', ':', '\u{2460}', '\u{BC}', '\u{4E00}'] {
+            assert_eq!(ascii_digit(c), None, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn a_keystroke_counts_only_when_it_is_one_digit() {
+        assert_eq!(key_digit(Some("\u{6F3}")), Some('3'));
+        assert_eq!(key_digit(Some("7")), Some('7'));
+        assert_eq!(key_digit(Some("12")), None);
+        assert_eq!(key_digit(Some("")), None);
+        assert_eq!(key_digit(None), None);
+    }
+}
+
 /// `\w`.
 pub fn word(c: char) -> bool {
     c.is_ascii_alphanumeric()

@@ -322,14 +322,9 @@ impl SecurityFlow {
             }
             "escape" => return self.answer(None, cx),
             _ => {
-                if let Some(d) = e
-                    .keystroke
-                    .key_char
-                    .as_deref()
-                    .filter(|k| k.len() == 1 && k.as_bytes()[0].is_ascii_digit())
-                {
+                if let Some(d) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) {
                     if p.pin.len() < 6 {
-                        p.pin.push_str(d);
+                        p.pin.push(d);
                     }
                     if p.pin.len() == 6 {
                         let pin = Zeroizing::new(std::mem::take(&mut *p.pin));
