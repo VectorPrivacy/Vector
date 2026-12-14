@@ -358,17 +358,22 @@ impl Video {
     #[cfg(target_os = "macos")]
     fn use_hardware(&mut self, target: (u32, u32)) {
         let mode = std::env::var("VECTOR_VT_VIDEO").unwrap_or_default();
-        let gpu = mode == "gpu" && self.rot == 0;
-        if mode == "0" {
-            return;
+        if mode != "0" {
+            let _ = self.hardware((mode == "gpu" && self.rot == 0).then_some(target));
         }
-        let Some(stream) = self.src.input.stream(self.index) else { return };
+    }
+
+    /// Switches an unread stream to the hardware decoder where it takes it, and returns the one
+    /// replaced; `scaled` has the GPU hand out BGRA at that size.
+    #[cfg(target_os = "macos")]
+    fn hardware(&mut self, scaled: Option<(u32, u32)>) -> Option<Dec> {
+        let stream = self.src.input.stream(self.index)?;
         let params = stream.parameters();
         let codec = match params.id() {
             ffmpeg::codec::Id::H264 => crate::vt::Codec::H264,
             ffmpeg::codec::Id::HEVC => crate::vt::Codec::Hevc,
             ffmpeg::codec::Id::AV1 => crate::vt::Codec::Av1,
-            _ => return,
+            _ => return None,
         };
         // SAFETY: the stream's codec parameters and extradata, read while `src` owns them.
         let (config, size, delay, look) = unsafe {
@@ -388,13 +393,12 @@ impl Video {
             let full = p.color_range == ffmpeg::ffi::AVColorRange::AVCOL_RANGE_JPEG;
             (config.to_vec(), size, p.video_delay.max(0) as usize, Look { size, bt709, full })
         };
-        let session = if gpu {
-            crate::vt::Session::scaled(codec, &config, size.0, size.1, target)
-        } else {
-            crate::vt::Session::new(codec, &config, size.0, size.1)
+        let session = match scaled {
+            Some(to) => crate::vt::Session::scaled(codec, &config, size.0, size.1, to),
+            None => crate::vt::Session::new(codec, &config, size.0, size.1),
         };
-        let Some(session) = session else { return };
-        self.decoder = Dec::Vt(Vt { session, size, held: Default::default(), look, depth: delay.max(2) });
+        let vt = Dec::Vt(Vt { session: session?, size, held: Default::default(), look, depth: delay.max(2) });
+        Some(std::mem::replace(&mut self.decoder, vt))
     }
 }
 
@@ -407,6 +411,9 @@ pub struct Sequence {
     ahead: Option<Pic>,
     /// A frame's length when the next one gives none: the track's own rate.
     each: u32,
+    /// Whether the first frame asks for the hardware decoder.
+    #[cfg(target_os = "macos")]
+    hardware: bool,
 }
 
 impl Sequence {
@@ -423,12 +430,36 @@ impl Sequence {
             return None;
         }
         let video = Video::of(src, index, 2)?;
+        #[cfg(target_os = "macos")]
+        let hardware = clip_hardware(&video);
         let (w, h) = video.size();
         let each = if rate > 0. { (1000. / rate).round().max(1.) as u32 } else { 100 };
-        Some((Sequence { video, eof: false, at: Pic::empty(), ahead: None, each }, w, h, count))
+        let seq = Sequence {
+            video,
+            eof: false,
+            at: Pic::empty(),
+            ahead: None,
+            each,
+            #[cfg(target_os = "macos")]
+            hardware,
+        };
+        Some((seq, w, h, count))
     }
 
     fn decoded(&mut self) -> Option<Pic> {
+        // At the first frame, not at `open`: many opens only ask the size.
+        #[cfg(target_os = "macos")]
+        if std::mem::take(&mut self.hardware)
+            && let Some(software) = self.video.hardware(None)
+        {
+            let mut f = Pic::empty();
+            if self.video.next(&mut f, &mut self.eof).is_some() {
+                return Some(f);
+            }
+            self.video.decoder = software;
+            self.video.seek(0);
+            self.eof = false;
+        }
         let mut f = Pic::empty();
         self.video.next(&mut f, &mut self.eof)?;
         Some(f)
@@ -454,6 +485,21 @@ impl Sequence {
         let size = to.unwrap_or_else(|| self.video.size());
         convert(&self.at, size, self.video.rot).unwrap_or_else(|| image::RgbaImage::new(size.0.max(1), size.1.max(1)))
     }
+}
+
+/// A short clip decodes in software until its frames are large: below this the hardware saves
+/// no CPU, and opening its session delays the first frame. `VECTOR_VT_CLIPS=0/1` forces either.
+#[cfg(target_os = "macos")]
+fn clip_hardware(v: &Video) -> bool {
+    const FROM: u64 = 960 * 720;
+    let codec = v.src.input.stream(v.index).map(|s| s.parameters().id());
+    let (w, h) = v.size();
+    matches!(codec, Some(ffmpeg::codec::Id::AV1 | ffmpeg::codec::Id::H264))
+        && match std::env::var("VECTOR_VT_CLIPS").as_deref() {
+            Ok("0") => false,
+            Ok("1") => true,
+            _ => u64::from(w) * u64::from(h) >= FROM,
+        }
 }
 
 /// Each frame thread holds frames of its own: FFmpeg's default of one per core costs ~80 MB a
@@ -927,6 +973,25 @@ mod tests {
             cmd.send(Cmd::Stop).unwrap();
             drop(rx);
             t.join().unwrap();
+        }
+    }
+
+    /// The same frames at the same times from either decoder, so a clip looks alike at any size.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn clips_match_in_hardware_and_software() {
+        for name in ["clip-av1.mp4", "clip.mp4"] {
+            let bytes = std::fs::read(format!("{}/reference/media/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let frames = |hardware| {
+                let (mut seq, ..) = Sequence::open(bytes.clone()).expect(name);
+                seq.hardware = hardware;
+                std::iter::from_fn(|| seq.advance().map(|ms| (ms, seq.take(None).into_raw()))).collect::<Vec<_>>()
+            };
+            let (hard, soft) = (frames(true), frames(false));
+            assert!(soft.len() > 10 && hard.len() == soft.len(), "{name}: {} against {}", hard.len(), soft.len());
+            for (i, (a, b)) in hard.iter().zip(&soft).enumerate() {
+                assert!(a == b, "{name}: frame {i}");
+            }
         }
     }
 

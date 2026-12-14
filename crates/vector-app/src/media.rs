@@ -2102,43 +2102,125 @@ mod tests {
         assert_eq!(image.size(0).width.0, 120);
     }
 
+    /// CPU ms, footprint and peak footprint in MB of this process, then of the system's video
+    /// decoder services started since the first call: one per client holds its sessions' memory.
+    #[cfg(all(feature = "video", target_os = "macos"))]
+    fn usage() -> [(f64, f64, f64); 2] {
+        let one = |pid: i32| {
+            // SAFETY: plain queries into zeroed structs of the flavour asked for.
+            unsafe {
+                let mut u: libc::rusage_info_v4 = std::mem::zeroed();
+                if libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, (&raw mut u).cast()) != 0 {
+                    return None;
+                }
+                let mut t = std::mem::zeroed();
+                #[allow(deprecated)]
+                libc::mach_timebase_info(&mut t);
+                let ms = (u.ri_user_time + u.ri_system_time) as f64 * t.numer as f64 / t.denom as f64 / 1e6;
+                Some((ms, u.ri_phys_footprint as f64 / 1048576., u.ri_lifetime_max_phys_footprint as f64 / 1048576.))
+            }
+        };
+        let mut pids = vec![0i32; 8192];
+        // SAFETY: the buffer's own size in bytes.
+        let n = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), (pids.len() * 4) as i32) }.max(0) as usize;
+        pids.truncate(n);
+        pids.retain(|&pid| {
+            let mut name = [0u8; 64];
+            // SAFETY: as above.
+            let len = unsafe { libc::proc_name(pid, name.as_mut_ptr().cast(), 64) }.max(0) as usize;
+            name[..len].starts_with(b"VTDecoderXPC")
+        });
+        static OTHERS: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
+        let others = OTHERS.get_or_init(|| pids.clone());
+        let mut all = (0., 0., 0.);
+        for &pid in pids.iter().filter(|p| !others.contains(p)) {
+            if let Some(u) = one(pid) {
+                all = (all.0 + u.0, all.1 + u.1, all.2 + u.2);
+            }
+        }
+        [one(std::process::id() as i32).unwrap_or_default(), all]
+    }
+
+    #[cfg(all(feature = "video", not(target_os = "macos")))]
+    fn usage() -> [(f64, f64, f64); 2] {
+        let mb = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| {
+            s.lines().find(|l| l.starts_with("VmRSS")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+        });
+        [(0., mb.unwrap_or(0.) / 1024., 0.), (0., 0., 0.)]
+    }
+
     /// `GV_DIR=<dir with <id>.original.gif and <id>.video.av1/.video.mp4> cargo test --release bench_gifverse -- --ignored --nocapture`
+    /// `GV_ONLY=<id>:<gif|av1|h264>` runs one, for a peak of its own; `GV_LOOPS` sets the passes CPU is averaged over.
     #[cfg(feature = "video")]
     #[test]
     #[ignore]
     fn bench_gifverse() {
         let Ok(dir) = std::env::var("GV_DIR") else { return };
-        let rss = || {
-            std::fs::read_to_string("/proc/self/status").ok().and_then(|s| {
-                s.lines().find(|l| l.starts_with("VmRSS")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
-            }).unwrap_or(0.) / 1024.
-        };
+        let only = std::env::var("GV_ONLY").unwrap_or_default();
+        let loops: usize = std::env::var("GV_LOOPS").ok().and_then(|v| v.parse().ok()).unwrap_or(10);
         let mut ids: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten()
             .filter_map(|e| e.file_name().into_string().ok()?.strip_suffix(".original.gif").map(str::to_string)).collect();
         ids.sort();
         for id in ids {
             for (label, file, ext) in [("gif", "original.gif", "gif"), ("av1", "video.av1", "mp4"), ("h264", "video.mp4", "mp4")] {
+                if !only.is_empty() && only != format!("{id}:{label}") {
+                    continue;
+                }
                 let Ok(bytes) = std::fs::read(format!("{dir}/{id}.{file}")) else { continue };
+                let again = bytes.clone();
                 let n = bytes.len();
-                let before = rss();
+                let before = usage();
                 let t = std::time::Instant::now();
                 let pic = crate::media::decode_linked(bytes, ext);
                 let ms = t.elapsed().as_secs_f64() * 1000.;
-                let after = rss();
+                let after = usage();
                 let (kind, frames, held) = match &pic {
                     Some(crate::media::Picture::Held(i, ..)) => ("held", i.frame_count(), i.held_bytes()),
                     Some(crate::media::Picture::Stream(_)) => ("stream", 0, 0),
                     None => ("FAIL", 0, 0),
                 };
-                println!("{id:10} {label:5} wire {:8} B  decode {ms:8.1} ms  {kind} frames {frames:3} held {:6.2} MB  rss +{:.1} MB", n, held as f64 / 1048576., after - before);
+                println!(
+                    "{id:10} {label:5} wire {n:8} B  first {ms:7.1} ms  {kind} frames {frames:3} held {:6.2} MB  cpu {:.1}+{:.1} ms  footprint {:+.1} (peak {:.1}) service {:+.1} (peak {:.1}) MB",
+                    held as f64 / 1048576.,
+                    after[0].0 - before[0].0, after[1].0 - before[1].0,
+                    after[0].1 - before[0].1, after[0].2,
+                    after[1].1 - before[1].1, after[1].2,
+                );
                 drop(pic);
-                let again = std::fs::read(format!("{dir}/{id}.{file}")).unwrap();
+                let (mut best, mut frames) = (f64::MAX, 0);
+                let before = usage();
                 let t = std::time::Instant::now();
-                let whole = crate::media::decode_as(&again, ext, crate::media::LINKED_MAX, false);
-                let all = t.elapsed().as_secs_f64() * 1000.;
-                if let Some((i, ..)) = whole {
-                    println!("{:23} every frame: {all:7.1} ms = {:.3} ms/frame, {} frames", "", all / i.frame_count().max(1) as f64, i.frame_count());
+                for _ in 0..loops {
+                    let t = std::time::Instant::now();
+                    let whole = crate::media::decode_as(&again, ext, crate::media::LINKED_MAX, false);
+                    best = best.min(t.elapsed().as_secs_f64() * 1000.);
+                    frames = whole.map_or(0, |(i, ..)| i.frame_count());
                 }
+                let all = t.elapsed().as_secs_f64() * 1000. / loops.max(1) as f64;
+                let after = usage();
+                let per = |x: f64| x / (loops * frames).max(1) as f64;
+                println!(
+                    "{:17}every frame x{loops}: {all:6.1} ms (best {best:.1}) = {:.3} ms/frame, cpu {:.3}+{:.3} ms/frame, {frames} frames, service now {:.1} MB",
+                    "", all / frames.max(1) as f64, per(after[0].0 - before[0].0), per(after[1].0 - before[1].0), after[1].1,
+                );
+                // Played at its own pace, as a clip too long to hold is: the decoder never rests.
+                let bytes = std::sync::Arc::new(again);
+                let Some((w, h, _)) = crate::media::streamable(&bytes) else { continue };
+                let before = usage();
+                let t = std::time::Instant::now();
+                let Some(mut s) = crate::media::Stream::start(bytes, (w, h), crate::media::within_max((w, h), crate::media::LINKED_MAX)) else { continue };
+                let (mut shown, mut late, mut due) = (0u32, 0u32, t.elapsed());
+                while t.elapsed() < Duration::from_secs(6) {
+                    due += Duration::from_millis(s.delay.into());
+                    std::thread::sleep(due.saturating_sub(t.elapsed()));
+                    late += u32::from(matches!(s.frames.try_recv().map(|(_, d)| s.delay = d), Err(std::sync::mpsc::TryRecvError::Empty)));
+                    shown += 1;
+                }
+                let (after, secs) = (usage(), t.elapsed().as_secs_f64() * 10.);
+                println!(
+                    "{:17}played: cpu {:.2}+{:.2} % of a core, {shown} frames {late} late, footprint {:.1}+{:.1} MB",
+                    "", (after[0].0 - before[0].0) / secs, (after[1].0 - before[1].0) / secs, after[0].1, after[1].1,
+                );
             }
         }
     }

@@ -16,7 +16,8 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
 }
 
 pub(crate) const GIFVERSE: &str = "https://gifverse.net/media/";
-/// GIFverse's own encodes of an `original.gif`, smallest first.
+/// GIFverse's own encodes of an `original.gif`, smallest first: at a GIF's size AV1 costs no
+/// more CPU than H.264, even in software.
 pub(crate) const CLIP_VARIANTS: [&str; 2] = ["video.av1", "video.mp4"];
 
 /// ISO base media with a movie box: what the service's clips are.
