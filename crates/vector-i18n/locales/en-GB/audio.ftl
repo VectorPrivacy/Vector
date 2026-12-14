@@ -88,3 +88,4 @@ captions-fetching = Getting the translation...
 captions-unavailable = Captions are not available for this video
 captions-slow = Captions can't keep up on this device
 captions-retry = Try captions again
+captions-sounds = Sound effects

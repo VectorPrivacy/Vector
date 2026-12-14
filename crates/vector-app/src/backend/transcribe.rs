@@ -176,15 +176,18 @@ pub async fn window(
     pcm: Vec<f32>,
     language: Option<String>,
     english: bool,
+    sounds: bool,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<whisper::TranscriptionResult, String> {
     let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2)) as i32;
-    let w = whisper::Window { language, threads: Some(threads), cancel: Some(cancel) };
+    let w = whisper::Window { language, threads: Some(threads), cancel: Some(cancel), sounds };
     let app = app()?;
     let r = whisper::transcribe_window(&app, &model, english, pcm, w).await.map_err(|e| e.to_string());
     linger();
     r
 }
+
+pub use whisper::is_sound_tag;
 
 /// Transcribe a file, downloading the model first if it isn't here.
 #[cfg(feature = "devctl")]

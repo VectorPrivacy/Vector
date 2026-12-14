@@ -338,6 +338,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 "off" => set(|p| p.on = false),
                 "translate" => set(|p| p.translate = true),
                 "asis" => set(|p| p.translate = false),
+                "sounds" => set(|p| p.sounds = !p.sounds),
                 r => {
                     if let Some(v) = r.strip_prefix("size:") {
                         if let Some(sz) = Size::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(v)) {

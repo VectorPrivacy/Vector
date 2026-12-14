@@ -296,12 +296,21 @@ fn has_repetition_loop(sections: &[TranscriptionSection]) -> bool {
     false
 }
 
+/// Whisper writes a non-speech sound as `[Applause]`, `(banging)` or `*dog barks*`.
+pub fn is_sound_tag(text: &str) -> bool {
+    let t = text.trim().trim_end_matches(['.', '!']);
+    let wrapped = |open: char, close: char| t.len() > 2 && t.starts_with(open) && t.ends_with(close) && !t[1..t.len() - 1].contains([open, close]);
+    wrapped('[', ']') || wrapped('(', ')') || wrapped('*', '*') || t.starts_with('♪') || t.starts_with('♫')
+}
+
 /// How a window of a longer recording is read (live captions): the language already known, fewer
 /// threads so playback keeps its cores, and a flag that stops the pass at its next check.
 pub struct Window {
     pub language: Option<String>,
     pub threads: Option<i32>,
     pub cancel: Option<std::sync::Arc<AtomicBool>>,
+    /// Keep what Whisper writes for non-speech sounds, such as `[Applause]`.
+    pub sounds: bool,
 }
 
 pub async fn transcribe<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
@@ -413,7 +422,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     params.set_max_len(30);
     params.set_split_on_word(true);
     params.set_translate(translate);
-    params.set_suppress_nst(true);
+    params.set_suppress_nst(!window.as_ref().is_some_and(|w| w.sounds));
     params.set_no_context(true);
     // Skip segmentation overhead for very short audio (under 5s) where
     // there's only one meaningful segment — longer clips need segments
@@ -499,7 +508,8 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
             let trimmed = segment.trim();
             // Music and room noise between sentences: Whisper writes stock phrases over them.
-            let silent = windowed && seg.no_speech_probability() > 0.6 && avg_prob < 0.6;
+            let tag = window.as_ref().is_some_and(|w| w.sounds) && is_sound_tag(trimmed);
+            let silent = windowed && !tag && seg.no_speech_probability() > 0.6 && avg_prob < 0.6;
             if !silent && !trimmed.is_empty() &&
                !trimmed.eq(",") &&
                !trimmed.eq(".") &&

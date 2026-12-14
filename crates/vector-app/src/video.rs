@@ -473,6 +473,7 @@ impl Videos {
         let Some(c) = self.clips.get_mut(att) else { return };
         match a {
             CcAct::Toggle => set(|p| p.on = !p.on),
+            CcAct::Sounds => set(|p| p.sounds = !p.sounds),
             CcAct::Panel => c.cc.page = if c.cc.page.is_some() { None } else { Some(Page::Main) },
             CcAct::Page(p) => c.cc.page = Some(p),
             CcAct::Size(s) => {
@@ -533,7 +534,7 @@ impl Videos {
             }
             c.cc.track = Some(track.clone());
             c.cc.ask_at = None;
-            c.cc.worker = Some(crate::captions::Worker::start(track, info.duration, move || caption_sound(&input), crate::captions::Models));
+            c.cc.worker = Some(crate::captions::Worker::start(track, info.duration, move || caption_sound(&input), crate::captions::Models::default()));
         }
         #[cfg(target_family = "wasm")]
         let _ = (info, input);
@@ -547,7 +548,7 @@ impl Videos {
         let seq = crate::captions::seq();
         if c.cc.ask_at != Some(seq) {
             let p = crate::captions::prefs();
-            c.cc.ask = crate::captions::Ask { target: p.translate.then(crate::backend::translate::target), spoken: p.spoken };
+            c.cc.ask = crate::captions::Ask { target: p.translate.then(crate::backend::translate::target), spoken: p.spoken, sounds: p.sounds };
             c.cc.ask_at = Some(seq);
             c.cc.slow = crate::captions::effective_model(&crate::backend::transcribe::choice().0).is_none();
         }
@@ -1398,7 +1399,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     // Where the bar has room the captions sit in it; else at the picture's top right.
     let cc_in_bar = cc_able && w >= 420.;
     let prefs = crate::captions::prefs();
-    let cc_buttons = || crate::captionview::buttons(id, prefs.on, clip.cc.page.is_some(), clip.cc.slow, &on);
+    let cc_buttons = || crate::captionview::buttons(id, prefs.on, clip.cc.page.is_some(), clip.cc.slow, w < 180., &on);
     let button = |icon: &'static str, key: &'static str, label: SharedString, act: Act, on: OnAct| {
         div()
             .id(SharedString::from(format!("{key}-{id}")))
@@ -1593,8 +1594,10 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     });
     let cc_panel = clip.cc.page.filter(|_| cc_able && shown).map(|page| {
         let heard = clip.cc.track.as_ref().and_then(|t| t.language());
-        let panel = crate::captionview::panel(id, page, &prefs, heard.as_deref(), clip.cc.slow, (h - 70.).max(120.), &on);
-        div().absolute().right(px(8.)).when(cc_in_bar, |d| d.bottom(px(52.))).when(!cc_in_bar, |d| d.top(px(46.))).child(panel)
+        let pw = (w - 12.).clamp(120., 270.);
+        let room = if cc_in_bar { h - 60. } else { h - 54. };
+        let panel = crate::captionview::panel(id, page, &prefs, heard.as_deref(), clip.cc.slow, pw, room.max(70.), &on);
+        div().absolute().right(px(6.)).when(cc_in_bar, |d| d.bottom(px(52.))).when(!cc_in_bar, |d| d.top(px(46.))).child(panel)
     });
     div()
         .id(SharedString::from(format!("video-{id}")))

@@ -108,11 +108,13 @@ pub struct Prefs {
     pub translate: bool,
     /// The language spoken when it isn't left to Whisper, as its code.
     pub spoken: Option<String>,
+    /// Sound effects, such as `[Applause]`, written into the captions.
+    pub sounds: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { on: false, size: Size::Medium, background: Background::Shaded, translate: false, spoken: None }
+        Self { on: false, size: Size::Medium, background: Background::Shaded, translate: false, spoken: None, sounds: false }
     }
 }
 
@@ -121,6 +123,7 @@ const KEY_SIZE: &str = "captions_size";
 const KEY_BACKGROUND: &str = "captions_background";
 const KEY_TRANSLATE: &str = "captions_translate";
 const KEY_SPOKEN: &str = "captions_spoken";
+const KEY_SOUNDS: &str = "captions_sounds";
 
 static PREFS: Mutex<Option<Prefs>> = Mutex::new(None);
 /// Counts changes, so a window drawing captions knows to look again.
@@ -133,7 +136,8 @@ fn load() -> Prefs {
     let background = Background::ALL.into_iter().find(|b| get(KEY_BACKGROUND).as_deref() == Some(b.key())).unwrap_or(Background::Shaded);
     let translate = get(KEY_TRANSLATE).as_deref() == Some("1");
     let spoken = get(KEY_SPOKEN).filter(|l| SPOKEN.contains(&l.as_str()));
-    Prefs { on, size, background, translate, spoken }
+    let sounds = get(KEY_SOUNDS).as_deref() == Some("1");
+    Prefs { on, size, background, translate, spoken, sounds }
 }
 
 pub fn prefs() -> Prefs {
@@ -158,6 +162,7 @@ pub fn set(change: impl FnOnce(&mut Prefs)) {
     set(KEY_SIZE, p.size.key());
     set(KEY_BACKGROUND, p.background.key());
     set(KEY_TRANSLATE, if p.translate { "1" } else { "0" });
+    set(KEY_SOUNDS, if p.sounds { "1" } else { "0" });
     set(KEY_SPOKEN, p.spoken.clone().unwrap_or_default());
     SEQ.fetch_add(1, Relaxed);
 }
@@ -491,6 +496,7 @@ struct Inner {
     /// The language heard, pinned once a window of speech has named it (or chosen by the reader).
     language: Option<String>,
     forced: bool,
+    sounds: bool,
     /// What the latest window with words in it was taken for, before it is sure enough to pin.
     detected: Option<String>,
     /// The cues are Whisper's English, for a language it reads better through it.
@@ -625,6 +631,8 @@ pub trait Sound: Send {
 pub trait Ear: Send {
     /// Whisper's own English instead of the language spoken, for the languages it reads better.
     fn hear(&mut self, pcm: Vec<f32>, language: Option<&str>, english: bool, cancel: &Arc<AtomicBool>) -> Result<Heard, String>;
+    /// Whether non-speech sounds are kept from now on.
+    fn sounds(&mut self, _on: bool) {}
     /// The speech model hearing now, for the verdict on its speed; empty where none is left.
     fn model(&self) -> String {
         String::new()
@@ -657,6 +665,7 @@ pub struct Shared {
 pub struct Ask {
     pub target: Option<String>,
     pub spoken: Option<String>,
+    pub sounds: bool,
 }
 
 impl Shared {
@@ -784,6 +793,15 @@ fn run(track: &Track, shared: &Shared, duration: u64, mut sound: Box<dyn Sound>,
                 _ => {}
             }
         }
+        // Tags for sounds are only in what was heard with them asked for.
+        {
+            let mut g = track.lock();
+            if g.sounds != ask.sounds {
+                g.clear();
+                g.sounds = ask.sounds;
+            }
+        }
+        ear.sounds(ask.sounds);
         // How the clip is heard decides what a heard range is worth.
         let language = track.lock().language.clone();
         let english = ask.target.as_deref().zip(language.as_deref()).is_some_and(|(to, from)| ear.via_english(from, to));
@@ -881,6 +899,20 @@ fn run(track: &Track, shared: &Shared, duration: u64, mut sound: Box<dyn Sound>,
     }
 }
 
+/// `[Applause]` however Whisper wrote it: brackets, capitals only on the first letter.
+pub fn sound_tag(text: &str) -> String {
+    let inner = text.trim().trim_matches(|c| "[]()*♪♫. ".contains(c));
+    let inner = if inner.chars().any(char::is_lowercase) { inner.to_string() } else { inner.to_lowercase() };
+    let mut chars = inner.chars();
+    let head: String = chars.next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+    format!("[{head}{}]", chars.as_str())
+}
+
+/// Whether a section is a sound tag rather than speech.
+fn is_tag(text: &str) -> bool {
+    text.starts_with('[') && text.ends_with(']')
+}
+
 /// Hears `from..to`, and puts what was said in the track.
 #[allow(clippy::too_many_arguments)]
 fn hear_window(track: &Track, shared: &Shared, sound: &mut dyn Sound, ear: &mut impl Ear, from: u64, to: u64, duration: u64, language: Option<&str>, english: bool) -> Result<u64, String> {
@@ -903,7 +935,7 @@ fn hear_window(track: &Track, shared: &Shared, sound: &mut dyn Sound, ear: &mut 
         return Err("seek".into()); // i18n-exempt: never shown
     }
     // A window with speech in it names the language; one of music or noise doesn't.
-    let words: usize = heard.sections.iter().map(|s| s.text.split_whitespace().count()).sum();
+    let words: usize = heard.sections.iter().filter(|s| !is_tag(&s.text)).map(|s| s.text.split_whitespace().count()).sum();
     if language.is_none() && !heard.language.is_empty() && words >= 2 {
         let mut g = track.lock();
         g.detected = Some(heard.language.clone());
@@ -1009,7 +1041,10 @@ pub fn dev_state() -> serde_json::Value {
 
 /// Whisper and the translation models.
 #[cfg(not(target_family = "wasm"))]
-pub struct Models;
+#[derive(Default)]
+pub struct Models {
+    sounds: bool,
+}
 
 #[cfg(not(target_family = "wasm"))]
 impl Ear for Models {
@@ -1022,10 +1057,22 @@ impl Ear for Models {
         if !transcribe::downloaded(&model) {
             MODEL_PCT.store(0, Relaxed);
         }
-        let r = tauri::async_runtime::block_on(transcribe::window(model, pcm, language.map(String::from), english, cancel.clone()))?;
+        let r = tauri::async_runtime::block_on(transcribe::window(model, pcm, language.map(String::from), english, self.sounds, cancel.clone()))?;
         let language = r.language.clone();
-        let sections = transcribe::sentences_in(&r, if english { "en" } else { &language });
+        let mut sections = transcribe::sentences_in(&r, if english { "en" } else { &language });
+        if self.sounds {
+            for s in &mut sections {
+                if transcribe::is_sound_tag(&s.text) {
+                    s.text = sound_tag(&s.text);
+                    s.times.clear();
+                }
+            }
+        }
         Ok(Heard { sections, language, confidence: r.confidence })
+    }
+
+    fn sounds(&mut self, on: bool) {
+        self.sounds = on;
     }
 
     fn model(&self) -> String {
@@ -1323,7 +1370,7 @@ mod tests {
     fn a_translation_shows_only_when_it_is_whole() {
         let track = Arc::new(Track::default());
         let w = Worker::start(track.clone(), 600_000, || Ok(Box::new(Tape)), Script { windows: Arc::default(), english: false });
-        let ask = Ask { target: Some("de".into()), spoken: None };
+        let ask = Ask { target: Some("de".into()), ..Ask::default() };
         w.feed(0, 1., true, ask);
         until("a translated line", || (0..40).any(|s| track.at(s * 500, true).is_some()));
         for s in 0..40 {
@@ -1331,6 +1378,18 @@ mod tests {
                 assert!(t.starts_with('«'), "{t}");
                 assert_eq!(track.at(s * 500, false).map(|x| format!("«{x}»")), Some(t));
             }
+        }
+    }
+
+    #[test]
+    fn sound_tags_read_alike_however_whisper_wrote_them() {
+        use crate::backend::transcribe::is_sound_tag;
+        for (raw, want) in [("[APPLAUSE]", "[Applause]"), ("(banging)", "[Banging]"), ("*dog barks*", "[Dog barks]"), ("(Applause).", "[Applause]"), ("[Dogs barking]", "[Dogs barking]")] {
+            assert!(is_sound_tag(raw), "{raw}");
+            assert_eq!(sound_tag(raw), want);
+        }
+        for speech in ["Hello (there) friend", "I said [this] and that", "Fine."] {
+            assert!(!is_sound_tag(speech), "{speech}");
         }
     }
 

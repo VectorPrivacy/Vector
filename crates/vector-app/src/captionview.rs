@@ -37,6 +37,8 @@ pub enum Page {
 pub enum CcAct {
     /// The CC button: captions on or off.
     Toggle,
+    /// Sound effects in the captions, or not.
+    Sounds,
     /// The settings button: the panel open or shut.
     Panel,
     Page(Page),
@@ -131,19 +133,19 @@ pub fn note(text: SharedString, bottom: f32) -> AnyElement {
 }
 
 /// The CC button, lit while captions are on, and the settings button beside it.
-pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, on: &OnAct) -> (AnyElement, AnyElement) {
+pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, small: bool, on: &OnAct) -> (AnyElement, AnyElement) {
     let make = |key: &'static str, icon: &'static str, label: SharedString, act: crate::captionview::CcAct, lit: bool| {
         let on = on.clone();
         div()
             .id(SharedString::from(format!("{key}-{id}")))
             .aria_label(label)
-            .size(px(28.))
+            .size(px(if small { 22. } else { 28. }))
             .flex_none()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .rounded(px(14.))
+            .rounded(px(if small { 11. } else { 14. }))
             .cursor_pointer()
             .when(slow && key == "vcc", |d| d.opacity(0.4))
             .hover(|s| s.bg(white_a(0.12)))
@@ -151,7 +153,7 @@ pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, on: &OnAc
                 cx.stop_propagation();
                 on(Act::Captions(act.clone()), w, cx)
             })
-            .child(svg().path(icon).size(px(18.)).text_color(gpui::white()))
+            .child(svg().path(icon).size(px(if small { 14. } else { 18. })).text_color(gpui::white()))
             // The underline YouTube lights under CC.
             .child(div().mt(px(1.)).h(px(2.)).w(px(14.)).rounded(px(1.)).bg(if lit { gpui::white() } else { gpui::transparent_black() }))
             .into_any_element()
@@ -163,12 +165,14 @@ pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, on: &OnAc
 }
 
 /// The settings panel: a page of rows, each opening a page of choices.
-pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: bool, max_h: f32, on: &OnAct) -> AnyElement {
+pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: bool, width: f32, max_h: f32, on: &OnAct) -> AnyElement {
+    let compact = width < 210.;
     let row = |key: String, label: SharedString, value: Option<SharedString>, act: CcAct, checked: bool, more: bool| {
         let on = on.clone();
+        let stacked = compact && value.is_some();
         div()
             .id(SharedString::from(key))
-            .h(px(34.))
+            .h(px(if stacked { 42. } else { 34. }))
             .px(px(12.))
             .flex()
             .flex_none()
@@ -181,9 +185,22 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
                 on(Act::Captions(act.clone()), w, cx)
             })
             .child(div().w(px(14.)).flex_none().when(checked, |d| d.child(svg().path("icons/check.svg").size(px(14.)).text_color(gpui::white()))))
-            .child(div().when(value.is_none(), |d| d.flex_1().min_w_0().truncate()).when(value.is_some(), |d| d.flex_none()).child(label))
-            .when(value.is_some(), |d| d.child(div().flex_1()))
-            .children(value.map(|v| div().min_w_0().truncate().text_color(white_a(0.6)).child(v)))
+            .when(!stacked, |d| {
+                d.child(div().when(value.is_none(), |d| d.flex_1().min_w_0().truncate()).when(value.is_some(), |d| d.flex_none()).child(label.clone()))
+                    .when(value.is_some(), |d| d.child(div().flex_1()))
+                    .children(value.clone().map(|v| div().min_w_0().truncate().text_color(white_a(0.6)).child(v)))
+            })
+            .when(stacked, |d| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(div().truncate().child(label.clone()))
+                        .children(value.clone().map(|v| div().truncate().text_size(px(11.)).text_color(white_a(0.6)).child(v))),
+                )
+            })
             .when(more, |d| d.child(div().text_color(white_a(0.6)).child("›")))
     };
     let title = |label: SharedString| {
@@ -216,7 +233,7 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
             heading = None;
             let target = crate::backend::translate::target();
             let value = |on: bool, s: String| Some(SharedString::from(if on { s } else { crate::t::captions_translate_off().to_string() }));
-            rows.push(switch_row(id, crate::t::captions_toggle(), prefs.on, on));
+            rows.push(switch_row(id, "on", crate::t::captions_toggle(), prefs.on, CcAct::Toggle, on));
             if slow && advanced() {
                 rows.push(row(format!("vccp-retry-{id}"), crate::t::captions_retry(), None, CcAct::Retry, false, false).into_any_element());
             }
@@ -229,6 +246,9 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
             rows.push(row(format!("vccp-sp-{id}"), crate::t::captions_spoken(), Some(spoken.into()), CcAct::Page(Page::Spoken), false, true).into_any_element());
             rows.push(row(format!("vccp-sz-{id}"), crate::t::captions_size(), Some(size_name(prefs.size).into()), CcAct::Page(Page::Size), false, true).into_any_element());
             rows.push(row(format!("vccp-bg-{id}"), crate::t::captions_background(), Some(bg_name(prefs.background).into()), CcAct::Page(Page::Background), false, true).into_any_element());
+            if advanced() {
+                rows.push(switch_row(id, "sounds", crate::t::captions_sounds(), prefs.sounds, CcAct::Sounds, on));
+            }
         }
         Page::Translate => {
             heading = Some(crate::t::captions_translate());
@@ -265,14 +285,14 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
     div()
         .id(SharedString::from(format!("vccpanel-{id}")))
         .occlude()
-        .w(px(270.))
+        .w(px(width))
         .max_h(px(max_h))
         .flex()
         .flex_col()
         .rounded(px(10.))
         .overflow_hidden()
         .bg(gpui::black().opacity(0.86))
-        .text_size(px(13.))
+        .text_size(px(if compact { 12. } else { 13. }))
         .text_color(gpui::white())
         .on_click(|_, _, cx| cx.stop_propagation())
         .children(heading.map(title))
@@ -280,10 +300,10 @@ pub fn panel(id: &str, page: Page, prefs: &Prefs, heard: Option<&str>, slow: boo
         .into_any_element()
 }
 
-fn switch_row(id: &str, label: SharedString, on: bool, act: &OnAct) -> AnyElement {
+fn switch_row(id: &str, key: &str, label: SharedString, on: bool, what: CcAct, act: &OnAct) -> AnyElement {
     let act = act.clone();
     div()
-        .id(SharedString::from(format!("vccp-on-{id}")))
+        .id(SharedString::from(format!("vccp-{key}-{id}")))
         .h(px(34.))
         .px(px(12.))
         .flex()
@@ -294,7 +314,7 @@ fn switch_row(id: &str, label: SharedString, on: bool, act: &OnAct) -> AnyElemen
         .hover(|s| s.bg(white_a(0.12)))
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
-            act(Act::Captions(CcAct::Toggle), w, cx)
+            act(Act::Captions(what.clone()), w, cx)
         })
         .child(div().flex_1().child(label))
         .child(
