@@ -11789,6 +11789,7 @@ impl VectorApp {
             if store.chat(&id).is_some_and(|chat| store.is_request(chat)) { top + 56. } else { top }
         };
         let app = cx.entity().downgrade();
+        let (app_sized, slim_w, sized_w) = (app.clone(), self.is_slim, timeline_w);
         let scroller = self.timeline.clone();
         let cursor = (self.timeline_ring && self.timeline_focus.is_focused(window)).then(|| self.cursor_message(store, &id)).flatten();
         let row_rows = rows.clone();
@@ -12078,7 +12079,15 @@ impl VectorApp {
             .child(list)
             .child(
                 gpui::canvas(
-                    |_, _, _| {},
+                    move |bounds, window, _| {
+                        // Rows were sized at the last frame's width: a pane that moved since is drawn again at its own.
+                        if !slim_w && (f32::from(bounds.size.width) - sized_w).abs() > 0.5 {
+                            let app = app_sized.clone();
+                            window.on_next_frame(move |_, cx| {
+                                app.update(cx, |this, cx| crate::pane::notify(&this.panes.timeline, cx)).ok();
+                            });
+                        }
+                    },
                     move |bounds, _, window, _| {
                         let (app, scroller) = (app.clone(), scroller.clone());
                         // While a selection is dragged the pointer may leave the list: it still
