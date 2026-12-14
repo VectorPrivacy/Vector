@@ -8279,7 +8279,10 @@ impl VectorApp {
             }
         }
         self.scan_invites(cx);
-        if window.focused(cx).is_none() {
+        // A locked composer draws no field, and a focus on a handle that isn't drawn gets no keys.
+        let field_gone = self.open.as_deref().is_some_and(|id| self.store.borrow().send_lock(id).is_some())
+            && self.input.focus_handle(cx).is_focused(window);
+        if window.focused(cx).is_none() || field_gone {
             window.focus(&self.root_focus, cx);
         }
         // The chrome pane stands for what the root draws itself.
