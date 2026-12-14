@@ -97,6 +97,8 @@ pub struct FilePreview {
     pub face: Option<crate::staged::Face>,
     /// A crop is being made: the picture shows dimmed until it lands.
     cropping: bool,
+    /// When the clip's next frame redraw is already timed.
+    wake_at: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
 }
 
 /// The card's widest, in points.
@@ -210,10 +212,10 @@ impl FilePreview {
     }
 
     fn clip_key(&self) -> String {
-        format!("fp:{}", self.path.display())
+        format!("{}{}", crate::video::CARD, self.path.display())
     }
 
-    /// `.file-preview-video`: the clip, muted, sized as a picture would be.
+    /// `.file-preview-video`: the clip, sized as a picture would be.
     fn clip_view(&self, room: f32, max_h: f32, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let media = self.media.as_ref()?;
         if !crate::video::EXTENSIONS.contains(&self.ext.as_str()) {
@@ -235,11 +237,7 @@ impl FilePreview {
             cx.spawn(async move |this, cx| {
                 let Ok(crate::video::WorkDone::Probed(key, info)) = rx.await else { return };
                 let mut m = media.borrow_mut();
-                let ok = info.is_some();
-                m.videos.probed(key.clone(), info);
-                if ok && !m.videos.clip(&key).is_some_and(|c| c.muted) {
-                    m.videos.act(&key, None, crate::video::Act::Mute);
-                }
+                m.videos.probed(key, info);
                 drop(m);
                 this.update(cx, |_, cx| cx.notify()).ok();
             })
@@ -260,6 +258,45 @@ impl FilePreview {
                 me.update(cx, |_, cx| cx.notify()).ok();
             }),
         ))
+    }
+
+    /// Advances the clip this card plays and asks for its next frame: the app's tick runs in the
+    /// timeline pane, which a card over it never redraws.
+    fn tick_clip(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(media) = self.media.as_ref() else { return };
+        let key = self.clip_key();
+        let due = {
+            let mut m = media.borrow_mut();
+            // Filling the window, the app draws and ticks it.
+            if m.videos.full.as_ref().is_some_and(|(att, _)| *att == key) {
+                return;
+            }
+            let due = m.videos.tick_where(Some(&key));
+            for old in std::mem::take(&mut m.videos.retired) {
+                let _ = window.drop_image(old.clone());
+                m.videos.recycle(old);
+            }
+            due
+        };
+        let Some(due) = due else { return };
+        if due <= Duration::from_millis(6) {
+            window.request_animation_frame();
+            return;
+        }
+        let at = std::time::Instant::now() + due;
+        if self.wake_at.get().is_some_and(|t| t <= at + Duration::from_millis(1)) {
+            return;
+        }
+        self.wake_at.set(Some(at));
+        let wake_at = self.wake_at.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(due).await;
+            if wake_at.get() == Some(at) {
+                wake_at.set(None);
+            }
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
     }
 
     /// A file staged in the composer: compressing starts now, its picture loads when shown.
@@ -397,6 +434,7 @@ impl FilePreview {
             crop: None,
             face: None,
             cropping: false,
+            wake_at: Default::default(),
         }
     }
 
@@ -634,6 +672,7 @@ impl FilePreview {
             crop: None,
             face: None,
             cropping: false,
+            wake_at: Default::default(),
             focus,
             path: PathBuf::new(),
             receiver,
@@ -955,6 +994,7 @@ impl Render for FilePreview {
         if let Some(player) = self.player.clone().filter(|_| !self.spoiler) {
             player.arm(window, cx);
         }
+        self.tick_clip(window, cx);
         let content = match &self.zip {
             Some(Zip::Running(pct)) => {
                 let p = pct.load(Ordering::Relaxed);

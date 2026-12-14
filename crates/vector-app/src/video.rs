@@ -27,6 +27,9 @@ pub const MAX_H: f32 = 350.;
 const QUEUE: usize = 4;
 /// Controls fade this long after the pointer stops while a clip plays.
 const IDLE: Duration = Duration::from_millis(2200);
+/// Starts the key of a clip the upload preview plays: its card ticks it, as the panes it covers
+/// would redraw without it.
+pub const CARD: &str = "fp:";
 /// The picture follows the sound; drift past this snaps it back.
 const DRIFT_MS: i64 = 60;
 /// A wait on the network this short passes unseen: the spinner would only flicker.
@@ -781,15 +784,17 @@ impl Videos {
     }
 
     /// [`Videos::tick`] for the clips one window draws: `Some(att)` for a clip's own window,
-    /// None for the app, which leaves popped-out clips to theirs. Its frames retire to the caller.
+    /// None for the app, which leaves popped-out clips to theirs and an upload preview's to its
+    /// card unless it fills the window. Its frames retire to the caller.
     pub fn tick_where(&mut self, only: Option<&str>) -> Option<Duration> {
         let mut next: Option<Duration> = None;
         let mut want = |d: Duration| next = Some(next.map_or(d, |n: Duration| n.min(d)));
         let popped = &self.popped;
+        let full = self.full.as_ref().map(|(att, _)| att);
         for (att, c) in self.clips.iter_mut() {
             if match only {
                 Some(only) => only != att,
-                None => popped.contains(att),
+                None => popped.contains(att) || (att.starts_with(CARD) && full != Some(att)),
             } {
                 continue;
             }
@@ -1894,6 +1899,16 @@ mod tests {
         assert_eq!(v.retired.len(), 1);
         v.probed("a".into(), Some(info(None)));
         assert!(v.clip("a").is_some_and(|c| c.muted && c.position == 4_000));
+    }
+    #[test]
+    fn an_upload_previews_clip_ticks_in_its_card_unless_it_fills_the_window() {
+        let mut v = Videos::default();
+        let key = format!("{CARD}/a.mp4");
+        v.clips.insert(key.clone(), Clip { playing: true, hovered: true, moved: Some(Instant::now()), ..Clip::default() });
+        assert!(v.tick().is_none());
+        assert!(v.tick_where(Some(&key)).is_some());
+        v.full = Some((key, None));
+        assert!(v.tick().is_some());
     }
     #[test]
     fn frames_retired_with_nothing_playing_go_back_to_the_allocator() {
