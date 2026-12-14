@@ -1759,6 +1759,9 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
         // control plane, so gating this on `changed` strands it until some unrelated
         // edition happens by (CORD-03 "delivered on grant").
         adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed).await;
+        if let Ok(Some(now)) = crate::db::community::load_community_v2(id) {
+            super::service::record_keys_if_listed_behind(&now);
+        }
         laps.mark("keys");
         if control_changed {
             refresh_subscription(&client).await;

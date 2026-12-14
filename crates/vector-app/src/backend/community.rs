@@ -706,11 +706,11 @@ async fn ingest_list() {
         return;
     };
     let session = db::current_session();
-    for c in &outcome.joined {
+    for c in outcome.joined.iter().chain(&outcome.keyed) {
         VectorCore.register_v2_chats(c, &session).await;
         realtime::enqueue_follow(c.id());
     }
-    if !outcome.joined.is_empty() || !outcome.removed.is_empty() {
+    if !outcome.joined.is_empty() || !outcome.removed.is_empty() || !outcome.keyed.is_empty() {
         super::emit("communities_changed", ());
     }
     realtime::refresh_subscription(&client).await;

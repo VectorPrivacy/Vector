@@ -223,5 +223,8 @@ pub(crate) async fn ingest_v2_community_list() {
         vector_core::community::v2::realtime::enqueue_follow(c.id());
         vector_core::emit_event("community_surfaced", &crate::community::summarize_v2(c));
     }
+    for c in &outcome.keyed {
+        vector_core::community::v2::realtime::enqueue_follow(c.id());
+    }
     vector_core::community::v2::realtime::refresh_subscription(&client).await;
 }

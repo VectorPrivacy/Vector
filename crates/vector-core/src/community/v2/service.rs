@@ -5810,59 +5810,82 @@ fn join_material(community: &CommunityV2) -> super::list::JoinMaterial {
 }
 
 /// Our snapshot as this write publishes it: what this device holds, merged with the
-/// same epoch's copy it read, one revision past that copy when the merge changes
-/// anything (CORD-02 §8).
+/// copy it read, one revision past that copy when the merge changes anything (CORD-02 §8).
 ///
 /// The merge is what makes revisions safe: a newer revision wins outright, so a
 /// device behind its sibling — a channel key it has not received, a staff key, a
 /// peer client's own fields (Armada's `priors` are retired keys) — would otherwise
 /// publish its smaller view one revision up and erase them everywhere. Only names
 /// and relays are ours to overwrite: both come from this device's Control fold.
-/// Across a Refounding the read copy is a different snapshot and nothing is merged.
-fn rebuild_snapshot(mut ours: super::list::JoinMaterial, theirs: Option<&super::list::JoinMaterial>) -> super::list::JoinMaterial {
+/// Private Channel keys are merged across a Refounding too: they don't derive from the
+/// root, and a device that starts at a later root can't walk back to the rotations that
+/// minted them. The staff key and peer fields roll with the root, so only the same epoch's.
+fn rebuild_snapshot(ours: super::list::JoinMaterial, theirs: Option<&super::list::JoinMaterial>) -> super::list::JoinMaterial {
+    rebuild(ours, theirs, Across::Keys)
+}
+
+/// [`rebuild_snapshot`] for the `seed`, the earliest snapshot: its root is the history anchor,
+/// so a copy from another root is never merged into it.
+fn rebuild_seed(ours: super::list::JoinMaterial, theirs: Option<&super::list::JoinMaterial>) -> super::list::JoinMaterial {
+    rebuild(ours, theirs, Across::Nothing)
+}
+
+#[derive(PartialEq)]
+enum Across {
+    Keys,
+    Nothing,
+}
+
+fn rebuild(ours: super::list::JoinMaterial, theirs: Option<&super::list::JoinMaterial>, across: Across) -> super::list::JoinMaterial {
     let Some(theirs) = theirs else {
+        let mut ours = ours;
         ours.channels.sort_by(|a, b| a.id.cmp(&b.id));
         return ours;
     };
-    if theirs.root_epoch == ours.root_epoch {
-        if ours.control_root.is_none() && ours.control_pk == theirs.control_pk {
-            ours.control_root = theirs.control_root.clone();
+    // A copy from a later root is the snapshot that stands: ours adds only the keys it lacks.
+    let later = theirs.root_epoch > ours.root_epoch && across == Across::Keys;
+    let (mut out, other) = if later { (theirs.clone(), &ours) } else { (ours, theirs) };
+    let same_root = other.root_epoch == out.root_epoch;
+    let merge_keys = same_root || across == Across::Keys;
+    if same_root && out.control_root.is_none() && out.control_pk == other.control_pk {
+        out.control_root = other.control_root.clone();
+    }
+    for t in other.channels.iter().filter(|_| merge_keys) {
+        let Some(c) = out.channels.iter_mut().find(|c| c.id == t.id) else {
+            out.channels.push(t.clone());
+            continue;
+        };
+        if t.epoch > c.epoch {
+            c.epoch = t.epoch;
+            c.key = t.key.clone();
+        } else if t.epoch == c.epoch && c.key.is_none() {
+            c.key = t.key.clone();
         }
-        for t in &theirs.channels {
-            let Some(c) = ours.channels.iter_mut().find(|c| c.id == t.id) else {
-                ours.channels.push(t.clone());
-                continue;
-            };
-            if t.epoch > c.epoch {
-                c.epoch = t.epoch;
-                c.key = t.key.clone();
-            } else if t.epoch == c.epoch && c.key.is_none() {
-                c.key = t.key.clone();
-            }
-            if t.epoch == c.epoch {
-                for (k, v) in &t.extra {
-                    c.extra.entry(k.clone()).or_insert_with(|| v.clone());
-                }
+        if t.epoch == c.epoch {
+            for (k, v) in &t.extra {
+                c.extra.entry(k.clone()).or_insert_with(|| v.clone());
             }
         }
-        for (k, v) in &theirs.extra {
-            ours.extra.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+    if same_root {
+        for (k, v) in &other.extra {
+            out.extra.entry(k.clone()).or_insert_with(|| v.clone());
         }
     }
     // One canonical order, or two devices read each other's copies as changes.
-    ours.channels.sort_by(|a, b| a.id.cmp(&b.id));
+    out.channels.sort_by(|a, b| a.id.cmp(&b.id));
     let unrevised = |jm: &super::list::JoinMaterial| {
         let mut jm = jm.clone();
         jm.rev = 0;
         jm.channels.sort_by(|a, b| a.id.cmp(&b.id));
         jm
     };
-    ours.rev = if unrevised(&ours) == unrevised(theirs) {
+    out.rev = if unrevised(&out) == unrevised(theirs) {
         theirs.effective_rev()
     } else {
         theirs.effective_rev() + 1
     };
-    ours
+    out
 }
 
 /// Rebuild an invite bundle from list join material, for a cross-device rehydrate
@@ -6382,7 +6405,7 @@ async fn republish_community_list_at<T: Transport + ?Sized>(
             let jm = join_material(&c);
             let theirs = remote.entries.iter().find(|e| e.community_id == cid_hex);
             let current = rebuild_snapshot(jm.clone(), theirs.map(|e| &e.current));
-            let seed = rebuild_snapshot(jm, theirs.map(|e| &e.seed));
+            let seed = rebuild_seed(jm, theirs.map(|e| &e.seed));
             local.entries.push(super::list::CommunityListEntry { community_id: cid_hex, seed, current, added_at, extra: Default::default() });
         }
         let merged = remote.merge(&local).merge(&pending);
@@ -6398,6 +6421,9 @@ async fn republish_community_list_at<T: Transport + ?Sized>(
         // A join counts as recorded only once the relays show it: a write from another device
         // in the same second can win the coordinate, and an accepted publish says nothing of that.
         let shown = fetch_fragments(transport, &relays).await.ok().flatten().map(|set| set.list).unwrap_or_default();
+        if !shown.entries.is_empty() {
+            remember_listed(&shown);
+        }
         settle_pending(&shown);
         if let Some(hex) = just_joined_hex.as_deref().filter(|h| local.entries.iter().any(|e| e.community_id == *h)) {
             let at = joined.map_or(now, |(_, at)| at);
@@ -6766,6 +6792,8 @@ pub struct ListSyncOutcome {
     /// and it can't look them up afterwards. Deleting the community while leaving its chat
     /// row behind is what produces a ghost "0 Members" room pointing at nothing.
     pub removed: Vec<(String, Vec<String>)>,
+    /// Communities already held that took Private Channel keys from the list.
+    pub keyed: Vec<CommunityV2>,
 }
 
 /// Marks that this account has written the fragmented list at least once.
@@ -6851,7 +6879,7 @@ pub async fn sync_community_list<T: Transport + ?Sized>(transport: &T, bootstrap
         resume_pending_list_writes();
         let relays = list_read_relays(bootstrap_relays).await;
         if relays.is_empty() {
-            return Ok(ListSyncOutcome { joined: vec![], removed: vec![] });
+            return Ok(ListSyncOutcome { joined: vec![], removed: vec![], keyed: vec![] });
         }
         // A cross-device sync that finds nothing is indistinguishable from one that
         // never ran, so every exit says why — this path is only ever debugged after
@@ -6874,11 +6902,11 @@ pub async fn sync_community_list<T: Transport + ?Sized>(transport: &T, bootstrap
                 // matters, and that shows up as "adopted nothing" anyway.
                 crate::log_debug!("[CommunityList] no fragments across {} relays", relays.len());
                 seed_community_list(transport).await;
-                return Ok(ListSyncOutcome { joined: vec![], removed: vec![] });
+                return Ok(ListSyncOutcome { joined: vec![], removed: vec![], keyed: vec![] });
             }
             Err(e) => {
                 crate::log_net_fail!("[CommunityList] fetch failed across {} relays: {e}", relays.len());
-                return Ok(ListSyncOutcome { joined: vec![], removed: vec![] });
+                return Ok(ListSyncOutcome { joined: vec![], removed: vec![], keyed: vec![] });
             }
         };
         // Every removal this device has made or read counts, whatever this copy says: one still
@@ -6941,14 +6969,27 @@ pub async fn sync_community_list<T: Transport + ?Sized>(transport: &T, bootstrap
         if invites_purged > 0 {
             crate::emit_event("community_invites_purged", &serde_json::json!({}));
         }
+        remember_listed(&list);
         let mut joined = Vec::new();
+        let mut keyed = Vec::new();
+        let mut behind = false;
         for entry in list.live_entries() {
             let Some(cid) = crate::simd::hex::hex_to_bytes_32_checked(&entry.community_id) else { continue };
             // Held under ANY protocol, not just v2: a protocol-scoped check would re-adopt
             // an id held under another protocol, fail verification (no v2 community at that
             // coordinate), and retry on EVERY sync pass, a warning flood plus a relay walk.
             if crate::db::community::community_exists(&crate::community::CommunityId(cid)).unwrap_or(false) {
-                continue; // already held
+                if let Ok(Some(held)) = crate::db::community::load_community_v2(&crate::community::CommunityId(cid)) {
+                    let held = match adopt_listed_keys(&held, &entry.current) {
+                        Some(now) => {
+                            keyed.push(now.clone());
+                            now
+                        }
+                        None => held,
+                    };
+                    behind |= list_lacks_keys(&held);
+                }
+                continue;
             }
             // The material IS a bundle; accept_bundle re-verifies the owner root, saves,
             // and seeds floors. NO Guestbook Join: this device is receiving keys the
@@ -6990,9 +7031,113 @@ pub async fn sync_community_list<T: Transport + ?Sized>(transport: &T, bootstrap
                 ),
             }
         }
-        Ok(ListSyncOutcome { joined, removed })
+        // This device holds keys the list lacks: put them where every other device reads.
+        if behind {
+            match transport.detached() {
+                Some(_) => republish_community_list_durable(None),
+                None => {
+                    if let Err(e) = republish_community_list(transport, None).await {
+                        crate::log_warn!("[CommunityList] recording held keys failed: {e}");
+                    }
+                }
+            }
+        }
+        Ok(ListSyncOutcome { joined, removed, keyed })
     })
     .await
+}
+
+/// Seat the Private Channel keys `listed` carries that `held` lacks or holds at an older epoch:
+/// a sibling device may have reached a channel this one never can, its rotations sealed under
+/// roots this device never held. The list is the account's own, so it stands as a delivery
+/// does; a key that fails to open the channel's seal at that epoch is not taken. Returns the
+/// community as saved when anything was seated.
+fn adopt_listed_keys(held: &CommunityV2, listed: &super::list::JoinMaterial) -> Option<CommunityV2> {
+    let cid_hex = crate::simd::hex::bytes_to_hex_32(&held.id().0);
+    if listed.community_id != cid_hex {
+        return None;
+    }
+    let mut seated = 0;
+    for l in &listed.channels {
+        let (Some(id), Some(key)) = (crate::simd::hex::hex_to_bytes_32_checked(&l.id), l.key.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked)) else { continue };
+        let Some(ch) = held.channel(&ChannelId(id)).filter(|c| c.private) else { continue };
+        let newer = l.epoch > ch.epoch.0 || (l.epoch == ch.epoch.0 && ch.key.is_none());
+        if !newer || !opens_seal_at(ch, &key, l.epoch) {
+            continue;
+        }
+        let taken = if ch.key.is_none() {
+            crate::db::community::seat_channel_key(&cid_hex, &l.id, l.epoch, &key)
+        } else {
+            crate::db::community::advance_channel_epoch(&cid_hex, &l.id, l.epoch, &key).map(|_| ())
+        };
+        match taken {
+            Ok(()) => seated += 1,
+            Err(e) => crate::log_warn!("[CommunityList] a listed channel key wasn't seated: {e}"),
+        }
+    }
+    if seated == 0 {
+        return None;
+    }
+    crate::log_info!("[CommunityList] {}: took {seated} private channel key(s) a sibling device holds", &cid_hex[..8]);
+    let mut now = crate::db::community::load_community_v2(held.id()).ok().flatten()?;
+    if unseal_held(&mut now) {
+        let _ = crate::db::community::save_community_v2(&now);
+    }
+    Some(now)
+}
+
+/// Whether `key` opens `ch`'s sealed metadata, when that seal is of `epoch`: a seal of another
+/// epoch can't say, and doesn't refuse.
+fn opens_seal_at(ch: &ChannelV2, key: &[u8; 32], epoch: u64) -> bool {
+    let Some(s) = ch.sealed.as_ref().filter(|s| s.epoch == epoch) else { return true };
+    let conv: Option<[u8; 32]> = channel_group_key(key, &ch.id, Epoch(epoch)).conv_key().as_bytes().try_into().ok();
+    let prev = s.prev.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked);
+    conv.is_some_and(|conv| control::parse_sealed_channel_meta(&s.raw).and_then(|parsed| control::open_sealed_channel_meta(&parsed, &conv, prev.as_ref())).is_some())
+}
+
+struct ListedKeys;
+/// Per community, the epoch of each Private Channel key the list was last read or written with.
+type Listed = std::sync::Mutex<Option<std::collections::HashMap<String, std::collections::HashMap<String, u64>>>>;
+
+fn remember_listed(list: &super::list::CommunityList) {
+    let map = list
+        .live_entries()
+        .into_iter()
+        .map(|e| (e.community_id.clone(), e.current.channels.iter().filter(|c| c.key.is_some()).map(|c| (c.id.clone(), c.epoch)).collect()))
+        .collect();
+    *crate::db::current_session().scoped::<ListedKeys, Listed>().lock().unwrap_or_else(|e| e.into_inner()) = Some(map);
+}
+
+/// Whether this device holds a Private Channel key the list, as last read, lacks or holds older.
+/// A community the list doesn't name yet is its join's to record.
+fn list_lacks_keys(community: &CommunityV2) -> bool {
+    let cache = crate::db::current_session().scoped::<ListedKeys, Listed>();
+    let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(listed) = guard.as_ref().and_then(|m| m.get(&crate::simd::hex::bytes_to_hex_32(&community.id().0))) else { return false };
+    community
+        .channels
+        .iter()
+        .filter(|c| c.private && c.key.is_some())
+        .any(|c| listed.get(&crate::simd::hex::bytes_to_hex_32(&c.id.0)).is_none_or(|e| *e < c.epoch.0))
+}
+
+struct ListKeysQueued;
+
+/// After a follow pass: record in the list any Private Channel key this device holds that the
+/// list lacks, so a device that starts later finds it. Queued at most once a minute.
+pub(crate) fn record_keys_if_listed_behind(community: &CommunityV2) {
+    if !list_lacks_keys(community) {
+        return;
+    }
+    let queued = crate::db::current_session().scoped::<ListKeysQueued, std::sync::Mutex<u64>>();
+    {
+        let mut at = queued.lock().unwrap_or_else(|e| e.into_inner());
+        if now_ms() < at.saturating_add(60_000) {
+            return;
+        }
+        *at = now_ms();
+    }
+    republish_community_list_durable(None);
 }
 
 // ── Control edition authoring (CORD-04 roles / CORD-02 §6 / CORD-03 §2) ──────
@@ -8390,11 +8535,13 @@ fn served_at(deliveries: &[rekey::AccessDelivery], member: &PublicKey, scope: re
 }
 
 struct MintedRotations;
-type MintedMap = std::sync::Mutex<std::collections::HashMap<([u8; 32], u64), std::sync::Arc<Vec<(PublicKey, Vec<rekey::RekeyBlob>)>>>>;
+type MintedMap = std::sync::Mutex<std::collections::HashMap<([u8; 32], u64), std::sync::Arc<Vec<Minted>>>>;
+/// A rotation's rotator, its blobs, and whether it is addressed under the current root.
+type Minted = (PublicKey, Vec<rekey::RekeyBlob>, bool);
 
 /// The complete rotations that minted a Channel's `epoch`, each as its rotator and blobs.
 /// A complete rotation never changes, so a found set is held for the session.
-async fn minting_rotations<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, channel: &ChannelId, epoch: Epoch) -> Result<std::sync::Arc<Vec<(PublicKey, Vec<rekey::RekeyBlob>)>>, String> {
+async fn minting_rotations<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, channel: &ChannelId, epoch: Epoch) -> Result<std::sync::Arc<Vec<Minted>>, String> {
     let cache = crate::db::current_session().scoped::<MintedRotations, MintedMap>();
     if let Some(held) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&(channel.0, epoch.0)) {
         return Ok(held.clone());
@@ -8405,7 +8552,7 @@ async fn minting_rotations<T: Transport + ?Sized>(transport: &T, community: &Com
         let group = channel_rekey_group_key(&root, channel, epoch);
         for r in rekey::collect_rotations(&fetch_rekey_chunks(transport, &community, &group).await?) {
             if r.is_complete() && r.new_epoch == epoch && matches!(r.scope, rekey::RekeyScope::Channel(c) if c.0 == channel.0) {
-                out.push((r.rotator, r.blobs));
+                out.push((r.rotator, r.blobs, root == community.community_root));
             }
         }
     }
@@ -8417,12 +8564,21 @@ async fn minting_rotations<T: Transport + ?Sized>(transport: &T, community: &Com
 }
 
 /// Whether an authorized one of `rotations` carried `member` a blob.
-fn rotation_carries(rotations: &[(PublicKey, Vec<rekey::RekeyBlob>)], authorized: &dyn Fn(&PublicKey) -> bool, member: &PublicKey, channel: &ChannelId, epoch: Epoch) -> bool {
+fn rotation_carries(rotations: &[Minted], authorized: &dyn Fn(&PublicKey) -> bool, member: &PublicKey, channel: &ChannelId, epoch: Epoch) -> bool {
+    carried_by(rotations.iter(), authorized, member, channel, epoch)
+}
+
+/// [`rotation_carries`], counting only a rotation addressed under the current root: one sealed
+/// under an earlier root is out of reach of every device of `member` that started after it.
+fn rotation_carries_reachably(rotations: &[Minted], authorized: &dyn Fn(&PublicKey) -> bool, member: &PublicKey, channel: &ChannelId, epoch: Epoch) -> bool {
+    carried_by(rotations.iter().filter(|r| r.2), authorized, member, channel, epoch)
+}
+
+fn carried_by<'a>(rotations: impl Iterator<Item = &'a Minted>, authorized: &dyn Fn(&PublicKey) -> bool, member: &PublicKey, channel: &ChannelId, epoch: Epoch) -> bool {
     let scope = rekey::RekeyScope::Channel(*channel);
     rotations
-        .iter()
-        .filter(|(rotator, _)| authorized(rotator))
-        .any(|(rotator, blobs)| rekey::find_my_blob(blobs, &rotator.to_bytes(), &member.to_bytes(), scope, epoch).is_some())
+        .filter(|(rotator, ..)| authorized(rotator))
+        .any(|(rotator, blobs, _)| rekey::find_my_blob(blobs, &rotator.to_bytes(), &member.to_bytes(), scope, epoch).is_some())
 }
 
 /// Deliver the key this device holds for `channel` to `recipients` on its access plane.
@@ -8820,24 +8976,31 @@ async fn access_duty_once<T: Transport + ?Sized>(transport: &T, community: &Comm
                     continue;
                 }
             }
+            let carried = |pk: &PublicKey| rotation_carries(&minted, &rotator_ok, pk, &ch.id, epoch);
             let unserved: Vec<PublicKey> = entitled
                 .into_iter()
                 .filter(|pk| {
-                    let carried = rotation_carries(&minted, &rotator_ok, pk, &ch.id, epoch);
-                    let cut = !carried
-                        && minted.iter().any(|(r, _)| rotator_ok(r))
+                    let cut = !carried(pk)
+                        && minted.iter().any(|(r, ..)| rotator_ok(r))
                         && (rotation_carries(&prior, &rotator_ok, pk, &ch.id, prev) || served_on_plane(&deliveries, pk, &ch.id, prev, &entitled_here));
-                    !carried && !cut && !served_on_plane(&deliveries, pk, &ch.id, epoch, &entitled_here)
+                    !rotation_carries_reachably(&minted, &rotator_ok, pk, &ch.id, epoch) && !cut && !served_on_plane(&deliveries, pk, &ch.id, epoch, &entitled_here)
                 })
                 .collect();
+            // Carried under an earlier root (a Refounding seals its channel keys under the root it
+            // retires): they hold this epoch, but a device of theirs that starts at the current
+            // root can't reach it, so it goes on the plane too. This epoch only, nothing more.
+            let (stranded, unserved): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| carried(pk));
             // With Read Message History they take this epoch and every past one this device can
             // read; without it, only a fresh epoch, so history starts where access did.
             let (readers, fresh): (Vec<PublicKey>, Vec<PublicKey>) = unserved.into_iter().partition(|pk| roster.reads_history(Some(&owner_hex), &pk.to_hex(), &chan, &[], &[]));
-            if !readers.is_empty() {
-                deliver_access(transport, community, &ch.id, &readers).await?;
-                deliver_history(transport, community, &ch.id, &readers).await?;
-                ledger.lock().unwrap_or_else(|e| e.into_inner()).extend(readers.iter().map(|pk| (ch.id.0, epoch.0, pk.to_bytes())));
-                done.delivered += readers.len();
+            if !readers.is_empty() || !stranded.is_empty() {
+                let to: Vec<PublicKey> = readers.iter().chain(&stranded).copied().collect();
+                deliver_access(transport, community, &ch.id, &to).await?;
+                if !readers.is_empty() {
+                    deliver_history(transport, community, &ch.id, &readers).await?;
+                }
+                ledger.lock().unwrap_or_else(|e| e.into_inner()).extend(to.iter().map(|pk| (ch.id.0, epoch.0, pk.to_bytes())));
+                done.delivered += to.len();
             }
             if !fresh.is_empty() && may_rotate && rekey_channel_at(transport, community, &ch.id, &rotation_roster(roster.clone(), &cid_hex), &[], &[], Some(epoch)).await? {
                 done.delivered += fresh.len();
@@ -8891,11 +9054,14 @@ pub async fn collect_access<T: Transport + ?Sized>(transport: &T, community: &Co
         let scope = rekey::RekeyScope::Channel(ch.id);
         // Only deliverers the channel lets in, and only an epoch the keyless walk has reached
         // or its next: a keyless channel seats whatever it adopts first, so neither a stale key
-        // nor one claimed far ahead may ever be on offer.
+        // nor one claimed far ahead may ever be on offer. Past that, only the epoch the
+        // channel is sealed at, with a key that opens the seal: a walk stranded behind
+        // rotations sealed under roots this device never held reaches no other way.
         let window = ch.epoch.0..=ch.epoch.0.saturating_add(1);
+        let sealed_at = ch.sealed.as_ref().map(|s| s.epoch);
         let deliveries: Vec<rekey::AccessDelivery> = read
             .into_iter()
-            .filter(|d| window.contains(&d.epoch.0))
+            .filter(|d| window.contains(&d.epoch.0) || Some(d.epoch.0) == sealed_at)
             .filter(|d| {
                 // A manager counts: the creator rule that may let them in is sealed from a keyless reader.
                 let h = d.deliverer.to_hex();
@@ -8913,6 +9079,9 @@ pub async fn collect_access<T: Transport + ?Sized>(transport: &T, community: &Co
             }
             for blob in mine {
                 if let Ok(key) = rekey::open_blob(&signer, &d.deliverer, scope, d.epoch, blob).await {
+                    if !window.contains(&d.epoch.0) && !opens_seal_at(ch, &key, d.epoch.0) {
+                        continue;
+                    }
                     crate::db::community::park_channel_key(&cid_hex, &chan, d.epoch.0, &key, &d.deliverer.to_hex())?;
                     parked += 1;
                     break;
@@ -22544,8 +22713,7 @@ mod tests {
     fn a_rebuild_keeps_what_it_read_but_does_not_hold_itself() {
         // A device behind its sibling — no key for a channel yet, an older key for
         // another — must not publish its smaller view one revision higher and erase
-        // what the sibling recorded. Only the same epoch's snapshot is merged: across
-        // a Refounding the read copy is a different snapshot.
+        // what the sibling recorded.
         let read = snap(2, 6, &[(0xA1, 3, Some(0xC3)), (0xA2, 1, Some(0xB2))]);
         let ours = rebuild_snapshot(snap(2, 0, &[(0xA1, 2, Some(0xC2))]), Some(&read));
         let a1 = ours.channels.iter().find(|c| c.id.starts_with("a1")).expect("still listed");
@@ -22557,8 +22725,24 @@ mod tests {
         staff.control_root = Some("e".repeat(64));
         assert_eq!(rebuild_snapshot(snap(2, 0, &[]), Some(&staff)).control_root, staff.control_root, "the staff key stays too");
 
-        let other_epoch = rebuild_snapshot(snap(3, 0, &[]), Some(&read));
-        assert!(other_epoch.channels.is_empty(), "a Refounding's snapshot is not merged with the epoch before it");
+        let mut staff_then = snap(2, 6, &[(0xA1, 3, Some(0xC3))]);
+        staff_then.control_root = Some("e".repeat(64));
+        let other_epoch = rebuild_snapshot(snap(3, 0, &[]), Some(&staff_then));
+        assert_eq!(other_epoch.control_root, None, "the staff key rolls with the root");
+        assert!(other_epoch.channels.iter().any(|c| c.id.starts_with("a1") && c.key.is_some()), "a channel key outlives a Refounding");
+    }
+
+    #[test]
+    fn a_device_at_an_older_root_adds_its_keys_to_the_newer_snapshot() {
+        let read = snap(3, 4, &[(0xA1, 2, Some(0xB2))]);
+        let ours = rebuild_snapshot(snap(2, 0, &[(0xA1, 1, Some(0xB1)), (0xA2, 1, Some(0xC1))]), Some(&read));
+        assert_eq!(ours.root_epoch, 3, "the later root's snapshot stands");
+        let a1 = ours.channels.iter().find(|c| c.id.starts_with("a1")).unwrap();
+        assert_eq!((a1.epoch, a1.key.as_deref().map(|k| &k[..2])), (2, Some("b2")), "never an older key over a newer one");
+        assert!(ours.channels.iter().any(|c| c.id.starts_with("a2") && c.key.is_some()), "our key it lacked is added");
+        assert_eq!(ours.rev, 5);
+        let seed = rebuild_seed(snap(1, 0, &[]), Some(&snap(2, 4, &[(0xA1, 1, Some(0xB1))])));
+        assert!(seed.root_epoch == 1 && seed.channels.is_empty(), "the seed keeps its own root, unmerged");
     }
 
     #[tokio::test]
@@ -22631,6 +22815,122 @@ mod tests {
         let entry = list_entry_of(&fetch_fragments(&relay, &list_read_relays(&[]).await).await.unwrap().unwrap().list, &community);
         let sibling = crate::simd::hex::bytes_to_hex_32(&[0x5A; 32]);
         assert!(entry.current.channels.iter().any(|c| c.id == sibling && c.key.is_some()), "the sibling's key survives our republish");
+    }
+
+    /// `community` as a device that holds `channel` without its key, or the staff key, lists it.
+    fn listed_without(community: &CommunityV2, channel: &ChannelId) -> super::super::list::CommunityListEntry {
+        let mut view = community.clone();
+        view.control_root = None;
+        if let Some(ch) = view.channels.iter_mut().find(|c| c.id == *channel) {
+            ch.key = None;
+        }
+        listed(&view, now_ms() - 60_000)
+    }
+
+    #[tokio::test]
+    async fn a_new_device_takes_a_private_key_a_sibling_holds_past_a_refounding() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let held = |c: &CommunityV2| crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+        let x = create_community(&bed.relay, "Keys", bed.relays.clone(), None).await.unwrap();
+        let devs = create_private_channel(&bed.relay, &held(&x), "Devs").await.unwrap();
+        // The Refounding seals the channel's next key under the root it retires.
+        let x = refound_community(&bed.relay, &held(&x), &[]).await.unwrap();
+        let key = held(&x).channel(&devs).unwrap().key.expect("the owner holds it");
+        // A device that never held the channel wrote the list at the new root.
+        publish_remote_list(&bed.relay, &owner.keys, &bed.relays, vec![listed_without(&held(&x), &devs)], vec![], now_ms() / 1000 + 5).await;
+
+        let device = Actor { keys: owner.keys.clone(), account: account_name(71_000 + (now_ms() % 1_000) as u32) };
+        bed.swap_to(&device);
+        assert_eq!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().joined.len(), 1);
+        follow_control(&bed.relay, &held(&x)).await.unwrap();
+        follow_rekeys(&bed.relay, &held(&x), &crate::db::current_session()).await.unwrap();
+        assert!(held(&x).channel(&devs).is_some_and(|c| c.private && c.key.is_none()), "the walk can't reach a key sealed under a root this device never held");
+
+        // The sibling holding it puts it back in the list...
+        bed.swap_to(&owner);
+        sync_community_list(&bed.relay, &bed.relays).await.unwrap();
+        let entry = list_entry_of(&fetch_fragments(&bed.relay, &list_read_relays(&bed.relays).await).await.unwrap().unwrap().list, &x);
+        let devs_hex = crate::simd::hex::bytes_to_hex_32(&devs.0);
+        assert!(entry.current.channels.iter().any(|c| c.id == devs_hex && c.key.is_some()), "the holder records what the list lacks");
+
+        // ...and the new device takes it, for a community it already holds.
+        bed.swap_to(&device);
+        let out = sync_community_list(&bed.relay, &bed.relays).await.unwrap();
+        assert_eq!(out.keyed.len(), 1, "said so");
+        let ch = held(&x).channel(&devs).cloned().unwrap();
+        assert_eq!((ch.key, ch.epoch), (Some(key), Epoch(2)));
+        assert_eq!(ch.name, "Devs", "and its seal opens");
+        assert!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.is_empty(), "taken once");
+    }
+
+    #[tokio::test]
+    async fn a_listed_key_that_does_not_open_the_seal_is_not_taken() {
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let held = |c: &CommunityV2| crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+        let x = create_community(&bed.relay, "Junk", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &x, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &x).await.unwrap();
+        let devs = create_private_channel(&bed.relay, &held(&x), "Devs").await.unwrap();
+        let mut wrong = held(&x);
+        wrong.channels.iter_mut().find(|c| c.id == devs).unwrap().key = Some([0x13; 32]);
+        publish_remote_list(&bed.relay, &owner.keys, &bed.relays, vec![listed_without(&held(&x), &devs)], vec![], now_ms() / 1000 + 5).await;
+        let device = Actor { keys: owner.keys.clone(), account: account_name(72_000 + (now_ms() % 1_000) as u32) };
+        bed.swap_to(&device);
+        sync_community_list(&bed.relay, &bed.relays).await.unwrap();
+        follow_control(&bed.relay, &held(&x)).await.unwrap();
+        publish_remote_list(&bed.relay, &owner.keys, &bed.relays, vec![listed(&wrong, now_ms() - 60_000)], vec![], now_ms() / 1000 + 10).await;
+        assert!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.is_empty());
+        assert!(held(&x).channel(&devs).unwrap().key.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_member_device_born_after_a_refounding_is_delivered_its_stranded_key() {
+        let (bed, owner, member) = TestBed::new();
+        let held = |c: &CommunityV2| crate::db::community::load_community_v2(c.id()).unwrap().unwrap();
+        bed.swap_to(&owner);
+        let x = create_community(&bed.relay, "Stranded", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &x, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &x).await.unwrap();
+        let role = create_role_v2(&bed.relay, &held(&x), "Member", 0, 0).await.unwrap();
+        set_member_roles(&bed.relay, &held(&x), &member.keys.public_key(), vec![role]).await.unwrap();
+        send_direct_invite(&bed.relay, &held(&x), &member.keys.public_key(), None, None).await.unwrap();
+        bed.swap_to(&member);
+        accept_direct_invite(&bed.relay, &fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await).await.unwrap();
+        bed.swap_to(&owner);
+        let devs = create_private_channel(&bed.relay, &held(&x), "Devs").await.unwrap();
+        grant_channel_access(&bed.relay, &held(&x), &devs, &member.keys.public_key()).await.unwrap();
+        follow_control(&bed.relay, &held(&x)).await.unwrap();
+        let x = refound_community(&bed.relay, &held(&x), &[]).await.unwrap();
+        let key = held(&x).channel(&devs).unwrap().key.unwrap();
+
+        // A device of the member's that starts at the new root, from a list without the key.
+        let device = Actor { keys: member.keys.clone(), account: account_name(73_000 + (now_ms() % 1_000) as u32) };
+        bed.swap_to(&device);
+        publish_remote_list(&bed.relay, &member.keys, &bed.relays, vec![listed_without(&held_as_owner_view(&bed, &owner, &device, &x), &devs)], vec![], now_ms() / 1000 + 5).await;
+        sync_community_list(&bed.relay, &bed.relays).await.unwrap();
+        follow_control(&bed.relay, &held(&x)).await.unwrap();
+        follow_rekeys(&bed.relay, &held(&x), &crate::db::current_session()).await.unwrap();
+        assert!(held(&x).channel(&devs).unwrap().key.is_none(), "stranded behind a rotation sealed under the retired root");
+
+        bed.swap_to(&owner);
+        assert!(access_duty(&bed.relay, &held(&x)).await.unwrap().delivered >= 1, "the holder serves whoever only a retired root's rotation carried");
+        assert_eq!(access_duty(&bed.relay, &held(&x)).await.unwrap().delivered, 0, "once");
+
+        bed.swap_to(&device);
+        assert_eq!(collect_access(&bed.relay, &held(&x)).await.unwrap(), 1, "taken past the walk's reach: it opens the seal");
+        assert_eq!(absorb_parked_channel_keys(&held(&x), &crate::db::current_session()).len(), 1);
+        let ch = held(&x).channel(&devs).cloned().unwrap();
+        assert_eq!((ch.key, ch.epoch, ch.name.as_str()), (Some(key), Epoch(2), "Devs"));
+    }
+
+    /// The owner's view of `community` with no staff secret, read on the owner's device and back.
+    fn held_as_owner_view(bed: &TestBed, owner: &Actor, back: &Actor, community: &CommunityV2) -> CommunityV2 {
+        bed.swap_to(owner);
+        let view = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        bed.swap_to(back);
+        view
     }
 
     /// Aggregate fetches answer from the healthy relay; asked alone, the dead

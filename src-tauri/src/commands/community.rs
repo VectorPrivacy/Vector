@@ -378,6 +378,9 @@ pub(crate) async fn ingest_v2_community_list_update() {
         teardown_community_records(community_id, channel_ids).await;
         vector_core::emit_event("community_kicked", &serde_json::json!({ "community_id": community_id }));
     }
+    for c in &outcome.keyed {
+        vector_core::community::v2::realtime::enqueue_follow(c.id());
+    }
     let joined = outcome.joined;
     // Joining retires any parked invite for that community — otherwise the list shows an
     // "accept/decline" row above the community you are already in, including one accepted on

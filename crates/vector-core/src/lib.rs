@@ -6430,7 +6430,7 @@ impl VectorCore {
             if let Ok(outcome) = v2::sync_community_list(&transport, &bootstrap).await {
                 // Headless: core already dropped the rows; a GUI shell additionally clears the
                 // chat rows + STATE via `removed` (see `ListSyncOutcome`).
-                let joined = outcome.joined;
+                let joined: Vec<_> = outcome.joined.into_iter().chain(outcome.keyed).collect();
                 for c in &joined {
                     if community::v2::realtime::follow_worker_running() {
                         community::v2::realtime::enqueue_follow(c.id());
