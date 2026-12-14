@@ -212,7 +212,7 @@ impl FilePreview {
     }
 
     fn clip_key(&self) -> String {
-        format!("fp:{}", self.path.display())
+        format!("{}{}", crate::video::CARD, self.path.display())
     }
 
     /// `.file-preview-video`: the clip, sized as a picture would be.
@@ -267,6 +267,10 @@ impl FilePreview {
         let key = self.clip_key();
         let due = {
             let mut m = media.borrow_mut();
+            // Filling the window, the app draws and ticks it.
+            if m.videos.full.as_ref().is_some_and(|(att, _)| *att == key) {
+                return;
+            }
             let due = m.videos.tick_where(Some(&key));
             for old in std::mem::take(&mut m.videos.retired) {
                 let _ = window.drop_image(old.clone());
