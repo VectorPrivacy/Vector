@@ -23,10 +23,10 @@ fn code(g: &str) -> String {
         .join("-")
 }
 
-/// The twemoji asset for `g`, if it is an emoji twemoji draws.
+/// The twemoji asset for `g`, if it is an emoji twemoji draws. Anything newer than the set (a new
+/// codepoint or ZWJ sequence) is `None`, and stays text for the OS emoji font to draw whole.
 pub fn twemoji(g: &str) -> Option<SharedString> {
-    let mut chars = g.chars();
-    let first = chars.next()?;
+    let first = g.chars().next()?;
     if is_text_symbol(first) {
         return None;
     }
@@ -35,12 +35,7 @@ pub fn twemoji(g: &str) -> Option<SharedString> {
         return None;
     }
     let name = code(g);
-    if NAMES.contains(&name) {
-        return Some(format!("twemoji/{name}.svg").into());
-    }
-    // A sequence twemoji lacks still draws its base.
-    let base = code(&first.to_string());
-    (chars.next().is_some() && NAMES.contains(&base)).then(|| format!("twemoji/{base}.svg").into())
+    NAMES.contains(&name).then(|| format!("twemoji/{name}.svg").into())
 }
 
 /// ©, ® and ™, drawn as plain symbols in the text's own font and colour: Twemoji draws them
@@ -405,6 +400,15 @@ mod tests {
             assert_eq!(twemoji(g), None);
         }
         assert!(twemoji("\u{2764}\u{fe0f}").is_some());
+    }
+
+    #[test]
+    fn emoji_the_set_lacks_stay_text_whole() {
+        // A future codepoint, and a ZWJ sequence of known parts that twemoji has no art for.
+        assert_eq!(twemoji("\u{10fffd}"), None);
+        assert_eq!(twemoji("\u{1f469}\u{200d}\u{1f680}\u{200d}\u{1f9ff}"), None);
+        assert!(twemoji("\u{1f469}").is_some());
+        assert_eq!(only_emoji_count("\u{1f469}\u{200d}\u{1f680}\u{200d}\u{1f9ff}"), None);
     }
 
     #[test]

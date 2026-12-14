@@ -463,7 +463,11 @@ fn embed(spot: &Spot, i: usize, e: &Embed) -> AnyElement {
 fn emoji(spot: &Spot, e: &Emoji, size: f32) -> Option<AnyElement> {
     match e.url.as_deref() {
         Some(u) => picture(spot, u, size, size, 2.).filter(|_| spot.pictures),
-        None => crate::emoji::twemoji(&e.name).map(|src| img(src).size(px(size)).flex_shrink_0().into_any_element()),
+        None => Some(match crate::emoji::twemoji(&e.name) {
+            Some(src) => img(src).size(px(size)).flex_shrink_0().into_any_element(),
+            None if e.name.is_empty() => return None,
+            None => div().flex_shrink_0().text_size(px(size * 0.85)).child(e.name.to_string()).into_any_element(),
+        }),
     }
 }
 
