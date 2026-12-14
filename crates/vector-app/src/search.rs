@@ -2354,7 +2354,7 @@ mod tests {
             plain("say ", &look),
             Atom::Text { text: "hel".into(), look: bold, kind: Kind::Plain },
             plain("lo world", &look),
-            Atom::Image { src: gpui::ImageSource::from(std::path::PathBuf::from("x.png")), size: 14., drop: 2., tip: None, alt: ":x:".into() },
+            Atom::Image { src: gpui::ImageSource::from(std::path::PathBuf::from("x.png")), size: 14., drop: 2., tip: None, alt: ":x:".into(), emoji: false },
         ];
         let out = window(atoms, &["hello".into()], &look, false);
         assert_eq!(text(&out), "say hello world<img>");

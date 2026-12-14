@@ -184,6 +184,8 @@ pub enum Atom {
         tip: Option<Tip>,
         /// What a copy of the selection writes in its place: the emoji or its `:shortcode:`.
         alt: SharedString,
+        /// An emoji in a message: named on hover, and a press opens its card.
+        emoji: bool,
     },
     /// Fixed space that never breaks from what follows (an inline box's margin).
     Gap(f32),
@@ -278,6 +280,8 @@ pub enum Target {
     Mention(SharedString),
     Action(SharedString),
     Seek(u32),
+    /// An emoji in a message: its `:shortcode:` or the character.
+    Emoji(SharedString),
 }
 
 pub type OnClick = Rc<dyn Fn(Target, &mut Window, &mut App)>;
@@ -1417,11 +1421,13 @@ impl Element for Inline {
                         size: sz,
                         drop,
                         tip,
-                        ..
+                        alt,
+                        emoji,
                     } => {
                         let pic = img(src.clone());
                         let pic = if self.held { pic.face() } else { pic };
                         let pic = gpui::StyledImage::object_fit(pic.size(px(*sz)).aspect_ratio(1.), gpui::ObjectFit::Contain);
+                        let named = *emoji && !alt.is_empty();
                         let mut el = match tip.clone() {
                             Some(tip) => div()
                                 .id(ElementId::Name(format!("inline-{salt}-tip-{li}-{k}").into()))
@@ -1431,9 +1437,24 @@ impl Element for Inline {
                                 .tooltip(move |w, cx| crate::kit::tooltip(tip.text())(w, cx))
                                 .child(pic)
                                 .into_any_element(),
+                            None if named => {
+                                let alt = alt.clone();
+                                div()
+                                    .id(ElementId::Name(format!("inline-{salt}-emoji-{li}-{k}").into()))
+                                    .size(px(*sz))
+                                    .tooltip(crate::kit::tooltip_lazy(move || crate::emoji::hover_name(&alt).unwrap_or_default()))
+                                    .child(pic)
+                                    .into_any_element()
+                            }
                             None => pic.into_any_element(),
                         };
                         let origin = bounds.origin + point(px(p.x), px(line.baseline - line.sink + drop - sz));
+                        if named && self.on_click.is_some() {
+                            hits.push((
+                                window.insert_hitbox(Bounds::new(origin, size(px(*sz), px(*sz))), HitboxBehavior::Normal),
+                                Target::Emoji(alt.clone()),
+                            ));
+                        }
                         el.prepaint_as_root(
                             origin,
                             size(px(*sz), px(*sz)).map(Into::into),
@@ -1803,6 +1824,7 @@ pub fn emoji_line(text: &str, look: Look, emoji: f32, drop: f32) -> Inline {
                     drop,
                     tip: None,
                     alt: g.to_string().into(),
+                    emoji: false,
                 });
             }
             None => run.push_str(g),

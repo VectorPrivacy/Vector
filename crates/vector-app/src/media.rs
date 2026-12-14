@@ -698,6 +698,17 @@ impl Media {
         }
     }
 
+    /// A custom emoji drawn large, in a box of `pt` points: the full-size decode when held, else
+    /// one at the box's own pixels.
+    pub fn custom_big(&mut self, url: &str, pt: f32) -> Custom {
+        if let Some(c @ Custom::Ready(_)) = self.custom.get(url) {
+            let c = c.clone();
+            self.used.insert((3, url.to_string()), web_time::Instant::now());
+            return c;
+        }
+        self.custom_text(url, pt)
+    }
+
     /// Whether a custom emoji failed to load, at any size.
     pub fn custom_missing(&self, url: &str) -> bool {
         // i18n-exempt: cache key

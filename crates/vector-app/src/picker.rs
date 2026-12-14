@@ -1465,6 +1465,12 @@ impl EmojiPicker {
         recents.into_iter().map(|(c, _)| c).collect()
     }
 
+    /// The equipped pack a custom emoji belongs to, by the URL a message carries: (id, title).
+    pub fn pack_with(&self, url: &str) -> Option<(String, SharedString)> {
+        let pack = self.packs.iter().filter(|p| !p.dead()).find(|p| p.emojis.iter().any(|e| e.url == url))?;
+        Some((pack.id.clone(), pack.title.clone().into()))
+    }
+
     /// A stock emoji by its character.
     pub fn stock(ch: &str) -> Option<&'static Emoji> {
         emoji::by_char(ch)
