@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use gpui::{Bounds, NativeView, ScaledPixels};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{class, msg_send};
+use objc2::msg_send;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 /// `NSWindowBelow`.
@@ -19,62 +19,84 @@ pub(crate) struct NativeViews {
     shown: Vec<NativeView>,
 }
 
-impl NativeViews {
-    /// Takes `view` from wherever it is into the window's content view, just under `host`.
-    pub(crate) fn attach(&mut self, id: u32, view: *mut c_void, host: &AnyObject) {
-        // SAFETY: the caller hands an NSView it keeps alive until detach; we hold a retain too.
-        let Some(view) = (unsafe { Retained::retain(view.cast::<AnyObject>()) }) else { return };
-        unsafe {
-            let content: *mut AnyObject = msg_send![host, superview];
-            if content.is_null() {
-                return;
-            }
-            let _: () = msg_send![&*view, setHidden: Bool::YES];
-            let _: () = msg_send![&*view, removeFromSuperview];
-            let _: () = msg_send![&*view, setAutoresizingMask: 0usize];
-            let _: () = msg_send![content, addSubview: &*view, positioned: BELOW, relativeTo: host];
-        }
-        self.views.insert(id, view);
-    }
+/// The AppKit half of a change to the native views, run with the window's state unlocked: AppKit
+/// calls back into the window's view (hit tests, drag regions), which lock it.
+#[must_use]
+pub(crate) enum NativeCalls {
+    Attach(Retained<AnyObject>),
+    Detach(Retained<AnyObject>),
+    /// Each view and the hole it moves to, in device pixels; `None` hides it.
+    Place(Vec<(Retained<AnyObject>, Option<Bounds<ScaledPixels>>)>, f32),
+}
 
-    pub(crate) fn detach(&mut self, id: u32) {
-        if let Some(view) = self.views.remove(&id) {
-            unsafe {
-                let _: () = msg_send![&*view, setHidden: Bool::YES];
-                let _: () = msg_send![&*view, removeFromSuperview];
-            }
-        }
-        self.shown.retain(|v| v.id != id);
-    }
-
-    /// Moves each view to its hole and hides those with none. Whether any shows.
-    pub(crate) fn set(&mut self, views: &[NativeView], scale: f32, host: &AnyObject) -> bool {
-        self.shown = views.iter().filter(|v| self.views.contains_key(&v.id)).cloned().collect();
+impl NativeCalls {
+    pub(crate) fn run(self, host: &AnyObject) {
+        // SAFETY: on the main thread; `host` is the window's own view, and each view is retained.
         unsafe {
-            let content: *mut AnyObject = msg_send![host, superview];
-            let size: NSRect = if content.is_null() { NSRect::ZERO } else { msg_send![content, bounds] };
-            let flipped: Bool = if content.is_null() { Bool::NO } else { msg_send![content, isFlipped] };
-            let _: () = msg_send![class!(CATransaction), begin];
-            let _: () = msg_send![class!(CATransaction), setDisableActions: Bool::YES];
-            for (id, view) in &self.views {
-                match self.shown.iter().find(|v| v.id == *id) {
-                    Some(v) => {
-                        let s = f64::from(scale.max(0.5));
-                        let (x, y) = (f64::from(v.bounds.origin.x.0) / s, f64::from(v.bounds.origin.y.0) / s);
-                        let (w, h) = (f64::from(v.bounds.size.width.0) / s, f64::from(v.bounds.size.height.0) / s);
+            match self {
+                Self::Attach(view) => {
+                    let content: *mut AnyObject = msg_send![host, superview];
+                    if content.is_null() {
+                        return;
+                    }
+                    let _: () = msg_send![&*view, setHidden: Bool::YES];
+                    let _: () = msg_send![&*view, removeFromSuperview];
+                    let _: () = msg_send![&*view, setAutoresizingMask: 0usize];
+                    let _: () = msg_send![content, addSubview: &*view, positioned: BELOW, relativeTo: host];
+                }
+                Self::Detach(view) => {
+                    let _: () = msg_send![&*view, setHidden: Bool::YES];
+                    let _: () = msg_send![&*view, removeFromSuperview];
+                }
+                Self::Place(views, scale) => {
+                    let content: *mut AnyObject = msg_send![host, superview];
+                    let size: NSRect = if content.is_null() { NSRect::ZERO } else { msg_send![content, bounds] };
+                    let flipped: Bool = if content.is_null() { Bool::NO } else { msg_send![content, isFlipped] };
+                    // No transaction of our own: committing one runs AppKit's display cycle at once,
+                    // inside this frame's present. The run loop turn's commits these moves.
+                    crate::media_layers::unanimated();
+                    let s = f64::from(scale.max(0.5));
+                    for (view, hole) in views {
+                        let Some(b) = hole else {
+                            let _: () = msg_send![&*view, setHidden: Bool::YES];
+                            continue;
+                        };
+                        let (x, y) = (f64::from(b.origin.x.0) / s, f64::from(b.origin.y.0) / s);
+                        let (w, h) = (f64::from(b.size.width.0) / s, f64::from(b.size.height.0) / s);
                         let y = if flipped.as_bool() { y } else { size.size.height - y - h };
                         let frame = NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
-                        let _: () = msg_send![&**view, setFrame: frame];
-                        let _: () = msg_send![&**view, setHidden: Bool::NO];
-                    }
-                    None => {
-                        let _: () = msg_send![&**view, setHidden: Bool::YES];
+                        let _: () = msg_send![&*view, setFrame: frame];
+                        let _: () = msg_send![&*view, setHidden: Bool::NO];
                     }
                 }
             }
-            let _: () = msg_send![class!(CATransaction), commit];
         }
-        !self.shown.is_empty()
+    }
+}
+
+impl NativeViews {
+    /// Takes `view` from wherever it is into the window's content view, just under its own.
+    pub(crate) fn attach(&mut self, id: u32, view: *mut c_void) -> Option<NativeCalls> {
+        // SAFETY: the caller hands an NSView it keeps alive until detach; we hold a retain too.
+        let view = unsafe { Retained::retain(view.cast::<AnyObject>()) }?;
+        self.views.insert(id, view.clone());
+        Some(NativeCalls::Attach(view))
+    }
+
+    pub(crate) fn detach(&mut self, id: u32) -> Option<NativeCalls> {
+        self.shown.retain(|v| v.id != id);
+        self.views.remove(&id).map(NativeCalls::Detach)
+    }
+
+    /// Moves each view to its hole and hides those with none.
+    pub(crate) fn set(&mut self, views: &[NativeView], scale: f32) -> NativeCalls {
+        self.shown = views.iter().filter(|v| self.views.contains_key(&v.id)).cloned().collect();
+        let moves = self
+            .views
+            .iter()
+            .map(|(id, view)| (view.clone(), self.shown.iter().find(|v| v.id == *id).map(|v| v.bounds)))
+            .collect();
+        NativeCalls::Place(moves, scale)
     }
 
     /// Whether a press at `at` (device pixels from the window's top left) is a native view's:

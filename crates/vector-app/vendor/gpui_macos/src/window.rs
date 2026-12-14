@@ -2338,17 +2338,25 @@ impl PlatformWindow for MacWindow {
 
     fn attach_native_view(&self, id: u32, view: *mut c_void) {
         let mut this = self.0.lock();
-        let host = this.native_view;
-        // SAFETY: the window's own view lives as long as its state.
-        this.native.attach(id, view, unsafe { host.as_ref() });
+        let (calls, host) = (this.native.attach(id, view), this.native_view);
+        drop(this);
+        if let Some(calls) = calls {
+            // SAFETY: the window's own view lives as long as its state.
+            calls.run(unsafe { host.as_ref() });
+        }
     }
 
     fn detach_native_view(&self, id: u32) {
         let mut this = self.0.lock();
-        this.native.detach(id);
+        let (calls, host) = (this.native.detach(id), this.native_view);
         if !this.native.any() {
             let opaque = this.background_appearance == WindowBackgroundAppearance::Opaque;
             this.renderer.update_transparency(!opaque);
+        }
+        drop(this);
+        if let Some(calls) = calls {
+            // SAFETY: the window's own view lives as long as its state.
+            calls.run(unsafe { host.as_ref() });
         }
     }
 
@@ -2356,11 +2364,14 @@ impl PlatformWindow for MacWindow {
         let mut this = self.0.lock();
         let scale = this.scale_factor();
         let host = this.native_view;
-        // SAFETY: the window's own view lives as long as its state.
-        let any = this.native.set(views, scale, unsafe { host.as_ref() });
+        let calls = this.native.set(views, scale);
         // The holes show what is under the layer only while it is not opaque.
         let opaque = this.background_appearance == WindowBackgroundAppearance::Opaque;
+        let any = this.native.any();
         this.renderer.update_transparency(!opaque || any);
+        drop(this);
+        // SAFETY: the window's own view lives as long as its state.
+        calls.run(unsafe { host.as_ref() });
     }
 
     fn show_media_frame_keyed(&self, id: u64, key: u64, frame: gpui::MediaFrame<'_>) {
