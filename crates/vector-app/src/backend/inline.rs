@@ -10,9 +10,28 @@ const MAX_BYTES: usize = 1024 * 1024 * 1024;
 static DOWNLOADS: LazyLock<tokio::sync::Semaphore> =
     LazyLock::new(|| tokio::sync::Semaphore::new(4));
 
-/// The format the bytes are, judged by them alone.
+/// The format the bytes are, judged by them alone; "mp4" is a GIFverse clip (`clip`).
 pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
-    crate::formats::sniff(bytes)
+    crate::formats::sniff(bytes).or_else(|| clip(bytes).then_some("mp4"))
+}
+
+const GIFVERSE: &str = "https://gifverse.net/media/";
+/// GIFverse's own encodes of an `original.gif`, smallest first.
+const CLIP_VARIANTS: [&str; 2] = ["video.av1", "video.mp4"];
+
+/// ISO base media with a movie box: what the service's clips are.
+pub fn clip(bytes: &[u8]) -> bool {
+    use crate::heif::Boxes;
+    let Some(([b'f', b't', b'y', b'p'], body)) = Boxes(bytes).next() else { return false };
+    body.len() >= 4
+        && [b"isom", b"iso2", b"mp41", b"mp42"].iter().any(|b| &body[..4] == &b[..])
+        && Boxes(bytes).any(|(k, _)| &k == b"moov")
+}
+
+/// The id of a GIFverse `original.gif` link, which has smaller encodes of the same animation.
+fn gifverse_id(url: &str) -> Option<&str> {
+    let id = url.strip_prefix(GIFVERSE)?.strip_suffix("/original.gif")?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(id)
 }
 
 fn cache_dir() -> Option<PathBuf> {
@@ -30,8 +49,9 @@ fn cache_stem(url: &str) -> String {
 
 fn kept(url: &str) -> Option<PathBuf> {
     let (dir, stem) = (cache_dir()?, cache_stem(url));
-    crate::formats::SNIFFED
+    ["mp4"]
         .iter()
+        .chain(crate::formats::SNIFFED)
         .map(|e| dir.join(format!("{stem}.{e}")))
         .find(|p| vector_core::vcache::readable(p))
 }
@@ -44,6 +64,11 @@ fn progress(url: &str, pct: i64) {
 }
 
 async fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    fetch_for(url, url).await
+}
+
+/// `url`'s bytes, their progress reported against the link `shown` that asked.
+async fn fetch_for(url: &str, shown: &str) -> Result<Vec<u8>, String> {
     let timeout = vector_core::net::tor_http_timeout(std::time::Duration::from_secs(10));
     let client = vector_core::net::build_http_client_with_options(
         Some(timeout),
@@ -75,7 +100,7 @@ async fn fetch(url: &str) -> Result<Vec<u8>, String> {
             let pct = (body.len() as u64 * 100 / t).min(100) as i64;
             if pct > last {
                 last = pct;
-                progress(url, pct);
+                progress(shown, pct);
             }
         }
     }
@@ -100,6 +125,50 @@ pub async fn held_image(url: &str) -> Option<Vec<u8>> {
         .flatten()
 }
 
+/// A GIFverse link's smaller encode that this build plays; `None` for any other link, or when
+/// none is there to fetch or won't open, and the GIF itself is fetched.
+#[cfg(feature = "video")]
+async fn smaller(url: &str) -> Option<Vec<u8>> {
+    let id = gifverse_id(url)?;
+    for variant in CLIP_VARIANTS {
+        let Ok(bytes) = fetch_for(&format!("{GIFVERSE}{id}/{variant}"), url).await else { continue };
+        let bytes = std::sync::Arc::new(bytes);
+        let held = bytes.clone();
+        let opens = clip(&bytes)
+            && vector_core::rt::spawn_blocking(move || crate::video::Sequence::open(held.to_vec()).is_some())
+                .await
+                .ok()?;
+        if opens {
+            return std::sync::Arc::try_unwrap(bytes).ok();
+        }
+    }
+    None
+}
+
+#[cfg(not(feature = "video"))]
+async fn smaller(_: &str) -> Option<Vec<u8>> {
+    None
+}
+
+/// A GIFverse link's GIF itself, after its smaller encode failed to play: replaces that encode in the cache.
+pub async fn original(url: String) -> Option<Vec<u8>> {
+    gifverse_id(&url)?;
+    let _permit = DOWNLOADS.acquire().await.ok()?;
+    let bytes = fetch(&url).await.ok()?;
+    (crate::formats::sniff(&bytes)? == "gif").then_some(())?;
+    if cfg!(not(target_family = "wasm")) && vector_core::media::keep_media() {
+        if let Some(dir) = cache_dir() {
+            let stem = cache_stem(&url);
+            let _ = std::fs::remove_file(dir.join(format!("{stem}.mp4")));
+            let (path, keep) = (dir.join(format!("{stem}.gif")), bytes.clone());
+            vector_core::rt::spawn_blocking(move || vector_core::vcache::write(&path, &keep)).await.ok();
+        }
+    } else {
+        let _ = vector_core::media::ram::insert(vector_core::media::url_key("inline-image", &url), bytes.clone(), "image/gif");
+    }
+    Some(bytes)
+}
+
 /// The picture a message links to, as bytes ready to decode, or `None` when it isn't one.
 pub async fn image(url: String) -> Option<Vec<u8>> {
     if !url.to_ascii_lowercase().starts_with("https://")
@@ -112,8 +181,14 @@ pub async fn image(url: String) -> Option<Vec<u8>> {
     }
     let held = vector_core::media::url_key("inline-image", &url);
     let _permit = DOWNLOADS.acquire().await.ok()?;
-    let bytes = fetch(&url).await.ok()?;
-    let mut ext = sniff(&bytes)?;
+    let (bytes, mut ext) = match smaller(&url).await {
+        Some(bytes) => (bytes, "mp4"),
+        None => {
+            let bytes = fetch(&url).await.ok()?;
+            let ext = crate::formats::sniff(&bytes)?;
+            (bytes, ext)
+        }
+    };
     // An SVG is kept as the pixels it draws.
     let bytes = if ext == "svg" {
         ext = "png";

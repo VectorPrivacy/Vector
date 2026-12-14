@@ -138,7 +138,7 @@ const PX: &str = "\u{0}px";
 
 /// The box a linked picture is decoded to fit, in device pixels: its row draws it no larger than
 /// a wide bubble by 400 points at 2x. The viewer reads its own full-size copy.
-const LINKED_MAX: (u32, u32) = (1600, 800);
+pub(crate) const LINKED_MAX: (u32, u32) = (1600, 800);
 
 struct Want {
     key: String,
@@ -947,9 +947,21 @@ pub fn pump<V: 'static>(
             let decoded = match bytes {
                 Some(b) => {
                     let ext = crate::backend::inline::sniff(&b).unwrap_or("png");
-                    cx.background_executor()
+                    let clip = ext == "mp4";
+                    let pic = cx
+                        .background_executor()
                         .spawn(async move { decode_linked(b, ext) })
-                        .await
+                        .await;
+                    // A clip that won't play gives way to the GIF it came from.
+                    if pic.is_none() && clip {
+                        let gif = crate::backend::run(crate::backend::inline::original(url.clone())).await.ok().flatten();
+                        match gif {
+                            Some(g) => cx.background_executor().spawn(async move { decode_linked(g, "gif") }).await,
+                            None => None,
+                        }
+                    } else {
+                        pic
+                    }
                 }
                 None => None,
             };
@@ -1320,7 +1332,7 @@ fn streamable(bytes: &Arc<Vec<u8>>) -> Option<(u32, u32, usize)> {
         return Some((w, h, count));
     }
     #[cfg(feature = "video")]
-    if crate::heif::sniff(bytes) && crate::heif::has_track(bytes) {
+    if (crate::heif::sniff(bytes) && crate::heif::has_track(bytes)) || crate::backend::inline::clip(bytes) {
         let (_, w, h, count) = crate::video::Sequence::open(Shared(bytes.clone()))?;
         return Some((w, h, count));
     }
@@ -1347,7 +1359,7 @@ fn frame_source(bytes: &Arc<Vec<u8>>) -> Option<Box<dyn FrameSource + '_>> {
         return Some(Box::new(crate::avis::Sequence::open(Shared(bytes.clone()))?.0));
     }
     #[cfg(feature = "video")]
-    if crate::heif::sniff(bytes) {
+    if crate::heif::sniff(bytes) || crate::backend::inline::clip(bytes) {
         return Some(Box::new(crate::video::Sequence::open(Shared(bytes.clone()))?.0));
     }
     let dec = crate::shared::animated_webp::Decoder::new(bytes).ok()?;
@@ -1854,6 +1866,15 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
     {
         return Some(d);
     }
+    #[cfg(feature = "video")]
+    if !still
+        && crate::backend::inline::clip(bytes)
+        && let Some((seq, w, h, _)) = crate::video::Sequence::open(bytes.to_vec())
+        && let Some((frames, w, h)) = frames_of(seq, w, h, &|w, h| fitted(w, h, max), |f| f)
+        && frames.len() > 1
+    {
+        return Some((RenderImage::from_frames(frames.into()), w, h));
+    }
     if ext != "svg"
         && !still
         && let Some((frames, w, h)) = gif_frames(bytes, |w, h| fitted(w, h, max), |f| f)
@@ -2053,6 +2074,58 @@ pub fn shared() -> std::rc::Rc<std::cell::RefCell<Media>> {
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(feature = "video")]
+    #[test]
+    fn a_gifverse_clip_plays_as_a_looping_animation() {
+        let bytes = include_bytes!("testdata/gifverse_clip.mp4").to_vec();
+        assert_eq!(crate::backend::inline::sniff(&bytes), Some("mp4"));
+        assert!(crate::formats::sniff(&bytes).is_none(), "an mp4 link is still no picture");
+        let Some(crate::media::Picture::Held(image, w, h)) = crate::media::decode_linked(bytes, "mp4") else { panic!("held whole") };
+        assert_eq!((w, h), (480, 480));
+        assert!(image.frame_count() > 20, "{} frames", image.frame_count());
+    }
+
+    /// `GV_DIR=<dir with <id>.original.gif and <id>.video.av1/.video.mp4> cargo test --release bench_gifverse -- --ignored --nocapture`
+    #[cfg(feature = "video")]
+    #[test]
+    #[ignore]
+    fn bench_gifverse() {
+        let Ok(dir) = std::env::var("GV_DIR") else { return };
+        let rss = || {
+            std::fs::read_to_string("/proc/self/status").ok().and_then(|s| {
+                s.lines().find(|l| l.starts_with("VmRSS")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+            }).unwrap_or(0.) / 1024.
+        };
+        let mut ids: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten()
+            .filter_map(|e| e.file_name().into_string().ok()?.strip_suffix(".original.gif").map(str::to_string)).collect();
+        ids.sort();
+        for id in ids {
+            for (label, file, ext) in [("gif", "original.gif", "gif"), ("av1", "video.av1", "mp4"), ("h264", "video.mp4", "mp4")] {
+                let Ok(bytes) = std::fs::read(format!("{dir}/{id}.{file}")) else { continue };
+                let n = bytes.len();
+                let before = rss();
+                let t = std::time::Instant::now();
+                let pic = crate::media::decode_linked(bytes, ext);
+                let ms = t.elapsed().as_secs_f64() * 1000.;
+                let after = rss();
+                let (kind, frames, held) = match &pic {
+                    Some(crate::media::Picture::Held(i, ..)) => ("held", i.frame_count(), i.held_bytes()),
+                    Some(crate::media::Picture::Stream(_)) => ("stream", 0, 0),
+                    None => ("FAIL", 0, 0),
+                };
+                println!("{id:10} {label:5} wire {:8} B  decode {ms:8.1} ms  {kind} frames {frames:3} held {:6.2} MB  rss +{:.1} MB", n, held as f64 / 1048576., after - before);
+                drop(pic);
+                let again = std::fs::read(format!("{dir}/{id}.{file}")).unwrap();
+                let t = std::time::Instant::now();
+                let whole = crate::media::decode_as(&again, ext, crate::media::LINKED_MAX, false);
+                let all = t.elapsed().as_secs_f64() * 1000.;
+                if let Some((i, ..)) = whole {
+                    println!("{:23} every frame: {all:7.1} ms = {:.3} ms/frame, {} frames", "", all / i.frame_count().max(1) as f64, i.frame_count());
+                }
+            }
+        }
+    }
     use image::codecs::gif::GifEncoder;
     use image::{Delay, Frame, RgbaImage};
 
