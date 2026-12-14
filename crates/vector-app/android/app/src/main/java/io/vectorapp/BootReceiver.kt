@@ -9,7 +9,13 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         if (VectorBatteryHelper.getBackgroundServiceEnabled(context)) {
-            context.startForegroundService(Intent(context, VectorNotificationService::class.java))
+            // Refused when the boot exemption doesn't apply (a replayed broadcast, a restricted
+            // app): push still covers it, and a throw here would crash the process.
+            try {
+                context.startForegroundService(Intent(context, VectorNotificationService::class.java))
+            } catch (e: IllegalStateException) {
+                android.util.Log.w("BootReceiver", "background service refused: ${e.message}")
+            }
         }
     }
 }
