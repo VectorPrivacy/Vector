@@ -718,7 +718,7 @@ pub struct SelectLook {
 
 impl Default for SelectLook {
     fn default() -> Self {
-        Self { lead: None, tail: None, check: PRIMARY, priority: 1 }
+        Self { lead: None, tail: None, check: ACCENT, priority: 1 }
     }
 }
 
@@ -2781,16 +2781,12 @@ pub fn context_menu(
                 .child(label)
                 .when(!back && !lead, |d| {
                     d.children(icon.map(|i| {
-                        let color = if item.checked && item.kind != MenuKind::Sub {
-                            c(crate::theme::PRIMARY)
-                        } else {
-                            ink
-                        };
+                        let ticked = item.checked && item.kind != MenuKind::Sub;
                         gpui::svg()
                             .path(i)
-                            .size(px(20.))
+                            .size(px(if ticked { 14. } else { 20. }))
                             .flex_shrink_0()
-                            .text_color(color)
+                            .text_color(if ticked { c(crate::theme::ACCENT) } else { ink })
                     }))
                 })
                 .into_any_element(),

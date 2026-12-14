@@ -1048,7 +1048,7 @@ fn permissions(m: &ChannelEditor, store: &Store, on: &OnAct, cx: &App) -> Vec<An
                             .child(svg().path("icons/locked.svg").size(px(14.)).text_color(c(0x6f6f6f))),
                     )
                 }).child(div().size(px(16.)).flex_shrink_0().flex().items_center().justify_center().when(on_, |d| {
-                    d.child(svg().path("icons/check.svg").size(px(16.)).text_color(c(PRIMARY)))
+                    d.child(svg().path("icons/check.svg").size(px(14.)).text_color(c(ACCENT)))
                 }))),
         );
     }
