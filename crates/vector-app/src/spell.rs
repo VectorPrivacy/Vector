@@ -160,11 +160,20 @@ mod win {
         CORRECTIVE_ACTION_REPLACE, GetUserDefaultLocaleName, ISpellChecker, ISpellCheckerFactory, ISpellingError,
         SpellCheckerFactory,
     };
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+    use std::sync::mpsc;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
     use windows::core::{HSTRING, PCWSTR, PWSTR};
 
-    /// The Windows 8+ spell checker, in the user's language (English where it has none).
+    /// The checker lives on a thread of its own: a COM call made on the UI thread dispatches its
+    /// window messages while it waits, which re-enters the app mid-update.
     pub struct Win {
+        jobs: mpsc::Sender<Job>,
+    }
+
+    type Job = Box<dyn FnOnce(&Checker) + Send>;
+
+    /// The Windows 8+ spell checker, in the user's language (English where it has none).
+    struct Checker {
         checker: ISpellChecker,
     }
 
@@ -181,7 +190,35 @@ mod win {
 
     impl Win {
         pub fn new() -> Option<Self> {
-            // SAFETY: COM is initialised on the main thread by the platform before any window.
+            let (jobs, queue) = mpsc::channel::<Job>();
+            let (ready, answer) = mpsc::channel();
+            std::thread::Builder::new()
+                .name("spelling".into())
+                .spawn(move || {
+                    // SAFETY: this thread's own apartment, for as long as it lives.
+                    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+                    let checker = Checker::new();
+                    let _ = ready.send(checker.is_some());
+                    let Some(checker) = checker else { return };
+                    for job in queue {
+                        job(&checker);
+                    }
+                })
+                .ok()?;
+            answer.recv().ok()?.then_some(Self { jobs })
+        }
+
+        /// Waits for the answer without dispatching this thread's messages.
+        fn ask<T: Send + 'static>(&self, job: impl FnOnce(&Checker) -> T + Send + 'static) -> Option<T> {
+            let (tx, rx) = mpsc::channel();
+            self.jobs.send(Box::new(move |c| drop(tx.send(job(c))))).ok()?;
+            rx.recv().ok()
+        }
+    }
+
+    impl Checker {
+        fn new() -> Option<Self> {
+            // SAFETY: COM is initialised on this thread.
             unsafe {
                 let factory: ISpellCheckerFactory = CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER).ok()?;
                 let mut buf = [0u16; 85];
@@ -222,15 +259,8 @@ mod win {
         }
     }
 
-    impl Backend for Win {
-        fn misspelled(&self, text: &str) -> Vec<Range<usize>> {
-            // A Latin-script checker has no say over kanji, kana or Hangul.
-            let foreign = |r: &Range<usize>| text.get(r.clone()).is_some_and(|w| w.chars().any(|c| crate::select::word_class(c) >= 3 || ('\u{ac00}'..='\u{d7af}').contains(&c)));
-            self.errors(text).into_iter().map(|(r, _)| r).filter(|r| !foreign(r)).collect()
-        }
-
-        fn guesses(&self, text: &str, range: Range<usize>) -> Vec<String> {
-            let Some(word) = text.get(range) else { return Vec::new() };
+    impl Checker {
+        fn guesses(&self, word: &str) -> Vec<String> {
             let wide = HSTRING::from(word);
             let mut out = Vec::new();
             // SAFETY: plain COM calls; each string handed back is freed by `take`.
@@ -250,11 +280,6 @@ mod win {
             out
         }
 
-        fn correction(&self, text: &str, range: Range<usize>) -> Option<String> {
-            let word = text.get(range)?;
-            self.errors(word).into_iter().find_map(|(r, fix)| (r == (0..word.len())).then_some(fix).flatten())
-        }
-
         fn learn(&self, word: &str) {
             let wide = HSTRING::from(word);
             // SAFETY: a plain COM call with a NUL-terminated string.
@@ -267,8 +292,37 @@ mod win {
             let _ = unsafe { self.checker.Ignore(PCWSTR(wide.as_ptr())) };
         }
     }
-}
 
+    impl Backend for Win {
+        fn misspelled(&self, text: &str) -> Vec<Range<usize>> {
+            let owned = text.to_owned();
+            let errors = self.ask(move |c| c.errors(&owned)).unwrap_or_default();
+            // A Latin-script checker has no say over kanji, kana or Hangul.
+            let foreign = |r: &Range<usize>| text.get(r.clone()).is_some_and(|w| w.chars().any(|c| crate::select::word_class(c) >= 3 || ('\u{ac00}'..='\u{d7af}').contains(&c)));
+            errors.into_iter().map(|(r, _)| r).filter(|r| !foreign(r)).collect()
+        }
+
+        fn guesses(&self, text: &str, range: Range<usize>) -> Vec<String> {
+            let Some(word) = text.get(range).map(str::to_owned) else { return Vec::new() };
+            self.ask(move |c| c.guesses(&word)).unwrap_or_default()
+        }
+
+        fn correction(&self, text: &str, range: Range<usize>) -> Option<String> {
+            let word = text.get(range)?.to_owned();
+            self.ask(move |c| c.errors(&word).into_iter().find_map(|(r, fix)| (r == (0..word.len())).then_some(fix).flatten()))?
+        }
+
+        fn learn(&self, word: &str) {
+            let word = word.to_owned();
+            self.ask(move |c| c.learn(&word));
+        }
+
+        fn ignore(&self, word: &str) {
+            let word = word.to_owned();
+            self.ask(move |c| c.ignore(&word));
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +349,30 @@ mod tests {
         let r = t.find("erorrs").unwrap();
         let g = s.guesses(t, r..r + 6);
         assert!(g.iter().any(|g| g == "errors"), "{g:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn asking_the_checker_dispatches_none_of_the_callers_messages() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, PostMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP};
+        use windows::core::w;
+
+        // As the app's main thread is: a single-threaded apartment with a window.
+        // SAFETY: plain Win32 calls on this thread's own message-only window.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
+            let waiting = || PeekMessageW(&mut MSG::default(), Some(window), WM_APP, WM_APP, PM_REMOVE).as_bool();
+            let t = "teh quick brwn fox";
+            for _ in 0..20 {
+                PostMessageW(Some(window), WM_APP, Default::default(), Default::default()).unwrap();
+                let s = backend();
+                s.misspelled(t);
+                s.correction(t, 0..3);
+                s.guesses(t, 10..14);
+                assert!(waiting(), "a spell check dispatched the caller's messages");
+            }
+        }
     }
 }
