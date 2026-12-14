@@ -300,6 +300,8 @@ pub fn set(tag: &str, cx: &mut gpui::App) {
     #[cfg(target_os = "android")]
     crate::android::send_strings();
     crate::tray::sync();
+    #[cfg(target_os = "macos")]
+    crate::menus::refresh(cx);
     cx.refresh_windows();
 }
 

@@ -1150,6 +1150,10 @@ impl Platform for MacPlatform {
         unsafe {
             let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
             let mut state = self.0.lock();
+            // The old bar goes, so only a Dock menu's items can still point at earlier actions.
+            if state.dock_menu.is_none() {
+                state.menu_actions.clear();
+            }
             let actions = &mut state.menu_actions;
             let delegate: *mut AnyObject = msg_send![app, delegate];
             let menu = self.create_menu_bar(&menus, delegate, actions, keymap);

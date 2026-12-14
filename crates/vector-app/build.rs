@@ -99,6 +99,9 @@ fn main() {
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("emoji_data.rs");
     std::fs::write(dest, out).unwrap();
     kaomoji();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        licences();
+    }
     icons();
     twemoji();
     if std::env::var_os("CARGO_FEATURE_VIDEO_STATIC").is_some() {
@@ -158,6 +161,16 @@ fn literals(line: &str) -> Vec<String> {
         out.push(s);
     }
     out
+}
+
+/// The open source credits, which only the macOS menu bar opens.
+fn licences() {
+    use std::io::Write as _;
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/licences/licences.json");
+    println!("cargo:rerun-if-changed={src}");
+    let json = std::fs::read(src).expect("licences.json");
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("licences.br");
+    brotli::CompressorWriter::new(std::fs::File::create(out).unwrap(), 1 << 16, 11, 24).write_all(&json).unwrap();
 }
 
 fn kaomoji() {

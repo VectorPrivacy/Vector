@@ -210,7 +210,7 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSURL", "NSEnumerator", "NSRange", "NSObjCRuntime", "NSDateFormatter", "NSFormatter", "NSLocale", "NSGeometry", "NSNotification", "NSDistributedNotificationCenter", "NSDictionary", "NSValue", "NSOperation", "block2"] }
-objc2-app-kit = { version = "0.3", features = ["NSPasteboard", "NSPasteboardItem", "NSApplication", "NSDockTile", "NSResponder", "NSWindow", "NSView", "NSButton", "NSControl", "NSSpellChecker"] }
+objc2-app-kit = { version = "0.3", features = ["NSPasteboard", "NSPasteboardItem", "NSApplication", "NSDockTile", "NSResponder", "NSWindow", "NSView", "NSButton", "NSControl", "NSSpellChecker", "NSEvent", "NSMenu", "NSMenuItem"] }
 raw-window-handle = "0.6"
 # HEIC and AVIF tiles on the media engine.
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString"] }

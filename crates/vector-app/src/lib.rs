@@ -105,6 +105,8 @@ mod kit;
 mod keybinds;
 mod keysheet;
 mod linkcard;
+#[cfg(target_os = "macos")]
+mod licences;
 mod login;
 mod markdown;
 mod marks;
@@ -137,6 +139,8 @@ mod miniapp;
 mod miniapp;
 mod mentions;
 #[allow(dead_code, clippy::all)]
+#[cfg(target_os = "macos")]
+mod menus;
 mod message;
 mod moderation;
 mod netdialog;
@@ -404,10 +408,10 @@ pub fn run() {
         log::info!("window open");
         cx.activate(true);
         tray::start(window, cx);
-        // No menu bar carries Quit, so Cmd+Q is bound here; it quits even with the tray holding the window.
+        // The menu bar's Quit, which quits even with the tray holding the window.
         #[cfg(target_os = "macos")]
         {
-            cx.bind_keys([gpui::KeyBinding::new("cmd-q", QuitApp, None)]);
+            menus::install(window, cx);
             cx.on_action(move |_: &QuitApp, cx| {
                 window.update(cx, |_, window, cx| winstate::save(window, cx)).ok();
                 cx.quit();

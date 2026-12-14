@@ -12,6 +12,9 @@
 //! - `dev:hide` / `dev:show`: into the system tray and back, as its close and its icon do;
 //!   `dev:tray` says whether the tray can take the window and whether it is hidden
 //! - `dev:traymenu:<open|quit>`: pick that tray menu item through the OS's menu
+//! - `dev:menu`: the macOS menu bar's items, with their chords and whether each is enabled;
+//!   `dev:menu:<menu>/<item>` picks one
+//! - `dev:nskey:<key code>,<chord>`: a key press through AppKit, which offers it to the menu bar too
 //! - `dev:fullscreen`: enter or leave full screen (its own Space on macOS)
 //! - `dev:unread:<chat>:<message>`: Mark as Unread from that message, loaded or not
 //! - `dev:idle:<secs>`: how long without input before animations hold their frame (default 300)
@@ -35,7 +38,7 @@
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
 //! - `dev:a11y`: the accessibility tree a screen reader would get, built from the next frames on
 //! - `dev:oldwallet`: open the retired wallet's key export
-//! - `dev:shot` (`dev:shot:tray`: the menu bar item): the window as `$TMPDIR/vector-devctl.png` (macOS and Windows)
+//! - `dev:shot` (`dev:shot:tray`: the menu bar item; `dev:shot:<title>`: that window): the window as `$TMPDIR/vector-devctl.png` (macOS and Windows)
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -121,7 +124,7 @@ fn emodump(n: usize, cx: &mut Context<VectorApp>) {
         .detach();
 }
 
-fn answer(v: serde_json::Value) {
+pub(crate) fn answer(v: serde_json::Value) {
     let path = std::env::temp_dir().join("vector-devctl.json");
     let _ = std::fs::write(path, serde_json::to_vec_pretty(&v).unwrap_or_default());
 }
@@ -247,6 +250,10 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "show" => crate::tray::show(window, cx),
         "tray" => answer(json!({ "ready": crate::tray::ready(), "hidden": window.is_window_hidden(), "style": crate::tray::style().value() })),
         "traymenu" => answer(json!({ "pressed": crate::tray::dev_press(rest) })),
+        #[cfg(target_os = "macos")]
+        "menu" => crate::menus::dev(rest, cx),
+        #[cfg(target_os = "macos")]
+        "nskey" => crate::menus::dev_key(rest, cx),
         "fullscreen" => window.toggle_fullscreen(),
         // On screen above other apps' windows without activating, which macOS refuses a background
         // launch; and its frames timed on glass from now.
@@ -585,7 +592,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             }),
             Err(e) => answer(json!({ "error": e })),
         },
-        "shot" => answer(shot(rest == "tray")),
+        "shot" => answer(shot(rest)),
         "a11y" => {
             window.force_a11y_active();
             window.on_next_frame(|window, _| {
@@ -623,7 +630,8 @@ fn later(window: &mut Window, cx: &mut Context<VectorApp>, f: impl FnOnce(&mut W
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn shot(tray: bool) -> serde_json::Value {
+fn shot(which: &str) -> serde_json::Value {
+    let tray = which == "tray";
     let me = std::process::id();
     let area = |w: &xcap::Window| w.width().unwrap_or(0) * w.height().unwrap_or(0);
     let path = std::env::temp_dir().join("vector-devctl.png");
@@ -634,6 +642,7 @@ fn shot(tray: bool) -> serde_json::Value {
                 .filter(|w| w.pid().ok() == Some(me) && !w.is_minimized().unwrap_or(false))
                 // The menu bar item is the process's own small window at the top of the screen.
                 .filter(|w| !tray || w.height().unwrap_or(0) <= 40)
+                .filter(|w| tray || which.is_empty() || w.title().is_ok_and(|t| t.contains(which)))
                 .max_by_key(|w| if tray { u32::MAX - area(w) } else { area(w) })
                 .ok_or_else(|| "no window of this process".to_string())
         })
@@ -646,11 +655,11 @@ fn shot(tray: bool) -> serde_json::Value {
 }
 
 #[cfg(target_os = "linux")]
-fn shot(_: bool) -> serde_json::Value {
+fn shot(_: &str) -> serde_json::Value {
     json!({ "error": "on Linux, capture with the X server (import -window)" })
 }
 
 #[cfg(target_os = "android")]
-fn shot(_: bool) -> serde_json::Value {
+fn shot(_: &str) -> serde_json::Value {
     json!({ "error": "on Android, capture with adb exec-out screencap" })
 }

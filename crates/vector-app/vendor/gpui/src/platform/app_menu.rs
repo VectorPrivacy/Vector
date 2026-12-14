@@ -343,7 +343,12 @@ pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
         move |action| {
             cx.app
                 .upgrade()
-                .map(|app| app.borrow_mut().update(|cx| cx.is_action_available(action)))
+                .map(|app| app.borrow_mut().update(|cx| {
+                        cx.menu_validator
+                            .clone()
+                            .and_then(|validate| validate(action, cx))
+                            .unwrap_or_else(|| cx.is_action_available(action))
+                    }))
                 .unwrap_or(false)
         }
     }));

@@ -13,10 +13,15 @@ enum Pick {
 }
 
 impl VectorApp {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn keys(&self) -> std::rc::Rc<std::cell::RefCell<crate::keybinds::Keymap>> {
+        self.keys.clone()
+    }
+
     /// Runs the shortcut the key press makes, if it makes one. Escape chords are asked last, once
     /// every layer that closes on Escape has passed.
     pub(super) fn key_down(&mut self, e: &KeyDownEvent, late: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !matches!(self.screen, Screen::Main) || self.popup.is_some() {
+        if !self.takes_keys() {
             return false;
         }
         let Some(chord) = Chord::of(&e.keystroke) else { return false };
@@ -69,8 +74,44 @@ impl VectorApp {
         true
     }
 
-    fn run_key(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// Whether the app is on a screen that takes shortcuts, with no dialog over it.
+    pub(crate) fn takes_keys(&self) -> bool {
+        matches!(self.screen, Screen::Main) && self.popup.is_none()
+    }
+
+    /// Whether `action` has anything to act on now: what the menu bar greys out.
+    pub(crate) fn can_run_key(&self, action: Action) -> bool {
+        let store = self.store.borrow();
+        let chat = self.open.is_some() && self.settings.is_none();
+        match action {
+            Action::BackChat => self.prev_open.as_ref().is_some_and(|id| store.chat(id).is_some()),
+            Action::MarkRead => self.open.as_ref().and_then(|id| store.chat(id)).is_some_and(|c| store.unread_count(c) > 0),
+            Action::MarkCommunityRead => {
+                if self.community.is_some() {
+                    self.live
+                } else {
+                    drop(store);
+                    !self.unread_dms().is_empty()
+                }
+            }
+            Action::OldestUnread => self.unread_jump.is_some(),
+            Action::FocusComposer | Action::UploadFile | Action::EmojiPicker => chat,
+            Action::ToggleMembers => self.community.is_some(),
+            Action::TogglePins => self.open.as_ref().is_some_and(|id| self.pins.button(id).is_some()),
+            Action::ToggleMute => self.voice.session.is_some() || self.call.id.is_some(),
+            Action::ToggleDeafen | Action::ReturnToVoice => self.voice.session.is_some(),
+            Action::StartCall => self.call.id.is_none() && self.open.as_ref().is_some_and(|id| id.starts_with("npub1") && **id != *store.my_npub),
+            Action::AnswerCall => self.call.incoming(),
+            Action::EndCall => self.call.id.is_some(),
+            _ => true,
+        }
+    }
+
+    pub(crate) fn run_key(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
         use crate::community::Act;
+        if !self.can_run_key(action) {
+            return false;
+        }
         match action {
             Action::QuickSwitcher => self.open_search(false, window, cx),
             Action::SearchChat => {
@@ -86,7 +127,7 @@ impl VectorApp {
             Action::PrevCommunity => return self.step_community(false, window, cx),
             Action::NextCommunity => return self.step_community(true, window, cx),
             Action::BackChat => {
-                let Some(id) = self.prev_open.take().filter(|id| self.store.borrow().chat(id).is_some()) else { return false };
+                let Some(id) = self.prev_open.take() else { return false };
                 self.settings = None;
                 if self.store.borrow().community_of(&id).is_some() {
                     self.open_channel(id.to_string(), window, cx);
@@ -96,17 +137,10 @@ impl VectorApp {
             }
             Action::MarkRead => {
                 let Some(id) = self.open.clone() else { return false };
-                let unread = self.store.borrow().chat(&id).is_some_and(|c| self.store.borrow().unread_count(c) > 0);
-                if !unread {
-                    return false;
-                }
                 self.chat_mark_read(id.to_string(), cx);
             }
             Action::MarkCommunityRead => match self.community.as_ref().map(|v| v.id.clone()) {
                 Some(id) => {
-                    if !self.live {
-                        return false;
-                    }
                     let rx = backend::run(backend::community::mark_read(id));
                     cx.spawn(async move |this, cx| {
                         let _ = rx.await;
@@ -115,94 +149,38 @@ impl VectorApp {
                     .detach();
                 }
                 None => {
-                    let unread = self.unread_dms();
-                    if unread.is_empty() {
-                        return false;
-                    }
-                    for id in unread {
+                    for id in self.unread_dms() {
                         self.chat_mark_read(id, cx);
                     }
                 }
             },
-            Action::OldestUnread => {
-                if self.unread_jump.is_none() {
-                    return false;
-                }
-                self.jump_to_unread(cx);
-            }
-            Action::FocusComposer => {
-                if self.open.is_none() || self.settings.is_some() {
-                    return false;
-                }
-                window.focus(&self.input.focus_handle(cx), cx);
-            }
-            Action::UploadFile => {
-                if self.open.is_none() || self.settings.is_some() {
-                    return false;
-                }
-                self.pick_file(window, cx);
-            }
-            Action::EmojiPicker => {
-                if self.open.is_none() || self.settings.is_some() {
-                    return false;
-                }
-                self.toggle_picker(None, window, cx);
-            }
-            Action::ToggleMembers => {
-                if self.community.is_none() {
-                    return false;
-                }
-                self.on_community(Act::Panel, window, cx);
-            }
-            Action::TogglePins => {
-                let Some(id) = self.open.clone().filter(|id| self.pins.button(id).is_some()) else { return false };
-                let _ = id;
-                self.on_pins(crate::pins::Act::Toggle, window, cx);
-            }
+            Action::OldestUnread => self.jump_to_unread(cx),
+            Action::FocusComposer => window.focus(&self.input.focus_handle(cx), cx),
+            Action::UploadFile => self.pick_file(window, cx),
+            Action::EmojiPicker => self.toggle_picker(None, window, cx),
+            Action::ToggleMembers => self.on_community(Act::Panel, window, cx),
+            Action::TogglePins => self.on_pins(crate::pins::Act::Toggle, window, cx),
             Action::NewChat => self.open_new_chat(window, cx),
             Action::NewCommunity => self.open_create_community(window, cx),
             Action::ToggleMute => {
                 if self.voice.session.is_some() {
                     self.voice_mic(cx);
-                } else if self.call.id.is_some() {
-                    self.on_call(crate::call::Act::Mic, window, cx);
                 } else {
-                    return false;
+                    self.on_call(crate::call::Act::Mic, window, cx);
                 }
             }
-            Action::ToggleDeafen => {
-                if self.voice.session.is_none() {
-                    return false;
-                }
-                self.voice_deafen(cx);
-            }
+            Action::ToggleDeafen => self.voice_deafen(cx),
             Action::ReturnToVoice => {
                 let Some(channel) = self.voice.session.as_ref().map(|s| s.channel_id.clone()) else { return false };
                 self.settings = None;
                 self.open_channel(channel, window, cx);
             }
             Action::StartCall => {
-                let Some(peer) = self.open.clone().filter(|id| {
-                    let me = self.store.borrow().my_npub.clone();
-                    id.starts_with("npub1") && **id != *me
-                }) else {
-                    return false;
-                };
-                if self.call.id.is_some() {
-                    return false;
-                }
+                let Some(peer) = self.open.clone() else { return false };
                 self.with_realtime_consent(CallGo::Start(peer.to_string()), cx);
             }
-            Action::AnswerCall => {
-                if !self.call.incoming() {
-                    return false;
-                }
-                self.on_call(crate::call::Act::Accept, window, cx);
-            }
+            Action::AnswerCall => self.on_call(crate::call::Act::Accept, window, cx),
             Action::EndCall => {
-                if self.call.id.is_none() {
-                    return false;
-                }
                 let act = if self.call.incoming() { crate::call::Act::Reject } else { crate::call::Act::Hangup };
                 self.on_call(act, window, cx);
             }
@@ -318,6 +296,8 @@ impl VectorApp {
             }
         }
         crate::pane::notify(&self.panes.settings, cx);
+        #[cfg(target_os = "macos")]
+        crate::menus::refresh(cx);
         cx.notify();
         true
     }
@@ -343,6 +323,8 @@ impl VectorApp {
             }
         }
         crate::pane::notify(&self.panes.settings, cx);
+        #[cfg(target_os = "macos")]
+        crate::menus::refresh(cx);
         cx.notify();
     }
 }

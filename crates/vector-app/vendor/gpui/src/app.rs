@@ -993,6 +993,7 @@ pub struct App {
     pub(crate) accessibility_force_disabled: bool,
     pending_updates: usize,
     quit_mode: QuitMode,
+    pub(crate) menu_validator: Option<Rc<dyn Fn(&dyn Action, &mut App) -> Option<bool>>>,
     quitting: bool,
 
     // We need to ensure the leak detector drops last, after all tasks, callbacks and things have been dropped.
@@ -1101,6 +1102,7 @@ impl App {
                 #[cfg(any(feature = "inspector", debug_assertions))]
                 inspector_element_registry: InspectorElementRegistry::default(),
                 quit_mode: QuitMode::default(),
+                menu_validator: None,
                 quitting: false,
                 cursor_hide_mode: CursorHideMode::default(),
                 reduce_motion: false,
@@ -2943,6 +2945,17 @@ impl App {
     pub fn set_menus(&self, menus: impl IntoIterator<Item = Menu>) {
         let menus: Vec<Menu> = menus.into_iter().collect();
         self.platform.set_menus(menus, &self.keymap.borrow());
+    }
+
+    /// [`set_menus`](Self::set_menus) with the chords its items show and answer to taken from
+    /// `keymap`, which binds nothing.
+    pub fn set_menus_with_keymap(&self, menus: impl IntoIterator<Item = Menu>, keymap: &Keymap) {
+        self.platform.set_menus(menus.into_iter().collect(), keymap);
+    }
+
+    /// Decides whether a menu item is enabled. `None` leaves it to whether its action has a handler.
+    pub fn on_validate_menu_action(&mut self, validate: impl Fn(&dyn Action, &mut App) -> Option<bool> + 'static) {
+        self.menu_validator = Some(Rc::new(validate));
     }
 
     /// Gets the menu bar for this application.
