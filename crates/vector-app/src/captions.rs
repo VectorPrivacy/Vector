@@ -379,15 +379,28 @@ pub fn cues(sections: &[Section], offset: u64) -> Vec<Cue> {
 }
 
 /// Where the sentence under way at the end of a full window starts, which the window gives up so
-/// the next one hears it whole: the last cue, when it runs to the end and others came before.
-pub fn cut_point(cues: &[Cue], window_end: u64, whole: bool) -> u64 {
-    if whole || cues.len() < 2 {
+/// the next one hears it whole: the last cue, when it runs to the end of a window that began
+/// `from` and it started well after that (else giving it up would hear nothing).
+pub fn cut_point(cues: &[Cue], from: u64, window_end: u64, whole: bool) -> u64 {
+    if whole {
         return window_end;
     }
     match cues.last() {
-        Some(last) if last.end + 1_500 >= window_end => last.start,
+        Some(last) if last.end + 1_500 >= window_end && last.start >= from + MIN_WINDOW_MS => last.start,
         _ => window_end,
     }
+}
+
+/// Words as compared across a window join: lower case, no punctuation.
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()).filter(|w| !w.is_empty()).collect()
+}
+
+/// Whether `next`, the first cue of a window, only says again the end of `prev`, the cue before the
+/// join: a word the last window was cut in the middle of, heard again from the other side.
+fn repeats_tail(prev: &Cue, next: &Cue, join: u64) -> bool {
+    let (a, b) = (words(&prev.text), words(&next.text));
+    next.start <= prev.end + 800 && next.start < join + 800 && !b.is_empty() && b.len() <= a.len() && a.ends_with(&b)
 }
 
 // ── Coverage ────────────────────────────────────────────────────────────────────────────
@@ -591,6 +604,13 @@ impl Track {
         let at = g.cues.partition_point(|c| c.start < from);
         let tail = g.cues.split_off(at);
         let first = g.cues.len();
+        let mut new = new;
+        if let (Some(prev), Some(head)) = (g.cues.last_mut(), new.first())
+            && repeats_tail(prev, head, from)
+        {
+            prev.end = prev.end.max(head.end);
+            new.remove(0);
+        }
         g.cues.extend(new);
         g.cues.extend(tail);
         // A cue never runs into the next one, whichever window made it.
@@ -944,7 +964,7 @@ fn hear_window(track: &Track, shared: &Shared, sound: &mut dyn Sound, ear: &mut 
         }
     }
     let new = cues(&heard.sections, from);
-    let cut = cut_point(&new, to, to >= duration);
+    let cut = cut_point(&new, from, to, to >= duration);
     let new: Vec<Cue> = new.into_iter().filter(|c| c.start < cut).collect();
     track.put(from, cut.max(from + 1), new);
     Ok(took)
@@ -1262,10 +1282,34 @@ mod tests {
     fn a_window_gives_up_the_sentence_cut_off_at_its_end() {
         let mk = |s, e| Cue { start: s, end: e, text: "x".into(), shown: None };
         let cs = [mk(0, 3_000), mk(8_000, 20_000)];
-        assert_eq!(cut_point(&cs, 20_000, false), 8_000);
-        assert_eq!(cut_point(&cs, 20_000, true), 20_000);
-        assert_eq!(cut_point(&[mk(0, 20_000)], 20_000, false), 20_000);
-        assert_eq!(cut_point(&[mk(0, 3_000), mk(5_000, 8_000)], 20_000, false), 20_000);
+        assert_eq!(cut_point(&cs, 0, 20_000, false), 8_000);
+        assert_eq!(cut_point(&cs, 0, 20_000, true), 20_000);
+        assert_eq!(cut_point(&[mk(0, 20_000)], 0, 20_000, false), 20_000);
+        assert_eq!(cut_point(&[mk(0, 3_000), mk(5_000, 8_000)], 0, 20_000, false), 20_000);
+    }
+
+    #[test]
+    fn a_lone_sentence_at_the_end_of_a_window_is_heard_whole_by_the_next() {
+        let mk = |s, e| Cue { start: s, end: e, text: "Well, it's about fucking time.".into(), shown: None };
+        assert_eq!(cut_point(&[mk(9_000, 11_800)], 0, 12_000, false), 9_000);
+        // Right at the start of the window there is nothing earlier to hear it from.
+        assert_eq!(cut_point(&[mk(500, 11_800)], 0, 12_000, false), 12_000);
+    }
+
+    #[test]
+    fn a_word_cut_by_the_join_is_not_captioned_twice() {
+        let cue = |s, e, t: &str| Cue { start: s, end: e, text: t.into(), shown: None };
+        let t = Track::default();
+        t.put(0, 12_000, vec![cue(9_000, 11_800, "Well, it's about fucking time.")]);
+        t.put(12_000, 24_000, vec![cue(12_000, 13_000, "Time!"), cue(15_000, 17_000, "Not bad.")]);
+        assert_eq!(t.cue_count(), 2);
+        assert_eq!(t.at(12_500, false).as_deref(), Some("Well, it's about fucking time."));
+        assert_eq!(t.at(15_500, false).as_deref(), Some("Not bad."));
+        // A real repeat after a pause, or a different word, is kept.
+        let t = Track::default();
+        t.put(0, 12_000, vec![cue(9_000, 10_000, "No.")]);
+        t.put(12_000, 24_000, vec![cue(13_500, 14_500, "No."), cue(15_000, 16_000, "Never.")]);
+        assert_eq!(t.cue_count(), 3);
     }
 
     #[test]
