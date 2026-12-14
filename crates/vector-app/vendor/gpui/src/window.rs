@@ -1485,6 +1485,7 @@ pub struct Window {
     native_hole: Option<Arc<RenderImage>>,
     /// Each animation's [`RenderImage::ink`] as fractions of its frame, `None` where it fills it.
     media_ink: FxHashMap<ImageId, Option<Bounds<f32>>>,
+    media_opaque: FxHashMap<ImageId, bool>,
     /// The frame each animation on a layer has in its tile, which a repaint reuses for its hole.
     media_held: FxHashMap<ImageId, usize>,
     /// The picture and frame each layer last received: a rebuild that moves a record to a
@@ -2636,8 +2637,11 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
+                        // Asked before the pointer's move is dispatched: test where it is now, or
+                        // the first press after a refocus lands on a stale area.
+                        let hit = window.rendered_frame.hit_test(window.platform_window.mouse_position());
                         for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
+                            if hit.ids.contains(&hitbox.id) {
                                 return Some(*area);
                             }
                         }
@@ -2748,6 +2752,7 @@ impl Window {
             native_shown: Vec::new(),
             native_hole: None,
             media_ink: FxHashMap::default(),
+            media_opaque: FxHashMap::default(),
             media_held: FxHashMap::default(),
             media_frames: FxHashMap::default(),
             media_tally: Vec::new(),
@@ -6333,6 +6338,7 @@ impl Window {
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
         let mut copies: FxHashMap<u64, u64> = FxHashMap::default();
         let mut was_ink = std::mem::take(&mut self.media_ink);
+        let mut was_opaque = std::mem::take(&mut self.media_opaque);
         let mut layers: Vec<MediaLayer> = Vec::with_capacity(records.len());
         let mut fresh: Vec<(u64, Arc<RenderImage>, usize)> = Vec::new();
         let mut was_covers = std::mem::take(&mut self.media_covers);
@@ -6378,6 +6384,17 @@ impl Window {
                 };
                 let frame = if r.live.is_some() { 0 } else { r.shown.min(r.data.frame_count() - 1) };
                 let (image, shown, size) = (r.image.scale(1.), r.visible.scale(1.), r.data.size(frame));
+                // A hole shows what is behind the window: only opaque pixels may play below one.
+                let see_through = below
+                    && !match r.live {
+                        Some(_) => r.data.is_opaque(),
+                        None => *self.media_opaque.entry(r.data.id).or_insert_with(|| was_opaque.remove(&r.data.id).unwrap_or_else(|| r.data.is_opaque())),
+                    };
+                if see_through {
+                    tally(&mut self.media_tally, "transparent over a hole");
+                    self.media_fallbacks.push(("transparent over a hole", r.at));
+                    continue;
+                }
                 let placed = if below {
                     crate::media_place::place_below(scene, ix, id, image, shown, size, unit)
                 } else {
@@ -6500,6 +6517,13 @@ impl Window {
                 continue;
             }
             if let Some(id) = r.media {
+                if self.platform_window.media_layers_below() && !now.is_opaque() {
+                    // Redrawn without the layer: a clear frame must not reach the hole.
+                    r.data = now;
+                    self.refresh();
+                    self.invalidator.wake_platform();
+                    continue;
+                }
                 let probe = draw_stats::probe_start();
                 let key = frame_key(&now, 0);
                 if now.with_media_frame(0, |frame| self.platform_window.show_media_frame_keyed(id, key, frame)).is_some() {
