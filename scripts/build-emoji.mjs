@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * build-emoji.mjs — Generate src/js/emoji.js from Unicode CLDR data + twemoji SVGs
+ * build-emoji.mjs — Generate crates/vector-app/shared/ui/data/emoji.js from Unicode CLDR data + twemoji SVGs
  *
  * Downloads emoji-test.txt and CLDR annotation data, cross-references with
  * available twemoji SVGs, merges CLDR keywords with custom keyword additions,
@@ -18,8 +18,8 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const CACHE_DIR = join(__dirname, '.emoji-cache');
-const SVG_DIR = join(ROOT, 'src', 'twemoji', 'svg');
-const EMOJI_JS = join(ROOT, 'src', 'js', 'emoji.js');
+const SVG_DIR = join(ROOT, 'crates', 'vector-app', 'shared', 'ui', 'twemoji', 'svg');
+const EMOJI_JS = join(ROOT, 'crates', 'vector-app', 'shared', 'ui', 'data', 'emoji.js');
 const CUSTOM_KEYWORDS_FILE = join(__dirname, 'emoji-custom-keywords.json');
 const SVG_OVERRIDES_DIR = join(__dirname, 'emoji-svg-overrides');
 

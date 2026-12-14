@@ -2,16 +2,16 @@
 //! from its sources: uploads are resized, recompressed and stripped exactly as there.
 
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../src-tauri/src/shared/animated_webp.rs"]
+#[path = "../shared/src/shared/animated_webp.rs"]
 pub mod animated_webp;
 #[cfg(target_family = "wasm")]
 #[allow(unused, clippy::all)]
 pub mod animated_webp {
     include!(concat!(env!("OUT_DIR"), "/webstub/shared__animated_webp.rs"));
 }
-#[path = "../../../src-tauri/src/shared/cancel.rs"]
+#[path = "../shared/src/shared/cancel.rs"]
 pub mod cancel;
-#[path = "../../../src-tauri/src/shared/exif.rs"]
+#[path = "../shared/src/shared/exif.rs"]
 pub mod exif;
-#[path = "../../../src-tauri/src/shared/image.rs"]
+#[path = "../shared/src/shared/image.rs"]
 pub mod image;

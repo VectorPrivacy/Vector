@@ -6,7 +6,7 @@ fn main() {
     println!("cargo:rustc-cfg=desktop");
     let speex = std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../src-tauri/csrc/speexdsp"
+        "/../shared/csrc/speexdsp"
     ));
     println!("cargo:rerun-if-changed={}", speex.display());
     let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
@@ -36,7 +36,7 @@ fn main() {
     // audio.rs is mostly Tauri commands; these functions are plain Rust.
     let src = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../src-tauri/src/audio.rs"
+        "/../shared/src/audio.rs"
     );
     println!("cargo:rerun-if-changed={src}");
     let rs = std::fs::read_to_string(src).expect("audio.rs");
@@ -63,16 +63,9 @@ fn main() {
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("wav.rs");
     std::fs::write(dest, out).unwrap();
 
-    // The Mini App bridge's guard script is a private constant of the desktop's commands.
-    let cmds = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../src-tauri/src/miniapps/commands.rs"
-    );
-    println!("cargo:rerun-if-changed={cmds}");
-    let rs = std::fs::read_to_string(cmds).expect("miniapps/commands.rs");
-    let open = "const INIT_SCRIPT: &str = r#\"";
-    let start = rs.find(open).expect("commands.rs lost INIT_SCRIPT") + open.len();
-    let len = rs[start..].find("\"#;").expect("INIT_SCRIPT unterminated");
+    // The Mini App bridge's guard script.
+    let init = concat!(env!("CARGO_MANIFEST_DIR"), "/../shared/ui/miniapp_init.js");
+    println!("cargo:rerun-if-changed={init}");
     let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("miniapp_init.js");
-    std::fs::write(dest, &rs[start..start + len]).unwrap();
+    std::fs::copy(init, dest).unwrap();
 }

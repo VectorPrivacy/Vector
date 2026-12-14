@@ -1,6 +1,6 @@
 name: fdroid
 
-# Smoke test of the recipe (scripts/fdroid-build.sh) on a plain runner plus
+# Smoke test of the recipe (crates/vector-app/scripts/fdroid-build.sh) on a plain runner plus
 # F-Droid's source scanner, so a recipe break or a stray prebuilt binary is
 # caught here. The reference APK F-Droid verifies against is produced by
 # fdroid-build.yaml inside F-Droid's own buildserver image, not here.
@@ -8,18 +8,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - scripts/fdroid-build.sh
       - scripts/fdroid-scan.py
-      - scripts/build-svelte.mjs
-      - scripts/build-frontend.mjs
-      - scripts/tauri.mjs
       - docs/fdroid/**
-      - package.json
-      - package-lock.json
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - src-tauri/tauri.fdroid.conf.json
-      - src-tauri/gen/android/**
       - .github/workflows/fdroid.yaml
       - .github/workflows/fdroid-build.yaml
       - crates/vector-app/scripts/fdroid-build.sh
@@ -36,60 +26,6 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-
-      # Only rustup is needed here; scripts/fdroid-build.sh installs the
-      # toolchain it pins.
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: android-actions/setup-android@v4
-
-      - name: Android NDK
-        run: |
-          sdkmanager --install "ndk;29.0.14206865"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev pkg-config
-
-      - name: Prepare (network stage)
-        run: scripts/fdroid-build.sh prepare
-
-      - name: F-Droid source scanner
-        run: |
-          pip install --quiet fdroidserver
-          scripts/fdroid-scan.py
-
-      # After the scan: a restored target/ is build output the scanner would flag.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: fdroid
-
-      - name: Build (offline stage)
-        run: scripts/fdroid-build.sh build
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Vector-Tauri-fdroid-unsigned
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-universal-release-unsigned.apk
-          if-no-files-found: error
-
-  # Vector's flavour, from its own recipe: the app v0.6 ships on F-Droid.
-  app:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -123,6 +59,11 @@ jobs:
 
       - name: Prepare (network stage)
         run: crates/vector-app/scripts/fdroid-build.sh prepare
+
+      - name: F-Droid source scanner
+        run: |
+          pip install --quiet fdroidserver
+          scripts/fdroid-scan.py
 
       - name: Build
         run: crates/vector-app/scripts/fdroid-build.sh build

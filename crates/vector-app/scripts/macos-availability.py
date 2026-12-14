@@ -221,7 +221,7 @@ def newer(v):
 def fmt(v):
     return ".".join(map(str, v[:2] if v[2] == 0 else v))
 
-src_dirs = [os.path.join(here, d) for d in ("src", "media/src", "vendor")] + [os.path.join(repo, "src-tauri", "src")]
+src_dirs = [os.path.join(here, d) for d in ("src", "media/src", "vendor")] + [os.path.join(here, "shared", "src")]
 if args.deps:
     meta = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--format-version", "1", "--filter-platform", "x86_64-apple-darwin"], cwd=here))

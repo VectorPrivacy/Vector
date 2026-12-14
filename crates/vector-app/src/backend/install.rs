@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The release signing key (`plugins.updater.pubkey` in src-tauri/tauri.conf.json).
+/// The release signing key (minisign), the one the 0.5.x updaters trust.
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwRUU4N0Y0RTFEN0VCRTQKUldUazY5Zmg5SWZ1UUk0bEhjRlc2cWZsRWJpb3BSNXVjaFBKYzdmZzF4VENuREkrbEV4aFoxTXgK";
 
 #[derive(Clone, Debug)]

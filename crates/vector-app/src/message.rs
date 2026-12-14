@@ -1,7 +1,7 @@
 //! The desktop client's outbound image processing, compiled from its own sources so a picture
 //! leaves either client byte for byte alike.
 
-#[path = "../../../src-tauri/src/message/compression.rs"]
+#[path = "../shared/src/message/compression.rs"]
 pub mod compression;
 
 pub mod types {
@@ -43,7 +43,7 @@ pub struct FileInfo {
     pub extension: String,
 }
 
-#[path = "../../../src-tauri/src/message/video_compression.rs"]
+#[path = "../shared/src/message/video_compression.rs"]
 pub mod video_compression;
 
 pub mod files {

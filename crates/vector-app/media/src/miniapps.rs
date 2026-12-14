@@ -1,14 +1,14 @@
 //! The desktop client's Mini App core, compiled from its sources: packages, the `webxdc://`
 //! scheme and bridge script, permissions and the realtime channel. Windows are the host's.
 
-#[path = "../../../../src-tauri/src/miniapps/error.rs"]
+#[path = "../../shared/src/miniapps/error.rs"]
 #[allow(dead_code)]
 pub mod error;
-#[path = "../../../../src-tauri/src/miniapps/marketplace.rs"]
+#[path = "../../shared/src/miniapps/marketplace.rs"]
 #[allow(dead_code)]
 pub mod marketplace;
 #[cfg(not(target_os = "android"))]
-#[path = "../../../../src-tauri/src/miniapps/isolated.rs"]
+#[path = "../../shared/src/miniapps/isolated.rs"]
 #[allow(dead_code)]
 mod isolated_core;
 /// The desktop's loopback host, which Android doesn't run: an app needing it never opens there.
@@ -39,18 +39,18 @@ mod isolated_core {
     }
 }
 #[cfg(target_os = "linux")]
-#[path = "../../../../src-tauri/src/miniapps/network_isolation.rs"]
+#[path = "../../shared/src/miniapps/network_isolation.rs"]
 pub mod network_isolation;
-#[path = "../../../../src-tauri/src/miniapps/realtime.rs"]
+#[path = "../../shared/src/miniapps/realtime.rs"]
 #[allow(dead_code)]
 pub mod realtime;
-#[path = "../../../../src-tauri/src/miniapps/rt_ws.rs"]
+#[path = "../../shared/src/miniapps/rt_ws.rs"]
 #[allow(dead_code)]
 pub mod rt_ws;
-#[path = "../../../../src-tauri/src/miniapps/scheme.rs"]
+#[path = "../../shared/src/miniapps/scheme.rs"]
 #[allow(dead_code)]
 pub mod scheme;
-#[path = "../../../../src-tauri/src/miniapps/state.rs"]
+#[path = "../../shared/src/miniapps/state.rs"]
 #[allow(dead_code)]
 pub mod state;
 

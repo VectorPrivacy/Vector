@@ -132,13 +132,13 @@ pub fn hex(v: u32) -> u32 {
 
 /// The Tauri themes' stylesheets, read at build time so both clients wear the same colours.
 const SHEETS: [(&str, &str); 7] = [
-    ("vector", include_str!("../../../src/themes/vector/dark.css")),
-    ("cyberpunk", include_str!("../../../src/themes/cyberpunk/dark.css")),
-    ("monero", include_str!("../../../src/themes/monero/dark.css")),
-    ("pivx", include_str!("../../../src/themes/pivx/dark.css")),
-    ("satoshi", include_str!("../../../src/themes/satoshi/dark.css")),
-    ("chatstr", include_str!("../../../src/themes/chatstr/dark.css")),
-    ("gifverse", include_str!("../../../src/themes/gifverse/dark.css")),
+    ("vector", include_str!("../shared/ui/themes/vector/dark.css")),
+    ("cyberpunk", include_str!("../shared/ui/themes/cyberpunk/dark.css")),
+    ("monero", include_str!("../shared/ui/themes/monero/dark.css")),
+    ("pivx", include_str!("../shared/ui/themes/pivx/dark.css")),
+    ("satoshi", include_str!("../shared/ui/themes/satoshi/dark.css")),
+    ("chatstr", include_str!("../shared/ui/themes/chatstr/dark.css")),
+    ("gifverse", include_str!("../shared/ui/themes/gifverse/dark.css")),
 ];
 
 /// Wear theme `name` (a Tauri theme id; unknown ones wear Vector). Returns whether it changed.
@@ -214,9 +214,9 @@ pub fn chat_backdrop() -> Option<(&'static [u8], f32)> {
 
 fn backdrop_of(id: &str, css: &str) -> Option<(&'static [u8], f32)> {
     let png: &'static [u8] = match id {
-        "cyberpunk" => include_bytes!("../../../src/themes/cyberpunk/chat-bg.png"),
-        "monero" => include_bytes!("../../../src/themes/monero/chat-bg.png"),
-        "pivx" => include_bytes!("../../../src/themes/pivx/chat-bg.png"),
+        "cyberpunk" => include_bytes!("../shared/ui/themes/cyberpunk/chat-bg.png"),
+        "monero" => include_bytes!("../shared/ui/themes/monero/chat-bg.png"),
+        "pivx" => include_bytes!("../shared/ui/themes/pivx/chat-bg.png"),
         _ => return None,
     };
     let opacity = vars(css).into_iter().find(|(k, _)| *k == "chat-bg-opacity").and_then(|(_, v)| v.trim().parse().ok());

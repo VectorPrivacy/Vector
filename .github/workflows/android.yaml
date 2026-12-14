@@ -5,13 +5,13 @@ name: Vector Android
 # it never waits behind or replaces a desktop build.
 on:
   push:
-    branches: [gpui]
+    branches: [master, gpui]
     paths:
       - 'crates/vector-app/**'
       - 'crates/vector-i18n/**'
       - 'crates/vector-core/**'
       - 'crates/vector-calls/**'
-      - 'src-tauri/src/**'
+      - 'crates/vector-app/shared/**'
       - '.github/workflows/android.yaml'
   workflow_dispatch:
 

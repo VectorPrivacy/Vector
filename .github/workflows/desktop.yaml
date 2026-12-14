@@ -1,16 +1,16 @@
 name: Vector desktop
 
 # Vector desktop on the platforms the cloud box can't build for. Its own workspace and lockfile,
-# so nothing here touches the Tauri client's build.
+# so a change elsewhere in the repository never rebuilds it.
 on:
   push:
-    branches: [gpui]
+    branches: [master, gpui]
     paths:
       - 'crates/vector-app/**'
       - 'crates/vector-i18n/**'
       - 'crates/vector-core/**'
       - 'crates/vector-calls/**'
-      - 'src-tauri/src/**'
+      - 'crates/vector-app/shared/**'
       - '.github/workflows/desktop.yaml'
   pull_request:
     paths:
@@ -82,7 +82,7 @@ jobs:
         id: ffmpeg-cache
         uses: actions/cache@v5
         with:
-          path: src-tauri/native-deps/ffmpeg/${{ matrix.ffmpeg_target }}
+          path: native-deps/ffmpeg/${{ matrix.ffmpeg_target }}
           key: ffmpeg-${{ matrix.ffmpeg_target }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
 
       - name: Build FFmpeg
@@ -95,7 +95,7 @@ jobs:
       - name: FFmpeg environment
         if: matrix.ffmpeg_target
         run: |
-          echo "FFMPEG_DIR=$GITHUB_WORKSPACE/src-tauri/native-deps/ffmpeg/${{ matrix.ffmpeg_target }}" >> "$GITHUB_ENV"
+          echo "FFMPEG_DIR=$GITHUB_WORKSPACE/native-deps/ffmpeg/${{ matrix.ffmpeg_target }}" >> "$GITHUB_ENV"
           echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       # Whisper transcribes on Vulkan on x64 Windows, as the desktop client does.
@@ -497,7 +497,7 @@ jobs:
         id: ffmpeg-cache
         uses: actions/cache@v5
         with:
-          path: src-tauri/native-deps/ffmpeg/${{ matrix.target }}
+          path: native-deps/ffmpeg/${{ matrix.target }}
           key: ffmpeg-${{ matrix.target }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
 
       - name: Build FFmpeg (macOS, Linux)
@@ -526,7 +526,7 @@ jobs:
       - name: FFmpeg environment
         if: matrix.ffmpeg
         shell: bash
-        run: echo "FFMPEG_DIR=$GITHUB_WORKSPACE/src-tauri/native-deps/ffmpeg/${{ matrix.target }}" >> "$GITHUB_ENV"
+        run: echo "FFMPEG_DIR=$GITHUB_WORKSPACE/native-deps/ffmpeg/${{ matrix.target }}" >> "$GITHUB_ENV"
 
       # Set only where the matrix asks: any value at all turns off whisper's x86-64-v3 pin.
       - name: GGML_NATIVE
@@ -595,7 +595,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $pkg | Out-Null
           $exe = "$env:CARGO_TARGET_DIR\${{ matrix.out }}\vector-app.exe"
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
-          $icon = "$env:GITHUB_WORKSPACE\src-tauri\icons\icon.ico"
+          $icon = "$env:GITHUB_WORKSPACE\crates\vector-app\shared\icons\icon.ico"
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DSOURCE=$exe" "/DICON=$icon" "/DVERSION=$version" `
             "/DOUTFILE=$pkg\Vector_${version}_$arch-setup.exe" scripts\installer.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

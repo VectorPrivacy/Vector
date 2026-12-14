@@ -8,7 +8,7 @@ set -euo pipefail
 bin="$1"
 out="$2"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-tauri="$here/../../src-tauri"
+shared="$here/../shared"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 minos=$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = "\(.*\)"/\1/p' "$here/.cargo/config.toml")
 name="Vector" exe="Vector" prefix="Vector"
@@ -21,7 +21,7 @@ cp "$bin" "$app/Contents/MacOS/$exe"
 # report reading them there makes macOS ask for that folder (Documents) mid-crash. Function
 # names stay in the symbol table, so the report still names every frame.
 strip -S "$app/Contents/MacOS/$exe"
-cp "$tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
+cp "$shared/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 
 # MallocSpaceEfficient: macOS's malloc otherwise keeps what a burst of decodes frees, dirty, for
 # as long as the app runs, and no call hands it back. It is read before main, so it goes here.
@@ -62,7 +62,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - --entitlements "$tauri/Entitlements.plist" "$app"
+codesign --force --sign - --entitlements "$shared/macos/Entitlements.plist" "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" "$out/$prefix-macOS.zip"
 case "$(lipo -archs "$bin")" in

@@ -15,8 +15,6 @@ env:
   # The rustc scripts/fdroid-build.sh pins too: a build repeats exactly, and its caches stay warm
   # until this line moves.
   RUST_TOOLCHAIN: 1.98.0
-  # A retried `tauri build` reuses this job's dist/ (scripts/build-frontend.mjs).
-  VECTOR_FRONTEND_ONCE: ${{ github.sha }}
 
 jobs:
   # The release this push builds into, made once before any build starts: jobs that each made it
@@ -177,8 +175,8 @@ jobs:
   # One file that vouches for every download: SHA256SUMS.txt over the release's assets, signed
   # with the updater key the app already trusts (minisign), and a build-provenance attestation per
   # asset so `gh attestation verify` ties each file to this workflow and commit.
-  # The desktop release: every target and installer type the Tauri client shipped, under its
-  # names, so each of its installs updates in place (scripts/updater-manifest.mjs).
+  # The desktop release: every target and installer type v0.5.x shipped, under its names, so each
+  # of its installs updates in place (scripts/updater-manifest.mjs).
   build-desktop:
     needs: release
     permissions:

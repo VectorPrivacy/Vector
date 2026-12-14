@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use vector_core::types::SiteMetadata;
 use vector_core::{Message, STATE, VectorCore, db, proxy};
 
-#[path = "../../../../src-tauri/src/simd/html_meta.rs"]
+#[path = "../../shared/src/simd/html_meta.rs"]
 #[allow(dead_code, unsafe_op_in_unsafe_fn)]
 mod html_meta;
 

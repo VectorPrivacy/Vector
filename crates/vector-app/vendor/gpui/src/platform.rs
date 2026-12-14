@@ -57,7 +57,7 @@ use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 
 #[cfg(not(target_family = "wasm"))]
 #[allow(dead_code)]
-#[path = "../../../../../src-tauri/src/shared/animated_webp.rs"]
+#[path = "../../../shared/src/shared/animated_webp.rs"]
 mod animated_webp;
 use image::{DynamicImage, Frame, Rgba};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};

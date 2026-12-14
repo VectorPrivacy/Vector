@@ -2,7 +2,7 @@
 
 ## Version format
 
-There is one version string, in `src-tauri/Cargo.toml`. Everything downstream derives from it.
+There is one version string, in `crates/vector-app/Cargo.toml`. Everything downstream derives from it.
 
 ```toml
 version = "0.4.2-1"   # first public preview of 0.4.2
@@ -13,24 +13,25 @@ version = "0.4.2"     # the official release
 Semver orders these `0.4.1 < 0.4.2-1 < 0.4.2-2 < 0.4.2`, and that ordering is what carries
 preview users onto the official build.
 
-**The preview identifier must be a plain number, 1 to 98.** Not `rc1`, not `beta.1`. Tauri's MSI
-bundler rejects any non-numeric pre-release identifier and fails the Windows build outright, and
+**The preview identifier must be a plain number, 1 to 98.** Not `rc1`, not `beta.1`. The MSI
+installer needs a numeric version and fails the Windows build outright otherwise, and
 MSI is the Windows update path, so it can't be dropped. The Android build script fails loudly on
 the same input rather than mint a versionCode that can't be ordered.
 
 ## Cutting a release
 
-1. Bump `version` in `src-tauri/Cargo.toml`, and `package.json` to match (and its two lines in
-   `package-lock.json`). Mirror the pair into
-   `src-tauri/gen/android/app/version.properties` (F-Droid reads it; Gradle and a test refuse a
-   stale one).
-   For an official release, add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
-   (plain ASCII, 500 bytes max); F-Droid and IzzyOnDroid show it as the release's what's-new.
-   Previews skip it: F-Droid's tag pattern never matches a `-N` version.
+1. The release commit changes three things: `version` in `crates/vector-app/Cargo.toml` (and its
+   entry in `crates/vector-app/Cargo.lock`), the mirror in
+   `crates/vector-app/android/app/version.properties` (F-Droid reads it; Gradle refuses a stale one),
+   and, for an official release, `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
+   (plain ASCII, 500 bytes max; F-Droid and IzzyOnDroid show it as the what's-new). Previews skip
+   the changelog: F-Droid's tag pattern never matches a `-N` version.
 2. Push to the `release` branch.
 3. CI builds every platform and derives the rest from the version string alone:
    - a `-N` suffix flags the GitHub release as a pre-release and builds against the preview
      updater endpoint
+   - `publish.yaml` builds the six desktop targets (`desktop.yaml`), the Android APKs, and the F-Droid
+     flavour, signs the desktop bundles and the checksums with the updater key, and writes `latest.json`
    - no suffix builds an ordinary stable release
 4. Write the changelog on the draft release, then publish it.
 5. Publishing fires `preview-pointer.yaml`, which re-points the preview channel at whatever you
@@ -61,8 +62,7 @@ reading the stable endpoint, and the channels have converged with no manual rein
 
 ## Tripwires
 
-- **`bundle > windows > allowDowngrades` must stay `true`** (its default, and `tauri.conf.json`
-  currently sets no `bundle.windows` block at all). MSI puts the preview number in the 4th version
+- **The MSI must allow same-version upgrades** (`MajorUpgrade AllowDowngrades="yes"` in `crates/vector-app/scripts/installer.wxs`). MSI puts the preview number in the 4th version
   field (`0.4.2-1` becomes ProductVersion `0.4.2.1`), but Windows Installer
   [ignores the 4th field entirely](https://learn.microsoft.com/en-us/windows/win32/msi/productversion).
   So every preview of `0.4.2` and `0.4.2` itself are the *same version* to Windows, and moving
@@ -80,7 +80,7 @@ reading the stable endpoint, and the channels have converged with no manual rein
 
   CI sets the flag from the version string, so you never tick it by hand, and the client no longer
   depends on it being right: a stable build refuses a pre-release version outright
-  (`default_version_comparator` in `lib.rs`, `version_is_newer` for Android). Worst case from an
+  (`crates/vector-app/src/backend/updates.rs`). Worst case from an
   unticked box is stable users seeing "no update available" until it's fixed, instead of being
   shipped an unfinished build. Belt and braces, because the blast radius is every user.
 - **Android versionCode only ever grows.** The formula is

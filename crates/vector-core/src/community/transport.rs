@@ -410,7 +410,7 @@ where
 }
 
 /// Sink for "straggler" events — ones a SLOWER relay returns after a racing [`LiveTransport::fetch`]
-/// has already handed the caller the first relay's batch. The integrator (src-tauri) registers a
+/// has already handed the caller the first relay's batch. The integrator (the client) registers a
 /// handler that feeds them back through the normal Concord ingest path (`process_incoming` for
 /// content, control/rekey re-fold for authority). The transport stays DUMB: it dedups only by event
 /// id (identical bytes) and forwards everything else. Two relays disagreeing on the latest control

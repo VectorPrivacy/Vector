@@ -583,7 +583,7 @@ fn tor_enabled_literal_only_in_prefs() {
     let needle = concat!("\"tor_", "enabled\"");
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let crates = manifest.parent().unwrap();
-    let roots = [crates.to_path_buf(), crates.parent().unwrap().join("src-tauri").join("src")];
+    let roots = [crates.to_path_buf(), crates.join("vector-app").join("shared").join("src")];
     let mut hits = Vec::new();
     for root in roots {
         let mut stack = vec![root];

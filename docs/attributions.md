@@ -91,7 +91,7 @@ The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ggml | 1.9.5, with Vector's patches | [MIT](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) | © Georgi Gerganov and the ggml authors | voice transcription and dictation, desktop, Android and Vector Web |
 | [KleidiAI](https://github.com/ARM-software/kleidiai) | | [Apache 2.0](https://github.com/ARM-software/kleidiai/tree/main/LICENSES) | © Arm Limited | Android arm64 transcription |
 | [Opus](https://opus-codec.org) | 1.6.1 | [BSD 3-Clause](https://opus-codec.org/license/) | © Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo | calls and voice channels |
-| [SpeexDSP](https://github.com/xiph/speexdsp) | | [BSD 3-Clause](https://github.com/xiph/speexdsp/blob/master/COPYING) | © Xiph.Org Foundation, Jean-Marc Valin and others; kiss_fft © Mark Borgerding | echo cancellation and noise suppression in calls (`src-tauri/csrc/speexdsp`) |
+| [SpeexDSP](https://github.com/xiph/speexdsp) | | [BSD 3-Clause](https://github.com/xiph/speexdsp/blob/master/COPYING) | © Xiph.Org Foundation, Jean-Marc Valin and others; kiss_fft © Mark Borgerding | echo cancellation and noise suppression in calls (`crates/vector-app/shared/csrc/speexdsp`) |
 | [libwebp](https://chromium.googlesource.com/webm/libwebp) | 1.3.1 | [BSD 3-Clause](https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/COPYING), with Google's [patent grant](https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/PATENTS) | © Google Inc. | WebP encoding |
 | [Symphonia](https://github.com/pdeljanov/Symphonia) | 0.5.5 | [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/) | © Philip Deljanov and contributors | audio decoding |
 | [SQLite](https://sqlite.org) | | [Public domain](https://sqlite.org/copyright.html) | | the database |
@@ -130,7 +130,7 @@ Desktop and Android download Whisper models on request; they aren't part of the 
 
 | What | Origin | License | Where |
 |------|--------|---------|-------|
-| NeuQuant colour quantisation | Anthony Dekker's NeuQuant (1994), via [color_quant](https://github.com/image-rs/color_quant) © 2014 The Piston Developers | [MIT](https://github.com/image-rs/color_quant/blob/master/LICENSE) | `src-tauri/src/simd/neuquant.rs` |
+| NeuQuant colour quantisation | Anthony Dekker's NeuQuant (1994), via [color_quant](https://github.com/image-rs/color_quant) © 2014 The Piston Developers | [MIT](https://github.com/image-rs/color_quant/blob/master/LICENSE) | `crates/vector-app/shared/src/simd/neuquant.rs` |
 | SIMD hex encoding | [faster-hex](https://github.com/nervosnetwork/faster-hex) | [MIT](https://github.com/nervosnetwork/faster-hex/blob/master/LICENSE) | `crates/vector-core/src/simd/hex.rs` |
 | Android NDK bindings, modified | [rust-mobile/ndk](https://github.com/rust-mobile/ndk) 0.9.0 | [MIT or Apache 2.0](https://github.com/rust-mobile/ndk/blob/master/LICENSE-MIT) | `crates/vendor/ndk` |
 | `saturating-time`, patched | [crates.io](https://crates.io/crates/saturating-time) | MIT or Apache 2.0 | `crates/vendor/saturating-time` |
@@ -152,7 +152,7 @@ The URL tracker-parameter list in `src/js/misc.js` was curated with reference to
 
 ## Open-Source Dependencies
 
-Vector also builds on hundreds of Rust crates and npm packages, each under its own license, mostly MIT and Apache 2.0. Every one is listed with its version in `src-tauri/Cargo.lock`, `crates/Cargo.lock` and `package-lock.json`, and its license text ships with its source.
+Vector also builds on hundreds of Rust crates and npm packages, each under its own license, mostly MIT and Apache 2.0. Every one is listed with its version in `crates/Cargo.lock` and `crates/vector-app/Cargo.lock`, and its license text ships with its source.
 
 ---
 

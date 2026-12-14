@@ -13,18 +13,18 @@ export CFLAGS_wasm32_unknown_unknown="${CFLAGS_wasm32_unknown_unknown:--matomics
 cargo +nightly build -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown \
     --no-default-features --profile "$profile" --bin vector-app-web
 mkdir -p web/www/web web/www/icons
-# The browser check, file store, manifest and icons are the Tauri web build's own.
+# The browser check, file store, manifest and icons are shared at the repo root.
 cp ../../web/storage.js ../../web/preflight.js web/www/web/
-cp web/pool.js web/push.js web/calls.js web/video.js web/whisper.js web/miniapps.js ../../web/calls-worklet.js ../../src-tauri/src/calls/ended.wav web/www/web/
+cp web/pool.js web/push.js web/calls.js web/video.js web/whisper.js web/miniapps.js ../../web/calls-worklet.js shared/src/calls/ended.wav web/www/web/
 mkdir -p web/www/web/whisper && cp -r ../../web/whisper/. web/www/web/whisper/
-# Mini App origins' host page, service worker and bridge: v0.5.2 Vector Web's own.
+# Mini App origins' host page, service worker and bridge: shared at the repo root.
 mkdir -p web/www/__vector && cp -r ../../web/xdc/. web/www/__vector/
 mkdir -p web/www/sounds
-cp ../../src-tauri/resources/sounds/notif-prelude.mp3 ../../src-tauri/resources/sounds/notif-techno.mp3 web/www/sounds/
+cp shared/resources/sounds/notif-prelude.mp3 shared/resources/sounds/notif-techno.mp3 web/www/sounds/
 # The same service worker at the same scope: it serves stored files and shows pushes, and an
 # existing push subscription belongs to its registration.
 cp ../../web/sw.js web/www/sw.js
 cp ../../web/meta/* web/www/
-cp ../../src/icons/vector_warning.svg web/www/icons/
+cp shared/ui/icons/vector_warning.svg web/www/icons/
 wasm-bindgen --target web --out-dir web/www/pkg "target/wasm32-unknown-unknown/$dir/vector-app-web.wasm"
 ls -la web/www/pkg/*.wasm

@@ -1,5 +1,5 @@
 //! The desktop client's audio engine, device preferences, microphone access and call media,
-//! compiled from `src-tauri` as they are, over a slice of Tauri's API (`tauri-shim`).
+//! compiled from `shared/` as they are, over a slice of Tauri's API (`tauri-shim`).
 
 #[macro_use]
 extern crate vector_core;
@@ -22,10 +22,10 @@ pub mod util {
 }
 pub use vector_core::{blossom, crypto, inbox_relays, nostr_client, stored_event};
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/commands/players.rs"]
+#[path = "../../shared/src/commands/players.rs"]
 pub mod players;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/net.rs"]
+#[path = "../../shared/src/net.rs"]
 #[allow(dead_code)]
 pub mod net;
 #[cfg(not(target_family = "wasm"))]
@@ -58,32 +58,32 @@ pub mod android;
 #[allow(dead_code)]
 pub mod audio;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/audio_codecs.rs"]
+#[path = "../../shared/src/audio_codecs.rs"]
 pub mod audio_codecs;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/audio_devices.rs"]
+#[path = "../../shared/src/audio_devices.rs"]
 #[allow(dead_code, unused_imports)]
 pub mod audio_devices;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/audio_engine.rs"]
+#[path = "../../shared/src/audio_engine.rs"]
 #[allow(dead_code, clippy::all)]
 pub mod audio_engine;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/awake.rs"]
+#[path = "../../shared/src/awake.rs"]
 #[allow(dead_code)]
 pub mod awake;
 #[cfg(not(target_family = "wasm"))]
 #[allow(dead_code, unused_imports, clippy::all)]
 pub mod calls;
-#[path = "../../../../src-tauri/src/chapters.rs"]
+#[path = "../../shared/src/chapters.rs"]
 #[allow(dead_code)]
 pub mod chapters;
-#[path = "../../../../src-tauri/src/lyrics.rs"]
+#[path = "../../shared/src/lyrics.rs"]
 #[allow(dead_code)]
 pub mod lyrics;
 pub mod tags;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/mic_access.rs"]
+#[path = "../../shared/src/mic_access.rs"]
 #[allow(dead_code)]
 pub mod mic_access;
 #[cfg(not(target_family = "wasm"))]
@@ -91,7 +91,7 @@ pub mod miniapps;
 #[cfg(all(feature = "whisper", not(target_family = "wasm")))]
 #[allow(dead_code)]
 pub mod whisper {
-    include!("../../../../src-tauri/src/whisper.rs");
+    include!("../../shared/src/whisper.rs");
 
     /// Free the cached context before exit: ggml's Metal teardown aborts while any of its buffers live.
     pub fn unload() {
@@ -143,16 +143,16 @@ pub mod whisper {
     }
 }
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/voice.rs"]
+#[path = "../../shared/src/voice.rs"]
 #[allow(dead_code, unexpected_cfgs)]
 pub mod voice;
 
-#[path = "../../../../src-tauri/src/simd/audio.rs"]
+#[path = "../../shared/src/simd/audio.rs"]
 #[allow(dead_code)]
 #[doc(hidden)]
 pub mod simd_audio;
 
-#[path = "../../../../src-tauri/src/simd/html_meta.rs"]
+#[path = "../../shared/src/simd/html_meta.rs"]
 #[allow(dead_code)]
 #[doc(hidden)]
 pub mod simd_html_meta;
@@ -256,12 +256,12 @@ pub mod deep_link {
 }
 
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/services/notification_service.rs"]
+#[path = "../../shared/src/services/notification_service.rs"]
 #[allow(dead_code)]
 #[doc(hidden)]
 pub mod notification_service;
 #[cfg(not(target_family = "wasm"))]
-#[path = "../../../../src-tauri/src/services/native_notify/mod.rs"]
+#[path = "../../shared/src/services/native_notify/mod.rs"]
 #[allow(dead_code)]
 #[doc(hidden)]
 pub mod native_notify;
@@ -275,7 +275,7 @@ pub mod services {
 }
 
 #[cfg(target_family = "wasm")]
-#[path = "../../../../src-tauri/src/services/notification_data.rs"]
+#[path = "../../shared/src/services/notification_data.rs"]
 #[allow(dead_code)]
 #[doc(hidden)]
 pub mod notification_data;

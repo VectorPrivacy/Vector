@@ -45,7 +45,7 @@ fn main() {
         }
         jpegxl_src::build();
     }
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/js/emoji.js");
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui/data/emoji.js");
     println!("cargo:rerun-if-changed={src}");
     let js = std::fs::read_to_string(src).expect("emoji dataset");
     let mut out = String::from("pub static EMOJIS: &[Emoji] = &[\n");
@@ -114,7 +114,7 @@ fn main() {
 fn link_ffmpeg_system_libs() {
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
     let dir = std::env::var("FFMPEG_DIR")
-        .expect("video-static needs FFMPEG_DIR=src-tauri/native-deps/ffmpeg/<target> (scripts/build-ffmpeg.sh)");
+        .expect("video-static needs FFMPEG_DIR=native-deps/ffmpeg/<target> (scripts/build-ffmpeg.sh)");
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let mut seen = std::collections::HashSet::new();
     let pc_dir = std::path::Path::new(&dir).join("lib/pkgconfig");
@@ -176,7 +176,7 @@ fn licences() {
 fn kaomoji() {
     let src = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../src/components/lib/kaomoji.js"
+        "/shared/ui/data/kaomoji.js"
     );
     println!("cargo:rerun-if-changed={src}");
     let js = std::fs::read_to_string(src).expect("kaomoji dataset");
@@ -223,13 +223,13 @@ const WEB_STUBS: &[&str] = &[
     "fileclip",
     "winstate",
     "paste_md",
-    "shared__animated_webp=../../../src-tauri/src/shared/animated_webp.rs",
+    "shared__animated_webp=../shared/src/shared/animated_webp.rs",
 ];
 
 /// The Tauri client's icons less what this client draws from a file of its own.
 fn icons() {
     const OWN: [&str; 1] = ["login/cctv.png"];
-    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/icons");
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("shared/ui/icons");
     println!("cargo:rerun-if-changed={}", from.display());
     let to = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("icons");
     // Afresh each time, so an icon removed or renamed there goes from here.
@@ -253,7 +253,7 @@ fn icons() {
 /// of SVG becomes 1.5 MB in the binary. A 64 KiB window bounds the decoder's buffer.
 fn twemoji() {
     use std::io::Write as _;
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/twemoji/svg");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui/twemoji/svg");
     println!("cargo:rerun-if-changed={dir}");
     let mut files: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(dir)
         .expect("twemoji folder")

@@ -13,6 +13,18 @@ fn per_account_tasks_are_spawned_bound_to_their_account() {
 }
 
 #[test]
+fn shared_sources_spawn_bound_to_their_account() {
+    vector_core::spawn_audit::assert_all_spawns_bound(&root().join("shared"), &[]);
+}
+
+#[test]
+fn shared_sources_never_read_the_device_clock_unmarked() {
+    let r = root();
+    let found = vector_core::clock::device_clock_reads(r, &r.join("shared/src"));
+    assert!(found.is_empty(), "use vector_core::clock, or mark the site `// device-clock: <why>`:\n  {}", found.join("\n  "));
+}
+
+#[test]
 fn no_blocking_thread_reaches_an_account_off_its_task() {
     let r = root();
     let found = vector_core::spawn_audit::account_access_off_task(r, &r.join("src"));

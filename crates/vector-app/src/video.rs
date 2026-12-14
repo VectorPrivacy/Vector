@@ -1852,7 +1852,7 @@ fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, live: 
 }
 
 #[cfg(feature = "video")]
-#[path = "../../../src-tauri/src/video.rs"]
+#[path = "../shared/src/video.rs"]
 mod encode;
 
 #[cfg(feature = "video")]

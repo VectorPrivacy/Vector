@@ -1,9 +1,9 @@
 //! Vector Core: the single source of truth for all Vector clients, SDKs and interfaces.
 //!
-//! This crate contains ALL of Vector's business logic, fully decoupled from Tauri.
+//! This crate contains ALL of Vector's business logic, fully decoupled from any UI.
 //! It is used by:
-//! - **src-tauri**: the desktop and mobile app (a thin command shell)
-//! - **Vector Web**: the same frontend in a browser, over this crate compiled to wasm32
+//! - **vector-app**: the desktop, Android and web client (GPUI)
+//! - **Vector Web**: the same client in a browser, over this crate compiled to wasm32
 //! - **vector_sdk**: bots and clients, with **vector-media** for voice without devices
 //! - **vector-cli**, **concord-cli** and the **vector-agent** MCP server
 //!
@@ -20,8 +20,8 @@
 //! │  VectorCore (high-level API)                 │
 //! └─────────────────────────────────────────────┘
 //!        ▲              ▲              ▲
-//!   src-tauri       vector-cli     Vector SDK
-//! (AppHandle)      (terminal)     (callbacks)
+//!   vector-app      vector-cli     Vector SDK
+//!    (GPUI)        (terminal)     (callbacks)
 //! ```
 
 // === Logging (must be first — #[macro_export] macros used by all modules) ===

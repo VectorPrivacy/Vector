@@ -15,8 +15,8 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-const PRELUDE: &[u8] = include_bytes!("../../../../src-tauri/resources/sounds/notif-prelude.mp3");
-const TECHNO: &[u8] = include_bytes!("../../../../src-tauri/resources/sounds/notif-techno.mp3");
+const PRELUDE: &[u8] = include_bytes!("../../shared/resources/sounds/notif-prelude.mp3");
+const TECHNO: &[u8] = include_bytes!("../../shared/resources/sounds/notif-techno.mp3");
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_SECS: f32 = 10.0;
 /// Decoded samples stay this long after their last play, for a burst of messages.

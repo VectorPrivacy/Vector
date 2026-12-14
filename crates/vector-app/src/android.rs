@@ -3,7 +3,7 @@
 
 pub use vector_media::android::*;
 
-#[path = "../../../src-tauri/src/android/filesystem.rs"]
+#[path = "../shared/src/android/filesystem.rs"]
 #[allow(dead_code)]
 pub mod filesystem;
 

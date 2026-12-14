@@ -2154,7 +2154,7 @@ mod tests {
 
     #[test]
     fn the_cut_art_is_the_same_pixels() {
-        let whole = image::load_from_memory(include_bytes!("../../../src/icons/login/cctv.png")).unwrap().into_rgba8();
+        let whole = image::load_from_memory(include_bytes!("../shared/ui/icons/login/cctv.png")).unwrap().into_rgba8();
         let cut = image::load_from_memory(include_bytes!("../assets/icons/login-cctv.png")).unwrap().into_rgba8();
         let [x, y, w, h] = ART_CUT.map(|v| v as u32);
         assert_eq!(cut.dimensions(), (w, h));

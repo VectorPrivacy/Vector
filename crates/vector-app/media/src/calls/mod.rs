@@ -1,15 +1,15 @@
 //! Calls, on the desktop client's own media engine: its modules compiled in unchanged, with the
 //! webview's video socket replaced by an in-process link (this client draws video itself).
 
-#[path = "../../../../../src-tauri/src/calls/aec.rs"]
+#[path = "../../../shared/src/calls/aec.rs"]
 pub mod aec;
-#[path = "../../../../../src-tauri/src/calls/codec.rs"]
+#[path = "../../../shared/src/calls/codec.rs"]
 pub mod codec;
-#[path = "../../../../../src-tauri/src/calls/media.rs"]
+#[path = "../../../shared/src/calls/media.rs"]
 pub mod media;
-#[path = "../../../../../src-tauri/src/calls/session.rs"]
+#[path = "../../../shared/src/calls/session.rs"]
 pub mod session;
-#[path = "../../../../../src-tauri/src/calls/share_native.rs"]
+#[path = "../../../shared/src/calls/share_native.rs"]
 mod share_native_shared;
 /// The desktop's native screen audio, offered only where ScreenCaptureKit captures sound: its
 /// classes arrive in macOS 12.3, audio capture in 13, and this client runs from 12.
@@ -38,7 +38,7 @@ pub mod share_native {
         shared::start(share).await
     }
 }
-#[path = "../../../../../src-tauri/src/calls/voice.rs"]
+#[path = "../../../shared/src/calls/voice.rs"]
 pub mod voice;
 
 pub use vector_core::calls::wire as transport;

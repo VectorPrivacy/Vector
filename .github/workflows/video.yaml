@@ -6,9 +6,9 @@ on:
   push:
     paths:
       - 'scripts/build-ffmpeg.sh'
-      - 'src-tauri/build.rs'
-      - 'src-tauri/src/video.rs'
-      - 'src-tauri/src/message/video_compression.rs'
+      - 'crates/vector-app/build.rs'
+      - 'crates/vector-app/shared/src/video.rs'
+      - 'crates/vector-app/shared/src/message/video_compression.rs'
       - '.github/workflows/video.yaml'
   workflow_dispatch:
 
@@ -33,7 +33,7 @@ jobs:
         id: ffmpeg-cache
         uses: actions/cache@v5
         with:
-          path: src-tauri/native-deps/ffmpeg/${{ env.FFMPEG_TARGET }}
+          path: native-deps/ffmpeg/${{ env.FFMPEG_TARGET }}
           key: ffmpeg-${{ env.FFMPEG_TARGET }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
 
       - uses: ilammy/msvc-dev-cmd@v1
@@ -53,7 +53,7 @@ jobs:
 
       - name: Fixtures
         run: |
-          echo "FFMPEG_DIR=$env:GITHUB_WORKSPACE\src-tauri\native-deps\ffmpeg\$env:FFMPEG_TARGET" >> $env:GITHUB_ENV
+          echo "FFMPEG_DIR=$env:GITHUB_WORKSPACE\native-deps\ffmpeg\$env:FFMPEG_TARGET" >> $env:GITHUB_ENV
           echo "VIDEO_FIXTURES=$env:RUNNER_TEMP\vid" >> $env:GITHUB_ENV
           choco install ffmpeg -y --no-progress
           $d = "$env:RUNNER_TEMP\vid"
@@ -69,24 +69,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: crates/vector-app
           save-if: ${{ github.ref_name == 'master' }}
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: build frontend
-        run: |
-          npm ci
-          node scripts/build-frontend.mjs --copy
 
       # Optimised, and one test at a time, so the printed timings are what users get. LTO off
       # keeps the build short; it doesn't touch FFmpeg or the encoder.
       - name: test
-        working-directory: src-tauri
+        working-directory: crates/vector-app
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-        run: cargo test --release --no-default-features --features video --lib -- --include-ignored --nocapture --test-threads=1 video
+        run: cargo test --release --locked --no-default-features --features video-static --lib -- --include-ignored --nocapture --test-threads=1 video

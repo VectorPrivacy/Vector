@@ -31,7 +31,7 @@ rm -rf "$app"
 mkdir -p "$app/usr/bin" "$app/usr/share/applications" "$app/usr/share/icons/hicolor/256x256/apps"
 install -m755 "$bins/vector-app" "$app/usr/bin/Vector"
 install -m755 "$bins/vector-app-miniapp" "$app/usr/bin/"
-install -m644 "$repo/src-tauri/icons/128x128@2x.png" "$app/usr/share/icons/hicolor/256x256/apps/Vector.png"
+install -m644 "$repo/crates/vector-app/shared/icons/128x128@2x.png" "$app/usr/share/icons/hicolor/256x256/apps/Vector.png"
 cat > "$app/usr/share/applications/Vector.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application

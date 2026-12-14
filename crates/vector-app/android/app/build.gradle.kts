@@ -24,6 +24,15 @@ fun versionCode(): Int {
     return (parts.getOrElse(0) { 0 } * 10000 + parts.getOrElse(1) { 0 } * 100 + parts.getOrElse(2) { 0 }) * 100 + slot
 }
 
+/** F-Droid's update bot reads this flat mirror of the pair; a stale one fails the build. */
+val versionMirror = file("version.properties")
+if (versionMirror.exists()) {
+    val mirror = Properties().apply { versionMirror.inputStream().use { load(it) } }
+    check(mirror["versionName"] == versionName() && mirror["versionCode"] == versionCode().toString()) {
+        "version.properties is stale: it must read versionName=${versionName()} and versionCode=${versionCode()}"
+    }
+}
+
 /** F-Droid's flavour carries nothing of Google's and no in-app updater (VECTOR_FDROID, as Tauri's). */
 val fdroid = providers.environmentVariable("VECTOR_FDROID").isPresent
 

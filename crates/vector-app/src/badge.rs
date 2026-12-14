@@ -29,7 +29,7 @@ mod platform {
     use windows::Win32::UI::WindowsAndMessaging::{CreateIconFromResourceEx, DestroyIcon, HICON, LR_DEFAULTCOLOR};
     use windows::core::{HSTRING, PCWSTR};
 
-    const DOT: &[u8] = include_bytes!("../../../src-tauri/icons/icon_badge_notification.png");
+    const DOT: &[u8] = include_bytes!("../shared/icons/icon_badge_notification.png");
 
     pub fn set(window: &gpui::Window, count: u32) {
         let Ok(handle) = HasWindowHandle::window_handle(window) else { return };

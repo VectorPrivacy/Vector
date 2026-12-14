@@ -2,7 +2,7 @@
 # Builds a selective, static, LGPL FFmpeg for video compression: the formats Vector users
 # actually send in, H.264 + AAC MP4 out through the platform's hardware encoder. Frames are
 # scaled in Rust (fast_image_resize), so swscale is not built.
-# Outputs to src-tauri/native-deps/ffmpeg/<rust-target>/{include,lib}
+# Outputs to native-deps/ffmpeg/<rust-target>/{include,lib}
 #
 # Usage: scripts/build-ffmpeg.sh [rust-target ...]   (default: the host)
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
@@ -25,8 +25,8 @@ ANDROID_API=26
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-OUTPUT_ROOT="$PROJECT_ROOT/src-tauri/native-deps/ffmpeg"
-BUILD_DIR="$PROJECT_ROOT/src-tauri/native-deps/.build"
+OUTPUT_ROOT="$PROJECT_ROOT/native-deps/ffmpeg"
+BUILD_DIR="$PROJECT_ROOT/native-deps/.build"
 FFMPEG_TAR="$BUILD_DIR/ffmpeg-$FFMPEG_VERSION.tar.xz"
 
 mkdir -p "$BUILD_DIR"
