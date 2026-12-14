@@ -34,7 +34,11 @@ pub fn caps(chord: &Chord) -> gpui::Div {
 
 /// The cheat sheet: every action with its keys as they are bound now. `close` runs on a click
 /// outside the card.
-pub fn sheet(km: &Keymap, close: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> AnyElement {
+pub fn sheet(
+    km: &Keymap,
+    close: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+    customise: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+) -> AnyElement {
     let mut body = div().flex().flex_col().gap(px(18.));
     for g in Group::ALL {
         let mut col = div()
@@ -84,9 +88,14 @@ pub fn sheet(km: &Keymap, close: impl Fn(&mut gpui::Window, &mut gpui::App) + 's
         .child(div().id("keys-sheet-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
         .child(
             div()
+                .id("keys-sheet-customise")
                 .flex_shrink_0()
+                .self_start()
+                .cursor_pointer()
                 .text_size(px(12.))
                 .text_color(white_a(0.42))
+                .hover(|s| s.text_color(white_a(0.85)))
+                .on_click(move |_, w, cx| customise(w, cx))
                 .child(t::keys_sheet_customise()),
         );
     gpui::deferred(
