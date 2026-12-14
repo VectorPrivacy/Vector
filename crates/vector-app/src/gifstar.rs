@@ -13,7 +13,9 @@ use crate::theme::*;
 
 const GOLD: u32 = 0xffc83d;
 const BOX: f32 = 28.;
-const GLYPH: f32 = 15.;
+const GLYPH: f32 = 16.;
+/// The star's drawn box sits half a pixel low in its square at this size: lifted to centre.
+const NUDGE: f32 = -0.5;
 const BURST: f32 = 0.85;
 const SHRINK: f32 = 0.26;
 const SPARKS: usize = 9;
@@ -157,7 +159,7 @@ pub fn star(
         Some((age, on, _)) if age < if on { BURST } else { SHRINK } => Some(fill_scale(age, on)),
         _ => fav.then_some(1.),
     };
-    let mut glyphs = div().relative().size(px(BOX)).flex().items_center().justify_center().child(
+    let mut glyphs = div().relative().size(px(BOX)).flex().items_center().justify_center().pb(px(-NUDGE * 2.)).child(
         svg()
             .path("ui/star-outline.svg")
             .size(px(GLYPH))
@@ -165,7 +167,7 @@ pub fn star(
     );
     if let Some(s) = fill.filter(|s| *s > 0.) {
         glyphs = glyphs.child(
-            div().absolute().inset_0().flex().items_center().justify_center().child(
+            div().absolute().inset_0().pb(px(-NUDGE * 2.)).flex().items_center().justify_center().child(
                 svg()
                     .path("icons/star.svg")
                     .size(px(GLYPH * s))
@@ -174,7 +176,7 @@ pub fn star(
         );
     }
     if let Some((age, true, serial)) = play {
-        let mut sparks = div().absolute().left(px(BOX / 2.)).top(px(BOX / 2.)).size_0();
+        let mut sparks = div().absolute().left(px(BOX / 2.)).top(px(BOX / 2. + NUDGE)).size_0();
         for k in 0..SPARKS {
             let (speed, heading, size, life) = spark(serial, k);
             let lived = age / (BURST * life);
