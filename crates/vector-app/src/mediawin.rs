@@ -90,10 +90,10 @@ pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32)
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            let (gone, held, owner) = (att.clone(), media.clone(), app.clone());
+            let (gone, held, owner, back) = (att.clone(), media.clone(), app.clone(), input.clone());
             cx.on_release(move |_, cx| {
                 CLIPS.with(|c| c.borrow_mut().remove(&gone));
-                held.borrow_mut().videos.unpop(&gone);
+                held.borrow_mut().videos.unpop(&gone, back.clone());
                 owner.update(cx, |app, cx| app.clip_window_closed(cx)).ok();
             })
             .detach();

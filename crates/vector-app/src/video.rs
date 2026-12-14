@@ -584,12 +584,12 @@ impl Videos {
         self.redecode(att, input, true);
     }
 
-    /// Its window closed: stopped, and back to its row's size.
-    pub fn unpop(&mut self, att: &str) {
+    /// Its window closed: back to its row's size, playing or paused where it was.
+    pub fn unpop(&mut self, att: &str, input: Option<AudioInputSpec>) {
         if !self.popped.remove(att) {
             return;
         }
-        self.stop(att);
+        self.redecode(att, input, false);
         if let Some(c) = self.clips.get_mut(att) {
             c.big = false;
             c.hovered = false;

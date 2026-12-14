@@ -113,8 +113,8 @@ impl VectorApp {
         }
         self.media.borrow_mut().videos.pop(&att, input.clone());
         let (media, me) = (self.media.clone(), cx.weak_entity());
-        if !crate::mediawin::open_clip(att.clone(), input, natural, media, me, window, cx) {
-            self.media.borrow_mut().videos.unpop(&att);
+        if !crate::mediawin::open_clip(att.clone(), input.clone(), natural, media, me, window, cx) {
+            self.media.borrow_mut().videos.unpop(&att, input);
         }
         crate::pane::notify(&self.panes.timeline, cx);
         cx.notify();
