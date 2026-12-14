@@ -41,6 +41,19 @@ pub fn enable() -> Result<(), String> {
     }
 }
 
+/// Signed in with push on: the distributor asked again for this phone's endpoint, which
+/// re-adopts it and tops up recent contacts' tickets.
+#[cfg(target_os = "android")]
+pub fn refresh() {
+    if vector_core::push::device().is_none() {
+        return;
+    }
+    let Ok(vapid) = phone::vapid_public() else { return };
+    if let Err(e) = phone::refresh(&vapid) {
+        log::warn!("push: re-register failed: {e}");
+    }
+}
+
 /// Every contact holding this phone's ticket is told to forget it.
 #[cfg(target_os = "android")]
 pub async fn disable() -> Result<(), String> {
@@ -114,6 +127,21 @@ mod phone {
                 &[JValue::Object(activity), JValue::Object(&key)],
             )
             .and_then(|v| v.z())
+            .map_err(|e| format!("{e:?}"))
+        })
+    }
+
+    pub(super) fn refresh(vapid: &str) -> Result<(), String> {
+        with_android_context(|env, ctx| {
+            let class = helper(env, ctx)?;
+            let key = env.new_string(vapid).map_err(|e| format!("{e:?}"))?;
+            env.call_static_method(
+                &class,
+                "refresh",
+                "(Landroid/content/Context;Ljava/lang/String;)V",
+                &[JValue::Object(ctx), JValue::Object(&key)],
+            )
+            .map(drop)
             .map_err(|e| format!("{e:?}"))
         })
     }
@@ -209,7 +237,7 @@ mod phone {
                 let (name, _) = notify::known_as(&npub).await;
                 incoming_call::missed(&notice.msg, &npub, &name);
             }
-            _ => notify::pushed(&npub, notice.text).await,
+            _ => notify::pushed(&npub, &notice.msg, notice.text).await,
         }
     }
 

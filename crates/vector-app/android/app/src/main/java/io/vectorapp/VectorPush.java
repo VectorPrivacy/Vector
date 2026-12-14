@@ -49,6 +49,15 @@ public final class VectorPush {
         return true;
     }
 
+    /**
+     * Registers again with the distributor already chosen, as UnifiedPush asks of every app
+     * start: an endpoint that moved (an FCM token refresh) arrives at VectorPushService.
+     */
+    public static void refresh(Context context, String vapid) {
+        if (UnifiedPush.getAckDistributor(context) == null) return;
+        UnifiedPush.register(context, INSTANCE, "Vector", vapid);
+    }
+
     public static void disable(Context context) {
         asking = false;
         UnifiedPush.unregister(context, INSTANCE);

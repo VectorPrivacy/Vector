@@ -3887,6 +3887,8 @@ impl VectorApp {
         .detach();
         #[cfg(target_family = "wasm")]
         let _ = backend::run(backend::push::signed_in());
+        #[cfg(target_os = "android")]
+        backend::push::refresh();
         let _ = backend::run(async {
             sync::fetch_messages(true).await;
             sync::notifs();

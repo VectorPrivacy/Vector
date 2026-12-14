@@ -30,35 +30,50 @@ pub struct Device {
     pub origin: String,
 }
 
-/// Make `dev` this account's push subscription. A new one goes to recent contacts, spaced out:
-/// a burst of wraps at once ties every recipient to the sender.
+/// Make `dev` this account's push subscription, then hand its ticket to every recent contact
+/// that lacks the current one, spaced out: a burst of wraps at once ties every recipient to
+/// the sender. A new subscription also goes to every contact that held an older one.
 pub async fn adopt(dev: Device) -> Result<(), String> {
     let fresh = device().as_ref() != Some(&dev);
     set_device(dev).await?;
+    let mut targets = recent_contacts().await;
+    prepare(&targets).await?;
     if fresh {
-        let recent = recent_contacts().await;
-        prepare(&recent).await?;
-        crate::db::spawn_bound(async move {
-            for npub in recent {
-                match share_with(&npub).await {
-                    Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
-                    Ok(false) => {}
-                    Err(e) => crate::log_warn!("[Push] ticket to {}: {}", npub, e),
-                }
-            }
-        });
+        let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+        let mut former: Vec<String> =
+            issued.into_iter().filter(|(n, i)| !i.sent.is_empty() && !targets.contains(n)).map(|(n, _)| n).collect();
+        former.sort();
+        targets.extend(former);
     }
+    crate::db::spawn_bound(async move {
+        // One pass at a time: a second waits, then finds its contacts already current.
+        let _pass = sharing().lock_owned().await;
+        for npub in targets {
+            match share_with(&npub).await {
+                Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
+                Ok(false) => {}
+                Err(e) => crate::log_warn!("[Push] ticket to {}: {}", npub, e),
+            }
+        }
+    });
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
     Ok(())
 }
 
+struct SharingPass;
+fn sharing() -> Arc<tokio::sync::Mutex<()>> {
+    crate::db::current_session().scoped::<SharingPass, _>()
+}
+
+/// The DM contacts written to most recently, from any of this account's devices: a reply sent
+/// from another device still earns this one's ticket.
 async fn recent_contacts() -> Vec<String> {
     let state = STATE.lock().await;
     let mut chats: Vec<(u64, String)> = state
         .chats
         .iter()
-        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage))
+        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage) && !c.is_unanswered())
         .filter(|c| !state.get_profile(c.id()).is_some_and(|p| p.flags.is_blocked()))
         .map(|c| (c.last_message_time().unwrap_or(0), c.id().clone()))
         .collect();
@@ -112,9 +127,9 @@ const TTL: u32 = 2 * 24 * 3600;
 #[cfg(feature = "calls")]
 const CALL_TTL: u32 = 60;
 
-/// Contacts handed a ticket the moment notifications are turned on. Everyone else gets one
-/// with our next message to them.
-const RECENT_CONTACTS: usize = 30;
+/// Contacts checked for a current ticket each time this device's subscription is adopted (on
+/// enabling and every sign-in). Everyone else gets one with this device's next message to them.
+const RECENT_CONTACTS: usize = 60;
 
 /// Serialises the read-modify-write of the three JSON settings.
 struct PushLock;

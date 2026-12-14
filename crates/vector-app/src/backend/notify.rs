@@ -160,6 +160,23 @@ fn show(mut data: NotificationData) {
     }
 }
 
+/// False when this message already had its notice: a DM can arrive both live and by push.
+fn first_notice(message_id: &str) -> bool {
+    static SEEN: std::sync::Mutex<std::collections::VecDeque<String>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+    if message_id.is_empty() {
+        return true;
+    }
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if seen.iter().any(|id| id == message_id) {
+        return false;
+    }
+    if seen.len() >= 128 {
+        seen.pop_front();
+    }
+    seen.push_back(message_id.to_string());
+    true
+}
+
 fn file_body(msg: &Message) -> String {
     let ext = msg.attachments.first().map(|a| a.extension.as_str()).unwrap_or("file");
     crate::t::chats_preview_sent(crate::data::file_type(ext).1.as_ref()).into()
@@ -202,7 +219,7 @@ pub async fn app(n: serde_json::Value) {
 
 /// A new DM or file from someone else, unless the chat is set quieter than everything.
 pub async fn direct(chat_id: &str, msg: &Message) {
-    if msg.xdc_info.is_some() {
+    if msg.xdc_info.is_some() || !first_notice(&msg.id) {
         return;
     }
     let rings = STATE
@@ -234,7 +251,11 @@ pub async fn direct(chat_id: &str, msg: &Message) {
 /// What a contact's push says, for a phone whose connection was down: their words when their
 /// app sealed some in, else that they wrote.
 #[cfg(target_os = "android")]
-pub async fn pushed(npub: &str, text: String) {
+pub async fn pushed(npub: &str, message_id: &str, text: String) {
+    // Run in Background may have brought it already, rung or chosen not to.
+    if db::events::message_exists_in_db(message_id).unwrap_or(false) || !first_notice(message_id) {
+        return;
+    }
     let (name, avatar) = known_as(npub).await;
     let body = if text.is_empty() { crate::t::core_notify_sent_you_a_message().to_string() } else { text };
     show(NotificationData::direct_message(name, body, avatar, npub.to_string()));
