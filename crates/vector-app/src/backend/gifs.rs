@@ -147,10 +147,8 @@ pub async fn preview(id: String) -> Option<Vec<u8>> {
 #[cfg(not(target_family = "wasm"))]
 async fn kept_preview(url: String) -> Option<Vec<u8>> {
     let dir = preview_dir()?;
-    let path = dir.join(format!(
-        "{}.gif",
-        vector_core::crypto::sha256_hex(url.as_bytes())
-    ));
+    let stem = vector_core::crypto::sha256_hex(url.as_bytes());
+    let paths = [dir.join(format!("{stem}.mp4")), dir.join(format!("{stem}.gif"))];
     let read = |path: PathBuf| async move {
         vector_core::rt::spawn_blocking(move || {
             vector_core::vcache::read(&path).ok().map(|b| b.to_vec())
@@ -159,18 +157,24 @@ async fn kept_preview(url: String) -> Option<Vec<u8>> {
         .ok()
         .flatten()
     };
-    if vector_core::vcache::readable(&path) {
+    let held = || paths.iter().find(|p| vector_core::vcache::readable(p)).cloned();
+    if let Some(path) = held() {
         return read(path).await;
     }
     let _permit = PREVIEW_LANE.acquire().await.ok()?;
-    if vector_core::vcache::readable(&path) {
+    if let Some(path) = held() {
         return read(path).await;
     }
-    let body = fetch(&url, PREVIEW_MAX).await.ok()??;
-    if !body.starts_with(b"GIF8") {
-        return None;
-    }
-    let (write_path, bytes) = (path.clone(), body);
+    let (write_path, bytes) = match smaller(&url).await {
+        Some(clip) => (paths[0].clone(), clip),
+        None => {
+            let body = fetch(&url, PREVIEW_MAX).await.ok()??;
+            if !body.starts_with(b"GIF8") {
+                return None;
+            }
+            (paths[1].clone(), body)
+        }
+    };
     vector_core::rt::spawn_blocking(move || {
         let _ = vector_core::vcache::write(&write_path, &bytes);
         prune(&dir);
@@ -178,6 +182,30 @@ async fn kept_preview(url: String) -> Option<Vec<u8>> {
     })
     .await
     .ok()
+}
+
+/// A GIFverse link's clip (the chat's variants), when one is there and plays.
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+async fn smaller(url: &str) -> Option<Vec<u8>> {
+    use super::inline::{CLIP_VARIANTS, GIFVERSE, clip, gifverse_id};
+    let id = gifverse_id(url)?;
+    for variant in CLIP_VARIANTS {
+        let Ok(Some(bytes)) = fetch(&format!("{GIFVERSE}{id}/{variant}"), PREVIEW_MAX).await else { continue };
+        let probe = bytes.clone();
+        let plays = clip(&bytes)
+            && vector_core::rt::spawn_blocking(move || crate::video::Sequence::open(probe).is_some())
+                .await
+                .ok()?;
+        if plays {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+#[cfg(all(not(feature = "video"), not(target_family = "wasm")))]
+async fn smaller(_: &str) -> Option<Vec<u8>> {
+    None
 }
 
 /// The browser's store is async OPFS: a preview is held in memory with the media budget.

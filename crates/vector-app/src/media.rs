@@ -1755,10 +1755,17 @@ fn frames_of(
 
 /// A GIF for a square tile it covers: no side drawn larger than `side` needs.
 pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
-    let (frames, _, _) = gif_frames(bytes, |w, h| {
+    let cover = |w: u32, h: u32| {
         let s = (side as f32 / w.min(h).max(1) as f32).min(1.);
         ((w as f32 * s).round() as u32, (h as f32 * s).round() as u32)
-    }, |f| f)?;
+    };
+    #[cfg(feature = "video")]
+    if crate::backend::inline::clip(bytes) {
+        let (seq, w, h, _) = crate::video::Sequence::open(bytes.to_vec())?;
+        let (frames, ..) = frames_of(seq, w, h, &cover, |f| f)?;
+        return (!frames.is_empty()).then(|| RenderImage::from_frames(frames.into()));
+    }
+    let (frames, _, _) = gif_frames(bytes, cover, |f| f)?;
     (!frames.is_empty()).then(|| RenderImage::from_frames(frames.into()))
 }
 
@@ -2084,6 +2091,15 @@ mod tests {
         let Some(crate::media::Picture::Held(image, w, h)) = crate::media::decode_linked(bytes, "mp4") else { panic!("held whole") };
         assert_eq!((w, h), (480, 480));
         assert!(image.frame_count() > 20, "{} frames", image.frame_count());
+    }
+
+    #[cfg(feature = "video")]
+    #[test]
+    fn a_gifverse_clip_covers_a_picker_tile() {
+        let bytes = include_bytes!("testdata/gifverse_clip.mp4");
+        let image = crate::media::decode_gif_cover(bytes, 120).expect("a cover");
+        assert!(image.frame_count() > 20);
+        assert_eq!(image.size(0).width.0, 120);
     }
 
     /// `GV_DIR=<dir with <id>.original.gif and <id>.video.av1/.video.mp4> cargo test --release bench_gifverse -- --ignored --nocapture`

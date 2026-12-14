@@ -15,9 +15,9 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
     crate::formats::sniff(bytes).or_else(|| clip(bytes).then_some("mp4"))
 }
 
-const GIFVERSE: &str = "https://gifverse.net/media/";
+pub(crate) const GIFVERSE: &str = "https://gifverse.net/media/";
 /// GIFverse's own encodes of an `original.gif`, smallest first.
-const CLIP_VARIANTS: [&str; 2] = ["video.av1", "video.mp4"];
+pub(crate) const CLIP_VARIANTS: [&str; 2] = ["video.av1", "video.mp4"];
 
 /// ISO base media with a movie box: what the service's clips are.
 pub fn clip(bytes: &[u8]) -> bool {
@@ -29,7 +29,7 @@ pub fn clip(bytes: &[u8]) -> bool {
 }
 
 /// The id of a GIFverse `original.gif` link, which has smaller encodes of the same animation.
-fn gifverse_id(url: &str) -> Option<&str> {
+pub(crate) fn gifverse_id(url: &str) -> Option<&str> {
     let id = url.strip_prefix(GIFVERSE)?.strip_suffix("/original.gif")?;
     (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(id)
 }
