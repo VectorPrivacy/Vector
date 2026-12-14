@@ -8556,13 +8556,24 @@ impl VectorApp {
         });
         let key_sheet = self.keys.borrow().sheet.then(|| {
             let app = cx.entity().downgrade();
-            crate::keysheet::sheet(&self.keys.borrow(), move |_, cx| {
-                app.update(cx, |app, cx| {
-                    app.keys.borrow_mut().sheet = false;
-                    cx.notify();
-                })
-                .ok();
-            })
+            let app2 = app.clone();
+            crate::keysheet::sheet(
+                &self.keys.borrow(),
+                move |_, cx| {
+                    app.update(cx, |app, cx| {
+                        app.keys.borrow_mut().sheet = false;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+                move |w, cx| {
+                    app2.update(cx, |app, cx| {
+                        app.keys.borrow_mut().sheet = false;
+                        app.open_settings("keybinds", w, cx);
+                    })
+                    .ok();
+                },
+            )
         });
         root.children(net_dialog)
             .children(key_sheet)
