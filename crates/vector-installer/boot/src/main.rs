@@ -216,14 +216,17 @@ mod splash {
             RegisterClassW(&class);
             let scale = GetDpiForSystem() as i32;
             let (w, h) = (W * scale / 96, H * scale / 96);
-            let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            // Centred on the work area, as GPUI centres setup's window.
+            let mut work = RECT::default();
+            let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut RECT as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            let (sw, sh) = (work.right - work.left, work.bottom - work.top);
             let Ok(hwnd) = CreateWindowExW(
                 WS_EX_APPWINDOW,
                 w!("VectorSetupSplash"),
                 w!("Vector Setup"),
                 WS_POPUP | WS_VISIBLE,
-                (sw - w) / 2,
-                (sh - h) / 2,
+                work.left + (sw - w) / 2,
+                work.top + (sh - h) / 2,
                 w,
                 h,
                 None,
