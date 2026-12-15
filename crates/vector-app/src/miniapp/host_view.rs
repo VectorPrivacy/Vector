@@ -154,7 +154,41 @@ fn shared_context() -> &'static mut WebContext {
     })
 }
 
-fn webview(spec: &Spec, window: &Window) -> Result<(wry::WebView, Option<WebContext>), String> {
+/// A window's native handle, carried past the App borrow it was read under.
+struct Parent(wry::raw_window_handle::RawWindowHandle);
+
+impl wry::raw_window_handle::HasWindowHandle for Parent {
+    fn window_handle(&self) -> Result<wry::raw_window_handle::WindowHandle<'_>, wry::raw_window_handle::HandleError> {
+        // SAFETY: read from a window still open; a build into one closed meanwhile fails in the OS.
+        Ok(unsafe { wry::raw_window_handle::WindowHandle::borrow_raw(self.0) })
+    }
+}
+
+fn parent(window: &Window) -> Result<(Parent, wry::Rect), String> {
+    use wry::raw_window_handle::HasWindowHandle;
+    let raw = HasWindowHandle::window_handle(window).map_err(|e| e.to_string())?.as_raw();
+    Ok((Parent(raw), fill(window)))
+}
+
+/// Runs `make` once the App is free, then hands its result to the window's view; dropped if the
+/// window has gone. WebView2 pumps the thread's messages while it builds, and GPUI work
+/// dispatched from there borrows the App: building under the borrow aborts the process.
+fn outside_app<V: Render, P: 'static, R: 'static>(
+    handle: WindowHandle<V>,
+    cx: &mut App,
+    probe: impl FnOnce(&Window) -> P + 'static,
+    make: impl FnOnce(P) -> R + 'static,
+    done: impl FnOnce(&mut V, R, &mut Window, &mut Context<V>) + 'static,
+) {
+    cx.spawn(async move |cx| {
+        let Ok(probed) = handle.update(cx, |_, window, _| probe(window)) else { return };
+        let made = make(probed);
+        let _ = handle.update(cx, |view, window, cx| done(view, made, window, cx));
+    })
+    .detach();
+}
+
+fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebView, Option<WebContext>), String> {
     let first = match &spec.isolated {
         Some(i) => i.boot_url.clone(),
         None => spec.url.clone(),
@@ -197,9 +231,9 @@ fn webview(spec: &Spec, window: &Window) -> Result<(wry::WebView, Option<WebCont
         })
         .with_devtools(cfg!(debug_assertions))
         .with_focused(true)
-        .with_bounds(fill(window))
+        .with_bounds(bounds)
         .with_url(&first);
-    let view = builder.build_as_child(window).map_err(|e| e.to_string())?;
+    let view = builder.build_as_child(parent).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     super::pointer_lock::grant(&view);
     Ok((view, context))
@@ -212,19 +246,11 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
         window_min_size: Some(size(px(320.), px(480.))),
         ..Default::default()
     };
-    let mut failed = None;
     let label = spec.label.clone();
     let isolated = spec.isolated.as_ref().map(|i| i.id);
+    let farewell = spec.farewell.clone();
     let handle = cx
         .open_window(opts, |window, cx| {
-            let made = webview(&spec, window);
-            let (view, context) = match made {
-                Ok((v, c)) => (Some(v), c),
-                Err(e) => {
-                    failed = Some(e);
-                    (None, None)
-                }
-            };
             let laid = Cell::new((f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)));
             cx.new(|cx| {
                 let label = label.clone();
@@ -236,14 +262,10 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                     emit(Event::Closed(label));
                 })
                 .detach();
-                Page { view, _context: context, farewell: spec.farewell.clone(), leaving: Cell::new(false), laid }
+                Page { view: None, _context: None, farewell, leaving: Cell::new(false), laid }
             })
         })
         .map_err(|e| e.to_string())?;
-    if let Some(e) = failed {
-        let _ = handle.update(cx, |_, window, _| window.remove_window());
-        return Err(e);
-    }
     let _ = handle.update(cx, |_, window, cx| {
         window.on_window_should_close(cx, move |window, cx| {
             let Ok(page) = handle.read(cx) else { return true };
@@ -255,7 +277,24 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
         });
         window.activate_window();
     });
-    OPEN.with(|o| o.borrow_mut().insert(spec.label, handle));
+    OPEN.with(|o| o.borrow_mut().insert(spec.label.clone(), handle));
+    let failed = spec.label.clone();
+    let make = move |p: Result<(Parent, wry::Rect), String>| p.and_then(|(p, at)| webview(&spec, &p, at));
+    outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
+        Ok((view, context)) => {
+            let _ = view.set_bounds(fill(window));
+            if page.leaving.get() {
+                let _ = view.set_visible(false);
+            }
+            page.view = Some(view);
+            page._context = context;
+        }
+        Err(e) => {
+            vector_core::log_warn!("[MiniApp] window failed: {e}");
+            emit(Event::Failed(failed, e));
+            window.remove_window();
+        }
+    });
     Ok(())
 }
 
@@ -293,24 +332,8 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
         focus: !spec.hidden,
         ..Default::default()
     };
-    let mut failed = None;
     let handle = cx
         .open_window(opts, |window, cx| {
-            let page = spec.url.clone();
-            let made = WebViewBuilder::new()
-                .with_incognito(true)
-                .with_autoplay(true)
-                .with_initialization_script_for_main_only(super::PLAYER_SHIM.to_string(), true)
-                .with_ipc_handler(|request| emit(Event::Player(request.into_body())))
-                .with_navigation_handler(move |url| super::player_may_load(&url, &page))
-                .with_new_window_req_handler(|url, _| {
-                    emit(Event::Browse(url));
-                    wry::NewWindowResponse::Deny
-                })
-                .with_bounds(fill(window))
-                .with_url(&spec.url)
-                .build_as_child(window);
-            let view = made.map_err(|e| failed = Some(e.to_string())).ok();
             let laid = Cell::new((f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)));
             cx.new(|cx| {
                 cx.on_release(move |_, _| {
@@ -318,18 +341,43 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
                     emit(Event::Closed(label.into()));
                 })
                 .detach();
-                Page { view, _context: None, farewell: String::new(), leaving: Cell::new(true), laid }
+                Page { view: None, _context: None, farewell: String::new(), leaving: Cell::new(true), laid }
             })
         })
         .map_err(|e| e.to_string())?;
-    if let Some(e) = failed {
-        let _ = handle.update(cx, |_, window, _| window.remove_window());
-        return Err(e);
-    }
     if !spec.hidden {
         let _ = handle.update(cx, |_, window, _| window.activate_window());
     }
     OPEN.with(|o| o.borrow_mut().insert(label.into(), handle));
+    let make = move |p: Result<(Parent, wry::Rect), String>| {
+        let (parent, bounds) = p?;
+        let page = spec.url.clone();
+        WebViewBuilder::new()
+            .with_incognito(true)
+            .with_autoplay(true)
+            .with_initialization_script_for_main_only(super::PLAYER_SHIM.to_string(), true)
+            .with_ipc_handler(|request| emit(Event::Player(request.into_body())))
+            .with_navigation_handler(move |url| super::player_may_load(&url, &page))
+            .with_new_window_req_handler(|url, _| {
+                emit(Event::Browse(url));
+                wry::NewWindowResponse::Deny
+            })
+            .with_bounds(bounds)
+            .with_url(&spec.url)
+            .build_as_child(&parent)
+            .map_err(|e| e.to_string())
+    };
+    outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
+        Ok(view) => {
+            let _ = view.set_bounds(fill(window));
+            page.view = Some(view);
+        }
+        Err(e) => {
+            vector_core::log_warn!("[Player] window failed: {e}");
+            emit(Event::Failed(label.into(), e));
+            window.remove_window();
+        }
+    });
     Ok(())
 }
 
@@ -537,4 +585,35 @@ fn warm_webkit() {
 
 pub fn close(label: &str) {
     with(label.to_string(), |page, window, cx| page.leave(window, cx));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Blank(Option<u32>);
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn a_webview_build_may_reenter_the_app(cx: &mut gpui::TestAppContext) {
+        let handle = cx.add_window(|_, _| Blank(None));
+        let reentry = cx.to_async();
+        cx.update(|cx| {
+            outside_app(
+                handle,
+                cx,
+                |_| 1u32,
+                // What WebView2's message pump does mid-build: run GPUI work that borrows the App.
+                move |probed| reentry.update(|_| probed + 6),
+                |view, made, _, _| view.0 = Some(made),
+            )
+        });
+        cx.run_until_parked();
+        assert_eq!(handle.update(cx, |view, _, _| view.0).unwrap(), Some(7));
+    }
 }
