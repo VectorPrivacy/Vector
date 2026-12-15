@@ -2,7 +2,7 @@
 //! bytes say it is: the one list every screen asks.
 
 /// Pictures the send pipeline decodes, shrinks and re-encodes (the image crate reads them).
-pub const RECOMPRESSIBLE: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "jxl", "tiff", "tif", "ico"];
+pub const RECOMPRESSIBLE: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "jxl", "tiff", "tif", "ico", "bmp"];
 
 /// Pictures drawn in place and sent as they are.
 #[cfg(feature = "video")]
@@ -86,6 +86,14 @@ mod tests {
         }
         for e in SNIFFED {
             assert!(picture(e), "{e}");
+        }
+    }
+
+    #[test]
+    fn every_picture_is_drawn() {
+        for e in PICTURES {
+            let heif = matches!(*e, "heic" | "heif" | "heics" | "heifs");
+            assert!(drawn(e) || (heif && cfg!(not(feature = "video"))), "{e} is a picture but never previewed");
         }
     }
 

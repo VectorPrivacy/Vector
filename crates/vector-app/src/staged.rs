@@ -417,6 +417,15 @@ mod tests {
     }
 
     #[test]
+    fn a_bmp_tile_shows_its_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("snip.bmp");
+        image::RgbaImage::from_pixel(64, 48, image::Rgba([200, 30, 30, 255])).save(&path).unwrap();
+        let (image, blur, video) = thumb(&path, "bmp");
+        assert!(image.is_some() && blur.is_some() && !video);
+    }
+
+    #[test]
     fn an_svg_tile_shows_its_drawing_and_a_broken_one_its_icon() {
         let dir = tempfile::tempdir().unwrap();
         let good = dir.path().join("good.svg");
