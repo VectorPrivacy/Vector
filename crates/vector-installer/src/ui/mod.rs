@@ -190,7 +190,9 @@ impl Setup {
         let Start { survey, dir, modify, relaunch, .. } = start;
         let manifest = payload::find(&survey.installer).ok().map(|p| p.manifest);
         let existing = survey.existing.clone();
-        let offer = plan::offer(existing.as_ref(), manifest.as_ref().map_or("", |m| m.version.as_str()));
+        // The uninstaller carries no app: it offers what fits the installed copy as it stands.
+        let bundled = manifest.as_ref().map(|m| m.version.as_str()).or(existing.as_ref().map(|e| e.version.as_str())).unwrap_or("");
+        let offer = plan::offer(existing.as_ref(), bundled);
         let dir = dir.or_else(|| existing.as_ref().map(|e| PathBuf::from(&e.dir))).unwrap_or_else(|| survey.default_dir.clone());
         let screen = match (&existing, &manifest) {
             (None, _) => Screen::Welcome,

@@ -426,6 +426,23 @@ impl Host for Win {
         }
         let _ = CURRENT_USER.remove_tree(UNINSTALL_KEY);
         let _ = CURRENT_USER.remove_tree(PRODUCT_KEY);
+        // What Windows itself records about the app, keyed by its path or identity.
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{AUMID}"));
+        let prefix = dir.display().to_string().to_lowercase();
+        for list in [
+            r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache",
+            r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store",
+            r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers",
+        ] {
+            if let Ok(k) = CURRENT_USER.open(list) {
+                let ours: Vec<String> = k.values().map(|v| v.map(|(name, _)| name).filter(|n| n.to_lowercase().starts_with(&prefix)).collect()).unwrap_or_default();
+                if let Ok(k) = CURRENT_USER.create(list) {
+                    for name in ours {
+                        let _ = k.remove_value(&name);
+                    }
+                }
+            }
+        }
         if CURRENT_USER.open(MANUFACTURER_KEY).is_ok_and(|k| k.keys().map(|mut it| it.next().is_none()).unwrap_or(false)) {
             let _ = CURRENT_USER.remove_tree(MANUFACTURER_KEY);
         }
@@ -453,6 +470,15 @@ impl Host for Win {
     }
 
     fn remove_data(&self) -> Result<()> {
+        // Crash reports and the pre-login work folder sit outside the data folders.
+        if let Some(dumps) = known(&FOLDERID_LocalAppData).map(|d| d.join("CrashDumps")) {
+            for e in std::fs::read_dir(dumps).into_iter().flatten().flatten() {
+                if e.file_name().to_string_lossy().to_lowercase().starts_with("vector.exe.") {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("vector-app-work"));
         // Just after Vector closes, its web views and the virus scanner can hold files a few seconds longer.
         let deadline = Instant::now() + Duration::from_secs(30);
         for d in data_dirs() {
