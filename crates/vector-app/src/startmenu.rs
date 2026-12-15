@@ -93,40 +93,49 @@ pub enum Act {
     SearchNexus(String),
 }
 
-/// What a drag carries: the pin or folder, and what its ghost shows.
+/// What a drag carries: the pin or folder, and the tile its ghost replays.
 #[derive(Clone)]
 pub struct PinDrag {
     source: RailDrag,
-    label: SharedString,
+    look: Look,
 }
 
-/// The lifted tile riding the pointer.
-struct Ghost(SharedString);
+/// Everything `tile` needs to draw a pin again.
+#[derive(Clone)]
+struct Look {
+    label: String,
+    sub: Option<String>,
+    glyph: Glyph,
+    size: f32,
+    plate: bool,
+    missing: bool,
+    list: bool,
+}
+
+/// The lifted tile riding the pointer: the tile itself, as it sits in the menu.
+struct Ghost(Look);
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        let l = &self.0;
+        let t = tile(
+            "stm-ghost".into(),
+            l.label.clone(),
+            false,
+            l.sub.as_deref(),
+            glyph(&l.glyph, l.size),
+            l.plate,
+            l.missing,
+            l.list,
+            None,
+            |_, _, _| {},
+        );
         div()
-            .size(px(80.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .px(px(6.))
-            .rounded(px(12.))
-            .border(px(1.5))
-            .border_color(c(PRIMARY))
-            .bg(c(0x222222))
-            .opacity(0.9)
+            .w(px(if l.list { 280. } else { 100. }))
+            .when(l.list, |d| d.bg(c(0x2a2a2a)).rounded(px(10.)))
+            .opacity(0.92)
             .lang_fonts()
-            .text_size(px(12.))
-            .text_color(c(0xffffff))
-            .overflow_hidden()
-            .child(
-                div()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .child(self.0.clone()),
-            )
+            .child(t)
     }
 }
 
@@ -169,7 +178,7 @@ fn arrangeable(
             menu_on(Act::Menu(e.position, key.clone(), folder.clone()), w, cx);
         })
         .on_drag(drag, |d: &PinDrag, _, _, cx| {
-            cx.new(|_| Ghost(d.label.clone()))
+            cx.new(|_| Ghost(d.look.clone()))
         })
         .child(el);
     for (name, drop, into) in [
@@ -273,7 +282,10 @@ fn click(
     move |_, w, cx| on(act(), w, cx)
 }
 
+#[derive(Clone)]
 enum Glyph {
+    /// A folder's first pins, small, in a wrapped grid; true in a list row.
+    Folder(Vec<Glyph>, bool),
     Picture(std::path::PathBuf, bool),
     Initial(String, bool),
     Icon(SharedString),
@@ -771,6 +783,14 @@ fn back(on: &OnAct) -> impl IntoElement {
 
 fn glyph(g: &Glyph, size: f32) -> AnyElement {
     match g {
+        Glyph::Folder(minis, list) => div()
+            .w(px(if *list { 28. } else { 50. }))
+            .flex()
+            .flex_wrap()
+            .gap(px(if *list { 4. } else { 6. }))
+            .justify_center()
+            .children(minis.iter().map(|m| glyph(m, if *list { 12. } else { 22. })))
+            .into_any_element(),
         Glyph::Picture(p, round) => img(p.clone()).object_fit(gpui::ObjectFit::Cover)
             .size(px(size))
             .flex_shrink_0()
@@ -1284,25 +1304,31 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
                 let r = resolve(key, store);
                 let plate = matches!(r.glyph, Glyph::Icon(_));
                 let k = key.clone();
+                let size = if list {
+                    28.
+                } else if plate {
+                    40.
+                } else {
+                    65.
+                };
                 let drag = PinDrag {
                     source: RailDrag::Item { key: key.clone() },
-                    label: r.label.clone().into(),
+                    look: Look {
+                        label: r.label.clone(),
+                        sub: Some(r.sub.clone()).filter(|s| !s.is_empty()),
+                        glyph: r.glyph.clone(),
+                        size,
+                        plate,
+                        missing: r.missing,
+                        list,
+                    },
                 };
                 let t = tile(
                     SharedString::from(format!("stm-pin-{ix}")),
                     r.label,
                     true,
                     Some(r.sub.as_str()).filter(|s| !s.is_empty()),
-                    glyph(
-                        &r.glyph,
-                        if list {
-                            28.
-                        } else if plate {
-                            40.
-                        } else {
-                            65.
-                        },
-                    ),
+                    glyph(&r.glyph, size),
                     plate,
                     r.missing,
                     list,
@@ -1328,17 +1354,10 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
                 ));
             }
             RailNode::Folder { id, name, keys, .. } => {
-                let mini = keys
-                    .iter()
-                    .take(4)
-                    .map(|k| glyph(&resolve(k, store).glyph, if list { 12. } else { 22. }));
-                let grid = div()
-                    .w(px(if list { 28. } else { 50. }))
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(if list { 4. } else { 6. }))
-                    .justify_center()
-                    .children(mini);
+                let folder_glyph = Glyph::Folder(
+                    keys.iter().take(4).map(|k| resolve(k, store).glyph).collect(),
+                    list,
+                );
                 let fid = id.clone();
                 let label = if name.is_empty() {
                     t::start_folder().to_string()
@@ -1347,14 +1366,22 @@ pub fn render(sm: &StartMenu, store: &Store, window: &Window, on: &OnAct, cx: &A
                 };
                 let drag = PinDrag {
                     source: RailDrag::Folder { id: id.clone() },
-                    label: label.clone().into(),
+                    look: Look {
+                        label: label.clone(),
+                        sub: Some(t::start_folder().to_string()),
+                        glyph: folder_glyph.clone(),
+                        size: 0.,
+                        plate: true,
+                        missing: false,
+                        list,
+                    },
                 };
                 let t = tile(
                     SharedString::from(format!("stm-folder-{ix}")),
                     label,
                     false,
                     Some(&t::start_folder()),
-                    grid.into_any_element(),
+                    glyph(&folder_glyph, 0.),
                     true,
                     false,
                     list,
