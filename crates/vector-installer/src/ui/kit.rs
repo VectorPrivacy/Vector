@@ -63,7 +63,7 @@ fn radial(alpha: f32) -> std::sync::Arc<gpui::RenderImage> {
 }
 
 /// Strength of every accent light, tuned on Windows, where they read brighter than on macOS.
-pub const GLOW: f32 = 0.75;
+pub const GLOW: f32 = 0.375;
 
 /// A soft round light `size` across, centred on where it is placed, at `alpha` of the accent.
 pub fn glow(size: f32, alpha: f32) -> gpui::Img {
