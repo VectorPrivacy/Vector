@@ -532,3 +532,34 @@ impl Host for Win {
         std::process::Command::new(dir.join(APP_EXE)).current_dir(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
+
+/// The picker keeps its state under this id, so it can be wiped once a folder is chosen.
+const PICKER_ID: GUID = GUID::from_u128(0x6f1d2a3b_8c4e_4b7a_9e21_5d3c7a90b4e1);
+
+/// The folder picker, told not to leave the choice in Recent or in the dialogs' shared history.
+pub fn pick_folder(title: &str, start: &Path) -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{
+        FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+    };
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let _ = dialog.SetClientGuid(&PICKER_ID);
+        let options = dialog.GetOptions().ok()?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_DONTADDTORECENT | FOS_NOCHANGEDIR).ok()?;
+        let _ = dialog.SetTitle(&HSTRING::from(title));
+        if let Some(near) = start.ancestors().skip(1).find(|p| p.is_dir()) {
+            if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(near.as_os_str()), None) {
+                let _ = dialog.SetFolder(&item);
+            }
+        }
+        let chosen = dialog.Show(None).ok().and_then(|()| dialog.GetResult().ok()).and_then(|item| item.GetDisplayName(SIGDN_FILESYSPATH).ok()).map(|p| {
+            let out = PathBuf::from(OsString::from_wide(p.as_wide()));
+            CoTaskMemFree(Some(p.0 as *const _));
+            out
+        });
+        let _ = dialog.ClearClientData();
+        chosen
+    }
+}
+

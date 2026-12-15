@@ -72,8 +72,15 @@ fn silent(survey: &sys::Survey, dir: Option<PathBuf>, has_app: bool, relaunch: b
 fn hand_over(argv: &[String]) -> Option<i32> {
     let me = std::env::current_exe().ok()?;
     let from = me.parent()?.to_path_buf();
-    let temp = std::env::temp_dir().join(format!("vector-uninstall-{}.exe", std::process::id()));
-    std::fs::copy(&me, &temp).ok()?;
+    // One fixed name, so Windows keeps one Prefetch entry for it, not one per run.
+    let fixed = std::env::temp_dir().join("vector-uninstall.exe");
+    let temp = if std::fs::copy(&me, &fixed).is_ok() {
+        fixed
+    } else {
+        let spare = std::env::temp_dir().join(format!("vector-uninstall-{}.exe", std::process::id()));
+        std::fs::copy(&me, &spare).ok()?;
+        spare
+    };
     let mut cmd = std::process::Command::new(&temp);
     cmd.args(argv).arg(format!("--from={}", from.display()));
     // Exits at once: the original file must be free for the copy to delete it.

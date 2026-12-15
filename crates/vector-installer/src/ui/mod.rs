@@ -434,6 +434,38 @@ impl Setup {
     }
 
     fn pick_folder(&mut self, cx: &mut Context<Self>) {
+        #[cfg(windows)]
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (title, start) = (self.s().choose_folder.to_string(), self.dir.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(vector_installer::sys::pick_folder(&title, &start));
+            });
+            cx.spawn(async move |this, cx| loop {
+                cx.background_executor().timer(Duration::from_millis(50)).await;
+                match rx.try_recv() {
+                    Err(std::sync::mpsc::TryRecvError::Empty) => continue,
+                    Ok(Some(p)) => {
+                        this.update(cx, |this, cx| this.chose_folder(p, cx)).ok();
+                        break;
+                    }
+                    _ => break,
+                }
+            })
+            .detach();
+        }
+        #[cfg(not(windows))]
+        self.pick_folder_portable(cx);
+    }
+
+    fn chose_folder(&mut self, p: PathBuf, cx: &mut Context<Self>) {
+        // A folder of its own, as the usual one is: never loose in Downloads.
+        self.dir = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("vector")) { p } else { p.join("Vector") };
+        cx.notify();
+    }
+
+    #[cfg(not(windows))]
+    fn pick_folder_portable(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
@@ -444,12 +476,7 @@ impl Setup {
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 if let Some(p) = paths.into_iter().next() {
-                    this.update(cx, |this, cx| {
-                        // A folder of its own, as the usual one is: never loose in Downloads.
-                        this.dir = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("vector")) { p } else { p.join("Vector") };
-                        cx.notify();
-                    })
-                    .ok();
+                    this.update(cx, |this, cx| this.chose_folder(p, cx)).ok();
                 }
             }
         })

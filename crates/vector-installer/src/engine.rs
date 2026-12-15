@@ -148,6 +148,11 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
     let bundled = payload::find(installer).ok();
     let running = host.running(dir);
     let plan = steps(job, running, bundled.is_some());
+    // Without an app of its own (the uninstaller), a repair can't bring back a missing one.
+    if matches!(job, Job::Repair { .. }) && bundled.is_none() && !std::fs::read(dir.join(APP_EXE)).is_ok_and(|b| b.starts_with(b"MZ")) {
+        emit(Event::Failed(Failure::Other("Vector's app file is missing. Run the Vector setup again to put it back.".into())));
+        return;
+    }
     let mut exe: Option<Vec<u8>> = None;
     for (i, step) in plan.iter().enumerate() {
         emit(Event::Step(i));
@@ -363,9 +368,16 @@ mod tests {
     #[test]
     fn a_repair_without_an_app_re_registers_the_installed_version() {
         let host = Log::default();
-        let events = drive(&Job::Repair { dir: "C:/V".into(), clear_images: true, put_app: true }, &host, b"MZ stub");
+        let dir = std::env::temp_dir().join(format!("vector-setup-repair-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(APP_EXE), b"MZ app").unwrap();
+        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: true, put_app: true }, &host, b"MZ stub");
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(host.calls(), ["shortcuts desktop=true force=true", "links", "notifications", "register 0.5.2", "images"]);
+        std::fs::remove_file(dir.join(APP_EXE)).unwrap();
+        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: false, put_app: true }, &host, b"MZ stub");
+        assert!(matches!(events.last(), Some(Event::Failed(Failure::Other(_)))), "a missing app can't be repaired without one");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

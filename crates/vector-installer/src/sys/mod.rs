@@ -40,6 +40,12 @@ pub fn survey() -> Survey {
 
 /// Bytes of chats, media and settings the app keeps for this user. Slow on a big profile:
 /// call it off the UI thread.
+/// A folder chosen in the system's picker, or `None`. Blocks: call it off the UI thread.
+#[cfg(windows)]
+pub fn pick_folder(title: &str, start: &std::path::Path) -> Option<PathBuf> {
+    windows::pick_folder(title, start)
+}
+
 pub fn data_size() -> u64 {
     #[cfg(windows)]
     return windows::data_dirs().iter().map(|d| tree_size(d)).sum();
