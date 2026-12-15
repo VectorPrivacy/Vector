@@ -28,7 +28,7 @@ pub const S: Strings = Strings {
     updating: "جارٍ تحديث Vector",
     repairing: "جارٍ إصلاح Vector",
     removing: "جارٍ إزالة Vector",
-    of_size: "{} من {} ميغابايت",
+    of_size: "\u{200F}{} من {} ميغابايت",
     step_verify: "جارٍ التحقق من أصالة المثبّت",
     step_close: "جارٍ إغلاق Vector",
     step_copy: "جارٍ نسخ Vector",
@@ -51,8 +51,8 @@ pub const S: Strings = Strings {
     tip_prev: "النصيحة السابقة",
     tip_next: "النصيحة التالية",
 
-    done: "Vector جاهز",
-    updated: "Vector محدَّث",
+    done: "\u{200F}Vector جاهز",
+    updated: "\u{200F}Vector محدَّث",
     repaired: "تم إصلاح Vector",
     removed: "تمت إزالة Vector",
     done_sub: "كل شيء جاهز.",
@@ -67,7 +67,7 @@ pub const S: Strings = Strings {
     open: "فتح Vector",
     close: "إغلاق",
 
-    found: "Vector مثبّت بالفعل",
+    found: "\u{200F}Vector مثبّت بالفعل",
     found_newer: "يوجد إصدار أحدث من Vector مثبّت بالفعل",
     found_sub: "لديك الإصدار {}",
     update: "تحديث",
@@ -101,7 +101,7 @@ pub const S: Strings = Strings {
     wipe_sub: "تُزال المحادثات والصور والحسابات من هذا الكمبيوتر.",
     wipe_warn: "تأكد من حفظ مفتاح الاسترداد. بدونه لا يمكن لأحد استعادة الحسابات المحذوفة هنا.",
 
-    running_title: "Vector مفتوح",
+    running_title: "\u{200F}Vector مفتوح",
     running_sub: "يجب إغلاق Vector أولًا. محادثاتك محفوظة.",
     running_go: "أغلق Vector وتابع",
     cancel: "إلغاء",

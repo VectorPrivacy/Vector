@@ -28,7 +28,7 @@ pub const S: Strings = Strings {
     updating: "در حال به‌روزرسانی Vector",
     repairing: "در حال تعمیر Vector",
     removing: "در حال حذف Vector",
-    of_size: "{} مگابایت از {} مگابایت",
+    of_size: "\u{200F}{} مگابایت از {} مگابایت",
     step_verify: "بررسی اصالت نصب‌کننده",
     step_close: "بستن Vector",
     step_copy: "کپی Vector",
@@ -51,10 +51,10 @@ pub const S: Strings = Strings {
     tip_prev: "نکته قبلی",
     tip_next: "نکته بعدی",
 
-    done: "Vector آماده است",
-    updated: "Vector به‌روز است",
-    repaired: "Vector درست شد",
-    removed: "Vector حذف شد",
+    done: "\u{200F}Vector آماده است",
+    updated: "\u{200F}Vector به‌روز است",
+    repaired: "\u{200F}Vector درست شد",
+    removed: "\u{200F}Vector حذف شد",
     done_sub: "همه‌چیز آماده است.",
     removed_keep: "اگر برگردید، گفتگوهایتان همچنان روی این رایانه است.",
     removed_wipe: "هیچ ردی از Vector روی این رایانه نمانده است.",
@@ -67,7 +67,7 @@ pub const S: Strings = Strings {
     open: "باز کردن Vector",
     close: "بستن",
 
-    found: "Vector از قبل نصب شده است",
+    found: "\u{200F}Vector از قبل نصب شده است",
     found_newer: "نسخه جدیدتری از Vector از قبل نصب شده است",
     found_sub: "نسخه شما {} است",
     update: "به‌روزرسانی",
@@ -101,8 +101,8 @@ pub const S: Strings = Strings {
     wipe_sub: "گفتگوها، عکس‌ها و حساب‌ها از این رایانه حذف می‌شوند.",
     wipe_warn: "مطمئن شوید کلید بازیابی را ذخیره کرده‌اید. بدون آن، هیچ‌کس نمی‌تواند حساب‌های حذف‌شده در اینجا را برگرداند.",
 
-    running_title: "Vector باز است",
-    running_sub: "Vector باید اول بسته شود. گفتگوهای شما ذخیره شده‌اند.",
+    running_title: "\u{200F}Vector باز است",
+    running_sub: "\u{200F}Vector باید اول بسته شود. گفتگوهای شما ذخیره شده‌اند.",
     running_go: "بستن Vector و ادامه",
     cancel: "لغو",
 

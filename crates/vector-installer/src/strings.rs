@@ -526,6 +526,21 @@ pub fn for_locale(tag: &str) -> usize {
     ALL.iter().position(|(code, _)| code.eq_ignore_ascii_case(want)).unwrap_or(0)
 }
 
+/// Whether a language reads right to left.
+pub fn is_rtl(code: &str) -> bool {
+    matches!(code, "ar" | "fa" | "he" | "ur")
+}
+
+/// Digits in the language's own script: Arabic-Indic for Arabic, Persian ones for Persian and Urdu.
+pub fn native_digits(code: &str, text: String) -> String {
+    let zero = match code {
+        "ar" => '\u{660}',
+        "fa" | "ur" => '\u{6f0}',
+        _ => return text,
+    };
+    text.chars().map(|ch| ch.to_digit(10).and_then(|d| char::from_u32(zero as u32 + d)).unwrap_or(ch)).collect()
+}
+
 /// Fills each `{}` in turn.
 pub fn fill(template: &str, values: &[&str]) -> String {
     let mut out = String::with_capacity(template.len() + 16);
@@ -555,6 +570,14 @@ mod tests {
         assert_eq!(ALL[for_locale("zh-TW")].0, "zh-Hant");
         assert_eq!(ALL[for_locale("zh-CN")].0, "zh-Hans");
         assert_eq!(ALL[for_locale("no")].0, "nb");
+    }
+
+    #[test]
+    fn right_to_left_languages_are_the_four_with_that_script() {
+        let rtl: Vec<&str> = ALL.iter().map(|(c, _)| *c).filter(|c| is_rtl(c)).collect();
+        assert_eq!(rtl, ["ar", "fa", "he", "ur"]);
+        assert_eq!(native_digits("ar", "12 MB".into()), "\u{661}\u{662} MB");
+        assert_eq!(native_digits("he", "12 MB".into()), "12 MB");
     }
 
     #[test]

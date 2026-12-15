@@ -21,6 +21,12 @@ use vector_installer::strings::{self, Strings};
 use vector_installer::sys::{self, Survey};
 use kit::*;
 
+/// Mirrors the layout and the arrows for a right-to-left language.
+fn set_direction(lang: usize) {
+    gpui::set_layout_rtl(strings::is_rtl(strings::ALL[lang].0));
+    gpui::set_mirrored_icons(&["chevron-left.svg", "chevron-right.svg"]);
+}
+
 pub const W: f32 = 720.;
 pub const H: f32 = 480.;
 
@@ -187,6 +193,7 @@ impl Setup {
         };
         let home = if existing.is_some() { Screen::Existing } else { Screen::Welcome };
         let lang = strings::for_locale(&survey.locale);
+        set_direction(lang);
         let mut this = Self {
             survey: Arc::new(survey),
             manifest,
@@ -217,6 +224,11 @@ impl Setup {
         };
         this.go(screen, window, cx);
         this
+    }
+
+    /// Digits in the language's own script.
+    fn num(&self, text: String) -> String {
+        strings::native_digits(strings::ALL[self.lang].0, text)
     }
 
     fn s(&self) -> &'static Strings {
@@ -561,6 +573,7 @@ impl Setup {
                             .hover(|st| st.bg(c(0x141414)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.lang = i;
+                                set_direction(i);
                                 this.lang_open = false;
                                 cx.notify();
                             }))

@@ -112,7 +112,7 @@ pub fn welcome(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
                                     .flex()
                                     .flex_col()
                                     .child(div().text_size(px(13.)).text_color(c(0xd6d6d6)).child(s.folder))
-                                    .child(div().mt(px(2.)).text_size(px(11.)).text_color(c(FAINT)).child(fill(s.space, &[&size_mb.max(1).to_string()]))),
+                                    .child(div().mt(px(2.)).text_size(px(11.)).text_color(c(FAINT)).child(this.num(fill(s.space, &[&size_mb.max(1).to_string()])))),
                             )
                             .child(
                                 div()
@@ -214,7 +214,7 @@ pub fn existing(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
     if has_app && this.offer == Offer::Update {
         cards = cards.child(
             choice("update", "arrow-up.svg", s.update, s.update_sub, true, false)
-                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(c(ACCENT)).child(format!("{have} \u{2192} {}", this.bundled_version())))
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(c(ACCENT)).keep_ltr().child(format!("{have} \u{2192} {}", this.bundled_version())))
                 .on_click(cx.listener(|this, _, window, cx| this.begin(Kind::Update, window, cx))),
         );
     }
@@ -351,7 +351,7 @@ pub fn repair(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
 pub fn uninstall(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
     let s = this.s();
     let keep_sub = match this.data_size {
-        Some(n) if n > 0 => fill(s.keep_sub_sized, &[&human_size(n)]),
+        Some(n) if n > 0 => this.num(fill(s.keep_sub_sized, &[&human_size(n)])),
         _ => s.keep_sub.to_string(),
     };
     let half = (super::W - 2. * PAD_L - 12.) / 2.;
@@ -506,7 +506,7 @@ pub fn working(this: &mut Setup, window: &mut Window, cx: &mut Context<Setup>) -
         (n / (1024 * 1024)).to_string()
     };
     let (n, total) = work.copied;
-    let size_line = if total > 0 && !matches!(kind, Kind::Uninstall) { fill(s.of_size, &[&mb(n, total), &mb(total, total)]) } else { String::new() };
+    let size_line = if total > 0 && !matches!(kind, Kind::Uninstall) { this.num(fill(s.of_size, &[&mb(n, total), &mb(total, total)])) } else { String::new() };
     let spin = std::time::Instant::now().duration_since(this.entered).as_secs_f32() / 0.8 * std::f32::consts::TAU;
     let steps = work.steps.iter().enumerate().map(|(i, step)| {
         let done = work.finished || i < work.at;
