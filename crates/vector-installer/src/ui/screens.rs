@@ -255,7 +255,7 @@ fn app_mark(size: f32) -> gpui::Div {
         .bg(c(0x111111))
         .border_1()
         .border_color(c(LINE))
-        .shadow(vec![gpui::BoxShadow { color: ca(ACCENT, 0.25), offset: gpui::point(px(0.), px(0.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
+        .shadow(vec![gpui::BoxShadow { color: ca(ACCENT, 0.25 * GLOW), offset: gpui::point(px(0.), px(0.)), blur_radius: px(30.), spread_radius: px(0.), inset: false }])
         .flex()
         .items_center()
         .justify_center()
@@ -545,7 +545,7 @@ pub fn working(this: &mut Setup, window: &mut Window, cx: &mut Context<Setup>) -
         .rounded(px(3.))
         .bg(c(LINE_SOFT))
         .child(div().h_full().w(gpui::relative(pct)).rounded(px(3.)).bg(c(ACCENT)).shadow(vec![gpui::BoxShadow {
-            color: ca(ACCENT, 0.6),
+            color: ca(ACCENT, 0.6 * GLOW),
             offset: gpui::point(px(0.), px(0.)),
             blur_radius: px(14.),
             spread_radius: px(0.),

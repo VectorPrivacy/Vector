@@ -62,9 +62,12 @@ fn radial(alpha: f32) -> std::sync::Arc<gpui::RenderImage> {
     image
 }
 
+/// Strength of every accent light, tuned on Windows, where they read brighter than on macOS.
+pub const GLOW: f32 = 0.75;
+
 /// A soft round light `size` across, centred on where it is placed, at `alpha` of the accent.
 pub fn glow(size: f32, alpha: f32) -> gpui::Img {
-    gpui::img(gpui::ImageSource::Render(radial(alpha))).size(px(size)).ml(px(-size / 2.)).mt(px(-size / 2.))
+    gpui::img(gpui::ImageSource::Render(radial(alpha * GLOW))).size(px(size)).ml(px(-size / 2.)).mt(px(-size / 2.))
 }
 
 /// The accent call to action.
@@ -81,7 +84,7 @@ pub fn primary(id: impl Into<ElementId>, label: impl Into<SharedString>, color: 
         .flex_none()
         .whitespace_nowrap()
         .cursor_pointer()
-        .when(glow, |d| d.shadow(vec![BoxShadow { color: ca(color, 0.35), offset: point(px(0.), px(6.)), blur_radius: px(24.), spread_radius: px(0.), inset: false }]))
+        .when(glow, |d| d.shadow(vec![BoxShadow { color: ca(color, 0.35 * GLOW), offset: point(px(0.), px(6.)), blur_radius: px(24.), spread_radius: px(0.), inset: false }]))
         .hover(move |s| s.bg(c(lighten(color))))
         .child(label.into())
 }
