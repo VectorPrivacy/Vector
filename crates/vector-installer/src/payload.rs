@@ -2,13 +2,15 @@
 //! unpacker's own file. Nothing runs or is written until the signature checks out against the
 //! release key, the same one the in-app updater trusts.
 //!
-//! Layout: `[packed exe][signature text][manifest json][manifest len u32 LE][MAGIC]`.
+//! Layout: `[packed exe][signature text][manifest json][manifest len u32 LE][MAGIC]`. The exe is
+//! xz (LZMA2 9e, one dictionary over the whole file, x86 BCJ on x64): the smallest of those
+//! measured, unpacked in about 3 s.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const MAGIC: &[u8; 8] = b"VINSTPL1";
+pub const MAGIC: &[u8; 8] = b"VINSTPL2";
 
 /// The release signing key (`plugins.updater.pubkey` in the Tauri config), base64 of the minisign text.
 pub const RELEASE_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwRUU4N0Y0RTFEN0VCRTQKUldUazY5Zmg5SWZ1UUk0bEhjRlc2cWZsRWJpb3BSNXVjaFBKYzdmZzF4VENuREkrbEV4aFoxTXgK";
@@ -51,8 +53,22 @@ pub struct Payload<'a> {
 }
 
 /// Seals `exe` for appending to an installer: `signature` is the minisign `.sig` text for `exe`.
+#[cfg(feature = "pack")]
 pub fn seal(exe: &[u8], signature: &str, version: &str, arch: &str) -> Vec<u8> {
-    let packed = zstd::bulk::compress(exe, 19).expect("zstd compress");
+    use std::io::Write;
+    let mut lzma = xz2::stream::LzmaOptions::new_preset(9 | 0x8000_0000).expect("xz preset 9e");
+    // A dictionary as large as the exe: every repeat in it can be found, whatever its distance.
+    let dict = (exe.len() as u64).next_multiple_of(1 << 20).clamp(8 << 20, 1 << 30) as u32;
+    lzma.dict_size(dict);
+    let mut filters = xz2::stream::Filters::new();
+    if arch == "x64" {
+        filters.x86();
+    }
+    filters.lzma2(&lzma);
+    let stream = xz2::stream::Stream::new_stream_encoder(&filters, xz2::stream::Check::None).expect("xz encoder");
+    let mut encoder = xz2::write::XzEncoder::new_stream(Vec::new(), stream);
+    encoder.write_all(exe).expect("xz compress");
+    let packed = encoder.finish().expect("xz compress");
     let manifest = Manifest { version: version.into(), arch: arch.into(), exe_len: exe.len() as u64, packed_len: packed.len() as u64, sig_len: signature.len() as u64 };
     let json = serde_json::to_vec(&manifest).expect("manifest json");
     let mut out = packed;
@@ -81,8 +97,15 @@ pub fn find(file: &[u8]) -> Result<Payload<'_>, Error> {
 
 impl Payload<'_> {
     /// The exe, only if its signature holds for `key` (base64 minisign public key).
+    #[cfg(feature = "pack")]
     pub fn open(&self, key: &str) -> Result<Vec<u8>, Error> {
-        let exe = zstd::bulk::decompress(self.packed, self.manifest.exe_len as usize).map_err(|_| Error::Unpack)?;
+        use std::io::Read;
+        let mut exe = Vec::with_capacity(self.manifest.exe_len as usize);
+        let stream = xz2::stream::Stream::new_stream_decoder(u64::MAX, 0).map_err(|_| Error::Unpack)?;
+        xz2::read::XzDecoder::new_stream(self.packed, stream).read_to_end(&mut exe).map_err(|_| Error::Unpack)?;
+        if exe.len() as u64 != self.manifest.exe_len {
+            return Err(Error::Unpack);
+        }
         verify(&exe, self.signature, key)?;
         Ok(exe)
     }
@@ -157,6 +180,7 @@ pub(crate) mod tests {
     pub(crate) const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQkFnTUVCUVlIQ0hxcStvenNSbDhVTG5LMGN0Q3ZJYnFPNXFrd3BMcGt6TmJTRW9CZE1YV0JDMnNYWlFIODVBbkg3RWlOUlFqbzNMMEVnNkZQaWNvMHRPeTFkOGxjcWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDowCWZpbGU6YnVuZGxlCnZwSzJNcU9hQ1QrUFcvTUpvNjhIbkJXKzB4RHdaNXFCM0I3anl6aWpJUlhxSDZWTEtwY0ZpbEFBWFNKaWZ0aXZ4QkVrUFlYQ0pTM1c2V21maUVSR0NBPT0K";
     const SIGNED: &[u8] = b"vector update bundle";
 
+    #[cfg(feature = "pack")]
     fn installer() -> Vec<u8> {
         let mut file = b"MZ pretend installer code".to_vec();
         file.extend(seal(SIGNED, SIG, "0.6.0", "x64"));
@@ -164,6 +188,7 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[cfg(feature = "pack")]
     fn a_signed_payload_opens_whatever_precedes_it() {
         let file = installer();
         let p = find(&file).unwrap();
@@ -172,6 +197,7 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[cfg(feature = "pack")]
     fn a_changed_payload_is_refused() {
         let mut file = installer();
         let other = seal(b"vector update bundlX", SIG, "0.6.0", "x64");
@@ -181,12 +207,14 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[cfg(feature = "pack")]
     fn another_key_is_refused() {
         let file = installer();
         assert_eq!(find(&file).unwrap().open(RELEASE_KEY), Err(Error::BadSignature));
     }
 
     #[test]
+    #[cfg(feature = "pack")]
     fn a_bare_installer_has_no_payload() {
         assert!(matches!(find(b"MZ nothing here at all"), Err(Error::NoPayload)));
     }

@@ -14,7 +14,7 @@ name = "vector-setup"
 path = "src/main.rs"
 
 [dependencies]
-vector-installer = { path = "..", default-features = false }
+vector-installer = { path = "..", default-features = false, features = ["pack"] }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
