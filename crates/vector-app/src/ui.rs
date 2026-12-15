@@ -471,6 +471,8 @@ pub struct VectorApp {
     account_count: usize,
     /// This device's accounts and whether it holds all it may, as last read.
     kept_accounts: Option<(Vec<crate::switcher::Row>, bool)>,
+    /// The Main Menu's pins and mic switches as last read: opening it must not wait on the database.
+    kept_start: Option<(vector_core::rail_layout::RailLayout, vector_core::calls::settings::MicState)>,
     /// The context menu open: where, its rows, and what each does.
     menu: Option<(gpui::Point<gpui::Pixels>, Vec<kit::MenuItem>, Vec<MenuAct>)>,
     /// The open menu's keyboard: it holds focus while open, then hands it back.
@@ -1462,6 +1464,7 @@ impl VectorApp {
             start: None,
             account_count: 0,
             kept_accounts: None,
+            kept_start: None,
             menu: None,
             menu_keys: None,
             menu_sliding: Default::default(),
@@ -2486,10 +2489,29 @@ impl VectorApp {
         let (accounts, at_cap) = if self.live { (Vec::new(), true) } else { (self.fixture_accounts(), false) };
         let count = if self.live { self.account_count } else { accounts.len() };
         let (layout, mic) = if self.live {
-            (
-                vector_core::synced_prefs::load_start(),
-                vector_core::calls::settings::mic_state(),
-            )
+            let kept = self.kept_start.clone().unwrap_or_else(|| {
+                (vector_core::synced_prefs::load_start(), vector_core::calls::settings::mic_state())
+            });
+            self.kept_start = Some(kept.clone());
+            let rx = backend::run(async {
+                (vector_core::synced_prefs::load_start(), vector_core::calls::settings::mic_state())
+            });
+            cx.spawn(async move |this, cx| {
+                let Ok(fresh) = rx.await else { return };
+                this.update(cx, |this, cx| {
+                    if this.kept_start.as_ref().is_some_and(|k| k.0 == fresh.0 && k.1 == fresh.1) {
+                        return;
+                    }
+                    if let Some(sm) = this.start.as_mut() {
+                        (sm.layout, sm.mic) = fresh.clone();
+                        cx.notify();
+                    }
+                    this.kept_start = Some(fresh);
+                })
+                .ok();
+            })
+            .detach();
+            kept
         } else {
             // Fixtures: VECTOR_START_PINS=key,f:Name=key|key stands in for the synced layout.
             use vector_core::rail_layout::RailNode;
@@ -4445,8 +4467,13 @@ impl VectorApp {
                 }
             }
             "call_mic_state" => {
-                if let (Some(sm), Ok(mic)) = (self.start.as_mut(), serde_json::from_value(payload.clone())) {
-                    sm.mic = mic;
+                if let Ok(mic) = serde_json::from_value::<vector_core::calls::settings::MicState>(payload.clone()) {
+                    if let Some(k) = self.kept_start.as_mut() {
+                        k.1 = mic;
+                    }
+                    if let Some(sm) = self.start.as_mut() {
+                        sm.mic = mic;
+                    }
                 }
             }
             "community_pins_updated" => {
@@ -4455,8 +4482,13 @@ impl VectorApp {
                 }
             }
             "start_layout_updated" => {
-                if let (Some(sm), Ok(layout)) = (self.start.as_mut(), serde_json::from_value(payload.clone())) {
-                    sm.layout = layout;
+                if let Ok(layout) = serde_json::from_value::<vector_core::rail_layout::RailLayout>(payload.clone()) {
+                    if let Some(k) = self.kept_start.as_mut() {
+                        k.0 = layout.clone();
+                    }
+                    if let Some(sm) = self.start.as_mut() {
+                        sm.layout = layout;
+                    }
                 }
             }
             "transfer_state" => self

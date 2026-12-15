@@ -215,8 +215,14 @@ impl<E> AnimationElement<E> {
     }
 }
 
+const MAX_STEP: Duration = Duration::from_millis(50);
+
 struct AnimationState {
     start: Instant,
+    /// Time played by the oneshot clock: a frame gap counts at most `MAX_STEP`, so a stalled
+    /// frame cannot play an entrance out unseen.
+    played: Duration,
+    last: Instant,
     animation_ix: usize,
     /// Whether a throttled re-render (see [`Animation::with_max_fps`]) is
     /// already scheduled, so overlapping renders don't stack extra timers.
@@ -390,11 +396,13 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                 if window.is_first_shown_frame() && self.animations.iter().all(|a| a.oneshot) {
                     return AnimationState {
                         start: now.checked_sub(self.animations[last].duration).unwrap_or(now),
+                        played: self.animations[last].duration,
+                        last: now,
                         animation_ix: last,
                         delayed_frame_pending: Rc::new(Cell::new(false)),
                     };
                 }
-                AnimationState { start: now, animation_ix: 0, delayed_frame_pending: Rc::new(Cell::new(false)) }
+                AnimationState { start: now, played: Duration::ZERO, last: now, animation_ix: 0, delayed_frame_pending: Rc::new(Cell::new(false)) }
             });
             let (animation_ix, delta, done) = if cx.reduce_motion() {
                 let animation_ix = self.animations.len() - 1;
@@ -412,6 +420,11 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                     let elapsed = cx.background_executor().now() - cx.synced_animation_epoch;
                     // Reduce modulo the duration before f32 conversion, which loses sub-second precision at scale.
                     Duration::from_nanos((elapsed.as_nanos() % duration.as_nanos()) as u64)
+                } else if self.animations[animation_ix].oneshot {
+                    let now = cx.background_executor().now();
+                    state.played += now.saturating_duration_since(state.last).min(MAX_STEP);
+                    state.last = now;
+                    state.played
                 } else {
                     cx.background_executor().now() - state.start
                 };
@@ -424,6 +437,7 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                             done = true;
                         } else {
                             state.start = cx.background_executor().now();
+                            state.played = Duration::ZERO;
                             state.animation_ix += 1;
                         }
                         delta = 1.0;
