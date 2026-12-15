@@ -14,10 +14,6 @@ name = "vector_installer"
 path = "src/lib.rs"
 
 [[bin]]
-name = "vector-seal"
-path = "src/bin/seal.rs"
-
-[[bin]]
 name = "vector-setup"
 path = "src/main.rs"
 required-features = ["ui"]

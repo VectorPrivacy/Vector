@@ -5,7 +5,10 @@
 //! The signature is the updater signer's `.sig` (base64 of the minisign text). With `pubkey`
 //! (base64, as `payload::RELEASE_KEY`), the sealed file is opened and checked before it is kept.
 
-use vector_installer::payload;
+// The installer's own format code, so the two can never disagree.
+#[path = "../../src/payload.rs"]
+#[allow(dead_code)]
+mod payload;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

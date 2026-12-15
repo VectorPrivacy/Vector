@@ -198,7 +198,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: crates/vector-app/Cargo.toml
+          sparse-checkout: |
+            crates/vector-app/Cargo.toml
+            crates/vector-installer/src/payload.rs
+            crates/vector-installer/seal
           sparse-checkout-cone-mode: false
 
       # The app compares its own version against the manifest's, so a mismatch would loop updates.
@@ -212,6 +215,29 @@ jobs:
           pattern: vector-desktop-*
           path: pkg
           merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vector-seal-*
+          path: seal
+          merge-multiple: true
+
+      # The Windows installers: each app signed, then packed with its signature into its
+      # installer, which checks it against the release key before writing anything.
+      - name: Seal the Windows installers
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          V="${TAG#"${TAG_PREFIX}"v}"
+          (cd crates/vector-installer/seal && cargo build --release --locked)
+          seal=crates/vector-installer/seal/target/release/vector-seal
+          key=$(grep -m1 'pub const RELEASE_KEY' crates/vector-installer/src/payload.rs | sed 's/.*"\(.*\)".*/\1/')
+          for arch in x64 arm64; do
+            npx --yes @tauri-apps/cli@2.12.2 signer sign "seal/Vector-$arch.exe"
+            "$seal" "seal/vector-setup-$arch.exe" "seal/Vector-$arch.exe" "seal/Vector-$arch.exe.sig" "$V" "$arch" \
+              "pkg/Vector_${V}_$arch-setup.exe" "$key"
+          done
 
       # Test packages' zip and the DMG are downloads, not updates: no signature, and no zip.
       - name: Sign with the updater key
