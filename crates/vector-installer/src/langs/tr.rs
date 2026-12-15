@@ -72,8 +72,6 @@ pub const S: Strings = Strings {
     found_sub: "Sürümün: {}",
     update: "Güncelle",
     update_sub: "En son sürüme yükseltin.",
-    reinstall: "Yeniden yükle",
-    reinstall_sub: "Bu sürümün temiz bir kopyasını yerleştir.",
     repair: "Onar",
     repair_sub: "Vector açılmıyorsa veya bir şey eksikse düzelt.",
     uninstall: "Kaldır",

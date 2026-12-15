@@ -72,8 +72,6 @@ pub const S: Strings = Strings {
     found_sub: "Έχετε την έκδοση {}",
     update: "Ενημέρωση",
     update_sub: "Αναβάθμιση στην τελευταία έκδοση.",
-    reinstall: "Επανεγκατάσταση",
-    reinstall_sub: "Βάλτε ένα φρέσκο αντίγραφο αυτής της έκδοσης.",
     repair: "Επιδιόρθωση",
     repair_sub: "Διορθώστε το Vector αν δεν ανοίγει ή λείπει κάτι.",
     uninstall: "Απεγκατάσταση",

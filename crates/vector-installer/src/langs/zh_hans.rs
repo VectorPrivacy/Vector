@@ -72,8 +72,6 @@ pub const S: Strings = Strings {
     found_sub: "你当前的版本是 {}",
     update: "更新",
     update_sub: "升级到最新版本。",
-    reinstall: "重新安装",
-    reinstall_sub: "换上此版本的全新副本。",
     repair: "修复",
     repair_sub: "Vector 打不开或缺了东西时用它修复。",
     uninstall: "卸载",

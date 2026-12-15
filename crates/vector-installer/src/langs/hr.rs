@@ -71,8 +71,6 @@ pub const S: Strings = Strings {
     found_sub: "Imaš verziju {}",
     update: "Ažuriraj",
     update_sub: "Nadogradi na najnoviju verziju.",
-    reinstall: "Ponovno instaliraj",
-    reinstall_sub: "Postavi svježu kopiju ove verzije.",
     repair: "Popravi",
     repair_sub: "Popravi Vector ako se ne otvara ili nešto nedostaje.",
     uninstall: "Deinstaliraj",

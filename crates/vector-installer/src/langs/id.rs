@@ -72,8 +72,6 @@ pub const S: Strings = Strings {
     found_sub: "Kamu memakai versi {}",
     update: "Perbarui",
     update_sub: "Tingkatkan ke versi terbaru.",
-    reinstall: "Instal ulang",
-    reinstall_sub: "Pasang salinan baru versi ini.",
     repair: "Perbaiki",
     repair_sub: "Perbaiki Vector jika tidak mau terbuka atau ada yang hilang.",
     uninstall: "Copot",

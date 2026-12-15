@@ -71,8 +71,6 @@ pub const S: Strings = Strings {
     found_sub: "У вас версия {}",
     update: "Обновить",
     update_sub: "Обновитесь до последней версии.",
-    reinstall: "Переустановить",
-    reinstall_sub: "Поставить чистую копию этой версии.",
     repair: "Восстановить",
     repair_sub: "Исправьте Vector, если он не открывается или чего-то не хватает.",
     uninstall: "Удалить",

@@ -71,8 +71,6 @@ pub const S: Strings = Strings {
     found_sub: "మీ దగ్గర వెర్షన్ {} ఉంది",
     update: "అప్‌డేట్",
     update_sub: "తాజా వెర్షన్‌కు అప్‌గ్రేడ్ చేయండి.",
-    reinstall: "మళ్లీ ఇన్‌స్టాల్",
-    reinstall_sub: "ఈ వెర్షన్ కొత్త కాపీ పెట్టండి.",
     repair: "బాగు చేయండి",
     repair_sub: "Vector తెరుచుకోకపోతే లేదా ఏదైనా లేకపోతే బాగు చేయండి.",
     uninstall: "అన్‌ఇన్‌స్టాల్",

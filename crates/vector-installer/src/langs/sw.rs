@@ -72,8 +72,6 @@ pub const S: Strings = Strings {
     found_sub: "Una toleo la {}",
     update: "Sasisha",
     update_sub: "Pandisha hadi toleo jipya zaidi.",
-    reinstall: "Sakinisha upya",
-    reinstall_sub: "Weka nakala mpya ya toleo hili.",
     repair: "Tengeneza",
     repair_sub: "Tengeneza Vector isipofunguka au kikikosekana kitu.",
     uninstall: "Ondoa",
