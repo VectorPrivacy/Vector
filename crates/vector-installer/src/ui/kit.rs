@@ -35,32 +35,36 @@ pub fn icon(path: &'static str, size: f32, color: Hsla) -> gpui::Svg {
     svg().path(path).size(px(size)).flex_none().text_color(color)
 }
 
-/// CSS `radial-gradient(circle, accent, transparent 65%)`: one small picture, stretched, so a
-/// light costs a single textured quad.
-fn radial() -> std::sync::Arc<gpui::RenderImage> {
-    static IMAGE: std::sync::OnceLock<std::sync::Arc<gpui::RenderImage>> = std::sync::OnceLock::new();
-    IMAGE
-        .get_or_init(|| {
-            const N: u32 = 96;
-            let (r, g, b) = ((ACCENT >> 16) as u8, (ACCENT >> 8) as u8, ACCENT as u8);
-            let mut px_buf = Vec::with_capacity((N * N * 4) as usize);
-            for y in 0..N {
-                for x in 0..N {
-                    let dx = (x as f32 + 0.5) / N as f32 * 2. - 1.;
-                    let dy = (y as f32 + 0.5) / N as f32 * 2. - 1.;
-                    let a = (1. - (dx * dx + dy * dy).sqrt() / 0.65).clamp(0., 1.);
-                    px_buf.extend_from_slice(&[b, g, r, (a * 255.) as u8]);
-                }
-            }
-            let buf = image::RgbaImage::from_raw(N, N, px_buf).expect("gradient size");
-            std::sync::Arc::new(gpui::RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]))
-        })
-        .clone()
+/// CSS `radial-gradient(circle, accent, transparent 65%)` at `alpha`: one small picture,
+/// stretched, so a light costs a single textured quad. The strength is baked into the pixels
+/// rather than left to element opacity, which not every renderer applies to pictures.
+fn radial(alpha: f32) -> std::sync::Arc<gpui::RenderImage> {
+    static CACHE: std::sync::Mutex<Vec<(u8, std::sync::Arc<gpui::RenderImage>)>> = std::sync::Mutex::new(Vec::new());
+    let key = (alpha.clamp(0., 1.) * 255.).round() as u8;
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, image)) = cache.iter().find(|(k, _)| *k == key) {
+        return image.clone();
+    }
+    const N: u32 = 96;
+    let (r, g, b) = ((ACCENT >> 16) as u8, (ACCENT >> 8) as u8, ACCENT as u8);
+    let mut px_buf = Vec::with_capacity((N * N * 4) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let dx = (x as f32 + 0.5) / N as f32 * 2. - 1.;
+            let dy = (y as f32 + 0.5) / N as f32 * 2. - 1.;
+            let a = (1. - (dx * dx + dy * dy).sqrt() / 0.65).clamp(0., 1.) * key as f32;
+            px_buf.extend_from_slice(&[b, g, r, a.round() as u8]);
+        }
+    }
+    let buf = image::RgbaImage::from_raw(N, N, px_buf).expect("gradient size");
+    let image = std::sync::Arc::new(gpui::RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]));
+    cache.push((key, image.clone()));
+    image
 }
 
 /// A soft round light `size` across, centred on where it is placed, at `alpha` of the accent.
 pub fn glow(size: f32, alpha: f32) -> gpui::Img {
-    gpui::img(gpui::ImageSource::Render(radial())).size(px(size)).ml(px(-size / 2.)).mt(px(-size / 2.)).opacity(alpha)
+    gpui::img(gpui::ImageSource::Render(radial(alpha))).size(px(size)).ml(px(-size / 2.)).mt(px(-size / 2.))
 }
 
 /// The accent call to action.
