@@ -182,7 +182,7 @@ pub(crate) fn prepare_outbound_image(
     // Full-resolution sends (compression declined) use higher quality, and keep
     // a PNG source lossless rather than re-encoding a screenshot to JPEG just to
     // strip its metadata. Compression still picks the smaller format by content.
-    let (out_bytes, out_ext): (Vec<u8>, &'static str) = if !compress && extension.eq_ignore_ascii_case("png") {
+    let (out_bytes, out_ext): (Vec<u8>, &'static str) = if !compress && (extension.eq_ignore_ascii_case("png") || extension.eq_ignore_ascii_case("bmp")) {
         (crate::shared::image::encode_png(resized.to_rgba8().as_raw(), aw, ah)?, "png")
     } else {
         let encoded = if compress && !keep_metadata {
