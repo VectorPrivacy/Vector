@@ -696,7 +696,6 @@ pub fn done(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(div().absolute().left(px(38.)).top(px(38.)).child(glow(170., 0.35)))
                 .child(gpui::img("vector-check.svg").size(px(mark))),
         )
         .child(title(head, 30.).mt(px(22.)).mb(px(6.)))
