@@ -221,9 +221,6 @@ pub fn existing(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
                 .on_click(cx.listener(|this, _, window, cx| this.begin(Kind::Update, window, cx))),
         );
     }
-    if has_app && this.offer == Offer::Reinstall {
-        cards = cards.child(choice("reinstall", "refresh.svg", s.reinstall, s.reinstall_sub, true, false).on_click(cx.listener(|this, _, window, cx| this.begin(Kind::Update, window, cx))));
-    }
     let msi = this.existing.as_ref().is_some_and(|e| e.msi.is_some());
     if !newer && !msi {
         cards = cards.child(choice("repair", "wrench.svg", s.repair, s.repair_sub, this.offer == Offer::Repair, false).on_click(cx.listener(|this, _, window, cx| {

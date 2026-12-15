@@ -16,7 +16,6 @@ pub struct Existing {
 pub enum Offer {
     Install,
     Update,
-    Reinstall,
     Downgrade,
     Repair,
 }
@@ -45,7 +44,9 @@ pub fn offer(existing: Option<&Existing>, bundled: &str) -> Offer {
     }
     match compare(bundled, &e.version) {
         Ordering::Greater => Offer::Update,
-        Ordering::Equal => Offer::Reinstall,
+        // Moving off an .msi copy is an install, whatever its version.
+        Ordering::Equal if e.msi.is_some() => Offer::Update,
+        Ordering::Equal => Offer::Repair,
         Ordering::Less => Offer::Downgrade,
     }
 }
@@ -70,8 +71,9 @@ mod tests {
     fn the_offer_follows_what_is_installed() {
         assert_eq!(offer(None, "0.6.0"), Offer::Install);
         assert_eq!(offer(Some(&have("0.5.2", true)), "0.6.0"), Offer::Update);
-        assert_eq!(offer(Some(&have("0.6.0", true)), "0.6.0"), Offer::Reinstall);
+        assert_eq!(offer(Some(&have("0.6.0", true)), "0.6.0"), Offer::Repair);
         assert_eq!(offer(Some(&have("0.7.0", true)), "0.6.0"), Offer::Downgrade);
         assert_eq!(offer(Some(&have("0.6.0", false)), "0.6.0"), Offer::Repair);
+        assert_eq!(offer(Some(&Existing { msi: Some("{X}".into()), ..have("0.6.0", true) }), "0.6.0"), Offer::Update);
     }
 }
