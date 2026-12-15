@@ -257,7 +257,7 @@ fn app_mark(size: f32) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(gpui::img("logo-mark.svg").w(px(size * 0.3)).h(px(size * 0.52)))
+        .child(gpui::img("logo-mark-md.svg").w(px(16.8)).h(px(29.)))
 }
 
 fn back_footer(this: &Setup, cx: &mut Context<Setup>, go: impl IntoElement) -> gpui::Div {

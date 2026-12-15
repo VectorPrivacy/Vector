@@ -38,7 +38,7 @@ impl AssetSource for Assets {
         }
         let bytes = files!(
             "arrow-up.svg", "bin.svg", "call.svg", "check.svg", "chevron-left.svg", "chevron-right.svg", "chrome-close.svg", "chrome-min.svg",
-            "folder.svg", "gamepad.svg", "globe.svg", "layers.svg", "lock.svg", "logo-mark.svg", "palette.svg", "phone-off.svg", "refresh.svg",
+            "folder.svg", "gamepad.svg", "globe.svg", "layers.svg", "lock.svg", "logo-mark.svg", "logo-mark-md.svg", "logo-mark-sm.svg", "palette.svg", "phone-off.svg", "refresh.svg",
             "shield-check.svg", "spin-arc.svg", "spin-ring.svg", "trash.svg", "user.svg", "users-multi.svg", "vector-check.svg", "warning.svg",
             "wrench.svg",
         );
@@ -487,7 +487,7 @@ impl Setup {
                             window.start_window_move();
                         }
                     })
-                    .child(gpui::img("logo-mark.svg").h(px(16.)).w(px(10.)))
+                    .child(gpui::img("logo-mark-sm.svg").h(px(16.)).w(px(9.3)))
                     .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(c(MUTED)).child(s.setup))
                     .child(div().text_size(px(11.)).text_color(c(FAINT)).child(version))
                     // Never handed out: it trusts a key made for one CI run, not the release key.
