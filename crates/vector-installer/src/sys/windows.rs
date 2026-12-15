@@ -528,7 +528,18 @@ impl Host for Win {
     fn launch(&self, dir: &Path) -> Result<()> {
         std::process::Command::new(dir.join(APP_EXE)).current_dir(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
+
+    fn app_signature(&self) -> Option<Vec<u8>> {
+        get(PRODUCT_KEY, SIGNATURE_VALUE).map(String::into_bytes)
+    }
+
+    fn keep_app_signature(&self, signature: &[u8]) -> Result<()> {
+        set(PRODUCT_KEY, SIGNATURE_VALUE, std::str::from_utf8(signature).map_err(|e| e.to_string())?)
+    }
 }
+
+/// The installed app's release signature (the updater's base64 `.sig` text).
+const SIGNATURE_VALUE: &str = "AppSignature";
 
 /// The picker keeps its state under this id, so it can be wiped once a folder is chosen.
 const PICKER_ID: GUID = GUID::from_u128(0x6f1d2a3b_8c4e_4b7a_9e21_5d3c7a90b4e1);

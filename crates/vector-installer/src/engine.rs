@@ -78,6 +78,13 @@ pub trait Host: Send + Sync {
     /// for every user.
     fn remove_msi(&self, code: &str) -> Result<()>;
     fn launch(&self, dir: &Path) -> Result<()>;
+    /// The release signature of the app last put in place, so a repair can check it later.
+    fn app_signature(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn keep_app_signature(&self, _signature: &[u8]) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// The steps `job` will show, in order. `running` is whether the app was open when it began.
@@ -143,10 +150,18 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
     let bundled = app;
     let running = host.running(dir);
     let plan = steps(job, running, bundled.is_some());
-    // Without an app of its own (the uninstaller), a repair can't bring back a missing one.
-    if matches!(job, Job::Repair { .. }) && bundled.is_none() && !std::fs::read(dir.join(APP_EXE)).is_ok_and(|b| b.starts_with(b"MZ")) {
-        emit(Event::Failed(Failure::Other("Vector's app file is missing. Run the Vector setup again to put it back.".into())));
-        return;
+    // Without an app of its own (Vector run as its uninstaller), a repair can check the installed
+    // copy against its signature, but not put back a missing or damaged one.
+    if matches!(job, Job::Repair { .. }) && bundled.is_none() {
+        let on_disk = std::fs::read(dir.join(APP_EXE)).ok().filter(|b| b.starts_with(b"MZ"));
+        let Some(on_disk) = on_disk else {
+            emit(Event::Failed(Failure::Other("Vector's app file is missing. Run the Vector setup again to put it back.".into())));
+            return;
+        };
+        if host.app_signature().is_some_and(|sig| payload::verify(&on_disk, &sig, key).is_err()) {
+            emit(Event::Failed(Failure::Other("Vector's app file is damaged. Run the Vector setup again to repair it.".into())));
+            return;
+        }
     }
     let mut exe: Option<Vec<u8>> = None;
     for (i, step) in plan.iter().enumerate() {
@@ -183,6 +198,11 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
                 } else {
                     Ok(())
                 };
+                // What is on disk now is this run's checked app.
+                let wrote = wrote.and_then(|()| match (bundled, &exe) {
+                    (Some(app), Some(_)) => host.keep_app_signature(&app.signature),
+                    _ => Ok(()),
+                });
                 emit(Event::Copied(total, total));
                 wrote.map_err(Failure::Other)
             }
@@ -224,6 +244,7 @@ mod tests {
     struct Log {
         calls: Mutex<Vec<String>>,
         running: bool,
+        signature: Option<Vec<u8>>,
     }
 
     impl Log {
@@ -280,6 +301,12 @@ mod tests {
         fn launch(&self, _: &Path) -> Result<()> {
             self.note("launch")
         }
+        fn app_signature(&self) -> Option<Vec<u8>> {
+            self.signature.clone()
+        }
+        fn keep_app_signature(&self, signature: &[u8]) -> Result<()> {
+            self.note(format!("signature {}", signature.len()))
+        }
     }
 
     fn installer(signature: &str) -> payload::Bundle {
@@ -326,7 +353,7 @@ mod tests {
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(
             host.calls(),
-            ["app 20", "shortcuts desktop=true force=false", "links", "notifications", "register 0.6.0", "startup true"]
+            ["app 20", "signature 376", "shortcuts desktop=true force=false", "links", "notifications", "register 0.6.0", "startup true"]
         );
         // An update keeps the person's shortcuts and startup choice as they are.
         let host = Log::default();
@@ -366,6 +393,13 @@ mod tests {
         let events = drive(&Job::Repair { dir: dir.clone(), clear_images: true, put_app: true }, &host, None);
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(host.calls(), ["shortcuts desktop=true force=true", "links", "notifications", "register 0.5.2", "images"]);
+        // Damaged: its bytes no longer match the signature kept at install.
+        let host = Log { signature: Some(crate::payload::tests::SIG.as_bytes().to_vec()), ..Log::default() };
+        let ctx = Ctx { app: None, key: crate::payload::tests::KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: None };
+        let mut events = Vec::new();
+        run(&Job::Repair { dir: dir.clone(), clear_images: false, put_app: true }, &host, &ctx, &mut |e| events.push(e));
+        assert!(matches!(events.last(), Some(Event::Failed(Failure::Other(_)))), "a damaged app is not called repaired");
+        assert!(host.calls().is_empty());
         std::fs::remove_file(dir.join(APP_EXE)).unwrap();
         let events = drive(&Job::Repair { dir: dir.clone(), clear_images: false, put_app: true }, &host, None);
         assert!(matches!(events.last(), Some(Event::Failed(Failure::Other(_)))), "a missing app can't be repaired without one");
