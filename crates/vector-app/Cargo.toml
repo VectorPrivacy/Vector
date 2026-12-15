@@ -132,7 +132,7 @@ tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 # Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
 vector-translate = { path = "../vector-translate", features = ["hy"] }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 dirs = "6"
 libwebp-sys = "0.9"
 rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
@@ -170,7 +170,7 @@ xcap = "0.9"
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7", default-features = false }
 # The tray icon, drawn from the logo's SVG (the resvg GPUI already links).
-resvg = { version = "0.46", default-features = false }
+resvg = { version = "0.48", default-features = false }
 # The camera; Android's comes through the shell's Camera2 feed.
 nokhwa = { version = "0.10", features = ["input-native"] }
 
