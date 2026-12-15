@@ -225,7 +225,8 @@ mod splash {
                 w!("Vector Setup"),
                 WS_POPUP | WS_VISIBLE,
                 work.left + (sw - w) / 2,
-                work.top + (sh - h) / 2,
+                // GPUI centres the frame with its 8 px of resize border below the client area.
+                work.top + (sh - h - 8 * scale / 96) / 2,
                 w,
                 h,
                 None,
