@@ -116,7 +116,7 @@ fn warn_tampered() {
 #[cfg(windows)]
 fn warn_tampered() {
     use windows::Win32::UI::Controls::{
-        TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TDCBF_CLOSE_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_RTL_LAYOUT,
+        TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TD_ERROR_ICON, TDCBF_CLOSE_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_RTL_LAYOUT,
         TaskDialogIndirect,
     };
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -144,8 +144,7 @@ fn warn_tampered() {
         nDefaultButton: DOWNLOAD,
         ..Default::default()
     };
-    // TD_ERROR_ICON is MAKEINTRESOURCE(-2).
-    config.Anonymous1.pszMainIcon = PCWSTR(usize::MAX.wrapping_sub(1) as *const u16);
+    config.Anonymous1.pszMainIcon = TD_ERROR_ICON;
     let mut pressed = 0;
     unsafe {
         if TaskDialogIndirect(&config, Some(&mut pressed), None, None).is_ok() && pressed == DOWNLOAD {
