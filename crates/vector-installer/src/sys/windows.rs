@@ -567,7 +567,33 @@ pub fn pick_folder(title: &str, start: &Path) -> Option<PathBuf> {
             out
         });
         let _ = dialog.ClearClientData();
+        forget_picker_size();
         chosen
     }
+}
+
+/// The picker's window size, which Explorer files under our client id beside every app's.
+fn forget_picker_size() {
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32\CIDSizeMRU";
+    let Ok(key) = CURRENT_USER.open(KEY) else { return };
+    let ours: Vec<u8> = "{6F1D2A3B-8C4E-4B7A-9E21-5D3C7A90B4E1}".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let Ok(values) = key.values() else { return };
+    let mine: Vec<String> = values
+        .filter(|(name, value)| name.parse::<u32>().is_ok() && value.as_ref().len() >= ours.len() && value.as_ref()[..ours.len()].eq_ignore_ascii_case(&ours))
+        .map(|(name, _)| name)
+        .collect();
+    let Ok(Some(key)) = (!mine.is_empty()).then(|| CURRENT_USER.create(KEY)).transpose() else { return };
+    for name in &mine {
+        let _ = key.remove_value(name);
+    }
+    let Ok(order) = key.get_value("MRUListEx") else { return };
+    let kept: Vec<u8> = order
+        .as_ref()
+        .chunks_exact(4)
+        .filter(|c| !mine.iter().any(|m| m.parse::<u32>().ok() == Some(u32::from_le_bytes([c[0], c[1], c[2], c[3]]))))
+        .flatten()
+        .copied()
+        .collect();
+    let _ = key.set_bytes("MRUListEx", windows_registry::Type::Bytes, &kept);
 }
 
