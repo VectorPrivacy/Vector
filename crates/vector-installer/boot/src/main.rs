@@ -97,13 +97,13 @@ fn hold(path: &Path) -> Option<std::fs::File> {
     std::fs::File::open(path).ok()
 }
 
-/// Vector may still be letting go of its file for a moment after it exits.
+/// Vector's file can stay open a while after it exits (an antivirus scan): retry for up to a minute.
 fn clean(dir: &Path) {
-    for _ in 0..20 {
+    for _ in 0..120 {
         if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        std::thread::sleep(std::time::Duration::from_millis(500));
     }
 }
 

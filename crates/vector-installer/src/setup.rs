@@ -99,16 +99,17 @@ fn hand_over(argv: &[String]) -> Option<i32> {
     Some(0)
 }
 
-/// The Temp copy deletes itself once it has exited.
+/// The Temp copy deletes itself once it has exited. A fresh exe can stay open a while after
+/// (an antivirus scan), so the delete retries for up to a minute.
 #[cfg(windows)]
 fn forget_self() {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     if let Ok(me) = std::env::current_exe() {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "ping", "127.0.0.1", "-n", "3", ">", "nul", "&", "del", "/f", "/q"])
-            .arg(&me)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
+        let me = me.display().to_string();
+        let script = format!(
+            "/C for /l %i in (1,1,30) do @(ping -n 3 127.0.0.1 >nul & del /f /q \"{me}\" 2>nul & if not exist \"{me}\" exit /b 0)"
+        );
+        let _ = std::process::Command::new("cmd").raw_arg(script).creation_flags(CREATE_NO_WINDOW).spawn();
     }
 }
