@@ -1,0 +1,149 @@
+//! The app exe inside the installer: zstd-compressed, with its minisign signature, appended to
+//! the installer's own file. Nothing is written to disk until the signature checks out against
+//! the release key, the same one the in-app updater trusts.
+//!
+//! Layout: `[zstd exe][signature text][manifest json][manifest len u32 LE][MAGIC]`.
+
+use serde::{Deserialize, Serialize};
+
+pub const MAGIC: &[u8; 8] = b"VINSTPL1";
+
+/// The release signing key (`plugins.updater.pubkey` in the Tauri config), base64 of the minisign text.
+pub const RELEASE_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwRUU4N0Y0RTFEN0VCRTQKUldUazY5Zmg5SWZ1UUk0bEhjRlc2cWZsRWJpb3BSNXVjaFBKYzdmZzF4VENuREkrbEV4aFoxTXgK";
+
+/// The key this build trusts: the release key, unless a test build was given its own
+/// (`VECTOR_SETUP_PUBKEY` at compile time, from a key made for that one CI run).
+pub fn trusted_key() -> &'static str {
+    option_env!("VECTOR_SETUP_PUBKEY").unwrap_or(RELEASE_KEY)
+}
+
+/// A test build: it trusts a key other than the release one.
+pub fn is_test_build() -> bool {
+    trusted_key() != RELEASE_KEY
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Manifest {
+    pub version: String,
+    pub arch: String,
+    pub exe_len: u64,
+    pub packed_len: u64,
+    pub sig_len: u64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    NoPayload,
+    Corrupt,
+    BadKey,
+    BadSignature,
+    Unpack,
+}
+
+pub struct Payload<'a> {
+    pub manifest: Manifest,
+    /// Where the payload begins: everything before it is the installer's own code.
+    pub start: usize,
+    packed: &'a [u8],
+    signature: &'a [u8],
+}
+
+/// Seals `exe` for appending to an installer: `signature` is the minisign `.sig` text for `exe`.
+pub fn seal(exe: &[u8], signature: &str, version: &str, arch: &str) -> Vec<u8> {
+    let packed = zstd::bulk::compress(exe, 19).expect("zstd compress");
+    let manifest = Manifest { version: version.into(), arch: arch.into(), exe_len: exe.len() as u64, packed_len: packed.len() as u64, sig_len: signature.len() as u64 };
+    let json = serde_json::to_vec(&manifest).expect("manifest json");
+    let mut out = packed;
+    out.extend_from_slice(signature.as_bytes());
+    out.extend_from_slice(&json);
+    out.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    out.extend_from_slice(MAGIC);
+    out
+}
+
+/// Finds the payload at the end of the installer's own bytes.
+pub fn find(file: &[u8]) -> Result<Payload<'_>, Error> {
+    let n = file.len();
+    if n < MAGIC.len() + 4 || &file[n - MAGIC.len()..] != MAGIC {
+        return Err(Error::NoPayload);
+    }
+    let len_at = n - MAGIC.len() - 4;
+    let jlen = u32::from_le_bytes(file[len_at..len_at + 4].try_into().unwrap()) as usize;
+    let json = file.get(len_at.checked_sub(jlen).ok_or(Error::Corrupt)?..len_at).ok_or(Error::Corrupt)?;
+    let manifest: Manifest = serde_json::from_slice(json).map_err(|_| Error::Corrupt)?;
+    let sig_end = len_at - jlen;
+    let sig_start = sig_end.checked_sub(manifest.sig_len as usize).ok_or(Error::Corrupt)?;
+    let packed_start = sig_start.checked_sub(manifest.packed_len as usize).ok_or(Error::Corrupt)?;
+    Ok(Payload { signature: &file[sig_start..sig_end], packed: &file[packed_start..sig_start], manifest, start: packed_start })
+}
+
+impl Payload<'_> {
+    /// The exe, only if its signature holds for `key` (base64 minisign public key).
+    pub fn open(&self, key: &str) -> Result<Vec<u8>, Error> {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let key_text = String::from_utf8(b64.decode(key).map_err(|_| Error::BadKey)?).map_err(|_| Error::BadKey)?;
+        let key = minisign_verify::PublicKey::decode(&key_text).map_err(|_| Error::BadKey)?;
+        // The sidecar the release uploads is base64 of the .sig; accept the plain text too.
+        let sig_text = std::str::from_utf8(self.signature).map_err(|_| Error::BadSignature)?;
+        let sig_text = match b64.decode(sig_text.trim()).ok().and_then(|b| String::from_utf8(b).ok()) {
+            Some(decoded) if decoded.starts_with("untrusted comment") => decoded,
+            _ => sig_text.to_string(),
+        };
+        let sig = minisign_verify::Signature::decode(&sig_text).map_err(|_| Error::BadSignature)?;
+        let exe = zstd::bulk::decompress(self.packed, self.manifest.exe_len as usize).map_err(|_| Error::Unpack)?;
+        key.verify(&exe, &sig, false).map_err(|_| Error::BadSignature)?;
+        Ok(exe)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    // The updater's own test pair (src backend/install.rs): signs b"bundle"-style bytes.
+    pub(crate) const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IHRlc3QKUldRQkFnTUVCUVlIQ0FPaEI3L3p6aEMrSFhEZEdPZEx3SmxuNU5Zd202VU5YeDNjaG1RU1ZURzQK";
+    pub(crate) const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQkFnTUVCUVlIQ0hxcStvenNSbDhVTG5LMGN0Q3ZJYnFPNXFrd3BMcGt6TmJTRW9CZE1YV0JDMnNYWlFIODVBbkg3RWlOUlFqbzNMMEVnNkZQaWNvMHRPeTFkOGxjcWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDowCWZpbGU6YnVuZGxlCnZwSzJNcU9hQ1QrUFcvTUpvNjhIbkJXKzB4RHdaNXFCM0I3anl6aWpJUlhxSDZWTEtwY0ZpbEFBWFNKaWZ0aXZ4QkVrUFlYQ0pTM1c2V21maUVSR0NBPT0K";
+    const SIGNED: &[u8] = b"vector update bundle";
+
+    fn installer() -> Vec<u8> {
+        let mut file = b"MZ pretend installer code".to_vec();
+        file.extend(seal(SIGNED, SIG, "0.6.0", "x64"));
+        file
+    }
+
+    #[test]
+    fn a_signed_payload_opens_whatever_precedes_it() {
+        let file = installer();
+        let p = find(&file).unwrap();
+        assert_eq!(p.manifest.version, "0.6.0");
+        assert_eq!(p.open(KEY).unwrap(), SIGNED);
+    }
+
+    #[test]
+    fn a_changed_payload_is_refused() {
+        let mut file = installer();
+        let other = seal(b"vector update bundlX", SIG, "0.6.0", "x64");
+        file.truncate(25);
+        file.extend(other);
+        assert_eq!(find(&file).unwrap().open(KEY), Err(Error::BadSignature));
+    }
+
+    #[test]
+    fn another_key_is_refused() {
+        let file = installer();
+        assert_eq!(find(&file).unwrap().open(RELEASE_KEY), Err(Error::BadSignature));
+    }
+
+    #[test]
+    fn a_bare_installer_has_no_payload() {
+        assert!(matches!(find(b"MZ nothing here at all"), Err(Error::NoPayload)));
+    }
+
+    #[test]
+    fn the_release_key_decodes() {
+        use base64::Engine;
+        let text = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(RELEASE_KEY).unwrap()).unwrap();
+        assert!(minisign_verify::PublicKey::decode(&text).is_ok());
+    }
+}

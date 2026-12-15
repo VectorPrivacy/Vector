@@ -1,0 +1,75 @@
+[package]
+name = "vector-installer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Vector's Windows installer: one exe that installs, updates, repairs and removes the client"
+publish = false
+
+# Its own root, like vector-i18n: the installer ships separately from the client.
+[workspace]
+
+[lib]
+name = "vector_installer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vector-seal"
+path = "src/bin/seal.rs"
+
+[[bin]]
+name = "vector-setup"
+path = "src/main.rs"
+required-features = ["ui"]
+
+[features]
+default = ["ui"]
+# The window. Without it the crate is the install logic alone, which the tests cover.
+ui = ["dep:gpui", "dep:gpui_platform", "dep:sys-locale", "dep:chrono", "dep:image", "dep:smallvec"]
+
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zstd = "0.13"
+gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc", optional = true }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc", default-features = false, features = ["x11", "wayland", "font-kit"], optional = true }
+sys-locale = { version = "0.3", optional = true }
+sha2 = "0.10"
+# The vendored GPUI reads the local clock; the client turns this on for it.
+image = { version = "0.25", default-features = false, optional = true }
+smallvec = { version = "1", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The client's GPUI, so the installer draws exactly as Vector does.
+[patch."https://github.com/zed-industries/zed"]
+gpui = { path = "../vector-app/vendor/gpui" }
+gpui_linux = { path = "../vector-app/vendor/gpui_linux" }
+gpui_macos = { path = "../vector-app/vendor/gpui_macos" }
+gpui_apple = { path = "../vector-app/vendor/gpui_apple" }
+gpui_windows = { path = "../vector-app/vendor/gpui_windows" }
+gpui_wgpu = { path = "../vector-app/vendor/gpui_wgpu" }
+gpui_platform = { path = "../vector-app/vendor/gpui_platform" }
+gpui_web = { path = "../vector-app/vendor/gpui_web" }
+
+[patch.crates-io]
+cosmic-text = { path = "../vector-app/vendor/cosmic-text" }
+async-process = { git = "https://github.com/zed-industries/async-process.git", rev = "0b6d6713570af61806e1e5cb40e0f757cb93fd9d" }
+async-task = { git = "https://github.com/zed-industries/async-task.git", rev = "015845a19fc31752c02367567d3b8900a406f9da" }
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
