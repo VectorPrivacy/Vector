@@ -58,7 +58,7 @@ VectorSvelte.setScreen('filePreview', {
 });
 
 // Image extensions supported by the image crate
-const SUPPORTED_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'tiff', 'tif', 'ico'];
+const SUPPORTED_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tiff', 'tif', 'ico'];
 
 // Video extensions supported for preview (mp4, webm, mov - except on Linux)
 const SUPPORTED_VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov'];

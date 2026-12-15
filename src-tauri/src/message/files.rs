@@ -84,7 +84,7 @@ fn path_extension(file_path: &str) -> String {
 }
 
 fn is_previewable_extension(extension: &str) -> bool {
-    matches!(extension, "png" | "jpg" | "jpeg" | "gif" | "webp" | "tiff" | "tif" | "ico" | "svg")
+    matches!(extension, "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tiff" | "tif" | "ico" | "svg")
 }
 
 fn preview_cache_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {

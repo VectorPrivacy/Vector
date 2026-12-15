@@ -14,7 +14,7 @@
     let { msg, sender, ctx, h } = $props();
     // h: MediaHelpers (js/render/chat/message-row.js); `h.audio` is AudioPlayer's own bag
 
-    const IMAGE_BLUR = ['png', 'jpeg', 'jpg', 'gif', 'webp', 'tiff', 'tif', 'ico'];
+    const IMAGE_BLUR = ['png', 'jpeg', 'jpg', 'gif', 'webp', 'bmp', 'tiff', 'tif', 'ico'];
 
     // Transfer state is mutated in place on the attachment; the message's version is
     // what moves, so every phase derives under it.
