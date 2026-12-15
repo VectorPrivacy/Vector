@@ -107,7 +107,7 @@ pub struct Strings {
 }
 
 pub const EN: Strings = Strings {
-    name: "English (UK)",
+    name: "English",
     setup: "Vector Setup",
     welcome: "Welcome to Vector",
     sub: "A new era of messaging, with ",
@@ -451,13 +451,79 @@ pub const ES: Strings = Strings {
     minimise: "Minimizar",
 };
 
-/// The picker's order.
-pub const ALL: &[(&str, &Strings)] = &[("en", &EN), ("de", &DE), ("es", &ES)];
+/// The picker's order: English first, then the rest by the app's language list.
+pub const ALL: &[(&str, &Strings)] = &[
+    ("en", &EN),
+    ("de", &DE),
+    ("es", &ES),
+    ("ar", &crate::langs::ar::S),
+    ("bg", &crate::langs::bg::S),
+    ("bn", &crate::langs::bn::S),
+    ("ca", &crate::langs::ca::S),
+    ("cs", &crate::langs::cs::S),
+    ("da", &crate::langs::da::S),
+    ("el", &crate::langs::el::S),
+    ("fa", &crate::langs::fa::S),
+    ("fi", &crate::langs::fi::S),
+    ("fr", &crate::langs::fr::S),
+    ("gu", &crate::langs::gu::S),
+    ("ha", &crate::langs::ha::S),
+    ("he", &crate::langs::he::S),
+    ("hi", &crate::langs::hi::S),
+    ("hr", &crate::langs::hr::S),
+    ("hu", &crate::langs::hu::S),
+    ("id", &crate::langs::id::S),
+    ("it", &crate::langs::it::S),
+    ("ja", &crate::langs::ja::S),
+    ("jv", &crate::langs::jv::S),
+    ("kn", &crate::langs::kn::S),
+    ("ko", &crate::langs::ko::S),
+    ("ml", &crate::langs::ml::S),
+    ("mr", &crate::langs::mr::S),
+    ("ms", &crate::langs::ms::S),
+    ("my", &crate::langs::my::S),
+    ("nb", &crate::langs::nb::S),
+    ("nl", &crate::langs::nl::S),
+    ("pa", &crate::langs::pa::S),
+    ("pl", &crate::langs::pl::S),
+    ("pt-BR", &crate::langs::pt_br::S),
+    ("pt", &crate::langs::pt::S),
+    ("ro", &crate::langs::ro::S),
+    ("ru", &crate::langs::ru::S),
+    ("sk", &crate::langs::sk::S),
+    ("sr", &crate::langs::sr::S),
+    ("sv", &crate::langs::sv::S),
+    ("sw", &crate::langs::sw::S),
+    ("ta", &crate::langs::ta::S),
+    ("te", &crate::langs::te::S),
+    ("th", &crate::langs::th::S),
+    ("tl", &crate::langs::tl::S),
+    ("tr", &crate::langs::tr::S),
+    ("uk", &crate::langs::uk::S),
+    ("ur", &crate::langs::ur::S),
+    ("vi", &crate::langs::vi::S),
+    ("zh-Hans", &crate::langs::zh_hans::S),
+    ("zh-Hant", &crate::langs::zh_hant::S),
+];
 
 /// The language for a BCP 47 tag such as `de-AT`, falling back to English.
 pub fn for_locale(tag: &str) -> usize {
-    let primary = tag.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
-    ALL.iter().position(|(code, _)| *code == primary).unwrap_or(0)
+    let tag = tag.replace('_', "-").to_ascii_lowercase();
+    let mut parts = tag.split('-');
+    let primary = match parts.next().unwrap_or("") {
+        "no" | "nn" => "nb",
+        "iw" => "he",
+        "fil" => "tl",
+        p => p,
+    };
+    let rest: Vec<&str> = parts.collect();
+    let want = match primary {
+        "zh" if rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) => "zh-Hant",
+        "zh" => "zh-Hans",
+        "pt" if rest.first() == Some(&"br") => "pt-BR",
+        p => p,
+    };
+    ALL.iter().position(|(code, _)| code.eq_ignore_ascii_case(want)).unwrap_or(0)
 }
 
 /// Fills each `{}` in turn.
@@ -484,6 +550,11 @@ mod tests {
         assert_eq!(ALL[for_locale("es_419")].0, "es");
         assert_eq!(ALL[for_locale("en-US")].0, "en");
         assert_eq!(ALL[for_locale("xx")].0, "en");
+        assert_eq!(ALL[for_locale("pt-BR")].0, "pt-BR");
+        assert_eq!(ALL[for_locale("pt-PT")].0, "pt");
+        assert_eq!(ALL[for_locale("zh-TW")].0, "zh-Hant");
+        assert_eq!(ALL[for_locale("zh-CN")].0, "zh-Hans");
+        assert_eq!(ALL[for_locale("no")].0, "nb");
     }
 
     #[test]
@@ -499,6 +570,7 @@ mod tests {
             assert_eq!(s.of_size.matches("{}").count(), 2, "{}", s.name);
             assert_eq!(s.found_sub.matches("{}").count(), 1, "{}", s.name);
             assert_eq!(s.keep_sub_sized.matches("{}").count(), 1, "{}", s.name);
+            assert!(!s.name.is_empty() && !s.welcome.is_empty() && !s.tips.iter().any(|t| t.0.is_empty()), "{}", s.name);
         }
     }
 }
