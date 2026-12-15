@@ -17,6 +17,19 @@ fn main() {
 fn run() -> i32 {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let silent = args::parse(&argv).silent;
+    // Checking and unpacking take a few seconds: a window shows at once, where setup's will open.
+    #[cfg(windows)]
+    if !silent {
+        return splash::over(move || {
+            let code = prepare(&argv, false);
+            splash::close();
+            code
+        });
+    }
+    prepare(&argv, silent)
+}
+
+fn prepare(argv: &[String], silent: bool) -> i32 {
     let Ok(file) = std::env::current_exe().and_then(std::fs::read) else {
         return 1;
     };
@@ -25,6 +38,8 @@ fn run() -> i32 {
         Ok(found) => found,
         Err(_) => {
             if !silent {
+                #[cfg(windows)]
+                splash::close();
                 warn_tampered();
             }
             return 2;
@@ -33,7 +48,7 @@ fn run() -> i32 {
     let Some(dir) = workspace() else {
         return 1;
     };
-    let code = launch(&dir, &exe, &payload, &argv).unwrap_or(1);
+    let code = launch(&dir, &exe, &payload, argv).unwrap_or(1);
     drop(exe);
     clean(&dir);
     code
@@ -61,7 +76,10 @@ fn launch(dir: &Path, exe: &[u8], payload: &payload::Payload<'_>, argv: &[String
     // Held while Vector runs: nothing can swap the checked file for another.
     let _hold = hold(&app)?;
     // `/D=` stays last: the rest of the line is its path.
-    let status = Command::new(&app).arg("--setup").args(argv).current_dir(dir).status().ok()?;
+    let mut child = Command::new(&app).arg("--setup").args(argv).current_dir(dir).spawn().ok()?;
+    #[cfg(windows)]
+    splash::close_when_shown(&child);
+    let status = child.wait().ok()?;
     Some(status.code().unwrap_or(1))
 }
 
@@ -132,6 +150,136 @@ fn warn_tampered() {
     unsafe {
         if TaskDialogIndirect(&config, Some(&mut pressed), None, None).is_ok() && pressed == DOWNLOAD {
             ShellExecuteW(None, w!("open"), w!("https://vectorapp.io"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        }
+    }
+}
+
+/// A plain window the size and colour of setup's, with Vector's icon, until setup's own shows.
+#[cfg(windows)]
+mod splash {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+
+    use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, EndPaint, FillRect, PAINTSTRUCT};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::GetDpiForSystem;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::{PCWSTR, w};
+
+    static WINDOW: AtomicIsize = AtomicIsize::new(0);
+    static DONE: AtomicBool = AtomicBool::new(false);
+    /// setup's window, in logical pixels.
+    const W: i32 = 720;
+    const H: i32 = 480;
+    const ICON: i32 = 96;
+    const BG: u32 = 0x090909;
+
+    /// Runs `work` on a thread while the splash shows; its result.
+    pub fn over(work: impl FnOnce() -> i32 + Send + 'static) -> i32 {
+        let worker = std::thread::spawn(work);
+        unsafe { show() };
+        worker.join().unwrap_or(1)
+    }
+
+    pub fn close() {
+        DONE.store(true, Ordering::SeqCst);
+        let hwnd = WINDOW.swap(0, Ordering::SeqCst);
+        if hwnd != 0 {
+            unsafe {
+                let _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+
+    /// Closes once `child` is ready for input, which is when its window is up.
+    pub fn close_when_shown(child: &std::process::Child) {
+        unsafe {
+            windows::Win32::System::Threading::WaitForInputIdle(HANDLE(child.as_raw_handle()), 15_000);
+        }
+        // The first frame lands a moment after the window is idle.
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        close();
+    }
+
+    unsafe fn show() {
+        unsafe {
+            let instance = GetModuleHandleW(None).unwrap_or_default();
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(proc),
+                hInstance: instance.into(),
+                lpszClassName: w!("VectorSetupSplash"),
+                hCursor: LoadCursorW(None, IDC_APPSTARTING).unwrap_or_default(),
+                ..Default::default()
+            };
+            RegisterClassW(&class);
+            let scale = GetDpiForSystem() as i32;
+            let (w, h) = (W * scale / 96, H * scale / 96);
+            let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            let Ok(hwnd) = CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("VectorSetupSplash"),
+                w!("Vector Setup"),
+                WS_POPUP | WS_VISIBLE,
+                (sw - w) / 2,
+                (sh - h) / 2,
+                w,
+                h,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            ) else {
+                return;
+            };
+            let round = DWMWCP_ROUND;
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, size_of_val(&round) as u32);
+            WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
+            // The work may have finished before the window existed.
+            if DONE.load(Ordering::SeqCst) {
+                close();
+            }
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        unsafe {
+            match msg {
+                WM_PAINT => {
+                    let mut ps = PAINTSTRUCT::default();
+                    let dc = BeginPaint(hwnd, &mut ps);
+                    let mut rect = RECT::default();
+                    let _ = GetClientRect(hwnd, &mut rect);
+                    // COLORREF is 0x00BBGGRR.
+                    let bgr = ((BG & 0xff) << 16) | (BG & 0xff00) | ((BG >> 16) & 0xff);
+                    let brush = CreateSolidBrush(COLORREF(bgr));
+                    FillRect(dc, &rect, brush);
+                    let scale = GetDpiForSystem() as i32;
+                    let size = ICON * scale / 96;
+                    let instance = GetModuleHandleW(None).unwrap_or_default();
+                    if let Ok(icon) = LoadImageW(Some(instance.into()), PCWSTR(1 as _), IMAGE_ICON, size, size, LR_DEFAULTCOLOR) {
+                        let _ = DrawIconEx(dc, (rect.right - size) / 2, (rect.bottom - size) / 2, HICON(icon.0), size, size, 0, None, DI_NORMAL);
+                    }
+                    let _ = EndPaint(hwnd, &ps);
+                    LRESULT(0)
+                }
+                // Not closable by hand: setup's own window takes over in a moment.
+                WM_CLOSE => {
+                    let _ = DestroyWindow(hwnd);
+                    LRESULT(0)
+                }
+                WM_DESTROY => {
+                    PostQuitMessage(0);
+                    LRESULT(0)
+                }
+                _ => DefWindowProcW(hwnd, msg, wp, lp),
+            }
         }
     }
 }
