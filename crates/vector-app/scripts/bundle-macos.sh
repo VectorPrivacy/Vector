@@ -72,9 +72,62 @@ case "$(lipo -archs "$bin")" in
 esac
 # No AppleDouble ._ entries: the updater takes the first .app it unpacks.
 COPYFILE_DISABLE=1 tar -C "$out" -czf "$out/${prefix}_$arch.app.tar.gz" "$name.app"
-# The download for a first install: the app beside a link to drag it into.
-dmg=$(mktemp -d)
-mv "$app" "$dmg/"
-ln -s /Applications "$dmg/Applications"
-hdiutil create -quiet -volname "$name" -srcfolder "$dmg" -ov -format UDZO "$out/${prefix}_${version}_$arch.dmg"
-rm -rf "$dmg"
+# The download for a first install: Tauri's window, the app above a link to drag it into on
+# dmg_background.png's arrow. A read-write image first, so Finder can save the window's layout
+# (.DS_Store) into it before it is compressed.
+stage=$(mktemp -d)
+chmod 755 "$stage"
+mv "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+mkdir "$stage/.background"
+cp "$tauri/assets/dmg_background.png" "$stage/.background/dmg_background.png"
+rw="$out/rw.$$.dmg"
+size_mb=$(( $(du -sm "$stage" | cut -f1) + 20 ))
+hdiutil create -quiet -srcfolder "$stage" -volname "$name" -fs HFS+ -format UDRW -size "${size_mb}m" -ov "$rw"
+rm -rf "$stage"
+# The attach output's HFS line: the device, then (tab-separated) where it mounted.
+mounted=$(hdiutil attach -readwrite -noverify -noautoopen "$rw" | grep -m1 Apple_HFS)
+dev=$(awk '{print $1}' <<<"$mounted")
+vol=$(awk -F'\t' '{print $NF}' <<<"$mounted")
+# Finder writes the layout. A headless machine without Finder access still gets a working DMG,
+# just without the background, so this only warns.
+if ! osascript <<APPLESCRIPT
+tell application "Finder"
+  tell disk "$(basename "$vol")"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {100, 100, 760, 525}
+    set opts to the icon view options of container window
+    set icon size of opts to 128
+    set text size of opts to 16
+    set arrangement of opts to not arranged
+    set background picture of opts to file ".background:dmg_background.png"
+    set position of item "$name.app" of container window to {330, 70}
+    set position of item "Applications" of container window to {330, 300}
+    close
+    open
+    update without registering applications
+    delay 2
+    close
+  end tell
+end tell
+APPLESCRIPT
+then
+  echo "warning: Finder could not lay out the DMG window; it opens without the background" >&2
+fi
+# The volume icon goes in last: hdiutil leaves .VolumeIcon.icns out of a -srcfolder copy, and
+# Finder deletes one it finds while it lays out the window.
+cp "$tauri/icons/icon.icns" "$vol/.VolumeIcon.icns"
+SetFile -c icnC "$vol/.VolumeIcon.icns"
+SetFile -a C "$vol"
+rm -rf "$vol/.fseventsd"
+sync
+for _ in 1 2 3 4 5; do
+  hdiutil detach -quiet "$dev" && break
+  sleep 2
+done
+hdiutil detach -quiet -force "$dev" 2>/dev/null || true
+hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -ov -o "$out/${prefix}_${version}_$arch.dmg"
+rm -f "$rw"
