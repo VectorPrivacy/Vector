@@ -98,7 +98,14 @@ pub fn run(start: Start) {
                 let view = cx.new(|cx| Setup::new(start, window, cx));
                 window.on_window_should_close(cx, {
                     let view = view.clone();
-                    move |_, cx| !view.read(cx).busy()
+                    // Quit here too: closing the last window doesn't always end the app on Windows.
+                    move |_, cx| {
+                        if view.read(cx).busy() {
+                            return false;
+                        }
+                        cx.quit();
+                        true
+                    }
                 });
                 view
             },

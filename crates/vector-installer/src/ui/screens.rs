@@ -34,13 +34,15 @@ fn sub_with_motto(this: &Setup) -> StyledText {
 
 fn feature(path: &'static str, head: &'static str, sub: &'static str) -> gpui::Div {
     div()
-        .h(px(54.))
+        .min_h(px(54.))
+        .min_w_0()
         .flex()
         .items_center()
         .gap(px(14.))
         .child(div().size(px(34.)).flex_none().rounded(px(10.)).bg(c(0x121212)).border_1().border_color(c(LINE)).flex().items_center().justify_center().child(icon(path, 17., c(ACCENT))))
         .child(
             div()
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(head))
