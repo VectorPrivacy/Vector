@@ -215,7 +215,7 @@ impl<E> AnimationElement<E> {
     }
 }
 
-const MAX_STEP: Duration = Duration::from_millis(50);
+const MAX_STEP: Duration = Duration::from_millis(32);
 
 struct AnimationState {
     start: Instant,
