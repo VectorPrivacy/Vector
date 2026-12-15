@@ -573,6 +573,15 @@ jobs:
           workspaces: crates/vector-app -> ${{ startsWith(matrix.platform, 'windows') && '../../../../t' || 'target' }}
           key: package-${{ matrix.target }}
 
+      # Vector checks its own setup against this key, so a test package's must be set before the
+      # app builds: one made for this run, which only this run's setup trusts (it says TEST BUILD).
+      - name: Test setup key (Windows)
+        if: startsWith(matrix.platform, 'windows') && inputs.release_tag == ''
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2.12.2 signer generate --ci -p "" -f -w "$RUNNER_TEMP/test.key"
+          echo "VECTOR_SETUP_PUBKEY=$(tr -d '\r\n' < "$RUNNER_TEMP/test.key.pub")" >> "$GITHUB_ENV"
+
       # In a developer prompt (the FFmpeg build's) rustc takes link.exe from PATH, where bash puts
       # Git's coreutils link first; outside one it finds MSVC's itself.
       - name: Build
@@ -585,10 +594,9 @@ jobs:
         if: startsWith(matrix.platform, 'macos')
         run: scripts/bundle-macos.sh target/${{ matrix.out }}/vector-app "$RUNNER_TEMP/pkg"
 
-      # Vector's own installer (crates/vector-installer) where the Tauri client's NSIS one was. It
-      # carries the app with its updater signature: a release signs and seals in publish.yaml with
-      # the release key; a test package signs here with a key made for this run, which only this
-      # run's installer trusts (it says TEST BUILD).
+      # The setup file (crates/vector-installer/boot) where the Tauri client's NSIS one was: a small
+      # unpacker carrying Vector with its updater signature; Vector installs itself. A release signs
+      # and seals in publish.yaml with the release key; a test package signs here with this run's.
       - name: Installer (Windows)
         if: startsWith(matrix.platform, 'windows')
         shell: bash
@@ -597,21 +605,17 @@ jobs:
           pkg="$RUNNER_TEMP/pkg"; seal="$RUNNER_TEMP/seal"; mkdir -p "$pkg" "$seal"
           exe="$CARGO_TARGET_DIR/${{ matrix.out }}/vector-app.exe"
           version=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
-          tauri() { npx --yes @tauri-apps/cli@2.12.2 "$@"; }
-          if [ -z "${{ inputs.release_tag }}" ]; then
-            tauri signer generate --ci -p "" -f -w "$RUNNER_TEMP/test.key"
-            export VECTOR_SETUP_PUBKEY=$(tr -d '\r\n' < "$RUNNER_TEMP/test.key.pub")
-          fi
           unset VCINSTALLDIR
-          (cd ../vector-installer && cargo build --release --locked --target-dir "$CARGO_TARGET_DIR/installer")
+          (cd ../vector-installer/boot && cargo build --release --locked --target-dir "$CARGO_TARGET_DIR/installer")
           (cd ../vector-installer/seal && cargo build --release --locked --target-dir "$CARGO_TARGET_DIR/installer")
-          bin="$CARGO_TARGET_DIR/installer/release"
+          boot="$CARGO_TARGET_DIR/installer/release/vector-setup.exe"
+          seal_bin="$CARGO_TARGET_DIR/installer/release/vector-seal.exe"
           if [ -n "${{ inputs.release_tag }}" ]; then
-            cp "$bin/vector-setup.exe" "$seal/vector-setup-$arch.exe"
+            cp "$boot" "$seal/vector-setup-$arch.exe"
             cp "$exe" "$seal/Vector-$arch.exe"
           else
-            tauri signer sign -f "$RUNNER_TEMP/test.key" -p "" "$exe"
-            "$bin/vector-seal.exe" "$bin/vector-setup.exe" "$exe" "$exe.sig" "$version" "$arch" \
+            npx --yes @tauri-apps/cli@2.12.2 signer sign -f "$RUNNER_TEMP/test.key" -p "" "$exe"
+            "$seal_bin" "$boot" "$exe" "$exe.sig" "$version" "$arch" \
               "$pkg/Vector_${version}_$arch-setup.exe" "$VECTOR_SETUP_PUBKEY"
           fi
 

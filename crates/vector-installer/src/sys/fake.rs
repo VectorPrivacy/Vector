@@ -39,7 +39,7 @@ fn opt(name: &str) -> Option<String> {
     opts().into_iter().find(|(k, _)| k == name).map(|(_, v)| v)
 }
 
-pub fn survey() -> Survey {
+pub fn survey(app: Option<crate::payload::Bundle>) -> Survey {
     let dir = PathBuf::from(r"C:\Users\You\AppData\Local\Vector");
     let existing = opt("installed").map(|v| Existing {
         dir: dir.to_string_lossy().into_owned(),
@@ -50,11 +50,9 @@ pub fn survey() -> Survey {
     let pace = if opt("slow").is_some() { Duration::from_millis(2600) } else { Duration::from_millis(900) };
     let host = Fake { running: AtomicBool::new(opt("running").is_some()), fail: opt("fail"), pace };
     // A stand-in app, signed by the updater's test key, which this build trusts in its place.
-    let mut installer = b"MZ stand-in installer".to_vec();
-    installer.extend(crate::payload::seal(b"vector update bundle", TEST_SIG, "0.6.0", "x64"));
     Survey {
         host: Arc::new(host),
-        installer,
+        app,
         // `tamper`: trust the release key instead, which the stand-in fails, as a changed app would.
         key: if opt("tamper").is_some() { crate::payload::RELEASE_KEY } else { TEST_KEY },
         shown_size: Some(118 * 1024 * 1024),
@@ -96,9 +94,6 @@ impl Host for Fake {
         }
         self.step("copy")
     }
-    fn write_uninstaller(&self, _: &Path, _: &[u8]) -> Result<()> {
-        Ok(())
-    }
     fn shortcuts(&self, _: &Path, _: bool, _: bool) -> Result<()> {
         self.step("shortcuts")
     }
@@ -132,4 +127,13 @@ impl Host for Fake {
     fn launch(&self, _: &Path) -> Result<()> {
         Ok(())
     }
+}
+
+/// The app a stand-in setup puts in place; `VECTOR_SETUP_FAKE=uninstaller` runs without one.
+pub fn dev_app() -> Option<crate::payload::Bundle> {
+    opt("uninstaller").is_none().then(|| crate::payload::Bundle {
+        manifest: crate::payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0 },
+        signature: TEST_SIG.as_bytes().to_vec(),
+        exe: crate::payload::Exe::Bytes(b"vector update bundle".to_vec()),
+    })
 }

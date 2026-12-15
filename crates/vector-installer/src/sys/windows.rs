@@ -25,7 +25,7 @@ use windows::core::{BOOL, GUID, HSTRING, Interface, PWSTR};
 use windows_registry::CURRENT_USER;
 
 use super::{AUMID, DATA_ID, IMAGE_CACHES, Survey};
-use crate::engine::{APP_EXE, Host, Result, UNINSTALLER};
+use crate::engine::{APP_EXE, Host, OLD_UNINSTALLER, Result};
 use crate::plan::Existing;
 
 const PRODUCT: &str = "Vector";
@@ -39,11 +39,10 @@ const TOAST_ARG: &str = "-ToastActivated";
 const PKEY_AUMID: windows::Win32::Foundation::PROPERTYKEY =
     windows::Win32::Foundation::PROPERTYKEY { fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3), pid: 5 };
 
-pub fn survey() -> Survey {
-    let installer = std::env::current_exe().and_then(std::fs::read).unwrap_or_default();
+pub fn survey(app: Option<crate::payload::Bundle>) -> Survey {
     Survey {
         host: Arc::new(Win),
-        installer,
+        app,
         key: crate::payload::trusted_key(),
         shown_size: None,
         existing: existing(),
@@ -52,7 +51,7 @@ pub fn survey() -> Survey {
     }
 }
 
-fn sys_locale_tag() -> String {
+pub fn sys_locale_tag() -> String {
     use windows::Win32::Globalization::GetUserDefaultLocaleName;
     let mut buf = [0u16; 85];
     let n = unsafe { GetUserDefaultLocaleName(&mut buf) };
@@ -314,6 +313,8 @@ impl Host for Win {
     fn write_app(&self, dir: &Path, exe: &[u8], progress: &mut dyn FnMut(u64)) -> Result<()> {
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
         replace_file(&dir.join(APP_EXE), exe, progress)?;
+        // Earlier builds shipped a separate uninstaller; Vector is its own now.
+        let _ = std::fs::remove_file(dir.join(OLD_UNINSTALLER));
         // The Tauri client's sounds: this build carries them in its exe.
         let res = dir.join("resources");
         for f in ["notif-prelude.mp3", "notif-techno.mp3", "claim-badge.mp3"] {
@@ -324,9 +325,6 @@ impl Host for Win {
         Ok(())
     }
 
-    fn write_uninstaller(&self, dir: &Path, stub: &[u8]) -> Result<()> {
-        replace_file(&dir.join(UNINSTALLER), stub, &mut |_| {})
-    }
 
     fn shortcuts(&self, dir: &Path, desktop: bool, force: bool) -> Result<()> {
         let exe = dir.join(APP_EXE);
@@ -361,7 +359,7 @@ impl Host for Win {
 
     fn register(&self, dir: &Path, version: &str) -> Result<()> {
         let exe = dir.join(APP_EXE);
-        let uninstaller = dir.join(UNINSTALLER);
+        let me = quoted(&exe);
         let d = dir.display().to_string();
         set(PRODUCT_KEY, "", &d)?;
         set(UNINSTALL_KEY, "", &d)?;
@@ -374,15 +372,16 @@ impl Host for Win {
         set(UNINSTALL_KEY, "Publisher", "vectorapp")?;
         set(UNINSTALL_KEY, "URLInfoAbout", "https://vectorapp.io")?;
         set(UNINSTALL_KEY, "InstallLocation", &quoted(dir))?;
-        set(UNINSTALL_KEY, "UninstallString", &quoted(&uninstaller))?;
-        set(UNINSTALL_KEY, "QuietUninstallString", &format!("{} /S", quoted(&uninstaller)))?;
-        set(UNINSTALL_KEY, "ModifyPath", &format!("{} /modify", quoted(&uninstaller)))?;
+        // Vector is its own uninstaller.
+        set(UNINSTALL_KEY, "UninstallString", &format!("{me} --uninstall"))?;
+        set(UNINSTALL_KEY, "QuietUninstallString", &format!("{me} --uninstall /S"))?;
+        set(UNINSTALL_KEY, "ModifyPath", &format!("{me} --uninstall /modify"))?;
         set_u32(UNINSTALL_KEY, "NoRepair", 1)?;
         // Left by the NSIS installer; it hides Apps & Features' Modify, which now opens this window.
         if let Ok(k) = CURRENT_USER.create(UNINSTALL_KEY) {
             let _ = k.remove_value("NoModify");
         }
-        let kb = [&exe, &uninstaller].iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum::<u64>() / 1024;
+        let kb = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0) / 1024;
         set_u32(UNINSTALL_KEY, "EstimatedSize", kb.min(u32::MAX as u64) as u32)?;
         set(UNINSTALL_KEY, "Installed", "1")
     }
@@ -460,11 +459,9 @@ impl Host for Win {
                 Err(e) => return Err(format!("remove {}: {e}", exe.display())),
             }
         }
-        for leftover in ["Vector.exe.old", "Vector.exe.new", "uninstall.exe.old", "uninstall.exe.new"] {
+        for leftover in ["Vector.exe.old", "Vector.exe.new", OLD_UNINSTALLER, "uninstall.exe.old", "uninstall.exe.new"] {
             let _ = std::fs::remove_file(dir.join(leftover));
         }
-        // This program may be the uninstaller itself: `main` runs it from a temp copy.
-        let _ = std::fs::remove_file(dir.join(UNINSTALLER));
         let _ = std::fs::remove_dir(dir);
         Ok(())
     }

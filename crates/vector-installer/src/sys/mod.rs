@@ -19,8 +19,8 @@ pub const DATA_ID: &str = "io.vectorapp";
 /// What the installer learns before it shows anything.
 pub struct Survey {
     pub host: Arc<dyn Host>,
-    /// This program's own file: its code, then the bundled app.
-    pub installer: Vec<u8>,
+    /// The app this run installs; `None` when Vector runs as its own uninstaller.
+    pub app: Option<crate::payload::Bundle>,
     /// The key the bundled app must be signed with.
     pub key: &'static str,
     /// The app's size as the window should show it, when the bundled one stands in for it.
@@ -31,11 +31,25 @@ pub struct Survey {
     pub locale: String,
 }
 
-pub fn survey() -> Survey {
+/// The app the setup window works on outside `--setup`: none on Windows, a stand-in elsewhere.
+/// The user's language tag, such as `de-AT`.
+#[cfg(windows)]
+pub fn locale_tag() -> String {
+    windows::sys_locale_tag()
+}
+
+pub fn dev_app() -> Option<crate::payload::Bundle> {
     #[cfg(windows)]
-    return windows::survey();
+    return std::env::current_exe().ok().and_then(crate::payload::Bundle::beside);
     #[cfg(not(windows))]
-    return fake::survey();
+    return fake::dev_app();
+}
+
+pub fn survey(app: Option<crate::payload::Bundle>) -> Survey {
+    #[cfg(windows)]
+    return windows::survey(app);
+    #[cfg(not(windows))]
+    return fake::survey(app);
 }
 
 /// Bytes of chats, media and settings the app keeps for this user. Slow on a big profile:

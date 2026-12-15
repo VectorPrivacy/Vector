@@ -16,10 +16,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "vector-setup"
 path = "src/main.rs"
-required-features = ["ui"]
+required-features = ["ui", "own-fonts"]
 
 [features]
-default = ["ui"]
+default = ["ui", "own-fonts"]
+# Inter, for a build that doesn't already carry it (Vector passes its own).
+own-fonts = []
 # The window. Without it the crate is the install logic alone, which the tests cover.
 ui = ["dep:gpui", "dep:gpui_platform", "dep:sys-locale", "dep:chrono", "dep:image", "dep:smallvec"]
 
@@ -41,9 +43,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock"], opti
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
-
-[build-dependencies]
-winresource = "0.1"
 
 [profile.release]
 opt-level = 3

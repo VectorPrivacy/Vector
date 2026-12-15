@@ -14,11 +14,11 @@ use gpui::{
     size,
 };
 
-use vector_installer::engine::{self, Event, Failure, Job, Step};
-use vector_installer::payload::{self, Manifest};
-use vector_installer::plan::{self, Existing, Offer};
-use vector_installer::strings::{self, Strings};
-use vector_installer::sys::{self, Survey};
+use crate::engine::{self, Event, Failure, Job, Step};
+use crate::payload::{self, Manifest};
+use crate::plan::{self, Existing, Offer};
+use crate::strings::{self, Strings};
+use crate::sys::{self, Survey};
 use kit::*;
 
 /// Mirrors the layout and the arrows for a right-to-left language.
@@ -56,6 +56,7 @@ impl AssetSource for Assets {
     }
 }
 
+#[cfg(feature = "own-fonts")]
 fn fonts() -> Vec<Cow<'static, [u8]>> {
     vec![
         Cow::Borrowed(include_bytes!("../../assets/Inter-Regular.otf").as_slice()),
@@ -65,8 +66,15 @@ fn fonts() -> Vec<Cow<'static, [u8]>> {
     ]
 }
 
+#[cfg(not(feature = "own-fonts"))]
+fn fonts() -> Vec<Cow<'static, [u8]>> {
+    Vec::new()
+}
+
 /// What the window starts on.
 pub struct Start {
+    /// Inter's four weights, when the program running setup already carries them.
+    pub fonts: Option<Vec<Cow<'static, [u8]>>>,
     pub survey: Survey,
     /// Install into this folder instead of the usual one (`/D=`).
     pub dir: Option<PathBuf>,
@@ -78,10 +86,11 @@ pub struct Start {
     pub on_quit: Option<fn()>,
 }
 
-pub fn run(start: Start) {
+pub fn run(mut start: Start) {
     let on_quit = start.on_quit;
+    let fonts = start.fonts.take().unwrap_or_else(fonts);
     gpui_platform::application().with_assets(Assets).run(move |cx: &mut App| {
-        cx.text_system().add_fonts(fonts()).expect("bundled fonts");
+        cx.text_system().add_fonts(fonts).expect("bundled fonts");
         let bounds = Bounds::centered(None, size(px(W), px(H)), cx);
         let opened = cx.open_window(
             WindowOptions {
@@ -188,7 +197,7 @@ pub struct Setup {
 impl Setup {
     fn new(start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Start { survey, dir, modify, relaunch, .. } = start;
-        let manifest = payload::find(&survey.installer).ok().map(|p| p.manifest);
+        let manifest = survey.app.as_ref().map(|a| a.manifest.clone());
         let existing = survey.existing.clone();
         // The uninstaller carries no app: it offers what fits the installed copy as it stands.
         let bundled = manifest.as_ref().map(|m| m.version.as_str()).or(existing.as_ref().map(|e| e.version.as_str())).unwrap_or("");
@@ -308,7 +317,7 @@ impl Setup {
         let old_msi = self.existing.as_ref().and_then(|e| e.msi.clone());
         std::thread::spawn(move || {
             let ctx = engine::Ctx {
-                installer: &survey.installer,
+                app: survey.app.as_ref(),
                 key: survey.key,
                 existing_version: existing_version.as_deref(),
                 patience: Duration::from_secs(4),
@@ -439,7 +448,7 @@ impl Setup {
             let (tx, rx) = std::sync::mpsc::channel();
             let (title, start) = (self.s().choose_folder.to_string(), self.dir.clone());
             std::thread::spawn(move || {
-                let _ = tx.send(vector_installer::sys::pick_folder(&title, &start));
+                let _ = tx.send(crate::sys::pick_folder(&title, &start));
             });
             cx.spawn(async move |this, cx| loop {
                 cx.background_executor().timer(Duration::from_millis(50)).await;

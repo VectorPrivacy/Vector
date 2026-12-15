@@ -1,8 +1,10 @@
-//! The app exe inside the installer: zstd-compressed, with its minisign signature, appended to
-//! the installer's own file. Nothing is written to disk until the signature checks out against
-//! the release key, the same one the in-app updater trusts.
+//! The app exe inside the setup file: compressed, with its minisign signature, appended to the
+//! unpacker's own file. Nothing runs or is written until the signature checks out against the
+//! release key, the same one the in-app updater trusts.
 //!
-//! Layout: `[zstd exe][signature text][manifest json][manifest len u32 LE][MAGIC]`.
+//! Layout: `[packed exe][signature text][manifest json][manifest len u32 LE][MAGIC]`.
+
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +24,7 @@ pub fn is_test_build() -> bool {
     trusted_key() != RELEASE_KEY
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Manifest {
     pub version: String,
     pub arch: String,
@@ -80,20 +82,69 @@ pub fn find(file: &[u8]) -> Result<Payload<'_>, Error> {
 impl Payload<'_> {
     /// The exe, only if its signature holds for `key` (base64 minisign public key).
     pub fn open(&self, key: &str) -> Result<Vec<u8>, Error> {
+        let exe = zstd::bulk::decompress(self.packed, self.manifest.exe_len as usize).map_err(|_| Error::Unpack)?;
+        verify(&exe, self.signature, key)?;
+        Ok(exe)
+    }
+
+    pub fn signature(&self) -> &[u8] {
+        self.signature
+    }
+}
+
+/// The app a run installs: Vector itself, unpacked beside its signature by the setup file.
+#[derive(Debug)]
+pub struct Bundle {
+    pub manifest: Manifest,
+    pub signature: Vec<u8>,
+    pub exe: Exe,
+}
+
+#[derive(Debug)]
+pub enum Exe {
+    File(PathBuf),
+    Bytes(Vec<u8>),
+}
+
+/// Beside the unpacked exe: its signature and manifest, for the run in setup mode.
+pub const SIG_FILE: &str = "setup.sig";
+pub const MANIFEST_FILE: &str = "setup.json";
+
+impl Bundle {
+    /// The bundle the setup file unpacked next to `exe`.
+    pub fn beside(exe: PathBuf) -> Option<Bundle> {
+        let dir = exe.parent()?;
+        let manifest = serde_json::from_slice(&std::fs::read(dir.join(MANIFEST_FILE)).ok()?).ok()?;
+        let signature = std::fs::read(dir.join(SIG_FILE)).ok()?;
+        Some(Bundle { manifest, signature, exe: Exe::File(exe) })
+    }
+
+    /// The exe's bytes, only if its signature holds for `key`.
+    pub fn open(&self, key: &str) -> Result<Vec<u8>, Error> {
+        let exe = match &self.exe {
+            Exe::File(path) => std::fs::read(path).map_err(|_| Error::Unpack)?,
+            Exe::Bytes(b) => b.clone(),
+        };
+        verify(&exe, &self.signature, key)?;
+        Ok(exe)
+    }
+}
+
+/// Does `signature` (minisign text, or the release's base64 of it) hold for `exe` under `key`?
+pub fn verify(exe: &[u8], signature: &[u8], key: &str) -> Result<(), Error> {
+    {
         use base64::Engine;
         let b64 = base64::engine::general_purpose::STANDARD;
         let key_text = String::from_utf8(b64.decode(key).map_err(|_| Error::BadKey)?).map_err(|_| Error::BadKey)?;
         let key = minisign_verify::PublicKey::decode(&key_text).map_err(|_| Error::BadKey)?;
         // The sidecar the release uploads is base64 of the .sig; accept the plain text too.
-        let sig_text = std::str::from_utf8(self.signature).map_err(|_| Error::BadSignature)?;
+        let sig_text = std::str::from_utf8(signature).map_err(|_| Error::BadSignature)?;
         let sig_text = match b64.decode(sig_text.trim()).ok().and_then(|b| String::from_utf8(b).ok()) {
             Some(decoded) if decoded.starts_with("untrusted comment") => decoded,
             _ => sig_text.to_string(),
         };
         let sig = minisign_verify::Signature::decode(&sig_text).map_err(|_| Error::BadSignature)?;
-        let exe = zstd::bulk::decompress(self.packed, self.manifest.exe_len as usize).map_err(|_| Error::Unpack)?;
-        key.verify(&exe, &sig, false).map_err(|_| Error::BadSignature)?;
-        Ok(exe)
+        key.verify(exe, &sig, false).map_err(|_| Error::BadSignature)
     }
 }
 

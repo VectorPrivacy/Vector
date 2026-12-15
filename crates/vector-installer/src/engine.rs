@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::payload;
 
 pub const APP_EXE: &str = "Vector.exe";
-pub const UNINSTALLER: &str = "uninstall.exe";
+/// The separate uninstaller earlier installers left: Vector is its own uninstaller now.
+pub const OLD_UNINSTALLER: &str = "uninstall.exe";
 
 #[derive(Clone, Debug)]
 pub enum Job {
@@ -61,7 +62,6 @@ pub trait Host: Send + Sync {
     /// Writes `exe` as the app, calling `progress(written)` as it goes. The old copy may still
     /// be letting go of its file, so this retries for a while.
     fn write_app(&self, dir: &Path, exe: &[u8], progress: &mut dyn FnMut(u64)) -> Result<()>;
-    fn write_uninstaller(&self, dir: &Path, stub: &[u8]) -> Result<()>;
     /// Start menu always; desktop when `desktop`. `force` replaces ones that exist.
     fn shortcuts(&self, dir: &Path, desktop: bool, force: bool) -> Result<()>;
     fn links(&self, dir: &Path) -> Result<()>;
@@ -119,15 +119,10 @@ pub fn steps(job: &Job, running: bool, has_payload: bool) -> Vec<Step> {
     out
 }
 
-/// The installer's own code, without the bundled app: what `uninstall.exe` is.
-pub fn stub(installer: &[u8]) -> &[u8] {
-    payload::find(installer).map(|p| &installer[..p.start]).unwrap_or(installer)
-}
-
 /// How a run finds its app and how long it waits on an open Vector.
 pub struct Ctx<'a> {
-    /// This program's own file.
-    pub installer: &'a [u8],
+    /// The app this run puts in place: none when Vector runs as its own uninstaller.
+    pub app: Option<&'a payload::Bundle>,
     /// The key the bundled app must be signed with (`payload::RELEASE_KEY`).
     pub key: &'a str,
     /// The installed version a repair re-registers when it has no app of its own to put in place.
@@ -141,11 +136,11 @@ pub struct Ctx<'a> {
 
 /// Runs `job`, reporting each step and the copy's progress through `emit`.
 pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
-    let Ctx { installer, key, existing_version, patience, old_msi } = *ctx;
+    let Ctx { app, key, existing_version, patience, old_msi } = *ctx;
     let dir = match job {
         Job::Install { dir, .. } | Job::Repair { dir, .. } | Job::Uninstall { dir, .. } => dir.as_path(),
     };
-    let bundled = payload::find(installer).ok();
+    let bundled = app;
     let running = host.running(dir);
     let plan = steps(job, running, bundled.is_some());
     // Without an app of its own (the uninstaller), a repair can't bring back a missing one.
@@ -162,7 +157,8 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
                     exe = Some(bytes);
                     Ok(())
                 }
-                Some(Err(payload::Error::NoPayload)) | None => Err(Failure::Other("this installer carries no app".into())),
+                None => Err(Failure::Other("this run carries no app".into())),
+                Some(Err(payload::Error::Unpack)) => Err(Failure::Other("the unpacked app could not be read".into())),
                 Some(Err(_)) => Err(Failure::Tampered),
             },
             Step::Close => host.close_app(dir, patience).map_err(Failure::Other),
@@ -188,7 +184,7 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
                     Ok(())
                 };
                 emit(Event::Copied(total, total));
-                wrote.and_then(|()| host.write_uninstaller(dir, stub(installer))).map_err(Failure::Other)
+                wrote.map_err(Failure::Other)
             }
             Step::Shortcuts => match job {
                 Job::Install { desktop, fresh, .. } => host.shortcuts(dir, *desktop && *fresh, false),
@@ -251,9 +247,6 @@ mod tests {
             progress(exe.len() as u64);
             self.note(format!("app {}", exe.len()))
         }
-        fn write_uninstaller(&self, _: &Path, stub: &[u8]) -> Result<()> {
-            self.note(format!("uninstaller {}", stub.len()))
-        }
         fn shortcuts(&self, _: &Path, desktop: bool, force: bool) -> Result<()> {
             self.note(format!("shortcuts desktop={desktop} force={force}"))
         }
@@ -289,15 +282,14 @@ mod tests {
         }
     }
 
-    fn installer(signature: &str) -> Vec<u8> {
-        let mut file = b"MZ stub".to_vec();
-        file.extend(payload::seal(b"vector update bundle", signature, "0.6.0", "x64"));
-        file
+    fn installer(signature: &str) -> payload::Bundle {
+        let manifest = payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0 };
+        payload::Bundle { manifest, signature: signature.as_bytes().to_vec(), exe: payload::Exe::Bytes(b"vector update bundle".to_vec()) }
     }
 
-    fn drive(job: &Job, host: &Log, file: &[u8]) -> Vec<Event> {
+    fn drive(job: &Job, host: &Log, file: Option<&payload::Bundle>) -> Vec<Event> {
         let mut events = Vec::new();
-        let ctx = Ctx { installer: file, key: payload::RELEASE_KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: None };
+        let ctx = Ctx { app: file, key: payload::RELEASE_KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: None };
         run(job, host, &ctx, &mut |e| events.push(e));
         events
     }
@@ -308,7 +300,7 @@ mod tests {
         // Signed by the test key, which the release key does not accept.
         let file = installer(crate::payload::tests::SIG);
         let job = Job::Install { dir: "C:/V".into(), desktop: true, startup: false, fresh: true };
-        let events = drive(&job, &host, &file);
+        let events = drive(&job, &host, Some(&file));
         assert_eq!(events.last(), Some(&Event::Failed(Failure::Tampered)));
         assert!(host.calls().is_empty());
     }
@@ -318,7 +310,7 @@ mod tests {
         let host = Log::default();
         let file = installer(crate::payload::tests::SIG);
         let job = Job::Install { dir: "C:/V".into(), desktop: false, startup: false, fresh: false };
-        let ctx = Ctx { installer: &file, key: crate::payload::tests::KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: Some("{X}") };
+        let ctx = Ctx { app: Some(&file), key: crate::payload::tests::KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: Some("{X}") };
         run(&job, &host, &ctx, &mut |_| {});
         assert_eq!(host.calls()[..2], ["remove msi {X}", "app 20"]);
     }
@@ -329,12 +321,12 @@ mod tests {
         let file = installer(crate::payload::tests::SIG);
         let job = Job::Install { dir: "C:/V".into(), desktop: true, startup: true, fresh: true };
         let mut events = Vec::new();
-        let ctx = Ctx { installer: &file, key: crate::payload::tests::KEY, existing_version: None, patience: std::time::Duration::ZERO, old_msi: None };
+        let ctx = Ctx { app: Some(&file), key: crate::payload::tests::KEY, existing_version: None, patience: std::time::Duration::ZERO, old_msi: None };
         run(&job, &host, &ctx, &mut |e| events.push(e));
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(
             host.calls(),
-            ["app 20", "uninstaller 7", "shortcuts desktop=true force=false", "links", "notifications", "register 0.6.0", "startup true"]
+            ["app 20", "shortcuts desktop=true force=false", "links", "notifications", "register 0.6.0", "startup true"]
         );
         // An update keeps the person's shortcuts and startup choice as they are.
         let host = Log::default();
@@ -348,7 +340,7 @@ mod tests {
     fn an_installer_with_no_app_cannot_install() {
         let host = Log::default();
         let job = Job::Install { dir: "C:/V".into(), desktop: true, startup: false, fresh: true };
-        let events = drive(&job, &host, b"MZ stub only");
+        let events = drive(&job, &host, None);
         assert!(matches!(events.last(), Some(Event::Failed(Failure::Other(_)))));
         assert!(host.calls().is_empty());
     }
@@ -356,12 +348,12 @@ mod tests {
     #[test]
     fn uninstall_closes_first_and_keeps_data_unless_asked() {
         let host = Log { running: true, ..Default::default() };
-        let events = drive(&Job::Uninstall { dir: "C:/V".into(), wipe: false }, &host, b"MZ stub");
+        let events = drive(&Job::Uninstall { dir: "C:/V".into(), wipe: false }, &host, None);
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(host.calls(), ["close", "unregister", "remove app"]);
 
         let host = Log::default();
-        drive(&Job::Uninstall { dir: "C:/V".into(), wipe: true }, &host, b"MZ stub");
+        drive(&Job::Uninstall { dir: "C:/V".into(), wipe: true }, &host, None);
         assert_eq!(host.calls(), ["unregister", "remove app", "remove data"]);
     }
 
@@ -371,11 +363,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vector-setup-repair-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(APP_EXE), b"MZ app").unwrap();
-        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: true, put_app: true }, &host, b"MZ stub");
+        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: true, put_app: true }, &host, None);
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(host.calls(), ["shortcuts desktop=true force=true", "links", "notifications", "register 0.5.2", "images"]);
         std::fs::remove_file(dir.join(APP_EXE)).unwrap();
-        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: false, put_app: true }, &host, b"MZ stub");
+        let events = drive(&Job::Repair { dir: dir.clone(), clear_images: false, put_app: true }, &host, None);
         assert!(matches!(events.last(), Some(Event::Failed(Failure::Other(_)))), "a missing app can't be repaired without one");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -385,12 +377,5 @@ mod tests {
         let job = Job::Install { dir: "C:/V".into(), desktop: true, startup: false, fresh: false };
         assert_eq!(steps(&job, true, true), [Step::Verify, Step::Close, Step::Copy, Step::Shortcuts, Step::Links, Step::Notify]);
         assert_eq!(steps(&job, false, true), [Step::Verify, Step::Copy, Step::Shortcuts, Step::Links, Step::Notify]);
-    }
-
-    #[test]
-    fn the_uninstaller_is_the_installer_without_its_app() {
-        let file = installer("sig");
-        assert_eq!(stub(&file), b"MZ stub");
-        assert_eq!(stub(b"MZ stub"), b"MZ stub");
     }
 }

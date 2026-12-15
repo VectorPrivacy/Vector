@@ -9,10 +9,10 @@ use gpui::{
 
 use super::kit::*;
 use super::{Kind, Screen, Setup};
-use vector_installer::engine::{Failure, Step};
-use vector_installer::plan::Offer;
-use vector_installer::strings::fill;
-use vector_installer::sys::human_size;
+use crate::engine::{Failure, Step};
+use crate::plan::Offer;
+use crate::strings::fill;
+use crate::sys::human_size;
 
 const PAD_L: f32 = 44.;
 
@@ -457,7 +457,7 @@ pub fn running(this: &Setup, kind: Kind, cx: &mut Context<Setup>) -> impl IntoEl
         )
 }
 
-fn step_label(s: &'static vector_installer::strings::Strings, step: Step) -> &'static str {
+fn step_label(s: &'static crate::strings::Strings, step: Step) -> &'static str {
     match step {
         Step::Verify => s.step_verify,
         Step::Close => s.step_close,
