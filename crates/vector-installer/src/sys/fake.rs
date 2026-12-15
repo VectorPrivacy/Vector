@@ -45,6 +45,7 @@ pub fn survey() -> Survey {
         dir: dir.to_string_lossy().into_owned(),
         version: if v == "broken" { "0.6.0".into() } else { v.clone() },
         exe_intact: v != "broken",
+        msi: opt("msi").map(|_| "{00000000-0000-0000-0000-000000000000}".into()),
     });
     let pace = if opt("slow").is_some() { Duration::from_millis(2600) } else { Duration::from_millis(900) };
     let host = Fake { running: AtomicBool::new(opt("running").is_some()), fail: opt("fail"), pace };
@@ -124,6 +125,9 @@ impl Host for Fake {
     }
     fn remove_data(&self) -> Result<()> {
         self.step("data")
+    }
+    fn remove_msi(&self, _: &str) -> Result<()> {
+        self.step("msi")
     }
     fn launch(&self, _: &Path) -> Result<()> {
         Ok(())

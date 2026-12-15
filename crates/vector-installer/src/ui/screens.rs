@@ -111,6 +111,7 @@ pub fn welcome(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
                                 div()
                                     .flex()
                                     .flex_col()
+                                    .min_w_0()
                                     .child(div().text_size(px(13.)).text_color(c(0xd6d6d6)).child(s.folder))
                                     .child(div().mt(px(2.)).text_size(px(11.)).text_color(c(FAINT)).child(this.num(fill(s.space, &[&size_mb.max(1).to_string()])))),
                             )
@@ -118,6 +119,7 @@ pub fn welcome(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
                                 div()
                                     .id("folder")
                                     .max_w(px(230.))
+                                    .min_w_0()
                                     .flex()
                                     .items_center()
                                     .gap(px(6.))
@@ -163,8 +165,7 @@ pub fn welcome(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
         .child(div().flex_1().min_h_0().flex().child(left).child(logo))
         .child(
             footer()
-                .child(div().flex().items_center().gap(px(6.)).text_size(px(11.)).text_color(c(FAINT)).child(icon("user.svg", 13., c(FAINT))).child(s.per_user))
-                .child(spacer())
+                .child(div().flex_1().min_w_0().flex().items_center().gap(px(6.)).text_size(px(11.)).text_color(c(FAINT)).child(icon("user.svg", 13., c(FAINT))).child(div().min_w_0().child(s.per_user)))
                 .child(ghost("customise", if this.custom { s.hide } else { s.customise }).on_click(cx.listener(|this, _, _, cx| {
                     this.custom = !this.custom;
                     cx.notify();
@@ -221,8 +222,9 @@ pub fn existing(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
     if has_app && this.offer == Offer::Reinstall {
         cards = cards.child(choice("reinstall", "refresh.svg", s.reinstall, s.reinstall_sub, true, false).on_click(cx.listener(|this, _, window, cx| this.begin(Kind::Update, window, cx))));
     }
-    if !newer {
-        cards = cards.child(choice("repair", "wrench.svg", s.repair, s.repair_sub, this.offer == Offer::Repair && !has_app, false).on_click(cx.listener(|this, _, window, cx| {
+    let msi = this.existing.as_ref().is_some_and(|e| e.msi.is_some());
+    if !newer && !msi {
+        cards = cards.child(choice("repair", "wrench.svg", s.repair, s.repair_sub, this.offer == Offer::Repair, false).on_click(cx.listener(|this, _, window, cx| {
             this.go(Screen::Repair, window, cx)
         })));
     }
@@ -524,6 +526,7 @@ pub fn working(this: &mut Setup, window: &mut Window, cx: &mut Context<Setup>) -
             div().size(px(6.)).rounded_full().bg(c(0x3a3a3a)).into_any_element()
         };
         div()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(12.))
@@ -531,7 +534,7 @@ pub fn working(this: &mut Setup, window: &mut Window, cx: &mut Context<Setup>) -
             .text_size(px(13.))
             .text_color(c(if done { 0xc8c8c8 } else if active { TEXT } else { 0x5f5f5f }))
             .child(div().size(px(20.)).flex_none().flex().items_center().justify_center().child(mark))
-            .child(step_label(s, *step))
+            .child(div().min_w_0().child(step_label(s, *step)))
     }).collect::<Vec<_>>();
     let verified = work.steps.contains(&Step::Verify);
     let pct = this.progress.now();
@@ -764,6 +767,7 @@ pub fn done(this: &Setup, cx: &mut Context<Setup>) -> impl IntoElement {
 pub fn failed(this: &Setup, failure: &Failure, cx: &mut Context<Setup>) -> impl IntoElement {
     let s = this.s();
     let tampered = matches!(failure, Failure::Tampered);
+    let removing = this.work.as_ref().is_some_and(|w| w.kind == Kind::Uninstall);
     let detail = match failure {
         Failure::Other(why) => why.clone(),
         Failure::Tampered => String::new(),
@@ -781,7 +785,8 @@ pub fn failed(this: &Setup, failure: &Failure, cx: &mut Context<Setup>) -> impl 
                 .justify_center()
                 .child(badge("warning.svg", 56., 26., c(0x1c1010), c(DANGER)).rounded(px(15.)).mb(px(20.)))
                 .child(title(if tampered { s.tampered } else { s.failed }, 26.).mb(px(6.)))
-                .child(line(if tampered { s.tampered_sub } else { s.failed_sub }, 13., DIM).max_w(px(520.)))
+                // An uninstall stopped part way has already removed some of Vector: "nothing was lost" would mislead.
+                .when(tampered || !removing, |d| d.child(line(if tampered { s.tampered_sub } else { s.failed_sub }, 13., DIM).max_w(px(520.))))
                 .when(!detail.is_empty(), |d| d.child(div().mt(px(14.)).max_w(px(560.)).text_size(px(11.)).text_color(c(FAINT)).child(detail))),
         )
         .child(

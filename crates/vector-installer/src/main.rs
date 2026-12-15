@@ -25,7 +25,12 @@ fn main() {
 
     let dir = args.dir.clone().or(args.from.clone()).map(PathBuf::from);
     if args.silent {
-        std::process::exit(silent(&survey, dir, has_app, args.relaunch));
+        let code = silent(&survey, dir, has_app, args.relaunch);
+        #[cfg(windows)]
+        if args.from.is_some() {
+            forget_self();
+        }
+        std::process::exit(code);
     }
     #[cfg(windows)]
     let on_quit: Option<fn()> = args.from.is_some().then_some(forget_self as fn());
@@ -48,6 +53,7 @@ fn silent(survey: &sys::Survey, dir: Option<PathBuf>, has_app: bool, relaunch: b
         existing_version: survey.existing.as_ref().map(|e| e.version.as_str()),
         // The updater's copy is already quitting: give it time to finish writing.
         patience: Duration::from_secs(20),
+        old_msi: survey.existing.as_ref().and_then(|e| e.msi.as_deref()),
     };
     let mut code = 1;
     engine::run(&job, &*survey.host, &ctx, &mut |e| match e {

@@ -296,12 +296,14 @@ impl Setup {
         let (tx, rx) = std::sync::mpsc::channel::<Event>();
         let survey = self.survey.clone();
         let existing_version = self.existing.as_ref().map(|e| e.version.clone());
+        let old_msi = self.existing.as_ref().and_then(|e| e.msi.clone());
         std::thread::spawn(move || {
             let ctx = engine::Ctx {
                 installer: &survey.installer,
                 key: survey.key,
                 existing_version: existing_version.as_deref(),
                 patience: Duration::from_secs(4),
+                old_msi: old_msi.as_deref(),
             };
             engine::run(&job, &*survey.host, &ctx, &mut |e| {
                 let _ = tx.send(e);

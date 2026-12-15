@@ -47,7 +47,7 @@ pub fn survey() -> Survey {
         key: crate::payload::trusted_key(),
         shown_size: None,
         existing: existing(),
-        default_dir: known(&FOLDERID_LocalAppData).map(|d| d.join(PRODUCT)).unwrap_or_else(|| PathBuf::from(r"C:\Vector")),
+        default_dir: default_dir(),
         locale: sys_locale_tag(),
     }
 }
@@ -76,8 +76,8 @@ fn unquote(s: &str) -> &str {
     s.trim().trim_matches('"')
 }
 
-/// Where Vector lives and what version, from the keys any of our installers leave.
-fn existing() -> Option<Existing> {
+/// Where Vector lives and what version, from the keys our per-user installers leave.
+fn per_user() -> Option<Existing> {
     let product = CURRENT_USER.open(PRODUCT_KEY).ok().and_then(|k| k.get_string("").ok());
     let uninstall = CURRENT_USER.open(UNINSTALL_KEY).ok();
     let dir = product
@@ -95,7 +95,50 @@ fn existing() -> Option<Existing> {
             Ok(&head == b"MZ" && f.metadata()?.len() > 1024 * 1024)
         })
         .unwrap_or(false);
-    Some(Existing { dir, version, exe_intact })
+    Some(Existing { dir, version, exe_intact, msi: None })
+}
+
+/// What is installed: our per-user copy, a Windows Installer copy (installed for every user, out
+/// of reach of a per-user install), or both. An .msi copy alone is updated by installing here.
+fn existing() -> Option<Existing> {
+    let msi = installed_msi();
+    match (per_user(), msi) {
+        (Some(e), msi) => Some(Existing { msi: msi.map(|m| m.code), ..e }),
+        (None, Some(m)) => Some(Existing {
+            dir: default_dir().display().to_string(),
+            version: m.version,
+            exe_intact: true,
+            msi: Some(m.code),
+        }),
+        (None, None) => None,
+    }
+}
+
+fn default_dir() -> PathBuf {
+    known(&FOLDERID_LocalAppData).map(|d| d.join(PRODUCT)).unwrap_or_else(|| PathBuf::from(r"C:\Vector"))
+}
+
+struct Msi {
+    code: String,
+    version: String,
+}
+
+/// A Vector the .msi put in: its Apps & Features entry is keyed by product code.
+fn installed_msi() -> Option<Msi> {
+    const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+    const UNINSTALL_32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
+    let roots = [(windows_registry::LOCAL_MACHINE, UNINSTALL), (windows_registry::LOCAL_MACHINE, UNINSTALL_32), (CURRENT_USER, UNINSTALL)];
+    roots.into_iter().find_map(|(root, path)| {
+        let list = root.open(path).ok()?;
+        let names: Vec<String> = list.keys().ok()?.collect();
+        names.into_iter().filter(|n| n.starts_with('{')).find_map(|code| {
+            let k = list.open(&code).ok()?;
+            let ours = k.get_string("DisplayName").ok().as_deref() == Some(PRODUCT)
+                && k.get_u32("WindowsInstaller").ok() == Some(1)
+                && k.get_string("Publisher").ok().is_none_or(|p| p.eq_ignore_ascii_case("vectorapp"));
+            ours.then(|| Msi { version: k.get_string("DisplayVersion").unwrap_or_default(), code })
+        })
+    })
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
@@ -335,6 +378,10 @@ impl Host for Win {
         set(UNINSTALL_KEY, "QuietUninstallString", &format!("{} /S", quoted(&uninstaller)))?;
         set(UNINSTALL_KEY, "ModifyPath", &format!("{} /modify", quoted(&uninstaller)))?;
         set_u32(UNINSTALL_KEY, "NoRepair", 1)?;
+        // Left by the NSIS installer; it hides Apps & Features' Modify, which now opens this window.
+        if let Ok(k) = CURRENT_USER.create(UNINSTALL_KEY) {
+            let _ = k.remove_value("NoModify");
+        }
         let kb = [&exe, &uninstaller].iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum::<u64>() / 1024;
         set_u32(UNINSTALL_KEY, "EstimatedSize", kb.min(u32::MAX as u64) as u32)?;
         set(UNINSTALL_KEY, "Installed", "1")
@@ -406,12 +453,53 @@ impl Host for Win {
     }
 
     fn remove_data(&self) -> Result<()> {
+        // Just after Vector closes, its web views and the virus scanner can hold files a few seconds longer.
+        let deadline = Instant::now() + Duration::from_secs(30);
         for d in data_dirs() {
-            if d.exists() {
-                std::fs::remove_dir_all(&d).map_err(|e| format!("remove {}: {e}", d.display()))?;
+            while d.exists() {
+                match std::fs::remove_dir_all(&d) {
+                    Ok(()) => break,
+                    Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(500)),
+                    Err(e) => return Err(format!("remove {}: {e}", d.display())),
+                }
             }
         }
         Ok(())
+    }
+
+    fn remove_msi(&self, code: &str) -> Result<()> {
+        use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE};
+        use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+        use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+        // An .msi for every user lives in Program Files: removing it needs the permission prompt.
+        let for_everyone = !CURRENT_USER.open(format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{code}")).is_ok();
+        let verb = HSTRING::from(if for_everyone { "runas" } else { "open" });
+        let file = HSTRING::from("msiexec.exe");
+        let params = HSTRING::from(format!("/x {code} /qn /norestart"));
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+            lpVerb: windows::core::PCWSTR(verb.as_ptr()),
+            lpFile: windows::core::PCWSTR(file.as_ptr()),
+            lpParameters: windows::core::PCWSTR(params.as_ptr()),
+            nShow: SW_HIDE.0,
+            ..Default::default()
+        };
+        unsafe { ShellExecuteExW(&mut info) }.map_err(|e| format!("remove the old version: {e}"))?;
+        if info.hProcess.is_invalid() {
+            return Err("remove the old version: msiexec did not start".into());
+        }
+        let mut code_out = 0u32;
+        unsafe {
+            WaitForSingleObject(info.hProcess, INFINITE);
+            let _ = GetExitCodeProcess(info.hProcess, &mut code_out);
+            let _ = CloseHandle(info.hProcess);
+        }
+        // 1605: already gone; 3010: done, a restart finishes it.
+        match code_out {
+            0 | 1605 | 3010 => Ok(()),
+            n => Err(format!("remove the old version: msiexec exit {n}")),
+        }
     }
 
     fn launch(&self, dir: &Path) -> Result<()> {

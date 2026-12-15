@@ -8,6 +8,8 @@ pub struct Existing {
     pub version: String,
     /// The installed exe is present and its hash matches nothing we know to be wrong: the host decides.
     pub exe_intact: bool,
+    /// The product code of a Windows Installer (.msi) copy, which this per-user install replaces.
+    pub msi: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +55,7 @@ mod tests {
     use super::*;
 
     fn have(v: &str, intact: bool) -> Existing {
-        Existing { dir: "d".into(), version: v.into(), exe_intact: intact }
+        Existing { dir: "d".into(), version: v.into(), exe_intact: intact, msi: None }
     }
 
     #[test]

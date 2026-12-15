@@ -74,6 +74,9 @@ pub trait Host: Send + Sync {
     fn unregister(&self, dir: &Path) -> Result<()>;
     fn remove_app(&self, dir: &Path) -> Result<()>;
     fn remove_data(&self) -> Result<()>;
+    /// Removes the Windows Installer copy `code`, asking for permission when it was installed
+    /// for every user.
+    fn remove_msi(&self, code: &str) -> Result<()>;
     fn launch(&self, dir: &Path) -> Result<()>;
 }
 
@@ -132,11 +135,13 @@ pub struct Ctx<'a> {
     /// How long an open Vector gets to close itself before it is ended: the in-app updater's
     /// copy is already on its way out, a person who asked to close it is waiting.
     pub patience: std::time::Duration,
+    /// An .msi install this one takes over from.
+    pub old_msi: Option<&'a str>,
 }
 
 /// Runs `job`, reporting each step and the copy's progress through `emit`.
 pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
-    let Ctx { installer, key, existing_version, patience } = *ctx;
+    let Ctx { installer, key, existing_version, patience, old_msi } = *ctx;
     let dir = match job {
         Job::Install { dir, .. } | Job::Repair { dir, .. } | Job::Uninstall { dir, .. } => dir.as_path(),
     };
@@ -167,6 +172,10 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
                     }
                     _ => true,
                 };
+                // Declining the permission prompt leaves the old copy listed beside this one: no reason to stop.
+                if let (Job::Install { .. }, Some(code)) = (job, old_msi) {
+                    let _ = host.remove_msi(code);
+                }
                 let wrote = if replace {
                     emit(Event::Copied(0, total));
                     host.write_app(dir, bytes, &mut |n| emit(Event::Copied(n, total)))
@@ -194,7 +203,7 @@ pub fn run(job: &Job, host: &dyn Host, ctx: &Ctx, emit: &mut dyn FnMut(Event)) {
             }
             Step::Images => host.clear_images().map_err(Failure::Other),
             Step::Unlink => host.unregister(dir).map_err(Failure::Other),
-            Step::RemoveApp => host.remove_app(dir).map_err(Failure::Other),
+            Step::RemoveApp => old_msi.map_or(Ok(()), |code| host.remove_msi(code)).and_then(|()| host.remove_app(dir)).map_err(Failure::Other),
             Step::RemoveData => host.remove_data().map_err(Failure::Other),
         };
         if let Err(failure) = done {
@@ -267,6 +276,9 @@ mod tests {
         fn remove_data(&self) -> Result<()> {
             self.note("remove data")
         }
+        fn remove_msi(&self, code: &str) -> Result<()> {
+            self.note(format!("remove msi {code}"))
+        }
         fn launch(&self, _: &Path) -> Result<()> {
             self.note("launch")
         }
@@ -280,7 +292,7 @@ mod tests {
 
     fn drive(job: &Job, host: &Log, file: &[u8]) -> Vec<Event> {
         let mut events = Vec::new();
-        let ctx = Ctx { installer: file, key: payload::RELEASE_KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO };
+        let ctx = Ctx { installer: file, key: payload::RELEASE_KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: None };
         run(job, host, &ctx, &mut |e| events.push(e));
         events
     }
@@ -297,12 +309,22 @@ mod tests {
     }
 
     #[test]
+    fn an_msi_copy_goes_before_this_one_is_written() {
+        let host = Log::default();
+        let file = installer(crate::payload::tests::SIG);
+        let job = Job::Install { dir: "C:/V".into(), desktop: false, startup: false, fresh: false };
+        let ctx = Ctx { installer: &file, key: crate::payload::tests::KEY, existing_version: Some("0.5.2"), patience: std::time::Duration::ZERO, old_msi: Some("{X}") };
+        run(&job, &host, &ctx, &mut |_| {});
+        assert_eq!(host.calls()[..2], ["remove msi {X}", "app 20"]);
+    }
+
+    #[test]
     fn a_signed_app_installs_step_by_step() {
         let host = Log::default();
         let file = installer(crate::payload::tests::SIG);
         let job = Job::Install { dir: "C:/V".into(), desktop: true, startup: true, fresh: true };
         let mut events = Vec::new();
-        let ctx = Ctx { installer: &file, key: crate::payload::tests::KEY, existing_version: None, patience: std::time::Duration::ZERO };
+        let ctx = Ctx { installer: &file, key: crate::payload::tests::KEY, existing_version: None, patience: std::time::Duration::ZERO, old_msi: None };
         run(&job, &host, &ctx, &mut |e| events.push(e));
         assert_eq!(events.last(), Some(&Event::Finished));
         assert_eq!(
