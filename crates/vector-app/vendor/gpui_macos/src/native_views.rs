@@ -29,6 +29,30 @@ pub(crate) enum NativeCalls {
     Place(Vec<(Retained<AnyObject>, Option<Bounds<ScaledPixels>>)>, f32),
 }
 
+/// Hands keyboard focus back to the window's view when `view` (or something inside it) holds it:
+/// a hidden or removed webview keeps first responder, and every key then beeps.
+unsafe fn release_focus(view: &AnyObject, host: &AnyObject) {
+    let window: *mut AnyObject = msg_send![host, window];
+    if window.is_null() {
+        return;
+    }
+    let held: *mut AnyObject = msg_send![window, firstResponder];
+    if held.is_null() || held.cast_const() == std::ptr::from_ref(host) {
+        return;
+    }
+    let is_view: Bool = msg_send![held, isKindOfClass: objc2::class!(NSView)];
+    let inside: Bool = if held.cast_const() == std::ptr::from_ref(view) {
+        Bool::YES
+    } else if is_view.as_bool() {
+        msg_send![held, isDescendantOf: view]
+    } else {
+        Bool::NO
+    };
+    if inside.as_bool() {
+        let _: Bool = msg_send![window, makeFirstResponder: host];
+    }
+}
+
 impl NativeCalls {
     pub(crate) fn run(self, host: &AnyObject) {
         // SAFETY: on the main thread; `host` is the window's own view, and each view is retained.
@@ -39,12 +63,14 @@ impl NativeCalls {
                     if content.is_null() {
                         return;
                     }
+                    release_focus(&view, host);
                     let _: () = msg_send![&*view, setHidden: Bool::YES];
                     let _: () = msg_send![&*view, removeFromSuperview];
                     let _: () = msg_send![&*view, setAutoresizingMask: 0usize];
                     let _: () = msg_send![content, addSubview: &*view, positioned: BELOW, relativeTo: host];
                 }
                 Self::Detach(view) => {
+                    release_focus(&view, host);
                     let _: () = msg_send![&*view, setHidden: Bool::YES];
                     let _: () = msg_send![&*view, removeFromSuperview];
                 }
@@ -58,6 +84,7 @@ impl NativeCalls {
                     let s = f64::from(scale.max(0.5));
                     for (view, hole) in views {
                         let Some(b) = hole else {
+                            release_focus(&view, host);
                             let _: () = msg_send![&*view, setHidden: Bool::YES];
                             continue;
                         };
