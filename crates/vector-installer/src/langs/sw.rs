@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "Vector mpya zaidi tayari imesakinishwa",
     found_sub: "Una toleo la {}",
     update: "Sasisha",
-    update_sub: "Haraka zaidi, na imejengwa upya kuanzia msingi. Gumzo zako zinakuja nawe.",
+    update_sub: "Pandisha hadi toleo jipya zaidi.",
     reinstall: "Sakinisha upya",
     reinstall_sub: "Weka nakala mpya ya toleo hili. Gumzo zako zinabaki.",
     repair: "Tengeneza",

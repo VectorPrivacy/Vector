@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "Er is al een nieuwere Vector geïnstalleerd",
     found_sub: "Je hebt versie {}",
     update: "Bijwerken",
-    update_sub: "Sneller en helemaal opnieuw opgebouwd. Je chats gaan mee.",
+    update_sub: "Upgrade naar de nieuwste versie.",
     reinstall: "Opnieuw installeren",
     reinstall_sub: "Zet een verse kopie van deze versie neer. Je chats blijven.",
     repair: "Herstellen",

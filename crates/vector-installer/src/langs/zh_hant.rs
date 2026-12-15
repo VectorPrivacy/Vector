@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "已安裝較新版本的 Vector",
     found_sub: "你目前的版本是 {}",
     update: "更新",
-    update_sub: "更快，並從頭重建。你的聊天會一併保留。",
+    update_sub: "升級到最新版本。",
     reinstall: "重新安裝",
     reinstall_sub: "換上此版本的全新副本。你的聊天不受影響。",
     repair: "修復",

@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "Újabb Vector már telepítve van",
     found_sub: "A te verziód: {}",
     update: "Frissítés",
-    update_sub: "Gyorsabb, és az alapoktól újraépítve. A csevegéseid veled jönnek.",
+    update_sub: "Frissíts a legújabb verzióra.",
     reinstall: "Újratelepítés",
     reinstall_sub: "Friss másolat erről a verzióról. A csevegéseid megmaradnak.",
     repair: "Javítás",

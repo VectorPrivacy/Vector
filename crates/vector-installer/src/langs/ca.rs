@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "Ja hi ha una versió més nova de Vector instal·lada",
     found_sub: "Tens la versió {}",
     update: "Actualitza",
-    update_sub: "Més ràpid i refet des de zero. Els teus xats venen amb tu.",
+    update_sub: "Actualitza a l'última versió.",
     reinstall: "Reinstal·la",
     reinstall_sub: "Posa una còpia nova d’aquesta versió. Els teus xats es queden.",
     repair: "Repara",

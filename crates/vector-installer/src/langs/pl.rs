@@ -70,7 +70,7 @@ pub const S: Strings = Strings {
     found_newer: "Nowszy Vector jest już zainstalowany",
     found_sub: "Masz wersję {}",
     update: "Aktualizuj",
-    update_sub: "Szybszy i zbudowany od nowa. Twoje czaty zostają.",
+    update_sub: "Przejdź na najnowszą wersję.",
     reinstall: "Zainstaluj ponownie",
     reinstall_sub: "Wstaw świeżą kopię tej wersji. Czaty zostają.",
     repair: "Napraw",

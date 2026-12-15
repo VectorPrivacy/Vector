@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "Vector sing luwih anyar wis diinstal",
     found_sub: "Sampeyan nganggo versi {}",
     update: "Anyari",
-    update_sub: "Luwih cepet, digawe maneh saka dhasar. Obrolanmu melu.",
+    update_sub: "Upgrade menyang versi paling anyar.",
     reinstall: "Instal maneh",
     reinstall_sub: "Pasang salinan anyar versi iki. Obrolanmu tetep ana.",
     repair: "Dandani",

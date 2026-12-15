@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "May mas bagong Vector nang naka-install",
     found_sub: "Version {} ang mayroon ka",
     update: "I-update",
-    update_sub: "Mas mabilis at binuo muli mula sa simula. Kasama ang mga chat mo.",
+    update_sub: "Mag-upgrade sa pinakabagong bersyon.",
     reinstall: "I-install Muli",
     reinstall_sub: "Maglalagay ng bagong kopya ng version na ito. Mananatili ang mga chat mo.",
     repair: "Ayusin",

@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "より新しい Vector がインストール済みです",
     found_sub: "バージョン {} をお使いです",
     update: "更新",
-    update_sub: "より速く、根本から作り直しました。チャットはそのまま引き継がれます。",
+    update_sub: "最新バージョンにアップグレードします。",
     reinstall: "再インストール",
     reinstall_sub: "このバージョンを入れ直します。チャットは残ります。",
     repair: "修復",

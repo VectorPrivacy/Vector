@@ -70,7 +70,7 @@ pub const S: Strings = Strings {
     found_newer: "Novija verzija programa Vector već je instalirana",
     found_sub: "Imaš verziju {}",
     update: "Ažuriraj",
-    update_sub: "Brži i izgrađen iznova. Tvoji chatovi idu s tobom.",
+    update_sub: "Nadogradi na najnoviju verziju.",
     reinstall: "Ponovno instaliraj",
     reinstall_sub: "Postavi svježu kopiju ove verzije. Chatovi ostaju.",
     repair: "Popravi",

@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "En nyare version av Vector är redan installerad",
     found_sub: "Du har version {}",
     update: "Uppdatera",
-    update_sub: "Snabbare och byggt från grunden. Dina chattar följer med.",
+    update_sub: "Uppgradera till den senaste versionen.",
     reinstall: "Installera om",
     reinstall_sub: "Lägg in en ny kopia av den här versionen. Dina chattar finns kvar.",
     repair: "Reparera",

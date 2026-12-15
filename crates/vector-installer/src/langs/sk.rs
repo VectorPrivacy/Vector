@@ -70,7 +70,7 @@ pub const S: Strings = Strings {
     found_newer: "Novší Vector už je nainštalovaný",
     found_sub: "Máš verziu {}",
     update: "Aktualizovať",
-    update_sub: "Rýchlejší a postavený od základov. Tvoje chaty zostanú.",
+    update_sub: "Aktualizujte na najnovšiu verziu.",
     reinstall: "Preinštalovať",
     reinstall_sub: "Nasadí čerstvú kópiu tejto verzie. Chaty zostanú.",
     repair: "Opraviť",

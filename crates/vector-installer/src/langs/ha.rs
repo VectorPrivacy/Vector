@@ -71,7 +71,7 @@ pub const S: Strings = Strings {
     found_newer: "An riga an sanya sabon Vector",
     found_sub: "Kana da sigar {}",
     update: "Sabunta",
-    update_sub: "Mafi sauri, an sake gina shi tun daga tushe. Hirarrakinka suna biyo ka.",
+    update_sub: "Haɓaka zuwa sabuwar sigar.",
     reinstall: "Sake sanyawa",
     reinstall_sub: "Sanya sabon kwafin wannan sigar. Hirarrakinka suna nan.",
     repair: "Gyara",
