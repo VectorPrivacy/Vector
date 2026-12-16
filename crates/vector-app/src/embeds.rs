@@ -616,6 +616,10 @@ fn resolved_streamable(ctx: &Ctx, id: &str) -> Option<Media> {
 
 /// Links straight to a video file, each a poster that fetches and plays in place like a Nostr video.
 fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
+    // Without a decoder the poster could never play: the link stays a link.
+    if !cfg!(any(feature = "video", target_family = "wasm")) {
+        return Vec::new();
+    }
     let mut seen = HashSet::new();
     let links: Vec<&str> = m
         .content
