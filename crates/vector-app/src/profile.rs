@@ -28,6 +28,8 @@ pub enum Act {
     Block,
     /// Hide (or show again) this account's status from them.
     HidePresence(bool),
+    /// A custom emoji that didn't draw: why, or empty.
+    EmojiMissing(String),
     Edit,
     SetStatus,
     Switcher,
@@ -826,10 +828,12 @@ pub fn pane(
             .centre()
             .id("profile-status-text")
             .on_click(Rc::new(move |t, w, cx| {
-                if let crate::inline::Target::Action(a) = t
-                    && let Some(act) = crate::translation::parse(&a)
-                {
-                    on(Act::Translate(crate::translation::Field::Status, act), w, cx)
+                if let crate::inline::Target::Action(a) = t {
+                    if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
+                        on(Act::EmojiMissing(why.to_string()), w, cx)
+                    } else if let Some(act) = crate::translation::parse(&a) {
+                        on(Act::Translate(crate::translation::Field::Status, act), w, cx)
+                    }
                 }
             }))
         });
@@ -1096,7 +1100,9 @@ pub fn pane(
                             crate::inline::Target::Mention(npub) => on(Act::Mention(npub.to_string()), w, cx),
                             crate::inline::Target::Link(url) => on(Act::Link(url.to_string()), w, cx),
                             crate::inline::Target::Action(a) => {
-                                if let Some(act) = crate::translation::parse(&a) {
+                                if let Some(why) = a.strip_prefix(crate::inline::EMOJI_MISSING) {
+                                    on(Act::EmojiMissing(why.to_string()), w, cx)
+                                } else if let Some(act) = crate::translation::parse(&a) {
                                     on(Act::Translate(crate::translation::Field::Bio, act), w, cx)
                                 }
                             }

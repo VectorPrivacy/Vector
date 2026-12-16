@@ -5808,17 +5808,18 @@ impl VectorApp {
                 self.show_mini(npub.to_string(), None, Some(at), cx)
             }
             Target::Action(a) if a.as_ref() == "edited" => self.show_edit_history(msg_id, window, cx),
-            Target::Action(a) if a.starts_with(crate::inline::EMOJI_MISSING) => {
-                let why = &a[crate::inline::EMOJI_MISSING.len()..];
-                let text = if why.is_empty() { t::emoji_unavailable_text() } else { t::emoji_unavailable_why(kit::escape(&backend::images::shown_reason(why))) };
-                let mut p = kit::Popup::notice(t::emoji_unavailable_title());
-                p.text = Some(text);
-                self.popup = Some((p, PopupAct::Notice));
-            }
+            Target::Action(a) if a.starts_with(crate::inline::EMOJI_MISSING) => self.show_emoji_missing(&a[crate::inline::EMOJI_MISSING.len()..]),
             Target::Action(a) if let Some(act) = crate::translation::parse(&a) => self.translate_act(&msg_id, act, cx),
             Target::Emoji(alt) => self.show_emoji(msg_id, alt, window, cx),
             Target::Action(_) | Target::Seek(_) => {}
         }
+    }
+
+    pub(super) fn show_emoji_missing(&mut self, why: &str) {
+        let text = if why.is_empty() { t::emoji_unavailable_text() } else { t::emoji_unavailable_why(kit::escape(&backend::images::shown_reason(why))) };
+        let mut p = kit::Popup::notice(t::emoji_unavailable_title());
+        p.text = Some(text);
+        self.popup = Some((p, PopupAct::Notice));
     }
 
     /// `showEditHistory`: against the message's row, its revisions' emoji from its tags and
@@ -20026,6 +20027,7 @@ impl VectorApp {
             }
             Act::Link(url) => self.follow_url(&url, window, cx),
             Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
+            Act::EmojiMissing(why) => self.show_emoji_missing(&why),
             Act::Back => {
                 let back = p.back.clone();
                 self.profile = None;

@@ -96,6 +96,13 @@ impl AudioInputSpec {
     pub(crate) fn open(&self) -> Result<AudioInput, String> {
         match self {
             AudioInputSpec::File(p) => {
+                if let Some(bytes) = crate::backend::pasted::get(p) {
+                    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    let key = vector_core::media::url_key("held-file", &p.to_string_lossy());
+                    return vector_core::media::ram::insert(key, bytes.to_vec(), vector_core::crypto::mime_from_extension(ext))
+                        .map(|e| AudioInput::Held(e))
+                        .map_err(|_| t::audio_not_found().into());
+                }
                 if p.exists() {
                     Ok(AudioInput::File(p.clone()))
                 } else {

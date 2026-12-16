@@ -128,7 +128,12 @@ pub struct Stream<R: Ranges> {
 
 fn kind(head: &[u8]) -> Option<&'static str> {
     if head.len() >= 12 && &head[4..8] == b"ftyp" {
-        Some(if &head[8..12] == b"qt  " { "video/quicktime" } else { "video/mp4" }) // i18n-exempt: MP4 brand
+        Some(match &head[8..12] {
+            b"qt  " => "video/quicktime", // i18n-exempt: MP4 brand
+            [b'3', b'g', b'p', _] => "video/3gpp",
+            [b'3', b'g', b'2', _] => "video/3gpp2",
+            _ => "video/mp4",
+        })
     } else if head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
         Some("video/webm")
     } else {

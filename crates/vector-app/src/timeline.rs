@@ -1218,7 +1218,7 @@ pub fn video_link(token: &str) -> Option<&str> {
         .trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
     let lower = url.to_ascii_lowercase();
     let path = lower.split(['?', '#']).next().unwrap_or("");
-    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
+    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
 }
 
 pub fn is_image_url(url: &str) -> bool {
@@ -1980,8 +1980,7 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         .flex_wrap()
         .gap(px(4.))
         .mt(px(4.))
-        .mb(px(4.))
-        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        .mb(px(4.));
     for (emoji_str, count, mine, url) in groups {
         let custom = url.map(|u| {
             ctx.media

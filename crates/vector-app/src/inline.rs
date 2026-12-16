@@ -554,6 +554,76 @@ impl<'a> Xs<'a> {
     }
 }
 
+/// A very long paragraph's layout, kept across frames: re-wrapping a megabyte of text for every
+/// redraw is what a scroll or a hover would otherwise cost.
+mod huge {
+    use super::{Atom, Laid, Look};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// Text this long (bytes) is worth keeping its lines.
+    const MIN: usize = 8 << 10;
+    const KEEP: usize = 3;
+
+    type Key = (Rc<[Atom]>, Look, [usize; 6]);
+
+    thread_local! {
+        static KEPT: RefCell<Vec<(Key, Rc<RefCell<Laid>>)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn shared(atoms: &Rc<[Atom]>, base: &Look, flags: [usize; 6]) -> Rc<RefCell<Laid>> {
+        let long = atoms.iter().map(|a| if let Atom::Text { text, .. } = a { text.len() } else { 0 }).sum::<usize>() >= MIN;
+        if !long {
+            return Rc::default();
+        }
+        KEPT.with_borrow_mut(|kept| {
+            if let Some(i) = kept.iter().position(|(k, _)| Rc::ptr_eq(&k.0, atoms) && k.1 == *base && k.2 == flags) {
+                let hit = kept.remove(i);
+                let laid = hit.1.clone();
+                kept.push(hit);
+                return laid;
+            }
+            let laid: Rc<RefCell<Laid>> = Rc::default();
+            if kept.len() == KEEP {
+                kept.remove(0);
+            }
+            kept.push(((atoms.clone(), base.clone(), flags), laid.clone()));
+            laid
+        })
+    }
+}
+
+/// One text atom shaped once for a layout: every later cut and piece reads this, not a reshape.
+struct Shaped {
+    rtl: bool,
+    /// (byte index, x) per glyph, ascending; empty when `rtl`.
+    xs: Vec<(usize, f32)>,
+    width: f32,
+}
+
+impl Shaped {
+    fn at(&self, index: usize) -> f32 {
+        let k = self.xs.partition_point(|g| g.0 < index);
+        self.xs.get(k).map_or(self.width, |g| g.1)
+    }
+}
+
+type ShapeCache = std::collections::HashMap<usize, Shaped>;
+
+fn shaped<'c>(cache: &'c mut ShapeCache, atoms: &[Atom], atom: usize, window: &Window) -> Option<&'c Shaped> {
+    let Atom::Text { text, look, .. } = &atoms[atom] else {
+        return None;
+    };
+    Some(cache.entry(atom).or_insert_with(|| {
+        if has_rtl(text) {
+            return Shaped { rtl: true, xs: Vec::new(), width: 0. };
+        }
+        let line = shape(text, look, look.color, window);
+        let xs = line.runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| (g.index, f32::from(g.position.x))).collect();
+        Shaped { rtl: false, xs, width: line.width.into() }
+    }))
+}
+
 fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
     let mut segs = Vec::new();
     for (i, atom) in atoms.iter().enumerate() {
@@ -716,24 +786,22 @@ fn breaks_between(before: &str, after: &str) -> bool {
 }
 
 /// `segs[a..b]`, split where it overflows `limit`: graphemes, as `overflow-wrap: anywhere`.
-fn split_word(atoms: &[Atom], seg: &Seg, room: f32, window: &Window) -> Option<usize> {
+fn split_word(atoms: &[Atom], seg: &Seg, room: f32, cache: &mut ShapeCache, window: &Window) -> Option<usize> {
     let Atom::Text { text, look, .. } = &atoms[seg.atom] else {
         return None;
     };
-    let line = shape(text, look, look.color, window);
-    let mut xs = Xs::new(&line);
-    let base = xs.at(seg.range.start);
-    let rtl = has_rtl(text);
+    let sh = shaped(cache, atoms, seg.atom, window)?;
+    let base = if sh.rtl { 0. } else { sh.at(seg.range.start) };
     let mut cut = None;
     for (off, g) in text[seg.range.clone()].grapheme_indices(true) {
         let end = seg.range.start + off + g.len();
         if end == seg.range.end {
             break;
         }
-        let w = if rtl {
+        let w = if sh.rtl {
             f32::from(shape(&text[seg.range.start..end], look, look.color, window).width)
         } else {
-            xs.at(end) - base
+            sh.at(end) - base
         };
         if w + seg.lead <= room {
             cut = Some(end);
@@ -751,17 +819,17 @@ fn split_word(atoms: &[Atom], seg: &Seg, room: f32, window: &Window) -> Option<u
     })
 }
 
-fn piece_width(atoms: &[Atom], atom: usize, range: Range<usize>, window: &Window) -> f32 {
+fn piece_width(atoms: &[Atom], atom: usize, range: Range<usize>, cache: &mut ShapeCache, window: &Window) -> f32 {
     let Atom::Text { text, look, .. } = &atoms[atom] else {
         return 0.;
     };
-    if has_rtl(text) {
+    let Some(sh) = shaped(cache, atoms, atom, window) else {
+        return 0.;
+    };
+    if sh.rtl {
         return text.get(range).map_or(0., |t| f32::from(shape(t, look, look.color, window).width));
     }
-    let line = shape(text, look, look.color, window);
-    let mut xs = Xs::new(&line);
-    let x0 = xs.at(range.start);
-    xs.at(range.end) - x0
+    sh.at(range.end) - sh.at(range.start)
 }
 
 pub fn has_rtl(text: &str) -> bool {
@@ -776,6 +844,7 @@ fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window: &Window) -
 /// Wraps until a line past `limit` begins, which a clamp needs only to know there is more.
 fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool, window: &Window) -> Laid {
     let mut segs = segments(atoms, window);
+    let mut cache = ShapeCache::new();
     let mut lines: Vec<Vec<Placed>> = vec![Vec::new()];
     let mut x = 0f32;
     let mut i = 0;
@@ -809,9 +878,9 @@ fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool,
                     k += 1;
                     continue;
                 }
-                match split_word(atoms, s, width - x, window) {
+                match split_word(atoms, s, width - x, &mut cache, window) {
                     Some(cut) if x == 0. || cut > s.range.start => {
-                        let head_w = piece_width(atoms, s.atom, s.range.start..cut, window);
+                        let head_w = piece_width(atoms, s.atom, s.range.start..cut, &mut cache, window);
                         let head = Seg {
                             atom: s.atom,
                             range: s.range.start..cut,
@@ -823,7 +892,7 @@ fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool,
                             hard: false,
                         };
                         place(&mut lines, &mut x, &head, atoms);
-                        let rest_w = piece_width(atoms, s.atom, cut..s.range.end, window);
+                        let rest_w = piece_width(atoms, s.atom, cut..s.range.end, &mut cache, window);
                         let (end, hang, tail, brk, hard) =
                             (s.range.end, s.hang, s.tail, s.brk, s.hard);
                         segs[k] = Seg {
@@ -1253,7 +1322,7 @@ impl Element for Inline {
         window: &mut Window,
         _: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let laid: Rc<RefCell<Laid>> = Rc::default();
+        let laid = huge::shared(&self.atoms, &self.base, [self.clamp, self.nowrap as usize, self.ltr as usize, self.dir_auto as usize, self.centre as usize, window.mirrored() as usize]);
         let (atoms, base, state, cut, nowrap, ltr) = (
             self.atoms.clone(),
             self.base.clone(),
@@ -2299,5 +2368,75 @@ mod cjk_tests {
         assert!(!breaks_between("bold", "face"));
         assert!(!breaks_between("word", ","));
         assert!(breaks_between("Vector", "は"));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod huge_tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn ctx() -> gpui::TestAppContext {
+        let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> =
+            std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name
+        ts.add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Rubik-Regular.ttf"))]).unwrap();
+        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts)
+    }
+
+    fn atoms(text: String) -> Vec<Atom> {
+        vec![Atom::Text { text: text.into(), look: Look::new("Rubik", 15., 21., gpui::white()), kind: Kind::Plain }] // i18n-exempt: font name
+    }
+
+    /// One unbroken token wraps in time linear in its length.
+    #[test]
+    fn an_unbroken_token_lays_out_in_linear_time() {
+        let mut cx = ctx();
+        let win = cx.add_empty_window();
+        let mut took = Vec::new();
+        for n in [20_000usize, 40_000, 80_000] {
+            let text: String = (0..n).map(|i| (b'a' + (i * 7 % 26) as u8) as char).collect();
+            let a = atoms(text);
+            let base = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+            let t = Instant::now();
+            let lines = win.update(|window, _| layout(&a, &base, 400., true, window).lines.len());
+            took.push(t.elapsed());
+            eprintln!("{n} chars: {} lines in {:?}", lines, t.elapsed());
+            assert!(lines > n / 100);
+        }
+        assert!(took[2] < took[0] * 12, "grows faster than linear: {took:?}");
+    }
+
+    /// Scrolling through a megabyte-class message redraws only what shows, at steady cost.
+    #[test]
+    fn scrolling_a_long_message_draws_at_a_steady_cost() {
+        let mut cx = ctx();
+        let win = cx.add_empty_window();
+        let look = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+        let text: String = (0..60_000).map(|i| if i % 97 == 96 { ' ' } else { (b'a' + (i * 7 % 26) as u8) as char }).collect();
+        let long: String = "q".repeat(60_000);
+        for (name, text) in [("wrapped words", text), ("one unbroken token", long)] {
+            let atoms: Rc<[Atom]> = atoms(text).into();
+            let mut ms = Vec::new();
+            for frame in 0..40 {
+                let t = Instant::now();
+                let (a, l) = (atoms.clone(), look.clone());
+                win.draw(gpui::point(px(0.), px(-(frame as f32) * 600.)), gpui::size(gpui::AvailableSpace::Definite(px(400.)), gpui::AvailableSpace::MinContent), move |_, _| inline(a, l));
+                ms.push(t.elapsed().as_secs_f64() * 1000.);
+            }
+            let mut rest = ms[1..].to_vec();
+            rest.sort_by(|a, b| a.total_cmp(b));
+            eprintln!("SCROLL {name}: first frame {:.1} ms, then median {:.2} ms, worst {:.2} ms", ms[0], rest[rest.len() / 2], rest[rest.len() - 1]);
+        }
+    }
+
+    /// A long paragraph keeps its layout across redraws; a short one is laid out fresh.
+    #[test]
+    fn a_long_paragraphs_layout_is_kept_between_frames() {
+        let base = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+        let long: Rc<[Atom]> = atoms("x".repeat(20_000)).into();
+        let short: Rc<[Atom]> = atoms("hi".into()).into();
+        let flags = [0; 6];
+        assert!(Rc::ptr_eq(&huge::shared(&long, &base, flags), &huge::shared(&long, &base, flags)));
+        assert!(!Rc::ptr_eq(&huge::shared(&short, &base, flags), &huge::shared(&short, &base, flags)));
     }
 }

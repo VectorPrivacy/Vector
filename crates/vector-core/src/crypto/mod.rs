@@ -434,6 +434,7 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "wmv" => "video/x-ms-wmv",
         "mpg" | "mpeg" => "video/mpeg",
         "3gp" => "video/3gpp",
+        "3g2" => "video/3gpp2",
         "ogv" => "video/ogg",
         "ts" => "video/mp2t",
         "mp3" => "audio/mpeg",
@@ -545,6 +546,7 @@ pub fn extension_from_mime(mime: &str) -> String {
         "video/x-ms-wmv" => "wmv",
         "video/mpeg" => "mpg",
         "video/3gpp" => "3gp",
+        "video/3gpp2" => "3g2",
         "video/ogg" => "ogv",
         "video/mp2t" => "ts",
         // Documents
@@ -743,6 +745,8 @@ pub const RECOGNISED_MIMES: &[&str] = &[
     "video/webm",
     "video/x-matroska",
     "video/quicktime",
+    "video/3gpp",
+    "video/3gpp2",
     "video/mp4",
 ];
 
@@ -851,6 +855,9 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
         _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match iso_picture(bytes) {
             Some(mime) => mime,
             None if &bytes[8..12] == b"qt  " => "video/quicktime",
+            // i18n-exempt: 3GPP brand codes
+            None if bytes[8..11] == *b"3gp" || bytes[8..12] == *b"3ge " || bytes[8..12] == *b"3gg " => "video/3gpp",
+            None if bytes[8..11] == *b"3g2" => "video/3gpp2",
             None => "video/mp4",
         },
         _ => "application/octet-stream",
@@ -1438,6 +1445,13 @@ mod tests {
         mov.extend_from_slice(b"ftypqt  ");
         assert_eq!(mime_from_magic_bytes(&mov), "video/quicktime");
 
+        for (brand, mime) in [(b"3gp4", "video/3gpp"), (b"3gp6", "video/3gpp"), (b"3g2a", "video/3gpp2")] {
+            let mut v = vec![0u8, 0, 0, 0x14];
+            v.extend_from_slice(b"ftyp");
+            v.extend_from_slice(brand);
+            assert_eq!(mime_from_magic_bytes(&v), mime);
+        }
+
         let ftyp = |major: &[u8; 4], compat: &[u8]| {
             let mut b = ((16 + compat.len()) as u32).to_be_bytes().to_vec();
             b.extend_from_slice(b"ftyp");
@@ -1501,6 +1515,8 @@ mod tests {
             mkv,
             b"\0\0\0\x14ftypqt  ".to_vec(),
             b"\0\0\0\x20ftypisom".to_vec(),
+            b"\0\0\0\x14ftyp3gp4".to_vec(),
+            b"\0\0\0\x14ftyp3g2a".to_vec(),
             vec![0xFF, 0x0A, 0x00, 0x00],
             b"\0\0\0\x10ftypavif\0\0\0\0".to_vec(),
             b"\0\0\0\x10ftypheic\0\0\0\0".to_vec(),

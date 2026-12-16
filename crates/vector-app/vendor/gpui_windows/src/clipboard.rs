@@ -343,14 +343,21 @@ fn gpui_to_image_format(value: ImageFormat) -> Option<image::ImageFormat> {
 struct ClipboardGuard;
 
 impl ClipboardGuard {
+    // Another process (clipboard history, remote sessions, managers) can hold the clipboard
+    // for a few ms; a single attempt loses the copy or paste outright.
     fn open() -> Option<Self> {
-        match unsafe { OpenClipboard(None) } {
-            Ok(()) => Some(Self),
-            Err(e) => {
-                log::error!("Failed to open clipboard: {e}");
-                None
+        let mut last = None;
+        for attempt in 0..20u64 {
+            match unsafe { OpenClipboard(None) } {
+                Ok(()) => return Some(Self),
+                Err(e) => last = Some(e),
             }
+            std::thread::sleep(std::time::Duration::from_millis(5 + attempt * 5));
         }
+        if let Some(e) = last {
+            log::error!("Failed to open clipboard: {e}");
+        }
+        None
     }
 }
 
