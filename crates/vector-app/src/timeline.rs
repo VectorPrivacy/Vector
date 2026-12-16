@@ -1980,8 +1980,7 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         .flex_wrap()
         .gap(px(4.))
         .mt(px(4.))
-        .mb(px(4.))
-        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        .mb(px(4.));
     for (emoji_str, count, mine, url) in groups {
         let custom = url.map(|u| {
             ctx.media
