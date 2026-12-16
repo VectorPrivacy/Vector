@@ -690,7 +690,8 @@ fn back_chars(text: &str, from: usize, n: usize) -> usize {
         return 0;
     }
     // Start on a word where one is near.
-    head[cut..].find(char::is_whitespace).filter(|&w| w < 16).map_or(cut, |w| cut + w + 1).min(from)
+    let word = head[cut..].char_indices().find(|(_, c)| c.is_whitespace()).filter(|&(w, _)| w < 16);
+    word.map_or(cut, |(w, c)| cut + w + c.len_utf8()).min(from)
 }
 
 fn fwd_chars(text: &str, from: usize, n: usize) -> usize {
@@ -927,6 +928,17 @@ fn ms_of(tags: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snippet_start_after_multibyte_whitespace() {
+        let text = format!("{}{}needle tail", "x".repeat(58), "\u{3000}\u{a0}");
+        let (out, marks) = snippet(&text, &["needle".to_string()], 60);
+        assert!(out.contains("needle"));
+        assert_eq!(&out[marks[0].clone()], "needle");
+        let lead = format!("{}\u{3000}needle", "é".repeat(70));
+        let (out, _) = snippet(&lead, &["needle".to_string()], 60);
+        assert!(out.contains("needle"));
+    }
 
     fn rec(chat: &str, id: &str, author: Option<&str>, mine: bool, at: u64, text: &str) -> Record {
         Record { chat: chat.into(), id: id.into(), author: author.map(Into::into), mine, at, text: text.into(), ..Default::default() }
