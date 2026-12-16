@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 
 pub const MAGIC: &[u8; 8] = b"VINSTPL3";
 
-/// Bytes of exe per xz stream: about 1% larger than one stream, unpacked on every core.
-pub const CHUNK: usize = 32 << 20;
+/// Bytes of exe per xz stream: Vector in 3 streams, 2.8% larger than one and unpacked in a
+/// third of the time on 4 cores.
+pub const CHUNK: usize = 64 << 20;
 
 /// The release signing key (`plugins.updater.pubkey` in the Tauri config), base64 of the minisign text.
 pub const RELEASE_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwRUU4N0Y0RTFEN0VCRTQKUldUazY5Zmg5SWZ1UUk0bEhjRlc2cWZsRWJpb3BSNXVjaFBKYzdmZzF4VENuREkrbEV4aFoxTXgK";
