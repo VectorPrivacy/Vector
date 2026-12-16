@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Binago ang installer na ito",
     tampered_sub: "Hindi ito tugma sa inilabas namin, kaya hindi ito mai-install. I-download muli ang Vector mula sa vectorapp.io.",
     download: "Pumunta sa vectorapp.io",
+    unpacking: "Ina-unpack ang Vector…",
+    opening: "Binubuksan ang setup…",
     language: "Wika",
     minimise: "I-minimize",
 };

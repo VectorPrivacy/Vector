@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "این نصب‌کننده تغییر کرده است",
     tampered_sub: "با نسخه منتشرشده ما یکی نیست، پس نصب نمی‌شود. Vector را دوباره از vectorapp.io دانلود کنید.",
     download: "رفتن به vectorapp.io",
+    unpacking: "در حال باز کردن بستهٔ Vector…",
+    opening: "در حال باز کردن نصب‌کننده…",
     language: "زبان",
     minimise: "کوچک کردن",
 };

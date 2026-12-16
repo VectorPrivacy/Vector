@@ -29,6 +29,8 @@ use crate::engine::{APP_EXE, Host, OLD_UNINSTALLER, Result};
 use crate::plan::Existing;
 
 const PRODUCT: &str = "Vector";
+/// Shown as the publisher in Apps & Features; Vector.exe's file details carry the same name.
+const PUBLISHER: &str = "Vector Privacy";
 const PRODUCT_KEY: &str = r"Software\vectorapp\Vector";
 const MANUFACTURER_KEY: &str = r"Software\vectorapp";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Vector";
@@ -134,7 +136,7 @@ fn installed_msi() -> Option<Msi> {
             let k = list.open(&code).ok()?;
             let ours = k.get_string("DisplayName").ok().as_deref() == Some(PRODUCT)
                 && k.get_u32("WindowsInstaller").ok() == Some(1)
-                && k.get_string("Publisher").ok().is_none_or(|p| p.eq_ignore_ascii_case("vectorapp"));
+                && k.get_string("Publisher").ok().is_none_or(|p| p.eq_ignore_ascii_case("vectorapp") || p == PUBLISHER);
             ours.then(|| Msi { version: k.get_string("DisplayVersion").unwrap_or_default(), code })
         })
     })
@@ -254,6 +256,7 @@ fn make_link(link: &Path, exe: &Path) -> Result<()> {
             sl.SetWorkingDirectory(&HSTRING::from(dir.as_os_str())).map_err(|e| e.to_string())?;
         }
         sl.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0).map_err(|e| e.to_string())?;
+        sl.SetDescription(&HSTRING::from("Private messaging, calls and games")).map_err(|e| e.to_string())?;
         let store: IPropertyStore = sl.cast().map_err(|e| e.to_string())?;
         store.SetValue(&PKEY_AUMID, &PROPVARIANT::from(AUMID)).map_err(|e| e.to_string())?;
         store.Commit().map_err(|e| e.to_string())?;
@@ -369,7 +372,7 @@ impl Host for Win {
         if !version.is_empty() {
             set(UNINSTALL_KEY, "DisplayVersion", version)?;
         }
-        set(UNINSTALL_KEY, "Publisher", "vectorapp")?;
+        set(UNINSTALL_KEY, "Publisher", PUBLISHER)?;
         set(UNINSTALL_KEY, "URLInfoAbout", "https://vectorapp.io")?;
         set(UNINSTALL_KEY, "InstallLocation", &quoted(dir))?;
         // Vector is its own uninstaller.

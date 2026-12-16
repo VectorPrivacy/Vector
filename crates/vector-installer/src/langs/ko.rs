@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "이 설치 프로그램이 변경되었어요",
     tampered_sub: "배포한 파일과 달라서 설치하지 않아요. vectorapp.io에서 Vector를 다시 받으세요.",
     download: "vectorapp.io로 이동",
+    unpacking: "Vector 압축을 푸는 중…",
+    opening: "설치 프로그램을 여는 중…",
     language: "언어",
     minimise: "최소화",
 };

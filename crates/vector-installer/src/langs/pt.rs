@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Este instalador foi alterado",
     tampered_sub: "Não corresponde ao que lançámos, por isso não será instalado. Transfira o Vector de novo em vectorapp.io.",
     download: "Ir para vectorapp.io",
+    unpacking: "A descompactar o Vector…",
+    opening: "A abrir a instalação…",
     language: "Idioma",
     minimise: "Minimizar",
 };

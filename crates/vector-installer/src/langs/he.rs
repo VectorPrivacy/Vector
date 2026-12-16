@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "ההתקנה הזו שונתה",
     tampered_sub: "היא לא תואמת לזו שפרסמנו, ולכן לא תותקן. הורד את Vector מחדש מ-vectorapp.io.",
     download: "מעבר ל-vectorapp.io",
+    unpacking: "פורס את Vector…",
+    opening: "פותח את ההתקנה…",
     language: "שפה",
     minimise: "מזעור",
 };

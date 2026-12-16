@@ -13,7 +13,7 @@
 
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
     <Product Id="*" Name="Vector" UpgradeCode="A8F2521A-D511-575C-A67A-D354BEDB8517" Language="1033" Codepage="1252"
-             Manufacturer="vectorapp" Version="$(var.Version)">
+             Manufacturer="Vector Privacy" Version="$(var.Version)">
         <Package Id="*" Keywords="Installer" InstallerVersion="450" Languages="0" Compressed="yes"
                  InstallScope="perMachine" SummaryCodepage="1252"/>
 

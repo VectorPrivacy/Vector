@@ -13962,6 +13962,7 @@ dependencies = [
  "dhat",
  "dirs 6.0.0",
  "dom_query",
+ "embed-resource",
  "env_logger",
  "exoquant",
  "fast-thumbhash",

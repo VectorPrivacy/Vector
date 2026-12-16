@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Trình cài đặt này đã bị thay đổi",
     tampered_sub: "Nó không khớp với bản chúng tôi phát hành nên sẽ không được cài. Hãy tải lại Vector từ vectorapp.io.",
     download: "Đến vectorapp.io",
+    unpacking: "Đang giải nén Vector…",
+    opening: "Đang mở trình cài đặt…",
     language: "Ngôn ngữ",
     minimise: "Thu nhỏ",
 };

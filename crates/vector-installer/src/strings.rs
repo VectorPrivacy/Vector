@@ -100,6 +100,9 @@ pub struct Strings {
     pub tampered: &'static str,
     pub tampered_sub: &'static str,
     pub download: &'static str,
+    /// The setup file's splash, while it unpacks Vector and then while setup's window opens.
+    pub unpacking: &'static str,
+    pub opening: &'static str,
     pub language: &'static str,
     pub minimise: &'static str,
 }
@@ -213,6 +216,8 @@ pub const EN: Strings = Strings {
     tampered: "This installer has been changed",
     tampered_sub: "It does not match the one we released, so it will not install. Download Vector again from vectorapp.io.",
     download: "Go to vectorapp.io",
+    unpacking: "Unpacking Vector…",
+    opening: "Opening setup…",
     language: "Language",
     minimise: "Minimise",
 };
@@ -326,6 +331,8 @@ pub const DE: Strings = Strings {
     tampered: "Dieser Installer wurde verändert",
     tampered_sub: "Er stimmt nicht mit unserem überein und wird deshalb nicht installiert. Lade Vector neu von vectorapp.io.",
     download: "Zu vectorapp.io",
+    unpacking: "Vector wird entpackt…",
+    opening: "Setup wird geöffnet…",
     language: "Sprache",
     minimise: "Minimieren",
 };
@@ -439,6 +446,8 @@ pub const ES: Strings = Strings {
     tampered: "Este instalador ha sido modificado",
     tampered_sub: "No coincide con el que publicamos, así que no se instalará. Descarga Vector de nuevo desde vectorapp.io.",
     download: "Ir a vectorapp.io",
+    unpacking: "Descomprimiendo Vector…",
+    opening: "Abriendo el instalador…",
     language: "Idioma",
     minimise: "Minimizar",
 };

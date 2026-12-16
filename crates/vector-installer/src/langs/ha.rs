@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "An canza wannan installer",
     tampered_sub: "Bai yi daidai da wanda muka fitar ba, don haka ba za a sanya shi ba. Sauke Vector kuma daga vectorapp.io.",
     download: "Je zuwa vectorapp.io",
+    unpacking: "Ana buɗe kunshin Vector…",
+    opening: "Ana buɗe saitin…",
     language: "Harshe",
     minimise: "Rage girma",
 };

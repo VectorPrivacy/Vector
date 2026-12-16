@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Bu kurulum dosyası değiştirilmiş",
     tampered_sub: "Yayınladığımızla eşleşmiyor, bu yüzden yüklenmeyecek. Vector'ı vectorapp.io adresinden yeniden indir.",
     download: "vectorapp.io'ya git",
+    unpacking: "Vector açılıyor…",
+    opening: "Kurulum başlatılıyor…",
     language: "Dil",
     minimise: "Küçült",
 };

@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Kisakinishi hiki kimebadilishwa",
     tampered_sub: "Hakilingani na kile tulichotoa, kwa hiyo hakitasakinishwa. Pakua Vector tena kutoka vectorapp.io.",
     download: "Nenda vectorapp.io",
+    unpacking: "Inafungua Vector…",
+    opening: "Inafungua usanidi…",
     language: "Lugha",
     minimise: "Punguza",
 };

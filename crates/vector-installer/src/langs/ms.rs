@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Pemasang ini telah diubah",
     tampered_sub: "Ia tidak sepadan dengan yang kami keluarkan, jadi ia tidak akan dipasang. Muat turun Vector semula dari vectorapp.io.",
     download: "Pergi ke vectorapp.io",
+    unpacking: "Membuka bungkusan Vector…",
+    opening: "Membuka persediaan…",
     language: "Bahasa",
     minimise: "Kecilkan",
 };

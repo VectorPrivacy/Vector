@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Αυτό το πρόγραμμα εγκατάστασης έχει αλλάξει",
     tampered_sub: "Δεν ταιριάζει με αυτό που κυκλοφορήσαμε, γι' αυτό δεν θα εγκατασταθεί. Κατεβάστε ξανά το Vector από το vectorapp.io.",
     download: "Μετάβαση στο vectorapp.io",
+    unpacking: "Αποσυμπίεση του Vector…",
+    opening: "Άνοιγμα εγκατάστασης…",
     language: "Γλώσσα",
     minimise: "Ελαχιστοποίηση",
 };

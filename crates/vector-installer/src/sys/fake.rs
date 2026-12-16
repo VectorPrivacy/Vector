@@ -132,7 +132,7 @@ impl Host for Fake {
 /// The app a stand-in setup puts in place; `VECTOR_SETUP_FAKE=uninstaller` runs without one.
 pub fn dev_app() -> Option<crate::payload::Bundle> {
     opt("uninstaller").is_none().then(|| crate::payload::Bundle {
-        manifest: crate::payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0 },
+        manifest: crate::payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0, chunks: Vec::new() },
         signature: TEST_SIG.as_bytes().to_vec(),
         exe: crate::payload::Exe::Bytes(b"vector update bundle".to_vec()),
     })

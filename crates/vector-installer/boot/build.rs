@@ -8,7 +8,8 @@ fn main() {
     res.set_icon("../assets/icon.ico");
     res.set("FileDescription", "Vector Setup");
     res.set("ProductName", "Vector");
-    res.set("CompanyName", "vectorapp");
+    res.set("CompanyName", "Vector Privacy");
+    res.set("LegalCopyright", "Copyright (C) 2026 Vector Privacy");
     res.set_manifest(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">

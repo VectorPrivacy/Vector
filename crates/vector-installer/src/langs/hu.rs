@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Ezt a telepítőt módosították",
     tampered_sub: "Nem egyezik az általunk kiadottal, ezért nem települ. Töltsd le újra a Vectort a vectorapp.io oldalról.",
     download: "Irány a vectorapp.io",
+    unpacking: "Vector kicsomagolása…",
+    opening: "Telepítő megnyitása…",
     language: "Nyelv",
     minimise: "Kis méret",
 };

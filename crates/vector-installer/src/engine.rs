@@ -310,7 +310,7 @@ mod tests {
     }
 
     fn installer(signature: &str) -> payload::Bundle {
-        let manifest = payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0 };
+        let manifest = payload::Manifest { version: "0.6.0".into(), arch: "x64".into(), exe_len: 20, packed_len: 0, sig_len: 0, chunks: Vec::new() };
         payload::Bundle { manifest, signature: signature.as_bytes().to_vec(), exe: payload::Exe::Bytes(b"vector update bundle".to_vec()) }
     }
 

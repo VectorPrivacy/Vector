@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "ဤထည့်သွင်းကိရိယာ ပြောင်းလဲထားသည်",
     tampered_sub: "ကျွန်ုပ်တို့ထုတ်ပြန်တာနဲ့ မကိုက်ညီလို့ ထည့်သွင်းမှာ မဟုတ်ပါ။ vectorapp.io မှ Vector ကို ပြန်ဒေါင်းလုဒ်လုပ်ပါ။",
     download: "vectorapp.io သို့ သွားရန်",
+    unpacking: "Vector ကို ဖြည်နေသည်…",
+    opening: "တပ်ဆင်မှုကို ဖွင့်နေသည်…",
     language: "ဘာသာစကား",
     minimise: "ချုံ့ရန်",
 };

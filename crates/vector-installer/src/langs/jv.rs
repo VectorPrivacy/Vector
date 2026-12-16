@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Installer iki wis diowahi",
     tampered_sub: "Ora cocog karo sing dirilis, mula ora bakal diinstal. Undhuh Vector maneh saka vectorapp.io.",
     download: "Menyang vectorapp.io",
+    unpacking: "Mbukak paket Vector…",
+    opening: "Mbukak panyiapan…",
     language: "Basa",
     minimise: "Cilikake",
 };

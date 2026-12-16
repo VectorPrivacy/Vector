@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "تم تعديل هذا المثبّت",
     tampered_sub: "لا يطابق المثبّت الذي أصدرناه، لذا لن يُثبَّت. نزّل Vector مجددًا من vectorapp.io.",
     download: "الانتقال إلى vectorapp.io",
+    unpacking: "جارٍ فك ضغط Vector…",
+    opening: "جارٍ فتح الإعداد…",
     language: "اللغة",
     minimise: "تصغير",
 };

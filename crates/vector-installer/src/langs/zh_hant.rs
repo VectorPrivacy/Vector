@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "此安裝程式已被更動",
     tampered_sub: "它與我們發布的不一致，因此不會安裝。請從 vectorapp.io 重新下載 Vector。",
     download: "前往 vectorapp.io",
+    unpacking: "正在解壓縮 Vector…",
+    opening: "正在開啟安裝程式…",
     language: "語言",
     minimise: "最小化",
 };

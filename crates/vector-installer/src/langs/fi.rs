@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Tätä asennusohjelmaa on muokattu",
     tampered_sub: "Se ei vastaa julkaisemaamme, joten sitä ei asenneta. Lataa Vector uudelleen osoitteesta vectorapp.io.",
     download: "Siirry osoitteeseen vectorapp.io",
+    unpacking: "Puretaan Vectoria…",
+    opening: "Avataan asennusta…",
     language: "Kieli",
     minimise: "Pienennä",
 };

@@ -109,6 +109,8 @@ pub const S: Strings = Strings {
     tampered: "এই ইনস্টলার বদলানো হয়েছে",
     tampered_sub: "এটা আমাদের প্রকাশ করা ইনস্টলারের সঙ্গে মেলে না, তাই ইনস্টল হবে না। vectorapp.io থেকে Vector আবার ডাউনলোড করুন।",
     download: "vectorapp.io-তে যান",
+    unpacking: "Vector আনপ্যাক করা হচ্ছে…",
+    opening: "সেটআপ খোলা হচ্ছে…",
     language: "ভাষা",
     minimise: "ছোট করুন",
 };

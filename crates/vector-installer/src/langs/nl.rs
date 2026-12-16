@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Dit installatieprogramma is gewijzigd",
     tampered_sub: "Het komt niet overeen met de versie die wij hebben uitgebracht, dus het wordt niet geïnstalleerd. Download Vector opnieuw van vectorapp.io.",
     download: "Naar vectorapp.io",
+    unpacking: "Vector uitpakken…",
+    opening: "Installatie openen…",
     language: "Taal",
     minimise: "Minimaliseren",
 };

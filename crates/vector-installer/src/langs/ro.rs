@@ -110,6 +110,8 @@ pub const S: Strings = Strings {
     tampered: "Acest program de instalare a fost modificat",
     tampered_sub: "Nu se potrivește cu cel publicat de noi, deci nu se va instala. Descarcă Vector din nou de pe vectorapp.io.",
     download: "Mergi la vectorapp.io",
+    unpacking: "Se dezarhivează Vector…",
+    opening: "Se deschide instalarea…",
     language: "Limbă",
     minimise: "Minimizează",
 };

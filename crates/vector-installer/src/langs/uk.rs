@@ -109,6 +109,8 @@ pub const S: Strings = Strings {
     tampered: "Інсталятор було змінено",
     tampered_sub: "Він не збігається з випущеним нами, тому не буде встановлений. Завантажте Vector знову з vectorapp.io.",
     download: "Перейти на vectorapp.io",
+    unpacking: "Розпакування Vector…",
+    opening: "Відкриття інсталятора…",
     language: "Мова",
     minimise: "Згорнути",
 };
