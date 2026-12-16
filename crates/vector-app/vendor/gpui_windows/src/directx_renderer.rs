@@ -400,11 +400,11 @@ impl DirectXRenderer {
     /// Visuals for views that have none yet, under every other picture.
     pub(crate) fn build_native_views(&mut self) -> crate::native_views::Calls {
         let mut calls = crate::native_views::Calls::default();
-        if let Some(c) = &self.direct_composition
+        if let (Some(c), Some(devices)) = (&self.direct_composition, &self.devices)
             && self.native.needs_build()
         {
             let lowest = self.media.lowest().unwrap_or(&c.chain_visual);
-            self.native.build(&c.comp_device, &c.comp_visual, lowest, &mut calls).log_err();
+            self.native.build(&c.comp_device, &devices.device_context, &c.comp_visual, lowest, &mut calls).log_err();
         }
         calls
     }

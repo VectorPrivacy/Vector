@@ -8,7 +8,14 @@ use std::{collections::HashMap, rc::Rc};
 use anyhow::Result;
 use gpui::{Bounds, CompositedView, NativeView, ScaledPixels};
 use windows::{
-    Win32::Graphics::DirectComposition::{IDCompositionDevice, IDCompositionRectangleClip, IDCompositionVisual},
+    Win32::{
+        Foundation::POINT,
+        Graphics::{
+            Direct3D11::{D3D11_BOX, ID3D11DeviceContext, ID3D11Texture2D},
+            DirectComposition::*,
+            Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM},
+        },
+    },
     core::Interface,
 };
 
@@ -38,6 +45,31 @@ pub(crate) struct NativeViews {
     pub(crate) inside: Option<u32>,
     /// The view a held button belongs to: it gets every pointer message until the release.
     pub(crate) captured: Option<u32>,
+}
+
+/// Opaque black reaching past any window, for the clip above it to cut.
+fn backdrop(device: &IDCompositionDevice, context: &ID3D11DeviceContext) -> Result<IDCompositionVisual> {
+    const SIDE: u32 = 4;
+    let black = [[0u8, 0, 0, 255]; (SIDE * SIDE) as usize];
+    // SAFETY: DirectComposition objects on the window's device; the surface is written between
+    // BeginDraw and EndDraw, within the box it hands out.
+    unsafe {
+        let surface = device.CreateSurface(SIDE, SIDE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED)?;
+        let mut at = POINT::default();
+        let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut at)?;
+        let (x, y) = (at.x as u32, at.y as u32);
+        let area = D3D11_BOX { left: x, top: y, front: 0, right: x + SIDE, bottom: y + SIDE, back: 1 };
+        context.UpdateSubresource(&texture, 0, Some(&area as *const D3D11_BOX), black.as_ptr().cast(), SIDE * 4, 0);
+        surface.EndDraw()?;
+        let scale = device.CreateScaleTransform()?;
+        scale.SetScaleX2(4096.)?;
+        scale.SetScaleY2(4096.)?;
+        let visual = device.CreateVisual()?;
+        visual.SetContent(&surface)?;
+        visual.SetTransform(&scale)?;
+        visual.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR)?;
+        Ok(visual)
+    }
 }
 
 /// What to tell views once the renderer is free again: a view may call back into the window.
@@ -92,6 +124,7 @@ impl NativeViews {
     pub(crate) fn build(
         &mut self,
         device: &IDCompositionDevice,
+        context: &ID3D11DeviceContext,
         root: &IDCompositionVisual,
         lowest: &IDCompositionVisual,
         calls: &mut Calls,
@@ -109,6 +142,8 @@ impl NativeViews {
                     }
                     outer.SetClip(&clip)?;
                     outer.AddVisual(&content, false, None::<&IDCompositionVisual>)?;
+                    // Without it the hole shows the desktop until the view's first frame.
+                    outer.AddVisual(&backdrop(device, context)?, false, &content)?;
                     root.AddVisual(&outer, false, lowest)?;
                     e.outer = Some(outer);
                     e.clip = Some(clip);

@@ -6416,6 +6416,21 @@ impl Window {
                 };
                 candidates.push((k, ix, id, frame, placed));
             }
+            if below {
+                // A native view lies under every layer: a picture its hole is painted over is drawn
+                // by the window, or it would show in place of the view.
+                let native: Vec<_> = scene.polychrome_sprites.iter().filter(|s| s.hole >= 2).map(|s| (s.order, s.bounds.intersect(&s.content_mask.bounds))).collect();
+                candidates.retain(|c| {
+                    let l = &c.4.layer;
+                    let area = l.bounds.intersect(&l.clip).dilate(ScaledPixels(1.));
+                    let under = scene.polychrome_sprites[c.1].order;
+                    let free = !native.iter().any(|(order, hole)| *order > under && hole.intersects(&area));
+                    if !free {
+                        tally(&mut self.media_tally, "under a native view");
+                    }
+                    free
+                });
+            }
             // A picture drawn over another shows as drawn only as a layer stacked above it and
             // above its covers; each one that falls back can drop those it was drawn over.
             loop {
@@ -7402,7 +7417,8 @@ impl Window {
     /// shows over it, as anything drawn over a picture does.
     pub fn paint_native_view(&mut self, id: u32, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) -> Result<()> {
         self.invalidator.debug_assert_paint();
-        if bounds.size.width <= Pixels::ZERO || bounds.size.height <= Pixels::ZERO || id >= u32::MAX - 2 {
+        // Before the view is attached there is nothing under the hole but the desktop.
+        if bounds.size.width <= Pixels::ZERO || bounds.size.height <= Pixels::ZERO || !self.native_attached.contains(&id) {
             return Ok(());
         }
         let data = self
