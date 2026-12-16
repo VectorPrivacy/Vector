@@ -855,6 +855,7 @@ pub fn mime_from_magic_bytes(bytes: &[u8]) -> &'static str {
         _ if bytes.len() >= 12 && bytes[4..8] == *b"ftyp" => match iso_picture(bytes) {
             Some(mime) => mime,
             None if &bytes[8..12] == b"qt  " => "video/quicktime",
+            // i18n-exempt: 3GPP brand codes
             None if bytes[8..11] == *b"3gp" || bytes[8..12] == *b"3ge " || bytes[8..12] == *b"3gg " => "video/3gpp",
             None if bytes[8..11] == *b"3g2" => "video/3gpp2",
             None => "video/mp4",
