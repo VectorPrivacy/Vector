@@ -19,7 +19,7 @@ use crate::audio::AudioInputSpec;
 use crate::captionview::{Cc, CcAct, Page};
 use crate::theme::*;
 
-pub const EXTENSIONS: &[&str] = &["mp4", "webm", "mov", "mkv", "m4v"];
+pub const EXTENSIONS: &[&str] = &["mp4", "webm", "mov", "mkv", "m4v", "3gp", "3g2"];
 
 /// `.dmsg-attachments video`: fitted inside this box, never upscaled.
 pub const MAX_W: f32 = 450.;
@@ -1186,7 +1186,7 @@ const WHOLE_MAX_SAMPLES: usize = 48_000 * 60 * 30;
 /// reads it where the clip is long, decoded whole where neither.
 fn load_audio(input: AudioInput, duration: u64) -> Result<u32, String> {
     let e = crate::audio::engine()?;
-    let mp4 = input.extension().is_some_and(|x| matches!(x.as_str(), "mp4" | "mov" | "m4v"));
+    let mp4 = input.extension().is_some_and(|x| matches!(x.as_str(), "mp4" | "mov" | "m4v" | "3gp" | "3g2"));
     // A stream decodes as it plays: reading all of it first would download the whole video.
     if (mp4 || input.is_remote()) && let Ok(r) = e.load_from_file(&input) {
         return Ok(r.id);

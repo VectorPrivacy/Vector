@@ -44,7 +44,7 @@ fi
 
 # Everything off, then only what a survey of 12k received attachments showed in use: H.264
 # (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers; plus
-# WebM's first generation (VP8 + Vorbis), still common in shared clips. AV1 decodes through
+# WebM's first generation (VP8 + Vorbis), still common in shared clips; and 3GP's H.263/MPEG-4 video with AMR audio. AV1 decodes through
 # rav1d instead, so only its parser is here. Anything rarer is left out on purpose: each decoder
 # is attack surface and binary weight.
 COMMON_FLAGS=(
@@ -54,14 +54,14 @@ COMMON_FLAGS=(
     --enable-protocol=file
     --enable-demuxer=mov,matroska
     --enable-muxer=mp4
-    --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis
-    --enable-decoder=h264,hevc,vp8,vp9,aac,opus,vorbis
+    --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis,h263,mpeg4video,amr
+    --enable-decoder=h264,hevc,vp8,vp9,aac,opus,vorbis,h263,h263i,mpeg4,amrnb,amrwb
     --enable-encoder=aac
     --enable-bsf=aac_adtstoasc
     --disable-swscale --enable-swresample
 )
 if [ "$FFMPEG_TEST_ENCODER" = "1" ]; then
-    COMMON_FLAGS+=(--enable-encoder=mpeg4 --enable-decoder=mpeg4 --enable-parser=mpeg4video)
+    COMMON_FLAGS+=(--enable-encoder=mpeg4)
 fi
 
 host_target() {

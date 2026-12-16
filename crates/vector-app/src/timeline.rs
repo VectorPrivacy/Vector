@@ -1218,7 +1218,7 @@ pub fn video_link(token: &str) -> Option<&str> {
         .trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
     let lower = url.to_ascii_lowercase();
     let path = lower.split(['?', '#']).next().unwrap_or("");
-    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
+    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
 }
 
 pub fn is_image_url(url: &str) -> bool {

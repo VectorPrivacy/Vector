@@ -73,6 +73,8 @@ fn mime(ext: &str) -> &'static str {
     match ext {
         "webm" => "video/webm",
         "mov" => "video/quicktime",
+        "3gp" => "video/3gpp",
+        "3g2" => "video/3gpp2",
         _ => "video/mp4",
     }
 }
