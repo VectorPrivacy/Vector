@@ -1514,6 +1514,8 @@ mod tests {
             mkv,
             b"\0\0\0\x14ftypqt  ".to_vec(),
             b"\0\0\0\x20ftypisom".to_vec(),
+            b"\0\0\0\x14ftyp3gp4".to_vec(),
+            b"\0\0\0\x14ftyp3g2a".to_vec(),
             vec![0xFF, 0x0A, 0x00, 0x00],
             b"\0\0\0\x10ftypavif\0\0\0\0".to_vec(),
             b"\0\0\0\x10ftypheic\0\0\0\0".to_vec(),
