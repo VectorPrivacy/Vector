@@ -90,6 +90,7 @@ impl VectorApp {
                 self.mini_profile = None;
                 self.voice_join(community, channel, cx);
             }
+            Act::EmojiMissing(why) => self.show_emoji_missing(&why),
             Act::AddRole(at) => self.mini_role_menu(at, cx),
         }
         cx.notify();
