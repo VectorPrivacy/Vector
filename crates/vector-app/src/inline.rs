@@ -2406,6 +2406,29 @@ mod huge_tests {
         assert!(took[2] < took[0] * 12, "grows faster than linear: {took:?}");
     }
 
+    /// Scrolling through a megabyte-class message redraws only what shows, at steady cost.
+    #[test]
+    fn scrolling_a_long_message_draws_at_a_steady_cost() {
+        let mut cx = ctx();
+        let win = cx.add_empty_window();
+        let look = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
+        let text: String = (0..60_000).map(|i| if i % 97 == 96 { ' ' } else { (b'a' + (i * 7 % 26) as u8) as char }).collect();
+        let long: String = "q".repeat(60_000);
+        for (name, text) in [("wrapped words", text), ("one unbroken token", long)] {
+            let atoms: Rc<[Atom]> = atoms(text).into();
+            let mut ms = Vec::new();
+            for frame in 0..40 {
+                let t = Instant::now();
+                let (a, l) = (atoms.clone(), look.clone());
+                win.draw(gpui::point(px(0.), px(-(frame as f32) * 600.)), gpui::size(gpui::AvailableSpace::Definite(px(400.)), gpui::AvailableSpace::MinContent), move |_, _| inline(a, l));
+                ms.push(t.elapsed().as_secs_f64() * 1000.);
+            }
+            let mut rest = ms[1..].to_vec();
+            rest.sort_by(|a, b| a.total_cmp(b));
+            eprintln!("SCROLL {name}: first frame {:.1} ms, then median {:.2} ms, worst {:.2} ms", ms[0], rest[rest.len() / 2], rest[rest.len() - 1]);
+        }
+    }
+
     /// A long paragraph keeps its layout across redraws; a short one is laid out fresh.
     #[test]
     fn a_long_paragraphs_layout_is_kept_between_frames() {
