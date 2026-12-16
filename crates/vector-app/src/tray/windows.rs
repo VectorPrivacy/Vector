@@ -79,16 +79,23 @@ impl Backend for Tray {
 
 impl Drop for Tray {
     fn drop(&mut self) {
-        if let Some(s) = SHARED.with(|s| s.borrow_mut().take()) {
-            // SAFETY: removing the icon and window this tray made, on their thread.
-            unsafe {
-                let data = base(s.hwnd);
-                let _ = Shell_NotifyIconW(NIM_DELETE, &data);
-                if let Some(icon) = s.icon {
-                    let _ = DestroyIcon(icon);
-                }
-                let _ = DestroyWindow(s.hwnd);
+        // At exit, thread-locals go in no set order: SHARED may be gone already, having
+        // cleaned up after itself.
+        let shared = SHARED.try_with(|s| s.borrow_mut().take()).ok().flatten();
+        drop(shared);
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        // SAFETY: removing the icon and window this tray made, on their thread.
+        unsafe {
+            let data = base(self.hwnd);
+            let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+            if let Some(icon) = self.icon {
+                let _ = DestroyIcon(icon);
             }
+            let _ = DestroyWindow(self.hwnd);
         }
     }
 }
@@ -148,7 +155,7 @@ fn apply(s: &mut Shared) {
 }
 
 fn send(event: Event) {
-    SHARED.with(|s| {
+    let _ = SHARED.try_with(|s| {
         if let Some(s) = s.borrow().as_ref() {
             let _ = s.events.unbounded_send(event);
         }
@@ -157,7 +164,7 @@ fn send(event: Event) {
 
 /// The context menu at the click, answered before it returns.
 fn menu(hwnd: HWND, x: i32, y: i32) {
-    let Some(look) = SHARED.with(|s| s.borrow().as_ref().and_then(|s| s.look.clone())) else { return };
+    let Some(look) = SHARED.try_with(|s| s.borrow().as_ref().and_then(|s| s.look.clone())).ok().flatten() else { return };
     let wide = |t: &str| t.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (unread, open, quit) = (wide(&look.unread_line), wide(&look.open), wide(&look.quit));
     // SAFETY: a menu made, tracked and destroyed within this call, on the window's thread.
@@ -198,9 +205,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         return LRESULT(0);
     }
-    let restarted = SHARED.with(|s| s.borrow().as_ref().is_some_and(|s| s.taskbar_created != 0 && msg == s.taskbar_created));
+    // Messages can still arrive while the thread's locals are torn down at exit.
+    let restarted = SHARED
+        .try_with(|s| s.try_borrow().is_ok_and(|s| s.as_ref().is_some_and(|s| s.taskbar_created != 0 && msg == s.taskbar_created)))
+        .unwrap_or(false);
     if restarted || msg == WM_SETTINGCHANGE {
-        SHARED.with(|s| {
+        let _ = SHARED.try_with(|s| {
             if let Ok(mut s) = s.try_borrow_mut()
                 && let Some(s) = s.as_mut()
             {
