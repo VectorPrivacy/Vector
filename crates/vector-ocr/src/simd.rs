@@ -453,6 +453,31 @@ pub fn map2_op(o: &mut [f32], x: &[f32], y: &[f32], op: Bin) {
     by_op!(op, map2, o, x, y)
 }
 
+/// `a = a OP y`, elementwise, for an `a` nothing else reads.
+pub fn map2_in(a: &mut [f32], y: &[f32], op: Bin) {
+    let n = a.len().min(y.len());
+    let (ap, yp) = (a.as_mut_ptr(), y.as_ptr());
+    macro_rules! go {
+        ($fv:expr, $fs:expr) => {{
+            let mut i = 0;
+            while i + LANES <= n {
+                unsafe { v::st(ap.add(i), $fv(v::ld(ap.add(i)), v::ld(yp.add(i)))) };
+                i += LANES;
+            }
+            while i < n {
+                a[i] = $fs(a[i], y[i]);
+                i += 1;
+            }
+        }};
+    }
+    match op {
+        Bin::Add => go!(v::add, |p: f32, q: f32| p + q),
+        Bin::Sub => go!(v::sub, |p: f32, q: f32| p - q),
+        Bin::Mul => go!(v::mul, |p: f32, q: f32| p * q),
+        Bin::Div => go!(v::div, |p: f32, q: f32| p / q),
+    }
+}
+
 /// `o = x OP c`, elementwise against a scalar.
 pub fn map1c_op(o: &mut [f32], x: &[f32], c: f32, op: Bin) {
     by_op!(op, map1c, o, x, c)

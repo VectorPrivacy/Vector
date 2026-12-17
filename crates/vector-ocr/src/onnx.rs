@@ -79,6 +79,12 @@ impl Data {
             _ => panic!("expected f32 tensor"),
         }
     }
+    fn f_mut(&mut self) -> &mut [f32] {
+        match self {
+            Data::F(v) => v,
+            _ => panic!("expected f32 tensor"),
+        }
+    }
     fn i(&self) -> &[i64] {
         match self {
             Data::I(v) => v,
@@ -820,10 +826,29 @@ impl Graph {
                 }
                 Op::Add | Op::Sub | Op::Mul | Op::Div => {
                     let b0 = ins[1] as usize;
-                    let (x, y) = (self.f_at(in0, &vals), self.f_at(b0, &vals));
                     let (xs, ys) = (shape_of(in0, &vals), shape_of(b0, &vals));
-                    let (os, v) = broadcast2(x, &xs, y, &ys, node.op, node.epi);
-                    Tensor::f32(os, v)
+                    // The first operand's last reader writes the result over it.
+                    if node.epi != 4
+                        && xs == ys
+                        && in0 != b0
+                        && uses[in0] == 1
+                        && in0 as u32 != self.input
+                        && matches!(self.slots[in0], Slot::Dyn)
+                    {
+                        let mut t = vals[in0].take().expect("dead tensor");
+                        let bin = match node.op {
+                            Op::Add => crate::simd::Bin::Add,
+                            Op::Sub => crate::simd::Bin::Sub,
+                            Op::Mul => crate::simd::Bin::Mul,
+                            _ => crate::simd::Bin::Div,
+                        };
+                        crate::simd::map2_in(t.data.f_mut(), self.f_at(b0, &vals), bin);
+                        t
+                    } else {
+                        let (x, y) = (self.f_at(in0, &vals), self.f_at(b0, &vals));
+                        let (os, v) = broadcast2(x, &xs, y, &ys, node.op, node.epi);
+                        Tensor::f32(os, v)
+                    }
                 }
                 Op::Pow => {
                     let b0 = ins[1] as usize;
@@ -1344,14 +1369,14 @@ impl Graph {
             for &i in ins {
                 if i != NONE {
                     uses[i as usize] -= 1;
-                    if uses[i as usize] == 0 && i != self.input {
+                    if uses[i as usize] == 0 {
                         vals[i as usize] = None;
                     }
                 }
             }
             if node.skip != NONE {
                 uses[node.skip as usize] -= 1;
-                if uses[node.skip as usize] == 0 && node.skip != self.input {
+                if uses[node.skip as usize] == 0 {
                     vals[node.skip as usize] = None;
                 }
             }

@@ -29,52 +29,19 @@ pub struct Rgb {
     pub px: Vec<u8>,
 }
 
-impl Rgb {
-    #[inline]
-    fn at_clamped(&self, x: isize, y: isize) -> [u8; 3] {
-        let x = x.clamp(0, self.w as isize - 1) as usize;
-        let y = y.clamp(0, self.h as isize - 1) as usize;
-        let i = (y * self.w + x) * 3;
-        [self.px[i], self.px[i + 1], self.px[i + 2]]
-    }
-
-    /// Bilinear resize, matching `cv2.resize(..., INTER_LINEAR)`.
-    pub fn resize(&self, nw: usize, nh: usize) -> Rgb {
-        if nw == self.w && nh == self.h {
-            return self.clone();
-        }
-        let mut px = vec![0u8; nw * nh * 3];
-        let sx = self.w as f32 / nw as f32;
-        let sy = self.h as f32 / nh as f32;
-        for y in 0..nh {
-            let fy = (y as f32 + 0.5) * sy - 0.5;
-            let y0 = fy.floor() as isize;
-            let ty = fy - y0 as f32;
-            for x in 0..nw {
-                let fx = (x as f32 + 0.5) * sx - 0.5;
-                let x0 = fx.floor() as isize;
-                let tx = fx - x0 as f32;
-                let a = self.at_clamped(x0, y0);
-                let b = self.at_clamped(x0 + 1, y0);
-                let c = self.at_clamped(x0, y0 + 1);
-                let d = self.at_clamped(x0 + 1, y0 + 1);
-                let o = (y * nw + x) * 3;
-                for k in 0..3 {
-                    let top = a[k] as f32 + (b[k] as f32 - a[k] as f32) * tx;
-                    let bot = c[k] as f32 + (d[k] as f32 - c[k] as f32) * tx;
-                    px[o + k] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
-                }
-            }
-        }
-        Rgb { w: nw, h: nh, px }
-    }
+/// Anything the pipeline can sample pixels from: an image, or one scaled on the fly.
+trait Pix {
+    fn width(&self) -> usize;
+    fn height(&self) -> usize;
+    fn at_clamped(&self, x: isize, y: isize) -> [u8; 3];
 
     /// A rectangular crop, for taking a second look at one line.
     fn subimage(&self, x0: usize, y0: usize, w: usize, h: usize) -> Rgb {
         let mut px = Vec::with_capacity(w * h * 3);
         for y in y0..y0 + h {
-            let i = (y * self.w + x0) * 3;
-            px.extend_from_slice(&self.px[i..i + w * 3]);
+            for x in x0..x0 + w {
+                px.extend_from_slice(&self.at_clamped(x as isize, y as isize));
+            }
         }
         Rgb { w, h, px }
     }
@@ -120,6 +87,96 @@ impl Rgb {
             }
         }
         (px, ow)
+    }
+}
+
+impl Pix for Rgb {
+    fn width(&self) -> usize {
+        self.w
+    }
+    fn height(&self) -> usize {
+        self.h
+    }
+    #[inline]
+    fn at_clamped(&self, x: isize, y: isize) -> [u8; 3] {
+        let x = x.clamp(0, self.w as isize - 1) as usize;
+        let y = y.clamp(0, self.h as isize - 1) as usize;
+        let i = (y * self.w + x) * 3;
+        [self.px[i], self.px[i + 1], self.px[i + 2]]
+    }
+}
+
+/// `src` bilinearly scaled to `w` x `h`, computed per sampled pixel: the upscaled copy of a
+/// large screenshot would otherwise be tens of megabytes held for the whole read.
+struct Scaled<'a> {
+    src: &'a Rgb,
+    w: usize,
+    h: usize,
+}
+
+impl Pix for Scaled<'_> {
+    fn width(&self) -> usize {
+        self.w
+    }
+    fn height(&self) -> usize {
+        self.h
+    }
+    fn at_clamped(&self, x: isize, y: isize) -> [u8; 3] {
+        if self.w == self.src.w && self.h == self.src.h {
+            return self.src.at_clamped(x, y);
+        }
+        let x = x.clamp(0, self.w as isize - 1) as usize;
+        let y = y.clamp(0, self.h as isize - 1) as usize;
+        let (fx, fy) = axis(x, self.src.w as f32 / self.w as f32, y, self.src.h as f32 / self.h as f32);
+        bilinear(self.src, fx, fy)
+    }
+}
+
+/// Source coordinates of output pixel (x, y) for scale factors (sx, sy): pixel centres line up.
+#[inline]
+fn axis(x: usize, sx: f32, y: usize, sy: f32) -> (f32, f32) {
+    ((x as f32 + 0.5) * sx - 0.5, (y as f32 + 0.5) * sy - 0.5)
+}
+
+/// The image at fractional index (fx, fy), edges clamped.
+#[inline]
+fn bilinear<P: Pix + ?Sized>(p: &P, fx: f32, fy: f32) -> [u8; 3] {
+    let (x0, y0) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - x0, fy - y0);
+    let (x0, y0) = (x0 as isize, y0 as isize);
+    let a = p.at_clamped(x0, y0);
+    let b = p.at_clamped(x0 + 1, y0);
+    let c = p.at_clamped(x0, y0 + 1);
+    let d = p.at_clamped(x0 + 1, y0 + 1);
+    let mut o = [0u8; 3];
+    for k in 0..3 {
+        let top = a[k] as f32 + (b[k] as f32 - a[k] as f32) * tx;
+        let bot = c[k] as f32 + (d[k] as f32 - c[k] as f32) * tx;
+        o[k] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
+    }
+    o
+}
+
+fn resize_from<P: Pix + ?Sized>(p: &P, nw: usize, nh: usize) -> Rgb {
+    let mut px = vec![0u8; nw * nh * 3];
+    let sx = p.width() as f32 / nw as f32;
+    let sy = p.height() as f32 / nh as f32;
+    for y in 0..nh {
+        for x in 0..nw {
+            let (fx, fy) = axis(x, sx, y, sy);
+            px[(y * nw + x) * 3..][..3].copy_from_slice(&bilinear(p, fx, fy));
+        }
+    }
+    Rgb { w: nw, h: nh, px }
+}
+
+impl Rgb {
+    /// Bilinear resize, matching `cv2.resize(..., INTER_LINEAR)`.
+    pub fn resize(&self, nw: usize, nh: usize) -> Rgb {
+        if nw == self.w && nh == self.h {
+            return self.clone();
+        }
+        resize_from(self, nw, nh)
     }
 }
 
@@ -402,13 +459,13 @@ impl Box {
 }
 
 /// Detect text lines. Returns boxes in image pixels, already unclipped.
-pub fn detect(det: &Graph, img: &Rgb, thresh: f32, box_thresh: f32, unclip: f32) -> Vec<Box> {
+fn detect(det: &Graph, img: &dyn Pix, thresh: f32, box_thresh: f32, unclip: f32) -> Vec<Box> {
     // Resize so the long side is <= 960 and both sides are multiples of 32.
-    let (iw, ih) = (img.w, img.h);
+    let (iw, ih) = (img.width(), img.height());
     let ratio = if iw.max(ih) > 960 { 960.0 / iw.max(ih) as f32 } else { 1.0 };
     let nh = ((ih as f32 * ratio).round() as usize / 32 * 32).max(32);
     let nw = ((iw as f32 * ratio).round() as usize / 32 * 32).max(32);
-    let small = img.resize(nw, nh);
+    let small = resize_from(img, nw, nh);
     let x = Tensor::f32(vec![1, 3, nh, nw], to_chw(&small.px, nw, nh));
     let out = det.run(x);
     let prob = out.as_f32();
@@ -602,16 +659,17 @@ fn upscale_factor(heights: &[f32]) -> f32 {
 /// points on the real-world corpus (10.4% -> 7.7%); on clean renders it is
 /// mildly negative, because the extra bilinear pass blurs an image that was
 /// already big enough.
-pub fn detect_auto(det: &Graph, img: &Rgb) -> (Rgb, Vec<Box>) {
+fn detect_auto<'a>(det: &Graph, img: &'a Rgb) -> (Scaled<'a>, Vec<Box>) {
+    let same = Scaled { src: img, w: img.w, h: img.h };
     let boxes = detect(det, img, DET_THRESH, BOX_THRESH, UNCLIP_RATIO);
     if boxes.is_empty() {
-        return (img.clone(), boxes);
+        return (same, boxes);
     }
     // The unclipped box is padded, so the glyph height is roughly 0.6 of it.
     let hs: Vec<f32> = boxes.iter().map(|b| b.h() * 0.6).collect();
     let f = upscale_factor(&hs);
     if f <= 1.05 {
-        return (img.clone(), boxes);
+        return (same, boxes);
     }
     // Bilinear, not cubic. PaddleOCR asks cv2 for INTER_CUBIC here and we
     // tried matching it: on the rendered synthetic set cubic is clearly
@@ -620,10 +678,11 @@ pub fn detect_auto(det: &Graph, img: &Rgb) -> (Rgb, Vec<Box>) {
     // photograph's soft edges turns the Twitter logo into an "O" at 0.57
     // confidence, which is above the junk filter. The real images are the
     // ones that matter, so this stays bilinear.
-    let big = img.resize(
-        (img.w as f32 * f).round() as usize,
-        (img.h as f32 * f).round() as usize,
-    );
+    let big = Scaled {
+        src: img,
+        w: (img.w as f32 * f).round() as usize,
+        h: (img.h as f32 * f).round() as usize,
+    };
     let boxes = detect(det, &big, DET_THRESH, BOX_THRESH, UNCLIP_RATIO);
     (big, boxes)
 }
@@ -866,7 +925,7 @@ pub fn recognize(img: &Rgb, det: &Graph, rec: &Graph) -> TextResult {
 
     // One recognizer run over `src` at box `bx`. Split out so the retry below
     // can feed it a different crop of the same line.
-    let decode = |src: &Rgb, bx: &Box| -> (Vec<Char>, usize) {
+    let decode = |src: &dyn Pix, bx: &Box| -> (Vec<Char>, usize) {
         let (strip, sw) = src.crop_quad(bx, 48);
         let x = Tensor::f32(vec![1, 3, 48, sw], to_chw_rec(&strip, sw, 48));
         let out = rec.run(x);
@@ -1090,6 +1149,21 @@ mod tests {
         let c = ctc(&q, t_len, classes);
         let got: Vec<&str> = c.iter().map(|c| CHARSET[c.class]).collect();
         assert_eq!(got, vec!["p", "x"]);
+    }
+
+    #[test]
+    fn a_scaled_view_reads_the_pixels_a_resize_makes() {
+        let px: Vec<u8> = (0..7 * 5 * 3).map(|i| (i * 37 % 251) as u8).collect();
+        let src = Rgb { w: 7, h: 5, px };
+        for (nw, nh) in [(16, 11), (9, 5), (3, 2)] {
+            let real = src.resize(nw, nh);
+            let view = Scaled { src: &src, w: nw, h: nh };
+            for y in 0..nh {
+                for x in 0..nw {
+                    assert_eq!(view.at_clamped(x as isize, y as isize), real.at_clamped(x as isize, y as isize));
+                }
+            }
+        }
     }
 
     #[test]
