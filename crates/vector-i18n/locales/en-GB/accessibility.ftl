@@ -19,4 +19,5 @@ settings-motion-autoplay-held = Reduce Motion is on, so animated pictures stay s
 settings-group-text-size = Text Size
 settings-ui-zoom = Interface Zoom
 settings-chat-text = Chat Text Size
+# $n is a whole number: a zoom or text size, shown as a percentage.
 settings-percent = { $n }%
