@@ -430,6 +430,13 @@ impl DirectXRenderer {
             _ => [0.0f32; 4],
         }, scene)?;
         self.upload_scene_buffers(scene)?;
+        if gpui::hitch::counting()
+            && let Some(resources) = &self.resources
+        {
+            let size = gpui::size(gpui::ScaledPixels(resources.viewport.Width), gpui::ScaledPixels(resources.viewport.Height));
+            // The target is cleared and redrawn whole.
+            gpui::draw_stats::fill(scene.fill(size), 1.);
+        }
 
         let annotation = self
             .devices

@@ -359,22 +359,29 @@ impl VectorApp {
                 out.push(measure("chats", at, budget));
             }
 
-            // A timeline flung up through its history and back, a step every half frame.
+            // A timeline flung up through its history and back, a step every frame.
             if let Some(id) = plan.fling.clone() {
                 stage!();
                 step!(|app, window, cx| app.open_chat(id, window, cx));
                 pause(cx, 1500).await;
                 let at = begin();
-                let step_ms = (budget / 2.).max(2.);
-                for dy in [-36f32, 36.] {
+                // One step a drawn frame: a timer's own tick (15.6 ms on Windows) would set the gaps.
+                for dy in [-72f32, 72.] {
                     let until = Instant::now() + Duration::from_secs(3);
                     while Instant::now() < until {
-                        cx.background_executor().timer(Duration::from_secs_f64(step_ms / 1e3)).await;
-                        step!(|app, _w, cx| {
+                        let (tx, rx) = futures::channel::oneshot::channel();
+                        step!(|app, window, cx| {
                             app.timeline.scroll_by(px(dy));
                             // As a finger's scroll: the timeline moves, nothing else changes.
                             crate::pane::notify_keyed(&app.panes.timeline, cx);
+                            window.on_next_frame(move |_, _| {
+                                let _ = tx.send(());
+                            });
                         });
+                        // A window that isn't drawing must not hold the benchmark.
+                        let stall = cx.background_executor().timer(Duration::from_millis(250));
+                        futures::pin_mut!(stall);
+                        futures::future::select(rx, stall).await;
                     }
                 }
                 out.push(measure("fling", at, budget));

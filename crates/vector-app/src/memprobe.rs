@@ -115,7 +115,24 @@ pub fn mem() -> serde_json::Value {
     serde_json::json!({ "wasm": mb(linear), "js": js.map(mb) })
 }
 
-#[cfg(not(any(target_os = "macos", target_family = "wasm")))]
+/// Windows: private working set is Task Manager's "Memory" column; `private` there is the commit.
+#[cfg(windows)]
+pub fn mem() -> serde_json::Value {
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let mut c = PROCESS_MEMORY_COUNTERS_EX2 { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
+    // SAFETY: `c` is the EX2 layout and `cb` says so; the pseudo-handle needs no close.
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS, c.cb) }.is_ok();
+    let mb = |b: usize| (b as f64 / 1048576. * 10.).round() / 10.;
+    serde_json::json!({
+        "ok": ok,
+        "private": mb(c.PrivateUsage),
+        "dirty": mb(c.PrivateWorkingSetSize),
+        "rss": mb(c.WorkingSetSize),
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_family = "wasm", windows)))]
 pub fn mem() -> serde_json::Value {
     let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     let kb = |key: &str| rollup.lines().filter(|l| l.starts_with(key)).filter_map(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()).sum::<f64>();
@@ -136,7 +153,7 @@ fn gpu() -> serde_json::Value {
     serde_json::json!({ "atlas": mb(atlas), "paths": mb(paths) })
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android", target_family = "wasm")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android", target_family = "wasm", windows)))]
 fn gpu() -> serde_json::Value {
     serde_json::Value::Null
 }
