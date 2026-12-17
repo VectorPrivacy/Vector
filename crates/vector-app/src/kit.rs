@@ -2817,7 +2817,7 @@ pub fn context_menu(
             .child(
                 gpui::anchored()
                     .anchor(if gpui::layout_rtl() { gpui::Anchor::TopRight } else { gpui::Anchor::TopLeft })
-                    .position(at)
+                    .position(gpui::point(at.x, at.y.max(px(crate::ui::CHROME_H + 8.))))
                     .snap_to_window_with_margin(px(8.))
                     // `.context-menu.is-visible`: down from 4px above, fading in over 0.12 s.
                     .child(rise(SharedString::from(format!("ctx-in-{:?}", at)), list, 120, (0., -4., 1.), css_ease())),
