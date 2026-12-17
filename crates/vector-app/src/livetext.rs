@@ -407,12 +407,11 @@ fn line_behind(boxes: &[Rect], r: &Rect) -> Option<Rect> {
 }
 
 /// Whether this build can read a picture's text.
-pub const SUPPORTED: bool = cfg!(not(target_family = "wasm"));
+pub const SUPPORTED: bool = true;
 
 /// The words in a picture's first frame (BGRA, as the renderer holds it), at most [`OCR_MAX`] a
 /// side, with the size they are in. Blocking: CPU-bound, 80-300 ms on a desktop core. None while
 /// Vector Vision's models are not on the device.
-#[cfg(not(target_family = "wasm"))]
 pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
     let (w, h) = (w as usize, h as usize);
     if w < 8 || h < 8 || bgra.len() < w * h * 4 {
@@ -441,55 +440,37 @@ pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
     Some((result, (ow as u32, oh as u32)))
 }
 
-#[cfg(target_family = "wasm")]
-pub fn read(_: &[u8], _: u32, _: u32) -> Option<(TextResult, (u32, u32))> {
-    None
-}
-
 /// Whether Vector Vision's models are on the device.
 pub fn ready() -> bool {
-    #[cfg(not(target_family = "wasm"))]
-    return crate::backend::vision::ready();
-    #[cfg(target_family = "wasm")]
-    false
+    crate::backend::vision::ready()
 }
 
 /// Starts setting Vector Vision up when it is not.
 pub fn setup() {
-    #[cfg(not(target_family = "wasm"))]
     crate::backend::vision::ensure();
 }
 
 /// Whether the last setup failed and is waiting to be tried again.
 pub fn setup_failed() -> bool {
-    #[cfg(not(target_family = "wasm"))]
-    return crate::backend::vision::failed();
-    #[cfg(target_family = "wasm")]
-    true
+    crate::backend::vision::failed()
 }
 
 /// How far Vector Vision's setup has got, 0 to 1000, while it runs.
 pub fn setting_up() -> Option<u32> {
-    #[cfg(not(target_family = "wasm"))]
-    return crate::backend::vision::downloading();
-    #[cfg(target_family = "wasm")]
-    None
+    crate::backend::vision::downloading()
 }
 
 /// How long the engine stays loaded after its last read, before the tradeoffs scale it.
 pub const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 
-#[cfg(not(target_family = "wasm"))]
 struct Held {
     engine: Arc<ocr::Engine>,
     used: web_time::Instant,
 }
 
-#[cfg(not(target_family = "wasm"))]
 static HELD: std::sync::Mutex<Option<Held>> = std::sync::Mutex::new(None);
 
 /// The engine, mapped from the models on first use and kept until [`unload_if_idle`] drops it.
-#[cfg(not(target_family = "wasm"))]
 fn engine() -> Option<Arc<ocr::Engine>> {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     if held.is_none() {
@@ -501,17 +482,15 @@ fn engine() -> Option<Arc<ocr::Engine>> {
 }
 
 /// Drops the engine, its maps and its worker threads once nothing has read for `idle`.
-#[cfg(not(target_family = "wasm"))]
 pub fn unload_if_idle(idle: std::time::Duration) {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     if held.as_ref().is_some_and(|h| h.used.elapsed() >= idle) {
         *held = None;
         ocr::release_workers();
+        #[cfg(target_family = "wasm")]
+        crate::backend::vision::release();
     }
 }
-
-#[cfg(target_family = "wasm")]
-pub fn unload_if_idle(_: std::time::Duration) {}
 
 #[cfg(test)]
 mod tests {
