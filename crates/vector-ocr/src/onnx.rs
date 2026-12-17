@@ -28,7 +28,6 @@ pub const NONE: u32 = u32::MAX;
 enum Op {
     Conv = 0,
     ConvTranspose = 1,
-    BatchNormalization = 2,
     Add = 3,
     Sub = 4,
     Mul = 5,
@@ -61,8 +60,9 @@ enum Op {
 }
 
 fn op_of(v: u8) -> Op {
-    assert!(v <= 27, "unknown opcode {v}");
-    // Safe: Op is a contiguous #[repr(u8)] enum covering the file opcodes.
+    // 2 was BatchNormalization, which the converter folds into its Conv.
+    assert!(v <= 27 && v != 2, "unknown opcode {v}");
+    // Safe: Op is a #[repr(u8)] enum holding every file opcode in 0..=27 but 2.
     unsafe { std::mem::transmute::<u8, Op>(v) }
 }
 
@@ -114,9 +114,6 @@ fn zeroed_f32(n: usize) -> Vec<f32> {
 impl Tensor {
     pub fn f32(shape: Vec<usize>, v: Vec<f32>) -> Tensor {
         Tensor { shape, data: Data::F(v) }
-    }
-    pub fn from_f32(shape: &[usize], v: &[f32]) -> Tensor {
-        Tensor { shape: shape.to_vec(), data: Data::F(v.to_vec()) }
     }
     pub fn as_f32(&self) -> &[f32] {
         self.data.f()
@@ -899,7 +896,7 @@ impl Graph {
                     // without touching its arithmetic. The squeeze-and-excite
                     // blocks in the detector have 8..64 channels over
                     // 10k-170k elements each.
-                    let threads = if is_nested() { 1 } else { n_threads().min(planes) };
+                    let threads = n_threads().min(planes);
                     if threads <= 1 || planes * hw < 65_536 {
                         for nc in 0..planes {
                             let s: f32 = x[nc * hw..nc * hw + hw].iter().sum();
@@ -1341,7 +1338,6 @@ impl Graph {
                         Tensor::f32(xs, self.f_at(in0, &vals).to_vec())
                     }
                 }
-                Op::BatchNormalization => panic!("BatchNormalization should be folded away"),
             };
 
             vals[node.out as usize] = Some(result);
@@ -1484,23 +1480,6 @@ fn raws(parts: &mut [&mut [f32]]) -> Vec<RawSlice> {
     parts.iter_mut().map(|p| RawSlice(p.as_mut_ptr(), p.len())).collect()
 }
 
-thread_local! {
-    /// Set on a thread that is already one of a full set of workers (one per
-    /// line of the page). Such a thread has no cores to spare and must run
-    /// its graph serially: a job handed to the pool from every line at once
-    /// is 16 x 16 jobs queued behind one another.
-    static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Mark this thread as already saturating the machine.
-pub fn set_nested(on: bool) {
-    NESTED.with(|c| c.set(on));
-}
-
-fn is_nested() -> bool {
-    NESTED.with(|c| c.get())
-}
-
 static POOL: std::sync::Mutex<Option<std::sync::Arc<Pool>>> = std::sync::Mutex::new(None);
 
 fn pool() -> std::sync::Arc<Pool> {
@@ -1525,11 +1504,7 @@ fn par_planes(
     // small convolutions per text line and most of them are below that line:
     // splitting a 15us convolution across 16 threads costs more than it saves.
     let total = count * work_per_plane;
-    let threads = if is_nested() {
-        1
-    } else {
-        n_threads().min(count).min(total / 300_000).max(1)
-    };
+    let threads = n_threads().min(count).min(total / 300_000).max(1);
     if threads <= 1 {
         for i in 0..count {
             f(i, &mut out[i * plane_len..(i + 1) * plane_len]);
@@ -1555,7 +1530,7 @@ fn par_fill(out: &mut [f32], f: impl Fn(usize, &mut [f32]) + Sync) {
     let len = out.len();
     // A job costs ~2us to hand over, so only split when there is enough work
     // to pay for it. 64k floats per thread is roughly break-even.
-    let threads = if is_nested() { 1 } else { n_threads().min(len / 65536) }.max(1);
+    let threads = n_threads().min(len / 65536).max(1);
     if threads <= 1 {
         f(0, out);
         return;
@@ -1715,7 +1690,7 @@ fn broadcast2(
         // Same rule as par_fill: 64k floats of work per thread before it is
         // worth handing a job over (a handover is ~2us, and a squeeze gate
         // over 512 channels is under a microsecond of arithmetic).
-        let threads = if is_nested() { 1 } else { n_threads().min(n / 65_536) }.max(1);
+        let threads = n_threads().min(n / 65_536).max(1);
         if threads <= 1 {
             for i in 0..nb {
                 gate_block(
@@ -1907,7 +1882,7 @@ fn conv(
         // Every position of the plane is independent, so when there are fewer
         // channel blocks than threads the plane is cut as well: the detector
         // opens with `m=8` — two blocks — over 168,960 positions.
-        let threads = if is_nested() { 1 } else { n_threads() };
+        let threads = n_threads();
         let work = cg * plane * ocblk;
         let mut pchunks = 1usize;
         if threads > blocks && plane >= 8 * crate::simd::PAD_LANES && work * blocks / 300_000 >= threads
@@ -2004,7 +1979,7 @@ fn conv(
         // than threads — the detector's 24-channel 3x3 convs are six — the
         // rows are cut too, or most of the machine sits idle. Six blocks on
         // sixteen cores was the whole reason the detector was the slow half.
-        let threads = if is_nested() { 1 } else { n_threads() };
+        let threads = n_threads();
         let work = cg * kh * kw * plane * ocblk;
         let mut rowchunks = 1usize;
         if threads > blocks && oh > 1 && work * blocks / 300_000 >= threads {
@@ -2339,7 +2314,6 @@ mod tests {
         let m = crate::Model::copy(&std::fs::read(std::path::Path::new(&dir).join(name)).ok()?).ok()?;
         Some(Box::leak(Box::new(m)).bytes)
     }
-
 
     #[test]
     fn both_graphs_load() {

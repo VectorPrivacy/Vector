@@ -1,8 +1,9 @@
 //! A self-contained OCR engine. No dependencies.
 //!
 //! Pipeline: image -> line detection -> line recognition -> layout (chars,
-//! words, lines, blocks). Plain Rust, no dependencies; the detector and
-//! recognizer graphs are compiled in.
+//! words, lines, blocks). Plain Rust, no dependencies; one model pair,
+//! PP-OCRv3's detector and English recognizer, read from `.tgnn` v2 files
+//! the caller supplies.
 
 pub mod layout;
 pub mod onnx;
@@ -70,107 +71,15 @@ impl Engine {
     /// This is the call an app makes. It is CPU-bound and takes 80-300 ms on a
     /// desktop core for a chat screenshot up to a 2400x1600 photo, so run it
     /// off the UI thread. There is no cancellation: the call returns when it
-    /// returns.
+    /// returns. The caller owns orientation: an EXIF rotation the decoder did
+    /// not apply is read as it is.
     pub fn recognize(&self, img: &ppocr::Rgb) -> TextResult {
         ppocr::recognize(img, &self.det, &self.rec)
-    }
-
-    /// The same thing from the bytes a window toolkit already has: 8-bit RGBA
-    /// row-major, `w * h * 4` long. Alpha is ignored — a screenshot's
-    /// transparent background is treated as whatever colour it carries.
-    ///
-    /// The caller owns orientation: an image straight off a phone is usually
-    /// rotated by an EXIF tag that the decoder did not apply, and this engine
-    /// reads what it is given.
-    pub fn recognize_rgba(&self, w: usize, h: usize, rgba: &[u8]) -> TextResult {
-        debug_assert_eq!(rgba.len(), w * h * 4);
-        self.recognize(&ppocr::Rgb::from_rgba(w, h, rgba))
-    }
-
-    pub fn detect(&self, img: &ppocr::Rgb) -> Vec<ppocr::Box> {
-        ppocr::detect_auto(&self.det, img).1
     }
 }
 
 /// Lets the shared worker threads exit; call once the last engine is dropped.
 pub use onnx::release_workers;
-
-/// A grayscale image, 8 bits per pixel, row-major.
-#[derive(Clone, Debug)]
-pub struct Gray {
-    pub w: usize,
-    pub h: usize,
-    pub px: Vec<u8>,
-}
-
-impl Gray {
-    pub fn new(w: usize, h: usize) -> Self {
-        Self { w, h, px: vec![0; w * h] }
-    }
-
-    pub fn from_rgba(w: usize, h: usize, rgba: &[u8]) -> Self {
-        debug_assert_eq!(rgba.len(), w * h * 4);
-        let mut px = Vec::with_capacity(w * h);
-        for c in rgba.chunks_exact(4) {
-            // Rec. 601 luma, integer weights. Alpha is ignored: we want the ink,
-            // not the compositing.
-            let y = (77 * c[0] as u32 + 150 * c[1] as u32 + 29 * c[2] as u32) >> 8;
-            px.push(y as u8);
-        }
-        Self { w, h, px }
-    }
-
-    #[inline]
-    pub fn at(&self, x: usize, y: usize) -> u8 {
-        self.px[y * self.w + x]
-    }
-
-    #[inline]
-    pub fn at_clamped(&self, x: isize, y: isize) -> u8 {
-        let x = x.clamp(0, self.w as isize - 1) as usize;
-        let y = y.clamp(0, self.h as isize - 1) as usize;
-        self.px[y * self.w + x]
-    }
-
-    /// Bilinear resize. Used to bring a detection crop to a fixed height.
-    pub fn resize(&self, nw: usize, nh: usize) -> Self {
-        if nw == self.w && nh == self.h {
-            return self.clone();
-        }
-        let mut out = vec![0u8; nw * nh];
-        let sx = self.w as f32 / nw as f32;
-        let sy = self.h as f32 / nh as f32;
-        for y in 0..nh {
-            let fy = (y as f32 + 0.5) * sy - 0.5;
-            let y0 = fy.floor() as isize;
-            let ty = fy - y0 as f32;
-            for x in 0..nw {
-                let fx = (x as f32 + 0.5) * sx - 0.5;
-                let x0 = fx.floor() as isize;
-                let tx = fx - x0 as f32;
-                let a = self.at_clamped(x0, y0) as f32;
-                let b = self.at_clamped(x0 + 1, y0) as f32;
-                let c = self.at_clamped(x0, y0 + 1) as f32;
-                let d = self.at_clamped(x0 + 1, y0 + 1) as f32;
-                let top = a + (b - a) * tx;
-                let bot = c + (d - c) * tx;
-                out[y * nw + x] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
-            }
-        }
-        Self { w: nw, h: nh, px: out }
-    }
-
-    /// Crop with clamping at the edges (so a box that overhangs is fine).
-    pub fn crop(&self, x0: isize, y0: isize, w: usize, h: usize) -> Self {
-        let mut px = Vec::with_capacity(w * h);
-        for y in 0..h {
-            for x in 0..w {
-                px.push(self.at_clamped(x0 + x as isize, y0 + y as isize));
-            }
-        }
-        Self { w, h, px }
-    }
-}
 
 /// A rectangle in image pixels. Half-open: `[x0, x1) x [y0, y1)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,10 +93,6 @@ pub struct Rect {
 impl Rect {
     pub fn new(x0: f32, y0: f32, x1: f32, y1: f32) -> Self {
         Self { x0, y0, x1, y1 }
-    }
-
-    pub fn from_xywh(x: f32, y: f32, w: f32, h: f32) -> Self {
-        Self { x0: x, y0: y, x1: x + w, y1: y + h }
     }
 
     pub fn w(&self) -> f32 {
@@ -213,10 +118,6 @@ impl Rect {
             x1: self.x1.max(o.x1),
             y1: self.y1.max(o.y1),
         }
-    }
-
-    pub fn intersects(&self, o: &Rect) -> bool {
-        self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
     }
 
     /// Vertical overlap of two rects, in pixels.

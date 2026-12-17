@@ -19,7 +19,7 @@
 
 use crate::layout::{self, TextResult};
 use crate::onnx::{Graph, Tensor};
-use crate::{Gray, Rect};
+use crate::Rect;
 
 /// 3 bytes per pixel, row-major.
 #[derive(Clone)]
@@ -30,24 +30,6 @@ pub struct Rgb {
 }
 
 impl Rgb {
-    pub fn from_rgba(w: usize, h: usize, rgba: &[u8]) -> Rgb {
-        let mut px = Vec::with_capacity(w * h * 3);
-        for c in rgba.chunks_exact(4) {
-            px.extend_from_slice(&c[..3]);
-        }
-        Rgb { w, h, px }
-    }
-
-    pub fn from_gray(g: &Gray) -> Rgb {
-        let mut px = Vec::with_capacity(g.w * g.h * 3);
-        for &v in &g.px {
-            px.push(v);
-            px.push(v);
-            px.push(v);
-        }
-        Rgb { w: g.w, h: g.h, px }
-    }
-
     #[inline]
     fn at_clamped(&self, x: isize, y: isize) -> [u8; 3] {
         let x = x.clamp(0, self.w as isize - 1) as usize;
@@ -1108,13 +1090,6 @@ mod tests {
         let c = ctc(&q, t_len, classes);
         let got: Vec<&str> = c.iter().map(|c| CHARSET[c.class]).collect();
         assert_eq!(got, vec!["p", "x"]);
-    }
-
-    #[test]
-    fn rgb_from_gray_is_grey() {
-        let g = Gray { w: 2, h: 1, px: vec![10, 200] };
-        let r = Rgb::from_gray(&g);
-        assert_eq!(r.px, vec![10, 10, 10, 200, 200, 200]);
     }
 
     #[test]

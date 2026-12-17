@@ -301,7 +301,6 @@ fn avx2() -> bool {
     *F.get_or_init(|| {
         std::is_x86_feature_detected!("avx2")
             && std::is_x86_feature_detected!("fma")
-            && std::env::var("OCR_AVX2").map(|v| v != "0").unwrap_or(true)
     })
 }
 
