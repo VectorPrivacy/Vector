@@ -1075,16 +1075,16 @@ fn body(
         (14., 19.6, white_a(0.88), 8)
     };
     let text: String = e.text.chars().take(4000).collect();
-    let clamped = lines(&text, size) > max;
+    let clamped = lines(&text, crate::scale::chat_f(size)) > max;
     let ex = expand.clone();
     let el = div()
         .id(SharedString::from(format!("{key}-text")))
         .relative()
-        .max_h(px(lh * max as f32))
+        .max_h(crate::scale::chat_px(lh * max as f32))
         .overflow_hidden()
         .when(clamped, |d| {
             d.cursor_pointer()
-                .fade_out(gpui::Edges { bottom: px(lh * max as f32 * 0.35), ..Default::default() })
+                .fade_out(gpui::Edges { bottom: crate::scale::chat_px(lh * max as f32 * 0.35), ..Default::default() })
                 .on_click(move |_, w, cx| ex(w, cx))
         })
         .child(rich(
@@ -1777,7 +1777,7 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                 let t: String = e.text.chars().take(600).collect();
                 Some(
                     div()
-                        .max_h(px(18.2 * 3.))
+                        .max_h(crate::scale::chat_px(18.2 * 3.))
                         .overflow_hidden()
                         .child(rich(
                             env,

@@ -115,12 +115,21 @@ fn apply(cx: &mut App) {
     gpui::set_hover_ease(std::time::Duration::from_millis(if reduced() { 0 } else { 150 }));
 }
 
+/// The universalaccess defaults key is absent until the switch is first touched, and sandboxed
+/// reads of it can fail; AppKit's answer is always there.
 #[cfg(target_os = "macos")]
 fn system_reduces() -> bool {
-    std::process::Command::new("defaults")
-        .args(["read", "com.apple.universalaccess", "reduceMotion"])
-        .output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{class, msg_send};
+    // SAFETY: class methods and a BOOL property of NSWorkspace, which exists in every AppKit.
+    unsafe {
+        let ws: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+        if ws.is_null() {
+            return false;
+        }
+        let on: Bool = msg_send![ws, accessibilityDisplayShouldReduceMotion];
+        on.as_bool()
+    }
 }
 
 #[cfg(windows)]

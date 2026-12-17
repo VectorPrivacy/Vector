@@ -443,7 +443,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         });
     if !description.is_empty() {
         use crate::inline::{Atom, Kind, Look};
-        let look = Look::new(crate::theme::RUBIK, 13., 18.2, white_a(0.7));
+        let look = Look::chat(crate::theme::RUBIK, 13., 18.2, white_a(0.7));
         let mut atoms = Vec::with_capacity(lines.len() * 2);
         for (i, l) in lines.into_iter().enumerate() {
             if i > 0 {

@@ -830,6 +830,12 @@ pub enum PlatformInput {
 impl PlatformInput {
     /// The event with every window position taken from the platform's points into the window's
     /// zoomed ones: the window lays out in `1 / zoom` as many points as the platform draws.
+    /// The event as the platform would send it to a window zoomed by `zoom`: for synthetic
+    /// input written in the window's own points.
+    pub fn as_platform(self, zoom: f32) -> Self {
+        if zoom == 1. { self } else { self.unzoomed(1. / zoom) }
+    }
+
     pub(crate) fn unzoomed(mut self, zoom: f32) -> Self {
         let un = |p: Point<Pixels>| point(p.x / zoom, p.y / zoom);
         match &mut self {

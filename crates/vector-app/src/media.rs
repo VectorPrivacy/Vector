@@ -147,6 +147,7 @@ struct Want {
     ext: String,
     max: (u32, u32),
     still: bool,
+    plays: u32,
 }
 
 /// A link card's video playing inside the window, below its drawing.
@@ -190,6 +191,8 @@ pub struct Media {
     /// Downloads stopped part-way with their bytes kept on disk, by attachment id: (bytes, total).
     pub paused: HashMap<String, (u64, Option<u64>)>,
     wants: Vec<Want>,
+    /// Counts `forget_pictures`: a decode begun before the last one lands nothing.
+    plays: u32,
     /// Downloads the renderer asks the app to start: (msg id, attachment id).
     pub auto_queue: Vec<(String, String)>,
     /// Attachments that came without a size and asked their server for it, once a session.
@@ -423,6 +426,7 @@ impl Media {
             ext: ext.to_ascii_lowercase(),
             max,
             still: still || !crate::motion::gifs(),
+            plays: self.plays,
         });
         Slot::Loading
     }
@@ -589,6 +593,7 @@ impl Media {
     /// now say: a still held while autoplay was off must not outlive switching it on. The
     /// pictures are returned for the window to drop.
     pub fn forget_pictures(&mut self) -> Vec<Arc<RenderImage>> {
+        self.plays = self.plays.wrapping_add(1);
         let mut out = Vec::new();
         self.images.retain(|_, s| match s {
             Slot::Ready { image, .. } => {
@@ -779,7 +784,14 @@ fn decode_slots() -> Arc<tokio::sync::Semaphore> {
 }
 
 /// Start the decodes the last render asked for; the app repaints as each lands.
-fn land(m: &mut Media, key: String, decoded: Option<Picture>) {
+fn land(m: &mut Media, key: String, plays: u32, decoded: Option<Picture>) {
+    // Decoded as the autoplay settings were: the next sight asks again.
+    if plays != m.plays {
+        if matches!(m.images.get(&key), Some(Slot::Loading)) {
+            m.images.remove(&key);
+        }
+        return;
+    }
     match decoded {
         Some(Picture::Held(image, iw, ih)) => {
             m.images.insert(key, Slot::Ready { image: Arc::new(image), w: iw, h: ih });
@@ -837,7 +849,7 @@ pub fn pump<V: 'static>(
             let (media, app) = (media.clone(), app.clone());
             cx.wait_in_hold(move |cx, deadline| {
                 if let Some(decoded) = crate::kit::recv_until(&mut rx, deadline) {
-                    land(&mut media.borrow_mut(), w.key, decoded);
+                    land(&mut media.borrow_mut(), w.key, w.plays, decoded);
                     if let Some(app) = app.upgrade() {
                         cx.notify(app.entity_id());
                     }
@@ -845,7 +857,7 @@ pub fn pump<V: 'static>(
                 }
                 cx.spawn(async move |cx| {
                     let decoded = rx.await.ok().flatten();
-                    land(&mut media.borrow_mut(), w.key, decoded);
+                    land(&mut media.borrow_mut(), w.key, w.plays, decoded);
                     app.update(cx, |_, cx| cx.notify()).ok();
                 })
                 .detach();
@@ -895,7 +907,7 @@ pub fn pump<V: 'static>(
                 }
                 None => None,
             };
-            land(&mut media.borrow_mut(), w.key, decoded);
+            land(&mut media.borrow_mut(), w.key, w.plays, decoded);
             app.update(cx, |_, cx| cx.notify()).ok();
         })
         .detach();
@@ -911,6 +923,7 @@ pub fn pump<V: 'static>(
         };
         let rx =
             live.then(|| crate::backend::run(crate::backend::images::emoji(src.clone(), icon)));
+        let plays = media.borrow().plays;
         cx.spawn(async move |cx| {
             let res = match rx {
                 Some(rx) => rx.await.unwrap_or_else(|_| Err(crate::t::emoji_why_cancelled().into())),
@@ -949,7 +962,11 @@ pub fn pump<V: 'static>(
             };
             {
                 let mut m = media.borrow_mut();
-                m.custom.insert(url, state);
+                if plays == m.plays {
+                    m.custom.insert(url, state);
+                } else {
+                    m.custom.remove(&url);
+                }
                 m.pressed = true;
             }
             app.update(cx, |_, cx| cx.notify()).ok();
@@ -965,6 +982,7 @@ pub fn pump<V: 'static>(
         let rx = local
             .is_none()
             .then(|| crate::backend::run(crate::backend::inline::image(url.clone())));
+        let plays = media.borrow().plays;
         cx.spawn(async move |cx| {
             let bytes = match (rx, local) {
                 (Some(rx), _) => rx.await.ok().flatten(),
@@ -1008,7 +1026,11 @@ pub fn pump<V: 'static>(
                 // off screen kept its last frame there for its new stream to replace.
                 let ready = matches!(m.linked.get(&url), Some(Linked::Ready { .. }));
                 let restarts = matches!(decoded, Some(Picture::Stream(_))) && !m.streams.contains_key(&url);
-                if !ready || restarts {
+                if plays != m.plays {
+                    if matches!(m.linked.get(&url), Some(Linked::Loading(_))) {
+                        m.linked.remove(&url);
+                    }
+                } else if !ready || restarts {
                     m.land_linked(url.clone(), decoded);
                 }
                 m.linked_settled.push(url);

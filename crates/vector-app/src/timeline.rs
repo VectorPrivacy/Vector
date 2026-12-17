@@ -427,7 +427,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .left_0()
                     .right(px(16.))
                     .text_center()
-                    .text_size(crate::scale::chat_px(10.))
+                    // The gutter keeps its width: past 140% the stamp would spill out of it.
+                    .text_size(px(crate::scale::chat_f(10.).min(14.)))
                     .line_height(crate::scale::chat_px(21.))
                     .text_color(white_a(0.4))
                     .whitespace_nowrap()
@@ -609,7 +610,7 @@ fn hidden_toggle(ctx: &Ctx, m: &Message, why: data::Hidden, label: SharedString,
                 .cursor_pointer()
                 .italic()
                 .font_family(RUBIK)
-                .text_size(px(15.))
+                .text_size(crate::scale::chat_px(15.))
                 .line_height(crate::scale::chat_px(21.))
                 .text_color(white_a(0.3))
                 .on_click(move |_, w, cx| act(&id, on.clone(), w, cx))
@@ -921,9 +922,9 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_x(px(4.))
-        .text_size(px(13.))
-        .line_height(px(21.))
+        .gap_x(crate::scale::chat_px(4.))
+        .text_size(crate::scale::chat_px(13.))
+        .line_height(crate::scale::chat_px(21.))
         .italic()
         .text_color(white_a(0.45))
         .child(
@@ -945,8 +946,8 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(avatar(ctx.store, &bot, 15.))
-                    .child(accent(div().id("bot-name").max_w(px(22. * 7.)).truncate().child(ctx.store.name(&bot))))
+                    .child(avatar(ctx.store, &bot, crate::scale::chat_f(15.)))
+                    .child(accent(div().id("bot-name").max_w(crate::scale::chat_px(22. * 7.)).truncate().child(ctx.store.name(&bot))))
                     .on_click(to(bot.clone())),
             )
         })
@@ -1838,7 +1839,7 @@ pub fn timeout_mark(store: &Store, community: Option<&str>, npub: &str) -> Optio
         div()
             .id(SharedString::from(format!("to:{npub}")))
             .flex_shrink_0()
-            .child(svg().path("icons/clock-snooze.svg").size(px(14.)).text_color(c(DANGER)))
+            .child(svg().path("icons/clock-snooze.svg").size(crate::scale::chat_px(14.)).text_color(c(DANGER)))
             .tooltip(crate::kit::countdown_tip(t.until, store.now_ms() / 1000, |left| {
                 if left > 0 { crate::t::member_timeout_ends(countdown(left as u64)).into() } else { crate::t::member_timeout_ending().into() }
             }))
@@ -2183,7 +2184,7 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             .text_size(crate::scale::chat_px(13.))
             .line_height(crate::scale::chat_px(16.9))
             .child(elbow)
-            .child(avatar(ctx.store, &npub, 16.))
+            .child(avatar(ctx.store, &npub, crate::scale::chat_f(16.)))
             .child(
                 div()
                     .flex_shrink_0()

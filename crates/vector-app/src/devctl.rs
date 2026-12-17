@@ -29,6 +29,9 @@
 //!   look between them: the left button down, moved with it held, then up
 //! - `dev:drop:<channel|category>:<id>:<before|after|into>:<target id>`: a sidebar drop, as a drag lands it
 //! - `dev:leave`: the pointer leaves the window, as the platform reports it
+//! - `dev:select:<id>=<value>`: a Settings select's pick or switch, as the page makes it (`ui-zoom=150`,
+//!   `autoplay_gifs=false`)
+//! - `dev:animate:<1|0>`: animate pictures while the window is in the background, for checks
 //! - `dev:device:<key>=<value>`: set a device preference (`ws_nav=navbar` turns the Main Menu off)
 //! - `dev:wheel:<x>,<y>,<dy>[,<n>]`: scroll what is under the point (positive is down), `n` times in one gesture, a final `1` landing a finger first
 //! - `dev:chatlist`: the chat list's scroll position and the archive row's state
@@ -273,6 +276,12 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 cx.notify();
             }
         }
+        "animate" => window.set_animate_unfocused(rest != "0"),
+        "select" => {
+            if let Some((id, value)) = rest.split_once('=') {
+                app.dev_select(id, value, window, cx);
+            }
+        }
         "unread" => {
             if let Some((chat, msg)) = rest.split_once(':') {
                 app.dev_mark_unread(chat.to_string(), msg.to_string(), cx);
@@ -502,7 +511,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             }
             later(window, cx, move |window, cx| {
                 for e in events {
-                    window.dispatch_event(e, cx);
+                    dispatch(window, e, cx);
                 }
             });
         }
@@ -522,7 +531,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             };
             later(window, cx, move |window, cx| {
                 for e in events {
-                    window.dispatch_event(e, cx);
+                    dispatch(window, e, cx);
                 }
             });
         }
@@ -544,7 +553,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             events.push(PlatformInput::MouseUp(MouseUpEvent { button: left, position: point(px(x2), px(y2)), click_count: 1, ..Default::default() }));
             later(window, cx, move |window, cx| {
                 for e in events {
-                    window.dispatch_event(e, cx);
+                    dispatch(window, e, cx);
                 }
             });
         }
@@ -556,7 +565,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             };
             let at = point(px(x), px(y));
             later(window, cx, move |window, cx| {
-                window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }), cx);
+                dispatch(window, PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }), cx);
                 pan(window, cx, at, dy, count as u32);
             });
         }
@@ -571,7 +580,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "leave" => later(window, cx, |window, cx| {
             // Just past the right edge, where macOS reports a pointer that has left.
             let position = point(window.viewport_size().width + px(1.), window.mouse_position().y);
-            window.dispatch_event(PlatformInput::MouseExited(MouseExitEvent { position, pressed_button: None, modifiers: Modifiers::default() }), cx);
+            dispatch(window, PlatformInput::MouseExited(MouseExitEvent { position, pressed_button: None, modifiers: Modifiers::default() }), cx);
         }),
         "type" => {
             let text = rest.to_string();
@@ -616,7 +625,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
 /// Input dispatched once the app's own update has ended, as the platform's would be.
 fn pan(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, dy: f32, left: u32) {
     let step = ScrollEvent { position: at, delta: ScrollDelta::Pixels(point(px(0.), px(dy))), ..Default::default() };
-    window.dispatch_event(PlatformInput::Scroll(step), cx);
+    dispatch(window, PlatformInput::Scroll(step), cx);
     if left > 1 {
         window.on_next_frame(move |window, cx| pan(window, cx, at, dy, left - 1));
     }
@@ -662,4 +671,9 @@ fn shot(_: &str) -> serde_json::Value {
 #[cfg(target_os = "android")]
 fn shot(_: &str) -> serde_json::Value {
     json!({ "error": "on Android, capture with adb exec-out screencap" })
+}
+
+/// Feeds synthetic input written in window points, as the platform would deliver it.
+fn dispatch(window: &mut Window, e: PlatformInput, cx: &mut gpui::App) -> gpui::DispatchEventResult {
+    window.dispatch_event(e.as_platform(gpui::ui_zoom()), cx)
 }

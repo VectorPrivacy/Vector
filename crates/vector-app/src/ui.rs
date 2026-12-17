@@ -12872,7 +12872,7 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
         Row::Date { label, time } => divider(
             div()
                 .flex()
-                .text_size(px(12.))
+                .text_size(crate::scale::chat_px(12.))
                 .text_color(c(TEXT))
                 .child(crate::kit::run_text(
                     &t::day_divider(label.as_str(), time.as_str()),
@@ -12885,14 +12885,14 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
             // letter-spacing: 0.08em, which GPUI text has no property for.
             crate::kit::gapped(&t::chat_unread_divider().to_uppercase(), 0.88)
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(11.))
+                .text_size(crate::scale::chat_px(11.))
                 .text_color(c(ACCENT)),
             crate::theme::ta(crate::theme::ACCENT, 0.6),
             1.,
         ),
         Row::Notice(text) => div()
             .pb(px(20.))
-            .child(divider(div().text_size(px(12.)).text_color(c(TEXT)).child(text.clone()), white_a(0.1), 0.7))
+            .child(divider(div().text_size(crate::scale::chat_px(12.)).text_color(c(TEXT)).child(text.clone()), white_a(0.1), 0.7))
             .into_any_element(),
         Row::System { index, count } => system_row(ctx, *index, *count),
         Row::Message { index, first, run, shown } => {
@@ -12945,7 +12945,7 @@ fn system_row(ctx: &timeline::Ctx, index: usize, count: u32) -> AnyElement {
         .group(group.clone())
         .flex()
         .items_center()
-        .text_size(px(12.))
+        .text_size(crate::scale::chat_px(12.))
         .text_color(c(TEXT))
         .cursor_pointer()
         .on_click(open)
@@ -12954,7 +12954,7 @@ fn system_row(ctx: &timeline::Ctx, index: usize, count: u32) -> AnyElement {
             div()
                 .relative()
                 .mr(px(5.))
-                .child(crate::ui::avatar(ctx.store, &line.npub, 16.))
+                .child(crate::ui::avatar(ctx.store, &line.npub, crate::scale::chat_f(16.)))
                 .child(crate::kit::anchor(ctx.anchors, key)),
         )
         .child(div().flex().items_center().keep_ltr().children(crate::kit::visual(crate::kit::runs(&text)).into_iter().enumerate().map(|(i, (run, strong))| {
@@ -12985,12 +12985,12 @@ fn xdc_info_row(ctx: &timeline::Ctx, index: usize, info: &vector_core::xdc_state
         .id(SharedString::from(format!("xdc-info-{}", m.id)))
         .flex()
         .items_center()
-        .max_w(px(480.))
-        .text_size(px(12.))
+        .max_w(crate::scale::chat_px(480.))
+        .text_size(crate::scale::chat_px(12.))
         .text_color(c(TEXT))
         .cursor_pointer()
         .on_click(open)
-        .when(!author.is_empty(), |d| d.child(div().mr(px(5.)).child(crate::ui::avatar(ctx.store, &author, 16.))))
+        .when(!author.is_empty(), |d| d.child(div().mr(px(5.)).child(crate::ui::avatar(ctx.store, &author, crate::scale::chat_f(16.)))))
         .child(div().truncate().child(m.content.clone()));
     divider(label, white_a(0.1), 0.7)
 }
@@ -13003,7 +13003,7 @@ fn divider(label: impl IntoElement, line: gpui::Hsla, opacity: f32) -> AnyElemen
         .py(px(10.))
         .child(
             div()
-                .h(px(24.))
+                .min_h(crate::scale::chat_px(24.))
                 .flex()
                 .items_center()
                 .gap(px(12.))
@@ -25071,6 +25071,24 @@ impl VectorApp {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.show_model(crate::model3d::Src::File(path), &ext, name, None, String::new(), String::new(), window, cx);
+    }
+
+    /// A Settings select's pick, through the page's own handler; Settings stays as it was.
+    #[cfg(feature = "devctl")]
+    pub(crate) fn dev_select(&mut self, id: &str, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let opened = self.settings.is_none();
+        if opened {
+            self.open_settings("appearance", window, cx);
+        }
+        let (id, value): (&'static str, &'static str) = (Box::leak(id.into()), Box::leak(value.into()));
+        let act = match value {
+            "true" | "false" if crate::settings::toggle_of(id).is_some() => crate::settings::Act::Toggle(id, value == "true"),
+            _ => crate::settings::Act::Pick(id, value),
+        };
+        self.settings_act(act, window, cx);
+        if opened {
+            self.settings = None;
+        }
     }
 
     pub(crate) fn dev_open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {

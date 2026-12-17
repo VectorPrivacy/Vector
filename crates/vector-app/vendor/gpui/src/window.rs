@@ -2004,9 +2004,13 @@ impl App {
             return;
         }
         UI_ZOOM.store(zoom.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        for handle in self.windows() {
-            handle.update(self, |_, window, cx| window.bounds_changed(cx)).ok();
-        }
+        // Deferred: a caller inside a window's update holds that window, which can't be updated
+        // again until it returns.
+        self.defer(|cx| {
+            for handle in cx.windows() {
+                handle.update(cx, |_, window, cx| window.bounds_changed(cx)).ok();
+            }
+        });
     }
 }
 
@@ -9932,8 +9936,9 @@ impl Window {
                         modifiers: Modifiers::default(),
                         click_count: 1,
                     });
-                    self.dispatch_event(mouse_down, cx);
-                    self.dispatch_event(mouse_up, cx);
+                    let zoom = ui_zoom();
+                    self.dispatch_event(mouse_down.as_platform(zoom), cx);
+                    self.dispatch_event(mouse_up.as_platform(zoom), cx);
                 }
             }
             accesskit::Action::Focus => {

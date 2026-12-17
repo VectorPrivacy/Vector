@@ -2696,11 +2696,14 @@ impl PlatformInputHandler {
             .ok();
     }
 
+    // The platform side of these speaks the platform's points, which a zoomed window lays out
+    // `1 / zoom` as many of.
     pub fn bounds_for_range(&mut self, range_utf16: Range<usize>) -> Option<Bounds<Pixels>> {
         self.cx
             .update(|window, cx| self.handler.bounds_for_range(range_utf16, window, cx))
             .ok()
             .flatten()
+            .map(zoomed)
     }
 
     pub fn selection_bounds_for_range(&mut self, range_utf16: Range<usize>) -> Vec<Bounds<Pixels>> {
@@ -2710,6 +2713,9 @@ impl PlatformInputHandler {
                     .selection_bounds_for_range(range_utf16, window, cx)
             })
             .unwrap_or_default()
+            .into_iter()
+            .map(zoomed)
+            .collect()
     }
 
     #[allow(dead_code)]
@@ -2774,6 +2780,8 @@ impl PlatformInputHandler {
 
     #[allow(unused)]
     pub fn character_index_for_point(&mut self, point: Point<Pixels>) -> Option<usize> {
+        let z = crate::ui_zoom();
+        let point = crate::point(point.x / z, point.y / z);
         self.cx
             .update(|window, cx| self.handler.character_index_for_point(point, window, cx))
             .ok()
@@ -4652,4 +4660,13 @@ mod tests {
     fn test_window_button_layout_parse_all_invalid() {
         assert!(WindowButtonLayout::parse("asdfghjkl").is_err());
     }
+}
+
+/// Window points as the platform's: a zoomed window draws each `zoom` times as large.
+fn zoomed(b: Bounds<Pixels>) -> Bounds<Pixels> {
+    let z = crate::ui_zoom();
+    if z == 1. {
+        return b;
+    }
+    Bounds::new(crate::point(b.origin.x * z, b.origin.y * z), crate::size(b.size.width * z, b.size.height * z))
 }
