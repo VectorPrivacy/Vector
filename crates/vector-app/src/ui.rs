@@ -3889,8 +3889,7 @@ impl VectorApp {
     }
 
     fn copy_logs(&mut self, cx: &mut Context<Self>) {
-        let log = backend::default_data_dir().join("vector.log");
-        match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {
+        match crate::applog::read() {
             Some(text) => {
                 let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
@@ -12082,6 +12081,8 @@ impl VectorApp {
                 };
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
+                // A row built at another zoom or text size is another row.
+                (crate::scale::chat(), crate::scale::zoom_bits()).hash(&mut h);
                 let mut key = 0;
                 match row {
                     Row::Message { index, first, run, shown } => {

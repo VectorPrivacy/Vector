@@ -560,7 +560,7 @@ fn btn(
         .items_center()
         .rounded(px(8.))
         .border_1()
-        .text_size(px(12.))
+        .text_size(crate::scale::chat_px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
         .map(|d| {
@@ -675,8 +675,8 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
         .child(
             crate::kit::spaced_wrap(eyebrow.to_uppercase(), 0.9)
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(10.))
-                .line_height(px(14.))
+                .text_size(crate::scale::chat_px(10.))
+                .line_height(crate::scale::chat_px(14.))
                 .text_color(white_a(0.45)),
         );
 
@@ -703,15 +703,15 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
                 col.child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(14.))
-                        .line_height(px(19.6))
+                        .text_size(crate::scale::chat_px(14.))
+                        .line_height(crate::scale::chat_px(19.6))
                         .text_color(white_a(0.6))
                         .child(t::embed_failed()),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(15.4))
+                        .text_size(crate::scale::chat_px(11.))
+                        .line_height(crate::scale::chat_px(15.4))
                         .text_color(white_a(0.45))
                         .child(err),
                 )
@@ -766,8 +766,8 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
                     .border_color(white_a(0.18))
                     .rounded(px(8.))
                     .bg(white_a(0.03))
-                    .text_size(px(12.))
-                    .line_height(px(16.8))
+                    .text_size(crate::scale::chat_px(12.))
+                    .line_height(crate::scale::chat_px(16.8))
                     .cursor_pointer()
                     .on_click(move |_, w, cx| {
                         cx.stop_propagation();
@@ -831,8 +831,8 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
                 .children(e.title.clone().map(|t| title(t)))
                 .children(e.summary.clone().map(|s| {
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(16.8))
+                        .text_size(crate::scale::chat_px(12.))
+                        .line_height(crate::scale::chat_px(16.8))
                         .text_color(white_a(0.6))
                         .line_clamp(3)
                         .text_ellipsis()
@@ -908,8 +908,8 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
 fn title(t: String) -> gpui::Div {
     div()
         .font_weight(FontWeight::BOLD)
-        .text_size(px(15.))
-        .line_height(px(19.5))
+        .text_size(crate::scale::chat_px(15.))
+        .line_height(crate::scale::chat_px(19.5))
         .text_color(c(0xffffff))
         .child(t)
 }
@@ -948,7 +948,7 @@ fn author(env: &Env, e: &Embed, key: &str, send: &Send) -> AnyElement {
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(13.))
+                        .text_size(crate::scale::chat_px(13.))
                         .line_height(px(if env.modal { 24. } else { 18.2 }))
                         .text_color(c(0xffffff))
                         .child(env.store.name(&e.author)),
@@ -960,7 +960,7 @@ fn author(env: &Env, e: &Embed, key: &str, send: &Send) -> AnyElement {
             d.child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(11.))
+                    .text_size(crate::scale::chat_px(11.))
                     .line_height(px(if env.modal { 24. } else { 15.4 }))
                     .text_color(white_a(0.45))
                     .child(crate::data::time_ago(env.store.now_ms(), at * 1000)),
@@ -1092,7 +1092,7 @@ fn body(
             &text,
             &e.emoji,
             key,
-            Look::new(RUBIK, size, lh, color),
+            Look::chat(RUBIK, size, lh, color),
             None,
         ))
         .into_any_element();
@@ -1273,7 +1273,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 .justify_center()
                 .map(|d| match (loading, failed.is_some()) {
                     (Some(p), _) => d.child(crate::attachments::spinner(39., 3.3, 1., if p > 0 { p as f32 / 100. } else { 0.25 }, white_a(0.15), c(PRIMARY))),
-                    (None, true) => d.child(div().text_size(px(22.)).line_height(px(22.)).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child("!")),
+                    (None, true) => d.child(div().text_size(crate::scale::chat_px(22.)).line_height(crate::scale::chat_px(22.)).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child("!")),
                     _ => d.child(svg().path("icons/play.svg").size(px(26.)).text_color(c(0xffffff))),
                 }),
         )
@@ -1290,8 +1290,8 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 .rounded(px(6.))
                 .bg(ca(0, 0, 0, 0.72))
                 .text_color(c(0xffb4b4))
-                .text_size(px(11.))
-                .line_height(px(14.3))
+                .text_size(crate::scale::chat_px(11.))
+                .line_height(crate::scale::chat_px(14.3))
                 .text_center()
                 .child(t::embed_video_failed())
         }))
@@ -1305,8 +1305,8 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 .rounded(px(6.))
                 .bg(ca(0, 0, 0, 0.72))
                 .text_color(c(0xffffff))
-                .text_size(px(11.))
-                .line_height(px(14.3))
+                .text_size(crate::scale::chat_px(11.))
+                .line_height(crate::scale::chat_px(14.3))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(b)
         }));
@@ -1382,7 +1382,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
             .rounded(px(10.))
             .bg(ca(0, 0, 0, 0.72))
             .text_color(c(0xffffff))
-            .text_size(px(12.))
+            .text_size(crate::scale::chat_px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(format!("+{}", all.len() - MEDIA_SHOWN))
     });
@@ -1463,8 +1463,8 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
             pad_first(div()).child(
                 crate::kit::spaced_wrap(t::embed_reposted_by(name).to_uppercase(), 0.9)
                     .font_weight(FontWeight::BOLD)
-                    .text_size(px(10.))
-                    .line_height(px(14.))
+                    .text_size(crate::scale::chat_px(10.))
+                    .line_height(crate::scale::chat_px(14.))
                     .text_color(white_a(0.45)),
             ),
         );
@@ -1489,8 +1489,8 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
                 .border_color(white_a(0.18))
                 .rounded(px(8.))
                 .bg(white_a(0.03))
-                .text_size(px(12.))
-                .line_height(px(16.8))
+                .text_size(crate::scale::chat_px(12.))
+                .line_height(crate::scale::chat_px(16.8))
                 .cursor_pointer()
                 .on_click(move |_, w, cx| s(Act::Reveal(String::new()), w, cx))
                 .child(div().min_w_0().text_color(c(0xffffff)).child(
@@ -1542,8 +1542,8 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
             col = col.child(
                 div()
                     .font_weight(FontWeight::BOLD)
-                    .text_size(px(22.))
-                    .line_height(px(27.5))
+                    .text_size(crate::scale::chat_px(22.))
+                    .line_height(crate::scale::chat_px(27.5))
                     .text_color(c(0xffffff))
                     .child(t.clone()),
             );
@@ -1551,8 +1551,8 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
         if let Some(s) = e.summary.clone().filter(|_| article) {
             col = col.child(
                 div()
-                    .text_size(px(14.))
-                    .line_height(px(20.3))
+                    .text_size(crate::scale::chat_px(14.))
+                    .line_height(crate::scale::chat_px(20.3))
                     .text_color(white_a(0.6))
                     .child(s),
             );
@@ -1571,7 +1571,7 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
                 &strip(&e.text),
                 &e.emoji,
                 &key,
-                Look::new(RUBIK, 15., 23.25, white_a(0.9)),
+                Look::chat(RUBIK, 15., 23.25, white_a(0.9)),
                 gap,
             )));
         }
@@ -1717,16 +1717,16 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
         .child(
             crate::kit::spaced(label.to_uppercase(), 0.9)
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(10.))
-                .line_height(px(24.))
+                .text_size(crate::scale::chat_px(10.))
+                .line_height(crate::scale::chat_px(24.))
                 .text_color(white_a(0.45)),
         );
     match (&state, e) {
         (State::Failed(err, _), _) => {
             col = col.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::scale::chat_px(11.))
+                    .line_height(crate::scale::chat_px(15.4))
                     .text_color(white_a(0.45))
                     .child(err.clone()),
             )
@@ -1762,8 +1762,8 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                 Some(
                     div()
                         .italic()
-                        .text_size(px(13.))
-                        .line_height(px(18.2))
+                        .text_size(crate::scale::chat_px(13.))
+                        .line_height(crate::scale::chat_px(18.2))
                         .text_color(white_a(0.5))
                         .child(
                             match e.content_warning.as_deref().filter(|w| !w.is_empty()) {
@@ -1784,7 +1784,7 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                             &t,
                             &e.emoji,
                             &format!("{key}-qt"),
-                            Look::new(RUBIK, 13., 18.2, white_a(0.75)),
+                            Look::chat(RUBIK, 13., 18.2, white_a(0.75)),
                             None,
                         ))
                         .into_any_element(),
@@ -1818,7 +1818,7 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                                 .children(e.title.clone().map(|t| {
                                     div()
                                         .font_weight(FontWeight::BOLD)
-                                        .text_size(px(13.))
+                                        .text_size(crate::scale::chat_px(13.))
                                         .text_color(c(0xffffff))
                                         .child(t)
                                 }))

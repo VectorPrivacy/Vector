@@ -548,6 +548,13 @@ pub mod whisper {
     use std::sync::Mutex;
     use wasm_bindgen::prelude::*;
 
+    /// Whisper writes a non-speech sound as `[Applause]`, `(banging)` or `*dog barks*`.
+    pub fn is_sound_tag(text: &str) -> bool {
+        let t = text.trim().trim_end_matches(['.', '!']);
+        let wrapped = |open: char, close: char| t.len() > 2 && t.starts_with(open) && t.ends_with(close) && !t[1..t.len() - 1].contains([open, close]);
+        wrapped('[', ']') || wrapped('(', ')') || wrapped('*', '*') || t.starts_with('♪') || t.starts_with('♫')
+    }
+
     #[derive(serde::Deserialize, Clone)]
     pub struct TranscriptionSection {
         pub text: String,

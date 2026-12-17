@@ -463,8 +463,7 @@ const RCARD_PAD_TO: usize = 8;
 /// each `idx(8) ‖ ChaCha20-Poly1305(view key)` under that member's conversation key.
 pub fn rcard_body(cid: &str, dot: bool, generation: u32, view: &ViewKey, relays: &[String], members: &[ConversationKey]) -> Vec<u8> {
     use rand::seq::SliceRandom;
-    let mut salt = [0u8; 16];
-    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut salt);
+    let salt: [u8; 16] = rand::Rng::gen(&mut rand::rngs::OsRng);
     let padded = members.len().div_ceil(RCARD_PAD_TO).max(1) * RCARD_PAD_TO;
     let mut entries: Vec<[u8; ENTRY_LEN]> = Vec::with_capacity(padded);
     for ck in members {
