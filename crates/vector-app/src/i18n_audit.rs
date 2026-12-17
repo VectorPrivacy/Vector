@@ -10,12 +10,28 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Where the next top-level module built only for tests starts: `#[cfg(test)]`, or
+/// `#[cfg(all(test, …))]`, which narrows it further and still never ships.
+fn test_module(src: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(i) = src[from..].find("\n#[cfg(").map(|i| from + i) {
+        let mut lines = src[i + 1..].lines();
+        let attr = lines.next().unwrap_or("");
+        let gated = attr == "#[cfg(test)]" || attr.starts_with("#[cfg(all(test, ");
+        if gated && lines.next().is_some_and(|l| l.starts_with("mod ") && l.ends_with('{')) {
+            return Some(i);
+        }
+        from = i + 1;
+    }
+    None
+}
+
 /// `(line, literal)` for each string literal in shipping code, comments and tests left out.
 pub fn literals(src: &str) -> Vec<(usize, String)> {
     // A top-level test module ends at the first unindented `}` after it.
     let mut kept = String::with_capacity(src.len());
     let mut rest = src;
-    while let Some(i) = rest.find("\n#[cfg(test)]\nmod ").filter(|i| rest[i + 19..].lines().next().is_some_and(|l| l.ends_with('{'))) {
+    while let Some(i) = test_module(rest) {
         kept.push_str(&rest[..i]);
         let after = &rest[i + 1..];
         let end = after.find("\n}\n").map_or(after.len(), |e| e + 3);
@@ -347,5 +363,12 @@ mod tests {
         assert!(!is_prose("(ZIIIIIIII)V") && !is_prose("(I[Ljava/lang/String;)Z") && is_prose("(Beta)") && is_prose("(BETA)"));
         assert!(is_prose(r"\u{a0}Emoji{}") && is_prose(r"Using\u{a0}") && is_prose(r"\u{a0}with"));
         assert!(!is_prose(r"{url}\n{}") && !is_prose(r"\u{0}small") && !is_prose(r"vector-app\n"));
+    }
+
+    #[test]
+    fn i18n_audit_skips_modules_built_only_for_tests() {
+        let src = "x(\"Save\");\n#[cfg(all(test, target_os = \"linux\"))]\nmod t {\n    x(\"Test label\");\n}\n#[cfg(any(test, feature = \"bench\"))]\nmod b {\n    x(\"Ships here\");\n}\n#[cfg(not(test))]\nmod n {\n    x(\"And here\");\n}\n";
+        let lits: Vec<(usize, String)> = literals(src);
+        assert_eq!(lits, vec![(1, "Save".into()), (6, "bench".into()), (8, "Ships here".into()), (12, "And here".into())]);
     }
 }

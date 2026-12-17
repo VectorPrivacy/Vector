@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3028 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (2994 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -64,7 +64,6 @@ crypto/chachapoly/mod.rs 1
 crypto/chachapoly/poly1305.rs 1
 crypto/chachapoly/tests.rs 3
 crypto/gate.rs 2
-crypto/guarded_key.rs 13
 crypto/guarded_key/attack.rs 7
 crypto/guarded_key/bench.rs 12
 crypto/guarded_key/fixtures.rs 13
@@ -110,8 +109,8 @@ i2p/sam.rs 25
 i2p/tests.rs 63
 image_prep.rs 12
 inbox_relays.rs 22
-lib.rs 176
-live_subs.rs 7
+lib.rs 160
+live_subs.rs 2
 macros.rs 8
 media/import.rs 14
 media/mod.rs 2
