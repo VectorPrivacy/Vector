@@ -11,6 +11,13 @@ vector_sdk = { path = "../vector-sdk" }
 tokio = { version = "1.49", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+vector-core = { path = "../vector-core", default-features = false }
+vector-push = { path = "../vector-push", features = ["vapid"] }
+nostr-sdk = "0.45.6"
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
+rand = "0.8"
+base64 = "0.22"
+futures-util = "0.3"
 
 [features]
 default = ["voice"]

@@ -427,9 +427,12 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     if entry.is_empty() {
         held.remove(from_npub);
     }
-    if let Err(e) = save(HELD_KEY, &held) {
-        crate::log_warn!("[Push] saving tickets: {}", e);
+    let count = held.get(from_npub).map_or(0, Vec::len);
+    match save(HELD_KEY, &held) {
+        Ok(()) => crate::log_info!("[Push] tickets from {}: {} device(s)", from_npub, count),
+        Err(e) => crate::log_warn!("[Push] saving tickets: {}", e),
     }
+    unticketed().lock().unwrap().remove(from_npub);
 }
 
 /// A DM reached `receiver_npub`: wake their devices, and hand them our own ticket if they
@@ -509,6 +512,12 @@ fn file_label(mime: &str) -> &'static str {
     }
 }
 
+/// Contacts already reported as holding none of our tickets, so each is logged once a session.
+struct Unticketed;
+fn unticketed() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Unticketed, _>()
+}
+
 async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
     let tickets: Vec<Ticket> = {
         let _g = lock().lock_owned().await;
@@ -516,9 +525,13 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
         held.get(receiver).cloned().unwrap_or_default()
     };
     if tickets.is_empty() {
+        if unticketed().lock().unwrap().insert(receiver.to_string()) {
+            crate::log_info!("[Push] no ticket from {}: their devices get no push from us", receiver);
+        }
         return;
     }
     let Some(client) = nostr_client() else { return };
+    crate::log_debug!("[Push] {} ticket(s) for {}", tickets.len(), receiver);
     for t in tickets {
         let event = match t.request(notice, ttl) {
             Ok(e) => e,

@@ -10,6 +10,7 @@ mod gap;
 mod gate;
 mod invite;
 mod presence;
+mod push;
 mod stress;
 #[cfg(feature = "voice")]
 mod voice;
@@ -191,6 +192,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "gate" => (["owner", "gate"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1200),
         "backlog" => (std::iter::once("owner".to_string()).chain((0..opts.bots).map(|i| format!("bot{i}"))).collect(), 7200),
         "presence" => (["a", "b", "c"].map(String::from).to_vec(), if opts.long { 1500 } else { 600 }),
+        "push" => (["phone", "friend"].map(String::from).to_vec(), 600),
         "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
         "components" => (["bot", "member"].map(String::from).to_vec(), 900),
         "stress" => (["bot", "bot2"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1800),
@@ -209,6 +211,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "backlog" => backlog::run(role, lab).await,
         "presence" => presence::run(role, lab).await,
         "invite" => invite::run(role, lab).await,
+        "push" => push::run(role, lab).await,
         "components" => components::run(role, lab).await,
         "stress" => stress::run(role, lab).await,
         _ => {}

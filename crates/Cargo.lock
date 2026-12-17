@@ -8358,9 +8358,16 @@ dependencies = [
 name = "vector-lab"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "nostr-sdk",
+ "p256",
+ "rand 0.8.6",
  "serde",
  "serde_json",
  "tokio",
+ "vector-core",
+ "vector-push",
  "vector_sdk",
 ]
 
