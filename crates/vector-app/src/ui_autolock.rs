@@ -77,7 +77,7 @@ impl VectorApp {
         }
         let eligible = self.live
             && matches!(self.screen, Screen::Main)
-            && vector_core::state::is_encryption_enabled_fast();
+            && crate::backend::security::has_credential();
         let cfg = if eligible { self.autolock } else { Config::default() };
         if !window.is_window_active() {
             self.away_input = gpui::last_input();

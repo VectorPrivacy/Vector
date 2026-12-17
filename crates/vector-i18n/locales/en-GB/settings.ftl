@@ -348,6 +348,7 @@ settings-private-keys-show = Show
 settings-auto-lock = Lock After
 settings-auto-lock-off = Off
 settings-auto-lock-needs-encryption = Turn on Local Encryption to auto-lock: Vector locks behind your PIN or password.
+settings-no-keystore = This system has no keychain, so your keys are stored unprotected. A PIN protects them.
 settings-lock-now = Lock Vector
 settings-lock-now-btn = Lock Now
 

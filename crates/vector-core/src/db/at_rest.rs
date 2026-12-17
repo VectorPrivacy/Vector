@@ -171,10 +171,7 @@ pub fn disable(
 
     // The biometric wrap holds the PRE-migration derived key — drop it in the
     // SAME transaction so no crash window can leave a stale wrap behind.
-    tx.execute(
-        "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-        [],
-    ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
+    super::settings::write_wrap_in_tx(&tx, None, None)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -332,20 +329,7 @@ pub fn enable(
     // is the account's sole credential, so it must land atomically with the
     // flags that lock the store to it. Otherwise drop any stale wrap (it
     // holds a pre-migration key) in the same transaction.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, Some(security_type), biometric_wrap)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -1562,20 +1546,7 @@ fn rekey_tx(
 
     // The wrap always moves with the key it protects, inside this transaction, so a crash can
     // never leave a wrap that holds a key the store no longer uses.
-    match wrap {
-        Wrap::Set(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        Wrap::Drop => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, security_type, match wrap { Wrap::Set(w) => Some(w), Wrap::Drop => None })?;
     if wipe {
         // The free pages still hold the old ciphertext; the post-sync maintenance pass
         // vacuums once this mark is gone.

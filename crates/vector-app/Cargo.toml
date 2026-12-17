@@ -221,7 +221,7 @@ objc2-video-toolbox = { version = "=0.3.2", default-features = false, features =
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"
 raw-window-handle = "0.6"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections"] }
 # The inline player's WebView2 composition controller, on the windows crate WebView2 binds.
 webview2-com = "0.39"
 windows62 = { package = "windows", version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
@@ -239,6 +239,8 @@ gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 x11rb = { version = "0.13", features = ["randr"] }
 zbus = { version = "5.19", features = ["blocking-api"] }
+# The Secret Service that holds passwordless accounts' keys; GPUI's own pin.
+oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876c6137ab300428c7b8d7c13", version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 zvariant = "5.15"
 libc = "0.2"
 # The windows' own device, which 3D models draw with too.

@@ -2070,7 +2070,7 @@ fn bg_toggle(hidden: bool, stacked: bool, vw: f32) -> gpui::Stateful<gpui::Div> 
 
 /// The login frame while the account is found on disk (`.lg-booting`): three dots that fade in
 /// after 0.35 s and pulse in turn. A first launch's language setup takes their place.
-pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, window: &mut Window) -> AnyElement {
+pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, protecting: Option<(u64, u64)>, window: &mut Window) -> AnyElement {
     let vw = f32::from(window.viewport_size().width);
     let wide = window.viewport_size().width >= px(900.);
     let stacked = vw <= 640.;
@@ -2101,7 +2101,21 @@ pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, wind
         .child(art(1.))
         .child(head(lock_w, lock_h))
         .child(
-            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().items_center().justify_center().children(dots),
+            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().gap(px(14.)).items_center().justify_center().children(dots).children(protecting.map(|(total, done)| {
+                let frac = if total > 0 { (done as f32 / total as f32).clamp(0., 1.) } else { 0. };
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(10.))
+                    .opacity(shown)
+                    .child(div().text_size(px(15.)).text_color(c(0xdddddd)).child(if total > 0 {
+                        t::login_protecting_at(done * 100 / total)
+                    } else {
+                        t::login_protecting()
+                    }))
+                    .child(div().w(px(220.)).h(px(4.)).rounded_full().bg(c(0x333333)).child(div().h_full().w(px(220. * frac)).rounded_full().bg(c(PRIMARY))))
+            })),
         )
         .children(setup.map(|s| {
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().items_center().justify_center().child(crate::langsetup::center(s, window))

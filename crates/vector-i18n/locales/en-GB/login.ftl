@@ -54,6 +54,15 @@ login-encrypting = Encrypting your keys...
 login-strengthening = Strengthening your encryption…
 # $percent is a whole number from 0 to 100.
 login-strengthening-at = Strengthening your encryption… { $percent }%
+login-protecting = Protecting your data on this device…
+# $percent is a whole number from 0 to 100.
+login-protecting-at = Protecting your data on this device… { $percent }%
+login-protect-failed = Couldn't Protect Your Data
+login-protect-failed-text = Vector couldn't move your keys into this device's keychain, so nothing changed and Vector works as before.<br><br>Please copy your logs and send them to the Vector developers so we can fix it.
+login-device-key-lost = Can't Open This Account
+login-device-key-lost-text = This account's data is sealed with a key kept in your system's keychain, and the keychain no longer has it. This happens after a keychain reset, or when Vector's folder came from another computer.<br><br>Try again, or start afresh: this removes the account's data from this device so you can sign in again with your private key. Your messages come back from relays.
+login-device-key-lost-afresh = Start Afresh
+login-device-key-lost-retry = Try Again
 login-enter-pin = Enter Your Decryption Pin
 login-create-your-pin = Create Your Pin
 login-reenter-pin = Re-enter Your Pin

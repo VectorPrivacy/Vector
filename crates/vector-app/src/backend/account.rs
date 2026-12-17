@@ -70,6 +70,8 @@ fn committed(conn: &rusqlite::Connection) -> bool {
 
 /// Select the remembered account, or arm the welcome screen's network when there is none.
 pub fn boot() -> BootInfo {
+    #[cfg(not(target_family = "wasm"))]
+    super::keystore::register();
     if let Some(npub) = db::read_active_account_file().ok().flatten()
         && let Ok(Some(block)) = db::inspect_downgrade(&npub)
     {
@@ -136,6 +138,10 @@ pub fn boot() -> BootInfo {
     } else {
         "pin".into()
     };
+    // The keystore holds a device account's key: it opens as a passwordless one does.
+    if security_type == vector_core::device_key::SECURITY_TYPE {
+        encrypted = false;
+    }
     let signer = db::get_signer_type().unwrap_or_else(|_| "local".into());
     BootInfo {
         account: Some(account),
@@ -158,10 +164,18 @@ pub async fn open_headless() -> bool {
         return false;
     };
     // A database a newer build wrote stays shut until that build opens it.
+    super::keystore::register();
     if !matches!(db::inspect_downgrade(&npub), Ok(None)) || !opened(&npub, &mut None) {
         return false;
     }
     state::init_encryption_enabled();
+    // A device account's store opens with the keystore's key, no prompt needed.
+    if vector_core::device_key::is_protected()
+        && let Ok(key) = vector_core::device_key::account_key()
+        && let Err(e) = vector_core::crypto::Kdf::of_account().and_then(|kdf| vector_core::crypto::install_unlocked_key(&key, &kdf))
+    {
+        vector_core::log_warn!("[Device protection] headless open without the key: {e}");
+    }
     if let Ok(profiles) = db::profiles::get_all_profiles() {
         let mut state = vector_core::STATE.lock().await;
         for slim in profiles {
@@ -180,9 +194,10 @@ pub async fn standby() -> bool {
     if vector_core::transport::prelogin::armed().is_some() || !open_headless().await {
         return false;
     }
-    let plain = !state::is_encryption_enabled_fast()
+    let device = vector_core::device_key::is_protected();
+    let plain = (device || !state::is_encryption_enabled_fast())
         && db::get_signer_type().unwrap_or_else(|_| "local".into()) == "local"
-        && db::get_pkey().ok().flatten().is_some_and(|k| k.starts_with("nsec1"));
+        && db::get_pkey().ok().flatten().is_some_and(|k| device || k.starts_with("nsec1"));
     if !plain {
         if state::is_encryption_enabled_fast() {
             // spawn-detached: watches until any sign-in, then stops; it owns no account state.
@@ -332,7 +347,7 @@ fn metadata(npub: &str) -> Option<Account> {
     meta.encrypted = state::resolve_encryption_enabled(
         setting("encryption_enabled").as_deref(),
         setting("security_type").as_deref(),
-    );
+    ) && setting("security_type").as_deref() != Some(vector_core::device_key::SECURITY_TYPE);
     meta.last_active = setting("last_active")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
@@ -435,7 +450,48 @@ pub async fn commit(
         None => None,
     };
     drop(password);
+    if sealed.is_none()
+        && let Some(out) = commit_device().await
+    {
+        return out;
+    }
     commit_with(sealed, security_type, None).await
+}
+
+/// Commit the pending account with no credential under a key this device's keystore holds.
+/// None where there is no keystore, or it refused: the account is kept plain, as before.
+async fn commit_device() -> Option<Result<(), String>> {
+    vector_core::device_key::keystore()?;
+    let npub = pending().map_or_else(db::get_current_account, Ok).ok()?;
+    let (key, wrap) = match vector_core::device_key::fresh_wrapped_for(&npub) {
+        Ok(k) => k,
+        Err(e) => {
+            vector_core::log_warn!("[Device protection] new account kept without it: {e}");
+            return None;
+        }
+    };
+    let out = commit_with(
+        Some((key, vector_core::crypto::Kdf::fresh())),
+        vector_core::device_key::SECURITY_TYPE,
+        Some(wrap),
+    )
+    .await;
+    if out.is_err() {
+        vector_core::device_key::forget(&npub);
+    }
+    Some(out)
+}
+
+/// Move the open, passwordless account onto this device's keystore when it is due, once.
+/// Its result, when it ran: an error means nothing changed and it won't run again.
+pub async fn protect_if_due(progress: impl Fn(db::at_rest::MigrationProgress)) -> Option<Result<(), String>> {
+    if let Some(why) = vector_core::device_key::take_interrupted() {
+        return Some(Err(why));
+    }
+    if !vector_core::device_key::due() {
+        return None;
+    }
+    Some(super::security::protect_device(progress).await)
 }
 
 /// Commit the pending account under a credential only the phone's prompt opens. Its keystore
@@ -591,6 +647,20 @@ enum Opener {
     /// The vault key itself, from the system's own prompt.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Key(Zeroizing<[u8; 32]>),
+    /// The vault key from this device's keystore, for an account with no credential.
+    Device(Zeroizing<[u8; 32]>),
+}
+
+impl Opener {
+    /// A passwordless open of a device account takes its key from the keystore.
+    fn resolve(self) -> Result<Self, String> {
+        match self {
+            Opener::Plain if vector_core::device_key::is_protected() => {
+                Ok(Opener::Device(vector_core::device_key::account_key()?))
+            }
+            other => Ok(other),
+        }
+    }
 }
 
 /// Unlock the stored account: its key opened under `password` when it is encrypted.
@@ -639,6 +709,7 @@ async fn open_with(opener: Opener) -> Result<String, String> {
         }
     }
 
+    let opener = opener.resolve()?;
     let kind =
         SignerKind::from_setting_str(&db::get_signer_type().unwrap_or_else(|_| "local".into()));
     let bunker = matches!(kind, SignerKind::Bunker);
@@ -672,6 +743,12 @@ async fn open_with(opener: Opener) -> Result<String, String> {
         Opener::Key(key) => {
             let nsec = vector_core::crypto::decrypt_with_key(&stored, key)
                 .map_err(|_| super::biometric::INVALIDATED.to_string())?;
+            vector_core::crypto::install_unlocked_key(key, &vector_core::crypto::Kdf::of_account()?)?;
+            nsec
+        }
+        Opener::Device(key) => {
+            let nsec = vector_core::crypto::decrypt_with_key(&stored, key)
+                .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?;
             vector_core::crypto::install_unlocked_key(key, &vector_core::crypto::Kdf::of_account()?)?;
             nsec
         }
@@ -710,6 +787,8 @@ async fn unlock_nip55(opener: Opener) -> Result<String, String> {
         }
         Opener::Key(key) => install_unlocked_key(key, &Kdf::of_account()?)
             .map_err(|_| super::biometric::INVALIDATED.to_string())?,
+        Opener::Device(key) => install_unlocked_key(key, &Kdf::of_account()?)
+            .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?,
         Opener::Plain => {}
     }
     drop(opener);
@@ -868,6 +947,7 @@ pub async fn delete(npub: String) -> Result<bool, String> {
     } else if db::read_active_account_file()?.is_some_and(|m| m == npub) {
         let _ = db::clear_active_account_file();
     }
+    vector_core::device_key::forget(&npub);
     let dir = db::account_dir(&npub)?;
     match std::fs::remove_dir_all(&dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {

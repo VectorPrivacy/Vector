@@ -54,7 +54,7 @@ pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
 /// Rows only the key and migration code may change: a write or delete through the generic
 /// settings commands could lock an account out of its own data.
 pub const PROTECTED_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", "kdf",
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW, "kdf",
     "encryption_enabled", "security_type", "signer_type", "migration_state", "community_at_rest_encrypted",
     "credential_failures", "credential_retry_at",
     crate::transport::prefs::KEY_TRANSPORT, crate::transport::prefs::KEY_LEGACY_TOR,
@@ -64,7 +64,7 @@ pub const PROTECTED_SETTINGS: &[&str] = &[
 /// Rows the generic settings commands never hand out: sealed secrets and their checks. The I2P
 /// config can hold a SAM password.
 pub const SECRET_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key",
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW,
     crate::transport::prefs::KEY_I2P_CONFIG, crate::xdc_state::solo::LOCAL_KEY,
 ];
 
@@ -206,27 +206,32 @@ pub fn commit_account_setup(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('signer_type', 'local')",
         [],
     ).map_err(|e| format!("Failed to set signer_type: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
+    Ok(())
+}
+
+/// The vault key as this device's OS keystore wrapped it, for a `device` account.
+pub const DEVICE_WRAP_ROW: &str = "device_wrapped_key";
+
+/// Put a wrapped vault key in the row its account's unlock reads, and drop any other wrap: a
+/// wrap only ever holds the key the store is sealed under now.
+pub(crate) fn write_wrap_in_tx(tx: &rusqlite::Transaction, security_type: Option<&str>, wrap: Option<&str>) -> Result<(), String> {
+    for row in ["biometric_wrapped_key", DEVICE_WRAP_ROW] {
+        tx.execute("DELETE FROM settings WHERE key = ?1", [row])
+            .map_err(|e| format!("Failed to clear {row}: {e}"))?;
+    }
+    if let Some(w) = wrap {
+        let row = if security_type == Some(crate::device_key::SECURITY_TYPE) { DEVICE_WRAP_ROW } else { "biometric_wrapped_key" };
+        tx.execute("INSERT INTO settings (key, value) VALUES (?1, ?2)", rusqlite::params![row, w])
+            .map_err(|e| format!("Failed to set {row}: {e}"))?;
+    }
     Ok(())
 }
 
@@ -399,24 +404,11 @@ pub fn commit_bunker_account_setup(
     // Drop any stale seed from a previous local-account setup on this DB.
     tx.execute("DELETE FROM settings WHERE key = 'seed'", [])
         .map_err(|e| format!("Failed to clear stale seed: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
@@ -560,24 +552,11 @@ pub fn commit_external_signer_setup(
             rusqlite::params![stale],
         ).map_err(|e| format!("Failed to clear stale {}: {}", stale, e))?;
     }
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     // The canary is a keyless account's ONLY wrong-PIN detector at boot —
     // same atomicity rule as the biometric wrap: it lands with the commit or

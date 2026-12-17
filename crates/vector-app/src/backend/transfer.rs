@@ -45,10 +45,10 @@ pub async fn approve(credential: Option<Zeroizing<String>>) -> Result<(), String
         return Err(crate::t::transfer_not_waiting().into());
     }
     let session = vector_core::db::current_session();
-    let key = if vector_core::state::is_encryption_enabled_fast() {
+    let key = if super::security::has_credential() {
         Some(super::security::prove(credential).await?)
     } else {
-        None
+        super::security::device_key()?
     };
     let (nsec, seed) = vector_core::db::at_rest::open_identity_secrets(key.as_deref())?;
     if !session.is_live() {

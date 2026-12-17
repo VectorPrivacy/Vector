@@ -105,6 +105,7 @@ pub mod text_time;
 pub mod text_spans;
 pub mod polls;
 pub mod secrets;
+pub mod device_key;
 pub mod emoji_usage;
 pub mod nostr_embed;
 pub mod video_poster;

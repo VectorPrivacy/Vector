@@ -79,6 +79,8 @@ pub mod push;
 pub mod push;
 pub mod security;
 #[cfg(not(target_family = "wasm"))]
+pub mod keystore;
+#[cfg(not(target_family = "wasm"))]
 pub mod biometric;
 #[cfg(target_family = "wasm")]
 #[allow(unused, clippy::all)]

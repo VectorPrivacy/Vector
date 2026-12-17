@@ -102,6 +102,8 @@ pub struct VectorApp {
     downgrade: Option<(String, String)>,
     /// A first launch setting itself up in the system's language, over the booting frame.
     lang_setup: Option<crate::langsetup::LangSetup>,
+    /// Sealing a passwordless account under this device's keystore at boot: (total, done).
+    protecting: Option<(u64, u64)>,
     /// Re-pairing the remote signer from Settings: the signer form over everything.
     reauth: Option<Entity<LoginView>>,
     /// The transport's view, as the backend last reported it.
@@ -689,6 +691,10 @@ enum PopupAct {
     RailRename(String),
     NexusUninstall(String),
     Notice,
+    /// The move onto the keystore failed: copy the log for the developers.
+    CopyLogs,
+    /// The keystore no longer opens this account: start it afresh, or try again (cancel).
+    DeviceKeyLost(String),
     /// The offer of Run in Background after sign-in.
     #[cfg(target_os = "android")]
     Background,
@@ -1238,6 +1244,7 @@ impl VectorApp {
             panes: crate::pane::Panes::new(cx),
             downgrade: None,
             lang_setup: None,
+            protecting: None,
             reauth: None,
             net_view: None,
             net_seq: None,
@@ -3834,25 +3841,63 @@ impl VectorApp {
     /// An account kept without encryption opens straight away.
     fn unlock_plain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rx = backend::run(async {
+            let progress = |p: vector_core::db::at_rest::MigrationProgress| vector_core::emit_event("device_protecting", &p);
+            let protect = account::protect_if_due(progress).await;
             let npub = account::unlock(None).await?;
             account::connect().await;
-            Ok::<_, String>(npub)
+            Ok::<_, String>((npub, protect.is_some_and(|r| r.is_err())))
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
-            this.update_in(cx, |this, window, cx| match result {
-                Ok(npub) => this.logged_in(npub, window, cx),
-                Err(e) => {
-                    log::error!("unlock failed: {e}");
-                    this.show_login(None, window, cx);
-                    if let Screen::Login(view) = &this.screen {
-                        view.clone().update(cx, |v, cx| v.offer_reauth(&e, cx));
+            this.update_in(cx, |this, window, cx| {
+                this.protecting = None;
+                match result {
+                    Ok((npub, failed)) => {
+                        this.logged_in(npub, window, cx);
+                        if failed {
+                            let mut p = kit::Popup::notice(t::login_protect_failed());
+                            p.icon = None;
+                            p.text = Some(t::login_protect_failed_text());
+                            p.confirm = t::settings_copy_logs();
+                            p.cancel = Some(t::dialog_cancel());
+                            this.popup = Some((p, PopupAct::CopyLogs));
+                        }
+                    }
+                    Err(e) if vector_core::device_key::is_key_lost(&e) => {
+                        log::error!("unlock failed: {e}");
+                        this.show_login(None, window, cx);
+                        let npub = vector_core::db::read_active_account_file().ok().flatten().unwrap_or_default();
+                        let mut p = kit::Popup::notice(t::login_device_key_lost());
+                        p.icon = None;
+                        p.text = Some(t::login_device_key_lost_text());
+                        p.confirm = t::login_device_key_lost_afresh();
+                        p.cancel = Some(t::login_device_key_lost_retry());
+                        this.popup = Some((p, PopupAct::DeviceKeyLost(npub)));
+                    }
+                    Err(e) => {
+                        log::error!("unlock failed: {e}");
+                        this.show_login(None, window, cx);
+                        if let Screen::Login(view) = &this.screen {
+                            view.clone().update(cx, |v, cx| v.offer_reauth(&e, cx));
+                        }
                     }
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    fn copy_logs(&mut self, cx: &mut Context<Self>) {
+        let log = backend::default_data_dir().join("vector.log");
+        match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {
+            Some(text) => {
+                let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                self.show_toast(&t::settings_logs_copied(lines), cx);
+            }
+            None => self.show_toast(&t::settings_logs_none(), cx),
+        }
     }
 
     /// How far the post-login entrance has come: the rail's fade (`.fadein-anim`, 0.25 s) and the
@@ -4223,6 +4268,11 @@ impl VectorApp {
                 if let Some(s) = self.settings.as_mut() {
                     s.push = backend::push::status();
                 }
+                cx.notify();
+            }
+            "device_protecting" => {
+                let n = |k| payload.get(k).and_then(Value::as_u64).unwrap_or(0);
+                self.protecting = Some((n("total"), n("completed")));
                 cx.notify();
             }
             "encryption_upgrading" => {
@@ -7376,6 +7426,24 @@ impl VectorApp {
             self.use_network(kind, Some(yes), true, cx);
             return;
         }
+        if let PopupAct::DeviceKeyLost(npub) = act {
+            if !yes {
+                return self.reboot(window, cx);
+            }
+            let rx = backend::run(account::delete(npub));
+            cx.spawn_in(window, async move |this, cx| {
+                let out = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
+                this.update_in(cx, |this, window, cx| {
+                    this.reboot(window, cx);
+                    if let Err(e) = out {
+                        this.notice_plain(&t::login_device_key_lost(), &e, cx);
+                    }
+                })
+                .ok();
+            })
+            .detach();
+            return;
+        }
         #[cfg(target_os = "android")]
         if let PopupAct::Background = act {
             crate::android::set_background(yes);
@@ -7392,6 +7460,8 @@ impl VectorApp {
         }
         match act {
             PopupAct::Notice => {}
+            PopupAct::CopyLogs => self.copy_logs(cx),
+            PopupAct::DeviceKeyLost(_) => {}
             #[cfg(target_os = "android")]
             PopupAct::Background => {}
             #[cfg(any(target_os = "android", target_family = "wasm"))]
@@ -8464,7 +8534,7 @@ impl VectorApp {
             Screen::Booting(since) => {
                 let since = *since;
                 return root
-                    .when(self.downgrade.is_none(), |d| d.child(div().absolute().inset_0().child(crate::login::booting(since, self.lang_setup.as_ref(), window))))
+                    .when(self.downgrade.is_none(), |d| d.child(div().absolute().inset_0().child(crate::login::booting(since, self.lang_setup.as_ref(), self.protecting, window))))
                     .child(div().absolute().inset_0().child(chrome(window, true, false)))
                     .children(self.downgrade.as_ref().map(|(now, needs)| crate::downgrade::render(now, needs)));
             }
@@ -22509,17 +22579,7 @@ impl VectorApp {
                 self.show_toast(&note, cx);
                 crate::pane::notify(&self.panes.settings, cx);
             }
-            Act::CopyLogs => {
-                let log = backend::default_data_dir().join("vector.log");
-                match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {
-                    Some(text) => {
-                        let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                        self.show_toast(&t::settings_logs_copied(lines), cx);
-                    }
-                    None => self.show_toast(&t::settings_logs_none(), cx),
-                }
-            }
+            Act::CopyLogs => self.copy_logs(cx),
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();

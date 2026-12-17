@@ -38,9 +38,14 @@ pub fn refuse_if_migrating() -> Result<(), String> {
     }
 }
 
+/// Whether the account is behind a credential: sealed, and not by this device's keystore alone.
+pub fn has_credential() -> bool {
+    state::is_encryption_enabled_fast() && !vector_core::device_key::is_protected()
+}
+
 /// Whether the account is encrypted, and with a `pin` or a `password`.
 pub fn status() -> (bool, String) {
-    let on = state::is_encryption_enabled_fast();
+    let on = has_credential();
     let kind = if on {
         db::get_sql_setting("security_type".into()).ok().flatten()
     } else {
@@ -56,7 +61,7 @@ pub async fn verify(credential: Zeroizing<String>) -> Result<(), String> {
 /// The key from the user's own proof, never the vault: the typed credential, or the phone's
 /// prompt for an account that has none.
 pub(super) async fn prove(credential: Option<Zeroizing<String>>) -> Result<Zeroizing<[u8; 32]>, String> {
-    if !state::is_encryption_enabled_fast() {
+    if !has_credential() {
         return Err(crate::t::security_not_enabled().into());
     }
     #[cfg(target_os = "android")]
@@ -82,7 +87,7 @@ pub async fn enable(
     kind: String,
     progress: impl Fn(MigrationProgress),
 ) -> Result<(), String> {
-    if state::is_encryption_enabled_fast() {
+    if has_credential() {
         return Err(crate::t::security_already_enabled().into());
     }
     let session = db::current_session();
@@ -93,10 +98,37 @@ pub async fn enable(
     if !session.is_live() {
         return Err(crate::t::security_account_changed().into());
     }
-    if state::is_encryption_enabled_fast() {
+    if has_credential() {
         return Err(crate::t::security_already_enabled().into());
     }
+    // A device account's store is sealed already: it moves from the keystore's key to this one.
+    if let Some(device) = device_key()? {
+        sweep(|| at_rest::rekey(&device, &key, &kdf, &kind, None, &progress))?;
+        forget_device();
+        return Ok(());
+    }
     sweep(|| at_rest::enable(&key, &kdf, &kind, None, None, &progress))
+}
+
+/// The keystore's key of a device account; None for any other.
+pub(super) fn device_key() -> Result<Option<Zeroizing<[u8; 32]>>, String> {
+    if !vector_core::device_key::is_protected() {
+        return Ok(None);
+    }
+    vector_core::device_key::account_key().map(Some)
+}
+
+/// The keystore's hold on a key the store no longer uses.
+fn forget_device() {
+    if let Ok(npub) = db::get_current_account() {
+        vector_core::device_key::forget(&npub);
+    }
+}
+
+/// Seal a passwordless account under a fresh key this device's keystore holds.
+pub async fn protect_device(progress: impl Fn(MigrationProgress)) -> Result<(), String> {
+    let _one = Migrating::enter()?;
+    sweep(|| vector_core::device_key::migrate(&progress))
 }
 
 pub async fn disable(
@@ -110,7 +142,23 @@ pub async fn disable(
     if !session.is_live() {
         return Err(crate::t::security_account_changed().into());
     }
-    sweep(|| at_rest::disable(&key, &progress))?;
+    // Without a credential the store stays sealed, under a key this device's keystore holds.
+    match vector_core::device_key::fresh_wrapped() {
+        Ok((device, wrap)) => {
+            let kdf = vector_core::crypto::Kdf::fresh();
+            let kind = vector_core::device_key::SECURITY_TYPE;
+            if let Err(e) = sweep(|| at_rest::rekey(&key, &device, &kdf, kind, Some(&wrap), &progress)) {
+                forget_device();
+                return Err(e);
+            }
+        }
+        Err(e) => {
+            if vector_core::device_key::keystore().is_some() {
+                vector_core::log_warn!("[Device protection] turning encryption off unprotected: {e}");
+            }
+            sweep(|| at_rest::disable(&key, &progress))?;
+        }
+    }
     if biometric {
         forget_keystore();
     }
@@ -128,7 +176,7 @@ fn forget_keystore() {
 /// Turn encryption on under a credential only the phone's prompt opens.
 #[cfg(target_os = "android")]
 pub async fn enable_biometric(progress: impl Fn(MigrationProgress)) -> Result<(), String> {
-    if state::is_encryption_enabled_fast() {
+    if has_credential() {
         return Err(crate::t::security_already_enabled().into());
     }
     let session = db::current_session();
@@ -139,8 +187,13 @@ pub async fn enable_biometric(progress: impl Fn(MigrationProgress)) -> Result<()
         if !session.is_live() {
             return Err(crate::t::security_account_changed().to_string());
         }
-        if state::is_encryption_enabled_fast() {
+        if has_credential() {
             return Err(crate::t::security_already_enabled().into());
+        }
+        if let Some(device) = device_key()? {
+            sweep(|| at_rest::rekey(&device, &key, &kdf, "biometric", Some(&wrapped), &progress))?;
+            forget_device();
+            return Ok(());
         }
         sweep(|| at_rest::enable(&key, &kdf, "biometric", Some(&wrapped), None, &progress))
     })();
@@ -206,10 +259,10 @@ pub async fn export(
         return Err(crate::t::security_export_external().into());
     }
     let session = db::current_session();
-    let key = if state::is_encryption_enabled_fast() {
+    let key = if has_credential() {
         Some(prove(credential).await?)
     } else {
-        None
+        device_key()?
     };
     let secrets = at_rest::open_identity_secrets(key.as_deref())?;
     if !session.is_live() {

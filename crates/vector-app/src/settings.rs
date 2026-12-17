@@ -3756,6 +3756,18 @@ fn security_block(s: &Settings, on: &OnAct) -> AnyElement {
         switch,
         false,
     ));
+    // No keystore to hold a passwordless account's key: say so, quietly.
+    #[cfg(not(target_family = "wasm"))]
+    if !enabled && s.signer.is_none() && vector_core::device_key::keystore().is_none() {
+        col = col.child(
+            div()
+                .mb(px(10.))
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .text_color(white_a(0.4))
+                .child(t::settings_no_keystore()),
+        );
+    }
     let bio = s.sec_kind == "biometric";
     if enabled && (s.bio_supported || bio) {
         let (label, button) = match s.sec_kind.as_str() {
