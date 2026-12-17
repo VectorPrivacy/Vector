@@ -992,23 +992,23 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
     };
     if !headed && let Some(glyphs) = jumbo(ctx, m, &bare) {
         let mut lines = div().flex().flex_col().py(px(4.));
-        let mut row = div().flex().items_center().min_h(px(50.));
+        let mut row = div().flex().items_center().min_h(crate::scale::chat_px(50.));
         for (n, glyph) in glyphs.into_iter().enumerate() {
             let (el, alt) = match glyph {
                 Jumbo::Break => {
-                    lines = lines.child(std::mem::replace(&mut row, div().flex().items_center().min_h(px(50.))));
+                    lines = lines.child(std::mem::replace(&mut row, div().flex().items_center().min_h(crate::scale::chat_px(50.))));
                     continue;
                 }
-                Jumbo::Stock(src, alt) => (img(src).size(px(50.)).flex_shrink_0().into_any_element(), Some(alt)),
+                Jumbo::Stock(src, alt) => (img(src).size(crate::scale::chat_px(50.)).flex_shrink_0().into_any_element(), Some(alt)),
                 Jumbo::Custom(Some(image), alt) => (
                     img(gpui::ImageSource::Render(image))
-                        .size(px(crate::media::text_box(JUMBO)))
+                        .size(px(crate::media::text_box(crate::scale::chat_f(JUMBO))))
                         .object_fit(gpui::ObjectFit::Contain)
                         .flex_shrink_0()
                         .into_any_element(),
                     Some(alt),
                 ),
-                Jumbo::Custom(None, _) => (crate::kit::emoji_loading(50.).into_any_element(), None),
+                Jumbo::Custom(None, _) => (crate::kit::emoji_loading(crate::scale::chat_f(50.)).into_any_element(), None),
             };
             let el = match alt {
                 Some(alt) => {
@@ -1358,20 +1358,20 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
             .bg(white_a(0.2))
             .into_any_element(),
         Block::Quote(inner) => div()
-            .border_l(px(3.))
+            .border_l(crate::scale::chat_px(3.))
             .border_color(c(ACCENT))
-            .pl(px(12.))
+            .pl(crate::scale::chat_px(12.))
             .child(stack(inner, key, click, clock, crate::scale::chat_f(TEXT_LH)))
             .into_any_element(),
         Block::List { start, items } => {
-            let mut col = div().flex().flex_col().pl(px(24.));
+            let mut col = div().flex().flex_col().pl(crate::scale::chat_px(24.));
             for (i, item) in items.iter().enumerate() {
                 let marker: AnyElement = match start {
                     Some(n) => div()
                         .absolute()
                         .right_full()
                         .top_0()
-                        .pr(px(4.))
+                        .pr(crate::scale::chat_px(4.))
                         .text_size(crate::scale::chat_px(TEXT_SIZE))
                         .line_height(crate::scale::chat_px(TEXT_LH))
                         .text_color(white_a(0.85))
@@ -1380,9 +1380,9 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
                         .into_any_element(),
                     None => div()
                         .absolute()
-                        .left(px(-15.))
-                        .top(px(8.5))
-                        .size(px(5.))
+                        .left(crate::scale::chat_px(-15.))
+                        .top(crate::scale::chat_px(8.5))
+                        .size(crate::scale::chat_px(5.))
                         .rounded_full()
                         .bg(white_a(0.85))
                         .into_any_element(),
@@ -1390,7 +1390,7 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
                 col = col.child(
                     div()
                         .relative()
-                        .when(i > 0, |d| d.mt(px(4.)))
+                        .when(i > 0, |d| d.mt(crate::scale::chat_px(4.)))
                         .child(marker)
                         .child(stack(item, &format!("{key}-{i}"), click, clock, crate::scale::chat_f(TEXT_LH))),
                 );
@@ -1982,25 +1982,25 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     let mut row = div()
         .flex()
         .flex_wrap()
-        .gap(px(4.))
-        .mt(px(4.))
-        .mb(px(4.));
+        .gap(crate::scale::chat_px(4.))
+        .mt(crate::scale::chat_px(4.))
+        .mb(crate::scale::chat_px(4.));
     for (emoji_str, count, mine, url) in groups {
         let custom = url.map(|u| {
             ctx.media
                 .borrow_mut()
-                .custom_text(&emoji_source(ctx.store, u), 16.)
+                .custom_text(&emoji_source(ctx.store, u), crate::scale::chat_f(16.))
         });
         let glyph: AnyElement = match (custom, emoji::twemoji(emoji_str)) {
             (Some(crate::media::Custom::Ready(image)), _) => img(image)
-                .size(px(16.))
+                .size(crate::scale::chat_px(16.))
                 .aspect_ratio(1.)
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(16.).into_any_element(),
-            (_, Some(src)) => img(src).size(px(16.)).into_any_element(),
+            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(crate::scale::chat_f(16.)).into_any_element(),
+            (_, Some(src)) => img(src).size(crate::scale::chat_px(16.)).into_any_element(),
             _ => div()
-                .text_size(px(12.))
+                .text_size(crate::scale::chat_px(12.))
                 .child(emoji_str.to_string())
                 .into_any_element(),
         };
@@ -2041,18 +2041,18 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 })
                 .flex()
                 .items_center()
-                .gap(px(4.))
-                .px(px(6.))
-                .py(px(3.))
-                .rounded(px(6.))
+                .gap(crate::scale::chat_px(4.))
+                .px(crate::scale::chat_px(6.))
+                .py(crate::scale::chat_px(3.))
+                .rounded(crate::scale::chat_px(6.))
                 .border_1()
                 .opacity(0.9)
                 .when(mine, |d| {
                     d.bg(crate::theme::ta(crate::theme::ACCENT, 0.18)).border_color(c(ACCENT))
                 })
                 .when(!mine, |d| d.bg(white_a(0.05)).border_color(white_a(0.08)))
-                .text_size(px(12.))
-                .line_height(px(12.))
+                .text_size(crate::scale::chat_px(12.))
+                .line_height(crate::scale::chat_px(12.))
                 .text_color(white_a(0.85))
                 .child(glyph)
                 .child(crate::kit::roll(SharedString::from(format!("{key}-n")), count, 12.));
@@ -2074,16 +2074,16 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             .on_click(move |_, w, cx| act(&id, Act::React, w, cx))
             .flex()
             .items_center()
-            .px(px(6.))
-            .py(px(4.))
-            .rounded(px(6.))
+            .px(crate::scale::chat_px(6.))
+            .py(crate::scale::chat_px(4.))
+            .rounded(crate::scale::chat_px(6.))
             .border_1()
             .border_color(white_a(0.08))
             .bg(white_a(0.04))
             .child(
                 svg()
                     .path("icons/smile-face.svg")
-                    .size(px(14.))
+                    .size(crate::scale::chat_px(14.))
                     .text_color(white_a(0.55)),
             ),
     );
@@ -2347,12 +2347,12 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
             .id(SharedString::from(format!("cic-{}-{key}", m.id)))
             .flex_shrink_0()
             .px(px(18.))
-            .h(px(33.))
+            .h(crate::scale::chat_px(33.))
             .flex()
             .items_center()
             .rounded(px(8.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(13.))
+            .text_size(crate::scale::chat_px(13.))
             .map(|d| {
                 if joined.is_some() {
                     d.bg(white_a(0.08)).text_color(c(0xffffff))
@@ -2382,8 +2382,8 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
         .child(
             crate::kit::spaced(&crate::t::invite_card_title().to_uppercase(), 0.9)
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(10.))
-                .line_height(px(14.))
+                .text_size(crate::scale::chat_px(10.))
+                .line_height(crate::scale::chat_px(14.))
                 .text_color(white_a(0.45)),
         )
         .child(
@@ -2421,8 +2421,8 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
                                     div()
                                         .truncate()
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_size(px(14.))
-                                        .line_height(px(19.6))
+                                        .text_size(crate::scale::chat_px(14.))
+                                        .line_height(crate::scale::chat_px(19.6))
                                         .text_color(if invalid {
                                             white_a(0.6)
                                         } else {
@@ -2433,8 +2433,8 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
                                 .when(!desc.is_empty(), |d| {
                                     d.child(
                                         div()
-                                            .text_size(px(11.))
-                                            .line_height(px(14.85))
+                                            .text_size(crate::scale::chat_px(11.))
+                                            .line_height(crate::scale::chat_px(14.85))
                                             .text_color(white_a(0.55))
                                             .line_clamp(2)
                                             .text_ellipsis()
@@ -2471,7 +2471,7 @@ fn payment_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::Payment) -> AnyElem
         .cursor_pointer()
         .hover(|s| s.bg(white_a(0.08)))
         .on_click(move |_, w, cx| act(&id, Act::OldWallet, w, cx))
-        .child(img("icons/pivx.svg").h(px(50.)).w(px(50.)).mr(px(10.)).flex_shrink_0().opacity(0.6))
+        .child(img("icons/pivx.svg").h(crate::scale::chat_px(50.)).w(px(50.)).mr(px(10.)).flex_shrink_0().opacity(0.6))
         .child(
             div()
                 .ml_auto()
@@ -2480,8 +2480,8 @@ fn payment_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::Payment) -> AnyElem
                 .items_end()
                 .child(
                     div()
-                        .text_size(px(18.))
-                        .line_height(px(18.))
+                        .text_size(crate::scale::chat_px(18.))
+                        .line_height(crate::scale::chat_px(18.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(TEXT))
                         .child(crate::t::oldwallet_amount(pay.amount)),
@@ -2489,8 +2489,8 @@ fn payment_bubble(ctx: &Ctx, m: &Message, pay: &crate::data::Payment) -> AnyElem
                 .child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(11.))
-                        .line_height(px(15.4))
+                        .text_size(crate::scale::chat_px(11.))
+                        .line_height(crate::scale::chat_px(15.4))
                         .text_color(c(TEXT))
                         .opacity(0.6)
                         .child(crate::t::oldwallet_bubble_hint()),
@@ -2568,16 +2568,16 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(14.5))
-                        .line_height(px(19.))
+                        .text_size(crate::scale::chat_px(14.5))
+                        .line_height(crate::scale::chat_px(19.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(TEXT))
                         .child(crate::t::miniapp_game_card_title(invite.name.clone())),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .text_size(crate::scale::chat_px(12.))
+                        .line_height(crate::scale::chat_px(16.))
                         .text_color(white_a(0.5))
                         .child(if ended { crate::t::miniapp_game_expired() } else { crate::t::miniapp_game_card_hint() }),
                 ),
@@ -2586,7 +2586,7 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
             d.child(
                 div()
                     .id(SharedString::from(format!("{}-join", m.id)))
-                    .h(px(30.))
+                    .h(crate::scale::chat_px(30.))
                     .px(px(14.))
                     .flex_shrink_0()
                     .rounded(px(8.))
@@ -2594,7 +2594,7 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
                     .items_center()
                     .bg(c(ACCENT))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(13.))
+                    .text_size(crate::scale::chat_px(13.))
                     .text_color(c(0x000000))
                     .when(joining, |d| d.opacity(0.45))
                     .when(!joining, |d| d.cursor_pointer().on_click(move |_, w, cx| act(&id, Act::JoinGame, w, cx)))
@@ -2616,8 +2616,8 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
         .flex()
         .items_center()
         .gap(px(6.))
-        .text_size(px(12.))
-        .line_height(px(16.))
+        .text_size(crate::scale::chat_px(12.))
+        .line_height(crate::scale::chat_px(16.))
         .text_color(white_a(0.5))
         .child(svg().path("ui/poll.svg").size(px(12.)).text_color(white_a(0.5)))
         .child(if poll.multi { crate::t::poll_label_multiple() } else { crate::t::poll_label() })
@@ -2636,8 +2636,8 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(14.))
-            .line_height(px(18.))
+            .text_size(crate::scale::chat_px(14.))
+            .line_height(crate::scale::chat_px(18.))
             .text_color(c(TEXT))
             .child(option.label.clone());
         if results {
@@ -2647,7 +2647,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
                 div()
                     .id(row_id)
                     .relative()
-                    .h(px(34.))
+                    .h(crate::scale::chat_px(34.))
                     .rounded(px(8.))
                     .overflow_hidden()
                     .bg(white_a(0.04))
@@ -2675,7 +2675,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
                             .child(
                                 div()
                                     .flex_shrink_0()
-                                    .text_size(px(12.5))
+                                    .text_size(crate::scale::chat_px(12.5))
                                     .text_color(white_a(0.6))
                                     .child(crate::lang::digits(format!("{pct}%"))),
                             ),
@@ -2699,7 +2699,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
             list = list.child(
                 div()
                     .id(row_id)
-                    .h(px(34.))
+                    .h(crate::scale::chat_px(34.))
                     .rounded(px(8.))
                     .border_1()
                     .flex()
@@ -2718,7 +2718,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
     let votes = div()
         .id(SharedString::from(format!("{}-poll-n", m.id)))
         .relative()
-        .text_size(px(12.))
+        .text_size(crate::scale::chat_px(12.))
         .text_color(white_a(0.5))
         .child(crate::t::poll_votes(tally.voters as i64))
         .map(|d| {
@@ -2745,7 +2745,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
                 .items_center()
                 .gap(px(10.))
                 .when(picks == 0, |d| {
-                    d.child(div().text_size(px(12.)).text_color(white_a(0.4)).child(if poll.multi {
+                    d.child(div().text_size(crate::scale::chat_px(12.)).text_color(white_a(0.4)).child(if poll.multi {
                         crate::t::poll_select_many()
                     } else {
                         crate::t::poll_select_one()
@@ -2754,14 +2754,14 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
                 .child(
                     div()
                         .id(SharedString::from(format!("{}-poll-vote", m.id)))
-                        .h(px(30.))
+                        .h(crate::scale::chat_px(30.))
                         .px(px(14.))
                         .rounded(px(8.))
                         .flex()
                         .items_center()
                         .bg(c(PRIMARY))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(13.))
+                        .text_size(crate::scale::chat_px(13.))
                         .text_color(c(0x000000))
                         .when(!ready, |d| d.opacity(0.45))
                         .when(ready, |d| d.cursor_pointer().on_click(move |_, w, cx| act(&id, Act::PollVote, w, cx)))

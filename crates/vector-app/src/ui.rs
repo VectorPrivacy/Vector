@@ -12012,6 +12012,8 @@ impl VectorApp {
                 };
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
+                // A row built at another zoom or text size is another row.
+                (crate::scale::chat(), crate::scale::zoom_bits()).hash(&mut h);
                 let mut key = 0;
                 match row {
                     Row::Message { index, first, run, shown } => {

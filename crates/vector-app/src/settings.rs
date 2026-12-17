@@ -1889,14 +1889,17 @@ fn percent_choices(id: &'static str, values: &'static [&'static str]) -> &'stati
     crate::kit::choices(id, || {
         values
             .iter()
-            .map(|v| crate::kit::Choice { value: v, label: crate::kit::interned(&t::settings_percent(v.to_string())) })
+            .map(|v| crate::kit::Choice {
+                value: v,
+                label: crate::kit::interned(&if *v == "system" { t::settings_motion_reduce_system() } else { t::settings_percent(v.to_string()) }),
+            })
             .collect()
     })
 }
 
 /// Interface Zoom and Chat Text Size.
 fn text_size_block(s: &Settings, on: &OnAct) -> AnyElement {
-    let pick = |id: &'static str, values: &'static [&'static str], now: u32| {
+    let pick = |id: &'static str, values: &'static [&'static str], now: String| {
         let choices = percent_choices(id, values);
         pick_box(natural(choices, 12., false, 90.), crate::kit::select_with(
             id,
@@ -1904,7 +1907,7 @@ fn text_size_block(s: &Settings, on: &OnAct) -> AnyElement {
             12.,
             choices,
             &[],
-            values.iter().find(|v| v.parse() == Ok(now)).copied().unwrap_or("100"),
+            values.iter().find(|v| **v == now).copied().unwrap_or("system"),
             s.open_select == Some(id),
             {
                 let on = on.clone();
@@ -1921,8 +1924,8 @@ fn text_size_block(s: &Settings, on: &OnAct) -> AnyElement {
         .flex()
         .flex_col()
         .child(group_label(&group_name("text-size"), false))
-        .child(line("ui-zoom", t::settings_ui_zoom(), None, pick("ui-zoom", crate::scale::zoom_values(), crate::scale::zoom()), on))
-        .child(line("chat-text", t::settings_chat_text(), None, pick("chat-text", crate::scale::chat_values(), crate::scale::chat()), on))
+        .child(line("ui-zoom", t::settings_ui_zoom(), None, pick("ui-zoom", crate::scale::zoom_values(), crate::scale::zoom_choice()), on))
+        .child(line("chat-text", t::settings_chat_text(), None, pick("chat-text", crate::scale::chat_values(), crate::scale::chat_choice()), on))
         .into_any_element()
 }
 
