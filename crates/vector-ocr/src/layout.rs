@@ -91,12 +91,17 @@ fn xy_cut(rects: &[Rect], mut items: Vec<usize>, out: &mut Vec<usize>) {
     hs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let h = hs[hs.len() / 2].max(1.0);
 
+    if let Some((l, r)) = split_vertical(rects, &items, h, true) {
+        xy_cut(rects, l, out);
+        xy_cut(rects, r, out);
+        return;
+    }
     if let Some((t, b)) = split_horizontal(rects, &items, h) {
         xy_cut(rects, t, out);
         xy_cut(rects, b, out);
         return;
     }
-    if let Some((l, r)) = split_vertical(rects, &items, h) {
+    if let Some((l, r)) = split_vertical(rects, &items, h, false) {
         xy_cut(rects, l, out);
         xy_cut(rects, r, out);
         return;
@@ -130,7 +135,11 @@ fn xy_cut(rects: &[Rect], mut items: Vec<usize>, out: &mut Vec<usize>) {
 }
 
 /// Widest x-range that no line covers, if it is wide enough to be a gutter.
-fn split_vertical(rects: &[Rect], items: &[usize], h: f32) -> Option<(Vec<usize>, Vec<usize>)> {
+///
+/// `independent` asks for more: a gutter wide enough to be a pane edge whose two sides share no
+/// rows. Sidebars and content columns scroll apart, so each is read whole; a table's name and
+/// value columns, whose lines sit on common rows, stay with the row-first order.
+fn split_vertical(rects: &[Rect], items: &[usize], h: f32, independent: bool) -> Option<(Vec<usize>, Vec<usize>)> {
     let mut iv: Vec<(f32, f32)> = items.iter().map(|&i| (rects[i].x0, rects[i].x1)).collect();
     iv.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     let mut max_x1 = iv[0].1;
@@ -143,7 +152,7 @@ fn split_vertical(rects: &[Rect], items: &[usize], h: f32) -> Option<(Vec<usize>
         }
         max_x1 = max_x1.max(x1);
     }
-    if best < h * 1.5 {
+    if best < h * if independent { PANE_GUTTER } else { 1.5 } {
         return None;
     }
     let (mut a, mut b) = (Vec::new(), Vec::new());
@@ -166,7 +175,27 @@ fn split_vertical(rects: &[Rect], items: &[usize], h: f32) -> Option<(Vec<usize>
     if a.len() < 2 || b.len() < 2 {
         return None;
     }
+    if independent && shared_rows(rects, &a, &b, h) >= PANE_ROWS {
+        return None;
+    }
     Some((a, b))
+}
+
+/// Narrowest gutter, in line heights, that can be the edge between two panes.
+const PANE_GUTTER: f32 = 1.5;
+
+/// A gutter whose smaller side has at least this share of its lines on a row the other side also
+/// has is a table, not two panes.
+const PANE_ROWS: f32 = 0.8;
+
+/// Share of the smaller side's lines that have a line on the other side at the same height.
+fn shared_rows(rects: &[Rect], a: &[usize], b: &[usize], h: f32) -> f32 {
+    let (few, many) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let hit = few
+        .iter()
+        .filter(|&&i| many.iter().any(|&j| (rects[i].cy() - rects[j].cy()).abs() <= h * 0.35))
+        .count();
+    hit as f32 / few.len() as f32
 }
 
 /// How tall a whitespace band has to be, in line heights, before the XY-cut
@@ -294,6 +323,36 @@ mod tests {
 
     fn ch(s: &str, x0: f32, x1: f32) -> (String, Rect) {
         (s.to_string(), Rect::new(x0, 10.0, x1, 30.0))
+    }
+
+    fn one(text: &str, x0: f32, y0: f32) -> (Rect, Vec<(String, Rect)>) {
+        let r = Rect::new(x0, y0, x0 + 60.0, y0 + 20.0);
+        (r, vec![(text.to_string(), r)])
+    }
+
+    #[test]
+    fn panes_that_share_no_rows_are_each_read_whole() {
+        // A sidebar on 30-pitch rows beside content on 47-pitch rows.
+        let mut lines = Vec::new();
+        for (i, y) in [100.0, 130.0, 160.0, 190.0].into_iter().enumerate() {
+            lines.push(one(&format!("s{i}"), 20.0, y));
+        }
+        for (i, y) in [100.0, 147.0, 194.0, 241.0].into_iter().enumerate() {
+            lines.push(one(&format!("c{i}"), 400.0, y));
+        }
+        let r = assemble(lines);
+        assert_eq!(r.full_text().replace("\n\n", "\n"), "s0\ns1\ns2\ns3\nc0\nc1\nc2\nc3");
+    }
+
+    #[test]
+    fn a_table_keeps_its_rows_together() {
+        let mut lines = Vec::new();
+        for (i, y) in [100.0, 147.0, 194.0, 241.0].into_iter().enumerate() {
+            lines.push(one(&format!("n{i}"), 20.0, y));
+            lines.push(one(&format!("v{i}"), 400.0, y));
+        }
+        let r = assemble(lines);
+        assert_eq!(r.full_text().replace("\n\n", "\n"), "n0\nv0\nn1\nv1\nn2\nv2\nn3\nv3");
     }
 
     #[test]
