@@ -964,6 +964,7 @@ fn group_name(id: &str) -> SharedString {
         "chat-list" => t::settings_group_chat_list(),
         "tray" => t::settings_group_tray(),
         "autoplay" => t::settings_group_autoplay(),
+        "text-size" => t::settings_group_text_size(),
         _ => SharedString::default(),
     }
 }
@@ -1570,6 +1571,7 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
         }
         col = col.child(row(s, t.key, on, true));
     }
+    col = col.child(text_size_block(s, on));
     if crate::tray::SUPPORTED {
         col = col.child(tray_block(s, on));
     }
@@ -1883,6 +1885,47 @@ fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+fn percent_choices(id: &'static str, values: &'static [&'static str]) -> &'static [crate::kit::Choice] {
+    crate::kit::choices(id, || {
+        values
+            .iter()
+            .map(|v| crate::kit::Choice { value: v, label: crate::kit::interned(&t::settings_percent(v.to_string())) })
+            .collect()
+    })
+}
+
+/// Interface Zoom and Chat Text Size.
+fn text_size_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let pick = |id: &'static str, values: &'static [&'static str], now: u32| {
+        let choices = percent_choices(id, values);
+        pick_box(natural(choices, 12., false, 90.), crate::kit::select_with(
+            id,
+            f32::INFINITY,
+            12.,
+            choices,
+            &[],
+            values.iter().find(|v| v.parse() == Ok(now)).copied().unwrap_or("100"),
+            s.open_select == Some(id),
+            {
+                let on = on.clone();
+                move |w, cx| on(Act::Select(id), w, cx)
+            },
+            {
+                let on = on.clone();
+                move |v, w, cx| on(Act::Pick(id, v), w, cx)
+            },
+        ))
+        .into_any_element()
+    };
+    div()
+        .flex()
+        .flex_col()
+        .child(group_label(&group_name("text-size"), false))
+        .child(line("ui-zoom", t::settings_ui_zoom(), None, pick("ui-zoom", crate::scale::zoom_values(), crate::scale::zoom()), on))
+        .child(line("chat-text", t::settings_chat_text(), None, pick("chat-text", crate::scale::chat_values(), crate::scale::chat()), on))
+        .into_any_element()
+}
+
 fn motion_choices() -> &'static [crate::kit::Choice] {
     crate::kit::choices("motion_choices", || vec![
         crate::kit::Choice { value: "system", label: crate::kit::interned(&t::settings_motion_reduce_system()) },
@@ -1915,7 +1958,6 @@ fn motion_block(s: &Settings, on: &OnAct) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .child(group_label(&t::settings_section_motion(), true))
         .child(line("reduce-motion", t::settings_motion_reduce(), None, select, on))
         .child(group_label(&group_name("autoplay"), false))
         .child(

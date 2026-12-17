@@ -891,6 +891,7 @@ impl VectorApp {
         let store: Shared = Rc::new(RefCell::new(store));
         let input = cx.new(|cx| {
             let mut t = TextInput::localised(t::composer_placeholder, cx)
+                .with_look(crate::scale::composer_look())
                 .multiline(px(126.))
                 .held()
                 .twemoji()
@@ -12231,7 +12232,7 @@ impl VectorApp {
     /// The composer's text grows only while the messages above keep a strip: on a short window
     /// (a voice stage open, say) it scrolls inside instead of pushing its buttons off the pane.
     fn fit_composer(&self, cx: &mut Context<Self>) {
-        const COMPOSER_MAX: f32 = 126.;
+        let composer_max = crate::scale::chat_f(126.);
         const MSGS_MIN: f32 = 40.;
         let (Some(pane), Some(msgs), Some(comp)) = (self.chat_box.get(), self.msgs_box.get(), self.composer_box.get()) else { return };
         let Some(field) = self.input.read(cx).laid_out_height() else { return };
@@ -12240,7 +12241,7 @@ impl VectorApp {
         let between = (f32::from(comp.top()) - f32::from(msgs.bottom())).max(0.);
         let fixed = (f32::from(comp.size.height) - f32::from(field)).max(0.);
         let room = pane_bottom - msgs_top - MSGS_MIN - between - fixed;
-        let max = room.clamp(24., COMPOSER_MAX);
+        let max = room.clamp(24., composer_max);
         self.input.update(cx, |t, cx| {
             if t.set_max_height(px(max)) {
                 cx.notify();
@@ -19766,6 +19767,7 @@ impl VectorApp {
 
     /// Autoplay or Reduce Motion changed: held pictures decode again as they now should.
     fn replay_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |t, cx| t.set_look(crate::scale::composer_look(), cx));
         let gone = self.media.borrow_mut().forget_pictures();
         for image in gone {
             let _ = window.drop_image(image);
@@ -22442,6 +22444,12 @@ impl VectorApp {
                     "tray-icon" => {
                         backend::device::set(crate::tray::STYLE_KEY, value);
                         crate::tray::sync();
+                    }
+                    "ui-zoom" => crate::scale::set_zoom(value, cx),
+                    "chat-text" => {
+                        if crate::scale::set_chat(value) {
+                            replay = true;
+                        }
                     }
                     "reduce-motion" => {
                         let before = crate::motion::plays();

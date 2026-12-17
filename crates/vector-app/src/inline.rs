@@ -34,6 +34,11 @@ pub struct Look {
 }
 
 impl Look {
+    /// `new` at the chat's text size.
+    pub fn chat(family: &'static str, size: f32, line_height: f32, color: Hsla) -> Self {
+        Self::new(family, crate::scale::chat_f(size), crate::scale::chat_f(line_height), color)
+    }
+
     pub fn new(family: &'static str, size: f32, line_height: f32, color: Hsla) -> Self {
         Self {
             family: family.into(),

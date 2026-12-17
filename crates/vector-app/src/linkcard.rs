@@ -428,7 +428,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         )
         .child({
             use crate::inline::{Atom, Kind, Look};
-            let look = Look::new(crate::theme::RUBIK, TEXT_SIZE, TEXT_LH, white_a(0.85));
+            let look = Look::chat(crate::theme::RUBIK, TEXT_SIZE, TEXT_LH, white_a(0.85));
             let text: gpui::SharedString = title.clone().unwrap_or_else(|| crate::t::embed_link_preview().into()).into();
             let mut atoms = Vec::with_capacity(2);
             if indent > 0. {

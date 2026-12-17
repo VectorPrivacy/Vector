@@ -103,6 +103,7 @@ mod spring;
 mod invite;
 mod kit;
 mod motion;
+mod scale;
 mod keybinds;
 mod keysheet;
 mod linkcard;
@@ -444,6 +445,7 @@ pub fn run() {
         .detach();
         // Most of Tauri's hovers carry `transition: background-color .15s` and its kin.
         motion::init(cx);
+        scale::init(cx);
         cx.on_app_quit(|_| {
             #[cfg(not(target_family = "wasm"))]
             release_ggml_for_exit();
@@ -539,6 +541,7 @@ fn launch_web(query: &str, build: impl FnOnce(&mut gpui::Window, &mut gpui::Cont
         composer::bind_keys(cx);
         gpui_web::set_a11y_enable_label(&t::a11y_web_enable());
         motion::init(cx);
+        scale::init(cx);
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx));
         let options = WindowOptions { window_bounds: Some(bounds), app_id: Some("io.vectorapp.web".into()), ..Default::default() };
         if probe {

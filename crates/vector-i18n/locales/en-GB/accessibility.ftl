@@ -13,3 +13,10 @@ settings-toggle-autoplay-gifs = Play GIFs and Clips
 settings-toggle-autoplay-emoji = Play Animated Emoji
 # Shown under the Autoplay rows while Reduce Motion is on.
 settings-motion-autoplay-held = Reduce Motion is on, so animated pictures stay still.
+
+## Text size, on the Appearance page
+
+settings-group-text-size = Text Size
+settings-ui-zoom = Interface Zoom
+settings-chat-text = Chat Text Size
+settings-percent = { $n }%

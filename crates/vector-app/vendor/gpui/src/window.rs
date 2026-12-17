@@ -1978,6 +1978,38 @@ fn default_bounds(display_id: Option<DisplayId>, cx: &mut App) -> WindowBounds {
     window_bounds_ctor(Bounds::new(final_origin, base_size))
 }
 
+static UI_ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// How much larger every window draws everything than the platform's own scale: the window lays
+/// out in `1 / zoom` as many points, and paints each at `zoom` times the device pixels.
+pub fn ui_zoom() -> f32 {
+    f32::from_bits(UI_ZOOM.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn unzoom_point(p: Point<Pixels>) -> Point<Pixels> {
+    let z = ui_zoom();
+    point(p.x / z, p.y / z)
+}
+
+fn unzoom_size(s: Size<Pixels>) -> Size<Pixels> {
+    let z = ui_zoom();
+    size(s.width / z, s.height / z)
+}
+
+impl App {
+    /// Zooms every window: from now each lays out and draws at `zoom` times its platform scale.
+    pub fn set_ui_zoom(&mut self, zoom: f32) {
+        let zoom = zoom.clamp(0.5, 4.);
+        if zoom == ui_zoom() {
+            return;
+        }
+        UI_ZOOM.store(zoom.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        for handle in self.windows() {
+            handle.update(self, |_, window, cx| window.bounds_changed(cx)).ok();
+        }
+    }
+}
+
 impl Window {
     pub(crate) fn new(
         handle: AnyWindowHandle,
@@ -2050,11 +2082,11 @@ impl Window {
         let display_id = platform_window.display().map(|display| display.id());
         let sprite_atlas = platform_window.sprite_atlas();
         let media_layers = platform_window.supports_media_layers();
-        let mouse_position = platform_window.mouse_position();
+        let mouse_position = unzoom_point(platform_window.mouse_position());
         let modifiers = platform_window.modifiers();
         let capslock = platform_window.capslock();
-        let content_size = platform_window.content_size();
-        let scale_factor = platform_window.scale_factor();
+        let content_size = unzoom_size(platform_window.content_size());
+        let scale_factor = platform_window.scale_factor() * ui_zoom();
         let appearance = platform_window.appearance();
         let text_system = Rc::new(WindowTextSystem::new(cx.text_system().clone()));
         let invalidator = WindowInvalidator::new(handle.window_id());
@@ -2639,7 +2671,7 @@ impl Window {
                     .update(&mut cx, |_, window, _cx| {
                         // Asked before the pointer's move is dispatched: test where it is now, or
                         // the first press after a refocus lands on a stale area.
-                        let hit = window.rendered_frame.hit_test(window.platform_window.mouse_position());
+                        let hit = window.rendered_frame.hit_test(unzoom_point(window.platform_window.mouse_position()));
                         for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
                             if hit.ids.contains(&hitbox.id) {
                                 return Some(*area);
@@ -3621,9 +3653,9 @@ impl Window {
     /// the platform window, then notifies observers. Normally called automatically
     /// by the platform's resize callback, but exposed publicly for test infrastructure.
     pub fn bounds_changed(&mut self, cx: &mut App) {
-        self.scale_factor = self.platform_window.scale_factor();
-        self.viewport_size = self.platform_window.content_size();
-        self.mouse_position = self.platform_window.mouse_position();
+        self.scale_factor = self.platform_window.scale_factor() * ui_zoom();
+        self.viewport_size = unzoom_size(self.platform_window.content_size());
+        self.mouse_position = unzoom_point(self.platform_window.mouse_position());
 
         self.refresh();
 
@@ -3740,8 +3772,9 @@ impl Window {
     }
 
     /// Set the content size of the window.
-    pub fn resize(&mut self, size: Size<Pixels>) {
-        self.platform_window.resize(size);
+    pub fn resize(&mut self, to: Size<Pixels>) {
+        let zoom = ui_zoom();
+        self.platform_window.resize(size(to.width * zoom, to.height * zoom));
     }
 
     /// Returns whether or not the window is currently fullscreen
@@ -8205,6 +8238,8 @@ impl Window {
     }
 
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
+        let zoom = ui_zoom();
+        let event = if zoom == 1. { event } else { event.unzoomed(zoom) };
         if self.input_locked {
             return DispatchEventResult { propagate: false, default_prevented: true };
         }
@@ -9464,7 +9499,8 @@ impl Window {
         self.on_next_frame(|window, cx| {
             if let Some(mut input_handler) = window.platform_window.take_input_handler() {
                 if let Some(bounds) = input_handler.selected_bounds(window, cx) {
-                    window.platform_window.update_ime_position(bounds);
+                    let zoom = ui_zoom();
+                    window.platform_window.update_ime_position(Bounds::new(point(bounds.origin.x * zoom, bounds.origin.y * zoom), size(bounds.size.width * zoom, bounds.size.height * zoom)));
                 }
                 window.platform_window.set_input_handler(input_handler);
             }

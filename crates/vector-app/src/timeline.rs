@@ -334,7 +334,7 @@ pub fn jump_flash(t: f32) -> f32 {
 }
 
 pub fn base_look() -> Look {
-    Look::new(RUBIK, TEXT_SIZE, TEXT_LH, white_a(0.85))
+    Look::chat(RUBIK, TEXT_SIZE, TEXT_LH, white_a(0.85))
 }
 
 fn avatar(store: &Store, npub: &str, size: f32) -> AnyElement {
@@ -427,8 +427,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .left_0()
                     .right(px(16.))
                     .text_center()
-                    .text_size(px(10.))
-                    .line_height(px(21.))
+                    .text_size(crate::scale::chat_px(10.))
+                    .line_height(crate::scale::chat_px(21.))
                     .text_color(white_a(0.4))
                     .whitespace_nowrap()
                     .invisible()
@@ -448,7 +448,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     if first {
         body = body.child(
             div()
-                .h(px(24.))
+                .h(crate::scale::chat_px(24.))
                 .mb(px(-2.))
                 .flex()
                 .items_center()
@@ -466,8 +466,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .font_weight(FontWeight::BOLD)
-                        .text_size(px(15.))
-                        .line_height(px(19.5))
+                        .text_size(crate::scale::chat_px(15.))
+                        .line_height(crate::scale::chat_px(19.5))
                         .text_color(c(crate::community::author_colour(ctx.store, &ctx.chat.id, &author).unwrap_or(0xffffff)))
                         .cursor_pointer()
                         .hover(|d| d.underline())
@@ -489,7 +489,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                 .child(
                     div()
                         .flex_shrink_0()
-                        .text_size(px(12.))
+                        .text_size(crate::scale::chat_px(12.))
                         .text_color(white_a(0.4))
                         .child(data::clock(m.at)),
                 ),
@@ -530,7 +530,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
             .children(crate::packs::cards(ctx, m))
             .when_some(m.expiration.filter(|_| !m.attachments.is_empty()), |d, at| {
                 d.child(
-                    div().h(px(21.)).relative().child(
+                    div().h(crate::scale::chat_px(21.)).relative().child(
                         div()
                             .id(SharedString::from(format!("{}-sd", m.id)))
                             .absolute()
@@ -556,8 +556,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                                 .absolute()
                                 .top(px(9.))
                                 .left(px(21.))
-                                .text_size(px(10.))
-                                .line_height(px(14.))
+                                .text_size(crate::scale::chat_px(10.))
+                                .line_height(crate::scale::chat_px(14.))
                                 .text_color(white_a(0.45))
                                 .child(dissolve_label(at)),
                         )
@@ -581,8 +581,8 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         body = body.child(
             dim(div())
                 .mt(px(4.))
-                .text_size(px(12.))
-                .line_height(px(16.2))
+                .text_size(crate::scale::chat_px(12.))
+                .line_height(crate::scale::chat_px(16.2))
                 .text_color(c(DANGER))
                 .child(reason.clone()),
         );
@@ -610,7 +610,7 @@ fn hidden_toggle(ctx: &Ctx, m: &Message, why: data::Hidden, label: SharedString,
                 .italic()
                 .font_family(RUBIK)
                 .text_size(px(15.))
-                .line_height(px(21.))
+                .line_height(crate::scale::chat_px(21.))
                 .text_color(white_a(0.3))
                 .on_click(move |_, w, cx| act(&id, on.clone(), w, cx))
                 .child(svg().path(icon).size(px(14.)).flex_shrink_0().text_color(white_a(0.3)))
@@ -1161,7 +1161,7 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
         let gap = match prev_bottom {
             Some(_) if cont => 0.,
             // Consecutive paragraphs sit a blank line apart (`<br><br>`).
-            Some(_) if is_para && prev_para => TEXT_LH,
+            Some(_) if is_para && prev_para => crate::scale::chat_f(TEXT_LH),
             Some(pb) => pb.max(top),
             None => top,
         };
@@ -1361,7 +1361,7 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
             .border_l(px(3.))
             .border_color(c(ACCENT))
             .pl(px(12.))
-            .child(stack(inner, key, click, clock, TEXT_LH))
+            .child(stack(inner, key, click, clock, crate::scale::chat_f(TEXT_LH)))
             .into_any_element(),
         Block::List { start, items } => {
             let mut col = div().flex().flex_col().pl(px(24.));
@@ -1372,8 +1372,8 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
                         .right_full()
                         .top_0()
                         .pr(px(4.))
-                        .text_size(px(TEXT_SIZE))
-                        .line_height(px(TEXT_LH))
+                        .text_size(crate::scale::chat_px(TEXT_SIZE))
+                        .line_height(crate::scale::chat_px(TEXT_LH))
                         .text_color(white_a(0.85))
                         .whitespace_nowrap()
                         .child(format!("{}.", n + i as u64))
@@ -1392,7 +1392,7 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
                         .relative()
                         .when(i > 0, |d| d.mt(px(4.)))
                         .child(marker)
-                        .child(stack(item, &format!("{key}-{i}"), click, clock, TEXT_LH)),
+                        .child(stack(item, &format!("{key}-{i}"), click, clock, crate::scale::chat_f(TEXT_LH))),
                 );
             }
             col.into_any_element()
@@ -1507,15 +1507,15 @@ fn code_window_probe(colored: Rc<Colored>, built: std::ops::Range<usize>, window
             let mask = window.content_mask().bounds;
             let top = f32::from(mask.top().max(bounds.top()) - bounds.top());
             let bottom = f32::from(mask.bottom().min(bounds.bottom()) - bounds.top());
-            let first = (top / CODE_LH).floor().max(0.) as usize;
-            let last = ((bottom / CODE_LH).ceil().max(0.) as usize).min(count);
+            let first = (top / code_lh()).floor().max(0.) as usize;
+            let last = ((bottom / code_lh()).ceil().max(0.) as usize).min(count);
             let mut again = false;
             if bottom > top && (first < built.start || last > built.end) {
                 window_cell.set((first.saturating_sub(CODE_OVERSCAN), (last + CODE_OVERSCAN).min(count)));
                 again = true;
             }
             if colored.widest.get().is_none() {
-                let look = Look::new(MONO, 13., CODE_LH, gpui::white());
+                let look = Look::chat(MONO, 13., CODE_LH_BASE, gpui::white());
                 let widest = colored
                     .lines
                     .iter()
@@ -1659,7 +1659,11 @@ fn code_scrollbar(scroll: CodeScroll) -> AnyElement {
 const CODE_WINDOW_FROM: usize = 300;
 /// Lines built past each edge of the screen, so a scroll rarely outruns them.
 const CODE_OVERSCAN: usize = 80;
-const CODE_LH: f32 = 19.5;
+const CODE_LH_BASE: f32 = 19.5;
+
+fn code_lh() -> f32 {
+    crate::scale::chat_f(CODE_LH_BASE)
+}
 
 fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> AnyElement {
     let mut lines = div().flex().flex_col();
@@ -1677,26 +1681,26 @@ fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> An
     };
     let built = if count >= CODE_WINDOW_FROM && built.is_empty() { 0..count.min(2 * CODE_OVERSCAN) } else { built };
     if built.start > 0 {
-        lines = lines.child(div().flex_none().h(px(built.start as f32 * CODE_LH)));
+        lines = lines.child(div().flex_none().h(px(built.start as f32 * code_lh())));
     }
     for (n, pieces) in colored.lines[built.clone()].iter().enumerate() {
         let n = built.start + n;
         // Each line its own paragraph, coloured run by run, so a drag selects code like prose.
         let atoms: Vec<Atom> = pieces
             .iter()
-            .map(|(piece, color)| Atom::Text { text: piece.clone(), look: Look::new(MONO, 13., CODE_LH, *color), kind: Kind::Plain })
+            .map(|(piece, color)| Atom::Text { text: piece.clone(), look: Look::chat(MONO, 13., CODE_LH_BASE, *color), kind: Kind::Plain })
             .collect();
         let line_key = format!("{key}-{n}");
-        let el = inline(atoms, Look::new(MONO, 13., CODE_LH, plain)).nowrap().ltr();
+        let el = inline(atoms, Look::chat(MONO, 13., CODE_LH_BASE, plain)).nowrap().ltr();
         let el = match crate::select::key_for(&line_key) {
             Some(k) => el.selectable(k),
             None => el,
         };
-        lines = lines.child(div().h(px(CODE_LH)).flex().child(div().flex_none().child(el.id(SharedString::from(line_key)))));
+        lines = lines.child(div().h(px(code_lh())).flex().child(div().flex_none().child(el.id(SharedString::from(line_key)))));
     }
     if count >= CODE_WINDOW_FROM {
         if built.end < count {
-            lines = lines.child(div().flex_none().h(px((count - built.end) as f32 * CODE_LH)));
+            lines = lines.child(div().flex_none().h(px((count - built.end) as f32 * code_lh())));
         }
         lines = lines
             .relative()
@@ -1730,7 +1734,7 @@ fn code_block(lang: &str, text: &SharedString, key: &str, click: &OnClick) -> An
                 .flex()
                 .p(px(13.))
                 .font_family(MONO)
-                .text_size(px(13.))
+                .text_size(crate::scale::chat_px(13.))
                 .line_height(px(19.5))
                 .text_color(c(crate::highlight::PLAIN))
                 .child(lines.flex_none()),
@@ -1887,7 +1891,7 @@ pub mod dissolve {
     pub fn atom(at: u64) -> super::Atom {
         super::Atom::Text {
             text: format!(" {}", label(at)).into(),
-            look: super::Look::new(super::RUBIK, 10., 14., super::white_a(0.45)),
+            look: super::Look::chat(super::RUBIK, 10., 14., super::white_a(0.45)),
             kind: super::Kind::Plain,
         }
     }
@@ -1917,7 +1921,7 @@ fn trailing_atoms(m: &Message) -> Vec<Atom> {
         let history = m.edit_history.as_ref().is_some_and(|h| !h.is_empty());
         out.push(Atom::Text {
             text: "(edited)".into(),
-            look: Look::new(RUBIK, 10., 14., white_a(0.4)),
+            look: Look::chat(RUBIK, 10., 14., white_a(0.4)),
             kind: if history { Kind::Action("edited".into()) } else { Kind::Plain },
         });
     }
@@ -1950,7 +1954,7 @@ fn marks(m: &Message) -> Option<AnyElement> {
         div()
             .ml(px(6.))
             .pb(px(4.))
-            .text_size(px(10.))
+            .text_size(crate::scale::chat_px(10.))
             .text_color(white_a(0.4))
             .child("(edited)")
             .into_any_element()
@@ -2112,7 +2116,7 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     let content = content.filter(|c| !c.is_empty()).or_else(|| parent.and_then(|p| p.components.as_ref()).and_then(crate::botui::snippet));
     let snippet: AnyElement = match content {
         Some(text) => {
-            let mut look = Look::new(RUBIK, 13., 16.9, white_a(0.45));
+            let mut look = Look::chat(RUBIK, 13., 16.9, white_a(0.45));
             look.weight = FontWeight::NORMAL;
             let text = ctx.store.resolve_mentions(&text, ctx.store.community_of(&ctx.chat.id).map(|c| c.community_id.as_str()));
             let mut atoms = crate::preview::reply_atoms(&text, &look);
@@ -2129,7 +2133,7 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .h(px(16.9))
+                .h(crate::scale::chat_px(16.9))
                 .child(inline(atoms, look))
                 .into_any_element()
         }
@@ -2175,9 +2179,9 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             .pb(px(2.))
             .pl(px(3.))
             .mb(px(4.))
-            .h(px(20.9))
-            .text_size(px(13.))
-            .line_height(px(16.9))
+            .h(crate::scale::chat_px(20.9))
+            .text_size(crate::scale::chat_px(13.))
+            .line_height(crate::scale::chat_px(16.9))
             .child(elbow)
             .child(avatar(ctx.store, &npub, 16.))
             .child(

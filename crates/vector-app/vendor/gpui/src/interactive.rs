@@ -828,6 +828,35 @@ pub enum PlatformInput {
 }
 
 impl PlatformInput {
+    /// The event with every window position taken from the platform's points into the window's
+    /// zoomed ones: the window lays out in `1 / zoom` as many points as the platform draws.
+    pub(crate) fn unzoomed(mut self, zoom: f32) -> Self {
+        let un = |p: Point<Pixels>| point(p.x / zoom, p.y / zoom);
+        match &mut self {
+            PlatformInput::MouseDown(e) => e.position = un(e.position),
+            PlatformInput::MouseUp(e) => e.position = un(e.position),
+            PlatformInput::MouseMove(e) => e.position = un(e.position),
+            PlatformInput::MousePressure(e) => e.position = un(e.position),
+            PlatformInput::MouseExited(e) => e.position = un(e.position),
+            PlatformInput::Pinch(e) => e.position = un(e.position),
+            PlatformInput::Scroll(e) => {
+                e.position = un(e.position);
+                if let ScrollDelta::Pixels(d) = e.delta {
+                    e.delta = ScrollDelta::Pixels(un(d));
+                }
+            }
+            PlatformInput::FileDrop(FileDropEvent::Entered { position, .. })
+            | PlatformInput::FileDrop(FileDropEvent::Pending { position })
+            | PlatformInput::FileDrop(FileDropEvent::Submit { position }) => *position = un(*position),
+            PlatformInput::Touch(e) => {
+                e.position = un(e.position);
+                e.predicted_position = e.predicted_position.map(un);
+            }
+            _ => {}
+        }
+        self
+    }
+
     pub(crate) fn mouse_event(&self) -> Option<&dyn Any> {
         match self {
             PlatformInput::KeyDown { .. } => None,
