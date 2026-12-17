@@ -1,10 +1,14 @@
 //! The persistent log (`vector.log`, Settings > Copy Logs), shared with Tauri: vector-core's
 //! persisted lines, every `log` error (GPUI's included), and panics with their backtrace.
 
+#[cfg(not(target_family = "wasm"))]
 use std::io::Write;
+#[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
+#[cfg(not(target_family = "wasm"))]
 use std::sync::OnceLock;
 
+#[cfg(not(target_family = "wasm"))]
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// The page has no file to keep: the lines of this visit, trimmed as the file is.
@@ -57,8 +61,10 @@ pub fn append(line: &str) {
 }
 
 /// env_logger on stderr as before, with errors also kept in the file.
+#[cfg(not(target_family = "wasm"))]
 struct Logger(env_logger::Logger);
 
+#[cfg(not(target_family = "wasm"))]
 impl log::Log for Logger {
     fn enabled(&self, meta: &log::Metadata) -> bool {
         meta.level() <= log::Level::Error || self.0.enabled(meta)
@@ -83,6 +89,7 @@ impl log::Log for Logger {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub fn init(data_dir: Option<PathBuf>) {
     if let Some(dir) = data_dir {
         let _ = FILE.set(dir.join("vector.log"));
