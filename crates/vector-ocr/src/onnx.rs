@@ -1817,6 +1817,24 @@ fn conv_block(
     }
 }
 
+/// Even and odd padded columns of every plane, apart: a stride-2 conv then reads
+/// each tap as a unit-stride run of one of them. Layout `[plane][parity][h][ew]`.
+fn split_even_odd(x: &[f32], planes: usize, h: usize, ww: usize, pl: usize, ew: usize) -> Vec<f32> {
+    let mut out = alloc_f32(planes * 2 * h * ew);
+    for p in 0..planes {
+        for y in 0..h {
+            let src = &x[(p * h + y) * ww..(p * h + y + 1) * ww];
+            let (e, o) = out[(p * 2 * h + y) * ew..].split_at_mut(h * ew);
+            let (e, o) = (&mut e[..ew], &mut o[..ew]);
+            for (ix, &v) in src.iter().enumerate() {
+                let q = ix + pl;
+                if q & 1 == 0 { e[q >> 1] = v } else { o[q >> 1] = v }
+            }
+        }
+    }
+    out
+}
+
 /// Copy `planes` planes of `h`x`ww` into padded ones of `ph`x`pw`, with `pt`
 /// zero rows on top and the columns shifted right by `pl`.
 fn pad_planes(
@@ -2083,6 +2101,8 @@ fn conv(
         });
         return out;
     }
+    let ew = (ww + 2 * pl) / 2 + 1;
+    let eo = (sw == 2).then(|| split_even_odd(x, n * c, h, ww, pl, ew));
     par_planes(n * m, cg * kh * kw * plane, &mut out, plane, |plane_idx, o| {
         let (b, oc) = (plane_idx / m, plane_idx % m);
         let g = oc / mg;
@@ -2106,8 +2126,14 @@ fn conv(
                         if iy >= h {
                             continue;
                         }
-                        let xrow = &x[xbase + iy * ww..xbase + iy * ww + ww];
                         let orow = &mut o[oy * ow..(oy + 1) * ow];
+                        if let Some(eo) = &eo {
+                            let ch = b * c + g * cg + ic;
+                            let at = ((ch * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1);
+                            saxpy(orow, wt, &eo[at..at + ow]);
+                            continue;
+                        }
+                        let xrow = &x[xbase + iy * ww..xbase + iy * ww + ww];
                         if sw == 1 {
                             let lo = pl.saturating_sub(kx);
                             let hi = core::cmp::min(ow, (ww + pl).saturating_sub(kx));
