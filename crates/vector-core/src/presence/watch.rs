@@ -279,8 +279,10 @@ fn ingest(ev: &Event, live: bool) -> Option<(String, PublicKey, ViewKey, Event)>
     let now = now_ms();
     let w = watch();
     let mut g = w.lock().unwrap_or_else(|e| e.into_inner());
-    let (npub, key_idx, day) = g.authors.get(&ev.pubkey).cloned()?;
     let d = ev.tags.identifier().unwrap_or_default().to_string();
+    let Some((npub, key_idx, day)) = g.authors.get(&ev.pubkey).cloned() else {
+        return if d.starts_with(wire::RESEED_D) { old_envelope(&g, ev, now / 1000) } else { None };
+    };
     if d.starts_with(wire::RESEED_D) {
         let key = g.people.get(&npub)?.keys.get(key_idx)?.clone();
         let pk = PublicKey::parse(&npub).ok()?;
@@ -331,6 +333,29 @@ fn ingest(ev: &Event, live: bool) -> Option<(String, PublicKey, ViewKey, Event)>
     }
     if rekeyed {
         super::cards::rekeyed(&npub);
+    }
+    None
+}
+
+/// A re-seed envelope signed on a day this device no longer watches: it stays on the relays for
+/// [`super::reseed::ENVELOPE_TTL_SECS`], and a viewer who was away that long must still follow it.
+fn old_envelope(g: &Watch, ev: &Event, now_s: u64) -> Option<(String, PublicKey, ViewKey, Event)> {
+    if wire::expiration(ev).is_some_and(|exp| exp <= now_s) {
+        return None;
+    }
+    let z = wire::tag_value(ev, "z")?;
+    let signed = keys::day_of(ev.created_at.as_secs());
+    let today = keys::day_of(now_s);
+    if signed > today + 1 || today - signed.min(today) > super::reseed::ENVELOPE_TTL_SECS / 86_400 + 1 {
+        return None;
+    }
+    for (npub, p) in &g.people {
+        for key in p.keys.iter().filter(|k| k.id() == z) {
+            if (signed.saturating_sub(1)..=signed + 1).any(|d| key.pubkey(d) == ev.pubkey) {
+                let pk = PublicKey::parse(npub).ok()?;
+                return Some((npub.clone(), pk, key.clone(), ev.clone()));
+            }
+        }
     }
     None
 }
@@ -566,6 +591,41 @@ mod tests {
         let v = merge(&p, 1);
         assert_eq!(v.st, Some(St::Dnd));
         assert!(!v.mobile);
+    }
+
+    #[test]
+    fn an_envelope_signed_days_ago_is_still_followed() {
+        use crate::event_ext::FinalizeOnClock;
+        let seed = Root::generate().seed(Audience::Contacts, 0);
+        let key = seed.view();
+        let owner = Keys::generate().public_key().to_bech32().unwrap();
+        let mut g = Watch::default();
+        g.people.insert(owner.clone(), Person { keys: vec![key.clone()], ..Default::default() });
+        let now_s = now_secs();
+        let envelope = |age_days: u64, tag: &str| {
+            let at = now_s - age_days * 86_400;
+            EventBuilder::new(Kind::Custom(wire::KIND), "body")
+                .tag(Tag::identifier(wire::RESEED_D))
+                .tag(Tag::custom("z", [tag.to_string()]))
+                .tag(Tag::expiration(Timestamp::from_secs(at + super::super::reseed::ENVELOPE_TTL_SECS)))
+                .custom_created_at(Timestamp::from_secs(at))
+                .finalize_on_clock(&seed.day_keys(seed.publish_day(at)))
+                .unwrap()
+        };
+        let found = old_envelope(&g, &envelope(9, &key.id()), now_s).expect("nine days old, still live");
+        assert_eq!(found.0, owner);
+        assert!(found.2 == key);
+        assert!(old_envelope(&g, &envelope(9, "other"), now_s).is_none(), "another key's tag");
+        assert!(old_envelope(&g, &envelope(31, &key.id()), now_s).is_none(), "expired");
+        let stranger = Root::generate().seed(Audience::Contacts, 0);
+        let forged = EventBuilder::new(Kind::Custom(wire::KIND), "body")
+            .tag(Tag::identifier(wire::RESEED_D))
+            .tag(Tag::custom("z", [key.id()]))
+            .tag(Tag::expiration(Timestamp::from_secs(now_s + 86_400)))
+            .custom_created_at(Timestamp::from_secs(now_s - 86_400))
+            .finalize_on_clock(&stranger.day_keys(stranger.publish_day(now_s - 86_400)))
+            .unwrap();
+        assert!(old_envelope(&g, &forged, now_s).is_none(), "signed by a key that isn't theirs");
     }
 
     /// A phone app dropping to the background and back keeps who is on screen, and reads them

@@ -19,7 +19,7 @@ pub const COALESCE: Duration = Duration::from_secs(60);
 /// How long remaining viewers have to switch before the old key's slot is replaced.
 pub const GRACE: Duration = Duration::from_secs(30);
 /// How long an envelope stays on the relays for contacts who were offline.
-const ENVELOPE_TTL_SECS: u64 = 30 * 86_400;
+pub(super) const ENVELOPE_TTL_SECS: u64 = 30 * 86_400;
 
 #[derive(Default)]
 struct Pending(Mutex<HashSet<Audience>>);
@@ -121,11 +121,9 @@ async fn envelope(cfg: &super::Config, old: &keys::Seed, new: &keys::Seed) -> Re
             .map_err(|e| e.to_string())?;
         crate::transport_aware(client.send_event(&ev)).to(relays.clone()).await.map_err(|e| e.to_string())?;
     }
-    super::store::update(|s| {
-        for n in &remaining {
-            s.sent.insert(n.clone(), generation);
-        }
-    });
+    // The envelope is only the fast path: a viewer who misses it would hold the dead key with
+    // nothing to tell us, so `sent` stays behind and every contact also gets the grant by DM.
+    super::grants::wake();
     Ok(())
 }
 

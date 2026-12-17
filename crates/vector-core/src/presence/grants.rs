@@ -81,6 +81,12 @@ async fn reconcile() {
         key: seed.view().to_hex(),
         relays: super::home_relays().await,
     };
+    if generation > 0 && !super::store::with(|s| s.regranted) {
+        super::store::update(|s| {
+            s.sent.clear();
+            s.regranted = true;
+        });
+    }
     let wanted = audience(&cfg).await;
     let due: Vec<String> = super::store::with(|s| wanted.into_iter().filter(|n| s.sent.get(n) != Some(&generation)).collect());
     if due.is_empty() {

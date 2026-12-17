@@ -47,6 +47,9 @@ pub struct Store {
     /// Communities whose posted card is restricted, with the fingerprint of who it grants.
     #[serde(default)]
     pub posted_r: BTreeMap<String, u64>,
+    /// Every contact was granted again by DM, once: a re-seed envelope can go unread.
+    #[serde(default)]
+    pub regranted: bool,
     /// The device's own slot id. Never synced: each device owns one.
     #[serde(default)]
     pub slot: String,
