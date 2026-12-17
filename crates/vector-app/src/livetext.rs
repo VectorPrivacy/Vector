@@ -10,6 +10,9 @@ use ocr::{Rect, TextResult};
 const OCR_MAX: u32 = 2560;
 /// Selection fill padding, in screen pixels.
 const SEL_PAD: f32 = 2.5;
+
+/// How far outside a word, in container pixels (across, down), a press still grabs it: the end of a line is reachable without landing on its last letter.
+const GRAB: (f32, f32) = (16., 7.);
 /// Line edges within this fraction of a line height snap to one boundary.
 const ALIGN_TOL: f32 = 0.5;
 
@@ -152,11 +155,23 @@ impl Live {
         (b < page.words.len()).then(|| page.text_of(a, b))
     }
 
-    /// The word under a container point, `slop` container pixels around each.
-    pub fn word_at(&self, f: &Frame, lx: f32, ly: f32, slop: f32) -> Option<usize> {
+    /// The word under a container point, `slop` container pixels (across, down) around each; the
+    /// closest when the margins of neighbours overlap.
+    pub fn word_at(&self, f: &Frame, lx: f32, ly: f32, slop: (f32, f32)) -> Option<usize> {
         let (x, y) = f.to_src(lx, ly);
-        let slop = slop / f.scale().max(1e-6);
-        self.words().iter().position(|w| w.rect.expand(slop).contains(x, y))
+        let s = f.scale().max(1e-6);
+        let (sx, sy) = (slop.0 / s, slop.1 / s);
+        self.words()
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| x >= w.rect.x0 - sx && x <= w.rect.x1 + sx && y >= w.rect.y0 - sy && y <= w.rect.y1 + sy)
+            .map(|(i, w)| {
+                let dx = (w.rect.x0 - x).max(x - w.rect.x1).max(0.) / sx.max(1e-6);
+                let dy = (w.rect.y0 - y).max(y - w.rect.y1).max(0.) / sy.max(1e-6);
+                (i, dx * dx + dy * dy)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// The word nearest a point; vertical distance counts nine times so a sweep follows its line.
@@ -182,7 +197,7 @@ impl Live {
             self.drag = Some(if start { Drag::Start } else { Drag::End });
             return true;
         }
-        if let Some(i) = self.word_at(f, lx, ly, 4.) {
+        if let Some(i) = self.word_at(f, lx, ly, GRAB) {
             self.sel = Some(match clicks {
                 0 | 1 | 2 => (i, i),
                 _ => self.line_of(i),
@@ -264,7 +279,7 @@ impl Live {
     /// change as the selection grows.
     fn handle_size(&self, f: &Frame) -> (f32, f32) {
         let unit = self.page.as_ref().map_or(0., |p| median_height(&p.lines)) * f.scale();
-        let radius = (unit * 0.17).clamp(4.5, 9.);
+        let radius = (unit * 0.2).clamp(5.5, 10.);
         (radius, radius * 2.25)
     }
 
@@ -277,19 +292,37 @@ impl Live {
         Some([f.to_local(first.x0, first.y0 - stem / s), f.to_local(last.x1, last.y1 + stem / s)])
     }
 
-    /// Which handle sits at the point: Some(true) the start.
+    /// Which handle sits at the point: Some(true) the start. The target is the whole stem and a
+    /// generous margin around it, not just the knob.
     fn handle_at(&self, f: &Frame, sel: (usize, usize), lx: f32, ly: f32) -> Option<bool> {
-        let reach = self.handle_size(f).0 + 4.;
+        let reach = (self.handle_size(f).0 + 10.).max(18.);
         let tips = self.tips(f, sel)?;
-        [(tips[0], true), (tips[1], false)]
-            .into_iter()
-            .find(|((x, y), _)| (lx - x).abs() <= reach && (ly - y).abs() <= reach)
-            .map(|(_, start)| start)
+        let rects = self.rects(sel);
+        let (first, last) = (rects.first()?, rects.last()?);
+        let edges = [f.to_local(first.x0, first.y0), f.to_local(last.x1, last.y1)];
+        let near = |tip: (f32, f32), edge: (f32, f32)| {
+            let (dx, dy) = (edge.0 - tip.0, edge.1 - tip.1);
+            let len2 = (dx * dx + dy * dy).max(1e-6);
+            let t = (((lx - tip.0) * dx + (ly - tip.1) * dy) / len2).clamp(0., 1.);
+            let (cx, cy) = (tip.0 + t * dx, tip.1 + t * dy);
+            ((lx - cx).powi(2) + (ly - cy).powi(2)).sqrt() <= reach
+        };
+        let (a, b) = (near(tips[0], edges[0]), near(tips[1], edges[1]));
+        match (a, b) {
+            (true, true) => {
+                let da = (lx - tips[0].0).hypot(ly - tips[0].1);
+                let db = (lx - tips[1].0).hypot(ly - tips[1].1);
+                Some(da <= db)
+            }
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
+        }
     }
 
     /// Whether the point is on a handle or a word: where the pointer is a text cursor.
     pub fn over_text(&self, f: &Frame, lx: f32, ly: f32) -> bool {
-        self.sel.is_some_and(|s| self.handle_at(f, s, lx, ly).is_some()) || self.word_at(f, lx, ly, 2.).is_some()
+        self.sel.is_some_and(|s| self.handle_at(f, s, lx, ly).is_some()) || self.word_at(f, lx, ly, GRAB).is_some()
     }
 
     /// The line hints, or the selection with its handles.
@@ -531,7 +564,7 @@ mod tests {
             let f = frame(turns);
             let r = f.rect(Rect::new(50., 10., 90., 30.));
             let l = live();
-            let hit = l.word_at(&f, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2., 0.);
+            let hit = l.word_at(&f, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2., (0., 0.));
             assert_eq!(hit, Some(1), "turn {turns}");
         }
     }
@@ -577,6 +610,27 @@ mod tests {
         let p = f.to_local(30., 50.);
         l.drag_to(&f, p.0, p.1);
         assert_eq!(l.sel, Some((1, 2)));
+        assert_eq!(l.drag, Some(Drag::End));
+    }
+
+    #[test]
+    fn a_press_just_past_the_end_of_a_line_grabs_its_edge_word() {
+        let mut l = live();
+        let f = frame(0);
+        assert!(l.press(&f, 30. + 98., 20. + 20., 1));
+        assert_eq!(l.sel, Some((1, 1)));
+        assert!(l.press(&f, 30. + 2., 20. + 20., 1));
+        assert_eq!(l.sel, Some((0, 0)));
+        assert!(!l.press(&f, 30. + 130., 20. + 20., 1));
+    }
+
+    #[test]
+    fn a_handle_is_grabbed_from_beside_its_stem() {
+        let mut l = live();
+        let f = frame(0);
+        l.sel = Some((0, 1));
+        let tips = l.tips(&f, (0, 1)).unwrap();
+        assert!(l.press(&f, tips[1].0 + 12., tips[1].1 - 6., 1));
         assert_eq!(l.drag, Some(Drag::End));
     }
 
