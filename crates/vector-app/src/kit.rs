@@ -862,7 +862,9 @@ pub fn select_look(
         let place = SELECT_PLACES.with(|p| p.borrow().get(&id).cloned()).unwrap_or_default();
         let natural = choices.len() as f32 * 34. + 10.;
         let below = f32::from(place.band.bottom() - place.button.bottom()) - 24.;
-        let above = f32::from(place.button.top() - place.band.top()) - 24.;
+        // Never up into the window's title strip.
+        let ceiling = f32::from(place.band.top()).max(crate::ui::CHROME_H);
+        let above = f32::from(place.button.top()) - ceiling - 24.;
         let up = place.button.size.height > px(0.) && below < natural.min(SELECT_CAP) && above > below;
         let room = (if up { above } else { below }).min(SELECT_CAP).max(96.);
         let searchable = choices.len() > SEARCH_OVER;
