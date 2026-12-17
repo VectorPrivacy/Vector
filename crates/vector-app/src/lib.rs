@@ -500,6 +500,7 @@ pub fn run() {
 /// Vector Web's entry: the client on the fixture store `json`, in the page's one window.
 #[cfg(target_family = "wasm")]
 pub fn run_web(json: &'static [u8]) {
+    applog::init_web();
     gpui_platform::web_init();
     lang::init(None);
     let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();

@@ -22512,8 +22512,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::CopyLogs => {
-                let log = backend::default_data_dir().join("vector.log");
-                match std::fs::read_to_string(log).ok().filter(|l| !l.trim().is_empty()) {
+                match crate::applog::read() {
                     Some(text) => {
                         let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));

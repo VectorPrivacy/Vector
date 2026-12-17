@@ -7,7 +7,42 @@ use std::sync::OnceLock;
 
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 
+/// The page has no file to keep: the lines of this visit, trimmed as the file is.
+#[cfg(target_family = "wasm")]
+static LINES: std::sync::Mutex<std::collections::VecDeque<String>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+#[cfg(target_family = "wasm")]
+pub fn append(line: &str) {
+    // Never wait: the page's main thread traps on a contended lock.
+    let Ok(mut lines) = LINES.try_lock() else { return };
+    if lines.len() >= 1000 {
+        lines.drain(..100);
+    }
+    lines.push_back(line.to_string());
+}
+
+/// Vector Web's log: vector-core's persisted lines and panics, for Copy Logs.
+#[cfg(target_family = "wasm")]
+pub fn init_web() {
+    vector_core::logging::set_persist_sink(append);
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        append(&format!("[{} PANIC] {info}", vector_core::logging::timestamp_utc())); // i18n-exempt: log format
+        previous(info);
+    }));
+}
+
+/// What Copy Logs copies, or None when nothing was logged.
+pub fn read() -> Option<String> {
+    #[cfg(target_family = "wasm")]
+    let text = LINES.try_lock().ok()?.iter().map(String::as_str).collect::<Vec<_>>().join("\n");
+    #[cfg(not(target_family = "wasm"))]
+    let text = std::fs::read_to_string(FILE.get()?).ok()?;
+    Some(text).filter(|t| !t.trim().is_empty())
+}
+
 /// Tauri's `append_vector_log`: one line, the file trimmed to its last 900 once past 1000.
+#[cfg(not(target_family = "wasm"))]
 pub fn append(line: &str) {
     let Some(path) = FILE.get() else { return };
     if let Ok(existing) = std::fs::read_to_string(path) {
