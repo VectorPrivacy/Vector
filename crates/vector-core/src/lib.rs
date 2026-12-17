@@ -1528,7 +1528,8 @@ impl VectorCore {
             let mut builder = EventBuilder::new(
                 Kind::from_u16(stored_event::event_kind::MESSAGE_EDIT),
                 new_content,
-            ).tag(Tag::event(reference_event));
+            ).tag(Tag::event(reference_event))
+            .tag(Tag::public_key(receiver_pubkey));
             for et in &emoji_tags {
                 builder = builder.tag(Tag::custom(
                     "emoji",

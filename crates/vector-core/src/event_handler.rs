@@ -867,6 +867,51 @@ mod received_wrap_deletion_tests {
         assert!(own, "our own edit applies");
     }
 
+    fn edit_row(id: &str, of: &str, content: &str) -> crate::stored_event::StoredEvent {
+        crate::stored_event::StoredEventBuilder::new().id(id.to_string()).kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+            .content(content.to_string()).reference_id(Some(of.to_string())).created_at(1_700_000_001).mine(true).build()
+    }
+
+    #[tokio::test]
+    async fn our_edit_from_another_device_lands_in_the_chat_its_message_is_in() {
+        let _guard = fresh_account();
+        let contact = Keys::generate().public_key().to_bech32().unwrap();
+        let me = Keys::generate().public_key().to_bech32().unwrap();
+        let ours = crate::types::Message { id: "1".repeat(64), content: "typo".into(), at: 1_700_000_000_000, mine: true, ..Default::default() };
+        crate::db::events::save_message(&contact, &ours).await.unwrap();
+        crate::state::STATE.lock().await.add_message_to_participant(&contact, &ours);
+        // An edit rumor without a `p` tag resolves to our own npub.
+        assert!(commit_edit(&mut edit_row(&"2".repeat(64), &ours.id, "fixed"), &me, &ours.id, "fixed", 1_700_000_001_000, vec![], vec![], None, &"3".repeat(64), true, &NoOpEventHandler).await);
+        let shown = crate::state::STATE.lock().await.find_message(&ours.id).map(|(c, m)| (c.id.clone(), m.content, m.edited));
+        assert_eq!(shown, Some((contact, "fixed".to_string(), true)));
+    }
+
+    #[tokio::test]
+    async fn a_contact_cannot_edit_a_message_in_another_chat() {
+        let _guard = fresh_account();
+        let (alice, bob) = (Keys::generate().public_key().to_bech32().unwrap(), Keys::generate().public_key().to_bech32().unwrap());
+        let alices = crate::types::Message { id: "4".repeat(64), content: "from alice".into(), at: 1_700_000_000_000, ..Default::default() };
+        crate::db::events::save_message(&alice, &alices).await.unwrap();
+        crate::state::STATE.lock().await.add_message_to_participant(&alice, &alices);
+        assert!(!commit_edit(&mut edit_row(&"5".repeat(64), &alices.id, "from bob"), &bob, &alices.id, "from bob", 1_700_000_001_000, vec![], vec![], None, &"6".repeat(64), false, &NoOpEventHandler).await);
+        let content = crate::state::STATE.lock().await.find_message(&alices.id).map(|(_, m)| m.content);
+        assert_eq!(content.as_deref(), Some("from alice"));
+    }
+
+    #[tokio::test]
+    async fn an_edit_that_beats_its_message_applies_when_the_message_lands() {
+        let _guard = fresh_account();
+        let contact = Keys::generate().public_key().to_bech32().unwrap();
+        let id = "7".repeat(64);
+        commit_edit(&mut edit_row(&"8".repeat(64), &id, "edited first"), &contact, &id, "edited first", 1_700_000_001_000, vec![], vec![], None, &"9".repeat(64), false, &NoOpEventHandler).await;
+        let msg = crate::types::Message { id: id.clone(), content: "original".into(), at: 1_700_000_000_000, ..Default::default() };
+        assert!(commit_dm_message(msg, &contact, false, true, &"a".repeat(64), [0xaa; 32], 1_700_000_000, &NoOpEventHandler, false).await);
+        let shown = crate::state::STATE.lock().await.find_message(&id).map(|(_, m)| (m.content, m.edited));
+        assert_eq!(shown, Some(("edited first".to_string(), true)));
+        let stored = crate::db::events::get_message_by_id(&id).await.unwrap().map(|(_, m)| m.content);
+        assert_eq!(stored.as_deref(), Some("edited first"), "the stored original folds the same edit on reload");
+    }
+
     #[tokio::test]
     async fn an_honoured_hide_request_deletes_the_wrap_that_brought_the_message() {
         let _guard = fresh_account();
@@ -1391,14 +1436,28 @@ async fn commit_dm_message(
     }
 
     // Add to STATE (+ clear typing indicator for file senders)
-    let added = {
+    let early = take_early_edits(&msg.id);
+    let (added, shown) = {
         let mut state = crate::state::STATE.lock().await;
         let added = state.add_message_to_participant(contact, &msg);
         if is_file && added {
             state.update_typing_and_get_active(contact, contact, 0);
         }
-        added
+        let mut shown = None;
+        if added {
+            for e in early.iter().filter(|e| e.mine == msg.mine) {
+                shown = state.update_message_in_chat_with(contact, &msg.id, |m, i| match &e.update {
+                    Some(wire) => { m.apply_update(e.content.clone(), e.at, e.emoji_tags.clone(), e.text_spans.clone(), wire.clone(), i); }
+                    None => m.apply_edit(e.content.clone(), e.at, e.emoji_tags.clone(), e.text_spans.clone(), i),
+                }).or(shown);
+            }
+        }
+        (added, shown)
     };
+    if added {
+        persist_early_edits(contact, msg.mine, early).await;
+    }
+    let shown_msg = shown.as_ref().unwrap_or(&msg);
 
     // A banned author's message is stored but never SHOWN: the queries that build a
     // page already drop it, and painting it live was the one way it still reached the
@@ -1418,13 +1477,13 @@ async fn commit_dm_message(
 
     if added && !hidden_author {
         // Emit to frontend
-        crate::traits::emit_message_new(contact, &msg);
+        crate::traits::emit_message_new(contact, shown_msg);
 
         // Platform callback (notifications, badge, etc.)
         if is_file {
-            handler.on_file_received(contact, &msg, is_new);
+            handler.on_file_received(contact, shown_msg, is_new);
         } else {
-            handler.on_dm_received(contact, &msg, is_new);
+            handler.on_dm_received(contact, shown_msg, is_new);
         }
 
         // Save to DB — unless a bulk-sync handler owns batched persistence (the handler then
@@ -1443,6 +1502,55 @@ async fn commit_dm_message(
     }
 
     added
+}
+
+/// An edit whose message hasn't arrived yet: wraps reach us in no set order.
+struct EarlyEdit {
+    content: String,
+    at: u64,
+    emoji_tags: Vec<crate::types::EmojiTag>,
+    text_spans: Vec<crate::text_spans::TextSpan>,
+    update: Option<Option<crate::components::Wire>>,
+    mine: bool,
+    row: Option<crate::stored_event::StoredEvent>,
+}
+
+struct EarlyEdits;
+const EARLY_EDITS_MAX: usize = 256;
+
+fn early_edits() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<EarlyEdit>>>> {
+    crate::db::current_session().scoped::<EarlyEdits, _>()
+}
+
+/// Bounded: edits of messages that never arrive would otherwise pile up. The stored row still
+/// folds on the next load.
+fn hold_early_edit(message_id: &str, edit: EarlyEdit) {
+    let held = early_edits();
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    if held.len() < EARLY_EDITS_MAX || held.contains_key(message_id) {
+        held.entry(message_id.to_string()).or_default().push(edit);
+    }
+}
+
+fn take_early_edits(message_id: &str) -> Vec<EarlyEdit> {
+    let held = early_edits();
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    if held.is_empty() { return Vec::new(); }
+    held.remove(message_id).unwrap_or_default()
+}
+
+async fn persist_early_edits(contact: &str, mine: bool, early: Vec<EarlyEdit>) {
+    let mut rows = early.into_iter().filter(|e| e.mine == mine).filter_map(|e| e.row).peekable();
+    if rows.peek().is_none() { return; }
+    let Ok(chat_id) = crate::db::id_cache::get_or_create_chat_id(contact) else { return };
+    for mut row in rows {
+        row.chat_id = chat_id;
+        if row.kind == crate::stored_event::event_kind::COMPONENT_UPDATE {
+            let _ = crate::db::events::save_component_update(&row).await;
+        } else {
+            let _ = crate::db::events::save_event(&row).await;
+        }
+    }
 }
 
 /// Bring the DM a reaction or edit aims at into STATE from the database when it isn't resident:
@@ -1531,19 +1639,35 @@ async fn commit_edit(
     if crate::db::events::event_exists(&event.id).unwrap_or(false) {
         return false;
     }
-    // Only a message's author edits it: in a DM, the other side can't rewrite what we sent.
-    let resident = crate::state::STATE.lock().await.find_message(message_id).map(|(_, m)| m.mine);
-    let target_mine = match resident {
-        Some(mine) => Some(mine),
-        None => crate::db::events::get_message_by_id(message_id).await.ok().flatten().map(|(_, m)| m.mine),
+    // The target names the chat: our own edit's rumor may carry no `p` tag to say which DM it is.
+    let resident = crate::state::STATE.lock().await.find_message(message_id).map(|(c, m)| (c.id.clone(), m.mine));
+    let target = match resident {
+        Some(found) => Some(found),
+        None => crate::db::events::get_message_by_id(message_id).await.ok().flatten().map(|(chat, m)| (chat, m.mine)),
     };
-    if target_mine.is_some_and(|mine| mine != is_mine) {
-        return false;
-    }
-    if let Ok(chat_id) = crate::db::id_cache::get_chat_id_by_identifier(contact) {
+    // Only a message's author edits it, and a contact only within their own DM.
+    let contact = match &target {
+        Some((_, mine)) if *mine != is_mine => return false,
+        Some((chat, _)) if !is_mine && chat != contact => return false,
+        Some((chat, _)) => chat.as_str(),
+        None => contact,
+    };
+    let chat_id = crate::db::id_cache::get_chat_id_by_identifier(contact).ok();
+    if let Some(chat_id) = chat_id {
         event.chat_id = chat_id;
     }
     event.wrapper_event_id = Some(wrapper_event_id.to_string());
+    if target.is_none() {
+        // With no chat to file it under yet, the row waits for its message.
+        hold_early_edit(message_id, EarlyEdit {
+            content: new_content.to_string(), at: edited_at, emoji_tags: emoji_tags.clone(),
+            text_spans: text_spans.clone(), update: update.clone(), mine: is_mine,
+            row: chat_id.is_none().then(|| event.clone()),
+        });
+        if chat_id.is_none() {
+            return true;
+        }
+    }
     let is_update = update.is_some();
     if is_update {
         if !crate::db::events::save_component_update(event).await.unwrap_or(false) {
