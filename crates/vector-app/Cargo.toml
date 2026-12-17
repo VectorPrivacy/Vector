@@ -59,6 +59,7 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed
 vector-core = { path = "../vector-core", features = ["calls", "xdc"] }
 vector-i18n = { path = "../vector-i18n" }
 vector-translate = { path = "../vector-translate" }
+vector-ocr = { path = "../vector-ocr" }
 sys-locale = "0.3"
 anyhow = "1"
 unicode-segmentation = "1"
@@ -134,6 +135,8 @@ vector-translate = { path = "../vector-translate", features = ["hy"] }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
 sysinfo = { version = "0.31", default-features = false, features = ["system"] }
 dirs = "6"
+sha2 = "0.10"
+memmap2 = "0.9"
 libwebp-sys = "0.9"
 rav1d = { package = "vector-rav1d", path = "vendor/rav1d" }
 cpal = "0.16"

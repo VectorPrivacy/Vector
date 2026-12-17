@@ -62,6 +62,11 @@ pub fn apply() {
     vector_translate::set_idle_share(share as u32);
 }
 
+/// `default` scaled by the model-memory choice.
+pub fn model_idle(default: Duration) -> Duration {
+    default * MODEL_SHARE.load(Relaxed) as u32 / 100
+}
+
 pub fn decoded_budget() -> usize {
     DECODED.load(Relaxed)
 }

@@ -100,6 +100,13 @@ pub struct Viewer {
     sink: Sink,
     /// In a window of its own: fitted to it, closed by the window.
     windowed: bool,
+    text: crate::livetext::Live,
+    /// A sharper copy is still on its way, and the words wait for it.
+    full_pending: bool,
+    /// When the words were found, for the line hints' fade.
+    found: Option<Instant>,
+    over_text: bool,
+    watching: bool,
 }
 
 impl EventEmitter<Closed> for Viewer {}
@@ -115,6 +122,7 @@ impl Viewer {
             (side(v.width), side(v.height))
         };
         let sink: Sink = Rc::new(RefCell::new(cx.weak_entity()));
+        let has_full = open.full.is_some();
         if let Some(full) = open.full.clone() {
             let have = open.image.clone();
             let target = sink.clone();
@@ -160,6 +168,7 @@ impl Viewer {
                 };
                 let this = target.borrow().clone();
                 this.update(cx, |v, cx| {
+                    v.full_pending = false;
                     let (image, w, h, stream) = match picture {
                         crate::media::Picture::Held(image, w, h) => (Arc::new(image), w, h, None),
                         crate::media::Picture::Stream(s) => (s.current.clone(), s.w, s.h, Some(s)),
@@ -171,6 +180,7 @@ impl Viewer {
                         v.live = stream.as_ref().map(|_| Rc::new(RefCell::new(v.shown.clone())));
                         v.stream = stream;
                         cx.notify();
+                        v.read_text(cx);
                     }
                 })
                 .ok();
@@ -179,7 +189,7 @@ impl Viewer {
         }
         let tip = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
-            for wait in [500, 500, 2000, 300] {
+            for wait in [500, 500, 500, 1500, 300] {
                 cx.background_executor()
                     .timer(Duration::from_millis(wait))
                     .await;
@@ -209,6 +219,11 @@ impl Viewer {
             armed: false,
             sink,
             windowed: false,
+            text: Default::default(),
+            full_pending: has_full,
+            found: None,
+            over_text: false,
+            watching: false,
         }
     }
 
@@ -245,6 +260,95 @@ impl Viewer {
             armed: false,
             sink: hand.sink,
             windowed: true,
+            text: Default::default(),
+            full_pending: false,
+            found: None,
+            over_text: false,
+            watching: false,
+        }
+    }
+
+    /// The picture's words, found off the UI thread; again on a much sharper copy.
+    fn read_text(&mut self, cx: &mut Context<Self>) {
+        if !crate::livetext::SUPPORTED || self.text.busy() || self.stream.is_some() || self.image.frame_count() != 1 {
+            return;
+        }
+        let size = self.image.size(0);
+        let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
+        if self.text.started() && (self.text.selected() || !self.text.wants_sharper(u64::from(w) * u64::from(h))) {
+            return;
+        }
+        if !crate::livetext::ready() {
+            if crate::livetext::setup_failed() {
+                return;
+            }
+            crate::livetext::setup();
+            self.watch_setup(cx);
+            return;
+        }
+        self.text.begin();
+        let image = self.image.clone();
+        let me = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { crate::livetext::read(&image.as_bytes(0)?, w, h) })
+                .await;
+            let idle = crate::tradeoffs::model_idle(crate::livetext::IDLE);
+            cx.background_executor()
+                .spawn({
+                    let timer = cx.background_executor().timer(idle);
+                    async move {
+                        timer.await;
+                        crate::livetext::unload_if_idle(idle);
+                    }
+                })
+                .detach();
+            me.update(cx, |v, cx| {
+                let (page, src) = found.unwrap_or_default();
+                let seen = !page.words.is_empty();
+                v.text.land(page, if src == (0, 0) { (w, h) } else { src });
+                v.found = seen.then(Instant::now);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Redraws while Vector Vision is being set up, and once more when it is done, which reads the words.
+    fn watch_setup(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.watching, true) {
+            return;
+        }
+        let me = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(250)).await;
+                let more = me
+                    .update(cx, |v, cx| {
+                        cx.notify();
+                        let running = crate::livetext::setting_up().is_some();
+                        v.watching = running;
+                        running
+                    })
+                    .unwrap_or(false);
+                if !more {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn frame(&self) -> crate::livetext::Frame {
+        let (sw, sh) = self.visual();
+        crate::livetext::Frame { t: (self.t.x, self.t.y), vis: (sw, sh), src: self.text.src(), turns: self.turns }
+    }
+
+    fn copy_text(&self, cx: &mut Context<Self>) {
+        if let Some(text) = self.text.text() {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
         }
     }
 
@@ -496,6 +600,9 @@ impl Render for Viewer {
         let me = cx.entity().downgrade();
         let (sw, sh) = self.visual();
         let settled = self.settled;
+        if settled && (!self.full_pending || self.opened.elapsed().as_secs_f32() > 1.5) {
+            self.read_text(cx);
+        }
         let image = self.shown.clone();
         let dragging = self.drag.is_some();
 
@@ -527,7 +634,9 @@ impl Render for Viewer {
             .w(px(sw))
             .h(px(sh))
             .when(!settled, |d| d.invisible())
-            .cursor(if dragging {
+            .cursor(if self.over_text {
+                gpui::CursorStyle::IBeam
+            } else if dragging {
                 gpui::CursorStyle::ClosedHand
             } else {
                 gpui::CursorStyle::OpenHand
@@ -537,6 +646,10 @@ impl Render for Viewer {
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     let p = v.local(e.position);
+                    if v.text.has_text() && v.text.press(&v.frame(), p.x, p.y, e.click_count) {
+                        cx.notify();
+                        return;
+                    }
                     v.drag = Some(point(p.x - v.t.x, p.y - v.t.y));
                     cx.notify();
                 }),
@@ -553,6 +666,32 @@ impl Render for Viewer {
                 None => img(image).size_full().into_any_element(),
             });
 
+        let hint = self.found.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / 1.4).min(1.));
+        let quads = if self.text.has_text() { self.text.quads(&self.frame(), hint > 0.) } else { Vec::new() };
+        let marks = canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                use crate::livetext::Kind;
+                for q in &quads {
+                    let [x0, y0, x1, y1] = q.rect;
+                    let colour = match q.kind {
+                        Kind::Hint => gpui::white().opacity(0.2 * hint),
+                        Kind::Fill => c(0x3b82f6).opacity(0.42),
+                        Kind::Stem | Kind::Knob => c(0x3b82f6),
+                        Kind::Ring => gpui::white().opacity(0.95),
+                    };
+                    window.paint_quad(
+                        gpui::fill(Bounds::new(b.origin + point(px(x0), px(y0)), gpui::size(px(x1 - x0), px(y1 - y0))), colour)
+                            .corner_radii(px(q.radius)),
+                    );
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
+        if hint > 0. {
+            window.request_animation_frame();
+        }
         let tip = shown_for(self.opened, 0.5, 3.0, 0.3);
         let zoom = self
             .zoomed_at
@@ -620,8 +759,17 @@ impl Render for Viewer {
             .occlude()
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
-                if e.keystroke.key == "escape" {
-                    if !v.windowed {
+                let key = e.keystroke.key.as_str();
+                if e.keystroke.modifiers.secondary(cx) && matches!(key, "c" | "a") {
+                    if key == "c" {
+                        v.copy_text(cx);
+                    } else if v.text.select_all() {
+                        cx.notify();
+                    }
+                } else if key == "escape" {
+                    if v.text.clear() {
+                        cx.notify();
+                    } else if !v.windowed {
                         v.close(cx);
                     } else if window.is_fullscreen() {
                         window.toggle_fullscreen();
@@ -636,12 +784,28 @@ impl Render for Viewer {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
-                    v.press = Some((v.local(e.position), false));
                     cx.stop_propagation();
+                    let p = v.local(e.position);
+                    if v.text.selected() && v.text.press(&v.frame(), p.x, p.y, 1) {
+                        cx.notify();
+                        return;
+                    }
+                    v.press = Some((p, false));
                 }),
             )
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
                 let p = v.local(e.position);
+                if v.text.drag.is_some() {
+                    if v.text.drag_to(&v.frame(), p.x, p.y) {
+                        cx.notify();
+                    }
+                    return;
+                }
+                let over = v.text.has_text() && v.text.over_text(&v.frame(), p.x, p.y);
+                if over != v.over_text {
+                    v.over_text = over;
+                    cx.notify();
+                }
                 if let Some(start) = v.drag {
                     v.t = point(p.x - start.x, p.y - start.y);
                     v.clamp();
@@ -655,7 +819,10 @@ impl Render for Viewer {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|v, _: &MouseUpEvent, _, cx| {
-                    if v.drag.take().is_some() {
+                    if v.text.release() {
+                        v.press = None;
+                        cx.notify();
+                    } else if v.drag.take().is_some() {
                         cx.notify();
                     } else if let Some((_, dragged)) = v.press.take()
                         && !dragged
@@ -669,7 +836,7 @@ impl Render for Viewer {
                 MouseButton::Left,
                 cx.listener(|v, _: &MouseUpEvent, _, cx| {
                     v.press = None;
-                    if v.drag.take().is_some() {
+                    if v.text.release() | v.drag.take().is_some() {
                         cx.notify();
                     }
                 }),
@@ -681,11 +848,13 @@ impl Render for Viewer {
                     .overflow_hidden()
                     .keep_ltr()
                     .child(measure)
-                    .child(picture),
+                    .child(picture)
+                    .child(marks),
             )
             .children(close)
             .child(controls)
             .child(pill(pct, zoom).bottom(px(20.)))
+            .children(crate::livetext::setting_up().map(|p| pill(crate::t::vision_setting_up(p / 10).to_string(), 1.).bottom(px(64.))))
             .child(pill(crate::t::viewer_scroll_zoom(), tip).top(px(20.)))
             .with_animation(
                 "viewer-fade",

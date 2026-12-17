@@ -14081,6 +14081,7 @@ dependencies = [
  "libwebp-sys",
  "log",
  "memchr",
+ "memmap2",
  "minisign-verify",
  "ndk-context",
  "nokhwa",
@@ -14115,6 +14116,7 @@ dependencies = [
  "rustc-demangle",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "simd-adler32",
  "sqlite-wasm-rs",
  "sqlite-wasm-vfs",
@@ -14137,6 +14139,7 @@ dependencies = [
  "vector-core",
  "vector-i18n",
  "vector-jpeg",
+ "vector-ocr",
  "vector-push",
  "vector-rav1d",
  "vector-tauri-shim",
@@ -14340,6 +14343,10 @@ dependencies = [
  "jpeg-decoder",
  "memchr",
 ]
+
+[[package]]
+name = "vector-ocr"
+version = "0.1.0"
 
 [[package]]
 name = "vector-push"

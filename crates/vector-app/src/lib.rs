@@ -106,6 +106,7 @@ mod motion;
 mod scale;
 mod keybinds;
 mod keysheet;
+mod livetext;
 mod linkcard;
 #[cfg(target_os = "macos")]
 mod licences;
@@ -371,9 +372,11 @@ pub fn run() {
     }
     let packs = fixtures.is_none().then(|| lang::packs_dir(&data_dir));
     let translation = fixtures.is_none().then(|| data_dir.join("translation"));
+    let vision_dir = data_dir.clone();
     let events = fixtures.is_none().then(|| backend::start(data_dir));
     lang::init(packs);
     backend::translate::init(translation);
+    backend::vision::init(fixtures.is_none().then(|| vision_dir));
     log::info!("core started");
 
     let os_links = links_tx.clone();
