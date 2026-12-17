@@ -104,6 +104,23 @@ jobs:
               --title 'Language packs' \
               --notes 'Signed language packs for the Vector app, published by CI. The app downloads and checks these itself.'
           fi
+          # A release holds at most 1000 files. Packs that neither the new nor the live index names
+          # go, oldest first; paced and capped per run to stay inside the token's API budget.
+          set -o pipefail
+          keep="$RUNNER_TEMP/keep" stale="$RUNNER_TEMP/stale"
+          if [ -f prev/index.json ]; then
+            jq -r '.[].content | fromjson | .packs[].sha256 + ".vpack"' out/index.json prev/index.json | sort -u > "$keep"
+          fi
+          if [ -s "$keep" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/languages" \
+              --jq '.assets | sort_by(.created_at) | .[] | select(.name | test("^[0-9a-f]{64}\\.vpack$")) | "\(.name) \(.id)"' \
+              | awk 'NR == FNR { keep[$1]; next } !($1 in keep) { print $2 }' "$keep" - > "$stale"
+            echo "$(wc -l < "$stale") packs no index names"
+            head -n 300 "$stale" | while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" --silent || echo "::warning::could not remove asset $id"
+              sleep 1
+            done
+          fi
           have=$(gh release view languages --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
           for f in out/*.vpack; do
             grep -qx "$(basename "$f")" <<< "$have" || gh release upload languages "$f" --repo "$GITHUB_REPOSITORY"
