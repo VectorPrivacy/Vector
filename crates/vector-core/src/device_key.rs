@@ -69,7 +69,7 @@ pub fn wrap(id: &str, key: &[u8; 32]) -> Result<String, String> {
         Ok(back) if *back == *key => Ok(stored),
         Ok(_) => {
             ks.forget(id);
-            Err(format!("{} returned a different key than it was given", ks.name()))
+            Err(format!("{} returned a different key than it was given", ks.name())) // i18n-exempt: logged
         }
         Err(e) => {
             ks.forget(id);
@@ -81,14 +81,14 @@ pub fn wrap(id: &str, key: &[u8; 32]) -> Result<String, String> {
 /// The key a [`wrap`] holds. Every failure reads as [`KEY_LOST`] with its cause.
 pub fn unwrap(id: &str, stored: &str) -> Result<Zeroizing<[u8; 32]>, String> {
     let lost = |why: &str| format!("{KEY_LOST}: {why}");
-    let (format, rest) = stored.split_once(':').ok_or_else(|| lost("damaged wrap"))?;
-    let (name, sealed) = rest.split_once(':').ok_or_else(|| lost("damaged wrap"))?;
+    let (format, rest) = stored.split_once(':').ok_or_else(|| lost("damaged wrap"))?; // i18n-exempt: logged
+    let (name, sealed) = rest.split_once(':').ok_or_else(|| lost("damaged wrap"))?; // i18n-exempt: logged
     if format != FORMAT {
-        return Err(lost("wrap from a newer Vector"));
+        return Err(lost("wrap from a newer Vector")); // i18n-exempt: logged
     }
-    let ks = keystore().ok_or_else(|| lost("no keystore on this device"))?;
+    let ks = keystore().ok_or_else(|| lost("no keystore on this device"))?; // i18n-exempt: logged
     if ks.name() != name {
-        return Err(lost(&format!("wrapped by {name}, this device has {}", ks.name())));
+        return Err(lost(&format!("wrapped by {name}, this device has {}", ks.name()))); // i18n-exempt: logged
     }
     ks.open(id, sealed).map_err(|e| lost(&e))
 }
@@ -107,7 +107,7 @@ pub fn is_protected() -> bool {
 pub fn account_key() -> Result<Zeroizing<[u8; 32]>, String> {
     let npub = crate::db::get_current_account()?;
     let row = crate::db::get_sql_setting(crate::db::settings::DEVICE_WRAP_ROW.to_string())?
-        .ok_or_else(|| format!("{KEY_LOST}: no wrap stored"))?;
+        .ok_or_else(|| format!("{KEY_LOST}: no wrap stored"))?; // i18n-exempt: logged
     unwrap(&npub, &row)
 }
 
@@ -220,7 +220,10 @@ fn protect(progress: &dyn Fn(crate::db::at_rest::MigrationProgress)) -> Result<(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub(crate) use tests::use_memory;
+
+#[cfg(test)]
+mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;

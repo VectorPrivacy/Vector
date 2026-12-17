@@ -748,7 +748,7 @@ async fn open_with(opener: Opener) -> Result<String, String> {
         }
         Opener::Device(key) => {
             let nsec = vector_core::crypto::decrypt_with_key(&stored, key)
-                .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?;
+                .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?; // i18n-exempt: matched by is_key_lost, logged
             vector_core::crypto::install_unlocked_key(key, &vector_core::crypto::Kdf::of_account()?)?;
             nsec
         }
@@ -788,7 +788,7 @@ async fn unlock_nip55(opener: Opener) -> Result<String, String> {
         Opener::Key(key) => install_unlocked_key(key, &Kdf::of_account()?)
             .map_err(|_| super::biometric::INVALIDATED.to_string())?,
         Opener::Device(key) => install_unlocked_key(key, &Kdf::of_account()?)
-            .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?,
+            .map_err(|_| format!("{}: the key does not open this account", vector_core::device_key::KEY_LOST))?, // i18n-exempt: matched by is_key_lost, logged
         Opener::Plain => {}
     }
     drop(opener);

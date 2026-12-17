@@ -60,14 +60,14 @@ struct Secrets<S>(S);
 impl<S: SecretStore> Secrets<S> {
     fn secret(&self, id: &str, create: bool) -> Result<Zeroizing<[u8; 32]>, String> {
         let to_key = |s: Zeroizing<Vec<u8>>| -> Result<Zeroizing<[u8; 32]>, String> {
-            let k: [u8; 32] = s.as_slice().try_into().map_err(|_| "stored secret has the wrong length".to_string())?;
+            let k: [u8; 32] = s.as_slice().try_into().map_err(|_| "stored secret has the wrong length".to_string())?; // i18n-exempt: logged
             Ok(Zeroizing::new(k))
         };
         if let Some(s) = self.0.get(id)? {
             return to_key(s);
         }
         if !create {
-            return Err("no secret stored for this account".into());
+            return Err("no secret stored for this account".into()); // i18n-exempt: logged
         }
         let mut fresh = Zeroizing::new([0u8; 32]);
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, fresh.as_mut());
@@ -75,7 +75,7 @@ impl<S: SecretStore> Secrets<S> {
             return Ok(fresh);
         }
         // Another process stored one first: that one stands.
-        self.0.get(id)?.map(to_key).ok_or("the stored secret vanished")?
+        self.0.get(id)?.map(to_key).ok_or("the stored secret vanished")? // i18n-exempt: logged
     }
 }
 
@@ -92,9 +92,9 @@ impl<S: SecretStore> Keystore for Secrets<S> {
 
     fn open(&self, id: &str, sealed: &str) -> Result<Zeroizing<[u8; 32]>, String> {
         let secret = self.secret(id, false)?;
-        let sealed = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?;
-        let key = Zeroizing::new(vector_core::crypto::decrypt_blob_with_key(&sealed, &secret).map_err(|_| "the stored secret does not open this wrap".to_string())?);
-        let key: [u8; 32] = key.as_slice().try_into().map_err(|_| "wrapped key has the wrong length".to_string())?;
+        let sealed = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?; // i18n-exempt: logged
+        let key = Zeroizing::new(vector_core::crypto::decrypt_blob_with_key(&sealed, &secret).map_err(|_| "the stored secret does not open this wrap".to_string())?); // i18n-exempt: logged
+        let key: [u8; 32] = key.as_slice().try_into().map_err(|_| "wrapped key has the wrong length".to_string())?; // i18n-exempt: logged
         Ok(Zeroizing::new(key))
     }
 

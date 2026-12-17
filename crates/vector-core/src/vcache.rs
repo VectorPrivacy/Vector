@@ -612,7 +612,7 @@ mod tests {
         assert_eq!(*load_or_create(&path).unwrap(), plain);
         assert_eq!(std::fs::read(&path).unwrap(), plain);
 
-        let (m, _g) = crate::device_key::tests::use_memory();
+        let (m, _g) = crate::device_key::use_memory();
         assert_eq!(*load_or_create(&path).unwrap(), plain, "the same key, so the cache stays readable");
         let on_disk = std::fs::read(&path).unwrap();
         assert!(on_disk.starts_with(WRAPPED));
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn a_new_key_is_born_wrapped() {
-        let (_m, _g) = crate::device_key::tests::use_memory();
+        let (_m, _g) = crate::device_key::use_memory();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vcache.key");
         let key = load_or_create(&path).unwrap();

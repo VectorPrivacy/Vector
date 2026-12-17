@@ -14,8 +14,8 @@ fn block<T>(f: impl std::future::Future<Output = T>) -> T {
 }
 
 async fn keyring() -> Result<oo7::Keyring, String> {
-    let keyring = oo7::Keyring::new().await.map_err(|e| format!("Secret Service: {e}"))?;
-    keyring.unlock().await.map_err(|e| format!("Secret Service unlock: {e}"))?;
+    let keyring = oo7::Keyring::new().await.map_err(|e| format!("Secret Service: {e}"))?; // i18n-exempt: logged
+    keyring.unlock().await.map_err(|e| format!("Secret Service unlock: {e}"))?; // i18n-exempt: logged
     Ok(keyring)
 }
 

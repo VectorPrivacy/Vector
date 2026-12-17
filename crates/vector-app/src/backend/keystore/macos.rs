@@ -103,13 +103,13 @@ fn open_access(label: &str) -> Result<Owned, String> {
     unsafe {
         let status = SecAccessCreate(description.0, ptr::null(), &mut access);
         if status != 0 {
-            return Err(format!("SecAccessCreate: {status}"));
+            return Err(format!("SecAccessCreate: {status}")); // i18n-exempt: logged
         }
         let access = Owned(access);
         let mut list: CFArrayRef = ptr::null();
         let status = SecAccessCopyACLList(access.0 as SecAccessRef, &mut list);
         if status != 0 {
-            return Err(format!("SecAccessCopyACLList: {status}"));
+            return Err(format!("SecAccessCopyACLList: {status}")); // i18n-exempt: logged
         }
         let list = Owned(list);
         for i in 0..CFArrayGetCount(list.0) {
@@ -121,7 +121,7 @@ fn open_access(label: &str) -> Result<Owned, String> {
             let (_apps, desc) = (Owned(apps), Owned(desc));
             let status = SecACLSetContents(acl, ptr::null(), desc.0, prompt);
             if status != 0 {
-                return Err(format!("SecACLSetContents: {status}"));
+                return Err(format!("SecACLSetContents: {status}")); // i18n-exempt: logged
             }
         }
         Ok(access)
@@ -146,7 +146,7 @@ impl super::SecretStore for Keychain {
                     Ok(Some(Zeroizing::new(bytes.to_vec())))
                 }
                 ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-                status => Err(format!("SecItemCopyMatching: {status}")),
+                status => Err(format!("SecItemCopyMatching: {status}")), // i18n-exempt: logged
             }
         }
     }
@@ -164,7 +164,7 @@ impl super::SecretStore for Keychain {
             match SecItemAdd(q.0, ptr::null_mut()) {
                 0 => Ok(true),
                 ERR_SEC_DUPLICATE_ITEM => Ok(false),
-                status => Err(format!("SecItemAdd: {status}")),
+                status => Err(format!("SecItemAdd: {status}")), // i18n-exempt: logged
             }
         }
     }

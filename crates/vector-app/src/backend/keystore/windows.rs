@@ -35,21 +35,22 @@ impl vector_core::device_key::Keystore for Dpapi {
         let entropy = blob(id.as_bytes());
         let mut out = CRYPT_INTEGER_BLOB::default();
         // SAFETY: every blob points at memory that outlives the call.
+        // i18n-exempt: DPAPI's own description field
         unsafe { CryptProtectData(&input, windows::core::w!("Vector"), Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }
-            .map_err(|e| format!("CryptProtectData: {e}"))?;
+            .map_err(|e| format!("CryptProtectData: {e}"))?; // i18n-exempt: logged
         Ok(vector_core::simd::hex::bytes_to_hex_string(&take(out)))
     }
 
     fn open(&self, id: &str, sealed: &str) -> Result<Zeroizing<[u8; 32]>, String> {
-        let bytes = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?;
+        let bytes = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?; // i18n-exempt: logged
         let input = blob(&bytes);
         let entropy = blob(id.as_bytes());
         let mut out = CRYPT_INTEGER_BLOB::default();
         // SAFETY: as in `seal`.
         unsafe { CryptUnprotectData(&input, None, Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }
-            .map_err(|e| format!("CryptUnprotectData: {e}"))?;
+            .map_err(|e| format!("CryptUnprotectData: {e}"))?; // i18n-exempt: logged
         let plain = take(out);
-        let key: [u8; 32] = plain.as_slice().try_into().map_err(|_| "unwrapped key has the wrong length".to_string())?;
+        let key: [u8; 32] = plain.as_slice().try_into().map_err(|_| "unwrapped key has the wrong length".to_string())?; // i18n-exempt: logged
         Ok(Zeroizing::new(key))
     }
 

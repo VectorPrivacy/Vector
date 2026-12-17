@@ -43,14 +43,14 @@ impl vector_core::device_key::Keystore for AndroidKeystore {
     }
 
     fn seal(&self, id: &str, key: &[u8; 32]) -> Result<String, String> {
-        let sealed = call("seal", id, key)?.ok_or("the Keystore refused to seal")?;
+        let sealed = call("seal", id, key)?.ok_or("the Keystore refused to seal")?; // i18n-exempt: logged
         Ok(vector_core::simd::hex::bytes_to_hex_string(&sealed))
     }
 
     fn open(&self, id: &str, sealed: &str) -> Result<Zeroizing<[u8; 32]>, String> {
-        let bytes = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?;
-        let plain = call("open", id, &bytes)?.ok_or("the Keystore holds no key that opens this wrap")?;
-        let key: [u8; 32] = plain.as_slice().try_into().map_err(|_| "unwrapped key has the wrong length".to_string())?;
+        let bytes = vector_core::simd::hex::hex_string_to_bytes_checked(sealed).ok_or("damaged wrap")?; // i18n-exempt: logged
+        let plain = call("open", id, &bytes)?.ok_or("the Keystore holds no key that opens this wrap")?; // i18n-exempt: logged
+        let key: [u8; 32] = plain.as_slice().try_into().map_err(|_| "unwrapped key has the wrong length".to_string())?; // i18n-exempt: logged
         Ok(Zeroizing::new(key))
     }
 
