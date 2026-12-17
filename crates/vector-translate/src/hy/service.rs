@@ -34,6 +34,8 @@ struct State {
     config: Option<Config>,
     jobs: VecDeque<Job>,
     started: bool,
+    /// Off for good: the app is quitting.
+    closed: bool,
 }
 
 #[derive(Clone, Default)]
@@ -46,7 +48,7 @@ impl Service {
     pub fn configure(&self, config: Option<Config>) {
         let (m, cv) = &*self.shared;
         let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
-        if s.config == config {
+        if s.config == config || (s.closed && config.is_some()) {
             return;
         }
         let dropped: Vec<Job> = if config.is_none() { s.jobs.drain(..).collect() } else { Vec::new() };
@@ -61,6 +63,12 @@ impl Service {
         for j in dropped {
             (j.done)(Err("off".into()));
         }
+    }
+
+    /// Off for the rest of the process; the thread drops its model once its job stops.
+    pub fn close(&self) {
+        self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).closed = true;
+        self.configure(None);
     }
 
     pub fn active(&self) -> bool {

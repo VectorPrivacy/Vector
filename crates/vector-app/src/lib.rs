@@ -290,6 +290,22 @@ static ALLOC: dhat::Alloc = dhat::Alloc;
 #[cfg(feature = "dhat-heap")]
 pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::new(None);
 
+/// At quit: free everything held on ggml (Whisper, Hy) before exit's static destructors, whose
+/// Metal teardown aborts while any buffer lives. One that won't let go in time ends the process.
+#[cfg(not(target_family = "wasm"))]
+fn release_ggml_for_exit() {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let tr = backend::translate::translator();
+    if let Some(tr) = tr {
+        tr.stop_hy();
+    }
+    vector_media::whisper::release_for_exit();
+    if tr.is_some_and(|tr| !tr.hy_freed_by(deadline)) {
+        // SAFETY: ends the process, as the quit under way was about to.
+        unsafe { libc::_exit(0) }
+    }
+}
+
 #[cfg(not(target_family = "wasm"))]
 pub fn run() {
     #[cfg(feature = "alloc-owners")]
@@ -429,7 +445,7 @@ pub fn run() {
         gpui::set_hover_ease(std::time::Duration::from_millis(150));
         cx.on_app_quit(|_| {
             #[cfg(not(target_family = "wasm"))]
-            vector_media::whisper::release_for_exit();
+            release_ggml_for_exit();
             // Contacts see this device go offline now, not when its slot lapses.
             let offline = backend::run(vector_core::presence::shutdown());
             async move {

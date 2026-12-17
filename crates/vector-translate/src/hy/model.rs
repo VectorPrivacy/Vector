@@ -9,6 +9,13 @@ use whisper_rs_sys as g;
 
 use super::bpe::Bpe;
 
+/// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
+static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub fn live() -> usize {
+    LIVE.load(std::sync::atomic::Ordering::Acquire)
+}
+
 #[repr(C)]
 struct GgufInitParams {
     no_alloc: bool,
@@ -120,7 +127,13 @@ impl Model {
             if gg.is_null() || meta.is_null() {
                 return Err("not a GGUF file".into());
             }
+            // Counted from before the first GPU allocation, so a quit waits on a load under way. A
+            // failed GPU load stays counted: its buffers are not freed.
+            LIVE.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let r = Self::from_gguf(gg, meta, map, device);
+            if r.is_err() && device != Device::Gpu {
+                LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            }
             gguf_free(gg);
             g::ggml_free(meta);
             r
@@ -517,6 +530,7 @@ impl Drop for Model {
                 g::ggml_threadpool_free(self.pool);
             }
         }
+        LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 

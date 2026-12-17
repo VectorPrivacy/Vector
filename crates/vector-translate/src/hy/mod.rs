@@ -8,7 +8,25 @@ mod model;
 pub mod service;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+
+/// Set at quit: a translation stops at its next token and lets go of the model.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+/// At quit: every Hy run stops, and none starts.
+pub fn stop() {
+    STOP.store(true, Ordering::Relaxed);
+}
+
+/// Hy models alive now, wherever they were loaded.
+pub fn live_models() -> usize {
+    model::live()
+}
+
+fn stopped() -> Result<(), String> {
+    if STOP.load(Ordering::Relaxed) { Err("stopped".into()) } else { Ok(()) }
+}
 
 pub use langs::LANGUAGES;
 pub use bpe::Bpe;
@@ -173,6 +191,7 @@ pub struct Timing {
 
 impl Hy {
     pub fn load(path: &Path, device: Device) -> Result<Hy, String> {
+        stopped()?;
         Ok(Hy { model: Model::load(path, device)?, logits: Vec::new() })
     }
 
@@ -208,6 +227,7 @@ impl Hy {
                 break;
             }
             out.push(next);
+            stopped()?;
             m.eval(&[next], &mut self.logits)?;
         }
         let timing = Timing { prompt_tokens: ids.len(), out_tokens: out.len(), prefill_ms: prefill.as_secs_f64() * 1e3, decode_ms: t1.elapsed().as_secs_f64() * 1e3 };
@@ -226,6 +246,7 @@ impl Hy {
         let t = Instant::now();
         const STEPS: usize = 16;
         for _ in 0..STEPS {
+            stopped()?;
             m.eval(&[next], &mut self.logits)?;
             next = argmax(&self.logits).min(m.special_from - 1);
         }

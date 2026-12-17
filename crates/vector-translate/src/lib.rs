@@ -615,6 +615,25 @@ impl Translator {
         self.hy.configure(config);
     }
 
+    /// At quit: Hy stops at its next token, takes no more work, and frees its model.
+    #[cfg(feature = "hy")]
+    pub fn stop_hy(&self) {
+        hy::stop();
+        self.hy.close();
+    }
+
+    /// After [`Translator::stop_hy`]: whether every Hy model is freed by `deadline`.
+    #[cfg(feature = "hy")]
+    pub fn hy_freed_by(&self, deadline: Instant) -> bool {
+        while hy::live_models() > 0 {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
     /// Whether Hy is on.
     pub fn hy(&self) -> bool {
         #[cfg(feature = "hy")]
