@@ -125,6 +125,13 @@ mod tests {
             return;
         }
         let ks = super::find().expect("this machine should have a keystore");
+        // Open a kept wrap from another build: `VECTOR_KEYSTORE_READ=<id>:<wrap>`.
+        if let Some(kept) = std::env::var("VECTOR_KEYSTORE_READ").ok() {
+            let (id, sealed) = kept.split_once(':').expect("id:wrap");
+            assert_eq!(*ks.open(id, sealed).unwrap(), [7u8; 32]);
+            eprintln!("kept wrap opened");
+            return;
+        }
         let id = format!("npub1test{}", rand::random::<u32>());
         let sealed = ks.seal(&id, &[7u8; 32]).unwrap();
         assert_eq!(*ks.open(&id, &sealed).unwrap(), [7u8; 32]);
@@ -134,7 +141,7 @@ mod tests {
         assert!(ks.open("npub1someoneelse", &sealed).is_err(), "a wrap opens only for its id");
         // Kept for an outside look at the item: `VECTOR_KEYSTORE_KEEP=1`.
         if std::env::var_os("VECTOR_KEYSTORE_KEEP").is_some() {
-            eprintln!("kept keystore id {id}");
+            eprintln!("kept keystore id {id}:{sealed}");
             return;
         }
         ks.forget(&id);
