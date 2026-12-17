@@ -758,15 +758,17 @@ impl Render for Viewer {
             .when(!windowed, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .occlude()
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            // Copy and Select All arrive as the app's actions (keys and Edit menu); handled here
+            // before the root's chat-selection copy sees them.
+            .on_action(cx.listener(|v, _: &crate::composer::Copy, _, cx| v.copy_text(cx)))
+            .on_action(cx.listener(|v, _: &crate::composer::SelectAll, _, cx| {
+                if v.text.select_all() {
+                    cx.notify();
+                }
+            }))
             .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
                 let key = e.keystroke.key.as_str();
-                if e.keystroke.modifiers.secondary(cx) && matches!(key, "c" | "a") {
-                    if key == "c" {
-                        v.copy_text(cx);
-                    } else if v.text.select_all() {
-                        cx.notify();
-                    }
-                } else if key == "escape" {
+                if key == "escape" {
                     if v.text.clear() {
                         cx.notify();
                     } else if !v.windowed {

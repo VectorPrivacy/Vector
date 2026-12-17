@@ -75,8 +75,8 @@ pub fn ensure() {
         }
     }
     PROGRESS.store(0, Ordering::Relaxed);
-    // spawn-detached: a device-wide download; owns no account state.
-    vector_core::rt::spawn(async {
+    // On core's runtime: this is called from the UI thread, which has none.
+    drop(crate::backend::run(async {
         let result = download().await;
         if let Err(e) = &result {
             vector_core::log_warn!("[Vision] setup failed: {e}");
@@ -85,7 +85,7 @@ pub fn ensure() {
             Ok(()) => Phase::Idle,
             Err(_) => Phase::Failed(Instant::now()),
         };
-    });
+    }));
 }
 
 async fn download() -> Result<(), String> {

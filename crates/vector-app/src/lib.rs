@@ -376,7 +376,9 @@ pub fn run() {
     let events = fixtures.is_none().then(|| backend::start(data_dir));
     lang::init(packs);
     backend::translate::init(translation);
-    backend::vision::init(fixtures.is_none().then(|| vision_dir));
+    // A devctl fixture window pointed at a local model server sets Vector Vision up too.
+    let vision_fixture = cfg!(feature = "devctl") && std::env::var_os("VECTOR_VISION_BASE").is_some();
+    backend::vision::init((fixtures.is_none() || vision_fixture).then(|| vision_dir));
     log::info!("core started");
 
     let os_links = links_tx.clone();
