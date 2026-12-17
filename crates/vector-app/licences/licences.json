@@ -159,6 +159,17 @@
    "main": true
   },
   {
+   "name": "PaddleOCR PP-OCRv3 models",
+   "version": "v3",
+   "licence": "Apache-2.0",
+   "url": "https://huggingface.co/VectorPrivacy/Vector-Vision",
+   "credit": "By PaddlePaddle, converted by Vector. Not part of the app: downloaded the first time you open a picture, to read its text.",
+   "texts": [
+    14
+   ],
+   "main": true
+  },
+  {
    "crate": "vector-rav1d",
    "name": "rav1d",
    "version": "1.1.0",

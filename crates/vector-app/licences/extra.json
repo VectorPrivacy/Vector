@@ -209,6 +209,15 @@
     "main": true
   },
   {
+    "name": "PaddleOCR PP-OCRv3 models",
+    "version": "v3",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/VectorPrivacy/Vector-Vision",
+    "credit": "By PaddlePaddle, converted by Vector. Not part of the app: downloaded the first time you open a picture, to read its text.",
+    "texts": ["texts/Apache-2.0.txt"],
+    "main": true
+  },
+  {
     "name": "fastText language identification model",
     "version": "lid.176",
     "licence": "CC-BY-SA-3.0",
