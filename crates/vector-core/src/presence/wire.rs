@@ -17,6 +17,7 @@ pub const GONE_SECS: u64 = 30;
 /// Content past this is dropped before it is decrypted.
 pub const MAX_CONTENT_B64: usize = 2048 * 4 / 3 + 200;
 pub const MAX_PLAINTEXT: usize = 2048;
+pub const OVER_CAP: &str = "presence content over 2 KB";
 const TEXT_CAP: usize = 64;
 const MUSIC_CAP: usize = 128;
 /// The largest party a game may claim.
@@ -25,6 +26,8 @@ const MAX_PARTY: u32 = 1000;
 const LATEST_MS: u64 = 4_102_444_800_000;
 pub const RESEED_D: &str = "reseed";
 pub const CARD_D: &str = "card";
+/// The one slot an account shows its audiences, whichever of its devices publishes it.
+pub const ACCOUNT_D: &str = "main";
 /// The d=vector app-data rumor's content `type` for a contact grant.
 pub const GRANT_TYPE: &str = "presence-grant";
 
@@ -220,6 +223,9 @@ pub struct Content {
     pub st: Option<St>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev: Option<String>,
+    /// Every kind of device the account is live on, when one slot speaks for several.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,
     /// `H(channel_id, e)` of the voice channel this device is in.
@@ -247,6 +253,7 @@ impl Content {
         let mut c: Content = serde_json::from_slice(bytes).ok()?;
         c.act = std::mem::take(&mut c.act).into_iter().take(4).filter_map(Activity::sanitized).collect();
         c.dev = c.dev.map(|d| clean(&d, 12));
+        c.devs = std::mem::take(&mut c.devs).into_iter().take(4).map(|d| clean(&d, 12)).collect();
         c.voice = c.voice.map(|v| clean(&v, 64));
         Some(c)
     }
@@ -281,7 +288,7 @@ pub fn slot_event(
 ) -> Result<Event, String> {
     let json = serde_json::to_vec(content).map_err(|e| e.to_string())?;
     if json.len() > MAX_PLAINTEXT {
-        return Err("presence content over 2 KB".into());
+        return Err(OVER_CAP.into());
     }
     let sealed = seal(&view.content_key(day), &json)?;
     EventBuilder::new(Kind::Custom(KIND), sealed)
@@ -302,6 +309,16 @@ pub fn tag_value<'a>(event: &'a Event, name: &str) -> Option<&'a str> {
 
 pub fn expiration(event: &Event) -> Option<u64> {
     tag_value(event, "expiration")?.parse().ok()
+}
+
+/// A slot's `n`: its content's hash, so any of the account's devices publishing the same state
+/// sends the same `n`, and viewers skip it as a heartbeat.
+pub fn content_n(content: &Content) -> u64 {
+    use sha2::Digest;
+    let json = serde_json::to_vec(content).unwrap_or_default();
+    let h = sha2::Sha256::digest(&json);
+    // Kept under 2^53 so any JSON reader holds it exactly.
+    u64::from_be_bytes(h[..8].try_into().unwrap_or_default()) >> 11
 }
 
 pub fn counter(event: &Event) -> u64 {

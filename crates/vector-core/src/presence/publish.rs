@@ -31,7 +31,7 @@ pub struct Playing {
 }
 
 /// What the device reports, before the audience filters it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
     pub idle: bool,
     pub background: bool,
@@ -41,6 +41,10 @@ pub struct Inputs {
     /// In a one-to-one call.
     pub dm_call: bool,
     pub since_ms: u64,
+    /// When this device last came back to use, from idle or the background (ms).
+    pub woke_ms: u64,
+    /// Every kind of device the account is live on; empty for this one alone.
+    pub devs: Vec<String>,
 }
 
 #[derive(Default)]
@@ -48,7 +52,6 @@ struct SlotState {
     /// The key last published under: (seed bytes, day).
     under: Option<([u8; 32], u64)>,
     content: Option<Content>,
-    n: u64,
     last_ms: u64,
 }
 
@@ -59,6 +62,12 @@ struct State {
     /// Keys whose slot must be replaced with a short expiry once their grace is up: (audience,
     /// seed, day, due ms).
     retire: Vec<(Audience, [u8; 32], u64, u64)>,
+    /// This device's claim to the account's other devices: (day, claim, last sent ms).
+    claim: Option<(u64, super::siblings::Claim, u64)>,
+    /// The account's merged state as last drawn, so a sibling's change redraws it once.
+    merged: Option<super::siblings::Merged>,
+    /// The public music status last sent, while leading: `None` inside is a cleared one.
+    public_music: Option<Option<String>>,
 }
 
 struct Key;
@@ -77,7 +86,11 @@ pub(crate) fn update(f: impl FnOnce(&mut Inputs)) {
     {
         let s = state();
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
+        let away = g.inputs.idle || g.inputs.background;
         f(&mut g.inputs);
+        if away && !(g.inputs.idle || g.inputs.background) {
+            g.inputs.woke_ms = now_ms();
+        }
     }
     self_changed();
     wake();
@@ -96,8 +109,11 @@ pub(crate) fn self_changed() {
 /// This account's presence as its Contacts see it: nothing at all while Invisible.
 pub fn my_view() -> super::View {
     let Some(cfg) = super::config::load() else { return super::View::default() };
-    let inputs = state().lock().unwrap_or_else(|e| e.into_inner()).inputs.clone();
     let now = now_ms();
+    let local = state().lock().unwrap_or_else(|e| e.into_inner()).inputs.clone();
+    let slot = super::store::with(|s| s.slot.clone());
+    let merged = super::siblings::merge(&local, &slot, now);
+    let inputs = merged.inputs;
     let Some(st) = status_of(&cfg, &inputs, now / 1000) else {
         return super::View { known: true, ..Default::default() };
     };
@@ -116,8 +132,8 @@ pub fn my_view() -> super::View {
     super::View {
         known: true,
         st: Some(st),
-        mobile: super::device() == super::Device::Phone,
-        devices: if cfg.hide_device { Vec::new() } else { vec![super::device().as_str().to_string()] },
+        mobile: merged.devs.iter().all(|d| d == "phone") && !merged.devs.is_empty(),
+        devices: if cfg.hide_device { Vec::new() } else { merged.devs },
         act,
         voice,
         call: inputs.dm_call && any(cfg.act.dm_call),
@@ -130,6 +146,7 @@ pub(super) fn start() {
         let s = state();
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         g.inputs.since_ms = now_ms();
+        g.inputs.woke_ms = g.inputs.since_ms;
     }
     super::spawn(run());
 }
@@ -173,6 +190,7 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
         v: 1,
         st: Some(st),
         dev: (!c.hide_device).then(|| super::device().as_str().to_string()),
+        devs: if c.hide_device || inputs.devs.len() < 2 { Vec::new() } else { inputs.devs.clone() },
         since: Some(inputs.since_ms),
         ..Default::default()
     };
@@ -224,9 +242,53 @@ async fn send(client: &Client, ev: &Event) {
     }
 }
 
-fn gone(seed: &Seed, day: u64, slot: &str, n: u64, now_s: u64) -> Option<Event> {
+fn gone(seed: &Seed, day: u64, n_salt: u64, now_s: u64) -> Option<Event> {
     let content = Content { v: 1, off: true, ..Default::default() };
-    wire::slot_event(&seed.day_keys(day), &seed.view(), day, slot, n, &content, now_s, wire::GONE_SECS).ok()
+    let n = wire::content_n(&content) ^ n_salt;
+    wire::slot_event(&seed.day_keys(day), &seed.view(), day, wire::ACCOUNT_D, n, &content, now_s, wire::GONE_SECS).ok()
+}
+
+/// This device's claim, when it changed or its heartbeat is due.
+fn claim_due(g: &mut State, local: &Inputs, slot: &str, now: u64, next: &mut Duration) -> Option<Event> {
+    let seed = super::siblings::seed()?;
+    let now_s = now / 1000;
+    let day = seed.publish_day(now_s);
+    let claim = super::siblings::Claim::of(local, super::device().as_str());
+    let (changed, last) = match &g.claim {
+        Some((d, c, at)) => (*d != day || *c != claim, *at),
+        None => (true, 0),
+    };
+    let heartbeat_due = !local.background && now >= last + HEARTBEAT.as_millis() as u64;
+    if !changed && !heartbeat_due {
+        *next = (*next).min(Duration::from_millis((last + HEARTBEAT.as_millis() as u64).saturating_sub(now)));
+        return None;
+    }
+    let gap_left = (last + MIN_GAP_MS).saturating_sub(now);
+    if gap_left > 0 {
+        *next = (*next).min(Duration::from_millis(gap_left));
+        return None;
+    }
+    let ev = super::siblings::claim_event(&seed, day, slot, &claim, now_s, wire::EXPIRY_SECS);
+    g.claim = Some((day, claim, now));
+    ev.map_err(|e| crate::log_warn!("[Presence] building the claim failed: {e}")).ok()
+}
+
+/// The public music status for `track`: the text, or empty for none.
+fn public_music_text(cfg: &Config, track: Option<&Activity>, invisible: bool) -> Option<Option<String>> {
+    if !cfg.music_public || !(cfg.act.listening.contacts || cfg.act.listening.communities) {
+        return None;
+    }
+    let track = track.filter(|_| !invisible).filter(|t| match t {
+        Activity::Listening { player: Some(p), .. } => !cfg.players_off.contains(p),
+        _ => true,
+    });
+    Some(match track {
+        Some(Activity::Listening { title, artist, paused: false, .. }) => Some(match artist {
+            Some(a) => format!("{title} – {a}"),
+            None => title.clone(),
+        }),
+        _ => None,
+    })
 }
 
 /// One pass: publish what is due, and say when the next thing falls due.
@@ -240,6 +302,7 @@ async fn tick(client: &Client) -> Duration {
             }
             if super::config::ensure().is_some() {
                 super::config_changed();
+                super::siblings::resubscribe();
                 return Duration::from_millis(250);
             }
             return Duration::from_secs(30);
@@ -253,27 +316,40 @@ async fn tick(client: &Client) -> Duration {
     let now_s = now / 1000;
     let mut next = HEARTBEAT;
     let mut out: Vec<Event> = Vec::new();
+    let mut music: Option<(Option<String>, Option<Activity>)> = None;
     {
         let s = state();
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         if g.inputs.voice != voice || g.inputs.dm_call != dm_call {
             g.inputs.voice = voice;
             g.inputs.dm_call = dm_call;
+        }
+        let local = g.inputs.clone();
+        out.extend(claim_due(&mut g, &local, &slot, now, &mut next));
+        let merged = super::siblings::merge(&local, &slot, now);
+        if g.merged.as_ref() != Some(&merged) {
+            g.merged = Some(merged.clone());
             self_changed();
         }
-        let inputs = g.inputs.clone();
+        let lead = merged.lead;
+        let inputs = Inputs { devs: merged.devs, ..merged.inputs };
         let active = active(&cfg);
         let invisible = status_of(&cfg, &inputs, now_s).is_none();
         for a in super::Audience::ALL {
             let Some(seed) = cfg.seed(a) else { continue };
             let day = seed.publish_day(now_s);
             let slot_state = g.slots.entry(a).or_default();
-            let live = active.contains(&a) && !invisible;
-            if !live {
+            if !lead {
+                // Another device speaks for the account and writes over this slot: nothing to clear.
+                slot_state.under = None;
+                slot_state.content = None;
+                slot_state.last_ms = 0;
+                continue;
+            }
+            if !active.contains(&a) || invisible {
                 // Leaving an audience (or going Invisible): replace the slot once, then stay quiet.
                 if let Some((bytes, d)) = slot_state.under.take() {
-                    slot_state.n += 1;
-                    out.extend(gone(&Seed::from_bytes(bytes), d, &slot, slot_state.n, now_s));
+                    out.extend(gone(&Seed::from_bytes(bytes), d, 0, now_s));
                     slot_state.content = None;
                 }
                 continue;
@@ -297,24 +373,28 @@ async fn tick(client: &Client) -> Duration {
                 // A new generation: the old key's slot goes once the envelope has had time to land.
                 g.retire.push((a, old.0, old.1, now + super::reseed::GRACE.as_millis() as u64));
             }
-            let slot_state = g.slots.entry(a).or_default();
-            if changed || key_moved {
-                slot_state.n += 1;
-            }
             let Some(content) = content else { continue };
-            match build_slot(&seed, &view, day, &slot, slot_state.n, &content, now_s) {
+            match build_slot(&seed, &view, day, &content, now_s) {
                 Ok(ev) => out.push(ev),
                 Err(e) => crate::log_warn!("[Presence] building a slot failed: {e}"),
             }
+            let slot_state = g.slots.entry(a).or_default();
             slot_state.under = Some((*seed.as_bytes(), day));
             slot_state.content = Some(content);
             slot_state.last_ms = now;
         }
+        // Only the leader writes the account's public track, so two devices never fight over it.
+        let want = public_music_text(&cfg, inputs.listening.as_ref(), invisible);
+        if !lead || want.is_none() {
+            g.public_music = None;
+        } else if g.public_music != want {
+            g.public_music = want.clone();
+            music = want.map(|w| (w, inputs.listening.clone()));
+        }
         let retire = std::mem::take(&mut g.retire);
         for (a, bytes, day, due) in retire {
             if due <= now {
-                let n = g.slots.get(&a).map(|s| s.n + 1).unwrap_or(1);
-                out.extend(gone(&Seed::from_bytes(bytes), day, &slot, n, now_s));
+                out.extend(gone(&Seed::from_bytes(bytes), day, a as u64 + 1, now_s));
             } else {
                 next = next.min(Duration::from_millis(due - now));
                 g.retire.push((a, bytes, day, due));
@@ -324,13 +404,32 @@ async fn tick(client: &Client) -> Duration {
     for ev in &out {
         send(client, ev).await;
     }
+    if let Some((text, track)) = music {
+        send_public_music(text, track, now_s).await;
+    }
     next.max(Duration::from_millis(250))
+}
+
+/// NIP-38 `d=music`, so other Nostr clients show the track, expiring when it ends; empty clears it.
+async fn send_public_music(text: Option<String>, track: Option<Activity>, now: u64) {
+    let Some(client) = crate::state::nostr_client() else { return };
+    let mut b = EventBuilder::new(Kind::Custom(30315), text.clone().unwrap_or_default()).tag(Tag::identifier("music"));
+    if let (Some(_), Some(Activity::Listening { dur, pos, .. })) = (&text, &track) {
+        if *dur > 0 {
+            let left = dur.saturating_sub(*pos) / 1000;
+            b = b.tag(Tag::expiration(Timestamp::from_secs(now + left + 5)));
+        }
+    }
+    let b = b.tag(Tag::custom("client", ["vector"]));
+    if let Err(e) = crate::sign_and_send(&client, b).await {
+        crate::log_debug!("[Presence] public music status failed: {e}");
+    }
 }
 
 /// A slot for `content`; one too big for the cap drops its activities rather than going unsent,
 /// so the dot stays live whatever an app put in its details.
-fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, slot: &str, n: u64, content: &Content, now_s: u64) -> Result<Event, String> {
-    let build = |c: &Content| wire::slot_event(&seed.day_keys(day), view, day, slot, n, c, now_s, wire::EXPIRY_SECS);
+fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, content: &Content, now_s: u64) -> Result<Event, String> {
+    let build = |c: &Content| wire::slot_event(&seed.day_keys(day), view, day, wire::ACCOUNT_D, wire::content_n(c), c, now_s, wire::EXPIRY_SECS);
     let Err(e) = build(content) else { return build(content) };
     if content.act.is_empty() {
         return Err(e);
@@ -350,27 +449,40 @@ async fn run() {
     }
 }
 
-/// Replace every live slot with a 30 s expiry and wait (briefly) for the relays to take it.
+/// Replace every live slot with a 30 s expiry and wait (briefly) for the relays to take it. While
+/// another of the account's devices is live, it takes the account's slot over instead.
 pub(super) async fn go_offline() {
     let Some(client) = super::pub_client().await else { return };
     let slot = super::store::with(|s| s.slot.clone());
+    let siblings = super::siblings::any_live(&slot);
     let now_s = now_secs();
-    let evs: Vec<Event> = {
+    let mut evs: Vec<Event> = {
         let s = state();
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
-        g.slots
+        let mut evs: Vec<Event> = g
+            .slots
             .values_mut()
             .filter_map(|st| {
                 let (bytes, day) = st.under.take()?;
-                st.n += 1;
                 st.content = None;
-                gone(&Seed::from_bytes(bytes), day, &slot, st.n, now_s)
+                if siblings { None } else { gone(&Seed::from_bytes(bytes), day, 0, now_s) }
             })
-            .collect()
+            .collect();
+        if g.claim.take().is_some() {
+            if let Some(seed) = super::siblings::seed() {
+                let off = super::siblings::Claim { off: true, ..Default::default() };
+                evs.extend(super::siblings::claim_event(&seed, seed.publish_day(now_s), &slot, &off, now_s, wire::GONE_SECS).ok());
+            }
+        }
+        evs
     };
-    crate::log_debug!("[Presence] going offline: {} slots", evs.len());
+    crate::log_debug!("[Presence] going offline: {} events", evs.len());
     let relays = super::home_relays().await;
-    let sends = evs.iter().map(|ev| async { crate::transport_aware(client.send_event(ev)).to(relays.clone()).await });
+    let sends = evs.drain(..).map(|ev| {
+        let relays = relays.clone();
+        let client = client.clone();
+        async move { crate::transport_aware(client.send_event(&ev)).to(relays).await }
+    });
     let _ = crate::rt::time::timeout(Duration::from_secs(3), futures_util::future::join_all(sends)).await;
 }
 
@@ -421,7 +533,7 @@ mod tests {
             link: None,
         };
         let content = Content { v: 1, st: Some(St::Online), act: vec![raw], ..Default::default() };
-        let ev = build_slot(&seed, &view, 3, "slot", 1, &content, 1_000).expect("degrades, still sends");
+        let ev = build_slot(&seed, &view, 3, &content, 1_000).expect("degrades, still sends");
         let plain = wire::open(&view.content_key(3), &ev.content).unwrap();
         let back = Content::parse(&plain).unwrap();
         assert_eq!(back.st, Some(St::Online));

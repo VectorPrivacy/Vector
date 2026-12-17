@@ -225,10 +225,13 @@ fn merge(p: &Person, now: u64) -> View {
     if st.is_none() {
         return view;
     }
-    view.mobile = devices.iter().all(|s| s.content.dev.as_deref() == Some("phone"));
-    let mut kinds: Vec<String> = devices.iter().filter_map(|s| s.content.dev.clone()).collect();
+    let mut kinds: Vec<String> = devices
+        .iter()
+        .flat_map(|s| if s.content.devs.is_empty() { s.content.dev.clone().into_iter().collect() } else { s.content.devs.clone() })
+        .collect();
     kinds.sort_unstable();
     kinds.dedup();
+    view.mobile = !kinds.is_empty() && kinds.iter().all(|k| k == "phone");
     view.devices = kinds;
     view.since = devices.iter().filter_map(|s| s.content.since).min();
     let mut seen_kinds = HashSet::new();

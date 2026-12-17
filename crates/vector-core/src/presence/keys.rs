@@ -110,6 +110,12 @@ impl Root {
         let info = format!("seed/{}/{generation}", audience.as_str());
         Seed(hkdf(&self.0, info.as_bytes()))
     }
+
+    /// The seed this account's own devices publish their claims under. Never granted, so it
+    /// never needs a new generation.
+    pub fn own_seed(&self) -> Seed {
+        Seed(hkdf(&self.0, b"seed/own"))
+    }
 }
 
 /// One audience's seed at one generation. Held by the owner and by delegates only.

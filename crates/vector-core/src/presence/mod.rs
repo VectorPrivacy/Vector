@@ -18,6 +18,7 @@ pub mod keys;
 pub mod music;
 pub mod publish;
 pub mod reseed;
+pub mod siblings;
 pub mod store;
 pub mod watch;
 pub mod wire;
@@ -323,6 +324,7 @@ pub fn start(device: Device) {
             crate::log_warn!("[Presence] settings not synced yet: starting without them");
         }
         publish::start();
+        siblings::start();
         watch::start();
         grants::start();
         cards::start();
@@ -358,6 +360,7 @@ pub async fn shutdown() {
 pub fn config_changed() {
     let _rt = on_backend("config_changed");
     config::invalidate();
+    siblings::resubscribe();
     publish::self_changed();
     publish::wake();
     watch::wake();
@@ -381,6 +384,9 @@ pub fn set_background(background: bool) {
     let _rt = on_backend("set_background");
     publish::update(|i| i.background = background);
     watch::set_background(background);
+    if !background {
+        siblings::resubscribe();
+    }
 }
 
 /// A DM was answered or accepted: who this account grants may have grown. Callable from any
@@ -420,47 +426,7 @@ pub fn set_playing(playing: Option<publish::Playing>) {
 pub fn set_listening(track: Option<Activity>) {
     let _rt = on_backend("set_listening");
     let track = track.and_then(Activity::sanitized);
-    music_public(track.clone());
     publish::update(|i| i.listening = track);
-}
-
-/// "Share music publicly": NIP-38 `d=music`, so other Nostr clients show the track, expiring
-/// when it ends; a pause or stop clears it.
-fn music_public(track: Option<Activity>) {
-    let Some(cfg) = config::load() else { return };
-    if !cfg.music_public || !(cfg.act.listening.contacts || cfg.act.listening.communities) {
-        return;
-    }
-    let track = track.filter(|_| cfg.status_at(now_secs()) != Manual::Invisible);
-    if track.as_ref().and_then(|t| match t {
-        Activity::Listening { player, .. } => player.as_ref(),
-        _ => None,
-    }).is_some_and(|p| cfg.players_off.contains(p)) {
-        return;
-    }
-    spawn(async move {
-        let Some(client) = crate::state::nostr_client() else { return };
-        let now = now_secs();
-        let builder = match track {
-            Some(Activity::Listening { title, artist, dur, pos, paused: false, .. }) => {
-                let text = match artist {
-                    Some(a) => format!("{title} – {a}"),
-                    None => title,
-                };
-                let left = dur.saturating_sub(pos) / 1000;
-                let mut b = EventBuilder::new(Kind::Custom(30315), text).tag(Tag::identifier("music"));
-                if dur > 0 {
-                    b = b.tag(Tag::expiration(Timestamp::from_secs(now + left + 5)));
-                }
-                b
-            }
-            _ => EventBuilder::new(Kind::Custom(30315), "").tag(Tag::identifier("music")),
-        };
-        let builder = builder.tag(Tag::custom("client", ["vector"]));
-        if let Err(e) = crate::sign_and_send(&client, builder).await {
-            crate::log_debug!("[Presence] public music status failed: {e}");
-        }
-    });
 }
 
 /// Re-read anything polled (the voice channel), now.
@@ -476,10 +442,6 @@ pub fn set_status(status: Manual, until: Option<u64>) -> Result<(), String> {
         c.status = status;
         c.status_until = until.filter(|_| status != Manual::Auto);
     })?;
-    if status == Manual::Invisible {
-        // Invisible means nothing at all, public music included.
-        music_public(None);
-    }
     publish::wake();
     Ok(())
 }

@@ -515,7 +515,7 @@ pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler)
             loaded.push(false);
             continue;
         };
-        let status = newest(&pk, Kind::from_u16(30315));
+        let status = fetched.as_ref().ok().and_then(|evs| shown_status(evs.iter().filter(|e| e.pubkey == pk), crate::clock::now_secs()));
         let meta = match &fetched {
             Ok(_) => Ok(newest(&pk, Kind::Metadata).and_then(|e| Metadata::from_json(&e.content).ok())),
             Err(e) => Err(e.clone()),
@@ -525,11 +525,41 @@ pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler)
     loaded
 }
 
+/// The NIP-38 status a profile shows: a live track (`music`) while one plays, else the person's
+/// own text (`general`), which a track ending must never erase. Other slots (a game lobby) never
+/// show as text.
+/// True beside the event when nothing should show: a track that ended with no text behind it.
+pub fn shown_status<'a>(events: impl Iterator<Item = &'a Event>, now_secs: u64) -> Option<(Event, bool)> {
+    let mut general: Option<&Event> = None;
+    let mut music: Option<&Event> = None;
+    for e in events.filter(|e| e.kind == Kind::from_u16(30315)) {
+        let held = match e.tags.identifier().as_deref() {
+            Some("general") | None => &mut general,
+            Some("music") => &mut music,
+            _ => continue,
+        };
+        if held.is_none_or(|h| e.created_at > h.created_at) {
+            *held = Some(e);
+        }
+    }
+    let live = |e: &&Event| {
+        !e.content.trim().is_empty()
+            && e.tags.expiration().is_none_or(|t| t.as_secs() > now_secs)
+    };
+    if let Some(m) = music.filter(live) {
+        return Some((m.clone(), false));
+    }
+    if let Some(g) = general {
+        return Some((g.clone(), false));
+    }
+    music.map(|m| (m.clone(), true))
+}
+
 /// Folds one profile's fetched status and metadata into STATE, the DB and the UI.
 async fn apply_fetched(
     npub: String,
     profile_pubkey: PublicKey,
-    status: Option<Event>,
+    status: Option<(Event, bool)>,
     fetch_result: Result<Option<Metadata>, String>,
     handler: &dyn ProfileSyncHandler,
 ) -> bool {
@@ -561,9 +591,9 @@ async fn apply_fetched(
     }
 
     let (status_title, status_purpose, status_url, status_emoji_tags) = match status {
-        Some(status_event) => (
-            clamp_status(status_event.content.clone()),
-            status_event.tags.first().and_then(|t| t.content()).unwrap_or_default().to_string(),
+        Some((status_event, blank)) => (
+            if blank { String::new() } else { clamp_status(status_event.content.clone()) },
+            status_event.tags.identifier().map(|d| d.to_string()).unwrap_or_else(|| "general".into()),
             String::new(),
             crate::types::EmojiTag::extract_from_tags(status_event.tags.iter()),
         ),
@@ -1363,6 +1393,29 @@ mod status_clamp_tests {
         let clamped = clamp_status(format!("{emoji}overflow"));
         assert_eq!(clamped.chars().count(), STATUS_MAX_CHARS);
         assert_eq!(clamped, emoji, "truncation lands on a character boundary");
+    }
+    fn status(keys: &Keys, d: &str, text: &str, at: u64, exp: Option<u64>) -> Event {
+        let mut b = EventBuilder::new(Kind::from_u16(30315), text).tag(Tag::identifier(d)).custom_created_at(Timestamp::from_secs(at));
+        if let Some(e) = exp {
+            b = b.tag(Tag::expiration(Timestamp::from_secs(e)));
+        }
+        crate::event_ext::FinalizeOnClock::finalize_on_clock(b, keys).unwrap()
+    }
+
+    #[test]
+    fn own_text_comes_back_when_a_track_or_game_ends() {
+        let k = Keys::generate();
+        let text = status(&k, "general", "brb coffee", 100, None);
+        let playing = status(&k, "music", "Song – Band", 200, Some(1_000));
+        let cleared = status(&k, "music", "", 300, None);
+        let lobby = status(&k, "vector:lobby", "{\"public\":true}", 400, Some(5_000));
+        let shown = |evs: &[&Event], now| shown_status(evs.iter().copied(), now).map(|(e, blank)| if blank { String::new() } else { e.content });
+        assert_eq!(shown(&[&text, &playing], 500).as_deref(), Some("Song – Band"), "a live track shows");
+        assert_eq!(shown(&[&text, &playing], 2_000).as_deref(), Some("brb coffee"), "an expired track gives way");
+        assert_eq!(shown(&[&text, &playing, &cleared], 500).as_deref(), Some("brb coffee"), "a cleared track gives way");
+        assert_eq!(shown(&[&text, &lobby], 500).as_deref(), Some("brb coffee"), "a lobby never shows as text");
+        assert_eq!(shown(&[&playing], 2_000).as_deref(), Some(""), "a stale track never lingers");
+        assert_eq!(shown(&[&lobby], 500), None);
     }
 }
 

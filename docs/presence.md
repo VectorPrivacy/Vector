@@ -2,7 +2,9 @@
 
 Live status (Online, Away, Do Not Disturb), what someone is playing or listening to, and the voice
 channel they're in, readable only by the contacts and Communities they grant. Public custom status
-stays NIP-38 kind 30315; this is the sealed layer beside it. Code: `crates/vector-core/src/presence/`.
+stays NIP-38 kind 30315; this is the sealed layer beside it. A profile shows a live `d=music`
+track while one plays and the person's own `d=general` text otherwise, so a track or game ending
+never erases it; other `d` slots (a Public game's lobby) never show as text. Code: `crates/vector-core/src/presence/`.
 
 ## Keys
 
@@ -22,11 +24,13 @@ ten minutes either side of midnight.
 
 | `d` | Signed by | Content | Expiry |
 | --- | --- | --- | --- |
-| 16 hex chars (a device's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, since, voice, call, act[], off}` | 12 min, re-signed every 5 min |
+| `main` (the account's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, devs[], since, voice, call, act[], off}` | 12 min, re-signed every 5 min |
+| 16 hex chars (a device's claim) | the own-devices seed's `P_e` | NIP-44 v2: the device's raw inputs (see Own devices) | 12 min, re-signed every 5 min |
 | `reseed`, `reseed:<n>` | the old `P_e` | base64 `[gen u32][entries]`, entry = `idx(8) ‖ ChaCha20-Poly1305(X‖v)`, padded to 64 | 30 days |
 | `card` | a key derived from the seed per Community | NIP-44 v2 under `HKDF(epoch_key, "card")`: the member's own signed event holding the grant | 30 days, re-posted weekly |
 
-Tags: `n` (a counter that moves only when the content does, so heartbeats skip the decrypt),
+Tags: `n` (the content's hash, so heartbeats, and the same state from another of the account's
+devices, skip the decrypt),
 `expiration`, and `z` (`H(old view key)` on envelopes, `H(epoch_key, member)` on cards).
 `st` is `online`, `idle` or `dnd`; offline is the absence of a live slot, or `off: true`. A delegate
 slot carries no `st` and never makes anyone look online. `voice` is `H(channel id, e)`, so only viewers holding that
@@ -43,6 +47,22 @@ shown as "Play on …") and `art.url` (a cover on that service's CDN); receivers
 it is https on that service's own hosts (`presence::music`), and fetch covers through the media
 proxy. Payloads over 2 KB are dropped before decrypt.
 
+## Own devices
+
+Every device of an account holds the root, so all hold a seed no one is granted,
+`HKDF(root, "seed/own")`. Each device publishes a claim under it: its kind, `since`, `woke` (when
+it last came back from idle or the background), idle, background, its game (with the instance
+topic and app id), track, voice channel id and call. Each device follows the claims, so the app
+shows the account's whole state wherever it is open: a game on the desktop shows on the phone.
+
+All devices rank the live claims the same way: in the foreground, then with an activity, then
+awake, then most recently back in use, then slot id. The top device leads: it alone publishes the
+`main` slot, holding the account's merged state (Away only when every device is idle or in the
+background; the most recently used device's game or track; any device's voice or call; `devs[]`
+the kinds live). The rest keep only their claim fresh. When the leader idles or quits (its claim
+goes `off: true`), the next device writes the same `main` slot, so viewers see one update and never
+Offline. Only the leader writes the public `d=music` status.
+
 ## Grants
 
 - Contacts: a NIP-17 DM carrying the d=vector app-data rumor (kind 30078, content
@@ -56,7 +76,8 @@ proxy. Payloads over 2 KB are dropped before decrypt.
 Viewers follow only people on screen plus half a screen of margin, with an LRU pool (150 desktop,
 60 phone; the open DM partner and mini profile are pinned). One live REQ per relay
 (`authors: [day keys]`, `limit: 0`), replaced at most once a second, and a one-shot snapshot for
-newcomers. Merge across devices: DND, then online, then idle.
+newcomers. Merge across slots (a delegate's, or a build from before the shared slot): DND, then
+online, then idle.
 
 ## Revoking
 
