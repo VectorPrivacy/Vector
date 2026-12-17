@@ -168,8 +168,8 @@ pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, small: bo
             .aria_label(label)
             .size(px(if small { 22. } else { 28. }))
             .flex_none()
+            .relative()
             .flex()
-            .flex_col()
             .items_center()
             .justify_center()
             .rounded(px(if small { 11. } else { 14. }))
@@ -181,8 +181,8 @@ pub fn buttons(id: &str, on_state: bool, panel_open: bool, slow: bool, small: bo
                 on(Act::Captions(act.clone()), w, cx)
             })
             .child(svg().path(icon).size(px(if small { 14. } else { 18. })).text_color(gpui::white()))
-            // The underline YouTube lights under CC.
-            .child(div().mt(px(1.)).h(px(2.)).w(px(14.)).rounded(px(1.)).bg(if lit { gpui::white() } else { gpui::transparent_black() }))
+            // Out of flow so both glyphs sit on the button's centre.
+            .child(div().absolute().bottom(px(if small { 1. } else { 3. })).h(px(2.)).w(px(14.)).rounded(px(1.)).bg(if lit { gpui::white() } else { gpui::transparent_black() }))
             .into_any_element()
     };
     (
