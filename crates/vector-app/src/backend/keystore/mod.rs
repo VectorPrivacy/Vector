@@ -132,6 +132,11 @@ mod tests {
         assert_eq!(*ks.open(&id, &again).unwrap(), [8u8; 32]);
         assert_eq!(*ks.open(&id, &sealed).unwrap(), [7u8; 32], "one secret per id, kept across seals");
         assert!(ks.open("npub1someoneelse", &sealed).is_err(), "a wrap opens only for its id");
+        // Kept for an outside look at the item: `VECTOR_KEYSTORE_KEEP=1`.
+        if std::env::var_os("VECTOR_KEYSTORE_KEEP").is_some() {
+            eprintln!("kept keystore id {id}");
+            return;
+        }
         ks.forget(&id);
         if ks.name() != "dpapi" {
             assert!(ks.open(&id, &sealed).is_err(), "forgotten means gone");
