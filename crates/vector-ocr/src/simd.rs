@@ -233,6 +233,8 @@ trait Be {
     unsafe fn st(p: *mut f32, a: Self::V);
     fn splat(a: f32) -> Self::V;
     fn madd(a: Self::V, b: Self::V, c: Self::V) -> Self::V;
+    fn mul(a: Self::V, b: Self::V) -> Self::V;
+    fn add(a: Self::V, b: Self::V) -> Self::V;
 }
 
 /// The baseline backend: NEON on aarch64, SSE2 on x86_64, scalar elsewhere.
@@ -257,6 +259,14 @@ impl Be for B4 {
     fn madd(a: v::V, b: v::V, c: v::V) -> v::V {
         v::madd(a, b, c)
     }
+    #[inline(always)]
+    fn mul(a: v::V, b: v::V) -> v::V {
+        v::mul(a, b)
+    }
+    #[inline(always)]
+    fn add(a: v::V, b: v::V) -> v::V {
+        v::add(a, b)
+    }
 }
 
 /// Eight lanes with fused multiply-add, used where the CPU reports AVX2 and FMA.
@@ -278,6 +288,14 @@ impl Be for B8 {
     #[inline(always)]
     fn splat(a: f32) -> Self::V {
         unsafe { core::arch::x86_64::_mm256_set1_ps(a) }
+    }
+    #[inline(always)]
+    fn mul(a: Self::V, b: Self::V) -> Self::V {
+        unsafe { core::arch::x86_64::_mm256_mul_ps(a, b) }
+    }
+    #[inline(always)]
+    fn add(a: Self::V, b: Self::V) -> Self::V {
+        unsafe { core::arch::x86_64::_mm256_add_ps(a, b) }
     }
     #[inline(always)]
     fn madd(a: Self::V, b: Self::V, c: Self::V) -> Self::V {
@@ -774,7 +792,14 @@ fn conv_taps<const KH: usize, const KW: usize, const OC: usize, const PB: usize>
         // SAFETY: the CPU reports AVX2 and FMA.
         return unsafe { taps_avx2::<KH, KW, OC, PB>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy0, oy1) };
     }
-    for oy in oy0..oy1 {
+    let mut oy = oy0;
+    if OC == 1 && sh == 1 && ow >= B4::LANES {
+        while oy + 2 <= oy1 {
+            taps_pair::<B4, KH, KW, 3>(o, xp, w, bias, cg, kh, kw, oh, ow, ph, pw, oy);
+            oy += 2;
+        }
+    }
+    for oy in oy..oy1 {
         taps_row::<B4, KH, KW, OC, PB>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy, 0, true);
     }
 }
@@ -798,9 +823,100 @@ unsafe fn taps_avx2<const KH: usize, const KW: usize, const OC: usize, const PB:
     oy0: usize,
     oy1: usize,
 ) {
-    for oy in oy0..oy1 {
+    let mut oy = oy0;
+    if OC == 1 && sh == 1 && ow >= B8::LANES {
+        while oy + 2 <= oy1 {
+            taps_pair::<B8, KH, KW, 4>(o, xp, w, bias, cg, kh, kw, oh, ow, ph, pw, oy);
+            oy += 2;
+        }
+    }
+    for oy in oy..oy1 {
         let t = taps_row::<B8, KH, KW, OC, PB>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy, 0, false);
         taps_row::<B4, KH, KW, OC, PB>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy, t, true);
+    }
+}
+
+/// Two adjacent output rows of one plane (stride 1), the input rows each tap reads loaded once
+/// for both. Every output keeps the chain of `taps_row`: bias, then the taps in order, each fused;
+/// all columns are vectors (`ow >= lanes`), the last one overlapping what its neighbour wrote.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn taps_pair<B: Be, const KH: usize, const KW: usize, const PB: usize>(
+    o: &mut [f32],
+    xp: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    cg: usize,
+    kh: usize,
+    kw: usize,
+    oh: usize,
+    ow: usize,
+    ph: usize,
+    pw: usize,
+    oy: usize,
+) {
+    let (khy, kwx) = if KH == 0 { (kh, kw) } else { (KH, KW) };
+    assert!(w.len() >= cg * khy * kwx && o.len() >= oh * ow && oy + 1 < oh);
+    assert!(xp.len() >= (cg - 1) * ph * pw + (oy + khy + 1) * pw);
+    let lanes = B::LANES;
+    let bv = B::splat(bias[0]);
+    let (wp, xb) = (w.as_ptr(), xp.as_ptr());
+    let op = o.as_mut_ptr();
+    let mut t = 0;
+    while t < ow {
+        // SAFETY: loads reach column `t + kx + P * lanes <= ow + kw + PAD_LANES <= pw`, rows up to
+        // `oy + khy` of `ph`, plane `ic < cg`; stores stay in rows `oy`, `oy + 1` of `o`.
+        unsafe {
+            if t + PB * lanes <= ow {
+                let mut a0 = [bv; PB];
+                let mut a1 = [bv; PB];
+                for ic in 0..cg {
+                    for r in 0..=khy {
+                        let row = xb.add(ic * ph * pw + (oy + r) * pw + t);
+                        for kx in 0..kwx {
+                            let xv: [B::V; PB] = core::array::from_fn(|j| B::ld(row.add(kx + j * lanes)));
+                            if r < khy {
+                                let wv = B::splat(*wp.add(ic * khy * kwx + r * kwx + kx));
+                                for j in 0..PB {
+                                    a0[j] = B::madd(wv, xv[j], a0[j]);
+                                }
+                            }
+                            if r >= 1 {
+                                let wv = B::splat(*wp.add(ic * khy * kwx + (r - 1) * kwx + kx));
+                                for j in 0..PB {
+                                    a1[j] = B::madd(wv, xv[j], a1[j]);
+                                }
+                            }
+                        }
+                    }
+                }
+                for j in 0..PB {
+                    B::st(op.add(oy * ow + t + j * lanes), a0[j]);
+                    B::st(op.add((oy + 1) * ow + t + j * lanes), a1[j]);
+                }
+                t += PB * lanes;
+            } else {
+                let s = if t + lanes <= ow { t } else { ow - lanes };
+                let (mut a0, mut a1) = (bv, bv);
+                for ic in 0..cg {
+                    for r in 0..=khy {
+                        let row = xb.add(ic * ph * pw + (oy + r) * pw + s);
+                        for kx in 0..kwx {
+                            let xv = B::ld(row.add(kx));
+                            if r < khy {
+                                a0 = B::madd(B::splat(*wp.add(ic * khy * kwx + r * kwx + kx)), xv, a0);
+                            }
+                            if r >= 1 {
+                                a1 = B::madd(B::splat(*wp.add(ic * khy * kwx + (r - 1) * kwx + kx)), xv, a1);
+                            }
+                        }
+                    }
+                }
+                B::st(op.add(oy * ow + s), a0);
+                B::st(op.add((oy + 1) * ow + s), a1);
+                t = s + lanes;
+            }
+        }
     }
 }
 
@@ -1098,6 +1214,52 @@ mod tests {
     }
 
     #[test]
+    fn matmul_is_the_unfused_scalar_loop() {
+        let mut s = 11u32;
+        for &(m, k, nn) in &[(3usize, 17usize, 45usize), (2, 5, 7), (4, 64, 96), (1, 3, 8)] {
+            let a = vec_f32(m * k, &mut s);
+            let b = vec_f32(k * nn, &mut s);
+            let mut got = vec![0f32; m * nn];
+            matmul_rows(&mut got, &a, &b, m, k, nn);
+            for i in 0..m {
+                for j in 0..nn {
+                    let mut acc = 0f32;
+                    for p in 0..k {
+                        acc += a[i * k + p] * b[p * nn + j];
+                    }
+                    assert_eq!(got[i * nn + j].to_bits(), acc.to_bits(), "matmul {m}x{k}x{nn} at {i},{j}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_packed_1x1_panel_is_the_block_kernel() {
+        let mut s = 5u32;
+        for &(cg, m, plane) in &[(70usize, 8usize, 100usize), (16, 4, 31), (130, 12, 24)] {
+            let x = vec_f32(cg * plane, &mut s);
+            let w = vec_f32(m * cg, &mut s);
+            let bias = vec_f32(m, &mut s);
+            let mut want = vec![0f32; m * plane];
+            for ob in 0..m / OCBLK {
+                let oc0 = ob * OCBLK;
+                conv_1x1_block(&mut want[oc0 * plane..(oc0 + OCBLK) * plane], &x, &w[oc0 * cg..], &bias[oc0..oc0 + OCBLK], cg, plane);
+            }
+            let mut got = vec![0f32; m * plane];
+            let done = conv_1x1_panel(got.as_mut_ptr(), &x, &w, &bias, None, 0, cg, m, plane, 0, plane);
+            if let Some(from) = panel_rest(done, 0, plane) {
+                for ob in 0..m / OCBLK {
+                    let oc0 = ob * OCBLK;
+                    conv_1x1_block_range(&mut got[oc0 * plane..(oc0 + OCBLK) * plane], &x, &w[oc0 * cg..], &bias[oc0..oc0 + OCBLK], cg, plane, from, plane);
+                }
+            }
+            for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+                assert_eq!(g.to_bits(), w.to_bits(), "panel {cg}x{m}x{plane} at {i}");
+            }
+        }
+    }
+
+    #[test]
     fn hswish_matches_the_scalar_form() {
         let mut s = 91u32;
         let x = vec_f32(67, &mut s);
@@ -1328,5 +1490,536 @@ mod tests {
             }
         }
         assert_close(&got, &want, "1x1 block");
+    }
+}
+
+// ------------------------------------------------------- 2x2 stride-2 ConvTranspose
+
+/// Rows `y0..y1` of a 2x2 stride-2 ConvTranspose for one output channel: each input pixel is four
+/// output pixels, one per phase. The four phase rows are summed over the input channels in
+/// registers, then interleaved straight into `o` (rows `2*y0..2*y1` of the output plane, `2*ww`
+/// wide) with the bias added: the phase planes never exist in memory.
+///
+/// `x` is the batch item's input (`c` planes of `hw`), `w` the weights from this channel's first
+/// phase (input channel `ic` at `ic * wstride`), `tmp` room for `4 * ww` floats. The arithmetic
+/// is the saxpy chain it replaced: fused on the vector part of the flat plane, unfused after it.
+#[allow(clippy::too_many_arguments)]
+pub fn convt2_rows(
+    o: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    wstride: usize,
+    bias: f32,
+    c: usize,
+    hw: usize,
+    ww: usize,
+    y0: usize,
+    y1: usize,
+    tmp: &mut [f32],
+) {
+    assert!(ww >= 8 && x.len() >= c * hw && o.len() >= (y1 - y0) * 4 * ww && tmp.len() >= 4 * ww);
+    assert!(c == 0 || w.len() >= (c - 1) * wstride + 4);
+    #[cfg(target_arch = "x86_64")]
+    if avx2() {
+        // SAFETY: the CPU reports AVX2 and FMA.
+        return unsafe { convt2_avx2(o, x, w, wstride, bias, c, hw, ww, y0, y1, tmp) };
+    }
+    convt2_g::<B4>(o, x, w, wstride, bias, c, hw, ww, y0, y1, tmp, hw & !3);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn convt2_avx2(
+    o: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    wstride: usize,
+    bias: f32,
+    c: usize,
+    hw: usize,
+    ww: usize,
+    y0: usize,
+    y1: usize,
+    tmp: &mut [f32],
+) {
+    convt2_g::<B8>(o, x, w, wstride, bias, c, hw, ww, y0, y1, tmp, hw & !7);
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn convt2_g<B: Be>(
+    o: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    wstride: usize,
+    bias: f32,
+    c: usize,
+    hw: usize,
+    ww: usize,
+    y0: usize,
+    y1: usize,
+    tmp: &mut [f32],
+    vend: usize,
+) {
+    const PB: usize = 3;
+    let lanes = B::LANES;
+    let (xp, wp) = (x.as_ptr(), w.as_ptr());
+    let tp = tmp.as_mut_ptr();
+    for y in y0..y1 {
+        let row = y * ww;
+        let mut t = 0;
+        // SAFETY: every load stays inside `x` (`t + lanes <= ww`, row `y < h`), every store
+        // inside `tmp`'s four rows; the asserts above size them.
+        unsafe {
+            while t + PB * lanes <= ww {
+                let mut a = [[B::splat(0.0); PB]; 4];
+                for ic in 0..c {
+                    let xb = xp.add(ic * hw + row + t);
+                    let wb = wp.add(ic * wstride);
+                    let xv: [B::V; PB] = core::array::from_fn(|j| B::ld(xb.add(j * lanes)));
+                    for p in 0..4 {
+                        let wv = B::splat(*wb.add(p));
+                        for j in 0..PB {
+                            a[p][j] = B::madd(wv, xv[j], a[p][j]);
+                        }
+                    }
+                }
+                for p in 0..4 {
+                    for j in 0..PB {
+                        B::st(tp.add(p * ww + t + j * lanes), a[p][j]);
+                    }
+                }
+                t += PB * lanes;
+            }
+            while t < ww {
+                // The last vector ends at the row's end; what it overlaps it recomputes identically.
+                let s = if t + lanes <= ww { t } else { ww - lanes };
+                let mut a = [B::splat(0.0); 4];
+                for ic in 0..c {
+                    let xv = B::ld(xp.add(ic * hw + row + s));
+                    let wb = wp.add(ic * wstride);
+                    for p in 0..4 {
+                        a[p] = B::madd(B::splat(*wb.add(p)), xv, a[p]);
+                    }
+                }
+                for p in 0..4 {
+                    B::st(tp.add(p * ww + s), a[p]);
+                }
+                t = s + lanes;
+            }
+        }
+        // Past the vector part of the flat plane the old loop was a plain multiply then add.
+        if row + ww > vend {
+            for xx in vend.saturating_sub(row)..ww {
+                for p in 0..4 {
+                    let mut acc = 0f32;
+                    for ic in 0..c {
+                        acc += w[ic * wstride + p] * x[ic * hw + row + xx];
+                    }
+                    tmp[p * ww + xx] = acc;
+                }
+            }
+        }
+        let ow = 2 * ww;
+        let base = (y - y0) * 2 * ow;
+        for ky in 0..2 {
+            let (e, od) = (&tmp[(ky * 2) * ww..(ky * 2 + 1) * ww], &tmp[(ky * 2 + 1) * ww..(ky * 2 + 2) * ww]);
+            let orow = &mut o[base + ky * ow..base + (ky + 1) * ow];
+            for xx in 0..ww {
+                orow[2 * xx] = bias + e[xx];
+                orow[2 * xx + 1] = bias + od[xx];
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------- packed 1x1 panels
+
+/// A 1x1 conv over plane positions `p0..p1` for every output channel of one batch item, with the
+/// input of each tile packed contiguously once and read by every channel block: the loads then
+/// run down one stream in the first-level cache instead of one per input channel.
+///
+/// Only whole vector tiles are done; returns where it stopped, and the caller finishes the rest
+/// with the per-block kernel. The arithmetic per output is the block kernel's: the bias, then the
+/// input channels in order, each one a multiply-add. `o` holds `m` planes of `plane`, `x` the
+/// `cg` input planes, `w` the `m` weight rows, `bias` has `m` values; `m` is a multiple of
+/// `OCBLK`. Rows of `o` outside `p0..p1` are not touched, so jobs may split the plane.
+#[allow(clippy::too_many_arguments)]
+pub fn conv_1x1_panel(
+    o: *mut f32,
+    x: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    skip: Option<&[f32]>,
+    epi: u8,
+    cg: usize,
+    m: usize,
+    plane: usize,
+    p0: usize,
+    p1: usize,
+) -> usize {
+    assert!(m % OCBLK == 0 && bias.len() >= m && w.len() >= m * cg && x.len() >= cg * plane);
+    #[cfg(target_arch = "x86_64")]
+    if avx2() {
+        // SAFETY: the CPU reports AVX2 and FMA.
+        return unsafe { panel_avx2(o, x, w, bias, skip, epi, cg, m, plane, p0, p1) };
+    }
+    panel_g::<B4, { PANEL_PB_B4 }>(o, x, w, bias, skip, epi, cg, m, plane, p0, p1)
+}
+
+/// Vectors per tile row for the 4-lane backend: sixteen vector registers (SSE2) hold eight
+/// accumulators plus operands, thirty-two (NEON) hold twelve.
+#[cfg(target_arch = "aarch64")]
+const PANEL_PB_B4: usize = 3;
+#[cfg(not(target_arch = "aarch64"))]
+const PANEL_PB_B4: usize = 2;
+
+/// Where the block kernel starts for what the panel left, so that its vectors cover the same
+/// elements the whole-range call would have: whole vectors, then one ending at `p1`.
+pub fn panel_rest(done: usize, p0: usize, p1: usize) -> Option<usize> {
+    #[cfg(target_arch = "x86_64")]
+    let lanes = if avx2() { 8 } else { v::LANES };
+    #[cfg(not(target_arch = "x86_64"))]
+    let lanes = v::LANES;
+    if done >= p1 {
+        None
+    } else if p1 - p0 >= lanes && p1 - done < lanes {
+        Some(p1 - lanes)
+    } else {
+        Some(done)
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn panel_avx2(
+    o: *mut f32,
+    x: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    skip: Option<&[f32]>,
+    epi: u8,
+    cg: usize,
+    m: usize,
+    plane: usize,
+    p0: usize,
+    p1: usize,
+) -> usize {
+    panel_g::<B8, 2>(o, x, w, bias, skip, epi, cg, m, plane, p0, p1)
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn panel_g<B: Be, const PB: usize>(
+    o: *mut f32,
+    x: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    skip: Option<&[f32]>,
+    epi: u8,
+    cg: usize,
+    m: usize,
+    plane: usize,
+    p0: usize,
+    p1: usize,
+) -> usize {
+    let lanes = B::LANES;
+    let step = PB * lanes;
+    assert!(step <= 24);
+    let wp = w.as_ptr();
+    let mut pack = [0f32; KC * 24];
+    let mut p = p0;
+    while p + step <= p1 {
+        let mut ic0 = 0;
+        while ic0 < cg {
+            let ic1 = (ic0 + KC).min(cg);
+            for ic in ic0..ic1 {
+                pack[(ic - ic0) * step..(ic - ic0 + 1) * step]
+                    .copy_from_slice(&x[ic * plane + p..ic * plane + p + step]);
+            }
+            let pk = pack.as_ptr();
+            for ob in 0..m / OCBLK {
+                let oc0 = ob * OCBLK;
+                // SAFETY: loads stay inside `pack` (`ic1 - ic0 <= KC`), `w` and `o` (`oc0 + 4 <= m`,
+                // `p + step <= p1 <= plane`); the asserts above size them.
+                unsafe {
+                    let mut acc = [[B::splat(0.0); PB]; OCBLK];
+                    for k in 0..OCBLK {
+                        for j in 0..PB {
+                            acc[k][j] = if ic0 == 0 {
+                                B::splat(bias[oc0 + k])
+                            } else {
+                                B::ld(o.add((oc0 + k) * plane + p + j * lanes))
+                            };
+                        }
+                    }
+                    for ic in 0..ic1 - ic0 {
+                        let xb = pk.add(ic * step);
+                        let xv: [B::V; PB] = core::array::from_fn(|j| B::ld(xb.add(j * lanes)));
+                        for k in 0..OCBLK {
+                            let wv = B::splat(*wp.add((oc0 + k) * cg + ic0 + ic));
+                            for j in 0..PB {
+                                acc[k][j] = B::madd(wv, xv[j], acc[k][j]);
+                            }
+                        }
+                    }
+                    for k in 0..OCBLK {
+                        for j in 0..PB {
+                            B::st(o.add((oc0 + k) * plane + p + j * lanes), acc[k][j]);
+                        }
+                    }
+                    if ic1 == cg && epi != 0 {
+                        let ob_planes = std::slice::from_raw_parts_mut(o.add(oc0 * plane), OCBLK * plane);
+                        epilogue(ob_planes, skip.map(|s| &s[oc0 * plane..]), epi, plane, OCBLK, p, p + step);
+                    }
+                }
+            }
+            ic0 = ic1;
+        }
+        p += step;
+    }
+    p
+}
+
+// ------------------------------------------------------------- stride-2 convolution
+
+/// One output plane of a stride-2-column convolution, read from the even/odd column split of the
+/// input (`[ic][parity][h][ew]`, zero where the padding is): each tap is then a unit-stride run.
+/// Rows the padding puts outside the input are skipped, as the loop it replaced skipped them.
+///
+/// The arithmetic is that loop's: the bias, then input channels, taps by row and column, each
+/// multiply-add fused on the vector part of the row and a plain multiply then add after it.
+/// Returns false, writing nothing, when the row is too narrow for a vector.
+#[allow(clippy::too_many_arguments)]
+pub fn conv_s2_plane(
+    o: &mut [f32],
+    eo: &[f32],
+    w: &[f32],
+    bias: f32,
+    cg: usize,
+    kh: usize,
+    kw: usize,
+    h: usize,
+    ew: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    pt: usize,
+) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    if avx2() {
+        if ow < 8 {
+            return false;
+        }
+        // SAFETY: the CPU reports AVX2 and FMA.
+        unsafe { s2_avx2(o, eo, w, bias, cg, kh, kw, h, ew, oh, ow, sh, pt) };
+        return true;
+    }
+    if ow < v::LANES {
+        return false;
+    }
+    s2_g::<B4, 3>(o, eo, w, bias, cg, kh, kw, h, ew, oh, ow, sh, pt, ow & !(v::LANES - 1));
+    true
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn s2_avx2(
+    o: &mut [f32],
+    eo: &[f32],
+    w: &[f32],
+    bias: f32,
+    cg: usize,
+    kh: usize,
+    kw: usize,
+    h: usize,
+    ew: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    pt: usize,
+) {
+    s2_g::<B8, 4>(o, eo, w, bias, cg, kh, kw, h, ew, oh, ow, sh, pt, ow & !7);
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn s2_g<B: Be, const PB: usize>(
+    o: &mut [f32],
+    eo: &[f32],
+    w: &[f32],
+    bias: f32,
+    cg: usize,
+    kh: usize,
+    kw: usize,
+    h: usize,
+    ew: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    pt: usize,
+    vend: usize,
+) {
+    assert!(o.len() >= oh * ow && w.len() >= cg * kh * kw && eo.len() >= cg * 2 * h * ew);
+    assert!(ew >= ow + (kw - 1) / 2 + 1 || ow == 0);
+    let lanes = B::LANES;
+    let (ep, wp, op) = (eo.as_ptr(), w.as_ptr(), o.as_mut_ptr());
+    let bv = B::splat(bias);
+    for oy in 0..oh {
+        let mut t = 0;
+        // SAFETY: a load at column `t + (kx >> 1) + lanes` stays below `ow + (kw - 1) / 2 <= ew`
+        // (`t + lanes <= vend <= ow`), rows are checked against `h`, planes below `cg`.
+        unsafe {
+            while t + PB * lanes <= vend {
+                let mut a = [bv; PB];
+                for ic in 0..cg {
+                    for ky in 0..kh {
+                        let iy = oy * sh + ky;
+                        if iy < pt || iy - pt >= h {
+                            continue;
+                        }
+                        let iy = iy - pt;
+                        for kx in 0..kw {
+                            let wv = B::splat(*wp.add((ic * kh + ky) * kw + kx));
+                            let xb = ep.add(((ic * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1) + t);
+                            for j in 0..PB {
+                                a[j] = B::madd(wv, B::ld(xb.add(j * lanes)), a[j]);
+                            }
+                        }
+                    }
+                }
+                for j in 0..PB {
+                    B::st(op.add(oy * ow + t + j * lanes), a[j]);
+                }
+                t += PB * lanes;
+            }
+            while t + lanes <= vend {
+                let mut a = bv;
+                for ic in 0..cg {
+                    for ky in 0..kh {
+                        let iy = oy * sh + ky;
+                        if iy < pt || iy - pt >= h {
+                            continue;
+                        }
+                        let iy = iy - pt;
+                        for kx in 0..kw {
+                            let wv = B::splat(*wp.add((ic * kh + ky) * kw + kx));
+                            let xb = ep.add(((ic * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1) + t);
+                            a = B::madd(wv, B::ld(xb), a);
+                        }
+                    }
+                }
+                B::st(op.add(oy * ow + t), a);
+                t += lanes;
+            }
+        }
+        // Past the fused part: four columns at a time as a multiply then an add, then singly.
+        let mut t = vend;
+        unsafe {
+            while t + v::LANES <= ow {
+                let mut a = v::splat(bias);
+                for ic in 0..cg {
+                    for ky in 0..kh {
+                        let iy = oy * sh + ky;
+                        if iy < pt || iy - pt >= h {
+                            continue;
+                        }
+                        let iy = iy - pt;
+                        for kx in 0..kw {
+                            let wv = v::splat(*wp.add((ic * kh + ky) * kw + kx));
+                            let xb = ep.add(((ic * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1) + t);
+                            a = v::add(v::mul(wv, v::ld(xb)), a);
+                        }
+                    }
+                }
+                v::st(op.add(oy * ow + t), a);
+                t += v::LANES;
+            }
+        }
+        for t in t..ow {
+            let mut acc = bias;
+            for ic in 0..cg {
+                for ky in 0..kh {
+                    let iy = oy * sh + ky;
+                    if iy < pt || iy - pt >= h {
+                        continue;
+                    }
+                    let iy = iy - pt;
+                    for kx in 0..kw {
+                        acc += w[(ic * kh + ky) * kw + kx] * eo[((ic * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1) + t];
+                    }
+                }
+            }
+            o[oy * ow + t] = acc;
+        }
+    }
+}
+
+// ------------------------------------------------------------------------ matmul
+
+/// `c = a * b` for one `m x k` by `k x nn` pair: each output is the sum over `p` in order, every
+/// term a multiply rounded and then an add (never fused), starting from zero. Rows of `c` are
+/// kept in registers across `p` a few vectors at a time.
+pub fn matmul_rows(c: &mut [f32], a: &[f32], b: &[f32], m: usize, k: usize, nn: usize) {
+    assert!(c.len() >= m * nn && a.len() >= m * k && b.len() >= k * nn);
+    #[cfg(target_arch = "x86_64")]
+    if avx2() {
+        // SAFETY: the CPU reports AVX2.
+        return unsafe { matmul_avx2(c, a, b, m, k, nn) };
+    }
+    matmul_g::<B4>(c, a, b, m, k, nn);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn matmul_avx2(c: &mut [f32], a: &[f32], b: &[f32], m: usize, k: usize, nn: usize) {
+    matmul_g::<B8>(c, a, b, m, k, nn);
+}
+
+#[inline(always)]
+fn matmul_g<B: Be>(c: &mut [f32], a: &[f32], b: &[f32], m: usize, k: usize, nn: usize) {
+    const PB: usize = 4;
+    let lanes = B::LANES;
+    let vend = nn - nn % lanes;
+    for i in 0..m {
+        let arow = &a[i * k..(i + 1) * k];
+        let crow = &mut c[i * nn..(i + 1) * nn];
+        let mut j = 0;
+        // SAFETY: loads and stores stay inside the row of `b` / `c` (`j + width <= vend <= nn`).
+        unsafe {
+            while j + PB * lanes <= vend {
+                let mut acc = [B::splat(0.0); PB];
+                for p in 0..k {
+                    let av = B::splat(arow[p]);
+                    let bp = b.as_ptr().add(p * nn + j);
+                    for q in 0..PB {
+                        acc[q] = B::add(acc[q], B::mul(av, B::ld(bp.add(q * lanes))));
+                    }
+                }
+                for q in 0..PB {
+                    B::st(crow.as_mut_ptr().add(j + q * lanes), acc[q]);
+                }
+                j += PB * lanes;
+            }
+            while j + lanes <= vend {
+                let mut acc = B::splat(0.0);
+                for p in 0..k {
+                    let av = B::splat(arow[p]);
+                    acc = B::add(acc, B::mul(av, B::ld(b.as_ptr().add(p * nn + j))));
+                }
+                B::st(crow.as_mut_ptr().add(j), acc);
+                j += lanes;
+            }
+        }
+        for j in vend..nn {
+            let mut acc = 0f32;
+            for p in 0..k {
+                acc += arow[p] * b[p * nn + j];
+            }
+            crow[j] = acc;
+        }
     }
 }

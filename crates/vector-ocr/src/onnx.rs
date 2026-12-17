@@ -1386,7 +1386,20 @@ impl Graph {
     }
 }
 
+thread_local! {
+    static SERIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes this thread run its graphs on itself: for a caller that already has one thread per
+/// task, whose kernels would only queue behind each other's on the shared pool.
+pub fn run_serial_here() {
+    SERIAL.with(|s| s.set(true));
+}
+
 fn n_threads() -> usize {
+    if SERIAL.with(|s| s.get()) {
+        return 1;
+    }
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *N.get_or_init(|| {
         #[cfg(target_family = "wasm")]
@@ -1459,7 +1472,7 @@ impl Pool {
 
     /// Run `f` on all workers plus this thread, and return when all are done.
     fn run(&self, n: usize, f: impl Fn(usize) + Sync) {
-        if n <= 1 || self.txs.is_empty() {
+        if n <= 1 || self.txs.is_empty() || SERIAL.with(|s| s.get()) {
             for i in 0..n {
                 f(i);
             }
@@ -1811,6 +1824,33 @@ impl RawPtr {
     }
 }
 
+/// A 1x1 conv over plane positions `p0..p1` for all `m` channels of one batch item: packed tiles,
+/// then the per-block kernel for what is left.
+#[allow(clippy::too_many_arguments)]
+fn conv_1x1_range(
+    out: &mut [f32],
+    x: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    skip: Option<&[f32]>,
+    epi: u8,
+    cg: usize,
+    m: usize,
+    plane: usize,
+    p0: usize,
+    p1: usize,
+) {
+    let done = crate::simd::conv_1x1_panel(out.as_mut_ptr(), x, w, bias, skip, epi, cg, m, plane, p0, p1);
+    let Some(from) = crate::simd::panel_rest(done, p0, p1) else { return };
+    let ocblk = crate::simd::OCBLK;
+    for ob in 0..m / ocblk {
+        let oc0 = ob * ocblk;
+        let o = &mut out[oc0 * plane..(oc0 + ocblk) * plane];
+        crate::simd::conv_1x1_block_range(o, x, &w[oc0 * cg..], &bias[oc0..oc0 + ocblk], cg, plane, from, p1);
+        crate::simd::epilogue(o, skip.map(|s| &s[oc0 * plane..]), epi, plane, ocblk, from, p1);
+    }
+}
+
 /// Dispatch one block of `ocblk` output planes over output rows `oy0..oy1`.
 #[allow(clippy::too_many_arguments)]
 fn conv_block(
@@ -1842,6 +1882,67 @@ fn conv_block(
     }
 }
 
+thread_local! {
+    static SPLIT_SCRATCH: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A thread's reusable buffer for the split planes of one depthwise channel.
+struct SplitScratch(Vec<f32>);
+
+impl SplitScratch {
+    fn take() -> SplitScratch {
+        SplitScratch(SPLIT_SCRATCH.with(|s| std::mem::take(&mut *s.borrow_mut())))
+    }
+}
+
+impl Drop for SplitScratch {
+    fn drop(&mut self) {
+        let v = std::mem::take(&mut self.0);
+        SPLIT_SCRATCH.with(|s| *s.borrow_mut() = v);
+    }
+}
+
+/// `split_even_odd` into a reused buffer: only the padding is cleared, the rest is overwritten.
+fn split_even_odd_into(
+    out: &mut Vec<f32>,
+    x: &[f32],
+    planes: usize,
+    h: usize,
+    ww: usize,
+    pl: usize,
+    ew: usize,
+) {
+    out.resize(planes * 2 * h * ew, 0.0);
+    // Even padded columns `q` in `pl..pl + ww` land at `q / 2`, odd ones at `(q - 1) / 2`.
+    let (e_lo, e_hi) = ((pl + 1) / 2, (pl + ww + 1) / 2);
+    let (o_lo, o_hi) = (pl / 2, (pl + ww) / 2);
+    for p in 0..planes {
+        for y in 0..h {
+            let src = &x[(p * h + y) * ww..(p * h + y + 1) * ww];
+            let (e, o) = out[(p * 2 * h + y) * ew..].split_at_mut(h * ew);
+            let (e, o) = (&mut e[..ew], &mut o[..ew]);
+            e[..e_lo].fill(0.0);
+            e[e_hi..].fill(0.0);
+            o[..o_lo].fill(0.0);
+            o[o_hi..].fill(0.0);
+            let first = pl & 1;
+            if first == 1 {
+                o[o_lo] = src[0];
+            }
+            let at = (first + pl) >> 1;
+            let pairs = src[first..].chunks_exact(2);
+            let rest = pairs.remainder();
+            for (k, pr) in pairs.enumerate() {
+                e[at + k] = pr[0];
+                o[at + k] = pr[1];
+            }
+            if let Some(&v) = rest.first() {
+                e[at + (ww - first) / 2] = v;
+            }
+        }
+    }
+}
+
 /// Even and odd padded columns of every plane, apart: a stride-2 conv then reads
 /// each tap as a unit-stride run of one of them. Layout `[plane][parity][h][ew]`.
 fn split_even_odd(x: &[f32], planes: usize, h: usize, ww: usize, pl: usize, ew: usize) -> Vec<f32> {
@@ -1851,9 +1952,21 @@ fn split_even_odd(x: &[f32], planes: usize, h: usize, ww: usize, pl: usize, ew: 
             let src = &x[(p * h + y) * ww..(p * h + y + 1) * ww];
             let (e, o) = out[(p * 2 * h + y) * ew..].split_at_mut(h * ew);
             let (e, o) = (&mut e[..ew], &mut o[..ew]);
-            for (ix, &v) in src.iter().enumerate() {
-                let q = ix + pl;
-                if q & 1 == 0 { e[q >> 1] = v } else { o[q >> 1] = v }
+            // Column `ix` sits at padded column `q = ix + pl`; pairs of source columns land on the
+            // same index of the two planes, so the copy is a plain de-interleave.
+            let first = pl & 1;
+            if first == 1 {
+                o[pl >> 1] = src[0];
+            }
+            let at = (first + pl) >> 1;
+            let pairs = src[first..].chunks_exact(2);
+            let rest = pairs.remainder();
+            for (k, pr) in pairs.enumerate() {
+                e[at + k] = pr[0];
+                o[at + k] = pr[1];
+            }
+            if let Some(&v) = rest.first() {
+                e[at + (ww - first) / 2] = v;
             }
         }
     }
@@ -1882,6 +1995,31 @@ fn pad_planes(
         }
     }
     out
+}
+
+/// `pad_planes` for `planes` planes starting at `src0` into a buffer whose border is already
+/// zero: only the interior is written.
+#[allow(clippy::too_many_arguments)]
+fn pad_into(
+    dst: &mut [f32],
+    x: &[f32],
+    src0: usize,
+    planes: usize,
+    h: usize,
+    ww: usize,
+    ph: usize,
+    pw: usize,
+    pt: usize,
+    pl: usize,
+) {
+    for p in 0..planes {
+        let src = &x[src0 + p * h * ww..src0 + (p + 1) * h * ww];
+        let d = &mut dst[p * ph * pw..(p + 1) * ph * pw];
+        for y in 0..h {
+            let at = (y + pt) * pw + pl;
+            d[at..at + ww].copy_from_slice(&src[y * ww..(y + 1) * ww]);
+        }
+    }
 }
 
 /// Below this many multiply-accumulates a conv runs on the calling thread:
@@ -1933,6 +2071,19 @@ fn conv(
             pchunks = (2 * threads).div_ceil(blocks).min(plane / crate::simd::PAD_LANES);
         }
         let jobs = blocks * pchunks;
+        let packed = group == 1 && n == 1;
+        let zero_bias;
+        let bias_all: &[f32] = match bias {
+            Some(b) => b,
+            None => {
+                zero_bias = vec![0f32; m];
+                &zero_bias
+            }
+        };
+        if packed && (jobs == 1 || work * blocks < PAR_MIN_MACS) {
+            conv_1x1_range(&mut out, x, w, bias_all, skip, epi, cg, m, plane, 0, plane);
+            return out;
+        }
         if jobs == 1 || work * blocks < PAR_MIN_MACS {
             for bi in 0..blocks {
                 let (b, ob) = (bi / (m / ocblk), bi % (m / ocblk));
@@ -1972,6 +2123,12 @@ fn conv(
         pool().run(n * panels, |j| {
             let (b, pc) = (j / panels, j % panels);
             let (p0, p1) = (pc * pw, ((pc + 1) * pw).min(plane));
+            if packed {
+                // SAFETY: each job owns columns p0..p1 of every plane, and run() awaits them all.
+                let o = unsafe { outp.slice(0, m * plane) };
+                conv_1x1_range(o, x, w, bias_all, skip, epi, cg, m, plane, p0, p1);
+                return;
+            }
             for ob in 0..nb {
                 let oc0 = ob * ocblk;
                 let g = oc0 / mg;
@@ -2005,8 +2162,11 @@ fn conv(
         } else {
             (h, ww)
         };
+        // A group's input is padded once for all of its blocks; a depthwise conv has a block per
+        // plane, so each plane is padded into a small scratch just before it is read instead.
+        let per_unit_pad = need_pad && group > 1;
         let padded;
-        let xp: &[f32] = if need_pad {
+        let xp: &[f32] = if need_pad && !per_unit_pad {
             padded = pad_planes(x, n * c, h, ww, ph, pw, pt, pl);
             &padded
         } else {
@@ -2046,14 +2206,21 @@ fn conv(
         let per = (units / (2 * threads)).max(1);
         let jobs = units.div_ceil(per);
         if units == 1 || (work * blocks < PAR_MIN_MACS) {
+            let mut scratch = if per_unit_pad { vec![0f32; cg * ph * pw] } else { Vec::new() };
             for bi in 0..blocks {
                 let (b, ob) = (bi / (m / ocblk), bi % (m / ocblk));
                 let oc0 = ob * ocblk;
                 let g = oc0 / mg;
                 let o = &mut out[bi * plane * ocblk..(bi + 1) * plane * ocblk];
+                let xin: &[f32] = if per_unit_pad {
+                    pad_into(&mut scratch, x, (b * c + g * cg) * h * ww, cg, h, ww, ph, pw, pt, pl);
+                    &scratch
+                } else {
+                    &xp[(b * c + g * cg) * ph * pw..]
+                };
                 conv_block(
                     o,
-                    &xp[(b * c + g * cg) * ph * pw..],
+                    xin,
                     &w[oc0 * cg * kh * kw..],
                     &bias_block(bias, oc0, ocblk),
                     ocblk,
@@ -2085,6 +2252,7 @@ fn conv(
         pool().run(jobs, |j| {
             let u0 = j * per;
             let u1 = (u0 + per).min(units);
+            let mut scratch = if per_unit_pad { vec![0f32; cg * ph * pw] } else { Vec::new() };
             for u in u0..u1 {
             let (bi, rc) = (u / rowchunks, u % rowchunks);
             let oy0 = rc * oh / rowchunks;
@@ -2095,9 +2263,15 @@ fn conv(
             // SAFETY: (bi, rc) is submitted once, disjoint from every other
             // job's range, and awaited before return.
             let o = unsafe { outp.slice(bi * plane * ocblk, ocblk * plane) };
+            let xin: &[f32] = if per_unit_pad {
+                pad_into(&mut scratch, x, (b * c + g * cg) * h * ww, cg, h, ww, ph, pw, pt, pl);
+                &scratch
+            } else {
+                &xp[(b * c + g * cg) * ph * pw..]
+            };
             conv_block(
                 o,
-                &xp[(b * c + g * cg) * ph * pw..],
+                xin,
                 &w[oc0 * cg * kh * kw..],
                 &bias_block(bias, oc0, ocblk),
                 ocblk,
@@ -2127,15 +2301,70 @@ fn conv(
         return out;
     }
     let ew = (ww + 2 * pl) / 2 + 1;
-    let eo = (sw == 2).then(|| split_even_odd(x, n * c, h, ww, pl, ew));
+    // A group's planes are split once for all its output channels; a depthwise conv has one
+    // output channel per group, so each plane splits just before it is read.
+    let eo = (sw == 2 && group == 1).then(|| split_even_odd(x, n * c, h, ww, pl, ew));
+    let split_here = sw == 2 && group > 1;
     par_planes(n * m, cg * kh * kw * plane, &mut out, plane, |plane_idx, o| {
         let (b, oc) = (plane_idx / m, plane_idx % m);
         let g = oc / mg;
+        let ch0 = b * c + g * cg;
+        let mut eo_here = None;
+        if split_here {
+            let mut buf = SplitScratch::take();
+            split_even_odd_into(&mut buf.0, &x[ch0 * h * ww..(ch0 + cg) * h * ww], cg, h, ww, pl, ew);
+            eo_here = Some(buf);
+        }
+        if let Some(eo_here) = &eo_here {
+            if crate::simd::conv_s2_plane(
+                o,
+                &eo_here.0,
+                &w[oc * cg * kh * kw..(oc + 1) * cg * kh * kw],
+                bias.map_or(0.0, |bb| bb[oc]),
+                cg,
+                kh,
+                kw,
+                h,
+                ew,
+                oh,
+                ow,
+                sh,
+                pt,
+            ) {
+                crate::simd::epilogue(o, skip.map(|s| &s[oc * plane..]), epi, plane, 1, 0, plane);
+                return;
+            }
+        }
+        if let Some(eo) = &eo {
+            if crate::simd::conv_s2_plane(
+                o,
+                &eo[ch0 * 2 * h * ew..(ch0 + cg) * 2 * h * ew],
+                &w[oc * cg * kh * kw..(oc + 1) * cg * kh * kw],
+                bias.map_or(0.0, |bb| bb[oc]),
+                cg,
+                kh,
+                kw,
+                h,
+                ew,
+                oh,
+                ow,
+                sh,
+                pt,
+            ) {
+                crate::simd::epilogue(o, skip.map(|s| &s[oc * plane..]), epi, plane, 1, 0, plane);
+                return;
+            }
+        }
         o.fill(match bias {
             Some(bb) => bb[oc],
             None => 0.0,
         });
         let wbase = oc * cg * kh * kw;
+        // Where this plane's channel `ch` sits in the split planes in use.
+        let (eo_ref, ch_off) = match &eo_here {
+            Some(e) => (Some(&e.0), ch0),
+            None => (eo.as_ref(), 0),
+        };
         for ic in 0..cg {
             let xbase = (b * c + g * cg + ic) * h * ww;
             let wb = wbase + ic * kh * kw;
@@ -2152,8 +2381,8 @@ fn conv(
                             continue;
                         }
                         let orow = &mut o[oy * ow..(oy + 1) * ow];
-                        if let Some(eo) = &eo {
-                            let ch = b * c + g * cg + ic;
+                        if let Some(eo) = eo_ref {
+                            let ch = b * c + g * cg + ic - ch_off;
                             let at = ((ch * 2 + (kx & 1)) * h + iy) * ew + (kx >> 1);
                             saxpy(orow, wt, &eo[at..at + ow]);
                             continue;
@@ -2275,6 +2504,45 @@ fn conv_transpose_tile(
     let hw = h * ww;
     let (oh, ow) = (h * kh, ww * kw);
     let phases = kh * kw;
+    if kh == 2 && kw == 2 && ww >= 8 {
+        let mut out = alloc_f32(n * m * oh * ow);
+        let units = n * m;
+        let threads = n_threads();
+        // Rows are independent: with few channels, as in the detector's head, cut them as well.
+        let rc = if units * c * phases * hw < 4 * PAR_MIN_MACS {
+            1
+        } else {
+            (2 * threads).div_ceil(units).clamp(1, h)
+        };
+        let outp = RawPtr(out.as_mut_ptr());
+        let job = |j: usize| {
+            let (u, r) = (j / rc, j % rc);
+            let (b, oc) = (u / m, u % m);
+            let (y0, y1) = (r * h / rc, (r + 1) * h / rc);
+            // SAFETY: (u, r) is submitted once and owns rows y0*2..y1*2 of plane u.
+            let o = unsafe { outp.slice(u * oh * ow + y0 * 2 * ow, (y1 - y0) * 2 * ow) };
+            let mut tmp = vec![0f32; 4 * ww];
+            crate::simd::convt2_rows(
+                o,
+                &x[b * c * hw..(b + 1) * c * hw],
+                &w[oc * phases..],
+                m * phases,
+                bias.map_or(0.0, |bb| bb[oc]),
+                c,
+                hw,
+                ww,
+                y0,
+                y1,
+                &mut tmp,
+            );
+        };
+        if units * rc == 1 {
+            job(0);
+        } else {
+            pool().run(units * rc, job);
+        }
+        return out;
+    }
     // phases[((b*m + oc) * phases + p) * hw ..] holds one phase.
     let mut ph = zeroed_f32(n * m * phases * hw);
     par_planes(n * m * phases, c * hw, &mut ph, hw, |pi, o| {
@@ -2330,17 +2598,7 @@ fn matmul(a: &[f32], ash: &[usize], b: &[f32], bsh: &[usize]) -> (Vec<usize>, Ve
         let ao = ai * m * k;
         let bo = bii * k * nn;
         let co = bi * m * nn;
-        for i in 0..m {
-            let arow = &a[ao + i * k..ao + i * k + k];
-            let crow = &mut v[co + i * nn..co + i * nn + nn];
-            for p in 0..k {
-                let av = arow[p];
-                let brow = &b[bo + p * nn..bo + p * nn + nn];
-                for (c, &bv) in crow.iter_mut().zip(brow) {
-                    *c += av * bv;
-                }
-            }
-        }
+        crate::simd::matmul_rows(&mut v[co..co + m * nn], &a[ao..ao + m * k], &b[bo..bo + k * nn], m, k, nn);
         for d in (0..r).rev() {
             idx[d] += 1;
             ai += ast[d];

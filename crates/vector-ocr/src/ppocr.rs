@@ -1043,6 +1043,9 @@ pub fn recognize(img: &Rgb, det: &Graph, rec: &Graph) -> TextResult {
     let threads = 1;
     #[cfg(not(target_family = "wasm"))]
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    // With a line per core the kernels run on their own thread; with fewer lines the spare cores
+    // are left to the shared pool.
+    let all_busy = boxes.len() >= threads;
     let threads = threads.min(boxes.len()).max(1);
     let per_line: Vec<(Rect, Vec<(String, Rect)>)> = if threads <= 1 {
         boxes.iter().map(work).collect()
@@ -1056,6 +1059,9 @@ pub fn recognize(img: &Rgb, det: &Graph, rec: &Graph) -> TextResult {
         std::thread::scope(|s| {
             for _ in 0..threads {
                 s.spawn(|| {
+                    if all_busy {
+                        crate::onnx::run_serial_here();
+                    }
                     loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if i >= boxes.len() {
