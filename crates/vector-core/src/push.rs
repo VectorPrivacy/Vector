@@ -52,7 +52,7 @@ pub async fn adopt(dev: Device) -> Result<(), String> {
             match share_with(&npub).await {
                 Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
                 Ok(false) => {}
-                Err(e) => crate::log_warn!("[Push] ticket to {}: {}", npub, e),
+                Err(e) => crate::log_net_fail!("[Push] ticket to {}: {}", npub, e),
             }
         }
     });
@@ -183,7 +183,7 @@ pub async fn disable() -> Result<(), String> {
         let list = TicketList { v: 1, tickets: vec![], revoked: vec![old.id] };
         for npub in holders {
             if let Err(e) = send_list(&npub, &list).await {
-                crate::log_warn!("[Push] revoking at {}: {}", npub, e);
+                crate::log_net_fail!("[Push] revoking at {}: {}", npub, e);
             }
         }
     });
@@ -222,6 +222,7 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
         i.sent = ticket_version(&device);
     }
     save(ISSUED_KEY, &issued)?;
+    crate::log_net_info!("[Push] ticket handed to {}", npub);
     Ok(true)
 }
 
@@ -359,7 +360,7 @@ pub fn controls_changed() {
     }
     crate::db::spawn_bound(async {
         if let Err(e) = reconcile_holds().await {
-            crate::log_warn!("[Push] holds not updated: {}", e);
+            crate::log_net_fail!("[Push] holds not updated: {}", e);
         }
     });
 }
@@ -417,7 +418,7 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     for t in list.tickets {
         match t.validate() {
             Ok(()) => entry.push(t),
-            Err(e) => crate::log_warn!("[Push] ticket from {} refused: {}", from_npub, e),
+            Err(e) => crate::log_net_fail!("[Push] ticket from {} refused: {}", from_npub, e),
         }
     }
     if entry.len() > MAX_TICKETS_PER_CONTACT {
@@ -429,8 +430,8 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     }
     let count = held.get(from_npub).map_or(0, Vec::len);
     match save(HELD_KEY, &held) {
-        Ok(()) => crate::log_info!("[Push] tickets from {}: {} device(s)", from_npub, count),
-        Err(e) => crate::log_warn!("[Push] saving tickets: {}", e),
+        Ok(()) => crate::log_net_info!("[Push] tickets from {}: {} device(s)", from_npub, count),
+        Err(e) => crate::log_net_fail!("[Push] saving tickets: {}", e),
     }
     unticketed().lock().unwrap().remove(from_npub);
 }
@@ -449,7 +450,7 @@ pub(crate) fn after_delivery(receiver_npub: &str, rumor: &UnsignedEvent) {
             notify(&receiver, &notice, TTL).await;
         }
         if let Err(e) = share_with(&receiver).await {
-            crate::log_warn!("[Push] sharing ticket with {}: {}", receiver, e);
+            crate::log_net_fail!("[Push] sharing ticket with {}: {}", receiver, e);
         }
     });
 }
@@ -518,6 +519,12 @@ fn unticketed() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
     crate::db::current_session().scoped::<Unticketed, _>()
 }
 
+/// Contacts whose devices we already logged notifying this session.
+struct Reported;
+fn reported() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Reported, _>()
+}
+
 async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
     let tickets: Vec<Ticket> = {
         let _g = lock().lock_owned().await;
@@ -526,22 +533,26 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
     };
     if tickets.is_empty() {
         if unticketed().lock().unwrap().insert(receiver.to_string()) {
-            crate::log_info!("[Push] no ticket from {}: their devices get no push from us", receiver);
+            crate::log_net_info!("[Push] no ticket from {}: their devices get no push from us", receiver);
         }
         return;
     }
     let Some(client) = nostr_client() else { return };
-    crate::log_debug!("[Push] {} ticket(s) for {}", tickets.len(), receiver);
+    let tickets_len = tickets.len();
     for t in tickets {
         let event = match t.request(notice, ttl) {
             Ok(e) => e,
             Err(e) => {
-                crate::log_warn!("[Push] building request: {}", e);
+                crate::log_net_fail!("[Push] building request: {}", e);
                 continue;
             }
         };
-        if let Err(e) = publish(&client, &t.relays, &event).await {
-            crate::log_warn!("[Push] request not published: {}", e);
+        match publish(&client, &t.relays, &event).await {
+            Ok(()) if reported().lock().unwrap().insert(receiver.to_string()) => {
+                crate::log_net_info!("[Push] notifying {}: {} device(s)", receiver, tickets_len)
+            }
+            Ok(()) => {}
+            Err(e) => crate::log_net_fail!("[Push] request to {} not published: {}", receiver, e),
         }
     }
 }
