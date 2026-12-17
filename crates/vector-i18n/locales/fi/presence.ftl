@@ -24,11 +24,6 @@ presence-party = { $count } / { $max }
 presence-join = Liity
 presence-join-full = Täynnä
 
-presence-block-shared-title = Piilotetaanko tilasi myös siellä?
-presence-block-shared-text = Käyttäjä { $name } on yhteisössä { $communities }, jossa hän näkee yhä tilasi.
-presence-block-shared-hide = Piilota siellä
-presence-block-shared-keep = Jatka näyttämistä
-
 settings-section-presence = Tila ja toiminta
     .keys = tila paikalla poissa kiireinen älä häiritse näkymätön toiminta pelaa kuuntelee musiikki peli tilapallo
 settings-toggle-presence-private = Yksityinen tila

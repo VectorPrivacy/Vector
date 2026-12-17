@@ -48,14 +48,6 @@ presence-join = ဝင်ရန်
 
 presence-join-full = ပြည့်ပြီ
 
-presence-block-shared-title = ထိုနေရာတွင်လည်း သင့်အခြေအနေကို ဝှက်မလား။
-
-presence-block-shared-text = { $name } သည် { $communities } တွင် ရှိပြီး သင့်အခြေအနေကို မြင်နိုင်ဆဲဖြစ်သည်။
-
-presence-block-shared-hide = ထိုနေရာတွင် ဝှက်ရန်
-
-presence-block-shared-keep = ဆက်ပြရန်
-
 settings-section-presence = အခြေအနေနှင့် လှုပ်ရှားမှု
     .keys = ရှိနေမှု အွန်လိုင်း အနားယူ အလုပ်များ မနှောင့်ယှက်ရ မမြင်ရ လှုပ်ရှားမှု ကစား နားထောင် သီချင်း ဂိမ်း အခြေအနေအစက်
 

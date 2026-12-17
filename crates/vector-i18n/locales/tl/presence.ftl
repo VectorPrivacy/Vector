@@ -26,11 +26,6 @@ presence-party = { $count } sa { $max }
 presence-join = Sumali
 presence-join-full = Puno
 
-presence-block-shared-title = Itago rin ang status mo roon?
-presence-block-shared-text = Nasa { $communities } si { $name }, kung saan makikita pa rin niya ang status mo.
-presence-block-shared-hide = Itago roon
-presence-block-shared-keep = Ipakita pa rin
-
 settings-section-presence = Status at Aktibidad
     .keys = presence online away busy do not disturb invisible activity playing listening music game status dot status aktibidad naglalaro nakikinig musika laro huwag istorbohin
 settings-toggle-presence-private = Private mode

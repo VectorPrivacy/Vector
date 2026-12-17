@@ -48,14 +48,6 @@ presence-join = Melu
 
 presence-join-full = Kebak
 
-presence-block-shared-title = Uga umpetake statusmu ing kana?
-
-presence-block-shared-text = { $name } ana ing { $communities }, ing kana dheweke isih bisa ndeleng statusmu.
-
-presence-block-shared-hide = Umpetake ing kana
-
-presence-block-shared-keep = Tetep tuduhake
-
 settings-section-presence = Status lan Kegiatan
     .keys = kehadiran online lunga sibuk aja ganggu ora katon kegiatan dolanan ngrungokake musik game titik status
 

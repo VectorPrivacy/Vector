@@ -28,13 +28,6 @@ presence-party = { $count }/{ $max }
 presence-join = 참여
 presence-join-full = 가득 참
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = 그곳에서도 내 상태를 숨길까요?
-presence-block-shared-text = { $name } 님은 { $communities }에 있어서 내 상태를 계속 볼 수 있어요.
-presence-block-shared-hide = 그곳에서도 숨기기
-presence-block-shared-keep = 계속 보여주기
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = 상태 및 활동

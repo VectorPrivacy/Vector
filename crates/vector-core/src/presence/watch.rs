@@ -286,7 +286,7 @@ fn ingest(ev: &Event, live: bool) -> Option<(String, PublicKey, ViewKey, Event)>
         let pk = PublicKey::parse(&npub).ok()?;
         return Some((npub, pk, key, ev.clone()));
     }
-    if d.is_empty() || d.len() > 32 || d == wire::CARD_D {
+    if d.is_empty() || d.len() > 32 || d == wire::CARD_D || d.starts_with("rcard:") {
         return None;
     }
     let exp = wire::expiration(ev)?;
@@ -318,12 +318,19 @@ fn ingest(ev: &Event, live: bool) -> Option<(String, PublicKey, ViewKey, Event)>
     let plain = wire::open(&key.content_key(day), &ev.content)?;
     let content = Content::parse(&plain)?;
     crate::log_trace!("[Presence] {npub} slot {d} n={n} st={:?} off={} live={live}", content.st, content.off);
+    let rekeyed = content.off && content.rk;
     person.slots.insert(d, Slot { n, created, content, expires_ms, last_ms: now, key: key_idx, day });
     let view = merge(person, now);
-    if view != person.view {
+    let changed = view != person.view;
+    if changed {
         person.view = view.clone();
-        drop(g);
+    }
+    drop(g);
+    if changed {
         emit(&npub, &view);
+    }
+    if rekeyed {
+        super::cards::rekeyed(&npub);
     }
     None
 }

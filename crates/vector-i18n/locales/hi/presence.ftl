@@ -28,13 +28,6 @@ presence-party = { $max } में से { $count }
 presence-join = जुड़ें
 presence-join-full = भरा हुआ
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = वहाँ भी अपना स्टेटस छिपाएँ?
-presence-block-shared-text = { $name } { $communities } में भी है, जहाँ आपका स्टेटस अब भी दिख सकता है।
-presence-block-shared-hide = वहाँ छिपाएँ
-presence-block-shared-keep = दिखाते रहें
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = स्टेटस और गतिविधि

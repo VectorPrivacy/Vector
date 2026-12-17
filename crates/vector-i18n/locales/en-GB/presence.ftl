@@ -42,14 +42,6 @@ presence-party = { $count } of { $max }
 presence-join = Join
 presence-join-full = Full
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = Hide your status there too?
-# $name is the person you blocked, $communities the Communities you share, comma separated.
-presence-block-shared-text = { $name } is in { $communities }, where they can still see your status.
-presence-block-shared-hide = Hide it there
-presence-block-shared-keep = Keep showing it
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = Status and Activity

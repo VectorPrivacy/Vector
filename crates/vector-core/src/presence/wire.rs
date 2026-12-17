@@ -239,6 +239,10 @@ pub struct Content {
     /// The device went offline: a clean quit, Invisible, or a retired key.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// With `off`: this key was retired for a new generation, so a viewer holding it from a
+    /// Community card fetches the card again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rk: bool,
 }
 
 fn one() -> u8 {
@@ -445,6 +449,84 @@ pub fn reseed_find(body: &str, ck: &ConversationKey, old: &ViewKey) -> Option<(u
     None
 }
 
+// ============================================================================
+// Restricted Community cards
+// ============================================================================
+
+const RCARD_HEAD: usize = 1 + 1 + 4 + 16;
+/// Entries per restricted card event: under the 64 KB event cap once sealed and base64'd twice.
+pub const RCARD_ENTRIES_PER_EVENT: usize = 384;
+/// Entries are padded to a multiple of this, so members can't count who has no entry.
+const RCARD_PAD_TO: usize = 8;
+
+/// The plaintext of one restricted card event: a header, then one entry per member it grants,
+/// each `idx(8) ‖ ChaCha20-Poly1305(view key)` under that member's conversation key.
+pub fn rcard_body(cid: &str, dot: bool, generation: u32, view: &ViewKey, relays: &[String], members: &[ConversationKey]) -> Vec<u8> {
+    use rand::seq::SliceRandom;
+    let mut salt = [0u8; 16];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut salt);
+    let padded = members.len().div_ceil(RCARD_PAD_TO).max(1) * RCARD_PAD_TO;
+    let mut entries: Vec<[u8; ENTRY_LEN]> = Vec::with_capacity(padded);
+    for ck in members {
+        let (idx, key, nonce) = keys::rcard_entry_keys(ck, cid, generation, &salt);
+        let mut buf = view.to_bytes();
+        let tag = crate::crypto::chachapoly::ChaCha20Poly1305::new(&key)
+            .seal_in_place(&nonce, &idx, &mut buf)
+            .expect("65 bytes is in range");
+        let mut e = [0u8; ENTRY_LEN];
+        e[..8].copy_from_slice(&idx);
+        e[8..73].copy_from_slice(&buf);
+        e[73..].copy_from_slice(&tag);
+        entries.push(e);
+    }
+    for _ in members.len()..padded {
+        let mut junk = [0u8; ENTRY_LEN];
+        rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut junk);
+        entries.push(junk);
+    }
+    entries.shuffle(&mut rand::rngs::OsRng);
+    let mut out = Vec::with_capacity(RCARD_HEAD + padded * ENTRY_LEN);
+    out.push(1);
+    out.push(u8::from(dot));
+    out.extend_from_slice(&generation.to_be_bytes());
+    out.extend_from_slice(&salt);
+    let relays = serde_json::to_vec(&relays.iter().take(3).collect::<Vec<_>>()).unwrap_or_default();
+    out.extend_from_slice(&(relays.len() as u16).to_be_bytes());
+    out.extend_from_slice(&relays);
+    for e in &entries {
+        out.extend_from_slice(e);
+    }
+    out
+}
+
+/// What a viewer finds for itself on a restricted card.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RcardGrant {
+    pub dot: bool,
+    pub generation: u32,
+    pub key: ViewKey,
+    pub relays: Vec<String>,
+}
+
+/// This viewer's grant on a restricted card body, if it holds an entry.
+pub fn rcard_find(body: &[u8], ck: &ConversationKey, cid: &str) -> Option<RcardGrant> {
+    if body.len() < RCARD_HEAD + 2 || body[0] != 1 || body[1] > 1 {
+        return None;
+    }
+    let dot = body[1] == 1;
+    let generation = u32::from_be_bytes(body[2..6].try_into().ok()?);
+    let salt: [u8; 16] = body[6..RCARD_HEAD].try_into().ok()?;
+    let rlen = u16::from_be_bytes(body[RCARD_HEAD..RCARD_HEAD + 2].try_into().ok()?) as usize;
+    let entries_at = RCARD_HEAD + 2 + rlen;
+    let relays: Vec<String> = serde_json::from_slice(body.get(RCARD_HEAD + 2..entries_at)?).ok()?;
+    let (idx, key, nonce) = keys::rcard_entry_keys(ck, cid, generation, &salt);
+    let e = body[entries_at..].chunks_exact(ENTRY_LEN).find(|e| e[..8] == idx)?;
+    let mut buf: [u8; 65] = e[8..73].try_into().ok()?;
+    let tag: [u8; 16] = e[73..].try_into().ok()?;
+    crate::crypto::chachapoly::ChaCha20Poly1305::new(&key).open_in_place(&nonce, &idx, &mut buf, &tag).ok()?;
+    Some(RcardGrant { dot, generation, key: ViewKey::from_bytes(&buf)?, relays })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,4 +693,24 @@ mod tests {
         let ck = keys::conversation_key(cut.secret_key(), &me.public_key()).unwrap();
         assert!(bodies.iter().all(|b| reseed_find(b, &ck, &old).is_none()));
     }
+
+    #[test]
+    fn a_retired_key_says_so_and_old_slots_still_parse() {
+        let c = Content { v: 1, off: true, rk: true, ..Default::default() };
+        let back = Content::parse(&serde_json::to_vec(&c).unwrap()).unwrap();
+        assert!(back.off && back.rk);
+        assert!(!Content::parse(br#"{"v":1,"off":true}"#).unwrap().rk);
+    }
+
+    #[test]
+    fn a_restricted_body_pads_and_hides_its_count() {
+        let me = Keys::generate();
+        let view = Root::generate().seed(Audience::Restricted, 1).view();
+        let cks: Vec<ConversationKey> = (0..3).map(|_| keys::conversation_key(me.secret_key(), &Keys::generate().public_key()).unwrap()).collect();
+        let a = rcard_body("c", false, 1, &view, &[], &cks);
+        let b = rcard_body("c", false, 1, &view, &[], &cks[..1]);
+        assert_eq!(a.len(), b.len(), "1 and 3 entries look the same");
+        assert_ne!(a, rcard_body("c", false, 1, &view, &[], &cks), "a fresh salt each time");
+    }
+
 }

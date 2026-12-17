@@ -48,14 +48,6 @@ presence-join = Shiga
 
 presence-join-full = Ya cika
 
-presence-block-shared-title = A ɓoye matsayinka a can ma?
-
-presence-block-shared-text = { $name } yana cikin { $communities }, inda har yanzu yake iya ganin matsayinka.
-
-presence-block-shared-hide = Ɓoye a can
-
-presence-block-shared-keep = Ci gaba da nunawa
-
 settings-section-presence = Matsayi da Ayyuka
     .keys = kasancewa kan layi ba ya nan aiki kada a dame ɓoyayye ayyuka wasa sauraro waƙa wasanni ɗigon matsayi
 

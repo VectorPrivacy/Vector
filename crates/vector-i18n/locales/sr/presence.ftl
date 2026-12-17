@@ -24,11 +24,6 @@ presence-party = { $count } од { $max }
 presence-join = Придружи се
 presence-join-full = Попуњено
 
-presence-block-shared-title = Сакрити свој статус и тамо?
-presence-block-shared-text = { $name } је у: { $communities }, где и даље може да види твој статус.
-presence-block-shared-hide = Сакриј га и тамо
-presence-block-shared-keep = Настави да га приказујеш
-
 settings-section-presence = Статус и активност
     .keys = статус присуство на мрежи одсутан заузет не узнемиравај невидљив активност игра слуша музика игра тачка presence online away busy invisible activity playing listening music game status dot
 settings-toggle-presence-private = Приватни режим

@@ -26,11 +26,6 @@ presence-party = { $count } از { $max }
 presence-join = پیوستن
 presence-join-full = پر است
 
-presence-block-shared-title = وضعیت شما آنجا هم پنهان شود؟
-presence-block-shared-text = { $name } در { $communities } است، جایی که هنوز می‌تواند وضعیت شما را ببیند.
-presence-block-shared-hide = آنجا پنهان شود
-presence-block-shared-keep = همچنان نمایش داده شود
-
 settings-section-presence = وضعیت و فعالیت
     .keys = وضعیت آنلاین دور از دستگاه مشغول مزاحم نشوید نامرئی فعالیت بازی گوش دادن موسیقی نقطه presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = حالت خصوصی

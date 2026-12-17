@@ -26,11 +26,6 @@ presence-party = { $count } daripada { $max }
 presence-join = Sertai
 presence-join-full = Penuh
 
-presence-block-shared-title = Sembunyikan status anda di sana juga?
-presence-block-shared-text = { $name } berada dalam { $communities }, di mana mereka masih dapat melihat status anda.
-presence-block-shared-hide = Sembunyikan di sana
-presence-block-shared-keep = Terus tunjukkan
-
 settings-section-presence = Status dan Aktiviti
     .keys = kehadiran dalam talian tiada sibuk jangan ganggu tersembunyi aktiviti bermain mendengar muzik permainan titik status presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = Mod persendirian

@@ -48,14 +48,6 @@ presence-join = Intră
 
 presence-join-full = Plin
 
-presence-block-shared-title = Ascunzi starea și acolo?
-
-presence-block-shared-text = { $name } este în { $communities }, unde îți poate vedea în continuare starea.
-
-presence-block-shared-hide = Ascunde acolo
-
-presence-block-shared-keep = Las-o vizibilă
-
 settings-section-presence = Stare și activitate
     .keys = prezență online plecat ocupat nu deranja invizibil activitate joc ascultare muzică punct de stare
 

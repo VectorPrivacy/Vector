@@ -30,13 +30,6 @@ presence-party = { $count } из { $max }
 presence-join = Присоединиться
 presence-join-full = Мест нет
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = Скрыть ваш статус и там?
-presence-block-shared-text = { $name } состоит в: { $communities }. Там он всё ещё видит ваш статус.
-presence-block-shared-hide = Скрыть и там
-presence-block-shared-keep = Продолжить показывать
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = Статус и активность

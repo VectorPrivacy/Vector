@@ -48,14 +48,6 @@ presence-join = Συμμετοχή
 
 presence-join-full = Πλήρες
 
-presence-block-shared-title = Απόκρυψη της κατάστασής σας και εκεί;
-
-presence-block-shared-text = Ο { $name } είναι στις { $communities }, όπου μπορεί ακόμη να δει την κατάστασή σας.
-
-presence-block-shared-hide = Απόκρυψη εκεί
-
-presence-block-shared-keep = Να φαίνεται
-
 settings-section-presence = Κατάσταση και δραστηριότητα
     .keys = παρουσία σε σύνδεση λείπω απασχολημένος μην ενοχλείτε αόρατος δραστηριότητα παίζω ακούω μουσική παιχνίδι κουκκίδα κατάστασης presence status
 

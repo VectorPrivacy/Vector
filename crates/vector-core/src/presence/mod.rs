@@ -477,19 +477,22 @@ pub fn scoped_for(npub: &str, id: &str) -> Vec<String> {
 // ============================================================================
 
 /// A block (or unblock) landed. Blocked people never see live presence.
-pub fn on_blocked(npub: &str, blocked: bool) {
+pub fn on_blocked(_npub: &str, blocked: bool) {
     let _rt = on_backend("on_blocked");
-    if blocked && store::with(|s| s.sent.contains_key(npub) || s.grants.contains_key(npub)) {
-        reseed::request(Audience::Contacts);
-        let shared = cards::shared_communities(npub);
-        if !shared.is_empty() {
-            crate::traits::emit_event_json(
-                "presence_block_shared",
-                serde_json::json!({ "npub": npub, "communities": shared }),
-            );
-        }
+    if blocked {
+        cut_off();
+    } else {
+        cards::wake();
     }
     watch::wake();
+}
+
+/// Someone joined the excluded: every key they could hold moves on. A shared Community key may
+/// have reached them in a Community they share or once shared, so it rotates too.
+fn cut_off() {
+    for a in Audience::ALL {
+        reseed::request(a);
+    }
 }
 
 /// Grant `npub` now, without waiting to see them run Vector (a bot allowed by its owner).
@@ -515,9 +518,10 @@ pub fn set_hidden_from(npub: &str, hidden: bool) -> Result<(), String> {
         }
     })?;
     if hidden {
-        reseed::request(Audience::Contacts);
+        cut_off();
     } else {
         grants::wake();
+        cards::wake();
     }
     Ok(())
 }
@@ -541,8 +545,9 @@ pub fn set_mode(mode: Mode) -> Result<(), String> {
     let before = config::load().map(|c| c.mode);
     config::edit(|c| c.mode = mode)?;
     if before == Some(Mode::Public) && mode == Mode::Private {
-        reseed::request(Audience::Communities);
-        reseed::request(Audience::Dot);
+        for a in [Audience::Communities, Audience::Dot, Audience::Restricted, Audience::RestrictedDot] {
+            reseed::request(a);
+        }
     }
     cards::wake();
     publish::wake();

@@ -28,13 +28,6 @@ presence-party = { $count } van { $max }
 presence-join = Meedoen
 presence-join-full = Vol
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = Je status daar ook verbergen?
-presence-block-shared-text = { $name } zit in { $communities }, waar die persoon je status nog kan zien.
-presence-block-shared-hide = Daar verbergen
-presence-block-shared-keep = Blijven tonen
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = Status en activiteit

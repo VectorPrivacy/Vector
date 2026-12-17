@@ -2681,10 +2681,6 @@ popout-transcript-hide	56da22a3ddf3b903
 popout-transcript-show	8245b3a85804b88a
 popout-video	fdd850510a8a8ee4
 popout-voice-message	9982f0439059eaa6
-presence-block-shared-hide	58c2f49a39e59c50
-presence-block-shared-keep	58cb271496a20e68
-presence-block-shared-text	93f76b085482f897
-presence-block-shared-title	f2fcad0bc2b97f69
 presence-community	1c6f030db9601bda
 presence-community-dot	10433db5a7f83ddd
 presence-community-dot-hint	f0698ba5c13e0e54

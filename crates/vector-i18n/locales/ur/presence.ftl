@@ -26,11 +26,6 @@ presence-party = { $count } از { $max }
 presence-join = شامل ہوں
 presence-join-full = بھرا ہوا
 
-presence-block-shared-title = وہاں بھی اپنی حالت چھپائیں؟
-presence-block-shared-text = { $name } { $communities } میں ہے، جہاں وہ اب بھی آپ کی حالت دیکھ سکتا ہے۔
-presence-block-shared-hide = وہاں چھپائیں
-presence-block-shared-keep = دکھاتے رہیں
-
 settings-section-presence = حالت اور سرگرمی
     .keys = حالت آن لائن دور مصروف ڈسٹرب نہ کریں غیر مرئی سرگرمی کھیل سن رہے موسیقی گیم ڈاٹ presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = نجی موڈ

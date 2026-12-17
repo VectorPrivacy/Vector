@@ -24,11 +24,6 @@ presence-party = { $count } av { $max }
 presence-join = Bli med
 presence-join-full = Full
 
-presence-block-shared-title = Skjule statusen din der også?
-presence-block-shared-text = { $name } er i { $communities }, hvor vedkommende fortsatt kan se statusen din.
-presence-block-shared-hide = Skjul den der
-presence-block-shared-keep = Fortsett å vise den
-
 settings-section-presence = Status og aktivitet
     .keys = tilstedeværelse pålogget borte opptatt ikke forstyrr usynlig aktivitet spiller hører musikk spill status statusprikk
 settings-toggle-presence-private = Privat modus

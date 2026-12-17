@@ -25,11 +25,6 @@ presence-party = { $count } kati ya { $max }
 presence-join = Jiunge
 presence-join-full = Imejaa
 
-presence-block-shared-title = Ficha hali yako huko pia?
-presence-block-shared-text = { $name } yuko kwenye { $communities }, ambako bado anaweza kuona hali yako.
-presence-block-shared-hide = Ifiche huko
-presence-block-shared-keep = Endelea kuionyesha
-
 settings-section-presence = Hali na Shughuli
     .keys = hali mtandaoni mbali shughuli usisumbue haonekani anacheza anasikiliza muziki mchezo nukta presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = Hali ya faragha

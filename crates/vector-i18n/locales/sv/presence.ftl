@@ -48,14 +48,6 @@ presence-join = Gå med
 
 presence-join-full = Fullt
 
-presence-block-shared-title = Dölja din status där också?
-
-presence-block-shared-text = { $name } är med i { $communities }, där din status fortfarande syns för dem.
-
-presence-block-shared-hide = Dölj den där
-
-presence-block-shared-keep = Fortsätt visa den
-
 settings-section-presence = Status och aktivitet
     .keys = närvaro online borta upptagen stör ej osynlig aktivitet spelar lyssnar musik spel statusprick
 

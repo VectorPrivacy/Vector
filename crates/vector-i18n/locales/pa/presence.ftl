@@ -48,14 +48,6 @@ presence-join = ਸ਼ਾਮਲ ਹੋਵੋ
 
 presence-join-full = ਭਰਿਆ
 
-presence-block-shared-title = ਉੱਥੇ ਵੀ ਆਪਣਾ ਸਟੇਟਸ ਲੁਕਾਉਣਾ ਹੈ?
-
-presence-block-shared-text = { $name } { $communities } ਵਿੱਚ ਹੈ, ਜਿੱਥੇ ਉਹ ਹਾਲੇ ਵੀ ਤੁਹਾਡਾ ਸਟੇਟਸ ਵੇਖ ਸਕਦੇ ਹਨ।
-
-presence-block-shared-hide = ਉੱਥੇ ਲੁਕਾਓ
-
-presence-block-shared-keep = ਵਿਖਾਉਂਦੇ ਰਹੋ
-
 settings-section-presence = ਸਟੇਟਸ ਅਤੇ ਸਰਗਰਮੀ
     .keys = ਮੌਜੂਦਗੀ ਆਨਲਾਈਨ ਦੂਰ ਰੁੱਝਿਆ ਪਰੇਸ਼ਾਨ ਨਾ ਕਰੋ ਅਦਿੱਖ ਸਰਗਰਮੀ ਖੇਡਣਾ ਸੁਣਨਾ ਸੰਗੀਤ ਗੇਮ ਸਟੇਟਸ ਬਿੰਦੀ
 

@@ -26,11 +26,6 @@ presence-party = { $count } / { $max }
 presence-join = Katıl
 presence-join-full = Dolu
 
-presence-block-shared-title = Durumun oralarda da gizlensin mi?
-presence-block-shared-text = { $name } şu topluluklarda: { $communities }. Orada durumunu hâlâ görebilir.
-presence-block-shared-hide = Orada da gizle
-presence-block-shared-keep = Göstermeye devam et
-
 settings-section-presence = Durum ve etkinlik
     .keys = durum çevrimiçi uzakta meşgul rahatsız etmeyin görünmez etkinlik oynuyor dinliyor müzik oyun durum noktası presence online away busy do not disturb invisible activity
 settings-toggle-presence-private = Gizli mod

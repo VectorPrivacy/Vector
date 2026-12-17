@@ -23,10 +23,6 @@ presence-in-a-call = อยู่ในสาย
 presence-party = { $count } จาก { $max }
 presence-join = เข้าร่วม
 presence-join-full = เต็ม
-presence-block-shared-title = ซ่อนสถานะของคุณที่นั่นด้วยไหม
-presence-block-shared-text = { $name } อยู่ใน { $communities } ซึ่งยังเห็นสถานะของคุณได้
-presence-block-shared-hide = ซ่อนที่นั่น
-presence-block-shared-keep = แสดงต่อไป
 
 settings-section-presence = สถานะและกิจกรรม
     .keys = สถานะ ออนไลน์ ไม่อยู่ ไม่ว่าง ห้ามรบกวน ล่องหน กิจกรรม เล่น ฟัง เพลง เกม จุดสถานะ presence online away busy do not disturb invisible activity playing listening music game status dot

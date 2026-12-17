@@ -9,7 +9,7 @@ never erases it; other `d` slots (a Public game's lobby) never show as text. Cod
 ## Keys
 
 Each account holds a random 32-byte root in the synced pref `vector/presence` (kind 30078 to self,
-sealed at rest locally). Each audience (`contacts`, `communities`, `dot`) has a seed
+sealed at rest locally). Each audience (`contacts`, `communities`, `dot`, `restricted`, `restricted-dot`) has a seed
 `HKDF(root, "seed/<audience>/<generation>")`. From a seed:
 
 - signing secret `x`, public point `X = x·G`, and a view secret `v`;
@@ -28,10 +28,13 @@ ten minutes either side of midnight.
 | 16 hex chars (a device's claim) | the own-devices seed's `P_e` | NIP-44 v2: the device's raw inputs (see Own devices) | 12 min, re-signed every 5 min |
 | `reseed`, `reseed:<n>` | the old `P_e` | base64 `[gen u32][entries]`, entry = `idx(8) ‖ ChaCha20-Poly1305(X‖v)`, padded to 64 | 30 days |
 | `card` | a key derived from the seed per Community | NIP-44 v2 under `HKDF(epoch_key, "card")`: the member's own signed event holding the grant | 30 days, re-posted weekly |
+| `rcard:<bucket>[:<part>]` | the restricted seed's per-Community key | NIP-44 v2 under `HKDF(epoch_key, "card")`: `[1][dot][gen u32][salt 16][relays len u16 ‖ JSON][entries]`, entry = `idx(8) ‖ ChaCha20-Poly1305(X‖v)` under the conversation key, padded to 8 | 30 days |
 
 Tags: `n` (the content's hash, so heartbeats, and the same state from another of the account's
 devices, skip the decrypt),
-`expiration`, and `z` (`H(old view key)` on envelopes, `H(epoch_key, member)` on cards).
+`expiration`, and `z` (`H(old view key)` on envelopes, `H(epoch_key, member)` on cards,
+`H(epoch_key, member, buckets, bucket)` on restricted cards). A retired key's last slot carries
+`off: true, rk: true`, so a viewer that read it from a card fetches the card again.
 `st` is `online`, `idle` or `dnd`; offline is the absence of a live slot, or `off: true`. A delegate
 slot carries no `st` and never makes anyone look online. `voice` is `H(channel id, e)`, so only viewers holding that
 channel can name it or join; `call: true` is a one-to-one call and never says with whom. Each has
@@ -70,6 +73,13 @@ Offline. Only the leader writes the public `d=music` status.
   have shown Vector app data, never to message requests. Bots need their owner's allow.
 - Communities: a card per Community, so a viewer fetches the cards for the member rows on screen in
   one `#z` REQ. Nobody can post a card for someone else: the grant inside is signed by the member.
+- Restricted Communities: one holding anyone this account hides from or blocks gets a restricted
+  card instead, carrying the `restricted` (or `restricted-dot`) key wrapped per member, minus the
+  excluded. Members are spread over 1, 4, 16, 64 or 256 buckets (about 64 each) by
+  `H(epoch_key, member, viewer) mod buckets`; a viewer asks for its bucket under every count in
+  the same `#z` REQ as the shared card, and the newest card it can open wins. An entry's seal
+  proves who posted it. Members are read from the stored member list; when it can't be read,
+  nothing is posted there. A bunker account posts no restricted card.
 
 ## Watching
 
@@ -81,7 +91,10 @@ online, then idle.
 
 ## Revoking
 
-A block, a hidden contact, a Community hidden or left bumps that audience's generation. Contacts get
+A block or a hidden contact bumps every audience, since a shared Community key may have reached
+them in a Community they share or once shared; a Community hidden or left bumps the Community
+audiences. A shared card still live in a Community that now holds someone excluded bumps the
+shared key too. Contacts get
 one envelope signed by the old key (an entry each, keyed and nonced by `H(conversation key, gen,
 old view key)`, so two roots that reach one generation never share a key and nonce); Communities
 get fresh cards. The old slot is replaced 30 s later; re-seeds within 60 s coalesce. A bunker

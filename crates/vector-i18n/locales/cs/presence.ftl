@@ -48,14 +48,6 @@ presence-join = Připojit se
 
 presence-join-full = Plno
 
-presence-block-shared-title = Skrýt tvůj stav i tam?
-
-presence-block-shared-text = { $name } je v { $communities }, kde pořád uvidí tvůj stav.
-
-presence-block-shared-hide = Skrýt i tam
-
-presence-block-shared-keep = Dál zobrazovat
-
 settings-section-presence = Stav a aktivita
     .keys = přítomnost online pryč zaneprázdněný nerušit neviditelný aktivita hraní poslech hudba hra stavová tečka
 

@@ -28,13 +28,6 @@ presence-party = { $count }／{ $max }
 presence-join = 加入
 presence-join-full = 已滿
 
-## Blocking someone you share Communities with
-
-presence-block-shared-title = 也要在那裡隱藏你的狀態嗎？
-presence-block-shared-text = { $name } 在 { $communities } 中，仍看得到你的狀態。
-presence-block-shared-hide = 在那裡隱藏
-presence-block-shared-keep = 繼續顯示
-
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = 狀態與動態

@@ -30,11 +30,6 @@ presence-join-full = Popunjeno
 
 ## Blokiranje nekoga s kim dijeliš zajednice
 
-presence-block-shared-title = Sakriti svoj status i tamo?
-presence-block-shared-text = { $name } je u { $communities }, gdje još uvijek može vidjeti tvoj status.
-presence-block-shared-hide = Sakrij ga tamo
-presence-block-shared-keep = Nastavi ga prikazivati
-
 ## Postavke, Privatnost: Status i aktivnost
 
 settings-section-presence = Status i aktivnost

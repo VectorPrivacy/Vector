@@ -674,8 +674,6 @@ enum MenuAct {
 }
 
 enum PopupAct {
-    /// Hide this account's status from these Communities.
-    PresenceHide(Vec<String>),
     /// The browser's notification prompt, which only a tap may open.
     #[cfg(target_family = "wasm")]
     WebNotifications,
@@ -4322,7 +4320,6 @@ impl VectorApp {
                     }
                 }
             }
-            "presence_block_shared" => self.ask_presence_block_shared(&payload, cx),
             "chat_accepted" => {
                 let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
                 if let Some(chat) = self.store.borrow_mut().chat_mut(npub) {
@@ -7472,15 +7469,6 @@ impl VectorApp {
             PopupAct::InvitePrivate { token } => self.revoke_invite_link(token, true, cx),
             PopupAct::DeleteRole(role_id) => self.role_op(true, role_id, cx),
             PopupAct::ModRevoke => self.mod_revoke(cx),
-            PopupAct::PresenceHide(ids) => {
-                let _ = backend::run(async move {
-                    for id in ids {
-                        if let Err(e) = vector_core::presence::set_community(&id, vector_core::presence::Show::Hide) {
-                            vector_core::log_warn!("[Presence] hiding from {id} failed: {e}");
-                        }
-                    }
-                });
-            }
             PopupAct::ModRotate => self.mod_rotate(false, cx),
             PopupAct::ModBanRotate => self.mod_rotate(true, cx),
             PopupAct::ActivateRoles => self.role_op(false, String::new(), cx),
@@ -25111,32 +25099,6 @@ impl VectorApp {
             })
             .ok();
         }));
-    }
-
-    /// A block of someone in shared Communities: offer to hide this account's status there too.
-    fn ask_presence_block_shared(&mut self, payload: &Value, cx: &mut Context<Self>) {
-        let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
-        let communities: Vec<(String, String)> = payload
-            .get("communities")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|c| Some((c.get("id")?.as_str()?.to_string(), c.get("name")?.as_str()?.to_string())))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if communities.is_empty() {
-            return;
-        }
-        let names = communities.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", ");
-        let name = self.store.borrow().name(npub);
-        let mut popup = kit::Popup::notice(t::presence_block_shared_title());
-        popup.icon = None;
-        popup.text = Some(t::presence_block_shared_text(&names, &name));
-        popup.confirm = t::presence_block_shared_hide();
-        popup.cancel = Some(t::presence_block_shared_keep());
-        self.popup = Some((popup, PopupAct::PresenceHide(communities.into_iter().map(|(id, _)| id).collect())));
-        cx.notify();
     }
 }
 

@@ -194,7 +194,7 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
         since: Some(inputs.since_ms),
         ..Default::default()
     };
-    if a == Audience::Dot {
+    if a.is_dot() {
         return Some(content);
     }
     let reach = |r: super::config::Reach| if a == Audience::Contacts { r.contacts } else { r.communities };
@@ -222,15 +222,21 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     Some(content)
 }
 
-/// Which audiences this account publishes to now.
+/// Which audiences this account publishes to now. A Community not yet sorted counts as shared:
+/// a slot reaches only those its key was handed to, and cards decide that.
 fn active(c: &Config) -> Vec<Audience> {
     let mut out = vec![Audience::Contacts];
-    let held = super::cards::held_ids();
-    if held.iter().any(|id| c.show_for(id) == super::Show::Show) {
-        out.push(Audience::Communities);
-    }
-    if held.iter().any(|id| c.show_for(id) == super::Show::Dot) {
-        out.push(Audience::Dot);
+    let restricted = super::cards::restricted_ids();
+    for id in super::cards::held_ids() {
+        let dot = match c.show_for(&id) {
+            super::Show::Show => false,
+            super::Show::Dot => true,
+            super::Show::Hide => continue,
+        };
+        let a = Audience::for_community(dot, restricted.contains(&id));
+        if !out.contains(&a) {
+            out.push(a);
+        }
     }
     out
 }
@@ -242,8 +248,9 @@ async fn send(client: &Client, ev: &Event) {
     }
 }
 
-fn gone(seed: &Seed, day: u64, n_salt: u64, now_s: u64) -> Option<Event> {
-    let content = Content { v: 1, off: true, ..Default::default() };
+/// The slot that replaces a key's last one. `rk`: the key was retired for a new generation.
+fn gone(seed: &Seed, day: u64, n_salt: u64, now_s: u64, rk: bool) -> Option<Event> {
+    let content = Content { v: 1, off: true, rk, ..Default::default() };
     let n = wire::content_n(&content) ^ n_salt;
     wire::slot_event(&seed.day_keys(day), &seed.view(), day, wire::ACCOUNT_D, n, &content, now_s, wire::GONE_SECS).ok()
 }
@@ -349,7 +356,7 @@ async fn tick(client: &Client) -> Duration {
             if !active.contains(&a) || invisible {
                 // Leaving an audience (or going Invisible): replace the slot once, then stay quiet.
                 if let Some((bytes, d)) = slot_state.under.take() {
-                    out.extend(gone(&Seed::from_bytes(bytes), d, 0, now_s));
+                    out.extend(gone(&Seed::from_bytes(bytes), d, 0, now_s, false));
                     slot_state.content = None;
                 }
                 continue;
@@ -394,7 +401,7 @@ async fn tick(client: &Client) -> Duration {
         let retire = std::mem::take(&mut g.retire);
         for (a, bytes, day, due) in retire {
             if due <= now {
-                out.extend(gone(&Seed::from_bytes(bytes), day, a as u64 + 1, now_s));
+                out.extend(gone(&Seed::from_bytes(bytes), day, a as u64 + 1, now_s, true));
             } else {
                 next = next.min(Duration::from_millis(due - now));
                 g.retire.push((a, bytes, day, due));
@@ -465,7 +472,7 @@ pub(super) async fn go_offline() {
             .filter_map(|st| {
                 let (bytes, day) = st.under.take()?;
                 st.content = None;
-                if siblings { None } else { gone(&Seed::from_bytes(bytes), day, 0, now_s) }
+                if siblings { None } else { gone(&Seed::from_bytes(bytes), day, 0, now_s, false) }
             })
             .collect();
         if g.claim.take().is_some() {

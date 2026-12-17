@@ -73,7 +73,7 @@ async fn run(a: Audience) -> Result<(), String> {
     crate::log_info!("[Presence] re-seeded {} to generation {}", a.as_str(), after.gen(a));
     match a {
         Audience::Contacts => envelope(&after, &old, &new).await?,
-        Audience::Communities | Audience::Dot => super::cards::wake(),
+        Audience::Communities | Audience::Dot | Audience::Restricted | Audience::RestrictedDot => super::cards::wake(),
     }
     // The publisher moves to the new key at once and retires the old slot after the grace.
     super::publish::wake();

@@ -24,11 +24,6 @@ presence-party = { $count } z { $max }
 presence-join = Pripojiť sa
 presence-join-full = Plné
 
-presence-block-shared-title = Skryť tam aj svoj stav?
-presence-block-shared-text = { $name } je v komunitách: { $communities }, kde stále vidí tvoj stav.
-presence-block-shared-hide = Skryť tam
-presence-block-shared-keep = Ďalej zobrazovať
-
 settings-section-presence = Stav a aktivita
     .keys = stav online preč zaneprázdnený nerušiť neviditeľný aktivita hrá počúva hudba hra bodka presence status
 settings-toggle-presence-private = Súkromný režim

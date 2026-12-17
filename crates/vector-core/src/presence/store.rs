@@ -44,6 +44,9 @@ pub struct Store {
     /// The epoch and generation each Community's card was posted under, and when (secs).
     #[serde(default)]
     pub posted: BTreeMap<String, (u64, u32, u64)>,
+    /// Communities whose posted card is restricted, with the fingerprint of who it grants.
+    #[serde(default)]
+    pub posted_r: BTreeMap<String, u64>,
     /// The device's own slot id. Never synced: each device owns one.
     #[serde(default)]
     pub slot: String,

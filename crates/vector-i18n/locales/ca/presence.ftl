@@ -30,11 +30,6 @@ presence-join-full = Ple
 
 ## Bloquejar algú amb qui comparteixes comunitats
 
-presence-block-shared-title = Vols amagar-hi també el teu estat?
-presence-block-shared-text = { $name } és a { $communities }, on encara pot veure el teu estat.
-presence-block-shared-hide = Amaga’l allà
-presence-block-shared-keep = Continua mostrant-lo
-
 ## Configuració, Privadesa: Estat i activitat
 
 settings-section-presence = Estat i activitat

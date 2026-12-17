@@ -26,11 +26,6 @@ presence-party = { $max } లో { $count }
 presence-join = చేరండి
 presence-join-full = నిండింది
 
-presence-block-shared-title = అక్కడ కూడా మీ స్థితిని దాచాలా?
-presence-block-shared-text = { $name } { $communities } లో ఉన్నారు, అక్కడ వారు ఇంకా మీ స్థితిని చూడగలరు.
-presence-block-shared-hide = అక్కడ దాచండి
-presence-block-shared-keep = చూపిస్తూనే ఉండండి
-
 settings-section-presence = స్థితి, కార్యకలాపం
     .keys = స్థితి ఆన్‌లైన్ దూరంగా బిజీ అంతరాయం కలిగించవద్దు అదృశ్యం కార్యకలాపం ఆడుతున్న వింటున్న సంగీతం గేమ్ చుక్క presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = ప్రైవేట్ మోడ్

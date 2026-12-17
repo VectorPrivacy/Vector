@@ -26,11 +26,6 @@ presence-party = { $count } sur { $max }
 presence-join = Rejoindre
 presence-join-full = Complet
 
-presence-block-shared-title = Masquer aussi votre statut là-bas ?
-presence-block-shared-text = { $name } est dans { $communities }, où cette personne peut encore voir votre statut.
-presence-block-shared-hide = Le masquer là-bas
-presence-block-shared-keep = Continuer à l’afficher
-
 settings-section-presence = Statut et activité
     .keys = présence en ligne absent occupé ne pas déranger invisible activité jeu écoute musique statut pastille
 settings-toggle-presence-private = Mode privé

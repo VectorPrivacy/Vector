@@ -60,6 +60,10 @@ pub struct Activities {
     pub dm_call: Reach,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 fn everyone() -> Reach {
     Reach { contacts: true, communities: true }
 }
@@ -75,8 +79,14 @@ impl Default for Activities {
 pub struct Config {
     /// Hex of the 32-byte root.
     pub root: String,
+    /// Shared audiences only: the restricted ones live in their own fields, so a build that
+    /// predates them still reads this document.
     #[serde(default)]
     pub gens: BTreeMap<Audience, u32>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rgen: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rdgen: u32,
     #[serde(default)]
     pub mode: Mode,
     #[serde(default)]
@@ -130,7 +140,11 @@ impl Config {
     }
 
     pub fn gen(&self, a: Audience) -> u32 {
-        self.gens.get(&a).copied().unwrap_or(0)
+        match a {
+            Audience::Restricted => self.rgen,
+            Audience::RestrictedDot => self.rdgen,
+            _ => self.gens.get(&a).copied().unwrap_or(0),
+        }
     }
 
     pub fn seed(&self, a: Audience) -> Option<Seed> {
@@ -159,7 +173,11 @@ impl Config {
     }
 
     pub fn bump(&mut self, a: Audience) {
-        *self.gens.entry(a).or_insert(0) += 1;
+        match a {
+            Audience::Restricted => self.rgen += 1,
+            Audience::RestrictedDot => self.rdgen += 1,
+            _ => *self.gens.entry(a).or_insert(0) += 1,
+        }
     }
 }
 
@@ -262,4 +280,21 @@ mod tests {
         assert_eq!(c.status_at(99), Manual::Dnd);
         assert_eq!(c.status_at(100), Manual::Auto);
     }
+
+    #[test]
+    fn restricted_generations_stay_out_of_the_shared_map() {
+        let mut c = Config::fresh();
+        let shared = c.seed(Audience::Communities).unwrap().view();
+        let before = c.seed(Audience::Restricted).unwrap().view();
+        c.bump(Audience::Restricted);
+        c.bump(Audience::RestrictedDot);
+        assert_ne!(c.seed(Audience::Restricted).unwrap().view(), before);
+        assert_eq!(c.seed(Audience::Communities).unwrap().view(), shared);
+        assert_ne!(c.seed(Audience::Restricted).unwrap().view(), c.seed(Audience::Communities).unwrap().view());
+        let json = c.to_json();
+        let doc: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(doc["gens"].as_object().unwrap().keys().all(|k| Audience::parse(k).is_some_and(|a| !a.is_restricted())));
+        assert_eq!(Config::from_json(&json), Some(c));
+    }
+
 }

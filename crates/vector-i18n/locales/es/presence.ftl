@@ -26,11 +26,6 @@ presence-party = { $count } de { $max }
 presence-join = Unirse
 presence-join-full = Completo
 
-presence-block-shared-title = ¿Ocultar tu estado también allí?
-presence-block-shared-text = { $name } está en { $communities }, donde aún puede ver tu estado.
-presence-block-shared-hide = Ocultarlo allí
-presence-block-shared-keep = Seguir mostrándolo
-
 settings-section-presence = Estado y actividad
     .keys = presencia en línea ausente ocupado no molestar invisible actividad jugando escuchando música juego estado punto
 settings-toggle-presence-private = Modo privado

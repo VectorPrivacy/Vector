@@ -48,14 +48,6 @@ presence-join = Csatlakozás
 
 presence-join-full = Megtelt
 
-presence-block-shared-title = Ott is elrejted az állapotodat?
-
-presence-block-shared-text = { $name } tagja ennek: { $communities }, ahol még láthatja az állapotodat.
-
-presence-block-shared-hide = Elrejtés ott
-
-presence-block-shared-keep = Megjelenítés marad
-
 settings-section-presence = Állapot és tevékenység
     .keys = jelenlét online távol elfoglalt ne zavarj láthatatlan tevékenység játék zenehallgatás zene állapotjelző pont
 

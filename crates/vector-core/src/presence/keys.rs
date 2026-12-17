@@ -68,16 +68,43 @@ pub enum Audience {
     Communities,
     /// Communities that see the status dot only.
     Dot,
+    /// Communities shown in full that hold someone this account hides from: the key travels
+    /// wrapped per member on restricted cards, never on a shared card.
+    Restricted,
+    /// The dot-only counterpart of [`Audience::Restricted`].
+    RestrictedDot,
 }
 
 impl Audience {
-    pub const ALL: [Audience; 3] = [Audience::Contacts, Audience::Communities, Audience::Dot];
+    pub const ALL: [Audience; 5] =
+        [Audience::Contacts, Audience::Communities, Audience::Dot, Audience::Restricted, Audience::RestrictedDot];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Audience::Contacts => "contacts",
             Audience::Communities => "communities",
             Audience::Dot => "dot",
+            Audience::Restricted => "restricted",
+            Audience::RestrictedDot => "restricted-dot",
+        }
+    }
+
+    /// Sees the status dot and nothing else.
+    pub fn is_dot(self) -> bool {
+        matches!(self, Audience::Dot | Audience::RestrictedDot)
+    }
+
+    pub fn is_restricted(self) -> bool {
+        matches!(self, Audience::Restricted | Audience::RestrictedDot)
+    }
+
+    /// The Community audience for a Show level, shared or restricted.
+    pub fn for_community(dot: bool, restricted: bool) -> Audience {
+        match (dot, restricted) {
+            (false, false) => Audience::Communities,
+            (true, false) => Audience::Dot,
+            (false, true) => Audience::Restricted,
+            (true, true) => Audience::RestrictedDot,
         }
     }
 
@@ -310,6 +337,31 @@ pub fn card_tag(epoch_key: &[u8; 32], member: &PublicKey) -> String {
 
 pub fn card_key(epoch_key: &[u8; 32]) -> ConversationKey {
     ConversationKey::new(hkdf(epoch_key, b"card"))
+}
+
+/// Bucket counts a restricted card may use; a viewer asks for its bucket under each at once.
+pub const RCARD_BUCKETS: [u32; 5] = [1, 4, 16, 64, 256];
+
+/// Which of `buckets` holds `viewer`'s entry on `member`'s restricted card.
+pub fn rcard_bucket(epoch_key: &[u8; 32], member: &PublicKey, viewer: &PublicKey, buckets: u32) -> u32 {
+    let h = sha(&[b"rcard-bucket", epoch_key, &member.to_bytes(), &viewer.to_bytes()]);
+    (u64::from_be_bytes(h[..8].try_into().unwrap()) % u64::from(buckets.max(1))) as u32
+}
+
+/// A restricted card bucket's index tag `H(epoch_key, member, buckets, bucket)`.
+pub fn rcard_tag(epoch_key: &[u8; 32], member: &PublicKey, buckets: u32, bucket: u32) -> String {
+    let h = sha(&[b"rcard-z", epoch_key, &member.to_bytes(), &buckets.to_be_bytes(), &bucket.to_be_bytes()]);
+    crate::simd::hex::bytes_to_hex_string(&h[..16])
+}
+
+/// A restricted card entry's index, key and nonce. `salt` is fresh per posted bucket, so no
+/// key and nonce ever seal two different view keys.
+pub fn rcard_entry_keys(ck: &ConversationKey, cid: &str, generation: u32, salt: &[u8; 16]) -> ([u8; 8], [u8; 32], [u8; 12]) {
+    let g = generation.to_be_bytes();
+    let idx = sha(&[b"rcard-idx", ck.as_bytes(), cid.as_bytes(), &g, salt]);
+    let key = sha(&[b"rcard-key", ck.as_bytes(), cid.as_bytes(), &g, salt]);
+    let nonce = sha(&[b"rcard-nonce", ck.as_bytes(), cid.as_bytes(), &g, salt]);
+    (idx[..8].try_into().unwrap(), key, nonce[..12].try_into().unwrap())
 }
 
 #[cfg(test)]

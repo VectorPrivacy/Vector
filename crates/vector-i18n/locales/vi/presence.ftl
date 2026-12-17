@@ -27,11 +27,6 @@ presence-party = { $count } / { $max }
 presence-join = Tham gia
 presence-join-full = Đã đầy
 
-presence-block-shared-title = Ẩn trạng thái của bạn ở đó luôn?
-presence-block-shared-text = { $name } ở trong { $communities }, nơi họ vẫn thấy trạng thái của bạn.
-presence-block-shared-hide = Ẩn ở đó
-presence-block-shared-keep = Vẫn hiện
-
 settings-section-presence = Trạng thái và hoạt động
     .keys = trạng thái trực tuyến vắng mặt bận không làm phiền ẩn hoạt động đang chơi đang nghe nhạc game chấm trạng thái presence online away busy do not disturb invisible activity playing listening music game status dot
 settings-toggle-presence-private = Chế độ riêng tư
