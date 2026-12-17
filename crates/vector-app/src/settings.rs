@@ -95,6 +95,10 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             ],
         ),
         cat(
+"accessibility", t::settings_page_accessibility, "eye",
+            vec![fresh("motion", t::settings_section_motion, "0.6", t::settings_section_motion_keys)],
+        ),
+        cat(
 "audio", t::settings_page_audio, "volume-max", audio),
         cat(
 "keybinds", t::settings_page_keybinds, "keyboard",
@@ -225,6 +229,12 @@ pub const DISPLAY: [Toggle; 8] = [
     t("floating_player", t::settings_toggle_floating_player, "floatingPlayer", Home::Sql(true), "media"),
 ];
 
+/// Accessibility's Autoplay rows.
+pub const AUTOPLAY: [Toggle; 2] = [
+    t(crate::motion::GIFS_KEY, t::settings_toggle_autoplay_gifs, "autoplayGifs", Home::Device("true", "false", true), "autoplay"),
+    t(crate::motion::EMOJI_KEY, t::settings_toggle_autoplay_emoji, "autoplayEmoji", Home::Device("true", "false", true), "autoplay"),
+];
+
 /// Display's slim-only row: the rail folded with nothing to pull it out.
 pub const RAIL_HIDDEN: Toggle = t("cc_rail_hidden", t::settings_toggle_cc_rail_hidden, "hideRail", Home::Device("true", "false", false), "chat-list");
 
@@ -334,6 +344,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
         .chain(std::iter::once(&RAIL_HIDDEN))
         .chain(std::iter::once(&TRAY))
+        .chain(AUTOPLAY.iter())
 }
 
 pub fn toggle_of(key: &str) -> Option<&'static Toggle> {
@@ -355,6 +366,8 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "autocorrect" => (t::settings_help_autocorrect(), t::settings_help_autocorrect_text()),
         "sendOnEnter" => (t::settings_help_send_on_enter(), t::settings_help_send_on_enter_text()),
         "floatingPlayer" => (t::settings_help_floating_player(), t::settings_help_floating_player_text()),
+        "autoplayGifs" => (t::settings_help_autoplay_gifs(), t::settings_help_autoplay_gifs_text()),
+        "autoplayEmoji" => (t::settings_help_autoplay_emoji(), t::settings_help_autoplay_emoji_text()),
         "relays" => (t::settings_help_relays(), t::settings_help_relays_text()),
         "servers" => (t::settings_help_servers(), t::settings_help_servers_text()),
         "mute" => (t::settings_help_mute(), t::settings_help_mute_text()),
@@ -950,6 +963,7 @@ fn group_name(id: &str) -> SharedString {
         "media" => t::settings_group_media(),
         "chat-list" => t::settings_group_chat_list(),
         "tray" => t::settings_group_tray(),
+        "autoplay" => t::settings_group_autoplay(),
         _ => SharedString::default(),
     }
 }
@@ -1866,6 +1880,54 @@ fn tray_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .when(!enabled, |d| d.opacity(0.45).block_mouse_except_scroll())
                 .child(line("tray-icon", t::settings_tray_icon(), None, select, on)),
         )
+        .into_any_element()
+}
+
+fn motion_choices() -> &'static [crate::kit::Choice] {
+    crate::kit::choices("motion_choices", || vec![
+        crate::kit::Choice { value: "system", label: crate::kit::interned(&t::settings_motion_reduce_system()) },
+        crate::kit::Choice { value: "on", label: crate::kit::interned(&t::settings_motion_reduce_on()) },
+        crate::kit::Choice { value: "off", label: crate::kit::interned(&t::settings_motion_reduce_off()) },
+    ])
+}
+
+/// Reduce Motion, and the Autoplay rows it holds still.
+fn motion_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let select = pick_box(natural(motion_choices(), 12., false, 150.), crate::kit::select_with(
+        "reduce-motion",
+        f32::INFINITY,
+        12.,
+        motion_choices(),
+        &[],
+        crate::motion::choice_value(),
+        s.open_select == Some("reduce-motion"),
+        {
+            let on = on.clone();
+            move |w, cx| on(Act::Select("reduce-motion"), w, cx)
+        },
+        {
+            let on = on.clone();
+            move |v, w, cx| on(Act::Pick("reduce-motion", v), w, cx)
+        },
+    ))
+    .into_any_element();
+    let held = crate::motion::reduced();
+    div()
+        .flex()
+        .flex_col()
+        .child(group_label(&t::settings_section_motion(), true))
+        .child(line("reduce-motion", t::settings_motion_reduce(), None, select, on))
+        .child(group_label(&group_name("autoplay"), false))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .when(held, |d| d.opacity(0.45).block_mouse_except_scroll())
+                .children(AUTOPLAY.iter().map(|t| row(s, t.key, on, true))),
+        )
+        .when(held, |d| {
+            d.child(div().mt(px(8.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_motion_autoplay_held()))
+        })
         .into_any_element()
 }
 
@@ -4695,6 +4757,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "calls" => calls_block(s, on),
         "voice" => voice_block(s, on),
         "display" => display_block(s, on),
+        "motion" => motion_block(s, on),
         "language" => language_block(s, on),
         "translation" => translation_block(s, on),
         "privacy" => privacy_block(s, on),

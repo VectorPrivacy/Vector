@@ -153,3 +153,7 @@ settings-help-web-previews-routed = You have <b>{ $network }</b> on, so preview 
 settings-help-web-previews-exposed = This may expose your IP address to the linked sites. <b>Use a VPN</b> if that's a concern.
 # Follows settings-help-web-previews.text. $networks names the networks this build can use instead, such as Tor or I2P.
 settings-help-web-previews-exposed-networks = This may expose your IP address to the linked sites. <b>Use { $networks }</b> (Privacy, Routing) <b>or a VPN</b> if that's a concern.
+settings-help-autoplay-gifs = Play GIFs and Clips
+    .text = When enabled, <b>GIFs, animated pictures and looping clips play by themselves</b> in chat and in link previews.<br><br>Turn it off to see each as a still picture. Opening one in the viewer still plays it. Reduce Motion overrides this.<br><br>This applies to this device only.
+settings-help-autoplay-emoji = Play Animated Emoji
+    .text = When enabled, <b>animated custom emoji play by themselves</b> in messages, reactions and the picker.<br><br>Turn it off to see them as still pictures. Reduce Motion overrides this.<br><br>This applies to this device only.

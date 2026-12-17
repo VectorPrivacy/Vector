@@ -1553,6 +1553,9 @@ thread_local! {
 /// A render-time transition: `key` eased toward `to` over `secs` along `curve`, from wherever it
 /// stood when `to` last changed, as CSS retargets one. The first sight takes `to` as is.
 pub fn ease(key: SharedString, to: f32, secs: f32, curve: impl Fn(f32) -> f32) -> f32 {
+    if crate::motion::reduced() {
+        return to;
+    }
     EASES.with_borrow_mut(|all| {
         let now = web_time::Instant::now();
         let at = |e: &(f32, f32, web_time::Instant)| e.0 + (e.1 - e.0) * curve(((now - e.2).as_secs_f32() / secs).min(1.));

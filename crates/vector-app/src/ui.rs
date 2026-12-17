@@ -2289,6 +2289,9 @@ impl VectorApp {
             backend::notify::set_focused(active);
             animation_idle(active);
             this.autolock_activation(active, window, cx);
+            if active && crate::motion::recheck(cx) {
+                this.replay_pictures(window, cx);
+            }
             if active {
                 this.battery_answered(cx);
                 // A sleeping machine holds the expiry timer back past its end.
@@ -19773,6 +19776,17 @@ impl VectorApp {
         }
     }
 
+    /// Autoplay or Reduce Motion changed: held pictures decode again as they now should.
+    fn replay_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let gone = self.media.borrow_mut().forget_pictures();
+        for image in gone {
+            let _ = window.drop_image(image);
+        }
+        cx.evict_idle_images(std::time::Duration::ZERO, Some(window));
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
     fn shed_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let gone = self.media.borrow_mut().sweep(std::time::Duration::ZERO, |image| window.image_on_screen(image));
         for image in gone {
@@ -22145,6 +22159,7 @@ impl VectorApp {
         cx.notify();
         let mut pack_reload = false;
         let mut translate_add = None;
+        let mut replay = false;
         match act {
             Act::CopyPlace(cat, anchor) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!(
@@ -22278,6 +22293,9 @@ impl VectorApp {
                 }
                 if key == "chat_bg_enabled" {
                     self.chat_bg = value;
+                }
+                if crate::motion::set_flag(key, value) {
+                    replay = true;
                 }
                 if key == "cc_rail_hidden" {
                     self.slim.hidden = value;
@@ -22436,6 +22454,11 @@ impl VectorApp {
                     "tray-icon" => {
                         backend::device::set(crate::tray::STYLE_KEY, value);
                         crate::tray::sync();
+                    }
+                    "reduce-motion" => {
+                        let before = crate::motion::plays();
+                        crate::motion::set_choice(value, cx);
+                        replay = before != crate::motion::plays();
                     }
                     "auto-limit" => {
                         let bytes: u64 = value.parse().unwrap_or(10_485_760);
@@ -22814,6 +22837,9 @@ impl VectorApp {
                 search.update(cx, |input, cx| input.clear(window, cx));
                 window.focus(&search.focus_handle(cx), cx);
             }
+        }
+        if replay {
+            self.replay_pictures(window, cx);
         }
         if pack_reload {
             self.reload_picker_packs(cx);

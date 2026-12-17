@@ -422,7 +422,7 @@ impl Media {
             path,
             ext: ext.to_ascii_lowercase(),
             max,
-            still,
+            still: still || !crate::motion::gifs(),
         });
         Slot::Loading
     }
@@ -582,6 +582,40 @@ impl Media {
                 }
             }
         }
+        out
+    }
+
+    /// Every held picture and playing stream let go, to decode again as the autoplay settings
+    /// now say: a still held while autoplay was off must not outlive switching it on. The
+    /// pictures are returned for the window to drop.
+    pub fn forget_pictures(&mut self) -> Vec<Arc<RenderImage>> {
+        let mut out = Vec::new();
+        self.images.retain(|_, s| match s {
+            Slot::Ready { image, .. } => {
+                out.push(image.clone());
+                false
+            }
+            _ => true,
+        });
+        self.linked.retain(|_, l| match l {
+            Linked::Ready { image, .. } => {
+                out.push(image.clone());
+                false
+            }
+            _ => true,
+        });
+        self.custom.retain(|_, c| match c {
+            Custom::Ready(image) => {
+                out.push(image.clone());
+                false
+            }
+            _ => true,
+        });
+        out.extend(self.streams.drain().map(|(_, s)| s.current));
+        out.append(&mut self.stream_retired);
+        self.stream_live.clear();
+        self.linked_restart.clear();
+        self.used.retain(|k, _| k.0 == 0);
         out
     }
 
@@ -897,7 +931,10 @@ pub fn pump<V: 'static>(
                                 .unwrap_or("png")
                                 .to_ascii_lowercase();
                             cx.background_executor()
-                                .spawn(async move { if exact { decode_exact(&b, &ext, max) } else { decode(&b, &ext, (max, max)) } })
+                                .spawn(async move {
+                                    let still = !crate::motion::emoji();
+                                    if exact { decode_exact_as(&b, &ext, max, still) } else { decode_as(&b, &ext, (max, max), still) }
+                                })
                                 .await
                                 .ok_or_else(|| crate::t::emoji_why_invalid().to_string())
                         }
@@ -1012,7 +1049,7 @@ pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashS
 /// A linked picture at [`LINKED_MAX`]: an animation too long to hold whole streams, every
 /// frame at its own delay, rather than held with frames dropped to fit.
 fn decode_linked(bytes: Vec<u8>, ext: &str) -> Option<Picture> {
-    decode_or_stream(Arc::new(bytes), ext, LINKED_MAX, false, LINKED_MAX)
+    decode_or_stream(Arc::new(bytes), ext, LINKED_MAX, !crate::motion::gifs(), LINKED_MAX)
 }
 
 /// A streamed picture's live frame, placed in its box as `fit` places a still one.
@@ -1526,6 +1563,23 @@ fn stream_frames(bytes: &Arc<Vec<u8>>, natural: (u32, u32), to: (u32, u32), tx: 
     }
 }
 
+/// A source that ends after its first frame.
+#[cfg(feature = "video")]
+struct FirstFrame<S>(S, bool);
+
+#[cfg(feature = "video")]
+impl<S: FrameSource> FrameSource for FirstFrame<S> {
+    fn advance(&mut self) -> Option<u32> {
+        if std::mem::replace(&mut self.1, true) { None } else { self.0.advance() }
+    }
+    fn take(&mut self, to: Option<(u32, u32)>) -> image::RgbaImage {
+        self.0.take(to)
+    }
+    fn bgra(&self) -> bool {
+        self.0.bgra()
+    }
+}
+
 /// An animation one frame at a time: its delay first, its pixels only for a frame that is kept.
 trait FrameSource {
     /// The next frame's delay in ms; None at the end, or at a frame that won't decode.
@@ -1813,6 +1867,11 @@ fn sized_key(key: &str) -> Option<(&str, u32)> {
 /// each pixel covers, and no colour bleeds from clear pixels into the edge. A source far past
 /// the box is first decoded to four times it, which the filter's reach still covers.
 pub fn decode_exact(bytes: &[u8], ext: &str, side: u32) -> Option<(RenderImage, u32, u32)> {
+    decode_exact_as(bytes, ext, side, false)
+}
+
+/// `decode_exact`, or with `still` an animation's first frame alone.
+pub fn decode_exact_as(bytes: &[u8], ext: &str, side: u32, still: bool) -> Option<(RenderImage, u32, u32)> {
     let cap = side.saturating_mul(4).max(side);
     let mut resizer = fast_image_resize::Resizer::new();
     let mut exact = |buf: image::RgbaImage| {
@@ -1833,7 +1892,7 @@ pub fn decode_exact(bytes: &[u8], ext: &str, side: u32) -> Option<(RenderImage, 
         resized.unwrap_or(buf)
     };
     // Resized as each frame decodes: a clip's frames at their source's size are never all held.
-    if ext != "svg" {
+    if ext != "svg" && !still {
         let _trim = crate::trim::OnDrop;
         if let Some((frames, w, h)) = gif_frames(bytes, |w, h| fitted(w, h, (cap, cap)), &mut exact)
             && frames.len() > 1
@@ -1841,7 +1900,7 @@ pub fn decode_exact(bytes: &[u8], ext: &str, side: u32) -> Option<(RenderImage, 
             return Some((RenderImage::from_frames(frames.into()), w, h));
         }
     }
-    let (image, w, h) = decode(bytes, ext, (cap, cap))?;
+    let (image, w, h) = decode_as(bytes, ext, (cap, cap), still)?;
     let frames = (0..image.frame_count())
         .map(|i| {
             let size = image.size(i);
@@ -1874,13 +1933,19 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
         return Some(d);
     }
     #[cfg(feature = "video")]
-    if !still
-        && crate::backend::inline::clip(bytes)
+    if crate::backend::inline::clip(bytes)
         && let Some((seq, w, h, _)) = crate::video::Sequence::open(bytes.to_vec())
-        && let Some((frames, w, h)) = frames_of(seq, w, h, &|w, h| fitted(w, h, max), |f| f)
-        && frames.len() > 1
     {
-        return Some((RenderImage::from_frames(frames.into()), w, h));
+        let made = if still {
+            frames_of(FirstFrame(seq, false), w, h, &|w, h| fitted(w, h, max), |f| f)
+        } else {
+            frames_of(seq, w, h, &|w, h| fitted(w, h, max), |f| f)
+        };
+        if let Some((frames, w, h)) = made
+            && (still || frames.len() > 1)
+        {
+            return Some((RenderImage::from_frames(frames.into()), w, h));
+        }
     }
     if ext != "svg"
         && !still
