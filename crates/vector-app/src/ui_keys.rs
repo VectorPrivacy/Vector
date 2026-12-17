@@ -215,7 +215,7 @@ impl VectorApp {
         let mut dms: Vec<&str> = store
             .chats
             .iter()
-            .filter(|c| c.id != store.my_npub && store.listed(c) && !store.is_request(c) && !store.is_archived(c))
+            .filter(|c| store.listed(c) && !store.is_request(c) && !store.is_archived(c))
             .map(|c| c.id.as_str())
             .collect();
         dms.sort_by_key(|id| store.pin_rank(id).unwrap_or(usize::MAX));

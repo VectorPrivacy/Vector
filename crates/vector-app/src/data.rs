@@ -1084,8 +1084,10 @@ impl Store {
     }
 
     /// Whether the chat gets a row: a DM once it has content and its sender isn't blocked.
+    /// Notes (this account's own DM) lives behind Bookmarks, never in the list.
     pub fn listed(&self, chat: &SerializableChat) -> bool {
         chat.chat_type == vector_core::ChatType::DirectMessage
+            && chat.id != self.my_npub
             && !chat.messages.is_empty()
             && !self.profiles.get(&chat.id).is_some_and(|p| p.is_blocked)
     }
