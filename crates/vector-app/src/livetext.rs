@@ -443,25 +443,40 @@ pub const SUPPORTED: bool = true;
 /// side, with the size they are in. Blocking: CPU-bound, 80-300 ms on a desktop core. None while
 /// Vector Vision's models are not on the device.
 pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
+    let row = w as usize * 4;
+    if bgra.len() < row * h as usize {
+        return None;
+    }
+    read_rows(w, h, |y, out| out.copy_from_slice(&bgra[y * row..(y + 1) * row]))
+}
+
+/// [`read`] on a picture handed over a row at a time, top to bottom, each into a `w * 4` buffer.
+pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
     let (w, h) = (w as usize, h as usize);
-    if w < 8 || h < 8 || bgra.len() < w * h * 4 {
+    if w < 8 || h < 8 {
         return None;
     }
     let engine = engine()?;
     let step = (w.max(h) as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
     let (ow, oh) = (w / step, h / step);
     let mut px = Vec::with_capacity(ow * oh * 3);
+    let mut line = vec![0u8; w * 4];
+    let mut sums = vec![[0u32; 3]; ow];
     for y in 0..oh {
-        for x in 0..ow {
+        sums.fill([0; 3]);
+        for dy in 0..step {
+            row(y * step + dy, &mut line);
             // Box average over a step x step block of the source.
-            let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
-            for dy in 0..step {
-                let row = ((y * step + dy) * w + x * step) * 4;
-                for p in bgra[row..row + step * 4].chunks_exact(4) {
-                    (b, g, r) = (b + u32::from(p[0]), g + u32::from(p[1]), r + u32::from(p[2]));
+            for (x, sum) in sums.iter_mut().enumerate() {
+                for p in line[x * step * 4..(x + 1) * step * 4].chunks_exact(4) {
+                    sum[0] += u32::from(p[2]);
+                    sum[1] += u32::from(p[1]);
+                    sum[2] += u32::from(p[0]);
                 }
             }
-            let n = (step * step) as u32;
+        }
+        let n = (step * step) as u32;
+        for [r, g, b] in &sums {
             px.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8]);
         }
     }
