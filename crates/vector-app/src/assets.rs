@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn every_twemoji_unpacks_to_its_source_file() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/twemoji/svg");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/ui/twemoji/svg");
         let mut n = 0;
         for entry in std::fs::read_dir(dir).unwrap() {
             let entry = entry.unwrap();

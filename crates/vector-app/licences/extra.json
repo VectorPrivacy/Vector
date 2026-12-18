@@ -31,7 +31,7 @@
     "licence": "BSD-3-Clause",
     "url": "https://github.com/xiph/speexdsp",
     "credit": "Echo cancellation and noise suppression in calls. Includes KISS FFT, © Mark Borgerding.",
-    "texts": ["../../src-tauri/csrc/speexdsp/COPYING"],
+    "texts": ["shared/csrc/speexdsp/COPYING"],
     "main": true
   },
   {
