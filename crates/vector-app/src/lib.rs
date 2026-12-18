@@ -23,6 +23,8 @@ mod jxl;
 #[path = "jxlweb.rs"]
 mod jxl;
 mod backend;
+#[cfg(test)]
+mod voice_opus_tests;
 mod badge;
 mod botform;
 mod botui;

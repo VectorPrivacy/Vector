@@ -213,6 +213,12 @@ pub mod chat {
 }
 
 pub mod commands {
+    #[cfg(test)]
+    pub mod transport {
+        pub mod tests {
+            pub static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        }
+    }
     pub mod messaging {
         /// The host recounts on the read itself.
         pub async fn update_unread_counter(_: tauri::AppHandle) -> Result<(), String> {
