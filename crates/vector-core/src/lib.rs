@@ -4505,7 +4505,7 @@ impl VectorCore {
                         ChatPersist::New(m)
                         | ChatPersist::Updated { message: m, .. }
                         | ChatPersist::ReactionRemoved { message: m, .. } => Some(m),
-                        ChatPersist::Removed { .. } => None,
+                        ChatPersist::Removed { .. } | ChatPersist::Quiet(_) | ChatPersist::PostState { .. } => None,
                     })
                     .collect();
                 let _ = crate::db::events::populate_reply_contexts(quoted).await;
@@ -4528,6 +4528,8 @@ impl VectorCore {
                         "message_removed",
                         &serde_json::json!({ "id": target_id, "chat_id": channel_id, "reason": "deleted" }),
                     ),
+                    ChatPersist::Quiet(_) => {}
+                    ChatPersist::PostState { post, .. } => crate::community::v2::inbound::emit_post_changed(channel_id, post),
                 }
             }
             // A listener hears what it hadn't yet: a page can be the only path a message sent
@@ -4594,7 +4596,7 @@ impl VectorCore {
                 "manage_metadata": false, "manage_channels": false, "create_invite": false, "kick": false,
                 "ban": false, "manage_messages": false, "manage_roles": false, "manage_admin_role": false,
                 "pin_messages": false, "control_write": false, "moderate_members": false, "view_audit_log": false,
-                "manage_nicknames": false, "change_nickname": false,
+                "manage_nicknames": false, "change_nickname": false, "manage_threads": false,
             }));
         }
         // Actions that land as Control editions additionally need the plane's
@@ -4619,6 +4621,8 @@ impl VectorCore {
             // Nicknames ride the Guestbook too.
             "manage_nicknames": has(Permissions::MANAGE_NICKNAMES),
             "change_nickname": roster.may_name(&me, Some(&owner_hex), &me),
+            // Channel overwrites can grant it too: `forum::manages_threads` answers per Channel.
+            "manage_threads": has(Permissions::MANAGE_THREADS) || has(Permissions::MANAGE_CHANNELS),
         }))
     }
 
@@ -5163,6 +5167,12 @@ impl VectorCore {
     /// a reader collapses their posts there. Empty on the legacy roster.
     pub fn channel_send_denied(&self, community_id: &str, channel_id: &str, npubs: &[String]) -> Result<Vec<String>> {
         Self::channel_denied(community_id, channel_id, npubs, crate::community::roles::Permissions::SEND_MESSAGES)
+    }
+
+    /// Of `npubs`, those who can't comment in a channel by the roster as it stands (Send
+    /// Messages in Threads): a reader collapses their Forum comments there. Empty on the legacy roster.
+    pub fn channel_comment_denied(&self, community_id: &str, channel_id: &str, npubs: &[String]) -> Result<Vec<String>> {
+        Self::channel_denied(community_id, channel_id, npubs, crate::community::roles::Permissions::SEND_IN_THREADS)
     }
 
     /// Of `npubs`, those who can't react in a channel by the roster as it stands: a reader

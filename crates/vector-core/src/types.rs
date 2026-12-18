@@ -72,6 +72,9 @@ pub struct Message {
     /// A threaded reply's root post (NIP-22 `E`, rumor id hex); `None` on everything else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
+    /// A Forum post's tags (`["t", id]`, the Channel's `forum_tags` ids), at most five.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forum_tags: Vec<String>,
     /// A restricted Channel's writer address carried it: the writer key decided, so it never
     /// collapses for a Send its author has since lost (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -839,6 +842,7 @@ mod tests {
             role_mentions: Vec::new(),
             title: None,
             thread: None,
+            forum_tags: Vec::new(),
             writer: false,
             unauthorized: false,
             poll: None,

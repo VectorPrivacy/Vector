@@ -297,6 +297,10 @@ pub fn delete_chat(chat_identifier: &str) -> Result<(), String> {
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat events: {}", e))?;
     conn.execute(
+        "DELETE FROM thread_states WHERE chat_id IN (SELECT id FROM chats WHERE chat_identifier = ?1)",
+        rusqlite::params![chat_identifier],
+    ).map_err(|e| format!("Failed to delete chat post states: {}", e))?;
+    conn.execute(
         "DELETE FROM chats WHERE chat_identifier = ?1",
         rusqlite::params![chat_identifier],
     ).map_err(|e| format!("Failed to delete chat: {}", e))?;

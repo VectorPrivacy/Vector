@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 133;
+pub const HIGHEST_MIGRATION_ID: u32 = 134;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1986,6 +1986,31 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         Ok(())
     })?;
 
+    // Forum post states: a post's tags beside its title, and each title, tags or lock change
+    // kept whole, judged when read. A post's states go with it.
+    run_atomic_migration(conn, 134, "Forum post states", |tx| {
+        tx.execute_batch(
+            "ALTER TABLE threads ADD COLUMN tags TEXT;
+            CREATE TABLE IF NOT EXISTS thread_states (
+                id         TEXT PRIMARY KEY,
+                chat_id    INTEGER NOT NULL,
+                post       TEXT NOT NULL,
+                npub       TEXT NOT NULL,
+                at_ms      INTEGER NOT NULL,
+                title      TEXT,
+                tags       TEXT,
+                locked     INTEGER,
+                expiration INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_thread_states_chat ON thread_states(chat_id);
+            CREATE INDEX IF NOT EXISTS idx_thread_states_post ON thread_states(post);
+            CREATE TRIGGER IF NOT EXISTS thread_states_post_gone AFTER DELETE ON events
+                BEGIN DELETE FROM thread_states WHERE post = old.id; END;",
+        )
+        .map_err(|e| format!("migration 134: {e}"))?;
+        Ok(())
+    })?;
+
     Ok(())
 }
 
@@ -2089,6 +2114,37 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(rows, [("c".into(), "p".into(), None), ("p".into(), "p".into(), Some("Old title".into()))]);
+    }
+
+    #[test]
+    fn the_post_state_migration_keeps_existing_threads_and_follows_deleted_posts() {
+        let mut conn = migrated();
+        conn.execute_batch(
+            "DROP TRIGGER thread_states_post_gone;
+             DROP TABLE thread_states;
+             ALTER TABLE threads DROP COLUMN tags;
+             INSERT INTO chats (id, chat_identifier, chat_type, participants, created_at) VALUES (2, 'channel', 2, '[]', 0);
+             INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at) VALUES
+                ('p', 9, 2, '', '[]', 1, 1), ('c', 9, 2, '', '[]', 2, 2);
+             INSERT INTO threads (event_id, chat_id, root, title) VALUES ('p', 2, 'p', 'Kept'), ('c', 2, 'p', NULL);
+             DELETE FROM schema_migrations WHERE id = 134;",
+        )
+        .unwrap();
+
+        super::run_migrations(&mut conn).unwrap();
+
+        let rows: Vec<(String, Option<String>, Option<String>)> = conn
+            .prepare("SELECT event_id, title, tags FROM threads ORDER BY event_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(rows, [("c".into(), None, None), ("p".into(), Some("Kept".into()), None)]);
+        conn.execute("INSERT INTO thread_states (id, chat_id, post, npub, at_ms, locked) VALUES ('s', 2, 'p', 'npub1x', 3, 1)", []).unwrap();
+        conn.execute("DELETE FROM events WHERE id = 'p'", []).unwrap();
+        let left: i64 = conn.query_row("SELECT count(*) FROM thread_states", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "a deleted post takes its states");
     }
 
     /// Every shape of events row the backfill can meet, run through the real migration runner.

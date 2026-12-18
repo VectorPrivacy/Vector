@@ -345,6 +345,16 @@ pub fn local_read(chat_id: &str, secs: u64) {
     record(chat_id, Mark { read, read_at: now().max(m.unread_at.saturating_add(1)), ..Mark::default() });
 }
 
+/// A Forum post's own marker, kept beside the chats' under the post's id.
+pub fn post_mark(post_id: &str) -> Mark {
+    mark(post_id)
+}
+
+/// The user read a Forum post's comments up to the one sent at `secs`.
+pub fn local_post_read(post_id: &str, secs: u64) {
+    local_read(post_id, secs)
+}
+
 /// The user marked `chat_id` unread from the message sent at `secs`.
 pub fn local_unread(chat_id: &str, secs: u64) {
     let from = (secs.min(u32::MAX as u64) as u32).max(1);

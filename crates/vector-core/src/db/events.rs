@@ -83,7 +83,7 @@ fn insert_event_row(
 /// A stored community message a restricted Channel's writer address carried (CORD-03 §1).
 const WRITER_TAG: &str = "writer";
 
-fn carried_by_writer(tags: &[Vec<String>]) -> bool {
+pub(super) fn carried_by_writer(tags: &[Vec<String>]) -> bool {
     tags.iter().any(|t| t.len() == 1 && t[0] == WRITER_TAG)
 }
 
@@ -1857,6 +1857,7 @@ pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> R
             role_mentions: crate::community::mentions::from_stored(&event.tags),
             title: None,
             thread: None,
+            forum_tags: Vec::new(),
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
             poll,
@@ -1876,6 +1877,7 @@ pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> R
     for msg in &mut messages {
         super::threads::apply(msg, &mut threads);
     }
+    super::threads::apply_states(&mut messages)?;
 
     // Step 5: Reply context
     let reply_ids: Vec<String> = messages.iter()
@@ -2315,6 +2317,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
                 title: None,
                 thread: None,
+                forum_tags: Vec::new(),
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
                 poll: stored_poll(&stored_tags, Vec::new()),
@@ -2329,6 +2332,9 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
     let mut threads = super::threads::threads_for(&message_ids)?;
     for msg in result.values_mut().flatten() {
         super::threads::apply(msg, &mut threads);
+    }
+    for msgs in result.values_mut() {
+        super::threads::apply_states(msgs)?;
     }
 
     // Step 5: Reply context — the openChat pre-paint renders this boot last-message

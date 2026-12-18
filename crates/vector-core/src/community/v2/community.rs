@@ -281,6 +281,30 @@ impl ChannelV2 {
         }
     }
 
+    /// Its Forum settings, as its metadata carries them (Vector extension fields).
+    pub fn forum_settings(&self) -> crate::community::forum::ForumSettings {
+        crate::community::forum::ForumSettings::read(&self.meta_extra)
+    }
+
+    /// The tags its Forum offers posts, malformed ones dropped.
+    pub fn forum_tags(&self) -> Vec<crate::community::forum::ForumTag> {
+        self.forum_settings().tags
+    }
+
+    /// Whether a new post must carry one of its Forum's tags.
+    pub fn forum_require_tag(&self) -> bool {
+        self.forum_settings().require_tag
+    }
+
+    pub fn forum_sort(&self) -> crate::community::forum::ForumSort {
+        self.forum_settings().sort
+    }
+
+    /// How long a post stays quiet before it locks, in seconds; 0 never.
+    pub fn forum_autolock_secs(&self) -> u64 {
+        self.forum_settings().autolock_secs
+    }
+
     /// The full vsk-2 document rebuilt from held state — the base every local
     /// channel edit MUST start from (CORD-02 §6 preservation).
     pub fn metadata(&self) -> super::control::ChannelMetadata {

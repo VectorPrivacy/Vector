@@ -595,7 +595,8 @@ mod xform_tests {
              CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);
              CREATE TABLE xdc_updates (body TEXT);
              CREATE TABLE xdc_instances (summary TEXT, document TEXT);
-             CREATE TABLE threads (title TEXT);",
+             CREATE TABLE threads (title TEXT);
+             CREATE TABLE thread_states (title TEXT);",
         ).unwrap();
     }
 
@@ -904,6 +905,7 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("media_store", &["key", "nonce"]),
     ("events", &["preview_metadata"]),
     ("threads", &["title"]),
+    ("thread_states", &["title"]),
     ("nip17_wrap_keys", &["rumor_json"]),
     ("communities", &[
         "server_root_key", "name", "relays", "description", "icon", "banner", "banlist",

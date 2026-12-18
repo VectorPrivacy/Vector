@@ -1644,6 +1644,24 @@ fn unpack_preview(b: &[u8]) -> Option<SiteMetadata> {
 const FORUM_TITLE: u8 = 0;
 const FORUM_THREAD: u8 = 1;
 
+/// A post packs as `FORUM_TITLE`, its tag count, four bytes per tag, then its title.
+fn pack_forum(thread: Option<&str>, title: Option<String>, tags: &[String]) -> TinyVec<u8> {
+    if let Some(root) = thread.and_then(crate::simd::hex::hex_to_bytes_32_checked) {
+        return std::iter::once(FORUM_THREAD).chain(root).collect();
+    }
+    let Some(title) = title else { return TinyVec::new() };
+    let tags: Vec<[u8; 4]> = tags.iter().filter_map(|t| crate::simd::hex::hex_string_to_bytes_checked(t)?.try_into().ok()).take(u8::MAX as usize).collect();
+    [FORUM_TITLE, tags.len() as u8].into_iter().chain(tags.into_iter().flatten()).chain(title.bytes()).collect()
+}
+
+/// A packed post's `(title, tags)`.
+fn unpack_post(forum: &[u8]) -> Option<(String, Vec<String>)> {
+    let (&FORUM_TITLE, rest) = forum.split_first()? else { return None };
+    let (&n, rest) = rest.split_first()?;
+    let (tags, title) = rest.split_at_checked(n as usize * 4)?;
+    Some((String::from_utf8_lossy(title).into_owned(), tags.chunks_exact(4).map(crate::simd::hex::bytes_to_hex_string).collect()))
+}
+
 /// The rarely-set parts of a message, boxed together so a plain message pays 8 bytes.
 #[derive(Clone, Debug, Default)]
 pub struct MessageExtras {
@@ -2513,11 +2531,7 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
-            forum: match (msg.thread.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked), msg.title) {
-                (Some(root), _) => std::iter::once(FORUM_THREAD).chain(root).collect(),
-                (None, Some(t)) => std::iter::once(FORUM_TITLE).chain(t.bytes()).collect(),
-                (None, None) => TinyVec::new(),
-            },
+            forum: pack_forum(msg.thread.as_deref(), msg.title, &msg.forum_tags),
             special: match (msg.poll, msg.xdc_info, msg.xdc_invite) {
                 (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
                 (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
@@ -2587,11 +2601,8 @@ impl CompactMessage {
             role_mentions: extras
                 .map(|x| x.role_mentions.iter().map(crate::simd::hex::bytes_to_hex_32).collect())
                 .unwrap_or_default(),
-            title: extras
-                .map(|x| x.forum.as_slice())
-                .and_then(|f| f.split_first())
-                .filter(|(tag, _)| **tag == FORUM_TITLE)
-                .map(|(_, t)| String::from_utf8_lossy(t).into_owned()),
+            title: extras.and_then(|x| unpack_post(x.forum.as_slice())).map(|(t, _)| t),
+            forum_tags: extras.and_then(|x| unpack_post(x.forum.as_slice())).map(|(_, tags)| tags).unwrap_or_default(),
             thread: extras
                 .map(|x| x.forum.as_slice())
                 .and_then(|f| f.split_first())
@@ -3755,6 +3766,7 @@ mod tests {
             role_mentions: vec!["ab".repeat(32), "cd".repeat(32)],
             title: Some("A post title".into()),
             thread: None,
+            forum_tags: Vec::new(),
             writer: true,
             unauthorized: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
@@ -3821,6 +3833,17 @@ mod tests {
 
     /// The hot structs' footprint, pinned so a new field can't quietly grow every message.
     #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_post_keeps_its_title_and_tags() {
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: "ab".repeat(32), title: Some("Q".into()), forum_tags: vec!["0000000a".into(), "ffffffff".into()], ..Default::default() };
+        let back = CompactMessage::from_message(&msg, &mut interner).to_message(&interner);
+        assert_eq!((back.title, back.forum_tags, back.thread), (msg.title, msg.forum_tags, None));
+        let untagged = Message { id: "ab".repeat(32), title: Some(String::new()), ..Default::default() };
+        let back = CompactMessage::from_message(&untagged, &mut interner).to_message(&interner);
+        assert_eq!((back.title.as_deref(), back.forum_tags.len()), (Some(""), 0));
+    }
+
     #[test]
     fn a_comment_keeps_its_post_and_drops_any_title() {
         let mut interner = NpubInterner::new();

@@ -63,6 +63,7 @@ pub fn chat_message_to_message(
         addressed_bots: crate::bot_interface::addressed_bots(opened.rumor.tags.iter()),
         role_mentions: crate::community::mentions::from_tags(opened.rumor.tags.iter()),
         title: crate::community::forum::title_from_tags(opened.rumor.tags.iter()),
+        forum_tags: crate::community::forum::post_tags_from_tags(opened.rumor.tags.iter()),
         thread: crate::community::forum::thread_of(&opened.rumor),
         // Only a writer address opens a rumor carrying a writer epoch.
         writer: chat::carries_writer_epoch(&opened.rumor),
@@ -210,6 +211,11 @@ pub enum ChatPersist {
     /// A reaction revoked by its reactor — drop the kind-7 row (save is
     /// additive; a lingering row would resurrect the chip on the next load).
     ReactionRemoved { reaction_id: String, message: Message },
+    /// A Forum comment its readers don't see (dated after its post locked, or by someone who
+    /// can't comment): kept, so a later judgment can show it, but never shown or rung now.
+    Quiet(Message),
+    /// A Forum post state for `post`, kept whole: the feed judges it when read.
+    PostState { post: String, row: crate::community::forum::StateRow, expiration: Option<u64> },
 }
 
 /// Apply an opened v2 [`ChatEvent`] to STATE (dedup + aggregate onto the SHARED
@@ -289,6 +295,9 @@ fn apply_chat_to_state_in(
             // in STATE first — the row must still be saved, or it's lost until re-fetch.
             // A page's stored ids were read before the page began, so that writer may have
             // saved it since: ask the store again.
+            if msg.thread.is_some() && crate::db::threads::comment_hidden(channel_id, &msg) {
+                return Some(ChatPersist::Quiet(msg));
+            }
             if !state.add_message_to_chat(channel_id, &msg) && stored.is_some() && crate::db::events::event_exists(&msg.id).unwrap_or(false) {
                 return None;
             }
@@ -423,6 +432,15 @@ fn apply_chat_to_state_in(
             // drops the stored row either way.
             let _ = state.remove_message(&target_id);
             Some(ChatPersist::Removed { id: target_id, moderated: author != opened.author })
+        }
+        ChatEvent::PostState { opened, target, change } => {
+            let id = opened.rumor_id.to_hex();
+            if crate::db::threads::post_state_exists(&id) {
+                return None;
+            }
+            let npub = opened.author.to_bech32().ok()?;
+            let row = crate::community::forum::StateRow { id, npub, at: opened.at_ms, change: change.clone() };
+            Some(ChatPersist::PostState { post: crate::simd::hex::bytes_to_hex_32(target), row, expiration: chat::message_expiration(&opened.rumor) })
         }
         ChatEvent::PollVote { opened, target } => {
             let target_id = crate::simd::hex::bytes_to_hex_32(target);
@@ -624,7 +642,22 @@ pub async fn persist_chat(channel_id: &str, outcome: &ChatPersist) {
         ChatPersist::ReactionRemoved { reaction_id, .. } => {
             let _ = crate::db::events::delete_event(reaction_id).await;
         }
+        ChatPersist::Quiet(m) => {
+            let _ = crate::db::events::save_message(channel_id, m).await;
+        }
+        ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
     }
+}
+
+fn save_post_state(channel_id: &str, post: &str, row: &crate::community::forum::StateRow, expiration: Option<u64>) {
+    if let Err(e) = crate::db::threads::save_post_state(channel_id, post, row, expiration) {
+        crate::log_warn!("[v2 forum] couldn't keep a post state: {e}");
+    }
+}
+
+/// Tell the UI a Forum post's title, tags or lock may have changed.
+pub(crate) fn emit_post_changed(channel_id: &str, post: &str) {
+    crate::traits::emit_event("forum_post_changed", &serde_json::json!({ "chat_id": channel_id, "post": post }));
 }
 
 /// Hand an applied outcome to `handler`: the coarse hook a renderer redraws from, then the typed
@@ -677,6 +710,8 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
                 handler.on_message_removed(channel_id, &id, Some(&by()), moderated, at);
             }
         }
+        ChatPersist::Quiet(_) => {}
+        ChatPersist::PostState { post, .. } => emit_post_changed(channel_id, &post),
     }
 }
 
@@ -700,7 +735,8 @@ pub async fn persist_chat_page(channel_id: &str, outcomes: &[ChatPersist], sessi
             return;
         }
         match outcome {
-            ChatPersist::New(m) => pending.push(m),
+            ChatPersist::New(m) | ChatPersist::Quiet(m) => pending.push(m),
+            ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
             ChatPersist::Updated { message, edit_event: None } => reacted.push(message),
             ChatPersist::Updated { edit_event: Some(ev), .. } => save_edit_event(channel_id, ev).await,
             ChatPersist::Removed { id, .. } => {
@@ -2395,6 +2431,7 @@ mod tests {
             &member.public_key().to_hex(),
             None,
             &[],
+            vec![],
             6_000,
         );
         let reply_id = reply.id.unwrap().to_hex();
