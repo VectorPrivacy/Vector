@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3058 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3076 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -13,7 +13,7 @@ calls/session.rs 9
 calls/video.rs 1
 calls/voice.rs 8
 clock.rs 17
-community/attachments.rs 13
+community/attachments.rs 14
 community/edition.rs 1
 community/message_delete.rs 1
 community/plane_neg.rs 8
@@ -86,7 +86,7 @@ db/nip17_keys.rs 26
 db/notify.rs 14
 db/profiles.rs 5
 db/saved.rs 5
-db/schema.rs 215
+db/schema.rs 217
 db/settings.rs 49
 db/threads.rs 30
 db/v1_purge.rs 4
@@ -145,6 +145,9 @@ simd/base64.rs 2
 spawn_audit.rs 5
 stats.rs 2
 stored_event.rs 7
+streamable/mod.rs 9
+streamable/tests.rs 2
+streamable/write.rs 4
 svg.rs 19
 synced_prefs.rs 14
 text_time.rs 2
