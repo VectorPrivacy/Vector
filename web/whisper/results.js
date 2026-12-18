@@ -1,4 +1,4 @@
-// Desktop's reading of a Whisper pass (src-tauri/src/whisper.rs): which segments count, how
+// Desktop's reading of a Whisper pass (crates/vector-app/shared/src/whisper.rs): which segments count, how
 // confident the pass was, and when to try again. Pure, so the worker and the tests share it.
 
 export const MIN_CONFIDENCE = 0.40;

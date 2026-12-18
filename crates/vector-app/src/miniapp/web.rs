@@ -443,6 +443,8 @@ pub fn inline_pause() {}
 
 pub fn inline_close() {}
 
+pub fn inline_exit_fullscreen() {}
+
 pub fn inline_hole() -> gpui::AnyElement {
     use gpui::IntoElement;
     gpui::Empty.into_any_element()
