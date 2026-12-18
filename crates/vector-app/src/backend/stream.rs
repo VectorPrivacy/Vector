@@ -1405,7 +1405,10 @@ mod tests {
     fn bench_sealed_stream() {
         let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         let (ttfb, mbps) = (env("STREAM_TTFB_MS", 590.), env("STREAM_MBPS", 50.));
-        let file = std::fs::read(std::env::var("STREAM_SRC").unwrap()).unwrap();
+        let src = std::env::var("STREAM_SRC").unwrap();
+        let file = std::fs::read(&src).unwrap();
+        let ext = std::path::Path::new(&src).extension().and_then(|e| e.to_str()).unwrap_or("");
+        let mime = Some(vector_core::crypto::mime_from_extension(ext)).filter(|m| *m != "application/octet-stream");
         let t = Instant::now();
         let mut out = std::io::Cursor::new(Vec::new());
         let p = vector_core::streamable::prepare(&mut std::io::Cursor::new(&file[..]), &mut out, b"").unwrap().expect("streamable");
@@ -1426,11 +1429,12 @@ mod tests {
         let before = t.elapsed();
         assert_eq!(opened.len(), plain.len());
         // After: the head and index, then the first two seconds a player reads.
-        let sealed = || Sealed { stream: p.stream, key: params.key.clone(), nonce: params.nonce.clone(), mime: None };
+        let sealed = || Sealed { stream: p.stream, key: params.key.clone(), nonce: params.nonce.clone(), mime };
         let t = Instant::now();
         let s = rt.block_on(open_sealed(host(), sealed())).ok().unwrap();
         let head = t.elapsed();
-        let bitrate = plain.len() as f64 / (p.duration_ms.unwrap_or(1) as f64 / 1000.);
+        // An MP3 index carries no duration: read as a 128 kbit/s clip.
+        let bitrate = p.duration_ms.filter(|d| *d > 0).map_or(16_000., |d| plain.len() as f64 * 1000. / d as f64);
         let src: Arc<dyn MediaSource> = s.clone();
         let mut r = vector_core::media::reader(src);
         let mut first = vec![0u8; (2. * bitrate) as usize];
