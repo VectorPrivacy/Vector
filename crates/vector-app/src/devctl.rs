@@ -444,6 +444,35 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 eprintln!("[devctl] ocr: unloaded"); // i18n-exempt: dev log
             });
         }
+        // sendproc:<compress 0|1>:<path>: the send pipeline's image processing, as a send runs it.
+        "sendproc" => {
+            if let Some((flag, path)) = rest.split_once(':') {
+                let (compress, path) = (flag == "1", path.to_string());
+                tauri::async_runtime::spawn(async move {
+                    let t0 = web_time::Instant::now();
+                    let r = tokio::task::spawn_blocking(move || {
+                        let bytes = std::sync::Arc::new(std::fs::read(&path).unwrap_or_default());
+                        let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                        crate::message::process_image_for_send(bytes, &ext, compress, false, None).map(|c| (c.extension, c.compressed_size))
+                    })
+                    .await;
+                    eprintln!("[devctl] sendproc: {r:?} {} ms", t0.elapsed().as_millis()); // i18n-exempt: dev log
+                });
+            }
+        }
+        // hy:<from>:<to>:<text>: a Hy-MT3 translation through its service on this device's engine, then the idle unload.
+        "hy" => {
+            let mut p = rest.splitn(3, ':').map(str::to_string);
+            if let (Some(from), Some(to), Some(text), Some(dir)) = (p.next(), p.next(), p.next(), std::env::var_os("VECTOR_TRANSLATION_DIR")) {
+                let path = std::path::PathBuf::from(dir).join("hy/Hy-MT3-1.8B-Q4_0.gguf");
+                let device = crate::backend::translate::hy_candidate().unwrap_or(vector_translate::hy::Device::Gpu);
+                let svc = vector_translate::hy::service::Service::default();
+                svc.configure(Some(vector_translate::hy::service::Config { path, device }));
+                let t0 = web_time::Instant::now();
+                svc.submit(from, to, text, Box::new(move |r| eprintln!("[devctl] hy: {:?} {} ms", r, t0.elapsed().as_millis()))); // i18n-exempt: dev log
+                std::mem::forget(svc);
+            }
+        }
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),
