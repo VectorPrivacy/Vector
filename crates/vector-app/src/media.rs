@@ -1831,6 +1831,50 @@ fn frames_of(
 
 /// A GIF for a square tile it covers: no side drawn larger than `side` needs.
 pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
+    decode_gif_cover_with(bytes, side, |f| f)
+}
+
+/// [`decode_gif_cover`] smoothed so the GPU's stretch of a tiny still shows no pixel steps.
+pub fn decode_gif_veil(bytes: &[u8], side: u32) -> Option<RenderImage> {
+    decode_gif_cover_with(bytes, side, |f| box_blur(f, (side / 8).max(1), 3))
+}
+
+/// Edge-clamped separable box blur; three passes approximate a Gaussian.
+fn box_blur(mut img: image::RgbaImage, radius: u32, passes: u32) -> image::RgbaImage {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    if w == 0 || h == 0 {
+        return img;
+    }
+    let r = radius as i64;
+    let n = (2 * r + 1) as u32;
+    let mut line = vec![[0u8; 4]; w.max(h)];
+    for _ in 0..passes {
+        for horizontal in [true, false] {
+            let (len, lines) = if horizontal { (w, h) } else { (h, w) };
+            for l in 0..lines {
+                let at = |i: usize| if horizontal { (i, l) } else { (l, i) };
+                for (i, out) in line.iter_mut().enumerate().take(len) {
+                    let mut acc = [0u32; 4];
+                    for k in -r..=r {
+                        let (x, y) = at((i as i64 + k).clamp(0, len as i64 - 1) as usize);
+                        let p = img.get_pixel(x as u32, y as u32).0;
+                        for c in 0..4 {
+                            acc[c] += u32::from(p[c]);
+                        }
+                    }
+                    *out = [(acc[0] / n) as u8, (acc[1] / n) as u8, (acc[2] / n) as u8, (acc[3] / n) as u8];
+                }
+                for (i, p) in line.iter().enumerate().take(len) {
+                    let (x, y) = at(i);
+                    img.put_pixel(x as u32, y as u32, image::Rgba(*p));
+                }
+            }
+        }
+    }
+    img
+}
+
+fn decode_gif_cover_with(bytes: &[u8], side: u32, finish: impl Fn(image::RgbaImage) -> image::RgbaImage + Copy) -> Option<RenderImage> {
     let cover = |w: u32, h: u32| {
         let s = (side as f32 / w.min(h).max(1) as f32).min(1.);
         ((w as f32 * s).round() as u32, (h as f32 * s).round() as u32)
@@ -1838,10 +1882,10 @@ pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
     #[cfg(feature = "video")]
     if crate::backend::inline::clip(bytes) {
         let (seq, w, h, _) = crate::video::Sequence::open(bytes.to_vec())?;
-        let (frames, ..) = frames_of(seq, w, h, &cover, |f| f)?;
+        let (frames, ..) = frames_of(seq, w, h, &cover, finish)?;
         return (!frames.is_empty()).then(|| RenderImage::from_frames(frames.into()));
     }
-    let (frames, _, _) = gif_frames(bytes, cover, |f| f)?;
+    let (frames, _, _) = gif_frames(bytes, cover, finish)?;
     (!frames.is_empty()).then(|| RenderImage::from_frames(frames.into()))
 }
 

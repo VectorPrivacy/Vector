@@ -802,7 +802,7 @@ impl EmojiPicker {
             let Some(bytes) = rx.await.ok().flatten() else { return };
             let image = cx
                 .background_executor()
-                .spawn(async move { crate::media::decode_gif_cover(&bytes, 24) })
+                .spawn(async move { crate::media::decode_gif_veil(&bytes, 24) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some((u, slot)) = &mut this.gifs.cover
