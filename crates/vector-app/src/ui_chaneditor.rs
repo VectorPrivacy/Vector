@@ -8,7 +8,8 @@ use gpui::{Context, Focusable, FontWeight, Window, px};
 
 use super::{PopupAct, VectorApp};
 use crate::backend;
-use crate::chaneditor::{Act, ChannelEditor, Perms, Saved, Tri};
+use crate::chaneditor::{Act, ChannelEditor, ForumDraft, Perms, Saved, TagDraft, Tri};
+use vector_core::community::forum::ForumTag;
 use crate::composer::{CancelInput, InputChanged, SendText, TextInput};
 use crate::kit;
 use crate::t;
@@ -23,12 +24,12 @@ impl VectorApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (name, topic, view, private, primary, timer, category_timer) = {
+        let (name, topic, view, private, primary, timer, category_timer, forum) = {
             let store = self.store.borrow();
             let Some(com) = store.community(&community) else { return };
             if is_category {
                 let Some(cat) = com.categories.iter().find(|k| k.category_id == channel) else { return };
-                (cat.name.clone(), String::new(), "chat".to_string(), false, false, cat.timer.filter(|s| *s > 0), None)
+                (cat.name.clone(), String::new(), "chat".to_string(), false, false, cat.timer.filter(|s| *s > 0), None, Default::default())
             } else {
                 let Some(ch) = com.channel(&channel) else { return };
                 let view = if ch.view.is_empty() { "chat" } else { ch.view.as_str() };
@@ -41,6 +42,7 @@ impl VectorApp {
                     com.primary_channel.as_deref() == Some(channel.as_str()),
                     ch.own_timer,
                     category_timer,
+                    ch.forum.clone(),
                 )
             }
         };
@@ -109,6 +111,13 @@ impl VectorApp {
             }
         })
         .detach();
+        let forum = ForumDraft {
+            tags: forum.tags.iter().map(|tag| self.tag_draft(tag, window, cx)).collect(),
+            require_tag: forum.require_tag,
+            newest: forum.newest(),
+            autolock: forum.autolock_secs,
+            saved: forum,
+        };
         self.channel_editor = Some(ChannelEditor {
             community,
             channel,
@@ -135,9 +144,29 @@ impl VectorApp {
             adding: false,
             add_closed: None,
             add_query,
+            forum,
         });
         self.load_channel_perms(cx);
         cx.notify();
+    }
+
+    fn tag_draft(&mut self, tag: &ForumTag, window: &mut Window, cx: &mut Context<Self>) -> TagDraft {
+        let look = crate::composer::Look { size: px(14.), line_height: px(17.), weight: FontWeight::NORMAL, ..kit::field_look() };
+        let name = cx.new(|cx| {
+            let mut t = TextInput::localised(t::forum_settings_tag_placeholder, cx).with_look(look.clone()).keep_on_submit();
+            t.set_text(&tag.name, cx);
+            t
+        });
+        let emoji = cx.new(|cx| {
+            let mut t = TextInput::localised(t::forum_settings_emoji_placeholder, cx).with_look(look).keep_on_submit();
+            t.set_text(tag.emoji.as_deref().unwrap_or(""), cx);
+            t
+        });
+        for input in [&name, &emoji] {
+            cx.subscribe(input, |_, _, _: &InputChanged, cx| cx.notify()).detach();
+            cx.subscribe_in(input, window, |app, _, _: &CancelInput, window, cx| app.on_channel_editor(Act::Close, window, cx)).detach();
+        }
+        TagDraft { id: tag.id.clone(), name, emoji, moderated: tag.moderated }
     }
 
     fn load_channel_perms(&mut self, cx: &mut Context<Self>) {
@@ -338,8 +367,16 @@ impl VectorApp {
                 m.view = m.saved.view.clone();
                 m.timer = m.saved.timer;
                 m.error = None;
+                let saved = m.forum.saved.clone();
+                m.forum.require_tag = saved.require_tag;
+                m.forum.newest = saved.newest();
+                m.forum.autolock = saved.autolock_secs;
                 if let Some(p) = m.perms.as_ref() {
                     m.draft = p.stored(&m.target);
+                }
+                let tags: Vec<TagDraft> = saved.tags.iter().map(|tag| self.tag_draft(tag, window, cx)).collect();
+                if let Some(m) = self.channel_editor.as_mut() {
+                    m.forum.tags = tags;
                 }
             }
             Act::Save => {
@@ -367,11 +404,22 @@ impl VectorApp {
                     timer: m.timer,
                 });
                 let saved_timer = m.timer;
+                let forum = m.forum_dirty(cx).then(|| m.forum.settings(cx));
+                let forum_meta = forum.as_ref().map(|f| crate::data::ForumMeta {
+                    tags: f.tags.clone(),
+                    require_tag: f.require_tag,
+                    sort: f.sort.as_str().to_string(),
+                    autolock_secs: f.autolock_secs,
+                });
+                let forum_saved = forum_meta.clone();
                 let apply = move |m: &mut ChannelEditor| {
                     if let Some(s) = saved {
                         m.saved = s;
                     }
                     m.saved.timer = saved_timer;
+                    if let Some(f) = forum_saved {
+                        m.forum.saved = f;
+                    }
                 };
                 if !live {
                     let (com, ch, target, draft) = (m.community.clone(), m.channel.clone(), m.target.clone(), m.draft);
@@ -387,6 +435,12 @@ impl VectorApp {
                                 x.topic = d.topic.clone();
                                 x.view = d.view.clone();
                             }
+                        }
+                    }
+                    if let Some(f) = forum_meta {
+                        let mut store = self.store.borrow_mut();
+                        if let Some(x) = store.communities.edit().iter_mut().find(|c| c.community_id == com).and_then(|c| c.channels.iter_mut().find(|x| x.channel_id == ch)) {
+                            x.forum = f;
                         }
                     }
                     if let Some(secs) = timer {
@@ -422,14 +476,54 @@ impl VectorApp {
                 } else {
                     m.busy = true;
                     m.error = None;
-                    let rx = backend::run(backend::community::save_channel(
-                        m.community.clone(),
-                        m.channel.clone(),
-                        backend::community::ChannelSave { details, overwrite, timer, category: m.is_category },
-                    ));
+                    let channel_save = (details.is_some() || overwrite.is_some() || timer.is_some())
+                        .then(|| backend::community::ChannelSave { details, overwrite, timer, category: m.is_category });
+                    let (community, channel) = (m.community.clone(), m.channel.clone());
+                    let rx = backend::run(async move {
+                        if let Some(save) = channel_save {
+                            backend::community::save_channel(community, channel.clone(), save).await?;
+                        }
+                        if let Some(f) = forum {
+                            backend::forum::set_settings(channel, f).await?;
+                        }
+                        Ok(())
+                    });
                     self.channel_editor_after(rx, apply, cx);
                 }
             }
+            Act::AddTag => {
+                if m.busy || m.forum.tags.len() >= vector_core::community::forum::MAX_FORUM_TAGS {
+                    return;
+                }
+                let id = loop {
+                    let id = format!("{:08x}", rand::random::<u32>());
+                    if !m.forum.tags.iter().any(|t| t.id == id) {
+                        break id;
+                    }
+                };
+                let tag = ForumTag { id, name: String::new(), emoji: None, moderated: false };
+                let draft = self.tag_draft(&tag, window, cx);
+                let focus = draft.name.focus_handle(cx);
+                if let Some(m) = self.channel_editor.as_mut() {
+                    m.forum.tags.push(draft);
+                }
+                window.focus(&focus, cx);
+            }
+            Act::RemoveTag(i) => {
+                if !m.busy && i < m.forum.tags.len() {
+                    m.forum.tags.remove(i);
+                }
+            }
+            Act::TagModerated(i, on) => {
+                if !m.busy
+                    && let Some(t) = m.forum.tags.get_mut(i)
+                {
+                    t.moderated = on;
+                }
+            }
+            Act::RequireTag(on) => m.forum.require_tag = on,
+            Act::ForumSort(newest) => m.forum.newest = newest,
+            Act::Autolock(secs) => m.forum.autolock = secs,
             Act::Delete => {
                 if m.busy {
                     return;

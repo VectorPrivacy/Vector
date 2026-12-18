@@ -17,6 +17,9 @@ channel-editor-section-private = Privacy
     .keys = private privacy public hidden key
 channel-editor-section-timer = Self-Destruct Timer
     .keys = self destruct timer disappearing expire expiry ephemeral delete
+# The Forum section of a Forum channel's settings.
+channel-editor-section-forum = Forum
+    .keys = forum tags posts sort order lock inactivity threads
 channel-editor-section-sync = Category Sync
     .keys = sync category inherit
 channel-editor-section-lock = Lockdown
@@ -44,6 +47,9 @@ channel-editor-perm-history = Read Message History
     .desc = Read what was said before they could see the channel.
 channel-editor-perm-manage = Manage Messages
     .desc = Hide messages from members beneath them here.
+# A Forum permission: who moderates the posts.
+channel-editor-perm-manage-threads = Manage Threads
+    .desc = Lock posts, edit any post's title and tags.
 channel-editor-perm-connect = Connect
     .desc = Join the channel's call.
 channel-editor-perm-speak = Speak
@@ -68,6 +74,9 @@ channel-editor-view-chat = Text
     .desc = Messages first.
 channel-editor-view-voice = Voice
     .desc = Opens its call, with the chat beside it.
+# A channel view: titled posts with comments under each, like a message board.
+channel-editor-view-forum = Forum
+    .desc = Titled posts, each with its own comments.
 channel-editor-category-name = Category Name
 channel-editor-channel-name = Channel Name
 channel-editor-topic-hint = What this channel is for

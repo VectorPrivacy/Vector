@@ -65,6 +65,7 @@ pub const MODERATION: &[Perm] = &[
     p(4, t::roles_perm_ban, t::roles_perm_ban_desc),
     p(5, t::roles_perm_manage_messages, t::roles_perm_manage_messages_desc),
     p(11, t::roles_perm_pin, t::roles_perm_pin_desc),
+    p2(31, t::roles_perm_manage_threads, t::roles_perm_manage_threads_desc),
     p2(26, t::roles_perm_timeout, t::roles_perm_timeout_desc),
     p(28, t::roles_perm_manage_nicknames, t::roles_perm_manage_nicknames_desc),
 ];

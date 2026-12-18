@@ -33,6 +33,9 @@ roles-perm-manage-messages = Manage Messages
     .desc = Hide messages from members beneath them.
 roles-perm-pin = Pin Messages
     .desc = Pin messages to a channel for everyone to see.
+# A Forum permission: who moderates the posts.
+roles-perm-manage-threads = Manage Threads
+    .desc = Lock posts, edit any post's title and tags.
 roles-perm-timeout = Timeout Members
     .desc = Silence members beneath them for a while.
 roles-perm-manage-nicknames = Manage Nicknames

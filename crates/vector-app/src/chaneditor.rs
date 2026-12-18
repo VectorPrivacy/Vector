@@ -40,6 +40,7 @@ pub const CHANNEL: &[Perm] = &[
     perm(17, t::channel_editor_perm_react, t::channel_editor_perm_react_desc),
     perm(18, t::channel_editor_perm_history, t::channel_editor_perm_history_desc),
     perm(5, t::channel_editor_perm_manage, t::channel_editor_perm_manage_desc),
+    perm(31, t::channel_editor_perm_manage_threads, t::channel_editor_perm_manage_threads_desc),
 ];
 
 pub const VOICE: &[Perm] = &[
@@ -58,8 +59,9 @@ const GROUPS: [(&str, Label, Label, &[Perm]); 2] = [
     ("perm-voice", t::channel_editor_section_perm_voice, t::channel_editor_section_perm_voice_keys, VOICE),
 ];
 
-const VIEWS: [(&str, Label, Label); 2] = [
+const VIEWS: [(&str, Label, Label); 3] = [
     ("chat", t::channel_editor_view_chat, t::channel_editor_view_chat_desc),
+    ("forum", t::channel_editor_view_forum, t::channel_editor_view_forum_desc),
     ("voice", t::channel_editor_view_voice, t::channel_editor_view_voice_desc),
 ];
 
@@ -215,6 +217,65 @@ pub struct Saved {
     pub timer: Option<u64>,
 }
 
+/// The auto-lock steps a Forum may pick, in seconds; 0 is off.
+pub const AUTOLOCK_STEPS: [u64; 5] = [0, 86_400, 259_200, 604_800, 2_592_000];
+
+pub struct TagDraft {
+    pub id: String,
+    pub name: Entity<TextInput>,
+    pub emoji: Entity<TextInput>,
+    pub moderated: bool,
+}
+
+/// A Forum's settings as edited; `saved` is what the channel holds.
+pub struct ForumDraft {
+    pub tags: Vec<TagDraft>,
+    pub require_tag: bool,
+    pub newest: bool,
+    pub autolock: u64,
+    pub saved: crate::data::ForumMeta,
+}
+
+impl ForumDraft {
+    pub fn tags(&self, cx: &App) -> Vec<vector_core::community::forum::ForumTag> {
+        self.tags
+            .iter()
+            .map(|t| vector_core::community::forum::ForumTag {
+                id: t.id.clone(),
+                name: t.name.read(cx).text().trim().to_string(),
+                emoji: Some(t.emoji.read(cx).text().trim().to_string()).filter(|e| !e.is_empty()),
+                moderated: t.moderated,
+            })
+            .collect()
+    }
+
+    pub fn dirty(&self, cx: &App) -> bool {
+        self.require_tag != self.saved.require_tag
+            || self.newest != self.saved.newest()
+            || self.autolock != self.saved.autolock_secs
+            || self.tags(cx) != self.saved.tags
+    }
+
+    pub fn valid(&self, cx: &App) -> bool {
+        use vector_core::community::forum::{MAX_FORUM_TAGS, MAX_TAG_NAME_BYTES};
+        self.tags.len() <= MAX_FORUM_TAGS
+            && self.tags.iter().all(|t| {
+                let n = t.name.read(cx).text().trim().len();
+                (1..=MAX_TAG_NAME_BYTES).contains(&n)
+            })
+    }
+
+    pub fn settings(&self, cx: &App) -> vector_core::community::forum::ForumSettings {
+        use vector_core::community::forum::{ForumSettings, ForumSort};
+        ForumSettings {
+            tags: self.tags(cx),
+            require_tag: self.require_tag,
+            sort: if self.newest { ForumSort::Newest } else { ForumSort::Active },
+            autolock_secs: self.autolock,
+        }
+    }
+}
+
 /// The Self-Destruct Timer steps a manager may pick, in seconds.
 pub const TIMER_STEPS: [u64; 8] = [10, 30, 3_600, 86_400, 604_800, 2_592_000, 7_776_000, 31_536_000];
 
@@ -247,6 +308,7 @@ pub struct ChannelEditor {
     pub adding: bool,
     pub add_closed: Option<web_time::Instant>,
     pub add_query: Entity<TextInput>,
+    pub forum: ForumDraft,
 }
 
 const LOCK_BITS: [u32; 3] = [14, 17, 19];
@@ -271,6 +333,12 @@ pub enum Act {
     Reset,
     Save,
     Delete,
+    AddTag,
+    RemoveTag(usize),
+    TagModerated(usize, bool),
+    RequireTag(bool),
+    ForumSort(bool),
+    Autolock(u64),
 }
 
 fn click_wheel(on: &OnAct) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut App) + 'static {
@@ -305,7 +373,11 @@ fn member_label(store: &Store, npub: Option<&str>, hex: &str) -> String {
 
 impl ChannelEditor {
     pub fn overview_dirty(&self, cx: &App) -> bool {
-        self.details_dirty(cx) || self.timer != self.saved.timer
+        self.details_dirty(cx) || self.timer != self.saved.timer || self.forum_dirty(cx)
+    }
+
+    pub fn forum_dirty(&self, cx: &App) -> bool {
+        !self.is_category && self.view == "forum" && self.forum.dirty(cx)
     }
 
     /// Name, topic or view: what one metadata edit restates.
@@ -334,6 +406,7 @@ impl ChannelEditor {
         !name.trim().is_empty()
             && name.len() <= NAME_MAX
             && (self.is_category || self.topic.read(cx).text().len() <= TOPIC_MAX)
+            && (self.view != "forum" || self.forum.valid(cx))
     }
 
     fn perms_open(&self) -> bool {
@@ -470,6 +543,9 @@ impl ChannelEditor {
         if !self.is_category {
             overview.push(anchor("ch-topic", t::channel_editor_section_topic, t::channel_editor_section_topic_keys));
             overview.push(anchor("ch-view", t::channel_editor_section_view, t::channel_editor_section_view_keys));
+            if self.view == "forum" {
+                overview.push(anchor("ch-forum", t::channel_editor_section_forum, t::channel_editor_section_forum_keys));
+            }
             overview.push(anchor("ch-timer", t::channel_editor_section_timer, t::channel_editor_section_timer_keys));
             if activated {
                 overview.push(anchor("ch-private", t::channel_editor_section_private, t::channel_editor_section_private_keys));
@@ -606,6 +682,9 @@ fn overview(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> Vec<AnyEle
         block(false, div().child(heading(t::channel_editor_section_view())).child(lede(t::channel_editor_opens_as_lede())).child(views))
             .into_any_element(),
     );
+    if m.view == "forum" {
+        out.push(forum_block(m, narrow, on, cx));
+    }
     out.push(timer_block(m, on));
     if m.perms.as_ref().is_some_and(|p| p.activated) {
         let private = m.private;
@@ -640,6 +719,132 @@ fn overview(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> Vec<AnyEle
         );
     }
     out
+}
+
+fn step_pill(id: SharedString, label: SharedString, lit: bool, editable: bool, on: &OnAct, act: impl Fn() -> Act + 'static) -> impl IntoElement {
+    div()
+        .id(id)
+        .px(px(12.))
+        .py(px(7.))
+        .rounded(px(999.))
+        .border_1()
+        .text_size(px(13.5))
+        .font_weight(FontWeight::MEDIUM)
+        .when(lit, |d| d.border_color(c(PRIMARY)).bg(c(0x0f1d17)).text_color(c(0xe8e8e8)))
+        .when(!lit, |d| d.border_color(c(0x262626)).bg(c(0x0c0c0c)).text_color(c(0xb2b2b2)).hover(|d| d.bg(c(0x131313))))
+        .when(!editable, |d| d.opacity(0.6))
+        .when(editable, |d| d.cursor_pointer().on_click(click(on, act)))
+        .child(label)
+}
+
+fn sub_head(text: SharedString) -> impl IntoElement {
+    div().mt(px(22.)).mb(px(10.)).font_weight(FontWeight::MEDIUM).text_size(px(13.)).line_height(px(24.)).text_color(c(0xcfcfcf)).child(text)
+}
+
+/// A Forum's tags, the tag rule, the default order and the auto-lock.
+fn forum_block(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> AnyElement {
+    use vector_core::community::forum::{MAX_FORUM_TAGS, MAX_TAG_NAME_BYTES};
+    let editable = !m.busy;
+    let f = &m.forum;
+    let rows = f.tags.iter().enumerate().map(|(i, tag)| {
+        let len = tag.name.read(cx).text().trim().len();
+        let bad = len == 0 || len > MAX_TAG_NAME_BYTES;
+        let moderated = tag.moderated;
+        let toggle_on = on.clone();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(input_box(&tag.emoji, 38., editable).w(px(if narrow { 46. } else { 58. })).flex_shrink_0())
+            .child(input_box(&tag.name, 38., editable).flex_1().min_w_0().when(bad, |d| d.border_color(c(crate::timeline::DANGER))))
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(px(8.))
+                    .map(|d| {
+                        if narrow {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("ce-tag-mod-tip-{i}")))
+                                    .tip(t::forum_settings_moderated())
+                                    .child(svg().path("icons/shield-filled.svg").size(px(14.)).text_color(c(0x9a9a9a))),
+                            )
+                        } else {
+                            d.child(div().text_size(px(12.5)).text_color(c(0x9a9a9a)).child(t::forum_settings_moderated()))
+                        }
+                    })
+                    .child(div().when(!editable, |d| d.opacity(0.4)).child(crate::settings::toggle(
+                        SharedString::from(format!("ce-tag-mod-{i}")),
+                        moderated,
+                        false,
+                        move |_, w, cx| toggle_on(Act::TagModerated(i, !moderated), w, cx),
+                    ))),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("ce-tag-rm-{i}")))
+                    .flex_shrink_0()
+                    .size(px(30.))
+                    .rounded(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(c(0x8a8a8a))
+                    .hover(|d| d.bg(c(0x1a1a1a)).text_color(c(crate::timeline::DANGER)))
+                    .when(editable, |d| d.cursor_pointer().on_click(click(on, move || Act::RemoveTag(i))))
+                    .tip(t::forum_settings_remove_tag())
+                    .child(svg().path("icons/x.svg").size(px(14.)).text_color(gpui::white().opacity(0.5))),
+            )
+    });
+    let full = f.tags.len() >= MAX_FORUM_TAGS;
+    let add = text_btn("ce-tag-add", t::forum_settings_add_tag(), editable && !full, {
+        let on = on.clone();
+        move |_, w, cx| on(Act::AddTag, w, cx)
+    });
+    let require = f.require_tag;
+    let require_on = on.clone();
+    let sorts = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(8.))
+        .child(step_pill("ce-sort-active".into(), t::forum_settings_sort_active(), !f.newest, editable, on, || Act::ForumSort(false)))
+        .child(step_pill("ce-sort-newest".into(), t::forum_settings_sort_newest(), f.newest, editable, on, || Act::ForumSort(true)));
+    let locks = div().flex().flex_wrap().gap(px(8.)).children(AUTOLOCK_STEPS.iter().map(|&secs| {
+        let label = if secs == 0 { t::forum_settings_autolock_off() } else { crate::data::timer_label(secs) };
+        step_pill(SharedString::from(format!("ce-autolock-{secs}")), label, f.autolock == secs, editable, on, move || Act::Autolock(secs))
+    }));
+    block(
+        false,
+        div()
+            .child(heading(t::channel_editor_section_forum()))
+            .child(sub_head(t::forum_settings_tags()))
+            .child(lede(t::forum_settings_tags_lede(MAX_FORUM_TAGS as i64)))
+            .child(div().flex().flex_col().gap(px(8.)).children(rows))
+            .child(div().mt(px(10.)).flex().child(add))
+            .child(
+                div()
+                    .mt(px(14.))
+                    .py(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(perm_text(t::forum_settings_require_tag(), t::forum_settings_require_tag_desc()))
+                    .child(div().flex_shrink_0().when(!editable, |d| d.opacity(0.4)).child(crate::settings::toggle(
+                        "ce-require-tag",
+                        require,
+                        false,
+                        move |_, w, cx| require_on(Act::RequireTag(!require), w, cx),
+                    ))),
+            )
+            .child(sub_head(t::forum_settings_sort()))
+            .child(sorts)
+            .child(sub_head(t::forum_settings_autolock()))
+            .child(lede(t::forum_settings_autolock_lede()))
+            .child(locks),
+    )
+    .into_any_element()
 }
 
 /// The Self-Destruct Timer: a row of steps, the one in force lit.
@@ -1219,6 +1424,8 @@ pub fn view(m: &ChannelEditor, store: &Store, vw: f32, on: &OnAct, cx: &App) -> 
         "icons/folder.svg"
     } else if m.saved.view == "voice" {
         "icons/volume-max.svg"
+    } else if m.saved.view == "forum" {
+        "ui/forum.svg"
     } else if m.private {
         "icons/locked.svg"
     } else {
