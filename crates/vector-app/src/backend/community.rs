@@ -40,6 +40,8 @@ pub fn summarize(c: &CommunityV2) -> Value {
     let me = vector_core::my_public_key();
     let mine = VectorCore::my_channel_permissions(c);
     let owner = c.owner().ok();
+    let roster = db::community::get_community_roles(&bytes_to_hex_32(&c.identity.community_id.0)).unwrap_or_default();
+    let owner_hex = owner.map(|o| o.to_hex());
     json!({
         "community_id": bytes_to_hex_32(&c.identity.community_id.0),
         "name": c.name,
@@ -61,6 +63,9 @@ pub fn summarize(c: &CommunityV2) -> Value {
             "public_until": ch.public_until(),
             "timer": c.channel_timer(&ch.id),
             "own_timer": ch.own_timer(),
+            "forum": ch.forum_settings(),
+            "manage_threads": me.is_some_and(|m| vector_core::community::forum::manages_threads(&roster, owner_hex.as_deref(), &m.to_hex(), &bytes_to_hex_32(&ch.id.0), ch.private)),
+            "can_comment": me.is_some_and(|m| vector_core::community::forum::may_comment(&roster, owner_hex.as_deref(), &m.to_hex(), &bytes_to_hex_32(&ch.id.0), ch.private)),
         })).collect::<Vec<_>>(),
         "categories": VectorCore::categories_json(c),
         "primary_channel": c.primary_channel().map(|ch| bytes_to_hex_32(&ch.id.0)),
@@ -247,8 +252,83 @@ pub async fn walk_channel(channel_id: String, before_ms: u64) -> Result<(bool, u
     Ok((start, count.new_messages, count.next_before.map(|s| s * 1000)))
 }
 
-/// The optimistic bubble carries the real id: the rumor is built before it shows.
-pub async fn send(channel_id: String, content: String, replied_to: String, bot: Option<String>) -> Result<(), String> {
+/// What a send in a Forum is: a new post, or a comment on one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thread {
+    Post { title: String, tags: Vec<String> },
+    Comment { post: String },
+}
+
+impl Thread {
+    /// What `m` was sent as, for a send again.
+    pub fn of(m: &Message) -> Option<Thread> {
+        match (&m.title, &m.thread) {
+            (Some(title), _) => Some(Thread::Post { title: title.clone(), tags: m.forum_tags.clone() }),
+            (None, Some(post)) => Some(Thread::Comment { post: post.clone() }),
+            _ => None,
+        }
+    }
+
+    /// A comment answers its parent, or the post itself when the composer quotes nothing.
+    fn parent<'a>(&self, reply: Option<&'a str>) -> Option<&'a str> {
+        match self {
+            Thread::Comment { post } => reply.filter(|r| *r != post),
+            Thread::Post { .. } => None,
+        }
+    }
+
+    /// The pending bubble's forum fields.
+    pub fn dress(&self, m: &mut Message) {
+        match self {
+            Thread::Post { title, tags } => {
+                m.title = Some(title.split_whitespace().collect::<Vec<_>>().join(" "));
+                m.forum_tags = tags.clone();
+                m.replied_to.clear();
+            }
+            Thread::Comment { post } => {
+                m.thread = Some(post.clone());
+                if m.replied_to.is_empty() {
+                    m.replied_to = post.clone();
+                }
+            }
+        }
+    }
+
+    /// Sends `rumor`'s words as a post or comment; the bubble's id is a local one.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn publish(
+        &self,
+        community: &CommunityV2,
+        ch: &ChannelId,
+        content: &str,
+        reply: Option<&str>,
+        emoji: &[(&str, &str)],
+        extra_tags: Vec<Tag>,
+        ms: u64,
+    ) -> Result<String, vector_core::community::v2::service::Unsent> {
+        let transport = LiveTransport::with_timeout(Duration::from_secs(12));
+        match self {
+            Thread::Post { title, tags } => {
+                vector_core::community::v2::service::try_send_post_at(&transport, community, ch, title, content, tags, emoji, extra_tags, ms).await
+            }
+            Thread::Comment { post } => {
+                let parent = self.parent(reply);
+                vector_core::community::v2::service::try_send_comment_at(&transport, community, ch, post, parent, content, emoji, extra_tags, ms).await
+            }
+        }
+    }
+}
+
+/// A bubble id for a send whose rumor the service builds.
+pub(super) fn pending_id() -> String {
+    // device-clock: a local id, never compared with a time.
+    let nanos = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    format!("pending-{nanos}")
+}
+
+/// The optimistic bubble carries the real id: the rumor is built before it shows. A post or
+/// comment's bubble carries a local one, which its echo replaces.
+pub async fn send(channel_id: String, content: String, replied_to: String, bot: Option<String>, thread: Option<Thread>) -> Result<(), String> {
     db::scoped(async move {
         let reply = (!replied_to.is_empty()).then_some(replied_to);
         let community_id = db::community::community_id_for_channel(&channel_id)?
@@ -298,6 +378,29 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
         let expiry = vector_core::self_destruct::resolve_channel_send_expiry(&community, &ch, &channel_id);
         if let Some(exp) = expiry {
             extra_tags.push(Tag::expiration(Timestamp::from_secs(exp)));
+        }
+        if let Some(thread) = thread {
+            let message_id = pending_id();
+            let mut pending = Message {
+                id: message_id.clone(),
+                content: content.clone(),
+                at: ms,
+                pending: true,
+                mine: true,
+                npub: author.to_bech32().ok(),
+                replied_to: reply.clone().unwrap_or_default(),
+                emoji_tags: emoji_tags.clone(),
+                text_spans,
+                role_mentions,
+                expiration: expiry,
+                ..Default::default()
+            };
+            thread.dress(&mut pending);
+            let _ = db::events::populate_reply_context(&mut pending).await;
+            STATE.lock().await.add_message_to_chat(&channel_id, &pending);
+            Callback.on_pending(&channel_id, &pending);
+            let sent = thread.publish(&community, &ch, &content, reply.as_deref(), &emoji_pairs, extra_tags, ms).await;
+            return settle_send(&channel_id, &message_id, sent).await;
         }
         let rumor = vector_core::community::v2::chat::build_message_rumor(
             author,

@@ -5,6 +5,8 @@
 //! - `dev:state`: screen, what's open, the Communities and their channels, and frame stats since
 //!   the last read (whole-window draws and their time, presents, `VectorApp::render` calls)
 //! - `dev:community:<id>` / `dev:channel:<id>` / `dev:chat:<id>`: open it
+//! - `dev:post:<id>` / `dev:post:` / `dev:post:edit:<channel>`: open a post of the open Forum, its
+//!   New Post pane, or that channel's settings
 //! - `dev:scroll:<px>`: scroll the open timeline by that much (positive is down)
 //! - `dev:bottom`: jump the open timeline to its newest message
 //! - `dev:pin:<digits>`: type a PIN into the lock screen
@@ -206,6 +208,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         "community" => app.dev_open_community(rest.to_string(), window, cx),
         "channel" => app.dev_open_channel(rest.to_string(), window, cx),
+        "post" => app.dev_forum(rest, window, cx),
         "chat" => app.dev_open_chat(rest.to_string().into(), window, cx),
         "theme" => {
             if crate::theme::set_theme(rest) {

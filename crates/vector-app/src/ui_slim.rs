@@ -329,6 +329,9 @@ impl VectorApp {
     /// Out of the chat on screen: a community of many channels to its drawer, else the list,
     /// which a flat chat's drawer is, pulled the rest of the way over it.
     pub(super) fn slim_back(&mut self, cx: &mut Context<Self>) {
+        if self.slim.details.is_none() && self.forum_back(cx) {
+            return;
+        }
         self.slim.details = None;
         if self.open.is_some() && self.slim_flat() {
             self.slim.drawer = true;

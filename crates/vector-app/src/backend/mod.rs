@@ -42,6 +42,7 @@ pub mod xdcurl {
 pub mod calls;
 pub mod community;
 pub mod community_files;
+pub mod forum;
 pub mod outbox;
 pub mod device;
 pub mod events;

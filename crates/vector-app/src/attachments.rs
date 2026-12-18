@@ -36,7 +36,7 @@ fn ext(att: &Attachment) -> String {
     att.extension.to_ascii_lowercase()
 }
 
-fn spoiler(att: &Attachment) -> bool {
+pub fn spoiler(att: &Attachment) -> bool {
     att.name.to_uppercase().starts_with("SPOILER_")
 }
 

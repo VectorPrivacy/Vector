@@ -52,6 +52,8 @@ pub struct Panes {
     pub start: Entity<Pane>,
     /// The phone's drawer over a channel: its slides move its last drawing.
     pub drawer: Entity<Pane>,
+    /// A Forum's feed.
+    pub forum: Entity<Pane>,
 }
 
 impl Panes {
@@ -75,6 +77,7 @@ impl Panes {
             settings: pane("settings"),
             start: pane("start"),
             drawer: pane("drawer"),
+            forum: pane("forum"),
         }
     }
 }

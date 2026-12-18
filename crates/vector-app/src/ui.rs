@@ -495,6 +495,7 @@ pub struct VectorApp {
     /// The last time the user touched Vector, for platforms that won't say when they're idle.
     last_input: web_time::Instant,
     pins: crate::pins::Pins,
+    forum: crate::forum::Forum,
     edit_history: Option<crate::edithistory::EditHistory>,
     reaction_tip: Option<crate::reactpop::Pop>,
     reaction_details: Option<crate::reactpop::Pop>,
@@ -608,6 +609,7 @@ enum MenuAct {
     },
     Copy(String),
     CopyLink(String),
+    Forum(forum_ops::Pick),
     /// A custom emoji's cached file and its name as copied.
     CopyEmoji(String, String),
     NotifyLevel(String, Option<&'static str>),
@@ -849,6 +851,8 @@ mod ui_scrollbar;
 mod ui_routing;
 #[path = "ui_pins.rs"]
 mod pins_ops;
+#[path = "ui_forum.rs"]
+mod forum_ops;
 #[path = "ui_perf.rs"]
 mod perf_ops;
 #[path = "ui_search.rs"]
@@ -1486,6 +1490,7 @@ impl VectorApp {
             window_active: true,
             last_input: web_time::Instant::now(),
             pins: Default::default(),
+            forum: crate::forum::Forum::new(),
             edit_history: None,
             reaction_tip: None,
             reaction_details: None,
@@ -2751,6 +2756,7 @@ impl VectorApp {
                 }
                 self.emoji_picker.update(cx, |_, cx| cx.notify());
             }
+            MenuAct::Forum(pick) => self.forum_pick(pick, window, cx),
             MenuAct::CopyLink(url) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
                 self.toast = Some((t::copied_link(), web_time::Instant::now()));
@@ -4020,7 +4026,8 @@ impl VectorApp {
             return;
         }
         self.unread_running = true;
-        let rx = backend::run(messaging::unread_counts());
+        let forums = self.store.borrow().forum_ids();
+        let rx = backend::run(messaging::unread_counts(forums));
         cx.spawn(async move |this, cx| {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
@@ -4775,6 +4782,10 @@ impl VectorApp {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
+                self.forum_message(&chat_id, cx);
+                if self.forum.post.as_deref() == Some(id.as_str()) && self.open.as_deref() == Some(chat_id.as_str()) {
+                    self.forum_back(cx);
+                }
                 if let Some(chat) = self.store.borrow_mut().chat_mut(&chat_id) {
                     chat.messages.retain(|m| m.id != id);
                 }
@@ -4824,6 +4835,7 @@ impl VectorApp {
                     }
                 }
                 let changed = msg.id.clone();
+                let threaded = msg.title.is_some() || msg.thread.is_some();
                 let arrives = name == "message_new"
                     && !msg.mine
                     && self.open.as_deref() == Some(chat_id.as_str())
@@ -4866,6 +4878,9 @@ impl VectorApp {
                 }
                 if known {
                     self.notify_chat(&chat_id, cx);
+                }
+                if threaded {
+                    self.forum_message(&chat_id, cx);
                 }
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
@@ -5094,6 +5109,7 @@ impl VectorApp {
                 }
             }
             "unread_counts_stale" => self.refresh_unread(cx),
+            "forum_post_changed" => self.forum_post_changed(&chat_id, cx),
             "chat_commands_updated" => self.on_commands_updated(&payload, cx),
             "sync_progress" => {
                 self.scoped = self.syncing;
@@ -5109,6 +5125,20 @@ impl VectorApp {
     }
 
     fn rebuild_rows(&mut self) -> usize {
+        if let Some(rows) = self.thread_rows() {
+            let store = self.store.borrow();
+            self.msg_index = Rc::new(
+                self.open.as_ref().and_then(|id| store.chat(id)).map(|c| c.messages.iter().enumerate().map(|(i, m)| (m.id.clone(), i)).collect()).unwrap_or_default(),
+            );
+            drop(store);
+            self.row_keys = self.keys_of(&rows);
+            self.rows = Rc::new(rows);
+            self.translate_auto_due = true;
+            return self.rows.len();
+        }
+        if self.forum.rows_ctx.tree.is_some() {
+            Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
+        }
         let names = self.command_names();
         let store = self.store.borrow();
         self.msg_index = Rc::new(
@@ -5459,6 +5489,7 @@ impl VectorApp {
         self.chip_passed.clear();
         self.close_popups(cx);
         self.pins_opened(cx);
+        self.forum_opened(switching, cx);
         window.focus(&self.input.read(cx).focus_handle(cx), cx);
         if let Some(shared) = self.shared.take() {
             self.attach_shared(shared, window, cx);
@@ -5471,12 +5502,18 @@ impl VectorApp {
         let chat_id = id.to_string();
         messaging::set_active_chat(Some(chat_id.clone()));
         let ready = self.media.borrow().linked_ready();
+        // A Forum is read post by post, never by opening it.
+        let posts = self.forum_mode().is_some();
         let rx = backend::run(async move {
             let views = messaging::message_views(chat_id.clone(), 200, 0).await;
             // Newest first: the page's newest message from someone else.
             let theirs = views.as_ref().ok().and_then(|v| v.iter().find(|m| !m.mine)).map(|m| m.id.clone());
             let (_, pics) = futures::join!(
-                messaging::mark_as_read(chat_id, theirs),
+                async {
+                    if !posts {
+                        messaging::mark_as_read(chat_id, theirs).await;
+                    }
+                },
                 async {
                     match &views {
                         Ok(v) => crate::media::held_linked(v, &ready).await,
@@ -5754,6 +5791,9 @@ impl VectorApp {
         }
         if let Some(wait) = self.opening.as_mut() {
             *wait = Some(id);
+            return;
+        }
+        if self.forum_jump(&id, cx) {
             return;
         }
         if let Some(ix) = self.row_of(&id) {
@@ -6100,6 +6140,7 @@ impl VectorApp {
             }
             Act::Bot(a) => self.on_bot(id, a, window, cx),
             Act::Rerun(name) => self.rerun_command(name, window, cx),
+            Act::Thread => self.open_post(id, cx),
             Act::Embed(a) => {
                 let clip = match &a {
                     crate::embeds::Act::Clip(cid, v) => Some((cid.clone(), matches!(v, crate::video::Act::Toggle))),
@@ -6344,7 +6385,8 @@ impl VectorApp {
                         Ok(false) => {
                             let _ = backend::run(async move {
                                 backend::actions::delete_failed(id).await?;
-                                messaging::send(chat, m.content, m.replied_to, None).await
+                                let thread = backend::community::Thread::of(&m);
+                                messaging::send(chat, m.content, m.replied_to, None, thread).await
                             });
                         }
                         Err(e) => {
@@ -7819,6 +7861,10 @@ impl VectorApp {
 
     fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(id) = self.open.clone() else { return };
+        if !matches!(self.mode, Mode::Edit { .. }) && !self.forum_send_ready(cx) {
+            self.input.update(cx, |i, cx| i.set_text(&text, cx));
+            return;
+        }
         // Notes to self are yours alone.
         if !std::mem::take(&mut self.secret_pass)
             && id.as_ref() != self.store.borrow().my_npub
@@ -7892,7 +7938,11 @@ impl VectorApp {
             };
             let before = unsent(&self.store.borrow(), &receiver);
             let words = text.clone();
-            let rx = backend::run(messaging::send(receiver.clone(), text, reply, bot));
+            let thread = self.thread_target(cx);
+            if matches!(thread, Some(backend::community::Thread::Post { .. })) {
+                self.forum_sent(cx);
+            }
+            let rx = backend::run(messaging::send(receiver.clone(), text, reply, bot, thread));
             cx.spawn(async move |this, cx| {
                 if let Ok(Err(e)) = rx.await {
                     log::warn!("send failed: {e}");
@@ -7913,6 +7963,7 @@ impl VectorApp {
             return;
         }
         // Fixtures: a local echo.
+        let thread = self.thread_target(cx);
         {
             let mut store = self.store.borrow_mut();
             let now = store.now_ms();
@@ -7922,7 +7973,7 @@ impl VectorApp {
             };
             let (text, colors) = vector_core::text_color::extract(&text);
             let addressed_bots = bot.into_iter().filter(|_| !id.starts_with("npub1")).collect();
-            let msg = Message {
+            let mut msg = Message {
                 addressed_bots,
                 id: format!("local-{now}-{}", chat.messages.len()),
                 content: text,
@@ -7933,9 +7984,24 @@ impl VectorApp {
                 npub: Some(me),
                 ..Default::default()
             };
+            let thread = thread.clone();
+            if let Some(t) = &thread {
+                t.dress(&mut msg);
+            }
             chat.last_read = msg.id.clone();
             chat.messages.push(msg);
             store.resort();
+        }
+        if let Some(t) = thread {
+            let posted = matches!(t, backend::community::Thread::Post { .. });
+            if posted {
+                self.forum_sent(cx);
+            }
+            self.load_feed(id.to_string(), cx);
+            if !posted {
+                self.refresh_rows(false);
+                return cx.notify();
+            }
         }
         self.drop_gap();
         self.refresh_rows(false);
@@ -11406,6 +11472,12 @@ impl VectorApp {
                 category: false,
             });
         }
+        let forum = self.store.borrow().community_of(&chat).and_then(|c| c.channel(&chat)).is_some_and(|ch| ch.is_forum());
+        if forum {
+            let chatty = self.forum.chat_view.contains(&chat);
+            items.push(if chatty { kit::MenuItem::new(t::forum_view_feed(), "list") } else { kit::MenuItem::new(t::forum_view_chat(), "chats") });
+            acts.push(MenuAct::Forum(forum_ops::Pick::ChatView(chat.clone(), !chatty)));
+        }
         let papered = self.store.borrow().chat(&chat).map(|c| !c.wallpaper_path.is_empty());
         if let Some(papered) = papered.filter(|_| self.store.borrow().community_of(&chat).is_none()) {
             items.push(kit::MenuItem::new(t::chat_menu_wallpaper_change(), "image"));
@@ -11876,6 +11948,7 @@ impl VectorApp {
         let invites = Rc::new(self.invite_previews.clone());
         let polls = Rc::new((self.poll_picks.clone(), self.poll_voting.clone(), self.game_joining.clone()));
         let bot_state = self.bot.clone();
+        let forum_rows = self.forum.rows_ctx.clone();
         let rules: Option<Rc<crate::mentions::Rules>> = store
             .community_of(&id)
             .map(|c| match store.mention_rules.get(&c.community_id) {
@@ -11967,6 +12040,7 @@ impl VectorApp {
                     bot: &bot_state,
                     game_joining: &polls.2,
                     translations: &translations,
+                    forum: &forum_rows,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });
@@ -12109,6 +12183,7 @@ impl VectorApp {
                         id.hash(&mut h);
                         (first, run, shown).hash(&mut h);
                         id.map(|id| ctx.translations.rev(id)).hash(&mut h);
+                        id.map(|id| (ctx.forum.counts.get(id), ctx.forum.tree.as_ref().map(|t| t.depth.get(id)))).hash(&mut h);
                         if let Some(m) = chat.messages.get(*index) {
                             for a in &m.attachments {
                                 ctx.translations.rev(&crate::translation::voice_key(&a.id)).hash(&mut h);
@@ -12254,7 +12329,8 @@ impl VectorApp {
     /// `onWindowResumed` and the scroll's own catch-up: the open chat, in front and at its newest,
     /// reads what arrived while the user was away or scrolled up.
     fn catch_up_read(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let pinned = self.gap.is_none() && self.timeline.is_following_tail();
+        // A Forum's posts are read one by one, as each opens.
+        let pinned = self.gap.is_none() && self.timeline.is_following_tail() && self.forum_mode().is_none();
         backend::notify::set_pinned(pinned);
         if !(self.live && pinned && window.is_window_active()) {
             return;
@@ -12381,6 +12457,18 @@ impl VectorApp {
         let paper = self.wallpaper.image(look.as_ref().map(|(k, _)| k));
         let shade = look.map_or(0., |(_, dim)| 1. - f32::from(dim) / 100.);
         let slim_com = channel.and_then(|_| store.community_of(&id)).filter(|_| self.is_slim);
+        let forum_mode = self.forum_mode();
+        let on_forum = self.on_forum_act(cx);
+        let post_bar = match (&forum_mode, channel) {
+            (Some(forum_ops::Mode::Post(post)), Some(ch)) => {
+                let entry = self.forum.feeds.get(ch.channel_id.as_str()).and_then(|f| f.posts.iter().find(|p| p.id == *post));
+                let held = store.chat(&id).and_then(|c| c.messages.iter().find(|m| m.id == *post));
+                let title = entry.map(|p| p.title.clone()).or_else(|| held.and_then(|m| m.title.clone())).unwrap_or_default();
+                let tags = entry.map(|p| p.tags.clone()).or_else(|| held.map(|m| m.forum_tags.clone())).unwrap_or_default();
+                Some(crate::forum::post_bar(store, ch, entry, &title, &tags, self.is_slim, &on_forum))
+            }
+            _ => None,
+        };
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
             crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), on_community).into_any_element()
         } else if let Some(ch) = channel {
@@ -12429,6 +12517,20 @@ impl VectorApp {
         };
         let messages = self.timeline_cached(id.clone(), staged_voice, cx);
         self.fit_composer(cx);
+        let forum_body = match (&forum_mode, channel) {
+            (Some(forum_ops::Mode::Feed), Some(ch)) => Some(self.forum_feed_cached(ch, cx)),
+            (Some(forum_ops::Mode::Compose), Some(ch)) => self.forum.compose.as_ref().map(|m| crate::forum::compose_view(m, ch, self.is_slim, &on_forum, cx)),
+            _ => None,
+        };
+        let forum_edit = self.forum.edit.as_ref().zip(channel).map(|(m, ch)| crate::forum::edit_view(m, ch, &on_forum, cx));
+        let lock = match (&forum_mode, channel) {
+            (Some(forum_ops::Mode::Post(post)), Some(ch)) => {
+                let entry = self.forum.feeds.get(ch.channel_id.as_str()).and_then(|f| f.posts.iter().find(|p| p.id == *post));
+                store.community_of(&id).filter(|c| c.dissolved).map(|_| t::compose_lock_dissolved()).or_else(|| crate::forum::comment_lock(store, ch, entry))
+            }
+            _ => lock,
+        };
+        let hide_composer = matches!(forum_mode, Some(forum_ops::Mode::Feed));
 
         let drawer_open = self.pins.open && self.pins.button(&id).is_some();
         let drawer = self
@@ -12485,6 +12587,7 @@ impl VectorApp {
                     .when(shade > 0., |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
             }))
             .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
+            .children(post_bar)
             // The chat's own ground under the stage, and the header's hairline below it.
             .children(stage.map(|s| {
                 div()
@@ -12505,10 +12608,11 @@ impl VectorApp {
                     })
                     .when(paper.is_none(), |d| d.bg(c(MESSAGES_BG)).children(crate::theme::chat_backdrop().map(|b| theme_backdrop(b, None))))
                     .when(alone.is_some(), |d| d.pt(px(top_pad)))
-                    .map(|d| match alone {
+                    .map(|d| match (forum_body, alone) {
+                        (Some(body), _) => d.child(body),
                         // Auto margins centre it until it no longer fits, then it scrolls from its top.
-                        Some(edge) => d.child(div().id("chat-start").size_full().flex().flex_col().overflow_y_scroll().child(div().my_auto().child(edge))),
-                        None => d.child(messages),
+                        (None, Some(edge)) => d.child(div().id("chat-start").size_full().flex().flex_col().overflow_y_scroll().child(div().my_auto().child(edge))),
+                        (None, None) => d.child(messages),
                     })
                     // `.fadeout-bottom-msgs`: rows dim into the composer over its last 8px, where
                     // its 40px of CSS run from 80%: the clear 32px above are left out, so nothing
@@ -12549,7 +12653,8 @@ impl VectorApp {
                     .children(drawer),
             )
             .children(preview_bar)
-            .child(composer(
+            .children(forum_edit)
+            .children((!hide_composer).then(|| composer(
                 self.input.clone(),
                 &self.mode,
                 staged_tray,
@@ -12610,7 +12715,7 @@ impl VectorApp {
                 lock.map(SharedString::from),
                 self.game_button(cx),
                 cx,
-            ))
+            )))
     }
 }
 
@@ -14059,6 +14164,10 @@ impl VectorApp {
     /// As [`Self::send_staged`], with words too long for a message riding first as a file.
     fn send_staged_with(&mut self, receiver: String, text: String, reply: String, words: Option<backend::outbox::Outgoing>, cx: &mut Context<Self>) {
         let now = web_time::Instant::now();
+        let thread = self.thread_target(cx);
+        if matches!(thread, Some(backend::community::Thread::Post { .. })) {
+            self.forum_sent(cx);
+        }
         let mut files: Vec<_> = words.into_iter().map(|o| (o, None)).collect();
         for s in self.staged.iter_mut().filter(|s| s.live()) {
             s.leaving = Some(now);
@@ -14081,7 +14190,7 @@ impl VectorApp {
                 out.push(o);
             }
             let paths: Vec<_> = out.iter().map(|o| o.path.clone()).collect();
-            let done = backend::run(backend::outbox::send(receiver, text, reply, out)).await;
+            let done = backend::run(backend::outbox::send(receiver, text, reply, out, thread)).await;
             for p in &paths {
                 backend::archive::forget(p);
             }
@@ -14178,6 +14287,10 @@ impl VectorApp {
         );
         // The preview's own compression serves only the default strip-and-compress send.
         let wait = compressed.clone().filter(|_| compress && !keep_metadata);
+        let thread = self.thread_target(cx);
+        if matches!(thread, Some(backend::community::Thread::Post { .. })) {
+            self.forum_sent(cx);
+        }
         cx.spawn(async move |this, cx| {
             let precompressed = match wait {
                 Some(w) => w.await,
@@ -14191,6 +14304,7 @@ impl VectorApp {
                 compress,
                 keep_metadata,
                 precompressed,
+                thread,
             ));
             let done = rx.await;
             backend::archive::forget(&path);
@@ -19082,7 +19196,7 @@ impl VectorApp {
             self.start_escape(window, cx);
             return true;
         }
-        false
+        self.forum_back(cx)
     }
 
     /// Leaves whatever fills the window, a clip or the call's picture, unless a layer above it
@@ -24875,7 +24989,7 @@ impl VectorApp {
         };
         self.rec.idle();
         cx.notify();
-        let rx = backend::run(messaging::send_voice(receiver.to_string(), reply));
+        let rx = backend::run(messaging::send_voice(receiver.to_string(), reply, self.thread_target(cx)));
         cx.spawn(async move |this, cx| {
             let err = match rx.await {
                 Ok(Ok(())) => return,
@@ -25074,6 +25188,22 @@ impl VectorApp {
 
     pub(crate) fn dev_open_channel(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.open_channel(id, window, cx);
+    }
+
+    /// `post:<id>` opens that post of the open Forum, `post:` its New Post pane, `post:edit:<channel>` the channel's settings.
+    pub(crate) fn dev_forum(&mut self, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ch) = rest.strip_prefix("edit:") {
+            let com = self.store.borrow().communities.iter().find(|c| c.channel(ch).is_some()).map(|c| c.community_id.clone());
+            if let Some(com) = com {
+                self.open_channel_editor(com, ch.to_string(), false, window, cx);
+            }
+        } else if rest.is_empty() {
+            self.forum_back(cx);
+            self.new_post(window, cx);
+        } else {
+            self.open_post(rest.to_string(), cx);
+        }
+        cx.notify();
     }
 
     pub(crate) fn dev_open_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {

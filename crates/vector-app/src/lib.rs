@@ -41,6 +41,7 @@ mod pings;
 mod presence;
 mod listening;
 mod pins;
+mod forum;
 mod search;
 mod pickers;
 mod picked;

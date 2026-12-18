@@ -281,6 +281,8 @@ fn icon(path: &'static str, size: f32, color: gpui::Hsla) -> gpui::Svg {
 fn channel_glyph(ch: &Channel) -> &'static str {
     if ch.is_voice() {
         "icons/volume-max.svg"
+    } else if ch.is_forum() {
+        "ui/forum.svg"
     } else if ch.private {
         "icons/locked.svg"
     } else {
@@ -1083,7 +1085,7 @@ pub fn slim_header(
                                 .text_size(px(18.72))
                                 .line_height(px(24.))
                                 .text_color(c(TEXT))
-                                .child(if ch.is_voice() { ch.name.clone() } else { format!("#{}", ch.name) }),
+                                .child(if ch.is_voice() || ch.is_forum() { ch.name.clone() } else { format!("#{}", ch.name) }),
                         ),
                 )
                 .children(topic.map(|t| {

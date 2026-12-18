@@ -97,9 +97,9 @@ async fn mark_read(chat_id: String) -> bool {
 
 async fn reply(chat_id: String, text: String) -> Result<String, String> {
     if chat_id.starts_with("npub1") {
-        super::messaging::send(chat_id, text, String::new(), None).await?;
+        super::messaging::send(chat_id, text, String::new(), None, None).await?;
     } else {
-        super::community::send(chat_id.clone(), text, String::new(), None).await?;
+        super::community::send(chat_id.clone(), text, String::new(), None, None).await?;
         mark_read(chat_id).await;
     }
     Ok(String::new())
@@ -325,7 +325,12 @@ pub async fn community(chat_id: &str, msg: &Message) {
     let Some(community_id) = db::community::community_id_for_channel(chat_id).ok().flatten() else {
         return;
     };
-    if VectorCore.post_silenced(&community_id, chat_id, sender_npub) {
+    let silenced = if msg.thread.is_some() {
+        VectorCore.channel_comment_denied(&community_id, chat_id, &[sender_npub.to_string()]).is_ok_and(|d| !d.is_empty())
+    } else {
+        VectorCore.post_silenced(&community_id, chat_id, sender_npub)
+    };
+    if silenced {
         return;
     }
     let everyone = msg.mentions_everyone()
@@ -334,10 +339,15 @@ pub async fn community(chat_id: &str, msg: &Message) {
             .member_has_permission(&community_id, sender_npub, vector_core::community::roles::Permissions::MENTION_EVERYONE)
             .unwrap_or(false);
     let role = VectorCore.role_mentions_ping_me(&community_id, sender_npub, &msg.content, &msg.role_mentions);
+    let notice = vector_core::community::forum::comment_notice(chat_id, msg);
+    if notice == Some(vector_core::community::forum::CommentNotice::Silent) {
+        return;
+    }
+    let thread_ping = notice == Some(vector_core::community::forum::CommentNotice::Ping);
     let reply = !msg.replied_to.is_empty() && db::events::is_own_event(&msg.replied_to);
     let class = if everyone {
         MessageClass::Everyone
-    } else if msg.mentions_me() || reply || role {
+    } else if msg.mentions_me() || reply || role || thread_ping {
         MessageClass::Mention
     } else {
         MessageClass::Normal

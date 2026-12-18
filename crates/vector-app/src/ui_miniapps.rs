@@ -724,6 +724,7 @@ impl VectorApp {
                 false,
                 false,
                 None,
+                None,
             )),
             // A kept app has no file name of its own: it goes out under the app's.
             MediaRef::Held(hash) => {
@@ -822,7 +823,7 @@ impl VectorApp {
     fn ask_to_join(&mut self, npub: String, game: String, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.store.borrow().name(&npub);
         self.open_chat(npub.clone().into(), window, cx);
-        let rx = backend::run(backend::messaging::send(npub, t::miniapp_ask_to_join(game).to_string(), String::new(), None));
+        let rx = backend::run(backend::messaging::send(npub, t::miniapp_ask_to_join(game).to_string(), String::new(), None, None));
         cx.spawn(async move |this, cx| {
             let sent = rx.await.unwrap_or_else(|_| Err(String::new()));
             this.update(cx, |this, cx| match sent {

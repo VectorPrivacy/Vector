@@ -82,6 +82,20 @@ struct Fixtures {
     /// NIP-11 names, icons and AUTH by relay URL, as `get_relay_info` answers.
     #[serde(default)]
     relay_info: HashMap<String, serde_json::Value>,
+    /// A Forum channel, its chat, locks and unread posts, which VECTOR_FORUM=1 adds.
+    #[serde(default)]
+    forum_demo: Option<ForumDemo>,
+}
+
+#[derive(Deserialize)]
+struct ForumDemo {
+    community: String,
+    channel: Channel,
+    chat: SerializableChat,
+    #[serde(default)]
+    locks: HashMap<String, String>,
+    #[serde(default)]
+    unread: HashSet<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -199,6 +213,33 @@ pub struct Channel {
     pub timer: Option<u64>,
     /// Its own timer: `None` inherits the Category's, `Some(0)` keeps forever.
     pub own_timer: Option<u64>,
+    /// A Forum's tags, required tag, default order and auto-lock.
+    pub forum: ForumMeta,
+    /// This account locks, retitles and retags others' posts here.
+    pub manage_threads: bool,
+    #[serde(default = "yes")]
+    pub can_comment: bool,
+}
+
+/// `ForumSettings` as `list_communities` carries it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ForumMeta {
+    pub tags: Vec<vector_core::community::forum::ForumTag>,
+    pub require_tag: bool,
+    /// `active` or `newest`.
+    pub sort: String,
+    pub autolock_secs: u64,
+}
+
+impl ForumMeta {
+    pub fn tag(&self, id: &str) -> Option<&vector_core::community::forum::ForumTag> {
+        self.tags.iter().find(|t| t.id == id)
+    }
+
+    pub fn newest(&self) -> bool {
+        self.sort == "newest"
+    }
 }
 
 /// Why a post collapses to a one-line placeholder.
@@ -236,6 +277,10 @@ fn yes() -> bool {
 impl Channel {
     pub fn is_voice(&self) -> bool {
         self.view == "voice"
+    }
+
+    pub fn is_forum(&self) -> bool {
+        self.view == "forum"
     }
 
     /// Listed: a private channel only with its current key, and only with View.
@@ -456,6 +501,10 @@ pub struct Store {
     pub players_off: bool,
     /// Channels whose start was reached but whose oldest epochs this account never held.
     pub history_limited: std::collections::HashSet<String>,
+    /// Fixtures: each locked Forum post's locker (empty for an auto-lock).
+    pub forum_locks: HashMap<String, String>,
+    /// Fixtures: Forum posts with unread activity.
+    pub forum_unread: HashSet<String>,
     /// Why YouTube refused to play a card's video here, by message: it then opens on YouTube.
     pub player_refused: HashMap<String, String>,
     /// Where each chat, community and channel sits, rebuilt after a change to its list.
@@ -563,6 +612,13 @@ impl Store {
             None => ChatlistDemo::default(),
         };
         let mut chats = f.chats;
+        let forum = f.forum_demo.take().filter(|_| std::env::var_os("VECTOR_FORUM").is_some());
+        if let Some(demo) = &forum {
+            chats.push(demo.chat.clone());
+            if let Some(c) = f.communities.iter_mut().find(|c| c.community_id == demo.community) {
+                c.channels.push(demo.channel.clone());
+            }
+        }
         // VECTOR_REQUESTS=<n>: the last n chats lose our side, so they wait under Requests.
         let requests = std::env::var("VECTOR_REQUESTS")
             .ok()
@@ -686,6 +742,8 @@ impl Store {
             rail: Default::default(),
             players_off: std::env::var_os("VECTOR_PLAYERS").is_none(),
             history_limited: Default::default(),
+            forum_locks: HashMap::new(),
+            forum_unread: HashSet::new(),
             player_refused: HashMap::new(),
             lookup: Lookup::default(),
             // Fixtures: VECTOR_STREAMER=1 goes live under the mock's seed.
@@ -701,6 +759,10 @@ impl Store {
                 st
             },
         };
+        if let Some(demo) = forum {
+            store.forum_locks = demo.locks;
+            store.forum_unread = demo.unread;
+        }
         // Fixtures: VECTOR_SYSTEM=1 puts one line of each kind at the end of the first chat.
         if std::env::var_os("VECTOR_SYSTEM").is_some()
             && let Some(chat) = store.chats.first()
@@ -772,6 +834,8 @@ impl Store {
             streamer: Default::default(),
             players_off: false,
             history_limited: Default::default(),
+            forum_locks: HashMap::new(),
+            forum_unread: HashSet::new(),
             player_refused: HashMap::new(),
             lookup: Lookup::default(),
             pinned: Vec::new(),
@@ -781,6 +845,11 @@ impl Store {
     }
 
     /// `computeRowUnreadCount`: a muted chat or channel never counts as unread.
+    /// Every Forum Channel's id.
+    pub fn forum_ids(&self) -> Vec<String> {
+        self.communities.iter().flat_map(|c| c.channels.iter()).filter(|ch| ch.is_forum()).map(|ch| ch.channel_id.clone()).collect()
+    }
+
     pub fn unread_count(&self, chat: &SerializableChat) -> usize {
         if chat.muted {
             return 0;

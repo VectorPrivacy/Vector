@@ -105,6 +105,8 @@ pub enum Act {
     Rerun(String),
     /// A past payment's bubble: the retired wallet's key export.
     OldWallet,
+    /// A titled post's comments button: its page.
+    Thread,
     /// A poll's answer tapped, by index, and whether the poll takes several.
     PollPick(usize, bool),
     /// A poll's Vote pressed.
@@ -251,6 +253,7 @@ pub struct Ctx<'a> {
     /// Game invites whose Join is underway.
     pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
+    pub forum: &'a crate::forum::RowCtx,
 }
 
 /// The open chat's message `id`.
@@ -370,7 +373,10 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     let revealed = ctx.store.revealed_as(ctx.chat, m);
     // A shown blocked post dims what it says; its author reads as it did collapsed.
     let dim = |d: gpui::Div| d.when(matches!(revealed, Some(data::Hidden::Blocked | data::Hidden::Unauthorized)), |d| d.opacity(0.4));
-    let quote = (!m.replied_to.is_empty() && hidden.is_none())
+    let tree = ctx.forum.tree.as_ref();
+    // In a post's tree a comment sits under what it answers, which says it without a quote.
+    let nested = tree.is_some_and(|t| m.replied_to == t.post || t.depth.contains_key(&m.replied_to));
+    let quote = (!m.replied_to.is_empty() && hidden.is_none() && !nested)
         .then(|| reply_quote(ctx, m))
         .flatten();
     let has_quote = quote.is_some();
@@ -519,7 +525,7 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     body = body.child(
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
-            .children(m.title.as_deref().map(|t| {
+            .children(m.title.as_deref().filter(|_| tree.is_none_or(|t| t.post != m.id)).map(|t| {
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_size(crate::scale::chat_px(16.))
@@ -599,6 +605,11 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     if let Some(r) = reactions(ctx, m) {
         body = body.child(dim(div()).child(r));
     }
+    if tree.is_none() && m.title.is_some() && m.thread.is_none() {
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        let count = ctx.forum.counts.get(&m.id).copied().unwrap_or_else(|| ctx.chat.messages.iter().filter(|c| c.thread.as_deref() == Some(m.id.as_str())).count() as u32);
+        body = body.child(crate::forum::comments_button(&m.id, count, Rc::new(move |w, cx| act(&id, Act::Thread, w, cx))));
+    }
     row_shell(ctx, m, gap, gutter, body, pinged, replying, failed, hovered, first)
 }
 
@@ -643,6 +654,8 @@ fn row_shell(
 ) -> AnyElement {
     let group: SharedString = format!("dmsg-{}", m.id).into();
     let swiped = ctx.swiped.filter(|(id, _)| *id == m.id).map(|(_, s)| s);
+    let depth = ctx.forum.tree.as_ref().and_then(|t| t.depth.get(&m.id)).copied().unwrap_or(0).min(crate::forum::MAX_DEPTH);
+    let indent = crate::forum::indent(depth);
     // The swipe is followed by what stays put, as the row slides out from under the finger.
     div()
         .id(SharedString::from(format!("{}-swipe", m.id)))
@@ -680,9 +693,10 @@ fn row_shell(
                 })
                 .flex()
                 .items_start()
-                .pl(px(12.))
+                .pl(px(12. + indent))
                 .pr(px(12.))
                 .pb(px(2.))
+                .children((depth > 0).then(|| crate::forum::guides(depth)))
                 .border_l(px(3.))
                 .border_color(gpui::transparent_black())
                 .font_family(RUBIK)

@@ -5006,5 +5006,420 @@
    "icon": null,
    "auth": false
   }
+ },
+ "forum_demo": {
+  "community": "ca848c275e2117470342c641ada0ae4639dd0472ab4a5ec654a189bf1f689087",
+  "channel": {
+   "channel_id": "8cbe7a6c9715f5e2e8ecca16af7ea432b7daf8e3aae2187d9fd54f08ed5c15ae",
+   "name": "feedback",
+   "private": false,
+   "readable": true,
+   "category_id": null,
+   "topic": "Bugs, ideas and questions about Vector.",
+   "view": "forum",
+   "my_permissions": null,
+   "restricted": false,
+   "can_post": true,
+   "public_until": null,
+   "forum": {
+    "tags": [
+     {
+      "id": "a1b2c3d4",
+      "name": "Bug",
+      "emoji": "🐛",
+      "moderated": false
+     },
+     {
+      "id": "b2c3d4e5",
+      "name": "Idea",
+      "emoji": "💡",
+      "moderated": false
+     },
+     {
+      "id": "c3d4e5f6",
+      "name": "Question",
+      "emoji": "❓",
+      "moderated": false
+     },
+     {
+      "id": "d4e5f6a7",
+      "name": "Showcase",
+      "emoji": "🎨",
+      "moderated": false
+     },
+     {
+      "id": "e5f6a7b8",
+      "name": "Announcement",
+      "emoji": "📣",
+      "moderated": true
+     }
+    ],
+    "require_tag": true,
+    "sort": "active",
+    "autolock_secs": 2592000
+   },
+   "manage_threads": true,
+   "can_comment": true
+  },
+  "chat": {
+   "id": "8cbe7a6c9715f5e2e8ecca16af7ea432b7daf8e3aae2187d9fd54f08ed5c15ae",
+   "chat_type": "Community",
+   "participants": [],
+   "last_read": "",
+   "unread_from": "",
+   "created_at": 1791770400,
+   "metadata": {
+    "custom_fields": {
+     "community_id": "ca848c275e2117470342c641ada0ae4639dd0472ab4a5ec654a189bf1f689087",
+     "name": "Vector Devs",
+     "owner_npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+     "is_owner": "true",
+     "channel_name": "feedback"
+    }
+   },
+   "muted": false,
+   "notify": 2,
+   "everyone_pings": true,
+   "community_muted": false,
+   "messages": [
+    {
+     "id": "03fceab82a3a080e2abb5405cb935d71cca0e6705252805c76121a8e8f1710cf",
+     "content": "Could we get scheduled messages? Something like send at 9am tomorrow.",
+     "replied_to": "",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1792634400000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1v84qsqlcs56j8dmh6s22eccnpn2d87fdutxhl7rftseh67wzamhqfv9ft6",
+     "edited": false,
+     "title": "Scheduled messages",
+     "forum_tags": [
+      "b2c3d4e5"
+     ]
+    },
+    {
+     "id": "6cd4ac3efe745fe03683eda9f56179a204bc5de3b28656e71833c01e28cef51b",
+     "content": "Is there a way to move my account between devices without re-syncing everything?",
+     "replied_to": "",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1793584800000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1sxmr0k8u6trd5c6eu6trzyapzux7090ykujmsng7pdx0m8k93n5sd02fwn",
+     "edited": false,
+     "title": "Moving an account to a new phone",
+     "forum_tags": [
+      "c3d4e5f6"
+     ]
+    },
+    {
+     "id": "9f743fc12fdcb994a9a7f1c55a41a53d997695767c9d8c862c5be2bd32758aa6",
+     "content": "Export your key from Settings, then log in on the new phone.",
+     "replied_to": "6cd4ac3efe745fe03683eda9f56179a204bc5de3b28656e71833c01e28cef51b",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1793671200000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub190vqdjtlpcq27xslcveglfmr4ynfwg7gmw86cnun4acakxrdd6gqnp929a",
+     "edited": false,
+     "thread": "6cd4ac3efe745fe03683eda9f56179a204bc5de3b28656e71833c01e28cef51b"
+    },
+    {
+     "id": "95b7d19c0c8665851507f2e150dde30ff2ccad7b75fd9ee51f930fc19b8b897e",
+     "content": "That worked, thanks.",
+     "replied_to": "9f743fc12fdcb994a9a7f1c55a41a53d997695767c9d8c862c5be2bd32758aa6",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1793674800000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1sxmr0k8u6trd5c6eu6trzyapzux7090ykujmsng7pdx0m8k93n5sd02fwn",
+     "edited": false,
+     "thread": "6cd4ac3efe745fe03683eda9f56179a204bc5de3b28656e71833c01e28cef51b"
+    },
+    {
+     "id": "9514e6c6cad1279cd271a77d380d1f976b49c44a6b63c34e71b5103f107057e7",
+     "content": "Vector 1.0 lands next week. Forums, voice channels, and a faster timeline. Thanks to everyone who tested!",
+     "replied_to": "",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1793930400000,
+     "pending": false,
+     "failed": false,
+     "mine": true,
+     "npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+     "edited": false,
+     "title": "Vector 1.0 release plan",
+     "forum_tags": [
+      "e5f6a7b8"
+     ]
+    },
+    {
+     "id": "4ae6beb92bcf88e1268c5ff71430ed0f4058c2589cc5ddf1b668de0585dc062e",
+     "content": "Huge! Will forums work on Vector Web too?",
+     "replied_to": "9514e6c6cad1279cd271a77d380d1f976b49c44a6b63c34e71b5103f107057e7",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794016800000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1wajx7kj0x9nxxa38405e3eapgu87wtvtgv8svld04p3x8u0j872qnta00x",
+     "edited": false,
+     "thread": "9514e6c6cad1279cd271a77d380d1f976b49c44a6b63c34e71b5103f107057e7"
+    },
+    {
+     "id": "765e8612132f95a5203d0cb52d92a5cecec8faf20a657ca0359231c793979b6b",
+     "content": "Yes, same code everywhere.",
+     "replied_to": "4ae6beb92bcf88e1268c5ff71430ed0f4058c2589cc5ddf1b668de0585dc062e",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794020400000,
+     "pending": false,
+     "failed": false,
+     "mine": true,
+     "npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+     "edited": false,
+     "thread": "9514e6c6cad1279cd271a77d380d1f976b49c44a6b63c34e71b5103f107057e7"
+    },
+    {
+     "id": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
+     "content": "The emoji picker jumps a whole row when you scroll fast on Android. Happens on a Pixel 8, reproducible every time.",
+     "replied_to": "",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794103200000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub190vqdjtlpcq27xslcveglfmr4ynfwg7gmw86cnun4acakxrdd6gqnp929a",
+     "edited": false,
+     "title": "Emoji picker jumps while scrolling",
+     "forum_tags": [
+      "a1b2c3d4"
+     ]
+    },
+    {
+     "id": "49ac29ad5092c60fc43a150f844352c20892663416eaffe8df0f1a5eff34c8c7",
+     "content": "Same here on a Galaxy S23.",
+     "replied_to": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794110400000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1sxmr0k8u6trd5c6eu6trzyapzux7090ykujmsng7pdx0m8k93n5sd02fwn",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "d89948642c94636434c8057cbfe98908c875e94d6460dcf857101134b9920d2b",
+     "content": "Good to know it isn't just Pixels. Which Android version?",
+     "replied_to": "49ac29ad5092c60fc43a150f844352c20892663416eaffe8df0f1a5eff34c8c7",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794114000000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub190vqdjtlpcq27xslcveglfmr4ynfwg7gmw86cnun4acakxrdd6gqnp929a",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "bc813303c90a18ff256227c9768e79501fa13962b12be298f510d1f19b8032d0",
+     "content": "Android 15.",
+     "replied_to": "d89948642c94636434c8057cbfe98908c875e94d6460dcf857101134b9920d2b",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794117600000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1sxmr0k8u6trd5c6eu6trzyapzux7090ykujmsng7pdx0m8k93n5sd02fwn",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b",
+     "content": "A quick look at the new dark palette and the rounded avatars. Feedback welcome!",
+     "replied_to": "",
+     "preview_metadata": null,
+     "attachments": [
+      {
+       "id": "c13ded9da58ea1a1d6f633ad72640cd3d0a56140a38c8aadeee29278d9d077fe",
+       "key": "",
+       "nonce": "",
+       "extension": "png",
+       "name": "",
+       "url": "https://example.invalid/m1",
+       "path": "media/photo.png",
+       "size": 120000,
+       "img_meta": {
+        "thumbhash": "U(^ /twg4<&F@NQS~xhD@CSA",
+        "width": 1600,
+        "height": 1000
+       },
+       "downloading": false,
+       "downloaded": true
+      },
+      {
+       "id": "108374baa1bfd6819b67b12c62e903dff8d5e141c89777b4268e97016d010b0a",
+       "key": "",
+       "nonce": "",
+       "extension": "png",
+       "name": "",
+       "url": "https://example.invalid/m2",
+       "path": "media/portrait.png",
+       "size": 120000,
+       "img_meta": {
+        "thumbhash": "",
+        "width": 700,
+        "height": 1000
+       },
+       "downloading": false,
+       "downloaded": true
+      },
+      {
+       "id": "4092446dfbef316c4acb10149d1e03a30468f933f7c9d4baf18a8d4e97e427be",
+       "key": "",
+       "nonce": "",
+       "extension": "png",
+       "name": "",
+       "url": "https://example.invalid/m3",
+       "path": "media/cover.png",
+       "size": 120000,
+       "img_meta": {
+        "thumbhash": "",
+        "width": 300,
+        "height": 300
+       },
+       "downloading": false,
+       "downloaded": true
+      }
+     ],
+     "reactions": [],
+     "at": 1794189600000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1fsndjp6vylvfahjeyuxq4s2tw8s8rv2j89ge7a28fvhnhf35s86sg3uctf",
+     "edited": false,
+     "title": "New theme mockups",
+     "forum_tags": [
+      "d4e5f6a7",
+      "b2c3d4e5"
+     ]
+    },
+    {
+     "id": "86cd7eb2401b13ce612e5bd4bfd69d174ada2d931e4be15680dd3c94d3f5d251",
+     "content": "Found it: the row height is measured before the emoji font loads. Fix is in review.",
+     "replied_to": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [
+      {
+       "id": "b212f34d2a70203f2c11dc6db2fa681a410afd02532ff81e43cd9074d53bdb2f",
+       "reference_id": "86cd7eb2401b13ce612e5bd4bfd69d174ada2d931e4be15680dd3c94d3f5d251",
+       "author_id": "npub190vqdjtlpcq27xslcveglfmr4ynfwg7gmw86cnun4acakxrdd6gqnp929a",
+       "emoji": "🎉"
+      }
+     ],
+     "at": 1794189600000,
+     "pending": false,
+     "failed": false,
+     "mine": true,
+     "npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "21a9ad9fda4d24c73b58a34b87446eb569695bb5e3c3fd0af9ffaf7c1c886f71",
+     "content": "Love the second one.",
+     "replied_to": "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794196800000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1uqg0688p4nqh8ca5sddhvd0c63sq6a6gdygz4k6uk76a0z2kfxaqmmg7t4",
+     "edited": false,
+     "thread": "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b"
+    },
+    {
+     "id": "e0a2d33b3f452319a897ace2fd945a43272ca0d3f50ee9ff4e8d62ed9477bf7d",
+     "content": "Confirmed fixed on the nightly, thank you!",
+     "replied_to": "86cd7eb2401b13ce612e5bd4bfd69d174ada2d931e4be15680dd3c94d3f5d251",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794276000000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1fsndjp6vylvfahjeyuxq4s2tw8s8rv2j89ge7a28fvhnhf35s86sg3uctf",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "feddcc53b19827978d3b189f7fd1d286c130e84e84659f5e4326897594982731",
+     "content": "Does it also fix the GIF tab?",
+     "replied_to": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794344400000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub10j7vkrzv4t0elnd4rmj902pge3e2gkresvd4h9u2ut3valzyjuzsz7ad26",
+     "edited": false,
+     "thread": "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4"
+    },
+    {
+     "id": "b926e02ac6c175d5978e6695953d995dd545d63d15d06d01d94008f7f4cbb079",
+     "content": "The rounded avatars look great.",
+     "replied_to": "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b",
+     "preview_metadata": null,
+     "attachments": [],
+     "reactions": [],
+     "at": 1794360600000,
+     "pending": false,
+     "failed": false,
+     "mine": false,
+     "npub": "npub1v84qsqlcs56j8dmh6s22eccnpn2d87fdutxhl7rftseh67wzamhqfv9ft6",
+     "edited": false,
+     "thread": "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b"
+    }
+   ]
+  },
+  "locks": {
+   "6cd4ac3efe745fe03683eda9f56179a204bc5de3b28656e71833c01e28cef51b": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4"
+  },
+  "unread": [
+   "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
+   "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b"
+  ]
  }
 }

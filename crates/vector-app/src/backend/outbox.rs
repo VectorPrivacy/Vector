@@ -25,12 +25,12 @@ pub struct Outgoing {
 }
 
 /// Send `content` with `files` to a DM or a channel.
-pub async fn send(receiver: String, content: String, replied_to: String, files: Vec<Outgoing>) -> Result<(), String> {
+pub async fn send(receiver: String, content: String, replied_to: String, files: Vec<Outgoing>, thread: Option<super::community::Thread>) -> Result<(), String> {
     let dm = receiver.starts_with("npub1");
     // A lone file with no words keeps the kind 15 every NIP-17 client reads.
     if dm && files.len() == 1 && content.trim().is_empty() {
         let f = files.into_iter().next().expect("one file");
-        return super::messaging::send_file(receiver, replied_to, f.path, f.name, f.compress, f.keep_metadata, f.precompressed).await;
+        return super::messaging::send_file(receiver, replied_to, f.path, f.name, f.compress, f.keep_metadata, f.precompressed, None).await;
     }
     let prepared = futures::future::try_join_all(
         files
@@ -41,7 +41,7 @@ pub async fn send(receiver: String, content: String, replied_to: String, files: 
     if dm {
         dispatch_dm(receiver, content, replied_to, prepared).await
     } else {
-        community_files::dispatch(receiver, content, replied_to, prepared).await.map(|_| ())
+        community_files::dispatch(receiver, content, replied_to, prepared, thread).await.map(|_| ())
     }
 }
 

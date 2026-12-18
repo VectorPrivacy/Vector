@@ -154,9 +154,9 @@ impl SendCallback for Callback {
 
 /// Send `content` to a DM; `replied_to` quotes a message when not empty.
 /// `bot` names the bot a `/` command is for; only a Community message carries the tag.
-pub async fn send(receiver: String, content: String, replied_to: String, bot: Option<String>) -> Result<(), String> {
+pub async fn send(receiver: String, content: String, replied_to: String, bot: Option<String>, thread: Option<super::community::Thread>) -> Result<(), String> {
     if !receiver.starts_with("npub1") {
-        return super::community::send(receiver, content, replied_to, bot).await;
+        return super::community::send(receiver, content, replied_to, bot, thread).await;
     }
     let config = SendConfig {
         expiration: vector_core::self_destruct::resolve_send_expiry(&receiver),
@@ -246,8 +246,15 @@ pub async fn mark_caught_up(chat_id: String) -> bool {
 }
 
 /// Unread counts per chat, from the database: boot holds only each chat's last message.
-pub async fn unread_counts() -> HashMap<String, u32> {
-    let counts = db::events::unread_counts().await.unwrap_or_default();
+/// A Forum in `forums` counts its posts with unread activity, not its messages.
+pub async fn unread_counts(forums: Vec<String>) -> HashMap<String, u32> {
+    let mut counts = db::events::unread_counts().await.unwrap_or_default();
+    for f in &forums {
+        if counts.get(f).is_some_and(|n| *n > 0) {
+            let posts = db::threads::forum_posts(f).unwrap_or_default();
+            counts.insert(f.clone(), posts.iter().filter(|p| p.unread && p.follow != Some(false)).count() as u32);
+        }
+    }
     let state = STATE.lock().await;
     state
         .chats
@@ -287,6 +294,7 @@ pub async fn send_file(
     compress: bool,
     keep_metadata: bool,
     precompressed: Option<crate::message::types::CachedCompressedImage>,
+    thread: Option<super::community::Thread>,
 ) -> Result<(), String> {
     if !receiver.starts_with("npub1") {
         return super::community_files::send_file(
@@ -298,6 +306,7 @@ pub async fn send_file(
             keep_metadata,
             replied_to,
             precompressed,
+            thread,
         )
         .await
         .map(|_| ());
@@ -462,7 +471,7 @@ pub async fn messages_around(
 }
 
 /// The stopped recording, encoded once and sent as a nameless `.wav`.
-pub async fn send_voice(receiver: String, replied_to: String) -> Result<(), String> {
+pub async fn send_voice(receiver: String, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let pending = vector_media::voice::AudioRecorder::global()
         .take_pending()
         .ok_or("No pending recording")?; // i18n-exempt: developer error
@@ -474,7 +483,7 @@ pub async fn send_voice(receiver: String, replied_to: String) -> Result<(), Stri
     #[cfg(target_family = "wasm")]
     let wav = pending.encode_wav()?;
     if !receiver.starts_with("npub1") {
-        return super::community_files::send_voice(receiver, wav, replied_to).await;
+        return super::community_files::send_voice(receiver, wav, replied_to, thread).await;
     }
     let reply = (!replied_to.is_empty()).then_some(replied_to.as_str());
     let config = file_send_config(&receiver);

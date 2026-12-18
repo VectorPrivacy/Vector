@@ -38,22 +38,23 @@ pub async fn send_file(
     keep_metadata: bool,
     replied_to: String,
     precompressed: Option<CachedCompressedImage>,
+    thread: Option<super::community::Thread>,
 ) -> Result<Option<String>, String> {
     let prepared = prepare(&path, &name_override, compress, keep_metadata, precompressed).await?;
-    dispatch(channel, content, replied_to, vec![prepared]).await
+    dispatch(channel, content, replied_to, vec![prepared], thread).await
 }
 
 /// Bytes in hand sent as they are, under `name`.
 pub async fn send_bytes(channel: String, bytes: Vec<u8>, name: String) -> Result<(), String> {
     let prepared = prepare_bytes(bytes, &name, false, false, None).await?;
-    dispatch(channel, String::new(), String::new(), vec![prepared]).await.map(|_| ())
+    dispatch(channel, String::new(), String::new(), vec![prepared], None).await.map(|_| ())
 }
 
 /// A voice note: a nameless WAV, which members draw as a waveform.
-pub async fn send_voice(channel: String, wav: Vec<u8>, replied_to: String) -> Result<(), String> {
+pub async fn send_voice(channel: String, wav: Vec<u8>, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let mut prepared = prepare_bytes(wav, "voice-message.wav", false, false, None).await?;
     prepared.attachment.name = String::new();
-    dispatch(channel, String::new(), replied_to, vec![prepared]).await.map(|_| ())
+    dispatch(channel, String::new(), replied_to, vec![prepared], thread).await.map(|_| ())
 }
 
 pub(super) async fn prepare(
@@ -254,6 +255,7 @@ pub(super) async fn dispatch(
     content: String,
     replied_to: String,
     prepared: Vec<Prepared>,
+    thread: Option<super::community::Thread>,
 ) -> Result<Option<String>, String> {
     vector_core::db::scoped(async move {
         let reply = (!replied_to.is_empty()).then_some(replied_to);
@@ -271,12 +273,7 @@ pub(super) async fn dispatch(
         }
 
         let ms = vector_core::clock::now_ms();
-        // device-clock: a local id, never compared with a time.
-        let nanos = web_time::SystemTime::now()
-            .duration_since(web_time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let pending_id = format!("pending-{nanos}");
+        let pending_id = super::community::pending_id();
         let emoji_tags = vector_core::emoji_packs::resolve_outbound_emoji_tags(&content);
         let self_destruct = vector_core::self_destruct::channel_duration_secs(&community, &ch, &channel);
         let mut pending = Message {
@@ -293,6 +290,9 @@ pub(super) async fn dispatch(
             expiration: None,
             ..Default::default()
         };
+        if let Some(t) = &thread {
+            t.dress(&mut pending);
+        }
         let _ = vector_core::db::events::populate_reply_context(&mut pending).await;
         vector_core::state::STATE.lock().await.add_message_to_chat(&channel, &pending);
         Callback.on_pending(&channel, &pending);
@@ -323,11 +323,13 @@ pub(super) async fn dispatch(
         if let Some(exp) = self_destruct.and_then(vector_core::self_destruct::expiry_after) {
             tags.push(nostr_sdk::prelude::Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(exp)));
         }
-        let transport = LiveTransport::with_timeout(Duration::from_secs(12));
-        let sent = vector_core::community::v2::service::try_send_chat_message(
-            &transport, &community, &ch, &content, quote_ref, &emoji, tags,
-        )
-        .await;
+        let sent = match &thread {
+            Some(t) => t.publish(&community, &ch, &content, reply.as_deref(), &emoji, tags, vector_core::clock::now_ms()).await,
+            None => {
+                let transport = LiveTransport::with_timeout(Duration::from_secs(12));
+                vector_core::community::v2::service::try_send_chat_message(&transport, &community, &ch, &content, quote_ref, &emoji, tags).await
+            }
+        };
         match sent {
             Ok(real_id) => {
                 let echoed = {
@@ -576,7 +578,8 @@ pub async fn retry(message_id: String) -> Result<bool, String> {
             prepared.push(stage(source, plain_len, att.id.clone(), att.extension.clone(), att.name.clone(), att.img_meta.clone()));
         }
         super::actions::remove_failed(&message_id, false).await?;
-        dispatch(channel, msg.content, msg.replied_to, prepared).await?;
+        let thread = super::community::Thread::of(&msg);
+        dispatch(channel, msg.content, msg.replied_to, prepared, thread).await?;
         Ok(true)
     })
     .await
