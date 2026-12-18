@@ -1836,7 +1836,7 @@ pub fn decode_gif_cover(bytes: &[u8], side: u32) -> Option<RenderImage> {
 
 /// [`decode_gif_cover`] smoothed so the GPU's stretch of a tiny still shows no pixel steps.
 pub fn decode_gif_veil(bytes: &[u8], side: u32) -> Option<RenderImage> {
-    decode_gif_cover_with(bytes, side, |f| box_blur(f, (side / 8).max(1), 3))
+    decode_gif_cover_with(bytes, side, |f| box_blur(f, (side / 24).max(1), 3))
 }
 
 /// Edge-clamped separable box blur; three passes approximate a Gaussian.
@@ -2231,6 +2231,35 @@ mod tests {
         let image = crate::media::decode_gif_cover(bytes, 120).expect("a cover");
         assert!(image.frame_count() > 20);
         assert_eq!(image.size(0).width.0, 120);
+    }
+
+    #[cfg(feature = "video")]
+    #[test]
+    fn a_veil_cover_has_no_steps_between_pixels() {
+        let bytes = include_bytes!("testdata/gifverse_clip.mp4");
+        let sharp = crate::media::decode_gif_cover(bytes, 24).expect("a cover");
+        let soft = crate::media::decode_gif_veil(bytes, 24).expect("a veil");
+        let (w, h) = (soft.size(0).width.0 as usize, soft.size(0).height.0 as usize);
+        let step = |i: &gpui::RenderImage| {
+            let b = i.as_bytes(0).unwrap();
+            let mut worst = 0i32;
+            for y in 0..h {
+                for x in 1..w {
+                    let (p, q) = ((y * w + x) * 4, (y * w + x - 1) * 4);
+                    worst = worst.max((0..3).map(|c| (i32::from(b[p + c]) - i32::from(b[q + c])).abs()).max().unwrap());
+                }
+            }
+            worst
+        };
+        assert!(step(&soft) * 2 < step(&sharp), "{} vs {}", step(&soft), step(&sharp));
+        if let Ok(dir) = std::env::var("VEIL_DUMP") {
+            for (name, i) in [("sharp", &sharp), ("soft", &soft)] {
+                let mut px = i.as_bytes(0).unwrap().to_vec();
+                px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+                let img = image::RgbaImage::from_raw(w as u32, h as u32, px).unwrap();
+                image::imageops::resize(&img, 190, 190, image::imageops::FilterType::Triangle).save(format!("{dir}/{name}.png")).unwrap();
+            }
+        }
     }
 
     /// CPU ms, footprint and peak footprint in MB of this process, then of the system's video
