@@ -714,7 +714,8 @@ async fn xdc_ready(label: &str) -> Result<(), String> {
             Err(_) => xdc::Mode::Unshared,
         }
     } else {
-        match vector_core::xdc_state::app::Opened::open(&instance.chat_id, &instance.message_id).await {
+        let topic = presence::topic_of(label);
+        match vector_core::xdc_state::app::Opened::open_at(&instance.chat_id, &instance.message_id, topic.as_deref()).await {
             Ok(o) => xdc::Mode::Shared(o),
             Err(_) => xdc::Mode::Unshared,
         }

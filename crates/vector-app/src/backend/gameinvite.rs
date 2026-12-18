@@ -11,12 +11,12 @@ use vector_core::{Attachment, Message, STATE};
 use super::messaging::Callback;
 
 /// Invite chat `to` (a DM's npub or a Channel id) to the game played from `game_chat`'s
-/// message `game_msg`.
-pub async fn send(game_chat: String, game_msg: String, name: String, store: Option<String>, to: String) -> Result<(), String> {
+/// message `game_msg` (or, once a send has swapped that id, the one carrying `topic`).
+pub async fn send(game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>, to: String) -> Result<(), String> {
     vector_core::db::scoped(async move {
         let opened = match invite::guest_topic(&game_chat) {
             Some(topic) => Opened::guest(topic)?,
-            None => Opened::open(&game_chat, &game_msg).await?,
+            None => Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await?,
         };
         let (inv, file) = opened.invite(&name, store.as_deref()).await?;
         if !to.starts_with("npub1") {
@@ -88,9 +88,9 @@ pub async fn join(chat: String, msg_id: String) -> Result<Seat, String> {
 
 /// Make the game in window `label` Public and keep its lobby on this profile while it stays open.
 #[cfg(not(target_family = "wasm"))]
-pub async fn go_public(label: String, game_chat: String, game_msg: String, name: String, store: Option<String>) -> Result<(), String> {
+pub async fn go_public(label: String, game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>) -> Result<(), String> {
     let (inv, file) = vector_core::db::scoped(async move {
-        Opened::open(&game_chat, &game_msg).await?.make_public(&name, store.as_deref()).await
+        Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await?.make_public(&name, store.as_deref()).await
     })
     .await?;
     let client = vector_core::nostr_client().ok_or("Not logged in")?; // i18n-exempt: developer error

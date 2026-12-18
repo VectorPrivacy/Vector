@@ -713,7 +713,7 @@ impl VectorApp {
             self.play_solo(app.src, cx);
             return;
         };
-        let prior = self.newest_own_xdc(&chat).map(|(id, _, _)| id);
+        let prior = self.newest_own_xdc(&chat).map(|x| x.id);
         let receiver = chat.clone();
         let send = match src {
             MediaRef::File(path) => backend::run(backend::messaging::send_file(
@@ -733,20 +733,34 @@ impl VectorApp {
         };
         let chat2 = chat.clone();
         cx.spawn(async move |this, cx| {
-            // The pending bubble lands well before the upload ends; play from it once it does.
-            for _ in 0..50 {
+            // Play from the sent message, not its pending bubble: the send swaps the id (and a
+            // reused blob its key), which the window, its state log and its invites key on.
+            const TICKS: u32 = 600;
+            let mut seen = false;
+            for tick in 1..=TICKS {
                 cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
                 let found = this
-                    .update(cx, |this, _| this.newest_own_xdc(&chat2).filter(|(id, _, _)| Some(id) != prior.as_ref()))
+                    .update(cx, |this, _| this.newest_own_xdc(&chat2).filter(|x| Some(&x.id) != prior.as_ref()))
                     .ok()
                     .flatten();
-                if let Some((msg, file, topic)) = found {
-                    let rx = backend::run(crate::miniapp::open(file, chat2.clone(), msg, None, topic));
-                    if let Ok(Err(e)) = rx.await {
-                        this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                let Some(x) = found else {
+                    if !seen && tick >= 50 {
+                        break;
                     }
+                    continue;
+                };
+                seen = true;
+                if x.failed {
                     return;
                 }
+                if x.pending && tick < TICKS {
+                    continue;
+                }
+                let rx = backend::run(crate::miniapp::open(x.file, chat2.clone(), x.id, None, x.topic));
+                if let Ok(Err(e)) = rx.await {
+                    this.update(cx, |this, cx| this.show_toast(&e, cx)).ok();
+                }
+                return;
             }
             this.update(cx, |this, cx| this.play_solo(app.src.clone(), cx)).ok();
         })
@@ -760,14 +774,28 @@ impl VectorApp {
     }
 
     /// The newest message of ours in `chat` carrying a Mini App: (id, package, topic).
-    fn newest_own_xdc(&self, chat: &str) -> Option<(String, String, Option<String>)> {
+    fn newest_own_xdc(&self, chat: &str) -> Option<OwnXdc> {
         let store = self.store.borrow();
         let c = store.chat(chat)?;
         c.messages.iter().rev().filter(|m| m.mine).find_map(|m| {
             let att = m.attachments.iter().find(|a| a.extension.eq_ignore_ascii_case("xdc"))?;
-            Some((m.id.clone(), xdc_src(&store.media_root, att)?, att.webxdc_topic.clone()))
+            Some(OwnXdc {
+                id: m.id.clone(),
+                file: xdc_src(&store.media_root, att)?,
+                topic: att.webxdc_topic.clone(),
+                pending: m.pending,
+                failed: m.failed,
+            })
         })
     }
+}
+
+struct OwnXdc {
+    id: String,
+    file: String,
+    topic: Option<String>,
+    pending: bool,
+    failed: bool,
 }
 
 /// Where a Mini App attachment's package is: its file, or the held copy.
@@ -1060,7 +1088,7 @@ impl VectorApp {
     fn send_game_invite(&mut self, game: crate::miniapp::presence::Game, to: String, cx: &mut Context<Self>) {
         self.game_prompt = None;
         cx.notify();
-        let rx = backend::run(backend::gameinvite::send(game.chat_id, game.message_id, game.name, game.store, to));
+        let rx = backend::run(backend::gameinvite::send(game.chat_id, game.message_id, game.topic, game.name, game.store, to));
         cx.spawn(async move |this, cx| {
             if let Ok(Err(e)) = rx.await {
                 this.update(cx, |this, cx| this.notice(&t::miniapp_game_invite_failed(), e, cx)).ok();

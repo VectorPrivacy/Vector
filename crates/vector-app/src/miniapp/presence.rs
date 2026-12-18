@@ -75,6 +75,8 @@ pub struct Game {
     pub name: String,
     pub chat_id: String,
     pub message_id: String,
+    /// The instance's `webxdc-topic`: finds its message again after a send swaps the id.
+    pub topic: Option<String>,
     pub store: Option<String>,
 }
 
@@ -164,6 +166,7 @@ pub fn set(label: &str, rich: Option<Rich>) {
             name: e.name.clone(),
             chat_id: e.chat_id.clone(),
             message_id: e.message_id.clone(),
+            topic: e.topic.clone(),
             store: e.store.clone(),
         }));
     }
@@ -183,6 +186,11 @@ pub fn is_public(label: &str) -> bool {
     OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|e| e.label == label && e.public)
 }
 
+/// The `webxdc-topic` window `label` plays.
+pub fn topic_of(label: &str) -> Option<String> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).and_then(|e| e.topic.clone())
+}
+
 /// The windows playing instance `topic`: someone joined it.
 pub fn labels_for(topic: &str) -> Vec<String> {
     OPEN.lock()
@@ -200,6 +208,6 @@ pub fn games() -> Vec<Game> {
         .iter()
         .rev()
         .filter(|e| e.multiplayer && !e.chat_id.is_empty() && e.chat_id != "solo")
-        .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), store: e.store.clone() })
+        .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), topic: e.topic.clone(), store: e.store.clone() })
         .collect()
 }
