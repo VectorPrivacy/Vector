@@ -67,6 +67,8 @@ settings-translate-choose = Choose a Language
 settings-translate-engine-hy = Hy-MT3
 # Under the engine's name. $size is like "1.3 GB".
 settings-translate-engine-hy-detail = Better translations in 102 languages, a moment slower. One download of { $size }, made by Tencent.
+# Shown on Vector Web in place of the Hy-MT3 engine, which only the apps run.
+settings-translate-hy-web = Better translations in 102 languages. Get Vector for Windows, macOS, Linux or Android to use it.
 settings-translate-hy-slower = Works on this device, but slowly.
 settings-translate-hy-too-slow = This device is too slow for it.
 # $size is like "1.3 GB".
