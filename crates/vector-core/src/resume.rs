@@ -282,10 +282,50 @@ pub(crate) async fn fetch_into(
     Err("Server did not honor range request")
 }
 
+/// A download that went straight into the media store.
+#[derive(Debug, Clone, Copy)]
+pub struct KeptDownload {
+    /// SHA-256 of the plaintext: the file's identity.
+    pub hash: [u8; 32],
+    pub len: u64,
+}
+
+/// [`open_part`] without reading the part into memory: it is checked chunk by chunk and, once it
+/// is the file it claims to be, becomes the store's copy. A plaintext blob is sealed into the
+/// store under fresh parameters.
+pub(crate) fn keep_part(part: &Path, url: &str, attachment: &Attachment) -> Result<KeptDownload, String> {
+    use crate::media::store::{keep_file, Keep};
+    let mime = crate::crypto::mime_from_extension(&attachment.extension.to_ascii_lowercase()).to_string();
+    let origin = crate::db::media_store::Origin::Received;
+    if attachment.key.is_empty() || attachment.nonce.is_empty() {
+        let (hash, len) = crate::crypto::stream::hash_file(part)?;
+        if !crate::blossom::plaintext_matches(url, attachment.original_hash.as_deref(), &hash) {
+            return Err("plaintext blob fails its hash claim".into());
+        }
+        let params = crate::crypto::generate_encryption_params();
+        let sealed = part.with_extension("seal");
+        let (blob_sha256, _) = crate::crypto::stream::encrypt_file(part, &sealed, &params.key, &params.nonce)?;
+        let hash32 = crate::simd::hex::hex_to_bytes_32(&hash);
+        let keep = Keep { hash: hash32, key: params.key, nonce: params.nonce, blob_sha256, pt_len: len, mime, origin: crate::db::media_store::Origin::Sealed };
+        keep_file(&sealed, keep).inspect_err(|_| {
+            let _ = std::fs::remove_file(&sealed);
+        })?;
+        return Ok(KeptDownload { hash: hash32, len });
+    }
+    let seen = crate::crypto::stream::verify_file(part, &attachment.key, &attachment.nonce).map_err(|e| format!("decrypt: {e}"))?;
+    let hash32 = crate::simd::hex::hex_to_bytes_32(&seen.output_sha256);
+    let keep = Keep {
+        hash: hash32, key: attachment.key.clone(), nonce: attachment.nonce.clone(),
+        blob_sha256: seen.source_sha256, pt_len: seen.output_len, mime, origin,
+    };
+    keep_file(part, keep)?;
+    Ok(KeptDownload { hash: hash32, len: seen.output_len })
+}
+
 /// What a whole part file holds for `attachment`: its plaintext, or why this source's bytes are
 /// wrong. Plaintext blobs answer to their content address and the sender's claim; encrypted ones
 /// to their key.
-fn open_part(part: &Path, url: &str, attachment: &Attachment) -> Result<Vec<u8>, String> {
+pub(crate) fn open_part(part: &Path, url: &str, attachment: &Attachment) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(part).map_err(|e| e.to_string())?;
     if attachment.key.is_empty() || attachment.nonce.is_empty() {
         let hash = crate::crypto::sha256_hex(&bytes);
@@ -307,8 +347,30 @@ impl crate::VectorCore {
         &self,
         attachment: &Attachment,
         author_npub: Option<&str>,
-        mut step: F,
+        step: F,
     ) -> Result<Vec<u8>, DownloadError> {
+        self.resumable(attachment, author_npub, step, open_part).await
+    }
+
+    /// [`download_attachment_resumable`](Self::download_attachment_resumable) for a file too big
+    /// to hold: verified and opened a chunk at a time, then moved into the media store as the
+    /// ciphertext it arrived as. No copy of it is ever in memory.
+    pub async fn download_attachment_to_store<F: FnMut(DownloadStep) -> bool + Send>(
+        &self,
+        attachment: &Attachment,
+        author_npub: Option<&str>,
+        step: F,
+    ) -> Result<KeptDownload, DownloadError> {
+        self.resumable(attachment, author_npub, step, keep_part).await
+    }
+
+    async fn resumable<T: Send + 'static, F: FnMut(DownloadStep) -> bool + Send>(
+        &self,
+        attachment: &Attachment,
+        author_npub: Option<&str>,
+        mut step: F,
+        open: fn(&Path, &str, &Attachment) -> Result<T, String>,
+    ) -> Result<T, DownloadError> {
         if attachment.url.is_empty() {
             return Err(DownloadError::Unusable("attachment has no URL".into()));
         }
@@ -328,7 +390,16 @@ impl crate::VectorCore {
         while i < candidates.len() {
             let url = candidates[i].clone();
             // Bytes already on disk came from an earlier source or launch, not this one.
-            let inherited = read_checkpoint(&part).is_some_and(|c| c.offset > 0);
+            let have = read_checkpoint(&part).map_or(0, |c| c.offset);
+            let inherited = have > 0;
+            if let (Some(size), Some(dir)) = (declared, part.parent()) {
+                // Plaintext blobs are sealed into a second file before they are kept.
+                let copies = if attachment.key.is_empty() { 2 } else { 1 };
+                let need = size.saturating_mul(copies).saturating_sub(have);
+                if let Err(why) = crate::diskspace::ensure_room(dir, need) {
+                    return Err(DownloadError::Unreachable(why));
+                }
+            }
             let mut stopped = false;
             let got = {
                 let mut progress = |bytes: u64, total: Option<u64>| {
@@ -367,13 +438,13 @@ impl crate::VectorCore {
                 return Err(DownloadError::Cancelled);
             }
             let (src, check, att) = (part.clone(), url.clone(), attachment.clone());
-            let opened = tokio::task::spawn_blocking(move || open_part(&src, &check, &att))
+            let opened = tokio::task::spawn_blocking(move || open(&src, &check, &att))
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
             match opened {
-                Ok(plain) => {
+                Ok(opened) => {
                     discard_partial(&part);
-                    return Ok(plain);
+                    return Ok(opened);
                 }
                 Err(reason) => {
                     discard_partial(&part);

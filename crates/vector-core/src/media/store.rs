@@ -545,6 +545,83 @@ mod tests {
         assert_eq!(on_disk, vec![blob], "the store holds the blob, nothing else");
     }
 
+    fn attachment_of(params: &crate::crypto::EncryptionParams) -> crate::types::Attachment {
+        crate::types::Attachment { key: params.key.clone(), nonce: params.nonce.clone(), extension: "mp4".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_downloaded_part_is_kept_without_being_read_into_memory() {
+        let (_tmp, _guard) = init_test_db();
+        let (plain, blob, params) = sealed(3 * (1 << 20) + 17);
+        let part = dir().unwrap().with_file_name("a.part");
+        std::fs::write(&part, &blob).unwrap();
+        let kept = crate::resume::keep_part(&part, "https://x/blob", &attachment_of(&params)).unwrap();
+        assert_eq!((kept.len, kept.hash), (plain.len() as u64, crate::simd::hex::hex_to_bytes_32(&crate::crypto::sha256_hex(&plain))));
+        assert!(!part.exists() && holds(&kept.hash));
+        let src = crate::media::open(&kept.hash).expect("kept");
+        assert_eq!(crate::media::read_all(&*src).unwrap(), plain);
+    }
+
+    #[test]
+    fn a_part_that_fails_its_tag_is_not_kept() {
+        let (_tmp, _guard) = init_test_db();
+        let (_, mut blob, params) = sealed(5000);
+        blob[100] ^= 1;
+        let part = dir().unwrap().with_file_name("b.part");
+        std::fs::write(&part, &blob).unwrap();
+        assert!(crate::resume::keep_part(&part, "https://x/blob", &attachment_of(&params)).is_err());
+        assert!(kept_files().0 == 0);
+    }
+
+    #[test]
+    fn a_plaintext_part_is_sealed_into_the_store() {
+        let (_tmp, _guard) = init_test_db();
+        let plain: Vec<u8> = (0..70_000).map(|i| (i % 253) as u8).collect();
+        let hash = crate::crypto::sha256_hex(&plain);
+        let part = dir().unwrap().with_file_name("c.part");
+        std::fs::write(&part, &plain).unwrap();
+        let att = crate::types::Attachment { original_hash: Some(hash.clone()), extension: "bin".into(), ..Default::default() };
+        let kept = crate::resume::keep_part(&part, &format!("https://x/{hash}"), &att).unwrap();
+        let src = crate::media::open(&kept.hash).expect("kept");
+        assert_eq!(crate::media::read_all(&*src).unwrap(), plain);
+        let files: Vec<_> = std::fs::read_dir(dir().unwrap()).unwrap().flatten().collect();
+        assert_eq!(files.len(), 1);
+        assert_ne!(std::fs::read(files[0].path()).unwrap()[..64], plain[..64], "ciphertext on disk");
+    }
+
+    /// `BIG_MB=3000 cargo test -p vector-core --release rss_of_keeping -- --ignored --nocapture`
+    /// with `BIG_OLD=1` for the old whole-buffer path.
+    #[test]
+    #[ignore]
+    fn rss_of_keeping_a_big_download() {
+        let mb: u64 = std::env::var("BIG_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
+        let (_tmp, _guard) = init_test_db();
+        let base = dir().unwrap().with_file_name("big");
+        let (plain_path, part) = (base.with_extension("plain"), base.with_extension("part"));
+        {
+            use std::io::Write;
+            let mut f = std::io::BufWriter::new(std::fs::File::create(&plain_path).unwrap());
+            let chunk: Vec<u8> = (0..(1 << 20)).map(|i| (i * 7 % 251) as u8).collect();
+            for _ in 0..mb { f.write_all(&chunk).unwrap(); }
+        }
+        let params = crate::crypto::generate_encryption_params();
+        crate::crypto::stream::encrypt_file(&plain_path, &part, &params.key, &params.nonce).unwrap();
+        let _ = std::fs::remove_file(&plain_path);
+        let rss = || std::fs::read_to_string("/proc/self/status").unwrap().lines()
+            .find(|l| l.starts_with("VmHWM")).map(str::to_string).unwrap_or_default();
+        println!("before: {}", rss());
+        let t = std::time::Instant::now();
+        let att = attachment_of(&params);
+        if std::env::var("BIG_OLD").is_ok() {
+            let plain = crate::resume::open_part(&part, "https://x/blob", &att).unwrap();
+            let hash = crate::simd::hex::hex_to_bytes_32(&crate::crypto::sha256_hex(&plain));
+            keep_sealed(&plain, hash, "video/mp4", Origin::Sealed).unwrap();
+        } else {
+            crate::resume::keep_part(&part, "https://x/blob", &att).unwrap();
+        }
+        println!("{mb} MiB kept in {:?}; after: {}", t.elapsed(), rss());
+    }
+
     #[test]
     fn a_file_is_kept_once_and_forgotten_row_first() {
         let (_tmp, _guard) = init_test_db();

@@ -118,6 +118,8 @@ pub mod history_gaps;
 pub mod boot_probe;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod resume;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod diskspace;
 pub mod bot_interface;
 pub mod components;
 pub mod webxdc;

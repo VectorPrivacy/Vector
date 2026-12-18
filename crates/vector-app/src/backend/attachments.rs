@@ -8,6 +8,13 @@ use web_time::Instant;
 use serde_json::json;
 use vector_core::{DownloadError, DownloadStep, STATE, VectorCore, db};
 
+/// What a finished fetch holds: the plaintext, or a file already kept in the media store.
+enum Fetched {
+    Bytes(Vec<u8>),
+    #[cfg(not(target_family = "wasm"))]
+    Kept(vector_core::resume::KeptDownload),
+}
+
 /// Running downloads by id, with whether each was asked to stop.
 static ACTIVE: LazyLock<Mutex<HashMap<String, bool>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -288,16 +295,29 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
     // The browser's store has no partial files: a stopped download there starts over.
     let resumable = cfg!(not(target_family = "wasm"))
         && (!vector_core::media::ram::cache().admits(attachment.size) || vector_core::media::keep_media());
+    // A file the RAM cache refuses goes disk to disk: never held, opened or sealed in memory.
+    #[cfg(not(target_family = "wasm"))]
+    let to_store = resumable && attachment.size > 0 && !vector_core::media::ram::cache().admits(attachment.size);
+    #[cfg(target_family = "wasm")]
+    let to_store = false;
     let fetch = async {
         #[cfg(not(target_family = "wasm"))]
+        if to_store {
+            return VectorCore
+                .download_attachment_to_store(&attachment, author.as_deref(), report)
+                .await
+                .map(Fetched::Kept);
+        }
+        #[cfg(not(target_family = "wasm"))]
         if resumable {
-            return VectorCore.download_attachment_resumable(&attachment, author.as_deref(), report).await;
+            return VectorCore.download_attachment_resumable(&attachment, author.as_deref(), report).await.map(Fetched::Bytes);
         }
         let _ = resumable;
         {
             VectorCore
                 .download_attachment_reporting(&attachment, author.as_deref(), 1024 * 1024 * 1024, report)
                 .await
+                .map(Fetched::Bytes)
         }
     };
     // A stalled link (Tor, I2P) may never report a chunk, so a stop can't wait for one.
@@ -310,8 +330,8 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
         got = fetch => got,
         () = stopped => Err(DownloadError::Cancelled),
     };
-    let bytes = match got {
-        Ok(b) => b,
+    let fetched = match got {
+        Ok(f) => f,
         Err(DownloadError::Cancelled) => {
             emit(
                 "attachment_download_result",
@@ -330,43 +350,47 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
         Err(e) => return fail(&chat, &msg_id, &attachment_id, &e.to_string()),
     };
     stage("saving");
-    let hash = vector_core::crypto::sha256_hex(&bytes);
-    let hash32 = vector_core::simd::hex::hex_to_bytes_32(&hash);
+    let (bytes, hash32) = match fetched {
+        Fetched::Bytes(b) => {
+            let hash32 = vector_core::simd::hex::hex_to_bytes_32(&vector_core::crypto::sha256_hex(&b));
+            (Some(b), hash32)
+        }
+        #[cfg(not(target_family = "wasm"))]
+        Fetched::Kept(k) => (None, k.hash),
+    };
+    let hash = vector_core::simd::hex::bytes_to_hex_32(&hash32);
     let mime = vector_core::crypto::mime_from_extension(&attachment.extension.to_ascii_lowercase());
     let ram = vector_core::media::ram::cache();
-    let in_memory = ram.admits(bytes.len() as u64);
+    let in_memory = bytes.as_ref().is_some_and(|b| ram.admits(b.len() as u64));
     let keep = !in_memory || vector_core::media::keep_media();
-    #[cfg(target_family = "wasm")]
-    if keep && let Err(e) = vector_core::media::store::keep_sealed(&bytes, hash32, mime, vector_core::db::media_store::Origin::Sealed).await {
-        return fail(&chat, &msg_id, &attachment_id, &e);
-    }
-    #[cfg(not(target_family = "wasm"))]
-    let bytes = if keep {
-        let kept = vector_core::db::blocking_bound(move || {
-            let r = vector_core::media::store::keep_sealed(
-                &bytes,
-                hash32,
-                mime,
-                vector_core::db::media_store::Origin::Sealed,
-            );
-            (bytes, r)
-        })
-        .await;
-        match kept {
-            Ok((bytes, Ok(()))) => bytes,
-            Ok((_, Err(e))) => return fail(&chat, &msg_id, &attachment_id, &e),
-            Err(e) => return fail(&chat, &msg_id, &attachment_id, &e),
+    if let Some(bytes) = bytes {
+        #[cfg(target_family = "wasm")]
+        if keep && let Err(e) = vector_core::media::store::keep_sealed(&bytes, hash32, mime, vector_core::db::media_store::Origin::Sealed).await {
+            return fail(&chat, &msg_id, &attachment_id, &e);
         }
-    } else {
-        bytes
-    };
-    if in_memory && ram.insert(hash32, bytes, mime).is_err() && !keep {
-        return fail(
-            &chat,
-            &msg_id,
-            &attachment_id,
-            &crate::t::file_memory_full(),
-        );
+        #[cfg(not(target_family = "wasm"))]
+        let bytes = if keep {
+            let kept = vector_core::db::blocking_bound(move || {
+                let r = vector_core::media::store::keep_sealed(
+                    &bytes,
+                    hash32,
+                    mime,
+                    vector_core::db::media_store::Origin::Sealed,
+                );
+                (bytes, r)
+            })
+            .await;
+            match kept {
+                Ok((bytes, Ok(()))) => bytes,
+                Ok((_, Err(e))) => return fail(&chat, &msg_id, &attachment_id, &e),
+                Err(e) => return fail(&chat, &msg_id, &attachment_id, &e),
+            }
+        } else {
+            bytes
+        };
+        if in_memory && ram.insert(hash32, bytes, mime).is_err() && !keep {
+            return fail(&chat, &msg_id, &attachment_id, &crate::t::file_memory_full());
+        }
     }
 
     let message = commit(
