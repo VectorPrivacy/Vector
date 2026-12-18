@@ -813,3 +813,146 @@ mod tests {
         assert!(ForumContext::default().may_comment(&npub(&member)) && !ForumContext::default().manages(&npub(&member)));
     }
 }
+
+/// Armada's forum readers and builders (`src/concord/lib/forum.ts`, `chat.ts`, `channelView.ts`,
+/// `channelSeal.ts`) ported line for line, run over what Vector sends.
+#[cfg(test)]
+mod armada_parity {
+    use super::*;
+    use crate::community::v2::chat;
+    use crate::community::v2::control::ChannelMetadata;
+    use crate::community::{ChannelId, Epoch};
+    use nostr_sdk::prelude::Keys;
+
+    fn tags_of(e: &UnsignedEvent) -> Vec<Vec<String>> {
+        e.tags.iter().map(|t| t.as_slice().to_vec()).collect()
+    }
+
+    fn subject_of(kind: u16, tags: &[Vec<String>]) -> Option<String> {
+        if kind != 9 {
+            return None;
+        }
+        let raw = tags.iter().find(|t| t[0] == "subject")?.get(1)?;
+        let title = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        if title.is_empty() {
+            return None;
+        }
+        if title.len() <= 256 {
+            return Some(title);
+        }
+        let mut end = 256;
+        while !title.is_char_boundary(end) {
+            end -= 1;
+        }
+        Some(title[..end].trim_end().to_string())
+    }
+
+    fn reply_target_of(kind: u16, tags: &[Vec<String>]) -> Option<String> {
+        (kind == 1111).then(|| tags.iter().find(|t| t[0] == "E").and_then(|t| t.get(1).cloned())).flatten()
+    }
+
+    fn build_concord_comment_tags(id: &str, kind: u16, pubkey: &str, parent_tags: &[Vec<String>]) -> Vec<Vec<String>> {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut tags: Vec<Vec<String>> = parent_tags.iter().filter(|t| matches!(t[0].as_str(), "K" | "E" | "P")).cloned().collect();
+        if tags.is_empty() {
+            tags.push(s(&["K", &kind.to_string()]));
+            tags.push(s(&["E", id, "", pubkey]));
+            tags.push(s(&["P", pubkey]));
+        }
+        tags.push(s(&["k", &kind.to_string()]));
+        tags.push(s(&["e", id, "", pubkey]));
+        tags.push(s(&["p", pubkey]));
+        tags
+    }
+
+    fn channel_view(meta: &serde_json::Value) -> &'static str {
+        match meta.get("view").and_then(|v| v.as_str()) {
+            Some("forum") => "forum",
+            Some("voice") => "voice",
+            None if meta.get("voice") == Some(&serde_json::Value::Bool(true)) => "voice",
+            _ => "chat",
+        }
+    }
+
+    /// `sanitizeChannelFields`: `None` where Armada drops the whole edition.
+    fn sanitize_channel_fields(c: &serde_json::Value) -> Option<serde_json::Value> {
+        let o = c.as_object()?;
+        if !o.get("name")?.is_string() {
+            return None;
+        }
+        if o.get("custom").is_some_and(|c| !c.is_object()) {
+            return None;
+        }
+        Some(c.clone())
+    }
+
+    const CH: [u8; 32] = [7; 32];
+
+    #[test]
+    fn a_vector_post_and_its_comments_read_as_armada_reads_them() {
+        let (author, replier) = (Keys::generate(), Keys::generate());
+        let ch = ChannelId(CH);
+        let mut extra = vec![subject_tag("  Release   notes ").unwrap()];
+        extra.extend(topic_tags(&["0000000a".into()]).unwrap());
+        let post = chat::build_message_rumor(author.public_key(), &ch, Epoch(3), "body", None, &[], extra, 1_700_000_000_123);
+        let post_id = post.id.unwrap().to_hex();
+        let post_tags = tags_of(&post);
+        assert_eq!(subject_of(9, &post_tags).as_deref(), Some("Release notes"));
+        assert_eq!(&post_tags[..2], [vec!["channel".to_string(), ChannelId(CH).to_hex()], vec!["epoch".to_string(), "3".to_string()]].as_slice());
+
+        let ah = author.public_key().to_hex();
+        let c1 = chat::build_comment_rumor(replier.public_key(), &ch, Epoch(3), "hi", &post_id, 9, &ah, None, &[], vec![], 1_700_000_001_000);
+        let c1_tags = tags_of(&c1);
+        assert_eq!(c1_tags[2..8], build_concord_comment_tags(&post_id, 9, &ah, &post_tags)[..], "the tags Armada's client would send");
+        assert_eq!(reply_target_of(1111, &c1_tags), Some(post_id.clone()));
+
+        let c1_id = c1.id.unwrap().to_hex();
+        let rh = replier.public_key().to_hex();
+        let c2 = chat::build_comment_rumor(author.public_key(), &ch, Epoch(3), "re", &c1_id, 1111, &rh, Some((&post_id, 9, &ah)), &[], vec![], 1_700_000_002_000);
+        let c2_tags = tags_of(&c2);
+        assert_eq!(c2_tags[2..8], build_concord_comment_tags(&c1_id, 1111, &rh, &c1_tags)[..]);
+        assert_eq!(reply_target_of(1111, &c2_tags), Some(post_id.clone()));
+        assert_eq!(thread_of(&c2), Some(post_id));
+    }
+
+    #[test]
+    fn an_armada_post_reads_as_vector_reads_it() {
+        let tags = vec![Tag::custom("channel", [ChannelId(CH).to_hex()]), Tag::custom("epoch", ["0"]), Tag::custom("subject", ["  Two \n words "]), Tag::custom("client", ["Armada"]), Tag::custom("ms", ["123"])];
+        assert_eq!(title_from_tags(tags.iter()).as_deref(), Some("Two words"));
+        assert!(post_tags_from_tags(tags.iter()).is_empty(), "Armada's posts carry no forum tags");
+        let long = "x".repeat(300);
+        assert_eq!(title_from_tags([Tag::custom("subject", [long.clone()])].iter()), subject_of(9, &[vec!["subject".into(), long]]));
+    }
+
+    #[test]
+    fn a_forum_edit_keeps_armadas_fields_and_armada_keeps_reading_it() {
+        let armada = serde_json::json!({
+            "name": "help", "private": false, "view": "forum", "topic": "Ask here",
+            "position": "a0", "category": "ab".repeat(32),
+            "custom": { "armada.git": { "repositories": [] }, "x": 1 },
+            "armada_future": [1, 2]
+        });
+        let mut meta: ChannelMetadata = serde_json::from_value(armada.clone()).unwrap();
+        let settings = ForumSettings {
+            tags: vec![ForumTag { id: "0000000a".into(), name: "Bug".into(), emoji: Some("🐛".into()), moderated: true }],
+            require_tag: true,
+            sort: ForumSort::Newest,
+            autolock_secs: 86_400,
+        };
+        settings.write(&mut meta.extra).unwrap();
+        let out = serde_json::to_value(&meta).unwrap();
+        for k in ["name", "private", "view", "topic", "position", "category", "custom", "armada_future"] {
+            assert_eq!(out[k], armada[k], "{k} round-trips");
+        }
+        assert_eq!(ForumSettings::read(&meta.extra), settings);
+        let read = sanitize_channel_fields(&out).expect("Armada keeps the edition");
+        assert_eq!(channel_view(&read), "forum");
+        for k in [FIELD_TAGS, FIELD_REQUIRE_TAG, FIELD_SORT, FIELD_AUTOLOCK] {
+            assert!(read.get(k).is_some(), "{k} rides as an unknown top-level field Armada round-trips");
+        }
+
+        ForumSettings::default().write(&mut meta.extra).unwrap();
+        let cleared = serde_json::to_value(&meta).unwrap();
+        assert!(cleared.get(FIELD_TAGS).is_none() && cleared["view"] == "forum" && cleared["custom"] == armada["custom"]);
+    }
+}
