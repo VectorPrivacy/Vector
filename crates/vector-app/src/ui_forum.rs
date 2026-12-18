@@ -193,6 +193,14 @@ impl VectorApp {
             }
         }
         self.refresh_post_counts(cx);
+        let open_post = match self.forum_mode() {
+            Some(Mode::Post(p)) if self.open.as_deref() == Some(channel.as_str()) => Some(p),
+            _ => None,
+        };
+        let seen = open_post.and_then(|p| self.forum.feeds.get(&channel)?.posts.iter().find(|e| e.id == p && e.unread).map(|e| (p.clone(), e.last_at)));
+        if let Some((post, at)) = seen.filter(|_| self.window_active) {
+            self.read_post(&channel, &post, at, cx);
+        }
         if changed && self.open.as_deref() == Some(channel.as_str()) {
             if matches!(self.forum_mode(), Some(Mode::Post(_))) {
                 self.refresh_rows(false);
