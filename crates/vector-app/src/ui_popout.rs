@@ -158,12 +158,25 @@ impl VectorApp {
     }
 
     /// The inline video's player is gone: its card shows the link again.
-    pub(crate) fn inline_gone(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn inline_gone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.inline_fullscreen(false, window, cx);
         self.media.borrow_mut().inline = None;
         if self.popout.item.as_ref().is_some_and(|i| i.kind == Kind::Web) {
             self.popout.close();
         }
         crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// The inline video's page entered or left fullscreen: it fills the window, which goes fullscreen with it.
+    pub(crate) fn inline_fullscreen(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.inline_full == on {
+            return;
+        }
+        self.inline_full = on;
+        if window.is_fullscreen() != on {
+            window.toggle_fullscreen();
+        }
         cx.notify();
     }
 

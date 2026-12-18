@@ -102,6 +102,8 @@ pub enum Notice {
     ScGone,
     /// The video playing inside the main window ended, failed or was closed.
     InlineGone,
+    /// The inline video's page entered or left fullscreen.
+    InlineFullscreen(bool),
 }
 
 /// The link cards' player window: the loopback page that frames the video, at `size`.
@@ -212,8 +214,18 @@ pub fn inline_hole() -> gpui::AnyElement {
     .into_any_element()
 }
 
+/// Leaves the inline video's page fullscreen.
+pub fn inline_exit_fullscreen() {
+    // i18n-exempt: script
+    host::eval(INLINE, "document.exitFullscreen()".to_string());
+}
+
 fn on_inline(body: &str) {
     let Ok(news) = serde_json::from_str::<serde_json::Value>(body) else { return };
+    if news.get("vectorPlayer").and_then(|v| v.as_str()) == Some("fullscreen") {
+        notify(Notice::InlineFullscreen(news.get("on").and_then(|v| v.as_bool()).unwrap_or(false)));
+        return;
+    }
     let msg = INLINE_MSG.lock().ok().and_then(|m| m.clone());
     if news.get("vectorPlayer").and_then(|v| v.as_str()) == Some("error")
         && let Some(msg) = msg

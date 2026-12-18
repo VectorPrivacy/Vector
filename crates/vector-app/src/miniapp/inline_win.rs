@@ -9,7 +9,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2CompositionControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    CursorChangedEventHandler, ExecuteScriptCompletedHandler, NavigationStartingEventHandler,
+    ContainsFullScreenElementChangedEventHandler, CursorChangedEventHandler, ExecuteScriptCompletedHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
 };
 use windows62::Win32::Foundation::{HWND, POINT, RECT};
@@ -377,6 +377,20 @@ fn setup(composition: ICoreWebView2CompositionController, state: &Rc<RefCell<Sta
                         args.Uri(&mut uri)?;
                         emit(Event::Browse(take_pwstr(uri)));
                         args.SetHandled(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .map_err(err)?;
+        webview
+            .add_ContainsFullScreenElementChanged(
+                &ContainsFullScreenElementChangedEventHandler::create(Box::new(|w, _| {
+                    if let Some(w) = w {
+                        let mut on = windows62::core::BOOL::default();
+                        if w.ContainsFullScreenElement(&mut on).is_ok() {
+                            emit(Event::Inline(format!(r#"{{"vectorPlayer":"fullscreen","on":{}}}"#, on.as_bool())));
+                        }
                     }
                     Ok(())
                 })),

@@ -466,6 +466,8 @@ pub struct VectorApp {
     /// Scanner frames off screen, for the atlas to let go of.
     retired_frames: Vec<Arc<gpui::RenderImage>>,
     draw_hooked: bool,
+    /// The inline video is fullscreen: it fills the window.
+    inline_full: bool,
     /// `shape()` when the root last rendered.
     drawn_shape: (u64, u64),
     start: Option<crate::startmenu::StartMenu>,
@@ -1466,6 +1468,7 @@ impl VectorApp {
             scanner: None,
             retired_frames: Vec::new(),
             draw_hooked: false,
+            inline_full: false,
             drawn_shape: (0, 0),
             start: None,
             account_count: 0,
@@ -4625,7 +4628,10 @@ impl VectorApp {
                 self.notify_side(cx);
             }
             "sc_widget" => self.on_sc_widget(payload, cx),
-            "inline_player" => self.inline_gone(cx),
+            "inline_player" => match payload.get("ev").and_then(Value::as_str) {
+                Some("fullscreen") => self.inline_fullscreen(payload.get("on").and_then(Value::as_bool).unwrap_or(false), window, cx),
+                _ => self.inline_gone(window, cx),
+            },
             "player_refused" => {
                 let msg = payload.get("msg").and_then(Value::as_str).unwrap_or_default().to_string();
                 let why = match payload.get("code").and_then(Value::as_i64).unwrap_or(0) {
@@ -8477,6 +8483,11 @@ impl VectorApp {
                 if window.context_stack().iter().any(|k| k.contains("Timeline")) {
                     return;
                 }
+                if e.keystroke.key == "escape" && app.inline_full {
+                    crate::miniapp::inline_exit_fullscreen();
+                    cx.stop_propagation();
+                    return;
+                }
                 if e.keystroke.key == "escape"
                     && app.menu.is_none()
                     && app.popup.is_none()
@@ -8979,6 +8990,9 @@ impl VectorApp {
             }))
             .children(self.pack_details_view(f32::from(window.viewport_size().width) <= 480., cx))
             .children(popout)
+            .children(self.inline_full.then(|| {
+                gpui::deferred(div().absolute().inset_0().bg(c(0x000000)).child(crate::miniapp::inline_hole())).with_priority(11)
+            }))
             .children(launch)
             .children(pick)
             .children(publish)
