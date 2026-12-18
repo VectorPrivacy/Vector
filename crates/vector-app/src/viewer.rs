@@ -114,14 +114,14 @@ impl Cut {
         }
     }
 
-    /// Fills `out` with unturned row `y` as BGRA, reading the tiles as `turns` stands them.
+    /// Fills `out` with unturned row `y` from column `from` as BGRA, reading the tiles as `turns` stands them.
     /// Tiles are expanded as rows reach them and let go once rows have passed them.
-    fn reader(&self, turns: u8) -> impl FnMut(usize, &mut [u8]) + '_ {
+    fn reader(&self, turns: u8) -> impl FnMut(usize, usize, &mut [u8]) + '_ {
         let (w, h) = (self.w as usize, self.h as usize);
         let mut open: Vec<Option<std::borrow::Cow<'_, [u8]>>> = vec![None; self.tiles.len()];
         let mut last = 0usize;
-        move |y, out| {
-            for x in 0..w {
+        move |y, from, out| {
+            for (x, dst) in (from..w).zip(out.chunks_exact_mut(4)) {
                 let (sx, sy) = match turns {
                     1 => (y, w - 1 - x),
                     2 => (w - 1 - x, h - 1 - y),
@@ -141,7 +141,7 @@ impl Cut {
                 let tw = (t.r[2] - t.r[0]) as usize;
                 let at = ((sy - t.r[1] as usize) * tw + sx - t.r[0] as usize) * 4;
                 if let Some(px) = bytes.get(at..at + 4) {
-                    out[x * 4..x * 4 + 4].copy_from_slice(px);
+                    dst.copy_from_slice(px);
                 }
             }
             for (t, held) in self.tiles.iter().zip(&mut open) {
@@ -155,6 +155,28 @@ impl Cut {
                 if y + 1 >= end {
                     *held = None;
                 }
+            }
+        }
+    }
+}
+
+/// The pixels Live Text reads: the held picture, or its tiles as they stand turned.
+#[derive(Clone)]
+struct Pixels {
+    image: Arc<RenderImage>,
+    cut: Option<Cut>,
+    turns: u8,
+}
+
+impl Pixels {
+    /// `f` with a row source over the unturned picture; None for a frame with no BGRA to read.
+    fn with_rows<T>(&self, f: impl FnOnce(&mut dyn FnMut(usize, usize, &mut [u8])) -> T) -> Option<T> {
+        match &self.cut {
+            Some(c) => Some(f(&mut c.reader(self.turns))),
+            None => {
+                let size = self.image.size(0);
+                let bytes = self.image.as_bytes(0)?;
+                Some(f(&mut crate::livetext::rows_of(&*bytes, size.width.0.max(0) as usize)))
             }
         }
     }
@@ -239,6 +261,10 @@ pub struct Viewer {
     /// In a window of its own: fitted to it, closed by the window.
     windowed: bool,
     text: crate::livetext::Live,
+    /// Bumped by every read, so a zone pass for an older copy stops.
+    text_gen: u64,
+    /// A sharper page that waits for the selection on the current one to end.
+    text_pending: Option<(ocr::TextResult, (u32, u32))>,
     /// A sharper copy is still on its way, and the words wait for it.
     full_pending: bool,
     /// When the words were found, for the line hints' fade.
@@ -378,6 +404,8 @@ impl Viewer {
             sink,
             windowed: false,
             text: Default::default(),
+            text_gen: 0,
+            text_pending: None,
             full_pending: has_full,
             found: None,
             over_text: false,
@@ -423,6 +451,8 @@ impl Viewer {
             sink: hand.sink,
             windowed: true,
             text: Default::default(),
+            text_gen: 0,
+            text_pending: None,
             full_pending: false,
             found: None,
             over_text: false,
@@ -456,19 +486,63 @@ impl Viewer {
             return;
         }
         self.text.begin(u64::from(w) * u64::from(h));
-        let image = self.image.clone();
-        let (cut, turns) = (self.cut.clone(), self.turns);
+        self.text_gen += 1;
+        self.text_pending = None;
+        let gen = self.text_gen;
+        let pixels = Pixels { image: self.image.clone(), cut: self.cut.clone(), turns: self.turns };
         let me = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
+            let first = pixels.clone();
             let found = cx
                 .background_executor()
-                .spawn(async move {
-                    match &cut {
-                        Some(c) => crate::livetext::read_rows(w, h, c.reader(turns)),
-                        None => crate::livetext::read(&image.as_bytes(0)?, w, h),
-                    }
-                })
+                .spawn(async move { first.with_rows(|row| crate::livetext::read_lines(w, h, row)).flatten() })
                 .await;
+            let zoned = me
+                .update(cx, |v, cx| {
+                    let (lines, src) = found.unwrap_or_default();
+                    let zoned = (v.text_gen == gen && crate::livetext::needs_zones(w, h) && src.0 > 0)
+                        .then(|| crate::livetext::Zoned::new(w, h, lines.clone(), src));
+                    let page = ocr::layout::assemble(lines);
+                    let seen = !page.words.is_empty();
+                    v.text.land(page, if src == (0, 0) { (w, h) } else { src });
+                    v.found = seen.then(Instant::now);
+                    cx.notify();
+                    zoned
+                })
+                .ok()
+                .flatten();
+            if let Some(mut zoned) = zoned {
+                // Sharper, zone by zone, nearest the view first; each lands as it is read.
+                loop {
+                    let next = me
+                        .update(cx, |v, _| (v.text_gen == gen).then(|| zoned.next(v.view_in_picture(w, h))).flatten())
+                        .ok()
+                        .flatten();
+                    let Some((i, zone)) = next else { break };
+                    let px = pixels.clone();
+                    let lines = cx
+                        .background_executor()
+                        .spawn(async move { px.with_rows(|row| crate::livetext::read_zone(zone, row)).flatten() })
+                        .await
+                        .unwrap_or_default();
+                    zoned.land(i, lines);
+                    let page = zoned.page();
+                    let live = me
+                        .update(cx, |v, cx| {
+                            if v.text_gen != gen {
+                                return false;
+                            }
+                            v.text_pending = Some((page, (w, h)));
+                            v.land_pending();
+                            cx.notify();
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !live {
+                        break;
+                    }
+                }
+            }
             let idle = crate::tradeoffs::model_idle(crate::livetext::IDLE);
             cx.background_executor()
                 .spawn({
@@ -479,16 +553,29 @@ impl Viewer {
                     }
                 })
                 .detach();
-            me.update(cx, |v, cx| {
-                let (page, src) = found.unwrap_or_default();
-                let seen = !page.words.is_empty();
-                v.text.land(page, if src == (0, 0) { (w, h) } else { src });
-                v.found = seen.then(Instant::now);
-                cx.notify();
-            })
-            .ok();
         })
         .detach();
+    }
+
+    /// A sharper page lands once no selection or drag on the words would be lost to it.
+    fn land_pending(&mut self) {
+        if self.text.selected() || self.text.drag.is_some() {
+            return;
+        }
+        if let Some((page, src)) = self.text_pending.take() {
+            self.text.land(page, src);
+        }
+    }
+
+    /// What the window shows of the picture, in unturned picture pixels of a `w` x `h` copy.
+    fn view_in_picture(&self, w: u32, h: u32) -> ocr::Rect {
+        let (sw, sh) = self.visual();
+        let f = crate::livetext::Frame { t: (self.t.x, self.t.y), vis: (sw, sh), src: (w as f32, h as f32), turns: self.turns };
+        let (cw, ch) = (f32::from(self.area.size.width), f32::from(self.area.size.height));
+        let (ax, ay) = f.to_src(0., 0.);
+        let (bx, by) = f.to_src(cw, ch);
+        let (w, h) = (w as f32, h as f32);
+        ocr::Rect::new(ax.min(bx).clamp(0., w), ay.min(by).clamp(0., h), ax.max(bx).clamp(0., w), ay.max(by).clamp(0., h))
     }
 
     /// Redraws while Vector Vision is being set up, and once more when it is done, which reads the words.
@@ -791,6 +878,9 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.text_pending.is_some() {
+            self.land_pending();
+        }
         self.step_stream(window, cx);
         // Its own window is the picture's area: fitted to this frame's size, not the last measure.
         if self.windowed {
@@ -1204,10 +1294,13 @@ mod tests {
                 assert_eq!((s.width.0 as u32, s.height.0 as u32), (t.r[2] - t.r[0], t.r[3] - t.r[1]));
                 assert!(t.r[2] <= sw && t.r[3] <= sh);
             }
+            let mut part = vec![0u8; 700 * 4];
+            c.reader(turns)(4000, 4300, &mut part);
+            assert_eq!(part, bytes[(4000 * w as usize + 4300) * 4..(4000 * w as usize + 5000) * 4], "turns {turns} part");
             let mut read = c.reader(turns);
             let mut row = vec![0u8; w as usize * 4];
             for y in [0usize, 1, 2249, 2250, 4499] {
-                read(y, &mut row);
+                read(y, 0, &mut row);
                 assert_eq!(row, bytes[y * w as usize * 4..(y + 1) * w as usize * 4], "turns {turns} row {y}");
             }
             drop(read);

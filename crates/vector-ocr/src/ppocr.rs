@@ -912,11 +912,16 @@ pub const CHARSET: [&str; 97] = [
 
 /// The whole pipeline: RGB image -> recognized words with boxes.
 pub fn recognize(img: &Rgb, det: &Graph, rec: &Graph) -> TextResult {
+    layout::assemble(recognize_lines(img, det, rec))
+}
+
+/// [`recognize`] before layout: each detected line's box and its characters, in `img` pixels.
+pub fn recognize_lines(img: &Rgb, det: &Graph, rec: &Graph) -> Vec<(Rect, Vec<(String, Rect)>)> {
     let (big, boxes) = detect_auto(det, img);
     // Split the op profile into its two halves: this dump covers detection,
     // the one the CLI prints at the end covers recognition.
     if boxes.is_empty() {
-        return TextResult::default();
+        return Vec::new();
     }
 
     // `detect_auto` may have upscaled the image; boxes are in the upscaled
@@ -1075,8 +1080,7 @@ pub fn recognize(img: &Rgb, det: &Graph, rec: &Graph) -> TextResult {
         });
         slots.into_iter().map(|m| m.into_inner().unwrap().expect("line")).collect()
     };
-
-    layout::assemble(per_line)
+    per_line
 }
 
 #[cfg(test)]

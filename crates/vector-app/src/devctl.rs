@@ -543,6 +543,36 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 eprintln!("[devctl] ocr: unloaded"); // i18n-exempt: dev log
             });
         }
+        // ocrzones:<png>: Live Text's whole-picture pass, then every native zone, with the words each gives.
+        "ocrzones" => {
+            let path = rest.to_string();
+            tauri::async_runtime::spawn(async move {
+                let img = image::open(&path).map(|i| i.to_rgba8());
+                let Ok(img) = img else { return eprintln!("[devctl] ocrzones: unreadable") }; // i18n-exempt: dev log
+                let (w, h) = img.dimensions();
+                let mut bgra = img.into_raw();
+                bgra.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+                let _ = tokio::task::spawn_blocking(move || {
+                    let t0 = web_time::Instant::now();
+                    let Some((lines, src)) = crate::livetext::read_lines(w, h, crate::livetext::rows_of(&bgra, w as usize)) else { return };
+                    let mut z = crate::livetext::Zoned::new(w, h, lines, src);
+                    eprintln!("[devctl] ocrzones: coarse {} words {} ms", z.page().words.len(), t0.elapsed().as_millis()); // i18n-exempt: dev log
+                    let all = ocr::Rect::new(0., 0., w as f32, h as f32);
+                    let mut n = 0;
+                    while let Some((i, zone)) = z.next(all) {
+                        let t = web_time::Instant::now();
+                        let lines = crate::livetext::read_zone(zone, crate::livetext::rows_of(&bgra, w as usize)).unwrap_or_default();
+                        eprintln!("[devctl] ocrzones: zone {i} {:?} {} lines {} ms", zone.area, lines.len(), t.elapsed().as_millis()); // i18n-exempt: dev log
+                        z.land(i, lines);
+                        n += 1;
+                    }
+                    let page = z.page();
+                    let text = page.text_of(0, page.words.len().saturating_sub(1));
+                    eprintln!("[devctl] ocrzones: {n} zones, {} words, {} ms total\n{text}", page.words.len(), t0.elapsed().as_millis()); // i18n-exempt: dev log
+                })
+                .await;
+            });
+        }
         // sendproc:<compress 0|1>:<path>: the send pipeline's image processing, as a send runs it.
         "sendproc" => {
             if let Some((flag, path)) = rest.split_once(':') {
