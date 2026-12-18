@@ -9078,10 +9078,17 @@ impl VectorApp {
             .children(perm)
             .children(self.toast_view(window))
             .children(
-                // Above the search panel, which a result's picture opens it from.
-                self.viewer
-                    .clone()
-                    .map(|v| gpui::deferred(div().absolute().inset_0().child(v)).with_priority(if self.search.is_some() { 12 } else { 10 })),
+                // Above the search panel and the expanded post, which their pictures open it from.
+                self.viewer.clone().map(|v| {
+                    let level = if self.embed_modal.is_some() {
+                        14
+                    } else if self.search.is_some() {
+                        12
+                    } else {
+                        10
+                    };
+                    gpui::deferred(div().absolute().inset_0().child(v)).with_priority(level)
+                }),
             )
             .children(
                 self.model_viewer
