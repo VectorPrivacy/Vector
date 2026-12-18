@@ -1255,6 +1255,10 @@ pub fn probe_duration(input: &AudioInput) -> Result<u64, String> {
         return Ok(duration_ms);
     }
 
+    if let Some(duration_ms) = opus_probe_duration(input) {
+        return Ok(duration_ms);
+    }
+
     // Symphonia probe for other formats
     let (sample_rate, _channels, est_frames) = probe_audio_metadata(input)?;
     if sample_rate > 0 {
@@ -1262,6 +1266,22 @@ pub fn probe_duration(input: &AudioInput) -> Result<u64, String> {
     } else {
         Ok(0)
     }
+}
+
+/// Ogg Opus length from its last page, which symphonia's demuxer leaves unsaid.
+fn opus_probe_duration(input: &AudioInput) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = input.open().ok()?;
+    let mut head = [0u8; 64];
+    file.read_exact(&mut head).ok()?;
+    if !head.starts_with(b"OggS") {
+        return None;
+    }
+    let len = file.seek(SeekFrom::End(0)).ok()?;
+    file.seek(SeekFrom::Start(len.saturating_sub(65_536))).ok()?;
+    let mut tail = Vec::with_capacity(65_536);
+    file.take(65_536).read_to_end(&mut tail).ok()?;
+    crate::ogg_opus::duration_ms(&head, &tail)
 }
 
 fn has_wav_header(input: &AudioInput) -> bool {
@@ -1568,9 +1588,10 @@ fn probe_audio_metadata(input: &AudioInput) -> Result<(u32, usize, u64), String>
     let channels = channels.unwrap_or(2);
     // n_frames counts in declared-rate units, so it rescales with the rate.
     // Without it, estimate ~5 minutes.
-    let est_frames = match n_frames {
-        Some(n) => n.saturating_mul(sample_rate as u64) / declared_rate.max(1) as u64,
-        None => sample_rate as u64 * 300,
+    let est_frames = match (n_frames, opus_probe_duration(input)) {
+        (_, Some(ms)) => ms * sample_rate as u64 / 1000,
+        (Some(n), None) => n.saturating_mul(sample_rate as u64) / declared_rate.max(1) as u64,
+        (None, None) => sample_rate as u64 * 300,
     };
 
     Ok((sample_rate, channels, est_frames))

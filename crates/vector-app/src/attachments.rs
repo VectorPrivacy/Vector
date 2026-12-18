@@ -985,7 +985,7 @@ fn file_box_on(
     tap: Option<Act>,
 ) -> AnyElement {
     let synthetic = tap.is_some() || m.attachments.iter().all(|a| a.id != att.id);
-    let (icon, description) = data::file_type(&att.extension);
+    let (icon, description) = data::attachment_type(att);
     let mini = icon == "gift";
     let icon = if mini { "gamepad" } else { icon };
     let package = mini

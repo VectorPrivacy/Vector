@@ -178,8 +178,11 @@ fn first_notice(message_id: &str) -> bool {
 }
 
 fn file_body(msg: &Message) -> String {
-    let ext = msg.attachments.first().map(|a| a.extension.as_str()).unwrap_or("file");
-    crate::t::chats_preview_sent(crate::data::file_type(ext).1.as_ref()).into()
+    let label = match msg.attachments.first() {
+        Some(a) => crate::data::attachment_type(a).1,
+        None => crate::data::file_type("file").1,
+    };
+    crate::t::chats_preview_sent(label.as_ref()).into()
 }
 
 /// A Mini App's `notify`: addressed to this account it always rings; to everyone, only where

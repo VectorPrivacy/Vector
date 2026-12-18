@@ -6359,7 +6359,7 @@ impl VectorApp {
                 let snippet = if !m.content.is_empty() {
                     self.store.borrow().resolve_mentions(&m.content, None)
                 } else if let Some(a) = m.attachments.first() {
-                    data::file_type(&a.extension).1.to_string()
+                    data::attachment_type(a).1.to_string()
                 } else {
                     String::new()
                 };
@@ -10771,7 +10771,7 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
     } else if store.payments.contains_key(&m.id) {
         vec![plain(mine(t::chats_preview_payment()))]
     } else if m.content.is_empty() && !m.attachments.is_empty() {
-        vec![plain(mine(t::chats_preview_sent(data::file_type(&m.attachments[0].extension).1.as_ref())))]
+        vec![plain(mine(t::chats_preview_sent(data::attachment_type(&m.attachments[0]).1.as_ref())))]
     } else if m.content.is_empty() && let Some(text) = m.components.as_ref().and_then(crate::botui::snippet) {
         vec![plain(text.into())]
     } else {

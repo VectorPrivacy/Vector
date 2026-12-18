@@ -50,9 +50,9 @@ pub async fn send_bytes(channel: String, bytes: Vec<u8>, name: String) -> Result
     dispatch(channel, String::new(), String::new(), vec![prepared], None).await.map(|_| ())
 }
 
-/// A voice note: a nameless WAV, which members draw as a waveform.
-pub async fn send_voice(channel: String, wav: Vec<u8>, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
-    let mut prepared = prepare_bytes(wav, "voice-message.wav", false, false, None).await?;
+/// A voice note: a nameless audio file, which members draw as a waveform.
+pub async fn send_voice(channel: String, audio: Vec<u8>, ext: &str, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
+    let mut prepared = prepare_bytes(audio, &format!("voice-message.{ext}"), false, false, None).await?;
     prepared.attachment.name = String::new();
     dispatch(channel, String::new(), replied_to, vec![prepared], thread).await.map(|_| ())
 }

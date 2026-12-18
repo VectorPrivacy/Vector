@@ -142,6 +142,11 @@ pub mod whisper {
         }
     }
 }
+#[path = "../../shared/src/ogg_opus.rs"]
+pub mod ogg_opus;
+#[cfg(not(target_family = "wasm"))]
+#[path = "../../shared/src/voice_opus.rs"]
+pub mod voice_opus;
 #[cfg(not(target_family = "wasm"))]
 #[path = "../../shared/src/voice.rs"]
 #[allow(dead_code, unexpected_cfgs)]
