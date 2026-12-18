@@ -9,6 +9,7 @@
 
 pub mod app;
 pub mod dm;
+pub mod host;
 pub mod info;
 pub mod instance;
 pub mod invite;

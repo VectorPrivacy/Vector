@@ -97,7 +97,7 @@ impl Opened {
             chat_id: g.chat_id,
             message_id: g.message_id,
             place: Place::Guest,
-            is_app_sender: false,
+            is_app_sender: Self::self_addr().is_some_and(|me| me == g.invite.host),
             is_broadcast: false,
             expires: g.invite.expires,
         })

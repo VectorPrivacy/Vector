@@ -10,10 +10,24 @@ use vector_core::{Attachment, Message, STATE};
 
 use super::messaging::Callback;
 
-/// Invite chat `to` (a DM's npub or a Channel id) to the game played from `game_chat`'s
-/// message `game_msg` (or, once a send has swapped that id, the one carrying `topic`).
-pub async fn send(game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>, to: String) -> Result<(), String> {
+/// Invite chat `to` (a DM's npub or a Channel id) to the game in window `label`, played from
+/// `game_chat`'s message `game_msg` (or, once a send has swapped that id, the one carrying
+/// `topic`). A game played alone is hosted first.
+pub async fn send(label: String, game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>, to: String) -> Result<(), String> {
     vector_core::db::scoped(async move {
+        let game_chat = if crate::miniapp::presence::is_solo(&game_chat) {
+            #[cfg(not(target_family = "wasm"))]
+            {
+                crate::miniapp::host_solo(&label, &name, store.as_deref()).await?
+            }
+            #[cfg(target_family = "wasm")]
+            {
+                let _ = label;
+                return Err(crate::t::miniapp_gone().to_string());
+            }
+        } else {
+            game_chat
+        };
         let opened = match invite::guest_topic(&game_chat) {
             Some(topic) => Opened::guest(topic)?,
             None => Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await?,

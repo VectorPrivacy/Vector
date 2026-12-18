@@ -720,13 +720,43 @@ async fn xdc_ready(label: &str) -> Result<(), String> {
             Err(_) => xdc::Mode::Unshared,
         }
     };
-    let to = label.to_string();
-    xdc::register(
-        label,
-        mode,
-        Arc::new(move |id, list| host::eval(&to, format!("window.__vectorIpc.chan({id}, {list})"))), // i18n-exempt: reply to the Mini App's script
-    );
+    xdc::register(label, mode, xdc_sink(label));
     Ok(())
+}
+
+fn xdc_sink(label: &str) -> xdc::Sink {
+    let to = label.to_string();
+    Arc::new(move |id, list| host::eval(&to, format!("window.__vectorIpc.chan({id}, {list})"))) // i18n-exempt: reply to the Mini App's script
+}
+
+/// Open window `label`'s game, played alone, to friends: it moves onto a hosted instance seeded
+/// with its solo save. Returns the chat it plays under now.
+pub async fn host_solo(label: &str, name: &str, store: Option<&str>) -> Result<String, String> {
+    use vector_core::xdc_state::{app::Opened, host as hosting, invite};
+    let apps = core::apps();
+    let inst = apps.get_instance(label).await.ok_or_else(|| crate::t::miniapp_gone().to_string())?;
+    let path = inst.package.path.to_path_buf();
+    let bytes = vector_core::rt::spawn_blocking(move || vector_core::vcache::read(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|_| crate::t::miniapp_gone().to_string())?;
+    let key = partition(&inst.package.hash_hex()).await;
+    let hosted = hosting::host_solo(&key, name, store, &bytes).await?;
+    let topic = hosted.topic.clone();
+    let chat = invite::guest_chat(&topic);
+    let msg = format!("{}{}", hosting::HOSTED, hosted.id);
+    let opened = Opened::guest(&topic)?;
+    if !xdc::reseat(label, opened.clone()) {
+        xdc::register(label, xdc::Mode::Shared(opened), xdc_sink(label));
+    }
+    apps.reseat_instance(label, &chat, &msg, realtime::decode_topic_id(&topic).ok()).await;
+    presence::reseated(label, &chat, &msg, &topic);
+    if inst.package.uses_realtime {
+        apps.remove_realtime_channel_if(label, inst.instance_id).await;
+        apps.realtime.close(label, inst.instance_id).await;
+        host::eval(label, "location.reload()".into());
+    }
+    Ok(chat)
 }
 
 /// `miniapp_join_realtime_channel`: the window's session delivers to its JS channel from now.

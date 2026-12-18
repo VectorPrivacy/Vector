@@ -55,6 +55,15 @@ pub fn registered(label: &str) -> bool {
     windows().contains_key(label)
 }
 
+/// Window `label` plays `opened` from now on, its listener kept; false when it has no state yet.
+pub fn reseat(label: &str, opened: Opened) -> bool {
+    let mut all = windows();
+    let Some(w) = all.get_mut(label) else { return false };
+    let (s, l) = (w.sink.clone(), w.listener.clone());
+    w.store = Store::Live(Live::start(opened, move |list| push(&s, &l, list)));
+    true
+}
+
 /// Window `label` runs in `mode`; the first registration stands.
 pub fn register(label: &str, mode: Mode, sink: Sink) {
     let mut all = windows();

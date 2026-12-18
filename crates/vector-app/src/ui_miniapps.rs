@@ -1088,7 +1088,7 @@ impl VectorApp {
     fn send_game_invite(&mut self, game: crate::miniapp::presence::Game, to: String, cx: &mut Context<Self>) {
         self.game_prompt = None;
         cx.notify();
-        let rx = backend::run(backend::gameinvite::send(game.chat_id, game.message_id, game.topic, game.name, game.store, to));
+        let rx = backend::run(backend::gameinvite::send(game.label, game.chat_id, game.message_id, game.topic, game.name, game.store, to));
         cx.spawn(async move |this, cx| {
             if let Ok(Err(e)) = rx.await {
                 this.update(cx, |this, cx| this.notice(&t::miniapp_game_invite_failed(), e, cx)).ok();

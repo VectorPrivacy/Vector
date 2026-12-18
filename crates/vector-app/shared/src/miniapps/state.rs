@@ -719,6 +719,16 @@ impl MiniAppsState {
         Some(OpeningGuard { set: Arc::clone(&self.opening), label: window_label.to_string() })
     }
 
+    /// Window `window_label` plays another instance from now on: a solo game hosted for friends.
+    pub async fn reseat_instance(&self, window_label: &str, chat_id: &str, message_id: &str, topic: Option<TopicId>) -> Option<MiniAppInstance> {
+        let mut instances = self.instances.write().await;
+        let i = instances.get_mut(window_label)?;
+        i.chat_id = chat_id.to_string();
+        i.message_id = message_id.to_string();
+        i.realtime_topic = topic;
+        Some(i.clone())
+    }
+
     pub async fn get_instance(&self, window_label: &str) -> Option<MiniAppInstance> {
         let instances = self.instances.read().await;
         instances.get(window_label).cloned()
