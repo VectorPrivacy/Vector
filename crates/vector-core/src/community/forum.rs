@@ -212,6 +212,16 @@ impl ForumSort {
     }
 }
 
+/// How a Forum's feed is laid out by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ForumLayout {
+    #[default]
+    List,
+    /// Cards led by each post's first picture.
+    Gallery,
+}
+
 /// A Forum Channel's settings, as its metadata carries them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ForumSettings {
@@ -219,6 +229,7 @@ pub struct ForumSettings {
     /// A new post must carry at least one tag, when the Forum has any.
     pub require_tag: bool,
     pub sort: ForumSort,
+    pub layout: ForumLayout,
     /// A post quiet this long locks; 0 never.
     pub autolock_secs: u64,
 }
@@ -227,6 +238,7 @@ pub const FIELD_TAGS: &str = "forum_tags";
 pub const FIELD_REQUIRE_TAG: &str = "forum_require_tag";
 pub const FIELD_SORT: &str = "forum_sort";
 pub const FIELD_AUTOLOCK: &str = "forum_autolock_secs";
+pub const FIELD_LAYOUT: &str = "forum_layout";
 
 fn read_tag(v: &serde_json::Value) -> Option<ForumTag> {
     let o = v.as_object()?;
@@ -260,6 +272,10 @@ impl ForumSettings {
             tags,
             require_tag: extra.get(FIELD_REQUIRE_TAG).and_then(|v| v.as_bool()).unwrap_or(false),
             sort,
+            layout: match extra.get(FIELD_LAYOUT).and_then(|v| v.as_str()) {
+                Some("gallery") => ForumLayout::Gallery,
+                _ => ForumLayout::List,
+            },
             autolock_secs: extra.get(FIELD_AUTOLOCK).and_then(|v| v.as_u64()).filter(|s| *s <= MAX_AUTOLOCK_SECS).unwrap_or(0),
         }
     }
@@ -287,6 +303,7 @@ impl ForumSettings {
         set(FIELD_TAGS, (!self.tags.is_empty()).then(|| serde_json::to_value(&self.tags).unwrap_or_default()));
         set(FIELD_REQUIRE_TAG, self.require_tag.then_some(true.into()));
         set(FIELD_SORT, (self.sort != ForumSort::Active).then(|| self.sort.as_str().into()));
+        set(FIELD_LAYOUT, (self.layout == ForumLayout::Gallery).then(|| "gallery".into()));
         set(FIELD_AUTOLOCK, (self.autolock_secs > 0).then(|| self.autolock_secs.into()));
         Ok(())
     }
@@ -703,10 +720,11 @@ mod tests {
         extra.insert(FIELD_SORT.into(), "newest".into());
         extra.insert(FIELD_REQUIRE_TAG.into(), true.into());
         extra.insert(FIELD_AUTOLOCK.into(), 86_400.into());
+        extra.insert(FIELD_LAYOUT.into(), "gallery".into());
         let s = ForumSettings::read(&extra);
         let help = ForumTag { name: "Help".into(), ..tag("0000000e", false) };
         assert_eq!(s.tags, vec![ForumTag { id: "0000000a".into(), name: "Bug".into(), emoji: Some("🐛".into()), moderated: true }, help]);
-        assert_eq!((s.sort, s.require_tag, s.autolock_secs), (ForumSort::Newest, true, 86_400));
+        assert_eq!((s.sort, s.layout, s.require_tag, s.autolock_secs), (ForumSort::Newest, ForumLayout::Gallery, true, 86_400));
 
         let many: Vec<serde_json::Value> = (0..25).map(|i| serde_json::json!({"id": format!("{i:08x}"), "name": "t"})).collect();
         let capped = ForumSettings::read(&[(FIELD_TAGS.to_string(), serde_json::Value::Array(many))].into_iter().collect());
@@ -937,6 +955,7 @@ mod armada_parity {
             tags: vec![ForumTag { id: "0000000a".into(), name: "Bug".into(), emoji: Some("🐛".into()), moderated: true }],
             require_tag: true,
             sort: ForumSort::Newest,
+            layout: ForumLayout::Gallery,
             autolock_secs: 86_400,
         };
         settings.write(&mut meta.extra).unwrap();

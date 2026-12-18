@@ -115,6 +115,7 @@ impl VectorApp {
             tags: forum.tags.iter().map(|tag| self.tag_draft(tag, window, cx)).collect(),
             require_tag: forum.require_tag,
             newest: forum.newest(),
+            gallery: forum.gallery(),
             autolock: forum.autolock_secs,
             saved: forum,
         };
@@ -370,6 +371,7 @@ impl VectorApp {
                 let saved = m.forum.saved.clone();
                 m.forum.require_tag = saved.require_tag;
                 m.forum.newest = saved.newest();
+                m.forum.gallery = saved.gallery();
                 m.forum.autolock = saved.autolock_secs;
                 if let Some(p) = m.perms.as_ref() {
                     m.draft = p.stored(&m.target);
@@ -409,6 +411,7 @@ impl VectorApp {
                     tags: f.tags.clone(),
                     require_tag: f.require_tag,
                     sort: f.sort.as_str().to_string(),
+                    layout: if f.layout == vector_core::community::forum::ForumLayout::Gallery { "gallery".into() } else { "list".into() },
                     autolock_secs: f.autolock_secs,
                 });
                 let forum_saved = forum_meta.clone();
@@ -523,6 +526,7 @@ impl VectorApp {
             }
             Act::RequireTag(on) => m.forum.require_tag = on,
             Act::ForumSort(newest) => m.forum.newest = newest,
+            Act::ForumLayout(gallery) => m.forum.gallery = gallery,
             Act::Autolock(secs) => m.forum.autolock = secs,
             Act::Delete => {
                 if m.busy {

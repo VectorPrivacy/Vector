@@ -12,7 +12,7 @@ use super::{MenuAct, VectorApp};
 use crate::backend;
 use crate::backend::community::Thread;
 use crate::data::{Channel, Row};
-use crate::forum::{Act, Body, Compose, EditPost, FeedRow, Picture};
+use crate::forum::{Act, Body, Compose, EditPost, Picture};
 use crate::kit;
 use crate::t;
 use vector_core::community::forum::{MAX_POST_TAGS, PostStateChange};
@@ -36,6 +36,10 @@ pub enum Pick {
     Delete(String),
     CopyLink(String),
     ChatView(String, bool),
+    /// The feed's order: true for newest posts first.
+    Sort(bool),
+    /// The feed's layout: true for the gallery.
+    Layout(bool),
 }
 
 impl VectorApp {
@@ -433,10 +437,7 @@ impl VectorApp {
         let channel = ch.channel_id.clone();
         match act {
             Act::NewPost => self.new_post(window, cx),
-            Act::Sort(newest) => {
-                self.forum.newest.insert(channel, newest);
-                self.forum.save_prefs();
-            }
+            Act::SortMenu(at) => self.sort_menu(&ch, at, cx),
             Act::Filter(tag) => {
                 let f = self.forum.filter.entry(channel).or_default();
                 match f.iter().position(|t| *t == tag) {
@@ -524,6 +525,22 @@ impl VectorApp {
         self.show_menu(at, rows, cx);
     }
 
+    fn sort_menu(&mut self, ch: &Channel, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let newest = self.forum.sorted_newest(ch);
+        let gallery = self.forum.in_gallery(ch);
+        let pick = |label, checked, pick| (kit::MenuItem { checked, ..kit::MenuItem::new(label, "") }, MenuAct::Forum(pick));
+        let rows = vec![
+            (kit::MenuItem::header(t::forum_sort_by()), MenuAct::Nothing),
+            pick(t::forum_sort_active(), !newest, Pick::Sort(false)),
+            pick(t::forum_sort_newest(), newest, Pick::Sort(true)),
+            (kit::MenuItem::divider(), MenuAct::Nothing),
+            (kit::MenuItem::header(t::forum_view_as()), MenuAct::Nothing),
+            pick(t::forum_layout_list(), !gallery, Pick::Layout(false)),
+            pick(t::forum_layout_gallery(), gallery, Pick::Layout(true)),
+        ];
+        self.show_menu(at, rows, cx);
+    }
+
     pub(super) fn forum_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
         match pick {
@@ -568,6 +585,14 @@ impl VectorApp {
                 let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone()).unwrap_or_default();
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("https://vectorapp.io/go#c/{community}/{chat}/{id}")));
                 self.show_toast(&t::msg_link_copied(), cx);
+            }
+            Pick::Sort(newest) => {
+                self.forum.newest.insert(chat.to_string(), newest);
+                self.forum.save_prefs();
+            }
+            Pick::Layout(gallery) => {
+                self.forum.gallery.insert(chat.to_string(), gallery);
+                self.forum.save_prefs();
             }
             Pick::ChatView(channel, on) => {
                 if on {
@@ -704,22 +729,53 @@ impl VectorApp {
                 let (posts, bodies) = app.forum.feeds.get(&channel).map(|f| (f.posts.clone(), f.bodies.clone())).unwrap_or_default();
                 let open = app.forum.post.clone();
                 let slim = app.is_slim;
+                let newest = app.forum.sorted_newest(&ch);
                 let scale = window.scale_factor();
+                let cols = app.forum.columns(&ch);
+                let width = app.forum.width.clone();
+                // A whole number of 64px steps, so a resize re-decodes a cover only now and then.
+                let cover = (cols > 0).then(|| {
+                    let w = crate::forum::card_width(width.get().max(480.), cols);
+                    (((w / 64.).ceil() * 64. * scale) as u32, (crate::forum::COVER_H * scale).ceil() as u32)
+                });
                 let list = gpui::list(app.forum.list.clone(), move |i, _, cx| {
                     let Some(row) = rows.get(i) else { return div().into_any_element() };
                     let s = store.borrow();
-                    let pictures = match row {
-                        FeedRow::Post(k) => posts.get(*k).map(|p| post_pictures(&s, &ch, p, bodies.get(&p.id), &media, scale)).unwrap_or_default(),
-                        _ => Vec::new(),
+                    let pics = |p: &ForumPost| {
+                        let (key, size, take) = match cover {
+                            Some(size) => ("forum-cover", size, 1),
+                            None => ("forum", (((84. * scale).ceil() as u32) * 2, ((84. * scale).ceil() as u32) * 2), 4),
+                        };
+                        post_pictures(&s, &ch, p, bodies.get(&p.id), &media, key, size, take)
                     };
-                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pictures, open.as_deref(), slim, &on);
+                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, open.as_deref(), newest, slim, &on);
                     drop(s);
                     crate::media::pump(&media, weak.clone(), live, cx);
                     let last = i + 1 == rows.len();
-                    div().when(last, |d| d.pb(px(24.))).when(i == 0, |d| d.pt(px(6.))).child(el).into_any_element()
+                    div().when(last, |d| d.pb(px(24.))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
                 })
                 .size_full();
-                div().size_full().flex().flex_col().child(bar).child(div().flex_1().min_h_0().child(list)).into_any_element()
+                let pane = app.panes.forum.entity_id();
+                let gallery = cols > 0;
+                let probe = gpui::canvas(
+                    move |bounds, _, cx| {
+                        let w = f32::from(bounds.size.width);
+                        let was = width.replace(w);
+                        if gallery && crate::forum::gallery_columns(w) != crate::forum::gallery_columns(was) {
+                            cx.notify(pane);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0();
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(bar)
+                    .child(div().relative().flex_1().min_h_0().child(probe).child(list))
+                    .into_any_element()
             },
             cx,
         )
@@ -738,7 +794,8 @@ fn toggle_tag(tags: &mut Vec<String>, tag: String) {
 
 /// A row's strip: each image the post carries, drawn when it may be, its blur when it is a
 /// spoiler or held back, and nothing of a blocked author's.
-fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: Option<&Body>, media: &std::cell::RefCell<crate::media::Media>, scale: f32) -> Vec<Picture> {
+#[allow(clippy::too_many_arguments)]
+fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: Option<&Body>, media: &std::cell::RefCell<crate::media::Media>, key: &str, size: (u32, u32), take: usize) -> Vec<Picture> {
     let held = store.chat(&ch.channel_id).and_then(|c| c.messages.iter().find(|m| m.id == p.id));
     let attachments = match (held, body) {
         (Some(m), _) => &m.attachments,
@@ -750,7 +807,7 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
     attachments
         .iter()
         .filter(|a| a.img_meta.is_some() || matches!(a.extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif"))
-        .take(4)
+        .take(take)
         .map(|a| {
             if blocked {
                 return Picture::Hidden;
@@ -760,8 +817,7 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
             if !veiled && a.downloaded && !a.path.is_empty() {
                 let path = std::path::Path::new(&a.path);
                 let path = if path.is_absolute() { path.to_path_buf() } else { store.media_root.join(path) };
-                let side = (64. * scale).ceil() as u32;
-                if let crate::media::Slot::Ready { image, .. } = media.still(&format!("forum:{}", a.id), crate::media::Source::File(path), &a.extension, (side * 2, side * 2)) {
+                if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), crate::media::Source::File(path), &a.extension, size) {
                     return Picture::Ready(image);
                 }
             }

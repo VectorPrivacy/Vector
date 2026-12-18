@@ -229,6 +229,8 @@ pub struct ForumMeta {
     pub require_tag: bool,
     /// `active` or `newest`.
     pub sort: String,
+    /// `list` or `gallery`.
+    pub layout: String,
     pub autolock_secs: u64,
 }
 
@@ -239,6 +241,10 @@ impl ForumMeta {
 
     pub fn newest(&self) -> bool {
         self.sort == "newest"
+    }
+
+    pub fn gallery(&self) -> bool {
+        self.layout == "gallery"
     }
 }
 

@@ -232,6 +232,7 @@ pub struct ForumDraft {
     pub tags: Vec<TagDraft>,
     pub require_tag: bool,
     pub newest: bool,
+    pub gallery: bool,
     pub autolock: u64,
     pub saved: crate::data::ForumMeta,
 }
@@ -252,6 +253,7 @@ impl ForumDraft {
     pub fn dirty(&self, cx: &App) -> bool {
         self.require_tag != self.saved.require_tag
             || self.newest != self.saved.newest()
+            || self.gallery != self.saved.gallery()
             || self.autolock != self.saved.autolock_secs
             || self.tags(cx) != self.saved.tags
     }
@@ -266,11 +268,12 @@ impl ForumDraft {
     }
 
     pub fn settings(&self, cx: &App) -> vector_core::community::forum::ForumSettings {
-        use vector_core::community::forum::{ForumSettings, ForumSort};
+        use vector_core::community::forum::{ForumLayout, ForumSettings, ForumSort};
         ForumSettings {
             tags: self.tags(cx),
             require_tag: self.require_tag,
             sort: if self.newest { ForumSort::Newest } else { ForumSort::Active },
+            layout: if self.gallery { ForumLayout::Gallery } else { ForumLayout::List },
             autolock_secs: self.autolock,
         }
     }
@@ -338,6 +341,7 @@ pub enum Act {
     TagModerated(usize, bool),
     RequireTag(bool),
     ForumSort(bool),
+    ForumLayout(bool),
     Autolock(u64),
 }
 
@@ -811,6 +815,12 @@ fn forum_block(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> AnyElem
         .gap(px(8.))
         .child(step_pill("ce-sort-active".into(), t::forum_settings_sort_active(), !f.newest, editable, on, || Act::ForumSort(false)))
         .child(step_pill("ce-sort-newest".into(), t::forum_settings_sort_newest(), f.newest, editable, on, || Act::ForumSort(true)));
+    let layouts = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(8.))
+        .child(step_pill("ce-layout-list".into(), t::forum_layout_list(), !f.gallery, editable, on, || Act::ForumLayout(false)))
+        .child(step_pill("ce-layout-gallery".into(), t::forum_layout_gallery(), f.gallery, editable, on, || Act::ForumLayout(true)));
     let locks = div().flex().flex_wrap().gap(px(8.)).children(AUTOLOCK_STEPS.iter().map(|&secs| {
         let label = if secs == 0 { t::forum_settings_autolock_off() } else { crate::data::timer_label(secs) };
         step_pill(SharedString::from(format!("ce-autolock-{secs}")), label, f.autolock == secs, editable, on, move || Act::Autolock(secs))
@@ -840,6 +850,8 @@ fn forum_block(m: &ChannelEditor, narrow: bool, on: &OnAct, cx: &App) -> AnyElem
             )
             .child(sub_head(t::forum_settings_sort()))
             .child(sorts)
+            .child(sub_head(t::forum_settings_layout()))
+            .child(layouts)
             .child(sub_head(t::forum_settings_autolock()))
             .child(lede(t::forum_settings_autolock_lede()))
             .child(locks),

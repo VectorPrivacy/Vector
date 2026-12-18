@@ -4,10 +4,22 @@
 
 # Button that starts a new post in a Forum.
 forum-new-post = New Post
-# Sort pill: posts with the newest comments first.
-forum-sort-active = Active
-# Sort pill: the newest posts first.
-forum-sort-newest = Newest
+# Button that opens the feed's sort order and layout choices.
+forum-sort-view = Sort & View
+# Header in the Sort & View menu, over the orders.
+forum-sort-by = Sort By
+# Sort choice: posts with the newest comments first.
+forum-sort-active = Recently Active
+# Sort choice: the newest posts first.
+forum-sort-newest = Date Posted
+# Header in the Sort & View menu, over the layouts.
+forum-view-as = View As
+# Layout choice: one post per row.
+forum-layout-list = List
+# Layout choice: a grid of cards led by each post's first picture.
+forum-layout-gallery = Gallery
+# Badge on a post with comments this account hasn't read.
+forum-new-badge = New
 # Header over the posts pinned in a Forum.
 forum-pinned = Pinned
 # Header over the rest of a Forum's posts.
@@ -122,6 +134,8 @@ forum-settings-require-tag = Require a tag
 forum-settings-sort = Default Sort Order
 forum-settings-sort-active = Latest activity
 forum-settings-sort-newest = Newest posts
+# Label over the layout a Forum's posts open in.
+forum-settings-layout = Default Layout
 # Label over a Forum's auto-lock.
 forum-settings-autolock = Lock After Inactivity
 forum-settings-autolock-lede = A post nobody comments on for this long locks itself.

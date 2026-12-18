@@ -25201,7 +25201,9 @@ impl VectorApp {
 
     /// `post:<id>` opens that post of the open Forum, `post:` its New Post pane, `post:edit:<channel>` the channel's settings.
     pub(crate) fn dev_forum(&mut self, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ch) = rest.strip_prefix("edit:") {
+        if let Some(layout) = rest.strip_prefix("layout:") {
+            self.forum_pick(forum_ops::Pick::Layout(layout == "gallery"), window, cx);
+        } else if let Some(ch) = rest.strip_prefix("edit:") {
             let com = self.store.borrow().communities.iter().find(|c| c.channel(ch).is_some()).map(|c| c.community_id.clone());
             if let Some(com) = com {
                 self.open_channel_editor(com, ch.to_string(), false, window, cx);
