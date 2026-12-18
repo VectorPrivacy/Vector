@@ -209,6 +209,16 @@ impl Live {
         false
     }
 
+    /// A right press: the word under it, selected unless the selection already holds it. True when
+    /// there is one.
+    pub fn grab_word(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let Some(i) = self.word_at(f, lx, ly, GRAB) else { return false };
+        if !self.sel.is_some_and(|(a, b)| (a..=b).contains(&i)) {
+            self.sel = Some((i, i));
+        }
+        true
+    }
+
     fn line_of(&self, i: usize) -> (usize, usize) {
         let w = self.words();
         let line = w[i].line;
@@ -290,6 +300,26 @@ impl Live {
         let (_, stem) = self.handle_size(f);
         let s = f.scale().max(1e-6);
         Some([f.to_local(first.x0, first.y0 - stem / s), f.to_local(last.x1, last.y1 + stem / s)])
+    }
+
+    /// Top-left of a `size` square floating over the selection: centred above its handles, below
+    /// them when there is no room above, kept inside a `view`-sized container.
+    pub fn button_at(&self, f: &Frame, size: f32, view: (f32, f32)) -> Option<(f32, f32)> {
+        let sel = self.sel.filter(|_| self.drag.is_none())?;
+        let tips = self.tips(f, sel)?;
+        let rects = self.rects(sel);
+        let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+        for r in &rects {
+            let q = f.rect(*r);
+            x0 = x0.min(q[0]);
+            x1 = x1.max(q[2]);
+        }
+        let (reach, gap) = (self.handle_size(f).0, 10.);
+        let top = tips[0].1.min(tips[1].1) - reach;
+        let bottom = tips[0].1.max(tips[1].1) + reach;
+        let y = if top - gap - size >= 8. { top - gap - size } else { bottom + gap };
+        let x = ((x0 + x1) / 2. - size / 2.).clamp(8., (view.0 - size - 8.).max(8.));
+        Some((x, y.clamp(8., (view.1 - size - 8.).max(8.))))
     }
 
     /// Which handle sits at the point: Some(true) the start. The target is the whole stem and a
@@ -601,6 +631,35 @@ mod tests {
         assert!(l.press(&f, 30. + 2., 20. + 20., 1));
         assert_eq!(l.sel, Some((0, 0)));
         assert!(!l.press(&f, 30. + 130., 20. + 20., 1));
+    }
+
+    #[test]
+    fn a_right_press_selects_its_word_unless_the_selection_holds_it() {
+        let mut l = live();
+        let f = frame(0);
+        assert!(l.grab_word(&f, 30. + 20., 20. + 20.));
+        assert_eq!(l.sel, Some((0, 0)));
+        l.sel = Some((0, 1));
+        assert!(l.grab_word(&f, 30. + 70., 20. + 20.));
+        assert_eq!(l.sel, Some((0, 1)));
+        assert!(!l.grab_word(&f, 30. + 190., 20. + 90.));
+    }
+
+    #[test]
+    fn the_copy_button_floats_above_the_selection_or_below_when_cramped() {
+        let mut l = live();
+        let f = Frame { t: (30., 120.), vis: (200., 100.), src: (200., 100.), turns: 0 };
+        l.sel = Some((0, 1));
+        let (x, y) = l.button_at(&f, 36., (260., 400.)).unwrap();
+        let fill = l.quads(&f, false).iter().find(|q| q.kind == Kind::Fill).unwrap().rect;
+        assert!(y + 36. < fill[1], "above");
+        assert!((x + 18. - (fill[0] + fill[2]) / 2.).abs() < 6., "centred");
+        let cramped = frame(0);
+        let (_, y) = l.button_at(&cramped, 36., (260., 400.)).unwrap();
+        let fill = l.quads(&cramped, false).iter().find(|q| q.kind == Kind::Fill).unwrap().rect;
+        assert!(y > fill[3], "below");
+        l.drag = Some(Drag::End);
+        assert!(l.button_at(&f, 36., (260., 400.)).is_none());
     }
 
     #[test]

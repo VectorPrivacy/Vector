@@ -107,6 +107,10 @@ pub struct Viewer {
     found: Option<Instant>,
     over_text: bool,
     watching: bool,
+    /// Where the Copy menu was opened on the words.
+    menu: Option<Point<Pixels>>,
+    /// The floating copy button just copied, and shows a tick for a moment.
+    copied: bool,
 }
 
 impl EventEmitter<Closed> for Viewer {}
@@ -223,6 +227,8 @@ impl Viewer {
             full_pending: has_full,
             found: None,
             over_text: false,
+            menu: None,
+            copied: false,
             watching: false,
         }
     }
@@ -264,6 +270,8 @@ impl Viewer {
             full_pending: false,
             found: None,
             over_text: false,
+            menu: None,
+            copied: false,
             watching: false,
         }
     }
@@ -350,6 +358,22 @@ impl Viewer {
         if let Some(text) = self.text.text() {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
         }
+    }
+
+    fn copy_and_tick(&mut self, cx: &mut Context<Self>) {
+        self.copy_text(cx);
+        self.copied = true;
+        cx.notify();
+        let me = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(Duration::from_millis(1200)).await;
+            me.update(cx, |v, cx| {
+                v.copied = false;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn pop_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -748,6 +772,24 @@ impl Render for Viewer {
             )
             .children(pop);
 
+        let view = window.viewport_size();
+        let copy_button = self.text.button_at(&self.frame(), 40., (f32::from(view.width), f32::from(view.height))).map(|(x, y)| {
+            round_button("viewer-copy")
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .bg(c(0x1e1e1e))
+                .border_1()
+                .border_color(c(0x393b3c))
+                .on_click(cx.listener(|v, _, _, cx| v.copy_and_tick(cx)))
+                .child(
+                    svg()
+                        .path(if self.copied { "icons/check.svg" } else { "icons/copy.svg" })
+                        .size(px(18.))
+                        .text_color(c(0xffffff)),
+                )
+        });
+
         div()
             .id("image-viewer")
             .track_focus(&self.focus)
@@ -757,7 +799,16 @@ impl Render for Viewer {
             .font_family(INTER)
             .when(!windowed, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .occlude()
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|v, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    if cfg!(not(target_os = "android")) && v.text.has_text() && v.text.grab_word(&v.frame(), f32::from(e.position.x), f32::from(e.position.y)) {
+                        v.menu = Some(e.position);
+                        cx.notify();
+                    }
+                }),
+            )
             // Copy and Select All arrive as the app's actions (keys and Edit menu); handled here
             // before the root's chat-selection copy sees them.
             .on_action(cx.listener(|v, _: &crate::composer::Copy, _, cx| v.copy_text(cx)))
@@ -769,7 +820,9 @@ impl Render for Viewer {
             .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| {
                 let key = e.keystroke.key.as_str();
                 if key == "escape" {
-                    if v.text.clear() {
+                    if v.menu.take().is_some() {
+                        cx.notify();
+                    } else if v.text.clear() {
                         cx.notify();
                     } else if !v.windowed {
                         v.close(cx);
@@ -853,6 +906,42 @@ impl Render for Viewer {
                     .child(picture)
                     .child(marks),
             )
+            .children(copy_button)
+            .children(self.menu.map(|at| {
+                let (pick, shut) = (cx.entity().downgrade(), cx.entity().downgrade());
+                let items = [
+                    crate::kit::MenuItem::new(crate::t::menus_copy(), ""),
+                    crate::kit::MenuItem::divider(),
+                    crate::kit::MenuItem::new(crate::t::composer_select_all(), ""),
+                ];
+                crate::kit::context_menu(
+                    at,
+                    &items,
+                    move |ix, _, cx| {
+                        pick.update(cx, |v, cx| {
+                            v.menu = None;
+                            if ix == 0 {
+                                v.copy_text(cx);
+                            } else {
+                                v.text.select_all();
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    },
+                    |_, _, _, _| {},
+                    Default::default(),
+                    None,
+                    crate::kit::safe_size(window).height,
+                    move |_, cx| {
+                        shut.update(cx, |v, cx| {
+                            v.menu = None;
+                            cx.notify();
+                        })
+                        .ok();
+                    },
+                )
+            }))
             .children(close)
             .child(controls)
             .child(pill(pct, zoom).bottom(px(20.)))
