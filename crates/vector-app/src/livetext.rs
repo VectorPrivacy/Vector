@@ -84,7 +84,9 @@ pub struct Quad {
     pub kind: Kind,
 }
 
-#[derive(Default)]
+/// Selection handles are for fingers; a pointer drags the text itself.
+const HANDLES: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 pub struct Live {
     page: Option<Arc<TextResult>>,
     /// The size of the image the words are in.
@@ -94,6 +96,13 @@ pub struct Live {
     busy: bool,
     sel: Option<(usize, usize)>,
     pub drag: Option<Drag>,
+    handles: bool,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Live { page: None, src: (0, 0), read: 0, busy: false, sel: None, drag: None, handles: HANDLES }
+    }
 }
 
 impl Live {
@@ -319,9 +328,15 @@ impl Live {
             x0 = x0.min(q[0]);
             x1 = x1.max(q[2]);
         }
-        let (reach, gap) = (self.handle_size(f).0, 10.);
-        let top = tips[0].1.min(tips[1].1) - reach;
-        let bottom = tips[0].1.max(tips[1].1) + reach;
+        let gap = 10.;
+        let (top, bottom) = if self.handles {
+            let reach = self.handle_size(f).0;
+            (tips[0].1.min(tips[1].1) - reach, tips[0].1.max(tips[1].1) + reach)
+        } else {
+            let q = |r: &Rect| f.rect(*r);
+            let ys = rects.iter().map(|r| (q(r)[1], q(r)[3]));
+            (ys.clone().map(|y| y.0).fold(f32::MAX, f32::min) - SEL_PAD, ys.map(|y| y.1).fold(f32::MIN, f32::max) + SEL_PAD)
+        };
         let y = if top - gap - size >= 8. { top - gap - size } else { bottom + gap };
         let x = ((x0 + x1) / 2. - size / 2.).clamp(8., (view.0 - size - 8.).max(8.));
         Some((x, y.clamp(8., (view.1 - size - 8.).max(8.))))
@@ -330,6 +345,9 @@ impl Live {
     /// Which handle sits at the point: Some(true) the start. The target is the whole stem and a
     /// generous margin around it, not just the knob.
     fn handle_at(&self, f: &Frame, sel: (usize, usize), lx: f32, ly: f32) -> Option<bool> {
+        if !self.handles {
+            return None;
+        }
         let reach = (self.handle_size(f).0 + 10.).max(18.);
         let tips = self.tips(f, sel)?;
         let rects = self.rects(sel);
@@ -378,6 +396,9 @@ impl Live {
                 }
                 let (radius, _) = self.handle_size(f);
                 let rects = self.rects(sel);
+                if !self.handles {
+                    return out;
+                }
                 if let (Some(tips), Some(first), Some(last)) = (self.tips(f, sel), rects.first(), rects.last()) {
                     for (tip, edge) in [(tips[0], f.to_local(first.x0, first.y0)), (tips[1], f.to_local(last.x1, last.y1))] {
                         let w = (radius * 0.44).max(2.2);
@@ -558,7 +579,7 @@ mod tests {
             word("three", 10., 40., 60., 60., 1),
         ];
         let lines = vec![Rect::new(10., 10., 90., 30.), Rect::new(10., 40., 60., 60.)];
-        let mut l = Live::default();
+        let mut l = Live { handles: true, ..Live::default() };
         l.land(TextResult { words, lines }, (200, 100));
         l
     }
@@ -680,6 +701,22 @@ mod tests {
         assert!(y > fill[3], "below");
         l.drag = Some(Drag::End);
         assert!(l.button_at(&f, 36., (260., 400.)).is_none());
+    }
+
+    #[test]
+    fn a_pointer_selects_without_handles() {
+        let mut l = live();
+        l.handles = false;
+        let f = frame(0);
+        l.sel = Some((0, 1));
+        let q = l.quads(&f, false);
+        assert!(q.iter().all(|q| q.kind == Kind::Fill));
+        let high = Frame { t: (30., 120.), ..f };
+        let fill = l.quads(&high, false)[0].rect;
+        let (_, y) = l.button_at(&high, 36., (260., 400.)).unwrap();
+        assert!(y + 36. < fill[1] && fill[1] - (y + 36.) < 16., "just above the words");
+        let tips = l.tips(&f, (0, 1)).unwrap();
+        assert!(!l.press(&f, tips[1].0, tips[1].1, 1) || l.drag != Some(Drag::End));
     }
 
     #[test]
