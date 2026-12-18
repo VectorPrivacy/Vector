@@ -452,25 +452,51 @@ pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
     if bgra.len() < row * h as usize {
         return None;
     }
-    read_rows(w, h, |y, out| out.copy_from_slice(&bgra[y * row..(y + 1) * row]))
+    read_rows(w, h, rows_of(bgra, w as usize))
 }
 
-/// [`read`] on a picture handed over a row at a time, top to bottom, each into a `w * 4` buffer.
-pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
+/// A row source over a whole BGRA picture `w` wide.
+pub fn rows_of(bgra: &[u8], w: usize) -> impl FnMut(usize, usize, &mut [u8]) + '_ {
+    move |y, x0, out| {
+        let at = (y * w + x0) * 4;
+        out.copy_from_slice(&bgra[at..at + out.len()]);
+    }
+}
+
+/// [`read`] on a picture handed over a row at a time, top to bottom: `row(y, x0, out)` fills
+/// `out` with row `y` from column `x0` on, as BGRA.
+pub fn read_rows(w: u32, h: u32, row: impl FnMut(usize, usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
+    let (lines, src) = read_lines(w, h, row)?;
+    Some((ocr::layout::assemble(lines), src))
+}
+
+/// [`read_rows`] before layout: the lines found, in the pixels of the size returned.
+pub fn read_lines(w: u32, h: u32, row: impl FnMut(usize, usize, &mut [u8])) -> Option<(Vec<Line>, (u32, u32))> {
     let (w, h) = (w as usize, h as usize);
     if w < 8 || h < 8 {
         return None;
     }
     let engine = engine()?;
     let step = (w.max(h) as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
+    let rgb = shrink((0, 0, w, h), step, row);
+    let src = (rgb.w as u32, rgb.h as u32);
+    Some((engine.recognize_lines(&rgb), src))
+}
+
+/// One line as the recogniser finds it: its box and its characters, each with its box.
+pub type Line = (Rect, Vec<(String, Rect)>);
+
+/// The region `(x0, y0, x1, y1)` box-averaged over `step` x `step` blocks, as RGB.
+fn shrink((x0, y0, x1, y1): (usize, usize, usize, usize), step: usize, mut row: impl FnMut(usize, usize, &mut [u8])) -> ocr::ppocr::Rgb {
+    let (w, h) = (x1 - x0, y1 - y0);
     let (ow, oh) = (w / step, h / step);
     let mut px = Vec::with_capacity(ow * oh * 3);
-    let mut line = vec![0u8; w * 4];
+    let mut line = vec![0u8; ow * step * 4];
     let mut sums = vec![[0u32; 3]; ow];
     for y in 0..oh {
         sums.fill([0; 3]);
         for dy in 0..step {
-            row(y * step + dy, &mut line);
+            row(y0 + y * step + dy, x0, &mut line);
             // Box average over a step x step block of the source.
             for (x, sum) in sums.iter_mut().enumerate() {
                 for p in line[x * step * 4..(x + 1) * step * 4].chunks_exact(4) {
@@ -485,9 +511,187 @@ pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Optio
             px.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8]);
         }
     }
-    let rgb = ocr::ppocr::Rgb { w: ow, h: oh, px };
-    let result = engine.recognize(&rgb);
-    Some((result, (ow as u32, oh as u32)))
+    ocr::ppocr::Rgb { w: ow, h: oh, px }
+}
+
+/// Side of a native-resolution zone, overlap included.
+const ZONE: usize = 2048;
+/// How far neighbouring zones overlap. Each keeps the glyphs on its side of the middle, so a glyph
+/// is read at least half this far from any cut.
+const ZONE_OVERLAP: usize = 256;
+/// A line taller than this, in native pixels, is left to the whole-picture pass: a zone could cut it.
+const BIG_LINE: f32 = 160.;
+
+/// Whether a picture of `w` x `h` is shrunk to be read whole, and so reads sharper in zones.
+pub fn needs_zones(w: u32, h: u32) -> bool {
+    w.max(h) > OCR_MAX
+}
+
+/// Spans of at most `ZONE` along a side `len` long: each one's extent, and the part of it whose
+/// glyphs it keeps; the kept parts tile the side.
+fn spans(len: usize) -> Vec<(usize, usize, (usize, usize))> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    loop {
+        let end = (start + ZONE).min(len);
+        let lo = if start == 0 { 0 } else { start + ZONE_OVERLAP / 2 };
+        let hi = if end == len { len } else { end - ZONE_OVERLAP / 2 };
+        out.push((start, end, (lo, hi)));
+        if end == len {
+            return out;
+        }
+        start = end - ZONE_OVERLAP;
+    }
+}
+
+/// A native-resolution piece of a picture, and the part of it whose glyphs it keeps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    pub area: (usize, usize, usize, usize),
+    own: Rect,
+}
+
+impl Zone {
+    fn owns(&self, r: &Rect) -> bool {
+        let (x, y) = (r.cx(), r.cy());
+        x >= self.own.x0 && x < self.own.x1 && y >= self.own.y0 && y < self.own.y1
+    }
+}
+
+/// Every zone of a `w` x `h` picture; their kept parts tile it.
+pub fn zones(w: u32, h: u32) -> Vec<Zone> {
+    let (xs, ys) = (spans(w as usize), spans(h as usize));
+    let mut out = Vec::with_capacity(xs.len() * ys.len());
+    for &(y0, y1, (oy0, oy1)) in &ys {
+        for &(x0, x1, (ox0, ox1)) in &xs {
+            out.push(Zone {
+                area: (x0, y0, x1, y1),
+                own: Rect::new(ox0 as f32, oy0 as f32, ox1 as f32, oy1 as f32),
+            });
+        }
+    }
+    out
+}
+
+/// The lines in `zone` at native resolution, in picture pixels, holding only the characters the
+/// zone keeps. Blocking, like [`read`].
+pub fn read_zone(zone: Zone, row: impl FnMut(usize, usize, &mut [u8])) -> Option<Vec<Line>> {
+    let engine = engine()?;
+    let (x0, y0, ..) = zone.area;
+    let rgb = shrink(zone.area, 1, row);
+    let (dx, dy) = (x0 as f32, y0 as f32);
+    let shift = |r: Rect| Rect::new(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy);
+    Some(
+        engine
+            .recognize_lines(&rgb)
+            .into_iter()
+            .filter_map(|(line, chars)| {
+                let chars: Vec<(String, Rect)> = chars.into_iter().map(|(t, r)| (t, shift(r))).filter(|(_, r)| zone.owns(r)).collect();
+                // Spaces alone are no line.
+                if chars.iter().all(|(t, _)| t.trim().is_empty()) {
+                    return None;
+                }
+                let line = shift(line);
+                let bounds = chars.iter().fold(None::<Rect>, |b, (_, r)| Some(b.map_or(*r, |b| b.union(r))))?;
+                Some((Rect::new(bounds.x0, line.y0.min(bounds.y0), bounds.x1, line.y1.max(bounds.y1)), chars))
+            })
+            .collect(),
+    )
+}
+
+/// A picture read in zones: the whole-picture pass at first, each zone's sharper lines replacing
+/// it where they land.
+pub struct Zoned {
+    zones: Vec<Zone>,
+    done: Vec<bool>,
+    /// The whole-picture pass, in picture pixels.
+    coarse: Vec<Line>,
+    found: Vec<(usize, Line)>,
+}
+
+impl Zoned {
+    /// `coarse` read at `src` pixels of a `w` x `h` picture.
+    pub fn new(w: u32, h: u32, coarse: Vec<Line>, src: (u32, u32)) -> Self {
+        let (sx, sy) = (w as f32 / src.0.max(1) as f32, h as f32 / src.1.max(1) as f32);
+        let up = |r: Rect| Rect::new(r.x0 * sx, r.y0 * sy, r.x1 * sx, r.y1 * sy);
+        let coarse = coarse.into_iter().map(|(l, c)| (up(l), c.into_iter().map(|(t, r)| (t, up(r))).collect())).collect();
+        let zones = zones(w, h);
+        Self { done: vec![false; zones.len()], zones, coarse, found: Vec::new() }
+    }
+
+    /// The unread zone to read next: the one nearest the middle of `view`, in picture pixels.
+    pub fn next(&self, view: Rect) -> Option<(usize, Zone)> {
+        let (vx, vy) = (view.cx(), view.cy());
+        let dist = |z: &Zone| {
+            let (x0, y0, x1, y1) = z.area;
+            let dx = (x0 as f32 - vx).max(vx - x1 as f32).max(0.);
+            let dy = (y0 as f32 - vy).max(vy - y1 as f32).max(0.);
+            dx * dx + dy * dy
+        };
+        (0..self.zones.len())
+            .filter(|&i| !self.done[i])
+            .min_by(|&a, &b| dist(&self.zones[a]).total_cmp(&dist(&self.zones[b])))
+            .map(|i| (i, self.zones[i]))
+    }
+
+    pub fn land(&mut self, zone: usize, lines: Vec<Line>) {
+        self.done[zone] = true;
+        self.found.extend(lines.into_iter().map(|l| (zone, l)));
+    }
+
+    /// The page as read so far.
+    pub fn page(&self) -> TextResult {
+        let big = |r: &Rect| r.h() > BIG_LINE;
+        let mut lines: Vec<Line> = Vec::new();
+        // A whole-picture line gives way to the zones once its own is read, or a sharper line overlaps it.
+        let overlapped = |r: &Rect| {
+            self.found.iter().any(|(_, (f, _))| f.x0 < r.x1 && r.x0 < f.x1 && f.y1.min(r.y1) - f.y0.max(r.y0) >= 0.5 * f.h().min(r.h()))
+        };
+        for l in &self.coarse {
+            let read = self.zones.iter().zip(&self.done).any(|(z, &d)| d && z.owns(&l.0));
+            if big(&l.0) || !(read || overlapped(&l.0)) {
+                lines.push(l.clone());
+            }
+        }
+        let under_big = |r: &Rect| self.coarse.iter().any(|(b, _)| big(b) && r.cx() >= b.x0 && r.cx() < b.x1 && r.cy() >= b.y0 && r.cy() < b.y1);
+        let pieces: Vec<&(usize, Line)> = self.found.iter().filter(|(_, (r, _))| !under_big(r)).collect();
+        // Pieces of one line cut by a zone edge: side by side on one baseline, from different zones.
+        let mut root: Vec<usize> = (0..pieces.len()).collect();
+        fn find(root: &mut [usize], i: usize) -> usize {
+            let mut i = i;
+            while root[i] != i {
+                root[i] = root[root[i]];
+                i = root[i];
+            }
+            i
+        }
+        for i in 0..pieces.len() {
+            for j in i + 1..pieces.len() {
+                let ((za, (a, _)), (zb, (b, _))) = (pieces[i], pieces[j]);
+                if za == zb {
+                    continue;
+                }
+                let over = a.y1.min(b.y1) - a.y0.max(b.y0);
+                let gap = a.x0.max(b.x0) - a.x1.min(b.x1);
+                if over >= 0.5 * a.h().min(b.h()) && gap <= 0.6 * a.h().max(b.h()) {
+                    let (ra, rb) = (find(&mut root, i), find(&mut root, j));
+                    root[ra] = rb;
+                }
+            }
+        }
+        let mut groups: std::collections::BTreeMap<usize, Line> = std::collections::BTreeMap::new();
+        for (i, (_, (r, chars))) in pieces.iter().enumerate() {
+            let g = find(&mut root, i);
+            let e = groups.entry(g).or_insert_with(|| (*r, Vec::new()));
+            e.0 = e.0.union(r);
+            e.1.extend(chars.iter().cloned());
+        }
+        for (_, (r, mut chars)) in groups {
+            chars.sort_by(|a, b| a.1.x0.total_cmp(&b.1.x0));
+            lines.push((r, chars));
+        }
+        ocr::layout::assemble(lines)
+    }
 }
 
 /// Whether Vector Vision's models are on the device.
@@ -727,5 +931,56 @@ mod tests {
         l.land(TextResult { words: Vec::new(), lines: Vec::new() }, (105, 2285));
         assert!(!l.wants_sharper(740 * 16000));
         assert!(l.wants_sharper(2 * 740 * 16000));
+    }
+
+    fn line(x0: f32, y0: f32, x1: f32, y1: f32, text: &str) -> Line {
+        let n = text.chars().count() as f32;
+        let cw = (x1 - x0) / n;
+        let chars = text.chars().enumerate().map(|(i, c)| (c.to_string(), Rect::new(x0 + i as f32 * cw, y0, x0 + (i + 1) as f32 * cw, y1))).collect();
+        (Rect::new(x0, y0, x1, y1), chars)
+    }
+
+    #[test]
+    fn zones_overlap_and_their_kept_parts_tile_the_picture() {
+        for len in [2048usize, 2049, 5000, 16000] {
+            let s = spans(len);
+            assert_eq!(s[0].2 .0, 0);
+            assert_eq!(s.last().unwrap().2 .1, len);
+            for (a, b) in s.iter().zip(s.iter().skip(1)) {
+                assert_eq!(a.2 .1, b.2 .0);
+                assert_eq!(a.1 - b.0, ZONE_OVERLAP);
+            }
+            assert!(s.iter().all(|&(a, b, _)| b - a <= ZONE));
+        }
+        let z = zones(5000, 3000);
+        assert_eq!(z.len(), 3 * 2);
+        for y in (0..3000).step_by(97) {
+            for x in (0..5000).step_by(89) {
+                let p = Rect::new(x as f32, y as f32, x as f32 + 1., y as f32 + 1.);
+                let r = Rect::new(p.x0 - 0.5, p.y0 - 0.5, p.x0 + 0.5, p.y0 + 0.5);
+                assert_eq!(z.iter().filter(|z| z.owns(&r)).count(), 1, "{x},{y}");
+            }
+        }
+        assert!(!needs_zones(2560, 2000) && needs_zones(740, 16000));
+    }
+
+    #[test]
+    fn a_line_cut_by_a_zone_edge_reads_whole_once() {
+        // Two zones side by side; their kept halves meet at x = 1920.
+        let mut z = Zoned::new(3800, 1000, vec![line(1500., 500., 2400., 520., "COARSE"), line(100., 100., 900., 400., "BIG")], (3800, 1000));
+        assert_eq!(z.zones.len(), 2);
+        let (left, right) = (line(1500., 500., 1920., 520., "HELLO"), line(1920., 501., 2400., 521., " WORLD"));
+        z.land(0, vec![left]);
+        let half = z.page();
+        let text: Vec<&str> = half.words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(text, ["BIG", "HELLO"], "a sharper piece replaces the whole-picture line it overlaps");
+        z.coarse.push(line(2500., 800., 2900., 820., "LATER"));
+        assert!(z.page().words.iter().any(|w| w.text == "LATER"), "an unread zone keeps the whole-picture line");
+        z.coarse.pop();
+        z.land(1, vec![right, line(150., 200., 300., 220., "UNDER")]);
+        let page = z.page();
+        let text: Vec<&str> = page.words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(text, ["BIG", "HELLO", "WORLD"]);
+        assert_eq!(page.words[1].line, page.words[2].line);
     }
 }

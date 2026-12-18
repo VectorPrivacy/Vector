@@ -76,6 +76,12 @@ impl Engine {
     pub fn recognize(&self, img: &ppocr::Rgb) -> TextResult {
         ppocr::recognize(img, &self.det, &self.rec)
     }
+
+    /// [`Engine::recognize`] before layout, for a caller that reads one picture in pieces and
+    /// lays the lines out together with [`layout::assemble`].
+    pub fn recognize_lines(&self, img: &ppocr::Rgb) -> Vec<(Rect, Vec<(String, Rect)>)> {
+        ppocr::recognize_lines(img, &self.det, &self.rec)
+    }
 }
 
 /// Lets the shared worker threads exit; call once the last engine is dropped.
