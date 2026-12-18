@@ -130,6 +130,19 @@ impl VectorApp {
             let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
             rows.push((item, act(MsgAct::Act(timeline::Act::Translate(crate::translation::Act::Toggle)))));
         }
+        // A web preview translates on its own, when its title or description is in another language.
+        if !m.mine && backend::translate::translator().is_some() {
+            let tr = self.translations.borrow();
+            let words = m.preview_metadata.as_ref().is_some_and(|meta| {
+                let (title, desc) = crate::linkcard::texts(meta);
+                vector_translate::has_words(&title) || vector_translate::has_words(&desc)
+            });
+            let shown = tr.preview_shown(&id);
+            if words && (shown || tr.preview_foreign(&id) || !backend::translate::has_lid()) {
+                let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
+                rows.push((item, act(MsgAct::Act(timeline::Act::PreviewTranslate(crate::translation::Act::Toggle)))));
+            }
+        }
         // A voice note's transcript translates on its own, apart from any text beside it.
         if !m.mine && backend::translate::translator().is_some() {
             let media = self.media.borrow();

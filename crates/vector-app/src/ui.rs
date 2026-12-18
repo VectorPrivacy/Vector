@@ -6093,6 +6093,7 @@ impl VectorApp {
             Act::OldWallet => self.show_old_wallet(cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
             Act::Translate(a) => self.translate_act(&id, a, cx),
+            Act::PreviewTranslate(a) => self.preview_translate_act(&id, a, cx),
             Act::JoinGame => self.join_invite(id, window, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
@@ -11996,6 +11997,13 @@ impl VectorApp {
                 for (chat, msg) in metas {
                     let _ = backend::run(backend::unfurl::fetch_msg_metadata(chat, msg));
                 }
+            }
+            let reads = std::mem::take(&mut media.borrow_mut().preview_queue);
+            if !reads.is_empty() {
+                let app = app_media.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.preview_watch(reads, cx)).ok();
+                });
             }
             let clips = std::mem::take(&mut media.borrow_mut().videos.queue);
             if !clips.is_empty() {

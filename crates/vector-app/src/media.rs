@@ -211,6 +211,9 @@ pub struct Media {
     /// Messages whose link card was asked for, and those asks waiting to go: (chat, message).
     pub meta_asked: HashSet<String>,
     pub meta_queue: Vec<(String, String)>,
+    /// Preview cards the detector should read: (message, title, description), once per message and language.
+    pub preview_asked: HashSet<String>,
+    pub preview_queue: Vec<(String, String, String)>,
     /// What fetches on sight: on, up to a size.
     pub auto_download: AutoDownload,
     /// Nostr cards, by the references messages carry.
