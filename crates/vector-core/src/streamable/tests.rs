@@ -247,6 +247,38 @@ fn an_mp3_keeps_its_own_tags() {
     assert_eq!(out[tag_len..], src[10 + title.len()..]);
 }
 
+/// MPEG-1 Layer III frames at 128 kb/s, 44.1 kHz, stereo.
+fn mp3_frames(n: usize, xing: bool) -> Vec<u8> {
+    let frame = 144 * 128_000 / 44_100;
+    let mut out = Vec::with_capacity(frame * n);
+    for i in 0..n {
+        let mut f = vec![0u8; frame];
+        f[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+        if xing && i == 0 {
+            f[36..40].copy_from_slice(b"Xing");
+            f[43] = 1;
+            f[44..48].copy_from_slice(&((n as u32) * 3).to_be_bytes());
+        }
+        out.extend_from_slice(&f);
+    }
+    out
+}
+
+#[test]
+fn a_long_quiet_mp3_streams_by_its_length_not_its_size() {
+    // 6 minutes at 128 kb/s is about 13,800 frames; a third as many bytes fakes a low rate.
+    let cbr = mp3_frames(13_800, false);
+    let mut out = Cursor::new(Vec::new());
+    let p = prepare(&mut Cursor::new(&cbr), &mut out, b"").unwrap().expect("six minutes streams");
+    assert!((359_000..=361_000).contains(&p.duration_ms.unwrap()), "{:?}", p.duration_ms);
+    let vbr = mp3_frames(4_600, true);
+    let mut out = Cursor::new(Vec::new());
+    let p = prepare(&mut Cursor::new(&vbr), &mut out, b"").unwrap().expect("its Xing count says six minutes");
+    assert!((359_000..=361_000).contains(&p.duration_ms.unwrap()), "{:?}", p.duration_ms);
+    let short = mp3_frames(4_600, false);
+    assert!(prepare(&mut Cursor::new(&short), &mut Cursor::new(Vec::new()), b"").unwrap().is_none());
+}
+
 fn write_syncsafe_read(b: &[u8]) -> usize {
     b.iter().fold(0usize, |a, &x| (a << 7) | (x & 0x7F) as usize)
 }

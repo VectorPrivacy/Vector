@@ -595,7 +595,53 @@ fn mp3<R: Read + Seek>(src: &mut R, src_len: u64, payload: u64) -> Result<Option
     let index_at = head.len() as u64;
     let head_len = 10 + body_len;
     let pieces = vec![Piece::Bytes(head), Piece::Index, Piece::Copy { from: tag_end, len: src_len - tag_end }];
-    Ok(Some(Layout { pieces, index_at, head_len, duration_ms: None, width: 0, height: 0 }))
+    let duration_ms = mp3_duration(src, tag_end, src_len)?;
+    Ok(Some(Layout { pieces, index_at, head_len, duration_ms, width: 0, height: 0 }))
+}
+
+/// From the first frame: a Xing/Info or VBRI frame count, else the bitrate over the audio's bytes.
+fn mp3_duration<R: Read + Seek>(src: &mut R, from: u64, src_len: u64) -> Result<Option<u64>, String> {
+    const KBPS: [[u32; 15]; 2] = [
+        [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+        [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+    ];
+    const RATES: [u32; 3] = [44_100, 48_000, 32_000];
+    let mut buf = vec![0u8; (src_len - from).min(8192) as usize];
+    read_at(src, from, &mut buf)?;
+    let Some(at) = (0..buf.len().saturating_sub(4)).find(|&i| {
+        let h = &buf[i..i + 4];
+        h[0] == 0xFF && h[1] & 0xE0 == 0xE0 && h[1] & 0x18 != 0x08 && h[1] & 0x06 == 0x02 && h[2] >> 4 != 0 && h[2] >> 4 != 15 && (h[2] >> 2) & 3 != 3
+    }) else {
+        return Ok(None);
+    };
+    let h = &buf[at..at + 4];
+    let mpeg1 = h[1] & 0x18 == 0x18;
+    let div = match h[1] & 0x18 {
+        0x18 => 1,
+        0x10 => 2,
+        _ => 4,
+    };
+    let rate = RATES[((h[2] >> 2) & 3) as usize] / div;
+    let kbps = KBPS[usize::from(!mpeg1)][(h[2] >> 4) as usize];
+    let per_frame: u64 = if mpeg1 { 1152 } else { 576 };
+    let mono = h[3] >> 6 == 3;
+    let side = match (mpeg1, mono) {
+        (true, false) => 32,
+        (true, true) | (false, false) => 17,
+        (false, true) => 9,
+    };
+    let frames = |off: usize, magic: &[&[u8]], count_at: usize| {
+        let b = buf.get(at + off..)?;
+        magic.iter().any(|m| b.starts_with(m)).then_some(())?;
+        let n = be32(b, count_at)?;
+        (n > 0).then_some(n as u64)
+    };
+    let xing = frames(4 + side, &[b"Xing", b"Info"], 8).filter(|_| buf.get(at + 4 + side + 7).is_some_and(|f| f & 1 == 1));
+    let count = xing.or_else(|| frames(36, &[b"VBRI"], 14));
+    Ok(match count {
+        Some(n) => Some(n * per_frame * 1000 / rate as u64),
+        None => (kbps > 0).then(|| (src_len - from - at as u64) * 8 / kbps as u64),
+    })
 }
 
 // ---------------------------------------------------------------- FLAC
