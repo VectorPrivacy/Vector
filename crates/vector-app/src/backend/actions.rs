@@ -273,6 +273,9 @@ pub struct DeleteOptions {
 
 pub async fn delete_options(message_id: String) -> DeleteOptions {
     use vector_core::ChatType;
+    if let Ok(Some(chat_id)) = db::events::system_line_chat(&message_id) {
+        return DeleteOptions { hide: may_hide_system(&chat_id), ..Default::default() };
+    }
     let resident = {
         let state = STATE.lock().await;
         state.find_message(&message_id).map(|(chat, msg)| {
@@ -314,6 +317,35 @@ pub async fn delete_options(message_id: String) -> DeleteOptions {
             _ => db::community::has_wrap_owner(&message_id).unwrap_or(false) || EventId::from_hex(&message_id).is_ok(),
         };
     DeleteOptions { mine, limited: mine && !retained, attachments, hide }
+}
+
+/// Whether this account may hide a system line in `chat_id` for everyone.
+fn may_hide_system(chat_id: &str) -> bool {
+    (|| {
+        let me = vector_core::state::my_public_key()?;
+        let cid = db::community::community_id_for_channel(chat_id).ok()??;
+        if db::community::get_community_dissolved(&cid).unwrap_or(false) {
+            return Some(false);
+        }
+        let roster = db::community::get_community_roles(&cid).ok()?;
+        let private = db::community::channel_is_private(chat_id).ok().flatten().unwrap_or(false);
+        Some(vector_core::community::moderation::can_hide_system_in_channel(
+            vector_core::community::moderation::owner_hex(&cid).as_deref(),
+            &roster,
+            &me.to_hex(),
+            chat_id,
+            private,
+        ))
+    })()
+    .unwrap_or(false)
+}
+
+/// Hide a run of system lines for everyone; stops at the first refusal.
+pub async fn hide_system(channel_id: String, ids: Vec<String>) -> Result<(), String> {
+    for id in ids {
+        VectorCore.hide_community_message(&channel_id, &id).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// A moderator's permanent hide of someone else's Community message.

@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 134;
+pub const HIGHEST_MIGRATION_ID: u32 = 135;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -2008,6 +2008,26 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
                 BEGIN DELETE FROM thread_states WHERE post = old.id; END;",
         )
         .map_err(|e| format!("migration 134: {e}"))?;
+        Ok(())
+    })?;
+
+    // Derived system lines take hex ids, so a moderator's hide can name them on the wire.
+    run_atomic_migration(conn, 135, "Hex system line ids", |tx| {
+        let old: Vec<String> = tx
+            .prepare("SELECT id FROM events WHERE kind = ?1 AND (id LIKE 'pins-mod-%' OR id LIKE 'timer-%')")
+            .and_then(|mut st| {
+                st.query_map([crate::stored_event::event_kind::APPLICATION_SPECIFIC as i32], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .map_err(|e| format!("migration 135 read: {e}"))?;
+        for id in old {
+            let new = crate::stored_event::system_row_id(&id);
+            tx.execute("UPDATE OR IGNORE events SET id = ?2 WHERE id = ?1", rusqlite::params![id, new])
+                .and_then(|_| tx.execute("DELETE FROM events WHERE id = ?1", rusqlite::params![id]))
+                .and_then(|_| tx.execute("UPDATE chats SET last_read = ?2 WHERE last_read = ?1", rusqlite::params![id, new]))
+                .and_then(|_| tx.execute("UPDATE chats SET unread_from = ?2 WHERE unread_from = ?1", rusqlite::params![id, new]))
+                .map_err(|e| format!("migration 135: {e}"))?;
+        }
         Ok(())
     })?;
 

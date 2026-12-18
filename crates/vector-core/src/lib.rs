@@ -3064,6 +3064,9 @@ impl VectorCore {
         use crate::community::transport::LiveTransport;
         let transport = LiveTransport::with_timeout(std::time::Duration::from_secs(12));
 
+        if crate::db::events::system_line_chat(message_id).ok().flatten().as_deref() == Some(channel_id) {
+            return self.hide_community_system_line(channel_id, message_id).await;
+        }
         // You can only moderate a message you can see: the author resolves from
         // STATE, then the store for a row that has paged out of the window.
         let author_npub = {
@@ -3101,6 +3104,26 @@ impl VectorCore {
         traits::emit_event_json("message_removed", serde_json::json!({
             "id": message_id, "chat_id": removed_chat.as_deref().unwrap_or(channel_id), "reason": "hidden",
         }));
+        Ok(())
+    }
+
+    /// Hide a derived system line (joins, pins, timers) for everyone in its channel.
+    async fn hide_community_system_line(&self, channel_id: &str, line_id: &str) -> Result<()> {
+        use crate::community::transport::LiveTransport;
+        let transport = LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+        let id = self
+            .v2_community_for_channel(channel_id)?
+            .ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        let community = crate::db::community::load_community_v2(&id)
+            .map_err(VectorError::Other)?
+            .ok_or_else(|| VectorError::Other("v2 community not found".into()))?;
+        let ch = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        crate::community::v2::service::moderation_hide_system(&transport, &community, &ch, line_id)
+            .await
+            .map_err(VectorError::Other)?;
+        state::note_message_deleted(line_id);
+        let _ = crate::db::events::add_message_tombstone(line_id);
+        traits::emit_event_json("message_removed", serde_json::json!({ "id": line_id, "chat_id": channel_id, "reason": "hidden" }));
         Ok(())
     }
 

@@ -229,6 +229,7 @@
     ("rescue requires a split community (no control pk held)", |_| Some(t::core_community_rescue_requires_split_community().to_string())),
     ("this community is dissolved — it accepts no new moderation actions", |_| Some(t::core_community_dissolved_accepts_no_new().to_string())),
     ("you can't hide that message in this channel", |_| Some(t::core_community_hide_message_channel().to_string())),
+    ("you can't hide system messages in this channel", |_| Some(t::core_community_hide_system_channel().to_string())),
     ("only the owner can dissolve a community", |_| Some(t::core_community_only_owner_dissolve_community().to_string())),
     ("this community has been dissolved; it cannot be re-founded", |_| Some(t::core_community_been_dissolved_cannot_founded().to_string())),
     ("re-founding requires the BAN permission and outranking every removed member", |_| Some(t::core_community_founding_requires_ban_permission().to_string())),

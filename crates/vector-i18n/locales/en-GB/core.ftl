@@ -433,6 +433,7 @@ core-community-rescuing-stranded-members-requires = Rescuing stranded members re
 core-community-rescue-requires-split-community = Rescue requires a split community (no control pk held)
 core-community-dissolved-accepts-no-new = This community is dissolved — it accepts no new moderation actions
 core-community-hide-message-channel = You can't hide that message in this channel
+core-community-hide-system-channel = You can't hide system messages in this channel
 core-community-only-owner-dissolve-community = Only the owner can dissolve a community
 core-community-been-dissolved-cannot-founded = This community has been dissolved; it cannot be re-founded
 core-community-founding-requires-ban-permission = Re-founding requires the BAN permission and outranking every removed member

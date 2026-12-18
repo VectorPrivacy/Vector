@@ -74,6 +74,13 @@ pub enum SystemEventType {
     TimerChanged = 6,
 }
 
+/// A derived system line's row id: 32 bytes of hex, so a moderator's hide can name it on the wire.
+/// `seed` must be the same on every device that derives the line.
+pub fn system_row_id(seed: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::simd::hex::bytes_to_hex_32(&Sha256::digest(seed.as_bytes()).into())
+}
+
 impl SystemEventType {
     pub fn display_message(&self, display_name: &str) -> String {
         match self {

@@ -129,6 +129,65 @@ impl VectorApp {
         self.show_menu(at, rows, cx);
     }
 
+    /// [`Self::author_menu`] for a system line, with a moderator's hide of the lines it stands for.
+    pub(super) fn system_menu(&mut self, ids: Vec<String>, npub: String, key: gpui::SharedString, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone());
+        let (Some(community), Some(first), true) = (community, ids.first().cloned(), self.live) else {
+            return self.author_menu(npub, key, at, cx);
+        };
+        let rx = backend::run(backend::actions::delete_options(first));
+        cx.spawn(async move |this, cx| {
+            let opts = rx.await.unwrap_or_default();
+            this.update(cx, |this, cx| {
+                if this.open.as_ref() != Some(&chat) {
+                    return;
+                }
+                let items = this.member_rows(&community, &npub);
+                let mut rows = vec![(kit::MenuItem::new(t::member_view_profile(), "user-circle"), MenuAct::MemberMini(npub, community, key))];
+                if !items.is_empty() {
+                    rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
+                    rows.extend(items);
+                }
+                if opts.hide {
+                    rows.push((kit::MenuItem::divider(), MenuAct::Nothing));
+                    rows.push((kit::MenuItem::new(t::msg_hide(), "trash").danger(), MenuAct::HideSystem(ids)));
+                }
+                this.show_menu(at, rows, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn ask_hide_system(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let mut p = kit::Popup::notice(t::system_hide_title(ids.len() as u32));
+        p.icon = Some("icons/vector_warning.svg");
+        p.text = Some(t::system_hide_text(ids.len() as u32));
+        p.confirm = t::dialog_confirm();
+        p.cancel = Some(t::dialog_cancel());
+        self.popup = Some((p, PopupAct::HideSystem(ids)));
+        cx.notify();
+    }
+
+    pub(super) fn hide_system(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone().filter(|_| self.live) else { return };
+        let rx = backend::run(backend::actions::hide_system(chat.to_string(), ids));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(e)) = rx.await {
+                this.update(cx, |this, cx| {
+                    let mut p = kit::Popup::notice(t::msg_hide_failed());
+                    p.icon = Some("icons/vector_warning.svg");
+                    p.text = Some(kit::escape(&e).into());
+                    this.popup = Some((p, PopupAct::Notice));
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn member_menu_act(&mut self, act: MenuAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             MenuAct::MemberNickname(community, npub) => self.ask_community_nickname(community, npub, window, cx),

@@ -57,6 +57,8 @@ pub enum Act {
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.
     AuthorMenu(String, SharedString, gpui::Point<gpui::Pixels>),
+    /// Right-clicked a system line: its actor's member menu, and a moderator's hide of the run's lines.
+    SystemMenu(Vec<String>, String, SharedString, gpui::Point<gpui::Pixels>),
     Text(Target),
     Hover(bool),
     React,

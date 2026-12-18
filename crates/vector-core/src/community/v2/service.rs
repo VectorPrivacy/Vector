@@ -732,6 +732,33 @@ pub async fn moderation_delete<T: Transport + ?Sized>(
     Ok(id)
 }
 
+/// Hide a derived system line ("X modified the Pins") for everyone: the same kind-5 a
+/// moderation-hide sends, naming the line's deterministic id, judged by MANAGE_MESSAGES alone.
+/// Readers keep the row (the member list folds Join/Leave lines) and stop showing it.
+pub async fn moderation_hide_system<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    target_id_hex: &str,
+) -> Result<String, String> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    let cid_hex = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+    if crate::db::community::get_community_dissolved(&cid_hex).unwrap_or(false) {
+        return Err("this community is dissolved — it accepts no new moderation actions".to_string());
+    }
+    let owner_hex = community.owner()?.to_hex();
+    let roster = crate::db::community::get_community_roles(&cid_hex).unwrap_or_default();
+    let private = community.channel(channel_id).is_some_and(|c| c.private);
+    let ch_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
+    if !crate::community::moderation::can_hide_system_in_channel(Some(&owner_hex), &roster, &author_pk.to_hex(), &ch_hex, private) {
+        return Err("you can't hide system messages in this channel".to_string());
+    }
+    let at_ms = next_send_ms();
+    let citation = required_authority_citation(community, &author_pk)?;
+    let rumor = chat::build_delete_rumor(author_pk, channel_id, epoch, target_id_hex, super::kind::MESSAGE, at_ms, citation.as_ref());
+    publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
 /// WebXDC realtime peer signal (kind 3310): the shared content shape, sealed on the
 /// channel's chat plane, DURABLE (a reopening peer backfills a recent ad).
 /// Signed by the member's real identity — a member can't forge another
@@ -10676,7 +10703,7 @@ fn timer_rows(before: &CommunityV2, after: &CommunityV2, heads: &TimerHeads) -> 
         let Some(src) = source else { continue };
         let Some((npub, at, version)) = heads.get(&src) else { continue };
         let ch_hex = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
-        let id = format!("timer-{}-{}-v{}", &ch_hex[..16], &crate::simd::hex::bytes_to_hex_32(&src)[..16], version);
+        let id = crate::stored_event::system_row_id(&format!("timer-{}-{}-v{}", &ch_hex[..16], &crate::simd::hex::bytes_to_hex_32(&src)[..16], version));
         out.push((ch_hex, now, npub.clone(), *at, id));
     }
     out
@@ -16993,7 +17020,7 @@ async fn publish_pin_list<T: Transport + ?Sized>(
 /// echo and every fold that adopts the same edition collapse into one row,
 /// and a catch-up fold stamps the edition's own time so history sorts true.
 async fn note_pins_modified(channel_hex: &str, version: u64, actor_npub: &str, at_secs: u64) {
-    let event_id = format!("pins-mod-{}-v{}", &channel_hex[..16], version);
+    let event_id = crate::stored_event::system_row_id(&format!("pins-mod-{}-v{}", &channel_hex[..16], version));
     let inserted = crate::db::events::save_system_event_at(
         &event_id,
         channel_hex,
@@ -31515,6 +31542,58 @@ mod tests {
         assert_eq!(sorted(shown.take().into_iter().map(|(t, rang)| { assert!(!rang, "a late arrival never rings"); t }).collect()), vec!["after the reopen".to_string(), "at the old writer address".to_string()]);
         assert!(crate::db::community::held_wraps(&cid_hex).unwrap().is_empty(), "let go once they stand");
         assert_eq!(writing::rejudge_held(&held(), &shown).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_moderator_hides_a_pins_line_for_everyone_and_a_member_cannot() {
+        let (bed, owner, member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Notices", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        let chan = crate::simd::hex::bytes_to_hex_32(&general.0);
+        send_direct_invite(&bed.relay, &community, &member.keys.public_key(), None, None).await.unwrap();
+        bed.swap_to(&member);
+        let invite = fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await;
+        let joined = accept_direct_invite(&bed.relay, &invite).await.unwrap();
+
+        bed.swap_to(&owner);
+        let held = || crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+        let rumor = send_chat_message(&bed.relay, &held(), &general, "pin me", None, &[], vec![]).await.unwrap();
+        pin_message(&bed.relay, &held(), &general, &rumor).await.unwrap();
+        let line = crate::stored_event::system_row_id(&format!("pins-mod-{}-v1", &chan[..16]));
+        assert_eq!(crate::db::events::system_line_chat(&line).unwrap().as_deref(), Some(chan.as_str()), "the publisher's line keys on the shared id");
+
+        let ingest = |me: PublicKey| {
+            let (relay, community, chan) = (&bed.relay, joined.clone(), chan.clone());
+            async move {
+                let community = crate::db::community::load_community_v2(community.id()).unwrap().unwrap();
+                for f in fetch_channel(relay, &community, &general, 50).await.unwrap() {
+                    crate::community::v2::inbound::persist_chat_event(&f.event, &chan, &me).await;
+                }
+            }
+        };
+
+        bed.swap_to(&member);
+        follow_control(&bed.relay, &joined).await.unwrap();
+        assert!(crate::db::events::system_line_chat(&line).unwrap().is_some(), "the member folds the same line");
+        assert!(moderation_hide_system(&bed.relay, &joined, &general, &line).await.is_err(), "a member holds no MANAGE_MESSAGES");
+        let (author, group, epoch) = chat_send_context(&joined, &general).unwrap();
+        let forged = chat::build_delete_rumor(author, &general, epoch, &line, crate::community::v2::kind::MESSAGE, next_send_ms(), None);
+        publish_chat(&bed.relay, &joined, &group, author, &general, epoch, forged, next_send_ms(), false).await.unwrap();
+        ingest(member.keys.public_key()).await;
+        let shown = |chan: &str| crate::db::events::get_system_events_for_chat(chan).unwrap().into_iter().any(|e| e.id == line);
+        assert!(shown(&chan), "a member's own delete hides nothing");
+
+        bed.swap_to(&owner);
+        moderation_hide_system(&bed.relay, &held(), &general, &line).await.unwrap();
+
+        bed.swap_to(&member);
+        ingest(member.keys.public_key()).await;
+        assert!(!shown(&chan), "the owner's hide reaches the member");
+        assert!(crate::db::events::system_line_chat(&line).unwrap().is_some(), "the row stays for what folds it");
+        let npub = nostr_sdk::prelude::ToBech32::to_bech32(&owner.keys.public_key()).unwrap();
+        note_pins_modified(&chan, 1, &npub, now_ms() / 1000).await;
+        assert!(!shown(&chan), "a refold doesn't bring it back");
     }
 
     #[tokio::test]

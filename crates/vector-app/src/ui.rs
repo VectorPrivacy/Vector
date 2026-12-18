@@ -674,6 +674,8 @@ enum MenuAct {
     MemberRemove(String, String, bool),
     /// A message's menu row.
     Msg(String, msgmenu_ops::MsgAct),
+    /// Ask to hide a run of system lines for everyone.
+    HideSystem(Vec<String>),
     /// Give (`on`) or take a role; the menu stays open and repaints.
     MemberRole {
         community: String,
@@ -691,6 +693,8 @@ enum PopupAct {
     MoveRelays { id: String, relays: Vec<String> },
     /// A moderator's hide of someone else's message, once confirmed.
     Hide(String),
+    /// A moderator's hide of a run of system lines, once confirmed.
+    HideSystem(Vec<String>),
     RemoveMember {
         community: String,
         npub: String,
@@ -2641,6 +2645,7 @@ impl VectorApp {
             MenuAct::SelfDestruct(chat) => self.open_self_destruct(chat, at),
             MenuAct::AutoTranslate(chat) => self.translate_auto_toggle(chat, cx),
             MenuAct::Msg(id, act) => self.message_menu_act(id, act, window, cx),
+            MenuAct::HideSystem(ids) => self.ask_hide_system(ids, cx),
             MenuAct::BotMenu(bot, name, target) => self.run_menu_command(bot, name, target, cx),
             MenuAct::ChangeWallpaper(chat) => self.pick_wallpaper(chat, cx),
             MenuAct::RemoveWallpaper(chat) => {
@@ -4796,6 +4801,9 @@ impl VectorApp {
                 if let Some(chat) = self.store.borrow_mut().chat_mut(&chat_id) {
                     chat.messages.retain(|m| m.id != id);
                 }
+                if let Some(lines) = self.store.borrow_mut().system.get_mut(&chat_id) {
+                    lines.retain(|l| l.id != id);
+                }
                 if matches!(&self.mode, Mode::Reply { id: r, .. } | Mode::Edit { id: r } if *r == id)
                 {
                     let editing = matches!(self.mode, Mode::Edit { .. });
@@ -6109,6 +6117,7 @@ impl VectorApp {
                 self.show_mini(npub, None, at, cx);
             }
             Act::AuthorMenu(npub, key, at) => self.author_menu(npub, key, at, cx),
+            Act::SystemMenu(ids, npub, key, at) => self.system_menu(ids, npub, key, at, cx),
             Act::MessageMenu(at) => self.message_menu(id, at, None, cx),
             Act::AttachmentMenu(att, at) => self.message_menu(id, at, Some(att), cx),
             Act::GifMenu(url, size, at) => self.message_menu_with(id, at, None, Some((url, size)), cx),
@@ -7748,6 +7757,7 @@ impl VectorApp {
                 }
             }
             PopupAct::Hide(id) => self.hide_message(id, cx),
+            PopupAct::HideSystem(ids) => self.hide_system(ids, cx),
             PopupAct::Delete { id, failed } => {
                 if !self.live {
                     let open = self.open.clone();
@@ -13086,10 +13096,12 @@ fn system_row(ctx: &timeline::Ctx, index: usize, count: u32) -> AnyElement {
     };
     let key = SharedString::from(format!("sys:{}", line.id));
     let menu = {
+        let lines = ctx.store.system.get(&ctx.chat.id).map(|l| l.as_slice()).unwrap_or_default();
+        let run: Vec<String> = lines.iter().skip(index).take(count.max(1) as usize).map(|l| l.id.clone()).collect();
         let (act, id, npub, key) = (ctx.on_act.clone(), line.id.clone(), line.npub.clone(), key.clone());
         move |e: &gpui::MouseDownEvent, w: &mut Window, cx: &mut gpui::App| {
             cx.stop_propagation();
-            act(&id, timeline::Act::AuthorMenu(npub.clone(), key.clone(), e.position), w, cx)
+            act(&id, timeline::Act::SystemMenu(run.clone(), npub.clone(), key.clone(), e.position), w, cx)
         }
     };
     let group = SharedString::from(format!("sys-{}", line.id));
