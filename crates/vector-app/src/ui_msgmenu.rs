@@ -125,10 +125,21 @@ impl VectorApp {
             }
         }
         // Only what others wrote: each reader translates the original with their own models.
-        if !m.mine && vector_translate::has_words(&m.content) && backend::translate::translator().is_some() {
-            let shown = self.translations.borrow().shown(&id);
-            let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
-            rows.push((item, act(MsgAct::Act(timeline::Act::Translate(crate::translation::Act::Toggle)))));
+        // One item covers the text and its web preview.
+        if !m.mine && backend::translate::translator().is_some() {
+            let tr = self.translations.borrow();
+            let text = vector_translate::has_words(&m.content);
+            let preview = m.preview_metadata.as_ref().is_some_and(|meta| {
+                let (title, desc) = crate::linkcard::texts(meta);
+                (vector_translate::has_words(&title) || vector_translate::has_words(&desc))
+                    && (tr.preview_shown(&id) || tr.preview_foreign(&id) || !backend::translate::has_lid())
+            });
+            if text || preview {
+                let shown = tr.shown(&id) || tr.preview_shown(&id);
+                let item = if shown { kit::MenuItem::new(t::msg_translate_hide(), "x") } else { kit::MenuItem::new(t::msg_translate(), "globe") };
+                let act_for = if text { timeline::Act::Translate(crate::translation::Act::Toggle) } else { timeline::Act::PreviewTranslate(crate::translation::Act::Toggle) };
+                rows.push((item, act(MsgAct::Act(act_for))));
+            }
         }
         // A voice note's transcript translates on its own, apart from any text beside it.
         if !m.mine && backend::translate::translator().is_some() {

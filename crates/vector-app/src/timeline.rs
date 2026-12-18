@@ -114,6 +114,8 @@ pub enum Act {
     /// A game invite's Join: download the app, keep its keys, play.
     JoinGame,
     Translate(crate::translation::Act),
+    /// A web preview card's translation: its menu item or tag.
+    PreviewTranslate(crate::translation::Act),
 }
 
 pub type OnAct = Rc<dyn Fn(&str, Act, &mut Window, &mut App)>;

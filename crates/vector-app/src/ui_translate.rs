@@ -36,7 +36,7 @@ impl VectorApp {
                 let (streak, writer) = self.translate_streak(id);
                 let to = backend::translate::target();
                 let mut tr = self.translations.borrow_mut();
-                let show = !tr.shown(id);
+                let show = !(tr.shown(id) || tr.preview_shown(id));
                 let mut jobs = Vec::new();
                 for (m, text) in &streak {
                     if tr.shown(m) != show {
@@ -47,6 +47,7 @@ impl VectorApp {
                 for job in jobs {
                     self.translate_job(job, cx);
                 }
+                self.preview_toggle(id, show, cx);
                 None
             }
             Act::Flip => {
@@ -156,6 +157,106 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// A message's preview title and description, as translation sees them.
+    pub(crate) fn preview_texts(&self, id: &str) -> Option<(String, String)> {
+        let store = self.store.borrow();
+        let find = |c: &str| store.chat(c).filter(|c| c.messages.iter().any(|m| m.id == id));
+        let chat = self.open.as_deref().and_then(find).or_else(|| self.popout.item.as_ref().and_then(|i| find(&i.chat)))?;
+        let meta = chat.messages.iter().find(|m| m.id == id)?.preview_metadata.as_ref()?;
+        Some(crate::linkcard::texts(meta))
+    }
+
+    /// Shows or hides a preview's translation; showing starts only where it read as foreign.
+    fn preview_toggle(&mut self, id: &str, show: bool, cx: &mut Context<Self>) {
+        use crate::translation::Pv;
+        let Some((title, desc)) = self.preview_texts(id) else { return };
+        let to = backend::translate::target();
+        let mut tr = self.translations.borrow_mut();
+        if show && !(tr.preview_foreign(id) || !backend::translate::has_lid()) {
+            return;
+        }
+        let mut jobs = Vec::new();
+        for (pv, text) in [(Pv::Title, &title), (Pv::Desc, &desc)] {
+            let key = pv.key(id);
+            if vector_translate::has_words(text) && tr.shown(&key) != show {
+                jobs.extend(tr.toggle(&key, text, &Default::default(), to.clone()));
+            }
+        }
+        drop(tr);
+        for job in jobs {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// A web preview's Translate, its tag's Flip, Get and Retry: on its title and description.
+    pub(crate) fn preview_translate_act(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
+        use crate::translation::Pv;
+        let mut jobs = Vec::new();
+        match act {
+            Act::Toggle => {
+                let show = !self.translations.borrow().preview_shown(id);
+                self.preview_toggle(id, show, cx);
+                return;
+            }
+            Act::Flip => {
+                let mut tr = self.translations.borrow_mut();
+                for pv in Pv::BOTH {
+                    tr.flip(&pv.key(id));
+                }
+            }
+            Act::Download => {
+                let mut tr = self.translations.borrow_mut();
+                jobs.extend(Pv::BOTH.iter().filter_map(|pv| tr.download(&pv.key(id))));
+            }
+            Act::Retry => {
+                let mut tr = self.translations.borrow_mut();
+                jobs.extend(Pv::BOTH.iter().filter_map(|pv| tr.retry(&pv.key(id))));
+            }
+        }
+        for job in jobs {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
+    /// Web preview cards on screen: each read once by the detector, so the menu offers Translate
+    /// only where a title or description is in another language.
+    pub(super) fn preview_watch(&mut self, reads: Vec<(String, String, String)>, cx: &mut Context<Self>) {
+        use crate::translation::Pv;
+        let Some(t) = backend::translate::translator() else { return };
+        if !backend::translate::has_lid() {
+            return;
+        }
+        let to = backend::translate::target();
+        for (id, title, desc) in reads {
+            if self.translations.borrow().preview_read(&id, &title, &desc, &to) {
+                continue;
+            }
+            self.translations.borrow_mut().preview_detect(&id, &title, &desc, &to);
+            for (pv, text) in [(Pv::Title, title), (Pv::Desc, desc)] {
+                if !vector_translate::has_words(&text) {
+                    continue;
+                }
+                let (tx, rx) = futures::channel::oneshot::channel();
+                t.detect(text.clone(), Default::default(), Box::new(move |d| {
+                    let _ = tx.send(d);
+                }));
+                let (to, id) = (to.clone(), id.clone());
+                cx.spawn(async move |this, cx| {
+                    let Ok(got) = rx.await else { return };
+                    this.update(cx, |this, _| {
+                        this.translations.borrow_mut().preview_detected(&id, pv, &text, &got, &to);
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+    }
+
     /// Redraws what shows translations: the timeline, and an open profile's bio and status.
     fn translate_redraw(&self, cx: &mut Context<Self>) {
         crate::pane::notify(&self.panes.timeline, cx);
@@ -226,12 +327,19 @@ impl VectorApp {
             None => (c.messages.len().saturating_sub(NEWEST)..c.messages.len()).rev().collect(),
         };
         let tr = self.translations.borrow();
+        let previews: Vec<(String, String)> = indices
+            .iter()
+            .filter_map(|&i| c.messages.get(i))
+            .filter(|m| !m.mine)
+            .filter_map(|m| Some((crate::translation::Pv::Desc.key(&m.id), crate::linkcard::texts(m.preview_metadata.as_ref()?).1)))
+            .filter(|(key, desc)| vector_translate::has_words(desc) && !tr.has(key, desc, &to))
+            .collect();
         let fresh: Vec<usize> = indices
             .into_iter()
             .filter(|&i| c.messages.get(i).is_some_and(|m| !m.mine && !tr.has(&m.id, &m.content, &to) && vector_translate::has_words(&m.content)))
             .collect();
         drop(tr);
-        if fresh.is_empty() {
+        if fresh.is_empty() && previews.is_empty() {
             return;
         }
         let mut writers: std::collections::HashMap<&str, vector_translate::Writer> = Default::default();
@@ -244,6 +352,9 @@ impl VectorApp {
                 None => Default::default(),
             };
             jobs.extend(tr.auto(&m.id, &m.content, &writer, to.clone()));
+        }
+        for (key, desc) in &previews {
+            jobs.extend(tr.auto(key, desc, &Default::default(), to.clone()));
         }
         drop(tr);
         drop(store);

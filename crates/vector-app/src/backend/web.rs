@@ -79,7 +79,7 @@ pub async fn start_web(data_dir: PathBuf) -> Result<mpsc::UnboundedReceiver<UiEv
             }
             crate::miniapp::Notice::AskPublic(g) => super::emit(
                 "miniapp_ask_public",
-                serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "store": g.store }),
+                serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "topic": g.topic, "store": g.store }),
             ),
             crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => super::emit("miniapp_games", serde_json::Value::Null),
             _ => {}

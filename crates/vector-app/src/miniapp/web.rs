@@ -284,7 +284,7 @@ pub async fn open(
     let opened = match (solo, vector_core::xdc_state::invite::guest_topic(&chat_id)) {
         (true, _) => None,
         (false, Some(topic)) => vector_core::xdc_state::app::Opened::guest(topic).ok(),
-        (false, None) => vector_core::xdc_state::app::Opened::open(&chat_id, &message_id).await.ok(),
+        (false, None) => vector_core::xdc_state::app::Opened::open_at(&chat_id, &message_id, topic_id.as_deref()).await.ok(),
     };
     let key = p.info["partition"].as_str().unwrap_or_default().to_string();
     let mut info = p.info;

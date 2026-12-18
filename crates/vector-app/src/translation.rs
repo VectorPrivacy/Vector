@@ -90,6 +90,32 @@ pub struct Translations {
     waiting: Vec<String>,
     /// Profile text read by the detector, by npub and [`Field`]: whether each is in another language.
     read: HashMap<String, [Option<Read>; 2]>,
+    /// A web preview's title and description as the detector read them, by message.
+    previews: HashMap<String, PreviewRead>,
+}
+
+/// The two texts of a web preview card, each translated on its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pv {
+    Title,
+    Desc,
+}
+
+impl Pv {
+    pub const BOTH: [Pv; 2] = [Pv::Title, Pv::Desc];
+
+    pub fn key(self, msg: &str) -> String {
+        match self {
+            Pv::Title => format!("pvt:{msg}"),
+            Pv::Desc => format!("pvd:{msg}"),
+        }
+    }
+}
+
+struct PreviewRead {
+    to: String,
+    /// Each text with whether the detector found it foreign, None while it reads.
+    parts: [Option<(String, Option<bool>)>; 2],
 }
 
 /// Someone's profile text that translates in place, as a message does.
@@ -345,10 +371,7 @@ impl Translations {
 
     /// The detector's verdict on a profile text, kept while it reads the same.
     pub fn offer_detected(&mut self, field: Field, npub: &str, text: &str, got: &vector_translate::Detected, to: &str) {
-        let foreign = match got {
-            vector_translate::Detected::Lang(l, p) => *p >= OFFER_SURE && base(l) != base(to),
-            _ => false,
-        };
+        let foreign = is_foreign(got, to);
         let slot = self.read.get_mut(npub).and_then(|s| s[field as usize].as_mut());
         if let Some(b) = slot.filter(|b| b.source == text && b.to == to) {
             b.foreign = Some(foreign);
@@ -367,6 +390,40 @@ impl Translations {
             return (None, None);
         }
         (None, Some(offer(foreign, field)))
+    }
+
+    /// Whether a preview's texts were read against `to` already.
+    pub fn preview_read(&self, msg: &str, title: &str, desc: &str, to: &str) -> bool {
+        self.previews.get(msg).is_some_and(|r| {
+            r.to == to
+                && r.parts[0].as_ref().map_or(title.is_empty(), |p| p.0 == title)
+                && r.parts[1].as_ref().map_or(desc.is_empty(), |p| p.0 == desc)
+        })
+    }
+
+    /// Marks a preview's texts as being read; texts with no words are left out.
+    pub fn preview_detect(&mut self, msg: &str, title: &str, desc: &str, to: &str) {
+        let part = |t: &str| vector_translate::has_words(t).then(|| (t.to_string(), None));
+        self.previews.insert(msg.to_string(), PreviewRead { to: to.to_string(), parts: [part(title), part(desc)] });
+    }
+
+    /// The detector's verdict on one of a preview's texts.
+    pub fn preview_detected(&mut self, msg: &str, pv: Pv, text: &str, got: &vector_translate::Detected, to: &str) {
+        let foreign = is_foreign(got, to);
+        let slot = self.previews.get_mut(msg).filter(|r| r.to == to).and_then(|r| r.parts[pv as usize].as_mut());
+        if let Some(p) = slot.filter(|p| p.0 == text) {
+            p.1 = Some(foreign);
+        }
+    }
+
+    /// A preview's title or description was read as another language.
+    pub fn preview_foreign(&self, msg: &str) -> bool {
+        self.previews.get(msg).is_some_and(|r| r.parts.iter().flatten().any(|p| p.1 == Some(true)))
+    }
+
+    /// The menu offers Hide Translation on a preview.
+    pub fn preview_shown(&self, msg: &str) -> bool {
+        Pv::BOTH.iter().any(|pv| self.shown(&pv.key(msg)))
     }
 
     /// One frame: true while anything still moves.
@@ -398,6 +455,13 @@ pub fn offered<'a>(tr: Option<&'a Translations>, field: Field, npub: &str, text:
     }
 }
 
+fn is_foreign(got: &vector_translate::Detected, to: &str) -> bool {
+    match got {
+        vector_translate::Detected::Lang(l, p) => *p >= OFFER_SURE && base(l) != base(to),
+        _ => false,
+    }
+}
+
 fn base(lang: &str) -> &str {
     lang.split(['-', '_']).next().unwrap_or(lang)
 }
@@ -424,6 +488,17 @@ fn size(bytes: u64) -> String {
 /// The tag after a message's text: one small pill holding a globe and its language, or what
 /// translating it waits on.
 pub fn tag(t: &Translation) -> Option<Atom> {
+    tag_as(t, ACTION)
+}
+
+/// A web preview's tag: the same pill, answered by the card rather than the message's text.
+pub const PREVIEW_ACTION: &str = "translate-preview:";
+
+pub fn parse_preview(action: &str) -> Option<Act> {
+    parse(&format!("{ACTION}{}", action.strip_prefix(PREVIEW_ACTION)?))
+}
+
+pub fn tag_as(t: &Translation, prefix: &str) -> Option<Atom> {
     use crate::inline::{Part, Pill, Target};
     if t.hidden {
         return None;
@@ -464,7 +539,7 @@ pub fn tag(t: &Translation) -> Option<Atom> {
         parts: vec![Part::Icon("icons/globe.svg"), Part::Text { text, alpha: 1., strike: false }],
         look: Look::new(RUBIK, 10., 14., white_a(if dim { 0.45 } else { 0.7 })),
         tip: (!tip.is_empty()).then_some(tip),
-        target: Target::Action(format!("{ACTION}{what}").into()),
+        target: Target::Action(format!("{prefix}{what}").into()),
     })))
 }
 
@@ -538,5 +613,22 @@ mod tests {
         assert_eq!(tr.offered(Field::Bio, "npub1a", "Bonjour à tous", true).0, Some("Hello everyone"));
         assert_eq!(tr.offered(Field::Bio, "npub1a", "Bonsoir à tous", true).0, None);
         assert!(matches!(parse("translate:ask"), Some(Act::Toggle)));
+    }
+
+    #[test]
+    fn a_preview_is_offered_when_either_text_is_foreign() {
+        let mut tr = Translations::default();
+        let (title, desc) = ("Hello there", "Ancien jeune con militant, maintenant vieux con rôliste");
+        assert!(!tr.preview_read("m1", title, desc, "en"));
+        tr.preview_detect("m1", title, desc, "en");
+        assert!(tr.preview_read("m1", title, desc, "en"));
+        assert!(!tr.preview_foreign("m1"));
+        tr.preview_detected("m1", Pv::Title, title, &Detected::Lang("en".into(), 0.9), "en");
+        assert!(!tr.preview_foreign("m1"));
+        tr.preview_detected("m1", Pv::Desc, desc, &Detected::Lang("fr".into(), 0.9), "en");
+        assert!(tr.preview_foreign("m1"));
+        assert!(!tr.preview_read("m1", title, desc, "fr"));
+        assert!(matches!(parse_preview("translate-preview:flip"), Some(Act::Flip)));
+        assert!(parse_preview("translate:flip").is_none());
     }
 }

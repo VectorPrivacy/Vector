@@ -75,6 +75,8 @@ pub struct Game {
     pub name: String,
     pub chat_id: String,
     pub message_id: String,
+    /// The instance's `webxdc-topic`: finds its message again after a send swaps the id.
+    pub topic: Option<String>,
     pub store: Option<String>,
 }
 
@@ -145,6 +147,16 @@ pub fn closed(label: &str) {
     }
 }
 
+/// Window `label` now plays the instance `topic` as `chat_id`'s `message_id`.
+pub fn reseated(label: &str, chat_id: &str, message_id: &str, topic: &str) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
+    e.chat_id = chat_id.to_string();
+    e.message_id = message_id.to_string();
+    e.topic = Some(topic.to_string());
+    publish(&open);
+}
+
 /// `window.vector.presence.set` / `.clear` from window `label`.
 pub fn set(label: &str, rich: Option<Rich>) {
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
@@ -164,10 +176,16 @@ pub fn set(label: &str, rich: Option<Rich>) {
             name: e.name.clone(),
             chat_id: e.chat_id.clone(),
             message_id: e.message_id.clone(),
+            topic: e.topic.clone(),
             store: e.store.clone(),
         }));
     }
     publish(&open);
+}
+
+/// A window playing alone, with no chat behind it.
+pub fn is_solo(chat_id: &str) -> bool {
+    chat_id.is_empty() || chat_id == "solo"
 }
 
 /// The player agreed: window `label`'s game is Public from now on.
@@ -183,6 +201,11 @@ pub fn is_public(label: &str) -> bool {
     OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|e| e.label == label && e.public)
 }
 
+/// The `webxdc-topic` window `label` plays.
+pub fn topic_of(label: &str) -> Option<String> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).and_then(|e| e.topic.clone())
+}
+
 /// The windows playing instance `topic`: someone joined it.
 pub fn labels_for(topic: &str) -> Vec<String> {
     OPEN.lock()
@@ -193,13 +216,15 @@ pub fn labels_for(topic: &str) -> Vec<String> {
         .collect()
 }
 
-/// Open multiplayer games played in a chat (not alone), most recent first.
+/// Open multiplayer games, most recent first. One played alone is hosted on its first invite,
+/// where the host can do that.
 pub fn games() -> Vec<Game> {
+    let hosts = cfg!(not(target_family = "wasm"));
     OPEN.lock()
         .unwrap_or_else(|e| e.into_inner())
         .iter()
         .rev()
-        .filter(|e| e.multiplayer && !e.chat_id.is_empty() && e.chat_id != "solo")
-        .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), store: e.store.clone() })
+        .filter(|e| e.multiplayer && (hosts || !is_solo(&e.chat_id)))
+        .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), topic: e.topic.clone(), store: e.store.clone() })
         .collect()
 }

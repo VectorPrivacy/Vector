@@ -4686,6 +4686,7 @@ impl VectorApp {
                 let s = |k: &str| payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
                 let (label, name, chat, msg) = (s("label"), s("name"), s("chat"), s("msg"));
                 let store = payload.get("store").and_then(Value::as_str).map(str::to_string);
+                let topic = payload.get("topic").and_then(Value::as_str).map(str::to_string);
                 let mut p = kit::Popup::notice(t::miniapp_public_title(name.clone()));
                 p.icon = None;
                 p.text = Some(t::miniapp_public_text());
@@ -4693,7 +4694,7 @@ impl VectorApp {
                 p.cancel = Some(t::dialog_cancel());
                 window.activate_window();
                 self.popup = Some((p, PopupAct::Then(Box::new(move |_, cx| {
-                    let rx = backend::run(backend::gameinvite::go_public(label, chat, msg, name, store));
+                    let rx = backend::run(backend::gameinvite::go_public(label, chat, msg, topic, name, store));
                     cx.spawn(async move |this, cx| {
                         if let Ok(Err(e)) = rx.await {
                             this.update(cx, |this, cx| this.notice(&t::miniapp_public_failed(), e, cx)).ok();
@@ -6132,6 +6133,7 @@ impl VectorApp {
             Act::OldWallet => self.show_old_wallet(cx),
             Act::PollPick(option, multi) => self.pick_poll_answer(&id, option, multi, cx),
             Act::Translate(a) => self.translate_act(&id, a, cx),
+            Act::PreviewTranslate(a) => self.preview_translate_act(&id, a, cx),
             Act::JoinGame => self.join_invite(id, window, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
@@ -12069,6 +12071,13 @@ impl VectorApp {
                 for (chat, msg) in metas {
                     let _ = backend::run(backend::unfurl::fetch_msg_metadata(chat, msg));
                 }
+            }
+            let reads = std::mem::take(&mut media.borrow_mut().preview_queue);
+            if !reads.is_empty() {
+                let app = app_media.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.preview_watch(reads, cx)).ok();
+                });
             }
             let clips = std::mem::take(&mut media.borrow_mut().videos.queue);
             if !clips.is_empty() {

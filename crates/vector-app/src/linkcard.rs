@@ -9,6 +9,7 @@ use crate::inline::Target;
 use crate::media::Linked;
 use crate::theme::*;
 use crate::timeline::{Act, Ctx, TEXT_LH, TEXT_SIZE};
+use crate::translation::Pv;
 
 const MAX_W: f32 = 480.;
 /// A description longer than this ends in "…" so a card never outgrows its message.
@@ -270,6 +271,19 @@ fn is_media_text(text: &str) -> bool {
     urls(text).any(|u| crate::timeline::is_image_url(u) || crate::timeline::is_video_url(u))
 }
 
+/// A card's title and description, as translation reads them: the description with its `<br>`s as blank lines.
+pub fn texts(meta: &SiteMetadata) -> (String, String) {
+    let title = [&meta.title, &meta.og_title]
+        .into_iter()
+        .flatten()
+        .map(|t| crate::kit::one_line(t))
+        .find(|t| !t.is_empty())
+        .map(std::borrow::Cow::into_owned)
+        .unwrap_or_default();
+    let desc = meta.og_description.as_deref().or(meta.description.as_deref()).unwrap_or_default();
+    (title, split_br(desc).join("\n\n"))
+}
+
 /// The card for `m`, or `None`; a message with a link and no metadata yet asks for it once.
 pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     if m.pending || m.failed || m.content.is_empty() {
@@ -319,17 +333,22 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     }) {
         return None;
     }
-    let title = [&meta.title, &meta.og_title]
-        .into_iter()
-        .flatten()
-        .map(|t| crate::kit::one_line(t))
-        .find(|t| !t.is_empty())
-        .map(std::borrow::Cow::into_owned);
-    let description = meta
-        .og_description
-        .clone()
-        .or(meta.description.clone())
-        .unwrap_or_default();
+    let (title_src, desc_src) = texts(meta);
+    let (title_key, desc_key) = (Pv::Title.key(&m.id), Pv::Desc.key(&m.id));
+    let title_tr = ctx.translations.get(&title_key);
+    let desc_tr = ctx.translations.get(&desc_key);
+    let title = match title_tr.and_then(|t| t.text(&title_src)) {
+        Some(t) => Some(t.to_string()),
+        None => (!title_src.is_empty()).then(|| title_src.clone()),
+    };
+    if crate::backend::translate::translator().is_some() && !m.mine && crate::backend::translate::has_lid() {
+        let key = format!("{}|{}", m.id, crate::backend::translate::target());
+        let mut media = ctx.media.borrow_mut();
+        if !ctx.translations.preview_read(&m.id, &title_src, &desc_src, &crate::backend::translate::target()) && media.preview_asked.insert(key) {
+            media.preview_queue.push((m.id.clone(), title_src.clone(), desc_src.clone()));
+        }
+    }
+    let description = desc_tr.and_then(|t| t.text(&desc_src)).map_or(desc_src.clone(), str::to_string);
     let description = match description.char_indices().nth(DESC_MAX) {
         Some((cut, _)) => format!("{}…", description[..cut].trim_end()),
         None => description,
@@ -376,26 +395,30 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         Some(Linked::Loading(_)) => (None, 8.),
         _ => (None, 0.),
     };
-    let lines: Vec<String> = {
-        let parts: Vec<&str> = split_br(&description);
-        let n = parts.len();
-        parts
-            .iter()
-            .enumerate()
-            .flat_map(|(i, part)| {
-                let mut subs: Vec<String> = part.split('\n').map(str::to_string).collect();
-                if i + 1 < n {
-                    subs.push(String::new());
-                }
-                subs
-            })
-            .collect()
-    };
+    let lines: Vec<&str> = description.split('\n').collect();
     let image_url = image.as_deref();
     let picture = image_url.map(|u| ctx.media.borrow_mut().linked_in(u, &m.id));
     let outer = if ctx.content_w > 0. { (MAX_W + 22.).min(ctx.content_w) } else { MAX_W + 22. };
     let inner = outer - 22.;
 
+    // The pill sits after the description, or after the title when there is none.
+    let pill = |t: Option<&crate::translation::Translation>| t.and_then(|t| crate::translation::tag_as(t, crate::translation::PREVIEW_ACTION));
+    let (desc_pill, title_pill) = match (desc_tr.and_then(|_| pill(desc_tr)), description.is_empty()) {
+        (Some(p), _) => (Some(p), None),
+        (None, true) => (None, pill(title_tr)),
+        (None, false) => (None, None),
+    };
+    let tr_click: crate::inline::OnClick = {
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        std::rc::Rc::new(move |t, w, cx| {
+            if let Target::Action(a) = t
+                && let Some(a) = crate::translation::parse_preview(&a)
+            {
+                cx.stop_propagation();
+                act(&id, Act::PreviewTranslate(a), w, cx);
+            }
+        })
+    };
     let mut card = div()
         .id(gpui::SharedString::from(format!("card-{}", m.id)))
         .relative()
@@ -435,11 +458,14 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 atoms.push(Atom::Gap(indent));
             }
             atoms.push(Atom::Text { text, look: look.clone(), kind: Kind::Plain });
+            if let Some(p) = title_pill {
+                atoms.extend([Atom::Gap(6.), p]);
+            }
             div()
                 .relative()
                 .min_w_0()
                 .children(favicon)
-                .child(crate::inline::inline(atoms, look).clamp(2))
+                .child(crate::inline::inline(atoms, look).clamp(2).id(gpui::SharedString::from(format!("card-title-{}", m.id))).on_click(tr_click.clone()))
         });
     if !description.is_empty() {
         use crate::inline::{Atom, Kind, Look};
@@ -450,10 +476,17 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 atoms.push(Atom::Break);
             }
             if !l.is_empty() {
-                atoms.push(Atom::Text { text: l.into(), look: look.clone(), kind: Kind::Plain });
+                atoms.push(Atom::Text { text: l.to_string().into(), look: look.clone(), kind: Kind::Plain });
             }
         }
-        card = card.child(div().mt(px(4.)).child(crate::inline::inline(atoms, look).clamp(3)));
+        if let Some(p) = desc_pill {
+            atoms.extend([Atom::Gap(6.), p]);
+        }
+        card = card.child(
+            div()
+                .mt(px(4.))
+                .child(crate::inline::inline(atoms, look).clamp(3).id(gpui::SharedString::from(format!("card-desc-{}", m.id))).on_click(tr_click)),
+        );
     }
     let sc = video.as_ref().filter(|v| !v.youtube).map(|v| crate::soundcloud::att_id(&v.id));
     let sc_player = sc.as_ref().and_then(|att| {
@@ -595,23 +628,33 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     } else if let Some(Linked::Ready { image, w, h }) = picture {
         // A height in pixels: left to the ratio, a picture smaller than the card is measured
         // at its own height and painted taller, over the rows below.
+        let view = crate::viewer::Open { image: image.clone(), w, h, full: image_url.map(crate::viewer::Full::linked) };
         let h = (inner * h.max(1) as f32 / w.max(1) as f32).min(350.);
         let live = image_url.and_then(|u| ctx.media.borrow().live_of(u));
-        card = card.child(match live {
-            Some(live) => div()
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        card = card.child(
+            div()
+                .id(gpui::SharedString::from(format!("card-img-{}", m.id)))
                 .mt(px(6.))
                 .w_full()
                 .h(px(h))
-                .child(crate::media::live_picture(live, px(4.), gpui::ObjectFit::Cover).size_full())
-                .into_any_element(),
-            None => img(image)
-                .mt(px(6.))
-                .w_full()
-                .h(px(h))
-                .object_fit(gpui::ObjectFit::Cover)
-                .rounded(px(4.))
-                .into_any_element(),
-        });
+                .cursor_pointer()
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    act(&id, Act::View(view.clone()), w, cx)
+                })
+                .child(match live {
+                    Some(live) => div()
+                        .size_full()
+                        .child(crate::media::live_picture(live, px(4.), gpui::ObjectFit::Cover).size_full())
+                        .into_any_element(),
+                    None => img(image)
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover)
+                        .rounded(px(4.))
+                        .into_any_element(),
+                }),
+        );
     }
     Some(card.into_any_element())
 }
