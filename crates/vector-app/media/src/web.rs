@@ -447,7 +447,7 @@ pub mod voice {
             if packets.is_empty() {
                 return Ok((wav(&self.samples, RATE)?, "wav"));
             }
-            Ok((crate::ogg_opus::mux(&packets, RATE, FRAME, pre_skip, self.samples.len()), "ogg"))
+            Ok(crate::voice_opus::pack(&packets, pre_skip, self.samples.len()))
         }
     }
 

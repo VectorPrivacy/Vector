@@ -1674,7 +1674,7 @@ pub fn command(m: &vector_core::Message, known: Option<&HashSet<String>>) -> Opt
 
 /// `file_type` for an attachment: a nameless audio file is a voice message, whatever its format.
 pub fn attachment_type(att: &vector_core::Attachment) -> (&'static str, gpui::SharedString) {
-    if att.name.is_empty() && matches!(att.extension.as_str(), "ogg" | "opus") {
+    if att.name.is_empty() && matches!(att.extension.as_str(), "ogg" | "opus" | "m4a") {
         return file_type("wav");
     }
     file_type(&att.extension)

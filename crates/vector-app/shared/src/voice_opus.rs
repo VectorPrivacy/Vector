@@ -1,10 +1,12 @@
-//! Voice messages as Ogg Opus: fullband mono, VBR, so silence is nearly free and speech gets the room.
+//! Voice messages as Opus: fullband mono VBR, in Ogg, or in MP4 once long enough to stream.
 
 pub const RATE: u32 = 48000;
 const KBPS: i32 = 64;
 const FRAME: usize = 960;
 
-pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
+/// The file and its extension: Ogg, or MP4 once the note is long enough to stream.
+#[cfg(not(target_family = "wasm"))]
+pub fn encode(samples: &[i16]) -> Result<(Vec<u8>, &'static str), String> {
     let mut enc = opus::Encoder::new(RATE, opus::Channels::Mono, opus::Application::Audio)
         .map_err(|e| format!("opus encoder: {e}"))?;
     enc.set_bitrate(opus::Bitrate::Bits(KBPS * 1000)).map_err(|e| e.to_string())?;
@@ -26,5 +28,18 @@ pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
         packets.push(buf[..n].to_vec());
         at += FRAME;
     }
-    Ok(crate::ogg_opus::mux(&packets, RATE, FRAME, pre_skip, samples.len()))
+    Ok(pack(&packets, pre_skip, samples.len()))
+}
+
+/// Whether a note this long is laid out to stream, which needs the MP4 slot for the index.
+pub fn streams(samples: usize) -> bool {
+    samples as u64 * 1000 / RATE as u64 >= vector_core::streamable::THRESHOLD_MS
+}
+
+pub fn pack(packets: &[Vec<u8>], pre_skip: u16, samples: usize) -> (Vec<u8>, &'static str) {
+    if streams(samples) {
+        (crate::mp4_opus::mux(packets, RATE, FRAME, pre_skip, samples), "m4a")
+    } else {
+        (crate::ogg_opus::mux(packets, RATE, FRAME, pre_skip, samples), "ogg")
+    }
 }

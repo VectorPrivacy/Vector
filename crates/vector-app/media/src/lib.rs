@@ -144,7 +144,8 @@ pub mod whisper {
 }
 #[path = "../../shared/src/ogg_opus.rs"]
 pub mod ogg_opus;
-#[cfg(not(target_family = "wasm"))]
+#[path = "../../shared/src/mp4_opus.rs"]
+pub mod mp4_opus;
 #[path = "../../shared/src/voice_opus.rs"]
 pub mod voice_opus;
 #[cfg(not(target_family = "wasm"))]

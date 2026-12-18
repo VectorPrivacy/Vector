@@ -31,7 +31,8 @@ fn a_recording_round_trips_through_ogg_opus_at_its_length() {
     let mut noise = Noise(7);
     let mut samples = Vec::new();
     speech(&mut samples, &mut noise, 3000, 3000.0, 100);
-    let file = encode(&samples).unwrap();
+    let (file, ext) = encode(&samples).unwrap();
+    assert_eq!(ext, "ogg");
     assert!(file.len() < samples.len() * 2 / 8, "{} bytes", file.len());
     let ms = vector_media::ogg_opus::duration_ms(&file[..64], &file[file.len().saturating_sub(65_536)..]).unwrap();
     assert_eq!(ms, 3000);
@@ -66,4 +67,43 @@ fn a_recording_round_trips_through_ogg_opus_at_its_length() {
     }
     let corr = dot / (a.sqrt() * b.sqrt());
     assert!(corr > 0.95, "correlation {corr}");
+}
+
+#[test]
+fn a_long_note_is_an_mp4_that_lays_out_to_stream_and_decodes_whole() {
+    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    let mut noise = Noise(11);
+    let mut samples = Vec::new();
+    speech(&mut samples, &mut noise, 310_000, 2500.0, 100);
+    let (file, ext) = encode(&samples).unwrap();
+    assert_eq!(ext, "m4a");
+    println!("MP4 {} bytes for 310 s", file.len());
+
+    let mut laid = std::io::Cursor::new(Vec::new());
+    let p = vector_core::streamable::prepare(&mut std::io::Cursor::new(&file[..]), &mut laid, b"").unwrap().expect("streamable");
+    assert_eq!(p.duration_ms, Some(310_000));
+
+    let mut hint = symphonia::core::probe::Hint::new();
+    hint.with_extension("m4a");
+    let mut format = symphonia::default::get_probe()
+        .format(
+            &hint,
+            MediaSourceStream::new(Box::new(std::io::Cursor::new(laid.into_inner())), Default::default()),
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .unwrap()
+        .format;
+    let params = format.tracks()[0].codec_params.clone();
+    let mut decoder = vector_media::audio_codecs::codecs().make(&params, &DecoderOptions::default()).unwrap();
+    let mut frames = 0usize;
+    while let Ok(packet) = format.next_packet() {
+        let buf = decoder.decode(&packet).unwrap();
+        frames += buf.frames();
+    }
+    let pre = params.delay.unwrap_or(0) as usize;
+    assert!(frames >= samples.len() + pre, "{frames} frames for {}", samples.len());
 }

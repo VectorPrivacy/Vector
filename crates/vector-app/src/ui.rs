@@ -13651,7 +13651,7 @@ fn send_or_mic(
     };
     div()
         .id("chat-input-send")
-        .aria_label(t::composer_send())
+        .aria_label(if send { t::composer_send() } else { t::composer_record_voice() })
         .group("chat-input-send")
         .w(px(38.))
         .h(px(45.))

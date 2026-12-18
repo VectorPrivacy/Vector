@@ -73,7 +73,7 @@ pub struct PendingRecording {
 
 impl PendingRecording {
     /// The recording as an Ogg Opus file.
-    pub fn encode_opus(&self) -> Result<Vec<u8>, String> {
+    pub fn encode_opus(&self) -> Result<(Vec<u8>, &'static str), String> {
         crate::voice_opus::encode(&self.samples)
     }
 }

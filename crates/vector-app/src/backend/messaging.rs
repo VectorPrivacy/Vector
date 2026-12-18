@@ -477,7 +477,7 @@ pub async fn send_voice(receiver: String, replied_to: String, thread: Option<sup
         .ok_or("No pending recording")?; // i18n-exempt: developer error
     let _ = vector_media::audio_engine::AudioEngine::get().map(|e| e.stop(pending.source_id));
     #[cfg(not(target_family = "wasm"))]
-    let (wav, ext) = vector_core::rt::spawn_blocking(move || pending.encode_opus().map(|b| (b, "ogg")))
+    let (wav, ext) = vector_core::rt::spawn_blocking(move || pending.encode_opus())
         .await
         .map_err(|e| e.to_string())??;
     #[cfg(target_family = "wasm")]
