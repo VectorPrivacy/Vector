@@ -1312,6 +1312,19 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     if hy_shown {
         col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen, hy_recommended, on)));
     }
+    #[cfg(target_family = "wasm")]
+    {
+        col = col.child(div().mt(px(6.)).opacity(0.6).child(engine_row(
+            "translate-engine-hy",
+            t::settings_translate_engine_hy(),
+            false,
+            t::settings_translate_hy_web(),
+            None,
+            None,
+            None,
+            on,
+        )));
+    }
 
 
     col = col.child(group_label(&t::settings_translate_languages(), false));

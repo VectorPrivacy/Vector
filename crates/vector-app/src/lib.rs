@@ -531,6 +531,7 @@ pub fn run_web(json: &'static [u8]) {
         };
         lang::init_web(&backend::default_data_dir()).await;
         backend::translate::init(None);
+        backend::vision::init(Some(backend::default_data_dir()));
         launch_web(&query, move |window, cx| ui::VectorApp::live(events, window, cx));
     });
 }

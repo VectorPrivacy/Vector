@@ -147,7 +147,61 @@ mod v {
     }
 }
 
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod v {
+    use core::arch::wasm32::*;
+    pub const LANES: usize = 4;
+    pub type V = v128;
+
+    #[inline(always)]
+    pub unsafe fn ld(p: *const f32) -> V {
+        unsafe { v128_load(p as *const v128) }
+    }
+    #[inline(always)]
+    pub unsafe fn st(p: *mut f32, a: V) {
+        unsafe { v128_store(p as *mut v128, a) }
+    }
+    #[inline(always)]
+    pub fn splat(a: f32) -> V {
+        f32x4_splat(a)
+    }
+    #[inline(always)]
+    pub fn add(a: V, b: V) -> V {
+        f32x4_add(a, b)
+    }
+    #[inline(always)]
+    pub fn sub(a: V, b: V) -> V {
+        f32x4_sub(a, b)
+    }
+    #[inline(always)]
+    pub fn mul(a: V, b: V) -> V {
+        f32x4_mul(a, b)
+    }
+    #[inline(always)]
+    pub fn div(a: V, b: V) -> V {
+        f32x4_div(a, b)
+    }
+    #[inline(always)]
+    pub fn sqrt(a: V) -> V {
+        f32x4_sqrt(a)
+    }
+    /// The pseudo forms compare and pick, so a NaN gives the second operand like `_mm_max_ps`.
+    #[inline(always)]
+    pub fn max(a: V, b: V) -> V {
+        f32x4_pmax(b, a)
+    }
+    #[inline(always)]
+    pub fn min(a: V, b: V) -> V {
+        f32x4_pmin(b, a)
+    }
+    /// Two instructions, rounding the product first, as the scalar reference does.
+    #[inline(always)]
+    pub fn madd(a: V, b: V, c: V) -> V {
+        add(mul(a, b), c)
+    }
+}
+
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64", all(target_arch = "wasm32", target_feature = "simd128"))))]
 mod v {
     /// The fallback: same four operations, done one at a time. It exists so
     /// that WASM and 32-bit targets compile, and so that the test suite has a

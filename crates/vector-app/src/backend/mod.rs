@@ -114,7 +114,6 @@ pub mod storage;
 pub mod storage;
 pub mod transcribe;
 pub mod translate;
-#[cfg(not(target_family = "wasm"))]
 pub mod vision;
 pub mod sync;
 pub mod transfer;
