@@ -426,7 +426,7 @@ pub mod voice {
     /// The desktop's voice-message rate and bitrate, so both send the same file.
     const RATE: u32 = 48000;
     const FRAME: usize = 960;
-    const KBPS: u32 = 40;
+    const KBPS: u32 = 64;
 
     pub struct PendingRecording {
         pub samples: Vec<i16>,

@@ -1,7 +1,7 @@
 //! Voice messages as Ogg Opus: fullband mono, VBR, so silence is nearly free and speech gets the room.
 
 pub const RATE: u32 = 48000;
-const KBPS: i32 = 40;
+const KBPS: i32 = 64;
 const FRAME: usize = 960;
 
 pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
