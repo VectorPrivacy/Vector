@@ -38,37 +38,6 @@ pub fn from_tags<'a, I: IntoIterator<Item = &'a Tag>>(tags: I) -> Vec<String> {
     }))
 }
 
-const TAG_SUBJECT: &str = "subject";
-const MAX_TITLE_BYTES: usize = 256;
-
-fn clip_title(s: &str) -> Option<String> {
-    let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let mut end = s.len().min(MAX_TITLE_BYTES);
-    while !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    Some(s[..end].to_string())
-}
-
-/// A rumor's post title: the first `subject` tag, truncated to 256 bytes, never dropped for length.
-pub fn title_from_tags<'a, I: IntoIterator<Item = &'a Tag>>(tags: I) -> Option<String> {
-    tags.into_iter().find_map(|t| {
-        let s = t.as_slice();
-        (s.len() >= 2 && s[0] == TAG_SUBJECT).then(|| clip_title(&s[1])).flatten()
-    })
-}
-
-pub fn title_from_stored(tags: &[Vec<String>]) -> Option<String> {
-    tags.iter().find(|t| t.len() >= 2 && t[0] == TAG_SUBJECT).and_then(|t| clip_title(&t[1]))
-}
-
-pub fn title_to_stored(title: &Option<String>) -> Option<Vec<String>> {
-    title.as_ref().map(|t| vec![TAG_SUBJECT.to_string(), t.clone()])
-}
-
 /// [`from_tags`] over a stored event's tags.
 pub fn from_stored(tags: &[Vec<String>]) -> Vec<String> {
     collect(tags.iter().filter(|t| t.len() >= 2 && t[0] == TAG_ROLE).map(|t| t[1].as_str()))
@@ -209,18 +178,6 @@ mod tests {
         assert_eq!(back, ids[..MAX_ROLE_MENTIONS].to_vec());
         let stored: Vec<Vec<String>> = to_stored(&ids[..3]).chain([vec!["role".into(), "nothex".into()]]).collect();
         assert_eq!(from_stored(&stored), ids[..3].to_vec());
-    }
-
-    #[test]
-    fn a_post_title_is_the_subject_tag_clipped_at_a_char_boundary() {
-        let long = "é".repeat(200);
-        let tags = [Tag::custom("subject", ["  Hello  "]), Tag::custom("subject", ["second"])];
-        assert_eq!(title_from_tags(tags.iter()).as_deref(), Some("Hello"));
-        let t = title_from_tags([Tag::custom("subject", [long])].iter()).unwrap();
-        assert_eq!(t.len(), 256);
-        assert_eq!(title_from_tags([Tag::custom("subject", [" "])].iter()), None);
-        let stored = title_to_stored(&Some("Hi".into())).unwrap();
-        assert_eq!(title_from_stored(&[stored]).as_deref(), Some("Hi"));
     }
 
     #[test]

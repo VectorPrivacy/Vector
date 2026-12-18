@@ -594,7 +594,8 @@ mod xform_tests {
              CREATE TABLE community_audit_local (id TEXT PRIMARY KEY, entry TEXT);
              CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);
              CREATE TABLE xdc_updates (body TEXT);
-             CREATE TABLE xdc_instances (summary TEXT, document TEXT);",
+             CREATE TABLE xdc_instances (summary TEXT, document TEXT);
+             CREATE TABLE threads (title TEXT);",
         ).unwrap();
     }
 
@@ -902,6 +903,7 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta"]),
     ("media_store", &["key", "nonce"]),
     ("events", &["preview_metadata"]),
+    ("threads", &["title"]),
     ("nip17_wrap_keys", &["rumor_json"]),
     ("communities", &[
         "server_root_key", "name", "relays", "description", "icon", "banner", "banlist",

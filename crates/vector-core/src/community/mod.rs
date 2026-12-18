@@ -9,6 +9,7 @@ pub mod message_delete;
 pub mod policy;
 pub mod moderation;
 pub mod edition;
+pub mod forum;
 pub mod version;
 pub mod raid;
 pub mod rank;

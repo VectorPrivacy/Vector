@@ -232,6 +232,7 @@ pub async fn save_message(chat_id: &str, message: &Message) -> Result<(), String
         let tx = conn.unchecked_transaction().map_err(|e| format!("save_message tx: {e}"))?;
         crate::crypto::seal_batch(|sealer| {
             insert_event_row(&tx, &event, &tags_json, sealer)?;
+            super::threads::insert_thread_row(&tx, message, chat_int_id, sealer)?;
             super::attachments::insert_attachment_rows(&tx, &message.id, &message.attachments, sealer)
         })?;
         tx.commit().map_err(|e| format!("save_message commit: {e}"))?;
@@ -337,6 +338,7 @@ fn write_batch_rows_in(
         // (a re-saved old file message must keep its download record on a transient error).
         tx.execute_batch("SAVEPOINT batch_row").map_err(|e| format!("batch savepoint: {e}"))?;
         let row_written = insert_event_row(tx, &row.event, &row.tags_json, sealer)
+            .and_then(|_| super::threads::insert_thread_row(tx, row.message, row.event.chat_id, sealer))
             .and_then(|_| super::attachments::insert_attachment_rows(tx, &row.message.id, &row.message.attachments, sealer));
         if let Err(e) = row_written {
             crate::log_warn!("[DB] batch skip {}: {}", &row.message.id[..8.min(row.message.id.len())], e);
@@ -462,7 +464,6 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     }
     tags.extend(message.text_spans.iter().map(|s| s.to_tag_parts()));
     tags.extend(crate::community::mentions::to_stored(&message.role_mentions));
-    tags.extend(crate::community::mentions::title_to_stored(&message.title));
     if message.writer {
         tags.push(vec![WRITER_TAG.to_string()]);
     }
@@ -1223,7 +1224,20 @@ pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
 // ============================================================================
 
 /// Helper to parse a SQLite row into a StoredEvent.
-fn parse_event_row(row: &rusqlite::Row) -> rusqlite::Result<StoredEvent> {
+/// Message rows' text opened from at-rest sealing, as every reader shows it.
+pub(super) fn open_message_contents(events: Vec<StoredEvent>) -> Vec<StoredEvent> {
+    crate::crypto::open_batch(|at_rest| events.into_iter().map(|mut event| {
+        if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
+            event.content = at_rest.open(event.content)
+                .unwrap_or_else(|_| "[Decryption failed]".to_string());
+        } else if event.kind == event_kind::FILE_ATTACHMENT {
+            event.content = at_rest.open_or_keep(event.content);
+        }
+        event
+    }).collect())
+}
+
+pub(super) fn parse_event_row(row: &rusqlite::Row) -> rusqlite::Result<StoredEvent> {
     let tags_json: String = row.get(5)?;
     let tags: Vec<Vec<String>> = serde_json::from_str(&tags_json).unwrap_or_default();
 
@@ -1275,7 +1289,7 @@ pub(super) fn id_list_param(ids: &[String]) -> String {
 /// history": backscroll stops early, and a wall of banned events hides
 /// everything older than itself. `?{n}` is NULL for a DM, where the whole
 /// predicate short-circuits.
-fn ban_filter_sql(param: usize) -> String {
+pub(super) fn ban_filter_sql(param: usize) -> String {
     format!(
         " AND (?{param} IS NULL OR events.npub IS NULL OR events.npub NOT IN ( \
             SELECT value FROM json_each(?{param})))"
@@ -1285,7 +1299,7 @@ fn ban_filter_sql(param: usize) -> String {
 /// The banned authors of a chat's community as a JSON array of npubs, the parameter
 /// `ban_filter_sql` reads; `None` for a DM or a community with no bans. Bans are sealed at
 /// rest, so SQL is handed the opened list, from the write-through cache.
-fn ban_param(conn: &rusqlite::Connection, chat_id: i64) -> Option<String> {
+pub(super) fn ban_param(conn: &rusqlite::Connection, chat_id: i64) -> Option<String> {
     banned_npubs_json(&community_of_chat(conn, chat_id)?)
 }
 
@@ -1394,18 +1408,7 @@ pub async fn get_events(
         }
     };
 
-    // Decrypt message content
-    let decrypted: Vec<StoredEvent> = crate::crypto::open_batch(|at_rest| events.into_iter().map(|mut event| {
-        if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
-            event.content = at_rest.open(event.content)
-                .unwrap_or_else(|_| "[Decryption failed]".to_string());
-        } else if event.kind == event_kind::FILE_ATTACHMENT {
-            event.content = at_rest.open_or_keep(event.content);
-        }
-        event
-    }).collect());
-
-    Ok(decrypted)
+    Ok(open_message_contents(events))
 }
 
 /// Get events that reference specific message IDs (reactions, edits).
@@ -1642,7 +1645,7 @@ fn extract_tag_from_json(tags_json: &str, key: &str) -> Option<String> {
 }
 
 /// A stored message's time in ms from raw tags JSON, as [`StoredEvent::timestamp_ms`] reads it.
-fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
+pub(super) fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
     let ms = extract_tag_from_json(tags_json, "ms").and_then(|s| s.parse::<u64>().ok()).filter(|ms| *ms <= 999);
     created_at * 1000 + ms.unwrap_or(0)
 }
@@ -1713,7 +1716,7 @@ pub async fn get_message_views(
 /// fetch related reactions/edits, parse attachments, apply edits, resolve reply
 /// context. Shared by `get_message_views` (offset pager) and `get_messages_around`
 /// (anchored window). Input order is preserved in the output.
-async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<Message>, String> {
+pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<Message>, String> {
     use std::collections::HashMap;
 
     if message_events.is_empty() {
@@ -1852,7 +1855,8 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             addressed_bots,
             text_spans,
             role_mentions: crate::community::mentions::from_stored(&event.tags),
-            title: crate::community::mentions::title_from_stored(&event.tags),
+            title: None,
+            thread: None,
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
             poll,
@@ -1867,6 +1871,11 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
     // unopened) must never reach a renderer — strip them here, at the single
     // DB→Message chokepoint, and purge their remnants in the background.
     crate::self_destruct::strip_expired(&mut messages);
+
+    let mut threads = super::threads::threads_for(&message_ids)?;
+    for msg in &mut messages {
+        super::threads::apply(msg, &mut threads);
+    }
 
     // Step 5: Reply context
     let reply_ids: Vec<String> = messages.iter()
@@ -2304,7 +2313,8 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 addressed_bots,
                 text_spans,
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
-                title: crate::community::mentions::title_from_stored(&stored_tags),
+                title: None,
+                thread: None,
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
                 poll: stored_poll(&stored_tags, Vec::new()),
@@ -2315,6 +2325,11 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             });
         }
     });
+
+    let mut threads = super::threads::threads_for(&message_ids)?;
+    for msg in result.values_mut().flatten() {
+        super::threads::apply(msg, &mut threads);
+    }
 
     // Step 5: Reply context — the openChat pre-paint renders this boot last-message
     // synchronously (before the richer get_message_views load lands), so without

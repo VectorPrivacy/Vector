@@ -69,6 +69,9 @@ pub struct Message {
     /// Forum post title (NIP-14 `["subject", …]`, CORD-03 §3), at most 256 bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// A threaded reply's root post (NIP-22 `E`, rumor id hex); `None` on everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
     /// A restricted Channel's writer address carried it: the writer key decided, so it never
     /// collapses for a Send its author has since lost (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -835,6 +838,7 @@ mod tests {
             text_spans: Vec::new(),
             role_mentions: Vec::new(),
             title: None,
+            thread: None,
             writer: false,
             unauthorized: false,
             poll: None,

@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 132;
+pub const HIGHEST_MIGRATION_ID: u32 = 133;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -1954,6 +1954,38 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         Ok(())
     })?;
 
+    // Forum posts and comments: titles leave the plaintext tags column for a sealed one, and
+    // comments made before this keep their post only where they answered it directly.
+    run_atomic_migration(conn, 133, "Forum threads", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS threads (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+                chat_id  INTEGER NOT NULL,
+                root     TEXT NOT NULL,
+                title    TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_threads_chat_root ON threads(chat_id, root);
+            INSERT OR IGNORE INTO threads (event_id, chat_id, root, title)
+                SELECT e.id, e.chat_id, e.id, json_extract(j.value, '$[1]')
+                FROM events e, json_each(e.tags) j
+                WHERE e.kind IN (9, 14, 15) AND instr(e.tags, '[\"subject\",') > 0
+                  AND json_extract(j.value, '$[0]') = 'subject';
+            UPDATE events SET tags = (
+                SELECT json_group_array(json(value)) FROM json_each(events.tags)
+                WHERE json_extract(value, '$[0]') IS NOT 'subject')
+            WHERE instr(tags, '[\"subject\",') > 0;
+            INSERT OR IGNORE INTO threads (event_id, chat_id, root, title)
+                SELECT e.id, e.chat_id, t.event_id, NULL
+                FROM events e
+                JOIN chats c ON c.id = e.chat_id AND c.chat_type = 2
+                JOIN json_each(e.tags) j ON json_extract(j.value, '$[0]') = 'e' AND json_extract(j.value, '$[3]') = 'reply'
+                JOIN threads t ON t.event_id = json_extract(j.value, '$[1]') AND t.root = t.event_id AND t.chat_id = e.chat_id
+                WHERE e.kind IN (9, 14, 15);",
+        )
+        .map_err(|e| format!("migration 133: {e}"))?;
+        Ok(())
+    })?;
+
     Ok(())
 }
 
@@ -2021,6 +2053,42 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect()
+    }
+
+    #[test]
+    fn the_forum_migration_moves_stored_titles_and_finds_direct_comments() {
+        let mut conn = migrated();
+        conn.execute_batch(
+            "INSERT INTO chats (id, chat_identifier, chat_type, participants, created_at) VALUES
+                (1, 'npub1dm', 0, '[]', 0), (2, 'channel', 2, '[]', 0);
+             DROP TABLE threads;",
+        )
+        .unwrap();
+        let row = |id: &str, chat: i64, tags: &str| {
+            conn.execute(
+                "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at) VALUES (?1, 9, ?2, '', ?3, 1, 1)",
+                rusqlite::params![id, chat, tags],
+            )
+            .unwrap();
+        };
+        row("p", 2, r#"[["ms","5"],["subject","Old title"]]"#);
+        row("c", 2, r#"[["e","p","","reply"]]"#);
+        row("q", 2, r#"[["e","c","","reply"]]"#);
+        row("d", 1, r#"[["e","p","","reply"]]"#);
+        conn.execute("DELETE FROM schema_migrations WHERE id = 133", []).unwrap();
+
+        super::run_migrations(&mut conn).unwrap();
+
+        let tags: String = conn.query_row("SELECT tags FROM events WHERE id = 'p'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tags, r#"[["ms","5"]]"#);
+        let rows: Vec<(String, String, Option<String>)> = conn
+            .prepare("SELECT event_id, root, title FROM threads ORDER BY event_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(rows, [("c".into(), "p".into(), None), ("p".into(), "p".into(), Some("Old title".into()))]);
     }
 
     /// Every shape of events row the backfill can meet, run through the real migration runner.

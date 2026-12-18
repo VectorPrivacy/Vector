@@ -1641,6 +1641,9 @@ fn unpack_preview(b: &[u8]) -> Option<SiteMetadata> {
     Some(SiteMetadata { domain, og_title, og_description, og_image, og_url, og_type, title, description, favicon })
 }
 
+const FORUM_TITLE: u8 = 0;
+const FORUM_THREAD: u8 = 1;
+
 /// The rarely-set parts of a message, boxed together so a plain message pays 8 bytes.
 #[derive(Clone, Debug, Default)]
 pub struct MessageExtras {
@@ -1654,8 +1657,9 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
-    /// UTF-8 bytes of the post title; empty when there is none
-    title: TinyVec<u8>,
+    /// A post's title (`FORUM_TITLE` + UTF-8) or a threaded reply's post (`FORUM_THREAD` + 32
+    /// bytes); empty on everything else. One field: a comment carries no title.
+    forum: TinyVec<u8>,
     /// A poll, Mini App info line, invite or bot UI: a message is at most one.
     special: Option<Box<Special>>,
     /// The newest edit's text is the message content, held there once
@@ -1784,7 +1788,7 @@ impl MessageExtras {
             && self.addressed_bots.is_empty()
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
-            && self.title.is_empty()
+            && self.forum.is_empty()
             && self.special.is_none()
     }
 
@@ -1810,7 +1814,7 @@ impl MessageExtras {
             + self.spans.heap_bytes()
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
-            + self.title.heap_bytes()
+            + self.forum.heap_bytes()
             + self.special.as_ref().map_or(0, |x| x.heap_bytes())
     }
 }
@@ -2509,7 +2513,11 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
-            title: msg.title.map_or_else(TinyVec::new, |t| t.bytes().collect()),
+            forum: match (msg.thread.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked), msg.title) {
+                (Some(root), _) => std::iter::once(FORUM_THREAD).chain(root).collect(),
+                (None, Some(t)) => std::iter::once(FORUM_TITLE).chain(t.bytes()).collect(),
+                (None, None) => TinyVec::new(),
+            },
             special: match (msg.poll, msg.xdc_info, msg.xdc_invite) {
                 (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
                 (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
@@ -2579,7 +2587,16 @@ impl CompactMessage {
             role_mentions: extras
                 .map(|x| x.role_mentions.iter().map(crate::simd::hex::bytes_to_hex_32).collect())
                 .unwrap_or_default(),
-            title: extras.filter(|x| !x.title.is_empty()).map(|x| String::from_utf8_lossy(x.title.as_slice()).into_owned()),
+            title: extras
+                .map(|x| x.forum.as_slice())
+                .and_then(|f| f.split_first())
+                .filter(|(tag, _)| **tag == FORUM_TITLE)
+                .map(|(_, t)| String::from_utf8_lossy(t).into_owned()),
+            thread: extras
+                .map(|x| x.forum.as_slice())
+                .and_then(|f| f.split_first())
+                .filter(|(tag, rest)| **tag == FORUM_THREAD && rest.len() == 32)
+                .map(|(_, r)| crate::simd::hex::bytes_to_hex_string(r)),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
             poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
@@ -3737,6 +3754,7 @@ mod tests {
             addressed_bots: vec!["npub1botrouting0000000000000000000000000000000000000000000000".into()],
             role_mentions: vec!["ab".repeat(32), "cd".repeat(32)],
             title: Some("A post title".into()),
+            thread: None,
             writer: true,
             unauthorized: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
@@ -3803,6 +3821,14 @@ mod tests {
 
     /// The hot structs' footprint, pinned so a new field can't quietly grow every message.
     #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_comment_keeps_its_post_and_drops_any_title() {
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: "ab".repeat(32), thread: Some("ef".repeat(32)), title: Some("x".into()), ..Default::default() };
+        let back = CompactMessage::from_message(&msg, &mut interner).to_message(&interner);
+        assert_eq!((back.thread, back.title), (msg.thread, None));
+    }
+
     #[test]
     fn compact_layouts_hold_their_size() {
         assert_eq!(std::mem::size_of::<CompactMessage>(), 96);

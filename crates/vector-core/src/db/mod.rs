@@ -20,6 +20,7 @@ pub mod schema;
 pub mod profiles;
 pub mod id_cache;
 pub mod events;
+pub mod threads;
 pub mod attachments;
 pub mod media_store;
 pub mod chats;
