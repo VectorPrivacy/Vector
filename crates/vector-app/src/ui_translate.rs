@@ -36,7 +36,7 @@ impl VectorApp {
                 let (streak, writer) = self.translate_streak(id);
                 let to = backend::translate::target();
                 let mut tr = self.translations.borrow_mut();
-                let show = !tr.shown(id);
+                let show = !(tr.shown(id) || tr.preview_shown(id));
                 let mut jobs = Vec::new();
                 for (m, text) in &streak {
                     if tr.shown(m) != show {
@@ -47,6 +47,7 @@ impl VectorApp {
                 for job in jobs {
                     self.translate_job(job, cx);
                 }
+                self.preview_toggle(id, show, cx);
                 None
             }
             Act::Flip => {
@@ -165,22 +166,39 @@ impl VectorApp {
         Some(crate::linkcard::texts(meta))
     }
 
+    /// Shows or hides a preview's translation; showing starts only where it read as foreign.
+    fn preview_toggle(&mut self, id: &str, show: bool, cx: &mut Context<Self>) {
+        use crate::translation::Pv;
+        let Some((title, desc)) = self.preview_texts(id) else { return };
+        let to = backend::translate::target();
+        let mut tr = self.translations.borrow_mut();
+        if show && !(tr.preview_foreign(id) || !backend::translate::has_lid()) {
+            return;
+        }
+        let mut jobs = Vec::new();
+        for (pv, text) in [(Pv::Title, &title), (Pv::Desc, &desc)] {
+            let key = pv.key(id);
+            if vector_translate::has_words(text) && tr.shown(&key) != show {
+                jobs.extend(tr.toggle(&key, text, &Default::default(), to.clone()));
+            }
+        }
+        drop(tr);
+        for job in jobs {
+            self.translate_job(job, cx);
+        }
+        self.translate_tick(cx);
+        crate::pane::notify(&self.panes.timeline, cx);
+    }
+
     /// A web preview's Translate, its tag's Flip, Get and Retry: on its title and description.
     pub(crate) fn preview_translate_act(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
         use crate::translation::Pv;
         let mut jobs = Vec::new();
         match act {
             Act::Toggle => {
-                let Some((title, desc)) = self.preview_texts(id) else { return };
-                let to = backend::translate::target();
-                let mut tr = self.translations.borrow_mut();
-                let show = !tr.preview_shown(id);
-                for (pv, text) in [(Pv::Title, &title), (Pv::Desc, &desc)] {
-                    let key = pv.key(id);
-                    if vector_translate::has_words(text) && tr.shown(&key) != show {
-                        jobs.extend(tr.toggle(&key, text, &Default::default(), to.clone()));
-                    }
-                }
+                let show = !self.translations.borrow().preview_shown(id);
+                self.preview_toggle(id, show, cx);
+                return;
             }
             Act::Flip => {
                 let mut tr = self.translations.borrow_mut();
