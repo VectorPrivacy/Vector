@@ -770,6 +770,8 @@ struct AttachmentCold {
     original_hash: Option<Box<[u8; 32]>>,
     /// Legacy group ID for key derivation
     group_id: Option<Box<[u8; 32]>>,
+    /// Streamable index ref (`Attachment::stream`)
+    stream: Option<Box<str>>,
 }
 
 impl AttachmentCold {
@@ -780,6 +782,7 @@ impl AttachmentCold {
             && self.webxdc_topic.is_none()
             && self.original_hash.is_none()
             && self.group_id.is_none()
+            && self.stream.is_none()
     }
 }
 
@@ -1006,6 +1009,12 @@ impl CompactAttachment {
         self.cold().map_or(&[], |c| &c.fallback_urls)
     }
 
+    /// Streamable index ref, as `Attachment::stream` holds it
+    #[inline]
+    pub fn stream(&self) -> Option<&str> {
+        self.cold().and_then(|c| c.stream.as_deref())
+    }
+
     pub fn set_fallback_urls(&mut self, urls: impl IntoIterator<Item = Box<str>>) {
         let urls: Box<[Box<str>]> = urls.into_iter().collect();
         if !urls.is_empty() {
@@ -1063,6 +1072,7 @@ impl CompactAttachment {
             webxdc_topic,
             original_hash: original.filter(|h| *h != id).map(Box::new),
             group_id: att.group_id.as_deref().map(|s| Box::new(hex_to_bytes_32(s))),
+            stream: att.stream.as_deref().map(Into::into),
         };
 
         Self {
@@ -1099,6 +1109,7 @@ impl CompactAttachment {
             group_id: self.group_id().map(|b| bytes_to_hex_32(&b)),
             original_hash: self.original_hash().map(|b| bytes_to_hex_32(&b)),
             fallback_urls: self.fallback_urls().iter().map(|u| u.to_string()).collect(),
+            stream: self.stream().map(str::to_string),
         }
     }
 
@@ -1116,6 +1127,7 @@ impl CompactAttachment {
                     + c.webxdc_topic.as_ref().map_or(0, |t| t.len())
                     + c.original_hash.as_ref().map_or(0, |_| 32)
                     + c.group_id.as_ref().map_or(0, |_| 32)
+                    + c.stream.as_ref().map_or(0, |t| t.len())
             })
     }
 }
@@ -3742,6 +3754,7 @@ mod tests {
                 group_id: None,
                 original_hash: None,
                 fallback_urls: Vec::new(),
+                stream: None,
             }],
             reactions: vec![Reaction {
                 id: "dddd000000000000000000000000000000000000000000000000000000000000".into(),
@@ -4216,6 +4229,7 @@ mod tests {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let compact = CompactAttachment::from_attachment(&att);
@@ -4260,6 +4274,7 @@ mod tests {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let att_clone = att.clone();
 
@@ -4371,6 +4386,7 @@ mod tests {
             group_id: Some("cccc000000000000000000000000000000000000000000000000000000000000".into()),
             original_hash: Some("dddd000000000000000000000000000000000000000000000000000000000000".into()),
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let compact = CompactAttachment::from_attachment(&att);
@@ -4616,6 +4632,7 @@ mod tests {
             group_id: None,
             original_hash: Some(id.into()),
             fallback_urls: Vec::new(),
+            stream: None,
         }
     }
 

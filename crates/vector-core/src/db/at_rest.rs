@@ -584,7 +584,7 @@ mod xform_tests {
              CREATE TABLE community_policies (community_id TEXT, policy_id TEXT, bytes TEXT, hash TEXT, enabled INTEGER, updated_at INTEGER);
              CREATE TABLE community_pins (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
              CREATE TABLE community_writers (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
-             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT);
+             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT, stream TEXT);
              CREATE TABLE media_store (hash TEXT PRIMARY KEY, key TEXT, nonce TEXT);
              CREATE TABLE events (preview_metadata TEXT);
              CREATE TABLE nip17_wrap_keys (rumor_json TEXT);
@@ -901,7 +901,7 @@ mod xform_tests {
 /// table. Enable depends on this list alone (plaintext carries nothing to find it by); rekey and
 /// disable are also backed by `sweep_residue_in_tx`, which catches a column missing here by its tag.
 const SWEEP: &[(&str, &[&str])] = &[
-    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta"]),
+    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta", "stream"]),
     ("media_store", &["key", "nonce"]),
     ("events", &["preview_metadata"]),
     ("threads", &["title"]),

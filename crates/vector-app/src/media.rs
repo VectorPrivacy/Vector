@@ -164,6 +164,23 @@ pub struct Inline {
     pub hidden: bool,
 }
 
+/// A streamable attachment's stream.
+pub enum Streaming {
+    Opening,
+    Ready(std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>),
+    /// Its host or index let it down: it downloads instead.
+    Failed,
+}
+
+impl Streaming {
+    pub fn ready(&self) -> Option<&std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>> {
+        match self {
+            Streaming::Ready(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Media {
     /// Audio attachments and the engine sources behind them.
@@ -199,6 +216,10 @@ pub struct Media {
     pub sized: HashSet<String>,
     /// Size asks the renderer leaves for the app: (msg id, attachment id).
     pub size_queue: Vec<(String, String)>,
+    /// Streamable attachments played from their host, by attachment id.
+    pub clips: HashMap<String, Streaming>,
+    /// Clips the renderer leaves for the app to open: (msg id, attachment id, play once open).
+    pub clip_queue: Vec<(String, String, bool)>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it

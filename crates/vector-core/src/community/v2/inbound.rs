@@ -2325,6 +2325,7 @@ mod tests {
             group_id: None,
             original_hash: Some("b".repeat(64)),
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let imeta = crate::community::attachments::attachment_to_imeta(&attachment);
         let member = Keys::generate();

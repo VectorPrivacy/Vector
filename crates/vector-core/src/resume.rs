@@ -64,6 +64,62 @@ fn write_checkpoint(part: &Path, at: Checkpoint) -> std::io::Result<()> {
     std::fs::rename(tmp, checkpoint_path(part))
 }
 
+/// A partial download filled by a stream played from its host: genuine ciphertext in order from
+/// where the part stands, so a download later picks up where playback left it.
+pub struct PartWriter {
+    part: PathBuf,
+    file: std::fs::File,
+    at: u64,
+    durable: u64,
+    total: u64,
+}
+
+impl PartWriter {
+    /// The part for `attachment_id` of a `total`-byte blob, carrying on from its checkpoint.
+    pub fn open(attachment_id: &str, total: u64) -> Result<Self, String> {
+        let part = part_for(attachment_id)?;
+        if let Some(dir) = part.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            crate::diskspace::ensure_room(dir, total)?;
+        }
+        let at = read_checkpoint(&part).filter(|c| c.total.is_none_or(|t| t == total)).map_or(0, |c| c.offset);
+        let file = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(&part).map_err(|e| e.to_string())?;
+        file.set_len(at).map_err(|e| e.to_string())?;
+        Ok(Self { part, file, at, durable: at, total })
+    }
+
+    /// Where the next bytes go.
+    pub fn at(&self) -> u64 {
+        self.at
+    }
+
+    pub fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
+        use std::io::{Seek, Write};
+        self.file.seek(std::io::SeekFrom::Start(self.at)).map_err(|e| e.to_string())?;
+        self.file.write_all(bytes).map_err(|e| e.to_string())?;
+        self.at += bytes.len() as u64;
+        if self.at - self.durable >= CHECKPOINT_EVERY {
+            self.checkpoint()?;
+        }
+        Ok(())
+    }
+
+    fn checkpoint(&mut self) -> Result<(), String> {
+        self.file.sync_data().map_err(|e| e.to_string())?;
+        write_checkpoint(&self.part, Checkpoint { offset: self.at, total: Some(self.total) }).map_err(|e| e.to_string())?;
+        self.durable = self.at;
+        Ok(())
+    }
+}
+
+impl Drop for PartWriter {
+    fn drop(&mut self) {
+        if self.at > self.durable {
+            let _ = self.checkpoint();
+        }
+    }
+}
+
 /// Forget a partial download: its bytes and its checkpoint.
 pub fn discard_partial(part: &Path) {
     let _ = std::fs::remove_file(part);

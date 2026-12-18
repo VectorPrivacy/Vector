@@ -6,7 +6,7 @@
 //! pre-migration events as an untouched safety net but is never read.
 //!
 //! With Local Encryption on, the fields that open or describe a file (`key`, `nonce`, `name`,
-//! `url`, `fallback_urls`, `img_meta`) are sealed at rest; an empty one stays empty so `<> ''`
+//! `url`, `fallback_urls`, `img_meta`, `stream`) are sealed at rest; an empty one stays empty so `<> ''`
 //! still means "unset". `hash` stays readable: dedup and file sharing look rows up by it.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use crate::types::Attachment;
 
 const SELECT_COLS: &str = "event_id, att_index, hash, key, nonce, extension, name, url, \
-    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified";
+    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream";
 
 /// Rebuild `(event_id, Attachment)` from a row selecting `SELECT_COLS`. `downloading` is transient
 /// runtime state and is never persisted (always false on load).
@@ -47,6 +47,7 @@ fn row_to_attachment(row: &rusqlite::Row, at_rest: &mut crate::crypto::AtRestOpe
             .collect(),
         verified: row.get::<_, i64>(16)? != 0,
         resident,
+        stream: row.get::<_, Option<String>>(17)?.map(|s| at_rest.open_or_keep(s)).filter(|s| !s.is_empty()),
     };
     Ok((event_id, att))
 }
@@ -74,13 +75,14 @@ pub fn insert_attachment_rows(
     // so bulk-sync batches don't re-parse the SQL per message.
     let mut stmt = conn.prepare_cached(
         "INSERT INTO attachments (event_id, att_index, hash, key, nonce, extension, name, url, \
-         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17) \
+         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18) \
          ON CONFLICT(event_id, att_index) DO UPDATE SET \
             key=excluded.key, nonce=excluded.nonce, extension=excluded.extension, \
             name=excluded.name, url=excluded.url, size=excluded.size, img_meta=excluded.img_meta, \
             webxdc_topic=excluded.webxdc_topic, group_id=excluded.group_id, \
             original_hash=excluded.original_hash, \
+            stream=COALESCE(excluded.stream, stream), \
             fallback_urls=CASE WHEN excluded.fallback_urls='' THEN fallback_urls ELSE excluded.fallback_urls END, \
             downloaded=MAX(downloaded, excluded.downloaded), \
             verified=MAX(verified, excluded.verified), \
@@ -96,6 +98,7 @@ pub fn insert_attachment_rows(
                 img_meta_json.as_deref().map(|j| seal.seal(j)).transpose()?, a.downloaded as i64,
                 a.webxdc_topic, a.group_id, a.original_hash,
                 seal.seal_set(&a.fallback_urls.join(" "))?, a.verified as i64,
+                a.stream.as_deref().map(|s| seal.seal(s)).transpose()?,
             ],
         ).map_err(|e| format!("insert attachment: {e}"))?;
     }

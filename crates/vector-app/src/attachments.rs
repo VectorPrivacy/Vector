@@ -46,6 +46,28 @@ pub fn held(att: &Attachment) -> bool {
     att.resident && vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).is_some_and(|h| vector_core::media::resident(&h))
 }
 
+/// Video or sound sent with a streaming index (`vector_core::streamable`).
+pub fn streamable(att: &Attachment) -> bool {
+    let e = ext(att);
+    att.stream.is_some() && (crate::video::EXTENSIONS.contains(&e.as_str()) || crate::audio::EXTENSIONS.contains(&e.as_str()))
+}
+
+/// The length a streamable clip's message gives.
+pub fn stream_duration(att: &Attachment) -> Option<u64> {
+    att.stream.as_deref().and_then(vector_core::streamable::parse_attachment_value).and_then(|(_, ms)| ms).filter(|ms| *ms > 0)
+}
+
+/// What a player reads: the bytes here, or the stream from the host.
+fn input(ctx: &Ctx, att: &Attachment, live: Option<&std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>>) -> crate::audio::AudioInputSpec {
+    if let Some(s) = live {
+        return crate::audio::AudioInputSpec::Stream(s.clone());
+    }
+    match source(ctx, att) {
+        Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
+        Source::File(p) => crate::audio::AudioInputSpec::File(p),
+    }
+}
+
 fn source(ctx: &Ctx, att: &Attachment) -> Source {
     if att.resident || att.path.is_empty() {
         if let Some(h) = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id) {
@@ -71,9 +93,18 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     for (i, att) in m.attachments.iter().enumerate() {
         let e = ext(att);
         let unsent = m.mine && att.url.is_empty();
-        let ready = att.downloaded || held(att);
+        let mut ready = att.downloaded || held(att);
         let failed = media.failed.get(&att.id).cloned();
+        // Played from its host: opened on sight when files fetch on sight, else on a tap.
+        let streams = !ready && !unsent && failed.is_none() && streamable(att) && !matches!(media.clips.get(&att.id), Some(media::Streaming::Failed));
+        let live = streams.then(|| media.clips.get(&att.id).and_then(|s| s.ready()).cloned()).flatten();
+        if streams && !ctx.held && media.auto_download.on && !media.clips.contains_key(&att.id) {
+            media.clips.insert(att.id.clone(), media::Streaming::Opening);
+            media.clip_queue.push((m.id.clone(), att.id.clone(), false));
+        }
+        ready |= live.is_some();
         let auto = media.auto_download.on
+            && !streams
             && !ready
             && !ctx.held
             && !unsent
@@ -106,10 +137,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         }
         let (el, bottom) = match phase {
             Phase::Ready if crate::audio::EXTENSIONS.contains(&e.as_str()) && !unsent => {
-                let input = match source(ctx, att) {
-                    Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
-                    Source::File(p) => crate::audio::AudioInputSpec::File(p),
-                };
+                let input = input(ctx, att, live.as_ref());
                 media.audio.want_probe(&att.id, &input);
                 if !att.name.is_empty() {
                     media.audio.want_tags(&att.id, &input);
@@ -146,10 +174,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             Phase::Ready
                 if crate::video::EXTENSIONS.contains(&e.as_str()) && !media.videos.failed(&att.id) =>
             {
-                let input = match source(ctx, att) {
-                    Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
-                    Source::File(p) => crate::audio::AudioInputSpec::File(p),
-                };
+                let input = input(ctx, att, live.as_ref());
                 media.videos.want_probe(&att.id, &input);
                 match media.videos.clip(&att.id) {
                     Some(clip) => {
@@ -230,7 +255,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             }
         };
         // A file ready here carries its own Copy and Save (or Reveal), and its own right-click menu.
-        let own = matches!(phase, Phase::Ready) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        let own = matches!(phase, Phase::Ready) && live.is_none() && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
         // A message's only file takes its buttons in the message's own toolbar instead.
         let alone = m.attachments.len() == 1;
         let pictured = own
@@ -1010,6 +1035,11 @@ fn file_box_on(
         description.to_string()
     } else {
         format!(".{e}")
+    };
+    // A streamable clip says how long it is before a byte of it is fetched.
+    let kind = match stream_duration(att) {
+        Some(ms) => format!("{kind} · {}", crate::audio::format_time(ms)), // i18n-exempt: separator
+        None => kind,
     };
     let size = (att.size > 0).then(|| media::format_bytes(att.size));
     let glyph_color = if state == FileState::Failed {

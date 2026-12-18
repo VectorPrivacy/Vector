@@ -4,7 +4,7 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use super::{chunk_hash, chunk_log2, worth_streaming, Index, StreamRef, HASH_LEN};
+use super::{chunk_log2, worth_streaming, Index, StreamRef, HASH_LEN};
 use crate::crypto::sha256::Sha256;
 
 /// Ours among the `uuid` boxes an MP4 may carry.
@@ -253,7 +253,7 @@ impl<W: Write + Seek> Write for Hashing<'_, W> {
 pub(super) fn hash_whole(file: &[u8], log2: u8, zeroed: std::ops::Range<usize>) -> Vec<[u8; HASH_LEN]> {
     let mut copy = file.to_vec();
     copy[zeroed].fill(0);
-    copy.chunks(1 << log2).enumerate().map(|(i, c)| chunk_hash(i as u64, [c])).collect()
+    copy.chunks(1 << log2).enumerate().map(|(i, c)| super::chunk_hash(i as u64, [c])).collect()
 }
 
 // ---------------------------------------------------------------- MP4

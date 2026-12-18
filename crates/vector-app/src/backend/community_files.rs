@@ -19,6 +19,8 @@ pub(super) struct Prepared {
     pub(super) attachment: vector_core::types::Attachment,
     pub(super) plain: FileSource,
     mime: String,
+    /// A laid-out working copy, held until its upload ends.
+    _work: Option<vector_core::sending::TempFile>,
 }
 
 fn id32(hex: &str) -> Result<[u8; 32], String> {
@@ -117,14 +119,16 @@ async fn prepare_path(path: PathBuf, name: String) -> Result<Prepared, String> {
         .and_then(|e| e.to_str())
         .unwrap_or("bin")
         .to_lowercase();
-    let source = path.clone();
+    let laid = vector_core::sending::lay_out(FileSource::Path(path)).await;
+    let FileSource::Path(source) = &laid.source else { unreachable!("a path lays out to a path") };
+    let source = source.clone();
     let (hash, len) = vector_core::rt::spawn_blocking(move || vector_core::crypto::stream::hash_file(&source))
         .await
         .map_err(|e| e.to_string())??;
     if len == 0 {
         return Err(crate::t::community_empty_attachment().into());
     }
-    Ok(stage(FileSource::Path(path), len, hash, extension, name, None))
+    Ok(stage(laid, len, hash, extension, name, None))
 }
 
 async fn prepare_bytes(
@@ -144,7 +148,7 @@ async fn prepare_bytes(
         .to_lowercase();
     let mut extension = sent_as.clone();
     let is_image = crate::formats::recompressible(&extension);
-    let (bytes, img_meta, extension, hash) = vector_core::rt::spawn_blocking(move || {
+    let (bytes, img_meta, extension) = vector_core::rt::spawn_blocking(move || {
         let (bytes, img_meta) = if is_image {
             let processed = crate::message::process_image_for_send(
                 Arc::new(bytes),
@@ -159,30 +163,36 @@ async fn prepare_bytes(
         } else {
             (bytes, None)
         };
-        let hash = vector_core::crypto::sha256_hex(&bytes);
-        Ok::<_, String>((bytes, img_meta, extension, hash))
+        Ok::<_, String>((bytes, img_meta, extension))
     })
     .await
     .map_err(|e| e.to_string())??;
-    let len = bytes.len() as u64;
+    let laid = vector_core::sending::lay_out(FileSource::Bytes(Arc::new(bytes))).await;
+    let FileSource::Bytes(laid_bytes) = &laid.source else { unreachable!("bytes lay out to bytes") };
+    let laid_bytes = Arc::clone(laid_bytes);
+    let len = laid_bytes.len() as u64;
+    let hash = vector_core::rt::spawn_blocking(move || vector_core::crypto::sha256_hex(&laid_bytes))
+        .await
+        .map_err(|e| e.to_string())?;
     // A compressed picture's name follows its new format, so the receiver opens it as one.
     let name = if extension == sent_as {
         file_name.to_string()
     } else {
         crate::message::video_compression::renamed(file_name, &extension)
     };
-    Ok(stage(FileSource::Bytes(Arc::new(bytes)), len, hash, extension, name, img_meta))
+    Ok(stage(laid, len, hash, extension, name, img_meta))
 }
 
 /// The optimistic attachment; nothing is sealed or uploaded until the bubble is up.
 pub(super) fn stage(
-    plain: FileSource,
+    laid: vector_core::sending::LaidOut,
     plain_len: u64,
     hash_hex: String,
     extension: String,
     name: String,
     img_meta: Option<vector_core::types::ImageMetadata>,
 ) -> Prepared {
+    let vector_core::sending::LaidOut { source: plain, stream, work, shown } = laid;
     let params = match &plain {
         FileSource::Sealed { key, nonce, .. } => vector_core::crypto::EncryptionParams {
             key: key.clone(),
@@ -197,7 +207,7 @@ pub(super) fn stage(
             let _ = vector_core::media::ram::insert(hash, bytes.to_vec(), &mime);
         }
         FileSource::Path(path) | FileSource::Saved(path) => {
-            vector_core::media::pending::plain(hash, path.clone(), &mime)
+            vector_core::media::pending::plain(hash, shown.unwrap_or_else(|| path.clone()), &mime)
         }
         FileSource::Sealed { path, key, nonce, .. } => {
             vector_core::media::pending::sealed(hash, path.clone(), key, nonce, &mime)
@@ -229,8 +239,9 @@ pub(super) fn stage(
         group_id: None,
         original_hash: Some(hash_hex),
         fallback_urls: Vec::new(),
+        stream,
     };
-    Prepared { attachment, plain, mime }
+    Prepared { attachment, plain, mime, _work: work }
 }
 
 pub(super) async fn mark_failed(channel: &str, pending_id: &str) {
@@ -390,7 +401,7 @@ pub(super) async fn upload_all(
     let total = prepared.iter().map(|p| p.attachment.size).sum::<u64>().max(1);
     let mut done = 0u64;
     let mut uploaded = Vec::with_capacity(prepared.len());
-    for Prepared { mut attachment, plain, mime } in prepared {
+    for Prepared { mut attachment, plain, mime, _work } in prepared {
         let size = attachment.size;
         // A reused blob uploads nothing, so the web seals its own copy from these.
         #[cfg(target_family = "wasm")]
@@ -549,6 +560,16 @@ pub const RETRY_FILE_MISSING: &str = "This file is no longer on this device. Att
 
 /// `retry_failed_community_message`: republish the retained wrap, else send the files again from
 /// whatever this device still holds of them. False when there was nothing to go again from.
+/// A failed send's file again: laid out as it was, so it keeps its hash and its index.
+pub(super) async fn restage(att: &vector_core::types::Attachment, source: FileSource) -> Prepared {
+    let laid = match att.stream {
+        Some(_) => vector_core::sending::lay_out(source).await,
+        None => vector_core::sending::LaidOut { source, stream: None, work: None, shown: None },
+    };
+    let plain_len = att.size.saturating_sub(16);
+    stage(laid, plain_len, att.id.clone(), att.extension.clone(), att.name.clone(), att.img_meta.clone())
+}
+
 pub async fn retry(message_id: String) -> Result<bool, String> {
     vector_core::db::scoped(async move {
         let failed = {
@@ -574,8 +595,7 @@ pub async fn retry(message_id: String) -> Result<bool, String> {
                 .await
                 .map(|(b, _)| FileSource::Bytes(Arc::new(b)))
                 .ok_or(RETRY_FILE_MISSING)?;
-            let plain_len = att.size.saturating_sub(16);
-            prepared.push(stage(source, plain_len, att.id.clone(), att.extension.clone(), att.name.clone(), att.img_meta.clone()));
+            prepared.push(restage(att, source).await);
         }
         super::actions::remove_failed(&message_id, false).await?;
         let thread = super::community::Thread::of(&msg);

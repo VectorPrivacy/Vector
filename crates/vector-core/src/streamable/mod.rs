@@ -201,6 +201,39 @@ impl StreamRef {
     }
 }
 
+/// What `Attachment::stream` holds: the compact ref, then the duration in ms when known.
+pub fn attachment_value(stream: &StreamRef, duration_ms: Option<u64>) -> String {
+    let mut s = stream.to_compact();
+    if let Some(ms) = duration_ms {
+        s.push(' ');
+        s.push_str(&ms.to_string());
+    }
+    s
+}
+
+/// `Attachment::stream` from a message's `stream` values and NIP-71 `duration` (seconds).
+pub fn attachment_value_from_wire<S: AsRef<str>>(stream: &[S], duration: Option<&str>) -> Option<String> {
+    let r = StreamRef::from_tag_values(stream)?;
+    let ms = duration
+        .and_then(|d| d.trim().parse::<f64>().ok())
+        .filter(|d| d.is_finite() && *d >= 0.0 && *d < 1e9)
+        .map(|d| (d * 1000.0).round() as u64);
+    Some(attachment_value(&r, ms))
+}
+
+/// The wire form of `Attachment::stream`: `stream` values, then the duration in seconds.
+pub fn attachment_value_to_wire(s: &str) -> Option<([String; 4], Option<String>)> {
+    let (r, ms) = parse_attachment_value(s)?;
+    Some((r.to_tag_values(), ms.map(|ms| format!("{}.{:03}", ms / 1000, ms % 1000))))
+}
+
+/// Reads `Attachment::stream`; `None` for anything this build does not understand.
+pub fn parse_attachment_value(s: &str) -> Option<(StreamRef, Option<u64>)> {
+    let v: Vec<&str> = s.split_whitespace().collect();
+    let stream = StreamRef::from_tag_values(&v)?;
+    Some((stream, v.get(4).and_then(|d| d.parse().ok())))
+}
+
 /// Chunks of one streamable blob, checked as they are opened.
 pub struct Verifier {
     index: Index,
@@ -276,6 +309,11 @@ impl Verifier {
         let zeros = vec![0u8; (z1 - z0) as usize];
         let got = chunk_hash(i, [&plain[..z0 as usize], &zeros[..], &plain[z1 as usize..]]);
         got == self.index.hashes[i as usize]
+    }
+
+    /// Seal plaintext from `offset` back into the blob's ciphertext.
+    pub fn seal_at(&self, offset: u64, buf: &mut [u8]) -> Result<(), String> {
+        decrypt_at(&self.key, &self.nonce, offset, buf)
     }
 
     /// Decrypt chunk `i` in place and check it. On Err the buffer holds nothing usable.

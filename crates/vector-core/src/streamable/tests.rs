@@ -348,7 +348,7 @@ fn a_file_on_disk_lays_out_file_to_file() {
 #[ignore]
 fn lay_out_a_real_file() {
     let (src, dst) = (std::env::var("STREAM_SRC").unwrap(), std::env::var("STREAM_DST").unwrap());
-    let t = std::time::Instant::now();
+    let t = web_time::Instant::now();
     let p = prepare_file(src.as_ref(), dst.as_ref(), b"").unwrap();
     println!("{p:?} in {:?}", t.elapsed());
 }

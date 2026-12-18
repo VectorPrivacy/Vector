@@ -954,7 +954,7 @@ pub enum FileSource {
     Saved(std::path::PathBuf),
     /// Our own ciphertext of an upload that failed, kept to go again as it is: the same blob,
     /// under the key and nonce it was sealed with.
-    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String },
+    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String, stream: Option<String> },
 }
 
 /// Removes a file when dropped: the ciphertext of an upload that ended either way.
@@ -1019,7 +1019,7 @@ pub fn retry_source(att: &Attachment) -> Option<FileSource> {
         .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".enc"))
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
     let (blob_sha256, _) = crypto::stream::hash_file(&kept.path()).ok()?;
-    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256 })
+    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256, stream: att.stream.clone() })
 }
 
 /// Give up on a failed send for good. Its uploads leave the media servers only once nothing
@@ -1085,6 +1085,89 @@ fn sweep_older_than(dir: &std::path::Path, max_age: std::time::Duration) {
         if old {
             let _ = std::fs::remove_file(entry.path());
         }
+    }
+}
+
+/// An outgoing file laid out to stream, when it is long or large enough to be worth it.
+pub struct LaidOut {
+    pub source: FileSource,
+    /// `Attachment::stream` for the message.
+    pub stream: Option<String>,
+    /// The laid-out working copy, gone when this drops.
+    pub work: Option<TempFile>,
+    /// The sender's own file, which the bubble plays meanwhile: the same picture and sound.
+    pub shown: Option<std::path::PathBuf>,
+}
+
+/// Lays `source` out with a streaming index (`crate::streamable`): headers first, picture and
+/// sound copied untouched. Anything it can't lay out goes as it is.
+pub async fn lay_out(source: FileSource) -> LaidOut {
+    let as_is = |source| LaidOut { source, stream: None, work: None, shown: None };
+    match source {
+        FileSource::Bytes(bytes) => {
+            if (bytes.len() as u64) < crate::streamable::THRESHOLD_BYTES / 4 {
+                return as_is(FileSource::Bytes(bytes));
+            }
+            let input = Arc::clone(&bytes);
+            let done = crate::rt::spawn_blocking(move || {
+                let mut out = std::io::Cursor::new(Vec::with_capacity(input.len() + (64 << 10)));
+                let r = crate::streamable::prepare(&mut std::io::Cursor::new(&input[..]), &mut out, &[]);
+                r.map(|p| p.map(|p| (out.into_inner(), p)))
+            })
+            .await;
+            match done {
+                Ok(Ok(Some((laid, p)))) => LaidOut {
+                    source: FileSource::Bytes(Arc::new(laid)),
+                    stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+                    work: None,
+                    shown: None,
+                },
+                Ok(Err(e)) => {
+                    crate::log_warn!("[Stream] sent as it is: {e}");
+                    as_is(FileSource::Bytes(bytes))
+                }
+                _ => as_is(FileSource::Bytes(bytes)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Path(path) => lay_out_file(path, FileSource::Path).await,
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Saved(path) => lay_out_file(path, FileSource::Saved).await,
+        FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream } => {
+            LaidOut { source: FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream: None }, stream, work: None, shown: None }
+        }
+        #[allow(unreachable_patterns)]
+        other => as_is(other),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn lay_out_file(path: std::path::PathBuf, was: fn(std::path::PathBuf) -> FileSource) -> LaidOut {
+    let as_is = |path| LaidOut { source: was(path), stream: None, work: None, shown: None };
+    let Ok(meta) = std::fs::metadata(&path) else { return as_is(path) };
+    if meta.len() < crate::streamable::THRESHOLD_BYTES / 4 {
+        return as_is(path);
+    }
+    let work = outgoing_dir().join("work");
+    if std::fs::create_dir_all(&work).is_err() || crate::diskspace::ensure_room(&work, meta.len() + (1 << 20)).is_err() {
+        return as_is(path);
+    }
+    // device-clock: a file name, never compared with a time.
+    let nanos = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let dst = work.join(format!("stream-{nanos}"));
+    let (src, target) = (path.clone(), dst.clone());
+    match crate::rt::spawn_blocking(move || crate::streamable::prepare_file(&src, &target, &[])).await {
+        Ok(Ok(Some(p))) => LaidOut {
+            source: FileSource::Path(dst.clone()),
+            stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+            work: Some(TempFile(dst)),
+            shown: Some(path),
+        },
+        Ok(Err(e)) => {
+            crate::log_warn!("[Stream] sent as it is: {e}");
+            as_is(path)
+        }
+        _ => as_is(path),
     }
 }
 
@@ -1242,6 +1325,7 @@ pub async fn send_file_dm_from(
     let client = nostr_client().ok_or("Not logged in")?;
     let my_pk = my_public_key().ok_or("Public key not set")?;
     let reply_to = reply_to.filter(|r| !r.is_empty());
+    let LaidOut { source, stream, work: _laid_out, shown } = lay_out(source).await;
     // Sign the Blossom auth event via the active client signer so bunker
     // accounts route through NostrConnect (the user's identity key lives on
     // the remote signer; MY_SECRET_KEY only holds the NIP-46 client key).
@@ -1301,7 +1385,9 @@ pub async fn send_file_dm_from(
             FileSource::Bytes(bytes) => {
                 let _ = crate::media::ram::insert(hash, bytes.to_vec(), mime_type);
             }
-            FileSource::Path(path) | FileSource::Saved(path) => crate::media::pending::plain(hash, path.clone(), mime_type),
+            FileSource::Path(path) | FileSource::Saved(path) => {
+                crate::media::pending::plain(hash, shown.clone().unwrap_or_else(|| path.clone()), mime_type)
+            }
             FileSource::Sealed { path, key, nonce, .. } => crate::media::pending::sealed(hash, path.clone(), key, nonce, mime_type),
         }
         (file_hash, String::new(), img_meta, plain_len)
@@ -1329,6 +1415,7 @@ pub async fn send_file_dm_from(
         img_meta: img_meta.clone(), downloading: false, downloaded: false, verified: true,
         resident: crate::media::resident(&crate::simd::hex::hex_to_bytes_32(&file_hash)),
         webxdc_topic: webxdc_topic.clone(),
+        stream: stream.clone(),
         ..Default::default()
     };
     let mut msg = Message {
@@ -1537,6 +1624,12 @@ pub async fn send_file_dm_from(
             file_rumor = file_rumor.tag(Tag::custom("thumbhash", [meta.thumbhash.as_str()]));
         }
         file_rumor = file_rumor.tag(Tag::custom("dim", [format!("{}x{}", meta.width, meta.height)]));
+    }
+    if let Some((values, duration)) = stream.as_deref().and_then(crate::streamable::attachment_value_to_wire) {
+        file_rumor = file_rumor.tag(Tag::custom(crate::streamable::TAG, values));
+        if let Some(d) = duration {
+            file_rumor = file_rumor.tag(Tag::custom("duration", [d]));
+        }
     }
     file_rumor = file_rumor.tag(Tag::custom("ms", [milliseconds.to_string()]));
     // The self-destruct clock starts at publish: resolve the lifespan now that the

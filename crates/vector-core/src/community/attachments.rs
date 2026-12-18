@@ -50,6 +50,12 @@ pub fn attachment_to_imeta(att: &Attachment) -> Tag {
     for fb in &att.fallback_urls {
         fields.push(format!("fallback {}", fb));
     }
+    if let Some((stream, duration)) = att.stream.as_deref().and_then(crate::streamable::attachment_value_to_wire) {
+        fields.push(format!("{} {}", crate::streamable::TAG, stream.join(" ")));
+        if let Some(d) = duration {
+            fields.push(format!("duration {d}"));
+        }
+    }
     Tag::custom(IMETA, fields)
 }
 
@@ -189,6 +195,12 @@ pub fn attachment_from_imeta(tag: &Tag, download_dir: &Path) -> Option<Attachmen
         }
     }
 
+    // Only meaningful over ciphertext: a plaintext blob streams as any web file does.
+    let stream = field(body, crate::streamable::TAG).filter(|_| encrypted).and_then(|v| {
+        let v: Vec<&str> = v.split_whitespace().collect();
+        crate::streamable::attachment_value_from_wire(&v, field(body, "duration"))
+    });
+
     Some(Attachment {
         id: basis,
         key,
@@ -206,6 +218,7 @@ pub fn attachment_from_imeta(tag: &Tag, download_dir: &Path) -> Option<Attachmen
         group_id: None, // Community attachments use explicit key/nonce (NIP-17 technique).
         original_hash,
         fallback_urls,
+        stream,
     })
 }
 
@@ -273,6 +286,7 @@ mod tests {
             group_id: None,
             original_hash: Some("a".repeat(64)),
             fallback_urls: Vec::new(),
+            stream: None,
         }
     }
 
@@ -495,6 +509,7 @@ mod tests {
             group_id: None,
             original_hash: Some("c".repeat(64)),
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let parsed = attachment_from_imeta(&attachment_to_imeta(&att), &dir).expect("parses");
         // The parsed key/nonce (straight off the imeta) must decrypt the ciphertext.

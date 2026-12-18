@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 135;
+pub const HIGHEST_MIGRATION_ID: u32 = 136;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -2028,6 +2028,13 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
                 .and_then(|_| tx.execute("UPDATE chats SET unread_from = ?2 WHERE unread_from = ?1", rusqlite::params![id, new]))
                 .map_err(|e| format!("migration 135: {e}"))?;
         }
+        Ok(())
+    })?;
+
+    // Streamable attachments: where the chunk-hash index sits and the hash it must have.
+    run_atomic_migration(conn, 136, "Streamable attachment refs", |tx| {
+        tx.execute("ALTER TABLE attachments ADD COLUMN stream TEXT", [])
+            .map_err(|e| format!("migration 136: {e}"))?;
         Ok(())
     })?;
 
