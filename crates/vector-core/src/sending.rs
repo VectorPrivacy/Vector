@@ -1105,12 +1105,14 @@ pub async fn lay_out(source: FileSource) -> LaidOut {
     let as_is = |source| LaidOut { source, stream: None, work: None, shown: None };
     match source {
         FileSource::Bytes(bytes) => {
-            if (bytes.len() as u64) < crate::streamable::THRESHOLD_BYTES / 4 {
+            if (bytes.len() as u64) <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
                 return as_is(FileSource::Bytes(bytes));
             }
             let input = Arc::clone(&bytes);
             let done = crate::rt::spawn_blocking(move || {
-                let mut out = std::io::Cursor::new(Vec::with_capacity(input.len() + (64 << 10)));
+                // Below the size threshold only long audio is laid out: most such bytes are pictures.
+                let cap = if input.len() as u64 >= crate::streamable::THRESHOLD_BYTES { input.len() + (64 << 10) } else { 0 };
+                let mut out = std::io::Cursor::new(Vec::with_capacity(cap));
                 let r = crate::streamable::prepare(&mut std::io::Cursor::new(&input[..]), &mut out, &[]);
                 r.map(|p| p.map(|p| (out.into_inner(), p)))
             })
@@ -1145,7 +1147,7 @@ pub async fn lay_out(source: FileSource) -> LaidOut {
 async fn lay_out_file(path: std::path::PathBuf, was: fn(std::path::PathBuf) -> FileSource) -> LaidOut {
     let as_is = |path| LaidOut { source: was(path), stream: None, work: None, shown: None };
     let Ok(meta) = std::fs::metadata(&path) else { return as_is(path) };
-    if meta.len() < crate::streamable::THRESHOLD_BYTES / 4 {
+    if meta.len() <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
         return as_is(path);
     }
     let work = outgoing_dir().join("work");
@@ -2004,6 +2006,22 @@ mod seal_tests {
         fn on_upload_stage(&self, _: &str, stage: &str, pct: Option<u8>) {
             self.0.lock().unwrap().push((stage.to_string(), pct));
         }
+    }
+
+    #[tokio::test]
+    async fn long_quiet_audio_is_laid_out_however_small() {
+        // Six minutes of 32 kb/s MPEG-2 Layer III at 22.05 kHz: about 1.4 MB.
+        let frame = 72 * 32_000 / 22_050;
+        let mut mp3 = Vec::new();
+        for _ in 0..(360 * 22_050 / 576) {
+            let mut f = vec![0u8; frame];
+            f[..4].copy_from_slice(&[0xFF, 0xF3, 0x48, 0xC0]);
+            mp3.extend_from_slice(&f);
+        }
+        let laid = lay_out(FileSource::Bytes(Arc::new(mp3.clone()))).await;
+        assert!(laid.stream.is_some(), "six minutes streams");
+        let short = lay_out(FileSource::Bytes(Arc::new(mp3[..mp3.len() / 3].to_vec()))).await;
+        assert!(short.stream.is_none(), "two minutes downloads whole");
     }
 
     #[tokio::test]
