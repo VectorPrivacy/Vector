@@ -1645,6 +1645,11 @@ fn extract_tag_from_json(tags_json: &str, key: &str) -> Option<String> {
 }
 
 /// A stored message's time in ms from raw tags JSON, as [`StoredEvent::timestamp_ms`] reads it.
+/// A stored row whose NIP-40 expiry has passed: gone for every reader, swept or not.
+pub(super) fn expired_json(tags_json: &str, now_secs: u64) -> bool {
+    extract_tag_from_json(tags_json, "expiration").and_then(|s| s.parse::<u64>().ok()).is_some_and(|exp| exp <= now_secs)
+}
+
 pub(super) fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
     let ms = extract_tag_from_json(tags_json, "ms").and_then(|s| s.parse::<u64>().ok()).filter(|ms| *ms <= 999);
     created_at * 1000 + ms.unwrap_or(0)

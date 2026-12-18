@@ -188,6 +188,7 @@ type PostsAndComments = (Vec<PostRow>, HashMap<String, Vec<CommentFact>>);
 
 /// Every post this device holds in `chat_id` (or the one `only`), with each one's comments.
 fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&str>) -> Result<PostsAndComments, String> {
+    let now_secs = crate::clock::now_secs();
     let bans = super::events::ban_param(conn, chat_id);
     let filter = super::events::ban_filter_sql(3);
     let posts: Vec<PostRow> = {
@@ -209,6 +210,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
             .collect();
         crate::crypto::open_batch(|at_rest| {
             rows.into_iter()
+                .filter(|r| !super::events::expired_json(&r.6, now_secs))
                 .filter_map(|(id, title, tags, npub, mine, secs, raw)| {
                     let title = forum::read_title(&at_rest.open_or_keep(title?))?;
                     Some(PostRow { id, title, tags: tags_of(tags), npub, mine, at: super::events::stored_at_ms(secs, &raw) })
@@ -231,6 +233,9 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
         })
         .map_err(|e| format!("forum comments: {e}"))?;
     for (id, root, npub, secs, raw) in rows.filter_map(Result::ok) {
+        if super::events::expired_json(&raw, now_secs) {
+            continue;
+        }
         let writer = serde_json::from_str::<Vec<Vec<String>>>(&raw).is_ok_and(|t| super::events::carried_by_writer(&t));
         comments.entry(root).or_default().push(CommentFact { id, npub, at: super::events::stored_at_ms(secs, &raw), writer });
     }
@@ -341,7 +346,8 @@ pub async fn thread_messages_in(chat_identifier: &str, root: &str, ctx: &ForumCo
                  events.created_at, events.received_at, events.mine, events.pending, events.failed, events.wrapper_event_id, \
                  events.npub, events.preview_metadata \
                  FROM threads t JOIN events ON events.id = t.event_id \
-                 WHERE t.chat_id = ?1 AND t.root = ?2 AND t.event_id <> ?2{filter} \
+                 WHERE t.chat_id = ?1 AND t.root = ?2 AND t.event_id <> ?2 \
+                 AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
                  ORDER BY events.created_at ASC, events.received_at ASC"
             ))
             .map_err(|e| format!("prepare thread: {e}"))?;
@@ -354,6 +360,7 @@ pub async fn thread_messages_in(chat_identifier: &str, root: &str, ctx: &ForumCo
     };
     let events = super::events::open_message_contents(events);
     let mut messages = super::events::compose_message_views(events).await?;
+    crate::self_destruct::strip_expired(&mut messages);
     if let Some((_, view)) = one_post(chat_identifier, ctx, root, now_ms)? {
         messages.retain(|m| !view.hidden.contains(&m.id));
     }
@@ -485,6 +492,31 @@ mod tests {
 
         let thread = thread_messages(CHAT, "p").await.unwrap();
         assert_eq!(thread.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["c1", "c2"]);
+    }
+
+    #[tokio::test]
+    async fn a_held_comment_is_neither_counted_nor_listed() {
+        let (_tmp, _guard) = crate::db::community::test_db();
+        save_message(CHAT, &post("p", 1_000, "npub1alice", "Hello")).await.unwrap();
+        save_message(CHAT, &comment("c1", 2_000, "npub1bob", "p")).await.unwrap();
+        save_message(CHAT, &Message { unauthorized: true, ..comment("held", 3_000, "npub1mallory", "p") }).await.unwrap();
+        assert_eq!(forum_posts(CHAT).unwrap()[0].comments, 1);
+        let thread = thread_messages(CHAT, "p").await.unwrap();
+        assert_eq!(thread.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["c1"]);
+    }
+
+    #[tokio::test]
+    async fn an_expired_post_and_comment_leave_the_feed_unswept() {
+        let (_tmp, _guard) = crate::db::community::test_db();
+        let past = crate::clock::now_secs() - 5;
+        save_message(CHAT, &Message { expiration: Some(past), ..post("gone", 1_000, "npub1alice", "Gone") }).await.unwrap();
+        save_message(CHAT, &post("p", 1_000, "npub1alice", "Stays")).await.unwrap();
+        save_message(CHAT, &comment("c1", 2_000, "npub1bob", "p")).await.unwrap();
+        save_message(CHAT, &Message { expiration: Some(past), ..comment("c2", 3_000, "npub1bob", "p") }).await.unwrap();
+        let posts = forum_posts(CHAT).unwrap();
+        assert_eq!(posts.iter().map(|p| (p.id.as_str(), p.comments)).collect::<Vec<_>>(), [("p", 1)]);
+        let thread = thread_messages(CHAT, "p").await.unwrap();
+        assert_eq!(thread.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["c1"]);
     }
 
     #[tokio::test]
