@@ -1,0 +1,8 @@
+Vector 0.6.0, rebuilt from the ground up as a native app.
+- Faster, lighter and smoother on every platform
+- Translate messages on your device, nothing leaves it
+- Statuses: share what you are playing or listening to
+- Play Mini App games together and invite friends straight in
+- Polls, message search, favourite GIFs and rebindable shortcuts
+- Live captions for videos, plus JPEG XL and AVIF photos
+- Language packs, starting with Spanish, Portuguese and German

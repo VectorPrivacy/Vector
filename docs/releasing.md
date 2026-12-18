@@ -26,7 +26,10 @@ the same input rather than mint a versionCode that can't be ordered.
    and, for an official release, `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
    (plain ASCII, 500 bytes max; F-Droid and IzzyOnDroid show it as the what's-new). Previews skip
    the changelog: F-Droid's tag pattern never matches a `-N` version.
-2. Push to the `release` branch.
+   `scripts/release.sh <version>` writes all of it (and refuses a stable version without its
+   changelog), so the release is: `scripts/release.sh 0.6.0 && git commit -am "release: v0.6.0"`.
+2. Push to the `release` branch (`git push origin HEAD:release`). It must fast-forward: `release`
+   follows `master`.
 3. CI builds every platform and derives the rest from the version string alone:
    - a `-N` suffix flags the GitHub release as a pre-release and builds against the preview
      updater endpoint
