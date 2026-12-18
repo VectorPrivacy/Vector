@@ -8,7 +8,7 @@ set -euo pipefail
 bin="$1"
 out="$2"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-shared="$here/../shared"
+shared="$here/shared"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 minos=$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = "\(.*\)"/\1/p' "$here/.cargo/config.toml")
 name="Vector" exe="Vector" prefix="Vector"
