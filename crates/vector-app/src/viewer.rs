@@ -455,7 +455,7 @@ impl Viewer {
             self.watch_setup(cx);
             return;
         }
-        self.text.begin();
+        self.text.begin(u64::from(w) * u64::from(h));
         let image = self.image.clone();
         let (cut, turns) = (self.cut.clone(), self.turns);
         let me = cx.entity().downgrade();

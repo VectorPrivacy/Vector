@@ -89,6 +89,8 @@ pub struct Live {
     page: Option<Arc<TextResult>>,
     /// The size of the image the words are in.
     src: (u32, u32),
+    /// The pixels of the picture last read, which `src` may have been scaled down from.
+    read: u64,
     busy: bool,
     sel: Option<(usize, usize)>,
     pub drag: Option<Drag>,
@@ -103,8 +105,10 @@ impl Live {
         self.busy
     }
 
-    pub fn begin(&mut self) {
+    /// A read of a picture of `area` pixels has started.
+    pub fn begin(&mut self, area: u64) {
         self.busy = true;
+        self.read = area;
     }
 
     /// Words found at `src` pixels; an empty page is a result too.
@@ -118,7 +122,8 @@ impl Live {
 
     /// A rerun on a sharper copy is worth it once that has twice the pixels.
     pub fn wants_sharper(&self, area: u64) -> bool {
-        !self.busy && self.page.is_some() && area >= 2 * u64::from(self.src.0) * u64::from(self.src.1)
+        let read = if self.read > 0 { self.read } else { u64::from(self.src.0) * u64::from(self.src.1) };
+        !self.busy && self.page.is_some() && area >= 2 * read
     }
 
     pub fn src(&self) -> (f32, f32) {
@@ -713,5 +718,14 @@ mod tests {
         let l = live();
         assert!(!l.wants_sharper(200 * 100 * 2 - 1));
         assert!(l.wants_sharper(200 * 100 * 2));
+    }
+
+    #[test]
+    fn a_picture_scaled_down_to_read_is_not_read_again_at_its_own_size() {
+        let mut l = Live::default();
+        l.begin(740 * 16000);
+        l.land(TextResult { words: Vec::new(), lines: Vec::new() }, (105, 2285));
+        assert!(!l.wants_sharper(740 * 16000));
+        assert!(l.wants_sharper(2 * 740 * 16000));
     }
 }
