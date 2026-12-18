@@ -456,13 +456,78 @@ pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
 }
 
 /// [`read`] on a picture handed over a row at a time, top to bottom, each into a `w * 4` buffer.
-pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
+/// A picture at least [`STRIP_ASPECT`] times longer than wide is read in overlapping strips at the
+/// sharpness its short side allows, rather than shrunk whole until its text is unreadable.
+pub fn read_rows(w: u32, h: u32, row: impl FnMut(usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
     let (w, h) = (w as usize, h as usize);
     if w < 8 || h < 8 {
         return None;
     }
     let engine = engine()?;
-    let step = (w.max(h) as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
+    let (long, short) = (w.max(h), w.min(h));
+    let step = (long as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
+    let fine = (short as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
+    if fine == step || long < short * STRIP_ASPECT {
+        let rgb = shrink(w, h, step, row);
+        let (ow, oh) = (rgb.w as u32, rgb.h as u32);
+        return Some((engine.recognize(&rgb), (ow, oh)));
+    }
+    let rgb = shrink(w, h, fine, row);
+    let (ow, oh) = (rgb.w, rgb.h);
+    let tall = oh >= ow;
+    let len = if tall { oh } else { ow };
+    let strips = strips(len);
+    let mut lines = Vec::new();
+    for &(start, end, own) in &strips {
+        let piece = if tall {
+            ocr::ppocr::Rgb { w: ow, h: end - start, px: rgb.px[start * ow * 3..end * ow * 3].to_vec() }
+        } else {
+            let mut px = Vec::with_capacity((end - start) * oh * 3);
+            for y in 0..oh {
+                px.extend_from_slice(&rgb.px[(y * ow + start) * 3..(y * ow + end) * 3]);
+            }
+            ocr::ppocr::Rgb { w: end - start, h: oh, px }
+        };
+        let off = start as f32;
+        let shift = |r: Rect| if tall { Rect::new(r.x0, r.y0 + off, r.x1, r.y1 + off) } else { Rect::new(r.x0 + off, r.y0, r.x1 + off, r.y1) };
+        for (line, chars) in engine.recognize_lines(&piece) {
+            let line = shift(line);
+            // A line in the overlap is kept by the strip whose half it centres in.
+            let at = if tall { line.cy() } else { line.cx() };
+            if at < own.0 as f32 || at >= own.1 as f32 {
+                continue;
+            }
+            lines.push((line, chars.into_iter().map(|(t, r)| (t, shift(r))).collect()));
+        }
+    }
+    Some((ocr::layout::assemble(lines), (ow as u32, oh as u32)))
+}
+
+/// How many times longer than wide a picture is before it is read in strips.
+const STRIP_ASPECT: usize = 3;
+/// How far neighbouring strips overlap, so a line one cuts is whole in the other.
+const STRIP_OVERLAP: usize = 256;
+
+/// Strips of at most `OCR_MAX` along a side `len` long: each one's span, and the part of it whose
+/// lines it keeps; the kept parts tile the side.
+fn strips(len: usize) -> Vec<(usize, usize, (usize, usize))> {
+    let max = OCR_MAX as usize;
+    let mut out = Vec::new();
+    let mut start = 0;
+    loop {
+        let end = (start + max).min(len);
+        let lo = if start == 0 { 0 } else { start + STRIP_OVERLAP / 2 };
+        let hi = if end == len { len } else { end - STRIP_OVERLAP / 2 };
+        out.push((start, end, (lo, hi)));
+        if end == len {
+            return out;
+        }
+        start = end - STRIP_OVERLAP;
+    }
+}
+
+/// The picture box-averaged over `step` x `step` blocks, as RGB.
+fn shrink(w: usize, h: usize, step: usize, mut row: impl FnMut(usize, &mut [u8])) -> ocr::ppocr::Rgb {
     let (ow, oh) = (w / step, h / step);
     let mut px = Vec::with_capacity(ow * oh * 3);
     let mut line = vec![0u8; w * 4];
@@ -471,7 +536,6 @@ pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Optio
         sums.fill([0; 3]);
         for dy in 0..step {
             row(y * step + dy, &mut line);
-            // Box average over a step x step block of the source.
             for (x, sum) in sums.iter_mut().enumerate() {
                 for p in line[x * step * 4..(x + 1) * step * 4].chunks_exact(4) {
                     sum[0] += u32::from(p[2]);
@@ -485,9 +549,7 @@ pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Optio
             px.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8]);
         }
     }
-    let rgb = ocr::ppocr::Rgb { w: ow, h: oh, px };
-    let result = engine.recognize(&rgb);
-    Some((result, (ow as u32, oh as u32)))
+    ocr::ppocr::Rgb { w: ow, h: oh, px }
 }
 
 /// Whether Vector Vision's models are on the device.
@@ -727,5 +789,19 @@ mod tests {
         l.land(TextResult { words: Vec::new(), lines: Vec::new() }, (105, 2285));
         assert!(!l.wants_sharper(740 * 16000));
         assert!(l.wants_sharper(2 * 740 * 16000));
+    }
+
+    #[test]
+    fn strips_overlap_and_their_kept_parts_tile_the_side() {
+        for len in [2560usize, 2561, 5000, 16000] {
+            let s = strips(len);
+            assert_eq!(s[0].2 .0, 0);
+            assert_eq!(s.last().unwrap().2 .1, len);
+            for (a, b) in s.iter().zip(s.iter().skip(1)) {
+                assert_eq!(a.2 .1, b.2 .0);
+                assert_eq!(a.1 - b.0, STRIP_OVERLAP);
+            }
+            assert!(s.iter().all(|&(a, b, _)| b - a <= OCR_MAX as usize));
+        }
     }
 }
