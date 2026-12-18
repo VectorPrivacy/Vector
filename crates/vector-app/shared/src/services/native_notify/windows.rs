@@ -3,7 +3,7 @@
 //!
 //! The app identity (AUMID) and the activator are registered per user under HKCU on
 //! every launch, which keeps the activator pointing at whichever executable ran last.
-//! The uninstaller removes both (`windows/hooks.nsh`).
+//! The uninstaller removes both (`scripts/installer.nsi`).
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};

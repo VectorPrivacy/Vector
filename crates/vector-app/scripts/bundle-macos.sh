@@ -80,7 +80,7 @@ chmod 755 "$stage"
 mv "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 mkdir "$stage/.background"
-cp "$tauri/assets/dmg_background.png" "$stage/.background/dmg_background.png"
+cp "$shared/macos/dmg_background.png" "$stage/.background/dmg_background.png"
 rw="$out/rw.$$.dmg"
 size_mb=$(( $(du -sm "$stage" | cut -f1) + 20 ))
 hdiutil create -quiet -srcfolder "$stage" -volname "$name" -fs HFS+ -format UDRW -size "${size_mb}m" -ov "$rw"
@@ -119,7 +119,7 @@ then
 fi
 # The volume icon goes in last: hdiutil leaves .VolumeIcon.icns out of a -srcfolder copy, and
 # Finder deletes one it finds while it lays out the window.
-cp "$tauri/icons/icon.icns" "$vol/.VolumeIcon.icns"
+cp "$shared/icons/icon.icns" "$vol/.VolumeIcon.icns"
 SetFile -c icnC "$vol/.VolumeIcon.icns"
 SetFile -a C "$vol"
 rm -rf "$vol/.fseventsd"
