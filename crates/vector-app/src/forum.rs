@@ -417,33 +417,39 @@ pub fn tag_chip(meta: &ForumMeta, id: &str, lit: bool, small: bool) -> gpui::Div
         .when(tag.is_some_and(|t| t.moderated), |d| d.child(svg().path("icons/shield-filled.svg").size(px(if small { 9. } else { 11. })).text_color(white_a(0.45))))
 }
 
-fn new_post_button(on: &OnAct) -> impl IntoElement {
+fn new_post_button(on: &OnAct, slim: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id("forum-new-post")
-        .h(px(32.))
-        .px(px(13.))
+        .h(px(if slim { 40. } else { 32. }))
+        .px(px(if slim { 16. } else { 13. }))
         .flex()
         .flex_shrink_0()
         .items_center()
         .gap(px(7.))
-        .rounded(px(9.))
+        .rounded(px(if slim { 999. } else { 9. }))
         .bg(c(PRIMARY))
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(px(if slim { 15. } else { 14. }))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(c(0x000000))
         .hover(|d| d.opacity(0.9))
         .on_click(click(on, || Act::NewPost))
         .child(svg().path("icons/plus.svg").size(px(13.)).text_color(c(0x000000)))
-        .child(t::forum_new_post())
+        .child(if slim { t::forum_post_short() } else { t::forum_new_post() })
 }
 
-fn sort_button(on: &OnAct) -> impl IntoElement {
+/// A phone's New Post: floating over the feed's corner, so the toolbar leaves the tags room.
+pub fn post_fab(on: &OnAct) -> AnyElement {
+    new_post_button(on, true).absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
+}
+
+fn sort_button(on: &OnAct, slim: bool) -> impl IntoElement {
     let on = on.clone();
     div()
         .id("forum-sort-view")
         .h(px(32.))
-        .px(px(11.))
+        .when(slim, |d| d.w(px(36.)).justify_center().aria_label(t::forum_sort_view()))
+        .when(!slim, |d| d.px(px(11.)))
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -460,9 +466,11 @@ fn sort_button(on: &OnAct) -> impl IntoElement {
             cx.stop_propagation();
             on(Act::SortMenu(e.position), w, cx)
         })
-        .child(svg().path("icons/sort.svg").size(px(14.)).text_color(white_a(0.6)))
-        .child(div().whitespace_nowrap().child(t::forum_sort_view()))
-        .child(svg().path("icons/chevron-down.svg").size(px(12.)).text_color(white_a(0.5)))
+        .child(svg().path("icons/sort.svg").size(px(if slim { 16. } else { 14. })).text_color(white_a(0.6)))
+        .when(!slim, |d| {
+            d.child(div().whitespace_nowrap().child(t::forum_sort_view()))
+                .child(svg().path("icons/chevron-down.svg").size(px(12.)).text_color(white_a(0.5)))
+        })
 }
 
 /// Over the feed: Sort & View, the tag filter and New Post.
@@ -505,20 +513,20 @@ pub fn toolbar(f: &Forum, ch: &Channel, can_post: bool, slim: bool, on: &OnAct) 
     let row = div()
         .flex()
         .items_start()
-        .gap(px(10.))
-        .child(sort_button(on))
+        .gap(px(if slim { 8. } else { 10. }))
+        .child(sort_button(on, slim))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .gap(px(if slim { 8. } else { 10. }))
                 .min_h(px(32.))
                 .when(chips.is_some(), |d| d.child(div().w(px(1.)).h(px(20.)).flex_shrink_0().bg(white_a(0.1))))
                 .children(chips.map(|c| div().flex_1().min_w_0().child(c))),
         )
-        .when(can_post, |d| d.child(new_post_button(on)));
+        .when(can_post && !slim, |d| d.child(new_post_button(on, false)));
     div()
         .flex_shrink_0()
         .px(px(pad))
@@ -690,7 +698,7 @@ fn footer(store: &Store, p: &ForumPost, newest: bool, participants: bool) -> gpu
                 .flex_shrink_0()
                 .items_center()
                 .gap(px(5.))
-                .child(svg().path("icons/chat-bubble.svg").size(px(14.)).text_color(white_a(0.5)))
+                .child(svg().path("ui/comment.svg").size(px(14.)).text_color(white_a(0.55)))
                 .child(div().font_weight(FontWeight::MEDIUM).text_color(white_a(0.7)).child(crate::lang::num(p.comments as u64))),
         )
         .child(div().text_color(white_a(0.25)).child("•"))
@@ -1104,7 +1112,7 @@ pub fn comments_button(id: &str, count: u32, on: Rc<dyn Fn(&mut Window, &mut App
                     cx.stop_propagation();
                     on(w, cx)
                 })
-                .child(svg().path("icons/chat-bubble.svg").size(px(14.)).text_color(white_a(0.6)))
+                .child(svg().path("ui/comment.svg").size(px(14.)).text_color(white_a(0.6)))
                 .child(t::forum_open_comments(count as i64)),
         )
         .into_any_element()

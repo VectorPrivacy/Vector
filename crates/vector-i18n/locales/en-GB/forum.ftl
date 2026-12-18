@@ -4,6 +4,8 @@
 
 # Button that starts a new post in a Forum.
 forum-new-post = New Post
+# The New Post button on a phone, where space is short.
+forum-post-short = Post
 # Button that opens the feed's sort order and layout choices.
 forum-sort-view = Sort & View
 # Header in the Sort & View menu, over the orders.

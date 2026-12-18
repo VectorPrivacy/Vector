@@ -722,6 +722,7 @@ impl VectorApp {
                 let on = app.on_forum_act(cx);
                 let can_post = ch.can_post && app.store.borrow().send_lock(&channel).is_none();
                 let bar = crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on);
+                let fab = on.clone();
                 let rows = app.forum.rows.clone();
                 let media = app.media.clone();
                 let weak = cx.entity().downgrade();
@@ -752,7 +753,7 @@ impl VectorApp {
                     drop(s);
                     crate::media::pump(&media, weak.clone(), live, cx);
                     let last = i + 1 == rows.len();
-                    div().when(last, |d| d.pb(px(24.))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
+                    div().when(last, |d| d.pb(px(if slim { 76. } else { 24. }))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
                 })
                 .size_full();
                 let pane = app.panes.forum.entity_id();
@@ -774,7 +775,7 @@ impl VectorApp {
                     .flex()
                     .flex_col()
                     .child(bar)
-                    .child(div().relative().flex_1().min_h_0().child(probe).child(list))
+                    .child(div().relative().flex_1().min_h_0().child(probe).child(list).when(slim && can_post, |d| d.child(crate::forum::post_fab(&fab))))
                     .into_any_element()
             },
             cx,
