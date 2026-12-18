@@ -62,8 +62,11 @@ fn trim_silence_i16(samples: &[i16], sample_rate: u32) -> Vec<i16> {
     trimmed.to_vec()
 }
 
-// Standard sample rate for voice recording with good quality-to-size ratio
-const TARGET_SAMPLE_RATE: u32 = 22000;
+// Opus's own rate: the recording is fullband, and nothing resamples again on encode.
+const TARGET_SAMPLE_RATE: u32 = 48000;
+/// Voice messages: VBR, so silence is nearly free and speech gets the room.
+const OPUS_KBPS: i32 = 40;
+const OPUS_FRAME: usize = 960;
 
 /// Stashed recording data for send_recording command
 pub struct PendingRecording {
@@ -72,10 +75,35 @@ pub struct PendingRecording {
 }
 
 impl PendingRecording {
-    /// Encode stashed i16 samples into a WAV byte buffer
-    pub fn encode_wav(&self) -> Result<Vec<u8>, String> {
-        encode_wav_mono16(&self.samples, TARGET_SAMPLE_RATE)
+    /// The recording as an Ogg Opus file.
+    pub fn encode_opus(&self) -> Result<Vec<u8>, String> {
+        encode_opus(&self.samples)
     }
+}
+
+fn encode_opus(samples: &[i16]) -> Result<Vec<u8>, String> {
+    let mut enc = opus::Encoder::new(TARGET_SAMPLE_RATE, opus::Channels::Mono, opus::Application::Audio)
+        .map_err(|e| format!("opus encoder: {e}"))?;
+    enc.set_bitrate(opus::Bitrate::Bits(OPUS_KBPS * 1000)).map_err(|e| e.to_string())?;
+    enc.set_vbr(true).map_err(|e| e.to_string())?;
+    let pre_skip = enc.get_lookahead().map_err(|e| e.to_string())?.clamp(0, u16::MAX as i32) as u16;
+    let mut packets = Vec::with_capacity(samples.len() / OPUS_FRAME + 2);
+    let mut buf = [0u8; 1500];
+    let mut frame = [0i16; OPUS_FRAME];
+    // The lead-in flushes the encoder's delay, so the last real samples are not cut short.
+    let tail = pre_skip as usize;
+    let mut at = 0;
+    while at < samples.len() + tail {
+        let end = (at + OPUS_FRAME).min(samples.len());
+        frame.fill(0);
+        if at < end {
+            frame[..end - at].copy_from_slice(&samples[at..end]);
+        }
+        let n = enc.encode(&frame, &mut buf).map_err(|e| format!("opus encode: {e}"))?;
+        packets.push(buf[..n].to_vec());
+        at += OPUS_FRAME;
+    }
+    Ok(crate::ogg_opus::mux(&packets, TARGET_SAMPLE_RATE, OPUS_FRAME, pre_skip, samples.len()))
 }
 
 /// 16-bit mono PCM in a canonical 44-byte RIFF/WAVE header.
