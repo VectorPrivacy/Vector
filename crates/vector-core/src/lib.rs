@@ -120,6 +120,7 @@ pub mod boot_probe;
 pub mod resume;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod diskspace;
+pub mod streamable;
 pub mod bot_interface;
 pub mod components;
 pub mod webxdc;
