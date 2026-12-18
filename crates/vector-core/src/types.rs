@@ -66,6 +66,9 @@ pub struct Message {
     /// Roles a community message mentions, as hex ids (`["role", …]` tags, CORD-03 §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub role_mentions: Vec<String>,
+    /// Forum post title (NIP-14 `["subject", …]`, CORD-03 §3), at most 256 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// A restricted Channel's writer address carried it: the writer key decided, so it never
     /// collapses for a Send its author has since lost (CORD-03 §1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -831,6 +834,7 @@ mod tests {
             addressed_bots: Vec::new(),
             text_spans: Vec::new(),
             role_mentions: Vec::new(),
+            title: None,
             writer: false,
             unauthorized: false,
             poll: None,

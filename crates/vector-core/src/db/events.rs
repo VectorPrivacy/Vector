@@ -462,6 +462,7 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     }
     tags.extend(message.text_spans.iter().map(|s| s.to_tag_parts()));
     tags.extend(crate::community::mentions::to_stored(&message.role_mentions));
+    tags.extend(crate::community::mentions::title_to_stored(&message.title));
     if message.writer {
         tags.push(vec![WRITER_TAG.to_string()]);
     }
@@ -1851,6 +1852,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             addressed_bots,
             text_spans,
             role_mentions: crate::community::mentions::from_stored(&event.tags),
+            title: crate::community::mentions::title_from_stored(&event.tags),
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
             poll,
@@ -2302,6 +2304,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 addressed_bots,
                 text_spans,
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
+                title: crate::community::mentions::title_from_stored(&stored_tags),
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
                 poll: stored_poll(&stored_tags, Vec::new()),

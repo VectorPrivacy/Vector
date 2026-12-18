@@ -62,6 +62,7 @@ pub fn chat_message_to_message(
             .collect(),
         addressed_bots: crate::bot_interface::addressed_bots(opened.rumor.tags.iter()),
         role_mentions: crate::community::mentions::from_tags(opened.rumor.tags.iter()),
+        title: crate::community::mentions::title_from_tags(opened.rumor.tags.iter()),
         // Only a writer address opens a rumor carrying a writer epoch.
         writer: chat::carries_writer_epoch(&opened.rumor),
         unauthorized: opened.held,

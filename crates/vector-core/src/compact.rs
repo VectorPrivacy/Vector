@@ -1654,6 +1654,8 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
+    /// UTF-8 bytes of the post title; empty when there is none
+    title: TinyVec<u8>,
     /// A poll, Mini App info line, invite or bot UI: a message is at most one.
     special: Option<Box<Special>>,
     /// The newest edit's text is the message content, held there once
@@ -1782,6 +1784,7 @@ impl MessageExtras {
             && self.addressed_bots.is_empty()
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
+            && self.title.is_empty()
             && self.special.is_none()
     }
 
@@ -1807,6 +1810,7 @@ impl MessageExtras {
             + self.spans.heap_bytes()
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
+            + self.title.heap_bytes()
             + self.special.as_ref().map_or(0, |x| x.heap_bytes())
     }
 }
@@ -2505,6 +2509,7 @@ impl CompactMessage {
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
+            title: msg.title.map_or_else(TinyVec::new, |t| t.bytes().collect()),
             special: match (msg.poll, msg.xdc_info, msg.xdc_invite) {
                 (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
                 (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
@@ -2574,6 +2579,7 @@ impl CompactMessage {
             role_mentions: extras
                 .map(|x| x.role_mentions.iter().map(crate::simd::hex::bytes_to_hex_32).collect())
                 .unwrap_or_default(),
+            title: extras.filter(|x| !x.title.is_empty()).map(|x| String::from_utf8_lossy(x.title.as_slice()).into_owned()),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
             poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
@@ -3730,6 +3736,7 @@ mod tests {
             emoji_tags: Vec::new(),
             addressed_bots: vec!["npub1botrouting0000000000000000000000000000000000000000000000".into()],
             role_mentions: vec!["ab".repeat(32), "cd".repeat(32)],
+            title: Some("A post title".into()),
             writer: true,
             unauthorized: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
@@ -3802,7 +3809,7 @@ mod tests {
         assert_eq!(std::mem::size_of::<CompactReaction>(), 40);
         assert_eq!(std::mem::size_of::<TinyVec<CompactReaction>>(), 8);
         assert_eq!(std::mem::size_of::<CompactAttachment>(), 144);
-        assert_eq!(std::mem::size_of::<MessageExtras>(), 64);
+        assert_eq!(std::mem::size_of::<MessageExtras>(), 72);
         assert_eq!(std::mem::size_of::<CompactEdit>(), 24);
         assert_eq!(std::mem::size_of::<HeldSpan>(), 32);
     }
@@ -3892,6 +3899,7 @@ mod tests {
         // Bot routing targets round-trip through the interner.
         assert_eq!(restored.addressed_bots, msg.addressed_bots, "addressed_bots mismatch");
         assert_eq!(restored.role_mentions, msg.role_mentions, "role_mentions mismatch");
+        assert_eq!(restored.title, msg.title, "title mismatch");
         assert_eq!(restored.writer, msg.writer, "writer mismatch");
         assert_eq!(restored.unauthorized, msg.unauthorized, "unauthorized mismatch");
     }

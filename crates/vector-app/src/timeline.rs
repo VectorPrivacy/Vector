@@ -519,6 +519,14 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     body = body.child(
         dim(div())
             .when(pending || failed, |d| d.opacity(0.6))
+            .children(m.title.as_deref().map(|t| {
+                div()
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(crate::scale::chat_px(16.))
+                    .line_height(crate::scale::chat_px(22.))
+                    .text_color(white_a(0.95))
+                    .child(SharedString::from(t.to_string()))
+            }))
             .child(content(ctx, m, cmd))
             .children(crate::botui::view(ctx, m))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
