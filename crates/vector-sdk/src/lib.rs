@@ -270,6 +270,8 @@ use nostr_sdk::prelude::{FromBech32 as _, ToBech32 as _};
 mod commands;
 pub use commands::{CommandBuilder, CommandCtx, DISCOVERY_RELAYS};
 
+pub mod forum;
+
 mod manage;
 pub use manage::{
     AuditAction, AuditEntry, AuditLog, AuditTarget, Category, CategoryInfo, ChangeKind, ChannelInfo, CommunityChange,

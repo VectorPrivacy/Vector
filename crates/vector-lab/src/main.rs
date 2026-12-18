@@ -6,6 +6,7 @@ mod backlog;
 mod components;
 mod events;
 mod flood;
+mod forum;
 mod gap;
 mod gate;
 mod invite;
@@ -195,6 +196,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "push" => (["phone", "friend"].map(String::from).to_vec(), 600),
         "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
         "components" => (["bot", "member"].map(String::from).to_vec(), 900),
+        "forum" => (["owner", "moder", "sender", "threader", "none", "late"].map(String::from).to_vec(), 1800),
         "stress" => (["bot", "bot2"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1800),
         _ => return None,
     })
@@ -213,6 +215,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "invite" => invite::run(role, lab).await,
         "push" => push::run(role, lab).await,
         "components" => components::run(role, lab).await,
+        "forum" => forum::run(role, lab).await,
         "stress" => stress::run(role, lab).await,
         _ => {}
     }
@@ -295,7 +298,7 @@ async fn main() {
             "--keep" => keep = true,
             "--bots" => opts.bots = it.next().and_then(|n| n.parse().ok()).unwrap_or(4).max(2),
             "--messages" => opts.messages = it.next().and_then(|n| n.parse().ok()).unwrap_or(25).max(1),
-            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components"].map(String::from)),
+            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components", "forum"].map(String::from)),
             "-h" | "--help" => return usage(),
             s => wanted.push(s.to_string()),
         }
@@ -327,5 +330,5 @@ async fn main() {
 }
 
 fn usage() {
-    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [stress] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
+    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [forum] [stress] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
 }

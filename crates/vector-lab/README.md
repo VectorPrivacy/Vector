@@ -19,6 +19,7 @@ It exits non-zero when a check fails, so it can gate a release or a relay deploy
 | `events` | Joins, Roles and member Roles (with who and when), messages, reactions, edits and deletions in a Channel and in DMs: each event once, to the right bot. |
 | `gap` | A bot restarting while a Channel is busy hears everything sent from its restart on, once, and reports Community changes made meanwhile. With `--long`, what was sent while it was away for longer stays history. |
 | `voice` | Two voice Channels, one bot speaking a different tone into each, another hearing each call apart and knowing who spoke; leaving ends a call. |
+| `forum` | Forum Channels across six permission levels: tagged posts and refusals, comments and replies, edits by author and moderator, locks (a comment forced past one stays hidden), auto-lock, restricted and read-only Forums, the Channel timer taking a post and its comments together, history for a late joiner, a moderator's removal, and Armada-shaped posts and comments: every reader's feed agreeing at each step. |
 | `flood` | Several bots posting at once: every message reaches every other bot once, with delivery latency. |
 
 What it is good for:
