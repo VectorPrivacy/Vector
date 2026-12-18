@@ -1397,4 +1397,68 @@ mod tests {
         m.ranged = false;
         assert!(matches!(rt.block_on(open_sealed(m, sealed)), Err(Open::NoRanges)));
     }
+
+    /// Before and after for one real clip over a simulated host (`STREAM_TTFB_MS`, `STREAM_MBPS`):
+    /// `STREAM_SRC=clip.mp4 cargo test --release --lib bench_sealed_stream -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_sealed_stream() {
+        let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let (ttfb, mbps) = (env("STREAM_TTFB_MS", 590.), env("STREAM_MBPS", 50.));
+        let file = std::fs::read(std::env::var("STREAM_SRC").unwrap()).unwrap();
+        let t = Instant::now();
+        let mut out = std::io::Cursor::new(Vec::new());
+        let p = vector_core::streamable::prepare(&mut std::io::Cursor::new(&file[..]), &mut out, b"").unwrap().expect("streamable");
+        let laid = t.elapsed();
+        let plain = out.into_inner();
+        let params = vector_core::crypto::generate_encryption_params();
+        let blob = vector_core::crypto::encrypt_data(&plain, &params).unwrap();
+        let host = || {
+            let mut m = mem(blob.clone());
+            (m.latency, m.bps) = (Duration::from_millis(ttfb as u64), Some(mbps * 1e6 / 8.));
+            m
+        };
+        let rt = rt();
+        // Before: the whole blob, then its tag checked, then the player starts.
+        let t = Instant::now();
+        let got = rt.block_on(host().get(0, blob.len() as u64)).unwrap();
+        let opened = vector_core::crypto::decrypt_data(&got.bytes, &params.key, &params.nonce).unwrap();
+        let before = t.elapsed();
+        assert_eq!(opened.len(), plain.len());
+        // After: the head and index, then the first two seconds a player reads.
+        let sealed = || Sealed { stream: p.stream, key: params.key.clone(), nonce: params.nonce.clone(), mime: None };
+        let t = Instant::now();
+        let s = rt.block_on(open_sealed(host(), sealed())).ok().unwrap();
+        let head = t.elapsed();
+        let bitrate = plain.len() as f64 / (p.duration_ms.unwrap_or(1) as f64 / 1000.);
+        let src: Arc<dyn MediaSource> = s.clone();
+        let mut r = vector_core::media::reader(src);
+        let mut first = vec![0u8; (2. * bitrate) as usize];
+        r.seek(SeekFrom::Start(p.stream.end())).unwrap();
+        r.read_exact(&mut first).unwrap();
+        let play = t.elapsed();
+        let mut seeks = Vec::new();
+        for f in [0.5, 0.9, 0.2] {
+            let at = (plain.len() as f64 * f) as u64;
+            let t = Instant::now();
+            s.sought();
+            r.seek(SeekFrom::Start(at)).unwrap();
+            let mut b = vec![0u8; bitrate as usize];
+            r.read_exact(&mut b).unwrap();
+            assert_eq!(&b[..], &plain[at as usize..at as usize + b.len()]);
+            seeks.push(format!("{:.0}% {:.2} s", f * 100., t.elapsed().as_secs_f64()));
+        }
+        println!(
+            "{:.1} MB, {:.0} s, host {ttfb} ms + {mbps} Mbit/s: laid out in {:.2} s; index {} B; \
+             before: plays after {:.2} s; after: head in {:.2} s, plays after {:.2} s; seeks {}",
+            plain.len() as f64 / 1e6,
+            p.duration_ms.unwrap_or(0) as f64 / 1000.,
+            laid.as_secs_f64(),
+            p.stream.len,
+            before.as_secs_f64(),
+            head.as_secs_f64(),
+            play.as_secs_f64(),
+            seeks.join(", "),
+        );
+    }
 }
