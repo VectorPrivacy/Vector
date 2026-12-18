@@ -1210,6 +1210,7 @@ mod tests {
                 read(y, &mut row);
                 assert_eq!(row, bytes[y * w as usize * 4..(y + 1) * w as usize * 4], "turns {turns} row {y}");
             }
+            drop(read);
             c.turn(turns);
         }
     }
