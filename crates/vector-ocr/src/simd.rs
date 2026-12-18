@@ -1723,9 +1723,10 @@ pub fn conv_1x1_panel(
 }
 
 /// Vectors per tile row for the 4-lane backend: sixteen vector registers (SSE2) hold eight
-/// accumulators plus operands, thirty-two (NEON) hold twelve.
+/// accumulators plus operands; on NEON, sixteen accumulators keep four FMA pipes busy through
+/// their latency.
 #[cfg(target_arch = "aarch64")]
-const PANEL_PB_B4: usize = 3;
+const PANEL_PB_B4: usize = 4;
 #[cfg(not(target_arch = "aarch64"))]
 const PANEL_PB_B4: usize = 2;
 
