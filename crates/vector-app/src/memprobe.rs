@@ -200,6 +200,45 @@ pub fn malloc_in_use() -> Option<usize> {
 }
 
 
+/// Each malloc zone's name with MB in use and MB allocated: which allocator holds the heap.
+#[cfg(target_os = "macos")]
+pub fn zones() -> Vec<(String, f64, f64)> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Stats {
+        blocks_in_use: libc::c_uint,
+        size_in_use: libc::size_t,
+        max_size_in_use: libc::size_t,
+        size_allocated: libc::size_t,
+    }
+    unsafe extern "C" {
+        fn malloc_get_all_zones(task: u32, reader: *const std::ffi::c_void, addresses: *mut *mut usize, count: *mut u32) -> i32;
+        fn malloc_zone_statistics(zone: *mut libc::c_void, stats: *mut Stats);
+        fn malloc_get_zone_name(zone: *mut libc::c_void) -> *const libc::c_char;
+    }
+    let mut out = Vec::new();
+    let (mut list, mut count) = (std::ptr::null_mut::<usize>(), 0u32);
+    // SAFETY: a null reader reads this process's own zone list; each zone pointer is live while listed.
+    unsafe {
+        if malloc_get_all_zones(0, std::ptr::null(), &mut list, &mut count) != 0 {
+            return out;
+        }
+        for &z in std::slice::from_raw_parts(list, count as usize) {
+            let (z, mut st) = (z as *mut libc::c_void, Stats::default());
+            malloc_zone_statistics(z, &mut st);
+            let name = malloc_get_zone_name(z);
+            let name = if name.is_null() { "?".into() } else { std::ffi::CStr::from_ptr(name).to_string_lossy().into_owned() };
+            out.push((name, st.size_in_use as f64 / 1048576., st.size_allocated as f64 / 1048576.));
+        }
+    }
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn zones() -> Vec<(String, f64, f64)> {
+    Vec::new()
+}
+
 /// Dirty and resident MB by VM region tag (malloc, stacks, IOKit, IOAccelerator...), largest
 /// dirty first: what the footprint's `internal` bucket holds beyond malloc.
 #[cfg(target_os = "macos")]

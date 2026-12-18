@@ -4156,6 +4156,11 @@ impl VectorApp {
             }
             crate::bigalloc::reset_peak();
         });
+        let zones: Vec<String> = crate::memprobe::zones().into_iter().filter(|z| z.2 >= 1.).map(|(n, used, held)| format!("{n} {used:.0}/{held:.0}")).collect();
+        let tags = crate::memprobe::regions()["by_tag"].as_array().map_or_else(String::new, |rows| {
+            rows.iter().take(8).filter_map(|r| Some(format!("{}:{}/{}", r[0].as_u64()?, r[1].as_f64()?, r[2].as_f64()?))).collect::<Vec<_>>().join(" ")
+        });
+        vector_core::log_net_fail!("[mem-zones] in use/allocated MB: {} | VM tag dirty/resident MB: {tags}", zones.join(", ")); // i18n-exempt: log line
         // The same heap by owner: what none of these name is the frameworks', the network's and SQLite's.
         let mb = |n: usize| n as f64 / 1048576.;
         let (assets, asset_bytes, asset_frames) = cx.image_assets_census();

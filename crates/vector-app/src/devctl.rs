@@ -427,6 +427,23 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_play_youtube(msg.to_string(), id.to_string(), window, cx);
             }
         }
+        // ocr:<png>: what the image viewer's Live Text does for a picture, then its idle unload.
+        "ocr" => {
+            let path = rest.to_string();
+            tauri::async_runtime::spawn(async move {
+                let img = image::open(&path).map(|i| i.to_rgba8());
+                let Ok(img) = img else { return eprintln!("[devctl] ocr: unreadable") }; // i18n-exempt: dev log
+                let (w, h) = img.dimensions();
+                let mut bgra = img.into_raw();
+                bgra.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+                let t0 = web_time::Instant::now();
+                let found = tokio::task::spawn_blocking(move || crate::livetext::read(&bgra, w, h)).await.ok().flatten();
+                eprintln!("[devctl] ocr: {} words {} ms", found.map_or(0, |f| f.0.words.len()), t0.elapsed().as_millis()); // i18n-exempt: dev log
+                tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+                crate::livetext::unload_if_idle(crate::livetext::IDLE);
+                eprintln!("[devctl] ocr: unloaded"); // i18n-exempt: dev log
+            });
+        }
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),
@@ -450,6 +467,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             answer(json!({ "relieved_mb": freed as f64 / 1048576. }))
         }
         "regions" => answer(crate::memprobe::regions()),
+        "zones" => answer(json!(crate::memprobe::zones())),
         "net" => app.dev_net(serde_json::from_str(rest).ok(), cx),
         "emit" => {
             if let Some((name, payload)) = rest.split_once(':') {
