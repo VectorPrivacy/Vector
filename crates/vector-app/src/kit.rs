@@ -1122,13 +1122,17 @@ pub fn stage(id: &'static str, pad: f32, el: impl IntoElement) -> gpui::Stateful
 }
 
 /// A modal's card: the neutral gray frame every dialog shares.
+/// A modal card's fill and edge: the two grays every prompt and popup wears.
+pub const MODAL_BG: u32 = 0x101010;
+pub const MODAL_BORDER: u32 = 0x2c2e2f;
+
 pub fn modal_card() -> gpui::Div {
     div()
         .flex()
         .flex_col()
-        .bg(c(0x101010))
+        .bg(c(MODAL_BG))
         .border_1()
-        .border_color(c(0x2c2e2f))
+        .border_color(c(MODAL_BORDER))
         .rounded(px(18.))
         .shadow(vec![gpui::BoxShadow {
             color: ca(0, 0, 0, 0.55),

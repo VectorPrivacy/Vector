@@ -205,6 +205,8 @@ pub struct VectorApp {
     /// Whether the panel was open when last drawn, and when the plus last turned. The turn runs
     /// from this clock, not element state, so a layout switch doesn't replay it.
     attach_turn: std::cell::Cell<(bool, Option<web_time::Instant>)>,
+    /// The panel last drawn open showed the Mini Apps grid, which closes without the fade.
+    attach_mini: std::cell::Cell<bool>,
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
@@ -451,6 +453,8 @@ pub struct VectorApp {
     game_joining: HashSet<String>,
     /// The chat the game invite prompt floats over, while it's out.
     game_prompt: Option<SharedString>,
+    /// When a press outside last closed the game prompt: that press must not reopen it.
+    game_prompt_dismissed: Option<web_time::Instant>,
     translations: Rc<RefCell<crate::translation::Translations>>,
     /// A model download under way, which the translation cards wait on.
     translate_fetching: bool,
@@ -1379,6 +1383,7 @@ impl VectorApp {
             attach: None,
             attach_dismissed: None,
             attach_turn: Default::default(),
+            attach_mini: Default::default(),
             mini: None,
             nexus: None,
             nexus_leaving: None,
@@ -1462,6 +1467,7 @@ impl VectorApp {
             bot_form: None,
             game_joining: HashSet::new(),
             game_prompt: None,
+            game_prompt_dismissed: None,
             translations: Default::default(),
             translate_fetching: false,
             translate_view: Default::default(),
@@ -12668,16 +12674,23 @@ impl VectorApp {
                 &self.mode,
                 staged_tray,
                 self.composer_picker(window),
-                self.attach.map(|o| {
-                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
-                    (o, self.miniapps_view(cx), polls)
-                }),
                 {
                     let (was, at) = self.attach_turn.get();
                     let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
-                    at
+                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
+                    match self.attach {
+                        Some(o) => {
+                            let mini = self.miniapps_view(cx);
+                            self.attach_mini.set(mini.is_some());
+                            Some(AttachPanel { opened: o, mini, polls, closing: None })
+                        }
+                        None => at
+                            .filter(|t| !self.attach_mini.get() && t.elapsed().as_secs_f32() < ATTACH_CLOSE_SECS)
+                            .map(|t| AttachPanel { opened: t, mini: None, polls, closing: Some(t) }),
+                    }
                 },
+                self.attach_turn.get().1,
                 self.command_popup(cx).or_else(|| self.time_popup(cx)).or_else(|| self.mention
                     .as_ref()
                     .map(|p| {
@@ -13156,7 +13169,7 @@ fn composer(
     mode: &Mode,
     tray: Option<(AnyElement, bool)>,
     picker: Option<(AnyElement, bool, bool)>,
-    attach: Option<(web_time::Instant, Option<AnyElement>, bool)>,
+    attach: Option<AttachPanel>,
     attach_turned: Option<web_time::Instant>,
     popup: Option<AnyElement>,
     measure: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
@@ -13404,7 +13417,7 @@ fn composer(
                         .h(px(45.))
                         .into_any_element()
                 } else {
-                    attach_button(attach.is_some(), attach_turned, cx).into_any_element()
+                    attach_button(attach.as_ref().is_some_and(|a| a.closing.is_none()), attach_turned, cx).into_any_element()
                 })))
                 .when_some(game.filter(|_| !busy && !commanding && !locked && !editing), |d, g| d.child(div().flex_none().opacity(back).child(g)))
                 .when_some(form, |d, form| d.child(div().flex_1().min_w_0().child(form)))
@@ -13486,9 +13499,7 @@ fn composer(
                 }),
         )
         .children(crate::recorder::overlays(rec))
-        .when_some(attach.filter(|_| !editing && !locked), |d, (opened, mini, polls)| {
-            d.child(attachment_panel(opened, mini, polls, cx))
-        })
+        .when_some(attach.filter(|_| !editing && !locked), |d, a| d.child(attachment_panel(a, cx)))
         // `.emoji-picker`: 10px above the composer, 16px from the right edge.
         // Under 700px it centres on the window instead.
         .when_some(picker, |d, (p, _, centre)| {
@@ -13651,14 +13662,20 @@ fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context
         )
 }
 
-/// `.attachment-panel`: File, Folder, Commands and Mini Apps (and Poll in a Community),
-/// risen from behind the composer.
-fn attachment_panel(
+/// How long the attachment panel takes to sink away.
+const ATTACH_CLOSE_SECS: f32 = 0.2;
+
+/// The attachment panel as drawn this frame: open since `opened`, or sinking since `closing`.
+struct AttachPanel {
     opened: web_time::Instant,
     mini: Option<AnyElement>,
     polls: bool,
-    cx: &mut Context<VectorApp>,
-) -> impl IntoElement {
+    closing: Option<web_time::Instant>,
+}
+
+/// `.attachment-panel`: File, Folder, Commands and Mini Apps (and Poll in a Community),
+/// risen from behind the composer.
+fn attachment_panel(AttachPanel { opened, mini, polls, closing }: AttachPanel, cx: &mut Context<VectorApp>) -> impl IntoElement {
     if let Some(view) = mini {
         return div()
             .absolute()
@@ -13682,11 +13699,22 @@ fn attachment_panel(
             .into_any_element();
     }
     const H: f32 = 107.;
-    let t = (opened.elapsed().as_secs_f32() / 0.3).min(1.);
-    // cubic-bezier(0.4, 0, 0.2, 1)
-    let e = 1. - (1. - t).powi(3);
+    let e = match closing {
+        // The opening's curve, run backwards.
+        Some(at) => {
+            kit::keep_moving();
+            let t = (at.elapsed().as_secs_f32() / ATTACH_CLOSE_SECS).min(1.);
+            1. - t * t * t
+        }
+        None => {
+            let t = (opened.elapsed().as_secs_f32() / 0.3).min(1.);
+            // cubic-bezier(0.4, 0, 0.2, 1)
+            1. - (1. - t).powi(3)
+        }
+    };
+    let t = if closing.is_some() { 1. } else { (opened.elapsed().as_secs_f32() / 0.3).min(1.) };
     let item = |i: usize, id: &'static str, icon: &'static str, size: f32, label: SharedString| {
-        let it = ((opened.elapsed().as_secs_f32() - i as f32 * 0.08) / 0.3).clamp(0., 1.);
+        let it = if closing.is_some() { 1. } else { ((opened.elapsed().as_secs_f32() - i as f32 * 0.08) / 0.3).clamp(0., 1.) };
         div()
             .id(id)
             .relative()

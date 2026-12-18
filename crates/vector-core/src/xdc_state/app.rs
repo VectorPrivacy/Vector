@@ -211,7 +211,8 @@ impl Opened {
                 let log = Self::log_of(&self.place, &self.topic).await?;
                 let write = log.planes.first().map(|p| p.pk_hex());
                 let seated = store::controls(&self.topic, "seat")?.iter().any(|c| c.author == me_hex && Some(&c.plane) == write.as_ref());
-                if !seated {
+                // A hosted game's host is no guest: a seat would hold its own save to the idle window.
+                if !seated && !self.is_app_sender {
                     log.post_control(t, &signer, me, super::invite::Control::Seat, None, self.expires).await?;
                 }
             }
@@ -245,7 +246,7 @@ impl Opened {
         let log = self.log().await?;
         let me = crate::state::my_public_key().ok_or("Not logged in")?;
         let id = super::invite::new_id();
-        if self.place != Place::Guest {
+        if self.place != Place::Guest || self.is_app_sender {
             let signer = crate::signer::active_signer()?;
             log.post_control(&transport(), &signer, me, super::invite::Control::Open { id: id.clone() }, None, self.expires).await?;
         }

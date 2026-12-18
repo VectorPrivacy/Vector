@@ -396,6 +396,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 }
             });
         }
+        // A multiplayer game shown as open, with no window: the composer's controller and prompt.
+        "xdcgame" => {
+            crate::miniapp::presence::opened("miniapp:solo:devctl", rest, "devctl", None, crate::miniapp::presence::Seat { chat_id: "solo", message_id: "", multiplayer: true });
+            cx.notify();
+        }
         // Every open Mini App leaves, as its window's close button does.
         "xdcclose" => {
             tauri::async_runtime::spawn(async {

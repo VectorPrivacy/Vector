@@ -1,12 +1,13 @@
 //! Live game invites between bots on real relays. `host` sends a Mini App to `friend` in a DM and
 //! plays a first update, then invites `guest`, who holds no chat with `friend`. The guest must read
 //! the host's update through the invite alone and play its own, which host and friend must then
-//! read: guests write with full rights. Then the same through a Channel the guest isn't in.
+//! read: guests write with full rights. Then the same through a Channel the guest isn't in, and
+//! last a game the host played alone, hosted on its invite with the solo save seeded in.
 
 use crate::{bot, Checks, Lab};
 use std::sync::Arc;
 use std::time::Duration;
-use vector_sdk::vector_core::{self, xdc_state::app::Opened, xdc_state::invite};
+use vector_sdk::vector_core::{self, xdc_state::app::{Opened, Solo}, xdc_state::host, xdc_state::invite};
 use vector_sdk::*;
 
 type Res<T> = std::result::Result<T, String>;
@@ -72,6 +73,8 @@ async fn host(lab: Lab) {
     let Ok(o) = opened else { return };
     let played = play(&o, "host").await;
     checks.check("host plays", played.as_ref().is_ok_and(|n| *n > 0), crate::outcome(&played));
+    let stale = Opened::open_at(&friend, "pending-1", Some(&o.topic)).await.map(|s| s.message_id);
+    checks.check("a stale id finds the game by its topic", stale.as_deref() == Ok(msg.as_str()), crate::outcome(&stale));
 
     let invited = async {
         let (inv, file) = o.invite("Snek", None).await?;
@@ -109,6 +112,35 @@ async fn host(lab: Lab) {
     if let Ok(o) = channel {
         let r = reads(&o, "guest2", 180).await;
         checks.check("host reads the guest's Channel move", r.is_ok(), crate::outcome(&r));
+    }
+
+    let solo = async {
+        let s = Solo::open("vector-lab-snek");
+        s.send(&serde_json::json!({ "payload": "solo1" }))?;
+        s.send(&serde_json::json!({ "payload": "solo2" }))?;
+        let hosted = host::host_solo("vector-lab-snek", "Snek", None, APP).await?;
+        let o = Opened::guest(&hosted.topic)?;
+        if !o.is_app_sender {
+            return Err("the host isn't the app's sender".to_string());
+        }
+        if o.flush().await? != 2 {
+            return Err("the solo save didn't go out with the hosted game".to_string());
+        }
+        let (inv, file) = o.invite("Snek", None).await?;
+        let me = vector_core::my_public_key().ok_or("no key")?;
+        let to = { use vector_sdk::nostr::FromBech32; vector_sdk::nostr::PublicKey::from_bech32(&guest).map_err(|e| e.to_string())? };
+        let rumor = invite::dm_rumor(me, &to, &inv, &file, None, crate::now_ms());
+        let id = rumor.id.ok_or("no id")?.to_hex();
+        vector_core::sending::send_rumor_dm(&guest, &id, rumor, &vector_core::sending::SendConfig::headless(), Arc::new(Quiet)).await.map_err(|e| e.to_string())?;
+        lab.put("topic3", &hosted.topic);
+        Ok::<_, String>(o)
+    }
+    .await;
+    checks.check("host a solo game and invite guest", solo.is_ok(), crate::outcome(&solo));
+    lab.put("invited3", "1");
+    if let Ok(o) = solo {
+        let r = reads(&o, "guest3", 180).await;
+        checks.check("host reads the guest's move in the hosted game", r.is_ok(), crate::outcome(&r));
     }
     lab.wait("done-friend", 240).await;
     lab.wait("done-guest", 240).await;
@@ -195,6 +227,30 @@ async fn guest(lab: Lab) {
         }
         .await;
         checks.check("guest plays the Channel game", r.as_ref().is_ok_and(|n| *n > 0), crate::outcome(&r));
+    }
+
+    lab.wait("invited3", 300).await;
+    let topic3 = lab.wait("topic3", 30).await.unwrap_or_default();
+    let t = std::time::Instant::now();
+    let card3 = loop {
+        let found = bot.dm(host.as_str()).history(20).await.into_iter().find(|m| m.xdc_invite.as_ref().is_some_and(|i| i.topic == topic3));
+        if found.is_some() || t.elapsed().as_secs() > 120 {
+            break found;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    };
+    checks.check("the hosted game's invite arrives", card3.is_some(), if card3.is_some() { "ok" } else { "no third invite" });
+    if let Some(card3) = card3 {
+        let inv = *card3.xdc_invite.clone().unwrap();
+        let r = async {
+            invite::join(inv, &host, &card3.id)?;
+            let o = Opened::guest(&topic3)?;
+            reads(&o, "solo2", 120).await?;
+            reads(&o, "solo1", 5).await?;
+            play(&o, "guest3").await
+        }
+        .await;
+        checks.check("guest picks up the solo save and plays", r.as_ref().is_ok_and(|n| *n > 0), crate::outcome(&r));
     }
     lab.put("done-guest", "1");
     lab.wait("done-friend", 240).await;

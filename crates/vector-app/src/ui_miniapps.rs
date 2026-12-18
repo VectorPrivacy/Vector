@@ -129,7 +129,7 @@ impl VectorApp {
     }
 
     pub(super) fn mini_animating(&self) -> bool {
-        self.mini.as_ref().is_some_and(|m| m.edit.is_some() || m.opened.elapsed().as_secs_f32() < 0.3 + (m.apps.len() + 2) as f32 * 0.08)
+        self.mini.as_ref().is_some_and(|m| m.edit.is_some() || m.opened.elapsed().as_secs_f32() < 0.3 + (m.apps.len() + 2) as f32 * stagger_step(m.apps.len() + 2))
     }
 
     /// A removable tile: hold for edit mode, then a delete badge.
@@ -257,7 +257,8 @@ impl VectorApp {
         let m = self.mini.as_ref()?;
         let query = m.search.read(cx).text().trim().to_lowercase();
         let searching = !query.is_empty();
-        let t = |i: usize| ((m.opened.elapsed().as_secs_f32() - i as f32 * 0.08) / 0.3).clamp(0., 1.);
+        let step = stagger_step(m.apps.len() + 2);
+        let t = |i: usize| ((m.opened.elapsed().as_secs_f32() - i as f32 * step) / 0.3).clamp(0., 1.);
         let tile = |i: usize, id: SharedString, face: AnyElement, label: SharedString, store: bool| {
             let it = t(i);
             let pivx = id.as_ref() == "mini-pivx";
@@ -799,6 +800,11 @@ struct OwnXdc {
     failed: bool,
 }
 
+/// The grid's fade-in delay between tiles: 80 ms apiece, the whole cascade at most 240 ms.
+fn stagger_step(tiles: usize) -> f32 {
+    (0.24 / tiles.max(1) as f32).min(0.08)
+}
+
 /// Where a Mini App attachment's package is: its file, or the held copy.
 fn xdc_src(media_root: &std::path::Path, att: &vector_core::Attachment) -> Option<String> {
     if !att.path.is_empty() {
@@ -980,6 +986,9 @@ impl VectorApp {
             .tip(t::miniapp_game_invite_button())
             .on_click(cx.listener(|app, _, _, cx| {
                 cx.stop_propagation();
+                if app.game_prompt_dismissed.take().is_some_and(|t| t.elapsed().as_millis() < 600) {
+                    return;
+                }
                 app.game_prompt = if app.game_prompt.is_some() { None } else { app.open.clone() };
                 cx.notify();
             }))
@@ -1024,7 +1033,7 @@ impl VectorApp {
                 })
                 .child(label)
         };
-        let mut actions = div().flex().flex_wrap().gap(px(8.)).justify_end();
+        let mut actions = div().flex().flex_wrap().gap(px(8.)).justify_center();
         for g in &games {
             let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(g.name.clone()) };
             let (game, to) = (g.clone(), chat.to_string());
@@ -1041,26 +1050,38 @@ impl VectorApp {
             cx.notify();
         })));
         let card = div()
+            .id("game-prompt")
             .w(px(280.))
             .p(px(12.))
             .rounded(px(14.))
-            .bg(c(0x161718))
+            .bg(c(crate::kit::MODAL_BG))
             .border_1()
-            .border_color(crate::theme::ta(ACCENT, 0.35))
+            .border_color(c(crate::kit::MODAL_BORDER))
             .shadow_lg()
             .flex()
             .flex_col()
+            .items_center()
             .gap(px(10.))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .when(out, |d| {
+                d.on_mouse_down_out(cx.listener(|app, _, _, cx| {
+                    if app.game_prompt.take().is_some() {
+                        app.game_prompt_dismissed = Some(web_time::Instant::now());
+                        cx.notify();
+                    }
+                }))
+            })
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .justify_center()
                     .gap(px(10.))
                     .when(dm, |d| d.child(div().size(px(28.)).flex_shrink_0().child(super::avatar(&store, &chat, 28.))))
                     .child(
                         div()
-                            .flex_1()
                             .min_w_0()
+                            .text_center()
                             .text_size(px(14.))
                             .line_height(px(19.))
                             .text_color(white_a(0.8))

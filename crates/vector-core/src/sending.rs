@@ -1143,6 +1143,10 @@ pub async fn seal_or_reuse(
         }
         FileSource::Path(path) | FileSource::Saved(path) => {
             let _ = std::fs::create_dir_all(&outgoing);
+            // The sealed copy sits beside the original until the upload ends.
+            if let Ok(meta) = std::fs::metadata(&path) {
+                crate::diskspace::ensure_room(&outgoing, meta.len() + 16)?;
+            }
             let out = outgoing.join(format!("{}-{}.enc", hash, pending_id));
             let guard = TempFile(out.clone());
             let target = out.clone();
