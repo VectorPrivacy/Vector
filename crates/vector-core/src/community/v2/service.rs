@@ -318,6 +318,193 @@ pub async fn try_send_poll_at<T: Transport + ?Sized>(
     publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
 
+/// A message this device holds, from memory or the store, with the chat it was said in.
+async fn held_message(id: &str) -> Option<(String, crate::types::Message)> {
+    let resident = crate::state::STATE.lock().await.find_message(id).map(|(c, m)| (c.id.clone(), m));
+    match resident {
+        Some(found) => Some(found),
+        None => crate::db::events::get_message_by_id(id).await.ok().flatten(),
+    }
+}
+
+/// An honest client comments only where it holds Send Messages in Threads, or manages the
+/// Forum's posts, and not while timed out.
+fn refuse_unless_commenting(community: &CommunityV2, channel_id: &ChannelId, author_pk: &PublicKey) -> Result<(), String> {
+    refuse_while_timed_out(community, author_pk)?;
+    let roster = crate::db::community::get_community_roles(&crate::simd::hex::bytes_to_hex_32(&community.id().0)).unwrap_or_default();
+    let owner = community.owner().ok().map(|o| o.to_hex());
+    let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
+    if !crate::community::forum::may_comment(&roster, owner.as_deref(), &author_pk.to_hex(), &crate::simd::hex::bytes_to_hex_32(&channel_id.0), ch.private) {
+        return Err("you can't comment in this channel".into());
+    }
+    Ok(())
+}
+
+/// Whether this device manages `ch`'s Forum posts by the stored Roster.
+fn manages_threads_here(community: &CommunityV2, ch: &ChannelV2, me: &PublicKey) -> bool {
+    let roster = crate::db::community::get_community_roles(&crate::simd::hex::bytes_to_hex_32(&community.id().0)).unwrap_or_default();
+    let owner = community.owner().ok().map(|o| o.to_hex());
+    crate::community::forum::manages_threads(&roster, owner.as_deref(), &me.to_hex(), &crate::simd::hex::bytes_to_hex_32(&ch.id.0), ch.private)
+}
+
+/// The tags `me` may put on a post in `ch`: the Forum's own, one at least when it asks for it,
+/// and a moderated one only from a manager.
+fn check_post_tags(community: &CommunityV2, ch: &ChannelV2, me: &PublicKey, tags: &[String]) -> Result<(), String> {
+    let settings = ch.forum_settings();
+    if settings.require_tag && !settings.tags.is_empty() && tags.is_empty() {
+        return Err("Pick a tag for your post.".into());
+    }
+    let mut moderated = false;
+    for id in tags {
+        moderated |= settings.tag(id).ok_or("That tag isn't one this forum has.")?.moderated;
+    }
+    if moderated && !manages_threads_here(community, ch, me) {
+        return Err("Only moderators can apply that tag.".into());
+    }
+    Ok(())
+}
+
+/// Post to a Forum (CORD-03 §3): a kind 9 titled `title`, carrying up to five of the Channel's
+/// tags as `["t", id]`, then `emoji` and `extra_tags` (attachments, an expiry) as a message does.
+/// Returns the post's rumor id.
+#[allow(clippy::too_many_arguments)]
+pub async fn try_send_post_at<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    title: &str,
+    content: &str,
+    tags: &[String],
+    emoji: &[(&str, &str)],
+    extra_tags: Vec<nostr_sdk::prelude::Tag>,
+    at_ms: u64,
+) -> Result<String, Unsent> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_unless_posting(community, channel_id, &author_pk)?;
+    let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
+    let mut all = vec![crate::community::forum::subject_tag(title)?];
+    all.extend(crate::community::forum::topic_tags(tags)?);
+    check_post_tags(community, ch, &author_pk, tags)?;
+    all.extend(extra_tags);
+    let rumor = chat::build_message_rumor(author_pk, channel_id, epoch, content, None, emoji, all, at_ms);
+    publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
+/// The post `post_id` in `channel_hex` as a comment answers it: `(author hex, expiry)`.
+async fn commented_post(channel_hex: &str, post_id: &str) -> Result<(String, Option<u64>), String> {
+    let (chat, post) = held_message(post_id).await.ok_or("That post isn't here.")?;
+    if chat != channel_hex || post.title.is_none() || post.thread.is_some() {
+        return Err("That post isn't here.".into());
+    }
+    let author = post.npub.as_deref().and_then(|n| PublicKey::parse(n).ok()).ok_or("That post isn't here.")?;
+    Ok((author.to_hex(), post.expiration))
+}
+
+/// Comment on the Forum post `post_id` (NIP-22 kind 1111, CORD-03 §3), answering `parent_id`, one
+/// of its comments, or the post itself when `None`. Takes Send Messages in Threads; a locked post
+/// takes only those who manage threads. Its expiry is the sooner of the Channel's timer and the
+/// post's, so a post and its comments go together. Returns the comment's rumor id.
+#[allow(clippy::too_many_arguments)]
+pub async fn try_send_comment_at<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    post_id: &str,
+    parent_id: Option<&str>,
+    content: &str,
+    emoji: &[(&str, &str)],
+    extra_tags: Vec<nostr_sdk::prelude::Tag>,
+    at_ms: u64,
+) -> Result<String, Unsent> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_unless_commenting(community, channel_id, &author_pk)?;
+    let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
+    let (post_author, post_expiry) = commented_post(&channel_hex, post_id).await?;
+    let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
+    let locked = crate::db::threads::forum_post(&channel_hex, post_id)?.is_some_and(|p| p.locked);
+    if locked && !manages_threads_here(community, ch, &author_pk) {
+        return Err("This post is locked.".into());
+    }
+    let parent = match parent_id.filter(|p| *p != post_id) {
+        None => None,
+        Some(pid) => {
+            let (chat, m) = held_message(pid).await.ok_or("That comment isn't here.")?;
+            if chat != channel_hex || m.thread.as_deref() != Some(post_id) {
+                return Err("That comment isn't here.".into());
+            }
+            let author = m.npub.as_deref().and_then(|n| PublicKey::parse(n).ok()).ok_or("That comment isn't here.")?;
+            Some((pid.to_string(), author.to_hex()))
+        }
+    };
+    let own = extra_tags.iter().find_map(|t| match t.as_slice() {
+        [k, v, ..] if k == "expiration" => v.parse::<u64>().ok(),
+        _ => None,
+    });
+    let own = own.or_else(|| crate::self_destruct::resolve_channel_send_expiry(community, channel_id, &channel_hex));
+    let mut tags: Vec<nostr_sdk::prelude::Tag> = extra_tags.into_iter().filter(|t| t.as_slice().first().map(String::as_str) != Some("expiration")).collect();
+    if let Some(exp) = crate::community::forum::comment_expiry(own, post_expiry) {
+        tags.push(nostr_sdk::prelude::Tag::expiration(Timestamp::from_secs(exp)));
+    }
+    let message = super::kind::MESSAGE;
+    let rumor = match &parent {
+        None => chat::build_comment_rumor(author_pk, channel_id, epoch, content, post_id, message, &post_author, None, emoji, tags, at_ms),
+        Some((pid, pauthor)) => chat::build_comment_rumor(author_pk, channel_id, epoch, content, pid, super::kind::COMMENT, pauthor, Some((post_id, message, &post_author)), emoji, tags, at_ms),
+    };
+    publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
+/// Change a Forum post's title, tags or lock (kind 3340, a Vector extension). Its author or a
+/// manager of threads retitles and retags it; only a manager locks or reopens it, and only a
+/// manager applies a moderated tag. Returns the state's rumor id.
+pub async fn set_post_state<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    post_id: &str,
+    change: &crate::community::forum::PostStateChange,
+) -> Result<String, String> {
+    let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
+    refuse_while_timed_out(community, &author_pk)?;
+    if change.is_empty() {
+        return Err("Nothing to change.".into());
+    }
+    let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
+    let (post_author, expiry) = commented_post(&channel_hex, post_id).await?;
+    let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
+    let manages = manages_threads_here(community, ch, &author_pk);
+    if change.locked.is_some() && !manages {
+        return Err("Only moderators can lock a post.".into());
+    }
+    if (change.title.is_some() || change.tags.is_some()) && !manages && post_author != author_pk.to_hex() {
+        return Err("Only its author or a moderator can edit this post.".into());
+    }
+    let mut change = change.clone();
+    if let Some(t) = &change.title {
+        let tag = crate::community::forum::subject_tag(t)?;
+        change.title = tag.as_slice().get(1).cloned();
+    }
+    if let Some(tags) = &change.tags {
+        crate::community::forum::topic_tags(tags)?;
+        check_post_tags(community, ch, &author_pk, tags)?;
+    }
+    let at_ms = next_send_ms();
+    let rumor = chat::build_post_state_rumor(author_pk, channel_id, epoch, post_id, &change, expiry, at_ms);
+    publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
+}
+
+/// Set a Forum Channel's tags, required tag, default order and auto-lock. Takes Manage Channels.
+pub async fn set_forum_settings<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    settings: &crate::community::forum::ForumSettings,
+) -> Result<(), String> {
+    let ch = community.channel(channel_id).ok_or("no such channel")?;
+    let mut meta = ch.metadata();
+    settings.write(&mut meta.extra)?;
+    edit_channel_metadata(transport, community, channel_id, &meta).await
+}
+
 /// Vote on a poll (kind 1018). A vote rides like a reaction: anyone who may react votes, except
 /// in a locked Channel, whose writer address only writers reach. One vote each: a member who
 /// already voted is refused. `picks` is a bitmask over the poll's options.
@@ -17273,6 +17460,7 @@ mod tests {
     mod relay_reads;
     mod xdc_state;
     mod xdc_invite;
+    mod forum;
     use crate::community::roles::{MemberGrant, Permissions, Role, RoleScope};
 
     /// A distinct npub-shaped account-dir name (bech32 charset) per counter.
@@ -28706,7 +28894,7 @@ mod tests {
         let hello_id = hello.event.opened().rumor_id.to_hex();
         let bkeys = crate::state::MY_SECRET_KEY.to_keys().unwrap();
         let cgroup = channel_group_key(&b_view.community_root, &general, b_view.root_epoch);
-        let reply_rumor = chat::build_comment_rumor(bkeys.public_key(), &general, b_view.root_epoch, "B: threaded reply to hello", &hello_id, super::super::kind::MESSAGE, &a.public_key().to_hex(), None, &[], now_ms());
+        let reply_rumor = chat::build_comment_rumor(bkeys.public_key(), &general, b_view.root_epoch, "B: threaded reply to hello", &hello_id, super::super::kind::MESSAGE, &a.public_key().to_hex(), None, &[], vec![], now_ms());
         let (reply_wrap, _) = chat::seal_chat_rumor(&reply_rumor, &cgroup, &bkeys, Timestamp::from_secs(now_ms() / 1000), false).expect("seal 1111");
         transport.publish(&reply_wrap, &b_view.relays).await.expect("publish 1111");
         log("[thread] B published a kind-1111 threaded reply to A's message".to_string());
