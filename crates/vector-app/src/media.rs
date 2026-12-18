@@ -172,6 +172,9 @@ pub enum Streaming {
     Failed,
 }
 
+/// Streams that keep what they fetched while nothing plays them; older ones keep their head alone.
+const OPEN_CLIPS: usize = 4;
+
 impl Streaming {
     pub fn ready(&self) -> Option<&std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>> {
         match self {
@@ -220,6 +223,8 @@ pub struct Media {
     pub clips: HashMap<String, Streaming>,
     /// Clips the renderer leaves for the app to open: (msg id, attachment id, play once open).
     pub clip_queue: Vec<(String, String, bool)>,
+    /// Open streams, oldest first.
+    clip_order: std::collections::VecDeque<String>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it
@@ -325,6 +330,20 @@ impl Default for AutoDownload {
 }
 
 impl Media {
+    /// A stream ready to play; past [`OPEN_CLIPS`], the oldest not playing rest.
+    pub fn clip_ready(&mut self, id: String, s: std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>) {
+        self.clip_order.retain(|k| *k != id);
+        self.clip_order.push_back(id.clone());
+        self.clips.insert(id, Streaming::Ready(s));
+        let busy = |k: &str| self.videos.playing() == Some(k) || self.audio.playing() == Some(k);
+        let spare = self.clip_order.len().saturating_sub(OPEN_CLIPS);
+        for k in self.clip_order.iter().take(spare).filter(|k| !busy(k)) {
+            if let Some(Streaming::Ready(s)) = self.clips.get(k) {
+                s.rest();
+            }
+        }
+    }
+
     /// "Resume download · N%" for a download stopped part-way.
     pub fn resume_note(&self, id: &str, size: u64) -> Option<String> {
         self.resume_progress(id, size).map(|p| crate::t::file_resume_note(p).into())

@@ -329,6 +329,14 @@ impl<R: Ranges> Stream<R> {
         !st.heads.is_empty() && st.heads.iter().all(|h| (h.at / CHUNK..self.chunks()).all(|i| self.ready(&st, i)))
     }
 
+    /// Back to the opening alone, fetching nothing until something reads again.
+    pub fn rest(&self) {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.heads.clear();
+        st.conns.clear();
+        self.evict(&mut st);
+    }
+
     /// The player moved: until the readers read again, nothing counts as buffered.
     pub fn sought(&self) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -604,13 +612,14 @@ impl<R: Ranges> Stream<R> {
 async fn fetch_loop<R: Ranges>(weak: Weak<Stream<R>>) {
     loop {
         let Some(s) = weak.upgrade() else { return };
+        let unread;
         {
             let mut st = s.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.error.is_some() {
                 return;
             }
             // Opened on sight, a sealed clip holds its head alone until something reads it.
-            let unread = s.seal.is_some() && st.heads.iter().all(|h| h.reader.is_none());
+            unread = s.seal.is_some() && st.heads.iter().all(|h| h.reader.is_none());
             if !unread && st.retry_at.is_none_or(|t| Instant::now() >= t) {
                 let top: Vec<u64> = s.gaps(&st).into_iter().take(CONNS).collect();
                 let covers = |c: &Slot, g: u64| c.chunk <= g && g - c.chunk <= READ_THROUGH;
@@ -633,7 +642,12 @@ async fn fetch_loop<R: Ranges>(weak: Weak<Stream<R>>) {
         }
         let moved = s.moved.clone();
         drop(s);
-        let _ = vector_core::rt::time::timeout(Duration::from_millis(100), moved.notified()).await;
+        // Every read and the stream's drop wake it, so an unread clip costs no timer.
+        if unread {
+            moved.notified().await;
+        } else {
+            let _ = vector_core::rt::time::timeout(Duration::from_millis(100), moved.notified()).await;
+        }
     }
 }
 
@@ -689,6 +703,10 @@ async fn connection<R: Ranges>(weak: Weak<Stream<R>>, ranges: Arc<R>, id: u64, s
         }
         buf.extend_from_slice(&bytes);
         let mut st = s.state.lock().unwrap_or_else(|e| e.into_inner());
+        // Its slot gone (a rest), what it holds would only refill what was let go.
+        if !st.conns.iter().any(|c| c.id == id) {
+            return;
+        }
         st.failures = 0;
         loop {
             let need = (s.len - (chunk * CHUNK).min(s.len)).min(CHUNK) as usize;
@@ -710,6 +728,7 @@ impl<R: Ranges> Drop for Stream<R> {
     fn drop(&mut self) {
         self.state.get_mut().unwrap_or_else(|e| e.into_inner()).keep = None;
         self.whole.notify_one();
+        self.moved.notify_one();
     }
 }
 
@@ -1360,6 +1379,29 @@ mod tests {
         r.read_to_end(&mut all).unwrap();
         assert!(all == plain, "the whole clip reads back");
         assert!(s.error().is_none());
+    }
+
+    #[test]
+    fn a_rested_clip_keeps_its_opening_alone_and_reads_on() {
+        let rt = rt();
+        let (plain, blob, sealed) = sealed_clip(9 * 1024 * 1024);
+        let s = rt.block_on(open_sealed(mem(blob), sealed)).ok().unwrap();
+        let src: Arc<dyn MediaSource> = s.clone();
+        let mut r = vector_core::media::reader(src);
+        r.seek(SeekFrom::Start(3 * 1024 * 1024)).unwrap();
+        r.read_exact(&mut vec![0u8; 5000]).unwrap();
+        s.rest();
+        std::thread::sleep(Duration::from_millis(400));
+        {
+            let st = s.state.lock().unwrap_or_else(|e| e.into_inner());
+            assert!(st.chunks.keys().all(|&i| i < HEAD / CHUNK), "only the opening stays");
+            assert!(st.conns.is_empty(), "nothing fetches while it rests");
+        }
+        let at = 5 * 1024 * 1024u64;
+        r.seek(SeekFrom::Start(at)).unwrap();
+        let mut b = vec![0u8; 5000];
+        r.read_exact(&mut b).unwrap();
+        assert_eq!(&b[..], &plain[at as usize..at as usize + 5000]);
     }
 
     #[test]

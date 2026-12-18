@@ -6726,14 +6726,13 @@ impl VectorApp {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
             this.update(cx, |this, cx| {
                 let ok = result.is_ok();
-                let slot = match result {
-                    Ok(s) => crate::media::Streaming::Ready(s),
+                match result {
+                    Ok(s) => this.media.borrow_mut().clip_ready(att_id.clone(), s),
                     Err(e) => {
                         log::warn!("[stream] {att_id}: {e}");
-                        crate::media::Streaming::Failed
+                        this.media.borrow_mut().clips.insert(att_id.clone(), crate::media::Streaming::Failed);
                     }
-                };
-                this.media.borrow_mut().clips.insert(att_id.clone(), slot);
+                }
                 match (play, ok, video) {
                     (true, true, true) => this.video_act(msg_id, att_id, crate::video::Act::Toggle, cx),
                     (true, true, false) => this.audio_act(msg_id, att_id, crate::audio::Act::Toggle, cx),
