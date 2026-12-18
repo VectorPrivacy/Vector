@@ -476,7 +476,7 @@ mod tests {
     }
 
     fn bundled(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("icons").join(name)
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../shared/icons").join(name)
     }
 
     #[test]
