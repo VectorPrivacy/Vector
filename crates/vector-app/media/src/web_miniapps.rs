@@ -1,11 +1,9 @@
-//! Vector Web's Mini App core, compiled from its sources: packages and realtime channels. The
+//! Vector Web's Mini App core: packages and realtime channels. The
 //! page runs each app in a sandboxed iframe on an origin of its own; this side reads packages,
 //! keeps history and permissions, and carries the realtime channel (vector-core's `xdc`).
 
-#[path = "../../../vector-web/src/miniapps/package.rs"]
 #[allow(dead_code)]
 pub mod package;
-#[path = "../../../vector-web/src/miniapps/realtime.rs"]
 #[allow(dead_code)]
 mod realtime;
 

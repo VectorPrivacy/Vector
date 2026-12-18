@@ -1,5 +1,5 @@
 // Vector Web calls on GPUI: v0.5.2's two halves (web/calls.js in the page, web/calls-media.js
-// in the worker) on one thread. The engine (crates/vector-web/src/calls.rs) owns the datagrams,
+// in the worker) on one thread. The engine (crates/vector-app/media/src/web_calls.rs) owns the datagrams,
 // the jitter buffer and the rate ladder; here the microphone and speaker run on AudioWorklets
 // and Opus goes through WebCodecs. A browser starts audio only inside a tap, so placing or
 // answering a call opens both there.
