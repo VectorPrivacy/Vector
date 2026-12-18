@@ -65,10 +65,68 @@ impl Handoff {
     }
 }
 
-/// The longest side a full decode keeps, in pixels.
+/// The longest side a full decode of an animation keeps, in pixels.
 const FULL_MAX: (u32, u32) = (4096, 4096);
+/// The most pixels a full decode of a still keeps, whatever its shape: a long comic stays sharp.
+const FULL_AREA: u64 = 4096 * 4096;
+/// The longest side one texture takes on every GPU we draw with; a longer still is cut in tiles.
+const TILE: u32 = 4096;
 const MIN_SCALE: f32 = 0.5;
 const MAX_SCALE: f32 = 5.;
+/// How far zoom goes past one image pixel to one physical pixel.
+const PAST_NATIVE: f32 = 8.;
+
+/// A piece of the shown picture, placed by fractions of its box.
+#[derive(Clone)]
+struct Tile {
+    image: Arc<RenderImage>,
+    at: [f32; 4],
+}
+
+/// The box a still of `w` x `h` decodes within: its own shape, at most `FULL_AREA` pixels.
+fn full_max(w: u32, h: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return FULL_MAX;
+    }
+    let area = u64::from(w) * u64::from(h);
+    let s = if area > FULL_AREA { (FULL_AREA as f64 / area as f64).sqrt() } else { 1. };
+    // Square, so an orientation the header turns still fits the same area.
+    let side = (f64::from(w.max(h)) * s).ceil() as u32;
+    (side, side)
+}
+
+/// `shown` cut into tiles no side of which passes `TILE`; one tile, itself, when it fits.
+fn tiles(shown: &Arc<RenderImage>) -> Vec<Tile> {
+    let whole = || vec![Tile { image: shown.clone(), at: [0., 0., 1., 1.] }];
+    let size = shown.size(0);
+    let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
+    if shown.frame_count() != 1 || (w <= TILE && h <= TILE) {
+        return whole();
+    }
+    let Some(bytes) = shown.as_bytes(0) else { return whole() };
+    let (cols, rows) = (w.div_ceil(TILE), h.div_ceil(TILE));
+    // Even pieces, so no sliver of a tile is left at the end.
+    let (tw, th) = (w.div_ceil(cols), h.div_ceil(rows));
+    let mut out = Vec::with_capacity((cols * rows) as usize);
+    for r in 0..rows {
+        for col in 0..cols {
+            let (x0, y0) = (col * tw, r * th);
+            let (x1, y1) = ((x0 + tw).min(w), (y0 + th).min(h));
+            let row_bytes = ((x1 - x0) * 4) as usize;
+            let mut buf = Vec::with_capacity(row_bytes * (y1 - y0) as usize);
+            for y in y0..y1 {
+                let at = (y as usize * w as usize + x0 as usize) * 4;
+                buf.extend_from_slice(&bytes[at..at + row_bytes]);
+            }
+            let Some(buf) = image::RgbaImage::from_raw(x1 - x0, y1 - y0, buf) else { return whole() };
+            out.push(Tile {
+                image: Arc::new(RenderImage::from_frames(vec![gpui::ImageFrame::compact(Frame::new(buf))].into())),
+                at: [x0 as f32 / w as f32, y0 as f32 / h as f32, x1 as f32 / w as f32, y1 as f32 / h as f32],
+            });
+        }
+    }
+    out
+}
 
 pub struct Viewer {
     focus: FocusHandle,
@@ -79,6 +137,10 @@ pub struct Viewer {
     turns: u8,
     /// `image` turned by `turns`, drawn as is.
     shown: Arc<RenderImage>,
+    /// `shown` as drawn: itself, or its tiles when a side is longer than a texture takes.
+    tiles: Vec<Tile>,
+    /// The window's physical pixels per logical pixel, as last drawn.
+    density: f32,
     scale: f32,
     /// The visual box's top-left in the container.
     t: Point<f32>,
@@ -129,6 +191,7 @@ impl Viewer {
         let has_full = open.full.is_some();
         if let Some(full) = open.full.clone() {
             let have = open.image.clone();
+            let max = if have.frame_count() > 1 { FULL_MAX } else { full_max(open.w, open.h) };
             let target = sink.clone();
             cx.spawn(async move |_, cx| {
                 let bytes = if let Some(url) = full.url.clone() {
@@ -163,9 +226,18 @@ impl Viewer {
                     Some(_) => crate::backend::inline::sniff(&bytes).unwrap_or("png").to_string(),
                     None => full.ext.clone(),
                 };
-                let Some(picture) = cx
+                let Some((image, w, h, stream, cut)) = cx
                     .background_executor()
-                    .spawn(async move { crate::media::decode_or_stream(bytes, &ext, FULL_MAX, false, room) })
+                    .spawn(async move {
+                        Some(match crate::media::decode_or_stream(bytes, &ext, max, false, room)? {
+                            crate::media::Picture::Held(image, w, h) => {
+                                let image = Arc::new(image);
+                                let cut = (image.frame_count() == 1).then(|| tiles(&image));
+                                (image, w, h, None, cut)
+                            }
+                            crate::media::Picture::Stream(s) => (s.current.clone(), s.w, s.h, Some(s), None),
+                        })
+                    })
                     .await
                 else {
                     return;
@@ -173,14 +245,14 @@ impl Viewer {
                 let this = target.borrow().clone();
                 this.update(cx, |v, cx| {
                     v.full_pending = false;
-                    let (image, w, h, stream) = match picture {
-                        crate::media::Picture::Held(image, w, h) => (Arc::new(image), w, h, None),
-                        crate::media::Picture::Stream(s) => (s.current.clone(), s.w, s.h, Some(s)),
-                    };
                     // A sharper copy of the same picture: the box on screen stays put.
                     if (w, h) == (v.w, v.h) {
                         v.image = image;
                         v.shown = turned(&v.image, v.turns);
+                        v.tiles = match cut {
+                            Some(t) if v.turns == 0 => t,
+                            _ => tiles(&v.shown),
+                        };
                         v.live = stream.as_ref().map(|_| Rc::new(RefCell::new(v.shown.clone())));
                         v.stream = stream;
                         cx.notify();
@@ -205,6 +277,8 @@ impl Viewer {
         .detach();
         Self {
             focus,
+            tiles: tiles(&open.image),
+            density: window.scale_factor(),
             shown: open.image.clone(),
             image: open.image,
             w: open.w,
@@ -248,6 +322,8 @@ impl Viewer {
         let live = hand.stream.as_ref().map(|_| Rc::new(RefCell::new(shown.clone())));
         Self {
             focus,
+            tiles: tiles(&shown),
+            density: window.scale_factor(),
             shown,
             image: hand.image,
             w: hand.w,
@@ -392,6 +468,7 @@ impl Viewer {
         if !retired.is_empty() {
             self.image = s.current.clone();
             let old = std::mem::replace(&mut self.shown, turned(&self.image, self.turns));
+            self.tiles = vec![Tile { image: self.shown.clone(), at: [0., 0., 1., 1.] }];
             if let Some(live) = &self.live {
                 *live.borrow_mut() = self.shown.clone();
                 window.present_live();
@@ -494,7 +571,7 @@ impl Viewer {
             return;
         }
         let factor = (-dy * 0.0035).exp().clamp(0.87, 1.15);
-        let scale = (self.scale * factor).clamp(MIN_SCALE, MAX_SCALE);
+        let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
         let cur = self.local(e.position);
         let at = point(
             (cur.x - self.t.x) / self.scale,
@@ -519,9 +596,20 @@ impl Viewer {
         cx.notify();
     }
 
+    /// Past 500% for a picture with more pixels than that shows: on to one of its pixels a
+    /// physical pixel, then `PAST_NATIVE` times further.
+    fn max_scale(&self) -> f32 {
+        let (bw, bh) = self.base();
+        let (w, h) = (self.w.max(1) as f32, self.h.max(1) as f32);
+        let (w, h) = if self.windowed && self.turns % 2 == 1 { (h, w) } else { (w, h) };
+        let native = (w / bw.max(1.)).max(h / bh.max(1.)) / self.density.max(1.);
+        (native * PAST_NATIVE).max(MAX_SCALE)
+    }
+
     fn rotate(&mut self, cx: &mut Context<Self>) {
         self.turns = (self.turns + 1) % 4;
         self.shown = turned(&self.image, self.turns);
+        self.tiles = tiles(&self.shown);
         if let Some(live) = &self.live {
             *live.borrow_mut() = self.shown.clone();
         }
@@ -621,12 +709,14 @@ impl Render for Viewer {
                 self.settled = true;
             }
         }
+        self.density = window.scale_factor();
         let me = cx.entity().downgrade();
         let (sw, sh) = self.visual();
         let settled = self.settled;
         if settled && (!self.full_pending || self.opened.elapsed().as_secs_f32() > 1.5) {
             self.read_text(cx);
         }
+        let tiled = (self.tiles.len() > 1).then(|| self.tiles.clone());
         let image = self.shown.clone();
         let dragging = self.drag.is_some();
 
@@ -687,7 +777,24 @@ impl Render for Viewer {
                 )
                 .size_full()
                 .into_any_element(),
-                None => img(image).size_full().into_any_element(),
+                None => match tiled {
+                    Some(tiles) => div()
+                        .size_full()
+                        .relative()
+                        .children(tiles.into_iter().map(|t| {
+                            // Whole points, overlapping rather than leaving a hairline between tiles.
+                            let [x0, y0, x1, y1] = t.at;
+                            let (l, tp) = ((x0 * sw).floor(), (y0 * sh).floor());
+                            img(t.image)
+                                .absolute()
+                                .left(px(l))
+                                .top(px(tp))
+                                .w(px((x1 * sw).ceil() - l))
+                                .h(px((y1 * sh).ceil() - tp))
+                        }))
+                        .into_any_element(),
+                    None => img(image).size_full().into_any_element(),
+                },
             });
 
         let hint = self.found.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / 1.4).min(1.));
@@ -952,5 +1059,39 @@ impl Render for Viewer {
                 gpui::Animation::new(Duration::from_millis(200)),
                 |d, t| d.opacity(t),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_still_decodes_whole_and_a_huge_one_within_the_area() {
+        assert_eq!(full_max(740, 16000), (16000, 16000));
+        let (side, _) = full_max(1000, 40000);
+        let (w, h) = (u64::from(side) / 40, u64::from(side));
+        assert!(w * h <= FULL_AREA && w * h > FULL_AREA * 99 / 100, "{side}");
+        assert_eq!(full_max(0, 10), FULL_MAX);
+    }
+
+    #[test]
+    fn tiles_cover_a_tall_still_exactly() {
+        let (w, h) = (300u32, 9000u32);
+        let bytes: Vec<u8> = (0..w * h * 4).map(|i| (i % 251) as u8).collect();
+        let buf = image::RgbaImage::from_raw(w, h, bytes.clone()).unwrap();
+        let shown = Arc::new(RenderImage::from_frames(vec![gpui::ImageFrame::compact(Frame::new(buf))].into()));
+        let cut = tiles(&shown);
+        assert_eq!(cut.len(), 3);
+        let mut joined = Vec::new();
+        for t in &cut {
+            let s = t.image.size(0);
+            assert!(s.width.0 as u32 <= TILE && s.height.0 as u32 <= TILE);
+            joined.extend_from_slice(&t.image.as_bytes(0).unwrap());
+        }
+        assert_eq!(joined, bytes);
+        assert_eq!(cut[0].at[1], 0.);
+        assert_eq!(cut[2].at[3], 1.);
+        assert_eq!(cut[1].at[1], cut[0].at[3]);
     }
 }
