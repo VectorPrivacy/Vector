@@ -4552,6 +4552,15 @@ impl Window {
         if self.focus != focus_before_listeners {
             self.refresh();
         }
+        // Replayed rows run no layout, so nothing else restarts a stepping chain that ended
+        // while no animation was on screen.
+        if animations_held().is_none()
+            && self.animations_run()
+            && !cx.reduce_motion()
+            && self.rendered_frame.animated.iter().any(|r| r.data.frame_count() > 1)
+        {
+            crate::elements::wake_animations_in(self, cx, crate::elements::anim_tick());
+        }
         self.media_placed = false;
         self.needs_present.set(true);
 

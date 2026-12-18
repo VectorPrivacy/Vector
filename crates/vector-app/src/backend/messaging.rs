@@ -470,20 +470,20 @@ pub async fn messages_around(
     db::events::get_messages_around(id, &anchor, before, after).await
 }
 
-/// The stopped recording, encoded once and sent as a nameless `.wav`.
+/// The stopped recording, encoded once and sent as a nameless Ogg Opus file.
 pub async fn send_voice(receiver: String, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let pending = vector_media::voice::AudioRecorder::global()
         .take_pending()
         .ok_or("No pending recording")?; // i18n-exempt: developer error
     let _ = vector_media::audio_engine::AudioEngine::get().map(|e| e.stop(pending.source_id));
     #[cfg(not(target_family = "wasm"))]
-    let wav = vector_core::rt::spawn_blocking(move || pending.encode_wav())
+    let (wav, ext) = vector_core::rt::spawn_blocking(move || pending.encode_opus())
         .await
         .map_err(|e| e.to_string())??;
     #[cfg(target_family = "wasm")]
-    let wav = pending.encode_wav()?;
+    let (wav, ext) = pending.encode().await?;
     if !receiver.starts_with("npub1") {
-        return super::community_files::send_voice(receiver, wav, replied_to, thread).await;
+        return super::community_files::send_voice(receiver, wav, ext, replied_to, thread).await;
     }
     let reply = (!replied_to.is_empty()).then_some(replied_to.as_str());
     let config = file_send_config(&receiver);
@@ -491,7 +491,7 @@ pub async fn send_voice(receiver: String, replied_to: String, thread: Option<sup
         &receiver,
         Arc::new(wav),
         "",
-        "wav",
+        ext,
         None,
         None,
         reply,

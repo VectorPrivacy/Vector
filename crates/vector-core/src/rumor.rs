@@ -591,6 +591,14 @@ fn process_file_attachment(
         }
     }
 
+    let stream = rumor.tags.iter()
+        .find(|t| t.as_slice().first().map(String::as_str) == Some(crate::streamable::TAG))
+        .filter(|_| !decryption_key.is_empty())
+        .and_then(|t| {
+            let duration = rumor.tags.find_kind("duration").and_then(|d| d.content());
+            crate::streamable::attachment_value_from_wire(&t.as_slice()[1..], duration)
+        });
+
     // Create the attachment
     let attachment = Attachment {
         id: file_hash.clone(),
@@ -609,6 +617,7 @@ fn process_file_attachment(
         group_id: None,       // Kind 15 attachments use explicit key/nonce
         original_hash: original_file_hash, // ox tag value (original file hash)
         fallback_urls,
+        stream,
     };
 
     let emoji_tags = crate::types::EmojiTag::extract_from_tags(rumor.tags.iter());

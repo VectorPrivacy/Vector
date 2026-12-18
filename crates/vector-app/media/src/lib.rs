@@ -142,6 +142,12 @@ pub mod whisper {
         }
     }
 }
+#[path = "../../shared/src/ogg_opus.rs"]
+pub mod ogg_opus;
+#[path = "../../shared/src/mp4_opus.rs"]
+pub mod mp4_opus;
+#[path = "../../shared/src/voice_opus.rs"]
+pub mod voice_opus;
 #[cfg(not(target_family = "wasm"))]
 #[path = "../../shared/src/voice.rs"]
 #[allow(dead_code, unexpected_cfgs)]
@@ -208,6 +214,12 @@ pub mod chat {
 }
 
 pub mod commands {
+    #[cfg(test)]
+    pub mod transport {
+        pub mod tests {
+            pub static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        }
+    }
     pub mod messaging {
         /// The host recounts on the read itself.
         pub async fn update_unread_counter(_: tauri::AppHandle) -> Result<(), String> {

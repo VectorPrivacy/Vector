@@ -70,6 +70,16 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> modified the Pins
    *[other] <b>{ $name }</b> modified the Pins { $count } times
 }
+# A moderator's confirm before hiding a system line ("X modified the Pins") for everyone. $count is how many lines a merged row holds.
+system-hide-title = { $count ->
+    [one] Hide this system message?
+   *[other] Hide these { $count } system messages?
+}
+# $count is how many lines a merged row holds.
+system-hide-text = { $count ->
+    [one] Permanently hide this system message for everyone in the community. This can't be undone.
+   *[other] Permanently hide these system messages for everyone in the community. This can't be undone.
+}
 # <b> marks who changed a channel's Self-Destruct Timer. $duration is the new timer, like "7 Days".
 system-timer-set = <b>{ $name }</b> set the Self-Destruct Timer to { $duration }
 # <b> marks who turned a channel's Self-Destruct Timer off.

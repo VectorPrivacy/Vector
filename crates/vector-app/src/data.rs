@@ -1672,6 +1672,14 @@ pub fn command(m: &vector_core::Message, known: Option<&HashSet<String>>) -> Opt
     Some((name.to_string(), bot))
 }
 
+/// `file_type` for an attachment: a nameless audio file is a voice message, whatever its format.
+pub fn attachment_type(att: &vector_core::Attachment) -> (&'static str, gpui::SharedString) {
+    if att.name.is_empty() && matches!(att.extension.as_str(), "ogg" | "opus" | "m4a") {
+        return file_type("wav");
+    }
+    file_type(&att.extension)
+}
+
 /// `getFileTypeInfo` (misc.js): an extension's icon and description.
 pub fn file_type(extension: &str) -> (&'static str, gpui::SharedString) {
     let (icon, said): (&'static str, fn() -> gpui::SharedString) = match extension.to_ascii_lowercase().as_str() {

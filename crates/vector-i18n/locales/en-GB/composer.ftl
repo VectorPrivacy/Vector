@@ -5,6 +5,7 @@ composer-placeholder = Enter message...
 composer-replying-to = Replying to <b>{ $name }</b>
 composer-emoji = Emoji
 composer-send = Send
+composer-record-voice = Record a voice message
 composer-attach = Attach
 # An attachment waiting in the composer: opens it to rename or mark as a spoiler.
 composer-staged-edit = Edit { $name }

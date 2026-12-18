@@ -62,46 +62,20 @@ fn trim_silence_i16(samples: &[i16], sample_rate: u32) -> Vec<i16> {
     trimmed.to_vec()
 }
 
-// Standard sample rate for voice recording with good quality-to-size ratio
-const TARGET_SAMPLE_RATE: u32 = 22000;
+// Opus's own rate: the recording is fullband, and nothing resamples again on encode.
+const TARGET_SAMPLE_RATE: u32 = crate::voice_opus::RATE;
 
 /// Stashed recording data for send_recording command
 pub struct PendingRecording {
-    pub samples: Vec<i16>,   // i16 samples for WAV encoding on send
+    pub samples: Vec<i16>,   // i16 samples for the Opus encode on send
     pub source_id: u32,      // engine source ID for preview playback
 }
 
 impl PendingRecording {
-    /// Encode stashed i16 samples into a WAV byte buffer
-    pub fn encode_wav(&self) -> Result<Vec<u8>, String> {
-        encode_wav_mono16(&self.samples, TARGET_SAMPLE_RATE)
+    /// The recording as an Ogg Opus file.
+    pub fn encode_opus(&self) -> Result<(Vec<u8>, &'static str), String> {
+        crate::voice_opus::encode(&self.samples)
     }
-}
-
-/// 16-bit mono PCM in a canonical 44-byte RIFF/WAVE header.
-fn encode_wav_mono16(samples: &[i16], sample_rate: u32) -> Result<Vec<u8>, String> {
-    let data_len = u32::try_from(samples.len() * 2)
-        .ok()
-        .filter(|&n| n <= u32::MAX - 36)
-        .ok_or("recording too long for WAV")?;
-    let mut out = Vec::with_capacity(44 + data_len as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // channels
-    out.extend_from_slice(&sample_rate.to_le_bytes());
-    out.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
-    out.extend_from_slice(&2u16.to_le_bytes()); // block align
-    out.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_len.to_le_bytes());
-    out.resize(44 + data_len as usize, 0);
-    for (dst, s) in out[44..].chunks_exact_mut(2).zip(samples) {
-        dst.copy_from_slice(&s.to_le_bytes());
-    }
-    Ok(out)
 }
 
 pub struct AudioRecorder {
@@ -301,7 +275,7 @@ impl AudioRecorder {
         // Add to engine as paused source + precompute FFT waveform
         let result = AudioEngine::get()?.load_from_samples(f32_samples, TARGET_SAMPLE_RATE)?;
 
-        // Stash i16 samples for WAV encoding on send
+        // Stash i16 samples for the Opus encode on send
         *self.pending.lock().unwrap() = Some(PendingRecording {
             samples: resampled_samples,
             source_id: result.id,
@@ -321,20 +295,5 @@ impl AudioRecorder {
     /// Take the pending recording (consumes it). Used by send_recording command.
     pub fn take_pending(&self) -> Option<PendingRecording> {
         self.pending.lock().unwrap().take()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wav_is_a_canonical_16_bit_mono_file() {
-        let wav = encode_wav_mono16(&[1, -2, i16::MAX], 22000).unwrap();
-        assert_eq!(
-            wav[..44],
-            *b"RIFF\x2a\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\xf0\x55\0\0\xe0\xab\0\0\x02\0\x10\0data\x06\0\0\0"
-        );
-        assert_eq!(wav[44..], [1, 0, 0xFE, 0xFF, 0xFF, 0x7F]);
     }
 }

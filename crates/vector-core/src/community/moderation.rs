@@ -74,6 +74,26 @@ pub fn can_hide_in_channel(
         && roster.channel_permissions(owner_hex, &actor, channel_hex, private).contains(Permissions::MANAGE_MESSAGES)
 }
 
+/// May `actor_hex` hide a derived system line ("X modified the Pins") in one Channel?
+/// MANAGE_MESSAGES there, with no outrank: the line is the Channel's notice, not its actor's
+/// words, so the actor's own line and the owner's are fair game too.
+pub fn can_hide_system_in_channel(
+    owner_hex: Option<&str>,
+    roster: &CommunityRoles,
+    actor_hex: &str,
+    channel_hex: &str,
+    private: bool,
+) -> bool {
+    let actor = nostr_sdk::prelude::PublicKey::parse(actor_hex).map(|pk| pk.to_hex()).unwrap_or_else(|_| actor_hex.to_string());
+    if owner_hex == Some(actor.as_str()) {
+        return true;
+    }
+    if roster.everyone.is_none() {
+        return roster.has_permission(&actor, Permissions::MANAGE_MESSAGES);
+    }
+    roster.channel_permissions(owner_hex, &actor, channel_hex, private).contains(Permissions::MANAGE_MESSAGES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,6 +129,25 @@ mod tests {
         assert!(can_hide_in_channel(Some(&owner), &r, &owner, &member, &here, true), "the owner holds everything everywhere");
         r.everyone = None;
         assert!(can_hide_in_channel(Some(&owner), &r, &moderator, &member, &here, false), "a legacy Roster judges server-wide");
+    }
+
+    #[test]
+    fn a_system_line_takes_manage_messages_in_its_channel_and_no_outrank() {
+        use crate::community::roles::{Overwrite, OverwriteTarget, Permissions as P};
+        let (owner, admin_a, admin_b, moderator) = ("11".repeat(32), "22".repeat(32), "33".repeat(32), "44".repeat(32));
+        let mut r = roster(&owner, &admin_a, &admin_b, &moderator);
+        r.everyone = Some(P(P::VIEW_CHANNEL | P::SEND_MESSAGES));
+        let (here, there) = ("cc".repeat(32), "dd".repeat(32));
+        let member = "55".repeat(32);
+        assert!(can_hide_system_in_channel(Some(&owner), &r, &moderator, &here, false), "a moderator hides the owner's line too");
+        assert!(!can_hide_system_in_channel(Some(&owner), &r, &member, &here, false), "a member holds no MANAGE_MESSAGES");
+        r.overwrites.push(Overwrite { scope: here.clone(), target: OverwriteTarget::Role("b".repeat(64)), allow: P(0), deny: P(P::MANAGE_MESSAGES) });
+        assert!(!can_hide_system_in_channel(Some(&owner), &r, &moderator, &here, false), "an overwrite's deny takes it away here");
+        assert!(can_hide_system_in_channel(Some(&owner), &r, &moderator, &there, false), "and leaves it elsewhere");
+        assert!(can_hide_system_in_channel(Some(&owner), &r, &owner, &here, true), "the owner holds everything everywhere");
+        r.everyone = None;
+        assert!(can_hide_system_in_channel(Some(&owner), &r, &moderator, &here, false), "a legacy Roster judges server-wide");
+        assert!(!can_hide_system_in_channel(Some(&owner), &r, &member, &here, false));
     }
 
     #[test]

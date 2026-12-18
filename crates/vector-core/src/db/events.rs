@@ -877,6 +877,21 @@ pub fn event_author(event_id: &str) -> Result<Option<String>, String> {
         .map_err(|e| format!("Failed to read event author: {}", e))
 }
 
+/// The conversation a derived system line (joins, pins, timers) sits in, or `None` for any other row.
+pub fn system_line_chat(event_id: &str) -> Result<Option<String>, String> {
+    let conn = match super::get_db_connection_guard_static() {
+        Ok(c) => c,
+        Err(_) => return Ok(None),
+    };
+    conn.prepare_cached(
+        "SELECT c.chat_identifier FROM events e JOIN chats c ON c.id = e.chat_id \
+         WHERE e.id = ?1 AND e.kind = ?2 AND e.tags LIKE '[[\"d\",\"system-event\"]%'",
+    )
+    .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id, event_kind::APPLICATION_SPECIFIC as i32], |row| row.get::<_, String>(0)))
+    .optional()
+    .map_err(|e| format!("Failed to read system line: {}", e))
+}
+
 /// The message a stored reaction is attached to.
 pub fn reaction_target(reaction_id: &str) -> Result<Option<String>, String> {
     let conn = match super::get_db_connection_guard_static() {
@@ -1211,6 +1226,8 @@ pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
     }
     drop(stmt);
     drop(conn);
+    // A moderator's hide keeps the row (the member list folds Join/Leave lines) and only stops it showing.
+    events.retain(|e| !crate::state::was_message_deleted(&e.id));
     // Join/Leave lines are kept even where they don't show: the member list reads them.
     let is_presence = |e: &StoredEvent| e.tags.iter().any(|t| t.len() >= 2 && t[0] == "event-type" && (t[1] == "0" || t[1] == "1"));
     if events.iter().any(is_presence) && !super::community::presence_lines_shown_in(conversation_id)? {

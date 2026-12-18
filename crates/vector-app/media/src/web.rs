@@ -132,9 +132,70 @@ function element(url) {
 }
 const ms = (el) => Math.round(((el.currentTime || 0) * 1000) / (el.playbackRate || 1));
 const duration = (el) => (Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : 0);
+// Ogg Opus where the browser cannot play it: demuxed here and decoded by WebCodecs into a WAV.
+const isOgg = (b) => b.length > 36 && b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53;
+async function opusToWav(b) {
+    const packets = [];
+    let at = 0, head = null, carry = [];
+    while (at + 27 <= b.length && b[at] === 0x4f) {
+        const n = b[at + 26];
+        let body = at + 27 + n;
+        for (let i = 0; i < n; i++) {
+            const len = b[at + 27 + i];
+            carry.push(b.subarray(body, body + len));
+            body += len;
+            if (len < 255) {
+                const out = new Uint8Array(carry.reduce((a, c) => a + c.length, 0));
+                let o = 0;
+                for (const c of carry) { out.set(c, o); o += c.length; }
+                carry = [];
+                packets.push(out);
+            }
+        }
+        at = body;
+    }
+    head = packets[0];
+    if (!head || String.fromCharCode(...head.subarray(0, 8)) !== 'OpusHead') throw 'not opus';
+    const channels = head[9], preSkip = head[10] | (head[11] << 8);
+    const pcm = [];
+    const dec = new AudioDecoder({ output: (d) => {
+        const f = new Float32Array(d.numberOfFrames * channels);
+        for (let c = 0; c < channels; c++) {
+            const plane = new Float32Array(d.numberOfFrames);
+            d.copyTo(plane, { planeIndex: c, format: 'f32-planar' });
+            for (let i = 0; i < plane.length; i++) f[i * channels + c] = plane[i];
+        }
+        pcm.push(f);
+        d.close();
+    }, error: () => {} });
+    dec.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: channels, description: head });
+    packets.slice(2).forEach((p, i) => dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: i * 20000, data: p })));
+    await dec.flush();
+    dec.close();
+    const all = new Float32Array(pcm.reduce((a, c) => a + c.length, 0));
+    let o = 0;
+    for (const c of pcm) { all.set(c, o); o += c.length; }
+    const body = all.subarray(preSkip * channels);
+    const wav = new DataView(new ArrayBuffer(44 + body.length * 2));
+    const tag = (at, t) => [...t].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+    tag(0, 'RIFF'); wav.setUint32(4, 36 + body.length * 2, true); tag(8, 'WAVEfmt ');
+    wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, channels, true);
+    wav.setUint32(24, 48000, true); wav.setUint32(28, 48000 * channels * 2, true);
+    wav.setUint16(32, channels * 2, true); wav.setUint16(34, 16, true); tag(36, 'data'); wav.setUint32(40, body.length * 2, true);
+    for (let i = 0; i < body.length; i++) wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, body[i])) * 32767, true);
+    return new Uint8Array(wav.buffer);
+}
+let oggOpus = null;
+async function playable(bytes, mime) {
+    if (!isOgg(bytes) || typeof AudioDecoder !== 'function') return [bytes, mime];
+    oggOpus ??= new Audio().canPlayType('audio/ogg; codecs=opus') !== '';
+    if (oggOpus) return [bytes, mime];
+    try { return [await opusToWav(bytes), 'audio/wav']; } catch { return [bytes, mime]; }
+}
 // Copied out of the module's memory: a Blob refuses a view of shared memory.
 export async function load(view, mime, waves) {
-    const bytes = view.slice();
+    let bytes;
+    [bytes, mime] = await playable(view.slice(), mime);
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     let el;
     try { el = await element(url); } catch (e) { URL.revokeObjectURL(url); throw e; }
@@ -146,7 +207,9 @@ export async function load(view, mime, waves) {
     return [id, duration(el)];
 }
 export async function probe(view, mime) {
-    const url = URL.createObjectURL(new Blob([view.slice()], { type: mime }));
+    let bytes;
+    [bytes, mime] = await playable(view.slice(), mime);
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     try { return duration(await element(url)); } catch { return 0; } finally { URL.revokeObjectURL(url); }
 }
 export function play(id) {
@@ -360,8 +423,10 @@ pub mod voice {
 
     pub use super::audio_engine::AudioLoadResult;
 
-    /// The desktop's voice-message rate, so both send the same file.
-    const RATE: u32 = 22000;
+    /// The desktop's voice-message rate and bitrate, so both send the same file.
+    const RATE: u32 = 48000;
+    const FRAME: usize = 960;
+    const KBPS: u32 = 64;
 
     pub struct PendingRecording {
         pub samples: Vec<i16>,
@@ -369,8 +434,20 @@ pub mod voice {
     }
 
     impl PendingRecording {
-        pub fn encode_wav(&self) -> Result<Vec<u8>, String> {
-            wav(&self.samples, RATE)
+        /// Ogg Opus through WebCodecs, else a WAV where the browser has no Opus encoder.
+        pub async fn encode(&self) -> Result<(Vec<u8>, &'static str), String> {
+            let floats: Vec<f32> = self.samples.iter().map(|&s| s as f32 / 32768.).collect();
+            let encoded = js_encode(js_sys::Float32Array::from(&floats[..]), RATE, KBPS * 1000).await;
+            let Some(out) = encoded.ok().filter(|v| !v.is_null() && !v.is_undefined()) else {
+                return Ok((wav(&self.samples, RATE)?, "wav"));
+            };
+            let out = js_sys::Array::from(&out);
+            let pre_skip = out.get(0).as_f64().unwrap_or(0.) as u16;
+            let packets: Vec<Vec<u8>> = out.iter().skip(1).map(|p| js_sys::Uint8Array::from(p).to_vec()).collect();
+            if packets.is_empty() {
+                return Ok((wav(&self.samples, RATE)?, "wav"));
+            }
+            Ok(crate::voice_opus::pack(&packets, pre_skip, self.samples.len()))
         }
     }
 
@@ -462,6 +539,37 @@ export function stop() {
     return [out, ctx.sampleRate];
 }
 export function cancel() { live?.end(); live = null; }
+// [pre_skip, ...packets] for a mono take, or null where the browser cannot encode Opus.
+export async function encode(samples, rate, bitrate) {
+    if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return null;
+    const config = { codec: 'opus', sampleRate: rate, numberOfChannels: 1, bitrate, bitrateMode: 'variable', opus: { application: 'audio', frameDuration: 20000 } };
+    try {
+        if (!(await AudioEncoder.isConfigSupported(config)).supported) return null;
+        const packets = [];
+        let preSkip = 312, failed = false;
+        const enc = new AudioEncoder({
+            output: (chunk, meta) => {
+                const d = meta?.decoderConfig?.description;
+                if (d && d.byteLength >= 12 && packets.length === 0) preSkip = new DataView(d.buffer ?? d, d.byteOffset ?? 0).getUint16(10, true);
+                const b = new Uint8Array(chunk.byteLength);
+                chunk.copyTo(b);
+                packets.push(b);
+            },
+            error: () => { failed = true; },
+        });
+        enc.configure(config);
+        // Trailing silence flushes the encoder's delay so the last words are whole.
+        const padded = new Float32Array(samples.length + 960);
+        padded.set(samples);
+        for (let at = 0; at < padded.length; at += rate) {
+            const part = padded.subarray(at, Math.min(at + rate, padded.length));
+            enc.encode(new AudioData({ format: 'f32', sampleRate: rate, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round(at / rate * 1e6), data: part }));
+        }
+        await enc.flush();
+        enc.close();
+        return failed || !packets.length ? null : [preSkip, ...packets];
+    } catch { return null; }
+}
 "#)]
     extern "C" {
         #[wasm_bindgen(js_name = prime)]
@@ -472,6 +580,8 @@ export function cancel() { live?.end(); live = null; }
         fn js_stop() -> JsValue;
         #[wasm_bindgen(js_name = cancel)]
         fn js_cancel();
+        #[wasm_bindgen(catch, js_name = encode)]
+        async fn js_encode(samples: js_sys::Float32Array, rate: u32, bitrate: u32) -> Result<JsValue, JsValue>;
     }
 
     pub struct AudioRecorder {

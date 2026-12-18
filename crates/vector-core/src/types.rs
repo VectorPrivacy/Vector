@@ -410,6 +410,10 @@ pub struct Attachment {
     /// tried in order when the primary `url` fails.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fallback_urls: Vec<String>,
+    /// A streamable file's index and length: `streamable::StreamRef`'s compact form, then the
+    /// duration in milliseconds when the sender gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<String>,
 }
 
 impl Default for Attachment {
@@ -432,6 +436,7 @@ impl Default for Attachment {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         }
     }
 }
@@ -957,6 +962,7 @@ mod tests {
             group_id: Some("g1".to_string()),
             original_hash: Some("sha256hash".to_string()),
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let json = serde_json::to_string(&att).expect("serialize should succeed");

@@ -184,6 +184,27 @@ fn moderation_delete_authorized(
     crate::community::moderation::can_hide_in_channel(Some(&owner_hex), &roster, &deleter_hex, &author.to_hex(), channel_id, private)
 }
 
+/// May `deleter` hide a derived system line in this channel: MANAGE_MESSAGES there and a synced citation.
+fn system_hide_authorized(channel_id: &str, deleter: &PublicKey, tags: &nostr_sdk::prelude::Tags) -> bool {
+    let Ok(Some(cid_hex)) = crate::db::community::community_id_for_channel(channel_id) else {
+        return false;
+    };
+    if crate::db::community::get_community_dissolved(&cid_hex).unwrap_or(false) {
+        return false;
+    }
+    let Some(owner_hex) = crate::community::moderation::owner_hex(&cid_hex) else {
+        return false;
+    };
+    let deleter_hex = deleter.to_hex();
+    let citation = crate::community::edition::AuthorityCitation::from_tags(tags);
+    if !super::service::citation_is_synced(&cid_hex, &owner_hex, &deleter_hex, citation.as_ref()) {
+        return false;
+    }
+    let roster = crate::db::community::get_community_roles(&cid_hex).unwrap_or_default();
+    let private = crate::db::community::channel_is_private(channel_id).ok().flatten().unwrap_or(false);
+    crate::community::moderation::can_hide_system_in_channel(Some(&owner_hex), &roster, &deleter_hex, channel_id, private)
+}
+
 /// Note a moderator's delete for the Audit Log, written once the STATE lock is behind us.
 fn note_moderation_delete(channel_id: &str, opened: &stream::OpenedStream, author: &PublicKey) {
     let Some(id) = opened.rumor.id.map(|i| i.to_hex()) else { return };
@@ -404,6 +425,15 @@ fn apply_chat_to_state_in(
                     .remove_reaction_from_message(&message_id, &target_id)
                     .map(|(_cid, message)| ChatPersist::ReactionRemoved { reaction_id: target_id, message });
             }
+            if let Ok(Some(chat)) = crate::db::events::system_line_chat(&target_id) {
+                if chat != channel_id || crate::state::was_message_deleted(&target_id) || !system_hide_authorized(channel_id, &opened.author, &opened.rumor.tags) {
+                    return None;
+                }
+                if let Some(actor) = crate::db::events::event_author(&target_id).ok().flatten().and_then(|n| PublicKey::parse(&n).ok()) {
+                    note_moderation_delete(channel_id, opened, &actor);
+                }
+                return Some(ChatPersist::Removed { id: target_id, moderated: true });
+            }
             // A delete removes its author's OWN message, or someone else's under
             // MANAGE_MESSAGES. Resolve the target's author from the resident copy, then
             // the DB for a paged-out row — residency is a cache detail, and authorizing
@@ -555,6 +585,9 @@ pub async fn awaits_target(event: &ChatEvent) -> bool {
         }
         _ => return false,
     };
+    if crate::db::events::system_line_chat(&target).ok().flatten().is_some() {
+        return false;
+    }
     let st = crate::state::STATE.lock().await;
     st.find_message(&target).is_none() && st.find_reaction(&target).is_none()
 }
@@ -721,6 +754,10 @@ async fn remove_message(id: &str) {
     crate::state::note_message_deleted(id);
     if let Err(e) = crate::db::events::add_message_tombstone(id) {
         crate::log_warn!("[v2 delete] tombstone write failed: {e}");
+    }
+    // A hidden system line keeps its row: the tombstone alone stops it showing.
+    if crate::db::events::system_line_chat(id).ok().flatten().is_some() {
+        return;
     }
     let _ = crate::db::events::delete_event(id).await;
 }
@@ -2288,6 +2325,7 @@ mod tests {
             group_id: None,
             original_hash: Some("b".repeat(64)),
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let imeta = crate::community::attachments::attachment_to_imeta(&attachment);
         let member = Keys::generate();
