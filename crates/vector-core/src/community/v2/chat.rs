@@ -177,6 +177,7 @@ pub fn build_comment_rumor(
     parent_author_hex: &str,
     parent_root: Option<(&str, u16, &str)>,
     emoji: &[(&str, &str)],
+    extra_tags: Vec<Tag>,
     at_ms: u64,
 ) -> UnsignedEvent {
     let mut tags = stream::channel_binding_tags(channel_id, epoch);
@@ -196,7 +197,28 @@ pub fn build_comment_rumor(
     for (shortcode, url) in emoji {
         tags.push(emoji_tag(shortcode, url));
     }
+    tags.extend(extra_tags);
     stream::build_rumor_ms(kind::COMMENT, author, content, tags, at_ms)
+}
+
+/// Build a kind-3340 post-state rumor for the post `post_id_hex`, carrying the post's expiry so
+/// it never outlives it.
+pub fn build_post_state_rumor(
+    author: PublicKey,
+    channel_id: &ChannelId,
+    epoch: Epoch,
+    post_id_hex: &str,
+    change: &crate::community::forum::PostStateChange,
+    expiration: Option<u64>,
+    at_ms: u64,
+) -> UnsignedEvent {
+    let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    tags.push(Tag::custom(TAG_TARGET, [post_id_hex.to_string()]));
+    tags.push(Tag::custom(TAG_TARGET_KIND, [kind::MESSAGE.to_string()]));
+    if let Some(exp) = expiration {
+        tags.push(Tag::expiration(Timestamp::from_secs(exp)));
+    }
+    stream::build_rumor_ms(kind::POST_STATE, author, &change.to_content(), tags, at_ms)
 }
 
 /// Build a kind-7 reaction rumor (NIP-25): `e` = the target rumor id, `p` its
@@ -570,6 +592,9 @@ pub enum ChatEvent {
         new_content: String,
         emoji: Vec<(String, String)>,
     },
+    /// Kind 3340 — a Forum post's title, tags or lock, as `change` names them. Whether its author
+    /// may make each change is judged when the post is read, against the Roster as it stands.
+    PostState { opened: OpenedStream, target: [u8; 32], change: crate::community::forum::PostStateChange },
     /// Kind 1018 — a NIP-88 vote on the poll `target`. Its `response` tags are read against
     /// the poll when it folds, since only the poll declares which ids count.
     PollVote { opened: OpenedStream, target: [u8; 32] },
@@ -603,6 +628,7 @@ impl ChatEvent {
             | ChatEvent::Delete { opened, .. }
             | ChatEvent::Edit { opened, .. }
             | ChatEvent::PollVote { opened, .. }
+            | ChatEvent::PostState { opened, .. }
             | ChatEvent::XdcInfo { opened, .. }
             | ChatEvent::Webxdc { opened }
             | ChatEvent::Typing { opened }
@@ -715,14 +741,15 @@ pub fn scoped_cert_of(rumor: &UnsignedEvent) -> Option<([u8; 64], u64)> {
     Some((sig, rights))
 }
 
-/// The CORD-04 bit a write of `kind` needs at a writer address, `None` for a deletion, which is
-/// judged on its signer's authority wherever it lands.
+/// The CORD-04 bit a write of `kind` needs at a writer address, `None` for a deletion or a post
+/// state, each judged on its signer's authority wherever it lands.
 pub fn writer_bit(kind: u16) -> Option<u64> {
     use crate::community::roles::Permissions;
     match kind {
         kind::REACTION | kind::POLL_VOTE | kind::XDC_INFO => Some(Permissions::ADD_REACTIONS),
         kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE => Some(Permissions::CONNECT),
-        kind::DELETE => None,
+        kind::COMMENT => Some(Permissions::SEND_IN_THREADS),
+        kind::DELETE | kind::POST_STATE => None,
         _ => Some(Permissions::SEND_MESSAGES),
     }
 }
@@ -761,11 +788,12 @@ pub fn with_writer_cert(rumor: UnsignedEvent, wepoch: Epoch, cert: Option<Writer
 
 /// Whether a rumor kind moves to a restricted Channel's writer address. Reactions and deletions
 /// stay at the read address: a restricted Channel gates posting, not reacting, and a deletion is
-/// judged by its signer's authority wherever it lands. Typing signals posting, so it moves too.
+/// judged by its signer's authority wherever it lands, as is a post state. Typing signals posting,
+/// so it moves too.
 /// Voice presence stays: being in a call is CONNECT, not posting. In a Locked window everything
 /// moves, so the read address carries nothing anyone needs.
 pub fn rides_writer_address(kind: u16, locked: bool) -> bool {
-    locked || !matches!(kind, kind::REACTION | kind::POLL_VOTE | kind::XDC_INFO | kind::DELETE | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE)
+    locked || !matches!(kind, kind::REACTION | kind::POLL_VOTE | kind::XDC_INFO | kind::DELETE | kind::POST_STATE | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE)
 }
 
 /// Open a chat wrap against every `(epoch, secret)` a client holds for one
@@ -798,7 +826,7 @@ pub fn open_chat_event_multi(
 fn is_chat_kind(k: u16) -> bool {
     matches!(
         k,
-        kind::MESSAGE | kind::COMMENT | kind::POLL | kind::POLL_VOTE | kind::XDC_INFO | kind::REACTION | kind::DELETE | kind::EDIT | kind::WEBXDC | kind::TYPING | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE
+        kind::MESSAGE | kind::COMMENT | kind::POLL | kind::POLL_VOTE | kind::XDC_INFO | kind::REACTION | kind::DELETE | kind::EDIT | kind::POST_STATE | kind::WEBXDC | kind::TYPING | kind::VOICE_PRESENCE | kind::VOICE_DIRECTIVE
     )
 }
 
@@ -886,6 +914,16 @@ fn parse_chat_rumor(opened: OpenedStream) -> Result<ChatEvent, ChatError> {
             let new_content = opened.rumor.content.clone();
             let emoji = collect_emoji(&opened.rumor);
             Ok(ChatEvent::Edit { opened, target, new_content, emoji })
+        }
+        kind::POST_STATE => {
+            let target = decode_id32(required_tag(&opened.rumor, TAG_TARGET)?, TAG_TARGET)?;
+            if let Some(k) = unique_tag(&opened.rumor, TAG_TARGET_KIND)? {
+                if value_of(k, TAG_TARGET_KIND)? != "9" {
+                    return Err(ChatError::BadTag(TAG_TARGET_KIND));
+                }
+            }
+            let change = crate::community::forum::PostStateChange::parse(&opened.rumor.content).ok_or(ChatError::BadTag("content"))?;
+            Ok(ChatEvent::PostState { opened, target, change })
         }
         kind::WEBXDC => Ok(ChatEvent::Webxdc { opened }),
         kind::TYPING => Ok(ChatEvent::Typing { opened }),
@@ -1164,6 +1202,7 @@ mod tests {
             &root_author.public_key().to_hex(),
             None, // the parent IS the root
             &[],
+            vec![],
             AT,
         );
         // The wire shape matches the spec example: K/E/P root + k/e/p parent.
@@ -1231,6 +1270,7 @@ mod tests {
             &parent_author_hex,
             Some((&root_id, kind::MESSAGE, &root_author_hex)),
             &[],
+            vec![],
             AT,
         );
         // Root pinned to the ORIGINAL root (stable at any depth), parent to the
@@ -1598,6 +1638,39 @@ mod tests {
             open(&seal(&rumor, &author)),
             Err(ChatError::MissingTag(TAG_TARGET_AUTHOR))
         ));
+    }
+
+    #[test]
+    fn a_post_state_parses_its_target_and_change() {
+        let author = Keys::generate();
+        let post = "ab".repeat(32);
+        let change = crate::community::forum::PostStateChange { title: Some("Renamed".into()), tags: None, locked: Some(true) };
+        let rumor = build_post_state_rumor(author.public_key(), &chan(), Epoch(0), &post, &change, Some(9_999_999_999), AT);
+        let ChatEvent::PostState { target, change: got, .. } = open(&seal(&rumor, &author)).unwrap() else {
+            panic!("expected a post state");
+        };
+        assert_eq!((crate::simd::hex::bytes_to_hex_32(&target), got), (post.clone(), change));
+        assert_eq!(message_expiration(&rumor), Some(9_999_999_999));
+        let mut tags = stream::channel_binding_tags(&chan(), Epoch(0));
+        tags.extend([Tag::custom("e", [post.clone()]), Tag::custom("k", ["1111"])]);
+        let wrong = stream::build_rumor_ms(kind::POST_STATE, author.public_key(), r#"{"locked":true}"#, tags, AT);
+        assert!(matches!(open(&seal(&wrong, &author)), Err(ChatError::BadTag(TAG_TARGET_KIND))), "a state targets a post");
+        let mut tags = stream::channel_binding_tags(&chan(), Epoch(0));
+        tags.push(Tag::custom("e", [post]));
+        let empty = stream::build_rumor_ms(kind::POST_STATE, author.public_key(), "{}", tags, AT);
+        assert!(matches!(open(&seal(&empty, &author)), Err(ChatError::BadTag("content"))));
+    }
+
+    #[test]
+    fn a_comment_takes_send_in_threads_and_a_post_state_rides_like_a_deletion() {
+        use crate::community::roles::Permissions;
+        assert_eq!(writer_bit(kind::COMMENT), Some(Permissions::SEND_IN_THREADS));
+        assert!(scope_covers(Permissions::SEND_IN_THREADS, kind::COMMENT));
+        assert!(!scope_covers(Permissions::SEND_IN_THREADS, kind::MESSAGE), "never a post");
+        assert!(!scope_covers(Permissions::ADD_REACTIONS, kind::COMMENT));
+        assert_eq!(writer_bit(kind::POST_STATE), None);
+        assert!(!rides_writer_address(kind::POST_STATE, false) && rides_writer_address(kind::POST_STATE, true));
+        assert!(rides_writer_address(kind::COMMENT, false), "a writer's comment rides its address, as Armada reads it");
     }
 
     #[test]

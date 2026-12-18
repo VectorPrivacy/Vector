@@ -71,7 +71,10 @@ impl Permissions {
     pub const MANAGE_NICKNAMES: u64 = 1 << 28;
     /// Name themselves (CORD-04 §10).
     pub const CHANGE_NICKNAME: u64 = 1 << 29;
-    // 1 << 27, 1 << 30 and 1 << 31 reserved: BYPASS_SLOWMODE, CREATE_PRIVATE_THREADS, MANAGE_THREADS.
+    /// Lock, retitle and retag a Forum's posts (the name CORD-04 reserves at bit 31). A Vector
+    /// channel permission: overwrites carry it, and readers without it mask it off.
+    pub const MANAGE_THREADS: u64 = 1 << 31;
+    // 1 << 27 and 1 << 30 reserved: BYPASS_SLOWMODE, CREATE_PRIVATE_THREADS.
     // Reserved / retired (claim the bit so it's never reassigned):
     // `1 << 7` was MANAGE_INVITES — RETIRED (per-creator ownership: no one can manage another's
     // links, so there is nothing to grant; `CREATE_INVITE` mints your own, `BAN` owns the revoking rekey).
@@ -94,7 +97,7 @@ impl Permissions {
     /// Every management bit currently defined — what a newly minted "Admin"
     /// role holds. MAY widen as bits land; anything that *identifies* an
     /// existing admin role must test [`Self::ADMIN_FOUNDING_MASK`] instead.
-    pub const ADMIN_ALL: u64 = Self::ADMIN_FOUNDING_MASK | Self::PIN_MESSAGES;
+    pub const ADMIN_ALL: u64 = Self::ADMIN_FOUNDING_MASK | Self::PIN_MESSAGES | Self::MANAGE_THREADS;
 
     /// Control-plane bits: exercising any of these signs a control/metadata edition (keyless model —
     /// the actor's own npub signature IS the authority, re-verified against the roster). Every
@@ -108,7 +111,8 @@ impl Permissions {
         | Self::MANAGE_MESSAGES
         | Self::CREATE_INVITE
         | Self::VIEW_AUDIT_LOG
-        | Self::PIN_MESSAGES;
+        | Self::PIN_MESSAGES
+        | Self::MANAGE_THREADS;
 
     /// The STAFF bits (CORD-04 §3): the permissions whose authorized actions
     /// land as Control Plane editions. A member holding ANY of them — plus
@@ -255,7 +259,8 @@ pub const OVERWRITABLE: u64 = Permissions::MANAGE_MESSAGES
     | Permissions::MUTE_MEMBERS
     | Permissions::DEAFEN_MEMBERS
     | Permissions::MOVE_MEMBERS
-    | Permissions::MODERATE_MEMBERS;
+    | Permissions::MODERATE_MEMBERS
+    | Permissions::MANAGE_THREADS;
 
 /// Who an overwrite applies to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
