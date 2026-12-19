@@ -388,7 +388,12 @@ impl Overlay {
         let lead = avatar.unwrap_or_else(|| {
             div().size(px(32.)).rounded(px(10.)).bg(white_a(0.08)).flex().items_center().justify_center().children(glyph.map(|g| svg().path(g).size(px(16.)).text_color(c(TEXT)))).into_any_element()
         });
-        let reply = (kind == ToastKind::Message).then(|| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(t::overlay_to_reply())));
+        let hint = match kind {
+            ToastKind::Message => Some(t::overlay_to_reply()),
+            ToastKind::Invite => Some(t::overlay_to_view()),
+            _ => None,
+        };
+        let reply = hint.map(|h| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(h)));
         gpui::zoom(
             glass(div(), 14.)
                 .w(px(TOAST_W))

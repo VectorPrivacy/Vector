@@ -9,8 +9,10 @@ fn main() {}
 #[path = "../miniapp/wire.rs"]
 mod wire;
 
+// The client's key tables: this side reads only the evdev ones.
 #[cfg(target_os = "linux")]
 #[path = "../overlay/keys.rs"]
+#[allow(dead_code)]
 mod keys;
 
 #[cfg(target_os = "linux")]

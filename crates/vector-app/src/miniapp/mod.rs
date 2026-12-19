@@ -27,6 +27,10 @@ pub mod overlay;
 #[path = "overlay_mac.rs"]
 pub mod overlay;
 
+#[cfg(windows)]
+#[path = "overlay_win.rs"]
+pub mod overlay;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 

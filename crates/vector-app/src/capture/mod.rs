@@ -2,7 +2,9 @@
 //! asked, and screenshots. Memory is taken only while replay is on for an open game, and every
 //! byte of it goes when either ends.
 
+// Linux encodes in the Mini App helper, which builds this file on its own.
 #[cfg(not(target_family = "wasm"))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod replay;
 
 use std::cell::RefCell;
@@ -11,6 +13,9 @@ use std::future::Future;
 use std::path::PathBuf;
 
 use crate::overlay::layout;
+
+/// Whether this platform's games can be held in instant replay.
+pub const REPLAY: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 
 thread_local! {
     static RECORDING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
@@ -25,6 +30,9 @@ pub fn spec(cfg: &layout::Replay) -> replay::Spec {
 
 /// Starts, retunes or stops game `label`'s replay to match `cfg`.
 pub fn configure(label: &str, cfg: &layout::Replay) {
+    if !REPLAY {
+        return;
+    }
     let was = RECORDING.with(|r| r.borrow().contains(label));
     if !cfg.on && !was {
         return;
@@ -37,7 +45,7 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
             r.remove(label);
         }
     });
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     crate::miniapp::overlay::replay(label, cfg.on.then(|| spec(cfg)));
 }
 
@@ -49,7 +57,7 @@ pub fn recording(label: &str) -> bool {
 /// Game `label` closed: its replay memory goes.
 pub fn stop(label: &str) {
     if RECORDING.with(|r| r.borrow_mut().remove(label)) {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         crate::miniapp::overlay::replay(label, None);
     }
 }
@@ -57,9 +65,9 @@ pub fn stop(label: &str) {
 /// Writes the replay held for game `label` (called `name`) as an MP4: where, and how long.
 pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBuf, u32)>> + use<> {
     let path = clip_path(name);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     let rx = recording(label).then(|| crate::miniapp::overlay::save_clip(label, &path));
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let rx: Option<futures::channel::oneshot::Receiver<Result<u32, String>>> = {
         let _ = label;
         None
@@ -76,31 +84,33 @@ pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBu
     }
 }
 
-/// Videos (Movies on macOS) › Vector Clips.
+/// Videos (Movies on macOS) › Vector Clips. The folder keeps its name in every language.
 pub fn clips_dir() -> PathBuf {
+    // i18n-exempt: folder names
     dirs::video_dir().or_else(|| dirs::home_dir().map(|h| h.join(if cfg!(target_os = "macos") { "Movies" } else { "Videos" }))).unwrap_or_default().join("Vector Clips")
 }
 
 /// Pictures › Vector Screenshots.
 pub fn shots_dir() -> PathBuf {
+    // i18n-exempt: folder names
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
 }
 
 pub fn clip_path(game: &str) -> PathBuf {
-    clips_dir().join(format!("{} {}.mp4", file_stem(game), stamp()))
+    clips_dir().join(format!("{} {}.mp4", file_stem(game), stamp())) // i18n-exempt: file name
 }
 
 pub fn shot_path(game: &str) -> PathBuf {
-    shots_dir().join(format!("{} {}.png", file_stem(game), stamp()))
+    shots_dir().join(format!("{} {}.png", file_stem(game), stamp())) // i18n-exempt: file name
 }
 
 fn file_stem(game: &str) -> String {
     let clean = vector_core::crypto::sanitize_filename(game.trim());
-    if clean.is_empty() { "Game".into() } else { clean }
+    if clean.is_empty() { crate::t::overlay_untitled_game().to_string() } else { clean }
 }
 
 /// A PNG at `path` from premultiplied BGRA rows `stride` bytes apart.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(target_os = "macos")]
 pub fn write_png_bgra(path: &std::path::Path, bgra: &[u8], w: usize, h: usize, stride: usize) -> Result<(), String> {
     let mut rgba = Vec::with_capacity(w * h * 4);
     for y in 0..h {
@@ -122,5 +132,6 @@ pub fn write_png_bgra(path: &std::path::Path, bgra: &[u8], w: usize, h: usize, s
 }
 
 fn stamp() -> String {
+    // device-clock: a file name for the person, in their own time
     chrono::Local::now().format("%Y-%m-%d %H.%M.%S").to_string()
 }

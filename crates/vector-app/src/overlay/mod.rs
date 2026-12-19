@@ -158,7 +158,6 @@ pub enum Act {
     Select(Option<Widget>),
     Pin(Widget),
     Dismiss(u64),
-    HintSeen,
     /// The composer's buttons: pick a file, the quick emoji, send the draft.
     Attach,
     QuickEmoji,
@@ -170,8 +169,6 @@ pub enum ReplayAct {
     On(bool),
     Secs(u32),
     Quality(u8),
-    GameAudio(bool),
-    Mic(bool),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -181,6 +178,8 @@ thread_local! {
     static APP: RefCell<Option<WeakEntity<crate::ui::VectorApp>>> = const { RefCell::new(None) };
     /// Every live overlay, for toasts.
     static LIVE: RefCell<Vec<WeakEntity<Overlay>>> = const { RefCell::new(Vec::new()) };
+    /// A text field in an open overlay has the keyboard: the summon key types there instead.
+    static TYPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The device's choices, shared by every overlay.
     static SAVED: RefCell<Option<Rc<RefCell<Saved>>>> = const { RefCell::new(None) };
 }
@@ -215,11 +214,16 @@ pub fn keys() -> [(Key, layout::Hotkey); 3] {
     let s = saved();
     let s = s.borrow();
     let pick = |v: &Option<String>, d: &str| v.as_deref().and_then(layout::Hotkey::parse).or_else(|| layout::Hotkey::parse(d)).unwrap_or_default();
-    [(Key::Summon, pick(&s.hotkey, "shift+Backquote")), (Key::Clip, pick(&s.clip_key, "alt+F10")), (Key::Shot, pick(&s.shot_key, "alt+F12"))] // i18n-exempt: key codes
+    let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
+    // Shift+` is ~ on many layouts: while a field has the keyboard it types; Esc closes.
+    let summon = if TYPING.with(|t| t.get()) { none() } else { pick(&s.hotkey, "shift+Backquote") }; // i18n-exempt: key code
+    // No replay here: the clip shortcut matches no key, so the game keeps it.
+    let clip = if crate::capture::REPLAY { pick(&s.clip_key, "alt+F10") } else { none() }; // i18n-exempt: key code
+    [(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, "alt+F12"))] // i18n-exempt: key code
 }
 
 /// The keycaps of `key`'s shortcut.
-pub(crate) fn key_caps(key: Key) -> Vec<String> {
+pub(crate) fn key_caps(key: Key) -> Vec<SharedString> {
     keys().into_iter().find(|(k, _)| *k == key).map(|(_, h)| h.caps()).unwrap_or_default()
 }
 
@@ -242,9 +246,10 @@ pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
     true
 }
 
-/// Whether a game overlay is up anywhere: its toasts stand in for the system's notifications.
-pub fn any_live() -> bool {
-    LIVE.with(|l| l.borrow().iter().any(|w| w.upgrade().is_some()))
+fn set_typing(on: bool) {
+    if TYPING.with(|t| t.replace(on)) != on {
+        host::rebind();
+    }
 }
 
 static NEXT_TOAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -304,6 +309,8 @@ pub struct Overlay {
     pub(crate) wake: Option<Instant>,
     pub(crate) glows_armed: std::cell::Cell<bool>,
     _subs: Vec<gpui::Subscription>,
+    /// Focus watches on the text fields, made on the first open (they need its window).
+    fields: Vec<gpui::Subscription>,
 }
 
 impl Overlay {
@@ -363,20 +370,12 @@ impl Overlay {
             wake: None,
             glows_armed: std::cell::Cell::new(false),
             _subs: subs,
+            fields: Vec::new(),
         }
     }
 
     pub fn set_host(&mut self, host: Rc<dyn Host>) {
         self.host = Some(host);
-    }
-
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    /// Takes input: open, or mid-close so a press can't fall through to the game.
-    pub fn wants_input(&self) -> bool {
-        self.open || self.closing().is_some()
     }
 
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -405,6 +404,24 @@ impl Overlay {
             self.editing = false;
             self.selected = None;
             self.drag = None;
+            set_typing(false);
+        } else if self.fields.is_empty() {
+            for field in [self.composer.clone(), self.status_input.clone(), self.friend_query.clone()] {
+                let fh = field.focus_handle(cx);
+                self.fields.push(cx.on_focus(&fh, window, |o, _, _| set_typing(o.open)));
+                self.fields.push(cx.on_blur(&fh, window, |_, _, _| set_typing(false)));
+                // A field takes Esc for itself: here it closes what the field sits in.
+                let status = field == self.status_input;
+                self.fields.push(cx.subscribe_in(&field, window, move |o, _, _: &crate::composer::CancelInput, window, cx| {
+                    if status {
+                        o.status_open = false;
+                        window.focus(&o.focus, cx);
+                        cx.notify();
+                    } else {
+                        o.set_open(false, window, cx);
+                    }
+                }));
+            }
         }
         if open && self.hint.is_some() {
             self.hint = None;
@@ -414,7 +431,7 @@ impl Overlay {
         }
         if open {
             // The shortcut a message notice offers opens straight onto its chat.
-            let fresh = self.toasts.iter().find(|t| t.kind == ToastKind::Message && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
+            let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
             if let Some(chat) = fresh {
                 self.tab = Tab::Chats;
                 self.chat = Some(chat);
@@ -607,8 +624,6 @@ impl Overlay {
                         ReplayAct::On(on) => s.replay.on = on,
                         ReplayAct::Secs(n) => s.replay.secs = n,
                         ReplayAct::Quality(q) => s.replay.quality = q,
-                        ReplayAct::GameAudio(on) => s.replay.game_audio = on,
-                        ReplayAct::Mic(on) => s.replay.mic = on,
                     }
                 }
                 saved.borrow().save();
@@ -656,11 +671,6 @@ impl Overlay {
             Act::Attach => self.attach(window, cx),
             Act::QuickEmoji => self.emoji_open = !self.emoji_open,
             Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),
-            Act::HintSeen => {
-                self.hint = None;
-                saved.borrow_mut().hinted = true;
-                saved.borrow().save();
-            }
         }
         window.refresh();
         cx.notify();

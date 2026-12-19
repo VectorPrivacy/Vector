@@ -4704,7 +4704,7 @@ impl VectorApp {
                     body: text("body"),
                     chat: payload.get("chat").and_then(Value::as_str).map(str::to_string),
                     direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
-                    kind: crate::overlay::ToastKind::Message,
+                    kind: if payload.get("invite").and_then(Value::as_bool).unwrap_or(false) { crate::overlay::ToastKind::Invite } else { crate::overlay::ToastKind::Message },
                     at: web_time::Instant::now(),
                 };
                 crate::overlay::toast_all(toast, cx);

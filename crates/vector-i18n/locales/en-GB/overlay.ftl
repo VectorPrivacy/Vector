@@ -38,8 +38,6 @@ overlay-instant-replay = Instant replay
 overlay-memory = About { $mb } MB of memory while you play
 overlay-length = Length
 overlay-quality = Quality
-overlay-game-audio = Game audio
-overlay-mic = Microphone
 overlay-clips-where = Clips save to Videos › Vector Clips
 overlay-premium-title = Full Premium Access
 overlay-premium-text = Pin panels over your game and place widgets anywhere, at any size.
@@ -56,6 +54,10 @@ overlay-done = Done
 overlay-hint = opens Vector over your game
 # After the shortcut’s keys, on a message notification.
 overlay-to-reply = to reply
+# After the summon shortcut's keys, on a game invite's notice.
+overlay-to-view = to view
+# A game invite's notice, under the sender's name. $app is the game's name.
+overlay-invite-toast = Invited you to { $app }
 # $count is how many more notifications are waiting.
 overlay-more-toasts = +{ $count } more
 overlay-toast-sample-title = Alice
@@ -82,3 +84,5 @@ overlay-secs = { $n } s
 overlay-mins = { $n } min
 overlay-clip-none = Nothing to clip yet
 overlay-clip-none-hint = Instant replay starts holding the game once it’s on.
+# A screenshot or clip's file name, for a game with no usable name.
+overlay-untitled-game = Game

@@ -84,9 +84,41 @@ pub fn attach(label: &str, view: &wry::WebView, window: &mut Window) {
             let _: Bool = msg_send![ns_window, makeFirstResponder: &*web];
         }
     }
+    // Element fullscreen moves the page into WebKit's own window, beyond the overlay and its keys.
+    unsafe {
+        let config: *mut AnyObject = msg_send![&*web, configuration];
+        let prefs: *mut AnyObject = if config.is_null() { std::ptr::null_mut() } else { msg_send![config, preferences] };
+        if !prefs.is_null() {
+            let modern: Bool = msg_send![prefs, respondsToSelector: objc2::sel!(setElementFullscreenEnabled:)];
+            if modern.as_bool() {
+                let _: () = msg_send![prefs, setElementFullscreenEnabled: Bool::NO];
+            }
+            let no: *mut AnyObject = msg_send![class!(NSNumber), numberWithBool: Bool::NO];
+            let key = objc2_foundation::NSString::from_str("fullScreenEnabled"); // i18n-exempt: WebKit preference key
+            let _: () = msg_send![prefs, setValue: no, forKey: &*key];
+        }
+    }
     PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web }));
     watch_keys();
     window.refresh();
+}
+
+/// Game `label`'s page takes the keyboard back, unless it holds it already.
+pub fn give_keys(label: &str) {
+    PAGES.with(|p| {
+        let p = p.borrow();
+        let Some(page) = p.get(label) else { return };
+        // SAFETY: on the main thread; the page's view lives in its window.
+        unsafe {
+            let w = page.window as *mut AnyObject;
+            let held: *mut AnyObject = msg_send![w, firstResponder];
+            let is_view: Bool = if held.is_null() { Bool::NO } else { msg_send![held, isKindOfClass: class!(NSView)] };
+            let inside: Bool = if is_view.as_bool() { msg_send![held, isDescendantOf: &*page.web] } else { Bool::NO };
+            if !inside.as_bool() {
+                let _: Bool = msg_send![w, makeFirstResponder: &*page.web];
+            }
+        }
+    });
 }
 
 /// The page's window closed.
@@ -130,7 +162,7 @@ unsafe fn shortcut(ev: *mut AnyObject) -> Option<(String, usize, bool)> {
     }
     let label = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.window == window as usize).map(|(l, _)| l.clone()))?;
     let code: u16 = unsafe { msg_send![ev, keyCode] };
-    let code = crate::overlay::layout::mac_code(code)?;
+    let code = crate::overlay::keys::mac_code(code)?;
     let flags: usize = unsafe { msg_send![ev, modifierFlags] };
     let mods = (if flags & (1 << 17) != 0 { SHIFT } else { 0 })
         | (if flags & (1 << 18) != 0 { CTRL } else { 0 })
@@ -269,7 +301,7 @@ pub fn save_clip(label: &str, path: &std::path::Path) -> oneshot::Receiver<Resul
             });
         }
         None => {
-            let _ = tx.send(Err("instant replay is off".into()));
+            let _ = tx.send(Err("instant replay is off".into())); // i18n-exempt: log only
         }
     }
     rx
@@ -282,7 +314,7 @@ struct CgImageRef {
 }
 
 unsafe impl RefEncode for CgImageRef {
-    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[]));
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[])); // i18n-exempt: type encoding
 }
 
 /// A retained `CGImage`: immutable, so it may be read on any thread.

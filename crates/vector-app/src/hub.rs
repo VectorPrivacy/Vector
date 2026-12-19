@@ -255,6 +255,7 @@ impl Hub {
             joining: None,
             turn: 0,
             paged_fwd: true,
+            // device-clock: a shuffle seed, never compared as a time
             opened: web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64),
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),

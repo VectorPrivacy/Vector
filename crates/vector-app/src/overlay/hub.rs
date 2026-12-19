@@ -858,7 +858,7 @@ impl Overlay {
         let pad = if tier == Tier::Full { 22. } else { 14. };
         let replay = super::saved().borrow().replay.clone();
         let live = crate::capture::recording(&self.game.label);
-        let caps = |keys: Vec<String>| div().flex().gap(px(4.)).children(keys.into_iter().map(keycap));
+        let caps = |keys: Vec<SharedString>| div().flex().gap(px(4.)).children(keys.into_iter().map(keycap));
         let big = div()
             .id("overlay-clip")
             .flex_1()
@@ -929,9 +929,7 @@ impl Overlay {
                     .child(switch("overlay-replay-on", replay.on, Act::Replay(ReplayAct::On(!replay.on)), on)),
             )
             .child(line(t::overlay_length(), segments("overlay-len", lengths, on)))
-            .child(line(t::overlay_quality(), segments("overlay-quality", qualities, on)))
-            .child(line(t::overlay_game_audio(), switch("overlay-game-audio", replay.game_audio, Act::Replay(ReplayAct::GameAudio(!replay.game_audio)), on).into_any_element()))
-            .child(line(t::overlay_mic(), switch("overlay-mic", replay.mic, Act::Replay(ReplayAct::Mic(!replay.mic)), on).into_any_element()));
+            .child(line(t::overlay_quality(), segments("overlay-quality", qualities, on)));
         div()
             .id("overlay-capture")
             .size_full()
@@ -941,8 +939,8 @@ impl Overlay {
             .p(px(pad))
             .overflow_y_scroll()
             .child(self.title(Tab::Capture.label(), Some(t::overlay_clips_where()), vec![]))
-            .child(div().flex().flex_wrap().gap(px(12.)).child(big).child(shot))
-            .child(settings)
+            .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
+            .when(crate::capture::REPLAY, |d| d.child(settings))
             .into_any_element()
     }
 
@@ -1091,7 +1089,7 @@ impl Overlay {
             .justify_center()
             .gap(px(22.))
             .child(hint(super::hotkey_caps(), t::overlay_close()))
-            .when(tier == Tier::Full, |d| d.child(hint(vec![keycap("Tab").into_any_element()], t::overlay_move())).child(hint(vec![keycap("Enter").into_any_element()], t::overlay_select())))
+            .when(tier == Tier::Full, |d| d.child(hint(vec![keycap(crate::t::keys_key_tab()).into_any_element()], t::overlay_move())).child(hint(vec![keycap(crate::t::keys_key_enter()).into_any_element()], t::overlay_select())))
             .when(tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
             .child(edit)
     }

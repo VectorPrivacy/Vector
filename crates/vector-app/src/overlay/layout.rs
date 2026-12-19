@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
+
+use super::keys;
 
 /// The device setting the overlay's choices live under.
 const STORE_KEY: &str = "game_overlay";
@@ -291,13 +294,11 @@ pub struct Replay {
     pub secs: u32,
     /// 0 720p30, 1 1080p60, 2 1440p60.
     pub quality: u8,
-    pub game_audio: bool,
-    pub mic: bool,
 }
 
 impl Default for Replay {
     fn default() -> Self {
-        Replay { on: false, secs: 30, quality: 1, game_audio: true, mic: false }
+        Replay { on: false, secs: 30, quality: 1 }
     }
 }
 
@@ -319,10 +320,9 @@ impl Replay {
         }
     }
 
-    /// What the buffer holds at its fullest, in bytes, audio included.
+    /// What the buffer holds at its fullest, in bytes.
     pub fn bytes(&self) -> u64 {
-        let audio = if self.game_audio || self.mic { 160_000 } else { 0 };
-        (self.bitrate() + audio) / 8 * u64::from(self.secs)
+        self.bitrate() / 8 * u64::from(self.secs)
     }
 
     pub fn size(&self) -> (u32, u32, u32) {
@@ -392,7 +392,7 @@ pub struct Hotkey {
 
 impl Default for Hotkey {
     fn default() -> Self {
-        Hotkey { code: "Backquote".into(), shift: true, ctrl: false, alt: false, cmd: false }
+        Hotkey { code: keys::BACKQUOTE.into(), shift: true, ctrl: false, alt: false, cmd: false }
     }
 }
 
@@ -412,6 +412,7 @@ impl Hotkey {
         (!k.code.is_empty()).then_some(k)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn as_str(&self) -> String {
         let mut s = String::new();
         for (on, name) in [(self.ctrl, "ctrl"), (self.alt, "alt"), (self.shift, "shift"), (self.cmd, "cmd")] {
@@ -424,82 +425,29 @@ impl Hotkey {
         s
     }
 
-    pub fn matches(&self, code: &str, shift: bool, ctrl: bool, alt: bool, cmd: bool) -> bool {
-        self.code == code && self.shift == shift && self.ctrl == ctrl && self.alt == alt && self.cmd == cmd
-    }
-
-    /// The keycaps to draw: modifiers by name, the key as a US keyboard prints it.
-    pub fn caps(&self) -> Vec<String> {
-        let mut v = Vec::new();
-        for (on, name) in [(self.ctrl, "Ctrl"), (self.alt, if cfg!(target_os = "macos") { "⌥" } else { "Alt" }), (self.shift, "Shift"), (self.cmd, "⌘")] {
-            if on {
-                v.push(name.to_string());
-            }
-        }
-        v.push(code_label(&self.code).to_string());
+    /// The keycaps to draw, as the Keybinds page draws them: the key as a US keyboard prints it.
+    pub fn caps(&self) -> Vec<SharedString> {
+        let names: [(bool, SharedString); 4] = if cfg!(target_os = "macos") {
+            [(self.ctrl, "⌃".into()), (self.alt, "⌥".into()), (self.shift, "⇧".into()), (self.cmd, "⌘".into())]
+        } else {
+            [(self.ctrl, crate::t::keys_key_ctrl()), (self.alt, crate::t::keys_key_alt()), (self.shift, crate::t::keys_key_shift()), (self.cmd, crate::t::keys_key_win())]
+        };
+        let mut v: Vec<SharedString> = names.into_iter().filter(|(on, _)| *on).map(|(_, n)| n).collect();
+        v.push(code_label(&self.code));
         v
     }
 }
 
 /// How a key prints on a US layout, by its W3C `code`.
-pub fn code_label(code: &str) -> &str {
+pub fn code_label(code: &str) -> SharedString {
     match code {
-        "Backquote" => "`",
-        "Minus" => "-",
-        "Equal" => "=",
-        "BracketLeft" => "[",
-        "BracketRight" => "]",
-        "Backslash" => "\\",
-        "Semicolon" => ";",
-        "Quote" => "'",
-        "Comma" => ",",
-        "Period" => ".",
-        "Slash" => "/",
-        "Tab" => "Tab",
-        "Space" => "Space",
-        c if c.starts_with("Key") && c.len() == 4 => &c[3..],
-        c if c.starts_with("Digit") && c.len() == 6 => &c[5..],
-        c => c,
+        keys::TAB => crate::t::keys_key_tab(),
+        keys::SPACE => crate::t::keys_key_space(),
+        c => SharedString::from(keys::us_print(c).to_string()),
     }
 }
 
-pub use super::keys::evdev_code;
 
-/// The W3C `code` of a macOS virtual key code, for the keys a shortcut uses.
-pub fn mac_code(key: u16) -> Option<&'static str> {
-    const KEYS: [(u16, &str); 47] = [
-        (50, "Backquote"), (0, "KeyA"), (11, "KeyB"), (8, "KeyC"), (2, "KeyD"), (14, "KeyE"), (3, "KeyF"), (5, "KeyG"), (4, "KeyH"),
-        (34, "KeyI"), (38, "KeyJ"), (40, "KeyK"), (37, "KeyL"), (46, "KeyM"), (45, "KeyN"), (31, "KeyO"), (35, "KeyP"), (12, "KeyQ"),
-        (15, "KeyR"), (1, "KeyS"), (17, "KeyT"), (32, "KeyU"), (9, "KeyV"), (13, "KeyW"), (7, "KeyX"), (16, "KeyY"), (6, "KeyZ"),
-        (18, "Digit1"), (19, "Digit2"), (20, "Digit3"), (21, "Digit4"), (23, "Digit5"), (22, "Digit6"), (26, "Digit7"), (28, "Digit8"),
-        (25, "Digit9"), (29, "Digit0"), (27, "Minus"), (24, "Equal"), (33, "BracketLeft"), (30, "BracketRight"), (42, "Backslash"),
-        (41, "Semicolon"), (39, "Quote"), (43, "Comma"), (47, "Period"), (44, "Slash"),
-    ];
-    match key {
-        48 => Some("Tab"),
-        49 => Some("Space"),
-        10 => Some("IntlBackslash"),
-        122 => Some("F1"),
-        120 => Some("F2"),
-        99 => Some("F3"),
-        118 => Some("F4"),
-        96 => Some("F5"),
-        97 => Some("F6"),
-        98 => Some("F7"),
-        100 => Some("F8"),
-        101 => Some("F9"),
-        109 => Some("F10"),
-        103 => Some("F11"),
-        111 => Some("F12"),
-        k => KEYS.iter().find(|(n, _)| *n == k).map(|(_, c)| *c),
-    }
-}
-
-/// The W3C `code` of a Windows keyboard scan code (set 1), for the keys a shortcut uses.
-pub fn scan_code(scan: u32) -> Option<&'static str> {
-    // Set 1 scan codes match evdev's for the main block.
-    evdev_code(scan)
-}
 
 pub fn premium() -> bool {
     vector_core::badges::effective_tier() >= 3
@@ -615,12 +563,12 @@ mod tests {
         let k = Hotkey::default();
         assert_eq!(k.as_str(), "shift+Backquote");
         assert_eq!(Hotkey::parse("shift+Backquote"), Some(k.clone()));
-        assert_eq!(k.caps(), vec!["Shift".to_string(), "`".to_string()]);
-        assert!(k.matches("Backquote", true, false, false, false));
-        assert!(!k.matches("Backquote", false, false, false, false));
-        assert_eq!(evdev_code(41), Some("Backquote"));
-        assert_eq!(mac_code(50), Some("Backquote"));
-        assert_eq!(evdev_code(30), Some("KeyA"));
+        assert_eq!(k.caps().len(), 2);
+        assert_eq!(k.caps()[1].as_ref(), "`");
+        assert!(k.shift && !k.ctrl && !k.alt && !k.cmd);
+        assert_eq!(keys::evdev_code(41), Some("Backquote"));
+        assert_eq!(keys::mac_code(50), Some("Backquote"));
+        assert_eq!(keys::evdev_code(30), Some("KeyA"));
         assert_eq!(Hotkey::parse("ctrl+alt+KeyO").map(|k| k.as_str()), Some("ctrl+alt+KeyO".into()));
     }
 
@@ -628,7 +576,7 @@ mod tests {
     fn replay_memory_follows_length_and_quality() {
         let r = Replay::default();
         assert_eq!(r.secs, 30);
-        // 12 Mbps video plus audio for 30 s: about 45 MB.
+        // 12 Mbps for 30 s: 45 MB.
         let mb = r.bytes() as f64 / 1e6;
         assert!((44.0..47.0).contains(&mb), "{mb}");
         let long = Replay { secs: 300, quality: 2, ..r };

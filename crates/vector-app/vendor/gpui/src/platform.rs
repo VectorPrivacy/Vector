@@ -1659,6 +1659,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_native_views(&self, _views: &[NativeView]) {}
     /// Whether the wheel over a native view's hole goes to that view rather than the window.
     fn set_native_wheel(&self, _through: bool) {}
+    /// Whether presses fall through the whole window to what is under it, as if it weren't there.
+    fn set_hit_through(&self, _through: bool) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 

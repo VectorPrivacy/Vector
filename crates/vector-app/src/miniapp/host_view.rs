@@ -305,13 +305,15 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
             let laid = Cell::new((f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)));
             cx.new(|cx| {
                 let label = label.clone();
-                cx.on_release(move |_, _| {
+                cx.on_release(move |_, _cx| {
                     if let Some(id) = isolated {
                         vector_media::miniapps::isolated::stop_if(&label, id);
                     }
                     OPEN.with(|o| o.borrow_mut().remove(&label));
                     #[cfg(target_os = "macos")]
                     super::overlay::forget(&label);
+                    #[cfg(windows)]
+                    super::overlay::close(&label, _cx);
                     emit(Event::Closed(label));
                 })
                 .detach();
@@ -343,12 +345,22 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
     OPEN.with(|o| o.borrow_mut().insert(spec.label.clone(), handle));
     let failed = spec.label.clone();
     let make = move |p: Result<(Parent, wry::Rect), String>| p.and_then(|(p, at)| webview(&spec, &p, at));
-    outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
+    outside_app(handle, cx, parent, make, move |page, made, window, _cx| match made {
         Ok((view, context)) => {
             #[cfg(target_os = "macos")]
             {
                 super::overlay::attach(&failed, &view, window);
                 page.native = true;
+                // The game holds the keyboard whenever its window is key and the overlay is shut.
+                let label = failed.clone();
+                _cx.observe_window_activation(window, move |page, window, cx| {
+                    if window.is_window_active() && !page.overlay.as_ref().is_some_and(|o| o.read(cx).open) {
+                        super::overlay::give_keys(&label);
+                    }
+                })
+                .detach();
+                let label = failed.clone();
+                window.on_next_frame(move |_, _| super::overlay::give_keys(&label));
             }
             #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
@@ -357,6 +369,8 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
             }
             page.view = Some(view);
             page._context = context;
+            #[cfg(windows)]
+            crate::overlay::host::changed();
         }
         Err(e) => {
             vector_core::log_warn!("[MiniApp] window failed: {e}");
@@ -628,6 +642,48 @@ pub(super) fn overlay_key(label: String, which: usize) {
         let key = crate::overlay::keys().get(which).map(|(k, _)| *k);
         if let (Some(o), Some(key)) = (page.overlay.clone(), key) {
             o.update(cx, |o, cx| o.key(key, window, cx));
+        }
+    });
+}
+
+/// Puts an overlay over each open game's window and takes it off the rest: whether any is up.
+#[cfg(windows)]
+pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
+    let open: Vec<(String, WindowHandle<Page>)> = OPEN.with(|o| o.borrow().iter().map(|(l, h)| (l.clone(), *h)).collect());
+    let mut any = false;
+    for (label, handle) in open {
+        let game = games.iter().find(|g| g.label == label).cloned();
+        match (game, super::overlay::has(&label)) {
+            (Some(game), Some(o)) => {
+                let _ = o.update(cx, |o, _, cx| {
+                    if o.game != game {
+                        o.game = game;
+                        cx.notify();
+                    }
+                });
+            }
+            (Some(game), None) => {
+                let _ = handle.update(cx, |page, window, cx| {
+                    if let Some(view) = &page.view {
+                        super::overlay::open(&label, view, game, window, cx);
+                    }
+                });
+            }
+            (None, Some(_)) => super::overlay::close(&label, cx),
+            (None, None) => {}
+        }
+        any |= super::overlay::has(&label).is_some();
+    }
+    any
+}
+
+/// A shortcut caught before game `label`'s page: [`crate::overlay::keys`]'s `which`.
+#[cfg(windows)]
+pub(super) fn overlay_key(label: String, which: usize) {
+    let _ = on_ui(move |cx| {
+        let key = crate::overlay::keys().get(which).map(|(k, _)| *k);
+        if let (Some(o), Some(key)) = (super::overlay::has(&label), key) {
+            let _ = o.update(cx, |o, window, cx| o.key(key, window, cx));
         }
     });
 }

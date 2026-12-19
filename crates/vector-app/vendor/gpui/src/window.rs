@@ -7478,6 +7478,11 @@ impl Window {
         self.platform_window.set_native_wheel(through);
     }
 
+    /// Lets presses fall through the whole window to the windows under it: an overlay at rest.
+    pub fn set_hit_through(&self, through: bool) {
+        self.platform_window.set_hit_through(through);
+    }
+
     /// Takes native view `id` back: it leaves the window.
     pub fn detach_native_view(&mut self, id: u32) {
         if self.native_attached.remove(&id) {

@@ -245,8 +245,29 @@ pub async fn app(n: serde_json::Value) {
     show(data.with_message_id(message_id));
 }
 
+/// A game invite, while a game overlay is up: a notice there, which DND lets through.
+async fn game_invite(chat_id: &str, msg: &Message) {
+    let Some(invite) = msg.xdc_invite.as_deref() else { return };
+    if msg.mine || FOCUSED.load(Ordering::Relaxed) || !GAME_OVERLAY.load(Ordering::Relaxed) || !first_notice(&msg.id) {
+        return;
+    }
+    let npub = msg.npub.clone().unwrap_or_else(|| chat_id.to_string());
+    let name = {
+        let gate = notify::StreamGate::load();
+        let state = STATE.lock().await;
+        notify::sender(&state, &gate, &npub, &crate::t::notify_new_message()).name
+    };
+    let mut data = NotificationData::direct_message(name, crate::t::overlay_invite_toast(&invite.name).to_string(), None, chat_id.to_string());
+    hide(&mut data, notify::ContentPrivacy::load());
+    super::emit("overlay_toast", json!({ "title": data.title, "body": data.body, "chat": chat_id, "npub": npub, "direct": true, "invite": true }));
+    ring();
+}
+
 /// A new DM or file from someone else, unless the chat is set quieter than everything.
 pub async fn direct(chat_id: &str, msg: &Message) {
+    if msg.xdc_invite.is_some() {
+        return game_invite(chat_id, msg).await;
+    }
     if msg.xdc_info.is_some() || !first_notice(&msg.id) {
         return;
     }
@@ -343,6 +364,9 @@ pub async fn known_as(npub: &str) -> (String, Option<String>) {
 /// @mention, a reply to us, a standing Role mention, or an allowed @everyone). A blocked or
 /// DM-muted sender, or a post its readers collapse, never rings.
 pub async fn community(chat_id: &str, msg: &Message) {
+    if msg.xdc_invite.is_some() {
+        return game_invite(chat_id, msg).await;
+    }
     if msg.mine || msg.xdc_info.is_some() {
         return;
     }

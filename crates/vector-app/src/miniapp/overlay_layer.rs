@@ -63,7 +63,7 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         frame: RefCell::new(None),
         owed: Cell::new(false),
         open: Cell::new(false),
-        keys: RefCell::new(vec![("Backquote".into(), wire::SHIFT)]),
+        keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
         clicks: Cell::new((None, 0., 0., 0)),
         replay: RefCell::new(None),
         snapping: Rc::new(Cell::new(false)),
@@ -306,7 +306,7 @@ impl Layer {
 
     pub fn save_clip(&self, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
         let Some(r) = self.replay.borrow().as_ref().map(|(r, _)| r.clone()) else {
-            return done(Err("instant replay is off".into()));
+            return done(Err("instant replay is off".into())); // i18n-exempt: log only
         };
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -323,7 +323,7 @@ impl Layer {
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(_) => {
                 if let Some(d) = done.take() {
-                    d(Err("clip writer stopped".into()));
+                    d(Err("clip writer stopped".into())); // i18n-exempt: log only
                 }
                 glib::ControlFlow::Break
             }
@@ -349,7 +349,7 @@ pub fn snapshot(view: &webkit2gtk::WebView, done: impl FnOnce(Option<(Vec<u8>, u
 /// A PNG of the page at `path`.
 pub fn screenshot(view: &webkit2gtk::WebView, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
     snapshot(view, move |pic| {
-        let Some((bgra, w, h, stride)) = pic else { return done(Err("no picture".into())) };
+        let Some((bgra, w, h, stride)) = pic else { return done(Err("no picture".into())) }; // i18n-exempt: log only
         let mut rgba = Vec::with_capacity(w * h * 4);
         for y in 0..h {
             for p in bgra[y * stride..y * stride + w * 4].chunks_exact(4) {
