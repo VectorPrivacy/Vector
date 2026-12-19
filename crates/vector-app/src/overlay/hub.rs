@@ -363,8 +363,7 @@ impl Overlay {
         let app = super::app().and_then(|a| a.upgrade());
         let (unread, in_call) = app.map_or((false, false), |a| {
             let a = a.read(cx);
-            let store = a.store_ref();
-            (store.chats.iter().any(|ch| !ch.muted && store.unread_count(ch) > 0), a.overlay_roster().is_some())
+            (a.overlay_unread(), a.overlay_roster().is_some())
         });
         let mut tabs = vec![Tab::Voice, Tab::Chats];
         if self.game.multiplayer {

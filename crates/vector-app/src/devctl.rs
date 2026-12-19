@@ -465,6 +465,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             })
             .detach();
         }
+        // ovsend:<chat>|<text> sends from every overlay's composer into that chat, as Enter does.
+        "ovsend" => {
+            let (chat, text) = rest.split_once('|').unwrap_or_default();
+            crate::overlay::dev_send(chat.to_string(), text.to_string(), cx);
+        }
         // Every open Mini App leaves, as its window's close button does.
         "xdcclose" => {
             tauri::async_runtime::spawn(async {

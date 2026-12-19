@@ -485,7 +485,9 @@ impl Overlay {
             })
             .unwrap_or(false)
         });
-        a.update(cx, |a, cx| a.translate_draft(crate::ui::translate_ops::DraftJob { to, words, writer, from: None }, out, cx));
+        // Deferred: the app answers some drafts at once, through `out`, into this overlay.
+        let job = crate::ui::translate_ops::DraftJob { to, words, writer, from: None };
+        cx.defer(move |cx| a.update(cx, |a, cx| a.translate_draft(job, out, cx)));
     }
 
     fn refuse(&mut self, text: String, why: SharedString, cx: &mut Context<Self>) {

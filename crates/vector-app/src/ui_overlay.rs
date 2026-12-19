@@ -496,6 +496,12 @@ impl VectorApp {
     }
 
     /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
+    /// Anything unread the overlay's tabs would lead to: Messages, or a Community.
+    pub(crate) fn overlay_unread(&self) -> bool {
+        let store = self.store.borrow();
+        dms_unread(&store) || store.communities.iter().any(|c| store.community_unread(c) && !crate::rail::community_muted(&store, c))
+    }
+
     /// What a rail space opens on, as in the main window: a Community's last channel, else its
     /// landing; Messages, the last DM, else the newest.
     pub(crate) fn overlay_landing(&self, space: &str) -> Option<String> {
@@ -536,7 +542,7 @@ impl VectorApp {
     pub(crate) fn overlay_spaces(&self, selected: &str, width: f32, lead: f32, on: &OnAct) -> AnyElement {
         use crate::rail::Row;
         let store = self.store.borrow();
-        let dm_unread = store.chats.iter().any(|ch| ch.chat_type == vector_core::ChatType::DirectMessage && !ch.muted && store.unread_count(ch) > 0);
+        let dm_unread = dms_unread(&store);
         let edge = lead + (width - lead - 40.) / 2.;
         let pinged = |com: &crate::data::Community| crate::pings::community(&store, &com.community_id) > 0;
         // The main rail's hover ring: 3 px round the tile, its marker on the column's edge.
@@ -555,7 +561,7 @@ impl VectorApp {
         };
         let community = |com: &crate::data::Community| {
             let sel = selected == com.community_id;
-            let unread = !sel && store.community_unread(com);
+            let unread = !sel && store.community_unread(com) && !crate::rail::community_muted(&store, com);
             tile(com.community_id.clone(), sel, unread, !sel && pinged(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
         };
         let dms = div().size_full().bg(c(RAIL_TILE)).flex().items_center().justify_center().child(icon("icons/chats.svg", 20., c(TEXT))).into_any_element();
@@ -578,7 +584,7 @@ impl VectorApp {
                     let tint = crate::rail::tint(hue);
                     let f = crate::rail::fold(&id, open);
                     let holds = members.iter().any(|c| c.community_id == selected);
-                    let unread = members.iter().any(|c| c.community_id != selected && store.community_unread(c));
+                    let unread = members.iter().any(|c| c.community_id != selected && store.community_unread(c) && !crate::rail::community_muted(&store, c));
                     let ping = members.iter().any(|c| c.community_id != selected && pinged(c));
                     let label = if name.is_empty() { members.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ") } else { name };
                     let minis = members.iter().take(4).map(|c| crate::community::logo(&store, &c.community_id, 13.3, 4.));
@@ -643,8 +649,9 @@ impl VectorApp {
         let store = self.store.borrow();
         let mut list = div().id("ov-chat-list").flex().flex_col().gap(px(2.)).overflow_y_scroll().min_h_0().flex_1();
         if space.is_empty() {
-            let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| c.chat_type == vector_core::ChatType::DirectMessage).collect();
-            dms.sort_by_key(|c| std::cmp::Reverse(c.messages.last().map_or(c.created_at, |m| m.at)));
+            // Main's Messages tab: requests, blocked people and notes to self stay out; archived last.
+            let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| in_messages(&store, c)).collect();
+            dms.sort_by_key(|c| (store.is_archived(c), std::cmp::Reverse(c.messages.last().map_or(c.created_at, |m| m.at))));
             list = list.child(div().px(px(8.)).child(label(t::overlay_direct_messages())));
             for chat in dms.into_iter().take(40) {
                 let sel = open == Some(chat.id.as_str());
@@ -979,4 +986,13 @@ impl VectorApp {
         };
         crate::preview::with_customs(atoms, &custom)
     }
+}
+
+/// The chats main Vector's Messages tab lists.
+fn in_messages(store: &Store, chat: &SerializableChat) -> bool {
+    store.listed(chat) && !store.is_request(chat)
+}
+
+fn dms_unread(store: &Store) -> bool {
+    store.chats.iter().any(|ch| !ch.muted && in_messages(store, ch) && store.unread_count(ch) > 0)
 }

@@ -374,7 +374,7 @@ fn community_unread(store: &Store, com: &Community) -> bool {
     store.community_unread(com)
 }
 
-fn community_muted(store: &Store, com: &Community) -> bool {
+pub(crate) fn community_muted(store: &Store, com: &Community) -> bool {
     com.channels
         .iter()
         .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| chat.community_muted))
