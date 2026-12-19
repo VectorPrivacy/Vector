@@ -206,3 +206,5 @@ store-filter-steam = Steam
 store-steam-activity-shown = Shown as Playing. Click to keep this game private
 # Tooltip on the crossed-out eye beside a Steam game in the Library: nobody sees when you play it. Clicking shows it again.
 store-steam-activity-hidden = Kept private. Click to show it as Playing
+# In place of Play while that Steam game is running.
+store-steam-playing = Playing

@@ -12,6 +12,13 @@ use vector_core::presence::{Activity, publish::Playing};
 /// What was last sent: the AppID, and the player's SteamID64 when Steam names them.
 static SENT: Mutex<Option<(u32, Option<String>)>> = Mutex::new(None);
 
+/// The Steam game running now, shared or not (0 for none): the Library marks it.
+static RUNNING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn running() -> Option<u32> {
+    Some(RUNNING.load(std::sync::atomic::Ordering::Relaxed)).filter(|&a| a != 0)
+}
+
 /// The signed-in player's SteamID64 while a Steam game is shown as Playing: what an invite sends.
 pub fn sid() -> Option<String> {
     SENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|(_, sid)| sid.clone())
@@ -51,6 +58,10 @@ pub fn local_art(app: u32, kind: steam::Art) -> Option<PathBuf> {
 
 /// Act on a fresh read of Steam's state.
 fn apply(running: Running, root: Option<&std::path::Path>) {
+    let now = running.app.unwrap_or(0);
+    if RUNNING.swap(now, std::sync::atomic::Ordering::Relaxed) != now {
+        vector_core::emit_event("steam_running", &serde_json::json!({}));
+    }
     let app = running.app.filter(|_| wanted());
     let mut sent = SENT.lock().unwrap_or_else(|e| e.into_inner());
     match app {

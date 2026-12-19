@@ -1231,7 +1231,7 @@ impl VectorApp {
             .items_center()
             .justify_between()
             .gap(px(10.))
-            .child(div().min_w_0().text_size(px(12.5)).text_color(white_a(0.7)).child(t::miniapp_steam_show_join()))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.7)).child(t::miniapp_steam_show_join()))
             .child(crate::settings::toggle(
                 "steam-join",
                 on,

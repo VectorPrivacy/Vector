@@ -4466,6 +4466,7 @@ impl VectorApp {
                 cx.notify();
             }
             "presence_self" => self.refresh_my_presence(cx),
+            "steam_running" => cx.notify(),
             "steam_info" => {
                 for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
                     crate::pane::notify(pane, cx);

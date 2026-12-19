@@ -1225,7 +1225,11 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
                 .tip(if shared { t::store_steam_activity_shown() } else { t::store_steam_activity_hidden() })
                 .on_click(click(on, move || Act::SteamShare(app, !shared))),
         )
-        .child(btn(SharedString::from(format!("nx-steam-play-{app}")), t::store_play(), false).h(px(32.)).px(px(16.)).text_size(px(13.)).on_click(click(on, move || Act::SteamPlay(app))));
+        .child(if crate::steam::running() == Some(app) {
+            btn(SharedString::from(format!("nx-steam-playing-{app}")), t::store_steam_playing(), true).h(px(32.)).px(px(16.)).text_size(px(13.)).cursor_default()
+        } else {
+            btn(SharedString::from(format!("nx-steam-play-{app}")), t::store_play(), false).h(px(32.)).px(px(16.)).text_size(px(13.)).on_click(click(on, move || Act::SteamPlay(app)))
+        });
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-steam-{app}-{:?}", n.turned)), el, delay, 0.4, 8.)
 }
