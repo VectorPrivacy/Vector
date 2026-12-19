@@ -55,6 +55,139 @@ impl VectorApp {
         self.store.borrow()
     }
 
+    pub(crate) fn store_rc(&self) -> Rc<std::cell::RefCell<Store>> {
+        self.store.clone()
+    }
+
+    pub(crate) fn commands_loading(&self, chat: &str) -> bool {
+        self.cmd_loading.contains(chat)
+    }
+
+    /// Your packs' emoji by shortcode, for the overlay's fields to draw as art.
+    pub(crate) fn overlay_customs(&self, cx: &App) -> Rc<HashMap<String, String>> {
+        self.emoji_picker.read(cx).custom_map(&self.store.borrow())
+    }
+
+    /// The window's emoji picker, lent to the overlay's composer.
+    pub(crate) fn overlay_picker(&self) -> gpui::Entity<crate::picker::EmojiPicker> {
+        self.emoji_picker.clone()
+    }
+
+    /// The picker opened for the overlay: afresh, with the account's packs and usage.
+    pub(crate) fn overlay_open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picker = self.emoji_picker.clone();
+        picker.update(cx, |p, cx| {
+            p.reset(false, HashMap::new(), window, cx);
+            p.for_overlay = true;
+            p.prefetch_gifs(cx);
+        });
+        if !self.live {
+            return;
+        }
+        self.load_equipped(true, cx);
+        let rx = backend::run(async { (backend::actions::emoji_usage(), backend::actions::kaomoji_recents()) });
+        cx.spawn(async move |_, cx| {
+            let Ok((used, kaomoji)) = rx.await else { return };
+            picker.update(cx, |p, cx| {
+                p.set_usage(used, cx);
+                p.set_kaomoji_recents(kaomoji, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn overlay_close_picker(&mut self, cx: &mut Context<Self>) {
+        self.emoji_picker.update(cx, |p, cx| {
+            p.for_overlay = false;
+            p.leave_creator(cx);
+        });
+    }
+
+    /// An emoji picked into the overlay's draft, counted as the window counts its own.
+    pub(crate) fn overlay_bump_emoji(&mut self, literal: &str, custom: Option<(&String, &String)>, cx: &mut Context<Self>) {
+        self.emoji_picker.update(cx, |p, _| p.bump(literal));
+        if !self.live {
+            return;
+        }
+        match custom {
+            Some((code, url)) => {
+                let (c, u) = (code.clone(), url.clone());
+                let _ = backend::run(async move { backend::actions::bump_custom_emoji(&c, &u) });
+            }
+            None => {
+                let e = literal.to_string();
+                let _ = backend::run(async move { backend::actions::bump_emoji(&e) });
+            }
+        }
+    }
+
+    pub(crate) fn overlay_kaomoji_recents(&self, recents: Vec<String>) {
+        if self.live {
+            let _ = backend::run(async move { backend::actions::set_kaomoji_recents(recents) });
+        }
+    }
+
+    /// The overlay composer's words and files for `chat`, sent as the window sends its own.
+    /// Words alone hand back their send, for the overlay to say if it failed.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn overlay_send(
+        &mut self,
+        chat: String,
+        text: String,
+        reply: String,
+        bot: Option<String>,
+        files: Vec<(backend::outbox::Outgoing, Option<crate::filepreview::Compressed>)>,
+        cx: &mut Context<Self>,
+    ) -> Option<futures::channel::oneshot::Receiver<Result<(), String>>> {
+        if !self.live {
+            for (o, _) in &files {
+                backend::archive::forget(&o.path);
+            }
+            return None;
+        }
+        let used = crate::emoji::in_text(&text);
+        let custom = self.emoji_picker.read(cx).customs_in(&text);
+        if !used.is_empty() || !custom.is_empty() {
+            let _ = backend::run(async move { backend::actions::bump_emoji_batch(used, custom) });
+        }
+        let mut files = files;
+        let mut text = text;
+        // Words too long for one message ride first, as a file.
+        if bot.is_none() && !vector_core::event_size::text_fits(&text) {
+            let path = backend::pasted::hold_named(std::mem::take(&mut text).into_bytes(), super::TYPED_TEXT);
+            files.insert(0, (backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None }, None));
+        }
+        if files.is_empty() || bot.is_some() {
+            return Some(backend::run(backend::messaging::send(chat, text, reply, bot, None)));
+        }
+        cx.spawn(async move |this, cx| {
+            let mut out = Vec::with_capacity(files.len());
+            for (mut o, wait) in files {
+                if let Some(w) = wait {
+                    o.precompressed = w.await;
+                }
+                out.push(o);
+            }
+            let paths: Vec<_> = out.iter().map(|o| o.path.clone()).collect();
+            let done = backend::run(backend::outbox::send(chat, text, reply, out, None)).await;
+            for p in &paths {
+                backend::archive::forget(p);
+            }
+            let err = match done {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => e,
+                Err(e) => e.to_string(),
+            };
+            // i18n-exempt: core's English
+            if err.contains("Upload cancelled") {
+                return;
+            }
+            this.update(cx, |this, cx| this.upload_failed(&err, cx)).ok();
+        })
+        .detach();
+        None
+    }
+
     pub(crate) fn is_live(&self) -> bool {
         self.live
     }
@@ -518,7 +651,6 @@ impl VectorApp {
         let empty_v = std::collections::HashSet::new();
         let empty_g = std::collections::HashSet::new();
         let by_id = HashMap::new();
-        let bot = crate::botui::State::default();
         let translations = self.translations.borrow();
         let forum = crate::forum::RowCtx::default();
         let ctx = crate::timeline::Ctx {
@@ -548,7 +680,7 @@ impl VectorApp {
             cursor: None,
             poll_picks: &empty_p,
             poll_voting: &empty_v,
-            bot: &bot,
+            bot: &self.bot,
             game_joining: &empty_g,
             translations: &translations,
             forum: &forum,
@@ -627,23 +759,48 @@ impl VectorApp {
     }
 
     /// The last few messages of `chat`, for the pinned chat widget: (author, text, mine).
-    pub(crate) fn overlay_tail(&self, chat: &str, n: usize) -> Vec<(String, String, bool)> {
+    pub(crate) fn overlay_tail(&self, chat: &str, n: usize, look: &crate::inline::Look) -> Vec<(String, Vec<crate::inline::Atom>)> {
         let store = self.store.borrow();
         let Some(c) = store.chat(chat) else { return Vec::new() };
         let me = store.my_npub.clone();
-        c.messages
+        let mut out: Vec<_> = c
+            .messages
             .iter()
             .rev()
             .filter(|m| !m.content.trim().is_empty() || !m.attachments.is_empty())
             .take(n)
             .map(|m| {
                 let who = if m.mine { me.clone() } else { m.npub.clone().unwrap_or_else(|| chat.to_string()) };
-                let text = if m.content.trim().is_empty() { t::overlay_attachment().to_string() } else { crate::kit::one_line(&m.content).into_owned() };
-                (who, text, m.mine)
+                let atoms = if m.content.trim().is_empty() {
+                    vec![crate::inline::Atom::Text { text: t::overlay_attachment(), look: look.clone(), kind: crate::inline::Kind::Plain }]
+                } else {
+                    self.emoji_atoms(&store, &crate::kit::one_line(&m.content), &m.emoji_tags, look)
+                };
+                (who, atoms)
             })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect()
+            .collect();
+        out.reverse();
+        out
+    }
+
+    /// A toast's `text`, told of message `msg`, as inline atoms drawing the custom emoji it
+    /// tagged; None when it tagged none.
+    pub(crate) fn overlay_rich(&self, chat: &str, msg: &str, text: &str, look: &crate::inline::Look) -> Option<Vec<crate::inline::Atom>> {
+        let store = self.store.borrow();
+        let m = store.chat(chat)?.messages.iter().rev().find(|m| m.id == msg)?;
+        (!m.emoji_tags.is_empty()).then(|| self.emoji_atoms(&store, text, &m.emoji_tags, look))
+    }
+
+    /// `text` as inline atoms, the `:shortcode:`s in `tags` drawn as their pictures.
+    fn emoji_atoms(&self, store: &Store, text: &str, tags: &[vector_core::types::EmojiTag], look: &crate::inline::Look) -> Vec<crate::inline::Atom> {
+        let atoms = crate::preview::atoms(text, usize::MAX, look);
+        if tags.is_empty() {
+            return atoms;
+        }
+        let custom = |code: &str, pt: f32| {
+            let tag = tags.iter().find(|t| t.shortcode == code)?;
+            Some(self.media.borrow_mut().custom_text(&crate::timeline::emoji_source(store, &tag.url), pt))
+        };
+        crate::preview::with_customs(atoms, &custom)
     }
 }

@@ -153,7 +153,7 @@ fn show_as(mut data: NotificationData, direct: bool) {
         let npub = data.sender_npub.clone().or_else(|| data.chat_id.clone().filter(|_| direct && data.group_name.is_none()));
         super::emit(
             "overlay_toast",
-            json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "npub": npub, "direct": direct }),
+            json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "msg": data.message_id, "npub": npub, "direct": direct }),
         );
         if !dnd() || direct {
             ring();

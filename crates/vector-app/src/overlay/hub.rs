@@ -101,6 +101,11 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
 impl Overlay {
     pub(super) fn hub(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
+        let customs = app.read(cx).overlay_customs(cx);
+        for input in [self.composer.clone(), self.status_input.clone()] {
+            let customs = customs.clone();
+            input.update(cx, |i, cx| i.set_customs(customs, cx));
+        }
         let area = window.viewport_size();
         let (w, h) = (f32::from(area.width), f32::from(area.height));
         let e = self.since_open();
@@ -205,8 +210,16 @@ impl Overlay {
         .opacity(phase(e, 0.09, 0.2));
         let panel = div().absolute().top(px(top)).left(px(left)).w(px(pw)).h(px(ph.max(120.))).child(panel);
 
-        let status = self.status_open.then(|| self.status_menu(tier, manual, my_name, on, cx));
-        let lock = self.lock_open.then(|| self.lock_card(w, on, window, cx));
+        let status = pop(&mut self.status_seen, self.status_open, window).map(|(k, open)| {
+            let v = if open { ease(k, 0.2, 1.3, 0.4, 1.) } else { 1. - ease(k, 0.4, 0., 1., 1.) };
+            let el = gpui::zoom(self.status_menu(tier, manual, my_name, on, cx)).origin(0.5, 0.).scale(0.92 + 0.08 * v).shift(0., -10. * (1. - v)).opacity(if open { (k * 2.5).min(1.) } else { v });
+            gpui::pass_through(el, !open).into_any_element()
+        });
+        let lock = pop(&mut self.lock_seen, self.lock_open, window).map(|(k, open)| {
+            let v = if open { ease(k, 0.2, 1.2, 0.4, 1.) } else { 1. - ease(k, 0.4, 0., 1., 1.) };
+            let el = gpui::zoom(self.lock_card(w, on, window, cx)).scale(0.95 + 0.05 * v).opacity(if open { (k * 2.5).min(1.) } else { v });
+            gpui::pass_through(el, !open).into_any_element()
+        });
         let footer = (tier != Tier::Phone).then(|| self.footer(tier, on).opacity(footer_a));
         let flash = self.flash(window);
         let notice = self.notice(tier, on, window, cx);
@@ -223,6 +236,7 @@ impl Overlay {
                 .children(notice)
                 .children(status)
                 .children(lock)
+                .children(self.staged_editor())
                 .children(flash),
         )
         .scale(if self.closing().is_some() { 0.985 + 0.015 * fade } else { 1. })
@@ -257,7 +271,7 @@ impl Overlay {
         }
         let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
         let v_out = (left / 0.2).clamp(0., 1.);
-        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), toast.kind, v_out, 0., on, cx);
+        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
         let key = toast.key;
         let on = on.clone();
         let bottom = if tier == Tier::Phone { 20. } else { 64. };
@@ -705,7 +719,7 @@ impl Overlay {
             .child(head)
             .child(rows)
             .children(reply_bar)
-            .child(self.composer_bar(on))
+            .child(self.composer_bar(on, window, cx))
             .into_any_element()
     }
 
@@ -747,60 +761,76 @@ impl Overlay {
     }
 
     /// The composer in the overlay's gray: the main one's field, icons and type, no gradient edge.
-    fn composer_bar(&self, on: &OnAct) -> AnyElement {
+    /// Waiting files sit over the field as tiles; `/` lists commands above it; a command with
+    /// arguments trades the field for its pills.
+    fn composer_bar(&mut self, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tray = self.staged_tray(window, cx);
+        let popup = self.command_popup(window, cx);
+        let form = self.command_form(cx);
+        let picker = self.picker_view(window, cx);
+        self.commands_landed(cx);
         let emoji_on = on.clone();
-        div()
-            .p(px(14.))
-            .pt(px(8.))
+        let (strip, form) = form.map_or((None, None), |(s, f)| (Some(s), Some(f)));
+        let row = div()
+            .flex()
+            .items_end()
             .child(
                 div()
-                    .min_h(px(44.))
-                    .rounded(px(14.))
-                    .bg(ca(0, 0, 0, 0.35))
-                    .border_1()
-                    .border_color(white_a(0.08))
+                    .id("overlay-attach")
+                    .w(px(40.))
+                    .h(px(42.))
                     .flex()
-                    .items_end()
-                    .child(
-                        div()
-                            .id("overlay-attach")
-                            .w(px(40.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(click(on, Act::Attach))
-                            .tooltip(crate::kit::tooltip(t::composer_attach_file()))
-                            .child(icon("icons/plus.svg", 20., c(ICON_MUTED))),
-                    )
-                    .child(div().flex_1().min_w_0().py(px(11.)).pr(px(6.)).child(self.composer.clone()))
-                    .child(
-                        div()
-                            .id("overlay-emoji")
-                            .w(px(36.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(move |_, w, cx| emoji_on(Act::QuickEmoji, w, cx))
-                            .child(icon("icons/smile-face.svg", 21., c(ICON_MUTED))),
-                    )
-                    .child(
-                        div()
-                            .id("overlay-send")
-                            .w(px(40.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(click(on, Act::Send))
-                            .child(icon("icons/send.svg", 19., c(PRIMARY))),
-                    ),
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_click(click(on, Act::Attach))
+                    .tooltip(crate::kit::tooltip(t::composer_attach_file()))
+                    .child(icon("icons/plus.svg", 20., c(ICON_MUTED))),
             )
-            .into_any_element()
+            .child(match form {
+                Some(form) => div().flex_1().min_w_0().child(form),
+                None => div().flex_1().min_w_0().py(px(11.)).pr(px(6.)).child(self.composer.clone()),
+            })
+            .child(
+                div()
+                    .id("overlay-emoji")
+                    .w(px(36.))
+                    .h(px(42.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .aria_label(t::composer_emoji())
+                    .on_click(move |_, w, cx| emoji_on(Act::QuickEmoji, w, cx))
+                    .child(icon(if self.emoji_open { "icons/wink-face.svg" } else { "icons/smile-face.svg" }, 21., c(ICON_MUTED))),
+            )
+            .child(
+                div()
+                    .id("overlay-send")
+                    .w(px(40.))
+                    .h(px(42.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_click(click(on, Act::Send))
+                    .child(icon("icons/send.svg", 19., c(PRIMARY))),
+            );
+        let boxed = div()
+            .relative()
+            .min_h(px(44.))
+            .rounded(px(14.))
+            .bg(ca(0, 0, 0, 0.35))
+            .border_1()
+            .border_color(white_a(0.08))
+            .flex()
+            .flex_col()
+            .children(tray.map(|t| div().px(px(6.)).pt(px(4.)).child(t)))
+            .children(strip.map(|s| div().px(px(12.)).pt(px(8.)).flex().items_center().child(s)))
+            .child(row)
+            .children(popup.map(|p| gpui::deferred(div().absolute().bottom_full().left_0().right_0().mb(px(6.)).child(p)).with_priority(2)))
+            .children(picker.map(|p| gpui::deferred(div().absolute().bottom_full().right_0().pb(px(10.)).child(p)).with_priority(3)));
+        div().p(px(14.)).pt(px(8.)).child(boxed).into_any_element()
     }
 
     /// Compact and Mini: the rail and channels folded into one sheet under the header.
@@ -1212,4 +1242,30 @@ impl Overlay {
 /// "30 s", "2 min": a clip length as the choices read.
 pub(crate) fn clip_len(secs: u32) -> SharedString {
     if secs < 60 { t::overlay_secs(secs) } else { t::overlay_mins(secs / 60) }
+}
+
+/// How far a popover's last open or close has run, and which it was; `None` once it is shut.
+/// It notes each flip itself, so every way in or out animates.
+fn pop(seen: &mut Option<(bool, std::time::Instant)>, open: bool, window: &mut Window) -> Option<(f32, bool)> {
+    let now = std::time::Instant::now();
+    let at = match *seen {
+        Some((was, at)) if was == open => at,
+        None if !open => {
+            *seen = Some((false, now - Duration::from_secs(1)));
+            return None;
+        }
+        _ => {
+            *seen = Some((open, now));
+            now
+        }
+    };
+    let dur = if open { 0.24 } else { 0.14 };
+    let k = if crate::motion::reduced() { 1. } else { (at.elapsed().as_secs_f32() / dur).min(1.) };
+    if !open && k >= 1. {
+        return None;
+    }
+    if k < 1. {
+        window.request_animation_frame();
+    }
+    Some((k, open))
 }

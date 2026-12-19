@@ -57,7 +57,7 @@ fn clamp_list_w(want: f32, vw: f32, rail: f32) -> f32 {
 }
 const ROW_PITCH: f32 = 54.;
 /// The file a paste too long for one message travels as, and the one for typed words.
-const PASTED_TEXT: &str = "pasted_text.txt";
+pub(crate) const PASTED_TEXT: &str = "pasted_text.txt";
 const TYPED_TEXT: &str = "message.txt";
 
 type Shared = Rc<RefCell<Store>>;
@@ -986,17 +986,19 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::Picked(emoji, shift), window, cx| {
-                app.picked(emoji.clone(), *shift, window, cx)
+            |app, p, crate::picker::Picked(emoji, shift), window, cx| {
+                if !p.read(cx).for_overlay {
+                    app.picked(emoji.clone(), *shift, window, cx)
+                }
             },
         )
         .detach();
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, _: &crate::picker::Dismissed, window, cx| {
+            |app, p, _: &crate::picker::Dismissed, window, cx| {
                 // A crop or a menu the creator raised sits outside the panel.
-                if app.pack_crop.is_none() && app.menu.is_none() {
+                if !p.read(cx).for_overlay && app.pack_crop.is_none() && app.menu.is_none() {
                     app.close_picker(window, cx);
                 }
             },
@@ -1069,8 +1071,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedCustom(code, url, shift), window, cx| {
-                app.picked_custom(code.clone(), url.clone(), *shift, window, cx)
+            |app, p, crate::picker::PickedCustom(code, url, shift), window, cx| {
+                if !p.read(cx).for_overlay {
+                    app.picked_custom(code.clone(), url.clone(), *shift, window, cx)
+                }
             },
         )
         .detach();
@@ -1163,7 +1167,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedGif(url), window, cx| {
+            |app, p, crate::picker::PickedGif(url), window, cx| {
+                if p.read(cx).for_overlay {
+                    return;
+                }
                 let was_empty = app.input.read(cx).text().trim().is_empty();
                 app.input
                     .update(cx, |input, cx| input.insert_spaced(url, window, cx));
@@ -1177,7 +1184,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedText(face, shift, recents), window, cx| {
+            |app, p, crate::picker::PickedText(face, shift, recents), window, cx| {
+                if p.read(cx).for_overlay {
+                    return;
+                }
                 if app.live {
                     let recents = recents.clone();
                     let _ =
@@ -4708,6 +4718,7 @@ impl VectorApp {
                     title: text("title"),
                     body: text("body"),
                     chat: payload.get("chat").and_then(Value::as_str).map(str::to_string),
+                    msg: payload.get("msg").and_then(Value::as_str).map(str::to_string),
                     direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
                     kind: if payload.get("invite").and_then(Value::as_bool).unwrap_or(false) { crate::overlay::ToastKind::Invite } else { crate::overlay::ToastKind::Message },
                     at: web_time::Instant::now(),
@@ -15844,8 +15855,12 @@ impl VectorApp {
     /// A private command goes to its bot alone; its answer shows under the newest message, for
     /// this member only.
     pub(super) fn run_private_command(&mut self, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
-        use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
         let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        self.run_private_command_in(chat, bot, name, args, cx);
+    }
+
+    pub(crate) fn run_private_command_in(&mut self, chat: String, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
+        use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
         let label = vector_core::bot_interface::command_text(&name, &args);
         let press = backend::botui::Press {
             chat,

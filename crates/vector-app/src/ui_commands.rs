@@ -11,13 +11,21 @@ use crate::commands::{Ctx, Picker, Route, Snapshot};
 use crate::composer::Nav;
 
 impl VectorApp {
-    pub(super) fn text_effects(&self) -> bool {
+    pub(crate) fn text_effects(&self) -> bool {
         if self.live { vector_core::badges::has_text_effects() } else { std::env::var("VECTOR_EFFECTS").map_or(true, |v| v != "0") }
     }
 
     /// Runs `f` with the picker and a view of the open chat's commands.
     fn with_commands<R>(&mut self, f: impl FnOnce(&mut Picker, &Ctx) -> R) -> Option<R> {
         let chat = self.open.clone()?;
+        let mut picker = std::mem::take(&mut self.commands);
+        let r = self.with_chat_commands(&chat, &mut picker, f);
+        self.commands = picker;
+        Some(r)
+    }
+
+    /// Runs `f` with `picker` and a view of `chat`'s commands, wherever its composer is.
+    pub(crate) fn with_chat_commands<R>(&self, chat: &str, picker: &mut Picker, f: impl FnOnce(&mut Picker, &Ctx) -> R) -> R {
         let effects = self.text_effects();
         let store = self.store.clone();
         let face = move |npub: &str| {
@@ -25,13 +33,13 @@ impl VectorApp {
             (SharedString::from(s.name(npub)), s.avatar_path(npub))
         };
         let ctx = Ctx {
-            chat: &chat,
-            snapshot: self.cmd_snaps.get(chat.as_str()),
-            loading: self.cmd_loading.contains(chat.as_str()),
+            chat,
+            snapshot: self.cmd_snaps.get(chat),
+            loading: self.cmd_loading.contains(chat),
             effects,
             bot_name: &face,
         };
-        Some(f(&mut self.commands, &ctx))
+        f(picker, &ctx)
     }
 
     /// The draft's `/` state, re-read on every edit. True while the picker shows.
@@ -100,6 +108,11 @@ impl VectorApp {
     /// Asks for the open chat's bot commands; `force` re-asks, so a bot that joined is seen.
     pub(super) fn load_commands(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
+        self.load_commands_for(chat, force, cx);
+    }
+
+    /// As [`Self::load_commands`], for `chat` wherever its composer is.
+    pub(crate) fn load_commands_for(&mut self, chat: SharedString, force: bool, cx: &mut Context<Self>) {
         if self.cmd_loading.contains(chat.as_str()) || (!force && self.cmd_snaps.contains_key(chat.as_str())) {
             return;
         }
@@ -328,6 +341,10 @@ impl VectorApp {
     /// Who a user argument can name: the chat's members, as `@` offers them.
     fn command_members(&self) -> Vec<crate::cmdform::Member> {
         let Some(chat_id) = self.open.as_deref() else { return Vec::new() };
+        self.command_members_of(chat_id)
+    }
+
+    pub(crate) fn command_members_of(&self, chat_id: &str) -> Vec<crate::cmdform::Member> {
         let store = self.store.borrow();
         let Some(chat) = store.chat(chat_id) else { return Vec::new() };
         let roster = self.community.as_ref().map(|v| v.members.as_slice()).unwrap_or_default();

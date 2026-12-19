@@ -18,6 +18,10 @@ const HINT_FOR: f32 = 8.;
 const TOAST_W: f32 = 320.;
 const CHAT_W: f32 = 300.;
 
+fn toast_look() -> crate::inline::Look {
+    crate::inline::Look::new(RUBIK, 13., 17., white_a(0.72))
+}
+
 fn face(size: u8) -> f32 {
     match size {
         0 => 28.,
@@ -80,6 +84,7 @@ impl Overlay {
         let toasts_live = if self.open || self.editing { 0 } else { self.toasts.len() };
         let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), toasts_live, self.editing, cx);
         let placed = layout::arrange(&layout, &sizes, (aw, ah));
+        self.track_snap(&layout, &sizes, (aw, ah), tier);
         let mut root = div().absolute().inset_0();
         // Editing: the spots under the widgets, the panel over them.
         let mut edit_panel = None;
@@ -87,6 +92,29 @@ impl Overlay {
             let (backdrop, panel) = self.edit_panel(tier, &layout, premium, on, cx);
             root = root.child(backdrop);
             edit_panel = Some(panel);
+        }
+        if let Some(s) = self.snap.as_ref() {
+            let since = s.at.elapsed().as_secs_f32();
+            if since < RIPPLE_FOR {
+                window.request_animation_frame();
+            }
+            if let Some((gx, gy)) = s.pos() {
+                let a = if s.from.is_none() { ease((since / 0.12).min(1.), 0.2, 1., 0.3, 1.) } else { 1. };
+                root = root.child(
+                    div()
+                        .absolute()
+                        .left(px(gx))
+                        .top(px(gy))
+                        .w(px(s.size.0))
+                        .h(px(s.size.1))
+                        .rounded(px(14.))
+                        .border_2()
+                        .border_color(ta(ACCENT, 0.75))
+                        .bg(ta(ACCENT, 0.08))
+                        .shadow(vec![gpui::BoxShadow { color: ta(ACCENT, 0.35), offset: point(px(0.), px(0.)), blur_radius: px(22.), spread_radius: px(0.), inset: false }])
+                        .opacity(a),
+                );
+            }
         }
         let mut next_wake: Option<Duration> = None;
         let mut wake = |d: Duration| next_wake = Some(next_wake.map_or(d, |n: Duration| n.min(d)));
@@ -139,6 +167,9 @@ impl Overlay {
         if let Some(panel) = edit_panel {
             root = root.child(panel);
         }
+        // Custom emoji the toasts and pinned chat asked for load here: the main window may not draw.
+        let (media, live) = app.read(cx).overlay_media();
+        crate::media::pump(&media, cx.entity().downgrade(), live, cx);
         // Mid-drag, one layer over everything takes the pointer, wherever it goes.
         if self.drag.is_some() {
             let me = cx.entity().downgrade();
@@ -330,17 +361,25 @@ impl Overlay {
         let app = super::app().and_then(|a| a.upgrade())?;
         let from_right = matches!(cfg.place, Place::Spot(s) if s.at().0 >= 1.) || matches!(cfg.place, Place::Free(x, _) if x > 0.5);
         if self.editing {
-            return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), ToastKind::Info, 1., 0., on, cx).into_any_element());
+            return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), None, ToastKind::Info, 1., 0., on, cx).into_any_element());
         }
         if self.open || self.toasts.is_empty() {
             return None;
         }
-        let avatars: Vec<Option<AnyElement>> = {
+        let (avatars, rich): (Vec<Option<AnyElement>>, Vec<_>) = {
             let a = app.read(cx);
-            self.toasts.iter().take(TOASTS_SHOWN).map(|t| t.npub.as_ref().map(|n| a.overlay_avatar(n, 32.))).collect()
+            let look = toast_look();
+            self.toasts
+                .iter()
+                .take(TOASTS_SHOWN)
+                .map(|t| {
+                    let rich = t.chat.as_deref().zip(t.msg.as_deref()).filter(|_| t.body.contains(':')).and_then(|(chat, msg)| a.overlay_rich(chat, msg, &t.body, &look));
+                    (t.npub.as_ref().map(|n| a.overlay_avatar(n, 32.)), rich)
+                })
+                .unzip()
         };
         let mut col = div().flex().flex_col().gap(px(8.));
-        for (toast, avatar) in self.toasts.iter().take(TOASTS_SHOWN).zip(avatars) {
+        for ((toast, avatar), rich) in self.toasts.iter().take(TOASTS_SHOWN).zip(avatars).zip(rich) {
             let age = toast.at.elapsed().as_secs_f32();
             let left = TOAST_FOR.as_secs_f32() - age;
             let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
@@ -350,7 +389,7 @@ impl Overlay {
             } else {
                 wake(Duration::from_secs_f32((left - 0.2).max(0.)));
             }
-            let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, on, cx);
+            let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), rich, toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, on, cx);
             let open = toast.chat.clone();
             let key = toast.key;
             let on = on.clone();
@@ -377,7 +416,8 @@ impl Overlay {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
+    /// `rich`: the body as inline atoms, when it draws custom emoji.
+    pub(super) fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, rich: Option<Vec<crate::inline::Atom>>, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
         let glyph = match kind {
             ToastKind::Message => None,
             ToastKind::Invite => Some("icons/gamepad.svg"),
@@ -412,7 +452,10 @@ impl Overlay {
                         .flex_col()
                         .gap(px(2.))
                         .child(div().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
-                        .child(div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body))
+                        .child(match rich {
+                            Some(atoms) => crate::inline::inline(atoms, toast_look()).clamp(2).into_any_element(),
+                            None => div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body).into_any_element(),
+                        })
                         .children(reply),
                 ),
         )
@@ -426,29 +469,22 @@ impl Overlay {
         let app = super::app().and_then(|a| a.upgrade())?;
         let a = app.read(cx);
         let chat = layout.chat.clone().or_else(|| self.editing.then(|| self.chat.clone()).flatten());
+        let look = crate::inline::Look::new(RUBIK, 12.5, 17., white_a(0.85));
         let (title, lines) = match &chat {
             Some(chat) => {
                 let (_, name, _, _) = a.overlay_chat_head(chat);
-                (name, a.overlay_tail(chat, 4))
+                (name, a.overlay_tail(chat, 4, &look))
             }
             None => (t::overlay_chats(), Vec::new()),
         };
-        let rows = lines.into_iter().map(|(who, text, _)| {
+        let rows = lines.into_iter().map(|(who, atoms)| {
+            let name = crate::inline::Atom::Text { text: SharedString::from(format!("{}: ", a.overlay_name(&who))), look: look.clone(), kind: crate::inline::Kind::Plain };
             div()
                 .flex()
                 .items_start()
                 .gap(px(8.))
                 .child(a.overlay_avatar(&who, 20.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(12.5))
-                        .line_height(px(17.))
-                        .text_color(white_a(0.85))
-                        .line_clamp(2)
-                        .child(SharedString::from(format!("{}: {}", a.overlay_name(&who), text))),
-                )
+                .child(div().flex_1().min_w_0().child(crate::inline::inline(std::iter::once(name).chain(atoms).collect::<Vec<_>>(), look.clone()).clamp(2)))
         });
         Some(
             glass(div(), 16.)
@@ -471,10 +507,23 @@ impl Overlay {
         let _ = cx;
         let area = self.area;
         let (aw, ah) = (f32::from(area.width), f32::from(area.height));
+        let target = self.snap.as_ref().filter(|s| s.to.is_some()).map(|s| (s.spot, s.at.elapsed().as_secs_f32()));
+        let big = self.drag.is_some_and(|(w, ..)| w.big());
         let spots = Spot::all().filter(|s| !tier.corners_only() || s.is_corner()).map(|s| {
             let (fx, fy) = s.at();
             let (x, y) = (layout::MARGIN + fx * (aw - 2. * layout::MARGIN), layout::MARGIN + fy * (ah - 2. * layout::MARGIN));
-            div().absolute().left(px(x - 9.)).top(px(y - 9.)).size(px(18.)).rounded_full().border_2().border_dashed().border_color(white_a(0.45))
+            let dot = div().absolute().left(px(x - 9.)).top(px(y - 9.)).size(px(18.)).rounded_full().border_2();
+            match target.filter(|(t, _)| *t == s) {
+                Some((_, since)) => {
+                    let k = (since / RIPPLE_FOR).min(1.);
+                    let r = 9. + 18. * ease(k, 0.2, 1., 0.3, 1.);
+                    dot.border_color(ta(ACCENT, 1.))
+                        .bg(ta(ACCENT, 0.9))
+                        .shadow(vec![gpui::BoxShadow { color: ta(ACCENT, 0.7), offset: point(px(0.), px(0.)), blur_radius: px(14.), spread_radius: px(0.), inset: false }])
+                        .child(div().absolute().left(px(7. - r)).top(px(7. - r)).size(px(2. * r)).rounded_full().border_2().border_color(ta(ACCENT, 0.8)).opacity(1. - k))
+                }
+                None => dot.border_dashed().border_color(white_a(if big && !s.is_corner() { 0.15 } else { 0.45 })),
+            }
         });
         let row = |w: Widget, label: SharedString| {
             let cfg = layout.get(w);
@@ -637,27 +686,87 @@ impl Overlay {
         (backdrop, panel)
     }
 
+    /// Keeps `snap` on the dragged widget's landing place, gliding between spots.
+    fn track_snap(&mut self, layout: &layout::Layout, sizes: &[(Widget, (f32, f32))], area: (f32, f32), tier: Tier) {
+        let Some((w, grab, at)) = self.drag else {
+            self.snap = None;
+            return;
+        };
+        let size = sizes.iter().find(|s| s.0 == w).map_or((200., 120.), |s| s.1);
+        let origin = (f32::from(at.x - grab.x), f32::from(at.y - grab.y));
+        let (spot, snaps) = snap_for(w, origin, size, area, tier);
+        // Arranged with the others, so a shared spot shows where the stack puts it.
+        let to = snaps.then(|| {
+            let mut moved = layout.clone();
+            let mut cfg = moved.get(w);
+            cfg.place = Place::Spot(spot);
+            moved.set(w, cfg);
+            layout::arrange(&moved, sizes, area).into_iter().find(|p| p.0 == w).map_or_else(|| layout::place_one(spot, size, area), |p| p.1)
+        });
+        if self.snap.as_ref().is_some_and(|s| s.to == to && (to.is_none() || s.spot == spot)) {
+            return;
+        }
+        let from = self.snap.as_ref().and_then(Snap::pos);
+        self.snap = Some(Snap { spot, to, from, size, at: Instant::now() });
+    }
+
     /// A dragged widget let go: free accounts land on the nearest spot, Full Premium anywhere,
     /// still snapping when it ends near one.
     fn drop_widget(&mut self, at: Point<Pixels>, tier: Tier, cx: &mut Context<Self>) {
         let Some((w, grab, _)) = self.drag.take() else { return };
-        let (aw, ah) = (f32::from(self.area.width), f32::from(self.area.height));
-        let layout = self.layout().effective(layout::premium(), tier.corners_only());
-        let sizes = self.sizes(&layout, 3, 1, true, cx);
-        let size = sizes.iter().find(|s| s.0 == w).map(|s| s.1).unwrap_or((200., 120.));
+        let area = (f32::from(self.area.width), f32::from(self.area.height));
+        let size = match self.snap.take() {
+            Some(s) => s.size,
+            None => {
+                let layout = self.layout().effective(layout::premium(), tier.corners_only());
+                self.sizes(&layout, 3, 1, true, cx).iter().find(|s| s.0 == w).map_or((200., 120.), |s| s.1)
+            }
+        };
         let origin = (f32::from(at.x - grab.x), f32::from(at.y - grab.y));
-        let corners = tier.corners_only() || w.big();
-        let spot = Spot::nearest(origin, size, (aw, ah), corners);
-        let snapped = layout::place_one(spot, size, (aw, ah));
-        let near = (snapped.0 - origin.0).hypot(snapped.1 - origin.1) < 48.;
+        let (spot, snaps) = snap_for(w, origin, size, area, tier);
         let mut cfg = self.layout().get(w);
-        cfg.place = if layout::premium() && !near {
-            let (x, y) = layout::clamp(origin, size, (aw, ah));
-            Place::Free(x / aw, y / ah)
-        } else {
+        cfg.place = if snaps {
             Place::Spot(spot)
+        } else {
+            let (x, y) = layout::clamp(origin, size, area);
+            Place::Free(x / area.0, y / area.1)
         };
         self.set_cfg(w, cfg);
         cx.notify();
     }
+}
+
+/// How close to a spot a Full Premium drop still snaps to it.
+const SNAP_NEAR: f32 = 48.;
+/// The landing preview's glide from one spot to the next.
+const GHOST_GLIDE: f32 = 0.16;
+/// The lit spot's ripple.
+const RIPPLE_FOR: f32 = 0.45;
+
+/// Where a dragged widget will land: shown before the drop, so a snap is never a surprise.
+pub(crate) struct Snap {
+    spot: Spot,
+    /// Its top left once dropped; None when it stays where it is let go (Full Premium, off a spot).
+    to: Option<(f32, f32)>,
+    /// Where the preview was when the target last moved, to glide from.
+    from: Option<(f32, f32)>,
+    size: (f32, f32),
+    at: Instant,
+}
+
+impl Snap {
+    fn pos(&self) -> Option<(f32, f32)> {
+        let to = self.to?;
+        let Some(from) = self.from else { return Some(to) };
+        let e = ease((self.at.elapsed().as_secs_f32() / GHOST_GLIDE).min(1.), 0.2, 1., 0.3, 1.);
+        Some((from.0 + (to.0 - from.0) * e, from.1 + (to.1 - from.1) * e))
+    }
+}
+
+/// The spot `w` dragged to `origin` goes to, and whether it snaps there: free accounts always do,
+/// Full Premium only near it.
+fn snap_for(w: Widget, origin: (f32, f32), size: (f32, f32), area: (f32, f32), tier: Tier) -> (Spot, bool) {
+    let spot = Spot::nearest(origin, size, area, tier.corners_only() || w.big());
+    let at = layout::place_one(spot, size, area);
+    (spot, !layout::premium() || (at.0 - origin.0).hypot(at.1 - origin.1) < SNAP_NEAR)
 }
