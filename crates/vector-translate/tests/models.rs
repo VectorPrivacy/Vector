@@ -78,6 +78,18 @@ fn short_messages_lean_on_their_writer() {
     }
 }
 
+/// Japanese mixing kana and kanji, neither a majority alone, is named surely enough to be offered.
+#[test]
+fn mixed_kana_and_kanji_is_surely_japanese() {
+    let Some(path) = std::env::var_os("VECTOR_LID_MODEL") else { return };
+    let id = Identifier::from_bytes(&std::fs::read(path).unwrap()).unwrap();
+    let known = |l: &str| catalog::known(l);
+    for text in ["🐈‍⬛身内用コミュニティ制作中", "今日は東京で会議", "新しいゲーム作成中"] {
+        let got = detect_for(&id, text, None, false, None, &known);
+        assert!(matches!(&got, Detected::Lang(l, p) if l == "ja" && *p >= 0.9), "{text}: {got:?}");
+    }
+}
+
 /// Every misdetection someone reported, kept so it stays fixed.
 #[test]
 fn reported_lines_stay_told_right() {
