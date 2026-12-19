@@ -146,8 +146,8 @@ spawn_audit.rs 5
 stats.rs 2
 stored_event.rs 7
 streamable/mod.rs 9
-streamable/tests.rs 2
-streamable/write.rs 4
+streamable/tests.rs 3
+streamable/write.rs 6
 svg.rs 19
 synced_prefs.rs 14
 text_time.rs 2
