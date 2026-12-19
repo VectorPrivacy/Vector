@@ -882,7 +882,7 @@ mod search_ops;
 #[path = "ui_msgmenu.rs"]
 mod msgmenu_ops;
 #[path = "ui_translate.rs"]
-mod translate_ops;
+pub(crate) mod translate_ops;
 #[path = "ui_timeouts.rs"]
 mod timeouts_ops;
 #[path = "ui_secretguard.rs"]

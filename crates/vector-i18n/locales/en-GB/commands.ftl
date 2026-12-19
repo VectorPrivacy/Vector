@@ -28,6 +28,12 @@ command-coinflip = Flip a coin: heads or tails
 command-coinflip-heads = 🪙 Coin flip: **Heads**
 # Sent into the chat. ** makes the result bold.
 command-coinflip-tails = 🪙 Coin flip: **Tails**
+command-translate = Translate your message, then edit it before sending
+# The language argument of /translate. The examples are typed as they are, so keep them.
+command-translate-language = A language or its code, like “ja” or “German”
+command-translate-text = What to translate
+# $language is what the person typed in place of a language.
+command-translate-unknown = /translate: “{ $language }” isn't a language Vector can translate into
 
 ## When a command's arguments don't fit. $name is the argument's name.
 
