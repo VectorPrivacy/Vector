@@ -114,7 +114,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             && att.size <= media.auto_download.limit;
         if auto {
             media.auto_fired.insert(att.id.clone());
-            media.auto_queue.push((m.id.clone(), att.id.clone()));
+            media.auto_queue.push((ctx.chat.id.clone(), m.id.clone(), att.id.clone()));
         }
         let downloading =
             media.transfers.contains_key(&att.id) || media.started.contains(&att.id) || auto;
@@ -532,7 +532,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                 div()
                     .id(SharedString::from(format!("pic-{}", att.id)))
                     .relative()
-                    .when(!pending, |d| {
+                    .when(!pending && !ctx.overlay, |d| {
                         d.cursor_pointer().on_click(act(ctx, m, Act::View(open)))
                     })
                     .child(match media.live_of(&att.id) {

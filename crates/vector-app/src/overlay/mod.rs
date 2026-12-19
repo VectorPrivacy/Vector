@@ -4,6 +4,7 @@
 //! window today, any game window later) supplies a surface and a [`Game`]; nothing here knows
 //! which.
 
+mod compose;
 pub mod host;
 mod hub;
 mod hud;
@@ -109,6 +110,8 @@ pub struct Toast {
     pub body: SharedString,
     /// The chat it opens.
     pub chat: Option<String>,
+    /// The message it tells of, whose custom emoji its body draws.
+    pub msg: Option<String>,
     /// Shown even under Do Not Disturb: a DM or a mention.
     pub direct: bool,
     pub kind: ToastKind,
@@ -178,8 +181,6 @@ thread_local! {
     static APP: RefCell<Option<WeakEntity<crate::ui::VectorApp>>> = const { RefCell::new(None) };
     /// Every live overlay, for toasts.
     static LIVE: RefCell<Vec<WeakEntity<Overlay>>> = const { RefCell::new(Vec::new()) };
-    /// A text field in an open overlay has the keyboard: the summon key types there instead.
-    static TYPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The device's choices, shared by every overlay.
     static SAVED: RefCell<Option<Rc<RefCell<Saved>>>> = const { RefCell::new(None) };
 }
@@ -261,8 +262,8 @@ pub fn keys() -> [(Key, layout::Hotkey); 3] {
     let s = s.borrow();
     let pick = |v: &Option<String>, d: &str| v.as_deref().and_then(layout::Hotkey::parse).or_else(|| layout::Hotkey::parse(d)).unwrap_or_default();
     let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
-    // Shift+` is ~ on many layouts: while a field has the keyboard it types; Esc closes.
-    let summon = if TYPING.with(|t| t.get()) { none() } else { pick(&s.hotkey, "shift+Backquote") }; // i18n-exempt: key code
+    // The summon key closes from a focused field too, as the overlay's one way in and out.
+    let summon = pick(&s.hotkey, "shift+Backquote"); // i18n-exempt: key code
     // No replay here: the clip shortcut matches no key, so the game keeps it.
     let clip = if crate::capture::REPLAY { pick(&s.clip_key, "alt+F10") } else { none() }; // i18n-exempt: key code
     [(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, "alt+F12"))] // i18n-exempt: key code
@@ -292,12 +293,6 @@ pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
     true
 }
 
-fn set_typing(on: bool) {
-    if TYPING.with(|t| t.replace(on)) != on {
-        host::rebind();
-    }
-}
-
 static NEXT_TOAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub fn toast_key() -> u64 {
@@ -320,8 +315,15 @@ pub struct Overlay {
     pub(crate) open: bool,
     /// When the last open or close began.
     moved_at: Option<Instant>,
+    /// How far the opening had run when the overlay last closed: the close fades it as it stood.
+    entrance_at_close: f32,
     pub(crate) tab: Tab,
+    /// The tab just left, and when: its line shrinks as the new one's grows.
+    pub(crate) tab_from: Option<(Tab, Instant)>,
     pub(crate) status_open: bool,
+    /// The status editor's and the Premium card's last flip, for their pop in and out.
+    pub(crate) status_seen: Option<(bool, Instant)>,
+    pub(crate) lock_seen: Option<(bool, Instant)>,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
     pub(crate) selected: Option<Widget>,
@@ -333,12 +335,19 @@ pub struct Overlay {
     /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
     pub(crate) hovered: Option<String>,
     pub(crate) react_for: Option<String>,
+    /// When the reaction bar began opening out of its toolbar.
+    pub(crate) react_at: Option<Instant>,
+    /// A screenshot's shutter flash, from when it was taken.
+    pub(crate) flash_at: Option<Instant>,
+    /// The conversation's first loaded message: rows arriving above it are older history.
+    pub(crate) chat_first: Option<String>,
     pub(crate) composer: Entity<TextInput>,
     pub(crate) status_input: Entity<TextInput>,
     pub(crate) friend_query: Entity<TextInput>,
     /// Whether this game shows in your status, once read.
     pub(crate) playing_shown: Option<bool>,
     pub(crate) emoji_open: bool,
+    pub(crate) compose: compose::Compose,
     pub(crate) toasts: Vec<Toast>,
     pub(crate) hint: Option<Instant>,
     pub(crate) invited: HashSet<String>,
@@ -349,6 +358,8 @@ pub struct Overlay {
     pub(crate) chat_rows: usize,
     /// A dragged widget in Edit layout: which, where the pointer took it, and its offset.
     pub(crate) drag: Option<(Widget, gpui::Point<Pixels>, gpui::Point<Pixels>)>,
+    /// Where the dragged widget will land if let go now.
+    pub(crate) snap: Option<hud::Snap>,
     /// The game's area as last laid out.
     pub(crate) area: Size<Pixels>,
     /// A timed repaint is due by then.
@@ -364,7 +375,7 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(game: Game, cx: &mut Context<Self>) -> Self {
         let composer = cx.new(|cx| TextInput::localised(crate::t::composer_placeholder, cx).with_look(crate::scale::composer_look()).multiline(px(96.)).twemoji().decorated());
-        let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).max_chars(120));
+        let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).max_chars(120).twemoji());
         let friend_query = cx.new(|cx| TextInput::localised(crate::t::overlay_search_friends, cx));
         let mut subs = vec![
             cx.subscribe(&composer, |this: &mut Self, _, e: &crate::composer::SendText, cx| this.send(e.0.clone(), cx)),
@@ -391,8 +402,11 @@ impl Overlay {
             host: None,
             open: false,
             moved_at: None,
+            entrance_at_close: 10.,
             tab: Tab::Chats,
             status_open: false,
+            status_seen: None,
+            lock_seen: None,
             lock_open: false,
             editing: false,
             selected: None,
@@ -400,11 +414,16 @@ impl Overlay {
             replying: None,
             hovered: None,
             react_for: None,
+            react_at: None,
+            tab_from: None,
+            flash_at: None,
+            chat_first: None,
             composer,
             status_input,
             friend_query,
             playing_shown: None,
             emoji_open: false,
+            compose: compose::Compose::default(),
             toasts: Vec::new(),
             hint: first.then(Instant::now),
             invited: HashSet::new(),
@@ -414,6 +433,7 @@ impl Overlay {
             chat_list: gpui::ListState::new(0, gpui::ListAlignment::Bottom, px(400.)),
             chat_rows: 0,
             drag: None,
+            snap: None,
             area: Size::default(),
             wake: None,
             glows_armed: std::cell::Cell::new(false),
@@ -443,21 +463,24 @@ impl Overlay {
         if self.open == open {
             return;
         }
+        if !open {
+            self.entrance_at_close = self.since_open();
+        }
         self.open = open;
         self.moved_at = Some(Instant::now());
         self.status_open = false;
         self.lock_open = false;
         self.picker = false;
+        self.react_for = None;
         if !open {
+            self.hovered = None;
             self.editing = false;
             self.selected = None;
             self.drag = None;
-            set_typing(false);
+            self.close_picker(window, cx);
         } else if self.fields.is_empty() {
+            self.wire_composer(window, cx);
             for field in [self.composer.clone(), self.status_input.clone(), self.friend_query.clone()] {
-                let fh = field.focus_handle(cx);
-                self.fields.push(cx.on_focus(&fh, window, |o, _, _| set_typing(o.open)));
-                self.fields.push(cx.on_blur(&fh, window, |_, _, _| set_typing(false)));
                 // A field takes Esc for itself: here it closes what the field sits in.
                 let status = field == self.status_input;
                 self.fields.push(cx.subscribe_in(&field, window, move |o, _, _: &crate::composer::CancelInput, window, cx| {
@@ -466,7 +489,7 @@ impl Overlay {
                         window.focus(&o.focus, cx);
                         cx.notify();
                     } else {
-                        o.set_open(false, window, cx);
+                        o.act(Act::Close, window, cx);
                     }
                 }));
             }
@@ -524,26 +547,6 @@ impl Overlay {
         .detach();
     }
 
-    fn send(&mut self, text: String, cx: &mut Context<Self>) {
-        let Some(chat) = self.chat.clone() else { return };
-        if text.trim().is_empty() {
-            return;
-        }
-        let reply = self.replying.take().unwrap_or_default();
-        let live = app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live());
-        if live {
-            let rx = crate::backend::run(crate::backend::messaging::send(chat, text, reply, None, None));
-            cx.spawn(async move |_, _| {
-                if let Ok(Err(e)) = rx.await {
-                    log::warn!("overlay send failed: {e}");
-                }
-            })
-            .detach();
-        }
-        self.composer.update(cx, |c, cx| c.set_text("", cx));
-        cx.notify();
-    }
-
     fn on_act(&self, cx: &mut Context<Self>) -> OnAct {
         let me = cx.entity().downgrade();
         Rc::new(move |act, window, cx| {
@@ -555,11 +558,12 @@ impl Overlay {
         let saved = saved();
         match act {
             Act::Toggle => self.toggle(window, cx),
-            Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open => {
+            Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open || self.react_for.is_some() => {
                 self.status_open = false;
                 self.lock_open = false;
                 self.picker = false;
-                self.emoji_open = false;
+                self.close_picker(window, cx);
+                self.react_for = None;
             }
             Act::Close if self.editing => {
                 self.editing = false;
@@ -568,6 +572,9 @@ impl Overlay {
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Tab(t) => {
+                if t != self.tab {
+                    self.tab_from = Some((self.tab, Instant::now()));
+                }
                 self.tab = t;
                 self.status_open = false;
                 self.lock_open = false;
@@ -608,6 +615,9 @@ impl Overlay {
                 self.picker = false;
             }
             Act::Chat(c) => {
+                if self.chat.as_ref() != Some(&c) {
+                    self.clear_compose(window, cx);
+                }
                 self.chat = Some(c);
                 self.picker = false;
                 self.replying = None;
@@ -717,7 +727,7 @@ impl Overlay {
             }
             Act::Dismiss(key) => self.toasts.retain(|t| t.key != key),
             Act::Attach => self.attach(window, cx),
-            Act::QuickEmoji => self.emoji_open = !self.emoji_open,
+            Act::QuickEmoji => self.toggle_picker(window, cx),
             Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),
         }
         window.refresh();
@@ -756,22 +766,6 @@ impl Overlay {
     }
 
     /// A file from the system picker, sent to the open chat as the main composer sends one.
-    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(chat) = self.chat.clone() else { return };
-        let reply = self.replying.take().unwrap_or_default();
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None, filters: None });
-        cx.spawn(async move |_, _| {
-            let Ok(Ok(Some(paths))) = paths.await else { return };
-            for path in paths {
-                let rx = crate::backend::run(crate::backend::messaging::send_file(chat.clone(), reply.clone(), path, String::new(), true, false, None, None));
-                if let Ok(Err(e)) = rx.await {
-                    log::warn!("overlay attach failed: {e}");
-                }
-            }
-        })
-        .detach();
-    }
-
     /// The layout this game uses: its own, or every game's.
     pub(crate) fn layout(&self) -> Layout {
         saved().borrow().layout_for(&self.game.app_id).clone()
@@ -801,6 +795,8 @@ impl Overlay {
 
     fn shot(&mut self, cx: &mut Context<Self>) {
         let Some(host) = self.host.clone() else { return };
+        self.flash_at = Some(Instant::now());
+        cx.notify();
         let me = cx.entity().downgrade();
         let (tx, rx) = futures::channel::oneshot::channel();
         host.screenshot(
@@ -817,7 +813,7 @@ impl Overlay {
                     Some(p) => (crate::t::overlay_shot_saved(), SharedString::from(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
                     None => (crate::t::overlay_shot_failed(), SharedString::default()),
                 };
-                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, direct: true, kind: ToastKind::Shot, at: Instant::now() }, cx);
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind: ToastKind::Shot, at: Instant::now() }, cx);
             })
             .ok();
         })
@@ -834,7 +830,7 @@ impl Overlay {
                     Some((path, secs)) => (SharedString::from(format!("{} · {}", crate::t::overlay_clip_saved(), crate::t::overlay_secs(secs))), SharedString::from(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), ToastKind::Clip),
                     None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info),
                 };
-                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, direct: true, kind, at: Instant::now() }, cx);
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind, at: Instant::now() }, cx);
             })
             .ok();
         })
@@ -857,10 +853,14 @@ impl Overlay {
         (!open && t < 1.).then_some(t)
     }
 
-    /// Seconds since the open began: what each part's entrance is timed from.
+    /// Seconds since the open began: what each part's entrance is timed from. Closing, the
+    /// entrance holds where it stood.
     pub(crate) fn since_open(&self) -> f32 {
         if crate::motion::reduced() {
             return 10.;
+        }
+        if !self.open {
+            return self.entrance_at_close;
         }
         self.moved_at.map_or(10., |a| a.elapsed().as_secs_f32())
     }

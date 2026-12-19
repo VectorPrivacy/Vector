@@ -260,6 +260,9 @@ pub struct Ctx<'a> {
     pub forum: &'a crate::forum::RowCtx,
     /// Drawn in a game overlay: the hover bar keeps only React and Reply.
     pub overlay: bool,
+    /// The message whose toolbar has opened into quick reactions, how far it has opened
+    /// (0 to 1), and the reactions it offers.
+    pub quick: Option<(&'a str, f32, &'a [&'static str])>,
 }
 
 /// The open chat's message `id`.
@@ -718,7 +721,7 @@ fn row_shell(
                 .child(gutter)
                 .child(body)
                 // A phone has no hover: a hold opens the menu and a swipe replies instead.
-                .when((hovered && !cfg!(target_os = "android")) || ctx.picker == Some(m.id.as_str()), |d| {
+                .when((hovered && !cfg!(target_os = "android")) || ctx.picker == Some(m.id.as_str()) || ctx.quick.is_some_and(|q| q.0 == m.id), |d| {
                     d.children(toolbar(ctx, m, first))
                 }),
         )
@@ -1149,17 +1152,19 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                         act(&mid, Act::GifMenu(url.clone(), size, e.position), win, cx)
                     }
                 });
+                let viewer = !ctx.overlay;
                 col = col.child(
                     div()
                         .id(SharedString::from(format!("linked-{}-{i}", m.id)))
                         .relative()
                         .w(px(w))
                         .max_w_full()
-                        .cursor_pointer()
                         .when_some(menu, |d, menu| d.on_mouse_down(gpui::MouseButton::Right, menu))
-                        .on_click(move |_, win, cx| {
-                            cx.stop_propagation();
-                            on_act(&mid, Act::View(open.clone()), win, cx)
+                        .when(viewer, |d| {
+                            d.cursor_pointer().on_click(move |_, win, cx| {
+                                cx.stop_propagation();
+                                on_act(&mid, Act::View(open.clone()), win, cx)
+                            })
                         })
                         .child(match live {
                             Some(live) => div()
@@ -2242,6 +2247,9 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 
 /// `#dmsg-toolbar`: the hover actions at the row's top right (`_dmsgToolbarView`).
 fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
+    if let Some((_, k, emojis)) = ctx.quick.filter(|q| q.0 == m.id) {
+        return Some(quick_bar(ctx, m, first, k, emojis));
+    }
     // Icon, label (its tooltip), action, danger, dimmed.
     let mut acts: Vec<(&'static str, SharedString, Act, bool, bool)> = Vec::new();
     let community = ctx.store.community_of(&ctx.chat.id);
@@ -2348,6 +2356,73 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         return Some(gpui::deferred(root).with_priority(2).overlay().keep_clip().into_any_element());
     }
     Some(root.into_any_element())
+}
+
+/// The toolbar opened out into quick reactions: it widens from its own right edge as the
+/// reactions arrive, nearest first. A press anywhere else folds it away.
+fn quick_bar(ctx: &Ctx, m: &Message, first: bool, k: f32, emojis: &[&'static str]) -> AnyElement {
+    const BTN: f32 = 30.;
+    let lift = if first { 16. } else { 32. };
+    let n = emojis.len() as f32;
+    // The bar it opens out of: React and Reply.
+    let from = 2. * 26. + 2. + 10.;
+    let to = n * BTN + (n - 1.) * 2. + 10.;
+    let e = crate::kit::bezier(0.2, 1., 0.3, 1.)(k.clamp(0., 1.));
+    let (dismiss, id) = (ctx.on_act.clone(), m.id.clone());
+    let mut bar = div()
+        .id(SharedString::from(format!("{}-quick", m.id)))
+        .absolute()
+        .top(px(-lift))
+        .right(px(26.))
+        .w(px(from + (to - from) * e))
+        .flex()
+        .justify_end()
+        .gap(px(2.))
+        .p(px(4.))
+        .overflow_hidden()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(white_a(0.08))
+        .bg(c(0x1a1a1a))
+        .shadow(vec![gpui::BoxShadow {
+            color: ca(0, 0, 0, 0.5),
+            offset: gpui::point(px(0.), px(4.)),
+            blur_radius: px(14.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .block_mouse_except_scroll()
+        .on_mouse_down_out(move |_, w, cx| dismiss(&id, Act::React, w, cx));
+    for (i, emoji) in emojis.iter().enumerate() {
+        let nearer = emojis.len() - 1 - i;
+        let a = ((k - nearer as f32 * 0.05) / 0.45).clamp(0., 1.);
+        let (on, id, glyph, emoji) = (ctx.on_act.clone(), m.id.clone(), *emoji, emoji.to_string());
+        bar = bar.child(
+            div()
+                .id(i)
+                .flex_shrink_0()
+                .w(px(BTN))
+                .h(px(26.))
+                .rounded(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(18.))
+                .opacity(a)
+                .cursor_pointer()
+                .hover(|s| s.bg(white_a(0.08)))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(&id, Act::ReactWith(emoji.clone()), w, cx)
+                })
+                .child(glyph),
+        );
+    }
+    let root = div().absolute().top_0().right_0().child(bar);
+    if gpui::overlay_layer_enabled() {
+        return gpui::deferred(root).with_priority(2).overlay().keep_clip().into_any_element();
+    }
+    root.into_any_element()
 }
 
 /// `InviteCard.svelte`: a Community invite link as its Community, with Join (or Open, once in).

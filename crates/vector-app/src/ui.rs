@@ -57,7 +57,7 @@ fn clamp_list_w(want: f32, vw: f32, rail: f32) -> f32 {
 }
 const ROW_PITCH: f32 = 54.;
 /// The file a paste too long for one message travels as, and the one for typed words.
-const PASTED_TEXT: &str = "pasted_text.txt";
+pub(crate) const PASTED_TEXT: &str = "pasted_text.txt";
 const TYPED_TEXT: &str = "message.txt";
 
 type Shared = Rc<RefCell<Store>>;
@@ -458,6 +458,9 @@ pub struct VectorApp {
     game_joining: HashSet<String>,
     /// Chats the game overlay asked to load while another was open here.
     overlay_loaded: HashSet<String>,
+    /// An overlay chat's older history is loading; chats whose history has none left.
+    overlay_paging: bool,
+    overlay_history_done: HashSet<String>,
     /// The chat the game invite prompt floats over, while it's out.
     game_prompt: Option<SharedString>,
     /// When a press outside last closed the game prompt: that press must not reopen it.
@@ -983,17 +986,19 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::Picked(emoji, shift), window, cx| {
-                app.picked(emoji.clone(), *shift, window, cx)
+            |app, p, crate::picker::Picked(emoji, shift), window, cx| {
+                if !p.read(cx).for_overlay {
+                    app.picked(emoji.clone(), *shift, window, cx)
+                }
             },
         )
         .detach();
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, _: &crate::picker::Dismissed, window, cx| {
+            |app, p, _: &crate::picker::Dismissed, window, cx| {
                 // A crop or a menu the creator raised sits outside the panel.
-                if app.pack_crop.is_none() && app.menu.is_none() {
+                if !p.read(cx).for_overlay && app.pack_crop.is_none() && app.menu.is_none() {
                     app.close_picker(window, cx);
                 }
             },
@@ -1066,8 +1071,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedCustom(code, url, shift), window, cx| {
-                app.picked_custom(code.clone(), url.clone(), *shift, window, cx)
+            |app, p, crate::picker::PickedCustom(code, url, shift), window, cx| {
+                if !p.read(cx).for_overlay {
+                    app.picked_custom(code.clone(), url.clone(), *shift, window, cx)
+                }
             },
         )
         .detach();
@@ -1160,7 +1167,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedGif(url), window, cx| {
+            |app, p, crate::picker::PickedGif(url), window, cx| {
+                if p.read(cx).for_overlay {
+                    return;
+                }
                 let was_empty = app.input.read(cx).text().trim().is_empty();
                 app.input
                     .update(cx, |input, cx| input.insert_spaced(url, window, cx));
@@ -1174,7 +1184,10 @@ impl VectorApp {
         cx.subscribe_in(
             &emoji_picker,
             window,
-            |app, _, crate::picker::PickedText(face, shift, recents), window, cx| {
+            |app, p, crate::picker::PickedText(face, shift, recents), window, cx| {
+                if p.read(cx).for_overlay {
+                    return;
+                }
                 if app.live {
                     let recents = recents.clone();
                     let _ =
@@ -1486,6 +1499,8 @@ impl VectorApp {
             bot_form: None,
             game_joining: HashSet::new(),
             overlay_loaded: HashSet::new(),
+            overlay_paging: false,
+            overlay_history_done: HashSet::new(),
             game_prompt: None,
             game_prompt_dismissed: None,
             translations: Default::default(),
@@ -2381,13 +2396,12 @@ impl VectorApp {
                 while let Ok(Some(ev)) = events.try_next() {
                     held.push_back(ev);
                 }
-                if this
-                    .update_in(cx, |this, window, cx| this.on_events(&mut held, window, cx))
-                    .is_err()
-                {
+                let applied = this.update_in(cx, |this, window, cx| this.on_events(&mut held, window, cx));
+                if kit::update_ended(&applied) {
                     break;
                 }
-                // A sync's backlog is worked in slices, so frames and touches land between them.
+                // A sync's backlog is worked in slices, so frames and touches land between them;
+                // events refused mid-update wait in `held` for the next try.
                 if !held.is_empty() {
                     cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
                 }
@@ -2421,7 +2435,7 @@ impl VectorApp {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
                 let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
-                if this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx)).is_err() {
+                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx))) {
                     break;
                 }
             }
@@ -4703,6 +4717,7 @@ impl VectorApp {
                     title: text("title"),
                     body: text("body"),
                     chat: payload.get("chat").and_then(Value::as_str).map(str::to_string),
+                    msg: payload.get("msg").and_then(Value::as_str).map(str::to_string),
                     direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
                     kind: if payload.get("invite").and_then(Value::as_bool).unwrap_or(false) { crate::overlay::ToastKind::Invite } else { crate::overlay::ToastKind::Message },
                     at: web_time::Instant::now(),
@@ -6794,6 +6809,13 @@ impl VectorApp {
         .detach();
     }
 
+    /// The downloads rows asked for as they drew, in whichever window drew them.
+    pub(crate) fn start_downloads(&mut self, autos: Vec<(String, String, String)>, cx: &mut Context<Self>) {
+        for (chat, msg, att) in autos {
+            self.start_download_in(chat.into(), msg, att, true, cx);
+        }
+    }
+
     /// Fetch an attachment; its events paint the progress and the result.
     pub fn start_download(
         &mut self,
@@ -6805,6 +6827,18 @@ impl VectorApp {
         let Some(chat) = self.open.clone() else {
             return;
         };
+        self.start_download_in(chat, msg_id, att_id, auto, cx);
+    }
+
+    /// As [`Self::start_download`], for a message of `chat`, open here or not.
+    pub(crate) fn start_download_in(
+        &mut self,
+        chat: SharedString,
+        msg_id: String,
+        att_id: String,
+        auto: bool,
+        cx: &mut Context<Self>,
+    ) {
         // A tap on a streamable clip plays it from its host.
         if !auto
             && let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
@@ -12264,6 +12298,7 @@ impl VectorApp {
                     translations: &translations,
                     forum: &forum_rows,
                     overlay: false,
+                    quick: None,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });
@@ -12378,11 +12413,7 @@ impl VectorApp {
             if !autos.is_empty() {
                 let app = app_media.clone();
                 cx.defer(move |cx| {
-                    app.update(cx, |app, cx| {
-                        for (msg, att) in autos {
-                            app.start_download(msg, att, true, cx);
-                        }
-                    })
+                    app.update(cx, |app, cx| app.start_downloads(autos, cx))
                     .ok();
                 });
             }
@@ -15823,8 +15854,12 @@ impl VectorApp {
     /// A private command goes to its bot alone; its answer shows under the newest message, for
     /// this member only.
     pub(super) fn run_private_command(&mut self, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
-        use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
         let Some(chat) = self.open.as_ref().map(|c| c.to_string()) else { return };
+        self.run_private_command_in(chat, bot, name, args, cx);
+    }
+
+    pub(crate) fn run_private_command_in(&mut self, chat: String, bot: String, name: String, args: Vec<(String, String)>, cx: &mut Context<Self>) {
+        use vector_core::components::interaction::{Field, FieldValue, InteractionKind};
         let label = vector_core::bot_interface::command_text(&name, &args);
         let press = backend::botui::Press {
             chat,
@@ -20190,7 +20225,7 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(15)).await;
-                if this.update_in(cx, |this, window, cx| this.sweep_pictures(true, window, cx)).is_err() {
+                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.sweep_pictures(true, window, cx))) {
                     break;
                 }
             }

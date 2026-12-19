@@ -1,6 +1,7 @@
 //! The summoned hub: your profile in the middle, the tabs beside it, the open tab's panel below.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::Focusable;
@@ -11,7 +12,7 @@ use super::{Act, OnAct, Overlay, ReplayAct, Tab, Tier, ease, glass, keycap, phas
 use crate::t;
 use crate::theme::*;
 
-const QUICK: [&str; 8] = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👀"];
+pub(crate) const QUICK: [&str; 8] = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👀"];
 
 fn icon(path: &'static str, size: f32, color: Hsla) -> gpui::Svg {
     svg().path(path).size(px(size)).flex_shrink_0().text_color(color)
@@ -100,6 +101,11 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
 impl Overlay {
     pub(super) fn hub(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
+        let customs = app.read(cx).overlay_customs(cx);
+        for input in [self.composer.clone(), self.status_input.clone()] {
+            let customs = customs.clone();
+            input.update(cx, |i, cx| i.set_customs(customs, cx));
+        }
         let area = window.viewport_size();
         let (w, h) = (f32::from(area.width), f32::from(area.height));
         let e = self.since_open();
@@ -122,7 +128,7 @@ impl Overlay {
         });
         let avatar_v = ease(phase(e, 0., 0.5), 0.2, 1.5, 0.3, 1.);
         let me = self.me(me_el, ring, tier, avatar_v, on);
-        let tabs = self.tabs(tier, e, on, cx);
+        let tabs = self.tabs(tier, e, on, window, cx);
 
         let panel_v = ease(phase(e, 0.09, 0.42), 0.2, 1., 0.3, 1.);
         let body = self.body(tier, on, window, cx);
@@ -181,9 +187,10 @@ impl Overlay {
             }
             Tier::Compact => {
                 let pw = 880f32.min(w - 32.);
-                (112., pw, (h - 112. - 48.).max(200.), (w - pw) / 2.)
+                (112., pw, (h - 112. - 52.).max(200.), (w - pw) / 2.)
             }
-            Tier::Mini => (128., w - 16., (h - 128. - 36.).max(160.), 8.),
+            // The foot's hints and Edit layout sit under the panel, never over it.
+            Tier::Mini => (128., w - 16., (h - 128. - 52.).max(160.), 8.),
             Tier::Phone => (10., w - 98., h - 20., 88.),
         };
         let panel = gpui::zoom(
@@ -203,9 +210,19 @@ impl Overlay {
         .opacity(phase(e, 0.09, 0.2));
         let panel = div().absolute().top(px(top)).left(px(left)).w(px(pw)).h(px(ph.max(120.))).child(panel);
 
-        let status = self.status_open.then(|| self.status_menu(tier, manual, my_name, on, cx));
-        let lock = self.lock_open.then(|| self.lock_card(w, on, window, cx));
+        let status = pop(&mut self.status_seen, self.status_open, window).map(|(k, open)| {
+            let v = if open { ease(k, 0.2, 1.3, 0.4, 1.) } else { 1. - ease(k, 0.4, 0., 1., 1.) };
+            let el = gpui::zoom(self.status_menu(tier, manual, my_name, on, cx)).origin(0.5, 0.).scale(0.92 + 0.08 * v).shift(0., -10. * (1. - v)).opacity(if open { (k * 2.5).min(1.) } else { v });
+            gpui::pass_through(el, !open).into_any_element()
+        });
+        let lock = pop(&mut self.lock_seen, self.lock_open, window).map(|(k, open)| {
+            let v = if open { ease(k, 0.2, 1.2, 0.4, 1.) } else { 1. - ease(k, 0.4, 0., 1., 1.) };
+            let el = gpui::zoom(self.lock_card(w, on, window, cx)).scale(0.95 + 0.05 * v).opacity(if open { (k * 2.5).min(1.) } else { v });
+            gpui::pass_through(el, !open).into_any_element()
+        });
         let footer = (tier != Tier::Phone).then(|| self.footer(tier, on).opacity(footer_a));
+        let flash = self.flash(window);
+        let notice = self.notice(tier, on, window, cx);
 
         gpui::zoom(
             div()
@@ -216,12 +233,71 @@ impl Overlay {
                 .child(panel)
                 .child(nav)
                 .children(footer)
+                .children(notice)
                 .children(status)
-                .children(lock),
+                .children(lock)
+                .children(self.staged_editor())
+                .children(flash),
         )
         .scale(if self.closing().is_some() { 0.985 + 0.015 * fade } else { 1. })
         .opacity(fade)
         .into_any_element()
+    }
+
+    /// The shutter: a white wash that fades as the screenshot is taken.
+    fn flash(&mut self, window: &mut Window) -> Option<AnyElement> {
+        let age = self.flash_at?.elapsed().as_secs_f32();
+        if age >= 0.32 || crate::motion::reduced() {
+            self.flash_at = None;
+            return None;
+        }
+        window.request_animation_frame();
+        let a = 0.3 * (1. - age / 0.32).powi(2);
+        Some(div().absolute().inset_0().bg(ca(255, 255, 255, a)).into_any_element())
+    }
+
+    /// The newest capture result, over the hub's foot: the closed HUD's toasts are hidden while it is open.
+    fn notice(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info))?.clone();
+        let age = toast.at.elapsed().as_secs_f32();
+        let left = super::TOAST_FOR.as_secs_f32() - age;
+        if left <= 0. {
+            return None;
+        }
+        if age < 0.5 || left < 0.2 {
+            window.request_animation_frame();
+        } else {
+            self.wake_in(Duration::from_secs_f32(left - 0.2), cx);
+        }
+        let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
+        let v_out = (left / 0.2).clamp(0., 1.);
+        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
+        let key = toast.key;
+        let on = on.clone();
+        let bottom = if tier == Tier::Phone { 20. } else { 64. };
+        Some(
+            div()
+                .absolute()
+                .bottom(px(bottom))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    gpui::zoom(
+                        div()
+                            .id(("overlay-notice", key as usize))
+                            .occlude()
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(move |_, w, cx| on(Act::Dismiss(key), w, cx))
+                            .child(card),
+                    )
+                    .shift(0., 24. * (1. - v_in))
+                    .opacity(v_in.min(1.)),
+                )
+                .into_any_element(),
+        )
     }
 
     /// Your avatar, ringed in your status: the quick status editor's door.
@@ -260,7 +336,7 @@ impl Overlay {
     }
 
     /// The tabs: tiles in Full, icon tiles in Compact, a strip in Mini, a rail on a phone.
-    fn tabs(&self, tier: Tier, e: f32, on: &OnAct, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
+    fn tabs(&mut self, tier: Tier, e: f32, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
         let app = super::app().and_then(|a| a.upgrade());
         let (unread, in_call) = app.map_or((false, false), |a| {
             let a = a.read(cx);
@@ -272,28 +348,60 @@ impl Overlay {
             tabs.push(Tab::Invite);
         }
         tabs.push(Tab::Capture);
-        let n = tabs.len();
+        // The selection line: grows out of its middle once the tile has landed, and on a switch
+        // the old one shrinks away as the new one grows in.
+        let switched = match self.tab_from {
+            Some((from, at)) if !crate::motion::reduced() => {
+                let s = at.elapsed().as_secs_f32();
+                if s < 0.42 {
+                    Some((from, s))
+                } else {
+                    self.tab_from = None;
+                    None
+                }
+            }
+            _ => None,
+        };
+        let grow = ease(phase(e, 0.24, 0.34), 0.3, 1.45, 0.5, 1.);
+        if switched.is_some() || (grow < 1. && self.closing().is_none()) {
+            window.request_animation_frame();
+        }
+        let level_of = |tab: Tab| -> f32 {
+            match switched {
+                Some((from, s)) if from == tab => 1. - ease(phase(s, 0., 0.18), 0.4, 0., 1., 1.),
+                Some((_, s)) if tab == self.tab => ease(phase(s, 0.08, 0.34), 0.3, 1.45, 0.5, 1.) * grow,
+                _ if tab == self.tab => grow,
+                _ => 0.,
+            }
+        };
         tabs.into_iter()
             .enumerate()
             .map(|(i, tab)| {
                 let sel = self.tab == tab;
+                let level = level_of(tab);
+                let lit_k = level.clamp(0., 1.);
                 let lit = match tab {
                     Tab::Chats => unread,
                     Tab::Voice => in_call,
                     _ => false,
                 };
                 let fg = if sel { c(0xffffff) } else { c(0xcfcfcf) };
+                let line = |bottom: f32, mid: f32, full: f32, glow: bool| {
+                    let w = (full * level).max(0.);
+                    div()
+                        .absolute()
+                        .bottom(px(bottom))
+                        .left(px(mid - w / 2.))
+                        .w(px(w))
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(c(ACCENT))
+                        .opacity((level * 2.5).min(1.))
+                        .when(glow, |d| d.shadow(vec![gpui::BoxShadow { color: ta(ACCENT, 0.6 * lit_k), offset: gpui::point(px(0.), px(0.)), blur_radius: px(10.), spread_radius: px(0.), inset: false }]))
+                };
                 let el: AnyElement = match tier {
                     Tier::Full => {
-                        let bar = div()
-                            .absolute()
-                            .bottom(px(9.))
-                            .left(px(45.))
-                            .w(px(28.))
-                            .h(px(3.))
-                            .rounded_full()
-                            .bg(c(ACCENT))
-                            .shadow(vec![gpui::BoxShadow { color: ta(ACCENT, 0.6), offset: gpui::point(px(0.), px(0.)), blur_radius: px(10.), spread_radius: px(0.), inset: false }]);
+                        let bar = line(9., 59., 28., true);
                         glass(div(), 20.)
                             .id(SharedString::from(format!("overlay-tab-{i}")))
                             .relative()
@@ -305,13 +413,13 @@ impl Overlay {
                             .justify_center()
                             .gap(px(8.))
                             .cursor_pointer()
-                            .when(sel, |d| d.border_color(white_a(0.16)))
+                            .when(lit_k > 0., |d| d.border_color(white_a(0.085 + 0.075 * lit_k)))
                             .hover(|d| d.border_color(white_a(0.14)))
                             .occlude()
                             .on_click(click(on, Act::Tab(tab)))
                             .child(icon(tab.icon(), 20., fg))
                             .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(fg).child(tab.label()))
-                            .when(sel, |d| d.child(bar))
+                            .when(level > 0., |d| d.child(bar))
                             .when(lit && !sel, |d| d.child(div().absolute().top(px(12.)).right(px(14.)).size(px(8.)).rounded_full().bg(c(ACCENT))))
                             .into_any_element()
                     }
@@ -323,12 +431,12 @@ impl Overlay {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .when(sel, |d| d.border_color(white_a(0.18)))
+                        .when(lit_k > 0., |d| d.border_color(white_a(0.085 + 0.095 * lit_k)))
                         .occlude()
-                            .on_click(click(on, Act::Tab(tab)))
+                        .on_click(click(on, Act::Tab(tab)))
                         .tooltip(crate::kit::tooltip(tab.label()))
                         .child(icon(tab.icon(), 20., fg))
-                        .when(sel, |d| d.child(div().absolute().bottom(px(6.)).left(px(20.)).w(px(16.)).h(px(3.)).rounded_full().bg(c(ACCENT))))
+                        .when(level > 0., |d| d.child(line(6., 28., 16., false)))
                         .when(lit && !sel, |d| d.child(div().absolute().top(px(8.)).right(px(8.)).size(px(7.)).rounded_full().bg(c(ACCENT))))
                         .into_any_element(),
                     Tier::Mini | Tier::Phone => {
@@ -343,7 +451,7 @@ impl Overlay {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .when(sel, |d| d.bg(white_a(0.12)))
+                            .when(lit_k > 0., |d| d.bg(white_a(0.12 * lit_k)))
                             .when(!sel, |d| d.hover(|d| d.bg(white_a(0.06))))
                             .occlude()
                             .on_click(click(on, Act::Tab(tab)))
@@ -361,7 +469,6 @@ impl Overlay {
                     Tier::Full | Tier::Compact => gpui::zoom(el).shift(dir * 46. * (1. - v), 0.).scale(0.5 + 0.5 * v).opacity((v * 2.).min(1.)).into_any_element(),
                     _ => gpui::zoom(el).opacity(phase(e, 0.03 * i as f32, 0.2)).into_any_element(),
                 };
-                let _ = n;
                 (el, tab)
             })
             .collect()
@@ -387,7 +494,7 @@ impl Overlay {
             }
             Tab::Chats => self.chats(tier, on, window, cx),
             Tab::Invite => self.invite(tier, on, cx),
-            Tab::Capture => self.capture(tier, on),
+            Tab::Capture => self.capture(tier, on, cx),
         }
     }
 
@@ -447,7 +554,7 @@ impl Overlay {
             } else {
                 a.store_ref().community(&self.space).map(|c| SharedString::from(c.name.clone())).unwrap_or_default()
             };
-            row.child(div().w(px(46.)).flex_shrink_0().pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(a.overlay_spaces(&self.space, on)))
+            row.child(div().w(px(54.)).flex_shrink_0().pl(px(8.)).pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(a.overlay_spaces(&self.space, on)))
                 .child(
                     div()
                         .w(px(214.))
@@ -467,7 +574,7 @@ impl Overlay {
     }
 
     /// The conversation: its header, the timeline's own rows, and the gray composer.
-    fn conversation(&mut self, chat: Option<&str>, tier: Tier, on: &OnAct, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn conversation(&mut self, chat: Option<&str>, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let Some(chat) = chat.map(str::to_string) else {
             return div()
@@ -484,14 +591,33 @@ impl Overlay {
                 .into_any_element();
         };
         let (glyph, name, sub, _) = app.read(cx).overlay_chat_head(&chat);
-        let len = app.read(cx).overlay_chat_len(&chat);
-        if len != self.chat_rows {
-            if self.chat_rows == 0 || len < self.chat_rows {
-                self.chat_list.reset(len);
-            } else {
-                self.chat_list.splice(self.chat_rows..self.chat_rows, len - self.chat_rows);
+        let (len, first, kept_at) = app.read(cx).overlay_chat_span(&chat, self.chat_first.as_deref());
+        if len != self.chat_rows || first != self.chat_first {
+            match kept_at {
+                // Older history came in above, newer messages below: the rows in view stay put.
+                Some(above) if self.chat_rows > 0 && above + self.chat_rows <= len => {
+                    self.chat_list.splice(0..0, above);
+                    self.chat_list.splice(above + self.chat_rows..above + self.chat_rows, len - above - self.chat_rows);
+                }
+                _ => {
+                    self.chat_list.reset(len);
+                    let (me, chat) = (cx.entity().downgrade(), chat.clone());
+                    // Near the top, the next page of history loads in.
+                    self.chat_list.set_scroll_handler(move |e, _, cx| {
+                        if e.visible_range.start < 4 && e.count > 0 {
+                            let chat = chat.clone();
+                            me.update(cx, |_, cx| {
+                                if let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                                    app.update(cx, |a, cx| a.overlay_load_older(chat, cx));
+                                }
+                            })
+                            .ok();
+                        }
+                    });
+                }
             }
             self.chat_rows = len;
+            self.chat_first = first;
         }
         let folded = tier != Tier::Full;
         let head = div()
@@ -525,14 +651,23 @@ impl Overlay {
         };
         let hovered = self.hovered.clone();
         let replying = self.replying.clone();
+        // The reaction bar opens out of the row's own toolbar.
+        let quick = self.react_for.clone().map(|id| {
+            let k = if crate::motion::reduced() { 1. } else { self.react_at.map_or(1., |a| (a.elapsed().as_secs_f32() / 0.26).min(1.)) };
+            if k < 1. {
+                window.request_animation_frame();
+            }
+            (id, k)
+        });
         let width = f32::from(self.chat_list.viewport_bounds().size.width).max(260.);
         let scale = crate::scale::chat() as f32 / 100.;
         let rows = gpui::list(self.chat_list.clone(), {
             let app = app.clone();
             let chat = chat.clone();
             move |ix, _, cx| {
+                let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
                 app.read(cx)
-                    .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), scale, width)
+                    .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, scale, width)
                     .unwrap_or_else(|| div().into_any_element())
             }
         })
@@ -540,6 +675,14 @@ impl Overlay {
         .min_h_0();
         let (media, live) = app.read(cx).overlay_media();
         crate::media::pump(&media, me, live, cx);
+        // The main window may not draw while the game covers it: its rows' downloads start here.
+        let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
+        if !autos.is_empty() {
+            let app = app.downgrade();
+            cx.defer(move |cx| {
+                app.update(cx, |a, cx| a.start_downloads(autos, cx)).ok();
+            });
+        }
         let reply_bar = self.replying.as_ref().map(|id| {
             let who = app.read(cx).store_ref().chat(&chat).and_then(|c| c.messages.iter().find(|m| &m.id == id).map(|m| (m.npub.clone(), m.mine, crate::kit::one_line(&m.content).into_owned())));
             let (author, text) = match who {
@@ -567,7 +710,6 @@ impl Overlay {
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .child(div().id("overlay-reply-cancel").cursor_pointer().on_click(click(on, Act::Reply(None))).child(icon("icons/x.svg", 14., white_a(0.6))))
         });
-        let react = self.react_for.clone().map(|id| self.quick_react(&chat, &id, on));
         div()
             .relative()
             .flex_1()
@@ -576,9 +718,8 @@ impl Overlay {
             .flex_col()
             .child(head)
             .child(rows)
-            .children(react)
             .children(reply_bar)
-            .child(self.composer_bar(on))
+            .child(self.composer_bar(on, window, cx))
             .into_any_element()
     }
 
@@ -599,7 +740,17 @@ impl Overlay {
             }
             T::React => {
                 self.react_for = if self.react_for.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+                self.react_at = Some(std::time::Instant::now());
                 cx.notify();
+            }
+            // Pictures stay in the overlay: the viewer would open in the main window, behind the game.
+            T::View(_) => {}
+            T::ReactWith(e) => {
+                self.react_for = None;
+                cx.notify();
+                if let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_row_act(&chat, id, T::ReactWith(e), window, cx));
+                }
             }
             other => {
                 if let Some(app) = super::app().and_then(|a| a.upgrade()) {
@@ -609,95 +760,77 @@ impl Overlay {
         }
     }
 
-    /// The quick reactions over the conversation: one tap reacts.
-    fn quick_react(&self, chat: &str, id: &str, on: &OnAct) -> AnyElement {
-        let _ = on;
-        let me = super::app();
-        glass(div(), 14.)
-            .absolute()
-            .bottom(px(70.))
-            .left(px(14.))
-            .p(px(5.))
+    /// The composer in the overlay's gray: the main one's field, icons and type, no gradient edge.
+    /// Waiting files sit over the field as tiles; `/` lists commands above it; a command with
+    /// arguments trades the field for its pills.
+    fn composer_bar(&mut self, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tray = self.staged_tray(window, cx);
+        let popup = self.command_popup(window, cx);
+        let form = self.command_form(cx);
+        let picker = self.picker_view(window, cx);
+        self.commands_landed(cx);
+        let emoji_on = on.clone();
+        let (strip, form) = form.map_or((None, None), |(s, f)| (Some(s), Some(f)));
+        let row = div()
             .flex()
-            .gap(px(2.))
-            .children(QUICK.iter().enumerate().map(|(i, e)| {
-                let (chat, id, me) = (chat.to_string(), id.to_string(), me.clone());
+            .items_end()
+            .child(
                 div()
-                    .id(("overlay-quick", i))
-                    .size(px(34.))
-                    .rounded(px(9.))
+                    .id("overlay-attach")
+                    .w(px(40.))
+                    .h(px(42.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(19.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(white_a(0.1)))
-                    .on_click(move |_, _, cx| {
-                        if let Some(app) = me.as_ref().and_then(|a| a.upgrade()) {
-                            let (chat, id, e) = (chat.clone(), id.clone(), e.to_string());
-                            app.update(cx, |a, cx| a.react_in(chat.into(), id, e, None, cx));
-                        }
-                    })
-                    .child(*e)
-            }))
-            .into_any_element()
-    }
-
-    /// The composer in the overlay's gray: the main one's field, icons and type, no gradient edge.
-    fn composer_bar(&self, on: &OnAct) -> AnyElement {
-        let emoji_on = on.clone();
-        div()
-            .p(px(14.))
-            .pt(px(8.))
+                    .on_click(click(on, Act::Attach))
+                    .tooltip(crate::kit::tooltip(t::composer_attach_file()))
+                    .child(icon("icons/plus.svg", 20., c(ICON_MUTED))),
+            )
+            .child(match form {
+                Some(form) => div().flex_1().min_w_0().child(form),
+                None => div().flex_1().min_w_0().py(px(11.)).pr(px(6.)).child(self.composer.clone()),
+            })
             .child(
                 div()
-                    .min_h(px(44.))
-                    .rounded(px(14.))
-                    .bg(ca(0, 0, 0, 0.35))
-                    .border_1()
-                    .border_color(white_a(0.08))
+                    .id("overlay-emoji")
+                    .w(px(36.))
+                    .h(px(42.))
                     .flex()
-                    .items_end()
-                    .child(
-                        div()
-                            .id("overlay-attach")
-                            .w(px(40.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(click(on, Act::Attach))
-                            .tooltip(crate::kit::tooltip(t::composer_attach_file()))
-                            .child(icon("icons/plus.svg", 20., c(ICON_MUTED))),
-                    )
-                    .child(div().flex_1().min_w_0().py(px(11.)).pr(px(6.)).child(self.composer.clone()))
-                    .child(
-                        div()
-                            .id("overlay-emoji")
-                            .w(px(36.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(move |_, w, cx| emoji_on(Act::QuickEmoji, w, cx))
-                            .child(icon("icons/smile-face.svg", 21., c(ICON_MUTED))),
-                    )
-                    .child(
-                        div()
-                            .id("overlay-send")
-                            .w(px(40.))
-                            .h(px(42.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_click(click(on, Act::Send))
-                            .child(icon("icons/send.svg", 19., c(PRIMARY))),
-                    ),
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .aria_label(t::composer_emoji())
+                    .on_click(move |_, w, cx| emoji_on(Act::QuickEmoji, w, cx))
+                    .child(icon(if self.emoji_open { "icons/wink-face.svg" } else { "icons/smile-face.svg" }, 21., c(ICON_MUTED))),
             )
-            .into_any_element()
+            .child(
+                div()
+                    .id("overlay-send")
+                    .w(px(40.))
+                    .h(px(42.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_click(click(on, Act::Send))
+                    .child(icon("icons/send.svg", 19., c(PRIMARY))),
+            );
+        let boxed = div()
+            .relative()
+            .min_h(px(44.))
+            .rounded(px(14.))
+            .bg(ca(0, 0, 0, 0.35))
+            .border_1()
+            .border_color(white_a(0.08))
+            .flex()
+            .flex_col()
+            .children(tray.map(|t| div().px(px(6.)).pt(px(4.)).child(t)))
+            .children(strip.map(|s| div().px(px(12.)).pt(px(8.)).flex().items_center().child(s)))
+            .child(row)
+            .children(popup.map(|p| gpui::deferred(div().absolute().bottom_full().left_0().right_0().mb(px(6.)).child(p)).with_priority(2)))
+            .children(picker.map(|p| gpui::deferred(div().absolute().bottom_full().right_0().pb(px(10.)).child(p)).with_priority(3)));
+        div().p(px(14.)).pt(px(8.)).child(boxed).into_any_element()
     }
 
     /// Compact and Mini: the rail and channels folded into one sheet under the header.
@@ -854,10 +987,21 @@ impl Overlay {
             .into_any_element()
     }
 
-    fn capture(&self, tier: Tier, on: &OnAct) -> AnyElement {
+    fn capture(&mut self, tier: Tier, on: &OnAct, cx: &mut Context<Self>) -> AnyElement {
         let pad = if tier == Tier::Full { 22. } else { 14. };
         let replay = super::saved().borrow().replay.clone();
         let live = crate::capture::recording(&self.game.label);
+        // What a clip would hold now: counts up from switching on, to the length chosen.
+        let held = crate::capture::held(&self.game.label).map(|d| d.as_secs_f32());
+        let shown = match held {
+            Some(h) if replay.on => {
+                if h < replay.secs as f32 {
+                    self.wake_in(Duration::from_secs_f32(1. - h.fract()), cx);
+                }
+                (h as u32).clamp(1, replay.secs)
+            }
+            _ => replay.secs,
+        };
         let caps = |keys: Vec<SharedString>| div().flex().gap(px(4.)).children(keys.into_iter().map(keycap));
         let big = div()
             .id("overlay-clip")
@@ -888,7 +1032,7 @@ impl Overlay {
                             .bg(c(0xff3b4a))
                             .when(live, |d| d.shadow(vec![gpui::BoxShadow { color: ca(255, 59, 74, 0.7), offset: gpui::point(px(0.), px(0.)), blur_radius: px(12.), spread_radius: px(0.), inset: false }])),
                     )
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_clip_last(clip_len(replay.secs).as_ref()))),
+                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_clip_last(clip_len(shown).as_ref()))),
             )
             .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(white_a(0.5)).child(if replay.on { t::overlay_clip_ready() } else { t::overlay_clip_off() })).child(caps(super::key_caps(super::Key::Clip))));
         let shot = div()
@@ -1098,4 +1242,30 @@ impl Overlay {
 /// "30 s", "2 min": a clip length as the choices read.
 pub(crate) fn clip_len(secs: u32) -> SharedString {
     if secs < 60 { t::overlay_secs(secs) } else { t::overlay_mins(secs / 60) }
+}
+
+/// How far a popover's last open or close has run, and which it was; `None` once it is shut.
+/// It notes each flip itself, so every way in or out animates.
+fn pop(seen: &mut Option<(bool, std::time::Instant)>, open: bool, window: &mut Window) -> Option<(f32, bool)> {
+    let now = std::time::Instant::now();
+    let at = match *seen {
+        Some((was, at)) if was == open => at,
+        None if !open => {
+            *seen = Some((false, now - Duration::from_secs(1)));
+            return None;
+        }
+        _ => {
+            *seen = Some((open, now));
+            now
+        }
+    };
+    let dur = if open { 0.24 } else { 0.14 };
+    let k = if crate::motion::reduced() { 1. } else { (at.elapsed().as_secs_f32() / dur).min(1.) };
+    if !open && k >= 1. {
+        return None;
+    }
+    if k < 1. {
+        window.request_animation_frame();
+    }
+    Some((k, open))
 }

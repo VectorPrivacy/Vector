@@ -31,6 +31,9 @@ pub mod overlay;
 #[path = "overlay_win.rs"]
 pub mod overlay;
 
+#[cfg(windows)]
+mod capture_win;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 

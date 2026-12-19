@@ -122,6 +122,12 @@ impl std::fmt::Debug for AppBorrowError {
 
 impl std::error::Error for AppBorrowError {}
 
+/// Whether `error` is an update refused because the app was mid-update: a task polled from a
+/// nested run loop (a native window closing, a modal). The same update can succeed once it returns.
+pub fn is_app_busy(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<AppBorrowError>().is_some()
+}
+
 impl AppCell {
     #[doc(hidden)]
     #[track_caller]

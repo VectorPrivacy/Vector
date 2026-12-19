@@ -26,6 +26,18 @@ pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, _deadline:
     rx.try_recv().ok().flatten()
 }
 
+/// Whether a window-bound task's update failed for good: its window or app is gone, not merely
+/// mid-update while a nested run loop polled the task. A busy refusal is logged once.
+pub fn update_ended<T>(r: &anyhow::Result<T>) -> bool {
+    let Err(e) = r else { return false };
+    if !gpui::is_app_busy(e) {
+        return true;
+    }
+    static SEEN: std::sync::Once = std::sync::Once::new();
+    SEEN.call_once(|| log::warn!("[ui] update deferred, app mid-update: {e}"));
+    false
+}
+
 /// CSS `font-variant-numeric: tabular-nums`: every digit as wide as the others.
 pub fn tabular() -> gpui::FontFeatures {
     static TNUM: std::sync::LazyLock<gpui::FontFeatures> =

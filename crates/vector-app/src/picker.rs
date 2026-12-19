@@ -397,6 +397,8 @@ pub struct EmojiPicker {
     pub reaction: bool,
     /// The status dialog's panel: emoji and kaomoji only.
     pub no_gifs: bool,
+    /// Opened over a game: its picks go to the game overlay's composer, not the window's.
+    pub for_overlay: bool,
     kaomoji_list: ScrollHandle,
     kaomoji_strip: ScrollHandle,
     /// The category the kaomoji list is scrolled to.
@@ -485,6 +487,7 @@ impl EmojiPicker {
             mode: Mode::Emoji,
             reaction: false,
             no_gifs: false,
+            for_overlay: false,
             cols: COLS,
             kaomoji_list: ScrollHandle::new(),
             kaomoji_strip: ScrollHandle::new(),
@@ -516,6 +519,7 @@ impl EmojiPicker {
     ) {
         self.reaction = reaction;
         self.no_gifs = false;
+        self.for_overlay = false;
         self.set_mode(Mode::Emoji, cx);
         self.used = Rc::new(used);
         self.search.update(cx, |s, cx| s.clear(window, cx));
