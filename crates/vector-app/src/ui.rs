@@ -2396,13 +2396,12 @@ impl VectorApp {
                 while let Ok(Some(ev)) = events.try_next() {
                     held.push_back(ev);
                 }
-                if this
-                    .update_in(cx, |this, window, cx| this.on_events(&mut held, window, cx))
-                    .is_err()
-                {
+                let applied = this.update_in(cx, |this, window, cx| this.on_events(&mut held, window, cx));
+                if kit::update_ended(&applied) {
                     break;
                 }
-                // A sync's backlog is worked in slices, so frames and touches land between them.
+                // A sync's backlog is worked in slices, so frames and touches land between them;
+                // events refused mid-update wait in `held` for the next try.
                 if !held.is_empty() {
                     cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
                 }
@@ -2436,7 +2435,7 @@ impl VectorApp {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
                 let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
-                if this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx)).is_err() {
+                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx))) {
                     break;
                 }
             }
@@ -20226,7 +20225,7 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(15)).await;
-                if this.update_in(cx, |this, window, cx| this.sweep_pictures(true, window, cx)).is_err() {
+                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.sweep_pictures(true, window, cx))) {
                     break;
                 }
             }
