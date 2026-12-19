@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3076 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3106 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 57
 blossom_capabilities.rs 17
@@ -128,6 +128,7 @@ pinned_chats.rs 6
 polls.rs 1
 presence/delegate.rs 1
 presence/reseed.rs 3
+presence/steam.rs 27
 presence/wire.rs 1
 profile/mod.rs 1
 profile/sync.rs 10

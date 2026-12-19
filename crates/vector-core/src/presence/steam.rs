@@ -116,6 +116,16 @@ pub struct StoreInfo {
     /// 600x900.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portrait: Option<String>,
+    /// The store's app type: 0 game, 1 demo, 2 mod, 6 software, 11 music…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<u8>,
+}
+
+impl StoreInfo {
+    /// Whether a library lists it among games: soundtracks and software stay out.
+    pub fn is_game(&self) -> bool {
+        self.kind.is_none_or(|k| matches!(k, 0..=2))
+    }
 }
 
 /// Parses a GetItems answer. Items Steam doesn't know (`success` not 1) are left out.
@@ -138,6 +148,7 @@ pub fn parse_items(v: &serde_json::Value) -> Vec<StoreInfo> {
                 icon: assets.and_then(|a| a.get("community_icon")).and_then(|h| h.as_str()).and_then(|h| icon_url(app, h)),
                 header: asset("header"),
                 portrait: asset("library_capsule"),
+                kind: i.get("type").and_then(|t| t.as_u64()).and_then(|t| u8::try_from(t).ok()),
             })
         })
         .collect()
@@ -719,12 +730,12 @@ mod tests {
     #[test]
     fn store_items_parse_into_checked_urls() {
         let v: serde_json::Value = serde_json::from_str(r#"{"response":{"store_items":[
-            {"item_type":0,"id":730,"success":1,"name":"Counter-Strike 2","appid":730,"assets":{
+            {"item_type":0,"type":0,"id":730,"success":1,"name":"Counter-Strike 2","appid":730,"assets":{
                 "header":"162664aa5da85f418105350c5d67ca565f6c3713/header.jpg",
                 "library_capsule":"library_600x900.jpg",
                 "community_icon":"8dbc71957312bbd3baea65848b545be9eae2a355"}},
             {"id":1,"success":42},
-            {"id":5,"success":1,"name":"Evil","appid":5,"assets":{"header":"../../x.jpg","community_icon":"zz"}}
+            {"id":5,"type":11,"success":1,"name":"Evil","appid":5,"assets":{"header":"../../x.jpg","community_icon":"zz"}}
         ]}}"#).unwrap();
         let items = parse_items(&v);
         assert_eq!(items.len(), 2);
@@ -739,6 +750,7 @@ mod tests {
         );
         assert!(items.iter().all(|i| [&i.icon, &i.header, &i.portrait].iter().all(|u| u.as_deref().is_none_or(art_ok))));
         assert_eq!((items[1].icon.as_ref(), items[1].header.as_ref()), (None, None), "hostile paths dropped");
+        assert!(items[0].is_game() && !items[1].is_game(), "soundtracks aren't games");
         assert!(items_url(&[730, 10]).starts_with("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json="));
     }
 

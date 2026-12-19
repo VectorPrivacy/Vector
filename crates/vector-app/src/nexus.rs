@@ -449,11 +449,16 @@ impl Nexus {
     /// The filter in force: none while only one kind of game is installed.
     fn lib_kind(&self) -> LibFilter {
         let vector = self.apps.iter().any(is_installed);
-        if vector && !self.steam.is_empty() { self.lib_filter } else { LibFilter::All }
+        if vector && self.steam_games().next().is_some() { self.lib_filter } else { LibFilter::All }
+    }
+
+    /// Installed Steam apps the store calls games: soundtracks and software stay out.
+    fn steam_games(&self) -> impl Iterator<Item = &SteamApp> {
+        self.steam.iter().filter(|s| crate::backend::steamapps::is_game(s.app))
     }
 
     fn library_count(&self) -> usize {
-        self.apps.iter().filter(|a| is_installed(a)).count() + self.steam.len()
+        self.apps.iter().filter(|a| is_installed(a)).count() + self.steam_games().count()
     }
 
     pub fn shows(&self, app: &MarketplaceApp) -> bool {
@@ -1810,11 +1815,11 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
     let g = if n.device.touch && !n.device.keys { "touch" } else { "keyboard" };
     let library = matches!(n.view, View::Library);
     let steam: Vec<&SteamApp> = if library && n.lib_kind() != LibFilter::Vector {
-        n.steam.iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(q)).collect()
+        n.steam_games().filter(|s| q.is_empty() || s.name.to_lowercase().contains(q)).collect()
     } else {
         Vec::new()
     };
-    if library && q.is_empty() && n.apps.iter().any(is_installed) && !n.steam.is_empty() {
+    if library && q.is_empty() && n.apps.iter().any(is_installed) && n.steam_games().next().is_some() {
         out.push(lib_filters(n, on));
     }
     if !steam.is_empty() {

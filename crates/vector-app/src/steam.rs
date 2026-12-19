@@ -297,7 +297,7 @@ mod platform {
     use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
     use windows::core::{PCWSTR, w};
 
-    const STEAM: PCWSTR = w!("Software\\Valve\\Steam");
+    const STEAM: PCWSTR = w!("Software\\Valve\\Steam"); // i18n-exempt: registry key
 
     fn dword(sub: PCWSTR, value: PCWSTR) -> Option<u32> {
         let mut v: u32 = 0;
@@ -322,7 +322,7 @@ mod platform {
 
     fn read() -> Running {
         let app = dword(STEAM, w!("RunningAppID")).filter(|&a| steam::app_ok(a) && !steam::is_runtime(a));
-        let account = dword(w!("Software\\Valve\\Steam\\ActiveProcess"), w!("ActiveUser")).filter(|&a| a != 0);
+        let account = dword(w!("Software\\Valve\\Steam\\ActiveProcess"), w!("ActiveUser")).filter(|&a| a != 0); // i18n-exempt: registry key
         Running { app, account }
     }
 

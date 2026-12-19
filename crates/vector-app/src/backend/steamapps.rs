@@ -25,6 +25,14 @@ static QUEUE: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
 
 /// What the store says about `app`, if known. The first ask queues a lookup; `steam_info`
 /// announces the answer.
+/// Whether the store calls `app` a game; true until it has said.
+pub fn is_game(app: u32) -> bool {
+    if let Some(Some(Entry::Known(i))) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|m| m.get(&app)) {
+        return i.is_game();
+    }
+    info(app).is_none_or(|i| i.is_game())
+}
+
 pub fn info(app: u32) -> Option<StoreInfo> {
     if !steam::app_ok(app) {
         return None;
