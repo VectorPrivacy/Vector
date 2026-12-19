@@ -230,15 +230,17 @@ async fn tick(label: String, r: Arc<Replay>, fps: u32, cx: &mut gpui::AsyncApp) 
             continue;
         }
         let Some(web) = PAGES.with(|p| p.borrow().get(&label).map(|pg| pg.web.clone())) else { return };
-        let (max_w, _) = r.spec().max;
+        let (max_w, max_h) = r.spec().max;
         busy.set(true);
         let (tx, rx) = oneshot::channel();
-        // Points, so the picture comes out near the replay's own size, never above it.
-        let scale: f64 = unsafe {
+        // Fit both sides: a tall window sized by width alone comes out several times the pixels kept.
+        let (scale, size): (f64, NSRect) = unsafe {
             let w: *mut AnyObject = msg_send![&*web, window];
-            if w.is_null() { 1. } else { msg_send![w, backingScaleFactor] }
+            (if w.is_null() { 1. } else { msg_send![w, backingScaleFactor] }, msg_send![&*web, bounds])
         };
-        snapshot(&web, Some(f64::from(max_w) / scale.max(1.)), move |img| {
+        let (pw, ph) = (size.size.width.max(1.) * scale.max(1.), size.size.height.max(1.) * scale.max(1.));
+        let fit = (f64::from(max_w) / pw).min(f64::from(max_h) / ph).min(1.);
+        snapshot(&web, Some(size.size.width.max(1.) * fit), move |img| {
             let _ = tx.send(img);
         });
         let img = rx.await.ok().flatten();
