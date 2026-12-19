@@ -146,7 +146,7 @@ impl Drop for Encoder {
     }
 }
 
-unsafe extern "C-unwind" fn release(refcon: *mut c_void, base: *const c_void) {
+unsafe extern "C-unwind" fn release(refcon: *mut c_void, base: *const c_void) { // i18n-exempt: an ABI name
     // SAFETY: `refcon` is the boxed length and capacity of the vector at `base`, given once.
     unsafe {
         let (len, cap) = *Box::from_raw(refcon.cast::<(usize, usize)>());
