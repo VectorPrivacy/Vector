@@ -818,6 +818,16 @@ enum PopupAct {
     NetOpReset,
 }
 
+impl PopupAct {
+    /// Shift skips only single-item removals that cost nobody more than that one item.
+    fn shift_skips(&self) -> bool {
+        matches!(
+            self,
+            Self::Delete { .. } | Self::Hide(_) | Self::RemoveMiniApp { .. } | Self::RemoveWallpaper(_)
+        )
+    }
+}
+
 /// A call step that waits on consent to connect outside the network.
 #[derive(Clone)]
 enum CallGo {
@@ -2695,7 +2705,7 @@ impl VectorApp {
                 popup.text = Some(t::wallpaper_remove_text());
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
-                self.popup = Some((popup, PopupAct::RemoveWallpaper(chat)));
+                self.ask(popup, PopupAct::RemoveWallpaper(chat), window, cx);
             }
             MenuAct::SetSelfDestruct(chat, secs) => {
                 if self.live && vector_core::self_destruct::set_chat_duration_secs(&chat, secs).is_err() {
@@ -6498,8 +6508,7 @@ impl VectorApp {
                 p.text = Some(t::msg_delete_text());
                 p.confirm = t::dialog_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                self.popup = Some((p, PopupAct::Delete { id, failed }));
-                cx.notify();
+                self.ask(p, PopupAct::Delete { id, failed }, window, cx);
             }
         }
     }
@@ -7643,6 +7652,20 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Asks `popup`, or answers it yes at once when Shift is held and `act` is a small,
+    /// single-item removal (Discord's Shift-to-skip).
+    fn ask(&mut self, mut popup: kit::Popup, act: PopupAct, window: &mut Window, cx: &mut Context<Self>) {
+        let skippable = act.shift_skips();
+        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") {
+            popup.fine = Some(t::dialog_shift_skip());
+        }
+        self.popup = Some((popup, act));
+        cx.notify();
+        if skippable && window.modifiers().shift {
+            self.answer_popup(true, window, cx);
+        }
+    }
+
     fn answer_popup(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some((popup, act)) = self.popup.take() else {
             return;
@@ -7875,7 +7898,7 @@ impl VectorApp {
                 backend::calls::allow_realtime();
                 self.call_go(then, cx);
             }
-            PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, cx),
+            PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, window.modifiers().shift, cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();
@@ -23319,6 +23342,11 @@ impl VectorApp {
                 if let Some(s) = self.settings.as_mut() {
                     s.langs.open = !s.langs.open;
                     s.langs.filter.clear();
+                    let input = s.lang_filter.clone();
+                    input.update(cx, |i, cx| i.set_text("", cx));
+                    if s.langs.open {
+                        window.focus(&input.focus_handle(cx), cx);
+                    }
                 }
                 self.check_fonts(cx);
             }
@@ -23327,45 +23355,7 @@ impl VectorApp {
                 backend::translate::remove(lang, &backend::translate::target());
             }
             Act::TranslateHyRemove => backend::translate::hy_remove(),
-            Act::TranslateHyGet => {
-                if s.translate.hy_busy.is_some() {
-                    return;
-                }
-                let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-                self.translate_state(|v| {
-                    v.hy_busy = Some(progress.clone());
-                    v.hy_failed = None;
-                });
-                let rx = backend::run(backend::translate::hy_download(progress));
-                cx.spawn(async move |this, cx| {
-                    let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
-                    this.update(cx, |this, cx| {
-                        this.translate_state(|v| {
-                            v.hy_busy = None;
-                            v.hy_failed = res.clone().err();
-                        });
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-                cx.spawn(async move |this, cx| loop {
-                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-                    let going = this
-                        .update(cx, |this, cx| {
-                            let on = this.translate_view.hy_busy.is_some();
-                            if on {
-                                cx.notify();
-                            }
-                            on
-                        })
-                        .unwrap_or(false);
-                    if !going {
-                        break;
-                    }
-                })
-                .detach();
-            }
+            Act::TranslateHyGet => self.hy_get(false, cx),
             Act::Link(key) => self.open_web(match key {
                 "donate" => "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/more/donations",
                 "gitbook" => "https://docs.vectorapp.io",

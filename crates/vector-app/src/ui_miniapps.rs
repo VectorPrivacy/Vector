@@ -192,7 +192,7 @@ impl VectorApp {
                     .justify_center()
                     .cursor_pointer()
                     .child(svg().path("icons/x.svg").size(px(12.)).text_color(c(0xffffff)))
-                    .on_click(cx.listener(move |app, _, _, cx| {
+                    .on_click(cx.listener(move |app, _, window, cx| {
                         cx.stop_propagation();
                         if let Some(m) = app.mini.as_mut() {
                             m.just = false;
@@ -203,8 +203,7 @@ impl VectorApp {
                         );
                         p.confirm = t::dialog_confirm();
                         p.cancel = Some(t::dialog_cancel());
-                        app.popup = Some((p, super::PopupAct::RemoveMiniApp { name: name.clone(), pivx }));
-                        cx.notify();
+                        app.ask(p, super::PopupAct::RemoveMiniApp { name: name.clone(), pivx }, window, cx);
                     })),
             )
         })
@@ -246,9 +245,11 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// `removeGridApp`, once confirmed.
-    pub(super) fn remove_miniapp(&mut self, name: String, pivx: bool, cx: &mut Context<Self>) {
-        self.end_edit(cx);
+    /// `removeGridApp`, once confirmed. `keep_edit` (Shift held) leaves edit mode open for the next.
+    pub(super) fn remove_miniapp(&mut self, name: String, pivx: bool, keep_edit: bool, cx: &mut Context<Self>) {
+        if !keep_edit {
+            self.end_edit(cx);
+        }
         if pivx {
             self.set_pivx_hidden(true, cx);
             return;

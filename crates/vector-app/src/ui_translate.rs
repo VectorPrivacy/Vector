@@ -375,7 +375,55 @@ impl VectorApp {
         crate::pane::notify(&self.panes.timeline, cx);
     }
 
+    /// Fetches Hy-MT3 and measures this device on it: asked for in Settings, or unasked on a
+    /// capable desktop (`auto`), where Firefox keeps translating until it lands.
+    pub(super) fn hy_get(&mut self, auto: bool, cx: &mut Context<Self>) {
+        if self.translate_view.hy_busy.is_some() {
+            return;
+        }
+        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        self.translate_state(|v| {
+            v.hy_busy = Some(progress.clone());
+            v.hy_failed = None;
+        });
+        let rx = backend::run(backend::translate::hy_download(progress, auto));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
+            if let Err(e) = &res {
+                vector_core::log_warn!("[Translate] Hy-MT3 fetch failed: {e}");
+            }
+            this.update(cx, |this, cx| {
+                this.translate_state(|v| {
+                    v.hy_busy = None;
+                    v.hy_failed = if auto { None } else { res.clone().err() };
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+            let going = this
+                .update(cx, |this, cx| {
+                    let on = this.translate_view.hy_busy.is_some();
+                    if on && this.settings.is_some() {
+                        cx.notify();
+                    }
+                    on
+                })
+                .unwrap_or(false);
+            if !going {
+                break;
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
+        if backend::translate::hy_auto_due() {
+            self.hy_get(true, cx);
+        }
         match job {
             Job::Translate { id, text, writer, asked, from, to } => {
                 let rx = backend::translate::translate(text, writer, asked, from, to);
@@ -585,6 +633,9 @@ impl VectorApp {
         let short = |l: &str| crate::langnames::english(l).map_or_else(|| l.to_string(), str::to_string);
         if job.from.is_none() && !out(self, None, Some(&crate::t::composer_translating(short(job.to))), cx) {
             return;
+        }
+        if backend::translate::hy_auto_due() {
+            self.hy_get(true, cx);
         }
         let rx = backend::translate::translate(job.words.clone(), job.writer.clone(), true, job.from.clone(), job.to.to_string());
         cx.spawn(async move |this, cx| {

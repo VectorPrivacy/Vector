@@ -9,6 +9,8 @@ dialog-close = Close
 dialog-open = Open
 dialog-rename = Rename
 dialog-save = Save
+# Small print under a confirmation that Shift can skip (message delete, Mini App removal).
+dialog-shift-skip = Tip: hold Shift as you click to skip this confirmation.
 
 ## The window's title bar
 
