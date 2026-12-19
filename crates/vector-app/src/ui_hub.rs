@@ -375,7 +375,22 @@ impl VectorApp {
             Act::Copy(id) => {
                 if let Some(url) = h.listing(id).map(|l| l.page_url()) {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
+                    let at = web_time::Instant::now();
+                    h.copied = Some((id, at));
                     self.show_toast(&t::hub_link_copied(), cx);
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(2010)).await;
+                        this.update(cx, |app, cx| {
+                            if let Some(h) = app.hub.as_mut()
+                                && h.copied.is_some_and(|(_, t)| t == at)
+                            {
+                                h.copied = None;
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
                 }
             }
             Act::Share(id) => {

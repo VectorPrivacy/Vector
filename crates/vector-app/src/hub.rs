@@ -196,6 +196,8 @@ pub struct Hub {
     pub details: Option<u64>,
     /// A page fading out after its close, and when it closed.
     pub closing: Option<(u64, Instant)>,
+    /// The listing whose link was just copied, and when.
+    pub copied: Option<(u64, Instant)>,
     /// Find your people, shown the first time this account opens the Hub.
     pub welcome: bool,
     pub pages: HashMap<&'static str, usize>,
@@ -246,6 +248,7 @@ impl Hub {
             spot_turned: Instant::now(),
             details: None,
             closing: None,
+            copied: None,
             welcome: false,
             pages: HashMap::new(),
             shown: SHOWN_STEP,
@@ -544,6 +547,27 @@ fn button_with(id: impl Into<SharedString>, label: SharedString, accent: bool, t
         .child(label)
 }
 
+fn copy_square(h: &Hub, key: impl Into<SharedString>, id: u64, size: f32, on: &OnAct) -> gpui::Stateful<gpui::Div> {
+    let key = key.into();
+    let Some((_, at)) = h.copied.filter(|(i, at)| *i == id && at.elapsed().as_millis() < 2000) else {
+        return square(key, "copy", size).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)));
+    };
+    let check = svg().path("icons/check.svg").size(px(size * 0.46)).text_color(c(PRIMARY));
+    let check = crate::kit::rise(SharedString::from(format!("{key}-ok-{at:?}")), check, 260, (0., 0., 0.4), crate::kit::bezier(0.34, 1.56, 0.64, 1.));
+    div()
+        .id(key)
+        .flex_shrink_0()
+        .size(px(size))
+        .rounded(px(9.))
+        .border_1()
+        .border_color(ca(89, 252, 179, 0.35))
+        .bg(ca(89, 252, 179, 0.08))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(check)
+}
+
 fn square(id: impl Into<SharedString>, icon_name: &str, size: f32) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id.into())
@@ -635,7 +659,7 @@ fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &str, width: Optio
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
-                                .child(div().min_w_0().truncate().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(l.name.clone()))
+                                .child(div().min_w_0().truncate().text_size(px(14.5)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(l.name.clone()))
                                 .when(l.official, |d| d.child(official_tick(16.))),
                         )
                         .child(
@@ -670,7 +694,7 @@ fn card(h: &Hub, l: &Listing, why: Option<SharedString>, key: &str, width: Optio
                 .gap(px(8.))
                 .child(div().flex_1().min_w_0().child(members_line(l)))
                 .child(join_control(h, l, key, on, false))
-                .child(square(SharedString::from(format!("hub-copy-{key}-{id}")), "copy", 34.).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)))),
+                .child(copy_square(h, format!("hub-copy-{key}-{id}"), id, 34., on)),
         )
         .into_any_element()
 }
@@ -734,17 +758,16 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(div().min_w_0().truncate().text_size(px(if narrow { 22. } else { 32. })).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child(l.name.clone()))
+                        .child(div().min_w_0().truncate().text_size(px(if narrow { 22. } else { 32. })).line_height(px(if narrow { 30. } else { 42. })).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child(l.name.clone()))
                         .when(l.official, |d| d.child(official_tick(if narrow { 19. } else { 24. }))),
                 )
                 .when(!narrow, |d| {
-                    d.child(div().mt(px(8.)).max_w(px(560.)).text_size(px(15.)).line_height(px(22.)).text_color(white_a(0.72)).line_clamp(2).text_ellipsis().child(l.description.clone()))
+                    d.child(div().mt(px(8.)).max_w(px(560.)).h(px(44.)).text_size(px(15.)).line_height(px(22.)).text_color(white_a(0.72)).line_clamp(2).text_ellipsis().child(l.description.clone()))
                 })
                 .child(
                     div()
                         .mt(px(16.))
                         .flex()
-                        .flex_wrap()
                         .items_center()
                         .gap(px(12.))
                         .child(join_control(h, l, "spot", on, true))
@@ -758,13 +781,14 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
                         })
                         .child(
                             div()
+                                .min_w_0()
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
                                 .text_size(px(13.))
                                 .text_color(c(0x9a9a9a))
                                 .child(glyph("users-multi", 14., c(0x9a9a9a)))
-                                .child(format!("{} · {}", t::hub_members(l.members() as i64), category_label(&l.category))),
+                                .child(div().min_w_0().truncate().child(format!("{} · {}", t::hub_members(l.members() as i64), category_label(&l.category)))),
                         ),
                 ),
         )
@@ -845,8 +869,9 @@ fn welcome(h: &Hub, shown: usize, on: &OnAct) -> AnyElement {
                 .pr(px(18.))
                 .rounded(px(22.))
                 .border_1()
-                .border_color(if on_now { c(0xe9fff4) } else { c(0x2a3a32) })
-                .bg(if on_now { c(0xe9fff4) } else { white_a(0.03) })
+                .border_color(if on_now { c(0xe9fff4) } else { white_a(0.16) })
+                .bg(if on_now { c(0xe9fff4) } else { c(0x141716) })
+                .when(!on_now, |d| d.hover(|s| s.bg(c(0x1c201e)).border_color(white_a(0.28))))
                 .text_color(if on_now { c(0x04140d) } else { c(0xcfe3d9) })
                 .flex()
                 .items_center()
@@ -877,7 +902,7 @@ fn welcome(h: &Hub, shown: usize, on: &OnAct) -> AnyElement {
         .relative()
         .rounded(px(20.))
         .border_1()
-        .border_color(ca(89, 252, 179, 0.28))
+        .border_color(ca(89, 252, 179, 0.14))
         .bg(gpui::linear_gradient(
             160.,
             gpui::linear_color_stop(ca(51, 219, 152, 0.055), 0.),
@@ -1373,20 +1398,18 @@ fn primary(h: &Hub, l: &Listing, on: &OnAct, tall: f32) -> gpui::Stateful<gpui::
 }
 
 /// The banner: the icon blown up behind a heavy blur, fading into the page.
-fn banner(h: &Hub, l: &Listing, width: f32, tall: f32) -> gpui::Div {
+fn banner(h: &Hub, l: &Listing, width: f32, tall: f32, entering: bool) -> gpui::Div {
     let wash = h.wash.get(&l.id).copied().unwrap_or(c(0x2a2a2a));
     let base = div().absolute().inset_0().overflow_hidden();
     let art = match h.banners.get(&l.id).cloned() {
-        Some(blur) => base.child(
-            img(gpui::ImageSource::Render(blur))
-                .absolute()
-                .left(px(-40.))
-                .top(px(-40.))
-                .w(px(width + 80.))
-                .h(px(tall + 80.))
-                .object_fit(ObjectFit::Cover)
-                .with_animation(SharedString::from(format!("hub-banner-{}", l.id)), gpui::Animation::new(std::time::Duration::from_millis(220)), |d, t| d.opacity(0.7 * t)),
-        ),
+        Some(blur) => {
+            let art = img(gpui::ImageSource::Render(blur)).absolute().left(px(-40.)).top(px(-40.)).w(px(width + 80.)).h(px(tall + 80.)).object_fit(ObjectFit::Cover);
+            if entering {
+                base.child(art.with_animation(SharedString::from(format!("hub-banner-{}", l.id)), gpui::Animation::new(std::time::Duration::from_millis(220)), |d, t| d.opacity(0.7 * t)))
+            } else {
+                base.child(art.opacity(0.7))
+            }
+        }
         None => base.bg(gpui::linear_gradient(180., gpui::linear_color_stop(wash.opacity(0.75), 0.), gpui::linear_color_stop(c(BG), 1.))),
     };
     div()
@@ -1414,7 +1437,7 @@ fn round(id: &'static str, icon_name: &str, tip: SharedString) -> gpui::Stateful
 }
 
 /// One listing's page: over the Hub on a wide window, the whole screen on a phone.
-fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> AnyElement {
+fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, entering: bool) -> AnyElement {
     let id = l.id;
     let slim = h.slim;
     let since = crate::dates::at_secs(l.created_at as i64).map(|d| d.format("%b %Y").to_string()).unwrap_or_default();
@@ -1439,7 +1462,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
                 .hover(|s| s.border_color(c(0x333333)))
                 .on_click(click(on, move || Act::Details(oid)))
                 .child(icon(h, o, 36.))
-                .child(div().mt(px(7.)).w_full().truncate().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(0xffffff)).child(o.name.clone()))
+                .child(div().mt(px(7.)).w_full().truncate().text_size(px(12.5)).line_height(px(17.)).font_weight(FontWeight::SEMIBOLD).text_color(c(0xffffff)).child(o.name.clone()))
                 .when(!slim, |d| d.child(div().mt(px(2.)).text_size(px(11.5)).text_color(c(0x8a8a8a)).child(t::hub_members(o.members() as i64)))),
         );
     }
@@ -1479,7 +1502,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
                     .flex()
                     .gap(px(10.))
                     .child(primary(h, l, on, 46.).flex_1().rounded(px(12.)).text_size(px(14.5)))
-                    .child(square("hub-page-copy", "copy", 46.).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)))),
+                    .child(copy_square(h, "hub-page-copy", id, 46., on)),
             )
         })
         .when(!similar_empty, |d| {
@@ -1503,14 +1526,14 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
             .flex()
             .gap(px(10.))
             .child(primary(h, l, on, 50.).flex_1().rounded(px(14.)).text_size(px(15.)).font_weight(FontWeight::BOLD))
-            .child(square("hub-page-copy", "copy", 50.).rounded(px(14.)).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id))))
+            .child(copy_square(h, "hub-page-copy", id, 50., on).rounded(px(14.)))
     });
     let scroller = div()
         .id("hub-page-scroll")
         .size_full()
         .overflow_y_scroll()
         .track_scroll(&h.sheet_scroll)
-        .child(banner(h, l, sheet_w, tall))
+        .child(banner(h, l, sheet_w, tall, entering))
         .child(body);
     let sheet = div()
         .id("hub-page")
@@ -1527,7 +1550,11 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
         .child(close)
         .child(share)
         .children(pinned);
-    let sheet = crate::kit::rise(SharedString::from(format!("hub-page-{id}")), sheet, 320, (if slim { 0. } else { 24. }, if slim { 16. } else { 0. }, 1.), crate::kit::bezier(0.22, 1., 0.36, 1.));
+    let sheet = if entering {
+        crate::kit::rise(SharedString::from(format!("hub-page-{id}")), sheet, 320, (if slim { 0. } else { 24. }, if slim { 16. } else { 0. }, 1.), crate::kit::bezier(0.22, 1., 0.36, 1.))
+    } else {
+        sheet.into_any_element()
+    };
     div()
         .absolute()
         .inset_0()
@@ -1630,13 +1657,13 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
         .overflow_y_scroll()
         .track_scroll(&h.scroll)
         .child(page);
-    let sheet = h.details.and_then(|id| h.listing(id)).zip(desc).map(|(l, desc)| details(h, l, desc, width, on));
+    let sheet = h.details.and_then(|id| h.listing(id)).zip(desc).map(|(l, desc)| details(h, l, desc, width, on, true));
     let sheet = sheet.or_else(|| {
         let (id, at) = h.closing.filter(|_| !crate::motion::reduced())?;
         let l = h.listing(id)?;
         let desc = div().text_size(px(15.)).line_height(px(23.)).text_color(c(0xcfcfcf)).child(l.description.clone()).into_any_element();
         let noop: OnAct = Rc::new(|_, _, _| {});
-        let page = details(h, l, desc, width, &noop);
+        let page = details(h, l, desc, width, &noop, false);
         let slim = h.slim;
         Some(
             div()

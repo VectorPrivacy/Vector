@@ -8909,7 +8909,7 @@ impl VectorApp {
                     .flex_1()
                     .min_h_0()
                     .relative()
-                    .when(self.create_community.is_none(), |row| {
+                    .when(self.create_community.is_none() && self.hub.is_none(), |row| {
                         row.child(gpui::deferred(self.list_resizer(rail_mode.width(), list_full, cx)).with_priority(1))
                     })
                     .child(
