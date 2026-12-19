@@ -580,11 +580,11 @@ impl Overlay {
             } else {
                 a.store_ref().community(&self.space).map(|c| SharedString::from(c.name.clone())).unwrap_or_default()
             };
-            let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+            let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, 54., 8., on));
             if folding {
                 window.request_animation_frame();
             }
-            row.child(div().w(px(54.)).flex_shrink_0().pl(px(8.)).pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(spaces))
+            row.child(div().w(px(54.)).flex_shrink_0().pt(px(14.)).pb(px(10.)).flex().flex_col().child(spaces))
                 .child(
                     div()
                         .w(px(if tier == Tier::Full { (214. + (self.full_panel(f32::from(self.area.width), f32::from(self.area.height)).0 - 880.) * 0.25).min(300.) } else { 214. }))
@@ -615,7 +615,7 @@ impl Overlay {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let name = self.sharing.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let a = app.read(cx);
-        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, 55., 0., on));
         if folding {
             window.request_animation_frame();
         }
@@ -668,7 +668,7 @@ impl Overlay {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().items_center().border_r_1().border_color(white_a(0.06)).child(spaces))
+                    .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().border_r_1().border_color(white_a(0.06)).child(spaces))
                     .child(list),
             )
             .into_any_element()
@@ -1073,7 +1073,7 @@ impl Overlay {
     fn picker_sheet(&self, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let a = app.read(cx);
-        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, 55., 0., on));
         if folding {
             window.request_animation_frame();
         }
@@ -1090,7 +1090,7 @@ impl Overlay {
             .bottom(px(70.))
             .flex()
             .overflow_hidden()
-            .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().items_center().border_r_1().border_color(white_a(0.06)).child(spaces))
+            .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().border_r_1().border_color(white_a(0.06)).child(spaces))
             .child(div().flex_1().min_w_0().flex().flex_col().pt(px(8.)).child(a.overlay_chat_list(&self.space, self.chat.as_deref(), on)))
             .into_any_element()
     }

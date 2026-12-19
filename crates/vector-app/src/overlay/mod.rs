@@ -732,21 +732,25 @@ impl Overlay {
                     }));
                 }
             }
-            // The switcher stays up: the space's chats are what gets picked next.
-            Act::Space(s) => self.space = s,
+            // The switcher stays up over the space's last chat: another may be picked next.
+            Act::Space(s) => {
+                if self.sharing.is_none() {
+                    let landing = app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).overlay_landing(&s));
+                    self.show_chat(landing, window, cx);
+                }
+                self.space = s;
+            }
             Act::Folder(id) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_toggle_folder(id, cx));
                 }
             }
             Act::Chat(c) => {
-                if self.chat.as_ref() != Some(&c) {
-                    self.clear_compose(window, cx);
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, _| a.overlay_visited(&c));
                 }
-                self.chat = Some(c);
+                self.show_chat(Some(c), window, cx);
                 self.picker = false;
-                self.replying = None;
-                self.chat_rows = 0;
                 window.focus(&self.composer.focus_handle(cx), cx);
                 if let Some(file) = self.sharing.take() {
                     self.stage_file(file, window, cx);
@@ -976,7 +980,16 @@ impl Overlay {
         }
     }
 
-    /// Deletes a capture: its tile folds away, and nothing goes on pointing at the file.
+    fn show_chat(&mut self, chat: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chat == chat {
+            return;
+        }
+        self.clear_compose(window, cx);
+        self.chat = chat;
+        self.replying = None;
+        self.chat_rows = 0;
+    }
+
     /// Deletes or hides a message the window's way; a failure says so in a toast.
     pub(crate) fn remove(&mut self, chat: String, id: String, how: Removal, cx: &mut Context<Self>) {
         let Some(app) = app().and_then(|a| a.upgrade()) else { return };
@@ -994,6 +1007,7 @@ impl Overlay {
         .detach();
     }
 
+    /// Deletes a capture: its tile folds away, and nothing goes on pointing at the file.
     fn trash(&mut self, file: std::path::PathBuf, cx: &mut Context<Self>) {
         self.cap_confirm = None;
         self.cap_leaving.push((file.clone(), Instant::now()));

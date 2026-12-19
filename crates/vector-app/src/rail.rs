@@ -329,7 +329,7 @@ pub fn render(
 
 /// The open bar, or the grey unread one, at the rail's edge.
 /// Shut with something new, a short bar: grey for unread, the accent for a ping.
-fn bars(mut d: gpui::Stateful<gpui::Div>, left: f32, inset: f32, open: bool, unread: bool, ping: bool) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn bars(mut d: gpui::Stateful<gpui::Div>, left: f32, inset: f32, open: bool, unread: bool, ping: bool) -> gpui::Stateful<gpui::Div> {
     let key = d.interactivity().element_id.as_ref().map_or_else(|| SharedString::from("rail-bar"), |id| SharedString::from(format!("bar:{id}")));
     let bar = crate::kit::StateBar {
         key,

@@ -496,43 +496,80 @@ impl VectorApp {
     }
 
     /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
-    pub(crate) fn overlay_spaces(&self, selected: &str, on: &OnAct) -> AnyElement {
+    /// What a rail space opens on, as in the main window: a Community's last channel, else its
+    /// landing; Messages, the last DM, else the newest.
+    pub(crate) fn overlay_landing(&self, space: &str) -> Option<String> {
+        let store = self.store.borrow();
+        if space.is_empty() {
+            let home = |c: &&SerializableChat| {
+                c.chat_type == vector_core::ChatType::DirectMessage && !store.profiles.get(&c.id).is_some_and(|p| p.is_blocked) && !store.is_request(c)
+            };
+            let last = self.last_dm.as_deref().and_then(|id| store.chat(id)).filter(home);
+            return last.or_else(|| store.chats.iter().filter(|c| c.id != store.my_npub && store.listed(c) && !store.is_archived(c)).find(home)).map(|c| c.id.clone());
+        }
+        let com = store.community(space)?;
+        // The overlay has no voice stage: a voice channel opens nothing here.
+        let text = |id: &String| com.channel(id).is_some_and(|c| c.visible() && !c.is_voice());
+        super::last_channels(&store.my_npub)
+            .remove(space)
+            .filter(text)
+            .or_else(|| com.landing().map(|c| c.channel_id.clone()).filter(text))
+            .or_else(|| com.channels.iter().find(|c| c.visible() && !c.is_voice()).map(|c| c.channel_id.clone()))
+    }
+
+    /// A chat opened in the overlay is what its space reopens to, here and in the main window.
+    pub(crate) fn overlay_visited(&mut self, chat: &str) {
+        let dm = {
+            let store = self.store.borrow();
+            if let Some(com) = store.community_of(chat) {
+                super::remember_channel(&store.my_npub, &com.community_id, chat, &store.communities);
+            }
+            store.chat(chat).is_some_and(|c| c.chat_type == vector_core::ChatType::DirectMessage)
+        };
+        if dm {
+            self.last_dm = Some(chat.to_string());
+        }
+    }
+
+    /// `width` is the rail's whole column, `lead` its left padding: the marker reaches the
+    /// column's left edge, as the main rail's does the window's.
+    pub(crate) fn overlay_spaces(&self, selected: &str, width: f32, lead: f32, on: &OnAct) -> AnyElement {
         use crate::rail::Row;
         let store = self.store.borrow();
         let dm_unread = store.chats.iter().any(|ch| ch.chat_type == vector_core::ChatType::DirectMessage && !ch.muted && store.unread_count(ch) > 0);
-        let pill = |h: f32| div().absolute().left(px(-12.)).top(px((40. - h) / 2.)).w(px(4.)).h(px(h)).rounded_full().bg(c(PRIMARY));
-        let tile = |id: String, sel: bool, unread: bool, inner: AnyElement, tip: SharedString| {
+        let edge = lead + (width - lead - 40.) / 2.;
+        let pinged = |com: &crate::data::Community| crate::pings::community(&store, &com.community_id) > 0;
+        // The main rail's hover ring: 3 px round the tile, its marker on the column's edge.
+        let ring = |id: SharedString, sel: bool, unread: bool, ping: bool| {
+            let d = div().id(id).relative().m(px(-3.)).p(px(3.)).rounded(px(17.)).flex_shrink_0().cursor_pointer().hover(|d| d.bg(white_a(0.045)));
+            crate::rail::bars(d, edge - 3., 6., sel, unread, ping)
+        };
+        let tile = |id: String, sel: bool, unread: bool, ping: bool, inner: AnyElement, tip: SharedString| {
             let on = on.clone();
             let key = id.clone();
-            div()
-                .id(SharedString::from(format!("ov-space-{id}")))
-                .relative()
-                .size(px(40.))
-                .flex_shrink_0()
-                .cursor_pointer()
-                .hover(|d| d.opacity(0.92))
+            ring(SharedString::from(format!("ov-space-{id}")), sel, unread, ping)
                 .on_click(move |_, w, cx| on(Act::Space(key.clone()), w, cx))
-                .child(div().size_full().rounded(px(if sel { 12. } else { 14. })).overflow_hidden().child(inner))
-                // Drawn over the picture, so the ring never shifts it.
-                .when(sel, |d| d.child(div().absolute().inset_0().rounded(px(12.)).border_2().border_color(c(PRIMARY))))
-                .child(pill(if sel { 24. } else if unread { 8. } else { 0. }))
+                .child(div().size(px(40.)).rounded(px(14.)).overflow_hidden().child(inner))
                 .tooltip(crate::kit::tooltip(tip))
                 .into_any_element()
         };
         let community = |com: &crate::data::Community| {
             let sel = selected == com.community_id;
-            tile(com.community_id.clone(), sel, !sel && store.community_unread(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
+            let unread = !sel && store.community_unread(com);
+            tile(com.community_id.clone(), sel, unread, !sel && pinged(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
         };
         let dms = div().size_full().bg(c(RAIL_TILE)).flex().items_center().justify_center().child(icon("icons/chats.svg", 20., c(TEXT))).into_any_element();
         let mut col = div()
             .id("ov-spaces")
+            .w(px(width))
+            .pl(px(lead))
             .flex()
             .flex_col()
             .items_center()
             .gap(px(10.))
             .pt(px(4.))
             .overflow_y_scroll()
-            .child(tile(String::new(), selected.is_empty(), dm_unread, dms, t::overlay_messages()));
+            .child(tile(String::new(), selected.is_empty(), dm_unread && !selected.is_empty(), dm_unread && !selected.is_empty(), dms, t::overlay_messages()));
         for row in crate::rail::rows(&store, &store.rail) {
             match row {
                 Row::Item(com) => col = col.child(community(com)),
@@ -542,21 +579,15 @@ impl VectorApp {
                     let f = crate::rail::fold(&id, open);
                     let holds = members.iter().any(|c| c.community_id == selected);
                     let unread = members.iter().any(|c| c.community_id != selected && store.community_unread(c));
+                    let ping = members.iter().any(|c| c.community_id != selected && pinged(c));
                     let label = if name.is_empty() { members.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ") } else { name };
                     let minis = members.iter().take(4).map(|c| crate::community::logo(&store, &c.community_id, 13.3, 4.));
-                    let head = div()
-                        .id(SharedString::from(format!("ov-folder-{id}")))
-                        .relative()
-                        .size(px(40.))
-                        .flex_shrink_0()
-                        .cursor_pointer()
-                        .hover(|d| d.opacity(0.92))
+                    let head = ring(SharedString::from(format!("ov-folder-{id}")), !open && holds, !open && unread, !open && ping)
                         .on_click({
                             let (on, id) = (on.clone(), id.clone());
                             move |_, w, cx| on(Act::Folder(id.clone()), w, cx)
                         })
                         .child(crate::rail::lid(&f, tint, 40., 14., 5.3, 2.7, 24., -1.4, minis))
-                        .child(pill(if open { 0. } else if holds { 24. } else if unread { 8. } else { 0. }))
                         .tooltip(crate::kit::tooltip(SharedString::from(label)));
                     let mut band = div()
                         .w(px(46.))
