@@ -370,16 +370,15 @@ fn quiet_button(id: &'static str, label: gpui::SharedString) -> gpui::Stateful<D
 pub type OpenStore = std::rc::Rc<dyn Fn(String, &mut Window, &mut gpui::App)>;
 
 pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Div {
-    let head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
+    let devices = || device_icons(view, 13., crate::theme::white_a(0.55));
+    let row = activity_row(store, view, "profile-activity", 14., open);
+    // An activity already says they're online: the plain word goes, the devices join its line.
+    let fold = row.is_some() && !invisible && view.st == Some(St::Online);
     // Tucked under the status text, with the room below it, before the badges.
-    let mut col = div()
-        .mt(px(2.))
-        .mb(px(8.))
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(2.))
-        .child(
+    let mut col = div().mt(px(2.)).mb(px(8.)).flex().flex_col().items_center().gap(px(2.));
+    if !fold {
+        let head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
+        col = col.child(
             div()
                 .flex()
                 .items_center()
@@ -387,10 +386,11 @@ pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<O
                 .text_size(px(13.))
                 .text_color(crate::theme::white_a(0.65))
                 .child(head)
-                .children(device_icons(view, 13., crate::theme::white_a(0.55))),
+                .children(devices()),
         );
-    if let Some(row) = activity_row(store, view, "profile-activity", 14., open) {
-        col = col.child(row.max_w(px(320.)));
+    }
+    if let Some(row) = row {
+        col = col.child(row.max_w(px(320.)).when(fold, |r| r.children(devices())));
     }
     col
 }
