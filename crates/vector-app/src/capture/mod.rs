@@ -37,7 +37,7 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
             r.remove(label);
         }
     });
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     crate::miniapp::overlay::replay(label, cfg.on.then(|| spec(cfg)));
 }
 
@@ -49,7 +49,7 @@ pub fn recording(label: &str) -> bool {
 /// Game `label` closed: its replay memory goes.
 pub fn stop(label: &str) {
     if RECORDING.with(|r| r.borrow_mut().remove(label)) {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         crate::miniapp::overlay::replay(label, None);
     }
 }
@@ -57,9 +57,9 @@ pub fn stop(label: &str) {
 /// Writes the replay held for game `label` (called `name`) as an MP4: where, and how long.
 pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBuf, u32)>> + use<> {
     let path = clip_path(name);
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let rx = recording(label).then(|| crate::miniapp::overlay::save_clip(label, &path));
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let rx: Option<futures::channel::oneshot::Receiver<Result<u32, String>>> = {
         let _ = label;
         None
@@ -97,6 +97,28 @@ pub fn shot_path(game: &str) -> PathBuf {
 fn file_stem(game: &str) -> String {
     let clean = vector_core::crypto::sanitize_filename(game.trim());
     if clean.is_empty() { "Game".into() } else { clean }
+}
+
+/// A PNG at `path` from premultiplied BGRA rows `stride` bytes apart.
+#[cfg(any(target_os = "macos", windows))]
+pub fn write_png_bgra(path: &std::path::Path, bgra: &[u8], w: usize, h: usize, stride: usize) -> Result<(), String> {
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for p in bgra[y * stride..y * stride + w * 4].chunks_exact(4) {
+            let a = u32::from(p[3].max(1));
+            let un = |c: u8| ((u32::from(c) * 255 + a / 2) / a).min(255) as u8;
+            rgba.extend_from_slice(&[un(p[2]), un(p[1]), un(p[0]), p[3]]);
+        }
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+    wr.write_image_data(&rgba).map_err(|e| e.to_string())
 }
 
 fn stamp() -> String {

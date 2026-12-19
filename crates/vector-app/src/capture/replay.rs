@@ -112,6 +112,10 @@ impl Replay {
         }
     }
 
+    pub fn spec(&self) -> Spec {
+        self.spec.lock().map_or(Spec { secs: 30, max: (1920, 1080), fps: 30, kbps: 8000 }, |s| *s)
+    }
+
     pub fn set_spec(&self, spec: Spec) {
         if let Ok(mut s) = self.spec.lock() {
             *s = spec;

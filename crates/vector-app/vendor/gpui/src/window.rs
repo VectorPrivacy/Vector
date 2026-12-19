@@ -7472,6 +7472,12 @@ impl Window {
         self.native_shown.iter().map(|v| (v.id, v.bounds)).collect()
     }
 
+    /// Sends the wheel over native views' holes to the views: a page that scrolls itself, with
+    /// nothing of the window's over it.
+    pub fn set_native_wheel(&self, through: bool) {
+        self.platform_window.set_native_wheel(through);
+    }
+
     /// Takes native view `id` back: it leaves the window.
     pub fn detach_native_view(&mut self, id: u32) {
         if self.native_attached.remove(&id) {

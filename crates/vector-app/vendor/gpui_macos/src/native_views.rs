@@ -17,6 +17,8 @@ const BELOW: isize = -1;
 pub(crate) struct NativeViews {
     views: HashMap<u32, Retained<AnyObject>>,
     shown: Vec<NativeView>,
+    /// The wheel over a hole is the view's too.
+    pub(crate) wheel: bool,
 }
 
 /// The AppKit half of a change to the native views, run with the window's state unlocked: AppKit

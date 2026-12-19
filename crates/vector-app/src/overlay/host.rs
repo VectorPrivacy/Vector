@@ -14,7 +14,7 @@ pub fn start(cx: &mut App) {
     *CHANGED.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     cx.spawn(async move |cx| {
         while rx.next().await.is_some() {
-            while let Ok(Some(())) = rx.try_next() {}
+            while rx.try_recv().is_ok() {}
             cx.update(sync);
         }
     })
@@ -31,9 +31,9 @@ pub fn changed() {
 /// Matches the overlays to the games open now.
 pub fn sync(cx: &mut App) {
     let games = crate::miniapp::presence::overlays();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let live = crate::miniapp::overlay::sync(games, cx);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let live = {
         let _ = (games, cx);
         false
@@ -43,6 +43,6 @@ pub fn sync(cx: &mut App) {
 
 /// The summon shortcut changed.
 pub fn rebind() {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     crate::miniapp::overlay::rebind();
 }

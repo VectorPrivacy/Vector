@@ -479,6 +479,18 @@ pub fn mac_code(key: u16) -> Option<&'static str> {
         48 => Some("Tab"),
         49 => Some("Space"),
         10 => Some("IntlBackslash"),
+        122 => Some("F1"),
+        120 => Some("F2"),
+        99 => Some("F3"),
+        118 => Some("F4"),
+        96 => Some("F5"),
+        97 => Some("F6"),
+        98 => Some("F7"),
+        100 => Some("F8"),
+        101 => Some("F9"),
+        109 => Some("F10"),
+        103 => Some("F11"),
+        111 => Some("F12"),
         k => KEYS.iter().find(|(n, _)| *n == k).map(|(_, c)| *c),
     }
 }

@@ -2360,6 +2360,10 @@ impl PlatformWindow for MacWindow {
         }
     }
 
+    fn set_native_wheel(&self, through: bool) {
+        self.0.lock().native.wheel = through;
+    }
+
     fn set_native_views(&self, views: &[gpui::NativeView]) {
         let mut this = self.0.lock();
         let scale = this.scale_factor();
@@ -2741,7 +2745,7 @@ unsafe fn is_gpui_window(window: *mut AnyObject) -> bool {
 }
 
 /// Presses in a native view's hole go to the view below; wheel and gestures stay the window's,
-/// so the list scrolls over it.
+/// so a list scrolls over it, unless [`gpui::Window::set_native_wheel`] passes the wheel on.
 extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObject {
     let state = unsafe { get_window_state(this) };
     let through = state.try_lock().is_some_and(|s| {
@@ -2755,8 +2759,9 @@ extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObje
                 return false;
             }
             let kind: usize = msg_send![event, type];
-            // Mouse buttons, drags and moves: NSEventTypeLeftMouseDown..RightMouseDragged, Other*.
-            if !matches!(kind, 1..=7 | 25..=27) {
+            // Mouse buttons, drags and moves: NSEventTypeLeftMouseDown..RightMouseDragged, Other*;
+            // the wheel (NSEventTypeScrollWheel) where the window passes it on.
+            if !(matches!(kind, 1..=7 | 25..=27) || (kind == 22 && s.native.wheel)) {
                 return false;
             }
             let superview: *mut AnyObject = msg_send![this, superview];
