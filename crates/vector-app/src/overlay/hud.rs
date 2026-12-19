@@ -1,0 +1,663 @@
+//! What stays over the game: the call roster, toasts and a pinned chat, each in its spot; the
+//! first-run hint; and Edit layout, where those are placed.
+
+use std::time::Duration;
+
+use gpui::prelude::*;
+use gpui::{AnyElement, App, Context, FontWeight, MouseButton, Pixels, Point, SharedString, Window, div, point, px, svg};
+use web_time::Instant;
+
+use super::layout::{self, Cfg, Orient, Place, Spot, Widget};
+use super::{Act, OnAct, Overlay, TOAST_FOR, TOASTS_SHOWN, Tab, Tier, ToastKind, ease, glass};
+use crate::t;
+use crate::theme::*;
+
+/// When the first-run hint shows, and for how long.
+const HINT_AT: f32 = 1.2;
+const HINT_FOR: f32 = 8.;
+const TOAST_W: f32 = 320.;
+const CHAT_W: f32 = 300.;
+
+fn face(size: u8) -> f32 {
+    match size {
+        0 => 28.,
+        2 => 44.,
+        _ => 36.,
+    }
+}
+
+impl Overlay {
+    /// The widgets' sizes as they'd lay out now: what `arrange` needs before drawing them.
+    fn sizes(&self, layout: &layout::Layout, roster: usize, toasts: usize, editing: bool, cx: &App) -> Vec<(Widget, (f32, f32))> {
+        let _ = cx;
+        let mut out = Vec::new();
+        for w in Widget::ALL {
+            let cfg = layout.get(w);
+            if !cfg.on && !editing {
+                continue;
+            }
+            let size = match w {
+                Widget::Roster => {
+                    let n = if editing { roster.max(3) } else { roster };
+                    if n == 0 {
+                        continue;
+                    }
+                    let f = face(cfg.size);
+                    let shown = n.min(8) as f32;
+                    if cfg.vertical() {
+                        (f + 20. + if cfg.names { 120. } else { 0. }, shown * (f + 8.) + 32.)
+                    } else {
+                        (shown * (f + 8.) + 20., f + 46. + if cfg.names { 16. } else { 0. })
+                    }
+                }
+                Widget::Toasts => {
+                    let n = if editing { toasts.max(1) } else { toasts.min(TOASTS_SHOWN) };
+                    if n == 0 {
+                        continue;
+                    }
+                    (TOAST_W, n as f32 * 70. + if toasts > TOASTS_SHOWN { 26. } else { 0. })
+                }
+                Widget::Chat => {
+                    if !editing && layout.chat.is_none() {
+                        continue;
+                    }
+                    (CHAT_W, 190.)
+                }
+            };
+            out.push((w, size));
+        }
+        out
+    }
+
+    pub(super) fn hud(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let area = window.viewport_size();
+        let (aw, ah) = (f32::from(area.width), f32::from(area.height));
+        let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
+        let premium = layout::premium();
+        let layout = self.layout().effective(premium, tier.corners_only());
+        let roster = app.read(cx).overlay_roster();
+        self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+        let toasts_live = if self.open || self.editing { 0 } else { self.toasts.len() };
+        let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), toasts_live, self.editing, cx);
+        let placed = layout::arrange(&layout, &sizes, (aw, ah));
+        let mut root = div().absolute().inset_0();
+        // Editing: the spots under the widgets, the panel over them.
+        let mut edit_panel = None;
+        if self.editing {
+            let (backdrop, panel) = self.edit_panel(tier, &layout, premium, on, cx);
+            root = root.child(backdrop);
+            edit_panel = Some(panel);
+        }
+        let mut next_wake: Option<Duration> = None;
+        let mut wake = |d: Duration| next_wake = Some(next_wake.map_or(d, |n: Duration| n.min(d)));
+
+        for (w, (x, y)) in placed {
+            let cfg = layout.get(w);
+            let size = sizes.iter().find(|s| s.0 == w).map(|s| s.1).unwrap_or_default();
+            let (x, y) = match self.drag {
+                Some((dw, grab, at)) if dw == w => (f32::from(at.x - grab.x), f32::from(at.y - grab.y)),
+                _ => (x, y),
+            };
+            let el: Option<AnyElement> = match w {
+                Widget::Roster => self.roster_widget(&cfg, roster.as_ref(), size, on, cx),
+                Widget::Toasts => self.toast_widget(&cfg, &layout, on, &mut wake, cx),
+                Widget::Chat => self.chat_widget(&layout, cx),
+            };
+            let Some(el) = el else { continue };
+            let faded = if !cfg.on { 0.35 } else { f32::from(cfg.opacity) / 100. };
+            let holder = div().absolute().left(px(x)).top(px(y)).w(px(size.0)).opacity(faded).child(el);
+            let holder: AnyElement = if self.editing {
+                let sel = self.selected == Some(w);
+                holder
+                    .id(SharedString::from(format!("overlay-widget-{w:?}")))
+                    .occlude()
+                    .cursor_grab()
+                    .rounded(px(14.))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(if sel { ta(ACCENT, 0.9) } else { white_a(0.3) })
+                    .on_mouse_down(MouseButton::Left, {
+                        let me = cx.entity().downgrade();
+                        move |e, _, cx| {
+                            cx.stop_propagation();
+                            let grab = point(e.position.x - px(x), e.position.y - px(y));
+                            me.update(cx, |o, cx| {
+                                o.selected = Some(w);
+                                o.drag = Some((w, grab, e.position));
+                                cx.notify();
+                            })
+                            .ok();
+                        }
+                    })
+                    .into_any_element()
+            } else {
+                holder.into_any_element()
+            };
+            root = root.child(holder);
+        }
+
+        if let Some(panel) = edit_panel {
+            root = root.child(panel);
+        }
+        // Mid-drag, one layer over everything takes the pointer, wherever it goes.
+        if self.drag.is_some() {
+            let me = cx.entity().downgrade();
+            let me_up = me.clone();
+            root = root.child(
+                div()
+                    .id("overlay-drag")
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .cursor_grabbing()
+                    .on_mouse_move(move |e, _, cx| {
+                        me.update(cx, |o, cx| {
+                            if let Some((_, _, at)) = o.drag.as_mut() {
+                                *at = e.position;
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    })
+                    .on_mouse_up(MouseButton::Left, move |e, _, cx| {
+                        me_up.update(cx, |o, cx| o.drop_widget(e.position, tier, cx)).ok();
+                    }),
+            );
+        }
+        if let Some(hint) = self.hint.filter(|_| !self.open && !self.editing) {
+            let at = hint.elapsed().as_secs_f32();
+            if at < HINT_AT {
+                wake(Duration::from_secs_f32(HINT_AT - at));
+            } else if at < HINT_AT + HINT_FOR {
+                let a = ((at - HINT_AT) / 0.3).min(1.) * ((HINT_AT + HINT_FOR - at) / 0.3).min(1.);
+                if a < 1. {
+                    window.request_animation_frame();
+                } else {
+                    wake(Duration::from_secs_f32(HINT_AT + HINT_FOR - 0.3 - at));
+                }
+                let v = ease(((at - HINT_AT) / 0.5).min(1.), 0.2, 1., 0.3, 1.);
+                root = root.child(
+                    div().absolute().bottom(px(28.)).left_0().right_0().flex().justify_center().child(
+                        gpui::zoom(
+                            glass(div(), 999.)
+                                .id("overlay-hint")
+                                .h(px(40.))
+                                .px(px(14.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .cursor_pointer()
+                                .on_click({
+                                    let on = on.clone();
+                                    move |_, w, cx| on(Act::Toggle, w, cx)
+                                })
+                                .children(super::hotkey_caps())
+                                .child(div().text_size(px(13.5)).text_color(c(TEXT)).child(t::overlay_hint())),
+                        )
+                        .shift(0., 16. * (1. - v))
+                        .opacity(a),
+                    ),
+                );
+            }
+        }
+        match next_wake {
+            Some(d) if d.is_zero() => window.request_animation_frame(),
+            Some(d) => self.wake_in(d, cx),
+            None => {}
+        }
+        if roster.is_some() && !self.glows_armed.get() {
+            self.arm_glows(window, cx);
+        }
+        root.into_any_element()
+    }
+
+    /// One repaint after `d`, for the next step of something timed: nothing draws in between.
+    fn wake_in(&mut self, d: Duration, cx: &mut Context<Self>) {
+        let at = Instant::now() + d;
+        if self.wake.is_some_and(|w| w <= at) {
+            return;
+        }
+        self.wake = Some(at);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(d + Duration::from_millis(4)).await;
+            this.update(cx, |o, cx| {
+                if o.wake.is_some_and(|w| w <= Instant::now()) {
+                    o.wake = None;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Speaking glows over the game step in the presented frame while lit, as the main window's do.
+    fn arm_glows(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.glows_armed.replace(true) {
+            return;
+        }
+        let me = cx.entity().downgrade();
+        window.on_next_frame(move |window, cx| {
+            let Some(o) = me.upgrade() else { return };
+            o.read(cx).glows_armed.set(false);
+            let lit = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).overlay_tick_glow());
+            window.present_live();
+            if lit && !gpui::animations_asleep() {
+                o.update(cx, |o, cx| o.arm_glows(window, cx));
+            }
+        });
+    }
+
+    fn roster_widget(&self, cfg: &Cfg, roster: Option<&(SharedString, Vec<(String, std::rc::Rc<std::cell::Cell<f32>>, bool, bool)>)>, size: (f32, f32), on: &OnAct, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let app = super::app().and_then(|a| a.upgrade())?;
+        let preview;
+        let (name, people) = match roster {
+            Some((n, p)) => (n.clone(), p.as_slice()),
+            None if self.editing => {
+                let me = app.read(cx).store_ref().my_npub.clone();
+                preview = vec![(me, std::rc::Rc::new(std::cell::Cell::new(0.)), false, false)];
+                (t::overlay_voice(), preview.as_slice())
+            }
+            None => return None,
+        };
+        let f = face(cfg.size);
+        let vertical = cfg.vertical();
+        let a = app.read(cx);
+        let faces = people.iter().take(8).map(|(npub, glow, muted, deaf)| {
+            let avatar = div()
+                .relative()
+                .size(px(f))
+                .flex_shrink_0()
+                .rounded_full()
+                .child(crate::voice::glow_layer(glow.clone(), 2.5, None, npub))
+                .child(a.overlay_avatar(npub, f))
+                .when(*muted || *deaf, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .right(px(-3.))
+                            .bottom(px(-3.))
+                            .size(px(16.))
+                            .rounded_full()
+                            .bg(c(0x262626))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(svg().path(if *deaf { "icons/headphones-off.svg" } else { "icons/mic-off.svg" }).size(px(10.)).text_color(c(DANGER))),
+                    )
+                });
+            let name = a.overlay_name(npub);
+            if vertical {
+                div().flex().items_center().gap(px(10.)).child(avatar).when(cfg.names, |d| d.child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(c(TEXT)).child(name))).into_any_element()
+            } else {
+                div().flex().flex_col().items_center().gap(px(4.)).w(px(f + 6.)).child(avatar).when(cfg.names, |d| d.child(div().w_full().truncate().text_center().text_size(px(10.5)).text_color(white_a(0.75)).child(name))).into_any_element()
+            }
+        });
+        let more = people.len().saturating_sub(8);
+        let head = div()
+            .id("overlay-roster-head")
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(px(18.))
+            .text_size(px(11.5))
+            .text_color(white_a(0.6))
+            .cursor_pointer()
+            .on_click({
+                let on = on.clone();
+                move |_, w, cx| {
+                    on(Act::Tab(Tab::Voice), w, cx);
+                    on(Act::Toggle, w, cx);
+                }
+            })
+            .child(svg().path("icons/volume-max.svg").size(px(12.)).text_color(c(ACCENT)))
+            .child(div().truncate().child(name));
+        let body = if vertical { div().flex().flex_col().gap(px(8.)) } else { div().flex().gap(px(2.)) };
+        Some(
+            glass(div(), 16.)
+                .w(px(size.0))
+                .p(px(10.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(head)
+                .child(body.children(faces).when(more > 0, |d| d.child(div().text_size(px(12.)).text_color(white_a(0.6)).child(SharedString::from(format!("+{more}"))))))
+                .into_any_element(),
+        )
+    }
+
+    fn toast_widget(&self, cfg: &Cfg, _: &layout::Layout, on: &OnAct, wake: &mut impl FnMut(Duration), cx: &mut Context<Self>) -> Option<AnyElement> {
+        let app = super::app().and_then(|a| a.upgrade())?;
+        let from_right = matches!(cfg.place, Place::Spot(s) if s.at().0 >= 1.) || matches!(cfg.place, Place::Free(x, _) if x > 0.5);
+        if self.editing {
+            return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), ToastKind::Info, 1., 0., on, cx).into_any_element());
+        }
+        if self.open || self.toasts.is_empty() {
+            return None;
+        }
+        let avatars: Vec<Option<AnyElement>> = {
+            let a = app.read(cx);
+            self.toasts.iter().take(TOASTS_SHOWN).map(|t| t.npub.as_ref().map(|n| a.overlay_avatar(n, 32.))).collect()
+        };
+        let mut col = div().flex().flex_col().gap(px(8.));
+        for (toast, avatar) in self.toasts.iter().take(TOASTS_SHOWN).zip(avatars) {
+            let age = toast.at.elapsed().as_secs_f32();
+            let left = TOAST_FOR.as_secs_f32() - age;
+            let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
+            let v_out = (left / 0.2).clamp(0., 1.);
+            if age < 0.5 || left < 0.2 {
+                wake(Duration::ZERO);
+            } else {
+                wake(Duration::from_secs_f32((left - 0.2).max(0.)));
+            }
+            let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, on, cx);
+            let open = toast.chat.clone();
+            let key = toast.key;
+            let on = on.clone();
+            col = col.child(
+                div()
+                    .id(("overlay-toast", key as usize))
+                    .cursor_pointer()
+                    .on_click(move |_, w, cx| {
+                        if let Some(chat) = open.clone() {
+                            on(Act::Tab(Tab::Chats), w, cx);
+                            on(Act::Chat(chat), w, cx);
+                            on(Act::Toggle, w, cx);
+                        }
+                        on(Act::Dismiss(key), w, cx);
+                    })
+                    .child(card),
+            );
+        }
+        let more = self.toasts.len().saturating_sub(TOASTS_SHOWN);
+        if more > 0 {
+            col = col.child(div().h(px(18.)).px(px(10.)).text_size(px(12.)).text_color(white_a(0.65)).when(from_right, |d| d.flex().justify_end()).child(t::overlay_more_toasts(more as u32)));
+        }
+        Some(col.into_any_element())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
+        let glyph = match kind {
+            ToastKind::Message => None,
+            ToastKind::Invite => Some("icons/gamepad.svg"),
+            ToastKind::Clip => Some("icons/video.svg"),
+            ToastKind::Shot => Some("icons/overlay-capture.svg"),
+            ToastKind::Info => Some("icons/info.svg"),
+        };
+        let lead = avatar.unwrap_or_else(|| {
+            div().size(px(32.)).rounded(px(10.)).bg(white_a(0.08)).flex().items_center().justify_center().children(glyph.map(|g| svg().path(g).size(px(16.)).text_color(c(TEXT)))).into_any_element()
+        });
+        let hint = match kind {
+            ToastKind::Message => Some(t::overlay_to_reply()),
+            ToastKind::Invite => Some(t::overlay_to_view()),
+            _ => None,
+        };
+        let reply = hint.map(|h| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(h)));
+        gpui::zoom(
+            glass(div(), 14.)
+                .w(px(TOAST_W))
+                .min_h(px(62.))
+                .px(px(12.))
+                .py(px(10.))
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .child(lead)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
+                        .child(div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body))
+                        .children(reply),
+                ),
+        )
+        .shift(dx, 0.)
+        .opacity(alpha)
+        .into_any_element()
+    }
+
+    /// The pinned chat: its last few lines, read-only; Shift ` answers.
+    fn chat_widget(&self, layout: &layout::Layout, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let app = super::app().and_then(|a| a.upgrade())?;
+        let a = app.read(cx);
+        let chat = layout.chat.clone().or_else(|| self.editing.then(|| self.chat.clone()).flatten());
+        let (title, lines) = match &chat {
+            Some(chat) => {
+                let (_, name, _, _) = a.overlay_chat_head(chat);
+                (name, a.overlay_tail(chat, 4))
+            }
+            None => (t::overlay_chats(), Vec::new()),
+        };
+        let rows = lines.into_iter().map(|(who, text, _)| {
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .child(a.overlay_avatar(&who, 20.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.5))
+                        .line_height(px(17.))
+                        .text_color(white_a(0.85))
+                        .line_clamp(2)
+                        .child(SharedString::from(format!("{}: {}", a.overlay_name(&who), text))),
+                )
+        });
+        Some(
+            glass(div(), 16.)
+                .w(px(CHAT_W))
+                .h(px(190.))
+                .p(px(12.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .overflow_hidden()
+                .child(div().flex().items_center().gap(px(6.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(white_a(0.7)).child(svg().path("icons/chats.svg").size(px(13.)).text_color(white_a(0.7))).child(div().truncate().child(title)))
+                .child(div().flex_1().min_h_0().flex().flex_col().justify_end().gap(px(6.)).children(rows))
+                .into_any_element(),
+        )
+    }
+
+    /// Edit layout: the twelve spots (drawn under the widgets), and the panel over them with each
+    /// widget's switch and (Full Premium) its look.
+    fn edit_panel(&self, tier: Tier, layout: &layout::Layout, premium: bool, on: &OnAct, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
+        let _ = cx;
+        let area = self.area;
+        let (aw, ah) = (f32::from(area.width), f32::from(area.height));
+        let spots = Spot::all().filter(|s| !tier.corners_only() || s.is_corner()).map(|s| {
+            let (fx, fy) = s.at();
+            let (x, y) = (layout::MARGIN + fx * (aw - 2. * layout::MARGIN), layout::MARGIN + fy * (ah - 2. * layout::MARGIN));
+            div().absolute().left(px(x - 9.)).top(px(y - 9.)).size(px(18.)).rounded_full().border_2().border_dashed().border_color(white_a(0.45))
+        });
+        let row = |w: Widget, label: SharedString| {
+            let cfg = layout.get(w);
+            let locked = w.pinned_only() && !premium;
+            let sel = self.selected == Some(w);
+            div()
+                .id(SharedString::from(format!("overlay-el-{w:?}")))
+                .h(px(40.))
+                .px(px(10.))
+                .rounded(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .cursor_pointer()
+                .when(sel, |d| d.bg(white_a(0.08)))
+                .on_click({
+                    let on = on.clone();
+                    move |_, w_, cx| on(Act::Select(Some(w)), w_, cx)
+                })
+                .child(div().flex_1().text_size(px(14.)).text_color(c(TEXT)).child(label))
+                .child(if locked {
+                    div()
+                        .id(SharedString::from(format!("overlay-el-lock-{w:?}")))
+                        .cursor_pointer()
+                        .on_click({
+                            let on = on.clone();
+                            move |_, w_, cx| on(Act::Lock(true), w_, cx)
+                        })
+                        .child(svg().path("icons/lock.svg").size(px(14.)).text_color(white_a(0.5)))
+                        .into_any_element()
+                } else {
+                    super::hub::switch(SharedString::from(format!("overlay-el-on-{w:?}")), cfg.on, Act::Show(w), on).into_any_element()
+                })
+        };
+        let scope_own = self.own_layout();
+        let scope = div()
+            .flex()
+            .p(px(3.))
+            .gap(px(2.))
+            .rounded(px(10.))
+            .bg(ca(0, 0, 0, 0.35))
+            .children([(false, t::overlay_all_games()), (true, t::overlay_this_game())].into_iter().map(|(own, label)| {
+                let sel = own == scope_own;
+                let on = on.clone();
+                div()
+                    .id(SharedString::from(format!("overlay-scope-{own}")))
+                    .flex_1()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(8.))
+                    .text_size(px(12.5))
+                    .cursor_pointer()
+                    .when(sel, |d| d.bg(white_a(0.12)).text_color(c(0xffffff)))
+                    .when(!sel, |d| d.text_color(white_a(0.55)))
+                    .on_click(move |_, w, cx| on(Act::Scope(own), w, cx))
+                    .child(label)
+            }));
+        let inspector = self.selected.map(|w| {
+            let cfg = layout.get(w);
+            if !premium {
+                return div()
+                    .id("overlay-inspector-lock")
+                    .p(px(10.))
+                    .rounded(px(12.))
+                    .bg(white_a(0.04))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .on_click({
+                        let on = on.clone();
+                        move |_, w_, cx| on(Act::Lock(true), w_, cx)
+                    })
+                    .child(svg().path("icons/lock.svg").size(px(14.)).text_color(c(ACCENT)))
+                    .child(div().flex_1().text_size(px(12.5)).line_height(px(17.)).text_color(white_a(0.7)).child(t::overlay_inspector_locked()))
+                    .into_any_element();
+            }
+            let seg = |id: &'static str, items: Vec<(SharedString, bool, Cfg)>| {
+                div().flex().p(px(3.)).gap(px(2.)).rounded(px(10.)).bg(ca(0, 0, 0, 0.35)).children(items.into_iter().enumerate().map(move |(i, (label, sel, next))| {
+                    let on = on.clone();
+                    div()
+                        .id((id, i))
+                        .flex_1()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .text_size(px(12.))
+                        .cursor_pointer()
+                        .when(sel, |d| d.bg(white_a(0.12)).text_color(c(0xffffff)))
+                        .when(!sel, |d| d.text_color(white_a(0.55)))
+                        .on_click(move |_, win, cx| on(Act::Set(w, next), win, cx))
+                        .child(label)
+                }))
+            };
+            let mut col = div().flex().flex_col().gap(px(8.));
+            if w == Widget::Roster {
+                col = col.child(seg(
+                    "overlay-orient",
+                    vec![
+                        (t::overlay_auto(), cfg.orient == Orient::Auto, Cfg { orient: Orient::Auto, ..cfg }),
+                        (t::overlay_vertical(), cfg.orient == Orient::Vertical, Cfg { orient: Orient::Vertical, ..cfg }),
+                        (t::overlay_horizontal(), cfg.orient == Orient::Horizontal, Cfg { orient: Orient::Horizontal, ..cfg }),
+                    ],
+                ));
+                col = col.child(seg("overlay-size", (0..3u8).map(|s| (SharedString::from(["S", "M", "L"][s as usize]), cfg.size == s, Cfg { size: s, ..cfg })).collect()));
+                col = col.child(seg("overlay-names", vec![(t::overlay_names_on(), cfg.names, Cfg { names: true, ..cfg }), (t::overlay_names_off(), !cfg.names, Cfg { names: false, ..cfg })]));
+            }
+            col = col.child(seg("overlay-opacity", [100u8, 80, 60, 40].into_iter().map(|o| (SharedString::from(format!("{o}%")), cfg.opacity == o, Cfg { opacity: o, ..cfg })).collect()));
+            col.into_any_element()
+        });
+        let panel = glass(div(), 20.)
+            .id("overlay-edit-panel")
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .w(px(280.))
+            .p(px(14.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().flex().items_center().justify_between().child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_edit_layout())).child({
+                let on = on.clone();
+                div()
+                    .id("overlay-edit-done")
+                    .h(px(30.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(9.))
+                    .bg(c(ACCENT))
+                    .text_color(c(0x000000))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .on_click(move |_, w, cx| on(Act::Edit(false), w, cx))
+                    .child(t::overlay_done())
+            }))
+            .child(scope)
+            .child(super::label(t::overlay_elements()))
+            .child(row(Widget::Roster, t::overlay_voice()))
+            .child(row(Widget::Toasts, t::overlay_notifications()))
+            .child(row(Widget::Chat, t::overlay_pinned_chat()))
+            .children(inspector)
+            .child(div().pt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.45)).child(if premium { t::overlay_drag_free() } else { t::overlay_drag_spots() }));
+        let backdrop = div()
+            .id("overlay-edit")
+            .absolute()
+            .inset_0()
+            .bg(ca(0, 0, 0, 0.35))
+            .on_mouse_down(MouseButton::Left, {
+                let on = on.clone();
+                move |_, w, cx| on(Act::Select(None), w, cx)
+            })
+            .children(spots)
+            .into_any_element();
+        let panel = div().absolute().top(px(16.)).left_0().right_0().flex().justify_center().child(panel).into_any_element();
+        (backdrop, panel)
+    }
+
+    /// A dragged widget let go: free accounts land on the nearest spot, Full Premium anywhere,
+    /// still snapping when it ends near one.
+    fn drop_widget(&mut self, at: Point<Pixels>, tier: Tier, cx: &mut Context<Self>) {
+        let Some((w, grab, _)) = self.drag.take() else { return };
+        let (aw, ah) = (f32::from(self.area.width), f32::from(self.area.height));
+        let layout = self.layout().effective(layout::premium(), tier.corners_only());
+        let sizes = self.sizes(&layout, 3, 1, true, cx);
+        let size = sizes.iter().find(|s| s.0 == w).map(|s| s.1).unwrap_or((200., 120.));
+        let origin = (f32::from(at.x - grab.x), f32::from(at.y - grab.y));
+        let corners = tier.corners_only() || w.big();
+        let spot = Spot::nearest(origin, size, (aw, ah), corners);
+        let snapped = layout::place_one(spot, size, (aw, ah));
+        let near = (snapped.0 - origin.0).hypot(snapped.1 - origin.1) < 48.;
+        let mut cfg = self.layout().get(w);
+        cfg.place = if layout::premium() && !near {
+            let (x, y) = layout::clamp(origin, size, (aw, ah));
+            Place::Free(x / aw, y / ah)
+        } else {
+            Place::Spot(spot)
+        };
+        self.set_cfg(w, cfg);
+        cx.notify();
+    }
+}

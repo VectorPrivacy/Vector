@@ -1,0 +1,596 @@
+//! What the game overlay borrows from the app: the same stores, caches and components the main
+//! window draws with (voice stage, timeline rows, channel rows, avatars), sized for a game.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::{AnyElement, App, Context, FontWeight, SharedString, Window, div, px, svg};
+use vector_core::chat::SerializableChat;
+
+use super::{VectorApp, backend};
+use crate::data::Store;
+use crate::overlay::{Act, OnAct, Overlay, Tier};
+use crate::t;
+use crate::theme::*;
+
+fn icon(path: &'static str, size: f32, color: gpui::Hsla) -> gpui::Svg {
+    svg().path(path).size(px(size)).flex_shrink_0().text_color(color)
+}
+
+use crate::overlay::label;
+
+thread_local! {
+    static MAIN: std::cell::Cell<Option<gpui::AnyWindowHandle>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` on the app in its own window, or in `fallback` when that is the window in hand.
+pub(crate) fn with_main(cx: &mut App, fallback: Option<&mut Window>, f: impl FnOnce(&mut VectorApp, &mut Window, &mut Context<VectorApp>)) {
+    let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) else { return };
+    let mut f = Some(f);
+    if let Some(h) = MAIN.with(|m| m.get()) {
+        let done = cx.update_window(h, |_, window, cx| {
+            if let Some(f) = f.take() {
+                app.update(cx, |a, cx| f(a, window, cx));
+            }
+        });
+        if done.is_ok() {
+            return;
+        }
+    }
+    if let (Some(window), Some(f)) = (fallback, f.take()) {
+        app.update(cx, |a, cx| f(a, window, cx));
+    }
+}
+
+impl VectorApp {
+    /// Links the overlay to this app and its window.
+    pub(super) fn overlay_link(window: &Window, cx: &mut Context<Self>) {
+        crate::overlay::set_app(cx.entity().downgrade());
+        MAIN.with(|m| m.set(Some(window.window_handle())));
+        crate::overlay::host::start(cx);
+    }
+
+    pub(crate) fn store_ref(&self) -> std::cell::Ref<'_, Store> {
+        self.store.borrow()
+    }
+
+    pub(crate) fn is_live(&self) -> bool {
+        self.live
+    }
+
+    pub(crate) fn overlay_set_status(&mut self, m: vector_core::presence::Manual, cx: &mut Context<Self>) {
+        if self.live {
+            self.set_my_presence(m, cx);
+        } else if let Some(c) = self.store.borrow_mut().my_presence.as_mut() {
+            c.status = m;
+            c.status_until = None;
+        }
+        cx.notify();
+    }
+
+    /// The chat on screen in the main window, brought to the front.
+    pub(crate) fn overlay_open_in_vector(&mut self, chat: Option<String>, cx: &mut Context<Self>) {
+        let Some(chat) = chat else { return };
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            with_main(cx, None, |a, window, cx| {
+                let community = a.store.borrow().community_of(&chat).map(|c| c.community_id.clone());
+                match community {
+                    Some(cid) => a.open_community_to(cid, Some(chat.clone()), window, cx),
+                    None => a.open_chat(chat.clone().into(), window, cx),
+                }
+                window.activate_window();
+            });
+            let _ = app;
+        });
+    }
+
+    pub(crate) fn overlay_voice_act(&mut self, act: crate::voice::Act, _: &mut Window, cx: &mut Context<Self>) {
+        use crate::voice::Act as V;
+        // Only what a call needs from over a game: the rest moves things in the main window.
+        if !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Camera(_) | V::Share(_) | V::MicAccess) {
+            return;
+        }
+        cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_voice(act, window, cx)));
+    }
+
+    pub(crate) fn overlay_join_lobby(&mut self, npub: String, cx: &mut Context<Self>) {
+        self.join_lobby(npub, cx);
+    }
+
+    /// A timeline act from an overlay row: the toolbar's own acts stay there, the rest reach
+    /// the main window when the row is its open chat's.
+    pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::timeline::Act as T;
+        match act {
+            T::ReactWith(emoji) => {
+                let url = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == msg)).and_then(|m| m.reactions.iter().find(|r| r.emoji == emoji).and_then(|r| r.emoji_url.clone()));
+                self.react_in(chat.to_string().into(), msg, emoji, url, cx);
+            }
+            T::Unreact(emoji) => self.unreact_in(chat.to_string().into(), msg, emoji, cx),
+            // Menus and pickers open where the main window draws them, over its own open chat.
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete => {}
+            other if self.open.as_deref() == Some(chat) => self.on_act(msg, other, window, cx),
+            _ => {}
+        }
+    }
+
+    /// Loads `chat`'s recent history into the store when the overlay opens it and the main
+    /// window hasn't.
+    pub(crate) fn overlay_load(&mut self, chat: String, cx: &mut Context<Self>) {
+        if !self.live || self.open.as_deref() == Some(chat.as_str()) || self.overlay_loaded.contains(&chat) {
+            return;
+        }
+        self.overlay_loaded.insert(chat.clone());
+        let id = chat.clone();
+        let rx = backend::run(async move { backend::messaging::message_views(id, 60, 0).await });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(mut views)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                views.reverse();
+                views.sort_by_key(|m| m.at);
+                if let Some(c) = this.store.borrow_mut().chat_mut(&chat) {
+                    let newest = views.last().map(|m| m.at).unwrap_or(0);
+                    let later: Vec<_> = c.messages.drain(..).filter(|m| m.at > newest && !views.iter().any(|v| v.id == m.id)).collect();
+                    c.messages = views;
+                    c.messages.extend(later);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Your avatar, ringed in your status colour.
+    pub(crate) fn overlay_me(&self, size: f32) -> (AnyElement, gpui::Hsla, vector_core::presence::Manual, SharedString) {
+        let store = self.store.borrow();
+        let me = store.my_npub.clone();
+        let manual = crate::presence::my_manual(&store);
+        let st = store.presence.get(&me).and_then(|v| v.st).or(Some(vector_core::presence::St::Online));
+        let st = match manual {
+            vector_core::presence::Manual::Idle => Some(vector_core::presence::St::Idle),
+            vector_core::presence::Manual::Dnd => Some(vector_core::presence::St::Dnd),
+            vector_core::presence::Manual::Invisible => None,
+            _ => st,
+        };
+        let name = SharedString::from(store.chat_name(&me, ""));
+        (crate::ui::avatar(&store, &me, size), crate::presence::color(st), manual, name)
+    }
+
+    /// The Voice tab: the call's own stage once in one, else who is talking where.
+    pub(crate) fn overlay_voice(&self, o: &Overlay, tier: Tier, on: &OnAct, win_h: f32) -> AnyElement {
+        let store = self.store.borrow();
+        let von: crate::voice::OnAct = {
+            let on = on.clone();
+            Rc::new(move |a, w, cx| on(Act::Voice(a), w, cx))
+        };
+        if let Some(s) = &self.voice.session {
+            let channel_name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
+            let community = store.community(&s.community_id).map(|c| c.name.clone()).unwrap_or_default();
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(28.))
+                .text_size(px(12.))
+                .text_color(white_a(0.55))
+                .child(icon("icons/volume-max.svg", 16., c(ACCENT)))
+                .child(div().text_color(c(TEXT)).font_weight(FontWeight::SEMIBOLD).child(channel_name))
+                .child("·")
+                .child(div().truncate().child(community));
+            let stage = crate::voice::stage_in(
+                &self.voice,
+                &o.stage,
+                &store,
+                &self.voice_seen,
+                win_h,
+                &s.community_id,
+                &s.channel_id,
+                &store.my_npub,
+                tier != Tier::Full,
+                &von,
+                &self.anchors,
+            );
+            return div().flex_1().min_h_0().flex().flex_col().child(head).child(div().flex_1().min_h_0().flex().flex_col().justify_center().child(stage)).into_any_element();
+        }
+        // Not in a call: the voice channels with people in them, one tap to join.
+        let mut spots: Vec<(String, String, String, Vec<String>)> = Vec::new();
+        for com in store.communities.iter() {
+            for ch in com.channels.iter().filter(|ch| ch.is_voice() && ch.visible()) {
+                let people = self.voice.present(&ch.channel_id);
+                if !people.is_empty() {
+                    spots.push((com.community_id.clone(), ch.channel_id.clone(), ch.name.clone(), people.iter().map(|p| p.npub.clone()).collect()));
+                }
+            }
+        }
+        let mut list = div().flex_1().min_h_0().flex().flex_col().gap(px(12.)).child(label(t::overlay_friends_in_voice()));
+        if spots.is_empty() {
+            list = list.child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(10.))
+                    .text_color(white_a(0.5))
+                    .text_size(px(14.))
+                    .child(icon("icons/headphones.svg", 34., white_a(0.3)))
+                    .child(t::overlay_nobody_in_voice()),
+            );
+        }
+        for (cid, chid, name, people) in spots.into_iter().take(5) {
+            let com_name = store.community(&cid).map(|c| c.name.clone()).unwrap_or_default();
+            let join = {
+                let on = on.clone();
+                let (cid, chid) = (cid.clone(), chid.clone());
+                move |_: &gpui::ClickEvent, w: &mut Window, cx: &mut App| on(Act::Voice(crate::voice::Act::Join(cid.clone(), chid.clone())), w, cx)
+            };
+            let joining = self.voice.joining.as_deref() == Some(chid.as_str());
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.))
+                    .px(px(14.))
+                    .py(px(12.))
+                    .rounded(px(14.))
+                    .bg(white_a(0.04))
+                    .border_1()
+                    .border_color(white_a(0.06))
+                    .child(crate::community::logo(&store, &cid, 44., 14.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(c(TEXT))
+                                    .child(icon("icons/volume-max.svg", 15., c(0x8a8a8a)))
+                                    .child(div().truncate().child(name)),
+                            )
+                            .child(div().text_size(px(13.)).text_color(c(0x808080)).truncate().child(com_name)),
+                    )
+                    .child(div().flex().children(people.iter().take(5).enumerate().map(|(i, n)| {
+                        div().when(i > 0, |d| d.ml(px(-6.))).rounded_full().border_2().border_color(c(0x121212)).child(crate::ui::avatar(&store, n, 28.)).into_any_element()
+                    })))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("ov-join-{chid}")))
+                            .h(px(34.))
+                            .px(px(14.))
+                            .rounded(px(10.))
+                            .flex()
+                            .items_center()
+                            .bg(c(ACCENT))
+                            .text_color(c(0x000000))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .cursor_pointer()
+                            .hover(|d| d.opacity(0.9))
+                            .when(joining, |d| d.opacity(0.6))
+                            .on_click(join)
+                            .child(if joining { t::overlay_joining() } else { t::overlay_join_voice() }),
+                    ),
+            );
+        }
+        list.into_any_element()
+    }
+
+    /// The Chats tab's spaces: your DMs, then each Community, as the rail orders them.
+    pub(crate) fn overlay_spaces(&self, selected: &str, on: &OnAct) -> AnyElement {
+        let store = self.store.borrow();
+        let dm_unread = store.chats.iter().any(|ch| ch.chat_type == vector_core::ChatType::DirectMessage && !ch.muted && store.unread_count(ch) > 0);
+        let tile = |id: String, sel: bool, unread: bool, inner: AnyElement, tip: SharedString| {
+            let on = on.clone();
+            let key = id.clone();
+            div()
+                .id(SharedString::from(format!("ov-space-{id}")))
+                .relative()
+                .size(px(40.))
+                .flex_shrink_0()
+                .rounded(px(if sel { 12. } else { 14. }))
+                .overflow_hidden()
+                .cursor_pointer()
+                .when(sel, |d| d.border_2().border_color(c(PRIMARY)))
+                .hover(|d| d.opacity(0.92))
+                .on_click(move |_, w, cx| on(Act::Space(key.clone()), w, cx))
+                .child(inner)
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(-12.))
+                        .top(px(if sel { 8. } else { 16. }))
+                        .w(px(4.))
+                        .h(px(if sel { 24. } else if unread { 8. } else { 0. }))
+                        .rounded_full()
+                        .bg(c(PRIMARY)),
+                )
+                .tooltip(crate::kit::tooltip(tip))
+                .into_any_element()
+        };
+        let dms = div().size_full().bg(c(RAIL_TILE)).flex().items_center().justify_center().child(icon("icons/chats.svg", 20., c(TEXT))).into_any_element();
+        let mut col = div()
+            .id("ov-spaces")
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(10.))
+            .pt(px(4.))
+            .overflow_y_scroll()
+            .child(tile(String::new(), selected.is_empty(), dm_unread, dms, t::overlay_messages()));
+        for com in store.communities.iter().filter(|c| !c.dissolved) {
+            let unread = com.channels.iter().any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| !chat.muted && store.unread_count(chat) > 0));
+            col = col.child(tile(
+                com.community_id.clone(),
+                selected == com.community_id,
+                unread,
+                crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(),
+                com.name.clone().into(),
+            ));
+        }
+        col.into_any_element()
+    }
+
+    /// Where the overlay first opens: the main window's chat, else the latest DM. (space, chat)
+    pub(crate) fn overlay_default_chat(&self) -> Option<(String, String)> {
+        let store = self.store.borrow();
+        let chat = self.open.as_ref().map(|c| c.to_string()).or_else(|| {
+            store
+                .chats
+                .iter()
+                .filter(|c| c.chat_type == vector_core::ChatType::DirectMessage)
+                .max_by_key(|c| c.messages.last().map_or(c.created_at, |m| m.at))
+                .map(|c| c.id.clone())
+        })?;
+        let space = store.community_of(&chat).map(|c| c.community_id.clone()).unwrap_or_default();
+        Some((space, chat))
+    }
+
+    /// The chats in a space: DMs newest first, or a Community's channels under their Categories.
+    pub(crate) fn overlay_chat_list(&self, space: &str, open: Option<&str>, on: &OnAct) -> AnyElement {
+        let store = self.store.borrow();
+        let mut list = div().id("ov-chat-list").flex().flex_col().gap(px(2.)).overflow_y_scroll().min_h_0().flex_1();
+        if space.is_empty() {
+            let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| c.chat_type == vector_core::ChatType::DirectMessage).collect();
+            dms.sort_by_key(|c| std::cmp::Reverse(c.messages.last().map_or(c.created_at, |m| m.at)));
+            list = list.child(div().px(px(8.)).child(label(t::overlay_direct_messages())));
+            for chat in dms.into_iter().take(40) {
+                let sel = open == Some(chat.id.as_str());
+                let unread = !sel && !chat.muted && store.unread_count(chat) > 0;
+                let on = on.clone();
+                let id = chat.id.clone();
+                let preview = super::preview_line_at(&store, chat, white_a(0.45), 12., 16.);
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!("ov-dm-{}", chat.id)))
+                        .mx(px(4.))
+                        .h(px(44.))
+                        .px(px(8.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .cursor_pointer()
+                        .when(sel, |d| d.bg(white_a(0.09)))
+                        .when(!sel, |d| d.hover(|d| d.bg(white_a(0.045))))
+                        .on_click(move |_, w, cx| on(Act::Chat(id.clone()), w, cx))
+                        .child(crate::presence::avatar(&store, &chat.id, 32., 0x121212))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(14.))
+                                        .text_color(if sel || unread { c(0xffffff) } else { white_a(0.75) })
+                                        .when(unread, |d| d.font_weight(FontWeight::SEMIBOLD))
+                                        .child(store.chat_name(&chat.id, &chat.id)),
+                                )
+                                .child(div().h(px(16.)).overflow_hidden().child(preview)),
+                        ),
+                );
+            }
+            return list.into_any_element();
+        }
+        let Some(com) = store.community(space) else { return list.into_any_element() };
+        let pick: crate::community::OnAct = {
+            let on = on.clone();
+            Rc::new(move |a, w, cx| match a {
+                crate::community::Act::Channel(id) | crate::community::Act::ChannelChat(id) => on(Act::Chat(id), w, cx),
+                _ => {}
+            })
+        };
+        let loose: Vec<_> = com.channels.iter().filter(|ch| ch.category_id.is_none() && ch.visible()).collect();
+        for ch in loose {
+            list = list.child(crate::community::channel_row(&store, ch, open == Some(ch.channel_id.as_str()), false, &pick));
+        }
+        for cat in &com.categories {
+            let inside: Vec<_> = com.channels.iter().filter(|ch| ch.category_id.as_deref() == Some(cat.category_id.as_str()) && ch.visible()).collect();
+            if inside.is_empty() {
+                continue;
+            }
+            list = list.child(div().pt(px(10.)).px(px(16.)).child(label(&cat.name)));
+            for ch in inside {
+                list = list.child(crate::community::channel_row(&store, ch, open == Some(ch.channel_id.as_str()), false, &pick));
+            }
+        }
+        list.into_any_element()
+    }
+
+    /// The open chat's header: its name and topic, as the channel header reads.
+    pub(crate) fn overlay_chat_head(&self, chat: &str) -> (Option<&'static str>, SharedString, SharedString, Option<String>) {
+        let store = self.store.borrow();
+        match store.community_of(chat) {
+            Some(com) => {
+                let ch = com.channel(chat);
+                let glyph = ch.map(|ch| if ch.is_voice() { "icons/volume-max.svg" } else if ch.private { "icons/locked.svg" } else { "icons/channel-hash.svg" });
+                (glyph, ch.map(|ch| ch.name.clone()).unwrap_or_default().into(), com.name.clone().into(), Some(com.community_id.clone()))
+            }
+            None => (None, store.chat_name(chat, chat).into(), SharedString::default(), None),
+        }
+    }
+
+    /// How many messages `chat` has loaded.
+    pub(crate) fn overlay_chat_len(&self, chat: &str) -> usize {
+        self.store.borrow().chat(chat).map_or(0, |c| c.messages.len())
+    }
+
+    /// Message row `index` of `chat`, drawn by the timeline exactly as the main window draws it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn overlay_row(&self, chat_id: &str, index: usize, on_row: crate::timeline::OnAct, hovered: Option<&str>, replying: Option<&str>, scale: f32, width: f32) -> Option<AnyElement> {
+        let store = self.store.borrow();
+        let chat = store.chat(chat_id)?;
+        let m = chat.messages.get(index)?;
+        let prev = index.checked_sub(1).and_then(|i| chat.messages.get(i));
+        // A streak: the same author within seven minutes draws without its avatar and name.
+        let first = prev.is_none_or(|p| p.npub != m.npub || p.mine != m.mine || m.at.saturating_sub(p.at) > 7 * 60 * 1000 || !m.replied_to.is_empty());
+        let empty_s = HashMap::new();
+        let empty_f = HashMap::new();
+        let empty_d = HashMap::new();
+        let empty_i = HashMap::new();
+        let empty_p = HashMap::new();
+        let empty_v = std::collections::HashSet::new();
+        let empty_g = std::collections::HashSet::new();
+        let by_id = HashMap::new();
+        let bot = crate::botui::State::default();
+        let translations = self.translations.borrow();
+        let forum = crate::forum::RowCtx::default();
+        let ctx = crate::timeline::Ctx {
+            store: &store,
+            chat,
+            revealed: &empty_s,
+            clock: self.started.elapsed().as_secs_f32(),
+            on_act: on_row,
+            hovered,
+            hover_head: None,
+            replying,
+            picker: None,
+            fail_reasons: &empty_f,
+            delete_meta: &empty_d,
+            media: &self.media,
+            scale,
+            held: store.is_request(chat),
+            invites: &empty_i,
+            jumped: None,
+            rules: None,
+            commands: None,
+            anchors: &self.anchors,
+            content_w: (width - 95.).max(0.),
+            by_id: &by_id,
+            vw: width,
+            swiped: None,
+            cursor: None,
+            poll_picks: &empty_p,
+            poll_voting: &empty_v,
+            bot: &bot,
+            game_joining: &empty_g,
+            translations: &translations,
+            forum: &forum,
+            overlay: true,
+        };
+        Some(crate::timeline::message_row(&ctx, index, first, 0, 0, if first && index > 0 { 16. } else { 0. }))
+    }
+
+    /// Starts the decodes and fetches the overlay's rows asked for, repainting `overlay` as they land.
+    pub(crate) fn overlay_media(&self) -> (Rc<std::cell::RefCell<crate::media::Media>>, bool) {
+        (self.media.clone(), self.live)
+    }
+
+    /// The people an invite can go to: DM contacts, most recent first, online ones on top.
+    pub(crate) fn overlay_friends(&self, query: &str) -> Vec<(String, SharedString, Option<vector_core::presence::St>, SharedString)> {
+        let store = self.store.borrow();
+        let q = query.to_lowercase();
+        let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| c.chat_type == vector_core::ChatType::DirectMessage && c.id != store.my_npub).collect();
+        dms.sort_by_key(|c| std::cmp::Reverse(c.messages.last().map_or(c.created_at, |m| m.at)));
+        let mut out: Vec<_> = dms
+            .into_iter()
+            .filter(|c| !store.profiles.get(&c.id).is_some_and(|p| p.is_blocked))
+            .map(|c| {
+                let view = store.presence.get(&c.id).filter(|v| v.known);
+                let st = view.and_then(|v| v.st);
+                let line = view.and_then(|v| crate::presence::activity_line(&store, v)).map(SharedString::from).unwrap_or_else(|| if st.is_some() { crate::presence::label(view.expect("st implies a view")) } else { t::presence_offline() });
+                (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, line)
+            })
+            .filter(|(_, name, _, _)| q.is_empty() || name.to_lowercase().contains(&q))
+            .collect();
+        out.sort_by_key(|(_, _, st, _)| st.is_none());
+        out.truncate(30);
+        out
+    }
+
+    /// Friends whose game is open to anyone: (npub, name, game, players).
+    pub(crate) fn overlay_lobbies(&self) -> Vec<(String, SharedString, SharedString, Option<[u32; 2]>)> {
+        let store = self.store.borrow();
+        let mut out = Vec::new();
+        for (npub, view) in store.presence.iter() {
+            if npub == &store.my_npub || crate::presence::joinable(view) != Some(true) {
+                continue;
+            }
+            if let Some(vector_core::presence::Activity::Playing { name, party, .. }) = view.act.iter().find(|a| matches!(a, vector_core::presence::Activity::Playing { .. })) {
+                out.push((npub.clone(), SharedString::from(store.chat_name(npub, npub)), SharedString::from(name.clone()), *party));
+            }
+        }
+        out.truncate(6);
+        out
+    }
+
+    /// Who is in your call now, with their speaking glows: (npub, glow, muted, deafened).
+    pub(crate) fn overlay_roster(&self) -> Option<(SharedString, Vec<(String, Rc<std::cell::Cell<f32>>, bool, bool)>)> {
+        let s = self.voice.session.as_ref()?;
+        let store = self.store.borrow();
+        let name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
+        let people = self.voice.present(&s.channel_id);
+        let mut glow = self.voice.glow.borrow_mut();
+        Some((name.into(), people.iter().map(|p| (p.npub.clone(), glow.cell(&p.npub), p.muted || p.server_muted, p.deafened || p.server_deafened)).collect()))
+    }
+
+    /// Steps the call's speaking glows; whether any is lit.
+    pub(crate) fn overlay_tick_glow(&self) -> bool {
+        let Some(s) = &self.voice.session else { return false };
+        let me = self.store.borrow().my_npub.clone();
+        self.voice.tick_glow(&s.channel_id, &me, self.live)
+    }
+
+    pub(crate) fn overlay_name(&self, npub: &str) -> String {
+        self.store.borrow().chat_name(npub, "")
+    }
+
+    pub(crate) fn overlay_avatar(&self, npub: &str, size: f32) -> AnyElement {
+        crate::ui::avatar(&self.store.borrow(), npub, size)
+    }
+
+    /// The last few messages of `chat`, for the pinned chat widget: (author, text, mine).
+    pub(crate) fn overlay_tail(&self, chat: &str, n: usize) -> Vec<(String, String, bool)> {
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return Vec::new() };
+        let me = store.my_npub.clone();
+        c.messages
+            .iter()
+            .rev()
+            .filter(|m| !m.content.trim().is_empty() || !m.attachments.is_empty())
+            .take(n)
+            .map(|m| {
+                let who = if m.mine { me.clone() } else { m.npub.clone().unwrap_or_else(|| chat.to_string()) };
+                let text = if m.content.trim().is_empty() { t::overlay_attachment().to_string() } else { crate::kit::one_line(&m.content).into_owned() };
+                (who, text, m.mine)
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect()
+    }
+}

@@ -64,6 +64,8 @@ pub struct WindowsWindowState {
     pub last_visibility: Cell<Option<WindowVisibility>>,
     /// Off screen by `hide`, its swap chain shrunk to a pixel.
     pub hidden: Cell<bool>,
+    /// Presses fall through to the windows below: [`gpui::Window::set_hit_through`].
+    pub hit_through: Cell<bool>,
     pub direct_manipulation: DirectManipulationHandler,
 
     pub renderer: RefCell<DirectXRenderer>,
@@ -181,6 +183,7 @@ impl WindowsWindowState {
             hovered: Cell::new(hovered),
             last_visibility: Cell::new(None),
             hidden: Cell::new(false),
+            hit_through: Cell::new(false),
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),
             click_state,
@@ -1181,6 +1184,18 @@ impl PlatformWindow for WindowsWindow {
     fn set_native_views(&self, views: &[gpui::NativeView]) {
         let calls = self.state.renderer.borrow_mut().set_native_views(views);
         calls.run();
+    }
+
+    fn set_hit_through(&self, through: bool) {
+        if self.state.hit_through.replace(through) == through {
+            return;
+        }
+        // Layered + transparent: skipped by hit-testing across processes, which a webview's is.
+        let bits = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+        unsafe {
+            let ex = get_window_long(self.0.hwnd, GWL_EXSTYLE);
+            set_window_long(self.0.hwnd, GWL_EXSTYLE, if through { ex | bits } else { ex & !bits });
+        }
     }
 
     fn get_raw_handle(&self) -> HWND {

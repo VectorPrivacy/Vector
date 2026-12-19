@@ -1295,6 +1295,15 @@ impl WaylandConnection {
         handle: AnyWindowHandle,
         params: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
+        if params.kind == WindowKind::Offscreen {
+            let state = self.0.borrow();
+            let scale = state.keyboard_focused_window.as_ref().map_or(1., |w| w.scale());
+            let (fg, bg) = {
+                let common = state.common.borrow();
+                (common.foreground_executor.clone(), common.background_executor.clone())
+            };
+            return Ok(Box::new(crate::linux::offscreen::OffscreenWindow::new(params, scale, &state.gpu_context, fg, bg)?));
+        }
         let mut state = self.0.borrow_mut();
 
         // Popups name their parent explicitly. Other kinds are parented to the focused window.

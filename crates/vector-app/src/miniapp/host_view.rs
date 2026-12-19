@@ -71,6 +71,12 @@ struct Page {
     farewell: String,
     leaving: Cell<bool>,
     laid: Cell<(f32, f32)>,
+    /// Drawn over the page, which shows through the window's drawing below it.
+    #[cfg(target_os = "macos")]
+    overlay: Option<gpui::Entity<crate::overlay::Overlay>>,
+    /// The page is a native view under the drawing; a player's sits over it and is sized here.
+    #[cfg(target_os = "macos")]
+    native: bool,
 }
 
 impl Page {
@@ -105,8 +111,8 @@ fn remove_soon(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-impl Render for Page {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+impl Page {
+    fn fit(&self, window: &Window) {
         let s = window.viewport_size();
         let now = (f32::from(s.width), f32::from(s.height));
         if self.laid.replace(now) != now
@@ -114,7 +120,37 @@ impl Render for Page {
         {
             let _ = v.set_bounds(fill(window));
         }
+    }
+}
+
+impl Render for Page {
+    #[cfg(not(target_os = "macos"))]
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.fit(window);
         div().size_full().bg(rgb(0x000000))
+    }
+
+    /// The page through a hole the size of the window, and the overlay over it.
+    #[cfg(target_os = "macos")]
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use gpui::ParentElement;
+        if !self.native {
+            self.fit(window);
+            return div().size_full().bg(rgb(0x000000));
+        }
+        let hole = gpui::canvas(
+            |_, _, _| {},
+            |bounds, _, window, _| {
+                let _ = window.paint_native_view(super::overlay::PAGE_VIEW, bounds, gpui::Corners::default());
+            },
+        )
+        .size_full();
+        div()
+            .relative()
+            .size_full()
+            .bg(rgb(0x000000))
+            .child(hole)
+            .children(self.overlay.clone().map(|o| div().absolute().inset_0().child(o)))
     }
 }
 
@@ -233,10 +269,25 @@ fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebV
         .with_focused(true)
         .with_bounds(bounds)
         .with_url(&first);
+    let hash = spec.hash.clone();
+    builder = builder.with_permission_handler(move |kind| permission(&hash, kind));
     let view = builder.build_as_child(parent).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     super::pointer_lock::grant(&view);
     Ok((view, context))
+}
+
+/// The page's own capture prompts, answered from what the user granted the app: its script can
+/// be bypassed, this can't. Anything else is refused.
+fn permission(hash: &str, kind: wry::PermissionKind) -> wry::PermissionResponse {
+    let want = match kind {
+        wry::PermissionKind::Microphone => "microphone",
+        wry::PermissionKind::Camera => "camera",
+        wry::PermissionKind::DisplayCapture => "display-capture",
+        _ => return wry::PermissionResponse::Deny,
+    };
+    let granted = vector_core::db::miniapps::get_miniapp_granted_permissions(hash).unwrap_or_default();
+    if granted.split(',').any(|p| p.trim() == want) { wry::PermissionResponse::Allow } else { wry::PermissionResponse::Deny }
 }
 
 fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
@@ -254,15 +305,29 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
             let laid = Cell::new((f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)));
             cx.new(|cx| {
                 let label = label.clone();
-                cx.on_release(move |_, _| {
+                cx.on_release(move |_, _cx| {
                     if let Some(id) = isolated {
                         vector_media::miniapps::isolated::stop_if(&label, id);
                     }
                     OPEN.with(|o| o.borrow_mut().remove(&label));
+                    #[cfg(target_os = "macos")]
+                    super::overlay::forget(&label);
+                    #[cfg(windows)]
+                    super::overlay::close(&label, _cx);
                     emit(Event::Closed(label));
                 })
                 .detach();
-                Page { view: None, _context: None, farewell, leaving: Cell::new(false), laid }
+                Page {
+                    view: None,
+                    _context: None,
+                    farewell,
+                    leaving: Cell::new(false),
+                    laid,
+                    #[cfg(target_os = "macos")]
+                    overlay: None,
+                    #[cfg(target_os = "macos")]
+                    native: false,
+                }
             })
         })
         .map_err(|e| e.to_string())?;
@@ -280,14 +345,37 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
     OPEN.with(|o| o.borrow_mut().insert(spec.label.clone(), handle));
     let failed = spec.label.clone();
     let make = move |p: Result<(Parent, wry::Rect), String>| p.and_then(|(p, at)| webview(&spec, &p, at));
-    outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
+    outside_app(handle, cx, parent, make, move |page, made, window, _cx| match made {
         Ok((view, context)) => {
+            #[cfg(target_os = "macos")]
+            {
+                super::overlay::attach(&failed, &view, window);
+                page.native = true;
+                // The game holds the keyboard whenever its window is key and the overlay is shut.
+                let label = failed.clone();
+                _cx.observe_window_activation(window, move |page, window, cx| {
+                    if window.is_window_active() && !page.overlay.as_ref().is_some_and(|o| o.read(cx).open) {
+                        super::overlay::give_keys(&label);
+                    }
+                })
+                .detach();
+                let (label, me) = (failed.clone(), _cx.entity().downgrade());
+                window.on_next_frame(move |_, cx| {
+                    // The summon key may have beaten the first frame: an open overlay keeps the keyboard.
+                    if me.upgrade().is_some_and(|p| !p.read(cx).overlay.as_ref().is_some_and(|o| o.read(cx).open)) {
+                        super::overlay::give_keys(&label);
+                    }
+                });
+            }
+            #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
             if page.leaving.get() {
                 let _ = view.set_visible(false);
             }
             page.view = Some(view);
             page._context = context;
+            #[cfg(windows)]
+            crate::overlay::host::changed();
         }
         Err(e) => {
             vector_core::log_warn!("[MiniApp] window failed: {e}");
@@ -341,7 +429,17 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
                     emit(Event::Closed(label.into()));
                 })
                 .detach();
-                Page { view: None, _context: None, farewell: String::new(), leaving: Cell::new(true), laid }
+                Page {
+                    view: None,
+                    _context: None,
+                    farewell: String::new(),
+                    leaving: Cell::new(true),
+                    laid,
+                    #[cfg(target_os = "macos")]
+                    overlay: None,
+                    #[cfg(target_os = "macos")]
+                    native: false,
+                }
             })
         })
         .map_err(|e| e.to_string())?;
@@ -496,6 +594,102 @@ fn with(label: String, f: impl FnOnce(&mut Page, &mut Window, &mut App) + Send +
     let _ = on_ui(move |cx| {
         let Some(handle) = OPEN.with(|o| o.borrow().get(&label).copied()) else { return };
         let _ = handle.update(cx, |page, window, cx| f(page, window, cx));
+    });
+}
+
+/// Runs `f` on GPUI's thread.
+#[cfg(target_os = "macos")]
+pub(super) fn on_app(f: impl FnOnce(&mut App) + Send + 'static) {
+    let _ = on_ui(f);
+}
+
+/// Puts an overlay in each open game's window and takes it out of the rest: whether any is up.
+#[cfg(target_os = "macos")]
+pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
+    let open: Vec<(String, WindowHandle<Page>)> = OPEN.with(|o| o.borrow().iter().map(|(l, h)| (l.clone(), *h)).collect());
+    let mut any = false;
+    for (label, handle) in open {
+        let game = games.iter().find(|g| g.label == label).cloned();
+        let _ = handle.update(cx, |page, _, cx| {
+            match (game, page.overlay.clone()) {
+                (Some(game), Some(o)) => o.update(cx, |o, cx| {
+                    if o.game != game {
+                        o.game = game;
+                        cx.notify();
+                    }
+                }),
+                (Some(game), None) => {
+                    let o = cx.new(|cx| crate::overlay::Overlay::new(game, cx));
+                    let host = std::rc::Rc::new(super::overlay::MacHost { label: label.clone() });
+                    o.update(cx, |o, _| o.set_host(host));
+                    page.overlay = Some(o);
+                    let replay = crate::overlay::saved().borrow().replay.clone();
+                    crate::capture::configure(&label, &replay);
+                    cx.notify();
+                }
+                (None, Some(_)) => {
+                    page.overlay = None;
+                    crate::capture::stop(&label);
+                    cx.notify();
+                }
+                (None, None) => {}
+            }
+            any |= page.overlay.is_some();
+        });
+    }
+    any
+}
+
+/// A shortcut caught before game `label`'s page: [`crate::overlay::keys`]'s `which`.
+#[cfg(target_os = "macos")]
+pub(super) fn overlay_key(label: String, which: usize) {
+    with(label, move |page, window, cx| {
+        let key = crate::overlay::keys().get(which).map(|(k, _)| *k);
+        if let (Some(o), Some(key)) = (page.overlay.clone(), key) {
+            o.update(cx, |o, cx| o.key(key, window, cx));
+        }
+    });
+}
+
+/// Puts an overlay over each open game's window and takes it off the rest: whether any is up.
+#[cfg(windows)]
+pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
+    let open: Vec<(String, WindowHandle<Page>)> = OPEN.with(|o| o.borrow().iter().map(|(l, h)| (l.clone(), *h)).collect());
+    let mut any = false;
+    for (label, handle) in open {
+        let game = games.iter().find(|g| g.label == label).cloned();
+        match (game, super::overlay::has(&label)) {
+            (Some(game), Some(o)) => {
+                let _ = o.update(cx, |o, _, cx| {
+                    if o.game != game {
+                        o.game = game;
+                        cx.notify();
+                    }
+                });
+            }
+            (Some(game), None) => {
+                let _ = handle.update(cx, |page, window, cx| {
+                    if let Some(view) = &page.view {
+                        super::overlay::open(&label, view, game, window, cx);
+                    }
+                });
+            }
+            (None, Some(_)) => super::overlay::close(&label, cx),
+            (None, None) => {}
+        }
+        any |= super::overlay::has(&label).is_some();
+    }
+    any
+}
+
+/// A shortcut caught before game `label`'s page: [`crate::overlay::keys`]'s `which`.
+#[cfg(windows)]
+pub(super) fn overlay_key(label: String, which: usize) {
+    let _ = on_ui(move |cx| {
+        let key = crate::overlay::keys().get(which).map(|(k, _)| *k);
+        if let (Some(o), Some(key)) = (super::overlay::has(&label), key) {
+            let _ = o.update(cx, |o, window, cx| o.key(key, window, cx));
+        }
     });
 }
 

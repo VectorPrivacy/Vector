@@ -1575,6 +1575,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
         None
     }
+    /// Where an [`WindowKind::Offscreen`] window hands its frames. Ignored by every other window.
+    #[cfg(target_os = "linux")]
+    fn set_frame_sink(&self, _sink: FrameSink) {}
+    /// Input for an [`WindowKind::Offscreen`] window from whoever shows it, dispatched as the
+    /// platform's own would be, text included, once the caller has returned.
+    #[cfg(target_os = "linux")]
+    fn inject_input(&self, _input: PlatformInput) {}
+    /// An [`WindowKind::Offscreen`] window's size and scale, as its host shows it.
+    #[cfg(target_os = "linux")]
+    fn set_offscreen_size(&self, _size: Size<Pixels>, _scale: f32) {}
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>);
     fn on_input(&self, callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>);
     fn on_active_status_change(&self, callback: Box<dyn FnMut(bool)>);
@@ -1647,6 +1657,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn detach_native_view(&self, _id: u32) {}
     /// The native views the next frame shows, each where its hole is; the rest hide.
     fn set_native_views(&self, _views: &[NativeView]) {}
+    /// Whether the wheel over a native view's hole goes to that view rather than the window.
+    fn set_native_wheel(&self, _through: bool) {}
+    /// Whether presses fall through the whole window to what is under it, as if it weren't there.
+    fn set_hit_through(&self, _through: bool) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
 
@@ -3420,7 +3434,31 @@ pub enum WindowKind {
     /// A window that appears on top of its parent window and blocks interaction with it
     /// until the modal window is closed
     Dialog,
+
+    /// A window with no surface of its own: each frame is rendered into memory and handed to
+    /// the sink set with [`Window::set_frame_sink`], for a host to composite elsewhere (another
+    /// process's window, a capture). Input arrives through [`Window::dispatch_event`].
+    #[cfg(target_os = "linux")]
+    Offscreen,
 }
+
+/// One frame of an offscreen window: premultiplied BGRA rows, `width * 4` bytes each, and the
+/// rectangle (in device pixels) that changed since the last frame handed over.
+#[cfg(target_os = "linux")]
+pub struct OffscreenFrame<'a> {
+    /// The whole frame.
+    pub pixels: &'a [u8],
+    /// Width in device pixels.
+    pub width: u32,
+    /// Height in device pixels.
+    pub height: u32,
+    /// What changed: `[x, y, w, h]`; the whole frame when unknown.
+    pub damage: [u32; 4],
+}
+
+/// Receives an offscreen window's frames.
+#[cfg(target_os = "linux")]
+pub type FrameSink = Box<dyn FnMut(OffscreenFrame<'_>)>;
 
 /// The appearance of the window, as defined by the operating system.
 ///

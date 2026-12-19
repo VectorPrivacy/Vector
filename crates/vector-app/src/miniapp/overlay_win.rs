@@ -1,0 +1,389 @@
+//! The game overlay over a Windows Mini App window: a borderless, see-through GPUI window owned by
+//! the game's and moved with its client area in the same message that moves the game. At rest
+//! presses fall through it to the game; open, it takes the keyboard. Shortcuts are caught from
+//! WebView2 before the page sees them, and from this thread's own queue while the overlay has the
+//! keyboard.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use futures::channel::oneshot;
+use gpui::{
+    App, AppContext, Bounds, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
+    size,
+};
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GWLP_HWNDPARENT, GetClientRect, GetParent, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, WH_KEYBOARD, WINDOWPOS,
+    WM_NCDESTROY, WM_WINDOWPOSCHANGED,
+};
+
+use crate::overlay::{Game, Host, Overlay};
+
+const SHIFT: u8 = 1;
+const CTRL: u8 = 2;
+const ALT: u8 = 4;
+const WIN: u8 = 8;
+
+struct Page {
+    page_hwnd: isize,
+    overlay: WindowHandle<Overlay>,
+    overlay_hwnd: isize,
+    controller: ICoreWebView2Controller,
+    webview: ICoreWebView2,
+}
+
+thread_local! {
+    static PAGES: RefCell<HashMap<String, Page>> = RefCell::new(HashMap::new());
+    /// The shortcuts, in [`crate::overlay::keys`]'s order: code and modifiers.
+    static KEYS: RefCell<Vec<(String, u8)>> = const { RefCell::new(Vec::new()) };
+    static HOOK: Cell<isize> = const { Cell::new(0) };
+    /// The shortcut key whose press was kept from the page: its release is kept too.
+    static HELD: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Puts an overlay over each open game's window and takes it off the rest: whether any is up.
+pub fn sync(games: Vec<Game>, cx: &mut App) -> bool {
+    super::host::overlays(games, cx)
+}
+
+/// A shortcut changed.
+pub fn rebind() {
+    KEYS.with(|k| {
+        *k.borrow_mut() = crate::overlay::keys()
+            .iter()
+            .map(|(_, h)| (h.code.clone(), (if h.shift { SHIFT } else { 0 }) | (if h.ctrl { CTRL } else { 0 }) | (if h.alt { ALT } else { 0 }) | (if h.cmd { WIN } else { 0 })))
+            .collect()
+    });
+}
+
+/// Instant replay needs a capture of the page this host doesn't have yet.
+pub fn replay(_label: &str, _spec: Option<crate::capture::replay::Spec>) {}
+
+pub fn save_clip(_label: &str, _path: &std::path::Path) -> oneshot::Receiver<Result<u32, String>> {
+    let (tx, rx) = oneshot::channel();
+    let _ = tx.send(Err("instant replay is not available here".into())); // i18n-exempt: log only
+    rx
+}
+
+fn hwnd_of(window: &Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        _ => None,
+    }
+}
+
+/// The page window's client area on screen, in device pixels.
+fn client_rect(page: isize) -> Option<RECT> {
+    let hwnd = HWND(page as *mut _);
+    let mut r = RECT::default();
+    // SAFETY: a live window of this thread's.
+    unsafe {
+        GetClientRect(hwnd, &mut r).ok()?;
+        let mut at = POINT { x: 0, y: 0 };
+        let _ = ClientToScreen(hwnd, &mut at);
+        Some(RECT { left: at.x, top: at.y, right: at.x + r.right, bottom: at.y + r.bottom })
+    }
+}
+
+fn place(page: isize, overlay: isize) {
+    let Some(r) = client_rect(page) else { return };
+    // SAFETY: both windows are this thread's.
+    unsafe {
+        if IsIconic(HWND(page as *mut _)).as_bool() {
+            return;
+        }
+        let mut now = RECT::default();
+        if GetWindowRect(HWND(overlay as *mut _), &mut now).is_ok() && now == r {
+            return;
+        }
+        let _ = SetWindowPos(
+            HWND(overlay as *mut _),
+            None,
+            r.left,
+            r.top,
+            r.right - r.left,
+            r.bottom - r.top,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
+        );
+    }
+}
+
+const FOLLOW: usize = 0x5645_4f56;
+
+/// The overlay follows the page inside the page's own move, so the two never part for a frame.
+unsafe extern "system" fn follow(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, overlay: usize) -> LRESULT {
+    let r = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    if msg == WM_WINDOWPOSCHANGED {
+        // SAFETY: the message's own WINDOWPOS.
+        let pos = unsafe { &*(lparam.0 as *const WINDOWPOS) };
+        if !pos.flags.contains(SWP_NOMOVE) || !pos.flags.contains(SWP_NOSIZE) {
+            place(hwnd.0 as isize, overlay as isize);
+        }
+    } else if msg == WM_NCDESTROY {
+        let _ = unsafe { RemoveWindowSubclass(hwnd, Some(follow), FOLLOW) };
+    }
+    r
+}
+
+/// Puts an overlay over game `label`'s page window, owned by it so it stays above it, minimises
+/// with it and leaves the taskbar alone.
+pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_window: &mut Window, cx: &mut gpui::Context<T>) {
+    use wry::WebViewExtWindows;
+    let Some(page_hwnd) = hwnd_of(page_window) else { return };
+    let options = WindowOptions {
+        kind: WindowKind::PopUp,
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(480.), px(640.))))),
+        titlebar: None,
+        focus: false,
+        show: true,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..Default::default()
+    };
+    let overlay = match cx.open_window(options, |_, cx| cx.new(|cx| Overlay::new(game, cx))) {
+        Ok(h) => h,
+        Err(e) => {
+            log::warn!("game overlay window failed: {e:#}");
+            return;
+        }
+    };
+    let Ok(Some(overlay_hwnd)) = overlay.update(cx, |o, window, _| {
+        o.set_host(Rc::new(WinHost { label: label.to_string() }));
+        window.set_hit_through(true);
+        hwnd_of(window)
+    }) else {
+        return;
+    };
+    // Window moves send the overlay's own events back into GPUI: run them once the App is free.
+    cx.spawn(async move |_, _| {
+        // SAFETY: both windows are this thread's; an owner keeps its owned window above it.
+        unsafe {
+            SetWindowLongPtrW(HWND(overlay_hwnd as *mut _), GWLP_HWNDPARENT, page_hwnd);
+            let _ = SetWindowPos(
+                HWND(overlay_hwnd as *mut _),
+                Some(HWND_NOTOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            );
+            let _ = SetWindowSubclass(HWND(page_hwnd as *mut _), Some(follow), FOLLOW, overlay_hwnd as usize);
+        }
+        place(page_hwnd, overlay_hwnd);
+    })
+    .detach();
+    let controller = view.controller();
+    let webview = view.webview();
+    watch_page_keys(label, &controller);
+    watch_own_keys();
+    PAGES.with(|p| {
+        p.borrow_mut().insert(label.to_string(), Page { page_hwnd, overlay, overlay_hwnd, controller, webview });
+    });
+    let replay = crate::overlay::saved().borrow().replay.clone();
+    crate::capture::configure(label, &replay);
+}
+
+/// Game `label` closed, or its overlay is no longer wanted.
+pub fn close(label: &str, cx: &mut App) {
+    if let Some(p) = PAGES.with(|p| p.borrow_mut().remove(label)) {
+        // SAFETY: the page window is this thread's, or gone, which the call reports.
+        let _ = unsafe { RemoveWindowSubclass(HWND(p.page_hwnd as *mut _), Some(follow), FOLLOW) };
+        let _ = p.overlay.update(cx, |_, window, _| window.remove_window());
+    }
+    crate::capture::stop(label);
+}
+
+pub fn has(label: &str) -> Option<WindowHandle<Overlay>> {
+    PAGES.with(|p| p.borrow().get(label).map(|p| p.overlay))
+}
+
+fn mods_now() -> u8 {
+    // SAFETY: reads the keyboard's state; no handles involved.
+    let down = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } as u16 & 0x8000 != 0;
+    (if down(VK_SHIFT.0) { SHIFT } else { 0 })
+        | (if down(VK_CONTROL.0) { CTRL } else { 0 })
+        | (if down(VK_MENU.0) { ALT } else { 0 })
+        | (if down(VK_LWIN.0) || down(VK_RWIN.0) { WIN } else { 0 })
+}
+
+/// Which shortcut a key with `scan` (set 1) is, with the modifiers held now.
+fn which(scan: u32) -> Option<usize> {
+    let code = crate::overlay::keys::scan_code(scan)?;
+    let mods = mods_now();
+    KEYS.with(|k| k.borrow().iter().position(|(c, m)| c == code && *m == mods))
+}
+
+fn fire(label: String, which: usize) {
+    super::host::overlay_key(label, which);
+}
+
+/// The page's keys pass this first: a shortcut never reaches it.
+fn watch_page_keys(label: &str, controller: &ICoreWebView2Controller) {
+    if KEYS.with(|k| k.borrow().is_empty()) {
+        rebind();
+    }
+    let label = label.to_string();
+    let handler = webview2_com::AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+        let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+        // SAFETY: the event's own arguments, read during the event.
+        unsafe {
+            args.KeyEventKind(&mut kind)?;
+            args.PhysicalKeyStatus(&mut status)?;
+        }
+        let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+        let up = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_UP;
+        if status.IsExtendedKey.as_bool() {
+            return Ok(());
+        }
+        if up && HELD.with(|h| h.get()) == status.ScanCode {
+            HELD.with(|h| h.set(0));
+            unsafe { args.SetHandled(true)? };
+            return Ok(());
+        }
+        if down && let Some(w) = which(status.ScanCode) {
+            HELD.with(|h| h.set(status.ScanCode));
+            unsafe { args.SetHandled(true)? };
+            if !status.WasKeyDown.as_bool() {
+                fire(label.clone(), w);
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: our own controller, on the UI thread; it holds the handler for its life.
+    let _ = unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) };
+}
+
+/// While an overlay has the keyboard, its shortcuts come off this thread's queue before GPUI's.
+fn watch_own_keys() {
+    if HOOK.with(|h| h.get()) != 0 {
+        return;
+    }
+    // SAFETY: a hook on this thread only, left in place for the process.
+    let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD, Some(on_key), None, windows::Win32::System::Threading::GetCurrentThreadId()) };
+    if let Ok(h) = hook {
+        HOOK.with(|c| c.set(h.0 as isize));
+    }
+}
+
+unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let next = || unsafe { CallNextHookEx(Some(HHOOK(HOOK.with(|h| h.get()) as *mut _)), code, wparam, lparam) };
+    if code != HC_ACTION as i32 {
+        return next();
+    }
+    let bits = lparam.0 as u32;
+    let scan = (bits >> 16) & 0xff;
+    let extended = bits & (1 << 24) != 0;
+    let released = bits & (1 << 31) != 0;
+    let repeat = bits & (1 << 30) != 0 && !released;
+    if extended {
+        return next();
+    }
+    // Only for a window of an overlay's: the main window's keys are its own.
+    let focus = unsafe { GetFocus() };
+    let mut top = focus;
+    while let Ok(parent) = unsafe { GetParent(top) } {
+        if parent.is_invalid() {
+            break;
+        }
+        top = parent;
+    }
+    let label = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.overlay_hwnd == top.0 as isize).map(|(l, _)| l.clone()));
+    let Some(label) = label else { return next() };
+    if released {
+        if HELD.with(|h| h.get()) == scan {
+            HELD.with(|h| h.set(0));
+            return LRESULT(1);
+        }
+        return next();
+    }
+    match which(scan) {
+        Some(w) => {
+            HELD.with(|h| h.set(scan));
+            if !repeat {
+                fire(label, w);
+            }
+            LRESULT(1)
+        }
+        None => next(),
+    }
+}
+
+struct WinHost {
+    label: String,
+}
+
+impl Host for WinHost {
+    fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
+        window.set_hit_through(!open);
+        let Some((page_hwnd, overlay_hwnd, controller, webview)) =
+            PAGES.with(|p| p.borrow().get(&self.label).map(|p| (p.page_hwnd, p.overlay_hwnd, p.controller.clone(), p.webview.clone())))
+        else {
+            return;
+        };
+        // Focus moves send events back into GPUI: run them once the App is free.
+        cx.spawn(async move |_| {
+            // SAFETY: our own windows and webview, on the UI thread.
+            unsafe {
+                if open {
+                    let _ = SetForegroundWindow(HWND(overlay_hwnd as *mut _));
+                    let _ = SetFocus(Some(HWND(overlay_hwnd as *mut _)));
+                    let none: Option<&ICoreWebView2ExecuteScriptCompletedHandler> = None;
+                    let _ = webview.ExecuteScript(windows62::core::w!("document.pointerLockElement&&document.exitPointerLock()"), none);
+                } else {
+                    let _ = SetForegroundWindow(HWND(page_hwnd as *mut _));
+                    let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
+        let path = crate::capture::shot_path(game);
+        let Some(webview) = PAGES.with(|p| p.borrow().get(&self.label).map(|p| p.webview.clone())) else { return done(None) };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        cx.spawn(async move |_| {
+            let (tx, rx) = oneshot::channel::<bool>();
+            // SAFETY: a file stream handed to the webview, released when its capture completes.
+            let started = unsafe {
+                use windows62::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
+                use windows62::Win32::UI::Shell::SHCreateStreamOnFileEx;
+                match SHCreateStreamOnFileEx(&windows62::core::HSTRING::from(path.as_os_str()), (STGM_CREATE | STGM_READWRITE).0, 0x80, true, None) {
+                    Ok(stream) => {
+                        let keep = stream.clone();
+                        let mut tx = Some(tx);
+                        let finished = webview2_com::CapturePreviewCompletedHandler::create(Box::new(move |r| {
+                            drop(keep);
+                            if let Some(tx) = tx.take() {
+                                let _ = tx.send(r.is_ok());
+                            }
+                            Ok(())
+                        }));
+                        webview.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &finished).is_ok()
+                    }
+                    Err(_) => false,
+                }
+            };
+            let ok = started && rx.await.unwrap_or(false);
+            done(ok.then_some(path));
+        })
+        .detach();
+    }
+}

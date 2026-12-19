@@ -309,6 +309,8 @@ pub struct Keymap {
     by_chord: HashMap<Chord, Action>,
     /// The action whose shortcut the next key press sets.
     pub recording: Option<Action>,
+    /// The game overlay shortcut the next key press sets.
+    pub recording_game: Option<crate::overlay::Key>,
     pub notice: Option<Notice>,
     /// The cheat sheet is open.
     pub sheet: bool,
@@ -338,7 +340,7 @@ impl Keymap {
             };
             chords.insert(d.action, chord);
         }
-        let mut km = Keymap { chords, by_chord: HashMap::new(), recording: None, notice: None, sheet: false, filter: String::new() };
+        let mut km = Keymap { chords, by_chord: HashMap::new(), recording: None, recording_game: None, notice: None, sheet: false, filter: String::new() };
         km.index();
         km
     }

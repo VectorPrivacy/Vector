@@ -3775,6 +3775,28 @@ impl Window {
         self.rendered_frame.scene.underlines.clone()
     }
 
+    /// Where this window's frames go when it is [`WindowKind::Offscreen`]: each one rendered is
+    /// handed over as premultiplied BGRA, with the rectangle that changed.
+    #[cfg(target_os = "linux")]
+    pub fn set_frame_sink(&self, sink: crate::FrameSink) {
+        self.platform_window.set_frame_sink(sink);
+    }
+
+    /// Input for a [`WindowKind::Offscreen`] window, dispatched as its platform's own would be
+    /// once the current update returns.
+    #[cfg(target_os = "linux")]
+    pub fn inject_input(&self, input: PlatformInput) {
+        self.platform_window.inject_input(input);
+    }
+
+    /// A [`WindowKind::Offscreen`] window's size in its host's device pixels, at the host's scale.
+    #[cfg(target_os = "linux")]
+    pub fn set_offscreen_size(&self, device: Size<DevicePixels>, scale: f32) {
+        let scale = scale.max(1.);
+        let to = size(px(device.width.0 as f32 / scale), px(device.height.0 as f32 / scale));
+        self.platform_window.set_offscreen_size(to, scale);
+    }
+
     /// Set the content size of the window.
     pub fn resize(&mut self, to: Size<Pixels>) {
         let zoom = ui_zoom();
@@ -7448,6 +7470,17 @@ impl Window {
     /// The native views the last frame showed, with their bounds in device pixels.
     pub fn native_views_shown(&self) -> Vec<(u32, Bounds<ScaledPixels>)> {
         self.native_shown.iter().map(|v| (v.id, v.bounds)).collect()
+    }
+
+    /// Sends the wheel over native views' holes to the views: a page that scrolls itself, with
+    /// nothing of the window's over it.
+    pub fn set_native_wheel(&self, through: bool) {
+        self.platform_window.set_native_wheel(through);
+    }
+
+    /// Lets presses fall through the whole window to the windows under it: an overlay at rest.
+    pub fn set_hit_through(&self, through: bool) {
+        self.platform_window.set_hit_through(through);
     }
 
     /// Takes native view `id` back: it leaves the window.

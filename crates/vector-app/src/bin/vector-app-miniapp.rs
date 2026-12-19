@@ -9,6 +9,21 @@ fn main() {}
 #[path = "../miniapp/wire.rs"]
 mod wire;
 
+// The client's key tables: this side reads only the evdev ones.
+#[cfg(target_os = "linux")]
+#[path = "../overlay/keys.rs"]
+#[allow(dead_code)]
+mod keys;
+
+#[cfg(target_os = "linux")]
+#[path = "../capture/replay.rs"]
+#[allow(dead_code)]
+mod replay;
+
+#[cfg(target_os = "linux")]
+#[path = "../miniapp/overlay_layer.rs"]
+mod overlay_layer;
+
 #[cfg(target_os = "linux")]
 fn main() {
     host::run();
@@ -27,6 +42,7 @@ mod host {
     use wry::http::{Request, Response};
     use wry::{RequestAsyncResponder, WebContext, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
+    use crate::overlay_layer;
     use crate::wire::{self, FromHost, Open, ToHost};
 
     const CRASHED: &str = "Mini App Crashed Unexpectedly";
@@ -36,6 +52,9 @@ mod host {
         view: wry::WebView,
         /// An isolated app's data store; it must outlive the view.
         _context: Option<WebContext>,
+        /// Where Vector's overlay goes over the page (Mini Apps only, not players).
+        holder: Option<gtk::Overlay>,
+        layer: RefCell<Option<Rc<overlay_layer::Layer>>>,
     }
 
     thread_local! {
@@ -154,7 +173,63 @@ mod host {
             ToHost::Destroy { label } => with(&label, |o| unsafe { o.window.destroy() }),
             ToHost::Close { label } => with(&label, |o| o.window.close()),
             ToHost::Reply { .. } => {}
+            ToHost::Overlay { label, shm, keys } => with(&label, |o| {
+                let Some(holder) = &o.holder else { return };
+                let mut layer = o.layer.borrow_mut();
+                let l = layer.get_or_insert_with(|| {
+                    use webkit2gtk::glib::Cast;
+                    let web: gtk::Widget = o.view.webview().upcast();
+                    overlay_layer::attach(&label, holder, &web, &o.window, send)
+                });
+                l.configure(shm, keys);
+            }),
+            ToHost::OverlayFrame { label, size, scale, damage, ink } => {
+                let mut shown = false;
+                with(&label, |o| {
+                    if let Some(l) = o.layer.borrow().as_ref() {
+                        l.frame(size, scale, damage, ink, send);
+                        shown = true;
+                    }
+                });
+                if !shown {
+                    send(&FromHost::OverlayShown { label }, &[]);
+                }
+            }
+            ToHost::OverlayInput { label, open, regions } => with(&label, |o| {
+                if let Some(l) = o.layer.borrow().as_ref() {
+                    l.input(open, &regions);
+                }
+            }),
+            ToHost::Replay { label, spec } => with(&label, |o| {
+                if let Some(l) = o.layer.borrow().as_ref() {
+                    l.replay(spec, o.view.webview());
+                }
+            }),
+            ToHost::SaveClip { id, label, path } => {
+                let mut layer = None;
+                with(&label, |o| layer = o.layer.borrow().clone());
+                match layer {
+                    Some(l) => l.save_clip(path, move |r| saved(id, r)),
+                    None => saved(id, Err("no game window".into())),
+                }
+            }
+            ToHost::Screenshot { id, label, path } => {
+                let mut view = None;
+                with(&label, |o| view = Some(o.view.webview()));
+                match view {
+                    Some(v) => overlay_layer::screenshot(&v, path, move |r| saved(id, r)),
+                    None => saved(id, Err("no game window".into())),
+                }
+            }
         }
+    }
+
+    fn saved(id: u64, r: Result<u32, String>) {
+        let (secs, error) = match r {
+            Ok(s) => (s, None),
+            Err(e) => (0, Some(e)),
+        };
+        send(&FromHost::Saved { id, secs, error }, &[]);
     }
 
     fn with(label: &str, f: impl FnOnce(&Window)) {
@@ -195,6 +270,8 @@ mod host {
         window.set_size_request(320, 480);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.add(&body);
+        let holder = gtk::Overlay::new();
+        body.pack_start(&holder, true, true, 0);
 
         let (own_scheme, own_host) = origin(&spec.url);
         let ipc_label = spec.label.clone();
@@ -228,7 +305,7 @@ mod host {
                 port: port.to_string(),
             }));
         }
-        let view = builder.build_gtk(&body).map_err(|e| e.to_string())?;
+        let view = builder.build_gtk(&holder).map_err(|e| e.to_string())?;
         // Blank first: the null proxy, with this origin exempt, must be in place before the app runs.
         if let Some(i) = &spec.isolated {
             use webkit2gtk::{NetworkProxyMode, NetworkProxySettings, WebContextExt, WebViewExt, WebsiteDataManagerExt};
@@ -280,7 +357,9 @@ mod host {
         });
         window.show_all();
         window.present();
-        OPEN.with(|o| o.borrow_mut().insert(spec.label, Window { window, view, _context: context }));
+        OPEN.with(|o| {
+            o.borrow_mut().insert(spec.label, Window { window, view, _context: context, holder: Some(holder), layer: RefCell::new(None) })
+        });
         Ok(())
     }
 
@@ -341,7 +420,7 @@ mod host {
             window.show_all();
             window.present();
         }
-        OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None }));
+        OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None, holder: None, layer: RefCell::new(None) }));
         Ok(())
     }
 

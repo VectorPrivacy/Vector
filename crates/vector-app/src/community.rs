@@ -301,7 +301,7 @@ fn channel_unread(store: &Store, ch: &Channel) -> usize {
         .unwrap_or(0)
 }
 
-fn channel_row(
+pub(crate) fn channel_row(
     store: &Store,
     ch: &Channel,
     open: bool,

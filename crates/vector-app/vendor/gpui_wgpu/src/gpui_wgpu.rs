@@ -32,4 +32,6 @@ pub use wgpu_context::*;
     any(test, feature = "bench-support", feature = "test-support")
 ))]
 pub use wgpu_renderer::WgpuHeadlessRenderer;
+#[cfg(not(target_family = "wasm"))]
+pub use wgpu_renderer::WgpuOffscreenRenderer;
 pub use wgpu_renderer::{GpuContext, WgpuRenderer, WgpuSurfaceConfig};

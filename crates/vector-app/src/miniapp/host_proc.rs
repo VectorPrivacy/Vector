@@ -119,7 +119,15 @@ fn on_message(msg: FromHost, body: Vec<u8>) {
         FromHost::Player { body } => emit(Event::Player(body)),
         FromHost::Browse { url } => emit(Event::Browse(url)),
         FromHost::Serve { id, label, method, uri, headers } => serve(id, &label, method, uri, headers, body),
+        m @ (FromHost::Hotkey { .. } | FromHost::OverlayInput { .. } | FromHost::OverlaySize { .. } | FromHost::OverlayShown { .. } | FromHost::Saved { .. }) => {
+            super::overlay::note(m)
+        }
     }
+}
+
+/// To the helper about a window it already holds; dropped while none runs.
+pub(super) fn send(msg: &ToHost) {
+    let _ = post(msg, &[], None);
 }
 
 fn serve(id: u64, label: &str, method: String, uri: String, headers: Vec<(String, String)>, body: Vec<u8>) {

@@ -1264,13 +1264,47 @@ pub fn stage(
     on: &OnAct,
     anchors: &crate::kit::Anchors,
 ) -> AnyElement {
+    let view = StageView { width: voice.stage_w.clone(), grid: voice.grid_w.clone(), mode: None };
+    stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors)
+}
+
+/// A stage drawn somewhere besides the chat pane (the game overlay): its own measured widths, so
+/// two windows never take turns resizing one stage, and optionally its own fold.
+pub struct StageView {
+    pub width: Rc<Cell<f32>>,
+    pub grid: Rc<Cell<f32>>,
+    pub mode: Option<StageMode>,
+}
+
+impl StageView {
+    pub fn new(mode: Option<StageMode>) -> Self {
+        StageView { width: Rc::new(Cell::new(0.)), grid: Rc::new(Cell::new(0.)), mode }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_in(
+    voice: &Voice,
+    view: &StageView,
+    store: &Store,
+    seen: &Seen,
+    win_h: f32,
+    community: &str,
+    channel: &str,
+    me: &str,
+    slim: bool,
+    on: &OnAct,
+    anchors: &crate::kit::Anchors,
+) -> AnyElement {
     let session = voice.in_call(channel);
     let people_n = voice.present(channel).len();
     // Room for faces in one row beside the controls, from the stage's last width.
-    let row_room = (voice.stage_w.get() - 32. - ROW_CONTROLS).max(0.);
+    let row_room = (view.width.get() - 32. - ROW_CONTROLS).max(0.);
     let fits = people_n as f32 * (ROW_FACE + ROW_GAP) <= row_room + ROW_GAP;
-    voice.compact_fits.set(fits);
-    let mode = voice.mode.shown(fits);
+    if view.mode.is_none() {
+        voice.compact_fits.set(fits);
+    }
+    let mode = view.mode.unwrap_or(voice.mode).shown(fits);
     let viewing = voice.viewing(channel, me).filter(|_| mode == StageMode::Expanded);
     let people = voice.present(channel);
     let leaving = voice.leaving(channel);
@@ -1419,7 +1453,7 @@ pub fn stage(
                 .into_any_element()
         }
         StageMode::Expanded => {
-            let w = match voice.grid_w.get() {
+            let w = match view.grid.get() {
                 0. => 558.,
                 w => w,
             };
@@ -1587,7 +1621,7 @@ pub fn stage(
                 let t = crate::kit::bezier(0., 0., 0.58, 1.)(voice.entering(channel, &p.npub));
                 gpui::zoom(tile).scale(0.92 + 0.08 * t).opacity(t).into_any_element()
             });
-            let record = voice.grid_w.clone();
+            let record = view.grid.clone();
             let grid_cap = cap_of(tr);
             let grid_h = grid_of(tr, grid_cap);
             let screen_room = (room - grid_h).max(MIN_SCREEN.min(room).max(60.));
@@ -1643,7 +1677,7 @@ pub fn stage(
                 .into_any_element()
         }
     };
-    let record = voice.stage_w.clone();
+    let record = view.width.clone();
     div()
         .relative()
         .px(px(16.))

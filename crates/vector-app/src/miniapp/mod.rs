@@ -20,6 +20,17 @@ pub use xdc::{imported, ImportFilter};
 #[cfg(target_os = "linux")]
 mod wire;
 
+#[cfg(target_os = "linux")]
+pub mod overlay;
+
+#[cfg(target_os = "macos")]
+#[path = "overlay_mac.rs"]
+pub mod overlay;
+
+#[cfg(windows)]
+#[path = "overlay_win.rs"]
+pub mod overlay;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 
@@ -56,6 +67,9 @@ pub struct Spec {
     /// The sink every request is pointed at: the app has no network.
     pub proxy: Option<(String, u16)>,
     pub isolated: Option<Isolated>,
+    /// The package's hash: what the user granted it is kept under this.
+    #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+    pub hash: String,
 }
 
 /// A cross-origin isolated app: served from its loopback host, in a data store of its own.
@@ -493,6 +507,7 @@ pub async fn open(
             farewell: format!("{base}webxdc.js"),
             proxy,
             isolated,
+            hash: package.hash_hex(),
         };
         let isolated_id = spec.isolated.as_ref().map(|i| i.id);
         if let Err(e) = host::open(spec) {

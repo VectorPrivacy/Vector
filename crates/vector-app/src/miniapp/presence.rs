@@ -136,6 +136,7 @@ pub fn opened(label: &str, name: &str, app_id: &str, topic: Option<String>, seat
     };
     open.push(entry);
     publish(&open);
+    crate::overlay::host::changed();
 }
 
 pub fn closed(label: &str) {
@@ -144,6 +145,7 @@ pub fn closed(label: &str) {
     open.retain(|e| e.label != label);
     if open.len() != before {
         publish(&open);
+        crate::overlay::host::changed();
     }
 }
 
@@ -155,6 +157,7 @@ pub fn reseated(label: &str, chat_id: &str, message_id: &str, topic: &str) {
     e.message_id = message_id.to_string();
     e.topic = Some(topic.to_string());
     publish(&open);
+    crate::overlay::host::changed();
 }
 
 /// `window.vector.presence.set` / `.clear` from window `label`.
@@ -226,5 +229,23 @@ pub fn games() -> Vec<Game> {
         .rev()
         .filter(|e| e.multiplayer && (hosts || !is_solo(&e.chat_id)))
         .map(|e| Game { label: e.label.clone(), name: e.name.clone(), chat_id: e.chat_id.clone(), message_id: e.message_id.clone(), topic: e.topic.clone(), store: e.store.clone() })
+        .collect()
+}
+
+/// Every open game, solo ones too, as the overlay sees it.
+pub fn overlays() -> Vec<crate::overlay::Game> {
+    OPEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|e| crate::overlay::Game {
+            label: e.label.clone(),
+            name: e.name.clone(),
+            app_id: e.app_id.clone(),
+            multiplayer: e.multiplayer,
+            chat_id: e.chat_id.clone(),
+            message_id: e.message_id.clone(),
+            topic: e.topic.clone(),
+            store: e.store.clone(),
+        })
         .collect()
 }

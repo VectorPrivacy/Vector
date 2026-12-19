@@ -159,6 +159,8 @@ mod routes;
 mod routing;
 mod newchat;
 mod hub;
+mod overlay;
+mod capture;
 mod nexus;
 mod packdetails;
 mod packs;
