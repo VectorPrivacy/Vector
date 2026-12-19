@@ -1857,52 +1857,55 @@ impl TextInput {
                 _ => None,
             })
             .collect();
+        // Spans may nest or overlap (`**<color=red>x</color>**`); cut at every edge so each piece is
+        // covered exactly once and carries every style over it.
+        let mut cuts: Vec<usize> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).collect();
+        cuts.sort_unstable();
+        cuts.dedup();
         let mut out = Vec::with_capacity(runs.len() + spans.len() * 2);
         let mut at = 0;
         for run in runs {
             let end = at + run.len;
             let mut from = at;
-            for (r, d) in spans.iter().filter(|(r, _)| r.start < end && r.end > at) {
-                let (s, e) = (r.start.max(at), r.end.min(end));
-                if s > from {
-                    out.push(TextRun { len: s - from, ..run.clone() });
+            let first = cuts.partition_point(|&c| c <= at);
+            for &cut in cuts[first..].iter().take_while(|&&c| c < end).chain(std::iter::once(&end)) {
+                if cut > from {
+                    let mut styled = TextRun { len: cut - from, ..run.clone() };
+                    let base = run.color;
+                    for (_, d) in spans.iter().filter(|(r, _)| r.start <= from && cut <= r.end) {
+                        match d {
+                            Deco::Mark => styled.color = base.opacity(0.4),
+                            Deco::CodeMark => {
+                                styled.color = base.opacity(0.4);
+                                styled.font.family = crate::markdown::MONO.into();
+                            }
+                            Deco::Bold | Deco::Header => styled.font.weight = gpui::FontWeight::BOLD,
+                            Deco::Italic => {
+                                styled.font.style = gpui::FontStyle::Italic;
+                                styled.color = base.opacity(0.7);
+                            }
+                            Deco::BoldItalic => {
+                                styled.font.weight = gpui::FontWeight::BOLD;
+                                styled.font.style = gpui::FontStyle::Italic;
+                            }
+                            Deco::Strike => {
+                                styled.strikethrough = Some(gpui::StrikethroughStyle {
+                                    thickness: px(1.),
+                                    color: Some(base),
+                                })
+                            }
+                            Deco::Spoiler => {}
+                            Deco::Code => styled.font.family = crate::markdown::MONO.into(),
+                            Deco::Mention => {
+                                styled.color = crate::theme::c(crate::theme::PRIMARY);
+                                styled.font.weight = gpui::FontWeight::MEDIUM;
+                            }
+                            Deco::Subtext => styled.color = base.opacity(0.75),
+                        }
+                    }
+                    out.push(styled);
+                    from = cut;
                 }
-                let mut styled = TextRun { len: e - s, ..run.clone() };
-                let base = run.color;
-                match d {
-                    Deco::Mark => styled.color = base.opacity(0.4),
-                    Deco::CodeMark => {
-                        styled.color = base.opacity(0.4);
-                        styled.font.family = crate::markdown::MONO.into();
-                    }
-                    Deco::Bold | Deco::Header => styled.font.weight = gpui::FontWeight::BOLD,
-                    Deco::Italic => {
-                        styled.font.style = gpui::FontStyle::Italic;
-                        styled.color = base.opacity(0.7);
-                    }
-                    Deco::BoldItalic => {
-                        styled.font.weight = gpui::FontWeight::BOLD;
-                        styled.font.style = gpui::FontStyle::Italic;
-                    }
-                    Deco::Strike => {
-                        styled.strikethrough = Some(gpui::StrikethroughStyle {
-                            thickness: px(1.),
-                            color: Some(base),
-                        })
-                    }
-                    Deco::Spoiler => {}
-                    Deco::Code => styled.font.family = crate::markdown::MONO.into(),
-                    Deco::Mention => {
-                        styled.color = crate::theme::c(crate::theme::PRIMARY);
-                        styled.font.weight = gpui::FontWeight::MEDIUM;
-                    }
-                    Deco::Subtext => styled.color = base.opacity(0.75),
-                }
-                out.push(styled);
-                from = e;
-            }
-            if end > from {
-                out.push(TextRun { len: end - from, ..run });
             }
             at = end;
         }
@@ -1915,7 +1918,10 @@ impl TextInput {
             let end = at + run.len;
             let mut from = at;
             for (r, color) in paint.iter().filter(|(r, _)| r.start < end && r.end > at) {
-                let (s, e) = (r.start.max(at), r.end.min(end));
+                let (s, e) = (r.start.max(at).max(from), r.end.min(end));
+                if e <= s {
+                    continue;
+                }
                 if s > from {
                     painted.push(TextRun { len: s - from, ..run.clone() });
                 }
