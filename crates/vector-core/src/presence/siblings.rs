@@ -344,6 +344,8 @@ mod tests {
                 party: None,
                 loc: None,
                 join: None,
+                steam: None,
+                sid: None,
             },
             topic: Some("t".into()),
             app: "sha".into(),

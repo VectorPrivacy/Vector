@@ -120,7 +120,16 @@ pub fn my_view() -> super::View {
     let any = |r: super::config::Reach| r.contacts || r.communities;
     let mut act = Vec::new();
     if let Some(p) = inputs.playing.as_ref().filter(|p| any(cfg.act.playing) && !cfg.apps_off.contains(&p.app_id)) {
-        act.push(p.activity.clone());
+        let mut a = p.activity.clone();
+        if let Activity::Playing { sid, join, .. } = &mut a {
+            if !cfg.steam_profile {
+                *sid = None;
+                if join.as_deref() == Some("steam") {
+                    *join = None;
+                }
+            }
+        }
+        act.push(a);
     }
     if let Some(track) = inputs.listening.as_ref().filter(|_| any(cfg.act.listening)) {
         act.push(track.clone());
@@ -147,6 +156,7 @@ pub(super) fn start() {
         let mut g = s.lock().unwrap_or_else(|e| e.into_inner());
         g.inputs.since_ms = now_ms();
         g.inputs.woke_ms = g.inputs.since_ms;
+        g.inputs.playing = super::current_game();
     }
     super::spawn(run());
 }
@@ -204,9 +214,13 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     content.call = inputs.dm_call && reach(c.act.dm_call);
     if let Some(p) = inputs.playing.as_ref().filter(|p| reach(c.act.playing) && !c.apps_off.contains(&p.app_id)) {
         let mut act = p.activity.clone();
-        if let Activity::Playing { loc, join, .. } = &mut act {
+        if let Activity::Playing { loc, join, sid, .. } = &mut act {
             *loc = p.topic.as_deref().map(|t| view.scoped(t, day));
-            if loc.is_none() {
+            if !c.steam_profile {
+                *sid = None;
+            }
+            let steam_join = join.as_deref() == Some("steam") && sid.is_some();
+            if loc.is_none() && !steam_join {
                 *join = None;
             }
         }
@@ -516,6 +530,8 @@ mod tests {
             party: Some([9, 4]),
             loc: None,
             join: None,
+            steam: None,
+            sid: None,
         }
         .sanitized()
         .unwrap();
@@ -560,6 +576,51 @@ mod tests {
         }
     }
 
+    fn steam_game() -> Playing {
+        Playing {
+            activity: Activity::Playing {
+                name: "Barony".into(),
+                app: None,
+                store: None,
+                details: None,
+                state: None,
+                start: Some(5),
+                end: None,
+                party: None,
+                loc: None,
+                join: Some("steam".into()),
+                steam: Some(371970),
+                sid: Some("76561197960287930".into()),
+            },
+            topic: None,
+            app_id: crate::presence::steam::game_id(371970),
+        }
+    }
+
+    fn played(c: &Config, inputs: &Inputs) -> Option<Activity> {
+        let seed = crate::presence::keys::Root::generate().seed(Audience::Contacts, 0);
+        content_for(c, inputs, Audience::Contacts, &seed.view(), 1, 0).unwrap().act.into_iter().find(|a| matches!(a, Activity::Playing { .. }))
+    }
+
+    #[test]
+    fn a_steam_id_goes_out_only_when_the_player_shares_it() {
+        let inputs = Inputs { playing: Some(steam_game()), ..Default::default() };
+        let private = Config::fresh();
+        let Some(Activity::Playing { steam, sid, join, .. }) = played(&private, &inputs) else { panic!("the game still shows") };
+        assert_eq!((steam, sid, join), (Some(371970), None, None));
+        let shared = Config { steam_profile: true, ..Config::fresh() };
+        let Some(Activity::Playing { sid, join, .. }) = played(&shared, &inputs) else { panic!() };
+        assert_eq!((sid.as_deref(), join.as_deref()), (Some("76561197960287930"), Some("steam")));
+    }
+
+    #[test]
+    fn a_hidden_steam_game_is_not_sent() {
+        let inputs = Inputs { playing: Some(steam_game()), ..Default::default() };
+        let mut c = Config::fresh();
+        c.apps_off.insert("steam:371970".into());
+        assert!(played(&c, &inputs).is_none());
+    }
+
     #[test]
     fn only_online_follows_idle() {
         let idle = Inputs { idle: true, ..Default::default() };
@@ -587,6 +648,8 @@ mod tests {
                 party: None,
                 loc: None,
                 join: Some("members".into()),
+                steam: None,
+                sid: None,
             },
             topic: Some("topic".into()),
             app_id: "sha".into(),

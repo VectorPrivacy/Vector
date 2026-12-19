@@ -573,7 +573,7 @@ mod tests {
     }
 
     fn game() -> Activity {
-        Activity::Playing { name: "Chess".into(), app: None, store: None, details: None, state: None, start: None, end: None, party: None, loc: None, join: None }
+        Activity::Playing { name: "Chess".into(), app: None, store: None, details: None, state: None, start: None, end: None, party: None, loc: None, join: None, steam: None, sid: None }
     }
 
     #[test]
