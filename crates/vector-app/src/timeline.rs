@@ -2131,6 +2131,11 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         .replied_to_content
         .clone()
         .or_else(|| parent.map(|p| p.content.clone()));
+    // The parent's translation while it shows there, so the quote reads as the parent does.
+    let content = parent
+        .and_then(|p| ctx.translations.get(&p.id)?.text(&p.content))
+        .map(str::to_owned)
+        .or(content);
     let has_attachment = m.replied_to_has_attachment.unwrap_or(false)
         || parent.is_some_and(|p| !p.attachments.is_empty());
     if content.is_none() && !has_attachment {

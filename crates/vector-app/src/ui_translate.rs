@@ -3,7 +3,7 @@
 
 use gpui::Context;
 
-use super::VectorApp;
+use super::{Mode, VectorApp};
 use crate::backend;
 use crate::data::Row;
 use crate::translation::{Act, Job};
@@ -290,6 +290,17 @@ impl VectorApp {
             .collect();
         let writer = sender(chat, &ms[at]).map(|who| writer_of(&store, who)).unwrap_or_default();
         (streak, writer)
+    }
+
+    /// The reply bar's quote in the parent's translation while that shows on the parent.
+    pub(super) fn reply_mode_shown(&self) -> Option<Mode> {
+        let Mode::Reply { id, name, tags, .. } = &self.mode else { return None };
+        let tr = self.translations.borrow();
+        let t = tr.get(id)?;
+        let store = self.store.borrow();
+        let m = store.chat(self.open.as_deref()?)?.messages.get(*self.msg_index.get(id)?).filter(|m| &m.id == id)?;
+        let text = t.text(&m.content)?;
+        Some(Mode::Reply { id: id.clone(), name: name.clone(), snippet: store.resolve_mentions(text, None), tags: tags.clone() })
     }
 
     /// The chat's ⋯ Auto Translate: on, it translates what's on screen and what arrives.
