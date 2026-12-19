@@ -1086,11 +1086,12 @@ impl VectorApp {
                 .unwrap_or_default()
         };
         let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff)), ..Default::default() };
-        let app = games[0].name.clone();
+        let who = crate::kit::escape(&cap_graphemes(&who, 32));
+        let app = crate::kit::escape(&cap_graphemes(&games[0].name, 32));
         let line = match (games.len(), dm) {
-            (1, true) => t::miniapp_game_invite_dm(app, crate::kit::escape(&who)),
-            (1, false) => t::miniapp_game_invite_channel(app, crate::kit::escape(&who)),
-            _ => t::miniapp_game_invite_which(crate::kit::escape(&if dm { who.clone() } else { format!("#{who}") })),
+            (1, true) => t::miniapp_game_invite_dm(app, who),
+            (1, false) => t::miniapp_game_invite_channel(app, who),
+            _ => t::miniapp_game_invite_which(if dm { who } else { format!("#{who}") }),
         };
         let pill = |id: SharedString, label: SharedString, primary: bool| {
             div()
@@ -1113,7 +1114,7 @@ impl VectorApp {
         };
         let mut actions = div().flex().flex_wrap().gap(px(8.)).justify_center();
         for g in &games {
-            let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(g.name.clone()) };
+            let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(cap_graphemes(&g.name, 24)) };
             let (game, to) = (g.clone(), chat.to_string());
             actions = actions.child(
                 pill(SharedString::from(format!("game-invite-{}", g.label)), label, true).on_click(cx.listener(move |app, _, _, cx| {
@@ -1151,6 +1152,7 @@ impl VectorApp {
             })
             .child(
                 div()
+                    .w_full()
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1159,7 +1161,10 @@ impl VectorApp {
                     .child(
                         div()
                             .min_w_0()
+                            .flex_shrink(1.)
                             .text_center()
+                            .line_clamp(3)
+                            .text_ellipsis()
                             .text_size(px(14.))
                             .line_height(px(19.))
                             .text_color(white_a(0.8))
@@ -1222,5 +1227,14 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+}
+
+/// At most `max` graphemes, ending in "…" when cut.
+fn cap_graphemes(text: &str, max: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    match text.grapheme_indices(true).nth(max) {
+        Some((at, _)) => format!("{}…", text[..at].trim_end()),
+        None => text.to_string(),
     }
 }
