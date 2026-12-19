@@ -284,6 +284,93 @@ const EMOJI_SLOT: &str = "\u{2003}\u{2005}";
 /// line; `assets/fonts/VectorSlot.ttf` has only those two, at exactly 1em and 0.25em, on Rubik's metrics.
 const SLOT_FAMILY: &str = "Vector Slot"; // i18n-exempt: font name
 
+/// Splits `runs` at every edge of `spans` and styles each piece with every span over it. Spans
+/// may nest or overlap (`**<color=red>x</color>**`), so cutting at each edge keeps every piece
+/// covered once and the lengths summing to the text.
+fn deco_runs(runs: Vec<TextRun>, spans: &[(Range<usize>, crate::decorate::Deco)]) -> Vec<TextRun> {
+    use crate::decorate::Deco;
+    let mut cuts: Vec<usize> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::with_capacity(runs.len() + spans.len() * 2);
+    let mut at = 0;
+    for run in runs {
+        let end = at + run.len;
+        let mut from = at;
+        let first = cuts.partition_point(|&c| c <= at);
+        for &cut in cuts[first..].iter().take_while(|&&c| c < end).chain(std::iter::once(&end)) {
+            if cut > from {
+                let mut styled = TextRun { len: cut - from, ..run.clone() };
+                let base = run.color;
+                for (_, d) in spans.iter().filter(|(r, _)| r.start <= from && cut <= r.end) {
+                    match d {
+                        Deco::Mark => styled.color = base.opacity(0.4),
+                        Deco::CodeMark => {
+                            styled.color = base.opacity(0.4);
+                            styled.font.family = crate::markdown::MONO.into();
+                        }
+                        Deco::Bold | Deco::Header => styled.font.weight = gpui::FontWeight::BOLD,
+                        Deco::Italic => {
+                            styled.font.style = gpui::FontStyle::Italic;
+                            styled.color = base.opacity(0.7);
+                        }
+                        Deco::BoldItalic => {
+                            styled.font.weight = gpui::FontWeight::BOLD;
+                            styled.font.style = gpui::FontStyle::Italic;
+                        }
+                        Deco::Strike => {
+                            styled.strikethrough = Some(gpui::StrikethroughStyle {
+                                thickness: px(1.),
+                                color: Some(base),
+                            })
+                        }
+                        Deco::Spoiler => {}
+                        Deco::Code => styled.font.family = crate::markdown::MONO.into(),
+                        Deco::Mention => {
+                            styled.color = crate::theme::c(crate::theme::PRIMARY);
+                            styled.font.weight = gpui::FontWeight::MEDIUM;
+                        }
+                        Deco::Subtext => styled.color = base.opacity(0.75),
+                    }
+                }
+                out.push(styled);
+                from = cut;
+            }
+        }
+        at = end;
+    }
+    out
+}
+
+/// Recolours the parts of `runs` under `paint`, keeping each run's alpha.
+fn paint_runs(runs: Vec<TextRun>, paint: &[(Range<usize>, Hsla)]) -> Vec<TextRun> {
+    if paint.is_empty() {
+        return runs;
+    }
+    let mut painted = Vec::with_capacity(runs.len() + paint.len() * 2);
+    let mut at = 0;
+    for run in runs {
+        let end = at + run.len;
+        let mut from = at;
+        for (r, color) in paint.iter().filter(|(r, _)| r.start < end && r.end > at) {
+            let (s, e) = (r.start.max(at).max(from), r.end.min(end));
+            if e <= s {
+                continue;
+            }
+            if s > from {
+                painted.push(TextRun { len: s - from, ..run.clone() });
+            }
+            painted.push(TextRun { len: e - s, color: Hsla { a: run.color.a, ..*color }, ..run.clone() });
+            from = e;
+        }
+        if end > from {
+            painted.push(TextRun { len: end - from, ..run });
+        }
+        at = end;
+    }
+    painted
+}
+
 /// Shapes each emoji slot in [`SLOT_FAMILY`].
 fn slot_runs(runs: Vec<TextRun>, slots: &[Range<usize>]) -> Vec<TextRun> {
     if slots.is_empty() {
@@ -1857,83 +1944,7 @@ impl TextInput {
                 _ => None,
             })
             .collect();
-        // Spans may nest or overlap (`**<color=red>x</color>**`); cut at every edge so each piece is
-        // covered exactly once and carries every style over it.
-        let mut cuts: Vec<usize> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).collect();
-        cuts.sort_unstable();
-        cuts.dedup();
-        let mut out = Vec::with_capacity(runs.len() + spans.len() * 2);
-        let mut at = 0;
-        for run in runs {
-            let end = at + run.len;
-            let mut from = at;
-            let first = cuts.partition_point(|&c| c <= at);
-            for &cut in cuts[first..].iter().take_while(|&&c| c < end).chain(std::iter::once(&end)) {
-                if cut > from {
-                    let mut styled = TextRun { len: cut - from, ..run.clone() };
-                    let base = run.color;
-                    for (_, d) in spans.iter().filter(|(r, _)| r.start <= from && cut <= r.end) {
-                        match d {
-                            Deco::Mark => styled.color = base.opacity(0.4),
-                            Deco::CodeMark => {
-                                styled.color = base.opacity(0.4);
-                                styled.font.family = crate::markdown::MONO.into();
-                            }
-                            Deco::Bold | Deco::Header => styled.font.weight = gpui::FontWeight::BOLD,
-                            Deco::Italic => {
-                                styled.font.style = gpui::FontStyle::Italic;
-                                styled.color = base.opacity(0.7);
-                            }
-                            Deco::BoldItalic => {
-                                styled.font.weight = gpui::FontWeight::BOLD;
-                                styled.font.style = gpui::FontStyle::Italic;
-                            }
-                            Deco::Strike => {
-                                styled.strikethrough = Some(gpui::StrikethroughStyle {
-                                    thickness: px(1.),
-                                    color: Some(base),
-                                })
-                            }
-                            Deco::Spoiler => {}
-                            Deco::Code => styled.font.family = crate::markdown::MONO.into(),
-                            Deco::Mention => {
-                                styled.color = crate::theme::c(crate::theme::PRIMARY);
-                                styled.font.weight = gpui::FontWeight::MEDIUM;
-                            }
-                            Deco::Subtext => styled.color = base.opacity(0.75),
-                        }
-                    }
-                    out.push(styled);
-                    from = cut;
-                }
-            }
-            at = end;
-        }
-        if paint.is_empty() {
-            return out;
-        }
-        let mut painted = Vec::with_capacity(out.len() + paint.len() * 2);
-        let mut at = 0;
-        for run in out {
-            let end = at + run.len;
-            let mut from = at;
-            for (r, color) in paint.iter().filter(|(r, _)| r.start < end && r.end > at) {
-                let (s, e) = (r.start.max(at).max(from), r.end.min(end));
-                if e <= s {
-                    continue;
-                }
-                if s > from {
-                    painted.push(TextRun { len: s - from, ..run.clone() });
-                }
-                painted.push(TextRun { len: e - s, color: Hsla { a: run.color.a, ..*color }, ..run.clone() });
-                from = e;
-            }
-            if end > from {
-                painted.push(TextRun { len: end - from, ..run });
-            }
-            at = end;
-        }
-        painted
+        paint_runs(deco_runs(runs, &spans), &paint)
     }
 }
 
@@ -3297,5 +3308,129 @@ mod spell_tests {
         let last = xs[3] + 3.;
         assert!((xs[0] - (20. - last)).abs() < 0.01);
         assert_eq!(spell_dots(px(0.), px(2.)).count(), 0);
+    }
+}
+
+#[cfg(test)]
+mod deco_tests {
+    use std::ops::Range;
+
+    use gpui::{FontStyle, FontWeight, TextRun, font, hsla};
+
+    use super::{deco_runs, paint_runs};
+    use crate::decorate::{Deco, tokenize};
+
+    /// Plain runs over `text`, cut at `splits` the way IME marked text cuts the composer's runs.
+    fn plain(text: &str, splits: &[usize]) -> Vec<TextRun> {
+        let mut edges = vec![0];
+        edges.extend_from_slice(splits);
+        edges.push(text.len());
+        edges
+            .windows(2)
+            .map(|w| TextRun {
+                len: w[1] - w[0],
+                font: font("Test"), // i18n-exempt: fixture
+                color: hsla(0., 0., 1., 1.),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            })
+            .collect()
+    }
+
+    /// The composer's span list: markdown tokens plus colour-tag marks, with the colour paint.
+    fn spans(text: &str) -> (Vec<(Range<usize>, Deco)>, Vec<(Range<usize>, gpui::Hsla)>) {
+        let tokens = tokenize(text, &[]);
+        let (marks, paint) = crate::textcolor::composer_paint(text, false, &[]);
+        let mut spans: Vec<_> = tokens.into_iter().chain(marks.into_iter().map(|r| (r, Deco::Mark))).collect();
+        spans.sort_by_key(|(r, _)| r.start);
+        (spans, paint)
+    }
+
+    /// Lengths sum to the text, no run is empty and every edge is a char boundary: anything else
+    /// makes layout_line slice out of range and abort.
+    fn check(text: &str, runs: &[TextRun]) {
+        assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), text.len(), "{text:?}");
+        let mut at = 0;
+        for r in runs {
+            assert!(r.len > 0, "{text:?}: empty run");
+            at += r.len;
+            assert!(text.is_char_boundary(at), "{text:?}: run edge {at} inside a char");
+        }
+    }
+
+    fn run_at(runs: &[TextRun], byte: usize) -> &TextRun {
+        let mut at = 0;
+        runs.iter()
+            .find(|r| {
+                at += r.len;
+                byte < at
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn bold_around_colour_tag_keeps_lengths() {
+        for text in [
+            "**<color=red>hi</color>**",
+            "a **<color=red>hi</color>** b",
+            "*<color=red>hi</color>*",
+            "***<color=#0f0>h\u{e9}llo</color>***",
+            "**<color=red>a</color> <color=blue>b</color>**",
+        ] {
+            let (spans, paint) = spans(text);
+            for splits in [vec![], vec![text.len() / 2], vec![1, text.len() - 1]] {
+                let splits: Vec<usize> = splits.into_iter().filter(|&s| s > 0 && s < text.len() && text.is_char_boundary(s)).collect();
+                let runs = paint_runs(deco_runs(plain(text, &splits), &spans), &paint);
+                check(text, &runs);
+            }
+        }
+        let text = "**<color=red>hi</color>**";
+        let (spans, paint) = spans(text);
+        let runs = paint_runs(deco_runs(plain(text, &[]), &spans), &paint);
+        let hi = text.find("hi").unwrap();
+        assert_eq!(run_at(&runs, hi).font.weight, FontWeight::BOLD, "bold reaches inside the tag");
+        assert!(run_at(&runs, 2).color.a < 1., "the tag itself is dimmed");
+    }
+
+    /// The crash site itself: the macOS shaper slices the text by each run's length, so the old
+    /// runs for `**<color=red>hi</color>**` aborted inside layout_line.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_platform_shaper_takes_bold_around_colour() {
+        use gpui::PlatformTextSystem;
+        let ts = gpui_apple::AppleTextSystem::new();
+        ts.add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Rubik-Regular.ttf"))]).unwrap();
+        let fallback = ts.font_id(&font("Rubik")).unwrap(); // i18n-exempt: font name
+        for text in ["**<color=red>hi</color>**", "_**<color=#f0f>x</color> y**_"] {
+            let (spans, paint) = spans(text);
+            let runs = paint_runs(deco_runs(plain(text, &[]), &spans), &paint);
+            let font_runs: Vec<gpui::FontRun> = runs
+                .iter()
+                .map(|r| gpui::FontRun { len: r.len, font_id: ts.font_id(&r.font).unwrap_or(fallback) })
+                .collect();
+            let line = ts.layout_line(text, gpui::px(16.), &font_runs);
+            assert_eq!(line.len, text.len(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn nested_and_overlapping_spans_keep_lengths() {
+        for text in ["**bold _it_ bold**", "***both*** and *one **two** one*", "~~**x**~~ `c` **a `b` c**"] {
+            let (spans, paint) = spans(text);
+            check(text, &paint_runs(deco_runs(plain(text, &[3]), &spans), &paint));
+        }
+        // Spans that cross rather than nest, over runs cut mid-span.
+        let text = "abcdefghij";
+        let spans = vec![(0..6, Deco::Bold), (3..9, Deco::Italic), (4..5, Deco::Mark)];
+        let runs = deco_runs(plain(text, &[2, 7]), &spans);
+        check(text, &runs);
+        let r = run_at(&runs, 4);
+        assert!(r.font.weight == FontWeight::BOLD && r.font.style == FontStyle::Italic);
+        assert_eq!(run_at(&runs, 7).font.weight, FontWeight::NORMAL);
+        assert_eq!(run_at(&runs, 9).font.style, FontStyle::Normal);
+        // Overlapping paint keeps lengths too.
+        let paint = vec![(1..6, hsla(0., 1., 0.5, 1.)), (4..8, hsla(0.5, 1., 0.5, 1.))];
+        check(text, &paint_runs(runs, &paint));
     }
 }
