@@ -3,7 +3,6 @@
 ## Tabs, sections and search
 
 picker-emoji = Emoji
-picker-search-results = Search Results
 picker-recently-used = Recently Used
 picker-emojis = Emojis
 picker-search-emojis = Search Emojis...

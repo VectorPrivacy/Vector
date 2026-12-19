@@ -234,10 +234,9 @@ impl Section {
 
     fn title(self) -> SharedString {
         match self {
-            Section::Results => t::picker_search_results(),
             Section::Recents => t::picker_recently_used(),
             Section::All => t::picker_emojis(),
-            Section::Pack(_) => SharedString::default(),
+            Section::Results | Section::Pack(_) => SharedString::default(),
         }
     }
 
@@ -1509,7 +1508,10 @@ impl EmojiPicker {
                        cells: Vec<Cell>,
                        collapsed: bool| {
             starts.push((s, items.len()));
-            items.push(Item::Header(s));
+            // Results are the only section while searching: no header to fold.
+            if s != Section::Results {
+                items.push(Item::Header(s));
+            }
             if collapsed {
                 return;
             }
