@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -19,6 +19,8 @@ use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
+use super::capture_mac;
+use crate::capture::replay::{Replay, Spec};
 use crate::overlay::{Game, Host, Key, Overlay};
 
 /// A window's frame as the window server gives it: points, top-left origin on the main display.
@@ -36,6 +38,8 @@ struct Found {
     label: String,
     name: String,
     pid: u32,
+    /// The window server's number for its window.
+    window: u32,
     frame: Frame,
     /// The Steam game this is: its presence comes from Steam, not from here.
     steam: Option<u32>,
@@ -70,6 +74,8 @@ thread_local! {
     static HOTKEYS: RefCell<Option<(String, bool, Vec<*mut c_void>)>> = const { RefCell::new(None) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
     static HANDLER: Cell<bool> = const { Cell::new(false) };
+    /// Each program held in instant replay: its ring, and the window being captured into it.
+    static REPLAYS: RefCell<HashMap<String, (Arc<Replay>, Option<(u32, capture_mac::Held)>)>> = RefCell::new(HashMap::new());
 }
 
 static WATCHER: Mutex<Option<std::thread::Thread>> = Mutex::new(None);
@@ -189,6 +195,7 @@ fn steam_label(app: u32) -> String {
 /// The window server's names for the fields read here.
 struct Keys {
     pid: Retained<NSString>,
+    number: Retained<NSString>,
     layer: Retained<NSString>,
     bounds: Retained<NSString>,
     x: Retained<NSString>,
@@ -202,6 +209,7 @@ impl Keys {
         let s = NSString::from_str;
         Keys {
             pid: s("kCGWindowOwnerPID"),        // i18n-exempt: window server key
+            number: s("kCGWindowNumber"),       // i18n-exempt: window server key
             layer: s("kCGWindowLayer"),         // i18n-exempt: window server key
             bounds: s("kCGWindowBounds"),       // i18n-exempt: window server key
             x: s("X"),                          // i18n-exempt: window server key
@@ -220,8 +228,9 @@ unsafe extern "C" {
 const ON_SCREEN_ONLY: u32 = 1 << 0;
 const EXCLUDE_DESKTOP: u32 = 1 << 4;
 
-/// Ordinary on-screen windows, front to back: owner and frame. Titles and pixels are never read.
-fn windows(keys: &Keys) -> Vec<(u32, Frame)> {
+/// Ordinary on-screen windows, front to back: owner, number and frame. Titles and pixels are
+/// never read.
+fn windows(keys: &Keys) -> Vec<(u32, u32, Frame)> {
     let mut out = Vec::new();
     // SAFETY: the window server's list is a CFArray of CFDictionaries, toll-free bridged to
     // NSArray/NSDictionary; it is released at the end, and nothing read outlives it.
@@ -240,13 +249,13 @@ fn windows(keys: &Keys) -> Vec<(u32, Frame)> {
             if num(d, &keys.layer) != Some(0.) {
                 continue;
             }
-            let Some(pid) = num(d, &keys.pid) else { continue };
+            let (Some(pid), Some(number)) = (num(d, &keys.pid), num(d, &keys.number)) else { continue };
             let b: *mut AnyObject = msg_send![d, objectForKey: &*keys.bounds];
             if b.is_null() {
                 continue;
             }
             let (Some(x), Some(y), Some(w), Some(h)) = (num(b, &keys.x), num(b, &keys.y), num(b, &keys.w), num(b, &keys.h)) else { continue };
-            out.push((pid as u32, Frame { x, y, w, h }));
+            out.push((pid as u32, number as u32, Frame { x, y, w, h }));
         }
         let _: () = msg_send![list, release];
     }
@@ -264,37 +273,37 @@ fn image_path(pid: u32) -> Option<String> {
 fn scan(keys: &Keys, programs: &[super::Program], steam: Option<(u32, u32)>, paths: &mut HashMap<u32, Option<String>>) -> Seen {
     let all = windows(keys);
     let me = std::process::id();
-    let front = all.first().map_or(0, |(pid, _)| *pid);
+    let front = all.first().map_or(0, |(pid, _, _)| *pid);
     let big = |f: &Frame| f.w >= MIN_SIDE && f.h >= MIN_SIDE;
     // Each process's largest window: its game window.
-    let mut largest: HashMap<u32, Frame> = HashMap::new();
-    for (pid, f) in &all {
+    let mut largest: HashMap<u32, (u32, Frame)> = HashMap::new();
+    for (pid, id, f) in &all {
         if *pid == me || !big(f) {
             continue;
         }
         largest.entry(*pid).and_modify(|l| {
-            if f.w * f.h > l.w * l.h {
-                *l = *f;
+            if f.w * f.h > l.1.w * l.1.h {
+                *l = (*id, *f);
             }
-        }).or_insert(*f);
+        }).or_insert((*id, *f));
     }
     paths.retain(|pid, _| largest.contains_key(pid));
     let mut found = Vec::new();
     if let Some((app, pid)) = steam
-        && let Some(frame) = largest.get(&pid)
+        && let Some(&(window, frame)) = largest.get(&pid)
     {
         let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
-        found.push(Found { label: steam_label(app), name, pid, frame: *frame, steam: Some(app) });
+        found.push(Found { label: steam_label(app), name, pid, window, frame, steam: Some(app) });
     }
     if !programs.is_empty() {
-        for (pid, frame) in &largest {
+        for (pid, &(window, frame)) in &largest {
             if found.iter().any(|f| f.pid == *pid) {
                 continue;
             }
             let Some(path) = paths.entry(*pid).or_insert_with(|| image_path(*pid)).clone() else { continue };
             let Some(p) = matching(programs, &path) else { continue };
             if !found.iter().any(|f| f.label == p.label()) {
-                found.push(Found { label: p.label(), name: p.name.clone(), pid: *pid, frame: *frame, steam: None });
+                found.push(Found { label: p.label(), name: p.name.clone(), pid: *pid, window, frame, steam: None });
             }
         }
     }
@@ -344,6 +353,7 @@ fn on_seen(now: Seen, cx: &mut App) {
         crate::overlay::host::changed();
     }
     refresh(cx);
+    follow_replays();
 }
 
 /// Puts an overlay over each running program in `games` and takes it off the rest.
@@ -418,6 +428,8 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
         let _: () = msg_send![p, setHasShadow: Bool::NO];
         let _: () = msg_send![p, setHidesOnDeactivate: Bool::NO];
     }
+    let replay = crate::overlay::saved().borrow().replay.clone();
+    crate::capture::configure(&label, &replay);
     LIVE.with(|l| {
         l.borrow_mut().insert(
             label,
@@ -433,6 +445,7 @@ fn close(label: &str, cx: &mut App) {
         release_hotkeys();
     }
     let _ = l.overlay.update(cx, |_, window, _| window.remove_window());
+    crate::capture::stop(label);
 }
 
 /// The main display's height and every screen's frame, top-left origin like the window server's.
@@ -622,9 +635,8 @@ fn mac_key(code: &str) -> Option<u32> {
 fn hold_hotkeys(label: String, summon_only: bool) {
     let mut refs = Vec::new();
     for ((key, hk), (_, id)) in crate::overlay::keys().into_iter().zip(KEY_IDS) {
-        // No capture over programs here yet: only the summon key is taken from the game.
-        let _ = summon_only;
-        if key != Key::Summon {
+        // While an overlay field has the keyboard, the capture keys type there instead.
+        if summon_only && key != Key::Summon {
             continue;
         }
         let Some(code) = mac_key(&hk.code) else { continue };
@@ -660,6 +672,62 @@ pub fn rebind() {
         release_hotkeys();
         hold_hotkeys(label, summon_only);
     }
+}
+
+/// The window a program's overlay stands over now: its number and size in points.
+fn window_of(label: &str) -> Option<(u32, (f64, f64))> {
+    SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| (f.window, (f.frame.w, f.frame.h))))
+}
+
+/// Starts, retunes or (with `None`) stops program `label`'s instant replay.
+pub fn replay(label: &str, spec: Option<Spec>) {
+    let had = REPLAYS.with(|r| r.borrow_mut().remove(label));
+    let Some(spec) = spec else { return };
+    let r = match had {
+        Some((r, _)) => {
+            r.set_spec(spec);
+            r
+        }
+        None => Replay::new(spec),
+    };
+    // A new spec may change the picture size: the capture starts over to match.
+    let held = window_of(label).map(|(id, pts)| (id, capture_mac::replay(id, pts, r.clone())));
+    REPLAYS.with(|m| m.borrow_mut().insert(label.to_string(), (r, held)));
+}
+
+/// A program whose window was remade (fullscreen toggled, say) is captured from the new one.
+fn follow_replays() {
+    let stale: Vec<(String, Arc<Replay>, u32, (f64, f64))> = REPLAYS.with(|m| {
+        m.borrow()
+            .iter()
+            .filter_map(|(label, (r, held))| {
+                let (id, pts) = window_of(label)?;
+                (held.as_ref().map(|h| h.0) != Some(id)).then(|| (label.clone(), r.clone(), id, pts))
+            })
+            .collect()
+    });
+    for (label, r, id, pts) in stale {
+        let held = capture_mac::replay(id, pts, r.clone());
+        REPLAYS.with(|m| m.borrow_mut().insert(label, (r, Some((id, held)))));
+    }
+}
+
+/// Writes program `label`'s replay to `path`: its length in seconds.
+pub fn save_clip(label: &str, path: &std::path::Path) -> futures::channel::oneshot::Receiver<Result<u32, String>> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _)| r.clone()));
+    let path = path.to_path_buf();
+    match r {
+        Some(r) => {
+            std::thread::spawn(move || {
+                let _ = tx.send(r.save(&path));
+            });
+        }
+        None => {
+            let _ = tx.send(Err("instant replay is off".into())); // i18n-exempt: log only
+        }
+    }
+    rx
 }
 
 struct ProgramHost {
@@ -708,6 +776,22 @@ impl Host for ProgramHost {
 
     fn captures_backdrop(&self) -> bool {
         false
+    }
+
+    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, cx: &mut App) {
+        let Some((id, pts)) = window_of(&self.label) else { return done(None) };
+        let path = crate::capture::shot_path(game);
+        let (tx, rx) = futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let saved = capture_mac::grab(id, pts).and_then(|p| {
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                crate::capture::write_png_bgra(&path, &p.bgra, p.w, p.h, p.stride).map_err(|e| log::warn!("program screenshot not saved: {e}")).ok().map(|_| path)
+            });
+            let _ = tx.send(saved);
+        });
+        cx.spawn(async move |_| done(rx.await.ok().flatten())).detach();
     }
 }
 

@@ -143,7 +143,7 @@ pub fn stop(label: &str) {
 /// The replay of a Mini App window or, on Windows, a program.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn host_replay(label: &str, spec: Option<replay::Spec>) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if crate::programs::is_program(label) {
         return crate::programs::replay(label, spec);
     }
@@ -152,7 +152,7 @@ fn host_replay(label: &str, spec: Option<replay::Spec>) {
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) fn host_save_clip(label: &str, path: &std::path::Path) -> futures::channel::oneshot::Receiver<Result<u32, String>> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if crate::programs::is_program(label) {
         return crate::programs::save_clip(label, path);
     }

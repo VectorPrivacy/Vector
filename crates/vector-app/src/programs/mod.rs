@@ -10,6 +10,8 @@ use std::sync::Mutex;
 #[cfg(windows)]
 mod win;
 #[cfg(target_os = "macos")]
+mod capture_mac;
+#[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
 use mac as platform;
@@ -134,6 +136,8 @@ pub fn rebind() {
 
 #[cfg(windows)]
 pub use win::{replay, save_clip};
+#[cfg(target_os = "macos")]
+pub use mac::{replay, save_clip};
 
 /// The overlays' state, for devctl.
 pub fn state() -> serde_json::Value {

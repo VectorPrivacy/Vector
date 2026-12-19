@@ -16,6 +16,8 @@ mod share_native_shared;
 pub mod share_native {
     use super::share_native_shared as shared;
     pub use shared::{permitted, stop};
+    #[cfg(target_os = "macos")]
+    pub use shared::pcm_of;
     use crate::calls::media::ShareInput;
     use std::sync::Arc;
 
