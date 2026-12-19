@@ -55,8 +55,6 @@ overlay-badge-bughunter = Bug Hunter Tier 3
 overlay-premium-free = Layouts for each game, snap spots and showing or hiding widgets are free for everyone.
 overlay-got-it = Got it
 overlay-close = Close
-overlay-move = Move
-overlay-select = Select
 overlay-edit-layout = Edit layout
 overlay-done = Done
 # Shown once, after the shortcut’s keys.

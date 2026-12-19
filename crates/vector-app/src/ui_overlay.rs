@@ -244,6 +244,19 @@ impl VectorApp {
             }
             T::Unreact(emoji) => self.unreact_in(chat.to_string().into(), msg, emoji, cx),
             T::Download(att) => self.start_download_in(chat.to_string().into(), msg, att, false, cx),
+            // Full screen and pop-outs open their own window and hand the keyboard back to the game.
+            T::Video(att, a @ (crate::video::Act::Fullscreen | crate::video::Act::PopOut)) => {
+                let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input_in(chat, &msg, &att));
+                let back = crate::mediawin::Back { window: window.window_handle(), full: matches!(a, crate::video::Act::Fullscreen) };
+                self.pop_clip(att, input, Some(back), window, cx);
+            }
+            T::Video(att, a) => {
+                if matches!(a, crate::video::Act::Toggle) {
+                    self.yield_popout(crate::popout::Kind::Video, &att);
+                }
+                let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input_in(chat, &msg, &att));
+                self.video_act_with(att, input, a, cx);
+            }
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
             T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}

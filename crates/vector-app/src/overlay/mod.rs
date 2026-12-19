@@ -435,6 +435,8 @@ pub struct Overlay {
     bg_sent: std::cell::Cell<Option<u8>>,
     /// What [`Host::typing`] last heard.
     typing_sent: std::cell::Cell<bool>,
+    /// The game's icon, looked up once.
+    pub(crate) game_icon: std::cell::OnceCell<Option<std::path::PathBuf>>,
     _subs: Vec<gpui::Subscription>,
     /// Focus watches on the text fields, made on the first open (they need its window).
     fields: Vec<gpui::Subscription>,
@@ -528,6 +530,7 @@ impl Overlay {
             bg_drag: Rc::default(),
             bg_sent: std::cell::Cell::new(None),
             typing_sent: std::cell::Cell::new(false),
+            game_icon: std::cell::OnceCell::new(),
             _subs: subs,
             fields: Vec::new(),
         }
@@ -1137,7 +1140,8 @@ impl Render for Overlay {
             .lang_fonts()
             .text_color(crate::theme::c(crate::theme::TEXT))
             .text_size(px(16.))
-            .line_height(px(24.))
+            // Relative, so smaller subtext under a name sits tight rather than at 16 px's spacing.
+            .line_height(gpui::relative(1.35))
             .track_focus(&self.focus)
             .key_context("GameOverlay")
             .on_key_down(move |e, w, cx| {

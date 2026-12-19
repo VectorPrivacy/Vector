@@ -764,7 +764,12 @@ pub(crate) fn lid(f: &Fold, tint: Hsla, side: f32, radius: f32, inset: f32, gap:
         .when(f.tint < 1., |d| d.bg(tint.opacity(0.26 * (1. - f.tint))))
         .when(f.size < 1., |d| {
             d.child(
-                gpui::zoom(div().absolute().inset(px(inset)).flex().flex_wrap().gap(px(gap)).children(minis))
+                // Placed cell by cell: a wrapping row would spill once rounding makes two not fit.
+                gpui::zoom(div().absolute().inset(px(inset)).children(minis.take(4).enumerate().map(|(i, m)| {
+                    let cell = (side - 2. * inset - gap) / 2.;
+                    let (x, y) = ((i % 2) as f32 * (cell + gap), (i / 2) as f32 * (cell + gap));
+                    div().absolute().left(px(x)).top(px(y)).size(px(cell)).flex().items_center().justify_center().child(m)
+                })))
                     .scale(1. - 0.3 * f.size)
                     .opacity(1. - f.fade),
             )

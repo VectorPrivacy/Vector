@@ -45,9 +45,11 @@ pub(crate) fn switch(id: impl Into<SharedString>, on_: bool, act: Act, on: &OnAc
 }
 
 /// A segmented choice: the picked one lit.
-fn segments(id: &'static str, items: Vec<(SharedString, bool, Act)>, on: &OnAct) -> AnyElement {
+/// `fill` spreads the segments across the row, as a narrow panel needs.
+fn segments(id: &'static str, items: Vec<(SharedString, bool, Act)>, fill: bool, on: &OnAct) -> AnyElement {
     div()
         .id(id)
+        .when(fill, |d| d.w_full())
         .flex()
         .p(px(3.))
         .gap(px(2.))
@@ -59,9 +61,11 @@ fn segments(id: &'static str, items: Vec<(SharedString, bool, Act)>, on: &OnAct)
             div()
                 .id(i)
                 .h(px(28.))
-                .px(px(10.))
+                .px(px(if fill { 4. } else { 10. }))
+                .when(fill, |d| d.flex_1().justify_center())
                 .flex()
                 .items_center()
+                .whitespace_nowrap()
                 .rounded(px(8.))
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
@@ -180,19 +184,7 @@ impl Overlay {
                 .into_any_element(),
         };
 
-        let (top, pw, ph, left) = match tier {
-            Tier::Full => {
-                let (pw, ph) = self.full_panel(w, h);
-                (158., pw, ph, (w - pw) / 2.)
-            }
-            Tier::Compact => {
-                let pw = 880f32.min(w - 32.);
-                (112., pw, (h - 112. - 52.).max(200.), (w - pw) / 2.)
-            }
-            // The foot's hints and Edit layout sit under the panel, never over it.
-            Tier::Mini => (128., w - 16., (h - 128. - 52.).max(160.), 8.),
-            Tier::Phone => (10., w - 98., h - 20., 88.),
-        };
+        let (top, pw, ph, left) = self.panel_box(tier, w, h);
         let panel = gpui::zoom(
             glass(div(), if tier == Tier::Full { 28. } else { 20. })
                 .id("overlay-panel")
@@ -242,6 +234,23 @@ impl Overlay {
         .scale(if self.closing().is_some() { 0.985 + 0.015 * fade } else { 1. })
         .opacity(fade)
         .into_any_element()
+    }
+
+    /// The hub panel's top, width, height and left edge in a `w` by `h` game.
+    fn panel_box(&self, tier: Tier, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        match tier {
+            Tier::Full => {
+                let (pw, ph) = self.full_panel(w, h);
+                (158., pw, ph, (w - pw) / 2.)
+            }
+            Tier::Compact => {
+                let pw = 880f32.min(w - 32.);
+                (112., pw, (h - 112. - 52.).max(200.), (w - pw) / 2.)
+            }
+            // The foot's hints and Edit layout sit under the panel, never over it.
+            Tier::Mini => (128., w - 16., (h - 128. - 52.).max(160.), 8.),
+            Tier::Phone => (10., w - 98., h - 20., 88.),
+        }
     }
 
     /// The Full hub's panel. Chats grows with a big or fullscreen game, filling the height
@@ -1031,7 +1040,10 @@ impl Overlay {
             .bg(white_a(0.04))
             .border_1()
             .border_color(white_a(0.06))
-            .child(div().size(px(44.)).rounded(px(12.)).bg(ta(ACCENT, 0.15)).flex().items_center().justify_center().child(icon("icons/gamepad.svg", 22., c(ACCENT))))
+            .child(match self.game_icon.get_or_init(|| crate::miniapp::cached_icon(&self.game.app_id)) {
+                Some(p) => crate::pic::img_fit(p.clone(), 44.).size(px(44.)).flex_shrink_0().rounded(px(12.)).object_fit(gpui::ObjectFit::Cover).into_any_element(),
+                None => div().size(px(44.)).flex_shrink_0().rounded(px(12.)).bg(ta(ACCENT, 0.15)).flex().items_center().justify_center().child(icon("icons/gamepad.svg", 22., c(ACCENT))).into_any_element(),
+            })
             .child(
                 div()
                     .flex_1()
@@ -1154,6 +1166,8 @@ impl Overlay {
         if !self.library_fresh {
             self.load_library(cx);
         }
+        let inner = self.panel_box(tier, f32::from(self.area.width), f32::from(self.area.height)).1 - 2. * pad;
+        let narrow = inner < 420.;
         let (clips, shots) = super::library::folders();
         let where_ = t::overlay_clips_where(clips, shots);
         let replay = super::saved().borrow().replay.clone();
@@ -1204,7 +1218,9 @@ impl Overlay {
             .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(white_a(0.5)).child(if replay.on { t::overlay_clip_ready() } else { t::overlay_clip_off() })).child(caps(super::key_caps(super::Key::Clip))));
         let shot = div()
             .id("overlay-shot")
-            .w(px(170.))
+            .flex_1()
+            .min_w(px(150.))
+            .max_w(px(if narrow { f32::MAX } else { 170. }))
             .h(px(120.))
             .rounded(px(18.))
             .bg(white_a(0.05))
@@ -1221,7 +1237,15 @@ impl Overlay {
             .child(caps(super::key_caps(super::Key::Shot)));
         let lengths = layout::Replay::LENGTHS.iter().map(|&s| (clip_len(s), replay.secs == s, Act::Replay(ReplayAct::Secs(s)))).collect();
         let qualities = layout::Replay::QUALITIES.iter().enumerate().map(|(i, q)| (SharedString::from(*q), replay.quality as usize == i, Act::Replay(ReplayAct::Quality(i as u8)))).collect();
-        let line = |label: SharedString, control: AnyElement| div().flex().items_center().justify_between().gap(px(12.)).min_h(px(36.)).child(div().text_size(px(13.5)).text_color(white_a(0.8)).child(label)).child(control);
+        // Narrow, each control takes its own row under its label.
+        let line = |label: SharedString, control: AnyElement| {
+            div()
+                .flex()
+                .when(narrow, |d| d.flex_col().items_start().gap(px(6.)).pb(px(4.)))
+                .when(!narrow, |d| d.items_center().justify_between().gap(px(12.)).min_h(px(36.)))
+                .child(div().text_size(px(13.5)).text_color(white_a(0.8)).child(label))
+                .child(control)
+        };
         let settings = div()
             .flex()
             .flex_col()
@@ -1236,11 +1260,12 @@ impl Overlay {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().flex().flex_col().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_instant_replay())).child(div().text_size(px(12.5)).text_color(white_a(0.5)).child(t::overlay_memory(replay.megabytes()))))
-                    .child(switch("overlay-replay-on", replay.on, Act::Replay(ReplayAct::On(!replay.on)), on)),
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().flex().flex_col().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_instant_replay())).child(div().text_size(px(12.5)).line_height(px(17.)).text_color(white_a(0.5)).child(t::overlay_memory(replay.megabytes()))))
+                    .child(div().flex_shrink_0().child(switch("overlay-replay-on", replay.on, Act::Replay(ReplayAct::On(!replay.on)), on))),
             )
-            .child(line(t::overlay_length(), segments("overlay-len", lengths, on)))
-            .child(line(t::overlay_quality(), segments("overlay-quality", qualities, on)));
+            .child(line(t::overlay_length(), segments("overlay-len", lengths, narrow, on)))
+            .child(line(t::overlay_quality(), segments("overlay-quality", qualities, narrow, on)));
         div()
             .id("overlay-capture")
             .size_full()
@@ -1251,15 +1276,19 @@ impl Overlay {
             .overflow_y_scroll()
             .child(self.title(Tab::Capture.label(), Some(where_), vec![]))
             .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
-            .child(self.library(on, window))
+            .child(self.library(inner, on, window))
             .when(crate::capture::REPLAY, |d| d.child(settings))
             .into_any_element()
     }
 
     /// The newest clips and screenshots: a click opens one, its corner buttons send it to a chat,
     /// show it in its folder, or delete it after asking.
-    fn library(&self, on: &OnAct, window: &mut Window) -> AnyElement {
+    fn library(&self, inner: f32, on: &OnAct, window: &mut Window) -> AnyElement {
         let items = self.library.as_deref().unwrap_or_default();
+        // As many columns as fit at about 156 px, never fewer than two, each stretched to fill.
+        let cols = (((inner + 10.) / 166.).floor()).max(2.);
+        let tile_w = ((inner - 10. * (cols - 1.)) / cols).floor().max(60.);
+        let tile_h = (tile_w * 88. / 156.).round();
         let mut moving = false;
         let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act, danger: bool| {
             let on = on.clone();
@@ -1347,8 +1376,8 @@ impl Overlay {
                 .id(("overlay-capture-item", i))
                 .group(group.clone())
                 .relative()
-                .w(px(156.))
-                .h(px(88.))
+                .w(px(tile_w))
+                .h(px(tile_h))
                 .flex_shrink_0()
                 .rounded(px(12.))
                 .overflow_hidden()
@@ -1419,7 +1448,7 @@ impl Overlay {
                 })
                 .children(prompt);
             tiles.push(if gone > 0. {
-                div().w(px(156. * (1. - gone))).mr(px(-10. * gone)).h(px(88.)).flex_shrink_0().overflow_hidden().opacity(1. - gone).child(tile).into_any_element()
+                div().w(px(tile_w * (1. - gone))).mr(px(-10. * gone)).h(px(tile_h)).flex_shrink_0().overflow_hidden().opacity(1. - gone).child(tile).into_any_element()
             } else {
                 tile.into_any_element()
             });
@@ -1585,7 +1614,6 @@ impl Overlay {
             .justify_center()
             .gap(px(22.))
             .child(hint(super::hotkey_caps(), t::overlay_close()))
-            .when(tier == Tier::Full, |d| d.child(hint(vec![keycap(crate::t::keys_key_tab()).into_any_element()], t::overlay_move())).child(hint(vec![keycap(crate::t::keys_key_enter()).into_any_element()], t::overlay_select())))
             .when(tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
             .child(edit)
     }

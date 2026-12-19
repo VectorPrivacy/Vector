@@ -103,7 +103,8 @@ impl VectorApp {
     }
 
     /// A clip into a window of its own, or its window to the front.
-    pub(crate) fn pop_clip(&mut self, att: String, input: Option<crate::audio::AudioInputSpec>, window: &mut Window, cx: &mut Context<Self>) {
+    /// `back`: another window the clip was asked for from, as [`crate::mediawin::Back`] says.
+    pub(crate) fn pop_clip(&mut self, att: String, input: Option<crate::audio::AudioInputSpec>, back: Option<crate::mediawin::Back>, window: &mut Window, cx: &mut Context<Self>) {
         if crate::mediawin::front_clip(&att, cx) {
             return;
         }
@@ -113,7 +114,7 @@ impl VectorApp {
         }
         self.media.borrow_mut().videos.pop(&att, input.clone());
         let (media, me) = (self.media.clone(), cx.weak_entity());
-        if !crate::mediawin::open_clip(att.clone(), input.clone(), natural, media, me, window, cx) {
+        if !crate::mediawin::open_clip(att.clone(), input.clone(), natural, media, me, back, window, cx) {
             self.media.borrow_mut().videos.unpop(&att, input);
         }
         crate::pane::notify(&self.panes.timeline, cx);

@@ -1045,6 +1045,12 @@ pub async fn info(file_path: String) -> Result<Info, String> {
     .map_err(|e| e.to_string())
 }
 
+/// The icon an opened package left in the icon cache, by its content hash in hex.
+pub fn cached_icon(hash_hex: &str) -> Option<PathBuf> {
+    let hash = vector_core::simd::hex::hex_to_bytes_32_checked(hash_hex)?;
+    state::known_icon(&icon_dir()?, &hash).flatten()
+}
+
 /// A listing's icon (`Some(None)`: it has none), known by content hash when a held package
 /// needn't be read; None when the package can't be read now.
 pub async fn grid_icon(src: String) -> Option<Option<PathBuf>> {
