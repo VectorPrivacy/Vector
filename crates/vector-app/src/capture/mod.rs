@@ -67,6 +67,60 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
     crate::miniapp::overlay::replay(label, cfg.on.then(|| spec(cfg)));
 }
 
+/// The page script that hears a game's own audio for its replay, where clips carry sound.
+#[cfg(any(target_os = "macos", windows))]
+pub const AUDIO_TAP: &str = include_str!("audio_tap.js");
+#[cfg(not(any(target_os = "macos", windows)))]
+pub const AUDIO_TAP: &str = "";
+
+#[cfg(any(target_os = "macos", windows))]
+static EARS: std::sync::Mutex<Option<HashMap<String, std::sync::Weak<replay::Replay>>>> = std::sync::Mutex::new(None);
+
+/// Game `label`'s page audio goes to `replay` from now on, or nowhere.
+#[cfg(any(target_os = "macos", windows))]
+pub fn hear(label: &str, replay: Option<&std::sync::Arc<replay::Replay>>) {
+    if let Ok(mut e) = EARS.lock() {
+        let e = e.get_or_insert_with(HashMap::new);
+        match replay {
+            Some(r) => {
+                e.insert(label.to_string(), std::sync::Arc::downgrade(r));
+            }
+            None => {
+                e.remove(label);
+            }
+        }
+    }
+}
+
+/// A page's audio message into its game's replay. Malformed or unheard messages are dropped.
+pub fn heard(label: &str, body: &str) {
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        use base64::Engine as _;
+        #[derive(serde::Deserialize)]
+        struct Chunk {
+            rate: u32,
+            pcm: String,
+        }
+        let Some(r) = EARS.lock().ok().and_then(|e| e.as_ref()?.get(label)?.upgrade()) else { return };
+        let Ok(c) = serde_json::from_str::<Chunk>(body) else { return };
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(c.pcm) else { return };
+        // A tenth of a second at most per message: a page can't flood the ring.
+        if bytes.len() > 48_000 * 4 || !(8_000..=96_000).contains(&c.rate) {
+            return;
+        }
+        let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        r.push_audio(c.rate, &pcm);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (label, body);
+}
+
+/// The page script call that turns a game's audio tap on or off.
+pub fn tap_js(on: bool) -> String {
+    format!("window.__vectorAudio&&window.__vectorAudio.on({on})") // i18n-exempt: page script
+}
+
 /// Whether game `label` is held in replay now.
 pub fn recording(label: &str) -> bool {
     RECORDING.with(|r| r.borrow().contains_key(label))

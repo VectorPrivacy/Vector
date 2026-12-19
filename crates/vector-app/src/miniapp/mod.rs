@@ -314,6 +314,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         tauri::async_runtime::spawn(async move { lobby(&npub, &topic, true).await });
     });
     host::start(|e| match e {
+        Event::Ipc(label, body) if body.starts_with("{\"vectorAudio\"") => crate::capture::heard(&label, &body),
         Event::Ipc(label, body) => {
             // spawn-detached: an IPC call from a Mini App window is a command, unbound as one.
             tauri::async_runtime::spawn(answer(label, body));
@@ -506,7 +507,7 @@ pub async fn open(
             label: label.clone(),
             title: package.name.to_string(),
             url,
-            init: format!("{IPC_SHIM}\n{}\n{init}", presence::VECTOR_API),
+            init: format!("{}\n{IPC_SHIM}\n{}\n{init}", crate::capture::AUDIO_TAP, presence::VECTOR_API),
             farewell: format!("{base}webxdc.js"),
             proxy,
             isolated,
@@ -907,6 +908,12 @@ pub async fn any_open() -> bool {
 }
 
 #[cfg(feature = "devctl")]
+/// Runs `js` in game `label`'s page.
+#[cfg(feature = "devctl")]
+pub fn eval_in(label: &str, js: String) {
+    host::eval(label, js);
+}
+
 pub async fn open_labels() -> Vec<String> {
     core::apps().open_instances().await.into_iter().map(|(l, _)| l).collect()
 }

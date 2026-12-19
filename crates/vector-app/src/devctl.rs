@@ -421,6 +421,50 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             };
             crate::overlay::toast_all(toast, cx);
         }
+        // replay:1|0 holds every open game in instant replay, or stops; clipto:<path> writes each
+        // one's clip there.
+        "replay" => {
+            let mut cfg = crate::overlay::saved().borrow().replay.clone();
+            cfg.on = rest != "0";
+            cx.spawn(async move |_, cx| {
+                let labels = crate::miniapp::open_labels().await;
+                cx.update(|_| {
+                    for label in labels {
+                        crate::capture::configure(&label, &cfg);
+                    }
+                });
+            })
+            .detach();
+        }
+        // xdceval:<js> runs a script in every open game's page.
+        "xdceval" => {
+            let js = rest.to_string();
+            tauri::async_runtime::spawn(async move {
+                for label in crate::miniapp::open_labels().await {
+                    crate::miniapp::eval_in(&label, js.clone());
+                }
+            });
+        }
+        // audiotap:1|0 turns every open game's audio tap on or off, replay left as it is.
+        "audiotap" => {
+            let on = rest != "0";
+            tauri::async_runtime::spawn(async move {
+                for label in crate::miniapp::open_labels().await {
+                    crate::miniapp::eval_in(&label, crate::capture::tap_js(on));
+                }
+            });
+        }
+        "clipto" => {
+            let path = std::path::PathBuf::from(rest);
+            cx.spawn(async move |_, cx| {
+                let labels = crate::miniapp::open_labels().await;
+                for label in labels {
+                    let rx = cx.update(|_| crate::miniapp::overlay::save_clip(&label, &path));
+                    eprintln!("clipto {label}: {:?}", rx.await);
+                }
+            })
+            .detach();
+        }
         // Every open Mini App leaves, as its window's close button does.
         "xdcclose" => {
             tauri::async_runtime::spawn(async {

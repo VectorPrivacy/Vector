@@ -207,6 +207,7 @@ fn blur(web: &AnyObject, label: &str, from: f64, to: f64, instant: bool) {
 pub fn forget(label: &str) {
     PAGES.with(|p| p.borrow_mut().remove(label));
     REPLAYS.with(|r| r.borrow_mut().remove(label));
+    crate::capture::hear(label, None);
     crate::capture::stop(label);
 }
 
@@ -348,7 +349,11 @@ pub fn replay(label: &str, spec: Option<Spec>) {
     let label = label.to_string();
     super::host::on_app(move |cx| {
         let had = REPLAYS.with(|r| r.borrow_mut().remove(&label));
-        let Some(spec) = spec else { return };
+        super::host::eval(&label, crate::capture::tap_js(spec.is_some()));
+        let Some(spec) = spec else {
+            crate::capture::hear(&label, None);
+            return;
+        };
         let fps = spec.fps.clamp(1, 60);
         let replay = match had {
             Some((r, _)) => {
@@ -361,6 +366,7 @@ pub fn replay(label: &str, spec: Option<Spec>) {
             let (label, r) = (label.clone(), replay.clone());
             async move |cx| tick(label, r, fps, cx).await
         });
+        crate::capture::hear(&label, Some(&replay));
         REPLAYS.with(|r| r.borrow_mut().insert(label, (replay, task)));
     });
 }

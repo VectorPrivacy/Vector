@@ -22,6 +22,17 @@ mod vt_enc;
 #[path = "mf_enc.rs"]
 pub mod mf_enc;
 
+#[cfg(target_os = "macos")]
+#[path = "aac_mac.rs"]
+mod aac;
+
+#[cfg(windows)]
+#[path = "aac_win.rs"]
+mod aac;
+
+/// The rate game audio is kept and written at.
+pub const AUDIO_RATE: u32 = 48_000;
+
 /// A keyframe this often: a clip can start at most this far before the asked length.
 pub const GOP_SECS: f32 = 2.;
 
@@ -73,6 +84,81 @@ impl Ring {
     }
 }
 
+/// The game's own audio beside its pictures: 48 kHz stereo chunks, each stamped on the replay's
+/// clock with the moment its last sample played.
+#[derive(Default)]
+struct Sound {
+    chunks: VecDeque<(u64, Vec<i16>)>,
+    keep_us: u64,
+}
+
+impl Sound {
+    fn push(&mut self, end_us: u64, pcm: Vec<i16>) {
+        self.chunks.push_back((end_us, pcm));
+        // A ring may reach a keyframe group further back than its length.
+        let oldest = end_us.saturating_sub(self.keep_us + (GOP_SECS * 2e6) as u64);
+        while self.chunks.front().is_some_and(|c| c.0 < oldest) {
+            self.chunks.pop_front();
+        }
+    }
+
+    /// Samples covering `from_us..to_us` on the replay clock, silence where nothing played.
+    fn window(&self, from_us: u64, to_us: u64) -> Option<Vec<i16>> {
+        let rate = u64::from(AUDIO_RATE);
+        let frames = (to_us.saturating_sub(from_us) * rate / 1_000_000) as usize;
+        let mut mix = vec![0i32; frames * 2];
+        let mut any = false;
+        for (end_us, pcm) in &self.chunks {
+            let n = (pcm.len() / 2) as u64;
+            let start_us = end_us.saturating_sub(n * 1_000_000 / rate);
+            if *end_us <= from_us || start_us >= to_us {
+                continue;
+            }
+            let at = (start_us as i64 - from_us as i64) * rate as i64 / 1_000_000;
+            for (i, s) in pcm.chunks_exact(2).enumerate() {
+                let f = at + i as i64;
+                if f < 0 || f as usize >= frames {
+                    continue;
+                }
+                let f = f as usize * 2;
+                mix[f] += i32::from(s[0]);
+                mix[f + 1] += i32::from(s[1]);
+                any |= s[0] != 0 || s[1] != 0;
+            }
+        }
+        any.then(|| mix.into_iter().map(|v| v.clamp(-32768, 32767) as i16).collect())
+    }
+}
+
+/// Interleaved stereo at `rate` to [`AUDIO_RATE`], linearly: game audio is 44.1 or 48 kHz.
+pub fn resample(pcm: &[i16], rate: u32) -> Vec<i16> {
+    if rate == AUDIO_RATE || rate == 0 {
+        return pcm.to_vec();
+    }
+    let n = pcm.len() / 2;
+    let out_n = (n as u64 * u64::from(AUDIO_RATE) / u64::from(rate)) as usize;
+    let step = f64::from(rate) / f64::from(AUDIO_RATE);
+    let mut out = Vec::with_capacity(out_n * 2);
+    for i in 0..out_n {
+        let p = i as f64 * step;
+        let a = (p as usize).min(n.saturating_sub(1));
+        let b = (a + 1).min(n.saturating_sub(1));
+        let t = p - a as f64;
+        for c in 0..2 {
+            let (x, y) = (f64::from(pcm[a * 2 + c]), f64::from(pcm[b * 2 + c]));
+            out.push((x + (y - x) * t) as i16);
+        }
+    }
+    out
+}
+
+/// Encoded audio for a clip: AAC-LC frames of 1024 samples, and the encoder's priming samples
+/// at their start.
+pub struct Aac {
+    pub frames: Vec<Vec<u8>>,
+    pub priming: u32,
+}
+
 enum Msg {
     Picture { bgra: Vec<u8>, w: usize, h: usize, stride: usize, at_us: u64 },
     Spec(Spec),
@@ -82,6 +168,7 @@ enum Msg {
 pub struct Replay {
     tx: SyncSender<Msg>,
     ring: Arc<Mutex<Ring>>,
+    sound: Mutex<Sound>,
     /// Picture buffers the encoder is done with, for the next pictures to be read into.
     spare: Arc<Mutex<Vec<Vec<u8>>>>,
     started: Instant,
@@ -100,7 +187,8 @@ impl Replay {
             .name("vector-replay".into())
             .spawn(move || encode_loop(rx, r, s, spec))
             .ok();
-        Arc::new(Replay { tx, ring, spare, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+        let sound = Mutex::new(Sound { keep_us: u64::from(spec.secs) * 1_000_000, ..Sound::default() });
+        Arc::new(Replay { tx, ring, sound, spare, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
     }
 
     /// Whether a picture taken now would be kept: pictures beyond the frame rate are skipped
@@ -169,9 +257,21 @@ impl Replay {
         self.spec.lock().map_or(Spec { secs: 30, max: (1920, 1080), fps: 30, kbps: 8000 }, |s| *s)
     }
 
+    /// Game audio that just played: interleaved stereo at `rate`.
+    pub fn push_audio(&self, rate: u32, pcm: &[i16]) {
+        let at_us = self.started.elapsed().as_micros() as u64;
+        let pcm = resample(pcm, rate);
+        if let Ok(mut s) = self.sound.lock() {
+            s.push(at_us, pcm);
+        }
+    }
+
     pub fn set_spec(&self, spec: Spec) {
         if let Ok(mut s) = self.spec.lock() {
             *s = spec;
+        }
+        if let Ok(mut s) = self.sound.lock() {
+            s.keep_us = u64::from(spec.secs) * 1_000_000;
         }
         let _ = self.tx.send(Msg::Spec(spec));
     }
@@ -191,7 +291,10 @@ impl Replay {
         if frames.len() < 2 {
             return Err("nothing recorded yet".into());
         }
-        let bytes = mux(&frames, size)?;
+        let (from, to) = (frames[0].1, frames[frames.len() - 1].1);
+        let pcm = self.sound.lock().ok().and_then(|s| s.window(from, to));
+        let audio = pcm.and_then(|p| encode_audio(&p));
+        let bytes = mux(&frames, size, audio.as_ref())?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -211,6 +314,20 @@ impl Drop for Replay {
         if let Ok(mut s) = self.spare.lock() {
             s.clear();
         }
+        if let Ok(mut s) = self.sound.lock() {
+            s.chunks = VecDeque::new();
+        }
+    }
+}
+
+/// The clip's audio as AAC, where this platform has an encoder.
+fn encode_audio(pcm: &[i16]) -> Option<Aac> {
+    #[cfg(any(target_os = "macos", windows))]
+    return aac::encode(pcm, AUDIO_RATE, 128_000);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = pcm;
+        None
     }
 }
 
@@ -425,8 +542,88 @@ fn full_box(kind: &[u8; 4], version: u8, flags: u32, body: &[u8]) -> Vec<u8> {
 
 const MATRIX: [u32; 9] = [0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000];
 
-/// The frames as a progressive MP4: one H.264 track, timescale 90 kHz, one chunk.
-pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize)) -> Result<Vec<u8>, String> {
+/// MPEG-4 descriptor: tag, a one-byte length (every one here is short), body.
+fn desc(tag: u8, body: &[u8]) -> Vec<u8> {
+    [&[tag, body.len() as u8][..], body].concat()
+}
+
+/// The audio track's `trak`: AAC-LC stereo at [`AUDIO_RATE`], one chunk at `offset`, its
+/// priming samples edited out so it starts with the pictures.
+fn audio_trak(a: &Aac, offset: u32, movie_scale: u64) -> Vec<u8> {
+    let rate = AUDIO_RATE;
+    let n = a.frames.len() as u32;
+    let media_dur = u64::from(n) * 1024;
+    let shown = media_dur.saturating_sub(u64::from(a.priming));
+    let movie_dur = (shown * movie_scale / u64::from(rate)) as u32;
+    // AudioSpecificConfig: AAC-LC, 48 kHz, two channels.
+    let asc = [0x11u8, 0x90];
+    let max_bits = a.frames.iter().map(|f| f.len()).max().unwrap_or(0) as u32 * 8 * rate / 1024;
+    let mut dcd = vec![0x40, 0x15, 0, 0x18, 0];
+    dcd.extend_from_slice(&max_bits.to_be_bytes());
+    dcd.extend_from_slice(&128_000u32.to_be_bytes());
+    dcd.extend(desc(0x05, &asc));
+    let es = [&[0u8, 2, 0][..], &desc(0x04, &dcd), &desc(0x06, &[0x02])].concat();
+    let esds = full_box(b"esds", 0, 0, &desc(0x03, &es));
+    let mut mp4a = vec![0u8; 6];
+    mp4a.extend_from_slice(&1u16.to_be_bytes());
+    mp4a.extend_from_slice(&[0u8; 8]);
+    mp4a.extend_from_slice(&2u16.to_be_bytes());
+    mp4a.extend_from_slice(&16u16.to_be_bytes());
+    mp4a.extend_from_slice(&[0u8; 4]);
+    mp4a.extend_from_slice(&(rate << 16).to_be_bytes());
+    mp4a.extend(esds);
+    let stsd = full_box(b"stsd", 0, 0, &[1u32.to_be_bytes().to_vec(), bx(b"mp4a", &mp4a)].concat());
+    let stts = [1u32, n, 1024].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
+    let stsc = [1u32, 1, n, 1].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
+    let mut stsz = 0u32.to_be_bytes().to_vec();
+    stsz.extend_from_slice(&n.to_be_bytes());
+    for f in &a.frames {
+        stsz.extend_from_slice(&(f.len() as u32).to_be_bytes());
+    }
+    let stbl = bx(
+        b"stbl",
+        &[
+            stsd,
+            full_box(b"stts", 0, 0, &stts),
+            full_box(b"stsc", 0, 0, &stsc),
+            full_box(b"stsz", 0, 0, &stsz),
+            full_box(b"stco", 0, 0, &[1u32.to_be_bytes(), offset.to_be_bytes()].concat()),
+        ]
+        .concat(),
+    );
+    let dinf = bx(b"dinf", &full_box(b"dref", 0, 0, &[1u32.to_be_bytes().to_vec(), full_box(b"url ", 0, 1, &[])].concat()));
+    let minf = bx(b"minf", &[full_box(b"smhd", 0, 0, &[0u8; 4]), dinf, stbl].concat());
+    let hdlr = full_box(b"hdlr", 0, 0, &[[0u8; 4].as_slice(), b"soun", &[0u8; 12], b"Vector Clip\0"].concat());
+    let mut mdhd = vec![0u8; 8];
+    mdhd.extend_from_slice(&rate.to_be_bytes());
+    mdhd.extend_from_slice(&(media_dur as u32).to_be_bytes());
+    mdhd.extend_from_slice(&0x55c4u16.to_be_bytes());
+    mdhd.extend_from_slice(&0u16.to_be_bytes());
+    let mdia = bx(b"mdia", &[full_box(b"mdhd", 0, 0, &mdhd), hdlr, minf].concat());
+    let mut elst = 1u32.to_be_bytes().to_vec();
+    elst.extend_from_slice(&movie_dur.to_be_bytes());
+    elst.extend_from_slice(&a.priming.to_be_bytes());
+    elst.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    let edts = bx(b"edts", &full_box(b"elst", 0, 0, &elst));
+    let mut tkhd = vec![0u8; 8];
+    tkhd.extend_from_slice(&2u32.to_be_bytes());
+    tkhd.extend_from_slice(&0u32.to_be_bytes());
+    tkhd.extend_from_slice(&movie_dur.to_be_bytes());
+    tkhd.extend_from_slice(&[0u8; 8]);
+    tkhd.extend_from_slice(&0u16.to_be_bytes());
+    tkhd.extend_from_slice(&1u16.to_be_bytes());
+    tkhd.extend_from_slice(&0x0100u16.to_be_bytes());
+    tkhd.extend_from_slice(&0u16.to_be_bytes());
+    for m in MATRIX {
+        tkhd.extend_from_slice(&m.to_be_bytes());
+    }
+    tkhd.extend_from_slice(&[0u8; 8]);
+    bx(b"trak", &[full_box(b"tkhd", 0, 3, &tkhd), edts, mdia].concat())
+}
+
+/// The frames as a progressive MP4: an H.264 track at 90 kHz and, given one, an AAC track,
+/// each in one chunk.
+pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize), audio: Option<&Aac>) -> Result<Vec<u8>, String> {
     const SCALE: u64 = 90_000;
     let (mut sps, mut pps) = (None, None);
     let mut samples: Vec<Vec<u8>> = Vec::with_capacity(frames.len());
@@ -457,7 +654,12 @@ pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize)) -> Result<Vec<
     let (w, h) = (size.0 as u32, size.1 as u32);
 
     let ftyp = bx(b"ftyp", &[b"isom".as_slice(), &512u32.to_be_bytes(), b"isomiso2avc1mp41"].concat());
-    let mdat_body: Vec<u8> = samples.concat();
+    let video_len = samples.iter().map(|s| s.len()).sum::<usize>();
+    let audio = audio.filter(|a| !a.frames.is_empty());
+    let mut mdat_body: Vec<u8> = samples.concat();
+    if let Some(a) = audio {
+        mdat_body.extend(a.frames.concat());
+    }
 
     let mut stts = Vec::new();
     let mut runs: Vec<(u32, u32)> = Vec::new();
@@ -554,8 +756,9 @@ pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize)) -> Result<Vec<
             mvhd.extend_from_slice(&m.to_be_bytes());
         }
         mvhd.extend_from_slice(&[0u8; 24]);
-        mvhd.extend_from_slice(&2u32.to_be_bytes());
-        bx(b"moov", &[full_box(b"mvhd", 0, 0, &mvhd), trak].concat())
+        mvhd.extend_from_slice(&(if audio.is_some() { 3u32 } else { 2 }).to_be_bytes());
+        let sound = audio.map(|a| audio_trak(a, stco_at + video_len as u32, SCALE)).unwrap_or_default();
+        bx(b"moov", &[full_box(b"mvhd", 0, 0, &mvhd), trak, sound].concat())
     };
     let moov_len = build(0).len();
     let offset = (ftyp.len() + moov_len + 8) as u32;
@@ -666,7 +869,88 @@ mod tests {
         let stco = bytes.windows(4).position(|w| w == b"stco").unwrap();
         let off = u32::from_be_bytes(bytes[stco + 12..stco + 16].try_into().unwrap()) as usize;
         assert_eq!(off, mdat + 4);
+        assert!(!bytes.windows(4).any(|w| w == b"mp4a"), "no sound heard, no sound track");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn tone(frames: usize, rate: u32) -> Vec<i16> {
+        (0..frames).flat_map(|i| {
+            let v = ((i as f32 * 440. * std::f32::consts::TAU / rate as f32).sin() * 8000.) as i16;
+            [v, v]
+        }).collect()
+    }
+
+    #[test]
+    fn sound_lands_where_it_played_and_silence_elsewhere() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        // A tenth of a second that finished playing at 1.1 s.
+        s.push(1_100_000, vec![1000; 4800 * 2]);
+        let w = s.window(1_000_000, 1_200_000).expect("heard");
+        assert_eq!(w.len(), 9600 * 2);
+        assert!(w[..4800 * 2].iter().all(|&v| v == 1000));
+        assert!(w[4800 * 2..].iter().all(|&v| v == 0));
+        assert!(s.window(2_000_000, 3_000_000).is_none(), "nothing played then");
+    }
+
+    #[test]
+    fn sound_mixes_overlapping_pages_without_wrapping() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        s.push(100_000, vec![30_000; 4800 * 2]);
+        s.push(100_000, vec![30_000; 4800 * 2]);
+        let w = s.window(0, 100_000).unwrap();
+        assert!(w.iter().all(|&v| v == 32_767));
+    }
+
+    #[test]
+    fn sound_keeps_only_the_ring_length() {
+        let mut s = Sound { keep_us: 1_000_000, ..Sound::default() };
+        for i in 1..=100u64 {
+            s.push(i * 100_000, vec![0; 4800 * 2]);
+        }
+        let oldest = s.chunks.front().unwrap().0;
+        assert!(10_000_000 - oldest <= 1_000_000 + (GOP_SECS * 2e6) as u64);
+    }
+
+    #[test]
+    fn audio_at_44k1_comes_out_at_48k() {
+        let out = resample(&tone(44_100, 44_100), 44_100);
+        assert_eq!(out.len(), 48_000 * 2);
+    }
+
+    #[test]
+    fn a_clip_with_sound_has_an_aac_track_after_the_pictures() {
+        let frames: Vec<(Vec<u8>, u64, bool)> = {
+            let sps = [0u8, 0, 0, 1, 0x67, 0x42, 0x00, 0x1f, 0xaa];
+            let pps = [0u8, 0, 0, 1, 0x68, 0xce, 0x38, 0x80];
+            let idr = [0u8, 0, 0, 1, 0x65, 0x88, 0x84, 0x00];
+            let p = [0u8, 0, 0, 1, 0x41, 0x9a, 0x00];
+            (0..30u64).map(|i| (if i == 0 { [&sps[..], &pps, &idr].concat() } else { p.to_vec() }, i * 33_333, i == 0)).collect()
+        };
+        let audio = Aac { frames: vec![vec![0x21, 0x10, 0x05]; 47], priming: 2112 };
+        let video_len: usize = frames.iter().map(|f| nals(&f.0).iter().filter(|n| !matches!(n[0] & 0x1f, 7 | 8 | 9)).map(|n| n.len() + 4).sum::<usize>()).sum();
+        let bytes = mux(&frames, (320, 240), Some(&audio)).unwrap();
+        assert_eq!(bytes.windows(4).filter(|w| *w == b"trak").count(), 2);
+        assert!(bytes.windows(4).any(|w| w == b"mp4a"));
+        assert!(bytes.windows(4).any(|w| w == b"esds"));
+        let mdat = bytes.windows(4).position(|w| w == b"mdat").unwrap();
+        let stcos: Vec<usize> = bytes.windows(4).enumerate().filter(|(_, w)| *w == b"stco").map(|(i, _)| i).collect();
+        assert_eq!(stcos.len(), 2);
+        let off = |at: usize| u32::from_be_bytes(bytes[at + 12..at + 16].try_into().unwrap()) as usize;
+        assert_eq!(off(stcos[0]), mdat + 4);
+        assert_eq!(off(stcos[1]), mdat + 4 + video_len, "audio follows the pictures in mdat");
+        assert_eq!(&bytes[off(stcos[1])..off(stcos[1]) + 3], &[0x21, 0x10, 0x05]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mac_encodes_game_audio_as_aac() {
+        let pcm = tone(48_000, 48_000);
+        let a = aac::encode(&pcm, AUDIO_RATE, 128_000).expect("AudioToolbox encodes AAC");
+        // A second is 46.9 frames, plus the encoder's priming and flush.
+        assert!((47..=52).contains(&a.frames.len()), "{} frames", a.frames.len());
+        assert!(a.priming > 0 && a.priming < 4096);
+        let bytes: usize = a.frames.iter().map(|f| f.len()).sum();
+        assert!(bytes > 4_000 && bytes < 40_000, "about 128 kbps: {bytes} bytes");
     }
 
     #[test]
