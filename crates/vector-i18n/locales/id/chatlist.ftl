@@ -86,7 +86,5 @@ chats-get-started-text = Buat chat pribadi pertama.
 
 welcome-pick = Pilih percakapan untuk memulai
 welcome-title = Selamat datang di Vector!
-# <link> marks the words that open the public community.
-welcome-text = Silakan <link>bergabung dengan komunitas publik</link> untuk mempelajari Vector lebih lanjut, berdiskusi tentang privasi, dan mencari teman baru.
 # Screen readers read this for the dot on Vector's taskbar button.
 badge-unread = Pesan belum dibaca

@@ -18,6 +18,7 @@ impl VectorApp {
         self.new_chat = None;
         self.create_community = None;
         self.switcher = None;
+        self.hub = None;
         if self.nexus.is_none() {
             let search = cx.new(|cx| {
                 TextInput::localised(t::store_search_placeholder, cx).with_look(nexus_search_look(false))

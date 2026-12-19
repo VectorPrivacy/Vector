@@ -51,5 +51,4 @@ chats-get-started = ಪ್ರಾರಂಭಿಸಿ
 chats-get-started-text = ನಿಮ್ಮ ಮೊದಲ ಖಾಸಗಿ ಚಾಟ್ ರಚಿಸಿ.
 welcome-pick = ಪ್ರಾರಂಭಿಸಲು ಒಂದು ಸಂಭಾಷಣೆ ಆಯ್ಕೆಮಾಡಿ
 welcome-title = Vector ಗೆ ಸ್ವಾಗತ!
-welcome-text = Vector ಬಗ್ಗೆ ತಿಳಿಯಲು, ಗೌಪ್ಯತೆಯ ಬಗ್ಗೆ ಚರ್ಚಿಸಲು ಮತ್ತು ಹೊಸ ಸ್ನೇಹಿತರನ್ನು ಮಾಡಿಕೊಳ್ಳಲು <link>ಸಾರ್ವಜನಿಕ ಸಮುದಾಯಕ್ಕೆ ಸೇರಿ</link>.
 badge-unread = ಓದದ ಸಂದೇಶಗಳು

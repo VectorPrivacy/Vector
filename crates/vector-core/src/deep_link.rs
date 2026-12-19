@@ -1,10 +1,10 @@
 //! Deep links: the places a link opens in Vector, in the one grammar every client parses.
 //!
 //! A place is a path: `profile/<npub>`, `emojis/pack/<naddr>`, `dm/<npub>`,
-//! `settings[/<category>[/<section>[/<group>]]]`, `nexus[/<app>]` or `requests`. It rides `vector://<path>`,
+//! `settings[/<category>[/<section>[/<group>]]]`, `nexus[/<app>]`, `hub[/c/<id>-<slug>]` or `requests`. It rides `vector://<path>`,
 //! Vector Web's own address `https://web.vectorapp.io/#<path>`, and a Vector link's fragment
 //! (`https://vectorapp.io/go#<path>`). The website's own paths carry only the places it has a
-//! page for (profiles, emoji packs, DMs), so the rest of its namespace stays the website's.
+//! page for (profiles, emoji packs, DMs, Vector Hub), so the rest of its namespace stays the website's.
 //! Vector links (golink.rs) and community invites keep their own shapes. A link only opens a
 //! place: joining, launching or changing anything there still takes the user's tap.
 
@@ -18,9 +18,9 @@ pub const WEB_BASE: &str = "https://web.vectorapp.io/#";
 /// What a link opens, as the frontend's `executeDeepLinkAction` takes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DeepLinkAction {
-    /// profile | emoji_pack | chat | settings | nexus | requests | go | community_invite
+    /// profile | emoji_pack | chat | settings | nexus | hub | requests | go | community_invite
     pub action_type: String,
-    /// An npub, an naddr, a chat id, `category[/section]`, an app id, a Vector link's payload,
+    /// An npub, an naddr, a chat id, `category[/section]`, an app id, a Hub listing's id, a Vector link's payload,
     /// or an invite's whole URL; empty for a place with nothing to name.
     pub target: String,
     /// For "chat": the message to land on.
@@ -84,6 +84,11 @@ fn parse_path(path: &str) -> Option<DeepLinkAction> {
         ["nexus"] => Some(action("nexus", "")),
         ["nexus", app] => crate::webxdc::is_safe_app_id(app).then(|| action("nexus", *app)),
         ["requests"] => Some(action("requests", "")),
+        ["hub"] => Some(action("hub", "")),
+        ["hub", "c", page] => {
+            let id = page.split('-').next().unwrap_or_default();
+            (!id.is_empty() && id.len() <= 18 && id.bytes().all(|b| b.is_ascii_digit())).then(|| action("hub", id))
+        }
         _ => None,
     }
 }
@@ -146,6 +151,8 @@ mod tests {
             ("settings/network/relays".to_string(), "settings", "network/relays".to_string()),
             ("settings/appearance/display/composer".to_string(), "settings", "appearance/display/composer".to_string()),
             ("nexus".to_string(), "nexus", String::new()),
+            ("hub".to_string(), "hub", String::new()),
+            ("hub/c/42-monero-community".to_string(), "hub", "42".to_string()),
             ("nexus/chess.v2_beta".to_string(), "nexus", "chess.v2_beta".to_string()),
             ("requests".to_string(), "requests", String::new()),
         ];
@@ -180,6 +187,8 @@ mod tests {
             "vector://nexus/../../etc".to_string(),
             "vector://nexus/a/b".to_string(),
             "vector://requests/x".to_string(),
+            "vector://hub/c/abc-name".to_string(),
+            "vector://hub/x".to_string(),
             "vector://unknown".to_string(),
             format!("https://evil.example/profile/{}", npub()),
             format!("https://web.vectorapp.io/profile/{}", npub()),

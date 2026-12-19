@@ -42,7 +42,6 @@ chats-get-started = בואו נתחיל
 chats-get-started-text = אפשר ליצור את הצ'אט הפרטי הראשון שלך.
 welcome-pick = אפשר לבחור שיחה כדי להתחיל
 welcome-title = ברוכים הבאים ל-Vector!
-welcome-text = מוזמנים <link>להצטרף לקהילה הציבורית</link> כדי ללמוד עוד על Vector, לדבר על פרטיות ולהכיר חברים חדשים.
 badge-unread = הודעות שלא נקראו
 chats-preview-start = אפשר להתחיל שיחה
 chats-preview-empty = עדיין אין הודעות

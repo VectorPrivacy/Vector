@@ -58,5 +58,4 @@ chats-get-started-text = Gawin ang una mong pribadong chat.
 
 welcome-pick = Pumili ng usapan para magsimula
 welcome-title = Welcome sa Vector!
-welcome-text = Malaya kang <link>sumali sa public na komunidad</link> para matuto pa tungkol sa Vector, makipagtalakayan tungkol sa privacy, at makakilala ng mga bagong kaibigan.
 badge-unread = Mga hindi pa nababasang mensahe

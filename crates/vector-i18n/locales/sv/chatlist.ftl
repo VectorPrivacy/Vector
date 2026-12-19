@@ -99,6 +99,5 @@ welcome-pick = Välj en konversation för att komma igång
 
 welcome-title = Välkommen till Vector!
 
-welcome-text = Gå gärna med i <link>den offentliga communityn</link> för att lära dig mer om Vector, diskutera integritet och få nya vänner.
 
 badge-unread = Olästa meddelanden

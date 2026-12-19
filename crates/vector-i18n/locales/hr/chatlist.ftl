@@ -73,5 +73,4 @@ chats-get-started-text = Izradi svoj prvi privatni chat.
 
 welcome-pick = Odaberi razgovor za početak
 welcome-title = Dobro došao u Vector!
-welcome-text = Slobodno se <link>pridruži javnoj zajednici</link> da saznaš više o Vectoru, razgovaraš o privatnosti i upoznaš nove prijatelje.
 badge-unread = Nepročitane poruke

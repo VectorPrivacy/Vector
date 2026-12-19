@@ -58,5 +58,4 @@ chats-get-started-text = İlk özel sohbetini oluştur.
 
 welcome-pick = Başlamak için bir sohbet seç
 welcome-title = Vector'a hoş geldin!
-welcome-text = Vector hakkında daha fazla bilgi edinmek, gizliliği tartışmak ve yeni arkadaşlar edinmek için <link>herkese açık topluluğa katılabilirsin</link>.
 badge-unread = Okunmamış mesajlar

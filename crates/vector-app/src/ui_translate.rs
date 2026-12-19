@@ -364,7 +364,7 @@ impl VectorApp {
         crate::pane::notify(&self.panes.timeline, cx);
     }
 
-    fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
+    pub(super) fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
             Job::Translate { id, text, writer, asked, from, to } => {
                 let rx = backend::translate::translate(text, writer, asked, from, to);
@@ -477,7 +477,7 @@ impl VectorApp {
     }
 
     /// Redraws the tags while a download's percentage moves.
-    fn translate_tick(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn translate_tick(&mut self, cx: &mut Context<Self>) {
         if self.translate_ticking {
             return;
         }

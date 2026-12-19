@@ -58,5 +58,4 @@ chats-get-started-text = আপনার প্রথম প্রাইভে�
 
 welcome-pick = শুরু করতে একটি কথোপকথন বেছে নিন
 welcome-title = Vector-এ স্বাগতম!
-welcome-text = Vector সম্পর্কে জানতে, গোপনীয়তা নিয়ে আলোচনা করতে এবং নতুন বন্ধু বানাতে নির্দ্বিধায় <link>পাবলিক কমিউনিটিতে যোগ দিন</link>।
 badge-unread = না-পড়া বার্তা

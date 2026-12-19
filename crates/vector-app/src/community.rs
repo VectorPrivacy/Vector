@@ -39,6 +39,10 @@ pub enum Act {
     /// A Category's "+": a new channel inside it.
     AddChannel(String),
     Create,
+    /// Vector Hub: find Communities to join.
+    Explore,
+    /// The official Community's page in the Hub.
+    JoinVector,
     /// A rail folder opened or shut.
     RailFolder(String),
     /// Right-click on a rail row: a community's key, or a folder's id.

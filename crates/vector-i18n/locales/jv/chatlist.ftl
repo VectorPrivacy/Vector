@@ -96,6 +96,5 @@ welcome-pick = Pilih obrolan kanggo miwiti
 
 welcome-title = Sugeng rawuh ing Vector!
 
-welcome-text = Monggo <link>melu komunitas umum</link> kanggo sinau luwih akeh babagan Vector, ngobrol babagan privasi, lan golek kanca anyar.
 
 badge-unread = Pesen sing durung diwaca

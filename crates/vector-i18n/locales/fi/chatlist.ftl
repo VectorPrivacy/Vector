@@ -72,5 +72,4 @@ chats-get-started-text = Luo ensimmäinen yksityinen keskustelusi.
 
 welcome-pick = Aloita valitsemalla keskustelu
 welcome-title = Tervetuloa Vectoriin!
-welcome-text = <link>Liity julkiseen yhteisöön</link> oppiaksesi lisää Vectorista, keskustellaksesi yksityisyydestä ja tutustuaksesi uusiin ihmisiin.
 badge-unread = Lukemattomat viestit

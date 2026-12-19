@@ -128,6 +128,7 @@ pub mod install {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__install.rs"));
 }
 pub mod langpacks;
+pub mod hub;
 #[cfg(not(target_family = "wasm"))]
 pub mod updates;
 #[cfg(target_family = "wasm")]

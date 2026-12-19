@@ -210,6 +210,10 @@ pub struct VectorApp {
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
+    /// Vector Hub, over everything right of the rail.
+    hub: Option<crate::hub::Hub>,
+    /// The Hub was opened in this run: the rail's first-run dot is gone.
+    hub_seen: bool,
     /// The Nexus as it fades out after closing (`.nx.closing`).
     nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
@@ -835,6 +839,8 @@ mod soundcloud_ops;
 mod miniapps_ops;
 #[path = "ui_nexus.rs"]
 mod nexus_ops;
+#[path = "ui_hub.rs"]
+mod hub_ops;
 #[path = "ui_publish.rs"]
 mod publish_ops;
 #[path = "ui_oldwallet.rs"]
@@ -1390,6 +1396,8 @@ impl VectorApp {
             attach_mini: Default::default(),
             mini: None,
             nexus: None,
+            hub: None,
+            hub_seen: false,
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
@@ -1792,6 +1800,15 @@ impl VectorApp {
         if let Ok(state) = std::env::var("VECTOR_REC") {
             app.rec.fixture(&state);
             app.rec.can_dictate = std::env::var_os("VECTOR_TRANSCRIPT").is_some();
+        }
+        // Fixtures: VECTOR_HUB=1 opens Vector Hub, or =<listing id> that listing's page.
+        if let Ok(at) = std::env::var("VECTOR_HUB") {
+            app.show_hub(None, window, cx);
+            if let (Some(h), Ok(id)) = (app.hub.as_mut(), at.parse::<u64>())
+                && id > 1
+            {
+                h.details = Some(id);
+            }
         }
         // Fixtures: VECTOR_NEXUS=discover|library|all|<app id> opens the App Store there.
         if let Ok(at) = std::env::var("VECTOR_NEXUS") {
@@ -4200,7 +4217,7 @@ impl VectorApp {
     }
 
     pub(super) fn notify_side(&mut self, cx: &mut Context<Self>) {
-        if self.is_slim || self.settings.is_some() || self.nexus.is_some() {
+        if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             cx.notify();
         } else {
             crate::pane::notify(&self.panes.side, cx);
@@ -6973,6 +6990,7 @@ impl VectorApp {
             && self.open.is_some()
             && self.settings.is_none()
             && self.nexus.is_none()
+            && self.hub.is_none()
             && !self.popout.item.as_ref().is_some_and(|i| i.kind == crate::popout::Kind::Video)
     }
 
@@ -8325,7 +8343,7 @@ impl VectorApp {
         // The chat on screen: Settings, the app hub, a profile or a new chat or Community drawn in
         // its place leave it as surely as opening another.
         let shown = self.open.clone().filter(|_| {
-            self.settings.is_none() && self.nexus.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
+            self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
@@ -8556,7 +8574,7 @@ impl VectorApp {
             hash(&|h| {
                 (
                     self.community.as_ref().map(|v| v.id.as_str()),
-                    (self.settings.is_some(), self.nexus.is_some(), self.profile.is_some(), self.new_chat.is_some()),
+                    (self.settings.is_some(), self.nexus.is_some() || self.hub.is_some(), self.profile.is_some(), self.new_chat.is_some()),
                     (self.create_community.is_some(), self.start.is_some(), self.is_slim, self.open.is_some()),
                 )
                     .hash(h)
@@ -8875,9 +8893,13 @@ impl VectorApp {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
                         row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, cx)))
                     })
+                    .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_some(), |row| {
+                        let width = f32::from(window.viewport_size().width) - rail_mode.width();
+                        row.child(div().flex_1().min_w_0().h_full().children(self.hub_view(width, window, cx)))
+                    })
                     // Creating a Community has nothing to do with the list beside it: it takes
                     // everything right of the rail.
-                    .when(self.settings.is_none() && self.nexus.is_none() && self.create_community.is_none(), |row| {
+                    .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.create_community.is_none(), |row| {
                         let rise = self.intro_ease().1;
                         row.child(
                             div()
@@ -8905,7 +8927,7 @@ impl VectorApp {
                                 )),
                         )
                     })
-                    .when(self.settings.is_none() && self.nexus.is_none(), |row| {
+                    .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_none(), |row| {
                         row.child(match (&self.profile, self.open.clone()) {
                             _ if self.create_community.is_some() => {
                                 let app = cx.entity().downgrade();
@@ -9017,7 +9039,7 @@ impl VectorApp {
                                 );
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).child(veil).into_any_element()
                             }
-                            (None, None) => empty_pane(self.viktor.clone()).into_any_element(),
+                            (None, None) => empty_pane(self.viktor.clone(), self.on_community_act(cx)).into_any_element(),
                         })
                     })
                     .children(
@@ -9781,8 +9803,10 @@ fn rail(
     on_me: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
     on_collapse: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
     navbar: Option<Navbar>,
+    hub: (bool, bool),
 ) -> impl IntoElement {
     let slim = mode.collapsed;
+    let (hub_open, hub_dot) = hub;
     // Fixed chrome, top to bottom: Messages, divider, navbar tabs, account. Collapse and the
     // unread rows take what the window leaves, in that order; the Communities list takes the rest.
     let (messages_h, account_h) = (if slim { 61. } else { 56. }, 70.);
@@ -9990,11 +10014,33 @@ fn rail(
                     .border_color(white_a(0.22))
                     .cursor_pointer()
                     .hover(|d| d.bg(white_a(0.04)))
-                    .on_click(move |_, w, cx| on(crate::community::Act::Create, w, cx))
+                    .on_click({
+                        let on = on.clone();
+                        move |_, w, cx| on(crate::community::Act::Create, w, cx)
+                    })
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(svg().path("ui/plus-thin.svg").size(px(20.)).text_color(c(PRIMARY))),
+            )
+            .child(
+                div()
+                    .id("rail-explore")
+                    .tip(t::hub_explore_tip())
+                    .relative()
+                    .size(px(45.))
+                    .mx_auto()
+                    .mt(px(8.))
+                    .rounded(px(if hub_open { 14. } else { 8.5 }))
+                    .bg(if hub_open { c(0x152a20) } else { white_a(0.05) })
+                    .cursor_pointer()
+                    .hover(|d| d.bg(white_a(0.09)))
+                    .on_click(move |_, w, cx| on(crate::community::Act::Explore, w, cx))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(svg().path("icons/compass.svg").size(px(21.)).text_color(c(PRIMARY)))
+                    .when(hub_dot, |d| d.child(div().absolute().top(px(-2.)).right(px(-2.)).size(px(11.)).rounded_full().bg(c(ACCENT)).border_2().border_color(c(0x050505)))),
             )
     } else { div()
         .pt(px(16.))
@@ -10045,6 +10091,48 @@ fn rail(
                         .text_size(px(14.))
                         .text_color(white_a(0.55))
                         .child(t::rail_create_community()),
+                ),
+        )
+        .child(
+            div()
+                .id("rail-explore")
+                .cursor_pointer()
+                .bg(if hub_open { white_a(0.06) } else { gpui::transparent_black() })
+                .hover(|d| d.bg(white_a(0.04)))
+                .on_click({
+                    let on = on_c.clone();
+                    move |_, w, cx| on(crate::community::Act::Explore, w, cx)
+                })
+                .mx(px(8.))
+                .mt(px(2.))
+                .h(px(31.))
+                .rounded(px(10.))
+                .flex()
+                .items_center()
+                .px(px(8.))
+                .gap(px(10.))
+                .child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .size(px(26.))
+                        .rounded(px(4.9))
+                        .bg(white_a(0.06))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(svg().path("icons/compass.svg").size(px(15.)).text_color(c(PRIMARY)))
+                        .when(hub_dot, |d| d.child(div().absolute().top(px(-3.)).right(px(-3.)).size(px(9.)).rounded_full().bg(c(ACCENT)).border_2().border_color(c(0x050505)))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(RUBIK)
+                        .text_size(px(14.))
+                        .text_color(if hub_open { white_a(0.9) } else { white_a(0.55) })
+                        .child(t::hub_rail()),
                 ),
         ) };
 
@@ -11002,7 +11090,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
 
 // ── .chat ───────────────────────────────────────────────────────────────────────────────
 
-fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>) -> AnyElement {
+fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>, on: crate::community::OnAct) -> AnyElement {
     if let Some(viktor) = viktor {
         return div()
             .flex_1()
@@ -11010,7 +11098,7 @@ fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>) -> AnyElement {
             .flex()
             .items_center()
             .justify_center()
-            .child(intro(viktor))
+            .child(intro(viktor, on))
             .into_any_element();
     }
     div()
@@ -11033,23 +11121,40 @@ fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>) -> AnyElement {
 }
 
 /// `.chatlist-intro` in the empty conversation pane: Viktor's welcome, pointing at the Hub.
-fn intro(viktor: Entity<crate::viktor::Viktor>) -> impl IntoElement {
-    let html = t::welcome_text();
-    let (before, rest) = html.split_once("<link>").unwrap_or((&html, ""));
-    let (inside, after) = rest.split_once("</link>").unwrap_or((rest, ""));
-    let text = format!("{before}{inside}{after}");
-    let link = before.len()..before.len() + inside.len();
-    let accent = gpui::HighlightStyle {
-        color: Some(c(ACCENT)),
-        ..Default::default()
+fn intro(viktor: Entity<crate::viktor::Viktor>, on: crate::community::OnAct) -> impl IntoElement {
+    let words = t::hub_intro();
+    let door = |id: &'static str, icon: &'static str, label: SharedString, green: bool, act: fn() -> crate::community::Act| {
+        let on = on.clone();
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .h(px(40.))
+            .px(px(16.))
+            .rounded(px(10.))
+            .text_size(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .map(|d| {
+                if green {
+                    d.bg(c(ACCENT)).text_color(c(0x04140d)).hover(|s| s.opacity(0.92))
+                } else {
+                    d.bg(white_a(0.06)).border_1().border_color(white_a(0.1)).text_color(white_a(0.88)).hover(|s| s.bg(white_a(0.09)))
+                }
+            })
+            .on_click(move |_, w, cx| on(act(), w, cx))
+            .child(svg().path(icon).size(px(16.)).text_color(if green { c(0x04140d) } else { c(PRIMARY) }))
+            .child(label)
     };
-    let words = gpui::InteractiveText::new(
-        "intro-text",
-        gpui::StyledText::new(text).with_highlights([(link.clone(), accent)]),
-    )
-    .on_click(vec![link], |_, _, cx| {
-        cx.open_url("https://vectorapp.io/hub")
-    });
+    let doors = div()
+        .mt(px(4.))
+        .flex()
+        .flex_wrap()
+        .justify_center()
+        .gap(px(10.))
+        .child(door("intro-join-vector", "icons/user-plus.svg", t::hub_join_vector(), true, || crate::community::Act::JoinVector))
+        .child(door("intro-explore", "icons/compass.svg", t::hub_explore(), false, || crate::community::Act::Explore));
     div()
         .max_w(px(448.))
         .px(px(24.))
@@ -11081,6 +11186,7 @@ fn intro(viktor: Entity<crate::viktor::Viktor>) -> impl IntoElement {
                         .child(words),
                 ),
         )
+        .child(doors)
         .with_animation(
             "intro-in",
             gpui::Animation::new(std::time::Duration::from_millis(400))
@@ -11964,6 +12070,7 @@ impl VectorApp {
                     }),
                 }
             }),
+            (self.hub.is_some(), self.hub.is_none() && self.hub_dot()),
         ).into_any_element()
     }
 
@@ -14807,6 +14914,8 @@ impl VectorApp {
                 }
             }
             Act::Create => self.open_create_community(window, cx),
+            Act::Explore => self.show_hub(None, window, cx),
+            Act::JoinVector => self.join_vector_community(window, cx),
             Act::RailFolder(id) => self.rail_toggle(id, cx),
             Act::RailMenu(Some(key), _, at) => self.community_menu(key, at, cx),
             Act::RailMenu(None, Some(folder), at) => self.rail_folder_menu(folder, at, cx),
@@ -18635,6 +18744,12 @@ impl VectorApp {
             "settings" => self.open_settings_path(&a.target, window, cx),
             "nexus" if a.target.is_empty() => self.show_nexus(None, window, cx),
             "nexus" => self.nexus_show_app(a.target, window, cx),
+            "hub" => {
+                self.show_hub(None, window, cx);
+                if let (Some(h), Ok(id)) = (self.hub.as_mut(), a.target.parse::<u64>()) {
+                    h.details = Some(id);
+                }
+            }
             "requests" | "home" => {
                 self.go_home(cx);
                 if a.action_type == "requests" {
@@ -19267,7 +19382,9 @@ impl VectorApp {
         } else if let Some(m) = self.create_community.as_ref() {
             let act = if m.step == 2 { crate::createcommunity::Act::Back } else { crate::createcommunity::Act::Cancel };
             self.on_create_community(act, window, cx);
-        } else if self.settings.is_some() || self.nexus.is_some() {
+        } else if self.hub.as_ref().is_some_and(|h| h.details.is_some() || h.menu.is_some()) {
+            self.on_hub(crate::hub::Act::CloseDetails, window, cx);
+        } else if self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             self.nav_to("chat", window, cx);
         } else if crate::theme::is_slim() && (self.open.is_some() || self.community.is_some() || self.slim.drawer) {
             self.slim_back(cx);
@@ -20264,6 +20381,7 @@ impl VectorApp {
         self.new_chat = None;
         self.create_community = None;
         self.close_nexus(cx);
+        self.close_hub(cx);
     }
 
     /// Whatever fills the main pane gives way, so the next screen opens onto the list.
@@ -23700,7 +23818,10 @@ impl VectorApp {
                 self.open = None;
                 cx.notify();
             }
-            Act::Hub => self.open_web("https://vectorapp.io/hub", cx),
+            Act::Hub => {
+                self.new_chat = None;
+                self.show_hub(None, window, cx)
+            }
             Act::Join => {
                 let text = n.filter.read(cx).text().to_string();
                 let Some(key) = crate::newchat::invite_key(&text) else {

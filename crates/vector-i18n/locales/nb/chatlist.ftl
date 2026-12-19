@@ -49,7 +49,6 @@ chats-get-started-text = Opprett din første private chat.
 
 welcome-pick = Velg en samtale for å komme i gang
 welcome-title = Velkommen til Vector!
-welcome-text = Du er velkommen til å <link>bli med i det offentlige fellesskapet</link> for å lære mer om Vector, diskutere personvern og få nye venner.
 badge-unread = Uleste meldinger
 
 chats-preview-start = Start en samtale

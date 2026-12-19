@@ -58,5 +58,4 @@ chats-get-started-text = Vytvor svoj prvý súkromný chat.
 
 welcome-pick = Vyber konverzáciu a začni
 welcome-title = Vitaj vo Vectore!
-welcome-text = Neváhaj <link>pripojiť sa k verejnej komunite</link>, dozvedieť sa viac o Vectore, diskutovať o súkromí a nájsť si nových priateľov.
 badge-unread = Neprečítané správy

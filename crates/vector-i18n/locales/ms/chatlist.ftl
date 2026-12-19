@@ -57,5 +57,4 @@ chats-get-started-text = Cipta sembang peribadi pertama anda.
 
 welcome-pick = Pilih perbualan untuk bermula
 welcome-title = Selamat datang ke Vector!
-welcome-text = Anda dialu-alukan untuk <link>menyertai komuniti awam</link> bagi mengetahui lebih lanjut tentang Vector, berbincang tentang privasi dan berkenalan dengan kawan baharu.
 badge-unread = Mesej belum dibaca

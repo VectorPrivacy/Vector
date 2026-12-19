@@ -100,6 +100,5 @@ welcome-pick = Alege o conversație pentru a începe
 
 welcome-title = Bun venit în Vector!
 
-welcome-text = Poți să <link>te alături comunității publice</link> ca să afli mai multe despre Vector, să discuți despre confidențialitate și să-ți faci prieteni noi.
 
 badge-unread = Mesaje necitite

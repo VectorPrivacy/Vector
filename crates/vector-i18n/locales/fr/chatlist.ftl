@@ -74,5 +74,4 @@ chats-get-started-text = Créez votre première discussion privée.
 
 welcome-pick = Choisissez une conversation pour commencer
 welcome-title = Bienvenue sur Vector !
-welcome-text = N’hésitez pas à <link>rejoindre la communauté publique</link> pour en savoir plus sur Vector, discuter de confidentialité et vous faire de nouveaux amis.
 badge-unread = Messages non lus

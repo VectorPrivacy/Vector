@@ -57,5 +57,4 @@ chats-get-started-text = 最初のプライベートチャットを作成しま�
 
 welcome-pick = 会話を選んで始めましょう
 welcome-title = Vectorへようこそ！
-welcome-text = <link>公開コミュニティに参加</link>して、Vectorについて知ったり、プライバシーについて話したり、新しい友達を作ったりしましょう。
 badge-unread = 未読メッセージ

@@ -99,6 +99,5 @@ welcome-pick = Válassz egy beszélgetést a kezdéshez
 
 welcome-title = Üdv a Vectorban!
 
-welcome-text = Nyugodtan <link>csatlakozz a nyilvános közösséghez</link>, hogy többet tudj meg a Vectorról, megvitasd az adatvédelmet, és új barátokat szerezz.
 
 badge-unread = Olvasatlan üzenetek

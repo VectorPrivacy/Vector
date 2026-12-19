@@ -58,6 +58,7 @@ impl VectorApp {
             || self.new_chat.is_some()
             || self.search.is_some()
             || self.nexus.is_some()
+            || self.hub.is_some()
             || self.viewer.is_some()
             || self.model_viewer.is_some()
             || self.start.is_some()

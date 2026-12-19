@@ -2027,6 +2027,8 @@ fn foot(wide: bool, stacked: bool, toggle_row: f32) -> gpui::Div {
                 .text_color(c(ICON_MUTED))
                 .child(link("lk-web", t::login_link_website(), "https://vectorapp.io"))
                 .child(sep())
+                .child(link("lk-hub", t::hub_title(), "https://vectorapp.io/hub"))
+                .child(sep())
                 .child(link("lk-docs", t::login_link_docs(), "https://docs.vectorapp.io"))
                 .child(sep())
                 .child(link("lk-privacy", t::login_link_privacy(), "https://vectorapp.io/privacy-policy"))

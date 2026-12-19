@@ -72,5 +72,4 @@ chats-get-started-text = Unda gumzo lako la kwanza la faragha.
 
 welcome-pick = Chagua mazungumzo ili kuanza
 welcome-title = Karibu kwenye Vector!
-welcome-text = Jisikie huru <link>kujiunga na jumuiya ya umma</link> ili kujifunza zaidi kuhusu Vector, kujadili faragha, na kupata marafiki wapya.
 badge-unread = Jumbe ambazo hazijasomwa

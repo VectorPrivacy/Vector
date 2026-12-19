@@ -365,6 +365,7 @@ impl VectorApp {
     pub(super) fn slim_home(&mut self, cx: &mut Context<Self>) {
         self.settings = None;
         self.nexus = None;
+        self.hub = None;
         self.profile = None;
         self.new_chat = None;
         self.create_community = None;
@@ -405,6 +406,11 @@ impl VectorApp {
         }
         if self.nexus.is_some() {
             return screen(div().flex_1().min_h_0().children(self.nexus_view(width, cx)).into_any_element())
+                .into_any_element();
+        }
+        if self.hub.is_some() {
+            return screen(div().flex_1().min_h_0().children(self.hub_view(width, window, cx)).into_any_element())
+                .child(self.slim_navbar(store, cx))
                 .into_any_element();
         }
         if let Some(m) = self.create_community.as_ref() {

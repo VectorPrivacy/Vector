@@ -99,6 +99,5 @@ welcome-pick = Zaɓi tattaunawa don farawa
 
 welcome-title = Barka da zuwa Vector!
 
-welcome-text = Ka yi <link>shiga al'ummar jama'a</link> don ƙarin koyo game da Vector, tattauna sirri, da kuma yin sababbin abokai.
 
 badge-unread = Saƙonni da ba a karanta ba

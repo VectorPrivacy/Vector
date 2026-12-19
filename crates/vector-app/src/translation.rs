@@ -89,7 +89,7 @@ pub struct Translations {
     /// Messages waiting on a download, to translate once it lands.
     waiting: Vec<String>,
     /// Profile text read by the detector, by npub and [`Field`]: whether each is in another language.
-    read: HashMap<String, [Option<Read>; 2]>,
+    read: HashMap<String, [Option<Read>; 3]>,
     /// A web preview's title and description as the detector read them, by message.
     previews: HashMap<String, PreviewRead>,
 }
@@ -123,6 +123,8 @@ struct PreviewRead {
 pub enum Field {
     Bio,
     Status,
+    /// A Vector Hub listing's description, keyed by listing id.
+    Hub,
 }
 
 impl Field {
@@ -131,6 +133,7 @@ impl Field {
         match self {
             Field::Bio => format!("bio:{npub}"),
             Field::Status => format!("status:{npub}"),
+            Field::Hub => format!("hub:{npub}"),
         }
     }
 
@@ -139,6 +142,7 @@ impl Field {
         match self {
             Field::Bio => crate::data::details::get(npub).about.trim().to_string().into(),
             Field::Status => p.status().title.as_str().into(),
+            Field::Hub => "".into(),
         }
     }
 
@@ -147,6 +151,7 @@ impl Field {
         match self {
             Field::Bio => crate::data::details::get(npub).about.trim().to_string(),
             Field::Status => crate::profile::status_title(p),
+            Field::Hub => String::new(),
         }
     }
 }
@@ -557,6 +562,7 @@ fn offer(labelled: bool, field: Field) -> Atom {
         tip: Some(match field {
             Field::Bio => crate::t::bio_translate_tip(),
             Field::Status => crate::t::status_translate_tip(),
+            Field::Hub => crate::t::hub_translate_tip(),
         }),
         target: Target::Action(format!("{ACTION}ask").into()),
     }))

@@ -101,6 +101,5 @@ welcome-pick = Vyber konverzaci a můžeš začít
 
 welcome-title = Vítej ve Vectoru!
 
-welcome-text = <link>Připoj se do veřejné komunity</link>, dozvíš se víc o Vectoru, pobavíš se o soukromí a najdeš nové kamarády.
 
 badge-unread = Nepřečtené zprávy

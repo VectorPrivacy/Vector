@@ -19,6 +19,8 @@ enum Kind {
     AppIcon,
     /// A streaming service's album cover from someone's Listening activity.
     Cover,
+    /// A Vector Hub listing's icon.
+    HubIcon,
 }
 
 impl Kind {
@@ -30,12 +32,13 @@ impl Kind {
             Kind::PackIcon => "emoji_pack_icons",
             Kind::AppIcon => "miniapp_icons",
             Kind::Cover => "music_covers",
+            Kind::HubIcon => "hub_icons",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover => 1024 * 1024,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon => 1024 * 1024,
             _ => MAX_BYTES,
         }
     }
@@ -44,7 +47,7 @@ impl Kind {
         match self {
             Kind::Avatar => 512,
             Kind::Banner => 2048,
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover => 256,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon => 256,
         }
     }
 }
@@ -286,6 +289,34 @@ pub async fn emoji(url: String, icon: bool) -> Result<String, String> {
 pub async fn music_cover(url: &str) -> Result<String, String> {
     let url = vector_core::presence::music::art_ok(url).ok_or(BAD_URL)?;
     cache(&url, Kind::Cover).await
+}
+
+/// A Hub listing's icon, fetched once and kept sealed.
+pub async fn cache_hub_icon(url: &str) -> Option<String> {
+    cache(url, Kind::HubIcon).await.ok()
+}
+
+pub fn cached_hub_icon(url: &str) -> Option<String> {
+    cached(url, Kind::HubIcon)
+}
+
+/// Deletes every Hub icon but those of `keep` (their URLs): a changed picture gets a new URL.
+pub fn prune_hub_icons(keep: &[String]) {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let Some(dir) = cache_dir(Kind::HubIcon) else { return };
+        let keys: std::collections::HashSet<String> = keep.iter().map(|u| cache_key(u)).collect();
+        let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stem = name.split('.').next().unwrap_or("");
+            if !keys.contains(stem) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = keep;
 }
 
 /// A Mini App listing's icon, fetched once and kept like an avatar.

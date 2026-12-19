@@ -57,5 +57,4 @@ chats-get-started-text = 创建你的第一个私密聊天。
 
 welcome-pick = 选择一个对话开始
 welcome-title = 欢迎使用 Vector！
-welcome-text = 欢迎<link>加入公共社区</link>，了解更多关于 Vector 的信息、讨论隐私，并结识新朋友。
 badge-unread = 未读消息

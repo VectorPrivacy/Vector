@@ -61,6 +61,8 @@ struct Fixtures {
     #[serde(default)]
     marketplace: Vec<vector_core::webxdc::MarketplaceApp>,
     #[serde(default)]
+    hub: Vec<crate::backend::hub::Listing>,
+    #[serde(default)]
     old_wallet: Option<serde_json::Value>,
     /// Pins and archived chats, which VECTOR_CHATLIST_DEMO=1 applies.
     #[serde(default)]
@@ -465,6 +467,8 @@ pub struct Store {
     /// `fetch_emoji_pack_by_naddr`'s answers.
     pub fixture_packs: HashMap<String, vector_core::emoji_packs::EmojiPack>,
     pub fixture_market: Vec<vector_core::webxdc::MarketplaceApp>,
+    /// The fixtures' Vector Hub listings, icons as local files.
+    pub fixture_hub: Vec<crate::backend::hub::Listing>,
     /// The retired wallet's keys, codes and chat payments.
     pub fixture_wallet: Option<serde_json::Value>,
     /// Payments from the retired wallet, shown in chats as history, by message id.
@@ -724,6 +728,7 @@ impl Store {
             invite_sight: HashMap::new(),
             fixture_packs: f.packs,
             fixture_market: f.marketplace,
+            fixture_hub: f.hub,
             old_wallet: f.old_wallet.is_some(),
             fixture_wallet: f.old_wallet,
             payments: HashMap::new(),
@@ -818,6 +823,7 @@ impl Store {
             invite_sight: HashMap::new(),
             fixture_packs: HashMap::new(),
             fixture_market: Vec::new(),
+            fixture_hub: Vec::new(),
             fixture_wallet: None,
             payments: HashMap::new(),
             old_wallet: false,

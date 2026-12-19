@@ -155,6 +155,7 @@ mod netinfo;
 mod routes;
 mod routing;
 mod newchat;
+mod hub;
 mod nexus;
 mod packdetails;
 mod packs;

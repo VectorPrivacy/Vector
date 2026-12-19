@@ -72,5 +72,4 @@ chats-get-started-text = Crea el teu primer xat privat.
 
 welcome-pick = Tria una conversa per començar
 welcome-title = Et donem la benvinguda a Vector!
-welcome-text = No dubtis a <link>unir-te a la comunitat pública</link> per saber-ne més sobre Vector, parlar de privadesa i fer-te nous amics.
 badge-unread = Missatges no llegits
