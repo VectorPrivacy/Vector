@@ -842,7 +842,7 @@ pub fn has_rtl(text: &str) -> bool {
     text.chars().any(|c| matches!(bidi_class(c), BidiClass::R | BidiClass::AL))
 }
 
-fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window: &Window) -> Laid {
+pub(crate) fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window: &Window) -> Laid {
     layout_upto(atoms, base, width, usize::MAX, ltr, window)
 }
 
@@ -2212,7 +2212,7 @@ pub(crate) fn hit(atoms: &[Atom], laid: &Laid, local: gpui::Point<Pixels>, windo
 
 /// Where the plain-text span `picked` is drawn, in the paragraph's own space: one box per line,
 /// so neighbouring pieces' translucent fills don't overlap into seams.
-fn rects(atoms: &[Atom], laid: &Laid, picked: Range<usize>, window: &Window) -> Vec<Bounds<Pixels>> {
+pub(crate) fn rects(atoms: &[Atom], laid: &Laid, picked: Range<usize>, window: &Window) -> Vec<Bounds<Pixels>> {
     let starts = starts(atoms);
     let mut out = Vec::new();
     for line in &laid.lines {

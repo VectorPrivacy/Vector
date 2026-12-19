@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::inline::Look;
 
-const TOKENS: &[&str] = &[
+pub(crate) const TOKENS: &[&str] = &[
     "a", "Z", "0", "9", " ", "  ", "\n", "\n\n", "\r\n", "\t", "\u{0}", "*", "**", "_", "__", "~", "~~", "`", "```", "```rust\n",
     "||", "> ", ">", "<", "</", "<b>", "</b>", "<br>", "&amp;", "&#x", "&", "#", "# ", "## ", "- ", "* ", "1. ", "[", "]", "(", ")",
     "](", "!", "![", ":", "::", ":smile:", ":grin:", ":a", "@", "@everyone", "#{", "}", "{", "\\", "/", "//", "http://", "https://",
@@ -28,24 +28,24 @@ const TOKENS: &[&str] = &[
     "<span class=\"", "&lt;", "&#x1F600;", "&#99999999;", "member.ban", "channel.", "(╯°□°)╯", "^_^",
 ];
 
-struct Rng(u64);
+pub(crate) struct Rng(pub u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
     /// A place in `n`, scaled rather than wrapped: one seed lands at the same fraction of a
     /// short and a long text, so timing the two compares like with like.
-    fn at(&mut self, n: usize) -> usize {
+    pub(crate) fn at(&mut self, n: usize) -> usize {
         ((self.next() as u128 * n as u128) >> 64) as usize
     }
-    fn text(&mut self) -> String {
+    pub(crate) fn text(&mut self) -> String {
         let mut s = String::new();
         for _ in 0..self.below(40) {
             s.push_str(TOKENS[self.below(TOKENS.len())]);
@@ -53,7 +53,7 @@ impl Rng {
         s
     }
     /// A char boundary of `s`, or now and then one past its end.
-    fn boundary(&mut self, s: &str) -> usize {
+    pub(crate) fn boundary(&mut self, s: &str) -> usize {
         let b: Vec<usize> = s.char_indices().map(|(i, _)| i).chain([s.len()]).collect();
         b[self.at(b.len())]
     }
@@ -287,4 +287,72 @@ fn deep_and_long_text_parses() {
     }
     let fast: Vec<_> = grew.iter().filter(|(_, a, b)| *b >= FLOOR && *b > *a * GROWTH).collect();
     assert!(fast.is_empty(), "parsers that grow faster than their text ({SHORT} then {LONG} repeats): {fast:?}");
+}
+
+/// Every paragraph a hostile message parses to, drawn through the real shaper and layout at
+/// assorted widths: layout, hit-testing and painting must not panic on any text.
+#[cfg(all(test, target_os = "linux"))]
+mod drawn {
+    use std::collections::HashSet;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use super::{Rng, look};
+    use crate::markdown::{self, Block, Para};
+
+    fn paras(blocks: &[Block], out: &mut Vec<Para>) {
+        for b in blocks {
+            match b {
+                Block::Para(p) => out.push(p.clone()),
+                Block::Quote(inner) => paras(inner, out),
+                Block::List { items, .. } => items.iter().for_each(|i| paras(i, out)),
+                Block::Table { head, rows, .. } => {
+                    out.extend(head.iter().cloned());
+                    rows.iter().flatten().for_each(|p| out.push(p.clone()));
+                }
+                Block::Code { .. } | Block::Rule => {}
+            }
+        }
+    }
+
+    #[test]
+    fn no_message_panics_the_layout() {
+        let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let iters = env("DRAWFUZZ_ITERS", 400) as usize;
+        let mut r = Rng(env("TEXTFUZZ_SEED", 0xd1b5_4a32_d192_ed03));
+        let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> = std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name
+        ts.add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Rubik-Regular.ttf"))]).unwrap();
+        let mut cx = gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts);
+        let win = cx.add_empty_window();
+        let revealed = HashSet::new();
+        let mut failed = Vec::new();
+        for _ in 0..iters {
+            let s = r.text();
+            let ctx = markdown::Ctx { base: look(), revealed: &revealed, custom: None, now: 1_700_000_000., mention: None, tags: &[], mask: None, colors: &[], go: None };
+            let mut ps = Vec::new();
+            paras(&markdown::parse(&s, &ctx), &mut ps);
+            let r_ltr = r.below(2) == 0;
+            let widths = [r.below(400) as f32 + 1., 3., 120., 600.];
+            let ok = catch_unwind(AssertUnwindSafe(|| {
+                for p in &ps {
+                    for w in widths {
+                        win.update(|window, _| {
+                            let laid = crate::inline::layout(&p.atoms, &p.base, w, r_ltr, window);
+                            let n = crate::inline::plain(&p.atoms).len();
+                            for at in [0., 5., 40., 300.] {
+                                let _ = crate::inline::hit(&p.atoms, &laid, gpui::point(gpui::px(at), gpui::px(at / 3.)), window);
+                            }
+                            let _ = crate::inline::rects(&p.atoms, &laid, 0..n / 2, window);
+                        });
+                    }
+                }
+            }));
+            if ok.is_err() {
+                failed.push(s);
+                if failed.len() >= 5 {
+                    break;
+                }
+            }
+        }
+        assert!(failed.is_empty(), "messages that panicked the layout: {failed:#?}");
+    }
 }

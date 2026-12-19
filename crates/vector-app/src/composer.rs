@@ -175,7 +175,7 @@ fn word_before(text: &str, ended: usize) -> Option<Range<usize>> {
     let head = &text[..ended];
     let start = head.char_indices().rev().take_while(|&(_, c)| wordy(c)).last().map(|(i, _)| i)?;
     let word = &text[start..ended];
-    let token_start = head.rfind(char::is_whitespace).map_or(0, |i| i + 1);
+    let token_start = head.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
     let lead = &text[token_start..start];
     let plain = word.chars().any(char::is_alphabetic) && !word.chars().any(|c| c.is_ascii_digit());
     let opener = lead.chars().all(|c| matches!(c, '(' | '[' | '"' | '\'' | '\u{201C}' | '\u{2018}' | '*' | '_' | '~'));
@@ -3285,6 +3285,9 @@ mod spell_tests {
         assert_eq!(at(":smiel"), None);
         assert_eq!(at("abc123"), None);
         assert_eq!(at("hi "), None);
+        assert_eq!(at("\u{3000}teh").as_deref(), Some("teh"));
+        assert_eq!(at("a\u{a0}teh").as_deref(), Some("teh"));
+        assert_eq!(at("x\u{2028}(teh").as_deref(), Some("teh"));
     }
 
     #[test]
@@ -3432,5 +3435,143 @@ mod deco_tests {
         // Overlapping paint keeps lengths too.
         let paint = vec![(1..6, hsla(0., 1., 0.5, 1.)), (4..8, hsla(0.5, 1., 0.5, 1.))];
         check(text, &paint_runs(runs, &paint));
+    }
+}
+
+#[cfg(test)]
+mod fuzz_tests {
+    use std::ops::Range;
+
+    use gpui::{TextRun, font, hsla};
+
+    use super::{carry_words, clip_runs, deco_runs, npub_mentions, paint_runs, slot_runs, word_before};
+    use crate::decorate::{Deco, tokenize};
+    use crate::textfuzz::Rng;
+
+    const DECOS: [Deco; 11] = [
+        Deco::Mark, Deco::CodeMark, Deco::Bold, Deco::Header, Deco::Italic, Deco::BoldItalic, Deco::Strike, Deco::Spoiler,
+        Deco::Code, Deco::Mention, Deco::Subtext,
+    ];
+
+    fn plain(text: &str, r: &mut Rng) -> Vec<TextRun> {
+        let mut edges: Vec<usize> = (0..r.below(4)).map(|_| r.boundary(text)).chain([0, text.len()]).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        edges
+            .windows(2)
+            .map(|w| TextRun {
+                len: w[1] - w[0],
+                font: font("Test"), // i18n-exempt: fixture
+                color: hsla(0., 0., 1., 1.),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            })
+            .collect()
+    }
+
+    fn span(text: &str, r: &mut Rng) -> Range<usize> {
+        let (a, b) = (r.boundary(text), r.boundary(text));
+        a.min(b)..a.max(b)
+    }
+
+    /// Lengths sum to the text and every edge is a char boundary: the shapers slice by them.
+    fn check(text: &str, runs: &[TextRun], what: &str) {
+        assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), text.len(), "{what}: {text:?}");
+        let mut at = 0;
+        for r in runs {
+            at += r.len;
+            assert!(text.is_char_boundary(at), "{what}: {text:?}: edge {at} inside a char");
+        }
+    }
+
+    fn in_text(text: &str, r: &Range<usize>, what: &str) {
+        assert!(r.start <= r.end && r.end <= text.len(), "{what}: {r:?} out of {text:?}");
+        assert!(text.is_char_boundary(r.start) && text.is_char_boundary(r.end), "{what}: {r:?} splits a char in {text:?}");
+    }
+
+    fn env(name: &str, default: u64) -> u64 {
+        std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    }
+
+    #[test]
+    fn composer_runs_always_cover_the_text() {
+        cover(env("TEXTFUZZ_ITERS", 3000) as usize, env("TEXTFUZZ_SEED", 0x517c_c1b7_2722_0a95), &mut |_, _| {});
+    }
+
+    /// Every stage of the composer's run building over random text, spans and splits; `done` sees the finished runs.
+    fn cover(iters: usize, seed: u64, done: &mut dyn FnMut(&str, &[TextRun])) {
+        let mut r = Rng(seed);
+        for _ in 0..iters {
+            let text = r.text();
+            let mut spans: Vec<(Range<usize>, Deco)> = tokenize(&text, &["alice".into(), "\u{6771}\u{4eac}".into()]);
+            for (range, _) in &spans {
+                in_text(&text, range, "tokenize");
+            }
+            let skip: Vec<Range<usize>> = (0..r.below(3)).map(|_| span(&text, &mut r)).collect();
+            let (marks, mut paint) = crate::textcolor::composer_paint(&text, r.below(2) == 0, &skip);
+            for range in &marks {
+                in_text(&text, range, "colour marks");
+            }
+            for (range, _) in &paint {
+                in_text(&text, range, "colour paint");
+            }
+            spans.extend(marks.into_iter().map(|m| (m, Deco::Mark)));
+            for _ in 0..r.below(4) {
+                spans.push((span(&text, &mut r), DECOS[r.below(DECOS.len())]));
+            }
+            for _ in 0..r.below(3) {
+                paint.push((span(&text, &mut r), hsla(0.3, 1., 0.5, 1.)));
+            }
+            spans.sort_by_key(|(range, _)| range.start);
+            let runs = plain(&text, &mut r);
+            check(&text, &runs, "plain");
+            let runs = deco_runs(runs, &spans);
+            check(&text, &runs, "deco_runs");
+            let runs = paint_runs(runs, &paint);
+            check(&text, &runs, "paint_runs");
+            let mut slots: Vec<Range<usize>> = (0..r.below(3)).map(|_| span(&text, &mut r)).collect();
+            slots.sort_by_key(|s| s.start);
+            let mut last = 0;
+            slots.retain(|s| s.start >= last && s.start < s.end && {
+                last = s.end;
+                true
+            });
+            let runs = slot_runs(runs, &slots);
+            check(&text, &runs, "slot_runs");
+            done(&text, &runs);
+            let range = span(&text, &mut r);
+            let clipped = clip_runs(&runs, range.clone(), 3);
+            if !runs.is_empty() {
+                assert_eq!(clipped.iter().map(|c| c.len).sum::<usize>(), range.len() + 3, "clip_runs: {text:?} {range:?}");
+            }
+            for found in npub_mentions(&text) {
+                in_text(&text, &found, "npub_mentions");
+            }
+            if let Some(word) = word_before(&text, r.boundary(&text)) {
+                in_text(&text, &word, "word_before");
+            }
+            let new = r.text();
+            let words: Vec<Range<usize>> = (0..r.below(3)).map(|_| span(&text, &mut r)).collect();
+            for word in carry_words(&text, &new, &words) {
+                in_text(&new, &word, "carry_words");
+            }
+        }
+    }
+
+    /// The platform shaper slices text by run length; it must take whatever the stages produce.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_platform_shaper_takes_fuzzed_runs() {
+        use gpui::PlatformTextSystem;
+        let ts = gpui_wgpu::CosmicTextSystem::new("Rubik"); // i18n-exempt: font name
+        ts.add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Rubik-Regular.ttf"))]).unwrap();
+        let fallback = ts.font_id(&font("Rubik")).unwrap(); // i18n-exempt: font name
+        cover(env("SHAPEFUZZ_ITERS", 600) as usize, env("TEXTFUZZ_SEED", 0x2545_f491_4f6c_dd1d), &mut |text, runs| {
+            let flat = text.replace(['\n', '\r'], " ");
+            let font_runs: Vec<gpui::FontRun> = runs.iter().map(|r| gpui::FontRun { len: r.len, font_id: fallback }).collect();
+            let line = ts.layout_line(&flat, gpui::px(16.), &font_runs);
+            assert_eq!(line.len, flat.len(), "{text:?}");
+        });
     }
 }
