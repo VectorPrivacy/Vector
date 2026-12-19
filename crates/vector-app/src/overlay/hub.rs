@@ -182,8 +182,8 @@ impl Overlay {
 
         let (top, pw, ph, left) = match tier {
             Tier::Full => {
-                let pw = 880f32.min(w - 48.);
-                (158., pw, 440f32.min(h - 158. - 58.), (w - pw) / 2.)
+                let (pw, ph) = self.full_panel(w, h);
+                (158., pw, ph, (w - pw) / 2.)
             }
             Tier::Compact => {
                 let pw = 880f32.min(w - 32.);
@@ -242,6 +242,15 @@ impl Overlay {
         .scale(if self.closing().is_some() { 0.985 + 0.015 * fade } else { 1. })
         .opacity(fade)
         .into_any_element()
+    }
+
+    /// The Full hub's panel. Chats grows with a big or fullscreen game, filling the height
+    /// between the tabs and the foot and widening to a cap; the other tabs keep its base size.
+    fn full_panel(&self, w: f32, h: f32) -> (f32, f32) {
+        let grow = crate::kit::ease(format!("ov-panel-grow:{}", self.game.label).into(), if self.tab == Tab::Chats { 1. } else { 0. }, 0.3, crate::kit::bezier(0.33, 1., 0.68, 1.));
+        let (bw, bh) = (880f32, 440f32);
+        let (gw, gh) = ((w * 0.7).clamp(bw, 1320.), (h - 158. - 74.).clamp(bh, 1100.));
+        ((bw + (gw - bw) * grow).min(w - 48.), (bh + (gh - bh) * grow).min(h - 158. - 58.))
     }
 
     /// The shutter: a white wash that fades as the screenshot is taken.
@@ -569,7 +578,7 @@ impl Overlay {
             row.child(div().w(px(54.)).flex_shrink_0().pl(px(8.)).pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(spaces))
                 .child(
                     div()
-                        .w(px(214.))
+                        .w(px(if tier == Tier::Full { (214. + (self.full_panel(f32::from(self.area.width), f32::from(self.area.height)).0 - 880.) * 0.25).min(300.) } else { 214. }))
                         .flex_shrink_0()
                         .flex()
                         .flex_col()
