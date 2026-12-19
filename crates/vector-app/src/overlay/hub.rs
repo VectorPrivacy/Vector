@@ -434,13 +434,13 @@ impl Overlay {
                             .flex_col()
                             .items_center()
                             .justify_center()
-                            .gap(px(8.))
+                            .gap(px(7.))
                             .cursor_pointer()
                             .when(lit_k > 0., |d| d.border_color(white_a(0.085 + 0.075 * lit_k)))
                             .hover(|d| d.border_color(white_a(0.14)))
                             .occlude()
                             .on_click(click(on, Act::Tab(tab)))
-                            .child(icon(tab.icon(), 20., fg))
+                            .child(icon(tab.icon(), 24., fg))
                             .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(fg).child(tab.label()))
                             .when(level > 0., |d| d.child(bar))
                             .when(lit && !sel, |d| d.child(div().absolute().top(px(12.)).right(px(14.)).size(px(8.)).rounded_full().bg(c(ACCENT))))
@@ -458,7 +458,7 @@ impl Overlay {
                         .occlude()
                         .on_click(click(on, Act::Tab(tab)))
                         .tooltip(crate::kit::tooltip(tab.label()))
-                        .child(icon(tab.icon(), 20., fg))
+                        .child(icon(tab.icon(), 22., fg))
                         .when(level > 0., |d| d.child(line(6., 28., 16., false)))
                         .when(lit && !sel, |d| d.child(div().absolute().top(px(8.)).right(px(8.)).size(px(7.)).rounded_full().bg(c(ACCENT))))
                         .into_any_element(),
@@ -1255,57 +1255,54 @@ impl Overlay {
             }
             _ => replay.secs,
         };
-        let caps = |keys: Vec<SharedString>| div().flex().gap(px(4.)).children(keys.into_iter().map(keycap));
-        let big = div()
-            .id("overlay-clip")
-            .flex_1()
-            .min_w(px(220.))
-            .h(px(120.))
-            .rounded(px(18.))
-            .bg(white_a(0.05))
-            .border_1()
-            .border_color(white_a(0.08))
-            .flex()
-            .flex_col()
-            .justify_between()
-            .p(px(16.))
-            .cursor_pointer()
-            .hover(|d| d.bg(white_a(0.08)))
+        let caps = |keys: Vec<SharedString>| div().flex().flex_shrink_0().gap(px(4.)).children(keys.into_iter().map(keycap));
+        // Side by side, the screenshot card takes about a third; too tight for both, each takes a row.
+        let stacked = inner < 540.;
+        let card = |id: &'static str| {
+            div()
+                .id(id)
+                .h(px(84.))
+                .px(px(16.))
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .rounded(px(18.))
+                .bg(white_a(0.05))
+                .border_1()
+                .border_color(white_a(0.08))
+                .cursor_pointer()
+                .hover(|d| d.bg(white_a(0.08)))
+        };
+        let words = |title: SharedString, sub: SharedString| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
+                .child(div().truncate().text_size(px(12.5)).text_color(white_a(0.5)).child(sub))
+        };
+        let fill = match held {
+            Some(h) if replay.on && live => (h / replay.secs as f32).min(1.),
+            _ => 0.,
+        };
+        let quality = layout::Replay::QUALITIES.get(replay.quality as usize).copied().unwrap_or_default();
+        let big = card("overlay-clip")
+            .when(stacked, |d| d.w_full())
+            .when(!stacked, |d| d.flex_1().min_w_0())
             .when(!replay.on, |d| d.opacity(0.55))
             .on_click(click(on, Act::Clip))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .size(px(12.))
-                            .rounded_full()
-                            .bg(c(0xff3b4a))
-                            .when(live, |d| d.shadow(vec![gpui::BoxShadow { color: ca(255, 59, 74, 0.7), offset: gpui::point(px(0.), px(0.)), blur_radius: px(12.), spread_radius: px(0.), inset: false }])),
-                    )
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_clip_last(clip_len(shown).as_ref()))),
-            )
-            .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(white_a(0.5)).child(if replay.on { t::overlay_clip_ready() } else { t::overlay_clip_off() })).child(caps(super::key_caps(super::Key::Clip))));
-        let shot = div()
-            .id("overlay-shot")
-            .flex_1()
-            .min_w(px(150.))
-            .max_w(px(if narrow { f32::MAX } else { 170. }))
-            .h(px(120.))
-            .rounded(px(18.))
-            .bg(white_a(0.05))
-            .border_1()
-            .border_color(white_a(0.08))
-            .flex()
-            .flex_col()
-            .justify_between()
-            .p(px(16.))
-            .cursor_pointer()
-            .hover(|d| d.bg(white_a(0.08)))
+            .child(record_button(fill, replay.on))
+            .child(words(t::overlay_clip_last(clip_len(shown).as_ref()), if replay.on { t::overlay_clip_sub(quality) } else { t::overlay_clip_off() }))
+            .child(caps(super::key_caps(super::Key::Clip)));
+        let alone = stacked || !crate::capture::REPLAY;
+        let shot = card("overlay-shot")
+            .when(alone, |d| d.w_full())
+            .when(!alone, |d| d.w(px(((inner - 12.) * 0.36).clamp(240., 330.))).flex_shrink_0())
             .on_click(click(on, Act::Shot))
-            .child(div().flex().items_center().gap(px(10.)).child(icon("icons/overlay-capture.svg", 18., c(TEXT))).child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_screenshot())))
+            .child(shutter_button())
+            .child(words(t::overlay_screenshot(), t::overlay_shot_sub()))
             .child(caps(super::key_caps(super::Key::Shot)));
         let lengths = layout::Replay::LENGTHS.iter().map(|&s| (clip_len(s), replay.secs == s, Act::Replay(ReplayAct::Secs(s)))).collect();
         let qualities = layout::Replay::QUALITIES.iter().enumerate().map(|(i, q)| (SharedString::from(*q), replay.quality as usize == i, Act::Replay(ReplayAct::Quality(i as u8)))).collect();
@@ -1727,4 +1724,68 @@ fn pop(seen: &mut Option<(bool, std::time::Instant)>, open: bool, window: &mut W
 /// A keyed ease toward on or off, `secs` long.
 fn ease_to(key: String, on: bool, secs: f32) -> f32 {
     crate::kit::ease(key.into(), if on { 1. } else { 0. }, secs, crate::kit::css_ease())
+}
+
+/// Instant replay's button: a red record disc in a ring that fills as the replay holds more of
+/// the length chosen.
+fn record_button(fill: f32, on: bool) -> impl IntoElement {
+    let red = c(0xff3b4a);
+    let ring = gpui::canvas(
+        |_, _, _| (),
+        move |b, _, window, _| {
+            let (ox, oy) = (f32::from(b.origin.x) + 27., f32::from(b.origin.y) + 27.);
+            let arc = |window: &mut Window, len: f32, width: f32, color: Hsla| {
+                let steps = ((len * 96.).ceil() as usize).max(2);
+                let mut path = gpui::PathBuilder::stroke(px(width));
+                for i in 0..=steps {
+                    let a = (len * i as f32 / steps as f32 - 0.25) * std::f32::consts::TAU;
+                    let p = gpui::point(px(ox + 25. * a.cos()), px(oy + 25. * a.sin()));
+                    if i == 0 { path.move_to(p) } else { path.line_to(p) }
+                }
+                if len >= 1. {
+                    path.close();
+                }
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+                if len < 1. {
+                    for t in [0., len] {
+                        let a = (t - 0.25) * std::f32::consts::TAU;
+                        let (x, y) = (ox + 25. * a.cos(), oy + 25. * a.sin());
+                        let dot = gpui::Bounds::new(gpui::point(px(x - width / 2.), px(y - width / 2.)), gpui::size(px(width), px(width)));
+                        window.paint_quad(gpui::fill(dot, color).corner_radii(px(width / 2.)));
+                    }
+                }
+            };
+            arc(window, 1., 3., white_a(0.12));
+            if fill > 0. {
+                arc(window, fill, 7., red.opacity(0.2));
+                arc(window, fill, 3., red);
+            }
+        },
+    )
+    .absolute()
+    .inset_0();
+    let core = div().absolute().top(px(9.)).left(px(9.)).size(px(36.)).rounded_full();
+    let core = if on {
+        core.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(255, 106, 117, 1.), 0.), gpui::linear_color_stop(ca(214, 31, 48, 1.), 1.)))
+            .shadow(vec![gpui::BoxShadow { color: ca(255, 59, 74, 0.5), offset: gpui::point(px(0.), px(0.)), blur_radius: px(16.), spread_radius: px(0.), inset: false }])
+    } else {
+        core.bg(white_a(0.16))
+    };
+    div().relative().size(px(54.)).flex_shrink_0().child(ring).child(core)
+}
+
+/// The screenshot card's shutter: a white disc in a white ring.
+fn shutter_button() -> impl IntoElement {
+    div()
+        .size(px(54.))
+        .flex_shrink_0()
+        .rounded_full()
+        .border_2()
+        .border_color(white_a(0.9))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().size(px(40.)).rounded_full().bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(255, 255, 255, 1.), 0.), gpui::linear_color_stop(ca(214, 214, 219, 1.), 1.))))
 }
