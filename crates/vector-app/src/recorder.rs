@@ -155,7 +155,8 @@ impl Recorder {
         if !matches!(self.state, State::Recording | State::Pending) || self.lock_fading.is_some() {
             return Effect::None;
         }
-        let dx = f32::from(self.origin.x - at.x);
+        // Mirrored, the slide-to-cancel hint and the dot point right.
+        let dx = f32::from(self.origin.x - at.x) * if gpui::layout_rtl() { -1. } else { 1. };
         let dy = f32::from(self.origin.y - at.y);
         if self.axis.is_some() && dx.abs() < 15. && dy.abs() < 15. {
             self.axis = None;

@@ -65,6 +65,19 @@ pub enum Act {
     Video(crate::video::Act),
 }
 
+impl Act {
+    /// The pointer read in the frame of a right-to-left layout, which places the box by `right`
+    /// from the window's left edge.
+    pub fn mirrored(self, width: f32) -> Self {
+        let flip = |p: Point<Pixels>| gpui::point(gpui::px(width) - p.x, p.y);
+        match self {
+            Act::Press(p, corner) => Act::Press(flip(p), corner),
+            Act::Drag(p) => Act::Drag(flip(p)),
+            a => a,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Gesture {
     /// A press on the box: it moves once the pointer travels.
@@ -388,6 +401,26 @@ mod tests {
         assert_eq!((p.width(win, 1.), p.right), (360., 16.));
         p.gesture(&Act::Drag(gpui::point(px(0.), px(588.))), win, 1.);
         assert_eq!(p.width(win, 1.), AUDIO_LIMITS.1);
+    }
+
+    #[test]
+    fn mirrored_it_follows_the_pointer() {
+        // Mirrored, `right` is the box's gap from the window's left edge.
+        let mut p = pop();
+        let win = (1280., 800.);
+        let at = |x: f32, y: f32| gpui::point(px(x), px(y));
+        p.gesture(&Act::Press(at(200., 620.), None).mirrored(win.0), win, 1.);
+        p.gesture(&Act::Drag(at(100., 620.)).mirrored(win.0), win, 1.);
+        assert_eq!(p.right, 8., "a leftward drag moves it left, to the edge");
+        p.gesture(&Act::Drag(at(400., 620.)).mirrored(win.0), win, 1.);
+        assert_eq!(p.right, 216.);
+        p.gesture(&Act::Release, win, 1.);
+        // The top-left grip sits at the top right on screen: dragging it right widens the box,
+        // its left edge staying put.
+        let w = p.width(win, 1.);
+        p.gesture(&Act::Press(at(216. + w, 588.), Some(Corner::Tl)).mirrored(win.0), win, 1.);
+        p.gesture(&Act::Drag(at(256. + w, 588.)).mirrored(win.0), win, 1.);
+        assert_eq!((p.width(win, 1.), p.right), (w + 40., 216.));
     }
 
     use gpui::px;

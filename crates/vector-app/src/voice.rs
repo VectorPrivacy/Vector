@@ -1871,7 +1871,7 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
         .child(watch)
         .child(row);
     Some(match pos {
-        Some(p) => div().absolute().left(p.x).top(p.y).child(body).into_any_element(),
+        Some(p) => crate::kit::screen_left(div().absolute(), p.x).top(p.y).child(body).into_any_element(),
         None => div()
             .absolute()
             .top(px(top))
