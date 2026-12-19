@@ -58,7 +58,6 @@ hub-hiding-joined = Hiding joined
 # $shown: communities that pass the filters; $total: every community listed
 hub-results = { $shown } of { $total } communities
 hub-shelf-picked = Picked for you
-hub-shelf-picked-sub = Worked out on this device
 hub-shelf-popular = Most popular
 hub-shelf-new = Recently added
 hub-see-all = See all

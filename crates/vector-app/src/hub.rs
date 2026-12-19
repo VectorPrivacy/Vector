@@ -877,7 +877,7 @@ fn welcome(h: &Hub, shown: usize, on: &OnAct) -> AnyElement {
         .border_color(ca(89, 252, 179, 0.28))
         .bg(gpui::linear_gradient(
             160.,
-            gpui::linear_color_stop(ca(51, 219, 152, 0.13), 0.),
+            gpui::linear_color_stop(ca(51, 219, 152, 0.055), 0.),
             gpui::linear_color_stop(c(0x070a08), 0.55),
         ))
         .px(px(if h.slim { 20. } else { 30. }))
@@ -1593,7 +1593,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
         } else {
             if !filtering {
                 let picks: Vec<(&Listing, Option<SharedString>)> = h.picks().into_iter().map(|(l, w)| (l, Some(w))).collect();
-                res = res.children(shelf(h, "picked", t::hub_shelf_picked(), Some(t::hub_shelf_picked_sub()), picks, Act::SeeAll(None, None), cols, tr, on));
+                res = res.children(shelf(h, "picked", t::hub_shelf_picked(), None, picks, Act::SeeAll(None, None), cols, tr, on));
                 let popular = h.listings.iter().take(12).map(|l| (l, None)).collect();
                 res = res.children(shelf(h, "popular", t::hub_shelf_popular(), None, popular, Act::SeeAll(None, Some(Sort::Popular)), cols, tr, on));
                 let mut newest: Vec<&Listing> = h.listings.iter().collect();
