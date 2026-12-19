@@ -592,7 +592,7 @@ mod tests {
     #[test]
     fn the_copy_box_is_the_game_area_clipped_to_the_picture() {
         let game = RECT { left: 110, top: 140, right: 910, bottom: 740 };
-        let b = crop(game, (100, 100), (1000, 700)).unwrap();
+        let b = crop(game, (100, 100), (1000, 600)).unwrap();
         assert_eq!((b.left, b.top, b.right, b.bottom), (10, 40, 810, 600));
         assert!(crop(game, (2000, 0), (1920, 1080)).is_none(), "a game off this screen gives nothing");
     }
