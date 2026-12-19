@@ -38,6 +38,7 @@
 //! - `dev:wheel:<x>,<y>,<dy>[,<n>]`: scroll what is under the point (positive is down), `n` times in one gesture, a final `1` landing a finger first
 //! - `dev:chatlist`: the chat list's scroll position and the archive row's state
 //! - `dev:type:<text>`: type into whatever has focus
+//! - `dev:ovtoast:<title>|<body>[|<chat>]`: a message notice over every open game
 //! - `dev:key:<keystroke>`: press one, as GPUI spells them (`enter`, `escape`, `cmd-k`)
 //! - `dev:sel`: the message paragraphs on screen and what is selected
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
@@ -400,6 +401,22 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "xdcgame" => {
             crate::miniapp::presence::opened("miniapp:solo:devctl", rest, "devctl", None, crate::miniapp::presence::Seat { chat_id: "solo", message_id: "", multiplayer: true });
             cx.notify();
+        }
+        // ovtoast:<title>|<body>[|<chat>]: a message notice over every open game, as one arriving does.
+        "ovtoast" => {
+            let mut parts = rest.splitn(3, '|');
+            let (title, body, chat) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().filter(|c| !c.is_empty()));
+            let toast = crate::overlay::Toast {
+                key: crate::overlay::toast_key(),
+                npub: chat.map(str::to_string),
+                title: title.to_string().into(),
+                body: body.to_string().into(),
+                chat: chat.map(str::to_string),
+                direct: true,
+                kind: crate::overlay::ToastKind::Message,
+                at: web_time::Instant::now(),
+            };
+            crate::overlay::toast_all(toast, cx);
         }
         // Every open Mini App leaves, as its window's close button does.
         "xdcclose" => {

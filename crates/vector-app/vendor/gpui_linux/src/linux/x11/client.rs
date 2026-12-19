@@ -1673,6 +1673,14 @@ impl X11Client {
         handle: AnyWindowHandle,
         params: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
+        if params.kind == gpui::WindowKind::Offscreen {
+            let state = self.0.borrow();
+            let (fg, bg) = {
+                let common = state.common.borrow();
+                (common.foreground_executor.clone(), common.background_executor.clone())
+            };
+            return Ok(Box::new(crate::linux::offscreen::OffscreenWindow::new(params, state.scale_factor, &state.gpu_context, fg, bg)?));
+        }
         let mut state = self.0.borrow_mut();
         let parent_window = state
             .keyboard_focused_window

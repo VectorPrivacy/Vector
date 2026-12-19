@@ -456,6 +456,8 @@ pub struct VectorApp {
     /// A bot's form, open over the chat.
     bot_form: Option<crate::botform::BotForm>,
     game_joining: HashSet<String>,
+    /// Chats the game overlay asked to load while another was open here.
+    overlay_loaded: HashSet<String>,
     /// The chat the game invite prompt floats over, while it's out.
     game_prompt: Option<SharedString>,
     /// When a press outside last closed the game prompt: that press must not reopen it.
@@ -838,6 +840,8 @@ mod popout_ops;
 mod soundcloud_ops;
 #[path = "ui_miniapps.rs"]
 mod miniapps_ops;
+#[path = "ui_overlay.rs"]
+mod overlay_ops;
 #[path = "ui_nexus.rs"]
 mod nexus_ops;
 #[path = "ui_hub.rs"]
@@ -885,6 +889,7 @@ mod autolock_ops;
 
 impl VectorApp {
     fn base(store: Store, live: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::overlay_link(window, cx);
         // No bundled font draws the kaomoji (the picker's tab label among them); the system's
         // first search for fonts that do cost ~20 ms inside the picker's first frame. The web has
         // no system fonts to search, and a worker holding the text system traps the page's thread.
@@ -1480,6 +1485,7 @@ impl VectorApp {
             bot: Default::default(),
             bot_form: None,
             game_joining: HashSet::new(),
+            overlay_loaded: HashSet::new(),
             game_prompt: None,
             game_prompt_dismissed: None,
             translations: Default::default(),
@@ -4688,6 +4694,20 @@ impl VectorApp {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() {
                     self.game_prompt = None;
                 }
+            }
+            "overlay_toast" => {
+                let text = |k: &str| SharedString::from(payload.get(k).and_then(Value::as_str).unwrap_or_default().to_string());
+                let toast = crate::overlay::Toast {
+                    key: crate::overlay::toast_key(),
+                    npub: payload.get("npub").and_then(Value::as_str).map(str::to_string),
+                    title: text("title"),
+                    body: text("body"),
+                    chat: payload.get("chat").and_then(Value::as_str).map(str::to_string),
+                    direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
+                    kind: crate::overlay::ToastKind::Message,
+                    at: web_time::Instant::now(),
+                };
+                crate::overlay::toast_all(toast, cx);
                 cx.notify();
             }
             "player_browse" => {
@@ -6585,6 +6605,10 @@ impl VectorApp {
         let Some(chat) = self.open.clone() else {
             return;
         };
+        self.react_in(chat, id, emoji, url, cx);
+    }
+
+    pub(crate) fn react_in(&mut self, chat: SharedString, id: String, emoji: String, url: Option<String>, cx: &mut Context<Self>) {
         if !self.store.borrow().can_react(&chat) {
             return self.show_toast(&t::msg_react_denied(), cx);
         }
@@ -6632,6 +6656,10 @@ impl VectorApp {
 
     fn unreact(&mut self, id: String, emoji: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
+        self.unreact_in(chat, id, emoji, cx);
+    }
+
+    pub(crate) fn unreact_in(&mut self, chat: SharedString, id: String, emoji: String, cx: &mut Context<Self>) {
         let me = self.store.borrow().my_npub.clone();
         let mut store = self.store.borrow_mut();
         let Some(m) = store.chat_mut(&chat).and_then(|c| c.messages.iter_mut().find(|m| m.id == id)) else { return };
@@ -24564,6 +24592,11 @@ impl VectorApp {
             self.set_my_presence(m, cx);
         }
         let status = text.unwrap_or_else(|| input.read(cx).text().trim().to_string());
+        self.publish_status_text(status, cx);
+    }
+
+    /// Publishes your status line, echoing it at once and rolling back on failure.
+    pub(crate) fn publish_status_text(&mut self, status: String, cx: &mut Context<Self>) {
         let me = self.store.borrow().my_npub.clone();
         // An unchanged text isn't published again.
         if self.store.borrow().me().is_some_and(|p| p.status().title.trim() == status) {

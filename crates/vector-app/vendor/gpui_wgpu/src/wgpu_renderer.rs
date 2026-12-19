@@ -3506,3 +3506,128 @@ mod tests {
         );
     }
 }
+
+/// Renders a window's scenes into memory on the device its process already uses, for a window
+/// another process composites (an overlay drawn over a game). Each frame is read back as
+/// premultiplied BGRA with the rectangle that changed since the last.
+#[cfg(not(target_family = "wasm"))]
+pub struct WgpuOffscreenRenderer {
+    core: WgpuRendererCore,
+    target: Option<(wgpu::Texture, wgpu::TextureView)>,
+    readback: Option<(wgpu::Buffer, u64)>,
+    pixels: Vec<u8>,
+    last: Vec<u8>,
+    /// The last frame handed over drew nothing: another empty one costs no GPU work at all.
+    blank: bool,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl WgpuOffscreenRenderer {
+    /// On `gpu_context`'s device; a headless one when no window has made one yet.
+    pub fn new(gpu_context: &GpuContext) -> anyhow::Result<Self> {
+        let context = match gpu_context.borrow().as_ref() {
+            Some(c) => c.clone(),
+            None => anyhow::bail!("no GPU device yet: open a window first"),
+        };
+        let atlas = Arc::new(WgpuAtlas::from_context(&context));
+        let core = WgpuRendererCore::new(&context, atlas, wgpu::TextureFormat::Bgra8Unorm, wgpu::CompositeAlphaMode::PreMultiplied);
+        Ok(Self { core, target: None, readback: None, pixels: Vec::new(), last: Vec::new(), blank: false })
+    }
+
+    pub fn sprite_atlas(&self) -> Arc<WgpuAtlas> {
+        self.core.atlas.clone()
+    }
+
+    /// Renders `scene` at `size` and hands its pixels and damage to `out`.
+    pub fn render(&mut self, scene: &Scene, size: Size<DevicePixels>, out: &mut dyn FnMut(&[u8], u32, u32, [u32; 4])) -> anyhow::Result<()> {
+        let (w, h) = (size.width.0.max(1) as u32, size.height.0.max(1) as u32);
+        let sized = self.target.as_ref().is_some_and(|(t, _)| t.width() == w && t.height() == h);
+        if sized && self.blank && scene.len() == 0 {
+            return Ok(());
+        }
+        self.blank = scene.len() == 0;
+        if !sized {
+            let texture = self.core.resources.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen_target"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Bgra8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            self.target = Some((texture, view));
+            self.last.clear();
+        }
+        let (texture, view) = self.target.as_ref().expect("made above");
+        let (texture, view) = (texture.clone(), view.clone());
+        self.core.render_frame(scene, &view, None, size, true, wgpu::Color::TRANSPARENT)?;
+        let row = w * 4;
+        let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let bytes = u64::from(padded) * u64::from(h);
+        if self.readback.as_ref().is_none_or(|(_, n)| *n != bytes) {
+            let buffer = self.core.resources.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("offscreen_readback"),
+                size: bytes,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            self.readback = Some((buffer, bytes));
+        }
+        let buffer = self.readback.as_ref().expect("made above").0.clone();
+        let mut encoder = self.core.resources.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("offscreen_copy") });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) } },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        let submission = self.core.resources.queue.submit(std::iter::once(encoder.finish()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        self.core
+            .resources
+            .device
+            .poll(wgpu::PollType::Wait { submission_index: Some(submission), timeout: Some(std::time::Duration::from_secs(5)) })
+            .map_err(|e| anyhow::anyhow!("offscreen frame wait failed: {e}"))?;
+        rx.recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| anyhow::anyhow!("offscreen frame map lost: {e}"))?
+            .map_err(|e| anyhow::anyhow!("offscreen frame map failed: {e}"))?;
+        {
+            let mapped = buffer.slice(..).get_mapped_range()?;
+            self.pixels.clear();
+            self.pixels.reserve((row * h) as usize);
+            for r in mapped.chunks_exact(padded as usize).take(h as usize) {
+                self.pixels.extend_from_slice(&r[..row as usize]);
+            }
+        }
+        buffer.unmap();
+        // The rows and columns that differ from the frame handed over before.
+        let damage = if self.last.len() != self.pixels.len() {
+            [0, 0, w, h]
+        } else {
+            let rows = self.pixels.chunks_exact(row as usize).zip(self.last.chunks_exact(row as usize));
+            let (mut top, mut bottom, mut left, mut right) = (u32::MAX, 0u32, u32::MAX, 0u32);
+            for (y, (a, b)) in rows.enumerate() {
+                if a == b {
+                    continue;
+                }
+                let first = a.chunks_exact(4).zip(b.chunks_exact(4)).position(|(p, q)| p != q).unwrap_or(0) as u32;
+                let last = (w as usize - a.chunks_exact(4).rev().zip(b.chunks_exact(4).rev()).position(|(p, q)| p != q).unwrap_or(0)) as u32;
+                top = top.min(y as u32);
+                bottom = y as u32 + 1;
+                left = left.min(first);
+                right = right.max(last);
+            }
+            if top == u32::MAX { [0, 0, 0, 0] } else { [left, top, right - left, bottom - top] }
+        };
+        std::mem::swap(&mut self.last, &mut self.pixels);
+        if damage[2] > 0 && damage[3] > 0 {
+            out(&self.last, w, h, damage);
+        }
+        Ok(())
+    }
+}

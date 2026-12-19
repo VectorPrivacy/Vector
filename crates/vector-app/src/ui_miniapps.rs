@@ -870,7 +870,7 @@ impl VectorApp {
     }
 
     /// Join a stranger's Public game from their profile's lobby.
-    fn join_lobby(&mut self, npub: String, cx: &mut Context<Self>) {
+    pub(crate) fn join_lobby(&mut self, npub: String, cx: &mut Context<Self>) {
         #[cfg(target_family = "wasm")]
         {
             let _ = npub;

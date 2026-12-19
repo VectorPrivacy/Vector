@@ -36,6 +36,43 @@ pub enum ToHost {
     Close { label: String },
     /// Answers `FromHost::Serve`; the body travels in the frame.
     Reply { id: u64, status: u16, headers: Vec<(String, String)> },
+    /// The game overlay over window `label`: frames arrive in `shm`, and each of `keys` (a W3C
+    /// code and the modifiers held with it) is taken before the page can see it.
+    Overlay { label: String, shm: String, keys: Vec<(String, u8)> },
+    /// A frame landed in the overlay's shared memory: `size` the whole, `damage` what changed.
+    OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4] },
+    /// Open takes all input; closed, only `regions` (the widgets over the game) do.
+    OverlayInput { label: String, open: bool, regions: Vec<[i32; 4]> },
+    /// Instant replay: `None` stops it and frees its memory.
+    Replay { label: String, spec: Option<ReplaySpec> },
+    /// The replay as an MP4 at `path`; a PNG of the game at `path`.
+    SaveClip { id: u64, label: String, path: String },
+    Screenshot { id: u64, label: String, path: String },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReplaySpec {
+    pub secs: u32,
+    pub max: (u32, u32),
+    pub fps: u32,
+    pub kbps: u32,
+}
+
+/// Modifier bits in [`Input`].
+pub const SHIFT: u8 = 1;
+pub const CTRL: u8 = 2;
+pub const ALT: u8 = 4;
+pub const SUPER: u8 = 8;
+
+/// Input over the overlay, in its logical pixels.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub enum Input {
+    Move { x: f32, y: f32, mods: u8, held: Option<u8> },
+    Down { x: f32, y: f32, button: u8, clicks: u8, mods: u8 },
+    Up { x: f32, y: f32, button: u8, mods: u8 },
+    Scroll { x: f32, y: f32, dx: f32, dy: f32, precise: bool, mods: u8 },
+    Key { down: bool, key: String, text: Option<String>, mods: u8, held: bool },
+    Leave { x: f32, y: f32 },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,6 +84,16 @@ pub enum FromHost {
     Browse { url: String },
     /// A `webxdc://` request; the body travels in the frame.
     Serve { id: u64, label: String, method: String, uri: String, headers: Vec<(String, String)> },
+    /// One of the overlay's keys (by its place in `keys`), caught before the page.
+    Hotkey { label: String, which: u8 },
+    /// Input for the open overlay (or a widget over the game).
+    OverlayInput { label: String, input: Input },
+    /// The game's area changed: the overlay renders at this size.
+    OverlaySize { label: String, size: (f32, f32), scale: f32 },
+    /// The last frame is on screen: the shared memory may take the next.
+    OverlayShown { label: String },
+    /// A clip or screenshot was written (or not, with why).
+    Saved { id: u64, secs: u32, error: Option<String> },
 }
 
 pub fn write<T: Serialize>(w: &mut impl Write, msg: &T, body: &[u8]) -> io::Result<()> {

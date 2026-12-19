@@ -1,0 +1,905 @@
+//! The in-game overlay: Vector drawn over a game, never inside it. Summoned with a hotkey the
+//! game can't see, it holds your profile and status, your call, your chats, invites and
+//! captures; closed, only the widgets you keep over the game remain. The host (a Mini App
+//! window today, any game window later) supplies a surface and a [`Game`]; nothing here knows
+//! which.
+
+pub mod host;
+mod hub;
+mod hud;
+pub mod keys;
+pub mod layout;
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::Focusable;
+use crate::lang::LangFonts;
+use gpui::{AnyElement, App, Context, Entity, FocusHandle, Pixels, SharedString, Size, WeakEntity, Window, div, px};
+use web_time::Instant;
+
+use crate::composer::TextInput;
+use layout::{Cfg, Layout, Saved, Widget};
+
+/// What the overlay is open over.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Game {
+    /// The host's handle for it (a Mini App window's label).
+    pub label: String,
+    pub name: String,
+    /// Keys the game's own layout: its package hash or App Store id.
+    pub app_id: String,
+    /// It speaks sendUpdate or realtime: others can be invited in.
+    pub multiplayer: bool,
+    pub chat_id: String,
+    pub message_id: String,
+    pub topic: Option<String>,
+    pub store: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Voice,
+    Chats,
+    Invite,
+    Capture,
+}
+
+impl Tab {
+    fn icon(self) -> &'static str {
+        match self {
+            Tab::Voice => "icons/headphones.svg",
+            Tab::Chats => "icons/chats.svg",
+            Tab::Invite => "icons/user-plus.svg",
+            Tab::Capture => "icons/overlay-capture.svg",
+        }
+    }
+
+    fn label(self) -> SharedString {
+        match self {
+            Tab::Voice => crate::t::overlay_voice(),
+            Tab::Chats => crate::t::overlay_chats(),
+            Tab::Invite => crate::t::overlay_invite(),
+            Tab::Capture => crate::t::overlay_capture(),
+        }
+    }
+}
+
+/// How much room the game leaves: the overlay keeps its parts and shrinks around them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    /// The hub as designed: tiles beside your profile, the panel below.
+    Full,
+    /// Icon tiles; the chat's rail and channels fold into one picker.
+    Compact,
+    /// One column: a tab strip under your profile, the panel filling the rest.
+    Mini,
+    /// A landscape phone: tabs on a side rail, touch-sized.
+    Phone,
+}
+
+impl Tier {
+    pub fn of(size: Size<Pixels>) -> Tier {
+        let (w, h) = (f32::from(size.width), f32::from(size.height));
+        if cfg!(target_os = "android") && h < 500. && w > h {
+            Tier::Phone
+        } else if w >= 1000. && h >= 600. {
+            Tier::Full
+        } else if w >= 600. && h >= 420. && w > h * 0.9 {
+            Tier::Compact
+        } else {
+            Tier::Mini
+        }
+    }
+
+    pub fn corners_only(self) -> bool {
+        matches!(self, Tier::Mini | Tier::Phone)
+    }
+}
+
+/// A note over the game while the overlay is closed.
+#[derive(Clone, Debug)]
+pub struct Toast {
+    pub key: u64,
+    /// Who it's from, for their avatar.
+    pub npub: Option<String>,
+    pub title: SharedString,
+    pub body: SharedString,
+    /// The chat it opens.
+    pub chat: Option<String>,
+    /// Shown even under Do Not Disturb: a DM or a mention.
+    pub direct: bool,
+    pub kind: ToastKind,
+    pub at: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToastKind {
+    Message,
+    Invite,
+    Clip,
+    Shot,
+    Info,
+}
+
+pub const TOAST_FOR: std::time::Duration = std::time::Duration::from_secs(6);
+pub const TOASTS_SHOWN: usize = 3;
+
+/// What the overlay's parts ask of it.
+#[derive(Clone)]
+pub enum Act {
+    Toggle,
+    Close,
+    Tab(Tab),
+    StatusMenu,
+    Status(vector_core::presence::Manual),
+    ShowPlaying(bool),
+    /// `""` is your DMs; otherwise a Community.
+    Space(String),
+    Chat(String),
+    Picker(bool),
+    Reply(Option<String>),
+    OpenInVector,
+    Voice(crate::voice::Act),
+    Invite(String),
+    Public(bool),
+    JoinLobby(String),
+    Shot,
+    Clip,
+    Replay(ReplayAct),
+    Lock(bool),
+    Edit(bool),
+    /// Save the layout for this game only, or for every game.
+    Scope(bool),
+    Show(Widget),
+    Set(Widget, Cfg),
+    Select(Option<Widget>),
+    Pin(Widget),
+    Dismiss(u64),
+    HintSeen,
+    /// The composer's buttons: pick a file, the quick emoji, send the draft.
+    Attach,
+    QuickEmoji,
+    Send,
+}
+
+#[derive(Clone, Debug)]
+pub enum ReplayAct {
+    On(bool),
+    Secs(u32),
+    Quality(u8),
+    GameAudio(bool),
+    Mic(bool),
+}
+
+pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
+
+thread_local! {
+    /// The main app, which owns everything the overlay shows.
+    static APP: RefCell<Option<WeakEntity<crate::ui::VectorApp>>> = const { RefCell::new(None) };
+    /// Every live overlay, for toasts.
+    static LIVE: RefCell<Vec<WeakEntity<Overlay>>> = const { RefCell::new(Vec::new()) };
+    /// The device's choices, shared by every overlay.
+    static SAVED: RefCell<Option<Rc<RefCell<Saved>>>> = const { RefCell::new(None) };
+}
+
+pub fn set_app(app: WeakEntity<crate::ui::VectorApp>) {
+    APP.with(|a| *a.borrow_mut() = Some(app));
+}
+
+pub fn app() -> Option<WeakEntity<crate::ui::VectorApp>> {
+    APP.with(|a| a.borrow().clone())
+}
+
+pub fn saved() -> Rc<RefCell<Saved>> {
+    SAVED.with(|s| s.borrow_mut().get_or_insert_with(|| Rc::new(RefCell::new(Saved::load()))).clone())
+}
+
+/// The summon shortcut, as chosen on this device.
+pub fn hotkey() -> layout::Hotkey {
+    saved().borrow().hotkey.as_deref().and_then(layout::Hotkey::parse).unwrap_or_default()
+}
+
+/// What a game-side shortcut does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Summon,
+    Clip,
+    Shot,
+}
+
+/// Every shortcut the host takes before the game: summon, clip, screenshot.
+pub fn keys() -> [(Key, layout::Hotkey); 3] {
+    let s = saved();
+    let s = s.borrow();
+    let pick = |v: &Option<String>, d: &str| v.as_deref().and_then(layout::Hotkey::parse).or_else(|| layout::Hotkey::parse(d)).unwrap_or_default();
+    [(Key::Summon, pick(&s.hotkey, "shift+Backquote")), (Key::Clip, pick(&s.clip_key, "alt+F10")), (Key::Shot, pick(&s.shot_key, "alt+F12"))] // i18n-exempt: key codes
+}
+
+/// The keycaps of `key`'s shortcut.
+pub(crate) fn key_caps(key: Key) -> Vec<String> {
+    keys().into_iter().find(|(k, _)| *k == key).map(|(_, h)| h.caps()).unwrap_or_default()
+}
+
+/// Hands `toast` to every overlay that is up; false when none is. Delivered once the caller
+/// returns, as the app (which each overlay reads) may be mid-update.
+pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
+    let live: Vec<_> = LIVE.with(|l| {
+        let mut l = l.borrow_mut();
+        l.retain(|w| w.upgrade().is_some());
+        l.clone()
+    });
+    if live.is_empty() {
+        return false;
+    }
+    cx.defer(move |cx| {
+        for o in live {
+            let _ = o.update(cx, |o, cx| o.push_toast(toast.clone(), cx));
+        }
+    });
+    true
+}
+
+/// Whether a game overlay is up anywhere: its toasts stand in for the system's notifications.
+pub fn any_live() -> bool {
+    LIVE.with(|l| l.borrow().iter().any(|w| w.upgrade().is_some()))
+}
+
+static NEXT_TOAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub fn toast_key() -> u64 {
+    NEXT_TOAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What the host hears from its overlay.
+pub trait Host: 'static {
+    /// The overlay opened or closed: input and focus move between it and the game.
+    fn opened(&self, open: bool, window: &mut Window, cx: &mut App);
+    /// Pixels the game shows now, for a screenshot: `None` where the host can't take one.
+    fn screenshot(&self, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _cx: &mut App) {
+        done(None);
+    }
+}
+
+pub struct Overlay {
+    pub game: Game,
+    host: Option<Rc<dyn Host>>,
+    pub(crate) open: bool,
+    /// When the last open or close began.
+    moved_at: Option<Instant>,
+    pub(crate) tab: Tab,
+    pub(crate) status_open: bool,
+    pub(crate) lock_open: bool,
+    pub(crate) editing: bool,
+    pub(crate) selected: Option<Widget>,
+    /// The Chats tab: the space on its rail and the chat open in it.
+    pub(crate) space: String,
+    pub(crate) chat: Option<String>,
+    pub(crate) picker: bool,
+    pub(crate) replying: Option<String>,
+    /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
+    pub(crate) hovered: Option<String>,
+    pub(crate) react_for: Option<String>,
+    pub(crate) composer: Entity<TextInput>,
+    pub(crate) status_input: Entity<TextInput>,
+    pub(crate) friend_query: Entity<TextInput>,
+    /// Whether this game shows in your status, once read.
+    pub(crate) playing_shown: Option<bool>,
+    pub(crate) emoji_open: bool,
+    pub(crate) toasts: Vec<Toast>,
+    pub(crate) hint: Option<Instant>,
+    pub(crate) invited: HashSet<String>,
+    pub(crate) public: bool,
+    pub(crate) focus: FocusHandle,
+    pub(crate) stage: crate::voice::StageView,
+    pub(crate) chat_list: gpui::ListState,
+    pub(crate) chat_rows: usize,
+    /// A dragged widget in Edit layout: which, where the pointer took it, and its offset.
+    pub(crate) drag: Option<(Widget, gpui::Point<Pixels>, gpui::Point<Pixels>)>,
+    /// The game's area as last laid out.
+    pub(crate) area: Size<Pixels>,
+    /// A timed repaint is due by then.
+    pub(crate) wake: Option<Instant>,
+    pub(crate) glows_armed: std::cell::Cell<bool>,
+    _subs: Vec<gpui::Subscription>,
+}
+
+impl Overlay {
+    pub fn new(game: Game, cx: &mut Context<Self>) -> Self {
+        let composer = cx.new(|cx| TextInput::localised(crate::t::composer_placeholder, cx).with_look(crate::scale::composer_look()).multiline(px(96.)).twemoji().decorated());
+        let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).max_chars(120));
+        let friend_query = cx.new(|cx| TextInput::localised(crate::t::overlay_search_friends, cx));
+        let mut subs = vec![
+            cx.subscribe(&composer, |this: &mut Self, _, e: &crate::composer::SendText, cx| this.send(e.0.clone(), cx)),
+            cx.subscribe(&status_input, |this: &mut Self, _, e: &crate::composer::SendText, cx| this.set_status_text(e.0.clone(), cx)),
+            cx.observe(&friend_query, |_, _, cx| cx.notify()),
+        ];
+        if let Some(app) = app().and_then(|a| a.upgrade()) {
+            subs.push(cx.observe(&app, |_, _, cx| cx.notify()));
+            let panes = {
+                let a = app.read(cx);
+                [a.panes.timeline.clone(), a.panes.side.clone(), a.panes.chrome.clone()]
+            };
+            for p in panes {
+                subs.push(cx.observe(&p, |_, _, cx| cx.notify()));
+            }
+        }
+        let me = cx.entity().downgrade();
+        LIVE.with(|l| l.borrow_mut().push(me));
+        let first = !saved().borrow().hinted;
+        Overlay {
+            chat: Some(game.chat_id.clone()).filter(|c| !c.is_empty() && c != "solo"),
+            space: String::new(),
+            game,
+            host: None,
+            open: false,
+            moved_at: None,
+            tab: Tab::Chats,
+            status_open: false,
+            lock_open: false,
+            editing: false,
+            selected: None,
+            picker: false,
+            replying: None,
+            hovered: None,
+            react_for: None,
+            composer,
+            status_input,
+            friend_query,
+            playing_shown: None,
+            emoji_open: false,
+            toasts: Vec::new(),
+            hint: first.then(Instant::now),
+            invited: HashSet::new(),
+            public: false,
+            focus: cx.focus_handle(),
+            stage: crate::voice::StageView::new(Some(crate::voice::StageMode::Expanded)),
+            chat_list: gpui::ListState::new(0, gpui::ListAlignment::Bottom, px(400.)),
+            chat_rows: 0,
+            drag: None,
+            area: Size::default(),
+            wake: None,
+            glows_armed: std::cell::Cell::new(false),
+            _subs: subs,
+        }
+    }
+
+    pub fn set_host(&mut self, host: Rc<dyn Host>) {
+        self.host = Some(host);
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Takes input: open, or mid-close so a press can't fall through to the game.
+    pub fn wants_input(&self) -> bool {
+        self.open || self.closing().is_some()
+    }
+
+    pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_open(!self.open, window, cx);
+    }
+
+    /// A shortcut the host caught before the game.
+    pub fn key(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        match key {
+            Key::Summon => self.toggle(window, cx),
+            Key::Clip => self.act(Act::Clip, window, cx),
+            Key::Shot => self.act(Act::Shot, window, cx),
+        }
+    }
+
+    pub fn set_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open == open {
+            return;
+        }
+        self.open = open;
+        self.moved_at = Some(Instant::now());
+        self.status_open = false;
+        self.lock_open = false;
+        self.picker = false;
+        if !open {
+            self.editing = false;
+            self.selected = None;
+            self.drag = None;
+        }
+        if open && self.hint.is_some() {
+            self.hint = None;
+            let saved = saved();
+            saved.borrow_mut().hinted = true;
+            saved.borrow().save();
+        }
+        if open {
+            // The shortcut a message notice offers opens straight onto its chat.
+            let fresh = self.toasts.iter().find(|t| t.kind == ToastKind::Message && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
+            if let Some(chat) = fresh {
+                self.tab = Tab::Chats;
+                self.chat = Some(chat);
+                self.replying = None;
+                self.chat_rows = 0;
+            }
+            self.toasts.clear();
+            window.focus(&self.focus, cx);
+        }
+        if let Some(h) = self.host.clone() {
+            h.opened(open, window, cx);
+        }
+        window.refresh();
+        cx.notify();
+    }
+
+    pub fn push_toast(&mut self, toast: Toast, cx: &mut Context<Self>) {
+        let dnd = app().and_then(|a| a.upgrade()).is_some_and(|a| {
+            let a = a.read(cx);
+            crate::presence::my_manual(&a.store_ref()) == vector_core::presence::Manual::Dnd
+        });
+        if dnd && !toast.direct && toast.kind == ToastKind::Message {
+            return;
+        }
+        self.toasts.insert(0, toast);
+        self.toasts.truncate(12);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TOAST_FOR + std::time::Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                this.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn send(&mut self, text: String, cx: &mut Context<Self>) {
+        let Some(chat) = self.chat.clone() else { return };
+        if text.trim().is_empty() {
+            return;
+        }
+        let reply = self.replying.take().unwrap_or_default();
+        let live = app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live());
+        if live {
+            let rx = crate::backend::run(crate::backend::messaging::send(chat, text, reply, None, None));
+            cx.spawn(async move |_, _| {
+                if let Ok(Err(e)) = rx.await {
+                    log::warn!("overlay send failed: {e}");
+                }
+            })
+            .detach();
+        }
+        self.composer.update(cx, |c, cx| c.set_text("", cx));
+        cx.notify();
+    }
+
+    fn on_act(&self, cx: &mut Context<Self>) -> OnAct {
+        let me = cx.entity().downgrade();
+        Rc::new(move |act, window, cx| {
+            me.update(cx, |o, cx| o.act(act, window, cx)).ok();
+        })
+    }
+
+    pub(crate) fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = saved();
+        match act {
+            Act::Toggle => self.toggle(window, cx),
+            Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open => {
+                self.status_open = false;
+                self.lock_open = false;
+                self.picker = false;
+                self.emoji_open = false;
+            }
+            Act::Close if self.editing => {
+                self.editing = false;
+                self.selected = None;
+                self.drag = None;
+            }
+            Act::Close => self.set_open(false, window, cx),
+            Act::Tab(t) => {
+                self.tab = t;
+                self.status_open = false;
+                self.lock_open = false;
+                if t == Tab::Chats {
+                    window.focus(&self.composer.focus_handle(cx), cx);
+                }
+            }
+            Act::StatusMenu => {
+                self.status_open = !self.status_open;
+                if self.status_open {
+                    self.open_status(window, cx);
+                }
+            }
+            Act::Status(m) => {
+                self.status_open = false;
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_set_status(m, cx));
+                }
+            }
+            Act::ShowPlaying(on) => {
+                self.playing_shown = Some(on);
+                let id = self.game.app_id.clone();
+                if app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
+                    drop(crate::presence::ask("overlay_playing", move || {
+                        vector_core::presence::edit(|c| {
+                            if on {
+                                c.apps_off.remove(&id);
+                            } else {
+                                c.apps_off.insert(id);
+                            }
+                        })
+                        .map(|_| ())
+                    }));
+                }
+            }
+            Act::Space(s) => {
+                self.space = s;
+                self.picker = false;
+            }
+            Act::Chat(c) => {
+                self.chat = Some(c);
+                self.picker = false;
+                self.replying = None;
+                self.chat_rows = 0;
+                window.focus(&self.composer.focus_handle(cx), cx);
+            }
+            Act::Picker(on) => self.picker = on,
+            Act::Reply(id) => {
+                self.replying = id;
+                window.focus(&self.composer.focus_handle(cx), cx);
+            }
+            Act::OpenInVector => {
+                let chat = self.chat.clone();
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_open_in_vector(chat, cx));
+                }
+                self.set_open(false, window, cx);
+            }
+            Act::Voice(v) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_voice_act(v, window, cx));
+                }
+            }
+            Act::Invite(to) => {
+                if self.invited.insert(to.clone()) {
+                    let g = self.game.clone();
+                    if app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
+                        let rx = crate::backend::run(crate::backend::gameinvite::send(g.label, g.chat_id, g.message_id, g.topic, g.name, g.store, to));
+                        cx.spawn(async move |_, _| {
+                            if let Ok(Err(e)) = rx.await {
+                                log::warn!("overlay invite failed: {e}");
+                            }
+                        })
+                        .detach();
+                    }
+                }
+            }
+            Act::Public(on) => {
+                self.public = on;
+                let g = self.game.clone();
+                if on && app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
+                    let rx = crate::backend::run(crate::backend::gameinvite::go_public(g.label, g.chat_id, g.message_id, g.topic, g.name, g.store));
+                    cx.spawn(async move |_, _| {
+                        if let Ok(Err(e)) = rx.await {
+                            log::warn!("overlay go public failed: {e}");
+                        }
+                    })
+                    .detach();
+                }
+            }
+            Act::JoinLobby(npub) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_join_lobby(npub, cx));
+                }
+            }
+            Act::Shot => self.shot(cx),
+            Act::Clip => self.clip(cx),
+            Act::Replay(r) => {
+                {
+                    let mut s = saved.borrow_mut();
+                    match r {
+                        ReplayAct::On(on) => s.replay.on = on,
+                        ReplayAct::Secs(n) => s.replay.secs = n,
+                        ReplayAct::Quality(q) => s.replay.quality = q,
+                        ReplayAct::GameAudio(on) => s.replay.game_audio = on,
+                        ReplayAct::Mic(on) => s.replay.mic = on,
+                    }
+                }
+                saved.borrow().save();
+                let cfg = saved.borrow().replay.clone();
+                crate::capture::configure(&self.game.label, &cfg);
+            }
+            Act::Lock(on) => self.lock_open = on,
+            Act::Edit(on) => {
+                self.lock_open = false;
+                self.editing = on;
+                self.selected = None;
+            }
+            Act::Scope(own) => {
+                let mut s = saved.borrow_mut();
+                let current = s.layout_for(&self.game.app_id).clone();
+                if own {
+                    s.games.insert(self.game.app_id.clone(), current);
+                } else {
+                    s.games.remove(&self.game.app_id);
+                    s.default = current;
+                }
+                drop(s);
+                saved.borrow().save();
+            }
+            Act::Show(w) => {
+                let mut cfg = self.layout().get(w);
+                cfg.on = !cfg.on;
+                self.set_cfg(w, cfg);
+            }
+            Act::Set(w, cfg) => self.set_cfg(w, cfg),
+            Act::Select(w) => self.selected = w,
+            Act::Pin(w) => {
+                if layout::premium() {
+                    let mut cfg = self.layout().get(w);
+                    cfg.on = !cfg.on;
+                    self.set_cfg(w, cfg);
+                    if w == Widget::Chat {
+                        self.update_layout(|l| l.chat = self.chat.clone());
+                    }
+                } else {
+                    self.lock_open = true;
+                }
+            }
+            Act::Dismiss(key) => self.toasts.retain(|t| t.key != key),
+            Act::Attach => self.attach(window, cx),
+            Act::QuickEmoji => self.emoji_open = !self.emoji_open,
+            Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),
+            Act::HintSeen => {
+                self.hint = None;
+                saved.borrow_mut().hinted = true;
+                saved.borrow().save();
+            }
+        }
+        window.refresh();
+        cx.notify();
+    }
+
+    fn open_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let current = app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).store_ref().me().map(|p| p.status().title.clone())).unwrap_or_default();
+        self.status_input.update(cx, |i, cx| i.set_text(&current, cx));
+        window.focus(&self.status_input.focus_handle(cx), cx);
+        let live = app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live());
+        if !live || self.playing_shown.is_some() {
+            return;
+        }
+        let id = self.game.app_id.clone();
+        let rx = crate::presence::ask("overlay_playing_read", move || Ok(vector_core::presence::config::load().is_none_or(|c| !c.apps_off.contains(&id))));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(shown)) = rx.await {
+                this.update(cx, |o, cx| {
+                    o.playing_shown = Some(shown);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn set_status_text(&mut self, text: String, cx: &mut Context<Self>) {
+        let text: String = text.replace('\n', " ").trim().chars().take(120).collect();
+        if let Some(app) = app().and_then(|a| a.upgrade()) {
+            app.update(cx, |a, cx| a.publish_status_text(text, cx));
+        }
+        self.status_open = false;
+        cx.notify();
+    }
+
+    /// A file from the system picker, sent to the open chat as the main composer sends one.
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.chat.clone() else { return };
+        let reply = self.replying.take().unwrap_or_default();
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None, filters: None });
+        cx.spawn(async move |_, _| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            for path in paths {
+                let rx = crate::backend::run(crate::backend::messaging::send_file(chat.clone(), reply.clone(), path, String::new(), true, false, None, None));
+                if let Ok(Err(e)) = rx.await {
+                    log::warn!("overlay attach failed: {e}");
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The layout this game uses: its own, or every game's.
+    pub(crate) fn layout(&self) -> Layout {
+        saved().borrow().layout_for(&self.game.app_id).clone()
+    }
+
+    pub(crate) fn own_layout(&self) -> bool {
+        saved().borrow().has_own(&self.game.app_id)
+    }
+
+    fn update_layout(&self, f: impl FnOnce(&mut Layout)) {
+        let saved = saved();
+        {
+            let mut s = saved.borrow_mut();
+            let id = self.game.app_id.clone();
+            if s.has_own(&id) {
+                f(s.games.get_mut(&id).expect("checked above"));
+            } else {
+                f(&mut s.default);
+            }
+        }
+        saved.borrow().save();
+    }
+
+    pub(crate) fn set_cfg(&self, w: Widget, cfg: Cfg) {
+        self.update_layout(|l| l.set(w, cfg));
+    }
+
+    fn shot(&mut self, cx: &mut Context<Self>) {
+        let Some(host) = self.host.clone() else { return };
+        let me = cx.entity().downgrade();
+        let (tx, rx) = futures::channel::oneshot::channel();
+        host.screenshot(
+            Box::new(move |path| {
+                let _ = tx.send(path);
+            }),
+            cx,
+        );
+        cx.spawn(async move |_, cx| {
+            let path = rx.await.ok().flatten();
+            me.update(cx, |o, cx| {
+                let (title, body) = match &path {
+                    Some(p) => (crate::t::overlay_shot_saved(), SharedString::from(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
+                    None => (crate::t::overlay_shot_failed(), SharedString::default()),
+                };
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, direct: true, kind: ToastKind::Shot, at: Instant::now() }, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn clip(&mut self, cx: &mut Context<Self>) {
+        let me = cx.entity().downgrade();
+        let saving = crate::capture::save_clip(&self.game.label, &self.game.name);
+        cx.spawn(async move |_, cx| {
+            let saved = saving.await;
+            me.update(cx, |o, cx| {
+                let (title, body, kind) = match saved {
+                    Some((path, secs)) => (crate::t::overlay_clip_saved(), SharedString::from(format!("{} · {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), crate::t::overlay_secs(secs))), ToastKind::Clip),
+                    None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info),
+                };
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, direct: true, kind, at: Instant::now() }, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// How far the open or close has run (0..1), and whether it is the open.
+    pub(crate) fn motion(&self) -> (f32, bool) {
+        let dur = if self.open { 620. } else { 140. };
+        let t = match self.moved_at {
+            Some(at) if !crate::motion::reduced() => (at.elapsed().as_secs_f32() * 1000. / dur).min(1.),
+            _ => 1.,
+        };
+        (t, self.open)
+    }
+
+    /// Mid-close: the hub still draws, fading.
+    pub(crate) fn closing(&self) -> Option<f32> {
+        let (t, open) = self.motion();
+        (!open && t < 1.).then_some(t)
+    }
+
+    /// Seconds since the open began: what each part's entrance is timed from.
+    pub(crate) fn since_open(&self) -> f32 {
+        if crate::motion::reduced() {
+            return 10.;
+        }
+        self.moved_at.map_or(10., |a| a.elapsed().as_secs_f32())
+    }
+}
+
+impl Drop for Overlay {
+    fn drop(&mut self) {
+        crate::capture::stop(&self.game.label);
+    }
+}
+
+impl gpui::Focusable for Overlay {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// A cubic-bezier easing at `t` (CSS's `cubic-bezier(x1, y1, x2, y2)`).
+pub(crate) fn ease(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    crate::kit::bezier(x1, y1, x2, y2)(t.clamp(0., 1.))
+}
+
+/// An entrance's progress `elapsed` seconds in, after `delay`, over `dur`.
+pub(crate) fn phase(elapsed: f32, delay: f32, dur: f32) -> f32 {
+    ((elapsed - delay) / dur).clamp(0., 1.)
+}
+
+impl Render for Overlay {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.area = window.viewport_size();
+        let tier = Tier::of(self.area);
+        let on = self.on_act(cx);
+        let (t, open) = self.motion();
+        if t < 1. {
+            window.request_animation_frame();
+        }
+        let hub = (!self.editing && (open || t < 1.)).then(|| self.hub(tier, &on, window, cx));
+        let hud = self.hud(tier, &on, window, cx);
+        let toggle = on.clone();
+        div()
+            .id("game-overlay")
+            .font_family(crate::theme::INTER)
+            .lang_fonts()
+            .text_color(crate::theme::c(crate::theme::TEXT))
+            .text_size(px(16.))
+            .line_height(px(24.))
+            .track_focus(&self.focus)
+            .key_context("GameOverlay")
+            .on_key_down(move |e, w, cx| {
+                if e.keystroke.key == "escape" {
+                    toggle(Act::Close, w, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .absolute()
+            .inset_0()
+            .size_full()
+            .children(Some(hud))
+            .children(hub)
+            .into_any_element()
+    }
+}
+
+/// Glass: the overlay's panels. Matte smoke with a thin light edge; it reads over any game.
+pub(crate) fn glass(d: gpui::Div, radius: f32) -> gpui::Div {
+    use crate::theme::{ca, white_a};
+    d.rounded(px(radius))
+        .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 0.86), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.92), 1.)))
+        .border_1()
+        .border_color(white_a(0.085))
+        .shadow(vec![
+            gpui::BoxShadow { color: white_a(0.09), offset: gpui::point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true },
+            gpui::BoxShadow { color: ca(0, 0, 0, 0.5), offset: gpui::point(px(0.), px(28.)), blur_radius: px(70.), spread_radius: px(0.), inset: false },
+        ])
+}
+
+/// A section label, as the Community sidebar draws its Categories.
+pub(crate) fn label(text: impl AsRef<str>) -> gpui::Div {
+    crate::kit::spaced_cut(text.as_ref().to_uppercase(), 0.99)
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_size(px(11.))
+        .line_height(px(24.))
+        .text_color(crate::theme::c(0x8a8a8a))
+}
+
+/// A keycap, as the hints draw them.
+pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
+    use crate::theme::{c, white_a};
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_w(px(26.))
+        .h(px(24.))
+        .px(px(7.))
+        .rounded(px(7.))
+        .bg(white_a(0.1))
+        .text_size(px(12.))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(c(crate::theme::TEXT))
+        .child(label.into())
+}
+
+/// The hotkey as keycaps.
+pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
+    hotkey().caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
+}

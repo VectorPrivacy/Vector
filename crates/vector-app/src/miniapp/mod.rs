@@ -20,6 +20,9 @@ pub use xdc::{imported, ImportFilter};
 #[cfg(target_os = "linux")]
 mod wire;
 
+#[cfg(target_os = "linux")]
+pub mod overlay;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 

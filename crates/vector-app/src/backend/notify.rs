@@ -15,6 +15,13 @@ use vector_media::services::{NotificationData, strip_content_for_preview};
 
 static FOCUSED: AtomicBool = AtomicBool::new(true);
 
+/// A game overlay is up: notices go to it rather than the system's banners, which a game hides.
+static GAME_OVERLAY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_game_overlay(on: bool) {
+    GAME_OVERLAY.store(on, Ordering::Relaxed);
+}
+
 static PINNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// The open chat shows its newest message: only then has an arrival been seen.
@@ -131,11 +138,29 @@ fn hide(data: &mut NotificationData, privacy: notify::ContentPrivacy) {
 }
 
 /// The desktop notifier's path, applying privacy here: it would apply it again in English.
-fn show(mut data: NotificationData) {
-    if dnd() {
+fn show(data: NotificationData) {
+    let direct = matches!(data.notification_type, vector_media::services::notification_service::NotificationType::DirectMessage);
+    show_as(data, direct)
+}
+
+/// `direct`: a DM or a mention, which the game overlay shows even under Do Not Disturb.
+fn show_as(mut data: NotificationData, direct: bool) {
+    if FOCUSED.load(Ordering::Relaxed) {
         return;
     }
-    if FOCUSED.load(Ordering::Relaxed) {
+    if GAME_OVERLAY.load(Ordering::Relaxed) {
+        hide(&mut data, notify::ContentPrivacy::load());
+        let npub = data.sender_npub.clone().or_else(|| data.chat_id.clone().filter(|_| direct && data.group_name.is_none()));
+        super::emit(
+            "overlay_toast",
+            json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "npub": npub, "direct": direct }),
+        );
+        if !dnd() || direct {
+            ring();
+        }
+        return;
+    }
+    if dnd() {
         return;
     }
     ready();
@@ -385,11 +410,12 @@ pub async fn community(chat_id: &str, msg: &Message) {
         .ok()
         .flatten()
         .and_then(|icon| super::images::cached_avatar(&icon.url));
-    show(
+    show_as(
         NotificationData::community_message(sender, community_name, content, avatar, icon, chat_id.to_string())
             .with_message_id(msg.id.clone())
             .with_sender(sender_npub.to_string())
             .with_expiry(msg.expiration),
+        class != MessageClass::Normal,
     );
 }
 
