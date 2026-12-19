@@ -94,9 +94,16 @@ pub enum Activity {
         /// `H(instance topic, e)`: a viewer who holds the instance matches it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         loc: Option<String>,
-        /// `members` or `public`; absent is not joinable.
+        /// `members` or `public` for a Mini App, `steam` for Steam's own Join (needs `sid`);
+        /// absent is not joinable.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         join: Option<String>,
+        /// A Steam game, by AppID: viewers name it, draw it and link it from this number alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        steam: Option<u32>,
+        /// The player's SteamID64, only when they chose to be joinable on Steam.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sid: Option<String>,
     },
     Listening {
         title: String,
@@ -137,14 +144,21 @@ impl Activity {
     /// Plain text only: control characters and line breaks out, each field capped.
     pub fn sanitized(mut self) -> Option<Activity> {
         match &mut self {
-            Activity::Playing { name, app, store, details, state, start, end, party, loc, join } => {
+            Activity::Playing { name, app, store, details, state, start, end, party, loc, join, steam, sid } => {
                 *name = clean(name, TEXT_CAP);
                 *details = details.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
                 *state = state.as_deref().map(|s| clean(s, TEXT_CAP)).filter(|s| !s.is_empty());
                 *app = app.as_deref().map(|s| clean(s, 80));
                 *store = store.as_deref().map(|s| clean(s, 80)).filter(|s| !s.is_empty());
                 *loc = loc.as_deref().map(|s| clean(s, 64));
-                if !matches!(join.as_deref(), Some("members" | "public")) {
+                *steam = steam.filter(|a| super::steam::app_ok(*a));
+                *sid = sid.as_deref().and_then(super::steam::sid_ok).filter(|_| steam.is_some());
+                let joinable = match join.as_deref() {
+                    Some("members" | "public") => steam.is_none(),
+                    Some("steam") => sid.is_some(),
+                    _ => false,
+                };
+                if !joinable {
                     *join = None;
                 }
                 *party = party.filter(|[n, max]| (1..=MAX_PARTY).contains(max) && n <= max);
@@ -599,6 +613,8 @@ mod tests {
                 party: Some([2, 4]),
                 loc: None,
                 join: Some("members".into()),
+                steam: None,
+                sid: None,
             }],
             ..Default::default()
         };
@@ -625,6 +641,8 @@ mod tests {
             party: None,
             loc: None,
             join: Some("everyone".into()),
+            steam: None,
+            sid: None,
         }
         .sanitized()
         .unwrap();

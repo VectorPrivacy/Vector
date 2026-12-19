@@ -117,6 +117,9 @@ pub struct Config {
     /// Keep which kind of device this is (desktop, phone, web) out of every slot.
     #[serde(default)]
     pub hide_device: bool,
+    /// Send this account's SteamID with a Steam game, so friends there can Join through Steam.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steam_profile: bool,
 }
 
 impl Config {

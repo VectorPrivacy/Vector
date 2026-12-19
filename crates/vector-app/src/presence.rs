@@ -425,18 +425,37 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     };
     let glyph = |path: &'static str| gpui::svg().path(path).size(px(ICON * 0.5)).text_color(crate::theme::white_a(0.55)).into_any_element();
     let mut lines = div().flex_1().min_w_0().flex().flex_col().gap(px(1.));
-    let icon;
+    let mut icon;
     if let Some(Activity::Playing { name, details, state, party, .. }) = view.act.iter().find(|a| matches!(a, Activity::Playing { .. })) {
         let game = store_game(store, view);
+        let steam = steam_game(view);
         let held = view.act.iter().find_map(|a| match a {
             Activity::Playing { app: Some(app), .. } => local_icon(app),
             _ => None,
         });
-        icon = match game.as_ref().and_then(|g| g.icon.clone()).or(held) {
+        let pic = game.as_ref().and_then(|g| g.icon.clone()).or(held).or_else(|| steam.as_ref().and_then(|s| s.tile.clone().or_else(|| s.icon.clone())));
+        icon = match pic {
             Some(p) => tile(gpui::StyledImage::object_fit(crate::pic::img(p).size_full(), gpui::ObjectFit::Cover).into_any_element()),
             None => tile(glyph("icons/gamepad.svg")),
         };
-        let title = game.map(|g| g.name).unwrap_or_else(|| name.clone());
+        // A Steam game wears Steam's mark on the tile's corner.
+        if steam.is_some() {
+            let badge = ICON * 0.36;
+            icon = div().relative().flex_shrink_0().child(icon).child(
+                div()
+                    .absolute()
+                    .right(px(-badge * 0.22))
+                    .bottom(px(-badge * 0.22))
+                    .size(px(badge))
+                    .rounded_full()
+                    .bg(c(bg))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(gpui::svg().path("ui/steam.svg").size(px(badge * 0.78)).text_color(c(0xffffff))),
+            );
+        }
+        let title = game.map(|g| g.name).or_else(|| steam.map(|s| s.name)).unwrap_or_else(|| name.clone());
         lines = lines.child(marquee("rp-title", title, 13.5, gpui::FontWeight::SEMIBOLD, c(0xffffff), text_w, bg));
         lines = lines.children(details.clone().map(|d| div().text_size(px(12.5)).line_height(px(16.)).text_color(soft).child(d)));
         lines = lines.children(state.clone().map(|s| div().text_size(px(12.)).line_height(px(16.)).text_color(dim).child(s)));
@@ -566,7 +585,12 @@ fn remote_cover(url: &str) -> Option<std::path::PathBuf> {
         m.insert(url.to_string(), None);
         let url = url.to_string();
         let _ = crate::backend::run(async move {
-            if let Ok(path) = crate::backend::images::music_cover(&url).await {
+            let fetched = if vector_core::presence::steam::art_ok(&url) {
+                crate::backend::images::steam_art(&url).await
+            } else {
+                crate::backend::images::music_cover(&url).await
+            };
+            if let Ok(path) = fetched {
                 vector_core::emit_event("presence_cover", &serde_json::json!({ "url": url, "path": path }));
             }
         });
@@ -741,6 +765,93 @@ impl Icon {
     }
 }
 
+/// A Steam game someone is playing, named and drawn from its AppID by this viewer alone: the
+/// store's name, and pictures from this computer's Steam when it has the game, else Steam's CDN.
+pub struct SteamGame {
+    pub app: u32,
+    pub name: String,
+    /// The 32 px icon, for lines and lists.
+    pub icon: Option<std::path::PathBuf>,
+    /// Larger art for the Rich Presence tile.
+    pub tile: Option<std::path::PathBuf>,
+    /// Their SteamID, when they let friends join through Steam.
+    pub sid: Option<String>,
+}
+
+thread_local! {
+    /// Steam's own pictures on this computer, by AppID: looked up once.
+    static LOCAL_ART: RefCell<std::collections::HashMap<u32, (Option<std::path::PathBuf>, Option<std::path::PathBuf>)>> = RefCell::default();
+}
+
+fn local_steam_art(app: u32) -> (Option<std::path::PathBuf>, Option<std::path::PathBuf>) {
+    use vector_core::presence::steam::Art;
+    LOCAL_ART.with(|m| {
+        m.borrow_mut()
+            .entry(app)
+            .or_insert_with(|| {
+                let get = |k| crate::steam::local_art(app, k);
+                (get(Art::Icon), get(Art::Portrait).or_else(|| get(Art::Header)))
+            })
+            .clone()
+    })
+}
+
+pub fn steam_game(view: &View) -> Option<SteamGame> {
+    let (app, sent, sid, join) = view.act.iter().find_map(|a| match a {
+        Activity::Playing { steam: Some(app), name, sid, join, .. } => Some((*app, name, sid, join)),
+        _ => None,
+    })?;
+    let info = crate::backend::steamapps::info(app);
+    let (local_icon, local_tile) = local_steam_art(app);
+    let remote = |url: Option<&String>| url.and_then(|u| remote_cover(u));
+    let icon = local_icon.or_else(|| remote(info.as_ref().and_then(|i| i.icon.as_ref())));
+    let tile = local_tile.or_else(|| remote(info.as_ref().and_then(|i| i.portrait.as_ref().or(i.header.as_ref()))));
+    Some(SteamGame {
+        app,
+        name: info.map(|i| i.name).unwrap_or_else(|| sent.clone()),
+        icon,
+        tile,
+        sid: sid.clone().filter(|_| join.as_deref() == Some("steam")),
+    })
+}
+
+/// "View on Steam": in the Steam client when it's installed here, else the store's web page.
+pub fn steam_store_link(app: u32) -> String {
+    use vector_core::presence::steam;
+    if crate::steam::root().is_some() { steam::store_uri(app) } else { steam::store_url(app) }
+}
+
+/// "Join on Steam": their profile in this computer's Steam client, where Steam's own Join is.
+pub fn steam_join_link(game: &SteamGame) -> Option<String> {
+    crate::steam::root()?;
+    vector_core::presence::steam::profile_uri(game.sid.as_deref()?)
+}
+
+pub fn view_on_steam_button(id: &'static str) -> gpui::Stateful<Div> {
+    quiet_button(id, t::presence_view_on_steam())
+}
+
+pub fn join_on_steam_button(id: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .mt(px(6.))
+        .h(px(26.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .rounded(px(6.))
+        .text_size(px(12.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .bg(c(ONLINE))
+        .text_color(c(0xffffff))
+        .cursor_pointer()
+        .hover(|d| d.opacity(0.85))
+        .child(gpui::svg().path("ui/steam.svg").size(px(13.)).flex_shrink_0().text_color(c(0xffffff)))
+        .child(t::presence_join_on_steam())
+}
+
 /// An App Store game someone is playing, as this viewer's own catalogue lists it.
 pub struct StoreGame {
     pub id: String,
@@ -774,6 +885,10 @@ pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
     for a in &view.act {
         if let Activity::Playing { name, .. } = a {
             if let Some(game) = store_game(store, view) {
+                let icon = game.icon.map(Icon::Pic).unwrap_or(Icon::Svg("icons/gamepad.svg"));
+                return Some((icon, t::presence_playing(&game.name).to_string()));
+            }
+            if let Some(game) = steam_game(view) {
                 let icon = game.icon.map(Icon::Pic).unwrap_or(Icon::Svg("icons/gamepad.svg"));
                 return Some((icon, t::presence_playing(&game.name).to_string()));
             }
@@ -987,6 +1102,7 @@ pub fn demo(store: &mut Store) {
         let i = match only.as_str() {
             "game" | "away-game" => 0,
             "music" => 3,
+            "steam" => 6,
             _ => i,
         };
         let st = match i % 5 {
@@ -1008,6 +1124,23 @@ pub fn demo(store: &mut Store) {
                 party: Some([2, 4]),
                 loc: Some("demo".into()), // i18n-exempt: fixture data
                 join: Some("members".into()), // i18n-exempt: fixture data
+                steam: None,
+                sid: None,
+            }],
+            // `VECTOR_PRESENCE=steam`: a Steam game; `VECTOR_PRESENCE_STEAM=<appid>` picks it.
+            6 => vec![Activity::Playing {
+                name: field(&game, 0, "Barony"), // i18n-exempt: fixture data
+                app: None,
+                store: None,
+                details: None,
+                state: None,
+                start: Some(now - 1_254_000),
+                end: None,
+                party: None,
+                loc: None,
+                join: Some("steam".into()), // i18n-exempt: fixture data
+                steam: Some(std::env::var("VECTOR_PRESENCE_STEAM").ok().and_then(|v| v.parse().ok()).unwrap_or(371_970)),
+                sid: vector_core::presence::steam::sid_of_account(1),
             }],
             3 => vec![Activity::Listening {
                 title: field(&track, 0, "Midnight City (Extended Version, Remastered for the Anniversary Edition)"), // i18n-exempt: fixture data
@@ -1076,6 +1209,8 @@ mod tests {
             party: None,
             loc: None,
             join: None,
+            steam: None,
+            sid: None,
         };
         let view = |act: Vec<Activity>, call: bool| View { known: true, st: Some(St::Online), act, call, ..Default::default() };
         assert!(super::track(&view(vec![song.clone()], false)).is_some());

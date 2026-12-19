@@ -99,6 +99,8 @@ fn publish(open: &[Entry]) {
                 loc: None,
                 // Public lobbies hand out the session keys: until the player agrees, members only.
                 join: r.joinable.map(|j| if j == "public" && e.public { j } else { "members".to_string() }),
+                steam: None,
+                sid: None,
             },
             topic: e.topic.clone(),
             app_id: e.app_id.clone(),

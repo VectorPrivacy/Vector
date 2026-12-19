@@ -68,6 +68,7 @@ pub mod voice;
 pub mod messaging;
 pub mod mic;
 pub mod musicrefs;
+pub mod steamapps;
 pub mod network;
 pub mod notify;
 pub mod packs;

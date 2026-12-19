@@ -19,6 +19,7 @@ pub mod music;
 pub mod publish;
 pub mod reseed;
 pub mod siblings;
+pub mod steam;
 pub mod store;
 pub mod watch;
 pub mod wire;
@@ -411,15 +412,37 @@ pub fn on_own_app_data(npub: &str, content: &str) -> bool {
     true
 }
 
-/// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
-pub fn set_playing(playing: Option<publish::Playing>) {
-    let _rt = on_backend("set_playing");
+/// The games this device reports: [Mini App, detected outside Vector]. Device facts, kept across
+/// account swaps so a new session starts with what is already running.
+static GAMES: Mutex<[Option<publish::Playing>; 2]> = Mutex::new([None, None]);
+
+/// The game shown: a Mini App in focus outranks a game detected outside Vector.
+pub(crate) fn current_game() -> Option<publish::Playing> {
+    let g = GAMES.lock().unwrap_or_else(|e| e.into_inner());
+    g[0].clone().or_else(|| g[1].clone())
+}
+
+fn set_game(slot: usize, playing: Option<publish::Playing>) {
     // Capped here as viewers cap it: an app's oversized text must not cost the slot.
     let playing = playing.and_then(|mut p| {
         p.activity = p.activity.sanitized()?;
         Some(p)
     });
-    publish::update(|i| i.playing = playing);
+    GAMES.lock().unwrap_or_else(|e| e.into_inner())[slot] = playing;
+    let shown = current_game();
+    publish::update(|i| i.playing = shown);
+}
+
+/// The Mini App in focus, or none. `topic` is its instance's realtime topic, so members can Join.
+pub fn set_playing(playing: Option<publish::Playing>) {
+    let _rt = on_backend("set_playing");
+    set_game(0, playing);
+}
+
+/// A game running outside Vector (Steam, or one the user added), or none.
+pub fn set_external_playing(playing: Option<publish::Playing>) {
+    let _rt = on_backend("set_external_playing");
+    set_game(1, playing);
 }
 
 /// The track a music player reports, or none. Only reported when Listening is on.

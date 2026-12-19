@@ -58,6 +58,8 @@ pub enum Act {
     RemoveRole(String),
     /// Join the game they're playing, in an instance this device holds.
     Join(String),
+    /// A Steam link built here from their AppID or SteamID: the client, or the store's page.
+    Steam(String),
     /// Join the voice channel they're in: (community, channel).
     JoinVoice(String, String),
     /// An App Store game's page.
@@ -578,13 +580,23 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
     };
     // "Playing …" above, then the Rich Presence card with everything else, Join included.
     let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open))?;
-    let join = crate::presence::joinable(v).map(|full| {
-        let npub = store.presence.iter().find(|(_, w)| std::ptr::eq(*w, v)).map(|(n, _)| n.clone()).unwrap_or_default();
-        let button = crate::presence::join_button("mp-join", full).w_full();
-        if full { button } else { button.on_click(click(on, Act::Join(npub))) }.into_any_element()
-    });
+    let steam = crate::presence::steam_game(v);
+    let join = crate::presence::joinable(v)
+        .map(|full| {
+            let npub = store.presence.iter().find(|(_, w)| std::ptr::eq(*w, v)).map(|(n, _)| n.clone()).unwrap_or_default();
+            let button = crate::presence::join_button("mp-join", full).w_full();
+            if full { button } else { button.on_click(click(on, Act::Join(npub))) }.into_any_element()
+        })
+        .or_else(|| {
+            let link = crate::presence::steam_join_link(steam.as_ref()?)?;
+            Some(crate::presence::join_on_steam_button("mp-join-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+        });
     let view_game = crate::presence::store_game(store, v)
         .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
+        .or_else(|| {
+            let link = crate::presence::steam_store_link(steam.as_ref()?.app);
+            Some(crate::presence::view_on_steam_button("mp-view-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+        })
         .or_else(|| {
             if let Some((msg, chat)) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f)) {
                 return Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element());
