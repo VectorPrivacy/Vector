@@ -14,6 +14,10 @@ use vector_core::calls::h264::Encoder;
 use vector_core::calls::i420;
 use vector_core::calls::wire::VideoKind;
 
+#[cfg(target_os = "macos")]
+#[path = "vt_enc.rs"]
+mod vt_enc;
+
 /// A keyframe this often: a clip can start at most this far before the asked length.
 const GOP_SECS: f32 = 2.;
 
@@ -172,11 +176,61 @@ fn fit(w: usize, h: usize, max: (u32, u32)) -> (usize, usize) {
     (((w as f32 * k) as usize) & !1, ((h as f32 * k) as usize) & !1)
 }
 
+/// The encoder a ring is fed by: the platform's hardware one where there is one, else OpenH264.
+enum Enc {
+    Soft { e: Encoder, full: Vec<u8>, scaled: Vec<u8>, scaler: i420::Scaler },
+    #[cfg(target_os = "macos")]
+    Hard(vt_enc::Encoder),
+}
+
+impl Enc {
+    fn open(to: (usize, usize), spec: &Spec) -> Option<Enc> {
+        #[cfg(target_os = "macos")]
+        if let Some(e) = vt_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
+            return Some(Enc::Hard(e));
+        }
+        let e = Encoder::new(VideoKind::Screen, to, spec.kbps, spec.fps).ok()?;
+        Some(Enc::Soft { e, full: Vec::new(), scaled: Vec::new(), scaler: i420::Scaler::default() })
+    }
+
+    fn size(&self) -> (usize, usize) {
+        match self {
+            Enc::Soft { e, .. } => e.size(),
+            #[cfg(target_os = "macos")]
+            Enc::Hard(e) => e.size(),
+        }
+    }
+
+    /// One picture's access unit into `out`; whether it is a keyframe, None when nothing came out.
+    fn encode(&mut self, bgra: Vec<u8>, (w, h, stride): (usize, usize, usize), at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<bool> {
+        match self {
+            Enc::Soft { e, full, scaled, scaler } => {
+                full.resize(i420::len(w, h), 0);
+                if !i420::from_rgb(&bgra, w, h, stride, 4, true, full) {
+                    return None;
+                }
+                drop(bgra);
+                let to = e.size();
+                let pic: &[u8] = if to == (w, h) {
+                    full
+                } else {
+                    scaled.resize(i420::len(to.0, to.1), 0);
+                    scaler.scale(full, (w, h), scaled, to);
+                    scaled
+                };
+                if key {
+                    e.force_key();
+                }
+                e.encode(pic, at_us, out).ok().flatten()
+            }
+            #[cfg(target_os = "macos")]
+            Enc::Hard(e) => e.encode(bgra, w, h, stride, at_us, key, out),
+        }
+    }
+}
+
 fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, mut spec: Spec) {
-    let mut enc: Option<Encoder> = None;
-    let mut full = Vec::new();
-    let mut scaled = Vec::new();
-    let mut scaler = i420::Scaler::default();
+    let mut enc: Option<Enc> = None;
     let mut next_key = 0u64;
     let mut out = Vec::new();
     while let Ok(msg) = rx.recv() {
@@ -200,37 +254,23 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, mut spec: Spec) {
         if w2 < 16 || h2 < 16 {
             continue;
         }
-        full.resize(i420::len(w2, h2), 0);
-        if !i420::from_rgb(&bgra, w2, h2, stride, 4, true, &mut full) {
-            continue;
-        }
-        drop(bgra);
         let to = fit(w2, h2, spec.max);
         if enc.as_ref().is_none_or(|e| e.size() != to) {
-            match Encoder::new(VideoKind::Screen, to, spec.kbps, spec.fps) {
-                Ok(e) => enc = Some(e),
-                Err(_) => continue,
-            }
+            let Some(e) = Enc::open(to, &spec) else { continue };
+            enc = Some(e);
             if let Ok(mut r) = ring.lock() {
                 r.clear();
                 r.size = to;
             }
             next_key = 0;
         }
-        let pic: &[u8] = if to == (w2, h2) {
-            &full
-        } else {
-            scaled.resize(i420::len(to.0, to.1), 0);
-            scaler.scale(&full, (w2, h2), &mut scaled, to);
-            &scaled
-        };
         let Some(e) = enc.as_mut() else { continue };
-        if at_us >= next_key {
-            e.force_key();
+        let key = at_us >= next_key;
+        if key {
             next_key = at_us + (GOP_SECS * 1e6) as u64;
         }
         out.clear();
-        if let Ok(Some(key)) = e.encode(pic, at_us, &mut out)
+        if let Some(key) = e.encode(bgra, (w2, h2, stride), at_us, key, &mut out)
             && let Ok(mut r) = ring.lock()
         {
             // A ring must open on a keyframe.
@@ -460,6 +500,21 @@ mod tests {
         let span = r.frames.back().unwrap().at_us - r.frames.front().unwrap().at_us;
         assert!(span >= 3_000_000 && span < 3_000_000 + 2_100_000, "span {span}");
         assert_eq!(r.bytes, r.frames.len() * 10);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mac_encodes_in_videotoolbox_with_parameter_sets_on_keys() {
+        let spec = Spec { secs: 5, max: (320, 240), fps: 30, kbps: 600 };
+        let mut e = Enc::open((320, 240), &spec).expect("an encoder");
+        assert!(matches!(e, Enc::Hard(_)));
+        let mut out = Vec::new();
+        let key = e.encode(picture(320, 240, 0), (320, 240, 320 * 4), 0, true, &mut out);
+        assert_eq!(key, Some(true));
+        let kinds: Vec<u8> = nals(&out).iter().map(|n| n[0] & 0x1f).collect();
+        assert!(kinds.starts_with(&[7, 8]) && kinds.contains(&5), "SPS, PPS, then the IDR: {kinds:?}");
+        out.clear();
+        assert_eq!(e.encode(picture(320, 240, 1), (320, 240, 320 * 4), 33_333, false, &mut out), Some(false));
     }
 
     #[test]
