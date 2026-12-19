@@ -882,7 +882,7 @@ mod search_ops;
 #[path = "ui_msgmenu.rs"]
 mod msgmenu_ops;
 #[path = "ui_translate.rs"]
-mod translate_ops;
+pub(crate) mod translate_ops;
 #[path = "ui_timeouts.rs"]
 mod timeouts_ops;
 #[path = "ui_secretguard.rs"]
@@ -8325,9 +8325,6 @@ impl Render for VectorApp {
         }
         #[cfg(target_family = "wasm")]
         self.mirror_place();
-        if std::mem::take(&mut self.translate_auto_due) {
-            self.translate_auto_scan(None, cx);
-        }
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
         let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
@@ -8661,9 +8658,19 @@ impl VectorApp {
                 me.update(cx, |app, cx| app.each_draw(window, cx)).ok();
             });
             // A reused root skips its own pump: eases built at layout still ask for frames.
-            window.after_each_prepaint(|window, _| {
+            // Auto Translate reads the rows on screen once the timeline has laid them out:
+            // before layout, a list following its tail places them past the end.
+            let me = cx.entity().downgrade();
+            window.after_each_prepaint(move |window, cx| {
                 if kit::easing() {
                     window.request_refresh_frame();
+                }
+                let due = me.update(cx, |app, _| std::mem::take(&mut app.translate_auto_due)).unwrap_or(false);
+                if due {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        me.update(cx, |app, cx| app.translate_auto_scan(None, cx)).ok();
+                    });
                 }
             });
             window.cache_root(true);
@@ -12462,6 +12469,9 @@ impl VectorApp {
                         id.map(|id| ctx.translations.rev(id)).hash(&mut h);
                         id.map(|id| (ctx.forum.counts.get(id), ctx.forum.tree.as_ref().map(|t| t.depth.get(id)))).hash(&mut h);
                         if let Some(m) = chat.messages.get(*index) {
+                            if !m.replied_to.is_empty() {
+                                ctx.translations.rev(&m.replied_to).hash(&mut h);
+                            }
                             for a in &m.attachments {
                                 ctx.translations.rev(&crate::translation::voice_key(&a.id)).hash(&mut h);
                             }
@@ -12808,6 +12818,7 @@ impl VectorApp {
             _ => lock,
         };
         let hide_composer = matches!(forum_mode, Some(forum_ops::Mode::Feed));
+        let reply_shown = self.reply_mode_shown();
 
         let drawer_open = self.pins.open && self.pins.button(&id).is_some();
         let drawer = self
@@ -12933,7 +12944,7 @@ impl VectorApp {
             .children(forum_edit)
             .children((!hide_composer).then(|| composer(
                 self.input.clone(),
-                &self.mode,
+                reply_shown.as_ref().unwrap_or(&self.mode),
                 staged_tray,
                 self.composer_picker(window),
                 {

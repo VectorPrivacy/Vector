@@ -23,6 +23,7 @@ pub enum ArgType {
     User,
     Choice,
     Color,
+    Language,
 }
 
 #[derive(Clone, Debug)]
@@ -42,6 +43,7 @@ pub enum Builtin {
     Time,
     Face(&'static str),
     Coinflip,
+    Translate,
 }
 
 #[derive(Clone, Debug)]
@@ -125,6 +127,16 @@ pub fn system_commands(effects: bool) -> Vec<Cmd> {
     ));
     out.push(sys("unflip", t::command_face("┬─┬ノ( º _ ºノ)").into(), vec![message()], Builtin::Face("┬─┬ノ( º _ ºノ)"), &[]));
     out.push(sys("coinflip", t::command_coinflip().into(), Vec::new(), Builtin::Coinflip, &[]));
+    out.push(sys(
+        "translate",
+        t::command_translate().into(),
+        vec![
+            arg("language", ArgType::Language, true, t::command_translate_language().into()),
+            arg("text", ArgType::String, true, t::command_translate_text().into()),
+        ],
+        Builtin::Translate,
+        &["tr"],
+    ));
     out
 }
 
@@ -247,7 +259,7 @@ pub fn arg_error(a: &Arg, v: &str) -> Option<SharedString> {
         ArgType::User => (!v.starts_with("npub1") || v.len() > 70).then(|| t::command_arg_user(n)),
         ArgType::Choice => (!a.choices.iter().any(|c| c == v)).then(|| t::command_arg_choice(a.choices.join(", "), n)),
         ArgType::Color => vector_core::text_color::hex(v).is_none().then(|| t::command_arg_colour(textcolor::color_word(), n)),
-        ArgType::String => None,
+        ArgType::String | ArgType::Language => None,
     };
     bad
 }
@@ -282,6 +294,8 @@ pub enum Route {
     Bot(String),
     /// A bot's private command, sent to it alone with its arguments by name.
     Private { bot: String, name: String, args: Vec<(String, String)> },
+    /// `/translate`: the text, translated into `to`, back in the composer to edit before sending.
+    Translate { to: &'static str, text: String },
 }
 
 pub struct Row {
@@ -302,7 +316,8 @@ pub struct Hint {
     pub cmd: Cmd,
     pub current: usize,
     pub preview: Option<Vec<Hsla>>,
-    pub choices: Vec<(String, Option<Hsla>)>,
+    /// What a pick inserts, its swatch, and its label when that isn't the value.
+    pub choices: Vec<(String, Option<Hsla>, Option<String>)>,
 }
 
 pub enum View {
@@ -357,6 +372,8 @@ pub struct Ctx<'a> {
     pub snapshot: Option<&'a Snapshot>,
     pub loading: bool,
     pub effects: bool,
+    /// The languages `/translate` writes in.
+    pub languages: &'a [&'static str],
     pub bot_name: &'a dyn Fn(&str) -> (SharedString, Option<std::path::PathBuf>),
 }
 
@@ -430,7 +447,7 @@ impl Picker {
         let name = &text[1..end];
         match self.resolve(ctx, name) {
             Some(c) if c.builtin == Some(Builtin::Time) => self.close(),
-            Some(c) if self.suppressed.as_deref() != Some(text) => self.hint(c, &text[end..]),
+            Some(c) if self.suppressed.as_deref() != Some(text) => self.hint(c, &text[end..], ctx.languages),
             _ => self.close(),
         }
     }
@@ -498,7 +515,7 @@ impl Picker {
         self.view = Some(View::List { sections, active: self.active, count });
     }
 
-    fn hint(&mut self, cmd: Cmd, rest: &str) {
+    fn hint(&mut self, cmd: Cmd, rest: &str, languages: &[&'static str]) {
         let mut filled = 0;
         let mut cursor = 0;
         let mut partial = String::new();
@@ -523,8 +540,12 @@ impl Picker {
             textcolor::effect_preview(&cmd.name, &typed)
         });
         let choices = match cmd.args.get(current).map(|a| &a.kind) {
-            Some(ArgType::Choice) => cmd.args[current].choices.iter().map(|c| (c.clone(), None)).collect(),
-            Some(ArgType::Color) => textcolor::color_choices(&partial).into_iter().map(|(n, c)| (n, Some(c))).collect(),
+            Some(ArgType::Choice) => cmd.args[current].choices.iter().map(|c| (c.clone(), None, None)).collect(),
+            Some(ArgType::Color) => textcolor::color_choices(&partial).into_iter().map(|(n, c)| (n, Some(c), None)).collect(),
+            Some(ArgType::Language) => crate::langnames::suggest(&partial, languages, 6)
+                .into_iter()
+                .map(|l| (l.to_string(), None, crate::langnames::english(l).map(str::to_string)))
+                .collect(),
             _ => Vec::new(),
         };
         self.view = Some(View::Hint(Hint { cmd, current, preview: preview.flatten(), choices }));
@@ -626,6 +647,9 @@ impl Picker {
             return if ctx.loading || ctx.snapshot.is_none_or(|s| !s.fresh) { Route::Unsettled } else { Route::Plain };
         };
         let after = &rest[next..];
+        if cmd.builtin == Some(Builtin::Translate) {
+            return self.route_translate(ctx, &cmd, after);
+        }
         if let Some(t) = cmd.builtin.and_then(|b| builtin_text(b, after.trim())) {
             self.bump(&cmd);
             self.armed = None;
@@ -661,6 +685,30 @@ impl Picker {
             return Route::Private { bot: cmd.bot, name: cmd.name, args: parsed };
         }
         Route::Bot(cmd.bot)
+    }
+}
+
+impl Picker {
+    /// `/translate <language> <text>`: everything after the language is the text, as typed.
+    fn route_translate(&mut self, ctx: &Ctx, cmd: &Cmd, after: &str) -> Route {
+        let after = after.trim_start();
+        let (typed, text) = after.split_once(char::is_whitespace).unwrap_or((after, ""));
+        if typed.is_empty() {
+            let missing = t::command_arg_missing("language");
+            return Route::Error(t::command_error(cmd.name.as_str(), missing.as_ref()).into());
+        }
+        let Some(to) = crate::langnames::lookup(typed, ctx.languages) else {
+            return Route::Error(t::command_translate_unknown(typed).into());
+        };
+        let text = text.trim();
+        if text.is_empty() {
+            let missing = t::command_arg_missing("text");
+            return Route::Error(t::command_error(cmd.name.as_str(), missing.as_ref()).into());
+        }
+        self.bump(cmd);
+        self.armed = None;
+        self.close();
+        Route::Translate { to, text: text.to_string() }
     }
 }
 
@@ -963,7 +1011,7 @@ pub fn view(
                 }))
                 .when(!h.choices.is_empty(), |d| {
                     d.child(div().flex().flex_wrap().gap(px(6.)).px(px(12.)).pt(px(2.)).pb(px(8.)).children(
-                        h.choices.iter().map(|(v, color)| {
+                        h.choices.iter().map(|(v, color, label)| {
                             let choose = choose.clone();
                             let value = v.clone();
                             div()
@@ -986,7 +1034,7 @@ pub fn view(
                                     choose(value.clone(), w, cx)
                                 })
                                 .children(color.map(|c| div().size(px(8.)).mr(px(5.)).rounded_full().bg(c)))
-                                .child(v.clone())
+                                .child(label.clone().unwrap_or_else(|| v.clone()))
                         }),
                     ))
                 })
@@ -1002,7 +1050,19 @@ mod tests {
 
     fn ctx<'a>(f: &'a dyn Fn(&str) -> (SharedString, Option<std::path::PathBuf>)) -> Ctx<'a> {
         static EMPTY: Snapshot = Snapshot { bots: 0, commands: Vec::new(), menus: Vec::new(), fresh: true };
-        Ctx { chat: "c", snapshot: Some(&EMPTY), loading: false, effects: true, bot_name: f }
+        Ctx { chat: "c", snapshot: Some(&EMPTY), loading: false, effects: true, languages: &["en", "ja", "zh-Hans"], bot_name: f }
+    }
+
+    #[test]
+    fn routes_translate_into_the_composer() {
+        let f = |_: &str| (SharedString::from(""), None);
+        let ctx = ctx(&f);
+        let mut p = Picker::default();
+        assert_eq!(p.route(&ctx, "/tr jp how are you?"), Route::Translate { to: "ja", text: "how are you?".into() });
+        assert_eq!(p.route(&ctx, "/translate Chinese  \"quoted\" text "), Route::Translate { to: "zh-Hans", text: "\"quoted\" text".into() });
+        assert!(matches!(p.route(&ctx, "/tr klingon hi"), Route::Error(_)));
+        assert!(matches!(p.route(&ctx, "/tr ja"), Route::Error(_)));
+        assert!(matches!(p.route(&ctx, "/tr"), Route::Error(_)));
     }
 
     #[test]
@@ -1028,7 +1088,7 @@ mod tests {
         let stored = Snapshot { bots: 1, ..Default::default() };
         let without = Snapshot { bots: 1, fresh: true, ..Default::default() };
         let with = Snapshot { bots: 1, commands: bot_entry(&spec).unwrap().0, fresh: true, ..Default::default() };
-        let at = |snapshot, loading| Ctx { chat: "c", snapshot, loading, effects: true, bot_name: &f };
+        let at = |snapshot, loading| Ctx { chat: "c", snapshot, loading, effects: true, languages: &[], bot_name: &f };
         assert_eq!(p.route(&at(None, false), "/secret 7"), Route::Unsettled);
         assert_eq!(p.route(&at(Some(&stored), true), "/secret 7"), Route::Unsettled);
         assert_eq!(p.route(&at(Some(&stored), false), "/secret 7"), Route::Unsettled, "only what was stored, the relays still asked");

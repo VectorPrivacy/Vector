@@ -358,6 +358,7 @@ impl Overlay {
             }
             Route::Unsettled => return self.refuse(text, crate::t::command_finding_bots().into(), cx),
             Route::Error(e) => return self.refuse(text, e.into(), cx),
+            Route::Translate { to, text: words } => return self.translate(chat, text, to, words, cx),
         };
         let now = Instant::now();
         let mut files = Vec::new();
@@ -389,6 +390,33 @@ impl Overlay {
     }
 
     /// A send that didn't go: why, said over the game, and the words back in the field.
+    /// `/translate`: the translation takes the draft's place, to edit before sending.
+    fn translate(&mut self, chat: String, draft: String, to: &'static str, words: String, cx: &mut Context<Self>) {
+        let Some(a) = app().and_then(|a| a.upgrade()) else { return };
+        if self.composer.read(cx).text().is_empty() {
+            self.composer.update(cx, |c, cx| c.set_text(&draft, cx));
+        }
+        let writer = a.read(cx).own_writing(&chat);
+        let me = cx.entity().downgrade();
+        let out: crate::ui::translate_ops::DraftOut = Rc::new(move |_, text, note, cx| {
+            me.update(cx, |o, cx| {
+                if o.chat.as_deref() != Some(&*chat) || o.composer.read(cx).text() != draft.as_str() {
+                    return false;
+                }
+                if let Some(text) = text {
+                    o.composer.update(cx, |c, cx| c.set_text(text, cx));
+                }
+                if let Some(note) = note {
+                    o.push_toast(Toast { key: toast_key(), npub: None, title: note.to_string().into(), body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now() }, cx);
+                }
+                cx.notify();
+                true
+            })
+            .unwrap_or(false)
+        });
+        a.update(cx, |a, cx| a.translate_draft(crate::ui::translate_ops::DraftJob { to, words, writer, from: None }, out, cx));
+    }
+
     fn refuse(&mut self, text: String, why: SharedString, cx: &mut Context<Self>) {
         if !text.is_empty() && self.composer.read(cx).text().is_empty() {
             self.composer.update(cx, |c, cx| c.set_text(&text, cx));

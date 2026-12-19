@@ -37,6 +37,7 @@ impl VectorApp {
             snapshot: self.cmd_snaps.get(chat),
             loading: self.cmd_loading.contains(chat),
             effects,
+            languages: crate::backend::translate::targets(),
             bot_name: &face,
         };
         f(picker, &ctx)
@@ -296,6 +297,10 @@ impl VectorApp {
             }
             Route::Error(e) => {
                 self.show_toast(&e, cx);
+                None
+            }
+            Route::Translate { to, text: words } => {
+                self.composer_translate(text.to_string(), to, words, cx);
                 None
             }
         }

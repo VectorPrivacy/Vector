@@ -3,7 +3,7 @@
 
 use gpui::Context;
 
-use super::VectorApp;
+use super::{Mode, VectorApp};
 use crate::backend;
 use crate::data::Row;
 use crate::translation::{Act, Job};
@@ -292,6 +292,17 @@ impl VectorApp {
         (streak, writer)
     }
 
+    /// The reply bar's quote in the parent's translation while that shows on the parent.
+    pub(super) fn reply_mode_shown(&self) -> Option<Mode> {
+        let Mode::Reply { id, name, tags, .. } = &self.mode else { return None };
+        let tr = self.translations.borrow();
+        let t = tr.get(id)?;
+        let store = self.store.borrow();
+        let m = store.chat(self.open.as_deref()?)?.messages.get(*self.msg_index.get(id)?).filter(|m| &m.id == id)?;
+        let text = t.text(&m.content)?;
+        Some(Mode::Reply { id: id.clone(), name: name.clone(), snippet: store.resolve_mentions(text, None), tags: tags.clone() })
+    }
+
     /// The chat's ⋯ Auto Translate: on, it translates what's on screen and what arrives.
     pub(super) fn translate_auto_toggle(&mut self, chat: String, cx: &mut Context<Self>) {
         let on = !backend::translate::auto(&chat);
@@ -497,6 +508,128 @@ impl VectorApp {
             if !going {
                 break;
             }
+        })
+        .detach();
+    }
+}
+
+/// Where a `/translate` lands: `Some(text)` for the composer, and a note to show. It answers
+/// whether the draft is still the one that asked, so a stale result neither lands nor downloads.
+pub(crate) type DraftOut = std::rc::Rc<dyn Fn(&mut VectorApp, Option<&str>, Option<&str>, &mut Context<VectorApp>) -> bool>;
+
+/// A `/translate` on its way: the words, into `to`, read with `writer`.
+#[derive(Clone)]
+pub(crate) struct DraftJob {
+    pub to: &'static str,
+    pub words: String,
+    pub writer: vector_translate::Writer,
+    pub from: Option<String>,
+}
+
+impl VectorApp {
+    /// `/translate` from the main composer: the translation replaces `draft` to edit before
+    /// sending. A draft changed meanwhile is left alone.
+    pub(super) fn composer_translate(&mut self, draft: String, to: &'static str, words: String, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        let writer = self.own_writing(&chat);
+        let out: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
+            let still = app.open.as_deref() == Some(&*chat) && app.input.read(cx).text() == draft.as_str();
+            if !still {
+                return false;
+            }
+            if let Some(text) = text {
+                app.input.update(cx, |i, cx| i.set_text(text, cx));
+                let now = app.input.read(cx).text().to_string();
+                app.update_commands(&now, cx);
+                cx.notify();
+            }
+            if let Some(note) = note {
+                app.show_toast(note, cx);
+            }
+            true
+        });
+        self.translate_draft(DraftJob { to, words, writer, from: None }, out, cx);
+    }
+
+    /// What you write in `chat`, newest first: how detection knows your own language.
+    pub(crate) fn own_writing(&self, chat: &str) -> vector_translate::Writer {
+        const WRITER: usize = 40;
+        let store = self.store.borrow();
+        let mine = store.chat(chat).map(|c| {
+            c.messages.iter().rev().filter(|m| m.mine && !m.content.trim().is_empty()).take(WRITER).map(|m| m.content.clone()).collect()
+        });
+        std::sync::Arc::new(mine.unwrap_or_default())
+    }
+
+    /// Translates a draft on this device, fetching the models it needs first.
+    pub(crate) fn translate_draft(&mut self, job: DraftJob, out: DraftOut, cx: &mut Context<Self>) {
+        let short = |l: &str| crate::langnames::english(l).map_or_else(|| l.to_string(), str::to_string);
+        if job.from.is_none() && !out(self, None, Some(&crate::t::composer_translating(short(job.to))), cx) {
+            return;
+        }
+        let rx = backend::translate::translate(job.words.clone(), job.writer.clone(), true, job.from.clone(), job.to.to_string());
+        cx.spawn(async move |this, cx| {
+            let Ok(outcome) = rx.await else { return };
+            this.update(cx, |app, cx| {
+                use vector_translate::Outcome;
+                let note = |app: &mut Self, s: &str, cx: &mut Context<Self>| {
+                    out(app, None, Some(s), cx);
+                };
+                match outcome {
+                    Outcome::Done { text, .. } => {
+                        out(app, Some(&text), None, cx);
+                    }
+                    Outcome::Same(l) => {
+                        out(app, Some(&job.words), Some(&crate::t::translate_same(short(&l))), cx);
+                    }
+                    // Too short to tell: read it as the app's own language.
+                    Outcome::Unknown if job.from.is_none() => {
+                        let own = crate::langnames::lookup(&vector_i18n::language(), backend::translate::targets()).unwrap_or("en");
+                        if own == job.to {
+                            out(app, Some(&job.words), Some(&crate::t::translate_same(short(own))), cx);
+                            return;
+                        }
+                        app.translate_draft(DraftJob { from: Some(own.to_string()), ..job }, out, cx);
+                    }
+                    Outcome::Unknown => note(app, &crate::t::translate_unknown(), cx),
+                    Outcome::Unsupported(l) => note(app, &crate::t::translate_unsupported(short(&l)), cx),
+                    Outcome::NoTranslation(_) => note(app, &crate::t::translate_no_translation(), cx),
+                    Outcome::Failed(e) => note(app, &crate::t::translate_failed(e.as_str()), cx),
+                    Outcome::Missing { from, need } => {
+                        if app.translate_fetching {
+                            return note(app, &crate::t::composer_translate_busy(), cx);
+                        }
+                        let bytes = crate::media::format_bytes_with(backend::translate::need_bytes(&need) as f64, 0, false);
+                        let pair = from.as_deref().map_or_else(|| short(job.to), |f| format!("{} → {}", short(f), short(job.to))); // i18n-exempt: a language pair
+                        if !out(app, None, Some(&crate::t::composer_translate_fetching(pair, bytes)), cx) {
+                            return;
+                        }
+                        app.translate_fetching = true;
+                        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+                        let rx = backend::run(backend::translate::download(need, progress));
+                        cx.spawn(async move |this, cx| {
+                            let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
+                            this.update(cx, |app, cx| {
+                                app.translate_fetching = false;
+                                let failed = res.as_ref().err().cloned();
+                                let jobs = app.translations.borrow_mut().downloaded(res);
+                                for j in jobs {
+                                    app.translate_job(j, cx);
+                                }
+                                match failed {
+                                    Some(e) => {
+                                        out(app, None, Some(&crate::t::translate_download_failed(e.as_str())), cx);
+                                    }
+                                    None => app.translate_draft(job, out, cx),
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    }
+                }
+            })
+            .ok();
         })
         .detach();
     }
