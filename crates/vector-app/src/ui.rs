@@ -6117,7 +6117,7 @@ impl VectorApp {
             self.reply_swipe = Some(timeline::ReplySwipe::new(id.clone()));
         }
         let Some(swipe) = self.reply_swipe.as_mut().filter(|s| s.id == id) else { return };
-        match swipe.drag.feed(e, |dx| dx < 0.) {
+        match swipe.drag.feed(&crate::pull::logical(e, window), |dx| dx < 0.) {
             Some(crate::pull::Step::Move(dx)) => {
                 let crossings = swipe.crossings();
                 swipe.moved(dx);

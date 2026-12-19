@@ -230,10 +230,11 @@ impl VectorApp {
 
     /// The rail's pull, by the rail itself, the screen's edge or the tab. In a channel's drawer
     /// a sideways pull moves the drawer, so the rail stays as it is.
-    fn rail_scroll(&mut self, e: &gpui::ScrollEvent, cx: &mut Context<Self>) {
+    fn rail_scroll(&mut self, e: &gpui::ScrollEvent, window: &Window, cx: &mut Context<Self>) {
         if self.slim_layer() || self.slim.hidden {
             return;
         }
+        let e = &*pull::logical(e, window);
         // The rail moves by itself, by the screen's edge while folded, and by its tab.
         let (x, y) = (f32::from(e.position.x), f32::from(e.position.y));
         let tab = self.slim.edge_claim.is_some_and(|(top, bottom)| x < 26. && (top..bottom).contains(&y));
@@ -256,6 +257,7 @@ impl VectorApp {
         if !self.slim_layer() {
             return;
         }
+        let e = &*pull::logical(e, window);
         if from_chat && !self.slim.drawer_pull.pulling() && self.composer_box.get().is_some_and(|b| e.position.y >= b.top()) {
             return;
         }
@@ -295,6 +297,7 @@ impl VectorApp {
     /// A pull to the right takes the details sheet away.
     fn sheet_scroll(&mut self, e: &gpui::ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let width = f32::from(window.viewport_size().width);
+        let e = &*pull::logical(e, window);
         let Slim { sheet_pull, sheet_p, .. } = &mut self.slim;
         match sheet_pull.feed(e, |dx| pull::takes(sheet_p, dx).then(|| (sheet_p.stop(), width))) {
             Some(Step::Move(v)) => self.slim.sheet_p.set(v),
@@ -917,7 +920,7 @@ impl VectorApp {
             .flex_1()
             .min_h_0()
             .flex()
-            .on_scroll(cx.listener(|app, e: &gpui::ScrollEvent, _, cx| app.rail_scroll(e, cx)))
+            .on_scroll(cx.listener(|app, e: &gpui::ScrollEvent, window, cx| app.rail_scroll(e, window, cx)))
             .when(rail, |d| {
                 // The rail's room grows with how far out it is, and the rail rides in with that edge.
                 d.child(

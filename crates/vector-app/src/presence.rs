@@ -960,7 +960,8 @@ pub fn demo(store: &mut Store) {
         return;
     }
     let now = store.now_ms();
-    // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere.
+    // `VECTOR_PRESENCE=game` / `music`: everyone shows that card, to look at it anywhere;
+    // `away-game`: that game while Away.
     let only = std::env::var("VECTOR_PRESENCE").unwrap_or_default();
     let game_id = store.fixture_market.first().map(|a| a.id.clone());
     // `VECTOR_PRESENCE_GAME=name|details|state` and `VECTOR_PRESENCE_TRACK=title|artist|album|ms`:
@@ -984,7 +985,7 @@ pub fn demo(store: &mut Store) {
     let npubs: Vec<String> = store.profiles.keys().cloned().collect();
     for (i, npub) in npubs.into_iter().enumerate() {
         let i = match only.as_str() {
-            "game" => 0,
+            "game" | "away-game" => 0,
             "music" => 3,
             _ => i,
         };
@@ -994,6 +995,7 @@ pub fn demo(store: &mut Store) {
             2 => Some(St::Dnd),
             _ => None,
         };
+        let st = if only == "away-game" { Some(St::Idle) } else { st };
         let act = match i % 7 {
             0 => vec![Activity::Playing {
                 name: field(&game, 0, "Chess"), // i18n-exempt: fixture data
