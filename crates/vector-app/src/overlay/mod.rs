@@ -311,16 +311,19 @@ pub(crate) fn key_caps(key: Key) -> Vec<SharedString> {
 }
 
 /// Dev: every overlay sends `text` into `chat` from its composer, as Enter does.
+/// Deferred: dev commands run inside the app's own update, which sending reads.
 pub fn dev_send(chat: String, text: String, cx: &mut App) {
     let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
-    for o in live {
-        let _ = o.update(cx, |o, cx| {
-            if !chat.is_empty() {
-                o.chat = Some(chat.clone());
-            }
-            o.send(text.clone(), cx);
-        });
-    }
+    cx.defer(move |cx| {
+        for o in live {
+            let _ = o.update(cx, |o, cx| {
+                if !chat.is_empty() {
+                    o.chat = Some(chat.clone());
+                }
+                o.send(text.clone(), cx);
+            });
+        }
+    });
 }
 
 /// Hands `toast` to every overlay that is up; false when none is. Delivered once the caller
