@@ -283,6 +283,28 @@ impl VectorApp {
 
     /// A key press while a shortcut is being recorded: Esc cancels, anything else is the chord.
     pub(super) fn record_key(&mut self, k: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
+        let game = self.keys.borrow().recording_game;
+        if let Some(game) = game {
+            if self.settings.is_none() || k.key == "escape" {
+                let mut km = self.keys.borrow_mut();
+                km.recording_game = None;
+                km.notice = None;
+            } else if let Some(hk) = crate::overlay::hotkey_of(k) {
+                let mut km = self.keys.borrow_mut();
+                km.recording_game = None;
+                km.notice = None;
+                drop(km);
+                crate::overlay::set_key(game, Some(hk));
+            } else if let Some(chord) = Chord::of(k) {
+                // A plain key belongs to the game: keep listening for one with a modifier.
+                self.keys.borrow_mut().notice = Some(crate::keybinds::Notice::Refused(chord, crate::keybinds::Refusal::Plain));
+            } else {
+                return true;
+            }
+            crate::pane::notify(&self.panes.settings, cx);
+            cx.notify();
+            return true;
+        }
         let Some(action) = self.keys.borrow().recording else { return false };
         if self.settings.is_none() {
             self.keys.borrow_mut().recording = None;
@@ -310,8 +332,15 @@ impl VectorApp {
             match act {
                 KeyAct::Record(a) => {
                     km.notice = None;
+                    km.recording_game = None;
                     km.recording = if km.recording == Some(a) { None } else { Some(a) };
                 }
+                KeyAct::RecordGame(k) => {
+                    km.notice = None;
+                    km.recording = None;
+                    km.recording_game = if km.recording_game == Some(k) { None } else { Some(k) };
+                }
+                KeyAct::ResetGame(k) => crate::overlay::set_key(k, None),
                 KeyAct::Clear(a) => km.clear(a),
                 KeyAct::Reset(a) => km.reset(a),
                 KeyAct::ResetAll => km.reset_all(),

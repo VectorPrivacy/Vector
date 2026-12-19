@@ -92,3 +92,58 @@ pub fn us_print(code: &str) -> &str {
         c => c,
     }
 }
+
+/// The W3C `code` of a GPUI key name, as a US layout types it; shifted marks name their key.
+pub fn code_of_key(key: &str) -> Option<&'static str> {
+    const MARKS: [(&str, &str); 22] = [
+        ("`", "Backquote"), ("~", "Backquote"), ("-", "Minus"), ("_", "Minus"), ("=", "Equal"), ("+", "Equal"),
+        ("[", "BracketLeft"), ("{", "BracketLeft"), ("]", "BracketRight"), ("}", "BracketRight"), ("\\", "Backslash"),
+        ("|", "Backslash"), (";", "Semicolon"), (":", "Semicolon"), ("'", "Quote"), ("\"", "Quote"), (",", "Comma"),
+        ("<", "Comma"), (".", "Period"), (">", "Period"), ("/", "Slash"), ("?", "Slash"),
+    ];
+    const SHIFTED_DIGITS: &str = ")!@#$%^&*(";
+    const LETTERS: [&str; 26] = [
+        "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM", "KeyN", "KeyO", "KeyP",
+        "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ",
+    ];
+    const DIGITS: [&str; 10] = ["Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
+    const F: [&str; 12] = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
+    if let Some((_, c)) = MARKS.iter().find(|(k, _)| *k == key) {
+        return Some(c);
+    }
+    match key {
+        "tab" => return Some(TAB),
+        "space" => return Some(SPACE),
+        _ => {}
+    }
+    if let Some(n) = key.strip_prefix('f').and_then(|n| n.parse::<usize>().ok()) {
+        return F.get(n.checked_sub(1)?).copied();
+    }
+    let mut chars = key.chars();
+    let (Some(ch), None) = (chars.next(), chars.next()) else { return None };
+    match ch {
+        'a'..='z' => Some(LETTERS[(ch as u8 - b'a') as usize]),
+        'A'..='Z' => Some(LETTERS[(ch as u8 - b'A') as usize]),
+        '0'..='9' => Some(DIGITS[(ch as u8 - b'0') as usize]),
+        _ => SHIFTED_DIGITS.find(ch).map(|i| DIGITS[i]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_names_find_their_physical_key() {
+        assert_eq!(code_of_key("`"), Some(BACKQUOTE));
+        assert_eq!(code_of_key("~"), Some(BACKQUOTE));
+        assert_eq!(code_of_key("o"), Some("KeyO"));
+        assert_eq!(code_of_key("@"), Some("Digit2"));
+        assert_eq!(code_of_key("f10"), Some("F10"));
+        assert_eq!(code_of_key("f13"), None);
+        assert_eq!(code_of_key("escape"), None);
+        for code in ["Backquote", "KeyA", "Digit7", "Slash", "F12"] {
+            assert!(code_of_key(us_print(code).to_lowercase().as_str()).is_some() || code.starts_with('F'), "{code}");
+        }
+    }
+}

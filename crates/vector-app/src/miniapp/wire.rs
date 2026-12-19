@@ -39,8 +39,9 @@ pub enum ToHost {
     /// The game overlay over window `label`: frames arrive in `shm`, and each of `keys` (a W3C
     /// code and the modifiers held with it) is taken before the page can see it.
     Overlay { label: String, shm: String, keys: Vec<(String, u8)> },
-    /// A frame landed in the overlay's shared memory: `size` the whole, `damage` what changed.
-    OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4] },
+    /// A frame landed in the overlay's shared memory: `size` the whole, `damage` what changed,
+    /// `ink` the box holding everything not clear (empty when nothing shows).
+    OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4] },
     /// Open takes all input; closed, only `regions` (the widgets over the game) do.
     OverlayInput { label: String, open: bool, regions: Vec<[i32; 4]> },
     /// Instant replay: `None` stops it and frees its memory.

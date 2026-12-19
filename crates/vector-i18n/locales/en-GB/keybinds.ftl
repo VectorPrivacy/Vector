@@ -21,6 +21,7 @@ keys-replace = Replace
 keys-conflict = { $chord } already belongs to “{ $action }”. Replacing it leaves that action without a shortcut.
 
 keys-refused-plain = A shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it can't get in the way of typing. Esc and the function keys work alone.
+keys-refused-plain-game = An overlay shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it never gets in the way of your game. The function keys work alone.
 
 # $chord is the keys, such as Ctrl + Z.
 keys-refused-reserved = { $chord } is kept for editing text in the message box.
@@ -36,6 +37,10 @@ keys-group-navigation = Navigation
 keys-group-messages = Chat
 keys-group-voice = Voice and Calls
 keys-group-app = App
+keys-group-game = In-Game Overlay
+keys-game-summon = Open or Close the Overlay
+keys-game-clip = Save a Clip of the Last Moments
+keys-game-shot = Take a Screenshot of the Game
 
 ## Actions
 

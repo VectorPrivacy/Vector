@@ -201,6 +201,52 @@ pub fn hotkey() -> layout::Hotkey {
     saved().borrow().hotkey.as_deref().and_then(layout::Hotkey::parse).unwrap_or_default()
 }
 
+/// Sets `key`'s shortcut on this device; `None` puts its default back.
+pub fn set_key(key: Key, to: Option<layout::Hotkey>) {
+    let saved = saved();
+    {
+        let mut s = saved.borrow_mut();
+        let slot = match key {
+            Key::Summon => &mut s.hotkey,
+            Key::Clip => &mut s.clip_key,
+            Key::Shot => &mut s.shot_key,
+        };
+        *slot = to.map(|h| h.as_str());
+    }
+    saved.borrow().save();
+    host::rebind();
+}
+
+/// Whether `key` still has its default shortcut.
+pub fn key_is_default(key: Key) -> bool {
+    let s = saved();
+    let s = s.borrow();
+    match key {
+        Key::Summon => s.hotkey.is_none(),
+        Key::Clip => s.clip_key.is_none(),
+        Key::Shot => s.shot_key.is_none(),
+    }
+}
+
+/// The game shortcuts this build takes, for the Keybinds page, with their labels.
+pub fn game_keys() -> Vec<(Key, SharedString)> {
+    let mut v = vec![(Key::Summon, crate::t::keys_game_summon())];
+    if crate::capture::REPLAY {
+        v.push((Key::Clip, crate::t::keys_game_clip()));
+    }
+    v.push((Key::Shot, crate::t::keys_game_shot()));
+    v
+}
+
+/// A shortcut from a key press on the Keybinds page: a modifier, or a function key alone, so a
+/// game keeps its plain keys.
+pub fn hotkey_of(k: &gpui::Keystroke) -> Option<layout::Hotkey> {
+    let code = keys::code_of_key(&k.key)?;
+    let m = &k.modifiers;
+    let f_key = code.len() <= 3 && code.starts_with('F');
+    (m.shift || m.control || m.alt || m.platform || f_key).then(|| layout::Hotkey { code: code.to_string(), shift: m.shift, ctrl: m.control, alt: m.alt, cmd: m.platform })
+}
+
 /// What a game-side shortcut does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -853,7 +899,6 @@ impl Render for Overlay {
         let hud = self.hud(tier, &on, window, cx);
         let toggle = on.clone();
         div()
-            // Not a modal backdrop: at rest the game under it takes every press the HUD leaves.
             .id("game-overlay-root")
             .font_family(crate::theme::INTER)
             .lang_fonts()
@@ -923,4 +968,21 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
 /// The hotkey as keycaps.
 pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
     hotkey().caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hotkey_of;
+
+    #[test]
+    fn a_game_shortcut_needs_a_modifier_unless_it_is_a_function_key() {
+        fn of(s: &'static str) -> Option<String> {
+            hotkey_of(&gpui::Keystroke::parse(s).unwrap()).map(|h| h.as_str())
+        }
+        assert_eq!(of("shift-`").as_deref(), Some("shift+Backquote"));
+        assert_eq!(of("ctrl-alt-o").as_deref(), Some("ctrl+alt+KeyO"));
+        assert_eq!(of("f9").as_deref(), Some("F9"));
+        assert_eq!(of("a"), None);
+        assert_eq!(of("escape"), None);
+    }
 }
