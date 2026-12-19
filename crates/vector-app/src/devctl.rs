@@ -432,8 +432,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                     for label in labels {
                         crate::capture::configure(&label, &cfg);
                     }
-                })
-                .ok();
+                });
             })
             .detach();
         }
@@ -451,7 +450,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             cx.spawn(async move |_, cx| {
                 let labels = crate::miniapp::open_labels().await;
                 for label in labels {
-                    let Ok(rx) = cx.update(|_| crate::miniapp::overlay::save_clip(&label, &path)) else { return };
+                    let rx = cx.update(|_| crate::miniapp::overlay::save_clip(&label, &path));
                     eprintln!("clipto {label}: {:?}", rx.await);
                 }
             })
