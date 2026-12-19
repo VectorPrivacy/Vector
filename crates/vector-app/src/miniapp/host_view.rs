@@ -70,11 +70,13 @@ struct Page {
     _context: Option<WebContext>,
     farewell: String,
     leaving: Cell<bool>,
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     laid: Cell<(f32, f32)>,
     /// Drawn over the page, which shows through the window's drawing below it.
     #[cfg(target_os = "macos")]
     overlay: Option<gpui::Entity<crate::overlay::Overlay>>,
+    /// The page is a native view under the drawing; a player's sits over it and is sized here.
+    #[cfg(target_os = "macos")]
+    native: bool,
 }
 
 impl Page {
@@ -109,9 +111,8 @@ fn remove_soon(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-impl Render for Page {
-    #[cfg(not(target_os = "macos"))]
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+impl Page {
+    fn fit(&self, window: &Window) {
         let s = window.viewport_size();
         let now = (f32::from(s.width), f32::from(s.height));
         if self.laid.replace(now) != now
@@ -119,13 +120,24 @@ impl Render for Page {
         {
             let _ = v.set_bounds(fill(window));
         }
+    }
+}
+
+impl Render for Page {
+    #[cfg(not(target_os = "macos"))]
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.fit(window);
         div().size_full().bg(rgb(0x000000))
     }
 
     /// The page through a hole the size of the window, and the overlay over it.
     #[cfg(target_os = "macos")]
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         use gpui::ParentElement;
+        if !self.native {
+            self.fit(window);
+            return div().size_full().bg(rgb(0x000000));
+        }
         let hole = gpui::canvas(
             |_, _, _| {},
             |bounds, _, window, _| {
@@ -311,6 +323,8 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                     laid,
                     #[cfg(target_os = "macos")]
                     overlay: None,
+                    #[cfg(target_os = "macos")]
+                    native: false,
                 }
             })
         })
@@ -332,7 +346,10 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
     outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
         Ok((view, context)) => {
             #[cfg(target_os = "macos")]
-            super::overlay::attach(&failed, &view, window);
+            {
+                super::overlay::attach(&failed, &view, window);
+                page.native = true;
+            }
             #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
             if page.leaving.get() {
@@ -393,7 +410,17 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
                     emit(Event::Closed(label.into()));
                 })
                 .detach();
-                Page { view: None, _context: None, farewell: String::new(), leaving: Cell::new(true), laid }
+                Page {
+                    view: None,
+                    _context: None,
+                    farewell: String::new(),
+                    leaving: Cell::new(true),
+                    laid,
+                    #[cfg(target_os = "macos")]
+                    overlay: None,
+                    #[cfg(target_os = "macos")]
+                    native: false,
+                }
             })
         })
         .map_err(|e| e.to_string())?;
