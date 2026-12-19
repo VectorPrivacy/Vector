@@ -579,10 +579,6 @@ impl VectorApp {
     /// sending. A draft changed meanwhile is left alone.
     pub(super) fn composer_translate(&mut self, draft: String, to: &'static str, words: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
-        // The send cleared the field; the draft stays in it while it translates.
-        if self.input.read(cx).text().is_empty() {
-            self.input.update(cx, |i, cx| i.set_text(&draft, cx));
-        }
         let writer = self.own_writing(&chat);
         let out: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
             let still = app.open.as_deref() == Some(&*chat) && app.input.read(cx).text() == draft.as_str();
