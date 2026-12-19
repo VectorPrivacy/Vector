@@ -853,7 +853,8 @@ impl Render for Overlay {
         let hud = self.hud(tier, &on, window, cx);
         let toggle = on.clone();
         div()
-            .id("game-overlay")
+            // Not a modal backdrop: at rest the game under it takes every press the HUD leaves.
+            .id("game-overlay-root")
             .font_family(crate::theme::INTER)
             .lang_fonts()
             .text_color(crate::theme::c(crate::theme::TEXT))
