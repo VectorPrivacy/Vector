@@ -59,7 +59,42 @@ impl VectorApp {
     }
 
     /// `initMarketplace`: the cache at once, then the network with install status.
+    /// The Steam games installed here and which of them stay private, read off the UI thread.
+    fn nexus_steam(&mut self, cx: &mut Context<Self>) {
+        let rx = backend::run(async {
+            let games = vector_core::rt::spawn_blocking(|| {
+                use vector_core::presence::steam::Art;
+                crate::steam::installed()
+                    .into_iter()
+                    .map(|g| {
+                        let art = crate::steam::local_art(g.app, Art::Portrait).or_else(|| crate::steam::local_art(g.app, Art::Header));
+                        crate::nexus::SteamApp { app: g.app, name: g.name, last_played: g.last_played, art }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default();
+            let private: std::collections::HashSet<u32> = vector_core::presence::config::load()
+                .map(|c| c.apps_off.iter().filter_map(|id| id.strip_prefix("steam:")?.parse().ok()).collect())
+                .unwrap_or_default();
+            (games, private)
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok((games, private)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if let Some(n) = this.nexus.as_mut() {
+                    n.steam = games;
+                    n.steam_private = private;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn nexus_load(&mut self, view: Option<View>, cx: &mut Context<Self>) {
+        self.nexus_steam(cx);
         let Some(n) = self.nexus.as_mut() else { return };
         if !self.live {
             let mut apps = self.store.borrow().fixture_market.clone();
@@ -389,6 +424,25 @@ impl VectorApp {
                 n.returning = false;
             }
             Act::EditListing(id) => return self.open_edit_listing(id, window, cx),
+            Act::LibFilter(f) => n.set_lib_filter(f),
+            Act::SteamPlay(app) => cx.open_url(&vector_core::presence::steam::run_uri(app)),
+            Act::SteamShare(app, share) => {
+                if share {
+                    n.steam_private.remove(&app);
+                } else {
+                    n.steam_private.insert(app);
+                }
+                let id = vector_core::presence::steam::game_id(app);
+                crate::presence::send("steam_share", move || {
+                    let _ = vector_core::presence::edit(|c| {
+                        if share {
+                            c.apps_off.remove(&id);
+                        } else {
+                            c.apps_off.insert(id);
+                        }
+                    });
+                });
+            }
             Act::Perm(perm, on) => self.nexus_set_perm(perm, on, cx),
             Act::ResetPerms => {
                 if let Some(app) = n.details.as_ref().and_then(|id| n.app(id)).cloned() {

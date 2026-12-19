@@ -60,6 +60,8 @@ async fn publisher(lab: Lab) {
                     party: Some([2, 4]),
                     loc: None,
                     join: None,
+                    steam: None,
+                    sid: None,
                 }))
             }),
         ),

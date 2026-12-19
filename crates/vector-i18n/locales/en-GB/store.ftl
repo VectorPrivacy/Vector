@@ -196,3 +196,13 @@ store-permissions-failed = Failed to load permissions
 store-permissions-ask = { $name } asks for access
 store-permissions-ask-text = Turn on what you're happy to share. It may work with less, and you can change these later on its App Store page.
 store-permissions-continue = Continue
+# Library filter chip: every installed game, from Vector and from Steam.
+store-filter-all = All
+# Library filter chip: only Vector's own Mini Apps.
+store-filter-vector = Vector
+# Library filter chip, and the label under a Steam game in the Library. "Steam" is a brand name.
+store-filter-steam = Steam
+# Tooltip on the eye beside a Steam game in the Library: people can see when you play it. Clicking hides it.
+store-steam-activity-shown = Shown as Playing. Click to keep this game private
+# Tooltip on the crossed-out eye beside a Steam game in the Library: nobody sees when you play it. Clicking shows it again.
+store-steam-activity-hidden = Kept private. Click to show it as Playing

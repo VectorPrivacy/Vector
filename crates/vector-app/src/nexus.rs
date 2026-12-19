@@ -40,6 +40,42 @@ pub enum View {
     Category(String),
 }
 
+/// Which games the Library lists; remembered on this device.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum LibFilter {
+    All,
+    Vector,
+    Steam,
+}
+
+impl LibFilter {
+    fn key(self) -> &'static str {
+        match self {
+            LibFilter::All => "all",
+            LibFilter::Vector => "vector",
+            LibFilter::Steam => "steam",
+        }
+    }
+
+    fn from_key(k: &str) -> LibFilter {
+        match k {
+            "vector" => LibFilter::Vector,
+            "steam" => LibFilter::Steam,
+            _ => LibFilter::All,
+        }
+    }
+}
+
+/// A Steam game installed on this computer.
+#[derive(Clone)]
+pub struct SteamApp {
+    pub app: u32,
+    pub name: String,
+    /// When Steam last launched it (unix secs), 0 for never.
+    pub last_played: u64,
+    pub art: Option<PathBuf>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Installing,
@@ -109,6 +145,11 @@ pub struct Nexus {
     /// The page is 600px or less (`@container nx`): one column, smaller cards.
     pub narrow: bool,
     pub chips: ScrollHandle,
+    /// Steam games installed here, for the Library.
+    pub steam: Vec<SteamApp>,
+    /// Steam games whose activity stays private, by AppID.
+    pub steam_private: std::collections::HashSet<u32>,
+    pub lib_filter: LibFilter,
 }
 
 pub enum Act {
@@ -134,6 +175,11 @@ pub enum Act {
     Perm(String, bool),
     ResetPerms,
     EditListing(String),
+    LibFilter(LibFilter),
+    /// Launch a Steam game through Steam.
+    SteamPlay(u32),
+    /// Share (true) or hide a Steam game's activity.
+    SteamShare(u32, bool),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -388,7 +434,26 @@ impl Nexus {
             slim: false,
             narrow: false,
             chips: ScrollHandle::new(),
+            steam: Vec::new(),
+            steam_private: Default::default(),
+            lib_filter: crate::backend::device::get("nexus_lib_filter").map(|k| LibFilter::from_key(&k)).unwrap_or(LibFilter::All),
         }
+    }
+
+    pub fn set_lib_filter(&mut self, f: LibFilter) {
+        self.lib_filter = f;
+        crate::backend::device::set("nexus_lib_filter", f.key());
+        self.turn();
+    }
+
+    /// The filter in force: none while only one kind of game is installed.
+    fn lib_kind(&self) -> LibFilter {
+        let vector = self.apps.iter().any(is_installed);
+        if vector && !self.steam.is_empty() { self.lib_filter } else { LibFilter::All }
+    }
+
+    fn library_count(&self) -> usize {
+        self.apps.iter().filter(|a| is_installed(a)).count() + self.steam.len()
     }
 
     pub fn shows(&self, app: &MarketplaceApp) -> bool {
@@ -825,7 +890,7 @@ fn nav(n: &Nexus, on: &OnAct, cx: &App) -> AnyElement {
     let q = n.query(cx);
     let here = |v: &View| q.is_empty() && n.details.is_none() && n.view == *v;
     let fit: Vec<&MarketplaceApp> = n.apps.iter().filter(|a| n.shows(a)).collect();
-    let installed = n.apps.iter().filter(|a| is_installed(a)).count();
+    let installed = n.library_count();
     let updates = n.apps.iter().filter(|a| a.update_available).count();
     let tools = fit.iter().filter(|a| !is_game(a)).count();
     let cats = tag_counts(fit.iter().copied());
@@ -1075,6 +1140,89 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
         .child(app_action(n, app, false, on, key));
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
+}
+
+/// All / Vector / Steam above the Library, shown only when both kinds are installed.
+fn lib_filters(n: &Nexus, on: &OnAct) -> AnyElement {
+    let lit = |d: gpui::Stateful<gpui::Div>, on: bool| if on { d.bg(c(PRIMARY).opacity(0.16)).text_color(c(PRIMARY)) } else { d };
+    let mut strip = div().flex().gap(px(8.)).mb(px(14.));
+    for (f, label) in [(LibFilter::All, t::store_filter_all()), (LibFilter::Vector, t::store_filter_vector()), (LibFilter::Steam, t::store_filter_steam())] {
+        strip = strip.child(
+            lit(chip(SharedString::from(format!("nx-lib-{}", f.key())), label.into()), n.lib_filter == f).on_click(click(on, move || Act::LibFilter(f))),
+        );
+    }
+    strip.into_any_element()
+}
+
+/// A Steam game in the Library: its art, Play through Steam, and whether it shows as Playing.
+fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
+    let app = s.app;
+    let shared = !n.steam_private.contains(&app);
+    let art: AnyElement = match s.art.clone() {
+        Some(p) => gpui::StyledImage::object_fit(img(p).size_full(), ObjectFit::Cover).into_any_element(),
+        None => glyph("gamepad", 26., c(MUTE)).into_any_element(),
+    };
+    let note: SharedString = if s.last_played > 0 {
+        t::store_played(played_ago(s.last_played as i64 * 1000, n.now_ms)).into()
+    } else {
+        t::store_not_played().into()
+    };
+    let el = div()
+        .id(SharedString::from(format!("nx-steam-{app}")))
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .min_w_0()
+        .mx(px(-10.))
+        .p(px(10.))
+        .rounded(px(14.))
+        .hover(|d| d.bg(c(RAISE_2)))
+        .child(
+            div()
+                .relative()
+                .size(px(56.))
+                .flex_shrink_0()
+                .child(div().size_full().rounded(px(13.)).overflow_hidden().bg(c(FILL)).flex().items_center().justify_center().child(art))
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(-4.))
+                        .bottom(px(-4.))
+                        .size(px(20.))
+                        .rounded_full()
+                        .bg(c(BG))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(svg().path("ui/steam.svg").size(px(15.)).text_color(c(0xffffff))),
+                ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().truncate().text_size(px(15.)).line_height(px(19.)).font_weight(FontWeight::MEDIUM).text_color(c(0xffffff)).child(s.name.clone()))
+                .child(div().mt(px(1.)).text_size(px(12.)).line_height(px(16.)).text_color(c(MUTE)).child(t::store_filter_steam()))
+                .child(div().mt(px(3.)).truncate().text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(note)),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("nx-steam-share-{app}")))
+                .size(px(32.))
+                .flex_shrink_0()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|d| d.bg(c(FILL_2)))
+                .child(glyph(if shared { "eye" } else { "eye-off" }, 17., if shared { c(DIM) } else { c(MUTE) }))
+                .tip(if shared { t::store_steam_activity_shown() } else { t::store_steam_activity_hidden() })
+                .on_click(click(on, move || Act::SteamShare(app, !shared))),
+        )
+        .child(btn(SharedString::from(format!("nx-steam-play-{app}")), t::store_play(), false).h(px(32.)).px(px(16.)).text_size(px(13.)).on_click(click(on, move || Act::SteamPlay(app))));
+    let delay = i.min(14) as f32 * 0.018;
+    rise(SharedString::from(format!("nx-rise-steam-{app}-{:?}", n.turned)), el, delay, 0.4, 8.)
 }
 
 /// `.nx-rows`: as many 320px-or-wider columns as fit, 18px apart.
@@ -1605,6 +1753,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
         v
     } else {
         match &n.view {
+            View::Library if n.lib_kind() == LibFilter::Steam => Vec::new(),
             View::Library => {
                 let mut v: Vec<_> = n.apps.iter().filter(|a| is_installed(a)).collect();
                 v.sort_by(|a, b| {
@@ -1659,7 +1808,31 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
         );
     }
     let g = if n.device.touch && !n.device.keys { "touch" } else { "keyboard" };
-    if !all.is_empty() {
+    let library = matches!(n.view, View::Library);
+    let steam: Vec<&SteamApp> = if library && n.lib_kind() != LibFilter::Vector {
+        n.steam.iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(q)).collect()
+    } else {
+        Vec::new()
+    };
+    if library && q.is_empty() && n.apps.iter().any(is_installed) && !n.steam.is_empty() {
+        out.push(lib_filters(n, on));
+    }
+    if !steam.is_empty() {
+        let mut items: Vec<AnyElement> = all
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let note = q.is_empty().then(|| match played.get(a.id.as_str()) {
+                    Some(at) => t::store_played(played_ago(*at, n.now_ms)).into(),
+                    None => t::store_not_played().into(),
+                });
+                row(n, a, i, note, on, "list")
+            })
+            .collect();
+        let base = items.len();
+        items.extend(steam.iter().enumerate().map(|(i, s)| steam_row(n, s, base + i, on)));
+        out.push(rows(items, width));
+    } else if !all.is_empty() {
         let items = all
             .iter()
             .enumerate()
@@ -2139,7 +2312,7 @@ pub fn view(
         Some((t::store_results().into(), count(fit.iter().filter(|a| matches(a, &q)).count())))
     } else {
         match &n.view {
-            View::Library => Some((t::store_library().into(), count(n.apps.iter().filter(|a| is_installed(a)).count()))),
+            View::Library => Some((t::store_library().into(), count(n.library_count()))),
             View::Updates => Some((t::store_updates().into(), String::new())),
             View::All => Some((t::store_all_apps().into(), count(fit.len()))),
             View::Category(c) => Some((title.clone(), count(fit.iter().filter(|a| in_category(a, c)).count()))),

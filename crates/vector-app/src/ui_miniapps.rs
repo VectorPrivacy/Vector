@@ -1045,7 +1045,9 @@ impl VectorApp {
         }
         let chat = self.open.clone()?;
         let games = self.invitable_games();
-        if games.is_empty() {
+        // Mini Apps outrank Steam, as on the status.
+        let steam = if games.is_empty() { self.steam_invitable() } else { None };
+        if games.is_empty() && steam.is_none() {
             return None;
         }
         let out = self.game_prompt.as_ref() == Some(&chat);
@@ -1086,10 +1088,11 @@ impl VectorApp {
                 .unwrap_or_default()
         };
         let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff)), ..Default::default() };
-        let app = games[0].name.clone();
-        let line = match (games.len(), dm) {
-            (1, true) => t::miniapp_game_invite_dm(app, crate::kit::escape(&who)),
-            (1, false) => t::miniapp_game_invite_channel(app, crate::kit::escape(&who)),
+        let line = match (&steam, games.len(), dm) {
+            (Some((_, app)), _, true) => t::miniapp_steam_invite_dm(crate::kit::escape(app), crate::kit::escape(&who)),
+            (Some((_, app)), _, false) => t::miniapp_steam_invite_channel(crate::kit::escape(app), crate::kit::escape(&who)),
+            (None, 1, true) => t::miniapp_game_invite_dm(games[0].name.clone(), crate::kit::escape(&who)),
+            (None, 1, false) => t::miniapp_game_invite_channel(games[0].name.clone(), crate::kit::escape(&who)),
             _ => t::miniapp_game_invite_which(crate::kit::escape(&if dm { who.clone() } else { format!("#{who}") })),
         };
         let pill = |id: SharedString, label: SharedString, primary: bool| {
@@ -1112,6 +1115,13 @@ impl VectorApp {
                 .child(label)
         };
         let mut actions = div().flex().flex_wrap().gap(px(8.)).justify_center();
+        if let Some((_, name)) = steam.clone() {
+            let to = chat.to_string();
+            actions = actions.child(pill("steam-invite".into(), t::miniapp_game_invite(), true).on_click(cx.listener(move |app, _, _, cx| {
+                cx.stop_propagation();
+                app.send_steam_invite(name.clone(), to.clone(), cx);
+            })));
+        }
         for g in &games {
             let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(g.name.clone()) };
             let (game, to) = (g.clone(), chat.to_string());
@@ -1166,7 +1176,11 @@ impl VectorApp {
                             .child(crate::kit::run_text(&line, strong)),
                     ),
             )
-            .child(actions);
+            .when(steam.is_some(), |d| {
+                d.child(div().text_center().text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.55)).child(t::miniapp_steam_invite_sub()))
+            })
+            .child(actions)
+            .when(steam.is_some(), |d| d.child(self.steam_join_switch(cx)));
         Some(
             button
                 .child(
@@ -1183,6 +1197,62 @@ impl VectorApp {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// The Steam game on our own status, when Steam names who's playing: what the controller
+    /// invites to when no Mini App is open.
+    pub(super) fn steam_invitable(&self) -> Option<(u32, String)> {
+        let store = self.store.borrow();
+        let game = crate::presence::steam_game(store.presence.get(&store.my_npub)?)?;
+        crate::steam::sid()?;
+        Some((game.app, game.name))
+    }
+
+    /// "Show Join on Steam on my status": everyone who sees the status gets the profile link.
+    fn steam_join_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.store.borrow().my_presence.as_ref().is_some_and(|c| c.steam_profile);
+        div()
+            .w_full()
+            .pt(px(10.))
+            .border_t_1()
+            .border_color(white_a(0.06))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .child(div().min_w_0().text_size(px(12.5)).text_color(white_a(0.7)).child(t::miniapp_steam_show_join()))
+            .child(crate::settings::toggle(
+                "steam-join",
+                on,
+                true,
+                cx.listener(move |app, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Some(c) = app.store.borrow_mut().my_presence.as_mut() {
+                        c.steam_profile = !on;
+                    }
+                    cx.notify();
+                    crate::presence::send("steam_profile", move || {
+                        let _ = vector_core::presence::edit(|c| c.steam_profile = !on);
+                    });
+                }),
+            ))
+            .into_any_element()
+    }
+
+    fn send_steam_invite(&mut self, name: String, to: String, cx: &mut Context<Self>) {
+        self.game_prompt = None;
+        cx.notify();
+        let Some(link) = crate::steam::sid().and_then(|s| vector_core::presence::steam::profile_url(&s)) else {
+            return self.notice(&t::miniapp_game_invite_failed(), String::new(), cx);
+        };
+        let text = t::miniapp_steam_message(name, link).to_string();
+        let rx = backend::run(backend::outbox::send(to, text, String::new(), Vec::new(), None));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(e)) = rx.await {
+                this.update(cx, |this, cx| this.notice(&t::miniapp_game_invite_failed(), e, cx)).ok();
+            }
+        })
+        .detach();
     }
 
     fn send_game_invite(&mut self, game: crate::miniapp::presence::Game, to: String, cx: &mut Context<Self>) {

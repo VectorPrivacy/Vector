@@ -43,6 +43,7 @@ mod miniprofile;
 mod pings;
 mod presence;
 mod listening;
+mod steam;
 mod pins;
 mod forum;
 mod search;

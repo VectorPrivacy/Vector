@@ -56,6 +56,93 @@ pub fn profile_uri(sid: &str) -> Option<String> {
     sid_ok(sid).map(|s| format!("steam://url/SteamIDPage/{s}"))
 }
 
+/// A player's public profile page, which opens in Steam where it is installed.
+pub fn profile_url(sid: &str) -> Option<String> {
+    sid_ok(sid).map(|s| format!("https://steamcommunity.com/profiles/{s}"))
+}
+
+/// Steam's keyless store lookup for a batch of AppIDs: names, types and picture paths.
+pub fn items_url(apps: &[u32]) -> String {
+    let ids: Vec<String> = apps.iter().map(|a| format!("{{\"appid\":{a}}}")).collect();
+    let input = format!(
+        "{{\"ids\":[{}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_assets\":true}}}}",
+        ids.join(",")
+    );
+    let enc: String = url::form_urlencoded::byte_serialize(input.as_bytes()).collect();
+    format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={enc}")
+}
+
+/// The most AppIDs one lookup carries.
+pub const ITEMS_BATCH: usize = 50;
+
+/// A game's 32 px community icon, by the hash the store lookup names.
+pub fn icon_url(app: u32, hash: &str) -> Option<String> {
+    (hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{app}/{}.jpg", hash.to_ascii_lowercase()))
+}
+
+/// A store picture by the relative path the lookup gives (`<hash>/header.jpg`).
+pub fn asset_url(app: u32, path: &str) -> Option<String> {
+    let ok = !path.is_empty()
+        && path.len() <= 96
+        && !path.contains("..")
+        && !path.starts_with('/')
+        && path.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
+        && (path.ends_with(".jpg") || path.ends_with(".png"));
+    ok.then(|| format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app}/{path}"))
+}
+
+/// Only Steam's own picture hosts are ever fetched for a Steam game.
+pub fn art_ok(url: &str) -> bool {
+    ["https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"]
+        .iter()
+        .any(|p| url.starts_with(p))
+        && !url.contains("..")
+        && !url.contains('?')
+        && !url.contains('#')
+}
+
+/// What Steam's store says about a game, parsed from one item of a GetItems answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoreInfo {
+    pub app: u32,
+    pub name: String,
+    /// The 32 px icon's URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// 460x215.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    /// 600x900.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<String>,
+}
+
+/// Parses a GetItems answer. Items Steam doesn't know (`success` not 1) are left out.
+pub fn parse_items(v: &serde_json::Value) -> Vec<StoreInfo> {
+    let Some(items) = v.pointer("/response/store_items").and_then(|i| i.as_array()) else { return Vec::new() };
+    items
+        .iter()
+        .filter(|i| i.get("success").and_then(|s| s.as_i64()) == Some(1))
+        .filter_map(|i| {
+            let app = i.get("appid").or_else(|| i.get("id")).and_then(|a| a.as_u64()).and_then(|a| u32::try_from(a).ok()).filter(|&a| app_ok(a))?;
+            let name = super::wire::clean(i.get("name")?.as_str()?, 64);
+            if name.is_empty() {
+                return None;
+            }
+            let assets = i.get("assets");
+            let asset = |k: &str| assets.and_then(|a| a.get(k)).and_then(|p| p.as_str()).and_then(|p| asset_url(app, p));
+            Some(StoreInfo {
+                app,
+                name,
+                icon: assets.and_then(|a| a.get("community_icon")).and_then(|h| h.as_str()).and_then(|h| icon_url(app, h)),
+                header: asset("header"),
+                portrait: asset("library_capsule"),
+            })
+        })
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------
 // VDF (Valve's KeyValues text format)
 // ---------------------------------------------------------------------------------------------
@@ -250,6 +337,46 @@ pub fn running_from_registry(text: &str) -> Running {
     }
     let account = num(steam.str_at(&["ActiveProcess", "ActiveUser"])).filter(|&a| a != 0);
     Running { app: app.filter(|&a| !is_runtime(a)), account }
+}
+
+/// The game processes Steam's `logs/gameprocess_log.txt` says it tracks, oldest first: lines
+/// like `AppID 371970 adding PID 43291 as a tracked process` and their `no longer tracking`
+/// / `removing PID` counterparts. macOS Steam writes no `RunningAppID`, so this is its signal;
+/// the caller checks each PID is still alive.
+pub fn tracked_from_log(text: &str) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for line in text.lines() {
+        // A new Steam session: whatever the last one tracked is gone, and its PIDs may be reused.
+        if line.contains("Client version") {
+            out.clear();
+            continue;
+        }
+        if let Some(at) = line.find("] Remove ") {
+            if let Some(app) = leading_num(&line[at + 9..]).filter(|_| line.ends_with("from running list")) {
+                out.retain(|&(a, _)| a != app);
+            }
+            continue;
+        }
+        let Some(at) = line.find("AppID ") else { continue };
+        let rest = &line[at + 6..];
+        let Some(app) = leading_num(rest) else { continue };
+        let Some(p) = rest.find("PID ") else { continue };
+        let Some(pid) = leading_num(&rest[p + 4..]) else { continue };
+        if !app_ok(app) || pid == 0 {
+            continue;
+        }
+        out.retain(|&(_, q)| q != pid);
+        if rest.contains("adding PID") {
+            out.push((app, pid));
+        }
+    }
+    out.retain(|&(a, _)| !is_runtime(a));
+    out
+}
+
+fn leading_num(s: &str) -> Option<u32> {
+    let n = s.bytes().take_while(u8::is_ascii_digit).count();
+    s[..n].parse().ok()
 }
 
 /// Steam writes DWORDs as decimal, and sometimes as `0x…` hex.
@@ -528,6 +655,20 @@ mod tests {
     }
 
     #[test]
+    fn the_game_process_log_tracks_launches_and_exits() {
+        let log = "[2026-12-19 20:15:10] AppID 371970 adding PID 43291 as a tracked process \"/Users/x/Barony.app\"\n\
+                   [2026-12-19 20:16:00] AppID 246620 adding PID 500 as a tracked process\n\
+                   [2026-12-19 20:17:00] AppID 246620 no longer tracking PID 500, exit code 0\n\
+                   [2026-12-19 20:18:00] AppID 1493710 adding PID 9 as a tracked process\n\
+                   garbage line AppID x\n";
+        assert_eq!(tracked_from_log(log), vec![(371970, 43291)]);
+        let quit = format!("{log}[2026-12-19 20:38:25] Remove 371970 from running list\n");
+        assert!(tracked_from_log(&quit).is_empty());
+        let restarted = format!("{log}[2026-12-20 09:00:00] Client version: 1794536281\n");
+        assert!(tracked_from_log(&restarted).is_empty());
+    }
+
+    #[test]
     fn hex_dwords_parse() {
         assert_eq!(parse_num("0x3c35c"), Some(246620));
     }
@@ -573,6 +714,32 @@ mod tests {
         let deep = "\"a\" {".repeat(10_000);
         let _ = parse_vdf(&deep);
         let _ = parse_vdf("\"\\");
+    }
+
+    #[test]
+    fn store_items_parse_into_checked_urls() {
+        let v: serde_json::Value = serde_json::from_str(r#"{"response":{"store_items":[
+            {"item_type":0,"id":730,"success":1,"name":"Counter-Strike 2","appid":730,"assets":{
+                "header":"162664aa5da85f418105350c5d67ca565f6c3713/header.jpg",
+                "library_capsule":"library_600x900.jpg",
+                "community_icon":"8dbc71957312bbd3baea65848b545be9eae2a355"}},
+            {"id":1,"success":42},
+            {"id":5,"success":1,"name":"Evil","appid":5,"assets":{"header":"../../x.jpg","community_icon":"zz"}}
+        ]}}"#).unwrap();
+        let items = parse_items(&v);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "Counter-Strike 2");
+        assert_eq!(
+            items[0].icon.as_deref(),
+            Some("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/730/8dbc71957312bbd3baea65848b545be9eae2a355.jpg")
+        );
+        assert_eq!(
+            items[0].header.as_deref(),
+            Some("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/162664aa5da85f418105350c5d67ca565f6c3713/header.jpg")
+        );
+        assert!(items.iter().all(|i| [&i.icon, &i.header, &i.portrait].iter().all(|u| u.as_deref().is_none_or(art_ok))));
+        assert_eq!((items[1].icon.as_ref(), items[1].header.as_ref()), (None, None), "hostile paths dropped");
+        assert!(items_url(&[730, 10]).starts_with("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json="));
     }
 
     #[test]

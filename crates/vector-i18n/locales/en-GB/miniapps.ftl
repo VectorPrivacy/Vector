@@ -74,6 +74,16 @@ miniapp-game-invite-which = Invite <b>{ $name }</b> to which game?
 miniapp-game-invite = Invite
 miniapp-game-not-now = Not now
 miniapp-game-invite-failed = Couldn't send the invite
+# A Steam game is running instead: the invite sends the player's Steam profile. <b> marks the name. $name is the person, $app the game. "Steam" is a brand name.
+miniapp-steam-invite-dm = Invite <b>{ $name }</b> to { $app } on Steam?
+# <b> marks the channel. $channel is its name, $app the game. "Steam" is a brand name.
+miniapp-steam-invite-channel = Invite <b>#{ $channel }</b> to { $app } on Steam?
+# Under the Steam invite question.
+miniapp-steam-invite-sub = Sends your Steam profile, where friends can join you.
+# The message the Steam invite sends. $app is the game, $link the player's Steam profile.
+miniapp-steam-message = Join me in { $app } on Steam: { $link }
+# A switch under the Steam invite: also show Join on Steam to everyone who sees your status.
+miniapp-steam-show-join = Show Join on Steam on my status
 # The invite in a chat. $app is the game's name.
 miniapp-game-card-title = Play { $app }
 miniapp-game-card-hint = You're invited to join this game

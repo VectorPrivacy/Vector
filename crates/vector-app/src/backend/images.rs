@@ -21,6 +21,8 @@ enum Kind {
     Cover,
     /// A Vector Hub listing's icon.
     HubIcon,
+    /// A Steam game's icon or store art, from someone's Playing activity.
+    GameArt,
 }
 
 impl Kind {
@@ -33,12 +35,13 @@ impl Kind {
             Kind::AppIcon => "miniapp_icons",
             Kind::Cover => "music_covers",
             Kind::HubIcon => "hub_icons",
+            Kind::GameArt => "game_art",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon => 1024 * 1024,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon | Kind::GameArt => 1024 * 1024,
             _ => MAX_BYTES,
         }
     }
@@ -47,7 +50,7 @@ impl Kind {
         match self {
             Kind::Avatar => 512,
             Kind::Banner => 2048,
-            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon => 256,
+            Kind::Emoji | Kind::PackIcon | Kind::AppIcon | Kind::Cover | Kind::HubIcon | Kind::GameArt => 256,
         }
     }
 }
@@ -289,6 +292,15 @@ pub async fn emoji(url: String, icon: bool) -> Result<String, String> {
 pub async fn music_cover(url: &str) -> Result<String, String> {
     let url = vector_core::presence::music::art_ok(url).ok_or(BAD_URL)?;
     cache(&url, Kind::Cover).await
+}
+
+/// A Steam game's picture on disk, fetched once (through the media proxy when it's on). Only
+/// Steam's own picture hosts are ever fetched.
+pub async fn steam_art(url: &str) -> Result<String, String> {
+    if !vector_core::presence::steam::art_ok(url) {
+        return Err(BAD_URL.into());
+    }
+    cache(url, Kind::GameArt).await
 }
 
 /// A Hub listing's icon, fetched once and kept sealed.

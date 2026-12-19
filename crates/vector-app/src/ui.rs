@@ -4466,6 +4466,12 @@ impl VectorApp {
                 cx.notify();
             }
             "presence_self" => self.refresh_my_presence(cx),
+            "steam_info" => {
+                for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
+                    crate::pane::notify(pane, cx);
+                }
+                cx.notify();
+            }
             "presence_cover" => {
                 let (Some(url), Some(path)) = (payload.get("url").and_then(Value::as_str), payload.get("path").and_then(Value::as_str)) else { return };
                 if crate::presence::cover_ready(url, path) {
@@ -4724,7 +4730,7 @@ impl VectorApp {
                 cx.notify();
             }
             "miniapp_games" => {
-                if self.game_prompt.is_some() && self.invitable_games().is_empty() {
+                if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
                 }
             }
@@ -20599,6 +20605,7 @@ impl VectorApp {
                 self.show_mini(who, None, Some(at), cx)
             }
             Act::Link(url) => self.follow_url(&url, window, cx),
+            Act::Steam(link) => cx.open_url(&link),
             Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
             Act::Back => {
@@ -25901,6 +25908,7 @@ impl VectorApp {
                     }
                     // On this thread: macOS delivers the players' broadcasts to its run loop.
                     crate::listening::start();
+                    crate::steam::start();
                     let active = this.window_active;
                     let idle = crate::presence::idle(this.last_input, active);
                     if idle != this.idle {

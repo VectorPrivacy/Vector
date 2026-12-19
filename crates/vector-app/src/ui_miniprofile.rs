@@ -81,6 +81,10 @@ impl VectorApp {
                 self.mini_profile = None;
                 self.join_game(&npub, window, cx);
             }
+            Act::Steam(link) => {
+                self.mini_profile = None;
+                cx.open_url(&link);
+            }
             Act::ShowTrack(msg, chat) => self.show_track(msg, chat, window, cx),
             Act::OpenStore(id) => {
                 self.mini_profile = None;

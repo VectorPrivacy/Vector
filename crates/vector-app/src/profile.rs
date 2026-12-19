@@ -54,6 +54,8 @@ pub enum Act {
     PickStatus(vector_core::presence::Manual),
     /// Join their game.
     JoinGame,
+    /// A Steam link built here from their AppID or SteamID: the client, or the store's page.
+    Steam(String),
     /// An App Store game's page.
     OpenStore(String),
     /// The message we hold their track in: (message, chat).
@@ -852,12 +854,24 @@ pub fn pane(
             lines.into_any_element()
         });
         // The Rich Presence card: the game or track, with its Join inside.
-        let join = (!mine).then(|| crate::presence::joinable(v)).flatten().map(|full| {
-            let button = crate::presence::join_button("profile-join", full).w_full();
-            if full { button } else { button.on_click(click(on, Act::JoinGame)) }.into_any_element()
-        });
+        let steam = crate::presence::steam_game(v);
+        let join = (!mine)
+            .then(|| crate::presence::joinable(v))
+            .flatten()
+            .map(|full| {
+                let button = crate::presence::join_button("profile-join", full).w_full();
+                if full { button } else { button.on_click(click(on, Act::JoinGame)) }.into_any_element()
+            })
+            .or_else(|| {
+                let link = crate::presence::steam_join_link(steam.as_ref().filter(|_| !mine)?)?;
+                Some(crate::presence::join_on_steam_button("profile-join-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+            });
         let view_game = crate::presence::store_game(store, v)
             .map(|g| crate::presence::view_game_button("profile-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
+            .or_else(|| {
+                let link = crate::presence::steam_store_link(steam.as_ref()?.app);
+                Some(crate::presence::view_on_steam_button("profile-view-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
+            })
             .or_else(|| {
                 if let Some((msg, chat)) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f)) {
                     return Some(crate::presence::show_track_button("profile-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element());
