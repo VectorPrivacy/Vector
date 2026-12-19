@@ -105,6 +105,9 @@ settings-toggle-clock-decentralised = Decentralised Clock
 settings-toggle-auto-lock-hidden = Lock When Hidden
 settings-toggle-minimize-to-tray = Minimise to Tray
 settings-toggle-open-at-startup = Open Vector at computer start
+# $error is why the computer-start entry couldn't be changed.
+settings-open-at-startup-failed = Couldn't change Open Vector at computer start: { $error }
+settings-open-at-startup-no-folder = No folder to keep the computer-start entry in
 # Picks how the tray icon looks: a single-colour mark that matches the system, or the green logo.
 settings-tray-icon = Tray Icon
 settings-tray-icon-mono = Monochrome

@@ -17,6 +17,11 @@ pub fn set(on: bool) -> Result<(), String> {
     imp::set(on)
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn no_folder() -> String {
+    crate::t::settings_open_at_startup_no_folder().to_string()
+}
+
 #[cfg(windows)]
 mod imp {
     use windows::Win32::System::Registry::{
@@ -26,6 +31,7 @@ mod imp {
 
     const RUN: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const APPROVED: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
+    // i18n-exempt: registry value name, not shown
     const NAME: windows::core::PCWSTR = w!("Vector");
 
     pub fn enabled() -> bool {
@@ -55,7 +61,7 @@ mod imp {
                 RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, Some(wide.as_ptr().cast()), (wide.len() * 2) as u32)
             };
             if err.is_err() {
-                return Err(format!("Run key: {err:?}"));
+                return Err(format!("{err:?}"));
             }
             // SAFETY: deleting a value that may not exist.
             let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED, NAME) };
@@ -69,6 +75,7 @@ mod imp {
 
 #[cfg(target_os = "macos")]
 mod imp {
+    use super::no_folder;
     use std::path::PathBuf;
 
     const LABEL: &str = "io.vectorapp.autostart";
@@ -92,7 +99,7 @@ mod imp {
     }
 
     pub fn set(on: bool) -> Result<(), String> {
-        let path = plist_path().ok_or("no home folder")?;
+        let path = plist_path().ok_or_else(no_folder)?;
         if !on {
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -104,15 +111,17 @@ mod imp {
             None => format!("<string>{}</string>", escape(&std::env::current_exe().map_err(|e| e.to_string())?.display().to_string())),
         };
         let plist = format!(
+            // i18n-exempt: LaunchAgent plist
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>{LABEL}</string><key>ProgramArguments</key><array>{args}</array><key>RunAtLoad</key><true/></dict></plist>\n"
         );
-        std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(path.parent().ok_or_else(no_folder)?).map_err(|e| e.to_string())?;
         std::fs::write(&path, plist).map_err(|e| e.to_string())
     }
 }
 
 #[cfg(target_os = "linux")]
 mod imp {
+    use super::no_folder;
     use std::path::PathBuf;
 
     fn entry_path() -> Option<PathBuf> {
@@ -120,6 +129,7 @@ mod imp {
     }
 
     pub fn enabled() -> bool {
+        // i18n-exempt: desktop entry key
         entry_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| !s.lines().any(|l| l.trim() == "Hidden=true"))
     }
 
@@ -134,15 +144,16 @@ mod imp {
     }
 
     pub fn set(on: bool) -> Result<(), String> {
-        let path = entry_path().ok_or("no config folder")?;
+        let path = entry_path().ok_or_else(no_folder)?;
         if !on {
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
                 _ => Ok(()),
             };
         }
+        // i18n-exempt: XDG desktop entry
         let body = format!("[Desktop Entry]\nType=Application\nName=Vector\nExec={}\nIcon=vector\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exec()?);
-        std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(path.parent().ok_or_else(no_folder)?).map_err(|e| e.to_string())?;
         std::fs::write(&path, body).map_err(|e| e.to_string())
     }
 }

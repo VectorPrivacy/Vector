@@ -22790,7 +22790,7 @@ impl VectorApp {
                     Home::Native => {
                         if let Err(e) = crate::autostart::set(value) {
                             s.on.insert(key, !value);
-                            self.show_toast(&e, cx);
+                            self.show_toast(&t::settings_open_at_startup_failed(e), cx);
                         }
                     }
                     #[cfg(target_os = "android")]
