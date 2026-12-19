@@ -23300,6 +23300,11 @@ impl VectorApp {
                 if let Some(s) = self.settings.as_mut() {
                     s.langs.open = !s.langs.open;
                     s.langs.filter.clear();
+                    let input = s.lang_filter.clone();
+                    input.update(cx, |i, cx| i.set_text("", cx));
+                    if s.langs.open {
+                        window.focus(&input.focus_handle(cx), cx);
+                    }
                 }
                 self.check_fonts(cx);
             }
