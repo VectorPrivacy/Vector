@@ -300,7 +300,9 @@ impl VectorApp {
                 None
             }
             Route::Translate { to, text: words } => {
-                self.composer_translate(text.to_string(), to, words, cx);
+                self.input.update(cx, |i, cx| i.set_text(text, cx));
+                let draft = self.input.read(cx).text().to_string();
+                self.composer_translate(draft, to, words, cx);
                 None
             }
         }
