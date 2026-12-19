@@ -515,3 +515,120 @@ fn hostile_interactions_answers_and_forms_never_panic() {
         }
     }
 }
+
+struct Fuzz(u64);
+
+impl Fuzz {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+fn mutate_bytes(b: &mut Vec<u8>, r: &mut Fuzz) {
+    for _ in 0..1 + r.below(4) {
+        match r.below(5) {
+            0 if !b.is_empty() => {
+                let i = r.below(b.len());
+                b[i] ^= 1 << r.below(8);
+            }
+            1 if !b.is_empty() => {
+                let i = r.below(b.len());
+                b[i] = [0, 0xff, 0x7f, 0x80, 1][r.below(5)];
+            }
+            2 => b.truncate(r.below(b.len() + 1)),
+            3 => {
+                let i = r.below(b.len() + 1);
+                b.insert(i, r.next() as u8);
+            }
+            _ if !b.is_empty() => {
+                let (i, j) = (r.below(b.len()), r.below(b.len()));
+                let v = b[i];
+                b.splice(j..j, [v, v, v]);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn mutate_json(v: &mut serde_json::Value, r: &mut Fuzz) {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => {
+            let keys: Vec<String> = m.keys().cloned().collect();
+            for k in keys {
+                match r.below(14) {
+                    0 => {
+                        m.remove(&k);
+                    }
+                    1 => {
+                        m.insert(k, Value::Null);
+                    }
+                    2 => {
+                        m.insert(k, json!(["x", 1, {"type": 99}]));
+                    }
+                    3 => {
+                        m.insert(k, json!(u64::MAX));
+                    }
+                    4 => {
+                        m.insert(k, json!(-1));
+                    }
+                    5 => {
+                        m.insert(k, json!("é".repeat(r.below(400))));
+                    }
+                    _ => mutate_json(m.get_mut(&k).unwrap(), r),
+                }
+            }
+        }
+        Value::Array(a) => {
+            if r.below(10) == 0 {
+                a.clear();
+            } else if r.below(10) == 0 && !a.is_empty() {
+                let c = a[r.below(a.len())].clone();
+                a.extend(std::iter::repeat_n(c, r.below(40)));
+            }
+            a.iter_mut().for_each(|x| mutate_json(x, r));
+        }
+        Value::Number(_) if r.below(4) == 0 => *v = json!([0i64, 1, 2, 5, 17, 99, 1 << 40, -3][r.below(8)]),
+        Value::String(s) if r.below(5) == 0 => *s = ["", "https://x.test", "javascript:alert(1)", "\u{0}", "a\u{202e}b", "##"][r.below(6)].repeat(1 + r.below(3)),
+        _ => {}
+    }
+}
+
+/// Bytes and JSON a bot or a stranger sends that render as a message's components.
+#[test]
+fn damaged_components_never_panic() {
+    let iters: usize = std::env::var("COMPFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+    let mut r = Fuzz(std::env::var("COMPFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15));
+    for (name, j) in samples() {
+        let tree = Components::from_discord_json(&j).unwrap();
+        let wire = codec::encode(&tree);
+        let body = codec::encode_body(&tree);
+        for _ in 0..iters {
+            let mut b = wire.clone();
+            mutate_bytes(&mut b, &mut r);
+            let _ = decode(&b);
+            let mut b = body.clone();
+            mutate_bytes(&mut b, &mut r);
+            let _ = codec::decode_body(&b);
+            let _ = codec::decode_modal(&b);
+            let mut j = j.clone();
+            mutate_json(&mut j, &mut r);
+            if let Ok(t) = Components::from_discord_json(&j) {
+                let _ = t.to_discord_json();
+                if let Ok(w) = Wire::encode(&t) {
+                    let _ = w.tree();
+                }
+                let _ = decode(&codec::encode(&t));
+            }
+            let _ = component_from_json(&j);
+            let _ = embed_from_json(&j);
+        }
+        let _ = name;
+    }
+}

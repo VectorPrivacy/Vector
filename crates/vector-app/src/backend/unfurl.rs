@@ -363,3 +363,60 @@ mod tests {
         assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
     }
 }
+
+/// A stranger's page `<head>` and a proxy's answer are read here; neither may panic.
+#[cfg(test)]
+mod page_fuzz {
+    use super::{from_answer, html_meta, normalize_url};
+    use crate::textfuzz::{Rng, TOKENS};
+
+    const HTML: &[&str] = &[
+        "<head>", "</head>", "<meta ", "<meta property=\"og:title\" content=\"", "<meta name=\"description\" content='", "property=", "name=",
+        "content=", "\"", "'", ">", "/>", "<title>", "</title>", "<link rel=\"icon\" href=\"", "<link rel=\"shortcut icon\" sizes=\"", "href=",
+        "rel=", "<!--", "-->", "<![CDATA[", "]]>", "<script>", "</script>", "<style>", "</style>", "<p>", "</p>", "<p ", "<P>", "<TITLE>",
+        "og:image", "og:url", "og:type", "og:description", "twitter:image", "&amp;", "&lt;", "&#", "&#x", "&#0;", "&#xD800;", "&#x110000;",
+        "&nbsp", "=", " ", "\n", "\t", "\u{0}", "<", "<<", "</", "/", "é", "東京", "😀", "\u{200e}", "\u{fffd}", "https://a.test/x.png",
+        "//cdn.test/i", "/rel/path", "data:image/png;base64,AAAA", "javascript:",
+    ];
+
+    fn soup(r: &mut Rng) -> String {
+        let mut s = String::new();
+        for _ in 0..r.below(80) {
+            s.push_str(if r.below(5) == 0 { TOKENS[r.below(TOKENS.len())] } else { HTML[r.below(HTML.len())] });
+        }
+        s
+    }
+
+    #[test]
+    fn no_page_panics_the_reader() {
+        let iters: usize = std::env::var("PAGEFUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(5000);
+        let mut r = Rng(std::env::var("TEXTFUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x6a09_e667_f3bc_c909));
+        for _ in 0..iters {
+            let s = soup(&mut r);
+            let m = html_meta::extract_html_meta(&s);
+            let _ = (m.title.as_deref().map(str::len), m.og_image.as_deref().map(|u| normalize_url(u, "https://a.test/")));
+            for f in &m.favicons {
+                let _ = normalize_url(&f.href, "https://a.test");
+            }
+            let _ = html_meta::extract_first_p_inner_html(&s);
+            let mut bytes = s.clone().into_bytes();
+            for _ in 0..r.below(4) {
+                if !bytes.is_empty() {
+                    let i = r.below(bytes.len());
+                    bytes[i] = r.next() as u8;
+                }
+            }
+            for start in [0, r.below(bytes.len() + 2)] {
+                let _ = html_meta::find_closing_head(&bytes, start);
+            }
+            if let Ok(t) = std::str::from_utf8(&bytes) {
+                let _ = html_meta::extract_html_meta(t);
+            }
+            let long = s.repeat(1 + r.below(30));
+            let _ = html_meta::extract_html_meta(&long);
+            let body = serde_json::json!({"url": s, "preview": {"title": s, "image": {"url": long}, "favicon": s, "canonical": s}});
+            let _ = from_answer(&body, &s, [None, Some("https://p.test")][r.below(2)]);
+            let _ = from_answer(&serde_json::json!([s]), &s, None);
+        }
+    }
+}

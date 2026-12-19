@@ -60,6 +60,8 @@ mod scene_cull;
 #[cfg(test)]
 mod textfuzz;
 #[cfg(test)]
+mod remotefuzz;
+#[cfg(test)]
 mod tree_audit;
 mod payaddr;
 mod reactpop;
