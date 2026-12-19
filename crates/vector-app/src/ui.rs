@@ -4179,6 +4179,7 @@ impl VectorApp {
                 self.resolve_art(None, cx);
                 self.prefetch_banners(cx);
                 self.prefetch_rosters(cx);
+                self.prefetch_mini_grid(cx);
                 self.reload_invites(cx);
             }
             UiEvent::Core(name, payload) => self.on_core_event(&name, payload, window, cx),

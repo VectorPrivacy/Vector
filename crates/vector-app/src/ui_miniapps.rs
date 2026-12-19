@@ -12,7 +12,7 @@ use crate::t;
 use crate::theme::*;
 
 /// An app in the grid, as history keeps it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct GridApp {
     pub name: String,
     pub src: String,
@@ -78,49 +78,47 @@ impl VectorApp {
         })
         .detach();
         window.focus(&search.read(cx).focus_handle(cx), cx);
+        // The history is one query once icons are known: wait for it so the grid opens whole.
+        let mut read = self.live.then(|| backend::run(read_grid()));
+        let landed = read.as_mut().and_then(|rx| crate::kit::recv_until(rx, web_time::Instant::now() + super::OPEN_HOLD));
+        let late = landed.is_none();
+        let (apps, pivx_hidden, loaded) = match landed {
+            Some((apps, hidden)) => (apps, hidden, true),
+            None => match grid_memo().last.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+                Some((apps, hidden)) => (apps, hidden, true),
+                None => (Vec::new(), false, !self.live),
+            },
+        };
         self.mini = Some(MiniPanel {
             search,
-            apps: Vec::new(),
-            loaded: !self.live,
+            apps,
+            loaded,
             opened: web_time::Instant::now(),
             edit: None,
             just: false,
             hold: None,
-            pivx_hidden: false,
+            pivx_hidden,
         });
-        self.load_mini_history(cx);
+        // Icon decodes land in the first frame.
+        cx.hold_next_frame(super::OPEN_HOLD);
+        if let Some(rx) = read.filter(|_| late) {
+            self.await_grid(rx, cx);
+        }
         cx.notify();
     }
 
-    fn load_mini_history(&mut self, cx: &mut Context<Self>) {
-        if !self.live {
-            return;
-        }
-        let rx = backend::run(async {
-            let history = vector_core::db::miniapps::get_miniapps_history(None).unwrap_or_default();
-            let mut apps = Vec::with_capacity(history.len());
-            for h in history {
-                let icon = crate::miniapp::info(h.src_url.clone()).await.ok().and_then(|i| i.icon);
-                apps.push(GridApp {
-                    name: crate::kit::one_line(&h.name).into_owned(),
-                    src: h.src_url,
-                    icon,
-                    categories: h.categories,
-                    last: h.last_opened_at,
-                    market: h.marketplace_id,
-                });
-            }
-            apps.sort_by(|a, b| b.last.cmp(&a.last));
-            (apps, backend::device::get(PIVX_HIDDEN).as_deref() == Some("true"))
-        });
+    /// A read the open didn't wait out: it replaces the grid only if it differs.
+    fn await_grid(&mut self, rx: futures::channel::oneshot::Receiver<(Vec<GridApp>, bool)>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let Ok((apps, hidden)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 if let Some(m) = this.mini.as_mut() {
-                    m.apps = apps;
-                    m.pivx_hidden = hidden;
-                    m.loaded = true;
-                    cx.notify();
+                    if !m.loaded || m.apps != apps || m.pivx_hidden != hidden {
+                        m.apps = apps;
+                        m.pivx_hidden = hidden;
+                        m.loaded = true;
+                        cx.notify();
+                    }
                 }
             })
             .ok();
@@ -128,6 +126,17 @@ impl VectorApp {
         .detach();
     }
 
+    /// The grid's icons resolved after login settles, so the first open is one query.
+    pub(super) fn prefetch_mini_grid(&mut self, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(4)).await;
+            let _ = backend::run(read_grid()).await;
+        })
+        .detach();
+    }
     pub(super) fn mini_animating(&self) -> bool {
         self.mini.as_ref().is_some_and(|m| m.edit.is_some() || m.opened.elapsed().as_secs_f32() < 0.3 + (m.apps.len() + 2) as f32 * stagger_step(m.apps.len() + 2))
     }
@@ -247,6 +256,9 @@ impl VectorApp {
         if let Some(m) = self.mini.as_mut() {
             m.apps.retain(|a| a.name != name);
         }
+        if let Some((apps, _)) = grid_memo().last.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            apps.retain(|a| a.name != name);
+        }
         if self.live {
             let _ = backend::run(async move { vector_core::db::miniapps::remove_miniapp_from_history(&name) });
         }
@@ -331,7 +343,7 @@ impl VectorApp {
             .collect();
         for (k, a) in shown.iter().enumerate() {
             let face = match &a.icon {
-                Some(p) => img(p.clone()).size_full().rounded(px(12.)).object_fit(ObjectFit::Cover).into_any_element(),
+                Some(p) => crate::pic::img_fit(p.clone(), 58.).size_full().rounded(px(12.)).object_fit(ObjectFit::Cover).into_any_element(),
                 None => glyph("icons/play.svg", 22.),
             };
             let app = a.clone();
@@ -801,6 +813,71 @@ struct OwnXdc {
 }
 
 /// The grid's fade-in delay between tiles: 80 ms apiece, the whole cascade at most 240 ms.
+/// Per account: icons already resolved, by source and the file's size and age, and the grid as
+/// last read.
+#[derive(Default)]
+struct GridMemo {
+    icons: std::sync::Mutex<std::collections::HashMap<(String, (u64, i64)), Option<PathBuf>>>,
+    last: std::sync::Mutex<Option<(Vec<GridApp>, bool)>>,
+}
+
+fn grid_memo() -> std::sync::Arc<GridMemo> {
+    vector_core::db::current_session().scoped::<GridMemo, _>()
+}
+
+/// A package file's size and age; a held ref is named by its content.
+fn src_stamp(src: &str) -> (u64, i64) {
+    if src.starts_with(vector_core::media::MediaRef::SCHEME) {
+        return (0, 0);
+    }
+    std::fs::metadata(src).map_or((0, 0), |m| {
+        let age = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        (m.len(), age.map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)))
+    })
+}
+
+/// The history with every icon, resolved side by side; known icons cost nothing.
+async fn read_grid() -> (Vec<GridApp>, bool) {
+    let began = web_time::Instant::now();
+    let history = vector_core::db::miniapps::get_miniapps_history(None).unwrap_or_default();
+    let memo = grid_memo();
+    let icons = futures::future::join_all(history.iter().map(|h| {
+        let key = (h.src_url.clone(), src_stamp(&h.src_url));
+        let known = memo.icons.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
+        let memo = memo.clone();
+        async move {
+            if let Some(icon) = known {
+                return icon;
+            }
+            match crate::miniapp::grid_icon(key.0.clone()).await {
+                Some(icon) => {
+                    memo.icons.lock().unwrap_or_else(|e| e.into_inner()).insert(key, icon.clone());
+                    icon
+                }
+                None => None,
+            }
+        }
+    }))
+    .await;
+    let mut apps: Vec<GridApp> = history
+        .into_iter()
+        .zip(icons)
+        .map(|(h, icon)| GridApp {
+            name: crate::kit::one_line(&h.name).into_owned(),
+            src: h.src_url,
+            icon,
+            categories: h.categories,
+            last: h.last_opened_at,
+            market: h.marketplace_id,
+        })
+        .collect();
+    apps.sort_by(|a, b| b.last.cmp(&a.last));
+    log::debug!("[miniapps] grid of {} read in {:?}", apps.len(), began.elapsed());
+    let grid = (apps, backend::device::get(PIVX_HIDDEN).as_deref() == Some("true"));
+    *memo.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(grid.clone());
+    grid
+}
+
 fn stagger_step(tiles: usize) -> f32 {
     (0.24 / tiles.max(1) as f32).min(0.08)
 }
