@@ -183,11 +183,11 @@ mod host {
                 });
                 l.configure(shm, keys);
             }),
-            ToHost::OverlayFrame { label, size, scale, damage } => {
+            ToHost::OverlayFrame { label, size, scale, damage, ink } => {
                 let mut shown = false;
                 with(&label, |o| {
                     if let Some(l) = o.layer.borrow().as_ref() {
-                        l.frame(size, scale, damage, send);
+                        l.frame(size, scale, damage, ink, send);
                         shown = true;
                     }
                 });

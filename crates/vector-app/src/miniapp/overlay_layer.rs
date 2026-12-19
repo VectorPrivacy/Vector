@@ -20,6 +20,7 @@ struct Frame {
     surface: cairo::ImageSurface,
     size: (u32, u32),
     scale: f32,
+    ink: [u32; 4],
 }
 
 pub struct Layer {
@@ -75,10 +76,14 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
     {
         let l = layer.clone();
         area.connect_draw(move |a, cr| {
-            if let Some(f) = l.frame.borrow().as_ref() {
+            // Each page frame redraws what lies over it: only the overlay's ink is painted.
+            if let Some(f) = l.frame.borrow().as_ref().filter(|f| f.ink[2] > 0 && f.ink[3] > 0) {
                 let k = 1. / f64::from(a.scale_factor().max(1));
                 let _ = cr.save();
                 cr.scale(k, k);
+                let [x, y, w, h] = f.ink.map(f64::from);
+                cr.rectangle(x, y, w, h);
+                cr.clip();
                 let _ = cr.set_source_surface(&f.surface, 0., 0.);
                 let _ = cr.paint();
                 let _ = cr.restore();
@@ -204,7 +209,7 @@ impl Layer {
     }
 
     /// A frame landed in shared memory: map it (once per size) and show what changed.
-    pub fn frame(&self, size: (u32, u32), scale: f32, damage: [u32; 4], send: fn(&FromHost, &[u8])) {
+    pub fn frame(&self, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4], send: fn(&FromHost, &[u8])) {
         let stale = self.frame.borrow().as_ref().is_none_or(|f| f.size != size);
         if stale {
             let path = self.shm.borrow().as_ref().map(|(p, _)| p.clone());
@@ -226,10 +231,11 @@ impl Layer {
                 send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
                 return;
             };
-            *self.frame.borrow_mut() = Some(Frame { _map: map, surface, size, scale });
+            *self.frame.borrow_mut() = Some(Frame { _map: map, surface, size, scale, ink });
         }
         if let Some(f) = self.frame.borrow_mut().as_mut() {
             f.scale = scale;
+            f.ink = ink;
             f.surface.mark_dirty();
         }
         self.owed.set(true);

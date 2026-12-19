@@ -170,6 +170,9 @@ pub enum KeyAct {
     Clear(crate::keybinds::Action),
     Reset(crate::keybinds::Action),
     ResetAll,
+    /// Start listening for a game overlay shortcut, taken before the game sees it.
+    RecordGame(crate::overlay::Key),
+    ResetGame(crate::overlay::Key),
     /// Take the chord a conflict names.
     Replace,
     Dismiss,
@@ -1680,34 +1683,37 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
             ),
     )
     .child(div().mb(px(6.)).text_size(px(13.)).text_color(white_a(0.4)).child(t::keys_hint()));
-    if let Some(notice) = &km.notice {
+    let mut notice_box = km.notice.as_ref().map(|notice| {
         let (text, replace) = match notice {
             Notice::Conflict { chord, other, .. } => {
                 (t::keys_conflict((crate::keybinds::def(*other).label)().to_string(), chord.text().to_string()), true)
             }
+            Notice::Refused(_, Refusal::Plain) if km.recording_game.is_some() => (t::keys_refused_plain_game(), false),
             Notice::Refused(_, Refusal::Plain) => (t::keys_refused_plain(), false),
             Notice::Refused(chord, Refusal::Reserved) => (t::keys_refused_reserved(chord.text().to_string()), false),
         };
-        col = col.child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap(px(10.))
-                .my(px(6.))
-                .p(px(12.))
-                .rounded(px(8.))
-                .bg(c(0x171717))
-                .child(div().flex_1().min_w(px(180.)).text_size(px(13.)).text_color(c(0xffffff)).child(text))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .when(replace, |d| d.child(small_button("keys-replace", t::keys_replace(), || Act::Key(KeyAct::Replace), on)))
-                        .child(small_button("keys-dismiss", t::dialog_cancel(), || Act::Key(KeyAct::Dismiss), on)),
-                ),
-        );
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .my(px(6.))
+            .p(px(12.))
+            .rounded(px(8.))
+            .bg(c(0x171717))
+            .child(div().flex_1().min_w(px(180.)).text_size(px(13.)).text_color(c(0xffffff)).child(text))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .when(replace, |d| d.child(small_button("keys-replace", t::keys_replace(), || Act::Key(KeyAct::Replace), on)))
+                    .child(small_button("keys-dismiss", t::dialog_cancel(), || Act::Key(KeyAct::Dismiss), on)),
+            )
+    });
+    // A refusal while recording an overlay key shows by its rows, which sit below the fold.
+    if km.recording_game.is_none() {
+        col = col.children(notice_box.take());
     }
     let query = km.filter.trim().to_lowercase();
     let mut shown = 0;
@@ -1843,6 +1849,86 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                     ),
             );
         }
+    }
+    // Taken before the game sees them, so they bind physical keys and never a plain one.
+    let game: Vec<_> = if cfg!(any(target_os = "linux", target_os = "macos", windows)) {
+        crate::overlay::game_keys().into_iter().filter(|(_, label)| query.is_empty() || label.to_lowercase().contains(&query)).collect()
+    } else {
+        Vec::new()
+    };
+    if !game.is_empty() {
+        col = col.child(div().mt(px(14.)).mb(px(4.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::keys_group_game().to_uppercase()));
+        col = col.children(notice_box.take());
+    }
+    for (i, (key, label)) in game.into_iter().enumerate() {
+        shown += 1;
+        let recording = km.recording_game == Some(key);
+        let modified = !crate::overlay::key_is_default(key);
+        let group = SharedString::from(format!("game-key-row-{i}"));
+        let keys: AnyElement = if recording {
+            div().h(px(22.)).px(px(8.)).flex().items_center().rounded(px(5.)).border_1().border_color(white_a(0.3)).text_size(px(11.)).text_color(white_a(0.75)).child(t::keys_press()).into_any_element()
+        } else {
+            crate::keysheet::caps_of(crate::overlay::key_caps(key)).into_any_element()
+        };
+        col = col.child(
+            div()
+                .id(SharedString::from(format!("game-key-{i}")))
+                .group(group.clone())
+                .min_h(px(44.))
+                .px(px(8.))
+                .mx(px(-8.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .rounded(px(8.))
+                .border_b_1()
+                .border_color(c(0x1c1c1c))
+                .cursor_pointer()
+                .hover(|d| d.bg(white_a(0.03)))
+                .on_click(act(KeyAct::RecordGame(key)))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_shrink(1.)
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(15.))
+                        .text_color(c(0xffffff))
+                        .child(label)
+                        .when(modified, |d| d.child(div().size(px(5.)).rounded_full().flex_shrink_0().bg(white_a(0.45)))),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("game-key-reset-{i}")))
+                                .size(px(24.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .text_size(px(14.))
+                                .text_color(white_a(0.5))
+                                .tip(t::keys_reset())
+                                .opacity(0.)
+                                .when(modified && !recording, |d| {
+                                    d.group_hover(group.clone(), |d| d.opacity(1.))
+                                        .cursor_pointer()
+                                        .hover(|d| d.bg(white_a(0.08)).text_color(c(0xffffff)))
+                                        .on_click(act(KeyAct::ResetGame(key)))
+                                })
+                                // i18n-exempt: glyph
+                                .child("↺"),
+                        )
+                        .child(div().min_w(px(120.)).flex().justify_end().child(keys)),
+                ),
+        );
     }
     if shown == 0 {
         col = col.child(div().mt(px(16.)).text_size(px(14.)).text_color(white_a(0.45)).child(t::keys_no_match()));

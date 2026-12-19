@@ -77,6 +77,26 @@ struct Pipe {
     held_pixels: Vec<u8>,
 }
 
+/// The box round every pixel that isn't clear, as `[x, y, w, h]`; all zero for a clear frame.
+fn ink(pixels: &[u8], size: (u32, u32)) -> [u32; 4] {
+    let (w, h) = (size.0 as usize, size.1 as usize);
+    let row = |y: usize| &pixels[y * w * 4..(y + 1) * w * 4];
+    let inked = |r: &[u8]| r.chunks_exact(4).position(|p| p[3] != 0);
+    let Some(top) = (0..h).find(|&y| inked(row(y)).is_some()) else { return [0; 4] };
+    let bottom = (top..h).rev().find(|&y| inked(row(y)).is_some()).unwrap_or(top);
+    let (mut left, mut right) = (w, 0);
+    for y in top..=bottom {
+        let r = row(y);
+        if let Some(x) = inked(&r[..left.min(w) * 4]) {
+            left = x;
+        }
+        if let Some(x) = r[right * 4..].chunks_exact(4).rposition(|p| p[3] != 0) {
+            right = right + x + 1;
+        }
+    }
+    [left as u32, top as u32, right.saturating_sub(left) as u32, (bottom + 1 - top) as u32]
+}
+
 impl Pipe {
     fn frame(&mut self, f: OffscreenFrame<'_>) {
         if !self.sized {
@@ -121,7 +141,8 @@ impl Pipe {
             shm.map[at..at + w * 4].copy_from_slice(&pixels[at..at + w * 4]);
         }
         self.size = size;
-        send(&ToHost::OverlayFrame { label: self.label.clone(), size, scale: self.scale, damage });
+        let ink = ink(pixels, size);
+        send(&ToHost::OverlayFrame { label: self.label.clone(), size, scale: self.scale, damage, ink });
         self.in_flight = Some(Instant::now());
     }
 
@@ -372,5 +393,22 @@ fn platform(input: Input, scale: f32) -> PlatformInput {
         }
         Input::Key { down: false, key, mods: m, .. } => PlatformInput::KeyUp(KeyUpEvent { keystroke: Keystroke { modifiers: mods(m), key, key_char: None } }),
         Input::Leave { x, y } => PlatformInput::MouseExited(MouseExitEvent { position: at(x, y), pressed_button: None, modifiers: Modifiers::default() }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ink;
+
+    #[test]
+    fn ink_bounds_what_shows_and_nothing_when_clear() {
+        let (w, h) = (8u32, 6u32);
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        assert_eq!(ink(&px, (w, h)), [0; 4]);
+        let mut put = |x: u32, y: u32| px[((y * w + x) * 4 + 3) as usize] = 255;
+        put(2, 1);
+        put(5, 4);
+        put(1, 3);
+        assert_eq!(ink(&px, (w, h)), [1, 1, 5, 4]);
     }
 }

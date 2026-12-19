@@ -28,6 +28,10 @@ fn cap(label: SharedString) -> gpui::Div {
 }
 
 /// A chord as its caps in a row.
+pub fn caps_of(labels: Vec<SharedString>) -> gpui::Div {
+    div().flex().items_center().gap(px(3.)).children(labels.into_iter().map(cap))
+}
+
 pub fn caps(chord: &Chord) -> gpui::Div {
     div().flex().items_center().gap(px(3.)).children(chord.caps().into_iter().map(cap))
 }

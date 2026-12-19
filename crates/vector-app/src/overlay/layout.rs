@@ -412,7 +412,6 @@ impl Hotkey {
         (!k.code.is_empty()).then_some(k)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn as_str(&self) -> String {
         let mut s = String::new();
         for (on, name) in [(self.ctrl, "ctrl"), (self.alt, "alt"), (self.shift, "shift"), (self.cmd, "cmd")] {
