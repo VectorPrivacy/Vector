@@ -1558,7 +1558,9 @@ impl Overlay {
         ];
         let playing = self.playing_shown.unwrap_or(true);
         let _ = cx;
+        // Opaque: it floats over the hub and the game, which would read through glass.
         let menu = glass(div(), 22.)
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 1.), 0.), gpui::linear_color_stop(ca(16, 16, 18, 1.), 1.)))
             .id("overlay-status")
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
