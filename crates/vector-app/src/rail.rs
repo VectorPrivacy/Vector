@@ -371,9 +371,7 @@ fn toned_name(text: SharedString, group: SharedString, open: bool, unread: bool,
 }
 
 fn community_unread(store: &Store, com: &Community) -> bool {
-    com.channels
-        .iter()
-        .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| store.unread_count(chat) > 0))
+    store.community_unread(com)
 }
 
 fn community_muted(store: &Store, com: &Community) -> bool {
@@ -582,11 +580,7 @@ pub fn render_slim(
     on: &OnAct,
 ) -> AnyElement {
     let rows = rows(store, layout);
-    let unread = |c: &Community| {
-        c.channels
-            .iter()
-            .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| store.unread_count(chat) > 0))
-    };
+    let unread = |c: &Community| store.community_unread(c);
     // The open bar reaches from the rail's edge.
     let edge = (45. - rail_w) / 2.;
     let mut list = div().flex().flex_col().gap(px(GAP)).py(px(6.));

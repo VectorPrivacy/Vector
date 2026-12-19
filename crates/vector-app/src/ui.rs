@@ -15232,12 +15232,7 @@ impl VectorApp {
             let Some(com) = store.community(&id) else {
                 return;
             };
-            let unread = com.channels.iter().any(|ch| {
-                store
-                    .chat(&ch.channel_id)
-                    .is_some_and(|c| store.unread_count(c) > 0)
-            });
-            (com.name.clone(), com.is_owner, unread)
+            (com.name.clone(), com.is_owner, store.community_unread(com))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         if unread {

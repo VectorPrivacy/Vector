@@ -465,7 +465,7 @@ impl VectorApp {
             .overflow_y_scroll()
             .child(tile(String::new(), selected.is_empty(), dm_unread, dms, t::overlay_messages()));
         for com in store.communities.iter().filter(|c| !c.dissolved) {
-            let unread = com.channels.iter().any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| !chat.muted && store.unread_count(chat) > 0));
+            let unread = store.community_unread(com);
             col = col.child(tile(
                 com.community_id.clone(),
                 selected == com.community_id,

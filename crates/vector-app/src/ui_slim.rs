@@ -167,15 +167,12 @@ impl Slim {
 }
 
 fn community_unread(store: &Store, com: &Community) -> bool {
-    com.channels
-        .iter()
-        .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| store.unread_count(chat) > 0))
+    store.community_unread(com)
 }
 
 /// A community's newest channel message: (its channel, when).
 fn community_latest<'a>(store: &'a Store, com: &Community) -> Option<(&'a SerializableChat, u64)> {
-    com.channels
-        .iter()
+    com.listed_channels()
         .filter_map(|ch| store.chat(&ch.channel_id))
         .filter_map(|chat| chat.messages.last().map(|m| (chat, m.at)))
         .max_by_key(|(_, at)| *at)

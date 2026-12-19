@@ -102,8 +102,7 @@ pub fn community(store: &Store, community_id: &str) -> usize {
     store
         .community(community_id)
         .map(|c| {
-            c.channels
-                .iter()
+            c.listed_channels()
                 .filter_map(|ch| store.chat(&ch.channel_id))
                 .map(|chat| count(store, chat))
                 .sum()

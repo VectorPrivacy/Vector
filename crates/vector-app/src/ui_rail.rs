@@ -101,11 +101,7 @@ impl VectorApp {
             let unread: Vec<String> = keys
                 .into_iter()
                 .filter(|k| {
-                    store.community(k).is_some_and(|c| {
-                        c.channels
-                            .iter()
-                            .any(|ch| store.chat(&ch.channel_id).is_some_and(|chat| store.unread_count(chat) > 0))
-                    })
+                    store.community(k).is_some_and(|c| store.community_unread(c))
                 })
                 .collect();
             (hue, unread)

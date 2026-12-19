@@ -311,6 +311,13 @@ pub struct Category {
 
 
 impl Community {
+    /// The channels its channel list shows: viewable, and loose or in a Category that exists.
+    pub fn listed_channels(&self) -> impl Iterator<Item = &Channel> {
+        self.channels.iter().filter(|ch| {
+            ch.visible() && ch.category_id.as_deref().is_none_or(|id| self.categories.iter().any(|c| c.category_id == id))
+        })
+    }
+
     pub fn channel(&self, id: &str) -> Option<&Channel> {
         self.channels.iter().find(|c| c.channel_id == id)
     }
@@ -860,6 +867,11 @@ impl Store {
     /// Every Forum Channel's id.
     pub fn forum_ids(&self) -> Vec<String> {
         self.communities.iter().flat_map(|c| c.channels.iter()).filter(|ch| ch.is_forum()).map(|ch| ch.channel_id.clone()).collect()
+    }
+
+    /// Unread somewhere its channel list shows: a channel hidden from us never lights the rail.
+    pub fn community_unread(&self, com: &Community) -> bool {
+        com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.unread_count(chat) > 0))
     }
 
     pub fn unread_count(&self, chat: &SerializableChat) -> usize {
@@ -1996,6 +2008,31 @@ mod tests {
         assert_eq!(ids, ["sent", "theirs"]);
         store.replace_message(&chat, "sent", msg("sent", top + 30, true));
         assert_eq!(store.chat(&chat).unwrap().messages.last().unwrap().id, "sent");
+    }
+
+    #[test]
+    fn a_community_is_unread_only_where_its_channel_list_shows() {
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (ci, ch) = store
+            .communities
+            .iter()
+            .enumerate()
+            .find_map(|(i, c)| c.channels.iter().find(|ch| store.chat(&ch.channel_id).is_some()).map(|ch| (i, ch.channel_id.clone())))
+            .unwrap();
+        store.unread = Some(HashMap::from([(ch.clone(), 1)]));
+        let edit = |store: &mut Store, f: &dyn Fn(&mut Channel)| {
+            let mut coms = store.communities.edit();
+            f(coms[ci].channels.iter_mut().find(|c| c.channel_id == ch).unwrap());
+        };
+        let lit = |store: &Store| store.community_unread(&store.communities[ci]) || crate::pings::community(store, &store.communities[ci].community_id) > 0;
+        edit(&mut store, &|c| (c.category_id, c.my_permissions) = (None, None));
+        assert!(store.community_unread(&store.communities[ci]));
+        edit(&mut store, &|c| c.my_permissions = Some("0".into()));
+        assert!(!lit(&store), "a channel without View");
+        edit(&mut store, &|c| (c.my_permissions, c.private, c.readable) = (None, true, false));
+        assert!(!lit(&store), "a private channel without its key");
+        edit(&mut store, &|c| (c.private, c.category_id) = (false, Some("gone".into())));
+        assert!(!lit(&store), "a channel in a Category that doesn't exist");
     }
 
     #[test]
