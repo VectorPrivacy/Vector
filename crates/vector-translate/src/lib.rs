@@ -443,9 +443,17 @@ fn main_script(text: &str) -> Option<usize> {
             counts[i] += 1;
         }
     }
+    // Japanese mixes kana and kanji, often neither a majority alone.
+    if counts[KANA] > 0 && (counts[KANA] + counts[HAN]) * 2 > letters {
+        return Some(KANA);
+    }
     let (i, &n) = counts.iter().enumerate().max_by_key(|(_, n)| **n)?;
     (n > 0 && n * 2 > letters).then_some(i)
 }
+
+/// [`SCRIPTS`] rows for kana and Han.
+const KANA: usize = 1;
+const HAN: usize = 2;
 
 /// Whether `out` is no translation of `src`: still in its script (see [`untranslated`]), its words
 /// handed back unchanged, empty, or stuck repeating a word. The models do each with words they
@@ -471,7 +479,7 @@ pub fn untranslated(src: &str, out: &str, to: &str) -> bool {
 /// Whether `lang` is written in [`SCRIPTS`]`[script]`; Japanese is written in Han and kana.
 fn written_in(script: usize, lang: &str) -> bool {
     let base = lang.split('-').next().unwrap_or(lang);
-    SCRIPTS[script].1.contains(&base) || (base == "ja" && matches!(script, 1 | 2))
+    SCRIPTS[script].1.contains(&base) || (base == "ja" && matches!(script, KANA | HAN))
 }
 
 /// A script of one or two languages, which names its language without the identifier.
