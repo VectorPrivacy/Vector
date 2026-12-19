@@ -359,8 +359,13 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                     }
                 })
                 .detach();
-                let label = failed.clone();
-                window.on_next_frame(move |_, _| super::overlay::give_keys(&label));
+                let (label, me) = (failed.clone(), _cx.entity().downgrade());
+                window.on_next_frame(move |_, cx| {
+                    // The summon key may have beaten the first frame: an open overlay keeps the keyboard.
+                    if me.upgrade().is_some_and(|p| !p.read(cx).overlay.as_ref().is_some_and(|o| o.read(cx).open)) {
+                        super::overlay::give_keys(&label);
+                    }
+                });
             }
             #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
