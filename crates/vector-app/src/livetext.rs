@@ -1,0 +1,768 @@
+//! Live Text for the image viewer: the picture's words found on device by `vector-ocr`, selected
+//! by dragging and copied as plain text. Geometry is plain arithmetic in image pixels; the
+//! viewer supplies where the picture sits and how it is turned.
+
+use std::sync::Arc;
+
+use ocr::{Rect, TextResult};
+
+/// Longest side handed to the recogniser; it upscales small text itself.
+const OCR_MAX: u32 = 2560;
+/// Selection fill padding, in screen pixels.
+const SEL_PAD: f32 = 2.5;
+
+/// How far outside a word, in container pixels (across, down), a press still grabs it: the end of a line is reachable without landing on its last letter.
+const GRAB: (f32, f32) = (16., 7.);
+/// Line edges within this fraction of a line height snap to one boundary.
+const ALIGN_TOL: f32 = 0.5;
+
+/// Where the picture sits in its container, as the viewer draws it.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    /// The visual box's top-left in the container.
+    pub t: (f32, f32),
+    /// The visual box's size, quarter turns included.
+    pub vis: (f32, f32),
+    /// The recognised image's size.
+    pub src: (f32, f32),
+    /// Quarter turns counter-clockwise.
+    pub turns: u8,
+}
+
+impl Frame {
+    /// Container pixels per image pixel.
+    pub fn scale(&self) -> f32 {
+        let across = if self.turns % 2 == 1 { self.vis.1 } else { self.vis.0 };
+        across / self.src.0.max(1.)
+    }
+
+    pub fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
+        let (mut u, mut v) = (x / self.src.0.max(1.), y / self.src.1.max(1.));
+        for _ in 0..self.turns % 4 {
+            (u, v) = (v, 1. - u);
+        }
+        (self.t.0 + u * self.vis.0, self.t.1 + v * self.vis.1)
+    }
+
+    pub fn to_src(&self, lx: f32, ly: f32) -> (f32, f32) {
+        let (mut u, mut v) = ((lx - self.t.0) / self.vis.0.max(1.), (ly - self.t.1) / self.vis.1.max(1.));
+        for _ in 0..self.turns % 4 {
+            (u, v) = (1. - v, u);
+        }
+        (u * self.src.0, v * self.src.1)
+    }
+
+    /// An image rect as the container rect that bounds it.
+    pub fn rect(&self, r: Rect) -> [f32; 4] {
+        let (ax, ay) = self.to_local(r.x0, r.y0);
+        let (bx, by) = self.to_local(r.x1, r.y1);
+        [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Drag {
+    Sweep(usize),
+    Start,
+    End,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    Hint,
+    Fill,
+    Stem,
+    Ring,
+    Knob,
+}
+
+/// One rounded rectangle to paint, in container pixels.
+#[derive(Clone, Copy, Debug)]
+pub struct Quad {
+    pub rect: [f32; 4],
+    pub radius: f32,
+    pub kind: Kind,
+}
+
+/// Selection handles are for fingers; a pointer drags the text itself.
+const HANDLES: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+pub struct Live {
+    page: Option<Arc<TextResult>>,
+    /// The size of the image the words are in.
+    src: (u32, u32),
+    /// The pixels of the picture last read, which `src` may have been scaled down from.
+    read: u64,
+    busy: bool,
+    sel: Option<(usize, usize)>,
+    pub drag: Option<Drag>,
+    handles: bool,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Live { page: None, src: (0, 0), read: 0, busy: false, sel: None, drag: None, handles: HANDLES }
+    }
+}
+
+impl Live {
+    pub fn started(&self) -> bool {
+        self.busy || self.page.is_some()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
+    /// A read of a picture of `area` pixels has started.
+    pub fn begin(&mut self, area: u64) {
+        self.busy = true;
+        self.read = area;
+    }
+
+    /// Words found at `src` pixels; an empty page is a result too.
+    pub fn land(&mut self, page: TextResult, src: (u32, u32)) {
+        self.busy = false;
+        self.sel = None;
+        self.drag = None;
+        self.page = Some(Arc::new(page));
+        self.src = src;
+    }
+
+    /// A rerun on a sharper copy is worth it once that has twice the pixels.
+    pub fn wants_sharper(&self, area: u64) -> bool {
+        let read = if self.read > 0 { self.read } else { u64::from(self.src.0) * u64::from(self.src.1) };
+        !self.busy && self.page.is_some() && area >= 2 * read
+    }
+
+    pub fn src(&self) -> (f32, f32) {
+        (self.src.0 as f32, self.src.1 as f32)
+    }
+
+    pub fn words(&self) -> &[ocr::Word] {
+        self.page.as_ref().map_or(&[], |p| &p.words)
+    }
+
+    pub fn has_text(&self) -> bool {
+        !self.words().is_empty()
+    }
+
+    pub fn selected(&self) -> bool {
+        self.sel.is_some()
+    }
+
+    pub fn clear(&mut self) -> bool {
+        self.drag = None;
+        self.sel.take().is_some()
+    }
+
+    pub fn select_all(&mut self) -> bool {
+        let n = self.words().len();
+        self.sel = (n > 0).then(|| (0, n - 1));
+        n > 0
+    }
+
+    /// The selection as a reader would write it.
+    pub fn text(&self) -> Option<String> {
+        let (a, b) = self.sel?;
+        let page = self.page.as_ref()?;
+        (b < page.words.len()).then(|| page.text_of(a, b))
+    }
+
+    /// The word under a container point, `slop` container pixels (across, down) around each; the
+    /// closest when the margins of neighbours overlap.
+    pub fn word_at(&self, f: &Frame, lx: f32, ly: f32, slop: (f32, f32)) -> Option<usize> {
+        let (x, y) = f.to_src(lx, ly);
+        let s = f.scale().max(1e-6);
+        let (sx, sy) = (slop.0 / s, slop.1 / s);
+        self.words()
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| x >= w.rect.x0 - sx && x <= w.rect.x1 + sx && y >= w.rect.y0 - sy && y <= w.rect.y1 + sy)
+            .map(|(i, w)| {
+                let dx = (w.rect.x0 - x).max(x - w.rect.x1).max(0.) / sx.max(1e-6);
+                let dy = (w.rect.y0 - y).max(y - w.rect.y1).max(0.) / sy.max(1e-6);
+                (i, dx * dx + dy * dy)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// The word nearest a point; vertical distance counts nine times so a sweep follows its line.
+    pub fn nearest(&self, f: &Frame, lx: f32, ly: f32) -> Option<usize> {
+        let (x, y) = f.to_src(lx, ly);
+        self.words()
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let dx = (w.rect.x0 - x).max(x - w.rect.x1).max(0.);
+                let dy = (w.rect.y0 - y).max(y - w.rect.y1).max(0.);
+                (i, dx * dx + dy * dy * 9.)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// A press: a handle, a word, or nothing (which drops the selection). True when it took the press.
+    pub fn press(&mut self, f: &Frame, lx: f32, ly: f32, clicks: usize) -> bool {
+        if let Some(sel) = self.sel
+            && let Some(start) = self.handle_at(f, sel, lx, ly)
+        {
+            self.drag = Some(if start { Drag::Start } else { Drag::End });
+            return true;
+        }
+        if let Some(i) = self.word_at(f, lx, ly, GRAB) {
+            self.sel = Some(match clicks {
+                0 | 1 | 2 => (i, i),
+                _ => self.line_of(i),
+            });
+            self.drag = Some(Drag::Sweep(i));
+            return true;
+        }
+        self.sel = None;
+        false
+    }
+
+    /// A right press: the word under it, selected unless the selection already holds it. True when
+    /// there is one.
+    pub fn grab_word(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let Some(i) = self.word_at(f, lx, ly, GRAB) else { return false };
+        if !self.sel.is_some_and(|(a, b)| (a..=b).contains(&i)) {
+            self.sel = Some((i, i));
+        }
+        true
+    }
+
+    fn line_of(&self, i: usize) -> (usize, usize) {
+        let w = self.words();
+        let line = w[i].line;
+        let a = (0..=i).rev().take_while(|&k| w[k].line == line).last().unwrap_or(i);
+        let b = (i..w.len()).take_while(|&k| w[k].line == line).last().unwrap_or(i);
+        (a, b)
+    }
+
+    /// A move while dragging; true when the selection changed.
+    pub fn drag_to(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let (Some(drag), Some(i)) = (self.drag, self.nearest(f, lx, ly)) else { return false };
+        let before = self.sel;
+        match drag {
+            Drag::Sweep(anchor) => self.sel = Some((anchor.min(i), anchor.max(i))),
+            Drag::Start | Drag::End => {
+                let Some((a, b)) = self.sel else { return false };
+                let fixed = if drag == Drag::Start { b } else { a };
+                self.sel = Some((fixed.min(i), fixed.max(i)));
+                // Past the other handle the two swap roles.
+                self.drag = Some(if (drag == Drag::Start) == (i <= fixed) { Drag::Start } else { Drag::End });
+                if i == fixed {
+                    self.drag = Some(drag);
+                }
+            }
+        }
+        before != self.sel
+    }
+
+    pub fn release(&mut self) -> bool {
+        self.drag.take().is_some()
+    }
+
+    fn rects(&self, sel: (usize, usize)) -> Vec<Rect> {
+        let words = self.words();
+        let Some(page) = self.page.as_ref() else { return Vec::new() };
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let (a, b) = (sel.0.min(words.len() - 1), sel.1.min(words.len() - 1));
+        let boxes = line_boxes(&page.lines);
+        let mut out = Vec::new();
+        let mut i = a;
+        while i <= b {
+            let line = words[i].line;
+            let starts = i == 0 || words[i - 1].line != line;
+            let mut r = words[i].rect;
+            let mut j = i;
+            while j < b && words[j + 1].line == line {
+                j += 1;
+                r = r.union(&words[j].rect);
+            }
+            let ends = j + 1 >= words.len() || words[j + 1].line != line;
+            if let Some(base) = line_behind(&boxes, &r) {
+                if starts {
+                    r.x0 = r.x0.min(base.x0);
+                }
+                if ends {
+                    r.x1 = r.x1.max(base.x1);
+                }
+            }
+            out.push(r);
+            i = j + 1;
+        }
+        out
+    }
+
+    /// Handle radius and stem length in container pixels, from the median line so they do not
+    /// change as the selection grows.
+    fn handle_size(&self, f: &Frame) -> (f32, f32) {
+        let unit = self.page.as_ref().map_or(0., |p| median_height(&p.lines)) * f.scale();
+        let radius = (unit * 0.2).clamp(5.5, 10.);
+        (radius, radius * 2.25)
+    }
+
+    /// The two handle tips, in container pixels: above the first line and below the last.
+    fn tips(&self, f: &Frame, sel: (usize, usize)) -> Option<[(f32, f32); 2]> {
+        let rects = self.rects(sel);
+        let (first, last) = (rects.first()?, rects.last()?);
+        let (_, stem) = self.handle_size(f);
+        let s = f.scale().max(1e-6);
+        Some([f.to_local(first.x0, first.y0 - stem / s), f.to_local(last.x1, last.y1 + stem / s)])
+    }
+
+    /// Top-left of a `size` square floating over the selection: centred above its handles, below
+    /// them when there is no room above, kept inside a `view`-sized container.
+    pub fn button_at(&self, f: &Frame, size: f32, view: (f32, f32)) -> Option<(f32, f32)> {
+        let sel = self.sel.filter(|_| self.drag.is_none())?;
+        let tips = self.tips(f, sel)?;
+        let rects = self.rects(sel);
+        let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+        for r in &rects {
+            let q = f.rect(*r);
+            x0 = x0.min(q[0]);
+            x1 = x1.max(q[2]);
+        }
+        let gap = 10.;
+        let (top, bottom) = if self.handles {
+            let reach = self.handle_size(f).0;
+            (tips[0].1.min(tips[1].1) - reach, tips[0].1.max(tips[1].1) + reach)
+        } else {
+            let q = |r: &Rect| f.rect(*r);
+            let ys = rects.iter().map(|r| (q(r)[1], q(r)[3]));
+            (ys.clone().map(|y| y.0).fold(f32::MAX, f32::min) - SEL_PAD, ys.map(|y| y.1).fold(f32::MIN, f32::max) + SEL_PAD)
+        };
+        let y = if top - gap - size >= 8. { top - gap - size } else { bottom + gap };
+        let x = ((x0 + x1) / 2. - size / 2.).clamp(8., (view.0 - size - 8.).max(8.));
+        Some((x, y.clamp(8., (view.1 - size - 8.).max(8.))))
+    }
+
+    /// Which handle sits at the point: Some(true) the start. The target is the whole stem and a
+    /// generous margin around it, not just the knob.
+    fn handle_at(&self, f: &Frame, sel: (usize, usize), lx: f32, ly: f32) -> Option<bool> {
+        if !self.handles {
+            return None;
+        }
+        let reach = (self.handle_size(f).0 + 10.).max(18.);
+        let tips = self.tips(f, sel)?;
+        let rects = self.rects(sel);
+        let (first, last) = (rects.first()?, rects.last()?);
+        let edges = [f.to_local(first.x0, first.y0), f.to_local(last.x1, last.y1)];
+        let near = |tip: (f32, f32), edge: (f32, f32)| {
+            let (dx, dy) = (edge.0 - tip.0, edge.1 - tip.1);
+            let len2 = (dx * dx + dy * dy).max(1e-6);
+            let t = (((lx - tip.0) * dx + (ly - tip.1) * dy) / len2).clamp(0., 1.);
+            let (cx, cy) = (tip.0 + t * dx, tip.1 + t * dy);
+            ((lx - cx).powi(2) + (ly - cy).powi(2)).sqrt() <= reach
+        };
+        let (a, b) = (near(tips[0], edges[0]), near(tips[1], edges[1]));
+        match (a, b) {
+            (true, true) => {
+                let da = (lx - tips[0].0).hypot(ly - tips[0].1);
+                let db = (lx - tips[1].0).hypot(ly - tips[1].1);
+                Some(da <= db)
+            }
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Whether the point is on a handle or a word: where the pointer is a text cursor.
+    pub fn over_text(&self, f: &Frame, lx: f32, ly: f32) -> bool {
+        self.sel.is_some_and(|s| self.handle_at(f, s, lx, ly).is_some()) || self.word_at(f, lx, ly, GRAB).is_some()
+    }
+
+    /// The line hints, or the selection with its handles.
+    pub fn quads(&self, f: &Frame, hints: bool) -> Vec<Quad> {
+        let Some(page) = self.page.as_ref() else { return Vec::new() };
+        let s = f.scale().max(1e-6);
+        let mut out = Vec::new();
+        match self.sel {
+            None if hints => {
+                for l in line_boxes(&page.lines) {
+                    out.push(Quad { rect: f.rect(l.expand(2. / s)), radius: 3., kind: Kind::Hint });
+                }
+            }
+            None => {}
+            Some(sel) => {
+                for r in self.rects(sel) {
+                    out.push(Quad { rect: f.rect(r.expand(SEL_PAD / s)), radius: 4., kind: Kind::Fill });
+                }
+                let (radius, _) = self.handle_size(f);
+                let rects = self.rects(sel);
+                if !self.handles {
+                    return out;
+                }
+                if let (Some(tips), Some(first), Some(last)) = (self.tips(f, sel), rects.first(), rects.last()) {
+                    for (tip, edge) in [(tips[0], f.to_local(first.x0, first.y0)), (tips[1], f.to_local(last.x1, last.y1))] {
+                        let w = (radius * 0.44).max(2.2);
+                        let (x0, x1) = (tip.0.min(edge.0) - w / 2., tip.0.max(edge.0) + w / 2.);
+                        let (y0, y1) = (tip.1.min(edge.1) - w / 2., tip.1.max(edge.1) + w / 2.);
+                        out.push(Quad { rect: [x0, y0, x1, y1], radius: w / 2., kind: Kind::Stem });
+                        let ring = radius + 1.8;
+                        out.push(Quad { rect: [tip.0 - ring, tip.1 - ring, tip.0 + ring, tip.1 + ring], radius: ring, kind: Kind::Ring });
+                        out.push(Quad { rect: [tip.0 - radius, tip.1 - radius, tip.0 + radius, tip.1 + radius], radius, kind: Kind::Knob });
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+fn median_height(rects: &[Rect]) -> f32 {
+    let mut h: Vec<f32> = rects.iter().map(|r| r.h()).collect();
+    h.sort_by(f32::total_cmp);
+    h.get(h.len() / 2).copied().unwrap_or(0.).max(1.)
+}
+
+/// Line boxes with near edges snapped together, so stacked lines select as one clean column.
+fn line_boxes(lines: &[Rect]) -> Vec<Rect> {
+    let tol = median_height(lines) * ALIGN_TOL;
+    let mut out = lines.to_vec();
+    for left in [true, false] {
+        let key = |r: &Rect| if left { r.x0 } else { -r.x1 };
+        let mut idx: Vec<usize> = (0..out.len()).collect();
+        idx.sort_by(|&a, &b| key(&out[a]).total_cmp(&key(&out[b])));
+        let mut i = 0;
+        while i < idx.len() {
+            let anchor = key(&out[idx[i]]);
+            let mut j = i + 1;
+            while j < idx.len() && key(&out[idx[j]]) - anchor <= tol {
+                j += 1;
+            }
+            if j - i > 1 {
+                let target = if left { out[idx[i]].x0 } else { out[idx[i]].x1 };
+                for &k in &idx[i..j] {
+                    if left {
+                        out[k].x0 = target;
+                    } else {
+                        out[k].x1 = target;
+                    }
+                }
+            }
+            i = j;
+        }
+    }
+    out
+}
+
+fn line_behind(boxes: &[Rect], r: &Rect) -> Option<Rect> {
+    boxes
+        .iter()
+        .map(|b| (b.v_overlap(r), *b))
+        .filter(|(o, b)| *o > 0. && *o >= 0.4 * r.h().min(b.h()))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, b)| b)
+}
+
+/// Whether this build can read a picture's text.
+pub const SUPPORTED: bool = true;
+
+/// The words in a picture's first frame (BGRA, as the renderer holds it), at most [`OCR_MAX`] a
+/// side, with the size they are in. Blocking: CPU-bound, 80-300 ms on a desktop core. None while
+/// Vector Vision's models are not on the device.
+pub fn read(bgra: &[u8], w: u32, h: u32) -> Option<(TextResult, (u32, u32))> {
+    let row = w as usize * 4;
+    if bgra.len() < row * h as usize {
+        return None;
+    }
+    read_rows(w, h, |y, out| out.copy_from_slice(&bgra[y * row..(y + 1) * row]))
+}
+
+/// [`read`] on a picture handed over a row at a time, top to bottom, each into a `w * 4` buffer.
+pub fn read_rows(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8])) -> Option<(TextResult, (u32, u32))> {
+    let (w, h) = (w as usize, h as usize);
+    if w < 8 || h < 8 {
+        return None;
+    }
+    let engine = engine()?;
+    let step = (w.max(h) as f32 / OCR_MAX as f32).ceil().max(1.) as usize;
+    let (ow, oh) = (w / step, h / step);
+    let mut px = Vec::with_capacity(ow * oh * 3);
+    let mut line = vec![0u8; w * 4];
+    let mut sums = vec![[0u32; 3]; ow];
+    for y in 0..oh {
+        sums.fill([0; 3]);
+        for dy in 0..step {
+            row(y * step + dy, &mut line);
+            // Box average over a step x step block of the source.
+            for (x, sum) in sums.iter_mut().enumerate() {
+                for p in line[x * step * 4..(x + 1) * step * 4].chunks_exact(4) {
+                    sum[0] += u32::from(p[2]);
+                    sum[1] += u32::from(p[1]);
+                    sum[2] += u32::from(p[0]);
+                }
+            }
+        }
+        let n = (step * step) as u32;
+        for [r, g, b] in &sums {
+            px.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8]);
+        }
+    }
+    let rgb = ocr::ppocr::Rgb { w: ow, h: oh, px };
+    let result = engine.recognize(&rgb);
+    Some((result, (ow as u32, oh as u32)))
+}
+
+/// Whether Vector Vision's models are on the device.
+pub fn ready() -> bool {
+    crate::backend::vision::ready()
+}
+
+/// Starts setting Vector Vision up when it is not.
+pub fn setup() {
+    crate::backend::vision::ensure();
+}
+
+/// Whether the last setup failed and is waiting to be tried again.
+pub fn setup_failed() -> bool {
+    crate::backend::vision::failed()
+}
+
+/// How far Vector Vision's setup has got, 0 to 1000, while it runs.
+pub fn setting_up() -> Option<u32> {
+    crate::backend::vision::downloading()
+}
+
+/// How long the engine stays loaded after its last read, before the tradeoffs scale it.
+pub const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+
+struct Held {
+    engine: Arc<ocr::Engine>,
+    used: web_time::Instant,
+}
+
+static HELD: std::sync::Mutex<Option<Held>> = std::sync::Mutex::new(None);
+
+/// The engine, mapped from the models on first use and kept until [`unload_if_idle`] drops it.
+fn engine() -> Option<Arc<ocr::Engine>> {
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    if held.is_none() {
+        *held = Some(Held { engine: Arc::new(crate::backend::vision::load()?), used: web_time::Instant::now() });
+    }
+    let h = held.as_mut()?;
+    h.used = web_time::Instant::now();
+    Some(h.engine.clone())
+}
+
+/// Drops the engine, its maps and its worker threads once nothing has read for `idle`.
+pub fn unload_if_idle(idle: std::time::Duration) {
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    if held.as_ref().is_some_and(|h| h.used.elapsed() >= idle) {
+        *held = None;
+        ocr::release_workers();
+        #[cfg(target_family = "wasm")]
+        crate::backend::vision::release();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ocr::Word;
+
+    fn word(t: &str, x0: f32, y0: f32, x1: f32, y1: f32, line: u32) -> Word {
+        Word { text: t.into(), rect: Rect::new(x0, y0, x1, y1), line, block: 0 }
+    }
+
+    fn live() -> Live {
+        let words = vec![
+            word("one", 10., 10., 40., 30., 0),
+            word("two", 50., 10., 90., 30., 0),
+            word("three", 10., 40., 60., 60., 1),
+        ];
+        let lines = vec![Rect::new(10., 10., 90., 30.), Rect::new(10., 40., 60., 60.)];
+        let mut l = Live { handles: true, ..Live::default() };
+        l.land(TextResult { words, lines }, (200, 100));
+        l
+    }
+
+    fn frame(turns: u8) -> Frame {
+        let vis = if turns % 2 == 1 { (100., 200.) } else { (200., 100.) };
+        Frame { t: (30., 20.), vis, src: (200., 100.), turns }
+    }
+
+    #[test]
+    fn a_point_round_trips_through_every_turn() {
+        for turns in 0..4 {
+            let f = frame(turns);
+            for &(x, y) in &[(0., 0.), (200., 100.), (37., 81.)] {
+                let (lx, ly) = f.to_local(x, y);
+                let (bx, by) = f.to_src(lx, ly);
+                assert!((bx - x).abs() < 1e-3 && (by - y).abs() < 1e-3, "turn {turns}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_counter_clockwise_turn_sends_the_top_right_to_the_top_left() {
+        let f = frame(1);
+        let (x, y) = f.to_local(200., 0.);
+        assert!((x - 30.).abs() < 1e-3 && (y - 20.).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_turned_picture_still_finds_its_word() {
+        for turns in 0..4 {
+            let f = frame(turns);
+            let r = f.rect(Rect::new(50., 10., 90., 30.));
+            let l = live();
+            let hit = l.word_at(&f, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2., (0., 0.));
+            assert_eq!(hit, Some(1), "turn {turns}");
+        }
+    }
+
+    #[test]
+    fn dragging_across_words_selects_the_run_and_reads_it_in_order() {
+        let mut l = live();
+        let f = frame(0);
+        let p = |x: f32, y: f32| f.to_local(x, y);
+        let a = p(20., 20.);
+        assert!(l.press(&f, a.0, a.1, 1));
+        let b = p(30., 50.);
+        assert!(l.drag_to(&f, b.0, b.1));
+        assert_eq!(l.text().as_deref(), Some("one two\nthree"));
+    }
+
+    #[test]
+    fn pressing_bare_image_drops_the_selection_and_leaves_the_press_to_the_pan() {
+        let mut l = live();
+        l.select_all();
+        let f = frame(0);
+        assert!(!l.press(&f, f.t.0 + 150., f.t.1 + 90., 1));
+        assert!(!l.selected());
+    }
+
+    #[test]
+    fn a_triple_click_takes_the_line() {
+        let mut l = live();
+        let f = frame(0);
+        let p = f.to_local(70., 20.);
+        l.press(&f, p.0, p.1, 3);
+        assert_eq!(l.text().as_deref(), Some("one two"));
+    }
+
+    #[test]
+    fn a_handle_dragged_past_the_other_swaps_roles() {
+        let mut l = live();
+        let f = frame(0);
+        l.sel = Some((1, 1));
+        let tips = l.tips(&f, (1, 1)).unwrap();
+        assert!(l.press(&f, tips[0].0, tips[0].1, 1));
+        assert_eq!(l.drag, Some(Drag::Start));
+        let p = f.to_local(30., 50.);
+        l.drag_to(&f, p.0, p.1);
+        assert_eq!(l.sel, Some((1, 2)));
+        assert_eq!(l.drag, Some(Drag::End));
+    }
+
+    #[test]
+    fn a_press_just_past_the_end_of_a_line_grabs_its_edge_word() {
+        let mut l = live();
+        let f = frame(0);
+        assert!(l.press(&f, 30. + 98., 20. + 20., 1));
+        assert_eq!(l.sel, Some((1, 1)));
+        assert!(l.press(&f, 30. + 2., 20. + 20., 1));
+        assert_eq!(l.sel, Some((0, 0)));
+        assert!(!l.press(&f, 30. + 130., 20. + 20., 1));
+    }
+
+    #[test]
+    fn a_right_press_selects_its_word_unless_the_selection_holds_it() {
+        let mut l = live();
+        let f = frame(0);
+        assert!(l.grab_word(&f, 30. + 20., 20. + 20.));
+        assert_eq!(l.sel, Some((0, 0)));
+        l.sel = Some((0, 1));
+        assert!(l.grab_word(&f, 30. + 70., 20. + 20.));
+        assert_eq!(l.sel, Some((0, 1)));
+        assert!(!l.grab_word(&f, 30. + 190., 20. + 90.));
+    }
+
+    #[test]
+    fn the_copy_button_floats_above_the_selection_or_below_when_cramped() {
+        let mut l = live();
+        let f = Frame { t: (30., 120.), vis: (200., 100.), src: (200., 100.), turns: 0 };
+        l.sel = Some((0, 1));
+        let (x, y) = l.button_at(&f, 36., (260., 400.)).unwrap();
+        let fill = l.quads(&f, false).iter().find(|q| q.kind == Kind::Fill).unwrap().rect;
+        assert!(y + 36. < fill[1], "above");
+        assert!((x + 18. - (fill[0] + fill[2]) / 2.).abs() < 6., "centred");
+        let cramped = frame(0);
+        let (_, y) = l.button_at(&cramped, 36., (260., 400.)).unwrap();
+        let fill = l.quads(&cramped, false).iter().find(|q| q.kind == Kind::Fill).unwrap().rect;
+        assert!(y > fill[3], "below");
+        l.drag = Some(Drag::End);
+        assert!(l.button_at(&f, 36., (260., 400.)).is_none());
+    }
+
+    #[test]
+    fn a_pointer_selects_without_handles() {
+        let mut l = live();
+        l.handles = false;
+        let f = frame(0);
+        l.sel = Some((0, 1));
+        let q = l.quads(&f, false);
+        assert!(q.iter().all(|q| q.kind == Kind::Fill));
+        let high = Frame { t: (30., 120.), ..f };
+        let fill = l.quads(&high, false)[0].rect;
+        let (_, y) = l.button_at(&high, 36., (260., 400.)).unwrap();
+        assert!(y + 36. < fill[1] && fill[1] - (y + 36.) < 16., "just above the words");
+        let tips = l.tips(&f, (0, 1)).unwrap();
+        assert!(!l.press(&f, tips[1].0, tips[1].1, 1) || l.drag != Some(Drag::End));
+    }
+
+    #[test]
+    fn a_handle_is_grabbed_from_beside_its_stem() {
+        let mut l = live();
+        let f = frame(0);
+        l.sel = Some((0, 1));
+        let tips = l.tips(&f, (0, 1)).unwrap();
+        assert!(l.press(&f, tips[1].0 + 12., tips[1].1 - 6., 1));
+        assert_eq!(l.drag, Some(Drag::End));
+    }
+
+    #[test]
+    fn handles_sit_outside_the_selection() {
+        let mut l = live();
+        let f = frame(0);
+        l.sel = Some((0, 1));
+        let q = l.quads(&f, false);
+        let fill = q.iter().find(|q| q.kind == Kind::Fill).unwrap().rect;
+        let knobs: Vec<_> = q.iter().filter(|q| q.kind == Kind::Knob).collect();
+        assert_eq!(knobs.len(), 2);
+        assert!(knobs[0].rect[3] < fill[1], "start above");
+        assert!(knobs[1].rect[1] > fill[3], "end below");
+    }
+
+    #[test]
+    fn nothing_selected_hints_one_box_per_line_only_when_asked() {
+        let l = live();
+        let f = frame(0);
+        assert_eq!(l.quads(&f, true).len(), 2);
+        assert!(l.quads(&f, false).is_empty());
+    }
+
+    #[test]
+    fn a_sharper_copy_is_wanted_at_twice_the_pixels() {
+        let l = live();
+        assert!(!l.wants_sharper(200 * 100 * 2 - 1));
+        assert!(l.wants_sharper(200 * 100 * 2));
+    }
+
+    #[test]
+    fn a_picture_scaled_down_to_read_is_not_read_again_at_its_own_size() {
+        let mut l = Live::default();
+        l.begin(740 * 16000);
+        l.land(TextResult { words: Vec::new(), lines: Vec::new() }, (105, 2285));
+        assert!(!l.wants_sharper(740 * 16000));
+        assert!(l.wants_sharper(2 * 740 * 16000));
+    }
+}

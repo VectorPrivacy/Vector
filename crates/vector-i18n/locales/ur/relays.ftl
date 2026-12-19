@@ -1,0 +1,24 @@
+### ur: machine-drafted, awaiting review by native speakers.
+relay-mode-both = پڑھیں اور لکھیں
+relay-mode-read = پڑھیں
+relay-mode-write = لکھیں
+relay-mode-read-only = صرف پڑھنے کے لیے
+relay-mode-write-only = صرف لکھنے کے لیے
+relay-add-title = ریلے شامل کریں
+relay-add-inside = اس ریلے پر صرف { $network } استعمال کرنے والے لوگ ہی آپ کو بھیج سکتے ہیں۔
+relay-add = شامل کریں
+relay-seconds-ago = { $seconds } سیکنڈ پہلے
+relay-minutes-ago = { $minutes } منٹ پہلے
+relay-no-activity = ابھی تک کوئی سرگرمی ریکارڈ نہیں ہوئی
+relay-enable = فعال کریں
+relay-disable = غیر فعال کریں
+relay-ping = پنگ
+relay-last-check = آخری جانچ
+relay-mode = موڈ
+relay-activity = حالیہ سرگرمی
+relay-copy-logs = لاگز کلپ بورڈ پر کاپی کریں
+relay-disconnected = منقطع
+relay-exists = ریلے پہلے سے موجود ہے
+relay-not-found = ریلے نہیں ملا
+relay-is-default = ڈیفالٹ ریلے کو کسٹم ریلے کے طور پر شامل نہیں کیا جا سکتا
+relay-not-default = یہ ڈیفالٹ ریلے نہیں ہے

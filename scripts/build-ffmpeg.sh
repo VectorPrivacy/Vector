@@ -2,7 +2,7 @@
 # Builds a selective, static, LGPL FFmpeg for video compression: the formats Vector users
 # actually send in, H.264 + AAC MP4 out through the platform's hardware encoder. Frames are
 # scaled in Rust (fast_image_resize), so swscale is not built.
-# Outputs to src-tauri/native-deps/ffmpeg/<rust-target>/{include,lib}
+# Outputs to native-deps/ffmpeg/<rust-target>/{include,lib}
 #
 # Usage: scripts/build-ffmpeg.sh [rust-target ...]   (default: the host)
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
@@ -25,8 +25,8 @@ ANDROID_API=26
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-OUTPUT_ROOT="$PROJECT_ROOT/src-tauri/native-deps/ffmpeg"
-BUILD_DIR="$PROJECT_ROOT/src-tauri/native-deps/.build"
+OUTPUT_ROOT="$PROJECT_ROOT/native-deps/ffmpeg"
+BUILD_DIR="$PROJECT_ROOT/native-deps/.build"
 FFMPEG_TAR="$BUILD_DIR/ffmpeg-$FFMPEG_VERSION.tar.xz"
 
 mkdir -p "$BUILD_DIR"
@@ -43,8 +43,10 @@ else
 fi
 
 # Everything off, then only what a survey of 12k received attachments showed in use: H.264
-# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers.
-# Anything rarer is left out on purpose: each decoder is attack surface and binary weight.
+# (~92% of videos), HEVC and VP9 video; AAC and Opus audio; MP4/MOV and WebM containers; plus
+# WebM's first generation (VP8 + Vorbis), still common in shared clips; and 3GP's H.263/MPEG-4 video with AMR audio. AV1 decodes through
+# rav1d instead, so only its parser is here. Anything rarer is left out on purpose: each decoder
+# is attack surface and binary weight.
 COMMON_FLAGS=(
     --disable-everything --disable-autodetect --disable-programs --disable-doc
     --disable-network --disable-avdevice --disable-avfilter --disable-debug
@@ -52,14 +54,14 @@ COMMON_FLAGS=(
     --enable-protocol=file
     --enable-demuxer=mov,matroska
     --enable-muxer=mp4
-    --enable-parser=h264,hevc,vp9,aac,opus
-    --enable-decoder=h264,hevc,vp9,aac,opus
+    --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis,h263,mpeg4video,amr
+    --enable-decoder=h264,hevc,vp8,vp9,aac,opus,vorbis,h263,h263i,mpeg4,amrnb,amrwb
     --enable-encoder=aac
     --enable-bsf=aac_adtstoasc
     --disable-swscale --enable-swresample
 )
 if [ "$FFMPEG_TEST_ENCODER" = "1" ]; then
-    COMMON_FLAGS+=(--enable-encoder=mpeg4 --enable-decoder=mpeg4 --enable-parser=mpeg4video)
+    COMMON_FLAGS+=(--enable-encoder=mpeg4)
 fi
 
 host_target() {

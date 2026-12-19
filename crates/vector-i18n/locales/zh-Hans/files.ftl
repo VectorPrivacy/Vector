@@ -1,0 +1,42 @@
+### zh-Hans: machine-drafted, awaiting review by native speakers.
+file-not-sent = 未发送
+file-sending = 发送中…
+file-spoiler = 剧透
+file-accept-to-view = 接受后查看
+file-unavailable = 文件不可用
+file-download-failed = 下载失败
+file-resume-download = 继续下载
+file-download = 下载
+file-download-type = 下载{ $type }
+file-gone = 已删除，或已从服务器丢失
+file-tap-retry = 点按重试
+file-resume-note = 继续下载 · { $progress }
+file-resume-done = 已完成 { $progress }
+file-unknown-size = 大小未知
+file-failed-retry = 失败：{ $reason } · 点按重试
+file-failed = 失败：{ $reason }
+file-why-missing = 服务器上不存在（{ $code }）
+file-why-refused = 服务器拒绝了请求（{ $code }）
+file-why-busy = 服务器繁忙，请稍后再试
+file-why-down = 服务器已宕机（{ $code }）
+file-why-timeout = 服务器响应超时
+file-why-unreachable = 无法连接服务器
+file-tap-to-load = 点按加载 · { $host }
+file-unavailable-gone = 不可用 · 已删除，或已从服务器丢失
+file-download-failed-retry = 下载失败 · 点按重试
+file-kind-size = { $kind } — { $size }
+file-app-playing = 进行中
+file-app-join = 点击加入
+file-app-play = 点击开始
+file-app-online = { $count ->
+   *[other] { $count } 人在线
+}
+file-too-large-to-hold = 文件过大，不保存就无法载入
+file-already-downloading = 此文件正在下载
+file-memory-full = 打开的媒体过多，无法显示此项
+file-not-on-device = 此文件已不在这台设备上
+file-save-failed = 无法保存文件：{ $error }
+file-save-mismatch = 无法保存文件：回读内容与发送的不一致
+file-empty = 文件为空（0 字节）
+file-metadata-failed = 无法读取文件元数据：{ $error }
+file-read-failed = 无法读取文件：{ $error }

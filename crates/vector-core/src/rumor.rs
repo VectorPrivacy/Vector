@@ -132,6 +132,16 @@ pub enum RumorProcessingResult {
         /// "audio" or "video": what kind of call the offer is for.
         media: Option<String>,
     },
+    /// A Mini App's info, summary, document and notify (CORD-XDC §7)
+    XdcInfo {
+        event_id: String,
+        app_id: String,
+        body: crate::xdc_state::InfoBody,
+        sender_npub: String,
+        is_mine: bool,
+        at_ms: u64,
+        expiration: Option<u64>,
+    },
     /// Unknown event type - stored for future compatibility
     /// The frontend will render this as "Unknown Event" placeholder
     UnknownEvent(StoredEvent),
@@ -196,6 +206,9 @@ pub enum RumorProcessingResult {
         emoji_tags: Vec<crate::types::EmojiTag>,
         /// Coloured runs of the new content
         text_spans: Vec<crate::text_spans::TextSpan>,
+        /// A bot's component update (the edit carries a `vc` tag): applied in place, unmarked.
+        /// `Some(None)` clears the message's components.
+        update: Option<Option<crate::components::Wire>>,
         /// The stored event for persistence
         event: StoredEvent,
     },
@@ -235,6 +248,9 @@ pub fn process_rumor(
         // File attachments
         k if k.as_u16() == 15 => {
             process_file_attachment(rumor, context, download_dir)
+        }
+        k if k.as_u16() == crate::xdc_state::kind::INFO => {
+            process_xdc_info(rumor, context)
         }
         // Message edits
         k if k.as_u16() == event_kind::MESSAGE_EDIT => {
@@ -332,8 +348,8 @@ fn process_text_message(
     // The URL usually IS the whole content on such a message; rendering the
     // attachment AND the raw link would show the file twice.
     let content = crate::community::attachments::strip_attachment_urls(&rumor.content, &attachments);
-    // Spans count chars of the content as sent; a stripped link would shift them.
-    let text_spans = if content == rumor.content {
+    // Spans count chars of the content as sent; links stripped from its tail shift none.
+    let text_spans = if rumor.content.starts_with(content.as_str()) {
         crate::text_spans::from_tags(rumor.tags.iter(), &content)
     } else {
         Vec::new()
@@ -364,8 +380,16 @@ fn process_text_message(
         addressed_bots,
         text_spans,
         role_mentions: crate::community::mentions::from_tags(rumor.tags.iter()),
+        title: crate::community::forum::title_from_tags(rumor.tags.iter()),
+        thread: None,
+        forum_tags: Vec::new(),
         writer: false,
         unauthorized: false,
+        poll: None,
+        xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
     };
 
     Ok(RumorProcessingResult::TextMessage(msg))
@@ -567,6 +591,14 @@ fn process_file_attachment(
         }
     }
 
+    let stream = rumor.tags.iter()
+        .find(|t| t.as_slice().first().map(String::as_str) == Some(crate::streamable::TAG))
+        .filter(|_| !decryption_key.is_empty())
+        .and_then(|t| {
+            let duration = rumor.tags.find_kind("duration").and_then(|d| d.content());
+            crate::streamable::attachment_value_from_wire(&t.as_slice()[1..], duration)
+        });
+
     // Create the attachment
     let attachment = Attachment {
         id: file_hash.clone(),
@@ -585,6 +617,7 @@ fn process_file_attachment(
         group_id: None,       // Kind 15 attachments use explicit key/nonce
         original_hash: original_file_hash, // ox tag value (original file hash)
         fallback_urls,
+        stream,
     };
 
     let emoji_tags = crate::types::EmojiTag::extract_from_tags(rumor.tags.iter());
@@ -618,8 +651,16 @@ fn process_file_attachment(
         addressed_bots: crate::bot_interface::addressed_bots(rumor.tags.iter()),
         text_spans: Vec::new(),
         role_mentions: Vec::new(),
+        title: None,
+        thread: None,
+        forum_tags: Vec::new(),
         writer: false,
         unauthorized: false,
+        poll: None,
+        xdc_info: None,
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
     };
 
     Ok(RumorProcessingResult::FileAttachment(msg))
@@ -718,6 +759,21 @@ fn process_reaction(
     Ok(RumorProcessingResult::Reaction(reaction))
 }
 
+/// A Mini App's chat-visible fields (CORD-XDC §7) for the app message its `e` tag names.
+fn process_xdc_info(rumor: RumorEvent, context: RumorContext) -> Result<RumorProcessingResult, String> {
+    let app_id = unique_event_ref(&rumor).ok_or("Mini App info without its app message")?;
+    let body: crate::xdc_state::InfoBody = serde_json::from_str(&rumor.content).map_err(|e| e.to_string())?;
+    Ok(RumorProcessingResult::XdcInfo {
+        event_id: rumor.id.to_hex(),
+        app_id,
+        body,
+        sender_npub: rumor.pubkey.to_bech32().map_err(|e| e.to_string())?,
+        is_mine: context.is_mine,
+        at_ms: extract_millisecond_timestamp(&rumor),
+        expiration: extract_nip40_expiration(&rumor),
+    })
+}
+
 /// Process a message edit rumor
 ///
 /// Extracts the edited content and references the original message.
@@ -734,6 +790,8 @@ fn process_edit_event(
     // kept) by the edit renders as its image rather than literal text.
     let emoji_tags = crate::types::EmojiTag::extract_from_tags(rumor.tags.iter());
     let text_spans = crate::text_spans::from_tags(rumor.tags.iter(), &rumor.content);
+    let update = crate::components::Wire::update_from_tags(rumor.tags.iter().map(|t| t.as_slice()));
+    let stored_kind = if update.is_some() { event_kind::COMPONENT_UPDATE } else { event_kind::MESSAGE_EDIT };
 
     let tags: Vec<Vec<String>> = rumor.tags.iter()
         .map(|tag| {
@@ -743,7 +801,7 @@ fn process_edit_event(
 
     let event = StoredEventBuilder::new()
         .id(rumor.id.to_hex())
-        .kind(event_kind::MESSAGE_EDIT)
+        .kind(stored_kind)
         .content(rumor.content.clone())
         .tags(tags)
         .reference_id(Some(message_id.clone()))
@@ -758,6 +816,7 @@ fn process_edit_event(
         edited_at,
         emoji_tags,
         text_spans,
+        update,
         event,
     })
 }
@@ -767,6 +826,19 @@ fn process_app_specific(
     rumor: RumorEvent,
     context: RumorContext,
 ) -> Result<RumorProcessingResult, String> {
+    // Presence grants and hellos ride the same d=vector app data; any of it marks the sender as a
+    // Vector peer, and our own hello from another device carries an accept.
+    if context.conversation_type == ConversationType::DirectMessage
+        && rumor.tags.find_kind("d").and_then(|t| t.content()) == Some("vector")
+        && if context.is_mine {
+            crate::presence::on_own_app_data(&context.conversation_id, &rumor.content)
+        } else {
+            crate::presence::on_app_data(&rumor.pubkey, &rumor.content)
+        }
+    {
+        return Ok(RumorProcessingResult::Ignored);
+    }
+
     // Check if this is a typing indicator
     if is_typing_indicator(&rumor) {
         let expiry_tag = rumor.tags
@@ -1313,6 +1385,25 @@ mod tests {
                 assert!(msg.content.is_empty(), "the URL renders as the file, not also as a link");
             }
             _ => panic!("Expected TextMessage carrying an attachment"),
+        }
+    }
+
+    #[test]
+    fn a_kind_14_carries_a_caption_and_several_files_in_order() {
+        let keys = test_keypair();
+        let (a, b) = ("https://blossom.example/aaa.png", "https://blossom.example/bbb.mp4");
+        let tags = Tags::from_list(vec![
+            Tag::custom("imeta", vec![format!("url {a}"), "m image/png".into(), "name cat.png".into(), "content-warning spoiler".into()]),
+            Tag::custom("imeta", vec![format!("url {b}"), "m video/mp4".into(), "name clip.mp4".into()]),
+        ]);
+        let rumor = make_rumor(&keys, Kind::PrivateDirectMessage, &format!("two things\n{a}\n{b}"), tags);
+        match process_rumor(rumor, dm_context(&keys), &temp_dir()).unwrap() {
+            RumorProcessingResult::TextMessage(msg) => {
+                assert_eq!(msg.content, "two things");
+                let names: Vec<_> = msg.attachments.iter().map(|a| a.name.as_str()).collect();
+                assert_eq!(names, ["SPOILER_cat.png", "clip.mp4"]);
+            }
+            _ => panic!("Expected TextMessage"),
         }
     }
 

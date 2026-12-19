@@ -29,8 +29,21 @@ struct Key {
 }
 
 /// The install's key, read or made once. None until the app's folder is known.
+static KEY: OnceLock<Key> = OnceLock::new();
+
+/// The install's key read by the caller, where the store is async (the browser's) and the key
+/// file can't be read on first use.
+pub fn install_key(bytes: [u8; 32]) {
+    let bytes = Zeroizing::new(bytes);
+    let _ = KEY.set(Key { id: key_id(&bytes), bytes });
+}
+
+/// Read or make the key now, off the threads that draw: a keystore can take a round trip.
+pub fn warm() {
+    let _ = key();
+}
+
 fn key() -> Option<&'static Key> {
-    static KEY: OnceLock<Key> = OnceLock::new();
     static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if let Some(key) = KEY.get() {
         return Some(key);
@@ -57,19 +70,74 @@ fn key_id(key: &[u8; 32]) -> [u8; 4] {
 
 const WRONG_LENGTH: &str = "cache key has the wrong length";
 
-fn load_or_create(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
-    let read = |path: &Path| -> Result<Zeroizing<[u8; 32]>, String> {
-        let raw = Zeroizing::new(std::fs::read(path).map_err(|e| e.to_string())?);
-        let mut key = Zeroizing::new([0u8; 32]);
-        if raw.len() != 32 {
-            return Err(WRONG_LENGTH.into());
+/// A key file held by the device's keystore: this, then the wrap. Bare 32 bytes is a plain key.
+const WRAPPED: &[u8; 4] = b"VDK1";
+
+fn decode(raw: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
+    if let Some(wrap) = raw.strip_prefix(WRAPPED) {
+        let wrap = std::str::from_utf8(wrap).map_err(|_| WRONG_LENGTH.to_string())?;
+        return crate::device_key::unwrap(crate::device_key::CACHE_ID, wrap).map_err(|e| {
+            crate::log_warn!("[VCache] the keystore no longer opens the cache key: {e}");
+            WRONG_LENGTH.to_string()
+        });
+    }
+    let raw: &[u8; 32] = raw.try_into().map_err(|_| WRONG_LENGTH.to_string())?;
+    Ok(Zeroizing::new(*raw))
+}
+
+/// The key as it goes on disk: wrapped by the keystore where there is one.
+fn encode(key: &[u8; 32]) -> Zeroizing<Vec<u8>> {
+    if crate::device_key::keystore().is_some() {
+        match crate::device_key::wrap(crate::device_key::CACHE_ID, key) {
+            Ok(wrap) => return Zeroizing::new([WRAPPED.as_slice(), wrap.as_bytes()].concat()),
+            Err(e) => crate::log_warn!("[VCache] keeping the cache key unwrapped: {e}"),
         }
-        key.copy_from_slice(&raw);
-        Ok(key)
+    }
+    Zeroizing::new(key.to_vec())
+}
+
+/// Write `bytes` whole beside `path`, then put it in place: a key file is complete or absent.
+/// `replace` swaps an existing file; otherwise another process's file, made first, is kept.
+fn place(path: &Path, bytes: &[u8], replace: bool) -> Result<bool, String> {
+    let tmp = temp_beside(path);
+    create_private(&tmp)
+        .and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| e.to_string()))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })?;
+    let placed = if replace {
+        std::fs::rename(&tmp, path).map(|_| true).map_err(|e| e.to_string())
+    } else {
+        match std::fs::hard_link(&tmp, path) {
+            Ok(()) => Ok(true),
+            Err(_) if path.exists() => Ok(false),
+            // A filesystem without links: the rename still never shows a partial key.
+            Err(_) => std::fs::rename(&tmp, path).map(|_| true).map_err(|e| e.to_string()),
+        }
+    };
+    let _ = std::fs::remove_file(&tmp);
+    placed
+}
+
+fn load_or_create(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
+    let read = |path: &Path| -> Result<(Zeroizing<[u8; 32]>, bool), String> {
+        let raw = Zeroizing::new(std::fs::read(path).map_err(|e| e.to_string())?);
+        Ok((decode(&raw)?, raw.starts_with(WRAPPED)))
     };
     if path.exists() {
         match read(path) {
-            Ok(key) => return Ok(key),
+            Ok((key, wrapped)) => {
+                // A plain key moves into the keystore as soon as there is one.
+                if !wrapped && crate::device_key::keystore().is_some() {
+                    let bytes = encode(&key);
+                    if bytes.starts_with(WRAPPED) {
+                        if let Err(e) = place(path, &bytes, true) {
+                            crate::log_warn!("[VCache] cache key not wrapped yet: {e}");
+                        }
+                    }
+                }
+                return Ok(key);
+            }
             // A key file that isn't a key is set aside, never left to block every write: what
             // it sealed reads as missing and is fetched again. A read that merely failed is
             // tried again later.
@@ -86,23 +154,11 @@ fn load_or_create(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
     }
     let mut key = Zeroizing::new([0u8; 32]);
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut *key);
-    // Written whole beside it, then linked into place: a key file is complete or absent, and
-    // another process that made one first keeps it.
-    let tmp = temp_beside(path);
-    create_private(&tmp)
-        .and_then(|mut f| f.write_all(&*key).and_then(|_| f.sync_all()).map_err(|e| e.to_string()))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })?;
-    let linked = std::fs::hard_link(&tmp, path);
-    let result = match linked {
-        Ok(()) => Ok(key),
-        Err(_) if path.exists() => read(path),
-        // A filesystem without links: the rename still never shows a partial key.
-        Err(_) => std::fs::rename(&tmp, path).map(|_| key).map_err(|e| e.to_string()),
-    };
-    let _ = std::fs::remove_file(&tmp);
-    result
+    if place(path, &encode(&key), false)? {
+        Ok(key)
+    } else {
+        read(path).map(|(key, _)| key)
+    }
 }
 
 fn cipher(key: &Key, nonce: &[u8; 12]) -> chacha20::ChaCha20 {
@@ -136,9 +192,10 @@ fn kind(head: &[u8], key: &Key) -> Kind {
     if head[4..8] != key.id {
         return Kind::Foreign;
     }
-    let mut nonce = [0u8; 12];
-    nonce.copy_from_slice(&head[8..HEADER]);
-    Kind::Sealed(nonce)
+    match head[8..HEADER].try_into() {
+        Ok(nonce) => Kind::Sealed(nonce),
+        Err(_) => Kind::Plain,
+    }
 }
 
 /// Sealed `plain`, ready to write.
@@ -267,7 +324,12 @@ impl Sealer {
 /// and any other file as it is. A file under a lost key reads as missing, so its caller fetches
 /// it again and the write replaces it.
 pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
-    let mut bytes = Zeroizing::new(std::fs::read(path).map_err(|e| e.to_string())?);
+    unseal(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`read`] for bytes already in hand.
+pub fn unseal(bytes: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
+    let mut bytes = Zeroizing::new(bytes);
     let Some(key) = key() else {
         return if bytes.starts_with(MAGIC) { Err("Vector's cache key isn't available".into()) } else { Ok(bytes) };
     };
@@ -323,7 +385,10 @@ pub fn seal_in_place(path: &Path) -> Result<bool, String> {
 /// Seal every legacy picture and video under `dir`, recursively; sidecars and markers stay as
 /// they are. Returns how many were sealed.
 pub fn seal_dir(dir: &Path) -> usize {
-    const MEDIA: [&str; 13] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "tif", "tiff", "mp4", "webm", "mov"];
+    const MEDIA: [&str; 24] = [
+        "png", "jpg", "jpeg", "gif", "webp", "jxl", "avif", "avifs", "heic", "heif", "heics", "heifs", "bmp", "ico", "svg", "tif",
+        "tiff", "mp4", "webm", "mov", "mkv", "m4v", "3gp", "3g2",
+    ];
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut sealed = 0;
     for entry in entries.flatten() {
@@ -535,6 +600,41 @@ mod tests {
         let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
         crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
         guard
+    }
+
+    #[test]
+    fn the_key_file_moves_into_the_keystore_and_never_holds_the_key_bare() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vcache.key");
+        let plain = [3u8; 32];
+        std::fs::write(&path, plain).unwrap();
+        // No keystore: the bare key reads as it is and stays.
+        assert_eq!(*load_or_create(&path).unwrap(), plain);
+        assert_eq!(std::fs::read(&path).unwrap(), plain);
+
+        let (m, _g) = crate::device_key::use_memory();
+        assert_eq!(*load_or_create(&path).unwrap(), plain, "the same key, so the cache stays readable");
+        let on_disk = std::fs::read(&path).unwrap();
+        assert!(on_disk.starts_with(WRAPPED));
+        assert!(!on_disk.windows(32).any(|w| w == plain), "no bare key left in the file");
+        assert_eq!(*load_or_create(&path).unwrap(), plain);
+
+        // A keystore that lost it: the file is set aside and a new key starts.
+        m.keys.lock().unwrap().clear();
+        let fresh = load_or_create(&path).unwrap();
+        assert_ne!(*fresh, plain);
+        assert!(std::fs::read(&path).unwrap().starts_with(WRAPPED));
+        assert_eq!(*load_or_create(&path).unwrap(), *fresh);
+    }
+
+    #[test]
+    fn a_new_key_is_born_wrapped() {
+        let (_m, _g) = crate::device_key::use_memory();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vcache.key");
+        let key = load_or_create(&path).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(WRAPPED));
+        assert_eq!(*load_or_create(&path).unwrap(), *key);
     }
 
     #[test]

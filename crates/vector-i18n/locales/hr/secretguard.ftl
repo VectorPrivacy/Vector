@@ -1,0 +1,17 @@
+secret-key-title = Ovo je privatni ključ
+secret-seed-title = Ovo je fraza za oporavak
+secret-wallet-title = Ovo je ključ novčanika
+secret-key-text = Tvoja poruka sadrži **nsec**: privatni ključ Nostr računa. Tko ga ima, može čitati sve privatne poruke, objavljivati kao taj račun i zauvijek ga preuzeti. Kad se jednom pošalje, ne može se povući.
+secret-seed-text = Tvoja poruka izgleda kao **fraza za oporavak**. Tko je ima, može uzeti sve iz tog novčanika, odmah i zauvijek.
+secret-wallet-text = Tvoja poruka izgleda kao **privatni ključ novčanika**. Tko ga ima, može uzeti sve iz tog novčanika, odmah i zauvijek.
+secret-community = Ovo je zajednica. Svi u **{ $place }** vidjeli bi to, kao i svi koji se pridruže kasnije.
+secret-key-scam = Nitko nikad ne treba tvoj privatni ključ: ni Vector, ni podrška, ni prijatelj. Ako ti ga je **{ $place }** tražio, gotovo sigurno je riječ o prijevari.
+secret-wallet-scam = Prevaranti se predstavljaju kao podrška, nagradne igre i prijatelji kako bi ovo dobili. Ako je **{ $place }** to tražio, stani i provjeri tko je to zapravo.
+secret-timer-offer = Ako si siguran, najprije uključi **Timer samouništenja**, da ne ostane zauvijek na uređajima i relejima.
+secret-timer-on = Timer samouništenja u ovom je razgovoru uključen, pa neće ostati na uređajima i relejima.
+secret-keep = Nemoj poslati
+secret-set-timer = Postavi Timer samouništenja
+secret-send = Ipak pošalji
+secret-send-wait = Ipak pošalji ({ $seconds })
+secret-this-community = ova zajednica
+secret-pick-timer = Odaberi timer, pa pošalji ponovno

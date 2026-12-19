@@ -1,0 +1,51 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+search-placeholder = Pesquisar mensagens
+search-placeholder-in = Pesquisar em { $chat }
+search-placeholder-everything = Pesquisar conversas e mensagens
+search-indexing = Lendo suas mensagens…
+search-none = Nenhum resultado
+search-none-hint = Tente menos palavras ou remova um filtro.
+search-results = { $count ->
+    [one] { $count } resultado
+   *[other] { $count } resultados
+}
+search-results-capped = Mostrando os { $shown } mais recentes de { $count } resultados
+search-results-capped-oldest = Mostrando os { $shown } mais antigos de { $count } resultados
+search-newest = Mais recentes
+search-oldest = Mais antigas
+search-sort = Ordem de classificação
+search-close = Fechar pesquisa
+search-opt-from = De uma pessoa
+search-opt-mentions = Menciona uma pessoa
+search-opt-has = Tem um link, imagem, vídeo, áudio ou arquivo
+search-opt-in = Em uma conversa ou canal
+search-opt-before = Antes de uma data
+search-opt-after = Depois de uma data
+search-opt-during = Em uma data
+search-has-link = Link
+search-has-image = Imagem
+search-has-video = Vídeo
+search-has-audio = Áudio
+search-has-file = Arquivo
+search-me = Eu
+search-today = Hoje
+search-yesterday = Ontem
+search-date-hint = Uma data, como 2026-11-18, 2026-11 ou 2026
+search-remove-filter = Remover filtro
+search-you = Você
+search-in-chat = Pesquisar na Conversa
+search-mini-messages = Mensagens
+search-mini = Pesquisar
+search-button-tip = Pesquisar ({ $keys })
+search-filter-from = De
+search-filter-in = Em
+search-filter-has = Tem
+search-filter-mentions = Menciona
+search-filter-date = Data
+search-recent-chats = Conversas recentes
+search-recent-people = Pessoas
+search-all-channels = Todos os canais
+search-pick-dates = Escolher datas em um calendário
+search-places = Conversas
+search-messages = Mensagens
+search-see-all = Ver todos os { $count }

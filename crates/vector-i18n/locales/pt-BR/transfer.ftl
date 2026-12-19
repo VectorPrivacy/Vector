@@ -1,0 +1,56 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+transfer-approve-title = Aprovar a Transferência
+transfer-approve-pin = Digite seu PIN para enviar esta conta ao novo dispositivo.
+transfer-approve-password = Digite sua senha para enviar esta conta ao novo dispositivo.
+transfer-title-match = Confira o número
+transfer-title-approve = Entrar em um novo dispositivo?
+transfer-title-finishing = Entrando
+transfer-title-sent = Enviado
+transfer-title-done = Tudo pronto
+transfer-title-stopped = Transferência interrompida
+transfer-title-send = Entrar em outro dispositivo
+transfer-title-receive = Entrar com outro dispositivo
+transfer-pick-lead = No dispositivo em que você já está conectado, abra Configurações e escolha Entrar em Outro Dispositivo. Depois escaneie o código QR que ele mostra.
+transfer-scan = Escanear Código QR
+transfer-text-instead = Usar um Código de Texto
+transfer-scan-other-instead = Escanear o outro dispositivo
+transfer-scan-instead = Escanear
+transfer-unnamed = Conta sem nome
+transfer-code-lead-send = No novo dispositivo, toque em Entrar, depois em Entrar com outro dispositivo, e escaneie este código ou digite-o.
+transfer-code-lead-receive = No dispositivo em que você já está conectado, abra Configurações e escolha Entrar em outro dispositivo, depois escaneie este código ou digite-o.
+transfer-copy = Copiar
+transfer-code-copied = Código Copiado
+transfer-expires = Expira em { $clock }
+transfer-expired = Expirado
+transfer-new-code = Obter um Novo Código
+transfer-type-instead = Digitar o código do outro dispositivo
+transfer-enter-lead = Digite o código mostrado no seu outro dispositivo. É um número e três palavras.
+transfer-connect = Conectar
+transfer-connecting = Conectando…
+transfer-show-instead = Mostrar um código neste dispositivo
+transfer-match-lead = No seu outro dispositivo, digite este número para aprovar.
+transfer-signing-in-as = Entrando como
+transfer-approve-warning = Você está dando controle total e permanente desta conta a outro dispositivo. <b>Só continue se estiver configurando seu próprio dispositivo agora.</b> O Vector nunca pede isso para verificar, desbloquear ou entrar em algo.
+transfer-number-label = Número mostrado no novo dispositivo
+transfer-approve = Aprovar
+transfer-deny = Negar
+transfer-wrong-number = { $count ->
+    [one] Esse não é o número do novo dispositivo. Resta { $count } tentativa.
+   *[other] Esse não é o número do novo dispositivo. Restam { $count } tentativas.
+}
+transfer-sending = Enviando sua conta…
+transfer-sent-unconfirmed = Sua conta está a caminho. Verifique o novo dispositivo para concluir a entrada.
+transfer-sent = Seu novo dispositivo está entrando. Suas conversas e comunidades vão sincronizar lá por conta própria.
+transfer-done = Concluir
+transfer-signing-in = Entrando…
+transfer-try-again = Tentar Novamente
+transfer-stopped-early = A transferência parou antes de começar
+transfer-ended = A transferência terminou
+transfer-stopped = A transferência foi interrompida.
+transfer-arrival-expired = A conta que chegou expirou. Comece de novo.
+transfer-finish-failed = Não foi possível concluir a entrada: { $error }
+transfer-not-waiting = A transferência não está mais aguardando aprovação
+transfer-signer-account = A chave desta conta fica no seu app assinador, então não há nada para enviar daqui. Entre com o assinador no outro dispositivo.
+transfer-sign-in-first = Entre primeiro
+transfer-account-changed = A conta mudou, então nada foi enviado
+transfer-key-mismatch = A chave armazenada neste dispositivo não corresponde à conta, então nada foi enviado

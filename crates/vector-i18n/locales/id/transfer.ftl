@@ -1,0 +1,56 @@
+### id: machine-drafted, awaiting review by native speakers.
+
+transfer-approve-title = Setujui Transfer
+transfer-approve-pin = Masukkan PIN untuk mengirim akun ini ke perangkat baru.
+transfer-approve-password = Masukkan kata sandi untuk mengirim akun ini ke perangkat baru.
+transfer-title-match = Periksa angkanya
+transfer-title-approve = Masuk di perangkat baru?
+transfer-title-finishing = Sedang masuk
+transfer-title-sent = Terkirim
+transfer-title-done = Siap
+transfer-title-stopped = Transfer dihentikan
+transfer-title-send = Masuk di perangkat lain
+transfer-title-receive = Masuk dengan perangkat lain
+transfer-pick-lead = Di perangkat yang sudah masuk, buka Pengaturan dan pilih Masuk di Perangkat Lain. Lalu pindai kode QR yang ditampilkan.
+transfer-scan = Pindai Kode QR
+transfer-text-instead = Gunakan Kode Teks
+transfer-scan-other-instead = Pindai perangkat lain
+transfer-scan-instead = Pindai saja
+transfer-unnamed = Akun tanpa nama
+transfer-code-lead-send = Di perangkat baru, ketuk Masuk, lalu Masuk dengan perangkat lain, dan pindai ini atau ketik kodenya.
+transfer-code-lead-receive = Di perangkat yang sudah masuk, buka Pengaturan dan pilih Masuk di perangkat lain, lalu pindai ini atau ketik kodenya.
+transfer-copy = Salin
+transfer-code-copied = Kode Disalin
+transfer-expires = Kedaluwarsa dalam { $clock }
+transfer-expired = Kedaluwarsa
+transfer-new-code = Dapatkan Kode Baru
+transfer-type-instead = Ketik kode perangkat lain
+transfer-enter-lead = Ketik kode yang tampil di perangkat lain. Berupa satu angka dan tiga kata.
+transfer-connect = Sambungkan
+transfer-connecting = Menyambung…
+transfer-show-instead = Tampilkan kode di perangkat ini
+transfer-match-lead = Di perangkat lain, ketik angka ini untuk menyetujui.
+transfer-signing-in-as = Masuk sebagai
+transfer-approve-warning = Ini memberikan kendali penuh dan permanen atas akun ini ke perangkat lain. <b>Lanjutkan hanya jika sedang menyiapkan perangkat sendiri sekarang.</b> Vector tidak pernah memintanya untuk memverifikasi, membuka, atau bergabung ke apa pun.
+transfer-number-label = Angka yang tampil di perangkat baru
+transfer-approve = Setujui
+transfer-deny = Tolak
+transfer-wrong-number = { $count ->
+   *[other] Itu bukan angka di perangkat baru. Sisa { $count } percobaan.
+}
+transfer-sending = Mengirim akun…
+transfer-sent-unconfirmed = Akun sedang dalam perjalanan. Periksa perangkat baru untuk menyelesaikan proses masuk.
+transfer-sent = Perangkat baru sedang masuk. Obrolan dan komunitas akan tersinkron di sana dengan sendirinya.
+transfer-done = Selesai
+transfer-signing-in = Sedang masuk…
+transfer-try-again = Coba Lagi
+transfer-stopped-early = Transfer berhenti sebelum dimulai
+transfer-ended = Transfer telah berakhir
+transfer-stopped = Transfer dihentikan.
+transfer-arrival-expired = Akun yang tiba sudah kedaluwarsa. Mulai lagi.
+transfer-finish-failed = Gagal menyelesaikan proses masuk: { $error }
+transfer-not-waiting = Transfer tidak lagi menunggu persetujuan
+transfer-signer-account = Kunci akun ini ada di aplikasi signer, jadi tidak ada yang dapat dikirim dari sini. Masuk dengan signer di perangkat lain.
+transfer-sign-in-first = Masuk dulu
+transfer-account-changed = Akun berubah, jadi tidak ada yang dikirim
+transfer-key-mismatch = Kunci tersimpan di perangkat ini tidak cocok dengan akun, jadi tidak ada yang dikirim

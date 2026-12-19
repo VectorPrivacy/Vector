@@ -1,0 +1,24 @@
+### ja: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = ウォレットは終了しました - タップして鍵を表示
+oldwallet-title = ウォレットの鍵
+oldwallet-warning = この鍵を持つ人は誰でも、そこにある資金を使えます。信頼できるウォレットにのみインポートし、決して他人に共有しないでください。
+oldwallet-total = 最後に確認した残高
+oldwallet-keys = 鍵
+oldwallet-copy-all = すべてコピー
+oldwallet-key-sent = チャットで送信済み。すでに受け取られている可能性があります
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = QRコード
+oldwallet-codes = チャットで受け取ったコード
+oldwallet-codes-hint = すでに受け取られている可能性があります。MyPIVXWalletの「Promos」で引き換えてください。
+oldwallet-how = インポート方法
+oldwallet-how-mpw = <b>MyPIVXWallet</b>（app.mypivxwallet.org）：「Import Wallet」を選んで鍵を貼り付けます。
+oldwallet-how-core = <b>PIVX Core</b>：Window › Console を開き、<b>importprivkey</b> に続けて各鍵を入力して実行します。
+oldwallet-none = このアカウントにはウォレットの鍵が残っていません。
+oldwallet-unreadable = ウォレットの鍵を読み取れませんでした
+oldwallet-failed = ウォレットの鍵をエクスポートできませんでした
+oldwallet-copied-all = 鍵をコピーしました
+oldwallet-tile = PIVXの鍵
+oldwallet-restored = PIVXの鍵を復元しました
+oldwallet-restored-text = PIVXの鍵がミニアプリのパネルに戻りました。
+pay-link = 支払う

@@ -1,0 +1,442 @@
+//! The game overlay's layer in the Linux Mini App helper: Vector's overlay, rendered by the app
+//! into shared memory, drawn over the WebView; its summon key taken before the page; input over
+//! it handed back to the app; and the game's own pixels for instant replay and screenshots.
+//! Compiled into `vector-app-miniapp` only.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gtk::prelude::*;
+use gtk::{cairo, gdk, glib};
+
+use crate::replay::{Replay, Spec};
+use crate::wire::{self, FromHost, Input, ReplaySpec};
+
+struct Frame {
+    /// Kept alive for the surface drawn from it.
+    _map: memmap2::MmapMut,
+    surface: cairo::ImageSurface,
+    size: (u32, u32),
+    scale: f32,
+    ink: [u32; 4],
+}
+
+pub struct Layer {
+    label: String,
+    area: gtk::DrawingArea,
+    web: gtk::Widget,
+    shm: RefCell<Option<(String, Option<memmap2::MmapMut>)>>,
+    frame: RefCell<Option<Frame>>,
+    /// The app waits for this frame to show before it writes the next.
+    owed: Cell<bool>,
+    open: Cell<bool>,
+    keys: RefCell<Vec<(String, u8)>>,
+    clicks: Cell<(Option<Instant>, f64, f64, u8)>,
+    replay: RefCell<Option<(Arc<Replay>, glib::SourceId)>>,
+    snapping: Rc<Cell<bool>>,
+}
+
+/// Puts `view` (the WebView's widget) under an overlay layer inside `holder`.
+pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gtk::Window, send: fn(&FromHost, &[u8])) -> Rc<Layer> {
+    let area = gtk::DrawingArea::new();
+    area.set_hexpand(true);
+    area.set_vexpand(true);
+    area.set_can_focus(true);
+    area.add_events(
+        gdk::EventMask::BUTTON_PRESS_MASK
+            | gdk::EventMask::BUTTON_RELEASE_MASK
+            | gdk::EventMask::POINTER_MOTION_MASK
+            | gdk::EventMask::SCROLL_MASK
+            | gdk::EventMask::SMOOTH_SCROLL_MASK
+            | gdk::EventMask::KEY_PRESS_MASK
+            | gdk::EventMask::KEY_RELEASE_MASK
+            | gdk::EventMask::LEAVE_NOTIFY_MASK,
+    );
+    holder.add_overlay(&area);
+    holder.set_overlay_pass_through(&area, true);
+    let layer = Rc::new(Layer {
+        label: label.to_string(),
+        area: area.clone(),
+        web: web.clone(),
+        shm: RefCell::new(None),
+        frame: RefCell::new(None),
+        owed: Cell::new(false),
+        open: Cell::new(false),
+        keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
+        clicks: Cell::new((None, 0., 0., 0)),
+        replay: RefCell::new(None),
+        snapping: Rc::new(Cell::new(false)),
+    });
+    {
+        let l = layer.clone();
+        area.connect_realize(move |_| l.shape(&[]));
+    }
+    {
+        let l = layer.clone();
+        area.connect_draw(move |a, cr| {
+            // Each page frame redraws what lies over it: only the overlay's ink is painted.
+            if let Some(f) = l.frame.borrow().as_ref().filter(|f| f.ink[2] > 0 && f.ink[3] > 0) {
+                let k = 1. / f64::from(a.scale_factor().max(1));
+                let _ = cr.save();
+                cr.scale(k, k);
+                let [x, y, w, h] = f.ink.map(f64::from);
+                cr.rectangle(x, y, w, h);
+                cr.clip();
+                let _ = cr.set_source_surface(&f.surface, 0., 0.);
+                let _ = cr.paint();
+                let _ = cr.restore();
+            }
+            if l.owed.replace(false) {
+                send(&FromHost::OverlayShown { label: l.label.clone() }, &[]);
+            }
+            glib::Propagation::Proceed
+        });
+    }
+    {
+        let l = layer.clone();
+        area.connect_size_allocate(move |a, alloc| {
+            let s = a.scale_factor().max(1);
+            let size = ((alloc.width() * s) as f32, (alloc.height() * s) as f32);
+            send(&FromHost::OverlaySize { label: l.label.clone(), size, scale: s as f32 }, &[]);
+        });
+    }
+    // The overlay's keys, on the window: it runs before the WebView ever sees the key.
+    {
+        let l = layer.clone();
+        window.connect_key_press_event(move |_, e| {
+            let Some(code) = wire_code(e) else { return glib::Propagation::Proceed };
+            let mods = mods_of(e.state());
+            let which = l.keys.borrow().iter().position(|(k, m)| *k == code && *m == mods);
+            if let Some(which) = which {
+                send(&FromHost::Hotkey { label: l.label.clone(), which: which as u8 }, &[]);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+    }
+    let input = move |l: &Rc<Layer>, i: Input| send(&FromHost::OverlayInput { label: l.label.clone(), input: i }, &[]);
+    {
+        let l = layer.clone();
+        area.connect_motion_notify_event(move |a, e| {
+            let (x, y) = dev(a, e.position());
+            let held = if e.state().contains(gdk::ModifierType::BUTTON1_MASK) { Some(1) } else { None };
+            input(&l, Input::Move { x, y, mods: mods_of(e.state()), held });
+            glib::Propagation::Stop
+        });
+    }
+    {
+        let l = layer.clone();
+        area.connect_button_press_event(move |a, e| {
+            if e.event_type() != gdk::EventType::ButtonPress {
+                return glib::Propagation::Stop;
+            }
+            if l.open.get() {
+                a.grab_focus();
+            }
+            let (x, y) = dev(a, e.position());
+            let (at, px, py, n) = l.clicks.get();
+            let again = at.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) && (px - f64::from(x)).abs() < 6. && (py - f64::from(y)).abs() < 6.;
+            let clicks = if again { n.saturating_add(1) } else { 1 };
+            l.clicks.set((Some(Instant::now()), f64::from(x), f64::from(y), clicks));
+            input(&l, Input::Down { x, y, button: e.button() as u8, clicks, mods: mods_of(e.state()) });
+            glib::Propagation::Stop
+        });
+    }
+    {
+        let l = layer.clone();
+        area.connect_button_release_event(move |a, e| {
+            let (x, y) = dev(a, e.position());
+            input(&l, Input::Up { x, y, button: e.button() as u8, mods: mods_of(e.state()) });
+            glib::Propagation::Stop
+        });
+    }
+    {
+        let l = layer.clone();
+        area.connect_scroll_event(move |a, e| {
+            let (x, y) = dev(a, e.position());
+            let s = f64::from(a.scale_factor().max(1));
+            let (dx, dy, precise) = match e.direction() {
+                gdk::ScrollDirection::Up => (0., 1., false),
+                gdk::ScrollDirection::Down => (0., -1., false),
+                gdk::ScrollDirection::Left => (1., 0., false),
+                gdk::ScrollDirection::Right => (-1., 0., false),
+                _ => {
+                    let (dx, dy) = e.delta();
+                    ((-dx * 40. * s) as f32, (-dy * 40. * s) as f32, true)
+                }
+            };
+            let (dx, dy) = if precise { (dx as f32, dy as f32) } else { (dx as f32, dy as f32) };
+            input(&l, Input::Scroll { x, y, dx, dy, precise, mods: mods_of(e.state()) });
+            glib::Propagation::Stop
+        });
+    }
+    {
+        let l = layer.clone();
+        area.connect_leave_notify_event(move |a, e| {
+            let (x, y) = dev(a, e.position());
+            input(&l, Input::Leave { x, y });
+            glib::Propagation::Proceed
+        });
+    }
+    for down in [true, false] {
+        let l = layer.clone();
+        let f = move |_: &gtk::DrawingArea, e: &gdk::EventKey| {
+            let (key, text) = key_of(e);
+            input(&l, Input::Key { down, key, text, mods: mods_of(e.state()), held: false });
+            glib::Propagation::Stop
+        };
+        if down {
+            area.connect_key_press_event(f);
+        } else {
+            area.connect_key_release_event(f);
+        }
+    }
+    area.show();
+    layer
+}
+
+impl Layer {
+    pub fn configure(&self, shm: String, keys: Vec<(String, u8)>) {
+        *self.keys.borrow_mut() = keys;
+        let mut cur = self.shm.borrow_mut();
+        if cur.as_ref().is_some_and(|(p, _)| *p == shm) {
+            return;
+        }
+        *self.frame.borrow_mut() = None;
+        *cur = Some((shm, None));
+    }
+
+    /// A frame landed in shared memory: map it (once per size) and show what changed.
+    pub fn frame(&self, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4], send: fn(&FromHost, &[u8])) {
+        let stale = self.frame.borrow().as_ref().is_none_or(|f| f.size != size);
+        if stale {
+            let path = self.shm.borrow().as_ref().map(|(p, _)| p.clone());
+            let Some(path) = path else { return };
+            let map = std::fs::OpenOptions::new().read(true).write(true).open(&path).and_then(|f| unsafe { memmap2::MmapMut::map_mut(&f) });
+            let Ok(map) = map else {
+                send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+                return;
+            };
+            let need = size.0 as usize * size.1 as usize * 4;
+            if map.len() < need {
+                send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+                return;
+            }
+            // SAFETY: the mapping outlives the surface: both live in the same `Frame`, the surface
+            // dropped first, and the app writes it only between a frame's `OverlayShown` and the next.
+            let surface = unsafe { cairo::ImageSurface::create_for_data_unsafe(map.as_ptr() as *mut u8, cairo::Format::ARgb32, size.0 as i32, size.1 as i32, (size.0 * 4) as i32) };
+            let Ok(surface) = surface else {
+                send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+                return;
+            };
+            *self.frame.borrow_mut() = Some(Frame { _map: map, surface, size, scale, ink });
+        }
+        if let Some(f) = self.frame.borrow_mut().as_mut() {
+            f.scale = scale;
+            f.ink = ink;
+            f.surface.mark_dirty();
+        }
+        self.owed.set(true);
+        let s = self.area.scale_factor().max(1) as u32;
+        if self.area.is_drawable() {
+            self.area.queue_draw_area((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
+        } else if self.owed.replace(false) {
+            send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+        }
+    }
+
+    /// Open: the overlay takes every press and the keyboard. Closed: only `regions` do, and the
+    /// game has the keyboard back.
+    pub fn input(&self, open: bool, regions: &[[i32; 4]]) {
+        self.open.set(open);
+        if open {
+            // No shape = the whole area, at whatever size the window grows to.
+            self.area.input_shape_combine_region(None);
+            self.area.grab_focus();
+        } else {
+            let s = self.area.scale_factor().max(1);
+            let logical: Vec<[i32; 4]> = regions.iter().map(|r| [r[0] / s, r[1] / s, r[2] / s + 1, r[3] / s + 1]).collect();
+            self.shape(&logical);
+            self.web.grab_focus();
+        }
+    }
+
+    fn shape(&self, rects: &[[i32; 4]]) {
+        let region = cairo::Region::create();
+        for r in rects {
+            let _ = region.union_rectangle(&cairo::RectangleInt::new(r[0], r[1], r[2], r[3]));
+        }
+        self.area.input_shape_combine_region(Some(&region));
+    }
+
+    /// Instant replay from the WebView's own pictures: `None` stops it and frees the ring.
+    pub fn replay(&self, spec: Option<ReplaySpec>, view: webkit2gtk::WebView) {
+        let had = self.replay.borrow_mut().take();
+        if let Some((r, src)) = had {
+            src.remove();
+            if let Some(spec) = spec {
+                let fps = spec.fps.min(30);
+                r.set_spec(Spec { secs: spec.secs, max: spec.max, fps, kbps: spec.kbps });
+                let src = self.tick(r.clone(), fps, view);
+                *self.replay.borrow_mut() = Some((r, src));
+            }
+            return;
+        }
+        let Some(spec) = spec else { return };
+        // WebKitGTK's snapshots are slow: 30 fps is the most this host keeps.
+        let fps = spec.fps.min(30);
+        let r = Replay::new(Spec { secs: spec.secs, max: spec.max, fps, kbps: spec.kbps });
+        let src = self.tick(r.clone(), fps, view);
+        *self.replay.borrow_mut() = Some((r, src));
+    }
+
+    fn tick(&self, r: Arc<Replay>, fps: u32, view: webkit2gtk::WebView) -> glib::SourceId {
+        let busy = self.snapping.clone();
+        glib::timeout_add_local(Duration::from_micros(1_000_000 / u64::from(fps.max(1))), move || {
+            if busy.get() || !r.wants() {
+                return glib::ControlFlow::Continue;
+            }
+            busy.set(true);
+            let (r, busy) = (r.clone(), busy.clone());
+            snapshot(&view, move |pic| {
+                busy.set(false);
+                if let Some((bgra, w, h, stride)) = pic {
+                    r.push_bgra(bgra, w, h, stride);
+                }
+            });
+            glib::ControlFlow::Continue
+        })
+    }
+
+    pub fn save_clip(&self, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
+        let Some(r) = self.replay.borrow().as_ref().map(|(r, _)| r.clone()) else {
+            return done(Err("instant replay is off".into())); // i18n-exempt: log only
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(r.save(std::path::Path::new(&path)));
+        });
+        let mut done = Some(done);
+        glib::timeout_add_local(Duration::from_millis(20), move || match rx.try_recv() {
+            Ok(res) => {
+                if let Some(d) = done.take() {
+                    d(res);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => {
+                if let Some(d) = done.take() {
+                    d(Err("clip writer stopped".into())); // i18n-exempt: log only
+                }
+                glib::ControlFlow::Break
+            }
+        });
+    }
+}
+
+/// The page's pixels now, as BGRA.
+pub fn snapshot(view: &webkit2gtk::WebView, done: impl FnOnce(Option<(Vec<u8>, usize, usize, usize)>) + 'static) {
+    use webkit2gtk::WebViewExt;
+    view.snapshot(webkit2gtk::SnapshotRegion::Visible, webkit2gtk::SnapshotOptions::NONE, None::<&gtk::gio::Cancellable>, move |res| {
+        let pic = res.ok().and_then(|s| {
+            let mut img = cairo::ImageSurface::try_from(s).ok()?;
+            img.flush();
+            let (w, h, stride) = (img.width() as usize, img.height() as usize, img.stride() as usize);
+            let data = img.data().ok()?.to_vec();
+            Some((data, w, h, stride))
+        });
+        done(pic);
+    });
+}
+
+/// A PNG of the page at `path`.
+pub fn screenshot(view: &webkit2gtk::WebView, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
+    snapshot(view, move |pic| {
+        let Some((bgra, w, h, stride)) = pic else { return done(Err("no picture".into())) }; // i18n-exempt: log only
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            for p in bgra[y * stride..y * stride + w * 4].chunks_exact(4) {
+                let a = p[3].max(1) as u32;
+                // Un-premultiply: cairo keeps colour multiplied by alpha.
+                let un = |c: u8| ((u32::from(c) * 255 + a / 2) / a).min(255) as u8;
+                rgba.extend_from_slice(&[un(p[2]), un(p[1]), un(p[0]), p[3]]);
+            }
+        }
+        let write = || -> Result<(), String> {
+            if let Some(dir) = std::path::Path::new(&path).parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            let file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+            wr.write_image_data(&rgba).map_err(|e| e.to_string())
+        };
+        done(write().map(|_| 0));
+    });
+}
+
+fn dev(a: &gtk::DrawingArea, (x, y): (f64, f64)) -> (f32, f32) {
+    let s = f64::from(a.scale_factor().max(1));
+    ((x * s) as f32, (y * s) as f32)
+}
+
+fn mods_of(m: gdk::ModifierType) -> u8 {
+    let mut out = 0;
+    if m.contains(gdk::ModifierType::SHIFT_MASK) {
+        out |= wire::SHIFT;
+    }
+    if m.contains(gdk::ModifierType::CONTROL_MASK) {
+        out |= wire::CTRL;
+    }
+    if m.contains(gdk::ModifierType::MOD1_MASK) {
+        out |= wire::ALT;
+    }
+    if m.contains(gdk::ModifierType::SUPER_MASK) || m.contains(gdk::ModifierType::MOD4_MASK) {
+        out |= wire::SUPER;
+    }
+    out
+}
+
+/// The pressed key's physical position, as a W3C code.
+fn wire_code(e: &gdk::EventKey) -> Option<String> {
+    let hw = u32::from(e.hardware_keycode());
+    crate::keys::evdev_code(hw.saturating_sub(8)).map(str::to_string)
+}
+
+/// The key as GPUI names it, and the text it types.
+fn key_of(e: &gdk::EventKey) -> (String, Option<String>) {
+    use gdk::keys::constants as k;
+    let v = e.keyval();
+    let named = match v {
+        k::Return | k::KP_Enter => Some("enter"),
+        k::BackSpace => Some("backspace"),
+        k::Tab | k::ISO_Left_Tab => Some("tab"),
+        k::Escape => Some("escape"),
+        k::Delete => Some("delete"),
+        k::Left => Some("left"),
+        k::Right => Some("right"),
+        k::Up => Some("up"),
+        k::Down => Some("down"),
+        k::Home => Some("home"),
+        k::End => Some("end"),
+        k::Page_Up => Some("pageup"),
+        k::Page_Down => Some("pagedown"),
+        k::space => Some("space"),
+        k::Shift_L | k::Shift_R => Some("shift"),
+        k::Control_L | k::Control_R => Some("control"),
+        k::Alt_L | k::Alt_R => Some("alt"),
+        k::Super_L | k::Super_R => Some("platform"),
+        _ => None,
+    };
+    let text = v.to_unicode().filter(|c| !c.is_control()).map(|c| c.to_string());
+    if let Some(n) = named {
+        return (n.to_string(), if n == "space" { Some(" ".into()) } else { None });
+    }
+    let key = v.to_lower().to_unicode().map(|c| c.to_string()).unwrap_or_else(|| v.name().map(|n| n.to_lowercase()).unwrap_or_default());
+    (key, text)
+}

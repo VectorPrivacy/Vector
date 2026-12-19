@@ -30,7 +30,7 @@ pub const SAMPLE_RATE: u32 = vector_media::ENGINE_RATE;
 pub const FRAME: usize = vector_media::FRAME;
 pub use vector_media::{DEFAULT_KBPS, MAX_KBPS, MIN_KBPS};
 #[cfg(feature = "video")]
-pub use vector_media::video::{VideoFrames, VideoKind, VideoShare, VideoSource};
+pub use vector_media::video::{PushError, VideoFrames, VideoKind, VideoShare, VideoSource};
 
 /// One 20 ms frame someone said.
 #[derive(Debug, Clone)]
@@ -227,9 +227,11 @@ impl VoiceCall {
 
     /// Share `source` into this call as the bot's camera, with its sound as the bot's voice when
     /// [`VideoSource::with_audio`] is on (the default for files and URLs). A camera keeps motion
-    /// smooth, so it suits videos, streams, games and avatars. Needs Video here. Video goes to one
-    /// call at a time: the one most recently joined. Stop it with [`VideoShare::stop`] or by
-    /// dropping it.
+    /// smooth, so it suits videos, streams, games and avatars. Needs Video here. A bot in several
+    /// calls can share into each; a new share of the same picture in this call ends the one
+    /// before. A source with no sound still shares ([`VideoShare::has_audio`] says). A URL is
+    /// fetched by ffmpeg directly, so under Tor or I2P it is refused unless realtime outside the
+    /// network is allowed. Stop it with [`VideoShare::stop`] or by dropping it.
     ///
     /// ```no_run
     /// # async fn f(call: vector_sdk::voice::VoiceCall) -> vector_sdk::Result<()> {

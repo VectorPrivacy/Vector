@@ -1,0 +1,21 @@
+### th: machine-drafted, awaiting review by native speakers.
+newchat-title = ข้อความใหม่
+newchat-start = เริ่มแชต
+newchat-search = ค้นหา (วาง npub ลิงก์เชิญ ฯลฯ)
+newchat-empty = ยังไม่มีผู้ติดต่อ วาง npub เพื่อเชิญใครสักคน
+newchat-no-matches = ไม่พบรายการที่ตรงกัน
+newchat-hub = <hub>สำรวจ Vector Hub</hub> เพื่อค้นหาคอมมูนิตี้ที่จะเข้าร่วมและพบปะผู้คนใหม่ ๆ
+newchat-invite = คำเชิญเข้าคอมมูนิตี้
+newchat-invite-loading = กำลังโหลดคำเชิญ...
+newchat-invite-failed = ไม่พบคำเชิญ
+    .desc = โหลดคำเชิญนี้ไม่ได้ อาจถูกเพิกถอนหรือหมดอายุ หรือเข้าถึงรีเลย์ของคำเชิญไม่ได้
+newchat-invited = คุณได้รับเชิญให้เข้าร่วม
+newchat-your-community = คอมมูนิตี้ของคุณ
+newchat-member = คุณเป็นสมาชิกอยู่แล้ว
+newchat-link = ลิงก์ Vector
+newchat-link-open = เปิดใน Vector
+    .desc = ลิงก์นี้เปิดไปยังที่ใดที่หนึ่งใน Vector
+newchat-open-link = เปิดลิงก์
+newchat-joining = กำลังเข้าร่วม…
+newchat-open-community = เปิดคอมมูนิตี้
+newchat-join-community = เข้าร่วมคอมมูนิตี้

@@ -1,0 +1,23 @@
+### gu: machine-drafted, awaiting review by native speakers.
+channel-create = ચેનલ બનાવો
+channel-create-category = કૅટેગરી બનાવો
+channel-duplicate = ચેનલની નકલ બનાવો
+channel-duplicate-category = કૅટેગરીની નકલ બનાવો
+channel-duplicate-of = મૂળ: { $name }
+channel-create-in = કૅટેગરી: { $name }
+channel-creating = બનાવે છે…
+channel-duplicating = નકલ બનાવે છે…
+channel-type = ચેનલ પ્રકાર
+channel-type-text = ટેક્સ્ટ
+    .desc = સંદેશા, છબીઓ અને ફાઇલો
+channel-type-voice = વૉઇસ
+    .desc = અવાજ અને વિડિયો પર સાથે સમય વિતાવો
+channel-name = ચેનલનું નામ
+channel-category-name = કૅટેગરીનું નામ
+channel-duplicate-note = એ જ સેટિંગ્સ અને પરવાનગીઓ, નવો ઇતિહાસ.
+channel-private = ખાનગી ચેનલ
+channel-private-text = ફક્ત તમે પ્રવેશ આપો તે સભ્યો અને ભૂમિકાઓ જ તે જોઈ શકે.
+channel-private-voice = ફક્ત તમે પ્રવેશ આપો તે સભ્યો અને ભૂમિકાઓ જ તેમાં જોડાઈ શકે.
+channel-placeholder-category = નવી કૅટેગરી
+channel-placeholder-voice = લાઉન્જ
+channel-placeholder-text = નવી-ચેનલ

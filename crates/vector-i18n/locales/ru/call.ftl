@@ -1,0 +1,134 @@
+### ru: machine-drafted, awaiting review by native speakers.
+
+call-calling = Вызов…
+call-incoming = Входящий звонок
+call-incoming-video = Входящий видеозвонок
+call-connecting = Соединение…
+call-peer-away = Ждём, пока собеседник вернётся…
+call-reconnecting = Повторное подключение…
+call-status-muted = { $status } · микрофон отключён
+
+call-ended = Звонок завершён
+call-ended-declined = Отклонено
+call-ended-busy = Занято
+call-ended-no-answer = Нет ответа
+call-ended-missed = Пропущенный звонок
+call-ended-connect-failed = Не удалось соединиться
+call-ended-disconnected = Соединение потеряно
+call-ended-audio-failed = Микрофон недоступен
+call-ended-send-failed = Не удалось связаться с релеями
+call-ended-elsewhere = Отвечено на другом устройстве
+
+call-mic-off = Доступ к микрофону выключен
+call-mic-denied-muted = Ваш микрофон отключён: у Vector нет доступа к микрофону.
+call-no-video = Собеседник не может получать видео с этого устройства
+call-camera-failed = Не удалось открыть камеру
+call-screen-failed = Не удалось показать экран
+call-not-in-call = Вы не в звонке
+
+call-mic-access-title = Доступ к микрофону
+call-mic-access-text-macos = У Vector нет доступа к микрофону. Разрешите его в «Системные настройки» → «Конфиденциальность и безопасность» → «Микрофон» и повторите попытку.
+call-mic-access-text-windows = У Vector нет доступа к микрофону. Разрешите его в «Параметры» → «Конфиденциальность» → «Микрофон» и повторите попытку.
+call-mic-access-text-other = У Vector нет доступа к микрофону. Разрешите его в настройках приложений устройства и повторите попытку.
+call-mic-open-settings = Открыть настройки
+call-mute = Отключить микрофон
+call-unmute = Включить микрофон
+call-hang-up = Завершить
+call-sound-earpiece = Звук: телефон
+call-sound-headset = Звук: гарнитура
+call-sound-speaker = Звук: динамик
+call-sound-bluetooth = Звук: Bluetooth
+call-route-unavailable = Сейчас это недоступно
+call-accept = Принять
+call-decline = Отклонить
+call-open-channel = Открыть канал
+call-their-volume = Громкость собеседника
+
+call-quality-excellent = Отличное
+call-quality-good = Хорошее
+call-quality-fair = Среднее
+call-quality-poor = Плохое
+
+call-your-voice = Ваш голос
+call-processing = Обработка голоса
+call-auto-gain = Автоусиление
+call-echo-cancel = Эхоподавление
+call-noise-suppress = Шумоподавление
+call-connection = Соединение
+call-quality = Качество
+call-measuring = Измерение…
+call-delay = Задержка
+call-delay-ms = { $ms } мс
+call-via-relay = через релей
+call-direct = напрямую
+call-lost = Потери звука
+    .tip = Моменты, которые динамик был вынужден заполнять, потому что звук опоздал или не пришёл
+call-lost-none = нет
+call-lost-under-one = менее 1%
+call-bitrate = Битрейт
+    .tip = Сколько данных расходует ваш голос. На чистом соединении растёт, при потере пакетов падает
+call-bitrate-kbps = { $kbps } кбит/с
+call-bitrate-lowered = снижен, сеть теряет пакеты
+call-bitrate-full = полное качество
+
+call-graph-measuring = Измерение соединения…
+call-graph-delay = задержка, до { $ms } мс
+call-graph-lost = потеря звука
+call-graph-now = сейчас
+call-graph-ago = { $seconds } с назад
+call-graph-lost-none = потерь нет
+call-graph-lost-under-one = потеряно менее 1%
+call-graph-lost-percent = потеряно { $percent }%
+
+call-camera-off = Выключить камеру
+call-camera-on = Включить камеру
+call-screen-stop = Остановить показ экрана
+call-screen-share = Показать экран
+call-waiting-camera = Ждём камеру собеседника…
+call-waiting-screen = Ждём экран собеседника…
+call-fill-window = Во всё окно
+call-fill-with-camera = Камера собеседника во всё окно
+call-sharing-screen = { $name } показывает экран
+call-their-camera-off = Камера собеседника выключена
+call-restore = Вернуться в окно звонка (Esc)
+call-swap = Поменять
+
+call-camera-quality = Качество камеры
+call-screen-quality = Качество показа экрана
+call-video-stats = { $size } · { $fps } кадр/с · { $kbps } кбит/с
+call-video-size = { $size } · { $fps } кадр/с
+call-frame-rate = Частота кадров
+call-adaptive = Авто
+call-fps = { $fps } кадр/с
+call-rung-low = Низкое
+call-rung-medium = Среднее
+call-rung-high = Высокое
+call-rung-best = Лучшее
+call-rung-ultra = Ультра
+call-window = Окно
+call-window-change = Изменить…
+call-sound = Звук
+call-sound-sharing = Передаётся
+call-sound-not-shared = Не передаётся
+call-sound-permission = Нужно разрешение системы
+call-sound-unavailable = Это окно не поддерживает звук
+call-their-camera = Камера собеседника
+call-their-screen = Экран собеседника
+
+call-share-unavailable = Показ экрана недоступен в этой системе
+call-share-entire-screen = Весь экран
+call-share-screen = Экран { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Экран исчез
+call-share-window-closed = Окно закрыто
+call-share-pixel-format = Формат пикселей этого экрана не поддерживается
+call-in-progress = Звонок уже идёт
+
+call-camera-blocked = Доступ к камере заблокирован в настройках конфиденциальности системы
+call-camera-silent = Камера не отвечает
+call-camera-open-failed = Не удалось открыть камеру
+call-share-looking = Поиск экранов и окон…
+call-share-screens = Экраны
+call-share-windows = Окна
+call-share-something-else = Показать что-то другое
+call-share-button = Показать

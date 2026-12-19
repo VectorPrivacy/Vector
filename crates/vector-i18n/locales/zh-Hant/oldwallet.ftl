@@ -1,0 +1,24 @@
+### zh-Hant: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = 錢包已停用 - 點一下取得你的金鑰
+oldwallet-title = 錢包金鑰
+oldwallet-warning = 任何擁有這些金鑰的人都能花用其中的資金。請只匯入到你信任的錢包，且切勿分享。
+oldwallet-total = 最後已知餘額
+oldwallet-keys = 金鑰
+oldwallet-copy-all = 全部複製
+oldwallet-key-sent = 已在聊天中傳出，可能已被領取
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = QR 碼
+oldwallet-codes = 在聊天中收到的代碼
+oldwallet-codes-hint = 這些可能已被領取。請在 MyPIVXWallet 的 Promos 中兌換。
+oldwallet-how = 如何匯入
+oldwallet-how-mpw = <b>MyPIVXWallet</b>（app.mypivxwallet.org）：選擇 Import Wallet 並貼上金鑰。
+oldwallet-how-core = <b>PIVX Core</b>：開啟 Window › Console，並對每個金鑰執行 <b>importprivkey</b> 後接金鑰。
+oldwallet-none = 此帳號已沒有錢包金鑰。
+oldwallet-unreadable = 無法讀取錢包金鑰
+oldwallet-failed = 無法匯出你的錢包金鑰
+oldwallet-copied-all = 已複製金鑰
+oldwallet-tile = PIVX 金鑰
+oldwallet-restored = PIVX 金鑰已還原
+oldwallet-restored-text = 你的 PIVX 金鑰已回到迷你應用面板中。
+pay-link = 付款

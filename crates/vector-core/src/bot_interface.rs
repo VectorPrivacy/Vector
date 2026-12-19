@@ -81,6 +81,8 @@ pub fn addressed_bots<'a, I: IntoIterator<Item = &'a Tag>>(tags: I) -> Vec<Strin
 /// input and must never cost unbounded memory or render work).
 pub const MAX_COMMANDS: usize = 64;
 pub const MAX_ARGS: usize = 8;
+pub const MAX_STATIC_MODALS: usize = 25;
+pub const MAX_MENU_COMMANDS: usize = 15;
 pub const MAX_CHOICES: usize = 32;
 pub const MAX_NAME_LEN: usize = 32;
 pub const MAX_DESCRIPTION_LEN: usize = 200;
@@ -122,6 +124,9 @@ pub struct ArgSpec {
     /// Populated only for [`ArgType::Choice`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// The bot suggests values as the member types (text and numbers only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub autocomplete: bool,
 }
 
 /// One command a bot answers.
@@ -131,6 +136,10 @@ pub struct CommandSpec {
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<ArgSpec>,
+    /// Run privately: a Vector client sends it to the bot as an interaction, and nobody else
+    /// sees the command or the answer. Other clients send it as text, as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
 }
 
 /// The bot's full published interface. Unknown fields are ignored on read
@@ -140,6 +149,61 @@ pub struct BotManifest {
     pub v: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<CommandSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modals: Vec<StaticModal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub menus: Vec<MenuCommand>,
+    /// The bot's Mini App, as an `https` link to its `.xdc`: what a Launch answer opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+/// Longest activity link a manifest may carry.
+pub const MAX_ACTIVITY_URL: usize = 1024;
+
+/// An `https` link whose path ends in `.xdc`, with nothing a URL can't hold.
+pub fn activity_link_ok(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    url.len() <= MAX_ACTIVITY_URL
+        && path.get(..8).is_some_and(|h| h.eq_ignore_ascii_case("https://"))
+        && path.len() > "https://.xdc".len()
+        && path.get(path.len() - 4..).is_some_and(|e| e.eq_ignore_ascii_case(".xdc"))
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// What a command in a context menu acts on.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuTarget {
+    User,
+    Message,
+}
+
+impl MenuTarget {
+    /// Discord's command type, which an interaction carries as its `component_type`.
+    pub fn command_type(self) -> u8 {
+        match self {
+            MenuTarget::User => 2,
+            MenuTarget::Message => 3,
+        }
+    }
+}
+
+/// A command in a member's or a message's menu: Discord's user and message commands.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct MenuCommand {
+    /// Shown as written: spaces and capitals are fine.
+    pub name: String,
+    pub target: MenuTarget,
+}
+
+/// A form a button opens straight away, with no round trip to the bot.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct StaticModal {
+    /// The `custom_id` of the button that opens it.
+    pub on: String,
+    /// The form, as [`components::modal_to_text`](crate::components::modal_to_text) writes it.
+    pub modal: String,
 }
 
 /// Command/arg names are lowercase slugs so every client renders and matches
@@ -206,7 +270,43 @@ impl BotManifest {
                     }
                     _ => {}
                 }
+                if a.autocomplete && !matches!(a.arg_type, ArgType::String | ArgType::Int | ArgType::Number) {
+                    return Err(format!("suggestions on arg {:?}, which isn't text or a number", a.name));
+                }
             }
+        }
+        if self.modals.len() > MAX_STATIC_MODALS {
+            return Err(format!("too many forms ({} > {MAX_STATIC_MODALS})", self.modals.len()));
+        }
+        let mut on_seen = std::collections::HashSet::new();
+        for m in &self.modals {
+            if m.on.is_empty() || m.on.chars().count() > crate::components::MAX_CUSTOM_ID {
+                return Err(format!("bad form button {:?}", m.on));
+            }
+            if !on_seen.insert(m.on.as_str()) {
+                return Err(format!("two forms on button {:?}", m.on));
+            }
+            if crate::components::modal_from_text(&m.modal).is_none() {
+                return Err(format!("the form on button {:?} is invalid", m.on));
+            }
+        }
+        for target in [MenuTarget::User, MenuTarget::Message] {
+            let mut names = std::collections::HashSet::new();
+            for m in self.menus.iter().filter(|m| m.target == target) {
+                let n = m.name.chars().count();
+                if n == 0 || n > MAX_NAME_LEN || m.name.trim() != m.name || m.name.chars().any(char::is_control) {
+                    return Err(format!("bad menu command name {:?}", m.name));
+                }
+                if !names.insert(m.name.as_str()) {
+                    return Err(format!("duplicate menu command {:?}", m.name));
+                }
+            }
+            if names.len() > MAX_MENU_COMMANDS {
+                return Err(format!("too many menu commands (max {MAX_MENU_COMMANDS} each)"));
+            }
+        }
+        if self.activity.as_deref().is_some_and(|a| !activity_link_ok(a)) {
+            return Err("the activity must be an https link to an .xdc".into());
         }
         let bytes = serde_json::to_string(self).map_err(|e| e.to_string())?.len();
         if bytes > MAX_MANIFEST_BYTES {
@@ -218,6 +318,11 @@ impl BotManifest {
     /// Look up a command by name.
     pub fn command(&self, name: &str) -> Option<&CommandSpec> {
         self.commands.iter().find(|c| c.name == name)
+    }
+
+    /// The form the button `custom_id` opens with no round trip, if it has one.
+    pub fn modal_on(&self, custom_id: &str) -> Option<crate::components::Modal> {
+        self.modals.iter().find(|m| m.on == custom_id).and_then(|m| crate::components::modal_from_text(&m.modal))
     }
 
     /// Parse + validate a manifest from an event's content. The event must be
@@ -479,6 +584,8 @@ pub struct ChatBotCommands {
     /// The bot's npub.
     pub bot: String,
     pub commands: Vec<CommandSpec>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub menus: Vec<MenuCommand>,
 }
 
 /// Public relays that index replaceable events network-wide — the reliable
@@ -546,6 +653,20 @@ pub async fn fetch_manifests<T: crate::community::transport::Transport + ?Sized>
     Ok(out)
 }
 
+/// The form a bot's stored manifest opens from its button `custom_id`.
+pub fn stored_modal(bot_hex: &str, custom_id: &str) -> Option<crate::components::Modal> {
+    let rows = crate::db::bots::get_bot_manifests(&[bot_hex.to_string()]).ok()?;
+    let manifest: BotManifest = serde_json::from_str(&rows.first()?.1).ok()?;
+    manifest.modal_on(custom_id)
+}
+
+/// The activity link a bot's stored manifest names.
+pub fn stored_activity(bot_hex: &str) -> Option<String> {
+    let rows = crate::db::bots::get_bot_manifests(&[bot_hex.to_string()]).ok()?;
+    let manifest: BotManifest = serde_json::from_str(&rows.first()?.1).ok()?;
+    manifest.activity.filter(|a| activity_link_ok(a))
+}
+
 /// Assemble picker entries from the persistent manifest store for a set of bot
 /// pubkeys (hex, pre-sorted order preserved). Bots with no stored manifest are
 /// absent; a stored row that no longer parses/validates is skipped.
@@ -560,7 +681,7 @@ pub fn assemble_from_store(bot_hexes: &[String]) -> Vec<ChatBotCommands> {
             let manifest: BotManifest = serde_json::from_str(json).ok()?;
             manifest.validate().ok()?;
             let npub = nostr_sdk::prelude::PublicKey::from_hex(hex).ok()?.to_bech32().ok()?;
-            Some(ChatBotCommands { bot: npub, commands: manifest.commands })
+            Some(ChatBotCommands { bot: npub, commands: manifest.commands, menus: manifest.menus })
         })
         .collect()
 }
@@ -693,8 +814,12 @@ mod tests {
     fn price_manifest() -> BotManifest {
         BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![
                 CommandSpec {
+                    ephemeral: false,
                     name: "price".into(),
                     description: "Get a coin price".into(),
                     args: vec![ArgSpec {
@@ -703,9 +828,11 @@ mod tests {
                         description: "Which coin".into(),
                         required: true,
                         choices: vec!["btc".into(), "xmr".into(), "pivx".into()],
+                        autocomplete: false,
                     }],
                 },
                 CommandSpec {
+                    ephemeral: false,
                     name: "say".into(),
                     description: "Echo".into(),
                     args: vec![
@@ -715,6 +842,7 @@ mod tests {
                             description: String::new(),
                             required: true,
                             choices: vec![],
+                            autocomplete: false,
                         },
                         ArgSpec {
                             name: "text".into(),
@@ -722,6 +850,7 @@ mod tests {
                             description: String::new(),
                             required: false,
                             choices: vec![],
+                            autocomplete: false,
                         },
                     ],
                 },
@@ -747,7 +876,11 @@ mod tests {
     fn an_empty_token_skips_an_optional_arg_so_later_ones_are_reachable() {
         let m = BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
+                ephemeral: false,
                 name: "listings".into(),
                 description: String::new(),
                 args: vec![
@@ -757,6 +890,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec!["general".into(), "gaming".into()],
+                        autocomplete: false,
                     },
                     ArgSpec {
                         name: "page".into(),
@@ -764,6 +898,7 @@ mod tests {
                         description: String::new(),
                         required: false,
                         choices: vec![],
+                        autocomplete: false,
                     },
                 ],
             }],
@@ -818,6 +953,7 @@ mod tests {
         use nostr_sdk::prelude::ToBech32;
         let npub = Keys::generate().public_key().to_bech32().unwrap();
         let spec = CommandSpec {
+            ephemeral: false,
             name: "greet".into(),
             description: String::new(),
             args: vec![ArgSpec {
@@ -826,9 +962,10 @@ mod tests {
                 description: String::new(),
                 required: true,
                 choices: vec![],
+                autocomplete: false,
             }],
         };
-        let m = BotManifest { v: 1, commands: vec![spec.clone()] };
+        let m = BotManifest { v: 1, commands: vec![spec.clone()], modals: vec![], menus: vec![], activity: None };
 
         // The bare npub — what a compliant picker emits.
         let p = parse_command_text(&m, &format!("/greet {npub}")).unwrap();
@@ -886,12 +1023,16 @@ mod tests {
     fn announce_manifest() -> BotManifest {
         BotManifest {
             v: 1,
+            modals: vec![],
+            menus: vec![],
+            activity: None,
             commands: vec![CommandSpec {
+                ephemeral: false,
                 name: "announce".into(),
                 description: "Post an announcement".into(),
                 args: vec![
-                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![] },
-                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![] },
+                    ArgSpec { name: "title".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false },
+                    ArgSpec { name: "body".into(), arg_type: ArgType::String, description: String::new(), required: true, choices: vec![], autocomplete: false },
                 ],
             }],
         }
@@ -1024,7 +1165,10 @@ mod tests {
         let old_ev = manifest_event(&price_manifest(), &bot_a, 100);
         let newer = BotManifest {
             v: 1,
-            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![] }],
+            modals: vec![],
+            menus: vec![],
+            activity: None,
+            commands: vec![CommandSpec { name: "newer".into(), description: "n".into(), args: vec![], ephemeral: false }],
         };
         let new_ev = manifest_event(&newer, &bot_a, 200);
         // B: newest is garbage — B has no usable interface (no fallback to older).

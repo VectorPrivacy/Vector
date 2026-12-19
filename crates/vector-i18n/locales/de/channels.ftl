@@ -1,0 +1,23 @@
+### de: machine-drafted, awaiting review by native speakers.
+channel-create = Kanal erstellen
+channel-create-category = Kategorie erstellen
+channel-duplicate = Kanal duplizieren
+channel-duplicate-category = Kategorie duplizieren
+channel-duplicate-of = von { $name }
+channel-create-in = in { $name }
+channel-creating = Wird erstellt …
+channel-duplicating = Wird dupliziert …
+channel-type = Kanaltyp
+channel-type-text = Text
+    .desc = Nachrichten, Bilder und Dateien
+channel-type-voice = Sprache
+    .desc = Zusammen sein per Sprache und Video
+channel-name = Kanalname
+channel-category-name = Kategoriename
+channel-duplicate-note = Gleiche Einstellungen und Berechtigungen, ein neuer Verlauf.
+channel-private = Privater Kanal
+channel-private-text = Nur Mitglieder und Rollen, die du zulässt, können ihn sehen.
+channel-private-voice = Nur Mitglieder und Rollen, die du zulässt, können ihm beitreten.
+channel-placeholder-category = Neue Kategorie
+channel-placeholder-voice = Lounge
+channel-placeholder-text = neuer-kanal

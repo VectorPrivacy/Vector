@@ -1,0 +1,24 @@
+### ta: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = வாலட் நிறுத்தப்பட்டது - உங்கள் விசைகளுக்குத் தட்டவும்
+oldwallet-title = வாலட் விசைகள்
+oldwallet-warning = இந்த விசைகள் உள்ள எவரும் அவற்றிலுள்ளதைச் செலவிட முடியும். நம்பகமான வாலட்டில் மட்டுமே இவற்றை இறக்குமதி செய்யவும், ஒருபோதும் பகிர வேண்டாம்.
+oldwallet-total = கடைசியாக அறிந்த இருப்பு
+oldwallet-keys = விசைகள்
+oldwallet-copy-all = அனைத்தையும் நகலெடு
+oldwallet-key-sent = அரட்டையில் அனுப்பப்பட்டது, ஏற்கெனவே பெறப்பட்டிருக்கலாம்
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = QR குறியீடு
+oldwallet-codes = அரட்டைகளில் பெற்ற குறியீடுகள்
+oldwallet-codes-hint = இவை ஏற்கெனவே பெறப்பட்டிருக்கலாம். MyPIVXWallet-இல் Promos பிரிவில் ஒன்றைப் பெறலாம்.
+oldwallet-how = இறக்குமதி செய்வது எப்படி
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): Import Wallet-ஐத் தேர்ந்தெடுத்து விசையை ஒட்டவும்.
+oldwallet-how-core = <b>PIVX Core</b>: Window › Console-ஐத் திறந்து, ஒவ்வொரு விசையையும் தொடர்ந்து <b>importprivkey</b> இயக்கவும்.
+oldwallet-none = இந்தக் கணக்கில் வாலட் விசைகள் எதுவும் மீதமில்லை.
+oldwallet-unreadable = வாலட் விசையைப் படிக்க முடியவில்லை
+oldwallet-failed = உங்கள் வாலட் விசைகளை ஏற்றுமதி செய்ய முடியவில்லை
+oldwallet-copied-all = விசைகள் நகலெடுக்கப்பட்டன
+oldwallet-tile = PIVX விசைகள்
+oldwallet-restored = PIVX விசைகள் மீட்கப்பட்டன
+oldwallet-restored-text = உங்கள் PIVX விசைகள் உங்கள் மினி ஆப் பலகத்தில் மீண்டும் உள்ளன.
+pay-link = செலுத்து

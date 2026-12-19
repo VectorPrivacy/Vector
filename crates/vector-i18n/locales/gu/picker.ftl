@@ -1,0 +1,25 @@
+### gu: machine-drafted, awaiting review by native speakers.
+picker-emoji = ઇમોજી
+picker-search-results = શોધ પરિણામ
+picker-recently-used = તાજેતરમાં વાપરેલા
+picker-emojis = ઇમોજી
+picker-search-emojis = ઇમોજી શોધો...
+picker-search-gifs = GIF શોધો...
+picker-search-kaomoji = કાઓમોજી શોધો...
+picker-rail-recents = તાજેતરમાં વાપરેલા
+picker-rail-all = બધાં ઇમોજી
+picker-create-pack = નવો પૅક બનાવો
+picker-edit-pack = પૅક સંપાદિત કરો
+picker-gifs-no-trending = કોઈ ટ્રેન્ડિંગ GIF મળ્યા નહીં
+picker-gifs-none = "{ $query }" માટે કોઈ GIF મળ્યા નહીં
+picker-gifs-failed = GIF લોડ ન થઈ શક્યા
+picker-gifs-search-failed = શોધ નિષ્ફળ
+picker-kaomoji-none = “{ $query }” માટે કોઈ કાઓમોજી નથી
+picker-pack-revoked-1 = બનાવનારે આ પૅક ઉતારી લીધો છે.
+picker-pack-revoked-2 = આ પૅક તેના બનાવનારે દૂર કર્યો.
+picker-pack-revoked-3 = આ પૅકના બનાવનારે તેને બંધ કર્યો છે.
+picker-pack-missing-1 = આ પૅક હવે ઉપલબ્ધ નથી.
+picker-pack-missing-2 = આ પૅક ગાયબ થઈ ગયો લાગે છે.
+picker-pack-missing-3 = આ પૅક હવે મળતો નથી.
+picker-pack-dead-note = જૂના સંદેશામાં તેનાં ઇમોજી હજી દેખાશે.
+picker-pack-remove = પૅક દૂર કરો

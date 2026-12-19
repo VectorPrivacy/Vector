@@ -1,0 +1,145 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+
+community-hide-banner = Ocultar Banner
+community-show-banner = Mostrar Banner
+
+## The community's menu
+
+community-invite = Convidar Pessoas
+community-nickname = Alterar Apelido
+community-settings = Configurações da Comunidade
+community-moderation = Moderação
+# Beside Moderation during a raid. $count is how many members are flagged.
+community-flagged = { $count } sinalizados
+community-delete = Excluir Comunidade
+community-leave = Sair da Comunidade
+
+## A channel's or category's menu
+
+channel-menu-delete = Excluir Canal
+channel-menu-edit-category = Editar Categoria
+channel-menu-delete-category = Excluir Categoria
+
+## Leaving or deleting a community
+
+community-delete-title = Excluir esta comunidade?
+# <b> is bold, <br> a line break. $name is the community's name.
+community-delete-text = Isto encerra "<b>{ $name }</b>" permanentemente para todos, inclusive você. Nenhuma nova mensagem poderá ser enviada e ninguém poderá entrar de novo. As pessoas ainda podem excluir as próprias mensagens antigas. Isso não pode ser desfeito.<br><br>Digite o nome da comunidade para confirmar:
+# <b> is bold. $name is the community's name.
+community-leave-text = Sair de "<b>{ $name }</b>"? Você precisará de um novo convite para entrar de novo.
+
+## A member posting without a membership on record, on clicking their mark
+
+community-departed-title = Membro que Saiu
+community-departed-text = Essa pessoa saiu ou foi removida, mas continua postando. Isso pode ser suspeito, fique de olho.
+community-unannounced-title = Membro Sem Aviso
+community-unannounced-text = Essa pessoa entrou e está postando sem nunca ter publicado um evento de entrada. Isso pode ser suspeito, fique de olho.
+
+# A private channel whose name this device can't read.
+community-private-channel = canal privado
+# The community name field's and description field's placeholders.
+community-name-placeholder = Nome da comunidade
+community-description-placeholder = Conte o que reúne todo mundo aqui
+
+## Setting a nickname in a community
+
+community-nickname-title = Alterar Apelido
+# $name is the member's name.
+community-nickname-title-other = Alterar o Apelido de { $name }
+community-nickname-placeholder = Apelido
+community-nickname-text-mine = Todos nesta comunidade o veem. Deixe vazio para usar seu próprio nome.
+community-nickname-text-theirs = Todos nesta comunidade o veem. Deixe vazio para usar o próprio nome da pessoa.
+community-nickname-failed = Não foi possível definir o apelido
+
+## Joining
+
+community-invalid-invite = Convite Inválido
+community-invalid-invite-text = Não foi possível carregar este link de convite.
+# $error is why, as the relays gave it.
+community-invalid-invite-why = Não foi possível carregar este link de convite.
+
+    { $error }
+community-invite-loading = Carregando convite da comunidade…
+# $name is the community's name.
+community-join-title = Entrar em { $name }?
+# $name is the community's name.
+community-join-text = Você foi convidado para entrar em { $name }.
+# $name is the community's name.
+community-joining = Entrando em { $name }…
+community-join-failed = Falha ao Entrar
+community-join-refused = Não Foi Possível Entrar
+community-removed-by-admin = Você foi removido desta comunidade por um admin
+community-move-failed = Não foi possível movê-la
+
+## Opening a go link
+
+go-broken = Esse link está quebrado
+go-not-member = Você não está nesta comunidade
+go-channel-unavailable = Esse canal não está disponível para você
+go-message-deleted = Essa mensagem foi excluída
+go-message-not-yet = Essa mensagem ainda não está neste dispositivo
+go-message-missing = Essa mensagem não está neste dispositivo
+
+## A channel row's buttons, and the header's
+
+community-channel-invite = Convidar Pessoas
+community-channel-edit = Editar Canal
+community-channel-chat = Abrir Chat
+# $category is the category's name.
+community-add-channel-to = Adicionar um canal em { $category }
+community-chat-options = Opções do Chat
+community-details-hide = Ocultar Detalhes
+community-details-show = Mostrar Detalhes
+# $count is how many members the community has.
+community-member-count = { $count ->
+    [one] { $count } Membro
+    [many] { $count } de Membros
+   *[other] { $count } Membros
+}
+
+## A quiet hint at the top or bottom edge of the channel list: unread channels are scrolled
+## out of view (or inside a folded category) that way. Tapping it scrolls to the next one.
+
+community-unread-messages = Mensagens não lidas
+# Shown instead when one of those channels mentions you.
+community-unread-mentions = Menções não lidas
+
+## The member list. Section headings are shown in capitals.
+
+community-section-admin = Admin
+community-section-members = Membros
+community-owner = Dono
+community-bot = Bot
+community-departed = Postando após sair
+community-unannounced = Nunca anunciou a entrada
+community-members-loading = Carregando membros…
+community-members-quiet = Ninguém falou ainda. Os membros aparecem aqui quando postarem.
+community-members-no-matches = Nenhum resultado.
+
+## An invite to a community
+
+community-invite-card = Convite para comunidade
+community-invite-accept = Aceitar Convite
+community-invite-decline = Recusar Convite
+community-invite-from = De
+community-invite-owner = Dono
+community-invite-sent = Enviado
+community-invite-received = Recebido
+community-invite-expires = Expira
+community-invite-accept-short = Aceitar
+community-invite-decline-short = Recusar
+
+## Why a community step failed
+
+community-not-found = Comunidade não encontrada
+community-unknown-channel = Canal da Comunidade desconhecido
+community-channel-not-found = Canal não encontrado na Comunidade
+community-channel-needs-name = Um canal precisa de um nome
+community-no-relays = Nenhum relay disponível para hospedar a Comunidade
+community-no-media-servers = Nenhum servidor Blossom configurado.
+community-first-channel = O primeiro canal da comunidade não pode ser excluído
+community-empty-attachment = Anexo vazio
+# $error is why.
+community-signer-unavailable = Assinador indisponível: { $error }
+# $error is why.
+community-upload-failed = Falha no envio: { $error }

@@ -582,7 +582,7 @@ pub const VECTOR_APP_URL: &str = "https://vectorapp.io";
 /// public GitHub mirror so the URL stays valid even if vectorapp.io changes
 /// its asset layout. Signers cache by URL, so a stable target avoids
 /// re-fetches on every pairing.
-pub const VECTOR_APP_ICON: &str = "https://raw.githubusercontent.com/VectorPrivacy/Vector/master/src-tauri/icons/icon.png";
+pub const VECTOR_APP_ICON: &str = "https://raw.githubusercontent.com/VectorPrivacy/Vector/master/crates/vector-app/shared/icons/icon.png";
 
 /// NIP-46 permission scope Vector requests on client-initiated pairings.
 ///

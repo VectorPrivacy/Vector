@@ -1,0 +1,23 @@
+### fa: machine-drafted, awaiting review by native speakers.
+channel-create = ایجاد کانال
+channel-create-category = ایجاد دسته‌بندی
+channel-duplicate = تکثیر کانال
+channel-duplicate-category = تکثیر دسته‌بندی
+channel-duplicate-of = از { $name }
+channel-create-in = در { $name }
+channel-creating = در حال ایجاد…
+channel-duplicating = در حال تکثیر…
+channel-type = نوع کانال
+channel-type-text = متنی
+    .desc = پیام، تصویر و فایل
+channel-type-voice = صوتی
+    .desc = گپ صوتی و تصویری
+channel-name = نام کانال
+channel-category-name = نام دسته‌بندی
+channel-duplicate-note = تنظیمات و دسترسی‌های یکسان، با تاریخچه‌ای تازه.
+channel-private = کانال خصوصی
+channel-private-text = فقط اعضا و نقش‌هایی که اجازه دهید می‌توانند آن را ببینند.
+channel-private-voice = فقط اعضا و نقش‌هایی که اجازه دهید می‌توانند به آن بپیوندند.
+channel-placeholder-category = دسته‌بندی جدید
+channel-placeholder-voice = سالن
+channel-placeholder-text = کانال-جدید

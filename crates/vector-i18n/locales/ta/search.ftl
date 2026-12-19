@@ -1,0 +1,51 @@
+### ta: machine-drafted, awaiting review by native speakers.
+search-placeholder = செய்திகளைத் தேடு
+search-placeholder-in = { $chat }-இல் தேடு
+search-placeholder-everything = அரட்டைகளையும் செய்திகளையும் தேடு
+search-indexing = உங்கள் செய்திகளைப் படிக்கிறது…
+search-none = முடிவுகள் இல்லை
+search-none-hint = குறைவான சொற்களை முயலவும், அல்லது வடிகட்டியை நீக்கவும்.
+search-results = { $count ->
+    [one] { $count } முடிவு
+   *[other] { $count } முடிவுகள்
+}
+search-results-capped = { $count } முடிவுகளில் புதிய { $shown } காட்டப்படுகின்றன
+search-results-capped-oldest = { $count } முடிவுகளில் பழைய { $shown } காட்டப்படுகின்றன
+search-newest = புதியவை
+search-oldest = பழையவை
+search-sort = வரிசை முறை
+search-close = தேடலை மூடு
+search-opt-from = ஒருவரிடமிருந்து
+search-opt-mentions = ஒருவரைக் குறிப்பிடுகிறது
+search-opt-has = இணைப்பு, படம், வீடியோ, ஆடியோ அல்லது கோப்பு உள்ளது
+search-opt-in = அரட்டை அல்லது சேனலில்
+search-opt-before = ஒரு தேதிக்கு முன்
+search-opt-after = ஒரு தேதிக்குப் பின்
+search-opt-during = ஒரு தேதியில்
+search-has-link = இணைப்பு
+search-has-image = படம்
+search-has-video = வீடியோ
+search-has-audio = ஆடியோ
+search-has-file = கோப்பு
+search-me = நான்
+search-today = இன்று
+search-yesterday = நேற்று
+search-date-hint = ஒரு தேதி, எ.கா. 2026-11-18, 2026-11 அல்லது 2026
+search-remove-filter = வடிகட்டியை நீக்கு
+search-you = நீங்கள்
+search-in-chat = அரட்டையில் தேடு
+search-mini-messages = செய்திகள்
+search-mini = தேடு
+search-button-tip = தேடு ({ $keys })
+search-filter-from = அனுப்பியவர்
+search-filter-in = இடம்
+search-filter-has = உள்ளது
+search-filter-mentions = குறிப்பிடல்
+search-filter-date = தேதி
+search-recent-chats = சமீபத்திய அரட்டைகள்
+search-recent-people = மக்கள்
+search-all-channels = அனைத்துச் சேனல்கள்
+search-pick-dates = நாட்காட்டியில் தேதிகளைத் தேர்ந்தெடுக்கவும்
+search-places = அரட்டைகள்
+search-messages = செய்திகள்
+search-see-all = அனைத்து { $count }-ஐயும் காண்

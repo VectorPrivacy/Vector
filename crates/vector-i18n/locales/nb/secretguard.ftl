@@ -1,0 +1,17 @@
+secret-key-title = Dette er en privatnøkkel
+secret-seed-title = Dette er en gjenopprettingsfrase
+secret-wallet-title = Dette er en lommeboknøkkel
+secret-key-text = Meldingen din inneholder en **nsec**: privatnøkkelen til en Nostr-konto. Den som har den kan lese alle private meldinger, poste som den kontoen og overta den, for godt. Når den først er sendt, kan den ikke tas tilbake.
+secret-seed-text = Meldingen din ser ut som en **gjenopprettingsfrase**. Den som har den kan ta alt i den lommeboken, umiddelbart og for godt.
+secret-wallet-text = Meldingen din ser ut som en **privatnøkkel til en lommebok**. Den som har den kan ta alt i den lommeboken, umiddelbart og for godt.
+secret-community = Dette er et fellesskap. Alle i **{ $place }** ville se det, og det samme gjelder alle som blir med senere.
+secret-key-scam = Ingen trenger noen gang privatnøkkelen din: verken Vector, support eller en venn. Hvis **{ $place }** ba deg om den, er det nesten helt sikkert svindel.
+secret-wallet-scam = Svindlere utgir seg for å være support, gaveutdelinger og venner for å be om disse. Hvis **{ $place }** ba om den, stopp og sjekk hvem vedkommende egentlig er.
+secret-timer-offer = Hvis du er sikker, slå først på **selvdestruksjon**, slik at den ikke blir liggende på enheter og reléer for alltid.
+secret-timer-on = Selvdestruksjon er på i denne chatten, så den blir ikke liggende på enheter og reléer.
+secret-keep = Ikke send
+secret-set-timer = Angi selvdestruksjon
+secret-send = Send likevel
+secret-send-wait = Send likevel ({ $seconds })
+secret-this-community = dette fellesskapet
+secret-pick-timer = Velg en tid for selvdestruksjon, og send den på nytt

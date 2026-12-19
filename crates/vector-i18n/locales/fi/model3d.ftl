@@ -1,0 +1,16 @@
+model3d-loading = Ladataan mallia…
+model3d-large = Suuri malli · { $size }
+model3d-view = Näytä 3D:nä
+model3d-reset = Nollaa näkymä
+model3d-show-in-folder = Näytä kansiossa
+model3d-viewer-failed = 3D-katselinta ei voitu ladata.
+model3d-compressed = Tämä malli on pakattu tavalla, jota Vector ei vielä osaa avata.
+model3d-fbx-too-old = Tämä FBX on liian vanha avattavaksi. Vie se uudelleen muodossa FBX 2011 tai uudempi.
+model3d-unsupported = Vector ei voi avata tämän tyyppistä mallia.
+model3d-failed = Tätä mallia ei voitu avata.
+model3d-animation = Animaatio { $number }
+model3d-mode-orbit = Kiertorata
+model3d-mode-roam = Vapaa lento
+model3d-roam-hint-keys = WASD tai nuolinäppäimet liikkumiseen · Q ja E alas ja ylös · Vedä katsoaksesi · Vieritä nopeuden muuttamiseen · Pidä Vaihto pohjassa liikkuaksesi nopeammin
+model3d-roam-hint-touch = Liiku sauvalla · Vedä katsoaksesi · Nipistä edetäksesi tai peruuttaaksesi
+model3d-roam-speed = Nopeus { $speed }×

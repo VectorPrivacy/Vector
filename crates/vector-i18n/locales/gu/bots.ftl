@@ -1,0 +1,20 @@
+### gu: machine-drafted, awaiting review by native speakers.
+bot-failed = આ ક્રિયા નિષ્ફળ ગઈ
+bot-rate-limited = ધીરે: બહુ વખત દબાવ્યું
+bot-gone = તે બટન હવે નથી
+bot-only-you = આ ફક્ત તમે જોઈ શકો છો
+bot-dismiss = સંદેશ હટાવો
+bot-load-picture = { $host } પરથી ચિત્ર લોડ કરો
+bot-link = ખુલશે: { $url }
+bot-form-submit = સબમિટ કરો
+bot-form-sending = મોકલાય છે...
+bot-menu-done = થઈ ગયું
+bot-you-used = તમે <b>{ $command }</b> વાપર્યું
+bot-thinking = { $bot } વિચારે છે...
+bot-command-private = આ કમાન્ડ અને તેનો જવાબ ફક્ત તમે જોશો
+bot-menu-apps = ઍપ
+bot-form-choose-file = એક ફાઇલ પસંદ કરો
+bot-form-choose-files = ફાઇલો પસંદ કરો
+bot-form-file-too-big = { $name } ફાઇલ મહત્તમ કદ ({ $max }) કરતાં મોટી છે
+bot-form-file-type = ફોર્મ { $name } ફાઇલ સ્વીકારતું નથી
+bot-form-uploading = અપલોડ થાય છે...

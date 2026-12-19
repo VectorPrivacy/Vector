@@ -62,12 +62,22 @@ pub fn chat_message_to_message(
             .collect(),
         addressed_bots: crate::bot_interface::addressed_bots(opened.rumor.tags.iter()),
         role_mentions: crate::community::mentions::from_tags(opened.rumor.tags.iter()),
+        title: crate::community::forum::title_from_tags(opened.rumor.tags.iter()),
+        forum_tags: crate::community::forum::post_tags_from_tags(opened.rumor.tags.iter()),
+        thread: crate::community::forum::thread_of(&opened.rumor),
         // Only a writer address opens a rumor carrying a writer epoch.
         writer: chat::carries_writer_epoch(&opened.rumor),
         unauthorized: opened.held,
         wrapper_event_id: Some(opened.wrapper_id.to_hex()),
         // Self-Destruct Timer: the sender's NIP-40 expiry drives our local purge.
         expiration: chat::message_expiration(&opened.rumor),
+        poll: (opened.rumor.kind.as_u16() == super::kind::POLL)
+            .then(|| crate::polls::Poll::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())))
+            .flatten()
+            .map(Box::new),
+        xdc_invite: crate::xdc_state::invite::Invite::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
+        components: crate::components::Wire::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())),
+        updated_at: 0,
         ..Default::default()
     }
 }
@@ -174,6 +184,27 @@ fn moderation_delete_authorized(
     crate::community::moderation::can_hide_in_channel(Some(&owner_hex), &roster, &deleter_hex, &author.to_hex(), channel_id, private)
 }
 
+/// May `deleter` hide a derived system line in this channel: MANAGE_MESSAGES there and a synced citation.
+fn system_hide_authorized(channel_id: &str, deleter: &PublicKey, tags: &nostr_sdk::prelude::Tags) -> bool {
+    let Ok(Some(cid_hex)) = crate::db::community::community_id_for_channel(channel_id) else {
+        return false;
+    };
+    if crate::db::community::get_community_dissolved(&cid_hex).unwrap_or(false) {
+        return false;
+    }
+    let Some(owner_hex) = crate::community::moderation::owner_hex(&cid_hex) else {
+        return false;
+    };
+    let deleter_hex = deleter.to_hex();
+    let citation = crate::community::edition::AuthorityCitation::from_tags(tags);
+    if !super::service::citation_is_synced(&cid_hex, &owner_hex, &deleter_hex, citation.as_ref()) {
+        return false;
+    }
+    let roster = crate::db::community::get_community_roles(&cid_hex).unwrap_or_default();
+    let private = crate::db::community::channel_is_private(channel_id).ok().flatten().unwrap_or(false);
+    crate::community::moderation::can_hide_system_in_channel(Some(&owner_hex), &roster, &deleter_hex, channel_id, private)
+}
+
 /// Note a moderator's delete for the Audit Log, written once the STATE lock is behind us.
 fn note_moderation_delete(channel_id: &str, opened: &stream::OpenedStream, author: &PublicKey) {
     let Some(id) = opened.rumor.id.map(|i| i.to_hex()) else { return };
@@ -201,6 +232,11 @@ pub enum ChatPersist {
     /// A reaction revoked by its reactor — drop the kind-7 row (save is
     /// additive; a lingering row would resurrect the chip on the next load).
     ReactionRemoved { reaction_id: String, message: Message },
+    /// A Forum comment its readers don't see (dated after its post locked, or by someone who
+    /// can't comment): kept, so a later judgment can show it, but never shown or rung now.
+    Quiet(Message),
+    /// A Forum post state for `post`, kept whole: the feed judges it when read.
+    PostState { post: String, row: crate::community::forum::StateRow, expiration: Option<u64> },
 }
 
 /// Apply an opened v2 [`ChatEvent`] to STATE (dedup + aggregate onto the SHARED
@@ -280,6 +316,9 @@ fn apply_chat_to_state_in(
             // in STATE first — the row must still be saved, or it's lost until re-fetch.
             // A page's stored ids were read before the page began, so that writer may have
             // saved it since: ask the store again.
+            if msg.thread.is_some() && crate::db::threads::comment_hidden(channel_id, &msg) {
+                return Some(ChatPersist::Quiet(msg));
+            }
             if !state.add_message_to_chat(channel_id, &msg) && stored.is_some() && crate::db::events::event_exists(&msg.id).unwrap_or(false) {
                 return None;
             }
@@ -333,15 +372,29 @@ fn apply_chat_to_state_in(
                 .map(|(shortcode, url)| crate::types::EmojiTag { shortcode: shortcode.clone(), url: url.clone() })
                 .collect();
             let text_spans = crate::text_spans::from_tags(opened.rumor.tags.iter(), new_content);
-            let (_c, message) = state.update_message_with(&target_id, |m, i| m.apply_edit(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), i))?;
+            let update = crate::components::Wire::update_from_tags(opened.rumor.tags.iter().map(|t| t.as_slice()));
+            let mut fresh = true;
+            let (_c, message) = state.update_message_with(&target_id, |m, i| match update.clone() {
+                Some(wire) => fresh = m.apply_update(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), wire, i),
+                None => m.apply_edit(new_content.clone(), edited_at, emoji_tags.clone(), text_spans.clone(), i),
+            })?;
+            if !fresh {
+                return None;
+            }
+            let (stored_kind, update_tag) = match &update {
+                Some(Some(w)) => (crate::stored_event::event_kind::COMPONENT_UPDATE, Some(w.to_tag())),
+                Some(None) => (crate::stored_event::event_kind::COMPONENT_UPDATE, Some(vec![crate::components::TAG.to_string(), String::new()])),
+                None => (crate::stored_event::event_kind::MESSAGE_EDIT, None),
+            };
             // Persist as a folded MESSAGE_EDIT event (chat_id set at save time), emoji
             // tags included, or the reload fold re-strips what the live fold kept.
             let edit_event = crate::stored_event::StoredEventBuilder::new()
                 .id(opened.rumor_id.to_hex())
-                .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                .kind(stored_kind)
                 .content(new_content.clone())
                 .tags(
                     emoji.iter().map(|(s, u)| vec!["emoji".to_string(), s.clone(), u.clone()])
+                        .chain(update_tag)
                         .chain(text_spans.iter().map(|s| s.to_tag_parts()))
                         // To the millisecond: what a later stop or restrict judges it by.
                         .chain((edited_at % 1000 > 0).then(|| vec!["ms".to_string(), (edited_at % 1000).to_string()]))
@@ -372,6 +425,15 @@ fn apply_chat_to_state_in(
                     .remove_reaction_from_message(&message_id, &target_id)
                     .map(|(_cid, message)| ChatPersist::ReactionRemoved { reaction_id: target_id, message });
             }
+            if let Ok(Some(chat)) = crate::db::events::system_line_chat(&target_id) {
+                if chat != channel_id || crate::state::was_message_deleted(&target_id) || !system_hide_authorized(channel_id, &opened.author, &opened.rumor.tags) {
+                    return None;
+                }
+                if let Some(actor) = crate::db::events::event_author(&target_id).ok().flatten().and_then(|n| PublicKey::parse(&n).ok()) {
+                    note_moderation_delete(channel_id, opened, &actor);
+                }
+                return Some(ChatPersist::Removed { id: target_id, moderated: true });
+            }
             // A delete removes its author's OWN message, or someone else's under
             // MANAGE_MESSAGES. Resolve the target's author from the resident copy, then
             // the DB for a paged-out row — residency is a cache detail, and authorizing
@@ -401,6 +463,87 @@ fn apply_chat_to_state_in(
             let _ = state.remove_message(&target_id);
             Some(ChatPersist::Removed { id: target_id, moderated: author != opened.author })
         }
+        ChatEvent::PostState { opened, target, change } => {
+            let id = opened.rumor_id.to_hex();
+            if crate::db::threads::post_state_exists(&id) {
+                return None;
+            }
+            let npub = opened.author.to_bech32().ok()?;
+            let row = crate::community::forum::StateRow { id, npub, at: opened.at_ms, change: change.clone() };
+            Some(ChatPersist::PostState { post: crate::simd::hex::bytes_to_hex_32(target), row, expiration: chat::message_expiration(&opened.rumor) })
+        }
+        ChatEvent::PollVote { opened, target } => {
+            let target_id = crate::simd::hex::bytes_to_hex_32(target);
+            let voter = opened.author.to_bech32().ok()?;
+            // Same-channel only, as for reactions: the vote's binding names its own channel.
+            let (chat, poll) = state.find_message(&target_id)?;
+            if chat.id != channel_id {
+                return None;
+            }
+            let picks = poll.poll.as_ref()?.picks_from_tags(opened.rumor.tags.iter().map(|t| t.as_slice()));
+            let vote = crate::polls::PollVote { id: opened.rumor_id.to_hex(), voter: voter.clone(), picks, at: opened.at_ms };
+            let mut added = false;
+            let (_c, message) = state.update_message_with(&target_id, |m, i| added = m.add_poll_vote(vote, i))?;
+            if !added {
+                return None;
+            }
+            let vote_event = crate::stored_event::StoredEventBuilder::new()
+                .id(opened.rumor_id.to_hex())
+                .kind(super::kind::POLL_VOTE)
+                .content(String::new())
+                .tags(
+                    std::iter::once(vec!["e".to_string(), target_id.clone()])
+                        .chain(message.poll.as_ref().map(|p| p.response_tags(picks)).unwrap_or_default())
+                        .chain((opened.at_ms % 1000 > 0).then(|| vec!["ms".to_string(), (opened.at_ms % 1000).to_string()]))
+                        .chain(chat::message_expiration(&opened.rumor).map(|e| vec!["expiration".to_string(), e.to_string()]))
+                        .collect(),
+                )
+                .reference_id(Some(target_id))
+                .wrapper_event_id(Some(opened.wrapper_id.to_hex()))
+                .created_at(opened.at_ms / 1000)
+                .mine(opened.author == *my_pubkey)
+                .npub(Some(voter))
+                .build();
+            Some(ChatPersist::Updated { message, edit_event: Some(Box::new(vote_event)) })
+        }
+        ChatEvent::XdcInfo { opened, target, body } => {
+            let rumor_id = opened.rumor_id.to_hex();
+            if is_stored(&rumor_id) {
+                return None;
+            }
+            let app_id = crate::simd::hex::bytes_to_hex_32(target);
+            crate::xdc_state::info::apply_card(channel_id, &app_id, body);
+            let author = opened.author.to_bech32().ok()?;
+            let Ok(me) = my_pubkey.to_bech32();
+            crate::xdc_state::info::emit_notifications(channel_id, &app_id, &author, body, &me);
+            let last = state.get_chat(channel_id).and_then(|c| c.messages.last()).map(|m| m.to_message(&state.interner));
+            let from = crate::xdc_state::info::From::opened(opened, my_pubkey)?;
+            let line = crate::xdc_state::info::line_of(body, &app_id, &from, last.as_ref())?;
+            match line {
+                crate::xdc_state::info::Line::New(msg) => {
+                    if is_stored(&msg.id) {
+                        return None;
+                    }
+                    state.ensure_community_chat(channel_id);
+                    state.add_message_to_chat(channel_id, &msg);
+                    Some(ChatPersist::New(msg))
+                }
+                crate::xdc_state::info::Line::Overwrite { target, text, at } => {
+                    let (_c, message) = state.update_message_with(&target, |m, i| m.apply_edit(text.clone(), at, Vec::new(), Vec::new(), i))?;
+                    let edit_event = crate::stored_event::StoredEventBuilder::new()
+                        .id(rumor_id)
+                        .kind(crate::stored_event::event_kind::MESSAGE_EDIT)
+                        .content(text)
+                        .tags((at % 1000 > 0).then(|| vec!["ms".to_string(), (at % 1000).to_string()]).into_iter().collect())
+                        .reference_id(Some(target))
+                        .created_at(at / 1000)
+                        .mine(opened.author == *my_pubkey)
+                        .npub(Some(author))
+                        .build();
+                    Some(ChatPersist::Updated { message, edit_event: Some(Box::new(edit_event)) })
+                }
+            }
+        }
         ChatEvent::Typing { .. } | ChatEvent::Webxdc { .. } | ChatEvent::VoicePresence { .. } | ChatEvent::VoiceDirective { .. } => None,
     }
 }
@@ -409,7 +552,7 @@ fn apply_chat_to_state_in(
 /// it isn't resident: STATE holds a window, and the aggregate must land on older rows too.
 pub async fn hydrate_target(event: &ChatEvent, channel_id: &str) {
     let msg_id = match event {
-        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } => crate::simd::hex::bytes_to_hex_32(target),
+        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::PollVote { target, .. } => crate::simd::hex::bytes_to_hex_32(target),
         ChatEvent::Delete { target, .. } => {
             let id = crate::simd::hex::bytes_to_hex_32(target);
             if crate::state::STATE.lock().await.find_reaction(&id).is_some() {
@@ -437,11 +580,14 @@ pub async fn hydrate_target(event: &ChatEvent, channel_id: &str) {
 /// whose hydration has already loaded any stored target.
 pub async fn awaits_target(event: &ChatEvent) -> bool {
     let target = match event {
-        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::Delete { target, .. } => {
+        ChatEvent::Reaction { target, .. } | ChatEvent::Edit { target, .. } | ChatEvent::PollVote { target, .. } | ChatEvent::Delete { target, .. } => {
             crate::simd::hex::bytes_to_hex_32(target)
         }
         _ => return false,
     };
+    if crate::db::events::system_line_chat(&target).ok().flatten().is_some() {
+        return false;
+    }
     let st = crate::state::STATE.lock().await;
     st.find_message(&target).is_none() && st.find_reaction(&target).is_none()
 }
@@ -529,7 +675,22 @@ pub async fn persist_chat(channel_id: &str, outcome: &ChatPersist) {
         ChatPersist::ReactionRemoved { reaction_id, .. } => {
             let _ = crate::db::events::delete_event(reaction_id).await;
         }
+        ChatPersist::Quiet(m) => {
+            let _ = crate::db::events::save_message(channel_id, m).await;
+        }
+        ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
     }
+}
+
+fn save_post_state(channel_id: &str, post: &str, row: &crate::community::forum::StateRow, expiration: Option<u64>) {
+    if let Err(e) = crate::db::threads::save_post_state(channel_id, post, row, expiration) {
+        crate::log_warn!("[v2 forum] couldn't keep a post state: {e}");
+    }
+}
+
+/// Tell the UI a Forum post's title, tags or lock may have changed.
+pub(crate) fn emit_post_changed(channel_id: &str, post: &str) {
+    crate::traits::emit_event("forum_post_changed", &serde_json::json!({ "chat_id": channel_id, "post": post }));
 }
 
 /// Hand an applied outcome to `handler`: the coarse hook a renderer redraws from, then the typed
@@ -556,7 +717,9 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
             handler.on_community_update(channel_id, &message.id, &message);
             match (edit_event, event) {
                 _ if !news() => {}
-                (Some(_), _) => handler.on_message_edited(channel_id, &message, at),
+                (Some(ev), ChatEvent::Edit { .. }) if ev.kind != crate::stored_event::event_kind::COMPONENT_UPDATE => {
+                    handler.on_message_edited(channel_id, &message, at)
+                }
                 (None, ChatEvent::Reaction { opened, .. }) => {
                     let id = opened.rumor_id.to_hex();
                     if let Some(reaction) = message.reactions.iter().find(|r| r.id == id) {
@@ -580,6 +743,8 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
                 handler.on_message_removed(channel_id, &id, Some(&by()), moderated, at);
             }
         }
+        ChatPersist::Quiet(_) => {}
+        ChatPersist::PostState { post, .. } => emit_post_changed(channel_id, &post),
     }
 }
 
@@ -589,6 +754,10 @@ async fn remove_message(id: &str) {
     crate::state::note_message_deleted(id);
     if let Err(e) = crate::db::events::add_message_tombstone(id) {
         crate::log_warn!("[v2 delete] tombstone write failed: {e}");
+    }
+    // A hidden system line keeps its row: the tombstone alone stops it showing.
+    if crate::db::events::system_line_chat(id).ok().flatten().is_some() {
+        return;
     }
     let _ = crate::db::events::delete_event(id).await;
 }
@@ -603,7 +772,8 @@ pub async fn persist_chat_page(channel_id: &str, outcomes: &[ChatPersist], sessi
             return;
         }
         match outcome {
-            ChatPersist::New(m) => pending.push(m),
+            ChatPersist::New(m) | ChatPersist::Quiet(m) => pending.push(m),
+            ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
             ChatPersist::Updated { message, edit_event: None } => reacted.push(message),
             ChatPersist::Updated { edit_event: Some(ev), .. } => save_edit_event(channel_id, ev).await,
             ChatPersist::Removed { id, .. } => {
@@ -640,7 +810,11 @@ async fn save_edit_event(channel_id: &str, ev: &crate::stored_event::StoredEvent
     if let Ok(cid) = crate::db::id_cache::get_or_create_chat_id(channel_id) {
         ev.chat_id = cid;
     }
-    let _ = crate::db::events::save_event(&ev).await;
+    if ev.kind == crate::stored_event::event_kind::COMPONENT_UPDATE {
+        let _ = crate::db::events::save_component_update(&ev).await;
+    } else {
+        let _ = crate::db::events::save_event(&ev).await;
+    }
 }
 
 /// The typed outcome of dispatching one v2 wrap.
@@ -1709,6 +1883,62 @@ mod tests {
         assert!(crate::db::events::event_exists(&edit_id).unwrap(), "the MESSAGE_EDIT event is persisted (folds on reload)");
     }
 
+    /// A bot's component update replaces text and tree in place with no edit mark, keeps only
+    /// the newest on disk, and a reload shows the same.
+    #[tokio::test]
+    async fn component_updates_apply_in_place_and_keep_only_the_newest() {
+        use crate::components::{Button, ButtonStyle, Component, Components, Wire};
+        let (_tmp, _guard, me) = init();
+        let relay = MemoryRelay::new();
+        let community = service::create_community(&relay, "Bot", vec!["wss://r".into()], None).await.unwrap();
+        let general = community.channels[0].id;
+        let cid = crate::simd::hex::bytes_to_hex_32(&general.0);
+        let group = super::super::derive::channel_group_key(&community.community_root, &general, community.root_epoch);
+        let tree = |label: &str| {
+            let button = Component::Button(Button { style: ButtonStyle::Primary, label: Some(label.into()), custom_id: Some("go".into()), ..Default::default() });
+            Wire::encode(&Components { components: vec![Component::ActionRow { id: 0, components: vec![button] }], ..Default::default() }).unwrap()
+        };
+
+        let msg_id = service::send_chat_message(&relay, &community, &general, "pick", None, &[], vec![tree("one").nostr_tag()]).await.unwrap();
+        service::send_edit_tagged(&relay, &community, &general, &msg_id, "picked", &[], vec![tree("two").nostr_tag()]).await.unwrap();
+        service::send_edit_tagged(&relay, &community, &general, &msg_id, "done", &[], vec![tree("three").nostr_tag()]).await.unwrap();
+
+        // Sends echo through this same inbound path; a relay replay of the older update must
+        // then change nothing.
+        let q = crate::community::transport::Query { kinds: vec![stream::KIND_WRAP], authors: vec![group.pk_hex()], ..Default::default() };
+        let wraps = relay.fetch(&q, &community.relays).await.unwrap();
+        let mut updates: Vec<ChatEvent> = wraps.iter()
+            .filter_map(|w| chat::open_chat_event(w, &group, &general, community.root_epoch).ok())
+            .filter(|e| matches!(e, ChatEvent::Edit { .. }))
+            .collect();
+        updates.sort_by_key(|e| e.opened().at_ms);
+        assert_eq!(updates.len(), 2);
+        let replay = {
+            let mut st = crate::state::STATE.lock().await;
+            apply_chat_to_state(&mut st, &updates[0], &cid, &me.public_key())
+        };
+        assert!(replay.is_none(), "a stale update is dropped");
+
+        let live = crate::state::STATE.lock().await.find_message(&msg_id).map(|(_, m)| m).unwrap();
+        assert_eq!(live.content, "done");
+        assert!(!live.edited, "an update carries no edit mark");
+        assert_eq!(live.components, Some(tree("three")));
+
+        let rows: i64 = {
+            let conn = crate::db::get_db_connection_guard_static().unwrap();
+            conn.query_row("SELECT COUNT(*) FROM events WHERE kind = ?1", [crate::stored_event::event_kind::COMPONENT_UPDATE as i32], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(rows, 1, "only the newest update is on disk");
+
+        let chat_db = crate::db::id_cache::get_chat_id_by_identifier(&cid).unwrap();
+        let reloaded = crate::db::events::get_message_views(chat_db, 50, 0).await.unwrap()
+            .into_iter().find(|m| m.id == msg_id).expect("reloaded");
+        assert_eq!(reloaded.content, "done");
+        assert!(!reloaded.edited);
+        assert_eq!(reloaded.components, Some(tree("three")));
+        assert!(reloaded.updated_at > 0);
+    }
+
     /// Colour spans ride the message and its edit as tags, fold onto the resident
     /// message newest-edit-wins, and persist so a reload paints the same.
     #[tokio::test]
@@ -2095,6 +2325,7 @@ mod tests {
             group_id: None,
             original_hash: Some("b".repeat(64)),
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let imeta = crate::community::attachments::attachment_to_imeta(&attachment);
         let member = Keys::generate();
@@ -2238,6 +2469,7 @@ mod tests {
             &member.public_key().to_hex(),
             None,
             &[],
+            vec![],
             6_000,
         );
         let reply_id = reply.id.unwrap().to_hex();

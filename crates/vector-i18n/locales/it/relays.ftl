@@ -1,0 +1,24 @@
+### it: machine-drafted, awaiting review by native speakers.
+relay-mode-both = Lettura e scrittura
+relay-mode-read = Lettura
+relay-mode-write = Scrittura
+relay-mode-read-only = Sola lettura
+relay-mode-write-only = Sola scrittura
+relay-add-title = Aggiungi relay
+relay-add-inside = Solo chi usa { $network } può scriverti su questo relay.
+relay-add = Aggiungi
+relay-seconds-ago = { $seconds } s fa
+relay-minutes-ago = { $minutes } min fa
+relay-no-activity = Nessuna attività registrata finora
+relay-enable = Attiva
+relay-disable = Disattiva
+relay-ping = Ping
+relay-last-check = Ultimo controllo
+relay-mode = Modalità
+relay-activity = Attività recente
+relay-copy-logs = Copia i log negli appunti
+relay-disconnected = Disconnesso
+relay-exists = Il relay esiste già
+relay-not-found = Relay non trovato
+relay-is-default = Impossibile aggiungere un relay predefinito come relay personalizzato
+relay-not-default = Non è un relay predefinito

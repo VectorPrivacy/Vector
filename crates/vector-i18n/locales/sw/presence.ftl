@@ -1,0 +1,75 @@
+### sw: machine-drafted, awaiting review by native speakers.
+presence-online = Mtandaoni
+presence-idle = Mbali
+presence-dnd = Usisumbue
+presence-invisible = Haonekani
+presence-offline = Nje ya Mtandao
+presence-dnd-hint = Hunyamazisha arifa na simu
+presence-invisible-hint = Utaonekana uko nje ya mtandao
+presence-status = Hali yako
+presence-device-desktop = Kompyuta
+presence-device-mobile = Simu
+presence-device-web = Wavuti
+
+presence-playing = Anacheza { $name }
+presence-listening = Anasikiliza { $title }
+presence-listening-by = Anasikiliza { $title } ya { $artist }
+presence-listening-on = Anasikiliza kwenye { $service }
+presence-in-voice = Yuko kwenye sauti ya { $channel }
+presence-in-a-voice = Yuko kwenye chaneli ya sauti
+presence-view-game = Tazama Mchezo
+presence-show-track = Onyesha Wimbo
+presence-play-on = Cheza kwenye { $service }
+presence-in-a-call = Yuko kwenye simu
+presence-party = { $count } kati ya { $max }
+presence-join = Jiunge
+presence-join-full = Imejaa
+
+settings-section-presence = Hali na Shughuli
+    .keys = hali mtandaoni mbali shughuli usisumbue haonekani anacheza anasikiliza muziki mchezo nukta presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-toggle-presence-private = Hali ya faragha
+settings-toggle-presence-playing-contacts = Waonyeshe Anwani ninachocheza
+settings-toggle-presence-playing-communities = Zionyeshe Jumuiya ninachocheza
+settings-toggle-presence-listening-contacts = Waonyeshe Anwani ninachosikiliza
+settings-toggle-presence-listening-communities = Zionyeshe Jumuiya ninachosikiliza
+settings-toggle-presence-voice-contacts = Waonyeshe Anwani ninapokuwa kwenye Chaneli ya Sauti
+settings-toggle-presence-voice-communities = Zionyeshe Jumuiya ninapokuwa kwenye Chaneli ya Sauti
+settings-toggle-presence-dmcall-contacts = Waonyeshe Anwani ninapokuwa kwenye simu ya ujumbe wa moja kwa moja
+settings-toggle-presence-dmcall-communities = Zionyeshe Jumuiya ninapokuwa kwenye simu ya ujumbe wa moja kwa moja
+settings-toggle-presence-music-public = Shiriki muziki hadharani kwenye Nostr
+settings-toggle-presence-device = Onyesha ninatumia kifaa gani
+settings-presence-audience = Nani anaona hali yako
+settings-presence-audience-public = Anwani na Jumuiya
+settings-presence-audience-private = Anwani pekee
+settings-presence-doing = Onyesha ninachofanya
+settings-presence-contacts = Anwani
+settings-presence-communities = Jumuiya
+settings-presence-playing = Kucheza
+settings-presence-voice = Chaneli za Sauti
+settings-presence-dmcall = Simu za ujumbe wa moja kwa moja
+settings-presence-listening = Kusikiliza
+settings-presence-listening-hint = Programu za muziki pekee
+settings-presence-playing-hint = Michezo na Programu ndogo
+settings-presence-voice-hint = Jina la chaneli huonekana kwa wanachama wake pekee
+settings-presence-dmcall-hint = Haonyeshi uko na nani
+settings-presence-dot-note = Nukta ya hali yako huonekana kwao kila mara.
+settings-help-presence = Nani anaona hali yako
+settings-help-presence-text = Imesimbwa kwa fiche ili watu unaowachagua pekee waweze kuiona.
+settings-help-presence-music = Muziki wa hadharani
+settings-help-presence-music-text = Programu nyingine za Nostr huonyesha unachosikiliza, ili yeyote auone.
+settings-help-presence-device = Kifaa chako
+settings-help-presence-device-text = Huwaonyesha watu wanaoweza kuona hali yako kama uko kwenye kompyuta, simu au wavuti. Izime ili kulificha hilo.
+
+presence-hide-from = Wafichie hali yangu
+presence-show-to = Waonyeshe hali yangu
+presence-community = Hali yako hapa
+presence-community-show = Inaonekana
+presence-community-show-hint = Hali na Shughuli
+presence-community-dot = Hali Pekee
+presence-community-dot-hint = Shughuli Zimefichwa
+presence-community-hide = Imefichwa
+presence-community-hide-hint = Onekana uko nje ya mtandao hapa
+
+presence-failed = Imeshindwa kubadilisha hali yako. Jaribu tena.
+
+core-presence-syncing = Mipangilio ya hali yako bado inasawazishwa. Jaribu tena baada ya muda mfupi.

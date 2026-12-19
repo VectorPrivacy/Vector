@@ -1,0 +1,134 @@
+### te: machine-drafted, awaiting review by native speakers.
+
+call-calling = కాల్ చేస్తోంది…
+call-incoming = ఇన్‌కమింగ్ కాల్
+call-incoming-video = ఇన్‌కమింగ్ వీడియో కాల్
+call-connecting = కనెక్ట్ అవుతోంది…
+call-peer-away = వారు తిరిగి రావడానికి వేచి ఉంది…
+call-reconnecting = మళ్లీ కనెక్ట్ అవుతోంది…
+call-status-muted = { $status } · మ్యూట్‌లో ఉన్నారు
+
+call-ended = కాల్ ముగిసింది
+call-ended-declined = తిరస్కరించారు
+call-ended-busy = బిజీగా ఉన్నారు
+call-ended-no-answer = సమాధానం లేదు
+call-ended-missed = మిస్డ్ కాల్
+call-ended-connect-failed = కనెక్ట్ కాలేకపోయింది
+call-ended-disconnected = కనెక్షన్ పోయింది
+call-ended-audio-failed = మైక్రోఫోన్ అందుబాటులో లేదు
+call-ended-send-failed = రిలేలను చేరుకోలేకపోయింది
+call-ended-elsewhere = మరొక పరికరంలో సమాధానం ఇచ్చారు
+
+call-mic-off = మైక్రోఫోన్ యాక్సెస్ ఆఫ్‌లో ఉంది
+call-mic-denied-muted = మీరు మ్యూట్‌లో ఉన్నారు: Vectorకు మీ మైక్రోఫోన్ యాక్సెస్ లేదు.
+call-no-video = వారు ఈ పరికరం నుండి వీడియో అందుకోలేరు
+call-camera-failed = కెమెరా తెరవలేకపోయింది
+call-screen-failed = స్క్రీన్‌ను షేర్ చేయలేకపోయింది
+call-not-in-call = కాల్‌లో లేరు
+
+call-mic-access-title = మైక్రోఫోన్ యాక్సెస్
+call-mic-access-text-macos = Vectorకు మీ మైక్రోఫోన్ యాక్సెస్ లేదు. System Settings → Privacy & Security → Microphone లో అనుమతించి, మళ్లీ ప్రయత్నించండి.
+call-mic-access-text-windows = Vectorకు మీ మైక్రోఫోన్ యాక్సెస్ లేదు. Settings → Privacy → Microphone లో అనుమతించి, మళ్లీ ప్రయత్నించండి.
+call-mic-access-text-other = Vectorకు మీ మైక్రోఫోన్ యాక్సెస్ లేదు. మీ పరికరం యాప్ సెట్టింగ్‌లలో అనుమతించి, మళ్లీ ప్రయత్నించండి.
+call-mic-open-settings = సెట్టింగ్‌లు తెరవండి
+call-mute = మైక్రోఫోన్ మ్యూట్ చేయండి
+call-unmute = మైక్రోఫోన్ అన్‌మ్యూట్ చేయండి
+call-hang-up = కాల్ ముగించండి
+call-sound-earpiece = సౌండ్: ఫోన్
+call-sound-headset = సౌండ్: హెడ్‌సెట్
+call-sound-speaker = సౌండ్: స్పీకర్
+call-sound-bluetooth = సౌండ్: బ్లూటూత్
+call-route-unavailable = అది ప్రస్తుతం అందుబాటులో లేదు
+call-accept = అంగీకరించండి
+call-decline = తిరస్కరించండి
+call-open-channel = ఛానెల్ తెరవండి
+call-their-volume = వారి వాల్యూమ్
+
+call-quality-excellent = అద్భుతం
+call-quality-good = మంచిది
+call-quality-fair = మధ్యస్థం
+call-quality-poor = బలహీనం
+
+call-your-voice = మీ గొంతు
+call-processing = వాయిస్ ప్రాసెసింగ్
+call-auto-gain = ఆటోమేటిక్ గెయిన్
+call-echo-cancel = ఎకో రద్దు
+call-noise-suppress = శబ్ద నిరోధం
+call-connection = కనెక్షన్
+call-quality = నాణ్యత
+call-measuring = కొలుస్తోంది…
+call-delay = ఆలస్యం
+call-delay-ms = { $ms } ms
+call-via-relay = రిలే ద్వారా
+call-direct = నేరుగా
+call-lost = కోల్పోయిన ఆడియో
+    .tip = ఆడియో ఆలస్యంగా వచ్చినందున లేదా రానందున స్పీకర్ భర్తీ చేయాల్సి వచ్చిన క్షణాలు
+call-lost-none = ఏదీ లేదు
+call-lost-under-one = 1% లోపు
+call-bitrate = బిట్‌రేట్
+    .tip = మీ గొంతు ఎంత డేటా వాడుతుందో. కనెక్షన్ స్పష్టంగా ఉన్నప్పుడు పెరుగుతుంది, ప్యాకెట్లు కోల్పోతున్నప్పుడు తగ్గుతుంది
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = తగ్గించబడింది, నెట్‌వర్క్ ప్యాకెట్లను కోల్పోతోంది
+call-bitrate-full = పూర్తి నాణ్యత
+
+call-graph-measuring = కనెక్షన్‌ను కొలుస్తోంది…
+call-graph-delay = ఆలస్యం, గరిష్టంగా { $ms } ms వరకు
+call-graph-lost = కోల్పోయిన ఆడియో
+call-graph-now = ఇప్పుడు
+call-graph-ago = { $seconds }సె క్రితం
+call-graph-lost-none = ఏదీ కోల్పోలేదు
+call-graph-lost-under-one = 1% లోపు కోల్పోయింది
+call-graph-lost-percent = { $percent }% కోల్పోయింది
+
+call-camera-off = కెమెరా ఆఫ్ చేయండి
+call-camera-on = కెమెరా ఆన్ చేయండి
+call-screen-stop = స్క్రీన్ షేరింగ్ ఆపండి
+call-screen-share = స్క్రీన్ షేర్ చేయండి
+call-waiting-camera = వారి కెమెరా కోసం వేచి ఉంది…
+call-waiting-screen = వారి స్క్రీన్ కోసం వేచి ఉంది…
+call-fill-window = విండోను నింపండి
+call-fill-with-camera = వారి కెమెరాతో విండోను నింపండి
+call-sharing-screen = { $name } స్క్రీన్ షేర్ చేస్తున్నారు
+call-their-camera-off = వారి కెమెరా ఆఫ్‌లో ఉంది
+call-restore = కాల్ విండోకు తిరిగి వెళ్లండి (Esc)
+call-swap = మార్చండి
+
+call-camera-quality = కెమెరా నాణ్యత
+call-screen-quality = స్క్రీన్‌షేర్ నాణ్యత
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = ఫ్రేమ్ రేట్
+call-adaptive = అడాప్టివ్
+call-fps = { $fps } fps
+call-rung-low = తక్కువ
+call-rung-medium = మధ్యస్థం
+call-rung-high = ఎక్కువ
+call-rung-best = ఉత్తమం
+call-rung-ultra = అల్ట్రా
+call-window = విండో
+call-window-change = మార్చండి…
+call-sound = సౌండ్
+call-sound-sharing = షేర్ అవుతోంది
+call-sound-not-shared = షేర్ కావడం లేదు
+call-sound-permission = సిస్టమ్ అనుమతి అవసరం
+call-sound-unavailable = ఈ విండో అందించదు
+call-their-camera = వారి కెమెరా
+call-their-screen = వారి స్క్రీన్
+
+call-share-unavailable = ఈ సిస్టమ్‌లో స్క్రీన్ షేరింగ్ అందుబాటులో లేదు
+call-share-entire-screen = మొత్తం స్క్రీన్
+call-share-screen = స్క్రీన్ { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = స్క్రీన్ లేదు
+call-share-window-closed = విండో మూసివేయబడింది
+call-share-pixel-format = ఈ స్క్రీన్ పిక్సెల్ ఫార్మాట్‌కు మద్దతు లేదు
+call-in-progress = కాల్ జరుగుతోంది
+
+call-camera-blocked = మీ సిస్టమ్ గోప్యతా సెట్టింగ్‌లలో కెమెరా యాక్సెస్ బ్లాక్ చేయబడింది
+call-camera-silent = కెమెరా స్పందించలేదు
+call-camera-open-failed = కెమెరా తెరవలేకపోయింది
+call-share-looking = స్క్రీన్‌లు, విండోల కోసం వెతుకుతోంది…
+call-share-screens = స్క్రీన్‌లు
+call-share-windows = విండోలు
+call-share-something-else = మరొకటి షేర్ చేయండి
+call-share-button = షేర్ చేయండి

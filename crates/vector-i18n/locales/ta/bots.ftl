@@ -1,0 +1,20 @@
+### ta: machine-drafted, awaiting review by native speakers.
+bot-failed = இந்தத் தொடர்பு தோல்வியடைந்தது
+bot-rate-limited = மெதுவாகச் செல்லவும்: பல முறை அழுத்தப்பட்டது
+bot-gone = அந்தப் பொத்தான் இனி இல்லை
+bot-only-you = இதை நீங்கள் மட்டுமே காண முடியும்
+bot-dismiss = செய்தியை மூடு
+bot-load-picture = { $host } தளத்திலிருந்து படத்தை ஏற்று
+bot-link = { $url }-ஐத் திறக்கும்
+bot-form-submit = சமர்ப்பி
+bot-form-sending = அனுப்புகிறது...
+bot-menu-done = முடிந்தது
+bot-you-used = நீங்கள் <b>{ $command }</b> பயன்படுத்தினீர்கள்
+bot-thinking = { $bot } சிந்திக்கிறது...
+bot-command-private = இந்தக் கட்டளையையும் அதன் பதிலையும் நீங்கள் மட்டுமே காண்பீர்கள்
+bot-menu-apps = ஆப்கள்
+bot-form-choose-file = ஒரு கோப்பைத் தேர்ந்தெடு
+bot-form-choose-files = கோப்புகளைத் தேர்ந்தெடு
+bot-form-file-too-big = { $name } அளவு { $max } வரம்பை மீறுகிறது
+bot-form-file-type = இந்தப் படிவம் { $name } கோப்பை ஏற்காது
+bot-form-uploading = பதிவேற்றுகிறது...

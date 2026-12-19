@@ -3,6 +3,58 @@
 All notable changes to `vector-sdk` are documented here. This project adheres to
 [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Embeds, buttons, selects and modals, in Discord's shapes and limits.** `PostOptions::embed`,
+  `row`, `component` (Components V2) and `ui`, with builders in `vector_sdk::ui` (`Embed::new()`,
+  `Button::primary(id, label)`, `StringSelect::new(id).option(..)`, `Modal::new(id, title).input(..)`).
+  The tree travels as a compact binary tag, about a third of Discord's JSON. `Channel::update`
+  replaces a message's text and components in place, with no "(edited)" mark.
+- **Interactions.** A click, a choice or a submitted form arrives as
+  `BotEvent::Interaction(Interaction)`, already checked: the component exists and is enabled, the
+  values are ones it offers, the member isn't banned, isn't replaying and is under 5 per 5 seconds.
+  Answer with `update`, `reply`, `ephemeral` (only the member sees it), `modal`, `autocomplete` or
+  `fail`; `defer` when the work is slow. Unanswered for 2 seconds, it is deferred for you; dropped
+  unanswered, it fails at once. Interactions travel privately to the bot and are never stored on
+  relays. See the `buttons_bot` example.
+- **Private slash commands.** `bot.command(..).ephemeral()` runs privately in Vector: nobody but
+  the member sees the command or its answer, wherever they run it. `ctx.reply` answers only them;
+  `ctx.interaction()` answers with components or a form; `ctx.is_private()` tells the two apart.
+  Clients without private commands still send it as text, and it runs as before.
+- **Forms that open at once.** `bot.static_modal(button_id, Modal)` publishes the form in the
+  manifest, so a click opens it with no round trip; the answers arrive as a normal submit, checked
+  against the manifest's form. Clients without it still ask the bot, which answers with the form.
+- **Autocomplete.** `.autocomplete(arg, |ctx| ..)` on a string, integer or number argument suggests values
+  as the member types (`ctx.typed`, the other `ctx.args`), up to 25, at 20 asks per 5 seconds.
+- **Message and user commands.** `bot.message_command(name, ..)` and `bot.user_command(name, ..)`
+  add `name` under Apps on a message's or a member's menu; the interaction carries the message
+  (`ix.message()`) or the member (`ix.target_user()`). Up to 15 per bot.
+- **Activities.** `bot.activity(url)` names the bot's Mini App, an `https` link to its `.xdc`;
+  `ix.launch_activity()` opens it for the member, behind Vector's usual first-launch prompts.
+  The answer carries no link of its own: the manifest holds it.
+- **Files in forms.** `Component::file_upload(id, min, max, &[".pdf", "image/*"])` asks for up to
+  10 files of the listed types, 25 MB each. The member's client encrypts them and uploads to their
+  own Blossom servers; `ix.files(id)` lists them and `bot.download_file(&file)` fetches and
+  decrypts one.
+- **Radio groups, checkbox groups and checkboxes in forms.** `Component::radio`,
+  `Component::checkboxes` and `Component::checkbox`, with `ChoiceOption::new(label, value)`;
+  read the answers with `ix.picked(id)` and `ix.checked(id)`.
+- **Porting from Discord.** `docs/bots-from-discord.md` maps discord.py and discord.js onto the
+  SDK, and the `discord_patterns_bot` example ports four everyday patterns.
+- **Live presence.** A running bot shows Online to the people it grants and reads offline within
+  12 minutes of a crash. `set_presence(PresenceStatus)`, `set_activity(Some(Activity::Playing {..}))`
+  or a `Listening` track with live progress, `grant_presence(npub)`, `watch_presence(&[npub])` and
+  `presence(npub)`, which answers `known: false` without a grant rather than offline.
+  `presence_delegate()` hands a scrobbler or game server a token to publish activities without the
+  nsec. See `docs/presence.md`.
+
+### Fixed
+
+- A DM's buttons still answer after the bot restarts: a sent message that carries components is
+  stored with the bot's history.
+
 ## 0.14.0 (2026-11-19)
 
 Requires `vector-core` 0.13.0, and with `voice` `vector-media` 0.3.0.

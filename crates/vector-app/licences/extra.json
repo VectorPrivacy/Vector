@@ -1,0 +1,228 @@
+[
+  {
+    "name": "FFmpeg",
+    "version": "{ffmpeg}",
+    "licence": "LGPL-2.1-or-later",
+    "url": "https://ffmpeg.org/releases/ffmpeg-{ffmpeg}.tar.xz",
+    "credit": "© the FFmpeg developers.\n\nThis software uses libraries from the FFmpeg project under the LGPLv2.1. Vector's macOS releases link them statically, unmodified, built with LGPL components only: no --enable-gpl and no --enable-nonfree.\n\nSource: https://ffmpeg.org/releases/ffmpeg-{ffmpeg}.tar.xz. Every configure flag is in scripts/build-ffmpeg.sh at https://github.com/VectorPrivacy/Vector, from which you can rebuild FFmpeg with your own changes and relink Vector against it.",
+    "texts": ["texts/LGPL-2.1.txt"],
+    "main": true
+  },
+  {
+    "name": "whisper.cpp and ggml",
+    "version": "1.9.5",
+    "licence": "MIT",
+    "url": "https://github.com/ggml-org/whisper.cpp",
+    "credit": "Speech to text. Built with Vector's own patches.",
+    "texts": ["crate:whisper-rs-sys/whisper.cpp/LICENSE"],
+    "main": true
+  },
+  {
+    "name": "Opus",
+    "version": "1.6.1",
+    "licence": "BSD-3-Clause",
+    "url": "https://opus-codec.org",
+    "credit": "Audio in calls, voice channels and voice messages.",
+    "texts": ["crate:opusic-sys/opus/COPYING"],
+    "main": true
+  },
+  {
+    "name": "SpeexDSP",
+    "licence": "BSD-3-Clause",
+    "url": "https://github.com/xiph/speexdsp",
+    "credit": "Echo cancellation and noise suppression in calls. Includes KISS FFT, © Mark Borgerding.",
+    "texts": ["shared/csrc/speexdsp/COPYING"],
+    "main": true
+  },
+  {
+    "name": "SQLite",
+    "licence": "Public domain",
+    "url": "https://sqlite.org/copyright.html",
+    "credit": "The database. Its authors dedicate SQLite to the public domain:\n\nMay you do good and not evil.\nMay you find forgiveness for yourself and forgive others.\nMay you share freely, never taking more than you give.",
+    "texts": [],
+    "main": true
+  },
+  {
+    "name": "libjxl",
+    "licence": "BSD-3-Clause",
+    "url": "https://github.com/libjxl/libjxl",
+    "credit": "JPEG XL encoding, with the Highway, Brotli and skcms libraries it builds on.",
+    "texts": [
+      "crate:jpegxl-src/libjxl/LICENSE",
+      "crate:jpegxl-src/libjxl/PATENTS",
+      "crate:jpegxl-src/libjxl/third_party/highway/LICENSE-BSD3",
+      "crate:jpegxl-src/libjxl/third_party/brotli/LICENSE",
+      "crate:jpegxl-src/libjxl/third_party/skcms/LICENSE"
+    ],
+    "main": true
+  },
+  {
+    "name": "libwebp",
+    "licence": "BSD-3-Clause",
+    "url": "https://chromium.googlesource.com/webm/libwebp",
+    "credit": "WebP encoding.",
+    "texts": ["crate:libwebp-sys/vendor/COPYING"],
+    "main": true
+  },
+  {
+    "name": "Twemoji",
+    "version": "17.0.2",
+    "licence": "CC-BY-4.0",
+    "url": "https://github.com/jdecked/twemoji",
+    "credit": "Emoji graphics © Twitter, Inc. and other contributors; jdecked/twemoji contributors. The pistol emoji is replaced with a drawing that is not part of Twemoji.",
+    "texts": ["texts/CC-BY-4.0.txt"],
+    "main": true
+  },
+  {
+    "name": "Rubik",
+    "licence": "OFL-1.1",
+    "url": "https://github.com/googlefonts/rubik",
+    "credit": "Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik). Includes static instances cut from the variable font, and a spacing font derived from it.",
+    "texts": ["texts/OFL-1.1.txt"],
+    "main": true
+  },
+  {
+    "name": "Inter",
+    "licence": "OFL-1.1",
+    "url": "https://github.com/rsms/inter",
+    "credit": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).",
+    "texts": ["texts/OFL-1.1.txt"],
+    "main": true
+  },
+  {
+    "name": "Untitled UI Icons",
+    "licence": "Untitled UI License",
+    "url": "https://www.untitledui.com/license",
+    "credit": "Most of the app's icons, © Untitled UI. They are used under Untitled UI's licence (https://www.untitledui.com/license), are not covered by Vector's own licence, and may not be redistributed apart from Vector.",
+    "texts": [],
+    "main": true
+  },
+  {
+    "name": "Feather",
+    "licence": "MIT",
+    "url": "https://github.com/feathericons/feather",
+    "credit": "Icons. Copyright (c) Cole Bemis.",
+    "texts": ["texts/MIT.txt"]
+  },
+  {
+    "name": "Lucide",
+    "licence": "ISC",
+    "url": "https://lucide.dev",
+    "credit": "Icons. Copyright (c) Lucide Contributors. Portions from Feather, Copyright (c) Cole Bemis (MIT).",
+    "texts": ["texts/ISC.txt", "texts/MIT.txt"]
+  },
+  {
+    "name": "Bootstrap Icons",
+    "licence": "MIT",
+    "url": "https://github.com/twbs/icons",
+    "credit": "Icons. Copyright (c) The Bootstrap Authors.",
+    "texts": ["texts/MIT.txt"]
+  },
+  {
+    "name": "Robot icon",
+    "licence": "CC-BY-4.0",
+    "url": "https://www.svgrepo.com/svg/521818/robot",
+    "credit": "By Konstantin Filatov. Its form is not modified; its colour follows the app's theme.",
+    "texts": ["texts/CC-BY-4.0.txt"]
+  },
+  {
+    "name": "Tor logo",
+    "licence": "CC-BY-3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Tor-logo-2011-flat.svg",
+    "credit": "By The Tor Project, Inc., not modified. Tor and the Tor logo are trademarks of The Tor Project, Inc. Vector is not endorsed by or affiliated with The Tor Project.",
+    "texts": ["texts/CC-BY-3.0.txt"]
+  },
+  {
+    "name": "Unicode CLDR",
+    "version": "48.1",
+    "licence": "Unicode-3.0",
+    "url": "https://cldr.unicode.org",
+    "credit": "Emoji names and keywords. Unicode and the Unicode Logo are registered trademarks of Unicode, Inc. in the United States and other countries.",
+    "texts": ["crate:unicode-ident/LICENSE-UNICODE"]
+  },
+  {
+    "name": "Emojibase",
+    "version": "17.0.0",
+    "licence": "MIT",
+    "url": "https://github.com/milesj/emojibase",
+    "credit": "Emoji names and shortcodes, including shortcodes from iamcal/emoji-data. Copyright (c) Miles Johnson.",
+    "texts": ["texts/MIT.txt"]
+  },
+  {
+    "name": "highlight.js",
+    "licence": "BSD-3-Clause",
+    "url": "https://github.com/highlightjs/highlight.js",
+    "credit": "The colours of its GitHub Dark theme. Copyright (c) 2006, Ivan Sagalaev.",
+    "texts": ["texts/BSD-3-Clause.txt"]
+  },
+  {
+    "name": "NeuQuant and color_quant",
+    "licence": "MIT",
+    "url": "https://github.com/image-rs/color_quant",
+    "credit": "GIF palettes, adapted from color_quant, after Anthony Dekker's NeuQuant (1994).",
+    "texts": ["crate:color_quant/LICENSE"]
+  },
+  {
+    "name": "faster-hex",
+    "licence": "MIT",
+    "url": "https://github.com/nervosnetwork/faster-hex",
+    "credit": "Vector's hex encoding is adapted from it. Copyright (c) 2018 Nervos Foundation.",
+    "texts": ["texts/MIT.txt"]
+  },
+  {
+    "name": "OpenCC",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/BYVoid/OpenCC",
+    "credit": "The characters that tell Traditional Chinese from Simplified, taken from its tables.",
+    "texts": ["texts/Apache-2.0.txt"]
+  },
+  {
+    "name": "Techno notification sound",
+    "licence": "CC0-1.0",
+    "url": "https://freesound.org/people/Alexhanj/sounds/528730/",
+    "credit": "By Alexhanj.",
+    "texts": ["texts/CC0-1.0.txt"]
+  },
+  {
+    "name": "OpenAI Whisper models",
+    "licence": "MIT",
+    "url": "https://github.com/openai/whisper",
+    "credit": "Copyright (c) 2022 OpenAI. Not part of the app: downloaded when you turn on transcription, as converted for whisper.cpp.",
+    "texts": ["texts/MIT.txt"],
+    "main": true
+  },
+  {
+    "name": "Firefox Translations models",
+    "licence": "MPL-2.0",
+    "url": "https://github.com/mozilla/firefox-translations-models",
+    "credit": "By Mozilla. Not part of the app: downloaded when you turn on translation.",
+    "texts": ["texts/MPL-2.0.txt"],
+    "main": true
+  },
+  {
+    "name": "Tencent Hy-MT3 model",
+    "version": "1.8B",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/VectorPrivacy/Hy-MT3-1.8B-GGUF",
+    "credit": "By Tencent, quantised by Vector. Not part of the app: downloaded when you choose it for translation.",
+    "texts": ["texts/Apache-2.0.txt"],
+    "main": true
+  },
+  {
+    "name": "PaddleOCR PP-OCRv3 models",
+    "version": "v3",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/VectorPrivacy/Vector-Vision",
+    "credit": "By PaddlePaddle, converted by Vector. Not part of the app: downloaded the first time you open a picture, to read its text.",
+    "texts": ["texts/Apache-2.0.txt"],
+    "main": true
+  },
+  {
+    "name": "fastText language identification model",
+    "version": "lid.176",
+    "licence": "CC-BY-SA-3.0",
+    "url": "https://fasttext.cc/docs/en/language-identification.html",
+    "credit": "By Facebook, Inc. Not part of the app: downloaded when you turn on translation.",
+    "texts": ["texts/CC-BY-SA-3.0.txt"]
+  }
+]

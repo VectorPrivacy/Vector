@@ -1,0 +1,14 @@
+crop-square-title = Исеци у квадрат
+crop-square-hint = Превуци да помериш. Превуци угао да промениш величину.
+crop-avatar-title = Исеци профилну слику
+crop-avatar-hint = Превуци да помериш или превуци угао да промениш величину.
+crop-preview = Преглед
+crop-unreadable = Слика није могла да се прочита
+crop-banner-title = Исеци банер
+crop-icon-title = Исеци икону
+crop-community-icon-title = Исеци икону заједнице
+crop-confirm = Исеци
+crop-file-title = Исеци слику
+crop-file-hint = Превуци да помериш или превуци угао или ивицу да промениш величину.
+crop-shape-free = Слободно
+crop-shape-original = Оригинал

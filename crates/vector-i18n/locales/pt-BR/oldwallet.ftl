@@ -1,0 +1,24 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-bubble-hint = Carteira aposentada - toque para ver suas chaves
+oldwallet-title = Chaves da Carteira
+oldwallet-warning = Quem tiver estas chaves pode gastar o que há nelas. Importe-as apenas em uma carteira de confiança e nunca as compartilhe.
+oldwallet-total = Último saldo conhecido
+oldwallet-keys = Chaves
+oldwallet-copy-all = Copiar Tudo
+oldwallet-key-sent = Enviada em uma conversa, pode já ter sido resgatada
+oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
+oldwallet-qr = Código QR
+oldwallet-codes = Códigos Recebidos em Conversas
+oldwallet-codes-hint = Estes podem já ter sido resgatados. Resgate um no MyPIVXWallet, em Promos.
+oldwallet-how = Como importar
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): escolha Import Wallet e cole uma chave.
+oldwallet-how-core = <b>PIVX Core</b>: abra Window › Console e execute <b>importprivkey</b> seguido de cada chave.
+oldwallet-none = Esta conta não tem mais chaves de carteira.
+oldwallet-unreadable = Não foi possível ler uma chave da carteira
+oldwallet-failed = Não foi possível exportar as chaves da sua carteira
+oldwallet-copied-all = Chaves copiadas
+oldwallet-tile = Chaves PIVX
+oldwallet-restored = Chaves PIVX Restauradas
+oldwallet-restored-text = Suas chaves PIVX voltaram ao painel de Mini Apps.
+pay-link = Pagar

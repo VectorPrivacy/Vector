@@ -1,0 +1,134 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+call-calling = വിളിക്കുന്നു…
+call-incoming = ഇൻകമിംഗ് കോൾ
+call-incoming-video = ഇൻകമിംഗ് വീഡിയോ കോൾ
+call-connecting = കണക്റ്റ് ചെയ്യുന്നു…
+call-peer-away = അവർ തിരികെ വരാൻ കാത്തിരിക്കുന്നു…
+call-reconnecting = വീണ്ടും കണക്റ്റ് ചെയ്യുന്നു…
+call-status-muted = { $status } · മ്യൂട്ട് ചെയ്തു
+
+call-ended = കോൾ അവസാനിച്ചു
+call-ended-declined = നിരസിച്ചു
+call-ended-busy = തിരക്കിലാണ്
+call-ended-no-answer = മറുപടിയില്ല
+call-ended-missed = മിസ്ഡ് കോൾ
+call-ended-connect-failed = കണക്റ്റ് ചെയ്യാനായില്ല
+call-ended-disconnected = കണക്ഷൻ നഷ്ടപ്പെട്ടു
+call-ended-audio-failed = മൈക്രോഫോൺ ലഭ്യമല്ല
+call-ended-send-failed = റിലേകളിൽ എത്താനായില്ല
+call-ended-elsewhere = മറ്റൊരു ഉപകരണത്തിൽ എടുത്തു
+
+call-mic-off = മൈക്രോഫോൺ ആക്‌സസ് ഓഫാണ്
+call-mic-denied-muted = നിങ്ങൾ മ്യൂട്ടിലാണ്: Vector-ന് നിങ്ങളുടെ മൈക്രോഫോണിലേക്ക് ആക്‌സസ് ഇല്ല.
+call-no-video = ഈ ഉപകരണത്തിൽനിന്ന് അവർക്ക് വീഡിയോ ലഭിക്കില്ല
+call-camera-failed = ക്യാമറ തുറക്കാനായില്ല
+call-screen-failed = സ്ക്രീൻ പങ്കിടാനായില്ല
+call-not-in-call = കോളിലല്ല
+
+call-mic-access-title = മൈക്രോഫോൺ ആക്‌സസ്
+call-mic-access-text-macos = Vector-ന് നിങ്ങളുടെ മൈക്രോഫോണിലേക്ക് ആക്‌സസ് ഇല്ല. System Settings → Privacy & Security → Microphone എന്നതിൽ അനുവദിച്ച് വീണ്ടും ശ്രമിക്കുക.
+call-mic-access-text-windows = Vector-ന് നിങ്ങളുടെ മൈക്രോഫോണിലേക്ക് ആക്‌സസ് ഇല്ല. Settings → Privacy → Microphone എന്നതിൽ അനുവദിച്ച് വീണ്ടും ശ്രമിക്കുക.
+call-mic-access-text-other = Vector-ന് നിങ്ങളുടെ മൈക്രോഫോണിലേക്ക് ആക്‌സസ് ഇല്ല. ഉപകരണത്തിന്റെ ആപ്പ് ക്രമീകരണങ്ങളിൽ അനുവദിച്ച് വീണ്ടും ശ്രമിക്കുക.
+call-mic-open-settings = ക്രമീകരണങ്ങൾ തുറക്കുക
+call-mute = മൈക്രോഫോൺ മ്യൂട്ട് ചെയ്യുക
+call-unmute = മൈക്രോഫോൺ അൺമ്യൂട്ട് ചെയ്യുക
+call-hang-up = കോൾ അവസാനിപ്പിക്കുക
+call-sound-earpiece = ശബ്ദം: ഫോൺ
+call-sound-headset = ശബ്ദം: ഹെഡ്‌സെറ്റ്
+call-sound-speaker = ശബ്ദം: സ്പീക്കർ
+call-sound-bluetooth = ശബ്ദം: Bluetooth
+call-route-unavailable = അത് ഇപ്പോൾ ലഭ്യമല്ല
+call-accept = സ്വീകരിക്കുക
+call-decline = നിരസിക്കുക
+call-open-channel = ചാനൽ തുറക്കുക
+call-their-volume = അവരുടെ വോളിയം
+
+call-quality-excellent = മികച്ചത്
+call-quality-good = നല്ലത്
+call-quality-fair = ശരാശരി
+call-quality-poor = മോശം
+
+call-your-voice = നിങ്ങളുടെ ശബ്ദം
+call-processing = ശബ്ദ പ്രോസസിംഗ്
+call-auto-gain = ഓട്ടോമാറ്റിക് ഗെയിൻ
+call-echo-cancel = എക്കോ ഒഴിവാക്കൽ
+call-noise-suppress = ശബ്ദശല്യം കുറയ്‌ക്കൽ
+call-connection = കണക്ഷൻ
+call-quality = ഗുണനിലവാരം
+call-measuring = അളക്കുന്നു…
+call-delay = കാലതാമസം
+call-delay-ms = { $ms } ms
+call-via-relay = റിലേ വഴി
+call-direct = നേരിട്ട്
+call-lost = നഷ്ടമായ ഓഡിയോ
+    .tip = ഓഡിയോ വൈകിയതിനാലോ കിട്ടാത്തതിനാലോ സ്പീക്കറിന് നികത്തേണ്ടിവന്ന നിമിഷങ്ങൾ
+call-lost-none = ഒന്നുമില്ല
+call-lost-under-one = 1%-ൽ താഴെ
+call-bitrate = ബിറ്റ്റേറ്റ്
+    .tip = നിങ്ങളുടെ ശബ്ദം എത്ര ഡാറ്റ ഉപയോഗിക്കുന്നു. നല്ല കണക്ഷനിൽ ഇത് ഉയരും, പാക്കറ്റുകൾ നഷ്ടപ്പെടുമ്പോൾ കുറയും
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = കുറച്ചു, നെറ്റ്‌വർക്കിൽ പാക്കറ്റുകൾ നഷ്ടപ്പെടുന്നു
+call-bitrate-full = പൂർണ്ണ ഗുണനിലവാരം
+
+call-graph-measuring = കണക്ഷൻ അളക്കുന്നു…
+call-graph-delay = കാലതാമസം, { $ms } ms വരെ
+call-graph-lost = നഷ്ടമായ ഓഡിയോ
+call-graph-now = ഇപ്പോൾ
+call-graph-ago = { $seconds } സെ. മുമ്പ്
+call-graph-lost-none = ഒന്നും നഷ്ടമായില്ല
+call-graph-lost-under-one = 1%-ൽ താഴെ നഷ്ടം
+call-graph-lost-percent = നഷ്ടം: { $percent }%
+
+call-camera-off = ക്യാമറ ഓഫാക്കുക
+call-camera-on = ക്യാമറ ഓണാക്കുക
+call-screen-stop = സ്ക്രീൻ പങ്കിടൽ നിർത്തുക
+call-screen-share = സ്ക്രീൻ പങ്കിടുക
+call-waiting-camera = അവരുടെ ക്യാമറയ്‌ക്കായി കാത്തിരിക്കുന്നു…
+call-waiting-screen = അവരുടെ സ്ക്രീനിനായി കാത്തിരിക്കുന്നു…
+call-fill-window = വിൻഡോ നിറയ്‌ക്കുക
+call-fill-with-camera = അവരുടെ ക്യാമറ കൊണ്ട് വിൻഡോ നിറയ്‌ക്കുക
+call-sharing-screen = { $name } ഒരു സ്ക്രീൻ പങ്കിടുന്നു
+call-their-camera-off = അവരുടെ ക്യാമറ ഓഫാണ്
+call-restore = കോൾ വിൻഡോയിലേക്ക് മടങ്ങുക (Esc)
+call-swap = പരസ്പരം മാറ്റുക
+
+call-camera-quality = ക്യാമറ ഗുണനിലവാരം
+call-screen-quality = സ്ക്രീൻഷെയർ ഗുണനിലവാരം
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = ഫ്രെയിം റേറ്റ്
+call-adaptive = അനുസൃതം
+call-fps = { $fps } fps
+call-rung-low = കുറഞ്ഞത്
+call-rung-medium = ഇടത്തരം
+call-rung-high = ഉയർന്നത്
+call-rung-best = ഏറ്റവും മികച്ചത്
+call-rung-ultra = അൾട്രാ
+call-window = വിൻഡോ
+call-window-change = മാറ്റുക…
+call-sound = ശബ്ദം
+call-sound-sharing = പങ്കിടുന്നു
+call-sound-not-shared = പങ്കിടുന്നില്ല
+call-sound-permission = സിസ്റ്റം അനുമതി ആവശ്യമാണ്
+call-sound-unavailable = ഈ വിൻഡോ നൽകുന്നില്ല
+call-their-camera = അവരുടെ ക്യാമറ
+call-their-screen = അവരുടെ സ്ക്രീൻ
+
+call-share-unavailable = ഈ സിസ്റ്റത്തിൽ സ്ക്രീൻ പങ്കിടൽ ലഭ്യമല്ല
+call-share-entire-screen = മുഴുവൻ സ്ക്രീൻ
+call-share-screen = സ്ക്രീൻ { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = സ്ക്രീൻ ഇനി ഇല്ല
+call-share-window-closed = വിൻഡോ അടച്ചു
+call-share-pixel-format = ഈ സ്ക്രീനിന്റെ പിക്സൽ ഫോർമാറ്റ് പിന്തുണയ്‌ക്കുന്നില്ല
+call-in-progress = ഒരു കോൾ നടക്കുന്നു
+
+call-camera-blocked = സിസ്റ്റം സ്വകാര്യതാ ക്രമീകരണങ്ങളിൽ ക്യാമറ ആക്‌സസ് തടഞ്ഞിരിക്കുന്നു
+call-camera-silent = ക്യാമറ പ്രതികരിച്ചില്ല
+call-camera-open-failed = ക്യാമറ തുറക്കാനായില്ല
+call-share-looking = സ്ക്രീനുകളും വിൻഡോകളും തിരയുന്നു…
+call-share-screens = സ്ക്രീനുകൾ
+call-share-windows = വിൻഡോകൾ
+call-share-something-else = മറ്റെന്തെങ്കിലും പങ്കിടുക
+call-share-button = പങ്കിടുക

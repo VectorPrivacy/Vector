@@ -1,0 +1,23 @@
+### ar: machine-drafted, awaiting review by native speakers.
+channel-create = إنشاء قناة
+channel-create-category = إنشاء فئة
+channel-duplicate = تكرار القناة
+channel-duplicate-category = تكرار الفئة
+channel-duplicate-of = من { $name }
+channel-create-in = في { $name }
+channel-creating = جارٍ الإنشاء…
+channel-duplicating = جارٍ التكرار…
+channel-type = نوع القناة
+channel-type-text = نصية
+    .desc = رسائل وصور وملفات
+channel-type-voice = صوتية
+    .desc = تحدّثوا معًا بالصوت والفيديو
+channel-name = اسم القناة
+channel-category-name = اسم الفئة
+channel-duplicate-note = الإعدادات والأذونات نفسها، بسجل جديد.
+channel-private = قناة خاصة
+channel-private-text = لا يراها إلا الأعضاء والأدوار التي تسمح لها.
+channel-private-voice = لا ينضم إليها إلا الأعضاء والأدوار التي تسمح لها.
+channel-placeholder-category = فئة جديدة
+channel-placeholder-voice = الصالة
+channel-placeholder-text = قناة-جديدة

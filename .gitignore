@@ -23,13 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
-# Android Signing Keystore file
-src-tauri/gen/android/keystore.properties
 
 # Claude Code local settings (keep testing.md tracked)
 .claude/settings.local.json
 **/.claude/launch.json
-src-tauri/android-deps/
 
 # Emoji build cache
 scripts/.emoji-cache/
@@ -52,7 +49,7 @@ memory.sqlite
 memory.sqlite-shm
 memory.sqlite-wal
 stray.toml
-src-tauri/native-deps/
+native-deps/
 
 # Vector Web build output
 dist-web

@@ -1,0 +1,51 @@
+### id: machine-drafted, awaiting review by native speakers.
+
+search-placeholder = Cari pesan
+search-placeholder-in = Cari di { $chat }
+search-placeholder-everything = Cari obrolan dan pesan
+search-indexing = Membaca pesan…
+search-none = Tidak ada hasil
+search-none-hint = Coba kata yang lebih sedikit, atau hapus filter.
+search-results = { $count ->
+   *[other] { $count } hasil
+}
+search-results-capped = Menampilkan { $shown } terbaru dari { $count } hasil
+search-results-capped-oldest = Menampilkan { $shown } terlama dari { $count } hasil
+search-newest = Terbaru
+search-oldest = Terlama
+search-sort = Urutan
+search-close = Tutup pencarian
+search-opt-from = Dari seseorang
+search-opt-mentions = Menyebut seseorang
+search-opt-has = Berisi tautan, gambar, video, audio, atau file
+search-opt-in = Di obrolan atau kanal
+search-opt-before = Sebelum tanggal
+search-opt-after = Setelah tanggal
+search-opt-during = Pada tanggal
+search-has-link = Tautan
+search-has-image = Gambar
+search-has-video = Video
+search-has-audio = Audio
+search-has-file = File
+search-me = Saya
+search-today = Hari ini
+search-yesterday = Kemarin
+search-date-hint = Tanggal, seperti 2026-11-18, 2026-11, atau 2026
+search-remove-filter = Hapus filter
+search-you = Saya
+search-in-chat = Cari di Obrolan
+search-mini-messages = Pesan
+search-mini = Cari
+search-button-tip = Cari ({ $keys })
+search-filter-from = Dari
+search-filter-in = Di
+search-filter-has = Berisi
+search-filter-mentions = Menyebut
+search-filter-date = Tanggal
+search-recent-chats = Obrolan terbaru
+search-recent-people = Orang
+search-all-channels = Semua kanal
+search-pick-dates = Pilih tanggal di kalender
+search-places = Obrolan
+search-messages = Pesan
+search-see-all = Lihat semua { $count }

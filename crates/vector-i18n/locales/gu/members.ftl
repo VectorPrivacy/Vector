@@ -1,0 +1,25 @@
+### gu: machine-drafted, awaiting review by native speakers.
+member-view-profile = પ્રોફાઇલ જુઓ
+member-nickname = ઉપનામ બદલો
+member-roles = ભૂમિકાઓ
+member-timeout = ટાઇમઆઉટ
+member-timeout-lift = ટાઇમઆઉટ હટાવો
+member-kick = કાઢી મૂકો
+    .hint = આમંત્રણથી ફરી જોડાઈ શકે
+member-ban = બૅન કરો
+    .hint = ફરી જોડાઈ શકશે નહીં
+member-timed-out = { $name } માટે ટાઇમઆઉટ લાગુ છે
+member-timeout-lifted = { $name } પરથી ટાઇમઆઉટ હટાવાયો
+member-kick-title = સભ્યને કાઢી મૂકો
+member-kick-text = <b>{ $name }</b> કાઢી મૂકવા? તે કમ્યુનિટીમાંથી દૂર થશે, પણ નવા આમંત્રણથી ફરી જોડાઈ શકશે.
+member-ban-title = સભ્યને બૅન કરો
+member-ban-text = <b>{ $name }</b> બૅન કરવા? તે કમ્યુનિટીમાંથી દૂર થશે અને તમે બૅન ન હટાવો ત્યાં સુધી ફરી જોડાઈ શકશે નહીં.
+member-ban-failed = બૅન ન થઈ શક્યું
+member-timeout-ends = ટાઇમઆઉટ પૂરો થવામાં બાકી: { $left }
+member-timeout-ending = ટાઇમઆઉટ પૂરો થાય છે
+member-anon = અનામી
+member-loading = લોડ થાય છે…
+member-owner = માલિક
+member-role-remove = { $role } દૂર કરો
+member-send-message = સંદેશ મોકલો
+member-private-channels = ખાનગી ચેનલો

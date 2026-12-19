@@ -9,11 +9,13 @@ pub mod message_delete;
 pub mod policy;
 pub mod moderation;
 pub mod edition;
+pub mod forum;
 pub mod version;
 pub mod raid;
 pub mod rank;
 pub mod roles;
 pub(crate) mod plane_neg;
+pub(crate) mod relay_router;
 pub mod transport;
 pub mod v2;
 

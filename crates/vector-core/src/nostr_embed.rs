@@ -685,13 +685,13 @@ fn media_kind_by_extension(url: &str) -> Option<bool> {
     let ext = path.rsplit_once('.')?.1;
     match ext {
         "jpg" | "jpeg" | "png" | "gif" | "webp" | "avif" | "svg" => Some(false),
-        "mp4" | "webm" | "mov" | "m4v" => Some(true),
+        "mp4" | "webm" | "mov" | "m4v" | "3gp" | "3g2" => Some(true),
         _ => None,
     }
 }
 
 fn mime_is_video(mime: &str) -> bool {
-    matches!(mime, "video/mp4" | "video/webm" | "video/quicktime" | "video/x-m4v")
+    matches!(mime, "video/mp4" | "video/webm" | "video/quicktime" | "video/x-m4v" | "video/3gpp" | "video/3gpp2")
 }
 
 /// The https links in a post's text, with trailing punctuation dropped.

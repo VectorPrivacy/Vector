@@ -160,19 +160,16 @@ Prefer to build from source? See [Compiling](#compiling) below.
 
 | Platform | Guide |
 |----------|-------|
-| Ubuntu / Debian | [docs/build/ubuntu.md](docs/build/ubuntu.md) |
-| Arch Linux | [docs/build/arch.md](docs/build/arch.md) |
-| macOS → Android | [docs/build/macos-android.md](docs/build/macos-android.md) |
-| Your OS missing? | [Contribute a guide!](docs/build/) |
+| Every platform | [docs/building.md](docs/building.md) |
 
 ### Vector Web
 
 ```bash
-npm run web:build              # wasm core + frontend → dist-web/ (add `-- --release` for production)
-npm run web:serve              # http://localhost:8790
+crates/vector-app/web/build.sh [--release]   # wasm client → crates/vector-app/web/www
+npm run web:serve                            # http://localhost:8790
 ```
 
-Needs `wasm-pack` and the `wasm32-unknown-unknown` target; see [web/README.md](web/README.md) for how it fits together and how to host it.
+Needs nightly Rust with `rust-src`, the `wasm32-unknown-unknown` target and `wasm-bindgen-cli`; see [web/README.md](web/README.md) for how it fits together and how to host it.
 
 ---
 
@@ -189,11 +186,9 @@ Vector supports "bare builds," a minimal compilation mode that excludes optional
 ### Building Vector Bare
 
 ```bash
-# Development bare build
-npm run dev:bare
-
-# Production bare build
-npm run build:bare
+# From crates/vector-app
+cargo run --no-default-features --features tor,i2p            # development
+cargo build --release --no-default-features --features tor,i2p   # production
 ```
 
 ### What's Excluded?

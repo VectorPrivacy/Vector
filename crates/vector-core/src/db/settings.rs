@@ -1,30 +1,60 @@
 //! Settings key-value store operations.
 
+struct SettingsKey;
+
+/// This session's copy of the settings it has read: a row's copy is current until that row is
+/// written through these helpers, and every copy until the table is written any other way.
+#[derive(Default)]
+struct SettingsCopy {
+    inner: std::sync::Mutex<(u64, std::collections::HashMap<String, (u64, Option<String>)>)>,
+}
+
+fn settings_copy() -> std::sync::Arc<SettingsCopy> {
+    super::current_session().scoped::<SettingsKey, SettingsCopy>()
+}
+
 /// Get a SQL setting by key.
 pub fn get_sql_setting(key: String) -> Result<Option<String>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let result: Option<String> = conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        rusqlite::params![key],
-        |row| row.get(0),
-    ).ok();
-    Ok(result)
+    Ok(get_sql_setting_strict(&key).ok().flatten())
 }
 
 /// A setting where a failed read is an error, not an absent row: for rows whose absence means
 /// something, like the key derivation's.
 pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
+    use super::changes::{SETTINGS, key_gen};
     use rusqlite::OptionalExtension;
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
-        .optional()
-        .map_err(|e| format!("read {key}: {e}"))
+    use std::sync::atomic::Ordering::Relaxed;
+    let copy = settings_copy();
+    let (table, row) = (SETTINGS.load(Relaxed), key_gen(key));
+    {
+        let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 != table {
+            *g = (table, Default::default());
+        }
+        if let Some((at, v)) = g.1.get(key) {
+            if *at == row {
+                return Ok(v.clone());
+            }
+        }
+    }
+    let v: Option<String> = {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
+            .optional()
+            .map_err(|e| format!("read {key}: {e}"))?
+    };
+    let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+    // A write that landed while it was read leaves it uncopied.
+    if g.0 == table && SETTINGS.load(Relaxed) == table && key_gen(key) == row {
+        g.1.insert(key.to_string(), (row, v.clone()));
+    }
+    Ok(v)
 }
 
 /// Rows only the key and migration code may change: a write or delete through the generic
 /// settings commands could lock an account out of its own data.
 pub const PROTECTED_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", "kdf",
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW, "kdf",
     "encryption_enabled", "security_type", "signer_type", "migration_state", "community_at_rest_encrypted",
     "credential_failures", "credential_retry_at",
     crate::transport::prefs::KEY_TRANSPORT, crate::transport::prefs::KEY_LEGACY_TOR,
@@ -34,17 +64,18 @@ pub const PROTECTED_SETTINGS: &[&str] = &[
 /// Rows the generic settings commands never hand out: sealed secrets and their checks. The I2P
 /// config can hold a SAM password.
 pub const SECRET_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key",
-    crate::transport::prefs::KEY_I2P_CONFIG,
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW,
+    crate::transport::prefs::KEY_I2P_CONFIG, crate::xdc_state::solo::LOCAL_KEY,
 ];
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
+    super::changes::writing_setting(&key, || conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
         rusqlite::params![key, value],
-    ).map_err(|e| format!("Failed to set setting: {}", e))?;
+    )).map_err(|e| format!("Failed to set setting: {}", e))?;
     Ok(())
 }
 
@@ -53,20 +84,21 @@ pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
 /// read-modify-write window would let a stale or concurrent writer regress
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key);
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
+    super::changes::writing_setting(&key, || conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value
          WHERE CAST(excluded.value AS INTEGER) > CAST(value AS INTEGER)",
         rusqlite::params![key, value.to_string()],
-    ).map_err(|e| format!("Failed to advance setting: {}", e))?;
+    )).map_err(|e| format!("Failed to advance setting: {}", e))?;
     Ok(())
 }
 
 /// Remove a setting by key.
 pub fn remove_setting(key: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key])
+    super::changes::writing_setting(key, || conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key]))
         .map_err(|e| format!("Failed to remove setting: {}", e))?;
     Ok(())
 }
@@ -174,27 +206,32 @@ pub fn commit_account_setup(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('signer_type', 'local')",
         [],
     ).map_err(|e| format!("Failed to set signer_type: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
+    Ok(())
+}
+
+/// The vault key as this device's OS keystore wrapped it, for a `device` account.
+pub const DEVICE_WRAP_ROW: &str = "device_wrapped_key";
+
+/// Put a wrapped vault key in the row its account's unlock reads, and drop any other wrap: a
+/// wrap only ever holds the key the store is sealed under now.
+pub(crate) fn write_wrap_in_tx(tx: &rusqlite::Transaction, security_type: Option<&str>, wrap: Option<&str>) -> Result<(), String> {
+    for row in ["biometric_wrapped_key", DEVICE_WRAP_ROW] {
+        tx.execute("DELETE FROM settings WHERE key = ?1", [row])
+            .map_err(|e| format!("Failed to clear {row}: {e}"))?;
+    }
+    if let Some(w) = wrap {
+        let row = if security_type == Some(crate::device_key::SECURITY_TYPE) { DEVICE_WRAP_ROW } else { "biometric_wrapped_key" };
+        tx.execute("INSERT INTO settings (key, value) VALUES (?1, ?2)", rusqlite::params![row, w])
+            .map_err(|e| format!("Failed to set {row}: {e}"))?;
+    }
     Ok(())
 }
 
@@ -367,24 +404,11 @@ pub fn commit_bunker_account_setup(
     // Drop any stale seed from a previous local-account setup on this DB.
     tx.execute("DELETE FROM settings WHERE key = 'seed'", [])
         .map_err(|e| format!("Failed to clear stale seed: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
@@ -528,24 +552,11 @@ pub fn commit_external_signer_setup(
             rusqlite::params![stale],
         ).map_err(|e| format!("Failed to clear stale {}: {}", stale, e))?;
     }
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     // The canary is a keyless account's ONLY wrong-PIN detector at boot —
     // same atomicity rule as the biometric wrap: it lands with the commit or

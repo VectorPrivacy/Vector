@@ -1,0 +1,16 @@
+model3d-loading = Учитавање модела…
+model3d-large = Велики модел · { $size }
+model3d-view = Прикажи у 3D
+model3d-reset = Ресетуј приказ
+model3d-show-in-folder = Прикажи у фасцикли
+model3d-viewer-failed = 3D приказивач није могао да се учита.
+model3d-compressed = Овај модел је компримован на начин који Vector још не може да отвори.
+model3d-fbx-too-old = Овај FBX је престар да би се отворио. Поново га извези као FBX 2011 или новији.
+model3d-unsupported = Vector не може да отвори ову врсту модела.
+model3d-failed = Овај модел није могао да се отвори.
+model3d-animation = Анимација { $number }
+model3d-mode-orbit = Орбита
+model3d-mode-roam = Слободно кретање
+model3d-roam-hint-keys = WASD или стрелице за кретање · Q и E за спуштање и подизање · Превуци да погледаш · Точкић за промену брзине · Држи Shift за бржи ход
+model3d-roam-hint-touch = Користи џојстик за кретање · Превуци да погледаш · Скупи прсте за корак напред или назад
+model3d-roam-speed = Брзина { $speed }×

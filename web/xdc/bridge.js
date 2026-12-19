@@ -12,6 +12,9 @@
 // `javascript:` navigations (which would load a fresh window) are refused.
 (() => {
     'use strict';
+    // An app's own `<script src="webxdc.js">` runs this file a second time.
+    if (Object.prototype.hasOwnProperty.call(window, '__vectorGuard')) return;
+    Object.defineProperty(window, '__vectorGuard', { value: true });
 
     // Without Trusted Types the string paths can't be closed; refuse to run at all. Vector
     // says why in the app's window; the card drawn here is for when it can't.
@@ -306,8 +309,58 @@
     let channel = null;
     let listener = null;
     const queued = [];
+    const pending = new Map();
+    let nextCall = 1;
+    let updateListener = null;
+    let updateChannel = 0;
+    const joins = [];
+
+    function call(op, args) {
+        const id = nextCall++;
+        return new Promise((resolve, reject) => {
+            pending.set(id, [resolve, reject]);
+            portReady.then((p) => p.postMessage({ t: 'call', id, op, args: args || {} }));
+        });
+    }
+
+    function deliverUpdates(list) {
+        if (!updateListener || !Array.isArray(list)) return;
+        for (const u of list) {
+            try { updateListener(u); } catch (e) { console.error('[webxdc] update listener threw:', e); }
+        }
+    }
+
+    function toBase64(bytes) {
+        let s = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        return btoa(s);
+    }
+
+    function fileToBase64(file) {
+        if (file.base64 !== undefined) return Promise.resolve(file.base64);
+        if (file.plainText !== undefined) return Promise.resolve(toBase64(new TextEncoder().encode(file.plainText)));
+        if (file.blob !== undefined) return file.blob.arrayBuffer().then((b) => toBase64(new Uint8Array(b)));
+        return Promise.reject(new Error('sendToChat: file needs one of base64, plainText or blob'));
+    }
 
     function onPort({ data }) {
+        if (data?.t === 'reply') {
+            const p = pending.get(data.id);
+            if (!p) return;
+            pending.delete(data.id);
+            p[data.ok ? 0 : 1](data.ok ? data.value : new Error(String(data.value)));
+            return;
+        }
+        if (data?.t === 'updates') {
+            if (data.channel === updateChannel) deliverUpdates(data.list);
+            return;
+        }
+        if (data?.t === 'presence-join') {
+            for (const cb of joins) {
+                try { cb({ addr: data.addr }); } catch (e) { console.error('[vector] onJoin listener threw:', e); }
+            }
+            return;
+        }
         if (data?.t === 'flush') {
             save();
             saveIdb().then(() => port.postMessage({ t: 'flushed' }));
@@ -318,18 +371,45 @@
         else if (queued.length < 256) queued.push(data.data);
     }
 
-    const notImplemented = (name) => () => Promise.reject(new Error(`${name} is not implemented`));
-
     window.webxdc = {
         selfAddr: META.selfAddr,
         selfName: META.selfName,
-        sendUpdateInterval: 10000,
-        sendUpdateMaxSize: 128000,
-        setUpdateListener: () => Promise.resolve(),
-        sendUpdate: () => {},
-        getAllUpdates: () => Promise.resolve([]),
-        sendToChat: notImplemented('sendToChat'),
-        importFiles: notImplemented('importFiles'),
+        sendUpdateInterval: 1000,
+        sendUpdateMaxSize: META.sendUpdateMaxSize,
+        isAppSender: !!META.appSender,
+        isBroadcast: !!META.broadcast,
+        setUpdateListener(fn, serial) {
+            updateListener = fn;
+            updateChannel = nextCall++;
+            return call('get_updates', { last_known_serial: serial || 0, channel: updateChannel })
+                .then(deliverUpdates)
+                .catch((e) => console.error('[webxdc] Failed to get updates:', e));
+        },
+        getAllUpdates() {
+            console.warn('[webxdc] getAllUpdates() is deprecated; use setUpdateListener()');
+            return call('get_updates', { last_known_serial: 0 });
+        },
+        sendUpdate(update) {
+            call('send_update', { update }).catch((e) => console.error('[webxdc] sendUpdate failed:', e));
+        },
+        sendToChat(message) {
+            if (!message || (!message.file && !message.text)) return Promise.reject(new Error('sendToChat: needs a file or text'));
+            const file = message.file;
+            const prepared = file ? fileToBase64(file).then((base64) => ({ name: file.name, base64 })) : Promise.resolve(null);
+            return prepared
+                .then((f) => call('send_to_chat', { text: message.text || null, subject: message.subject || null, html: message.html || null, file: f }))
+                .then(() => {});
+        },
+        importFiles(filter) {
+            filter = filter || {};
+            return call('import_files', { extensions: filter.extensions || [], mime_types: filter.mimeTypes || [], multiple: !!filter.multiple })
+                .then((files) => (files || []).map((f) => {
+                    const bin = atob(f.base64);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    return new File([bytes], f.name, { type: f.mime || '' });
+                }));
+        },
         joinRealtimeChannel() {
             if (channel) return channel;
             portReady.then((p) => p.postMessage({ t: 'rt-join' }));
@@ -354,4 +434,25 @@
             return channel;
         },
     };
+    // Vector-only APIs, the desktop's `window.vector`: hosts that offer them say so in META, and
+    // plain WebXDC hosts leave it undefined so apps feature-detect it.
+    if (META.vector && !window.vector) {
+        const presence = Object.freeze({
+            set(o) {
+                o = o || {};
+                const party = o.party && typeof o.party === 'object' ? [o.party.size | 0, o.party.max | 0] : null;
+                return call('presence_set', {
+                    details: o.details == null ? null : String(o.details),
+                    state: o.state == null ? null : String(o.state),
+                    party,
+                    start: typeof o.start === 'number' ? Math.floor(o.start) : null,
+                    end: typeof o.end === 'number' ? Math.floor(o.end) : null,
+                    joinable: o.joinable === 'public' ? 'public' : (o.joinable ? 'members' : null),
+                });
+            },
+            clear() { return call('presence_clear'); },
+            onJoin(cb) { if (typeof cb === 'function') joins.push(cb); },
+        });
+        Object.defineProperty(window, 'vector', { value: Object.freeze({ version: 1, presence }) });
+    }
 })();

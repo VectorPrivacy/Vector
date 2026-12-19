@@ -1,0 +1,134 @@
+### tr: machine-drafted, awaiting review by native speakers.
+
+call-calling = Aranıyor…
+call-incoming = Gelen arama
+call-incoming-video = Gelen görüntülü arama
+call-connecting = Bağlanıyor…
+call-peer-away = Geri dönmesi bekleniyor…
+call-reconnecting = Yeniden bağlanıyor…
+call-status-muted = { $status } · sessize alındı
+
+call-ended = Arama sona erdi
+call-ended-declined = Reddedildi
+call-ended-busy = Meşgul
+call-ended-no-answer = Cevap yok
+call-ended-missed = Cevapsız arama
+call-ended-connect-failed = Bağlanılamadı
+call-ended-disconnected = Bağlantı koptu
+call-ended-audio-failed = Mikrofon kullanılamıyor
+call-ended-send-failed = Rölelere ulaşılamadı
+call-ended-elsewhere = Başka bir cihazda yanıtlandı
+
+call-mic-off = Mikrofon erişimi kapalı
+call-mic-denied-muted = Sessize alındın: Vector'ın mikrofonuna erişimi yok.
+call-no-video = Bu cihazdan görüntü alamıyor
+call-camera-failed = Kamera açılamadı
+call-screen-failed = Ekran paylaşılamadı
+call-not-in-call = Aramada değil
+
+call-mic-access-title = Mikrofon Erişimi
+call-mic-access-text-macos = Vector'ın mikrofonuna erişimi yok. Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon bölümünden izin ver, sonra tekrar dene.
+call-mic-access-text-windows = Vector'ın mikrofonuna erişimi yok. Ayarlar → Gizlilik → Mikrofon bölümünden izin ver, sonra tekrar dene.
+call-mic-access-text-other = Vector'ın mikrofonuna erişimi yok. Cihazının uygulama ayarlarından izin ver, sonra tekrar dene.
+call-mic-open-settings = Ayarları Aç
+call-mute = Mikrofonu kapat
+call-unmute = Mikrofonu aç
+call-hang-up = Kapat
+call-sound-earpiece = Ses: Ahize
+call-sound-headset = Ses: Kulaklık
+call-sound-speaker = Ses: Hoparlör
+call-sound-bluetooth = Ses: Bluetooth
+call-route-unavailable = Bu şu an kullanılamıyor
+call-accept = Kabul Et
+call-decline = Reddet
+call-open-channel = Kanalı aç
+call-their-volume = Karşı tarafın sesi
+
+call-quality-excellent = Mükemmel
+call-quality-good = İyi
+call-quality-fair = Orta
+call-quality-poor = Zayıf
+
+call-your-voice = Sesin
+call-processing = Ses işleme
+call-auto-gain = Otomatik kazanç
+call-echo-cancel = Yankı engelleme
+call-noise-suppress = Gürültü bastırma
+call-connection = Bağlantı
+call-quality = Kalite
+call-measuring = Ölçülüyor…
+call-delay = Gecikme
+call-delay-ms = { $ms } ms
+call-via-relay = röle üzerinden
+call-direct = doğrudan
+call-lost = Kayıp ses
+    .tip = Ses geç geldiği veya hiç gelmediği için hoparlörün doldurmak zorunda kaldığı anlar
+call-lost-none = yok
+call-lost-under-one = %1'in altında
+call-bitrate = Bit hızı
+    .tip = Sesinin ne kadar veri kullandığı. Bağlantı temizken artar, paketler kaybolurken düşer
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = düşürüldü, ağ paket kaybediyor
+call-bitrate-full = tam kalite
+
+call-graph-measuring = Bağlantı ölçülüyor…
+call-graph-delay = gecikme, en çok { $ms } ms
+call-graph-lost = kayıp ses
+call-graph-now = şimdi
+call-graph-ago = { $seconds } sn önce
+call-graph-lost-none = kayıp yok
+call-graph-lost-under-one = %1'in altında kayıp
+call-graph-lost-percent = %{ $percent } kayıp
+
+call-camera-off = Kamerayı kapat
+call-camera-on = Kamerayı aç
+call-screen-stop = Ekran paylaşımını durdur
+call-screen-share = Ekranı paylaş
+call-waiting-camera = Kamerası bekleniyor…
+call-waiting-screen = Ekranı bekleniyor…
+call-fill-window = Pencereyi doldur
+call-fill-with-camera = Pencereyi kamerasıyla doldur
+call-sharing-screen = { $name } ekran paylaşıyor
+call-their-camera-off = Kamerası kapalı
+call-restore = Arama penceresine dön (Esc)
+call-swap = Değiştir
+
+call-camera-quality = Kamera kalitesi
+call-screen-quality = Ekran paylaşımı kalitesi
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = Kare hızı
+call-adaptive = Uyarlanabilir
+call-fps = { $fps } fps
+call-rung-low = Düşük
+call-rung-medium = Orta
+call-rung-high = Yüksek
+call-rung-best = En iyi
+call-rung-ultra = Ultra
+call-window = Pencere
+call-window-change = Değiştir…
+call-sound = Ses
+call-sound-sharing = Paylaşılıyor
+call-sound-not-shared = Paylaşılmıyor
+call-sound-permission = Sistem izni gerekli
+call-sound-unavailable = Bu pencere tarafından sunulmuyor
+call-their-camera = Kamerası
+call-their-screen = Ekranı
+
+call-share-unavailable = Bu sistemde ekran paylaşımı kullanılamıyor
+call-share-entire-screen = Tüm ekran
+call-share-screen = Ekran { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Ekran artık yok
+call-share-window-closed = Pencere kapatıldı
+call-share-pixel-format = Bu ekranın piksel biçimi desteklenmiyor
+call-in-progress = Bir arama sürüyor
+
+call-camera-blocked = Kamera erişimi sistem gizlilik ayarlarında engellenmiş
+call-camera-silent = Kamera yanıt vermedi
+call-camera-open-failed = Kamera açılamadı
+call-share-looking = Ekranlar ve pencereler aranıyor…
+call-share-screens = Ekranlar
+call-share-windows = Pencereler
+call-share-something-else = Başka bir şey paylaş
+call-share-button = Paylaş

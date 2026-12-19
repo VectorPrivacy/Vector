@@ -1,0 +1,92 @@
+### Keyboard shortcuts: the Settings page, the cheat sheet, and each action's name.
+
+## Settings
+
+settings-page-keybinds = Keybinds
+settings-section-keybinds = Keyboard Shortcuts
+    .keys = keyboard shortcuts keybinds hotkeys keys bind rebind shortcut discord cheat sheet
+
+keys-hint = Click a shortcut, then press the keys you want. Esc cancels. Typing a letter anywhere in a chat also jumps to the message box.
+keys-press = Press keys…
+keys-search = Search shortcuts
+keys-no-match = No shortcuts match.
+keys-unbound = Not set
+keys-clear = Remove shortcut
+keys-reset = Restore default
+keys-reset-all = Reset All to Default
+keys-show-sheet = Show Cheat Sheet
+keys-replace = Replace
+
+# $action is what already uses the keys; $chord is the keys, such as Ctrl + K.
+keys-conflict = { $chord } already belongs to “{ $action }”. Replacing it leaves that action without a shortcut.
+
+keys-refused-plain = A shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it can't get in the way of typing. Esc and the function keys work alone.
+keys-refused-plain-game = An overlay shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it never gets in the way of your game. The function keys work alone.
+
+# $chord is the keys, such as Ctrl + Z.
+keys-refused-reserved = { $chord } is kept for editing text in the message box.
+
+## The cheat sheet
+
+keys-sheet-title = Keyboard Shortcuts
+keys-sheet-customise = Customise in Settings
+
+## Groups
+
+keys-group-navigation = Navigation
+keys-group-messages = Chat
+keys-group-voice = Voice and Calls
+keys-group-app = App
+keys-group-game = In-Game Overlay
+keys-game-summon = Open or Close the Overlay
+keys-game-clip = Save a Clip of the Last Moments
+keys-game-shot = Take a Screenshot of the Game
+
+## Actions
+
+keys-quick-switcher = Quick Switcher
+keys-search-chat = Search This Chat
+keys-prev-channel = Previous Chat or Channel
+keys-next-channel = Next Chat or Channel
+keys-prev-unread = Previous Unread
+keys-next-unread = Next Unread
+keys-prev-mention = Previous Unread Mention
+keys-next-mention = Next Unread Mention
+keys-prev-community = Previous Community
+keys-next-community = Next Community
+keys-back-chat = Return to Previous Chat
+keys-mark-read = Mark Chat as Read
+keys-mark-community-read = Mark Community as Read
+keys-oldest-unread = Jump to Oldest Unread Message
+keys-focus-composer = Focus Message Box
+keys-upload-file = Attach a File
+keys-emoji-picker = Toggle Emoji Picker
+keys-toggle-members = Toggle Member List
+keys-toggle-pins = Toggle Pinned Messages
+keys-new-chat = Start a New Chat
+keys-new-community = Create a Community
+keys-toggle-mute = Toggle Mute
+keys-toggle-deafen = Toggle Deafen
+keys-return-to-voice = Return to Active Voice Channel
+keys-start-call = Start a Call
+keys-answer-call = Answer Incoming Call
+keys-end-call = Decline or End Call
+keys-open-settings = Open Settings
+keys-cheat-sheet = Show Keyboard Shortcuts
+
+## Key names, as a keyboard prints them
+
+keys-key-ctrl = Ctrl
+keys-key-alt = Alt
+keys-key-shift = Shift
+keys-key-win = Win
+keys-key-esc = Esc
+keys-key-page-up = Page Up
+keys-key-page-down = Page Down
+keys-key-enter = Enter
+keys-key-backspace = Backspace
+keys-key-delete = Delete
+keys-key-tab = Tab
+keys-key-space = Space
+keys-key-home = Home
+keys-key-end = End

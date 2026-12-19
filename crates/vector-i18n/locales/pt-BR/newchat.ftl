@@ -1,0 +1,21 @@
+### pt-BR: machine-drafted, awaiting review by native speakers.
+newchat-title = Nova Mensagem
+newchat-start = Iniciar Conversa
+newchat-search = Pesquisar (cole uma npub, link de convite, etc.)
+newchat-empty = Nenhum contato ainda. Cole uma npub para convidar alguém.
+newchat-no-matches = Nenhuma correspondência.
+newchat-hub = <hub>Explore o Vector Hub</hub> para descobrir comunidades e conhecer gente nova.
+newchat-invite = Convite para Comunidade
+newchat-invite-loading = Carregando convite...
+newchat-invite-failed = Convite Indisponível
+    .desc = Não foi possível carregar este convite. Ele pode ter sido revogado ou ter expirado, ou seus relays estão inacessíveis.
+newchat-invited = Você foi convidado para entrar em
+newchat-your-community = Sua Comunidade
+newchat-member = Você já é membro
+newchat-link = Link do Vector
+newchat-link-open = Abrir no Vector
+    .desc = Este link abre um lugar dentro do Vector.
+newchat-open-link = Abrir Link
+newchat-joining = Entrando…
+newchat-open-community = Abrir Comunidade
+newchat-join-community = Entrar na Comunidade

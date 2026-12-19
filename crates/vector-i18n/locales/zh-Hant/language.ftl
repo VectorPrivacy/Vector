@@ -1,0 +1,25 @@
+### zh-Hant: machine-drafted, awaiting review by native speakers.
+language-name = 繁體中文
+language-name-english = Chinese (Traditional)
+language-built-in = 內建
+language-detail = { $name } · { $coverage }% · { $size }
+language-detail-installed = { $name } · { $coverage }%
+language-detail-unnamed = { $coverage }% · { $size }
+language-detail-coverage = { $coverage }%
+language-checking = 正在尋找語言…
+language-check-failed = 無法載入語言清單：{ $error }
+language-retry = 重試
+language-downloading = 下載中… { $percent }%
+language-download-failed = 無法下載：{ $error }
+language-help-translate = 協助翻譯 Vector
+language-index-status = 語言清單回應 { $status }
+language-index-invalid = 無法讀取語言清單
+language-index-unsigned = 語言清單未經 Vector 簽署
+language-pack-mismatch = 下載內容與語言清單不符
+language-pack-unsaved = 無法將語言儲存在此裝置上
+language-not-listed = 尚未可供下載
+language-offer = Vector 提供 <b>{ $name }</b>版本。要切換嗎？
+language-offer-switch = 切換
+language-offer-dismiss = 不用了
+language-setup = 正在以<b>{ $name }</b>設定 Vector
+language-setup-done = Vector 已用<b>{ $name }</b>準備就緒

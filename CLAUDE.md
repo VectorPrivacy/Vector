@@ -1,6 +1,6 @@
 # Vector
 
-Private messaging app built with Tauri v2 (Rust backend + vanilla JS frontend) on the Nostr protocol. Supports desktop (macOS, Windows, Linux) and Android.
+Private messaging app on the Nostr protocol, drawn natively with GPUI over `vector-core` (Rust). One client on desktop (macOS, Windows, Linux), Android and the web (`crates/vector-app`).
 
 ## Comment style — read before writing any code
 
@@ -24,25 +24,24 @@ When in doubt: would this comment make sense to someone reading the code two yea
 ## Build & Run
 
 ```bash
-npm run dev              # Desktop development (Tauri dev server)
-npm run build            # Desktop release build
-npm run dev:bare         # Dev without default features — no whisper, tor or video (faster compile)
-npm run build:bare       # Release without default features (no whisper, tor or video)
-npm run android:dev      # Android dev (./scripts/android-dev.sh)
-npm run android:build    # Android release (tauri android build)
-scripts/android-emu.sh   # Test APK for the attached device: its ABI only, no LTO, installed
-scripts/fdroid-build.sh  # F-Droid flavour: source-only, unsigned, no in-app updater (docs/fdroid/)
-npm run web:build        # Vector Web: wasm core + frontend → dist-web/ (`-- --release` for production)
-npm run web:serve        # Serve dist-web at http://localhost:8790
+cd crates/vector-app
+cargo run                         # dev build (fixture data: --open <npub>, --size 385x650)
+cargo build --profile fastrel     # optimised, no LTO: the daily-driver build
+cargo build --release             # fat LTO, one codegen unit: what ships
+web/build.sh [--release]          # Vector Web: wasm client into web/www (serve: npm run web:serve)
+scripts/bundle-*.sh               # macOS .app/DMG, AppImage, deb/rpm (CI runs these)
+android/scripts/*.sh              # emulator and inline-player smokes; `./gradlew :app:assembleRelease` in android/
+scripts/fdroid-build.sh           # F-Droid flavour: source-only, unsigned, no in-app updater (docs/fdroid/)
 ```
 
-Video compression (`video` feature): `scripts/build-ffmpeg.sh [rust-target]` builds a selective
-static FFmpeg into `src-tauri/native-deps/ffmpeg/<target>/`; `scripts/tauri.mjs` then sets
-`FFMPEG_DIR` (+ `SDKROOT` on macOS) and adds `--features video` to macOS/Windows dev/build. Bare
-builds and `VECTOR_VIDEO=0` leave it out. The macOS (VideoToolbox) and Windows (Media Foundation;
-MSYS2 + clang-cl, see the script) releases build it; Linux has no encoder wired, so never gets it.
+`crates/vector-app/README.md` has the Linux packages, features and layout. `shared/` holds the
+sources the client compiles in by path (`#[path]`): audio, calls, Mini Apps, notifications, SIMD
+image code and the Android JNI layer, plus its icons, sounds, themes and emoji data.
 
-Frontend build: `node scripts/build-frontend.mjs` copies `src/` to `dist/` with optional minification (terser + lightningcss in release).
+Video compression (`video` feature): `scripts/build-ffmpeg.sh [rust-target]` builds a selective
+static FFmpeg into `native-deps/ffmpeg/<target>/`; set `FFMPEG_DIR` to it and build with
+`--features video-static`. macOS (VideoToolbox) and Windows (Media Foundation; MSYS2 + clang-cl, see
+the script) releases build it; Linux has no encoder wired, so never gets it.
 
 Vector Core test suite: `cd crates && cargo nextest run -p vector-core` (~17s), plus
 `cargo test -p vector-core --doc` for the doc tests nextest skips. nextest gives each test its own
@@ -51,13 +50,13 @@ most tests queue on one process-wide lock (`DB_TEST_GUARD`).
 
 Tests assert correctness and nothing else; timings live in `cargo bench`, built optimised behind each
 crate's `bench` feature: `cd crates && cargo bench -p vector-core --features bench [-- <name> | --list]`
-(`benches/core`), and `src-tauri/benches/simd` (`cargo bench --no-default-features --features bench --bench simd`).
+(`benches/core`), and `crates/vector-app/benches` (`cargo bench --features bench --bench pictures|sends`).
 
 ## Architecture
 
 ### Vector Core (`crates/vector-core/`) — Single Source of Truth
 
-All business logic lives here, fully decoupled from Tauri. Any client (GUI, CLI, SDK, bot) imports this crate.
+All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI, SDK, bot) imports this crate.
 
 - **`macros.rs`** — log_info!, log_debug!, log_trace!, log_warn! (#[macro_export])
 - **`types.rs`** — Message, Attachment, Reaction, EditEntry, ImageMetadata, SiteMetadata
@@ -81,28 +80,24 @@ All business logic lives here, fully decoupled from Tauri. Any client (GUI, CLI,
 - **`traits.rs`** — EventEmitter trait (abstracts UI notification), ProgressReporter
 - **`rt.rs`** — spawn and timers: tokio natively, the browser event loop on wasm32
 - **`calls/`** — the `vector-calls` crate (wire format, jitter buffer, rate ladder) re-exported; with the `calls` feature, the call session, video track and audio settings, over a `CallPlatform` trait each client implements (endpoint, audio engine, video link)
-  - **`calls/voice.rs`** + **`voice/video.rs`** — voice Channel calls (CORD-07 §8): a full iroh mesh per join, presence-bound dialling, moderator directives, and cameras/screens fanned out to whoever watches each; each client supplies a `VoiceMedia` engine (desktop `src-tauri/src/calls/voice.rs`, web `crates/vector-web/src/calls.rs`). Never hold `links` and `watchers` at once
+  - **`calls/voice.rs`** + **`voice/video.rs`** — voice Channel calls (CORD-07 §8): a full iroh mesh per join, presence-bound dialling, moderator directives, and cameras/screens fanned out to whoever watches each; each client supplies a `VoiceMedia` engine (desktop and Android `crates/vector-app/shared/src/calls/voice.rs`, web `crates/vector-app/web/calls.js`). Never hold `links` and `watchers` at once
 
 **`crates/vector-media`** — headless voice for bots and servers: an Opus engine behind core's `VoiceMedia`,
 installed as the process's `CallPlatform`. The SDK's `voice` feature builds on it.
 
-`src-tauri` consumes vector-core via `path = "../crates/vector-core"`. Types and globals are re-exported — same instances, shared memory.
+`crates/vector-app` consumes vector-core via a path dependency. Types and globals are re-exported — same instances, shared memory.
 
-### Tauri Shell (`src-tauri/src/`)
+### Client (`crates/vector-app/`)
 
-- **`lib.rs`** — App entry, plugin registration, `invoke_handler` with 150+ commands
-- **`commands/`** — Tauri command handlers (thin wrappers around vector-core logic)
-- **`state/`** — Re-exports vector-core globals + local TAURI_APP + TauriEventEmitter (bridges emit_event to Tauri)
-- **`macros.rs`** — log_error! only (toast + log file via TAURI_APP; log_info/debug/trace/warn in vector-core)
-- **`rumor.rs`** — Pure re-export of vector-core's rumor processing
-- **`message/`** — Re-exports vector-core types + TauriSendCallback + file dedup logic
-- **`services/`** — Event handler, subscription handler, notifications. `native_notify/` gives desktop
-  notifications avatars, inline reply, mark-as-read and click-to-message: one `Backend` per OS (Windows,
-  macOS and Linux), with activation, the account guard and image conversion shared. A new OS starts at its module doc.
-- **`miniapps/`** — WebXDC-compatible mini apps (Tauri-specific: custom protocol, WebView, Iroh P2P)
-- **`calls/`** — the desktop's `CallPlatform`: cpal + Opus + SpeexDSP media engine (1:1 and the voice Channel mixer), the webview's video socket, native screen audio
-- **`android/`** — JNI bindings, localhost media server, background sync
-- **`simd/`** — SIMD image, audio, URL, HTML operations (hex moved to vector-core)
+GPUI on every platform: its own workspace and lockfile, vendored GPUI fork under `vendor/`.
+
+- **`src/`** — the UI and the backend that drives vector-core (`backend/`), the screens (`ui.rs`, `login.rs`, …), i18n through `vector-i18n`
+- **`shared/src/`** — compiled in by `#[path]` from `src/` and `media/`: audio and calls (cpal + Opus + SpeexDSP), Mini Apps, desktop notifications (`native_notify/`, one `Backend` per OS), SIMD image/audio code, whisper, the Android JNI layer
+- **`shared/{icons,resources,csrc,ui,macos}`** — app icons, notification sounds, SpeexDSP, themes + emoji data + twemoji, entitlements
+- **`media/`** — the `vector-app-media` crate: players, voice, native screen audio
+- **`android/`** — Gradle project (Kotlin activity, JNI host, foreground services), builds the Rust library per ABI
+- **`web/`** — Vector Web: the client for wasm32 over `web/*.js` (storage, calls, push, Whisper workers)
+- **`scripts/`** — bundling (macOS .app/DMG, AppImage, deb/rpm, NSIS, MSI) and the F-Droid recipe
 
 ### Vector Lab (`crates/vector-lab/`)
 
@@ -110,52 +105,30 @@ Live end-to-end checks of SDK bots against real relays (`cargo run -p vector-lab
 scenario runs its roles as child processes, throwaway identities and a throwaway Community, and
 exits non-zero on a failed check. Run it before a crates release.
 
-### Vector Web (`crates/vector-web/`, `web/`)
+### Vector Translate (`crates/vector-translate/`)
 
-The same frontend in a browser, over vector-core compiled to wasm32 in a dedicated worker
-(`web/README.md`). `crates/vector-web` answers the Tauri command names with the same argument
-and return shapes; `web/tauri-shim.js` defines `window.__TAURI__` and answers the page-only
-commands. Calls use the shared session: the page captures and plays on AudioWorklets,
-WebCodecs does Opus in the worker. A long-lived loop that serves whichever account is live
-must be unbound (`rt::spawn` + `// spawn-detached:`): `init_database` rebinds the session, so a
-task bound before login keeps the old one.
+On-device message translation for the GPUI client: fastText `lid.176` language ID (a Rust port,
+checked against fastText's own output in `tests/models.rs`), Firefox Translations models run by
+a vendored fxtranslate (`vendor/fxtranslate/VECTOR.md` lists the changes), the pinned catalogue
+(`scripts/catalog.py` regenerates it) and the models folder. No network: the client downloads.
+Outgoing messages are never translated; each reader translates the original.
 
-### Frontend (`src/`)
+### Vector Web (`crates/vector-app/web/`, `web/`)
 
-Svelte 5 (runes) components over a set of plain scripts that share ONE global scope.
-`scripts/build-svelte.mjs` bundles `src/components/` into `src/components.bundle.js`
-(IIFE, global `VectorSvelte`); `index.html` is a head plus an empty body, and the root
-`components/shell/App.svelte` mounts synchronously before the scripts run.
-
-- **`components/`** — `lib/` stores (`*.svelte.js`, one concern per file) and actions; `ui/`
-  atoms only; `shell/` the root App and its panes; then one directory per feature
-  (`auth people chatlist chat composer community settings settings/network marketplace
-  miniapps moderation picker`).
-- **`main.js`** (~2.4k lines) + **`js/`** — the app: IPC, state arrays (`arrChats`, `arrProfiles`),
-  send pipeline, scroll engine, and the helper bags the components take. `js/emoji/` is the
-  picker's data half. Load order is `index.html`'s: plain scripts run during the parse,
-  deferred ones after, each in document order.
-- **`styles.css`** / **`widescreen.css`** — all styles. Migrated screens carry no `<style>`: the
-  global rules cascade and the DOM matches what the stylesheet was written for. New UI may scope
-  its own (Toast does).
-
-**Rules.** State lives in a store and flows in; the component renders; events flow out
-through a handler bag. Elements are held only for gestures and measurement. Ids stay only
-where a stylesheet selects them. One way to put UI on screen: `App.svelte` renders every
-singleton; a component whose helpers live in a script registers them with
-`VectorSvelte.setScreen(name, { h })` (see `lib/shell.svelte.js`) and renders once the entry
-lands. No `mount*` exports beyond the four for targets App cannot own. Register on
-`DOMContentLoaded` when a bag names helpers by value from a script that loads later. Every
-bag of size has a `@typedef` above the object that builds it, named on the component's
-props line. A store counter is `seq` (data changed) or `tick` (replay a one-shot).
-
-**Gate.** `npm run check:globals` after every frontend change: undeclared names, bundle
-members not exported, exports nothing calls, a script shadowing a bundle export, and a
-load-time call that names a helper a later script declares. Then `npm run svelte:build`.
-
-Frontend communicates with backend via `window.__TAURI__.core.invoke()`.
+The same client in a browser: `web/build.sh` compiles it to wasm32 (threads) and binds it into
+`web/www`; vector-core runs in a dedicated worker. `web/` at the repo root holds the page's shared
+workers (file store, service worker, Whisper, Mini App host). A long-lived loop that serves
+whichever account is live must be unbound (`rt::spawn` + `// spawn-detached:`): `init_database`
+rebinds the session, so a task bound before login keeps the old one.
 
 ## Key Patterns
+
+### Never redo work that can be cached cheaply
+
+Don't repeat a computation or a read (DB, disk, network) when its result could be kept at a small
+memory cost and a cheap lookup. A boot once ran the same settings row 9,200 times; repeats like that
+add up to whole frames of CPU and pool contention. Keep the copy on the session and drop it when
+its source is written (see `db::changes` for read copies the database's own write hooks invalidate).
 
 ### 🚨 Multi-account safety — read this BEFORE writing code that touches STATE, the DB, or relays
 
@@ -175,7 +148,7 @@ A swap installs a new `Session` and drops the old one. There is no teardown list
 
 1. **Spawn with `crate::db::spawn_bound`, never bare `tokio::spawn`.** The test suite parses the
    tree and fails on an unbound spawn (`crates/vector-core/src/spawn_audit.rs`, run by vector-core,
-   src-tauri and vector-agent). A task that genuinely owns no account state — a process-lifetime
+   vector-app and vector-agent). A task that genuinely owns no account state — a process-lifetime
    listener, a socket drain, CPU work on bytes in hand — is exempted **per site** with
    `// spawn-detached: <why>` on the line or just above it. Per site, not per file.
 
@@ -192,7 +165,7 @@ A swap installs a new `Session` and drops the old one. There is no teardown list
    Nothing to clear on swap: the account's instance goes when its session does. The two teardown
    lists that used to enumerate these had already drifted apart from each other.
 
-3. **Keep the guard ONLY where the caller is unbound.** A Tauri command or an SDK call is not a
+3. **Keep the guard ONLY where the caller is unbound.** A UI handler or an SDK call is not a
    task we spawned, so nothing binds it — a swap really does move its writes, and its return value
    goes to a UI now showing someone else. A multi-step publish there must refuse to half-commit:
 
@@ -222,7 +195,7 @@ A swap installs a new `Session` and drops the old one. There is no teardown list
 - **`MY_SECRET_KEY` / `ENCRYPTION_KEY`.** Zeroized on swap rather than re-homed, which is a
   security property the session model does not replace. Guard anything that signs or decrypts
   across an await.
-- **Android biometric enrollment** (`src-tauri/src/commands/biometric.rs`) resolves its account at
+- **Android biometric enrollment** (`crates/vector-app/shared/src/android/biometric.rs`) resolves its account at
   use.
 - **The plane pool, warm-relay set and relay breaker** (`community/transport.rs`) still key on the
   session generation. They need an active disconnect on swap, which dropping cannot perform.
@@ -260,21 +233,6 @@ Do the keyed work inside (sign, seal, open, build every event) and carry the res
 `await`, never the key. `get()` is test-only; `to_keys()` is for an object that must own a keypair
 (the NIP-46 client) and needs `// owned-key: <why>` at the site, which `vault_audit` enforces.
 
-### Adding new Tauri commands
-
-Every new `#[tauri::command]` requires THREE things:
-
-1. Permission TOML in `src-tauri/permissions/autogenerated/<command_name>.toml` (create `allow-` and `deny-` entries)
-2. `"allow-<command-name-with-hyphens>"` added to `src-tauri/capabilities/default.json`
-3. Registration in the `invoke_handler` macro in `lib.rs`
-
-Missing any = `invoke()` silently rejects with "Command X not allowed by ACL".
-
-Vector Web answers commands by name in `crates/vector-web` (`commands.rs` or a feature module's
-`dispatch`); a command it lacks rejects with "not available on Vector Web yet".
-
-**If the command mutates per-account state**, see the multi-account section above: commands are unbound, so a multi-step publish still needs a `SessionGuard` at entry and an abort before the persist.
-
 ### Adding a database migration
 
 Every new migration in `crates/vector-core/src/db/schema.rs` requires TWO things:
@@ -293,49 +251,38 @@ Ids are a high-water mark, never a count. **33-39 and 45-61 are burned** and mus
 are 19-32, 40-44, 62-87. Read `HIGHEST_MIGRATION_ID` rather than this line when adding one: the
 constant is enforced by a test, this sentence is not.
 
-### SendCallback — Unified DM Send Pipeline
+### Sending
 
-All DM sends (text + file) flow through vector-core's `send_dm`/`send_file_dm`/`send_rumor_dm`:
+All DM sends (text + file) flow through vector-core's `send_dm`/`send_file_dm`/`send_rumor_dm`
+with a `SendCallback` (7 lifecycle hooks, default no-ops: on_pending, on_sent, on_failed,
+on_upload_progress, on_upload_complete, on_attachment_preview, on_persist) and a `SendConfig`
+(`gui()` 12 retries, `headless()` 3, `default()` 1). The client's callback paints the UI and
+persists; `CliSendCallback` prints. Community channels have their own path in `vector_core::community`.
 
-- **`SendCallback` trait** — 7 lifecycle hooks (on_pending, on_sent, on_failed, on_upload_progress, on_upload_complete, on_attachment_preview, on_persist) with default no-ops
-- **`SendConfig`** — per-call config: max_send_attempts, retry_delay, self_send, cancel_token. Presets: `gui()` (12 retries), `headless()` (3), `default()` (1)
-- **`TauriSendCallback`** — emits to JS frontend + DB persistence
-- **`CliSendCallback`** — terminal output for sent/failed/progress
-- Text DMs: `message()` short-circuits to `vector_core::send_dm` with `TauriSendCallback`
-- File DMs: src-tauri handles dedup + upload, then calls `vector_core::send_rumor_dm` for gift-wrap + retry
-- Community channels: their own send path in `vector_core::community` (Concord), not this pipeline
+### Profiles
 
-### ProfileSyncHandler — Unified Profile Pipeline
-
-All profile operations (fetch, publish, block, nickname) flow through vector-core's `profile::sync` module:
-
-- **`ProfileSyncHandler` trait** — `on_profile_fetched(slim, avatar_url, banner_url)` with default no-op. Covers DB persistence + image caching.
-- **`TauriProfileSyncHandler`** — spawns `db::set_profile` + `cache_profile_images`
-- **`EventEmitter` trait** — abstracts UI notification. `TauriEventEmitter` bridges to `TAURI_APP.emit()`, registered at startup.
-- Profile ops in vector-core: `load_profile`, `update_profile`, `update_status`, `block_user`, `unblock_user`, `set_nickname`, `get_blocked_users`
-- Sync queue: `SyncPriority` (Critical/High/Medium/Low), `ProfileSyncQueue`, `start_profile_sync_processor`
-- src-tauri profile commands are one-line delegates to vector-core
+All profile operations (fetch, publish, block, nickname) live in vector-core's `profile::sync`:
+`ProfileSyncHandler::on_profile_fetched` persists and caches images, `SyncPriority` queues fetches
+(Critical/High/Medium/Low), and `EventEmitter` abstracts UI notification.
 
 ### State access
 
-Global state lives in `src-tauri/src/state/` and is re-exported at crate root:
-- `TAURI_APP`, `MY_SECRET_KEY` (process-global vaults); `STATE`, `nostr_client()`, `my_public_key()` resolve through the live `Session`
-- `STATE` holds `Arc<Mutex<AppState>>` with chats, profiles, settings
-- Multi-account: separate SQLite DB per account in `~/.local/share/io.vectorapp/data/<npub>/`
+`STATE`, `nostr_client()` and `my_public_key()` resolve through the live `Session`; `MY_SECRET_KEY`
+is a process-global vault. Multi-account: one SQLite DB per account in the app data dir
+(`io.vectorapp/data/<npub>/`).
 
 ### Error handling
 
-All commands return `Result<T, String>`. Errors are string-formatted for frontend display.
+Fallible app-facing functions return `Result<T, String>`, formatted for display.
 
 ### Android-specific
 
-- WebView `shouldInterceptRequest` threads have NO tokio runtime — `Handle::current()` will PANIC. Use `try_lock()` with retry loops for STATE access from JNI threads.
-- Localhost media server (`android/media_server.rs`) serves files because `asset://` doesn't support Range requests for audio/video.
+- JNI threads have NO tokio runtime — `Handle::current()` will PANIC. Use `try_lock()` with retry loops for STATE access from them.
 - rustls must use `ring` provider (not `aws-lc-rs`) — currently satisfied naturally (no aws-lc in the lock); re-verify if a new dependency pulls rustls with default providers.
 
 ### Compact messages
 
-`message/compact.rs` defines `CompactMessage` / `CompactMessageVec` — a memory-optimized format using `Box<str>`, `u16` npub interning, and `[u8; 32]` IDs instead of hex strings. Messages are stored in compact form in memory and converted to full `Message` structs for frontend serialization.
+vector-core's `compact.rs` defines `CompactMessage` / `CompactMessageVec` — a memory-optimized format using `Box<str>`, `u16` npub interning, and `[u8; 32]` IDs instead of hex strings. Messages are stored in compact form in memory and converted to full `Message` structs where the UI needs them.
 
 ### File attachments
 
@@ -343,16 +290,16 @@ Files are encrypted (NIP-96/Blossom), uploaded to media servers, and referenced 
 
 ## Dependencies
 
-Key crates: `nostr-sdk` 0.45, `tauri` 2.10, `tokio` 1.49, `rusqlite` 0.37, `iroh` 1.0, `iroh-gossip` 0.101, `aes-gcm`, `argon2`, `image` 0.25
+Key crates: `gpui` (vendored fork), `nostr-sdk` 0.45, `tokio`, `rusqlite` 0.37, `iroh` 1.0, `iroh-gossip` 0.101, `aes-gcm`, `argon2`, `image` 0.25
 
-`[patch.crates-io]` in `src-tauri/Cargo.toml` pins two forks:
+`[patch.crates-io]` in `crates/Cargo.toml` and `crates/vector-app/Cargo.toml` pins forks:
 - `nostr` — `SecretKey`'s Drop used `non_secure_erase`, which the compiler can optimise away; the fork zeroizes with volatile writes
 - `whisper-rs-sys` — whisper.cpp 1.9.5 plus `scripts/whisper/patches` (shared with Vector Web, applied
   through `WHISPER_PATCHES` in the repo-root `.cargo/config.toml`, which Gradle's Android step also reads); KleidiAI on Android arm64, x86-64-v3
 
 ## Platform Notes
 
-- **macOS**: WKWebView white flash prevented by the window's `backgroundColor` in `tauri.conf.json` plus `macOSPrivateApi`. Metal GPU for Whisper.
-- **Linux**: DMA-BUF hand-off off by default: `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` on WebKitGTK 2.54+ (disabling the renderer there loses acceleration, and the WebCodecs decoder probe then crashes the web process), `WEBKIT_DISABLE_DMABUF_RENDERER=1` below. A value set in the environment wins.
+- **macOS**: floor is 12 (Monterey); `MACOSX_DEPLOYMENT_TARGET` lives in `crates/vector-app/.cargo/config.toml`. Metal GPU for Whisper. Ad-hoc signed, not notarised.
+- **Linux**: Vulkan and `libxkbcommon-x11` are loaded at runtime, never linked, so a package installs without them.
 - **Android**: API 26+. Vulkan GPU disabled for Whisper (device freeze).
 - **Feature flag**: `whisper` (default) — enables OpenAI Whisper transcription. Use `--no-default-features` to skip.

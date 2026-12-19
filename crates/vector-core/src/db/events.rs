@@ -20,6 +20,17 @@ fn seal_event_fields(event: &StoredEvent, sealer: &mut crate::crypto::AtRestSeal
     Ok((content, preview))
 }
 
+/// A file message's caption: its stored content less the file's own URL, which NIP-17 puts there.
+fn file_caption(content: &str, attachments: &[crate::types::Attachment]) -> String {
+    let rest = crate::community::attachments::strip_attachment_urls(content, attachments);
+    let bare_link = !rest.contains(char::is_whitespace) && (rest.starts_with("https://") || rest.starts_with("http://"));
+    let names_a_file = bare_link
+        && attachments.iter().any(|a| {
+            rest.contains(a.id.as_str()) || a.original_hash.as_deref().is_some_and(|h| !h.is_empty() && rest.contains(h))
+        });
+    if names_a_file { String::new() } else { rest }
+}
+
 // A stored message's text and tags are its original, written once: edits are their own rows, so a
 // re-save from memory (which holds the latest edit, or whatever a failed open left) never replaces them.
 const _: () = assert!(
@@ -72,7 +83,7 @@ fn insert_event_row(
 /// A stored community message a restricted Channel's writer address carried (CORD-03 §1).
 const WRITER_TAG: &str = "writer";
 
-fn carried_by_writer(tags: &[Vec<String>]) -> bool {
+pub(super) fn carried_by_writer(tags: &[Vec<String>]) -> bool {
     tags.iter().any(|t| t.len() == 1 && t[0] == WRITER_TAG)
 }
 
@@ -221,6 +232,7 @@ pub async fn save_message(chat_id: &str, message: &Message) -> Result<(), String
         let tx = conn.unchecked_transaction().map_err(|e| format!("save_message tx: {e}"))?;
         crate::crypto::seal_batch(|sealer| {
             insert_event_row(&tx, &event, &tags_json, sealer)?;
+            super::threads::insert_thread_row(&tx, message, chat_int_id, sealer)?;
             super::attachments::insert_attachment_rows(&tx, &message.id, &message.attachments, sealer)
         })?;
         tx.commit().map_err(|e| format!("save_message commit: {e}"))?;
@@ -326,6 +338,7 @@ fn write_batch_rows_in(
         // (a re-saved old file message must keep its download record on a transient error).
         tx.execute_batch("SAVEPOINT batch_row").map_err(|e| format!("batch savepoint: {e}"))?;
         let row_written = insert_event_row(tx, &row.event, &row.tags_json, sealer)
+            .and_then(|_| super::threads::insert_thread_row(tx, row.message, row.event.chat_id, sealer))
             .and_then(|_| super::attachments::insert_attachment_rows(tx, &row.message.id, &row.message.attachments, sealer));
         if let Err(e) = row_written {
             crate::log_warn!("[DB] batch skip {}: {}", &row.message.id[..8.min(row.message.id.len())], e);
@@ -403,6 +416,19 @@ pub async fn save_messages_batch_multi(
     .await
 }
 
+/// A stored message's poll, with the vote rows that reference it.
+fn stored_poll(tags: &[Vec<String>], votes: Vec<StoredEvent>) -> Option<Box<crate::polls::Poll>> {
+    let mut poll = crate::polls::Poll::from_tags(tags)?;
+    for vote in votes {
+        let picks = poll.picks_from_tags(&vote.tags);
+        let at = vote.created_at * 1000 + ms_tag(&vote.tags);
+        if let Some(voter) = vote.npub {
+            poll.add_vote(crate::polls::PollVote { id: vote.id, voter, picks, at });
+        }
+    }
+    Some(Box::new(poll))
+}
+
 /// Convert a Message to a StoredEvent.
 fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>) -> StoredEvent {
     let kind = if !message.attachments.is_empty() {
@@ -443,6 +469,19 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     }
     if message.unauthorized {
         tags.push(vec![UNAUTHORIZED_TAG.to_string()]);
+    }
+    // Votes are rows of their own; the description is what the message keeps.
+    if let Some(poll) = &message.poll {
+        tags.extend(poll.describe());
+    }
+    if let Some(info) = &message.xdc_info {
+        tags.push(info.to_tag());
+    }
+    if let Some(invite) = &message.xdc_invite {
+        tags.push(invite.to_tag());
+    }
+    if let Some(wire) = &message.components {
+        tags.push(wire.to_tag());
     }
 
     // Bot routing targets (npubs) — persist so the passive "ran /cmd with
@@ -501,6 +540,18 @@ pub async fn save_system_event_by_id(
     save_system_event_at(event_id, conversation_id, event_type, member_npub, member_name, now_secs, None, None).await
 }
 
+/// [`save_system_event_at`] with `extra` tags after the standard ones.
+pub async fn save_system_event_tagged(
+    event_id: &str,
+    conversation_id: &str,
+    event_type: crate::stored_event::SystemEventType,
+    member_npub: &str,
+    created_at_secs: u64,
+    extra: Vec<Vec<String>>,
+) -> Result<bool, String> {
+    save_system_event_inner(event_id, conversation_id, event_type, member_npub, None, created_at_secs, None, None, extra).await
+}
+
 /// Like [`save_system_event_by_id`] but stamps `created_at` from the event's own authenticated timestamp
 /// (clamped to not exceed local now, since the inner author sets it) so a HISTORICALLY-synced presence
 /// (join/leave) sorts at the time it happened, not at ingest-time now. `received_at` stays local now.
@@ -516,6 +567,21 @@ pub async fn save_system_event_at(
     // Stored as queryable tags so per-link join counts fall out of a tag scan.
     invited_by: Option<&str>,
     invited_label: Option<&str>,
+) -> Result<bool, String> {
+    save_system_event_inner(event_id, conversation_id, event_type, member_npub, member_name, created_at_secs, invited_by, invited_label, Vec::new()).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn save_system_event_inner(
+    event_id: &str,
+    conversation_id: &str,
+    event_type: crate::stored_event::SystemEventType,
+    member_npub: &str,
+    member_name: Option<&str>,
+    created_at_secs: u64,
+    invited_by: Option<&str>,
+    invited_label: Option<&str>,
+    extra: Vec<Vec<String>>,
 ) -> Result<bool, String> {
     // A blank conversation id is a caller bug, never a conversation. Left to
     // `get_or_create_chat_id` it MINTS a chat row keyed by "" — and since the
@@ -548,6 +614,7 @@ pub async fn save_system_event_at(
             tags.push(vec!["invited-label".to_string(), l.to_string()]);
         }
     }
+    tags.extend(extra);
     let tags_json = serde_json::to_string(&tags)
         .map_err(|e| format!("Failed to serialize tags: {}", e))?;
 
@@ -571,6 +638,74 @@ pub async fn save_system_event_at(
 
 /// One edit as the reload fold reads it: when, the new content, and its emoji and colour tags.
 type FoldedEdit = (u64, String, Vec<crate::types::EmojiTag>, Vec<crate::text_spans::TextSpan>);
+
+/// A bot's component update as the reload fold reads it.
+struct FoldedUpdate {
+    at: u64,
+    content: String,
+    emoji: Vec<crate::types::EmojiTag>,
+    spans: Vec<crate::text_spans::TextSpan>,
+    wire: Option<crate::components::Wire>,
+}
+
+impl FoldedUpdate {
+    fn read(event: &StoredEvent, at_rest: &mut crate::crypto::AtRestOpener) -> FoldedUpdate {
+        let content = at_rest.open(event.content.clone()).unwrap_or_else(|_| event.content.clone());
+        FoldedUpdate {
+            at: event.created_at * 1000 + ms_tag(&event.tags),
+            emoji: crate::types::EmojiTag::extract_from_stored(&event.tags),
+            spans: crate::text_spans::from_stored(&event.tags, &content),
+            wire: crate::components::Wire::from_tags(event.tags.iter().map(Vec::as_slice)),
+            content,
+        }
+    }
+
+    /// Lay this update over the folded text when it is newer than the last edit; returns the
+    /// tree and when it was set.
+    fn apply(
+        update: Option<FoldedUpdate>,
+        last_edit: u64,
+        content: &mut String,
+        emoji: &mut Vec<crate::types::EmojiTag>,
+        spans: &mut Vec<crate::text_spans::TextSpan>,
+    ) -> Option<(Option<crate::components::Wire>, u64)> {
+        let u = update.filter(|u| u.at > last_edit)?;
+        *content = u.content;
+        *emoji = u.emoji;
+        *spans = u.spans;
+        Some((u.wire, u.at))
+    }
+}
+
+/// Store a bot's component update as its message's only update row: older rows go, and an
+/// update older than the one held is not written. False when nothing was written.
+pub async fn save_component_update(event: &StoredEvent) -> Result<bool, String> {
+    let Some(target) = event.reference_id.as_deref() else { return Ok(false) };
+    let at = event.created_at * 1000 + ms_tag(&event.tags);
+    let kind = event_kind::COMPONENT_UPDATE as i32;
+    let tags_json = serde_json::to_string(&event.tags).unwrap_or_else(|_| "[]".to_string());
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let newer_held = {
+        let mut stmt = conn
+            .prepare_cached("SELECT id, created_at, tags FROM events WHERE kind = ?1 AND reference_id = ?2")
+            .map_err(|e| format!("prepare update lookup: {e}"))?;
+        let rows = stmt
+            .query_map(rusqlite::params![kind, target], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))
+            .map_err(|e| format!("update lookup: {e}"))?;
+        let newer = rows.filter_map(Result::ok).any(|(id, secs, tags)| id == event.id || stored_at_ms(secs as u64, &tags) >= at);
+        newer
+    };
+    if newer_held {
+        return Ok(false);
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| format!("save update tx: {e}"))?;
+    tx.execute("DELETE FROM events WHERE kind = ?1 AND reference_id = ?2", rusqlite::params![kind, target])
+        .map_err(|e| format!("drop older update: {e}"))?;
+    crate::crypto::seal_batch(|sealer| insert_event_row(&tx, event, &tags_json, sealer))?;
+    tx.commit().map_err(|e| format!("save update commit: {e}"))?;
+    Ok(true)
+}
 
 /// Save a message edit as a kind=16 event referencing the original message.
 #[allow(clippy::too_many_arguments)]
@@ -657,8 +792,8 @@ pub async fn delete_event(event_id: &str) -> Result<(), String> {
     ).map_err(|e| format!("Failed to delete event: {}", e))?;
     // An edit row holds the message's text, so it must not outlive the message.
     conn.execute(
-        "DELETE FROM events WHERE reference_id = ?1 AND kind IN (?2, ?3)",
-        rusqlite::params![event_id, event_kind::MESSAGE_EDIT, event_kind::REACTION],
+        "DELETE FROM events WHERE reference_id = ?1 AND kind IN (?2, ?3, ?4)",
+        rusqlite::params![event_id, event_kind::MESSAGE_EDIT, event_kind::REACTION, crate::polls::KIND_POLL_VOTE],
     ).map_err(|e| format!("Failed to delete dependent events: {}", e))?;
     Ok(())
 }
@@ -740,6 +875,21 @@ pub fn event_author(event_id: &str) -> Result<Option<String>, String> {
         .optional()
         .map(|o| o.flatten())
         .map_err(|e| format!("Failed to read event author: {}", e))
+}
+
+/// The conversation a derived system line (joins, pins, timers) sits in, or `None` for any other row.
+pub fn system_line_chat(event_id: &str) -> Result<Option<String>, String> {
+    let conn = match super::get_db_connection_guard_static() {
+        Ok(c) => c,
+        Err(_) => return Ok(None),
+    };
+    conn.prepare_cached(
+        "SELECT c.chat_identifier FROM events e JOIN chats c ON c.id = e.chat_id \
+         WHERE e.id = ?1 AND e.kind = ?2 AND e.tags LIKE '[[\"d\",\"system-event\"]%'",
+    )
+    .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id, event_kind::APPLICATION_SPECIFIC as i32], |row| row.get::<_, String>(0)))
+    .optional()
+    .map_err(|e| format!("Failed to read system line: {}", e))
 }
 
 /// The message a stored reaction is attached to.
@@ -1076,6 +1226,8 @@ pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
     }
     drop(stmt);
     drop(conn);
+    // A moderator's hide keeps the row (the member list folds Join/Leave lines) and only stops it showing.
+    events.retain(|e| !crate::state::was_message_deleted(&e.id));
     // Join/Leave lines are kept even where they don't show: the member list reads them.
     let is_presence = |e: &StoredEvent| e.tags.iter().any(|t| t.len() >= 2 && t[0] == "event-type" && (t[1] == "0" || t[1] == "1"));
     if events.iter().any(is_presence) && !super::community::presence_lines_shown_in(conversation_id)? {
@@ -1089,7 +1241,20 @@ pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
 // ============================================================================
 
 /// Helper to parse a SQLite row into a StoredEvent.
-fn parse_event_row(row: &rusqlite::Row) -> rusqlite::Result<StoredEvent> {
+/// Message rows' text opened from at-rest sealing, as every reader shows it.
+pub(super) fn open_message_contents(events: Vec<StoredEvent>) -> Vec<StoredEvent> {
+    crate::crypto::open_batch(|at_rest| events.into_iter().map(|mut event| {
+        if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
+            event.content = at_rest.open(event.content)
+                .unwrap_or_else(|_| "[Decryption failed]".to_string());
+        } else if event.kind == event_kind::FILE_ATTACHMENT {
+            event.content = at_rest.open_or_keep(event.content);
+        }
+        event
+    }).collect())
+}
+
+pub(super) fn parse_event_row(row: &rusqlite::Row) -> rusqlite::Result<StoredEvent> {
     let tags_json: String = row.get(5)?;
     let tags: Vec<Vec<String>> = serde_json::from_str(&tags_json).unwrap_or_default();
 
@@ -1141,7 +1306,7 @@ pub(super) fn id_list_param(ids: &[String]) -> String {
 /// history": backscroll stops early, and a wall of banned events hides
 /// everything older than itself. `?{n}` is NULL for a DM, where the whole
 /// predicate short-circuits.
-fn ban_filter_sql(param: usize) -> String {
+pub(super) fn ban_filter_sql(param: usize) -> String {
     format!(
         " AND (?{param} IS NULL OR events.npub IS NULL OR events.npub NOT IN ( \
             SELECT value FROM json_each(?{param})))"
@@ -1151,7 +1316,7 @@ fn ban_filter_sql(param: usize) -> String {
 /// The banned authors of a chat's community as a JSON array of npubs, the parameter
 /// `ban_filter_sql` reads; `None` for a DM or a community with no bans. Bans are sealed at
 /// rest, so SQL is handed the opened list, from the write-through cache.
-fn ban_param(conn: &rusqlite::Connection, chat_id: i64) -> Option<String> {
+pub(super) fn ban_param(conn: &rusqlite::Connection, chat_id: i64) -> Option<String> {
     banned_npubs_json(&community_of_chat(conn, chat_id)?)
 }
 
@@ -1260,16 +1425,7 @@ pub async fn get_events(
         }
     };
 
-    // Decrypt message content
-    let decrypted: Vec<StoredEvent> = crate::crypto::open_batch(|at_rest| events.into_iter().map(|mut event| {
-        if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
-            event.content = at_rest.open(event.content)
-                .unwrap_or_else(|_| "[Decryption failed]".to_string());
-        }
-        event
-    }).collect());
-
-    Ok(decrypted)
+    Ok(open_message_contents(events))
 }
 
 /// Get events that reference specific message IDs (reactions, edits).
@@ -1506,7 +1662,12 @@ fn extract_tag_from_json(tags_json: &str, key: &str) -> Option<String> {
 }
 
 /// A stored message's time in ms from raw tags JSON, as [`StoredEvent::timestamp_ms`] reads it.
-fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
+/// A stored row whose NIP-40 expiry has passed: gone for every reader, swept or not.
+pub(super) fn expired_json(tags_json: &str, now_secs: u64) -> bool {
+    extract_tag_from_json(tags_json, "expiration").and_then(|s| s.parse::<u64>().ok()).is_some_and(|exp| exp <= now_secs)
+}
+
+pub(super) fn stored_at_ms(created_at: u64, tags_json: &str) -> u64 {
     let ms = extract_tag_from_json(tags_json, "ms").and_then(|s| s.parse::<u64>().ok()).filter(|ms| *ms <= 999);
     created_at * 1000 + ms.unwrap_or(0)
 }
@@ -1577,7 +1738,7 @@ pub async fn get_message_views(
 /// fetch related reactions/edits, parse attachments, apply edits, resolve reply
 /// context. Shared by `get_message_views` (offset pager) and `get_messages_around`
 /// (anchored window). Input order is preserved in the output.
-async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<Message>, String> {
+pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<Message>, String> {
     use std::collections::HashMap;
 
     if message_events.is_empty() {
@@ -1590,11 +1751,14 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
 
     let mut reactions_by_msg: HashMap<String, Vec<Reaction>> = HashMap::new();
     let mut edits_by_msg: HashMap<String, Vec<FoldedEdit>> = HashMap::new();
+    let mut updates_by_msg: HashMap<String, FoldedUpdate> = HashMap::new();
+    let mut votes_by_msg: HashMap<String, Vec<StoredEvent>> = HashMap::new();
 
     crate::crypto::open_batch(|at_rest| {
         for event in related_events {
             if let Some(ref_id) = &event.reference_id {
                 match event.kind {
+                    crate::polls::KIND_POLL_VOTE => votes_by_msg.entry(ref_id.clone()).or_default().push(event),
                     k if k == event_kind::REACTION && crate::types::is_renderable_reaction(&event.content) => {
                         let emoji_url = extract_reaction_emoji_url(&event.tags, &event.content);
                         let reaction = Reaction {
@@ -1617,6 +1781,12 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
                         let edit_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
                         let edit_spans = crate::text_spans::from_stored(&event.tags, &decrypted);
                         edits_by_msg.entry(ref_id.clone()).or_default().push((event.created_at * 1000 + ms_tag(&event.tags), decrypted, edit_emoji, edit_spans));
+                    }
+                    k if k == event_kind::COMPONENT_UPDATE => {
+                        let update = FoldedUpdate::read(&event, at_rest);
+                        if updates_by_msg.get(ref_id).is_none_or(|held| held.at < update.at) {
+                            updates_by_msg.insert(ref_id.clone(), update);
+                        }
                     }
                     _ => {}
                 }
@@ -1661,7 +1831,7 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
         let attachments = attachments_by_msg.remove(&event.id).unwrap_or_default();
 
         let original_content = if event.kind == event_kind::FILE_ATTACHMENT {
-            String::new()
+            file_caption(&event.content, &attachments)
         } else {
             event.content.clone()
         };
@@ -1670,7 +1840,8 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
         // displayed (latest) content renders its custom emoji, not the original's.
         let original_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
         let original_spans = crate::text_spans::from_stored(&event.tags, &original_content);
-        let (content, edited, edit_history, emoji_tags, text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
+        let last_edit = edits_by_msg.get(&event.id).and_then(|e| e.last()).map_or(0, |(ts, ..)| *ts);
+        let (mut content, edited, edit_history, mut emoji_tags, mut text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
             let mut history = Vec::with_capacity(edits.len() + 1);
             history.push(crate::types::EditEntry { content: original_content.clone(), edited_at: at });
             for (ts, c, _, _) in &edits {
@@ -1683,12 +1854,16 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
         } else {
             (original_content, false, None, original_emoji, original_spans)
         };
+        let stored_wire = crate::components::Wire::from_tags(event.tags.iter().map(Vec::as_slice));
+        let (components, updated_at) = FoldedUpdate::apply(updates_by_msg.remove(&event.id), last_edit, &mut content, &mut emoji_tags, &mut text_spans)
+            .unwrap_or((stored_wire, 0));
 
         let preview_metadata = event.preview_metadata
             .and_then(|json| serde_json::from_str(&crate::crypto::maybe_decrypt_text(&json)).ok());
 
         let addressed_bots = extract_bot_tags(&event.tags);
         let expiration = extract_expiration_tag(&event.tags);
+        let poll = stored_poll(&event.tags, votes_by_msg.remove(&event.id).unwrap_or_default());
         messages.push(Message {
             expiration,
             id: event.id, content, replied_to,
@@ -1702,8 +1877,16 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
             addressed_bots,
             text_spans,
             role_mentions: crate::community::mentions::from_stored(&event.tags),
+            title: None,
+            thread: None,
+            forum_tags: Vec::new(),
             writer: carried_by_writer(&event.tags),
             unauthorized: held_unauthorized(&event.tags),
+            poll,
+            xdc_info: crate::xdc_state::InfoLine::from_tags(event.tags.iter().map(Vec::as_slice)).map(Box::new),
+            xdc_invite: crate::xdc_state::invite::Invite::from_tags(event.tags.iter().map(Vec::as_slice)).map(Box::new),
+            components,
+            updated_at,
         });
     }
 
@@ -1711,6 +1894,12 @@ async fn compose_message_views(message_events: Vec<StoredEvent>) -> Result<Vec<M
     // unopened) must never reach a renderer — strip them here, at the single
     // DB→Message chokepoint, and purge their remnants in the background.
     crate::self_destruct::strip_expired(&mut messages);
+
+    let mut threads = super::threads::threads_for(&message_ids)?;
+    for msg in &mut messages {
+        super::threads::apply(msg, &mut threads);
+    }
+    super::threads::apply_states(&mut messages)?;
 
     // Step 5: Reply context
     let reply_ids: Vec<String> = messages.iter()
@@ -1770,7 +1959,8 @@ pub async fn get_message_by_id(message_id: &str) -> Result<Option<(String, Messa
     let Some((mut event, chat_identifier)) = found else { return Ok(None) };
     if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
         event.content = crate::crypto::open_batch(|at_rest| at_rest.open(event.content))
-            .unwrap_or_else(|_| "[Decryption failed]".to_string());
+            .unwrap_or_else(|_| "[Decryption failed]".to_string());    } else if event.kind == event_kind::FILE_ATTACHMENT {
+        event.content = crate::crypto::open_batch(|at_rest| at_rest.open_or_keep(event.content));
     }
     Ok(compose_message_views(vec![event]).await?.pop().map(|m| (chat_identifier, m)))
 }
@@ -1890,6 +2080,8 @@ pub async fn get_messages_around(
         if event.kind == event_kind::CHAT_MESSAGE || event.kind == event_kind::PRIVATE_DIRECT_MESSAGE {
             event.content = at_rest.open(event.content)
                 .unwrap_or_else(|_| "[Decryption failed]".to_string());
+        } else if event.kind == event_kind::FILE_ATTACHMENT {
+            event.content = at_rest.open_or_keep(event.content);
         }
         event
     }).collect());
@@ -2019,6 +2211,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
 
     let mut reactions_by_msg: HashMap<String, Vec<Reaction>> = HashMap::new();
     let mut edits_by_msg: HashMap<String, Vec<FoldedEdit>> = HashMap::new();
+    let mut updates_by_msg: HashMap<String, FoldedUpdate> = HashMap::new();
 
     crate::crypto::open_batch(|at_rest| {
         for event in related_events {
@@ -2045,6 +2238,12 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                         let edit_emoji = crate::types::EmojiTag::extract_from_stored(&event.tags);
                         let edit_spans = crate::text_spans::from_stored(&event.tags, &decrypted);
                         edits_by_msg.entry(ref_id.clone()).or_default().push((event.created_at * 1000 + ms_tag(&event.tags), decrypted, edit_emoji, edit_spans));
+                    }
+                    k if k == event_kind::COMPONENT_UPDATE => {
+                        let update = FoldedUpdate::read(&event, at_rest);
+                        if updates_by_msg.get(ref_id).is_none_or(|held| held.at < update.at) {
+                            updates_by_msg.insert(ref_id.clone(), update);
+                        }
                     }
                     _ => {}
                 }
@@ -2093,6 +2292,8 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             {
                 at_rest.open(event.content.clone())
                     .unwrap_or_else(|_| "[Decryption failed]".to_string())
+            } else if event.kind == event_kind::FILE_ATTACHMENT {
+                file_caption(&at_rest.open_or_keep(event.content.clone()), &attachments)
             } else {
                 String::new()
             };
@@ -2103,7 +2304,8 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             let addressed_bots = extract_bot_tags(&stored_tags);
             let expiration = extract_expiration_tag(&stored_tags);
             // Newest edit's emoji and colour tags win so the latest content renders correctly.
-            let (content, edited, edit_history, emoji_tags, text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
+            let last_edit = edits_by_msg.get(&event.id).and_then(|e| e.last()).map_or(0, |(ts, ..)| *ts);
+            let (mut content, edited, edit_history, mut emoji_tags, mut text_spans) = if let Some(edits) = edits_by_msg.remove(&event.id) {
                 let (latest, latest_emoji, latest_spans) = edits.last()
                     .map(|(_, c, e, s)| (c.clone(), e.clone(), s.clone()))
                     .unwrap_or_else(|| (original_content.clone(), original_emoji.clone(), original_spans.clone()));
@@ -2115,6 +2317,9 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
             } else {
                 (original_content, false, None, original_emoji, original_spans)
             };
+            let stored_wire = crate::components::Wire::from_tags(stored_tags.iter().map(Vec::as_slice));
+            let (components, updated_at) = FoldedUpdate::apply(updates_by_msg.remove(&event.id), last_edit, &mut content, &mut emoji_tags, &mut text_spans)
+                .unwrap_or((stored_wire, 0));
 
             let preview_metadata = event.preview_metadata
                 .and_then(|json| serde_json::from_str(&at_rest.open_or_keep(json)).ok());
@@ -2132,11 +2337,27 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 addressed_bots,
                 text_spans,
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
+                title: None,
+                thread: None,
+                forum_tags: Vec::new(),
                 writer: carried_by_writer(&stored_tags),
                 unauthorized: held_unauthorized(&stored_tags),
+                poll: stored_poll(&stored_tags, Vec::new()),
+                xdc_info: crate::xdc_state::InfoLine::from_tags(stored_tags.iter().map(Vec::as_slice)).map(Box::new),
+                xdc_invite: crate::xdc_state::invite::Invite::from_tags(stored_tags.iter().map(Vec::as_slice)).map(Box::new),
+                components,
+                updated_at,
             });
         }
     });
+
+    let mut threads = super::threads::threads_for(&message_ids)?;
+    for msg in result.values_mut().flatten() {
+        super::threads::apply(msg, &mut threads);
+    }
+    for msgs in result.values_mut() {
+        super::threads::apply_states(msgs)?;
+    }
 
     // Step 5: Reply context — the openChat pre-paint renders this boot last-message
     // synchronously (before the richer get_message_views load lands), so without
@@ -2169,6 +2390,10 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
 
     Ok(result)
 }
+
+/// The most unread a chat is counted to. Badges stop at 99+, and a channel never opened would
+/// otherwise have its whole history read on every recount.
+pub const UNREAD_COUNT_CAP: i64 = 1000;
 
 /// Per-chat unread count, computed straight from the DB so it's correct even when only the last
 /// message is in RAM (the boot state). Mirrors the in-memory walk-back exactly: unread = non-mine
@@ -2204,7 +2429,7 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
              ), \
              counts AS MATERIALIZED ( \
                 SELECT a.chat_identifier AS chat_identifier, ( \
-                    SELECT COUNT(*) FROM events e \
+                    SELECT COUNT(*) FROM (SELECT 1 FROM events e \
                     WHERE e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) \
                       AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
                       AND instr(e.tags, '[\"unauthorized\"]') = 0 \
@@ -2215,7 +2440,8 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                       AND NOT EXISTS ( \
                             SELECT 1 FROM community_channels cc \
                             WHERE cc.channel_id = a.chat_identifier \
-                              AND (cc.community_id || ' ' || e.npub) IN (SELECT value FROM json_each(?4))) \
+                              AND (cc.community_id || ' ' || e.npub) IN (SELECT value FROM json_each(?5))) \
+                    LIMIT ?4) \
                 ) AS unread \
                 FROM anchors a \
              ) \
@@ -2228,6 +2454,7 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                 event_kind::CHAT_MESSAGE as i32,
                 event_kind::PRIVATE_DIRECT_MESSAGE as i32,
                 event_kind::FILE_ATTACHMENT as i32,
+                UNREAD_COUNT_CAP,
                 bans
             ],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u32)),
@@ -2261,14 +2488,15 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                 (SELECT created_at FROM events WHERE c.unread_from != '' AND id = c.unread_from AND chat_id = c.id) AS from_ts \
                 FROM chats c WHERE c.chat_identifier = ?4 \
              ) \
-             SELECT COUNT(*) FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) \
+             SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) \
                AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
              WHERE instr(e.tags, '[\"unauthorized\"]') = 0 \
                AND (e.npub IS NULL OR e.npub NOT IN ( \
                      SELECT chat_identifier FROM chats WHERE muted = 1 \
                      UNION \
                      SELECT npub FROM profiles WHERE is_blocked = 1)) \
-               AND (?5 IS NULL OR e.npub IS NULL OR e.npub NOT IN (SELECT value FROM json_each(?5)))",
+               AND (?5 IS NULL OR e.npub IS NULL OR e.npub NOT IN (SELECT value FROM json_each(?5))) \
+             LIMIT ?6)",
         )
         .and_then(|mut stmt| {
             stmt.query_row(
@@ -2277,7 +2505,8 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                     event_kind::PRIVATE_DIRECT_MESSAGE as i32,
                     event_kind::FILE_ATTACHMENT as i32,
                     chat_identifier,
-                    bans
+                    bans,
+                    UNREAD_COUNT_CAP
                 ],
                 |row| row.get(0),
             )
@@ -2365,6 +2594,55 @@ pub async fn newest_contact_message_id(chat_identifier: &str) -> Result<Option<S
     )
     .optional()
     .map_err(|e| format!("newest contact message: {e}"))
+}
+
+/// A stored event's second, `None` when this device doesn't hold it.
+pub async fn event_created_at(id: &str) -> Result<Option<u64>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row("SELECT created_at FROM events WHERE id = ?1", rusqlite::params![id], |row| row.get::<_, i64>(0))
+        .optional()
+        .map(|t| t.map(|t| t.max(0) as u64))
+        .map_err(|e| format!("event second: {e}"))
+}
+
+/// The newest contact message sent at or before `secs`, with its second.
+pub async fn contact_message_at_or_before(chat_identifier: &str, secs: u64) -> Result<Option<(String, u64)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT e.id, e.created_at FROM events e JOIN chats c ON e.chat_id = c.id \
+         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at <= ?5 \
+         ORDER BY e.created_at DESC LIMIT 1",
+        rusqlite::params![
+            chat_identifier,
+            event_kind::CHAT_MESSAGE as i32,
+            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+            event_kind::FILE_ATTACHMENT as i32,
+            secs as i64
+        ],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?.max(0) as u64)),
+    )
+    .optional()
+    .map_err(|e| format!("contact message before: {e}"))
+}
+
+/// The oldest contact message sent at or after `secs`.
+pub async fn contact_message_at_or_after(chat_identifier: &str, secs: u64) -> Result<Option<String>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    conn.query_row(
+        "SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+         WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at >= ?5 \
+         ORDER BY e.created_at ASC LIMIT 1",
+        rusqlite::params![
+            chat_identifier,
+            event_kind::CHAT_MESSAGE as i32,
+            event_kind::PRIVATE_DIRECT_MESSAGE as i32,
+            event_kind::FILE_ATTACHMENT as i32,
+            secs as i64
+        ],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| format!("contact message after: {e}"))
 }
 
 /// Drain a sync loop's pending message batch into one transaction. The shared flush for the
@@ -2769,6 +3047,27 @@ mod tests {
         let map = unread_counts().await.unwrap().get(chat).copied().unwrap_or(0);
         assert_eq!(map, 0, "read to 'new'; the empty-id row is not an unread_from marker");
         assert_eq!(unread_count_for_chat(chat).await.unwrap(), 0);
+    }
+
+    // A chat never read counts to the cap and no further, in both counts.
+    #[tokio::test]
+    async fn an_unread_count_stops_at_the_cap() {
+        let (_tmp, _guard) = init_test_db();
+        let chat = "npub1unreadcap";
+        save_message(chat, &Message { id: "first".into(), content: "x".into(), at: 1000, npub: Some("npub1sender".into()), ..Default::default() }).await.unwrap();
+        {
+            let conn = crate::db::get_write_connection_guard_static().unwrap();
+            conn.execute(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) \
+                 INSERT INTO events (id, kind, chat_id, user_id, content, tags, created_at, received_at, mine, pending, failed, npub) \
+                 SELECT 'n' || i, kind, chat_id, user_id, content, tags, created_at + i, received_at, 0, 0, 0, npub \
+                 FROM events, n WHERE id = 'first'",
+                [UNREAD_COUNT_CAP + 10],
+            )
+            .unwrap();
+        }
+        assert_eq!(unread_count_for_chat(chat).await.unwrap() as i64, UNREAD_COUNT_CAP);
+        assert_eq!(unread_counts().await.unwrap().get(chat).copied().unwrap_or(0) as i64, UNREAD_COUNT_CAP);
     }
 
     // The mark persists, moves on when its message is deleted, and a read save clears it.
@@ -3394,10 +3693,10 @@ mod tests {
             emoji: "🔥".into(), emoji_url: None,
         });
         save_message(chat, &live).await.unwrap();
-        live.preview_metadata = Some(crate::types::SiteMetadata {
+        live.preview_metadata = Some(Box::new(crate::types::SiteMetadata {
             domain: "example.com".into(), og_title: Some("Example".into()), og_description: None, og_image: None,
             og_url: None, og_type: None, title: None, description: None, favicon: None,
-        });
+        }));
         save_message(chat, &live).await.unwrap();
         live.pending = false;
         save_message(chat, &live).await.unwrap();

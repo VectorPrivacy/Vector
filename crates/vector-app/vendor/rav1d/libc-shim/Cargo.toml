@@ -1,0 +1,11 @@
+[package]
+name = "vector-rav1d-libc"
+version = "0.1.0"
+edition = "2021"
+description = "The few libc items rav1d names, for wasm32-unknown-unknown, which has no libc"
+license = "BSD-2-Clause"
+publish = false
+
+[lib]
+name = "rav1d_libc"
+path = "src/lib.rs"

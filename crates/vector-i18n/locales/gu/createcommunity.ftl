@@ -1,0 +1,50 @@
+### gu: machine-drafted, awaiting review by native speakers.
+create-community-step-name = નામ
+create-community-step-access = ઍક્સેસ
+create-community-step-invite = આમંત્રણ
+create-community-name-title = તમારી કમ્યુનિટીનું નામ રાખો
+    .lead = નામ પસંદ કરો અને ઇચ્છા હોય તો આઇકન. બંને પછીથી બદલી શકાય.
+create-community-access-title = કોણ જોડાઈ શકે?
+    .lead = આ પછીથી લોકોને આમંત્રિત કરો માંથી બદલી શકો છો.
+create-community-share-title = તમારી આમંત્રણ લિંક શેર કરો
+    .lead = તમારી કમ્યુનિટી ચાલુ થઈ ગઈ છે. તમારા લોકો જ્યાં હોય ત્યાં આ લિંક મોકલો.
+create-community-invite-title = તમારા મિત્રોને આમંત્રિત કરો
+    .lead = તમે આમંત્રિત કરો તે લોકો જ જોડાઈ શકે. હમણાં કેટલાક પસંદ કરો, અથવા પછીથી આમંત્રણ આપો.
+create-community-icon = કમ્યુનિટી આઇકન પસંદ કરો
+create-community-private = ખાનગી
+    .desc = ફક્ત સભ્યો બીજા લોકોને આમંત્રિત કરી શકે.
+create-community-public = જાહેર
+    .desc = આમંત્રણ લિંક ધરાવનાર કોઈ પણ જોડાઈ શકે. તમને તરત શેર કરવા માટે એક લિંક મળશે.
+create-community-link = આમંત્રણ લિંક
+create-community-link-enlarge = QR કોડ મોટો કરો
+create-community-link-failed = લિંક બની ન શકી. { $error }
+create-community-link-preparing = તૈયાર થાય છે
+create-community-link-retry = ફરી પ્રયાસ કરો
+create-community-link-copy = લિંક કૉપિ કરો
+create-community-link-copied = કૉપિ થઈ
+create-community-link-qr = QR બતાવો
+create-community-link-note = લોકોને આમંત્રિત કરો માં જઈને તમે ક્યારે પણ વધુ લિંક બનાવી શકો કે આ લિંક બંધ કરી શકો.
+create-community-next = આગળ
+create-community-back = પાછળ
+create-community-create = કમ્યુનિટી બનાવો
+create-community-open = કમ્યુનિટી ખોલો
+create-community-invite = આમંત્રણ આપો ({ $count })
+create-community-invite-none = આમંત્રણ આપો
+create-community-skip = હમણાં છોડો
+create-community-name-placeholder = કમ્યુનિટીનું નામ
+create-community-friends-search = મિત્રો શોધો, અથવા npub પેસ્ટ કરો
+create-community-link-making = તમારી લિંક બને છે
+create-community-link-ready = આમંત્રણ લિંક લોકોને આમંત્રિત કરો માં તૈયાર છે
+create-community-stage-creating = તમારી કમ્યુનિટી બને છે
+create-community-stage-online = તેને ઑનલાઇન કરાય છે
+create-community-stage-owner = તમને માલિક બનાવાય છે
+create-community-stage-done = લગભગ પૂરું
+create-community-failed = કમ્યુનિટી બનાવવી નિષ્ફળ
+create-community-avatar-failed = કમ્યુનિટી બની, પણ અવતાર અપલોડ નિષ્ફળ રહ્યું
+create-community-inviting = આમંત્રણ મોકલાય છે: { $done } / { $total }
+create-community-invites-failed = આમંત્રણ નિષ્ફળ
+create-community-invites-sent = આમંત્રણ મોકલાયાં
+create-community-invites-some-failed = { $count ->
+    [one] { $count } આમંત્રણ મોકલી ન શકાયું
+   *[other] { $count } આમંત્રણ મોકલી ન શકાયાં
+}

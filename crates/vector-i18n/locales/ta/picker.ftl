@@ -1,0 +1,25 @@
+### ta: machine-drafted, awaiting review by native speakers.
+picker-emoji = எமோஜி
+picker-search-results = தேடல் முடிவுகள்
+picker-recently-used = சமீபத்தில் பயன்படுத்தியவை
+picker-emojis = எமோஜிகள்
+picker-search-emojis = எமோஜிகளைத் தேடு...
+picker-search-gifs = GIF-களைத் தேடு...
+picker-search-kaomoji = கவோமோஜியைத் தேடு...
+picker-rail-recents = சமீபத்தில் பயன்படுத்தியவை
+picker-rail-all = அனைத்து எமோஜிகள்
+picker-create-pack = புதிய தொகுப்பை உருவாக்கு
+picker-edit-pack = தொகுப்பைத் திருத்து
+picker-gifs-no-trending = பிரபலமான GIF-கள் எதுவும் இல்லை
+picker-gifs-none = "{ $query }" க்கு GIF-கள் இல்லை
+picker-gifs-failed = GIF-களை ஏற்ற முடியவில்லை
+picker-gifs-search-failed = தேடல் தோல்வி
+picker-kaomoji-none = “{ $query }” க்கு கவோமோஜி இல்லை
+picker-pack-revoked-1 = இந்தத் தொகுப்பை உருவாக்கியவர் நீக்கிவிட்டார்.
+picker-pack-revoked-2 = இந்தத் தொகுப்பு அதன் உருவாக்குநரால் நீக்கப்பட்டது.
+picker-pack-revoked-3 = இந்தத் தொகுப்பை அதன் உருவாக்குநர் நிறுத்திவிட்டார்.
+picker-pack-missing-1 = இந்தத் தொகுப்பு இனி கிடைக்காது.
+picker-pack-missing-2 = இந்தத் தொகுப்பு மறைந்துவிட்டது போல் தெரிகிறது.
+picker-pack-missing-3 = இந்தத் தொகுப்பை இனி கண்டுபிடிக்க முடியவில்லை.
+picker-pack-dead-note = பழைய செய்திகளில் அதன் எமோஜிகள் தொடர்ந்து காட்டப்படும்.
+picker-pack-remove = தொகுப்பை நீக்கு

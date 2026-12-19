@@ -1,0 +1,23 @@
+### vi: machine-drafted, awaiting review by native speakers.
+channel-create = Tạo kênh
+channel-create-category = Tạo danh mục
+channel-duplicate = Nhân bản kênh
+channel-duplicate-category = Nhân bản danh mục
+channel-duplicate-of = từ { $name }
+channel-create-in = trong { $name }
+channel-creating = Đang tạo…
+channel-duplicating = Đang nhân bản…
+channel-type = Loại kênh
+channel-type-text = Văn bản
+    .desc = Tin nhắn, ảnh và tệp
+channel-type-voice = Thoại
+    .desc = Trò chuyện qua thoại và video
+channel-name = Tên kênh
+channel-category-name = Tên danh mục
+channel-duplicate-note = Cùng cài đặt và quyền, lịch sử mới hoàn toàn.
+channel-private = Kênh riêng tư
+channel-private-text = Chỉ thành viên và vai trò bạn cho phép mới thấy được.
+channel-private-voice = Chỉ thành viên và vai trò bạn cho phép mới vào được.
+channel-placeholder-category = Danh mục mới
+channel-placeholder-voice = Phòng chờ
+channel-placeholder-text = kenh-moi

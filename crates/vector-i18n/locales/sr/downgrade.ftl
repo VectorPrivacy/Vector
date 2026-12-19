@@ -1,0 +1,9 @@
+version-preview = v{ $version } Преглед { $number }
+downgrade-newer = Новија верзија
+downgrade-title = Vector не може да отвори овај налог
+downgrade-text = Твоји подаци су последњи пут коришћени у новијој верзији Vector-а. Отварање у овој старијој верзији оштетило би историју твојих порука.
+downgrade-this-build = Ова верзија
+downgrade-data-needs = Твојим подацима треба
+downgrade-safe = Ништа није изгубљено. Твоје поруке су неоштећене и поново ће се отворити у новијој верзији.
+downgrade-get-latest = Преузми најновију верзију
+downgrade-quit = Затвори Vector

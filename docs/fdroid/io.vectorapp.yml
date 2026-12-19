@@ -62,11 +62,33 @@ Builds:
       - scripts/fdroid-build.sh build
     ndk: 29.0.14206865
 
+  - versionName: 0.6.0
+    versionCode: 60099
+    commit: v0.6.0
+    subdir: crates/vector-app/android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends rustup cmake make clang libclang-dev
+        pkg-config nasm
+    output: build/outputs/apk/release/app-release-unsigned.apk
+    scandelete:
+      - web/whisper
+    prebuild:
+      - cd ../../../..
+      - crates/vector-app/scripts/fdroid-build.sh prepare
+    build:
+      - cd ../../../..
+      - export PATH="$HOME/.cargo/bin:$PATH"
+      - export ANDROID_HOME=$$SDK$$
+      - export NDK_HOME=$$NDK$$
+      - crates/vector-app/scripts/fdroid-build.sh build
+    ndk: 29.0.14206865
+
 AllowedAPKSigningKeys: 89bc6c8f6188d26e8a650acbcebd30be72705a05c384651ddb05f9affc06461d
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+(-fdroid)?$
 UpdateCheckData: 
-  src-tauri/gen/android/app/version.properties|versionCode=(\d+)|.|versionName=(.*)
-CurrentVersion: 0.4.4
-CurrentVersionCode: 40499
+  crates/vector-app/android/app/version.properties|versionCode=(\d+)|.|versionName=(.*)
+CurrentVersion: 0.6.0
+CurrentVersionCode: 60099

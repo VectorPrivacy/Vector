@@ -243,6 +243,7 @@ pub use vector_core::{
 
 /// Custom emoji packs (NIP-30 / NIP-51) and the emoji a send can tag.
 pub use vector_core::emoji_packs::{EmojiPack, PackEmoji, SendableEmoji};
+pub use vector_core::presence::{Activity, Manual as PresenceStatus, St, View as PresenceView};
 
 /// What a [`Community::contain_raid`] call actually accomplished.
 pub use vector_core::community::v2::service::ContainmentReport;
@@ -269,6 +270,8 @@ use nostr_sdk::prelude::{FromBech32 as _, ToBech32 as _};
 mod commands;
 pub use commands::{CommandBuilder, CommandCtx, DISCOVERY_RELAYS};
 
+pub mod forum;
+
 mod manage;
 pub use manage::{
     AuditAction, AuditEntry, AuditLog, AuditTarget, Category, CategoryInfo, ChangeKind, ChannelInfo, CommunityChange,
@@ -279,6 +282,9 @@ pub use manage::{
 pub use vector_core::community::roles::OverwriteTarget;
 
 pub mod policy;
+
+pub mod ui;
+pub use ui::Interaction;
 
 #[cfg(feature = "xdc")]
 pub mod xdc;
@@ -658,6 +664,8 @@ impl VectorBot {
     /// the slash-command manifest so pickers can discover it. The DM catch-up is `listen`'s own,
     /// behind a live subscription: an invite it finds reaches the policy as it's parked.
     async fn prepare_listen(&self, _handler: &dyn InboundEventHandler) {
+        // A running bot heartbeats, so a crashed one reads offline on its own.
+        vector_core::presence::start(vector_core::presence::Device::Bot);
         #[cfg(feature = "xdc")]
         self.xdc_router().rescan_parked(self.clone()).await;
         self.process_pending_invites().await;
@@ -802,6 +810,21 @@ impl VectorBot {
         self.core.download_attachment_from(attachment, author_npub).await
     }
 
+    /// Download a file a member attached to a form and decrypt it, refusing anything over the
+    /// size a form takes.
+    ///
+    /// ```no_run
+    /// # async fn ex(bot: vector_sdk::VectorBot, ix: vector_sdk::ui::Interaction) {
+    /// for file in ix.files("cv") {
+    ///     let bytes = bot.download_file(file).await;
+    /// }
+    /// # }
+    /// ```
+    pub async fn download_file(&self, file: &crate::ui::FileRef) -> Result<Vec<u8>> {
+        let cap = vector_core::components::MAX_FORM_FILE_BYTES as usize + 64;
+        self.core.download_attachment_within(&file.attachment(), None, cap).await.map_err(|e| VectorError::Other(e.to_string()))
+    }
+
     /// Upload a local image (avatar, banner, …) to Blossom and return its public URL. Unlike
     /// [`send_file`](Channel::send_file)'s encrypted attachments, this is uploaded in the clear so
     /// other clients can fetch it directly — pass the URL to [`update_profile`](Self::update_profile).
@@ -822,7 +845,55 @@ impl VectorBot {
 
     /// Disconnect from relays and close the local database.
     pub async fn logout(&self) {
+        vector_core::presence::shutdown().await;
         self.core.logout().await
+    }
+
+    // ---- presence ----
+
+    /// Set this bot's live status: Online by default while it runs. `Invisible` hides it.
+    pub fn set_presence(&self, status: PresenceStatus) -> Result<()> {
+        vector_core::presence::set_status(status, None).map_err(VectorError::Other)
+    }
+
+    /// What this bot is doing, shown under its name to those it grants: a game, or a track with
+    /// a live progress bar. `None` clears it.
+    pub fn set_activity(&self, activity: Option<Activity>) {
+        match activity {
+            Some(a @ Activity::Listening { .. }) => vector_core::presence::set_listening(Some(a)),
+            Some(a) => vector_core::presence::set_playing(Some(vector_core::presence::publish::Playing {
+                activity: a,
+                topic: None,
+                app_id: "bot".into(),
+            })),
+            None => {
+                vector_core::presence::set_playing(None);
+                vector_core::presence::set_listening(None);
+            }
+        }
+    }
+
+    /// Let `npub` see this bot's presence. Contacts are granted once they show they run Vector;
+    /// this grants now, as a person allowing a bot would.
+    pub fn grant_presence(&self, npub: &str) {
+        vector_core::presence::grant_now(npub);
+    }
+
+    /// Follow these people's presence live. Replaces the previous set.
+    pub fn watch_presence(&self, npubs: &[&str]) {
+        let all: Vec<String> = npubs.iter().map(|n| n.to_string()).collect();
+        vector_core::presence::watch(Vec::new(), all);
+    }
+
+    /// Someone's presence as this bot last heard it. `Unknown` without their grant, never offline.
+    pub fn presence(&self, npub: &str) -> PresenceView {
+        vector_core::presence::view(npub)
+    }
+
+    /// A token that lets another process (a scrobbler, a game server) publish this bot's
+    /// activities without its nsec. It never makes the bot look online.
+    pub fn presence_delegate(&self) -> Result<String> {
+        vector_core::presence::delegate_token().ok_or_else(|| VectorError::Other("presence isn't ready yet".into()))
     }
 }
 
@@ -1100,6 +1171,8 @@ impl VectorBotBuilder {
     pub async fn build(self) -> Result<VectorBot> {
         // No connection before this account's network is loaded.
         vector_core::transport::strict_boot();
+        // Before any Community loads, so its address list includes this bot's interaction address.
+        vector_core::components::bot::enable();
         #[cfg(feature = "tor")]
         let wants_tor = self.tor;
         #[cfg(not(feature = "tor"))]
@@ -1466,16 +1539,21 @@ impl Channel {
     /// ```
     pub async fn post(&self, text: &str, opts: PostOptions) -> Result<String> {
         match self.kind {
-            ChannelKind::Dm => {
-                if opts.expires_in_secs.is_some() {
-                    return Err(Error::Other("DMs have no per-message expiry".into()));
-                }
-                match opts.reply_to.as_deref() {
-                    Some(parent) => self.reply(parent, text).await,
-                    None => self.send(text).await,
-                }
-            }
+            ChannelKind::Dm => self.core.post_dm(&self.id, text, &opts).await.map(|r| r.event_id.unwrap_or(r.pending_id)),
             ChannelKind::Community => self.core.post_community_message(&self.id, text, &opts).await,
+        }
+    }
+
+    /// Replace one of this bot's messages in place: its text and its embeds and components
+    /// (`None` removes them), with no "(edited)" mark. Only the newest version is kept.
+    pub async fn update(&self, message_id: &str, text: &str, ui: Option<&ui::Components>) -> Result<()> {
+        let wire = match ui.filter(|u| !u.is_empty()) {
+            Some(u) => Some(ui::Wire::encode(u).map_err(Error::Other)?),
+            None => None,
+        };
+        match self.kind {
+            ChannelKind::Dm => self.core.update_dm(&self.id, message_id, text, wire.as_ref()).await.map(|_| ()),
+            ChannelKind::Community => self.core.update_community_message(&self.id, message_id, text, wire.as_ref()).await,
         }
     }
 
@@ -2283,6 +2361,11 @@ where
         self.dispatch(chat_id, msg, !msg.attachments.is_empty(), true);
     }
 
+    // A message-only bot answers private commands; any other interaction is refused at once.
+    fn on_interaction(&self, received: vector_core::components::bot::Received) {
+        let _ = self.bot.try_private_command(Interaction::new(received));
+    }
+
     fn on_community_invite(&self, community_id: &str) {
         // Apply the bot's InvitePolicy — auto-accept (public / whitelisted inviter) or leave parked.
         let bot = self.bot.clone();
@@ -2418,6 +2501,10 @@ pub enum BotEvent {
     /// said so (unix seconds): a catch-up can deliver a player's signals out of
     /// order, so the latest `at` per player is their state.
     XdcPresence { chat_id: String, topic: String, npub: String, online: bool, at: u64 },
+    /// A member clicked a button, chose in a select, submitted a modal or ran a private command
+    /// of this bot's. It passed every check (the component exists and is enabled, the values are
+    /// ones it offers, the member isn't banned or over the rate limit); answer it. See [`ui`].
+    Interaction(Interaction),
 }
 
 /// Adapts a user `on_event` closure into an [`InboundEventHandler`], mapping every hook to a [`BotEvent`].
@@ -2586,6 +2673,11 @@ where
     }
     fn on_subscription_ready(&self, communities: usize) {
         self.emit(BotEvent::Ready { communities });
+    }
+    fn on_interaction(&self, received: vector_core::components::bot::Received) {
+        if let Some(ix) = self.bot.try_private_command(Interaction::new(received)) {
+            self.emit(BotEvent::Interaction(ix));
+        }
     }
     fn on_webxdc_signal(&self, contact: &str, npub: &str, topic: &str, node_addr: Option<&str>, event_id: &str, created_at: u64) {
         self.xdc_presence(contact, npub, topic, node_addr, event_id, created_at);

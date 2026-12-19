@@ -1,0 +1,134 @@
+### ko: machine-drafted, awaiting review by native speakers.
+
+call-calling = 전화 거는 중…
+call-incoming = 수신 전화
+call-incoming-video = 수신 영상 통화
+call-connecting = 연결 중…
+call-peer-away = 상대방이 돌아오기를 기다리는 중…
+call-reconnecting = 다시 연결하는 중…
+call-status-muted = { $status } · 음소거됨
+
+call-ended = 통화 종료
+call-ended-declined = 거절됨
+call-ended-busy = 통화 중
+call-ended-no-answer = 응답 없음
+call-ended-missed = 부재중 전화
+call-ended-connect-failed = 연결하지 못했어요
+call-ended-disconnected = 연결이 끊어졌어요
+call-ended-audio-failed = 마이크를 사용할 수 없어요
+call-ended-send-failed = 릴레이에 연결하지 못했어요
+call-ended-elsewhere = 다른 기기에서 받았어요
+
+call-mic-off = 마이크 접근이 꺼져 있어요
+call-mic-denied-muted = 음소거 상태예요: Vector가 마이크에 접근할 수 없어요.
+call-no-video = 상대방이 이 기기의 영상을 받을 수 없어요
+call-camera-failed = 카메라를 열지 못했어요
+call-screen-failed = 화면을 공유하지 못했어요
+call-not-in-call = 통화 중이 아니에요
+
+call-mic-access-title = 마이크 접근
+call-mic-access-text-macos = Vector가 마이크에 접근할 수 없어요. 시스템 설정 → 개인정보 보호 및 보안 → 마이크에서 허용한 뒤 다시 시도하세요.
+call-mic-access-text-windows = Vector가 마이크에 접근할 수 없어요. 설정 → 개인 정보 → 마이크에서 허용한 뒤 다시 시도하세요.
+call-mic-access-text-other = Vector가 마이크에 접근할 수 없어요. 기기의 앱 설정에서 허용한 뒤 다시 시도하세요.
+call-mic-open-settings = 설정 열기
+call-mute = 마이크 음소거
+call-unmute = 마이크 음소거 해제
+call-hang-up = 통화 종료
+call-sound-earpiece = 소리: 수화기
+call-sound-headset = 소리: 헤드셋
+call-sound-speaker = 소리: 스피커
+call-sound-bluetooth = 소리: 블루투스
+call-route-unavailable = 지금은 사용할 수 없어요
+call-accept = 수락
+call-decline = 거절
+call-open-channel = 채널 열기
+call-their-volume = 상대방 볼륨
+
+call-quality-excellent = 매우 좋음
+call-quality-good = 좋음
+call-quality-fair = 보통
+call-quality-poor = 나쁨
+
+call-your-voice = 내 목소리
+call-processing = 음성 처리
+call-auto-gain = 자동 게인
+call-echo-cancel = 에코 제거
+call-noise-suppress = 노이즈 억제
+call-connection = 연결
+call-quality = 품질
+call-measuring = 측정 중…
+call-delay = 지연
+call-delay-ms = { $ms } ms
+call-via-relay = 릴레이 경유
+call-direct = 직접
+call-lost = 손실된 오디오
+    .tip = 오디오가 늦거나 누락되어 말하는 쪽이 채워 넣어야 했던 구간
+call-lost-none = 없음
+call-lost-under-one = 1% 미만
+call-bitrate = 비트레이트
+    .tip = 내 목소리가 사용하는 데이터 양이에요. 연결이 깨끗하면 올라가고 패킷이 손실되면 내려가요
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = 낮춤, 네트워크에서 패킷이 손실되고 있어요
+call-bitrate-full = 최고 품질
+
+call-graph-measuring = 연결을 측정하는 중…
+call-graph-delay = 지연, 최대 { $ms } ms
+call-graph-lost = 손실된 오디오
+call-graph-now = 지금
+call-graph-ago = { $seconds }초 전
+call-graph-lost-none = 손실 없음
+call-graph-lost-under-one = 손실 1% 미만
+call-graph-lost-percent = { $percent }% 손실
+
+call-camera-off = 카메라 끄기
+call-camera-on = 카메라 켜기
+call-screen-stop = 화면 공유 중지
+call-screen-share = 화면 공유
+call-waiting-camera = 상대방 카메라를 기다리는 중…
+call-waiting-screen = 상대방 화면을 기다리는 중…
+call-fill-window = 창 가득 채우기
+call-fill-with-camera = 상대방 카메라로 창 채우기
+call-sharing-screen = { $name } 님이 화면을 공유 중이에요
+call-their-camera-off = 상대방 카메라가 꺼져 있어요
+call-restore = 통화 창으로 돌아가기 (Esc)
+call-swap = 바꾸기
+
+call-camera-quality = 카메라 품질
+call-screen-quality = 화면 공유 품질
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = 프레임 속도
+call-adaptive = 자동
+call-fps = { $fps } fps
+call-rung-low = 낮음
+call-rung-medium = 중간
+call-rung-high = 높음
+call-rung-best = 최고
+call-rung-ultra = 울트라
+call-window = 창
+call-window-change = 변경…
+call-sound = 소리
+call-sound-sharing = 공유 중
+call-sound-not-shared = 공유 안 함
+call-sound-permission = 시스템 권한 필요
+call-sound-unavailable = 이 창에서는 지원하지 않아요
+call-their-camera = 상대방 카메라
+call-their-screen = 상대방 화면
+
+call-share-unavailable = 이 시스템에서는 화면 공유를 사용할 수 없어요
+call-share-entire-screen = 전체 화면
+call-share-screen = 화면 { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = 화면을 찾을 수 없어요
+call-share-window-closed = 창이 닫혔어요
+call-share-pixel-format = 이 화면의 픽셀 형식은 지원되지 않아요
+call-in-progress = 통화가 진행 중이에요
+
+call-camera-blocked = 시스템 개인정보 설정에서 카메라 접근이 차단되어 있어요
+call-camera-silent = 카메라가 응답하지 않았어요
+call-camera-open-failed = 카메라를 열지 못했어요
+call-share-looking = 화면과 창을 찾는 중…
+call-share-screens = 화면
+call-share-windows = 창
+call-share-something-else = 다른 것 공유
+call-share-button = 공유

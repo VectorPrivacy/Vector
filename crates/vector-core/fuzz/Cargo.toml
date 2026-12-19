@@ -1,0 +1,33 @@
+[package]
+name = "vector-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+vector-core = { path = ".." }
+
+[[bin]]
+name = "components_wire"
+path = "fuzz_targets/components_wire.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "components_json"
+path = "fuzz_targets/components_json.rs"
+test = false
+doc = false
+
+[workspace]
+
+[patch.crates-io]
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+saturating-time = { path = "../../vendor/saturating-time" }

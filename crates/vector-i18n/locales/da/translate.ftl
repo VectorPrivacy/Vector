@@ -1,0 +1,47 @@
+msg-translate = Oversæt
+msg-translate-hide = Skjul oversættelse
+
+bio-translate = Oversæt
+bio-translate-tip = Oversæt denne bio på denne enhed
+status-translate-tip = Oversæt denne status på denne enhed
+
+translate-working = Oversætter…
+translate-from-tip = Oversat fra { $language }. Klik for at se originalen.
+translate-back-tip = Vis oversættelsen til { $language }
+translate-get = Hent { $language } · { $size }
+translate-get-detect = Hent sprogregistreringen · { $size }
+translate-get-tip = Downloades én gang og gemmes på denne enhed. Beskeder, du oversætter, forlader den aldrig.
+translate-downloading = Downloader { $language } ({ $size })… { $percent } %
+translate-downloading-detect = Downloader sprogregistreringen… { $percent } %
+translate-same = Allerede på { $language }
+translate-unknown = Sproget blev ikke genkendt
+translate-unsupported = Kan ikke oversætte { $language } endnu
+translate-no-translation = Ingen oversættelse fundet
+translate-no-translation-tip = Læst som { $language }, men modellerne kunne ikke få hold på den. Det kan være ordspil eller en tastefejl.
+translate-failed-short = Kunne ikke oversætte
+translate-failed = Kunne ikke oversætte: { $error }
+translate-download-failed = Kunne ikke downloade: { $error }
+translate-retry = Prøv igen
+translate-unsaved = Oversættelse er ikke tilgængelig på denne enhed
+translate-mismatch = Den downloadede fil var ikke den forventede
+
+settings-translate-intro = Beskeder oversættes på denne enhed: intet, du oversætter, sendes nogen steder hen. Hvert sprog downloades én gang.
+settings-translate-into = Oversæt beskeder til
+settings-translate-engine = Motor
+settings-translate-engine-firefox = Firefox Translations
+settings-translate-engine-firefox-detail = Hurtig og let, ca. { $size } pr. sprog. Lavet af Mozilla til Firefox.
+settings-translate-recommended = Anbefalet
+settings-translate-languages = Downloadede sprog
+settings-translate-none = Ingen endnu. Oversæt en besked, eller tilføj et sprog her.
+settings-translate-ready = Klar · { $size }
+settings-translate-remove = Fjern
+settings-translate-add = Tilføj et sprog
+settings-translate-add-detail = { $language } · { $size }
+settings-translate-choose = Vælg et sprog
+settings-translate-engine-hy = Hy-MT3
+settings-translate-engine-hy-detail = Bedre oversættelser på 102 sprog, lidt langsommere. Én download på { $size }, lavet af Tencent.
+settings-translate-hy-slower = Virker på denne enhed, men langsomt.
+settings-translate-hy-too-slow = Denne enhed er for langsom til den.
+settings-translate-hy-get = Hent · { $size }
+settings-translate-hy-downloading = Downloader… { $percent } %
+settings-translate-hy-measuring = Tjekker denne enheds hastighed…

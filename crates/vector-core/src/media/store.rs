@@ -221,13 +221,19 @@ fn record_row(file: String, keep: Keep) -> Result<bool, String> {
 pub async fn keep_sealed(plain: &[u8], hash: [u8; 32], mime: &str, origin: Origin) -> Result<(), String> {
     let params = crate::crypto::generate_encryption_params();
     let blob = crate::crypto::encrypt_data(plain, &params)?;
-    let name = fresh_name();
-    let path = dir()?.join(&name);
-    crate::webfiles::write(&path, &blob).await?;
-    let keep = Keep {
+    keep_bytes(&blob, Keep {
         hash, key: params.key.clone(), nonce: params.nonce.clone(), blob_sha256: crate::crypto::sha256_hex(&blob),
         pt_len: plain.len() as u64, mime: mime.to_string(), origin,
-    };
+    })
+    .await
+}
+
+/// Keep a blob already sealed under `keep`'s parameters on the web: a sent file's upload.
+#[cfg(target_arch = "wasm32")]
+pub async fn keep_bytes(blob: &[u8], keep: Keep) -> Result<(), String> {
+    let path = dir()?.join(fresh_name());
+    crate::webfiles::write(&path, blob).await?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
     match record_row(name, keep) {
         Ok(true) => Ok(()),
         other => {
@@ -289,6 +295,17 @@ pub fn forget_where(matches: impl Fn(&str) -> bool) -> Vec<[u8; 32]> {
     let gone: Vec<[u8; 32]> = rows.into_iter().filter(|(_, mime)| matches(mime)).map(|(h, _)| h).collect();
     for hash in &gone {
         forget(hash);
+    }
+    gone
+}
+
+/// Forget every kept file whose type `matches`; returns the hashes forgotten.
+#[cfg(target_arch = "wasm32")]
+pub async fn forget_where(matches: impl Fn(&str) -> bool) -> Vec<[u8; 32]> {
+    let rows = media_store::totals_by_hash().unwrap_or_default();
+    let gone: Vec<[u8; 32]> = rows.into_iter().filter(|(_, mime)| matches(mime)).map(|(h, _)| h).collect();
+    for hash in &gone {
+        forget(hash).await;
     }
     gone
 }
@@ -416,6 +433,12 @@ pub(crate) fn read_exact_at(file: &std::fs::File, mut buf: &mut [u8], mut offset
     Ok(())
 }
 
+/// Browser files have no positional read in std; the browser build reads through `webfiles`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read_exact_at(_file: &std::fs::File, _buf: &mut [u8], _offset: u64) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 /// Check every row against its file. A file missing once is marked; missing twice, its row
 /// goes, since some rows hold the only key there is. Returns the hashes no longer kept.
 #[cfg(not(target_arch = "wasm32"))]
@@ -520,6 +543,83 @@ mod tests {
 
         let on_disk: Vec<Vec<u8>> = std::fs::read_dir(dir().unwrap()).unwrap().flatten().map(|e| std::fs::read(e.path()).unwrap()).collect();
         assert_eq!(on_disk, vec![blob], "the store holds the blob, nothing else");
+    }
+
+    fn attachment_of(params: &crate::crypto::EncryptionParams) -> crate::types::Attachment {
+        crate::types::Attachment { key: params.key.clone(), nonce: params.nonce.clone(), extension: "mp4".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_downloaded_part_is_kept_without_being_read_into_memory() {
+        let (_tmp, _guard) = init_test_db();
+        let (plain, blob, params) = sealed(3 * (1 << 20) + 17);
+        let part = dir().unwrap().with_file_name("a.part");
+        std::fs::write(&part, &blob).unwrap();
+        let kept = crate::resume::keep_part(&part, "https://x/blob", &attachment_of(&params)).unwrap();
+        assert_eq!((kept.len, kept.hash), (plain.len() as u64, crate::simd::hex::hex_to_bytes_32(&crate::crypto::sha256_hex(&plain))));
+        assert!(!part.exists() && holds(&kept.hash));
+        let src = crate::media::open(&kept.hash).expect("kept");
+        assert_eq!(crate::media::read_all(&*src).unwrap(), plain);
+    }
+
+    #[test]
+    fn a_part_that_fails_its_tag_is_not_kept() {
+        let (_tmp, _guard) = init_test_db();
+        let (_, mut blob, params) = sealed(5000);
+        blob[100] ^= 1;
+        let part = dir().unwrap().with_file_name("b.part");
+        std::fs::write(&part, &blob).unwrap();
+        assert!(crate::resume::keep_part(&part, "https://x/blob", &attachment_of(&params)).is_err());
+        assert!(kept_files().0 == 0);
+    }
+
+    #[test]
+    fn a_plaintext_part_is_sealed_into_the_store() {
+        let (_tmp, _guard) = init_test_db();
+        let plain: Vec<u8> = (0..70_000).map(|i| (i % 253) as u8).collect();
+        let hash = crate::crypto::sha256_hex(&plain);
+        let part = dir().unwrap().with_file_name("c.part");
+        std::fs::write(&part, &plain).unwrap();
+        let att = crate::types::Attachment { original_hash: Some(hash.clone()), extension: "bin".into(), ..Default::default() };
+        let kept = crate::resume::keep_part(&part, &format!("https://x/{hash}"), &att).unwrap();
+        let src = crate::media::open(&kept.hash).expect("kept");
+        assert_eq!(crate::media::read_all(&*src).unwrap(), plain);
+        let files: Vec<_> = std::fs::read_dir(dir().unwrap()).unwrap().flatten().collect();
+        assert_eq!(files.len(), 1);
+        assert_ne!(std::fs::read(files[0].path()).unwrap()[..64], plain[..64], "ciphertext on disk");
+    }
+
+    /// `BIG_MB=3000 cargo test -p vector-core --release rss_of_keeping -- --ignored --nocapture`
+    /// with `BIG_OLD=1` for the old whole-buffer path.
+    #[test]
+    #[ignore]
+    fn rss_of_keeping_a_big_download() {
+        let mb: u64 = std::env::var("BIG_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
+        let (_tmp, _guard) = init_test_db();
+        let base = dir().unwrap().with_file_name("big");
+        let (plain_path, part) = (base.with_extension("plain"), base.with_extension("part"));
+        {
+            use std::io::Write;
+            let mut f = std::io::BufWriter::new(std::fs::File::create(&plain_path).unwrap());
+            let chunk: Vec<u8> = (0..(1 << 20)).map(|i| (i * 7 % 251) as u8).collect();
+            for _ in 0..mb { f.write_all(&chunk).unwrap(); }
+        }
+        let params = crate::crypto::generate_encryption_params();
+        crate::crypto::stream::encrypt_file(&plain_path, &part, &params.key, &params.nonce).unwrap();
+        let _ = std::fs::remove_file(&plain_path);
+        let rss = || std::fs::read_to_string("/proc/self/status").unwrap().lines()
+            .find(|l| l.starts_with("VmHWM")).map(str::to_string).unwrap_or_default();
+        println!("before: {}", rss());
+        let t = std::time::Instant::now();
+        let att = attachment_of(&params);
+        if std::env::var("BIG_OLD").is_ok() {
+            let plain = crate::resume::open_part(&part, "https://x/blob", &att).unwrap();
+            let hash = crate::simd::hex::hex_to_bytes_32(&crate::crypto::sha256_hex(&plain));
+            keep_sealed(&plain, hash, "video/mp4", Origin::Sealed).unwrap();
+        } else {
+            crate::resume::keep_part(&part, "https://x/blob", &att).unwrap();
+        }
+        println!("{mb} MiB kept in {:?}; after: {}", t.elapsed(), rss());
     }
 
     #[test]

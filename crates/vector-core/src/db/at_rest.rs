@@ -171,10 +171,7 @@ pub fn disable(
 
     // The biometric wrap holds the PRE-migration derived key — drop it in the
     // SAME transaction so no crash window can leave a stale wrap behind.
-    tx.execute(
-        "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-        [],
-    ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
+    super::settings::write_wrap_in_tx(&tx, None, None)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -332,20 +329,7 @@ pub fn enable(
     // is the account's sole credential, so it must land atomically with the
     // flags that lock the store to it. Otherwise drop any stale wrap (it
     // holds a pre-migration key) in the same transaction.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, Some(security_type), biometric_wrap)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -600,7 +584,7 @@ mod xform_tests {
              CREATE TABLE community_policies (community_id TEXT, policy_id TEXT, bytes TEXT, hash TEXT, enabled INTEGER, updated_at INTEGER);
              CREATE TABLE community_pins (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
              CREATE TABLE community_writers (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
-             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT);
+             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT, stream TEXT);
              CREATE TABLE media_store (hash TEXT PRIMARY KEY, key TEXT, nonce TEXT);
              CREATE TABLE events (preview_metadata TEXT);
              CREATE TABLE nip17_wrap_keys (rumor_json TEXT);
@@ -608,7 +592,11 @@ mod xform_tests {
              CREATE TABLE community_held_wraps (wrap_id TEXT PRIMARY KEY, wrap TEXT);
              CREATE TABLE community_control_wraps (wrap_id BLOB PRIMARY KEY, wrap BLOB);
              CREATE TABLE community_audit_local (id TEXT PRIMARY KEY, entry TEXT);
-             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);",
+             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);
+             CREATE TABLE xdc_updates (body TEXT);
+             CREATE TABLE xdc_instances (summary TEXT, document TEXT);
+             CREATE TABLE threads (title TEXT);
+             CREATE TABLE thread_states (title TEXT);",
         ).unwrap();
     }
 
@@ -913,9 +901,11 @@ mod xform_tests {
 /// table. Enable depends on this list alone (plaintext carries nothing to find it by); rekey and
 /// disable are also backed by `sweep_residue_in_tx`, which catches a column missing here by its tag.
 const SWEEP: &[(&str, &[&str])] = &[
-    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta"]),
+    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta", "stream"]),
     ("media_store", &["key", "nonce"]),
     ("events", &["preview_metadata"]),
+    ("threads", &["title"]),
+    ("thread_states", &["title"]),
     ("nip17_wrap_keys", &["rumor_json"]),
     ("communities", &[
         "server_root_key", "name", "relays", "description", "icon", "banner", "banlist",
@@ -942,6 +932,8 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("community_control_wraps", &["wrap"]),
     ("community_audit_local", &["entry"]),
     ("dm_held_wallpapers", &["payload"]),
+    ("xdc_updates", &["body"]),
+    ("xdc_instances", &["summary", "document"]),
 ];
 
 fn sweep_columns_in_tx(
@@ -1558,20 +1550,7 @@ fn rekey_tx(
 
     // The wrap always moves with the key it protects, inside this transaction, so a crash can
     // never leave a wrap that holds a key the store no longer uses.
-    match wrap {
-        Wrap::Set(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        Wrap::Drop => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, security_type, match wrap { Wrap::Set(w) => Some(w), Wrap::Drop => None })?;
     if wipe {
         // The free pages still hold the old ciphertext; the post-sync maintenance pass
         // vacuums once this mark is gone.

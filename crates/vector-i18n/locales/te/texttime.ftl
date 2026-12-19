@@ -1,0 +1,64 @@
+### te: machine-drafted, awaiting review by native speakers.
+
+time-relative-now = ఇప్పుడు
+time-in-seconds = { $count ->
+    [one] { $count } సెకనులో
+   *[other] { $count } సెకన్లలో
+}
+time-in-minutes = { $count ->
+    [one] { $count } నిమిషంలో
+   *[other] { $count } నిమిషాలలో
+}
+time-in-hours = { $count ->
+    [one] { $count } గంటలో
+   *[other] { $count } గంటలలో
+}
+time-in-days = { $count ->
+    [one] { $count } రోజులో
+   *[other] { $count } రోజులలో
+}
+time-in-months = { $count ->
+    [one] { $count } నెలలో
+   *[other] { $count } నెలలలో
+}
+time-in-years = { $count ->
+    [one] { $count } సంవత్సరంలో
+   *[other] { $count } సంవత్సరాలలో
+}
+time-ago-seconds = { $count ->
+    [one] { $count } సెకను క్రితం
+   *[other] { $count } సెకన్ల క్రితం
+}
+time-ago-minutes = { $count ->
+    [one] { $count } నిమిషం క్రితం
+   *[other] { $count } నిమిషాల క్రితం
+}
+time-ago-hours = { $count ->
+    [one] { $count } గంట క్రితం
+   *[other] { $count } గంటల క్రితం
+}
+time-ago-days = { $count ->
+    [one] { $count } రోజు క్రితం
+   *[other] { $count } రోజుల క్రితం
+}
+time-ago-months = { $count ->
+    [one] { $count } నెల క్రితం
+   *[other] { $count } నెలల క్రితం
+}
+time-ago-years = { $count ->
+    [one] { $count } సంవత్సరం క్రితం
+   *[other] { $count } సంవత్సరాల క్రితం
+}
+
+time-date-at = { $date }, { $time }
+time-date-at-zone = { $date }, { $time } { $zone }
+
+time-picker-title = సమయం
+time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” లేదా “in 2 hours” ప్రయత్నించండి
+time-style-countdown = కౌంట్‌డౌన్
+time-style-since = గడిచిన సమయం
+time-style-time = సమయం
+time-style-date = తేదీ
+time-style-date-time = తేదీ, సమయం
+time-suggest-countdown = కౌంట్‌డౌన్‌గా చేయండి: { $when }
+time-suggest-local = అందరి సమయంలో చూపండి: { $when }

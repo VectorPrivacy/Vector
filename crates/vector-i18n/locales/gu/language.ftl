@@ -1,0 +1,25 @@
+### gu: machine-drafted, awaiting review by native speakers.
+language-name = ગુજરાતી
+language-name-english = Gujarati
+language-built-in = સાથે જ સામેલ
+language-detail = { $name } · { $coverage }% · { $size }
+language-detail-installed = { $name } · { $coverage }%
+language-detail-unnamed = { $coverage }% · { $size }
+language-detail-coverage = { $coverage }%
+language-checking = ભાષાઓ શોધી રહ્યા છીએ…
+language-check-failed = ભાષાઓની યાદી લોડ ન થઈ શકી: { $error }
+language-retry = ફરી પ્રયાસ કરો
+language-downloading = ડાઉનલોડ થાય છે… { $percent }%
+language-download-failed = ડાઉનલોડ ન થઈ શક્યું: { $error }
+language-help-translate = Vector ના અનુવાદમાં મદદ કરો
+language-index-status = ભાષાઓની યાદી તરફથી જવાબ મળ્યો: { $status }
+language-index-invalid = ભાષાઓની યાદી વાંચી ન શકાઈ
+language-index-unsigned = ભાષાઓની યાદી પર Vector ની સહી નથી
+language-pack-mismatch = ડાઉનલોડ ભાષાઓની યાદી સાથે મેળ ખાતું નથી
+language-pack-unsaved = ભાષા આ ડિવાઇસ પર સાચવી ન શકાઈ
+language-not-listed = તે હજી ડાઉનલોડ માટે તૈયાર નથી
+language-offer = Vector <b>{ $name }</b> ભાષામાં ઉપલબ્ધ છે. ભાષા બદલવી છે?
+language-offer-switch = બદલો
+language-offer-dismiss = ના, આભાર
+language-setup = <b>{ $name }</b> ભાષામાં Vector તૈયાર થઈ રહ્યું છે
+language-setup-done = <b>{ $name }</b> ભાષામાં Vector તૈયાર છે

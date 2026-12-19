@@ -174,6 +174,32 @@ pub struct CategoryV2 {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+impl CategoryV2 {
+    /// The Self-Destruct Timer its Channels inherit, in seconds; `None` or `Some(0)` is off.
+    pub fn own_timer(&self) -> Option<u64> {
+        timer_in(&self.extra)
+    }
+}
+
+/// The metadata field holding a Category's or Channel's Self-Destruct Timer, in seconds.
+pub const TIMER_FIELD: &str = "message_expiration";
+
+/// The longest timer read: past it a timestamp leaves what JSON carries exactly.
+pub const MAX_TIMER_SECS: u64 = 100 * 365 * 86_400;
+
+/// A timer field as written: a whole number of seconds in range, else absent.
+pub fn timer_in(extra: &serde_json::Map<String, serde_json::Value>) -> Option<u64> {
+    extra.get(TIMER_FIELD)?.as_u64().filter(|s| *s <= MAX_TIMER_SECS)
+}
+
+/// Set or clear the timer field: `None` inherits, `Some(0)` keeps forever.
+pub fn set_timer_in(extra: &mut serde_json::Map<String, serde_json::Value>, secs: Option<u64>) {
+    match secs {
+        Some(s) => extra.insert(TIMER_FIELD.into(), s.into()),
+        None => extra.remove(TIMER_FIELD),
+    };
+}
+
 /// The most Categories a Community folds.
 pub const MAX_CATEGORIES: usize = 100;
 /// How many voice relays a Community may list.
@@ -222,6 +248,12 @@ impl ChannelV2 {
         self.meta_extra.get("position").and_then(|v| v.as_str()).filter(|k| crate::community::rank::is_rank_key(k))
     }
 
+    /// Its own Self-Destruct Timer in seconds: `None` inherits its Category's, `Some(0)` keeps
+    /// messages forever.
+    pub fn own_timer(&self) -> Option<u64> {
+        timer_in(&self.meta_extra)
+    }
+
     /// The Category it files under, whether or not that Category still stands.
     pub fn category(&self) -> Option<[u8; 32]> {
         self.meta_extra.get("category").and_then(|v| v.as_str()).and_then(crate::simd::hex::hex_to_bytes_32_checked)
@@ -247,6 +279,30 @@ impl ChannelV2 {
             None if self.voice == Some(true) => ChannelView::Voice,
             None => ChannelView::Chat,
         }
+    }
+
+    /// Its Forum settings, as its metadata carries them (Vector extension fields).
+    pub fn forum_settings(&self) -> crate::community::forum::ForumSettings {
+        crate::community::forum::ForumSettings::read(&self.meta_extra)
+    }
+
+    /// The tags its Forum offers posts, malformed ones dropped.
+    pub fn forum_tags(&self) -> Vec<crate::community::forum::ForumTag> {
+        self.forum_settings().tags
+    }
+
+    /// Whether a new post must carry one of its Forum's tags.
+    pub fn forum_require_tag(&self) -> bool {
+        self.forum_settings().require_tag
+    }
+
+    pub fn forum_sort(&self) -> crate::community::forum::ForumSort {
+        self.forum_settings().sort
+    }
+
+    /// How long a post stays quiet before it locks, in seconds; 0 never.
+    pub fn forum_autolock_secs(&self) -> u64 {
+        self.forum_settings().autolock_secs
     }
 
     /// The full vsk-2 document rebuilt from held state — the base every local
@@ -436,6 +492,17 @@ impl CommunityV2 {
     /// The proven owner (the identity self-certifies at construction).
     pub fn owner(&self) -> Result<PublicKey, String> {
         self.identity.owner()
+    }
+
+    /// A Channel's Self-Destruct Timer in force, in seconds, `None` when off: its own, else its
+    /// standing Category's.
+    pub fn channel_timer(&self, id: &ChannelId) -> Option<u64> {
+        let ch = self.channel(id)?;
+        let secs = match ch.own_timer() {
+            Some(own) => own,
+            None => ch.category().and_then(|k| self.categories.iter().find(|c| c.id == k)).and_then(CategoryV2::own_timer)?,
+        };
+        (secs > 0).then_some(secs)
     }
 
     pub fn channel(&self, id: &ChannelId) -> Option<&ChannelV2> {

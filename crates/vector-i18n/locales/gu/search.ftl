@@ -1,0 +1,51 @@
+### gu: machine-drafted, awaiting review by native speakers.
+search-placeholder = સંદેશા શોધો
+search-placeholder-in = શોધો: { $chat }
+search-placeholder-everything = ચૅટ અને સંદેશા શોધો
+search-indexing = તમારા સંદેશા વાંચી રહ્યા છીએ…
+search-none = કોઈ પરિણામ નથી
+search-none-hint = ઓછા શબ્દો અજમાવો, અથવા કોઈ ફિલ્ટર હટાવો.
+search-results = { $count ->
+    [one] { $count } પરિણામ
+   *[other] { $count } પરિણામ
+}
+search-results-capped = સૌથી નવાં પરિણામ બતાવ્યાં છે: { $shown } / { $count }
+search-results-capped-oldest = સૌથી જૂનાં પરિણામ બતાવ્યાં છે: { $shown } / { $count }
+search-newest = સૌથી નવા
+search-oldest = સૌથી જૂના
+search-sort = ગોઠવણી ક્રમ
+search-close = શોધ બંધ કરો
+search-opt-from = કોઈ વ્યક્તિ તરફથી
+search-opt-mentions = કોઈ વ્યક્તિનો ઉલ્લેખ
+search-opt-has = લિંક, છબી, વિડિયો, ઑડિયો કે ફાઇલ ધરાવતા
+search-opt-in = કોઈ ચૅટ કે ચેનલમાં
+search-opt-before = કોઈ તારીખ પહેલાં
+search-opt-after = કોઈ તારીખ પછી
+search-opt-during = કોઈ તારીખે
+search-has-link = લિંક
+search-has-image = છબી
+search-has-video = વિડિયો
+search-has-audio = ઑડિયો
+search-has-file = ફાઇલ
+search-me = હું
+search-today = આજે
+search-yesterday = ગઈકાલે
+search-date-hint = તારીખ, જેમ કે 2026-11-18, 2026-11 કે 2026
+search-remove-filter = ફિલ્ટર હટાવો
+search-you = તમે
+search-in-chat = ચૅટમાં શોધો
+search-mini-messages = સંદેશા
+search-mini = શોધો
+search-button-tip = શોધો ({ $keys })
+search-filter-from = તરફથી
+search-filter-in = અંદર
+search-filter-has = ધરાવે
+search-filter-mentions = ઉલ્લેખ
+search-filter-date = તારીખ
+search-recent-chats = તાજેતરની ચૅટ
+search-recent-people = લોકો
+search-all-channels = બધી ચેનલો
+search-pick-dates = કૅલેન્ડર પર તારીખ પસંદ કરો
+search-places = ચૅટ
+search-messages = સંદેશા
+search-see-all = બધા { $count } જુઓ

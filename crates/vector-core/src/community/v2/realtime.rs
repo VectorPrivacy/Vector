@@ -483,6 +483,7 @@ fn reread_moved_channels(before: &CommunityV2) {
             if !crate::db::current_session().is_live() {
                 return;
             }
+            crate::community::cache::after_foreground().await;
             crate::VectorCore::v2_backfill_channel(&id, &channel, 50, 8, None, None, crate::community::transport::Evidence::Fast, 12).await;
         }
     });
@@ -515,6 +516,7 @@ fn community_addresses(c: &CommunityV2) -> Vec<PublicKey> {
         out.extend(just_left_writer(ch));
     }
     out.extend(rekey_authors(c));
+    out.extend(crate::components::bot::community_keys(c).map(|k| k.public_key()));
     out
 }
 
@@ -1229,6 +1231,10 @@ pub async fn dispatch_event(event: Event, handler: Arc<dyn InboundEventHandler>)
         let Some(c) = held.route(&event.pubkey) else {
             return;
         };
+        if !durable && crate::components::bot::community_keys(c).is_some_and(|k| k.public_key() == event.pubkey) {
+            crate::components::bot::receive(event, Some(c), &*handler).await;
+            return;
+        }
         {
             let wrap = &event;
             match inbound::dispatch_wrap(&event, c, &my_pk, &*handler) {
@@ -1753,6 +1759,9 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
         // control plane, so gating this on `changed` strands it until some unrelated
         // edition happens by (CORD-03 "delivered on grant").
         adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed).await;
+        if let Ok(Some(now)) = crate::db::community::load_community_v2(id) {
+            super::service::record_keys_if_listed_behind(&now);
+        }
         laps.mark("keys");
         if control_changed {
             refresh_subscription(&client).await;
@@ -1908,6 +1917,7 @@ async fn adopt_parked_keys(
     // A few rooms at a time: a Role that opens several fills them together.
     let rooms: Vec<String> = rooms.iter().map(|ch| crate::simd::hex::bytes_to_hex_32(&ch.0)).collect();
     for rooms in rooms.chunks(KEYED_BACKFILL_CONCURRENCY) {
+        crate::community::cache::after_foreground().await;
         let fills = futures_util::future::join_all(rooms.iter().map(|hex| {
             crate::VectorCore::v2_backfill_channel(id, hex, 50, 2, None, None, crate::community::transport::Evidence::Fast, 12)
         }))

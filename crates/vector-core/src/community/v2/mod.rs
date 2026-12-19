@@ -50,6 +50,18 @@ pub mod kind {
     pub const REACTION: u16 = 7;
     /// Delete (NIP-09 shape: `e` names the author's own rumor id).
     pub const DELETE: u16 = 5;
+    /// NIP-88 poll: content = the question, `option` tags the choices.
+    pub const POLL: u16 = crate::polls::KIND_POLL;
+    /// NIP-88 vote: `e` = the poll's rumor id, one `response` per chosen option.
+    pub const POLL_VOTE: u16 = crate::polls::KIND_POLL_VOTE;
+    /// A Mini App's chat-visible fields of one send flush (CORD-XDC §7).
+    pub const XDC_INFO: u16 = crate::xdc_state::kind::INFO;
+    /// Forum post state (Vector extension; CORD-03 §3 has no equivalent): `["e", <post rumor
+    /// id>]`, `["k", "9"]`, content a JSON object carrying any of `title` (string), `tags`
+    /// (array of the Channel's `forum_tags` ids) and `locked` (bool). Newest valid update wins
+    /// per field, judged against the Roster as it stands (`community::forum`). Clear of the
+    /// CORD-02 33xx block, the Mini App range (3330-3334) and Vector's 3342.
+    pub const POST_STATE: u16 = 3340;
     /// Message edit (fields unpinned upstream; Vector: `e` = own message rumor id,
     /// content = replacement text).
     pub const EDIT: u16 = 3302;

@@ -1,0 +1,134 @@
+### mr: machine-drafted, awaiting review by native speakers.
+
+call-calling = कॉल करत आहे…
+call-incoming = येणारा कॉल
+call-incoming-video = येणारा व्हिडिओ कॉल
+call-connecting = कनेक्ट होत आहे…
+call-peer-away = त्यांच्या परत येण्याची प्रतीक्षा…
+call-reconnecting = पुन्हा कनेक्ट होत आहे…
+call-status-muted = { $status } · म्यूट
+
+call-ended = कॉल संपला
+call-ended-declined = नाकारला
+call-ended-busy = व्यस्त
+call-ended-no-answer = उत्तर नाही
+call-ended-missed = मिस्ड कॉल
+call-ended-connect-failed = कनेक्ट होऊ शकले नाही
+call-ended-disconnected = कनेक्शन तुटले
+call-ended-audio-failed = मायक्रोफोन उपलब्ध नाही
+call-ended-send-failed = रिलेपर्यंत पोहोचता आले नाही
+call-ended-elsewhere = दुसऱ्या डिव्हाइसवर उचलला
+
+call-mic-off = मायक्रोफोन अ‍ॅक्सेस बंद आहे
+call-mic-denied-muted = तुम्ही म्यूट आहात: Vector ला तुमच्या मायक्रोफोनचा अ‍ॅक्सेस नाही.
+call-no-video = या डिव्हाइसवरून त्यांना व्हिडिओ मिळू शकत नाही
+call-camera-failed = कॅमेरा उघडता आला नाही
+call-screen-failed = स्क्रीन शेअर करता आली नाही
+call-not-in-call = कॉलमध्ये नाही
+
+call-mic-access-title = मायक्रोफोन अ‍ॅक्सेस
+call-mic-access-text-macos = Vector ला तुमच्या मायक्रोफोनचा अ‍ॅक्सेस नाही. System Settings → Privacy & Security → Microphone मध्ये तो द्या आणि पुन्हा प्रयत्न करा.
+call-mic-access-text-windows = Vector ला तुमच्या मायक्रोफोनचा अ‍ॅक्सेस नाही. Settings → Privacy → Microphone मध्ये तो द्या आणि पुन्हा प्रयत्न करा.
+call-mic-access-text-other = Vector ला तुमच्या मायक्रोफोनचा अ‍ॅक्सेस नाही. तुमच्या डिव्हाइसच्या अ‍ॅप सेटिंग्जमध्ये तो द्या आणि पुन्हा प्रयत्न करा.
+call-mic-open-settings = सेटिंग्ज उघडा
+call-mute = मायक्रोफोन म्यूट करा
+call-unmute = मायक्रोफोन अनम्यूट करा
+call-hang-up = कॉल संपवा
+call-sound-earpiece = आवाज: फोन
+call-sound-headset = आवाज: हेडसेट
+call-sound-speaker = आवाज: स्पीकर
+call-sound-bluetooth = आवाज: ब्लूटूथ
+call-route-unavailable = हे सध्या उपलब्ध नाही
+call-accept = स्वीकारा
+call-decline = नाकारा
+call-open-channel = चॅनेल उघडा
+call-their-volume = त्यांचा आवाज
+
+call-quality-excellent = उत्कृष्ट
+call-quality-good = चांगली
+call-quality-fair = ठीक
+call-quality-poor = कमकुवत
+
+call-your-voice = तुमचा आवाज
+call-processing = आवाज प्रक्रिया
+call-auto-gain = स्वयंचलित गेन
+call-echo-cancel = इको रद्द करणे
+call-noise-suppress = नॉइज कमी करणे
+call-connection = कनेक्शन
+call-quality = गुणवत्ता
+call-measuring = मोजत आहे…
+call-delay = विलंब
+call-delay-ms = { $ms } ms
+call-via-relay = रिलेमार्फत
+call-direct = थेट
+call-lost = हरवलेला ऑडिओ
+    .tip = ऑडिओ उशिरा आल्याने किंवा न आल्याने स्पीकरला भरावे लागलेले क्षण
+call-lost-none = काहीही नाही
+call-lost-under-one = 1% पेक्षा कमी
+call-bitrate = बिटरेट
+    .tip = तुमचा आवाज किती डेटा वापरतो. स्वच्छ कनेक्शनवर तो वाढतो आणि पॅकेट हरवत असताना कमी होतो
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = कमी केला, नेटवर्क पॅकेट गमावत आहे
+call-bitrate-full = पूर्ण गुणवत्ता
+
+call-graph-measuring = कनेक्शन मोजत आहे…
+call-graph-delay = विलंब, कमाल { $ms } ms
+call-graph-lost = हरवलेला ऑडिओ
+call-graph-now = आत्ता
+call-graph-ago = { $seconds }से आधी
+call-graph-lost-none = काहीही हरवले नाही
+call-graph-lost-under-one = 1% पेक्षा कमी हरवले
+call-graph-lost-percent = { $percent }% हरवले
+
+call-camera-off = कॅमेरा बंद करा
+call-camera-on = कॅमेरा सुरू करा
+call-screen-stop = स्क्रीन शेअर करणे थांबवा
+call-screen-share = स्क्रीन शेअर करा
+call-waiting-camera = त्यांच्या कॅमेराची प्रतीक्षा…
+call-waiting-screen = त्यांच्या स्क्रीनची प्रतीक्षा…
+call-fill-window = विंडो भरा
+call-fill-with-camera = विंडो त्यांच्या कॅमेराने भरा
+call-sharing-screen = { $name } स्क्रीन शेअर करत आहेत
+call-their-camera-off = त्यांचा कॅमेरा बंद आहे
+call-restore = कॉल विंडोवर परत (Esc)
+call-swap = अदलाबदल
+
+call-camera-quality = कॅमेरा गुणवत्ता
+call-screen-quality = स्क्रीनशेअर गुणवत्ता
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = फ्रेम रेट
+call-adaptive = अ‍ॅडॅप्टिव्ह
+call-fps = { $fps } fps
+call-rung-low = कमी
+call-rung-medium = मध्यम
+call-rung-high = उच्च
+call-rung-best = सर्वोत्तम
+call-rung-ultra = अल्ट्रा
+call-window = विंडो
+call-window-change = बदला…
+call-sound = आवाज
+call-sound-sharing = शेअर होत आहे
+call-sound-not-shared = शेअर नाही
+call-sound-permission = सिस्टम परवानगी आवश्यक
+call-sound-unavailable = या विंडोद्वारे उपलब्ध नाही
+call-their-camera = त्यांचा कॅमेरा
+call-their-screen = त्यांची स्क्रीन
+
+call-share-unavailable = या सिस्टमवर स्क्रीन शेअरिंग उपलब्ध नाही
+call-share-entire-screen = संपूर्ण स्क्रीन
+call-share-screen = स्क्रीन { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = स्क्रीन उपलब्ध नाही
+call-share-window-closed = विंडो बंद झाली
+call-share-pixel-format = या स्क्रीनचे पिक्सेल फॉरमॅट समर्थित नाही
+call-in-progress = कॉल सुरू आहे
+
+call-camera-blocked = तुमच्या सिस्टमच्या प्रायव्हसी सेटिंग्जमध्ये कॅमेरा अ‍ॅक्सेस ब्लॉक आहे
+call-camera-silent = कॅमेराने प्रतिसाद दिला नाही
+call-camera-open-failed = कॅमेरा उघडता आला नाही
+call-share-looking = स्क्रीन आणि विंडो शोधत आहे…
+call-share-screens = स्क्रीन
+call-share-windows = विंडो
+call-share-something-else = दुसरे काही शेअर करा
+call-share-button = शेअर करा

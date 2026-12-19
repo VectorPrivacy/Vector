@@ -6,7 +6,7 @@
 //! pre-migration events as an untouched safety net but is never read.
 //!
 //! With Local Encryption on, the fields that open or describe a file (`key`, `nonce`, `name`,
-//! `url`, `fallback_urls`, `img_meta`) are sealed at rest; an empty one stays empty so `<> ''`
+//! `url`, `fallback_urls`, `img_meta`, `stream`) are sealed at rest; an empty one stays empty so `<> ''`
 //! still means "unset". `hash` stays readable: dedup and file sharing look rows up by it.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use crate::types::Attachment;
 
 const SELECT_COLS: &str = "event_id, att_index, hash, key, nonce, extension, name, url, \
-    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified";
+    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream";
 
 /// Rebuild `(event_id, Attachment)` from a row selecting `SELECT_COLS`. `downloading` is transient
 /// runtime state and is never persisted (always false on load).
@@ -47,6 +47,7 @@ fn row_to_attachment(row: &rusqlite::Row, at_rest: &mut crate::crypto::AtRestOpe
             .collect(),
         verified: row.get::<_, i64>(16)? != 0,
         resident,
+        stream: row.get::<_, Option<String>>(17)?.map(|s| at_rest.open_or_keep(s)).filter(|s| !s.is_empty()),
     };
     Ok((event_id, att))
 }
@@ -74,13 +75,14 @@ pub fn insert_attachment_rows(
     // so bulk-sync batches don't re-parse the SQL per message.
     let mut stmt = conn.prepare_cached(
         "INSERT INTO attachments (event_id, att_index, hash, key, nonce, extension, name, url, \
-         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17) \
+         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18) \
          ON CONFLICT(event_id, att_index) DO UPDATE SET \
             key=excluded.key, nonce=excluded.nonce, extension=excluded.extension, \
             name=excluded.name, url=excluded.url, size=excluded.size, img_meta=excluded.img_meta, \
             webxdc_topic=excluded.webxdc_topic, group_id=excluded.group_id, \
             original_hash=excluded.original_hash, \
+            stream=COALESCE(excluded.stream, stream), \
             fallback_urls=CASE WHEN excluded.fallback_urls='' THEN fallback_urls ELSE excluded.fallback_urls END, \
             downloaded=MAX(downloaded, excluded.downloaded), \
             verified=MAX(verified, excluded.verified), \
@@ -96,6 +98,7 @@ pub fn insert_attachment_rows(
                 img_meta_json.as_deref().map(|j| seal.seal(j)).transpose()?, a.downloaded as i64,
                 a.webxdc_topic, a.group_id, a.original_hash,
                 seal.seal_set(&a.fallback_urls.join(" "))?, a.verified as i64,
+                a.stream.as_deref().map(|s| seal.seal(s)).transpose()?,
             ],
         ).map_err(|e| format!("insert attachment: {e}"))?;
     }
@@ -173,6 +176,23 @@ pub fn events_with_attachment_hash(hash: &str) -> Result<Vec<String>, String> {
     let rows = stmt
         .query_map(rusqlite::params![hash], |r| r.get::<_, String>(0))
         .map_err(|e| format!("query events_with_attachment_hash: {e}"))?;
+    Ok(rows.flatten().collect())
+}
+
+/// Where a file with this content hash was shared, newest first: (message id, chat identifier,
+/// a DM's npub, a group's or a channel's id).
+pub fn chats_with_attachment_hash(hash: &str) -> Result<Vec<(String, String)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.event_id, c.chat_identifier FROM attachments a JOIN events e ON e.id = a.event_id \
+             JOIN chats c ON c.id = e.chat_id \
+             WHERE a.hash = ?1 ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC LIMIT 64",
+        )
+        .map_err(|e| format!("prepare chats_with_attachment_hash: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![hash], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| format!("query chats_with_attachment_hash: {e}"))?;
     Ok(rows.flatten().collect())
 }
 

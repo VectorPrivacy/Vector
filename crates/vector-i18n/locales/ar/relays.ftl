@@ -1,0 +1,24 @@
+### ar: machine-drafted, awaiting review by native speakers.
+relay-mode-both = قراءة وكتابة
+relay-mode-read = قراءة
+relay-mode-write = كتابة
+relay-mode-read-only = للقراءة فقط
+relay-mode-write-only = للكتابة فقط
+relay-add-title = إضافة مرحّل
+relay-add-inside = لا يستطيع الإرسال إليك عبر هذا المرحّل إلا من يستخدم { $network }.
+relay-add = إضافة
+relay-seconds-ago = منذ { $seconds } ث
+relay-minutes-ago = منذ { $minutes } د
+relay-no-activity = لم يُسجَّل أي نشاط بعد
+relay-enable = تفعيل
+relay-disable = تعطيل
+relay-ping = اختبار الاتصال
+relay-last-check = آخر فحص
+relay-mode = الوضع
+relay-activity = النشاط الأخير
+relay-copy-logs = نسخ السجلات إلى الحافظة
+relay-disconnected = غير متصل
+relay-exists = المرحّل موجود بالفعل
+relay-not-found = المرحّل غير موجود
+relay-is-default = لا يمكن إضافة مرحّل افتراضي كمرحّل مخصّص
+relay-not-default = ليس مرحّلًا افتراضيًا

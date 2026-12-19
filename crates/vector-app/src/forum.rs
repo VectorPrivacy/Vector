@@ -1,0 +1,1174 @@
+//! Forum Channels (CORD-03 `view: "forum"`): the feed of titled posts, a post's page with its
+//! comments as a tree, the New Post pane and the dialog that retitles or retags a post.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::{AnyElement, App, Entity, FontWeight, ListAlignment, ListState, SharedString, Window, div, img, px, svg};
+
+use crate::composer::TextInput;
+use crate::data::{Channel, ForumMeta, Store};
+use crate::kit::Tipped as _;
+use crate::t;
+use crate::theme::*;
+use vector_core::Message;
+use vector_core::community::forum::{MAX_POST_TAGS, MAX_TITLE_BYTES};
+use vector_core::db::threads::ForumPost;
+
+/// How deep a comment indents; deeper replies sit at this depth.
+pub const MAX_DEPTH: u8 = 5;
+const INDENT: f32 = 22.;
+
+/// What a feed row shows of a post beyond its feed entry.
+#[derive(Clone, Debug, Default)]
+pub struct Body {
+    /// One line of the post's words.
+    pub excerpt: SharedString,
+    pub attachments: Vec<vector_core::types::Attachment>,
+}
+
+impl Body {
+    pub fn of(m: &Message) -> Self {
+        Body { excerpt: crate::preview::plain(&m.content).into(), attachments: m.attachments.clone() }
+    }
+}
+
+/// One Forum's posts as last read, refreshed only by that Forum's events.
+#[derive(Default)]
+pub struct Feed {
+    pub posts: Rc<Vec<ForumPost>>,
+    pub bodies: Rc<HashMap<String, Body>>,
+    pub loaded: bool,
+    /// Bumps whenever `posts` or `bodies` change.
+    pub seq: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FeedRow {
+    Pinned,
+    Posts,
+    Post(usize),
+    /// One line of the gallery's cards, and how many it holds when full.
+    Cards(Vec<usize>, usize),
+    Empty(bool),
+}
+
+/// A post's comments laid out as a tree, for the timeline's rows.
+#[derive(Default, Clone)]
+pub struct Tree {
+    pub post: String,
+    pub depth: HashMap<String, u8>,
+}
+
+/// What the timeline's rows read of the Forum: the open post's tree, and comment counts for
+/// titled posts in a chat timeline.
+#[derive(Default, Clone)]
+pub struct RowCtx {
+    pub tree: Option<Tree>,
+    pub counts: HashMap<String, u32>,
+}
+
+/// The New Post pane: its title and tags; the composer below takes the body.
+pub struct Compose {
+    pub channel: String,
+    pub title: Entity<TextInput>,
+    pub tags: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// The dialog that retitles and retags a post.
+pub struct EditPost {
+    pub channel: String,
+    pub post: String,
+    pub title: Entity<TextInput>,
+    pub tags: Vec<String>,
+    pub saved: (String, Vec<String>),
+    pub busy: bool,
+    pub error: Option<String>,
+}
+
+pub struct Forum {
+    pub feeds: HashMap<String, Feed>,
+    /// The order each Forum was last sorted in here: true for newest posts first.
+    pub newest: HashMap<String, bool>,
+    pub filter: HashMap<String, Vec<String>>,
+    /// Forums this device shows as a plain timeline.
+    pub chat_view: HashSet<String>,
+    /// The layout this device picked per Forum: true for the gallery.
+    pub gallery: HashMap<String, bool>,
+    /// The feed's width, as last laid out: the gallery's columns follow it.
+    pub width: Rc<std::cell::Cell<f32>>,
+    /// The post open on the open channel.
+    pub post: Option<String>,
+    pub compose: Option<Compose>,
+    pub edit: Option<EditPost>,
+    pub list: ListState,
+    pub rows: Rc<Vec<FeedRow>>,
+    rows_key: Option<(String, u64, bool, usize, Vec<String>, Vec<String>)>,
+    pub loading: HashSet<String>,
+    /// Forums whose feed changed while a read was running: read once more after it.
+    pub again: HashSet<String>,
+    /// A post just sent, by channel and title: its page opens once the feed holds it.
+    pub await_post: Option<(String, String)>,
+    /// A message to land on once the open post's comments are read in.
+    pub jump_to: Option<String>,
+    pub rows_ctx: Rc<RowCtx>,
+}
+
+const PREFS: &str = "forum_prefs";
+
+impl Forum {
+    pub fn new() -> Self {
+        let (newest, chat_view, gallery) = load_prefs();
+        Self {
+            feeds: HashMap::new(),
+            newest,
+            filter: HashMap::new(),
+            chat_view,
+            gallery,
+            width: Rc::new(std::cell::Cell::new(0.)),
+            post: None,
+            compose: None,
+            edit: None,
+            list: ListState::new(0, ListAlignment::Top, px(800.)),
+            rows: Rc::new(Vec::new()),
+            rows_key: None,
+            loading: HashSet::new(),
+            again: HashSet::new(),
+            await_post: None,
+            jump_to: None,
+            rows_ctx: Rc::new(RowCtx::default()),
+        }
+    }
+
+    /// Newest-first for `ch`: this device's pick, else the Forum's default.
+    pub fn sorted_newest(&self, ch: &Channel) -> bool {
+        self.newest.get(&ch.channel_id).copied().unwrap_or(ch.forum.newest())
+    }
+
+    /// The gallery for `ch`: this device's pick, else the Forum's default.
+    pub fn in_gallery(&self, ch: &Channel) -> bool {
+        self.gallery.get(&ch.channel_id).copied().unwrap_or(ch.forum.gallery())
+    }
+
+    /// The gallery's columns at the feed's current width; 0 in the list.
+    pub fn columns(&self, ch: &Channel) -> usize {
+        if self.in_gallery(ch) { gallery_columns(self.width.get()) } else { 0 }
+    }
+
+    pub fn save_prefs(&self) {
+        let v = serde_json::json!({
+            "newest": self.newest,
+            "gallery": self.gallery,
+            "chat": self.chat_view.iter().collect::<Vec<_>>(),
+        });
+        crate::backend::device::set(PREFS, v.to_string());
+    }
+
+    /// The feed's rows for `ch`, rebuilt only when its posts, order, filter or pins changed.
+    pub fn sync_rows(&mut self, ch: &Channel, pinned: &[String]) -> bool {
+        let newest = self.sorted_newest(ch);
+        let filter = self.filter.get(&ch.channel_id).cloned().unwrap_or_default();
+        let seq = self.feeds.get(&ch.channel_id).map_or(0, |f| f.seq);
+        let cols = self.columns(ch);
+        let key = (ch.channel_id.clone(), seq, newest, cols, filter.clone(), pinned.to_vec());
+        if self.rows_key.as_ref() == Some(&key) {
+            return false;
+        }
+        let rows = match self.feeds.get(&ch.channel_id) {
+            Some(feed) => {
+                let rows = feed_rows(feed, newest, &filter, pinned);
+                if cols > 0 { into_cards(rows, cols) } else { rows }
+            }
+            None => Vec::new(),
+        };
+        let top = self.list.logical_scroll_top();
+        let same_channel = self.rows_key.as_ref().is_some_and(|k| k.0 == ch.channel_id);
+        self.list.reset(rows.len());
+        if same_channel {
+            self.list.scroll_to(top);
+        }
+        self.rows = Rc::new(rows);
+        self.rows_key = Some(key);
+        true
+    }
+}
+
+fn load_prefs() -> (HashMap<String, bool>, HashSet<String>, HashMap<String, bool>) {
+    let v: serde_json::Value = crate::backend::device::get(PREFS).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let newest = serde_json::from_value(v["newest"].clone()).unwrap_or_default();
+    let chat = serde_json::from_value(v["chat"].clone()).unwrap_or_default();
+    let gallery = serde_json::from_value(v["gallery"].clone()).unwrap_or_default();
+    (newest, chat, gallery)
+}
+
+/// The feed's side margin and the space between cards.
+pub const FEED_PAD: f32 = 16.;
+const CARD_MIN_W: f32 = 230.;
+const GALLERY_MAX_COLS: usize = 5;
+
+/// How many cards fit across a feed `width` wide: two until it has been laid out.
+pub fn gallery_columns(width: f32) -> usize {
+    if width <= 0. {
+        return 2;
+    }
+    (((width - FEED_PAD) / (CARD_MIN_W + FEED_PAD)).floor() as usize).clamp(1, GALLERY_MAX_COLS)
+}
+
+/// One card's width in a feed `width` wide.
+pub fn card_width(width: f32, cols: usize) -> f32 {
+    ((width - FEED_PAD * (cols as f32 + 1.)) / cols as f32).max(CARD_MIN_W.min(width))
+}
+
+/// The list's rows as the gallery's: each run of posts in lines of `cols`.
+pub fn into_cards(rows: Vec<FeedRow>, cols: usize) -> Vec<FeedRow> {
+    let mut out = Vec::with_capacity(rows.len() / cols.max(1) + 3);
+    let mut line = Vec::with_capacity(cols);
+    for row in rows {
+        match row {
+            FeedRow::Post(i) => {
+                line.push(i);
+                if line.len() == cols {
+                    out.push(FeedRow::Cards(std::mem::replace(&mut line, Vec::with_capacity(cols)), cols));
+                }
+            }
+            other => {
+                if !line.is_empty() {
+                    out.push(FeedRow::Cards(std::mem::take(&mut line), cols));
+                }
+                out.push(other);
+            }
+        }
+    }
+    if !line.is_empty() {
+        out.push(FeedRow::Cards(line, cols));
+    }
+    out
+}
+
+/// Pinned posts first, then the rest in `newest` or activity order, each passing `filter`.
+pub fn feed_rows(feed: &Feed, newest: bool, filter: &[String], pinned: &[String]) -> Vec<FeedRow> {
+    let mut order: Vec<usize> = (0..feed.posts.len())
+        .filter(|&i| filter.iter().all(|t| feed.posts[i].tags.contains(t)))
+        .collect();
+    let key = |p: &ForumPost| if newest { p.at } else { p.last_at.max(p.at) };
+    order.sort_by(|&a, &b| key(&feed.posts[b]).cmp(&key(&feed.posts[a])).then_with(|| feed.posts[a].id.cmp(&feed.posts[b].id)));
+    let (pins, rest): (Vec<usize>, Vec<usize>) = order.into_iter().partition(|&i| pinned.contains(&feed.posts[i].id));
+    let mut rows = Vec::with_capacity(pins.len() + rest.len() + 2);
+    if !pins.is_empty() {
+        rows.push(FeedRow::Pinned);
+        rows.extend(pins.into_iter().map(FeedRow::Post));
+        if !rest.is_empty() {
+            rows.push(FeedRow::Posts);
+        }
+    }
+    if rows.is_empty() && rest.is_empty() {
+        rows.push(FeedRow::Empty(!filter.is_empty()));
+    }
+    rows.extend(rest.into_iter().map(FeedRow::Post));
+    rows
+}
+
+/// The comments of `post` among `messages`, depth first, oldest first among siblings: each
+/// message's index and depth (the post 0). A comment whose parent isn't held hangs off the post.
+pub fn tree(messages: &[Message], post: &str) -> Vec<(usize, u8)> {
+    let Some(root) = messages.iter().position(|m| m.id == post) else { return Vec::new() };
+    let members: HashMap<&str, usize> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.thread.as_deref() == Some(post))
+        .map(|(i, m)| (m.id.as_str(), i))
+        .collect();
+    let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (&id, &i) in &members {
+        let parent = messages[i].replied_to.as_str();
+        let parent = if members.contains_key(parent) && parent != id { parent } else { post };
+        children.entry(parent).or_default().push(i);
+    }
+    for kids in children.values_mut() {
+        kids.sort_by_key(|&i| (messages[i].at, i));
+    }
+    let mut out = Vec::with_capacity(members.len() + 1);
+    let mut stack = vec![(root, 0u8)];
+    let mut seen = HashSet::new();
+    while let Some((i, d)) = stack.pop() {
+        if !seen.insert(i) {
+            continue;
+        }
+        out.push((i, d));
+        if let Some(kids) = children.get(messages[i].id.as_str()) {
+            for &k in kids.iter().rev() {
+                stack.push((k, d.saturating_add(1)));
+            }
+        }
+    }
+    out
+}
+
+/// A fixture Forum's feed from the messages it holds: `locks` names each locked post's locker.
+pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, String>) -> Vec<ForumPost> {
+    messages
+        .iter()
+        .filter(|m| m.title.is_some() && m.thread.is_none())
+        .map(|p| {
+            let comments: Vec<&Message> = messages.iter().filter(|c| c.thread.as_deref() == Some(p.id.as_str())).collect();
+            let last = comments.iter().map(|c| c.at).max().unwrap_or(p.at);
+            let mut participants: Vec<String> = Vec::new();
+            for c in comments.iter().rev() {
+                if let Some(n) = &c.npub
+                    && !participants.contains(n)
+                    && participants.len() < vector_core::db::threads::PARTICIPANTS
+                {
+                    participants.push(n.clone());
+                }
+            }
+            let locker = locks.get(&p.id);
+            ForumPost {
+                id: p.id.clone(),
+                title: p.title.clone().unwrap_or_default(),
+                npub: p.npub.clone(),
+                mine: p.npub.as_deref() == Some(me),
+                at: p.at,
+                comments: comments.len() as u32,
+                last_at: last,
+                last_npub: comments.last().and_then(|c| c.npub.clone()).or_else(|| p.npub.clone()),
+                participants,
+                tags: p.forum_tags.clone(),
+                locked: locker.is_some(),
+                locked_by: locker.filter(|l| !l.is_empty()).cloned(),
+                locked_at: locker.map(|_| last),
+                auto_locked: locker.is_some_and(|l| l.is_empty()),
+                edited: false,
+                unread: false,
+                follow: None,
+            }
+        })
+        .collect()
+}
+
+pub enum Act {
+    NewPost,
+    SortMenu(gpui::Point<gpui::Pixels>),
+    Filter(String),
+    ClearFilter,
+    Open(String),
+    Menu(String, gpui::Point<gpui::Pixels>),
+    Back,
+    ComposeTag(String),
+    CloseCompose,
+    EditTag(String),
+    EditSave,
+    EditClose,
+}
+
+pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
+
+fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
+    let on = on.clone();
+    move |_, w, cx| on(act(), w, cx)
+}
+
+/// How far a comment at `depth` sits in from the post.
+pub fn indent(depth: u8) -> f32 {
+    depth.min(MAX_DEPTH) as f32 * INDENT
+}
+
+/// The thread lines left of a comment at `depth`: one per level above it.
+pub fn guides(depth: u8) -> AnyElement {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(14.))
+        .flex()
+        .children((0..depth.min(MAX_DEPTH)).map(|_| div().w(px(INDENT)).h_full().flex_shrink_0().child(div().ml(px(14.)).w(px(2.)).h_full().bg(white_a(0.08)))))
+        .into_any_element()
+}
+
+/// A tag's emoji, as Twemoji where it has one.
+fn emoji(e: &str, size: f32) -> AnyElement {
+    match crate::emoji::twemoji(e) {
+        Some(path) => img(path).size(px(size)).flex_shrink_0().into_any_element(),
+        None => div().text_size(px(size * 0.9)).line_height(px(size)).child(e.to_string()).into_any_element(),
+    }
+}
+
+/// A tag's chip: lit when picked, dimmed when it can't be.
+pub fn tag_chip(meta: &ForumMeta, id: &str, lit: bool, small: bool) -> gpui::Div {
+    let tag = meta.tag(id);
+    let name = tag.map_or_else(|| id.to_string(), |t| t.name.clone());
+    let (h, size, px_) = if small { (20., 12., 7.) } else { (28., 13., 10.) };
+    div()
+        .h(px(h))
+        .px(px(px_))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(999.))
+        .border_1()
+        .text_size(px(size))
+        .font_weight(FontWeight::MEDIUM)
+        .when(lit, |d| d.border_color(c(ACCENT).opacity(0.55)).bg(c(0x1b2621)).text_color(c(0xe8e8e8)))
+        .when(!lit, |d| d.border_color(c(0x2a2a2a)).bg(c(0x161616)).text_color(c(0xbdbdbd)))
+        .children(tag.and_then(|t| t.emoji.as_deref()).map(|e| emoji(e, if small { 12. } else { 14. })))
+        .child(div().whitespace_nowrap().child(name))
+        .when(tag.is_some_and(|t| t.moderated), |d| d.child(svg().path("icons/shield-filled.svg").size(px(if small { 9. } else { 11. })).text_color(white_a(0.45))))
+}
+
+fn new_post_button(on: &OnAct, slim: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("forum-new-post")
+        .h(px(if slim { 40. } else { 32. }))
+        .px(px(if slim { 16. } else { 13. }))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(7.))
+        .rounded(px(if slim { 999. } else { 9. }))
+        .bg(c(PRIMARY))
+        .cursor_pointer()
+        .text_size(px(if slim { 15. } else { 14. }))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(c(0x000000))
+        .hover(|d| d.opacity(0.9))
+        .on_click(click(on, || Act::NewPost))
+        .child(svg().path("icons/plus.svg").size(px(13.)).text_color(c(0x000000)))
+        .child(if slim { t::forum_post_short() } else { t::forum_new_post() })
+}
+
+/// A phone's New Post: floating over the feed's corner, so the toolbar leaves the tags room.
+pub fn post_fab(on: &OnAct) -> AnyElement {
+    new_post_button(on, true).absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
+}
+
+fn sort_button(on: &OnAct, slim: bool) -> impl IntoElement {
+    let on = on.clone();
+    div()
+        .id("forum-sort-view")
+        .h(px(32.))
+        .when(slim, |d| d.w(px(36.)).justify_center().aria_label(t::forum_sort_view()))
+        .when(!slim, |d| d.px(px(11.)))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(7.))
+        .rounded(px(9.))
+        .border_1()
+        .border_color(white_a(0.1))
+        .cursor_pointer()
+        .text_size(px(13.5))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(white_a(0.75))
+        .hover(|d| d.bg(white_a(0.04)).text_color(c(0xffffff)))
+        .on_mouse_down(gpui::MouseButton::Left, move |e, w, cx| {
+            cx.stop_propagation();
+            on(Act::SortMenu(e.position), w, cx)
+        })
+        .child(svg().path("icons/sort.svg").size(px(if slim { 16. } else { 14. })).text_color(white_a(0.6)))
+        .when(!slim, |d| {
+            d.child(div().whitespace_nowrap().child(t::forum_sort_view()))
+                .child(svg().path("icons/chevron-down.svg").size(px(12.)).text_color(white_a(0.5)))
+        })
+}
+
+/// Over the feed: Sort & View, the tag filter and New Post.
+pub fn toolbar(f: &Forum, ch: &Channel, can_post: bool, slim: bool, on: &OnAct) -> AnyElement {
+    let filter = f.filter.get(&ch.channel_id).cloned().unwrap_or_default();
+    let pad = if slim { 12. } else { FEED_PAD };
+    let chips = (!ch.forum.tags.is_empty()).then(|| {
+        div()
+            .id("forum-tag-filter")
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .when(slim, |d| d.overflow_x_scroll())
+            .when(!slim, |d| d.flex_wrap())
+            .children(ch.forum.tags.iter().map(|tag| {
+                let id = tag.id.clone();
+                tag_chip(&ch.forum, &tag.id, filter.contains(&tag.id), false)
+                    .id(SharedString::from(format!("forum-filter-{}", tag.id)))
+                    .cursor_pointer()
+                    .on_click(click(on, move || Act::Filter(id.clone())))
+            }))
+            .when(!filter.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("forum-clear-filter")
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .flex_shrink_0()
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .text_color(white_a(0.5))
+                        .hover(|d| d.text_color(c(0xffffff)))
+                        .on_click(click(on, || Act::ClearFilter))
+                        .child(t::forum_clear_filter()),
+                )
+            })
+    });
+    let row = div()
+        .flex()
+        .items_start()
+        .gap(px(if slim { 8. } else { 10. }))
+        .child(sort_button(on, slim))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(if slim { 8. } else { 10. }))
+                .min_h(px(32.))
+                .when(chips.is_some(), |d| d.child(div().w(px(1.)).h(px(20.)).flex_shrink_0().bg(white_a(0.1))))
+                .children(chips.map(|c| div().flex_1().min_w_0().child(c))),
+        )
+        .when(can_post && !slim, |d| d.child(new_post_button(on, false)));
+    div()
+        .flex_shrink_0()
+        .px(px(pad))
+        .pt(px(14.))
+        .pb(px(12.))
+        .child(row)
+        .into_any_element()
+}
+
+fn section_head(text: SharedString) -> AnyElement {
+    crate::kit::spaced(text.to_uppercase(), 1.)
+        .px(px(FEED_PAD + 2.))
+        .pt(px(10.))
+        .pb(px(10.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(white_a(0.45))
+        .into_any_element()
+}
+
+/// One row of the feed. `pictures` gives a post's pictures at the size its card draws them.
+pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &HashMap<String, Body>, ch: &Channel, pictures: &dyn Fn(&ForumPost) -> Vec<Picture>, open: Option<&str>, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
+    match row {
+        FeedRow::Pinned => section_head(t::forum_pinned()),
+        FeedRow::Posts => section_head(t::forum_posts()),
+        FeedRow::Empty(filtered) => div()
+            .py(px(56.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(12.))
+            .child(svg().path("ui/forum.svg").size(px(36.)).text_color(white_a(0.25)))
+            .child(
+                div()
+                    .text_size(px(14.5))
+                    .text_color(white_a(0.5))
+                    .child(if *filtered { t::forum_empty_filtered() } else { t::forum_empty() }),
+            )
+            .into_any_element(),
+        FeedRow::Post(i) => match posts.get(*i) {
+            Some(p) => post_row(store, p, ch, bodies.get(&p.id).map(|b| &b.excerpt), &pictures(p), open == Some(p.id.as_str()), newest, slim, on),
+            None => div().into_any_element(),
+        },
+        FeedRow::Cards(line, cols) => div()
+            .px(px(if slim { 12. } else { FEED_PAD }))
+            .pb(px(FEED_PAD))
+            .flex()
+            .gap(px(FEED_PAD))
+            .children(line.iter().filter_map(|&i| posts.get(i)).map(|p| {
+                gallery_card(store, p, ch, bodies.get(&p.id).map(|b| &b.excerpt), pictures(p).first(), open == Some(p.id.as_str()), newest, on)
+            }))
+            .children((line.len()..*cols).map(|_| div().flex_1().min_w_0()))
+            .into_any_element(),
+    }
+}
+
+/// A picture in a row's strip: drawn, or its blur while it can't be.
+#[derive(Clone)]
+pub enum Picture {
+    Ready(std::sync::Arc<gpui::RenderImage>),
+    /// Its blur: veiled (a spoiler, held back) or still on its way.
+    Blur(std::sync::Arc<gpui::RenderImage>, bool),
+    Hidden,
+}
+
+fn picture(pic: &Picture, tile: gpui::Div) -> gpui::Div {
+    match pic {
+        Picture::Ready(i) => tile.child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Cover)),
+        Picture::Blur(i, veiled) => tile
+            .relative()
+            .child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Fill))
+            .when(*veiled, |d| {
+                d.child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7))))
+            }),
+        Picture::Hidden => tile.flex().items_center().justify_center().child(svg().path("icons/image.svg").size(px(20.)).text_color(white_a(0.3))),
+    }
+}
+
+/// The card's frame, shared by the list and the gallery: flush with the feed, lit on hover.
+fn card(p: &ForumPost, open: bool, on: &OnAct) -> gpui::Stateful<gpui::Div> {
+    let id = p.id.clone();
+    let menu_id = p.id.clone();
+    div()
+        .id(SharedString::from(format!("forum-post-{}", p.id)))
+        .rounded(px(12.))
+        .border_1()
+        .cursor_pointer()
+        .when(open, |d| d.bg(white_a(0.05)).border_color(white_a(0.14)))
+        .when(!open, |d| d.border_color(white_a(0.08)).hover(|d| d.bg(white_a(0.025)).border_color(white_a(0.13))))
+        .on_click(click(on, move || Act::Open(id.clone())))
+        .on_mouse_down(gpui::MouseButton::Right, {
+            let on = on.clone();
+            move |e, w, cx| {
+                cx.stop_propagation();
+                on(Act::Menu(menu_id.clone(), e.position), w, cx)
+            }
+        })
+}
+
+fn new_badge() -> impl IntoElement {
+    div()
+        .id("forum-unread")
+        .tip(t::forum_unread())
+        .flex_shrink_0()
+        .h(px(18.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(5.))
+        .bg(white_a(0.14))
+        .text_size(px(10.5))
+        .font_weight(FontWeight::BOLD)
+        .text_color(c(0xffffff))
+        .child(crate::kit::spaced(t::forum_new_badge().to_uppercase(), 0.6))
+}
+
+fn title_line(p: &ForumPost, size: f32, line: f32, wrap: bool) -> gpui::Div {
+    let title = div()
+        .min_w_0()
+        .text_size(px(size))
+        .line_height(px(line))
+        .font_weight(if p.unread { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+        .text_color(if p.unread { c(0xffffff) } else { white_a(0.88) })
+        .when(!wrap, |d| d.truncate())
+        .when(wrap, |d| d.line_clamp(2))
+        .child(SharedString::from(p.title.clone()));
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .when(p.locked, |d| d.child(div().id("forum-locked").flex_shrink_0().tip(t::forum_locked()).child(svg().path("icons/locked.svg").size(px(size * 0.8)).text_color(white_a(0.45)))))
+        .child(title)
+        .when(p.unread, |d| d.child(new_badge()))
+}
+
+/// "Name: first line", the author's name in their role colour.
+fn byline(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>) -> gpui::Div {
+    let author = p.npub.clone().unwrap_or_default();
+    let name = store.chat_name(&author, &ch.channel_id);
+    let colour = crate::community::author_colour(store, &ch.channel_id, &author).map_or(white_a(0.78), |c_| c(c_).into());
+    let excerpt = excerpt.filter(|e| !e.is_empty());
+    div()
+        .flex()
+        .min_w_0()
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).text_color(colour).child(if excerpt.is_some() { format!("{name}:") } else { name.to_string() }))
+        .children(excerpt.map(|e| div().ml(px(5.)).min_w_0().truncate().text_color(white_a(0.6)).child(e.clone())))
+}
+
+/// Comments, then when the post went up or, sorted by activity, when it last saw some.
+fn footer(store: &Store, p: &ForumPost, newest: bool, participants: bool) -> gpui::Div {
+    let now = store.now_ms();
+    let when = if newest || p.last_at <= p.at + 60_000 { crate::data::time_ago(now, p.at) } else { t::forum_active_ago(crate::data::time_ago(now, p.last_at)).to_string() };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(white_a(0.5))
+        .child(
+            div()
+                .id("forum-comment-count")
+                .tip(t::forum_comments(p.comments as i64))
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(5.))
+                .child(svg().path("ui/comment.svg").size(px(14.)).text_color(white_a(0.55)))
+                .child(div().font_weight(FontWeight::MEDIUM).text_color(white_a(0.7)).child(crate::lang::num(p.comments as u64))),
+        )
+        .child(div().text_color(white_a(0.25)).child("•"))
+        .child(div().min_w_0().truncate().child(when))
+        .when(participants && !p.participants.is_empty(), |d| {
+            d.child(div().ml(px(2.)).flex().flex_shrink_0().children(p.participants.iter().enumerate().map(|(k, n)| {
+                div().when(k > 0, |d| d.ml(px(-5.))).rounded_full().border_2().border_color(c(MESSAGES_BG)).child(crate::ui::avatar(store, n, 18.))
+            })))
+        })
+}
+
+fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>, pictures: &[Picture], open: bool, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
+    let tags = (!p.tags.is_empty()).then(|| div().mb(px(10.)).flex().flex_wrap().gap(px(6.)).children(p.tags.iter().map(|t| tag_chip(&ch.forum, t, false, true))));
+    let thumb_side = if slim { 64. } else { 84. };
+    let thumb = pictures.first().map(|pic| {
+        let more = pictures.len().saturating_sub(1);
+        picture(pic, div().size(px(thumb_side)).flex_shrink_0().rounded(px(9.)).overflow_hidden().bg(c(0x141414)))
+            .relative()
+            .when(more > 0, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .right(px(5.))
+                        .bottom(px(5.))
+                        .px(px(5.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(5.))
+                        .bg(ca(0, 0, 0, 0.7))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(c(0xffffff))
+                        .child(format!("+{more}")),
+                )
+            })
+    });
+    card(p, open, on)
+        .mx(px(if slim { 12. } else { FEED_PAD }))
+        .mb(px(12.))
+        .px(px(if slim { 14. } else { 18. }))
+        .py(px(16.))
+        .flex()
+        .gap(px(16.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .children(tags)
+                .child(title_line(p, if slim { 16. } else { 17.5 }, if slim { 22. } else { 24. }, false))
+                .child(div().mt(px(6.)).child(byline(store, p, ch, excerpt)))
+                .child(div().mt(px(12.)).child(footer(store, p, newest, !slim))),
+        )
+        .children(thumb)
+        .into_any_element()
+}
+
+/// The gallery's height for a card's picture, or its words when it has none.
+pub const COVER_H: f32 = 168.;
+
+fn gallery_card(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>, cover: Option<&Picture>, open: bool, newest: bool, on: &OnAct) -> AnyElement {
+    let cover = match cover {
+        Some(pic) => picture(pic, div().w_full().h(px(COVER_H)).overflow_hidden().bg(c(0x141414))).into_any_element(),
+        None => div()
+            .w_full()
+            .h(px(COVER_H))
+            .px(px(16.))
+            .py(px(14.))
+            .bg(white_a(0.03))
+            .overflow_hidden()
+            .text_size(px(14.5))
+            .line_height(px(21.))
+            .text_color(white_a(0.55))
+            .child(div().line_clamp(7).child(excerpt.cloned().unwrap_or_default()))
+            .into_any_element(),
+    };
+    let tags = (!p.tags.is_empty()).then(|| div().mb(px(8.)).flex().gap(px(5.)).overflow_hidden().children(p.tags.iter().map(|t| tag_chip(&ch.forum, t, false, true))));
+    let author = p.npub.clone().unwrap_or_default();
+    let name = store.chat_name(&author, &ch.channel_id);
+    let colour = crate::community::author_colour(store, &ch.channel_id, &author).map_or(white_a(0.72), |c_| c(c_).into());
+    card(p, open, on)
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .child(div().rounded_t(px(11.)).overflow_hidden().child(cover))
+        .child(
+            div()
+                .flex_1()
+                .px(px(14.))
+                .pt(px(12.))
+                .pb(px(14.))
+                .flex()
+                .flex_col()
+                .children(tags)
+                .child(title_line(p, 15.5, 22., true))
+                .child(div().flex_1().min_h(px(6.)))
+                .child(div().mt(px(4.)).min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(colour).child(name))
+                .child(div().mt(px(8.)).child(footer(store, p, newest, false))),
+        )
+        .into_any_element()
+}
+
+/// Under the channel's header on a post's page: the way back, its title, tags and lock.
+pub fn post_bar(store: &Store, ch: &Channel, post: Option<&ForumPost>, title: &str, tags: &[String], slim: bool, on: &OnAct) -> AnyElement {
+    let locked = post.is_some_and(|p| p.locked);
+    let edited = post.is_some_and(|p| p.edited);
+    let back = div()
+        .id("forum-back")
+        .aria_label(t::forum_back())
+        .tip(t::forum_back())
+        .size(px(32.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.08)))
+        .on_click(click(on, || Act::Back))
+        .child(svg().path("icons/chevron-left.svg").size(px(18.)).text_color(white_a(0.8)));
+    let status = locked.then(|| {
+        let who = post.and_then(|p| p.locked_by.as_deref()).map(|n| store.chat_name(n, &ch.channel_id));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .text_size(px(12.5))
+            .text_color(white_a(0.5))
+            .child(svg().path("icons/locked.svg").size(px(12.)).text_color(white_a(0.5)))
+            .child(match who {
+                Some(name) => t::forum_locked_by(name),
+                None => t::forum_auto_locked(),
+            })
+    });
+    div()
+        .flex_shrink_0()
+        .px(px(if slim { 10. } else { 14. }))
+        .py(px(10.))
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(white_a(0.06))
+        .child(back)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .pt(px(4.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(18.))
+                                .line_height(px(23.))
+                                .text_color(c(0xffffff))
+                                .child(SharedString::from(title.to_string())),
+                        )
+                        .when(edited, |d| d.child(div().flex_shrink_0().text_size(px(11.5)).text_color(white_a(0.35)).child(t::forum_edited()))),
+                )
+                .when(!tags.is_empty() || status.is_some(), |d| {
+                    d.child(div().flex().flex_wrap().items_center().gap(px(6.)).children(tags.iter().map(|t| tag_chip(&ch.forum, t, false, true))).children(status))
+                }),
+        )
+        .into_any_element()
+}
+
+fn tag_picker(meta: &ForumMeta, picked: &[String], manager: bool, prefix: &'static str, on: &OnAct, act: fn(String) -> Act) -> gpui::Div {
+    let full = picked.len() >= MAX_POST_TAGS;
+    div().flex().flex_wrap().gap(px(6.)).children(meta.tags.iter().map(|tag| {
+        let lit = picked.contains(&tag.id);
+        let usable = (manager || !tag.moderated) && (lit || !full);
+        let id = tag.id.clone();
+        tag_chip(meta, &tag.id, lit, false)
+            .id(SharedString::from(format!("{prefix}-{}", tag.id)))
+            .when(tag.moderated, |d| d.tip(t::forum_moderated_tag()))
+            .when(!usable, |d| d.opacity(0.4))
+            .when(usable, |d| d.cursor_pointer().on_click(click(on, move || act(id.clone()))))
+    }))
+}
+
+fn label(text: SharedString) -> gpui::Div {
+    crate::kit::spaced(text.to_uppercase(), 1.1).mb(px(8.)).font_weight(FontWeight::BOLD).text_size(px(11.)).line_height(px(16.)).text_color(white_a(0.5))
+}
+
+fn title_field(input: &Entity<TextInput>, left: i64) -> gpui::Div {
+    div()
+        .h(px(44.))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(if left < 0 { c(crate::timeline::DANGER) } else { c(0x2a2a2a) })
+        .bg(c(0x111111))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .px(px(13.))
+        .child(div().flex_1().min_w_0().child(input.clone()))
+        .when(left < 64, |d| {
+            d.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(12.))
+                    .text_color(if left < 0 { c(crate::timeline::DANGER) } else { white_a(0.4) })
+                    .child(t::forum_title_left(left)),
+            )
+        })
+}
+
+pub fn title_left(input: &Entity<TextInput>, cx: &App) -> i64 {
+    MAX_TITLE_BYTES as i64 - vector_core::community::forum::title_bytes(input.read(cx).text()) as i64
+}
+
+/// The New Post pane, over the composer that takes the post's body.
+pub fn compose_view(m: &Compose, ch: &Channel, slim: bool, on: &OnAct, cx: &App) -> AnyElement {
+    let left = title_left(&m.title, cx);
+    let manager = ch.manage_threads;
+    let close = div()
+        .id("forum-compose-close")
+        .tip(t::dialog_cancel())
+        .size(px(32.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.08)))
+        .on_click(click(on, || Act::CloseCompose))
+        .child(svg().path("icons/x.svg").size(px(14.)).text_color(white_a(0.7)));
+    let tags = (!ch.forum.tags.is_empty()).then(|| {
+        let note = if ch.forum.require_tag { t::forum_tags_required() } else { t::forum_tags_max(MAX_POST_TAGS as i64) };
+        div()
+            .mt(px(20.))
+            .child(label(t::forum_tags()))
+            .child(tag_picker(&ch.forum, &m.tags, manager, "forum-compose-tag", on, Act::ComposeTag))
+            .child(div().mt(px(8.)).text_size(px(12.5)).text_color(white_a(0.4)).child(note))
+    });
+    div()
+        .id("forum-compose")
+        .size_full()
+        .overflow_y_scroll()
+        .child(
+            div()
+                .w_full()
+                .max_w(px(720.))
+                .mx_auto()
+                .px(px(if slim { 14. } else { 24. }))
+                .pt(px(18.))
+                .pb(px(24.))
+                .child(
+                    div()
+                        .mb(px(18.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(svg().path("ui/forum.svg").size(px(18.)).text_color(white_a(0.7)))
+                        .child(div().flex_1().font_weight(FontWeight::BOLD).text_size(px(19.)).text_color(c(0xffffff)).child(t::forum_compose_title()))
+                        .child(close),
+                )
+                .child(label(t::forum_title_placeholder()))
+                .child(title_field(&m.title, left))
+                .children(tags)
+                .children(m.error.clone().map(|e| {
+                    div().mt(px(14.)).text_size(px(13.)).text_color(c(crate::timeline::DANGER)).child(crate::coretext::say(&e).into_owned())
+                }))
+                .child(
+                    div()
+                        .mt(px(22.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(13.))
+                        .text_color(white_a(0.45))
+                        .child(svg().path("icons/edit.svg").size(px(13.)).text_color(white_a(0.45)))
+                        .child(t::forum_compose_hint()),
+                ),
+        )
+        .into_any_element()
+}
+
+/// The dialog that retitles and retags a post.
+pub fn edit_view(m: &EditPost, ch: &Channel, on: &OnAct, cx: &App) -> AnyElement {
+    let left = title_left(&m.title, cx);
+    let title = m.title.read(cx).text().trim().to_string();
+    let changed = title != m.saved.0 || m.tags != m.saved.1;
+    let valid = changed && !m.busy && left >= 0 && !title.is_empty() && !(ch.forum.require_tag && !ch.forum.tags.is_empty() && m.tags.is_empty());
+    let card = div()
+        .id("forum-edit-card")
+        .w_full()
+        .max_w(px(460.))
+        .flex()
+        .flex_col()
+        .pt(px(18.))
+        .pb(px(16.))
+        .px(px(20.))
+        .rounded(px(18.))
+        .border_1()
+        .border_color(c(0x2c2e2f))
+        .bg(c(0x101010))
+        .occlude()
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(div().mb(px(16.)).font_weight(FontWeight::BOLD).text_size(px(19.)).text_color(c(0xffffff)).child(t::forum_edit_heading()))
+        .child(label(t::forum_title_placeholder()))
+        .child(title_field(&m.title, left))
+        .when(!ch.forum.tags.is_empty(), |d| {
+            d.child(div().mt(px(18.)).child(label(t::forum_tags())).child(tag_picker(&ch.forum, &m.tags, ch.manage_threads, "forum-edit-tag", on, Act::EditTag)))
+        })
+        .children(m.error.clone().map(|e| div().mt(px(12.)).text_size(px(12.5)).text_color(c(crate::timeline::DANGER)).child(crate::coretext::say(&e).into_owned())))
+        .child(
+            div()
+                .mt(px(20.))
+                .flex()
+                .justify_end()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .id("forum-edit-cancel")
+                        .h(px(34.))
+                        .px(px(14.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(c(0xcfcfcf))
+                        .hover(|d| d.text_color(c(0xffffff)).underline())
+                        .on_click(click(on, || Act::EditClose))
+                        .child(t::dialog_cancel()),
+                )
+                .child(
+                    div()
+                        .id("forum-edit-save")
+                        .h(px(34.))
+                        .px(px(14.))
+                        .rounded(px(8.))
+                        .flex()
+                        .items_center()
+                        .bg(c(PRIMARY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(14.))
+                        .text_color(c(0x000000))
+                        .when(!valid, |d| d.opacity(0.45))
+                        .when(valid, |d| d.cursor_pointer().on_click(click(on, || Act::EditSave)))
+                        .child(if m.busy { t::forum_saving() } else { t::dialog_save() }),
+                ),
+        );
+    let close = on.clone();
+    gpui::deferred(
+        div()
+            .id("forum-edit-overlay")
+            .absolute()
+            .inset_0()
+            .bg(ca(0, 0, 0, 0.72))
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            .occlude()
+            .on_click(move |_, w, cx| close(Act::EditClose, w, cx))
+            .child(crate::kit::pop("forum-edit-pop", card, 160)),
+    )
+    .with_priority(13)
+    .into_any_element()
+}
+
+/// Why this account can't comment on `post`, when it can't.
+pub fn comment_lock(store: &Store, ch: &Channel, post: Option<&ForumPost>) -> Option<SharedString> {
+    if !ch.can_comment && !ch.manage_threads {
+        return Some(t::forum_comment_denied());
+    }
+    let p = post.filter(|p| p.locked && !ch.manage_threads)?;
+    Some(match p.locked_by.as_deref() {
+        Some(n) => t::forum_locked_by(store.chat_name(n, &ch.channel_id)),
+        None => t::forum_auto_locked(),
+    })
+}
+
+/// "N comments" under a titled post in a chat timeline.
+pub fn comments_button(id: &str, count: u32, on: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
+    div()
+        .flex()
+        .mt(px(6.))
+        .child(
+            div()
+                .id(SharedString::from(format!("forum-open-{id}")))
+                .h(px(28.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(c(0x262626))
+                .bg(c(0x111111))
+                .cursor_pointer()
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(white_a(0.75))
+                .hover(|d| d.bg(c(0x181818)).text_color(c(0xffffff)))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(w, cx)
+                })
+                .child(svg().path("ui/comment.svg").size(px(14.)).text_color(white_a(0.6)))
+                .child(t::forum_open_comments(count as i64)),
+        )
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn msg(id: &str, at: u64, thread: Option<&str>, parent: &str) -> Message {
+        Message { id: id.into(), at, thread: thread.map(str::to_string), replied_to: parent.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn comments_nest_under_their_parents_oldest_first() {
+        let mut post = msg("p", 1, None, "");
+        post.title = Some("Hello".into());
+        let ms = vec![
+            post,
+            msg("a", 2, Some("p"), "p"),
+            msg("b", 3, Some("p"), "a"),
+            msg("x", 4, None, ""),
+            msg("c", 5, Some("p"), "p"),
+            msg("d", 6, Some("p"), "gone"),
+            msg("e", 7, Some("p"), "b"),
+        ];
+        let got: Vec<(&str, u8)> = tree(&ms, "p").into_iter().map(|(i, d)| (ms[i].id.as_str(), d)).collect();
+        assert_eq!(got, vec![("p", 0), ("a", 1), ("b", 2), ("e", 3), ("c", 1), ("d", 1)]);
+    }
+
+    #[test]
+    fn pinned_posts_lead_and_filters_keep_only_tagged_posts() {
+        let post = |id: &str, at: u64, last: u64, tags: &[&str]| ForumPost {
+            id: id.into(),
+            at,
+            last_at: last,
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+            ..Default::default()
+        };
+        let feed = Feed { posts: Rc::new(vec![post("a", 1, 9, &["t1"]), post("b", 5, 5, &[]), post("c", 3, 3, &["t1"])]), ..Default::default() };
+        assert_eq!(feed_rows(&feed, false, &[], &[]), vec![FeedRow::Post(0), FeedRow::Post(1), FeedRow::Post(2)]);
+        assert_eq!(feed_rows(&feed, true, &[], &[]), vec![FeedRow::Post(1), FeedRow::Post(2), FeedRow::Post(0)]);
+        assert_eq!(feed_rows(&feed, false, &["t1".into()], &["c".into()]), vec![FeedRow::Pinned, FeedRow::Post(2), FeedRow::Posts, FeedRow::Post(0)]);
+        assert_eq!(feed_rows(&feed, false, &["zz".into()], &[]), vec![FeedRow::Empty(true)]);
+    }
+
+    #[test]
+    fn the_gallery_lines_up_each_run_of_posts_and_keeps_the_headers() {
+        let rows = vec![FeedRow::Pinned, FeedRow::Post(0), FeedRow::Posts, FeedRow::Post(1), FeedRow::Post(2), FeedRow::Post(3)];
+        assert_eq!(
+            into_cards(rows, 2),
+            vec![FeedRow::Pinned, FeedRow::Cards(vec![0], 2), FeedRow::Posts, FeedRow::Cards(vec![1, 2], 2), FeedRow::Cards(vec![3], 2)]
+        );
+        assert_eq!(gallery_columns(0.), 2, "before the first layout");
+        assert_eq!(gallery_columns(400.), 1);
+        assert_eq!(gallery_columns(700.), 2);
+        assert_eq!(gallery_columns(5000.), GALLERY_MAX_COLS);
+    }
+}

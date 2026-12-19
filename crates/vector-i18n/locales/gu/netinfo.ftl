@@ -1,0 +1,20 @@
+### gu: machine-drafted, awaiting review by native speakers.
+netinfo-i2p-title = I2P નેટવર્ક
+netinfo-i2p-lead = Vector ને તમારા પોતાના I2P રાઉટર દ્વારા મોકલો, જેથી રિલે અને સર્વર તમારું IP સરનામું ક્યારેય ન જુએ.
+netinfo-i2p-point-ip = <b>IP છુપાવવું</b>: રિલે તમને નહીં, I2P જુએ છે
+netinfo-i2p-point-exit = <b>એક્ઝિટ વગર</b>: .i2p રિલે નેટવર્ક છોડતા જ નથી
+netinfo-i2p-point-directory = <b>કેન્દ્રીય ડિરેક્ટરી નહીં</b>: બ્લૉક કે જપ્ત કરવા જેવું કંઈ કેન્દ્રમાં નથી
+netinfo-i2p-point-tunnels = <b>એકમાર્ગી ટનલ</b>: મોકલવું અને મેળવવું અલગ રસ્તે
+netinfo-i2p-note = <b>ધીમા કનેક્શનની અપેક્ષા રાખો.</b> શરૂ થવામાં થોડી મિનિટ લાગી શકે. I2P બહારનાં સર્વર સુધી આઉટપ્રોક્સી દ્વારા પહોંચાય છે, જે તમે કયાં વાપરો છો તે જોઈ અને જોડી શકે છે.
+netinfo-i2p-disclaimer = I2P તેના સ્વયંસેવકો ચલાવે છે તેવું સ્વતંત્ર સૉફ્ટવેર છે, Vector તેને ચલાવતું નથી.
+netinfo-i2p-learn = I2P વિશે વધુ જાણો
+netinfo-tor-title = Tor નેટવર્ક
+netinfo-tor-lead = Vector નું કનેક્શન Tor દ્વારા મોકલો, જેથી રિલે અને સર્વર તમારું સાચું IP સરનામું ક્યારેય ન જુએ.
+netinfo-tor-point-ip = <b>IP છુપાવવું</b>: રિલે તમને નહીં, Tor જુએ છે
+netinfo-tor-point-location = <b>સ્થાનની પ્રાઇવસી</b>: તમારો દેશ છુપાયેલો રહે છે
+netinfo-tor-point-isp = <b>ISP થી રક્ષણ</b>: તમે કયા રિલે વાપરો છો તે તમારો પ્રોવાઇડર જોઈ શકતો નથી
+netinfo-tor-point-censorship = <b>સેન્સરશિપ સામે ટક્કર</b>: તમારા નેટવર્ક પર બ્લૉક રિલે સુધી પહોંચો
+netinfo-tor-note = <b>ધીમા કનેક્શનની અપેક્ષા રાખો.</b> તમારો ટ્રાફિક દુનિયાભરના સ્વયંસેવક રિલે દ્વારા લાંબો રસ્તો લે છે, એટલે સંદેશા અને મીડિયા મોકલવા-લોડ કરવામાં વધુ સમય લાગે છે, VPN કરતાં નોંધપાત્ર ધીમું.
+netinfo-tor-disclaimer = Tor એ Tor Project જાળવે છે તેવું સ્વતંત્ર સૉફ્ટવેર છે, Vector તેને ચલાવતું નથી.
+netinfo-tor-learn = Tor વિશે વધુ જાણો
+netinfo-settings-hint = તમે આ ગમે ત્યારે સેટિંગ્સ > પ્રાઇવસી > રૂટિંગ માં બદલી શકો છો.
