@@ -5871,7 +5871,7 @@ impl VectorApp {
     }
 
     /// `jumpToMessage`: centre the open chat on a message and flash it, loading it first if needed.
-    fn jump_to_message(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(crate) fn jump_to_message(&mut self, id: String, cx: &mut Context<Self>) {
         self.jump_inner(id, None, cx);
     }
 

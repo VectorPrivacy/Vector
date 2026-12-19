@@ -1088,12 +1088,19 @@ impl VectorApp {
                 .unwrap_or_default()
         };
         let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff)), ..Default::default() };
-        let line = match (&steam, games.len(), dm) {
-            (Some((_, app)), _, true) => t::miniapp_steam_invite_dm(crate::kit::escape(app), crate::kit::escape(&who)),
-            (Some((_, app)), _, false) => t::miniapp_steam_invite_channel(crate::kit::escape(app), crate::kit::escape(&who)),
-            (None, 1, true) => t::miniapp_game_invite_dm(games[0].name.clone(), crate::kit::escape(&who)),
-            (None, 1, false) => t::miniapp_game_invite_channel(games[0].name.clone(), crate::kit::escape(&who)),
-            _ => t::miniapp_game_invite_which(crate::kit::escape(&if dm { who.clone() } else { format!("#{who}") })),
+        let who = crate::kit::escape(&cap_graphemes(&who, 32));
+        let app = match (&steam, games.first()) {
+            (Some((_, name)), _) => name.clone(),
+            (None, Some(g)) => g.name.clone(),
+            (None, None) => String::new(),
+        };
+        let app = crate::kit::escape(&cap_graphemes(&app, 32));
+        let line = match (steam.is_some(), games.len(), dm) {
+            (true, _, true) => t::miniapp_steam_invite_dm(app, who),
+            (true, _, false) => t::miniapp_steam_invite_channel(app, who),
+            (false, 1, true) => t::miniapp_game_invite_dm(app, who),
+            (false, 1, false) => t::miniapp_game_invite_channel(app, who),
+            _ => t::miniapp_game_invite_which(if dm { who } else { format!("#{who}") }),
         };
         let pill = |id: SharedString, label: SharedString, primary: bool| {
             div()
@@ -1123,7 +1130,7 @@ impl VectorApp {
             })));
         }
         for g in &games {
-            let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(g.name.clone()) };
+            let label = if games.len() == 1 { t::miniapp_game_invite() } else { SharedString::from(cap_graphemes(&g.name, 24)) };
             let (game, to) = (g.clone(), chat.to_string());
             actions = actions.child(
                 pill(SharedString::from(format!("game-invite-{}", g.label)), label, true).on_click(cx.listener(move |app, _, _, cx| {
@@ -1161,6 +1168,7 @@ impl VectorApp {
             })
             .child(
                 div()
+                    .w_full()
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1169,7 +1177,10 @@ impl VectorApp {
                     .child(
                         div()
                             .min_w_0()
+                            .flex_shrink(1.)
                             .text_center()
+                            .line_clamp(3)
+                            .text_ellipsis()
                             .text_size(px(14.))
                             .line_height(px(19.))
                             .text_color(white_a(0.8))
@@ -1292,5 +1303,14 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+}
+
+/// At most `max` graphemes, ending in "…" when cut.
+fn cap_graphemes(text: &str, max: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    match text.grapheme_indices(true).nth(max) {
+        Some((at, _)) => format!("{}…", text[..at].trim_end()),
+        None => text.to_string(),
     }
 }

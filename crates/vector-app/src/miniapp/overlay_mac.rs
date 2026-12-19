@@ -37,6 +37,8 @@ struct Page {
     blur: f64,
     /// A field in its open overlay has the keyboard.
     typing: bool,
+    /// Its overlay is up: the keyboard is the overlay's.
+    open: bool,
 }
 
 thread_local! {
@@ -102,7 +104,7 @@ pub fn attach(label: &str, view: &wry::WebView, window: &mut Window) {
             let _: () = msg_send![prefs, setValue: no, forKey: &*key];
         }
     }
-    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web, blur: 0., typing: false }));
+    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web, blur: 0., typing: false, open: false }));
     watch_keys();
     window.refresh();
 }
@@ -226,12 +228,30 @@ fn watch_keys() {
                 }
                 std::ptr::null_mut()
             }
-            None => ev,
+            None => {
+                // With the overlay shut, the game's keys are the game's, whoever took the keyboard since.
+                if let Some(label) = unsafe { closed_page(ev) } {
+                    give_keys(&label);
+                }
+                ev
+            }
         }
     });
     // SAFETY: on the main thread; AppKit copies the block and keeps the monitor for the process.
     let monitor: *mut AnyObject = unsafe { msg_send![class!(NSEvent), addLocalMonitorForEventsMatchingMask: KEY_DOWN, handler: &*block] };
     let _ = monitor;
+}
+
+/// The game whose window `ev` is for, while its overlay is shut.
+///
+/// # Safety
+/// `ev` is a live `NSEvent`.
+unsafe fn closed_page(ev: *mut AnyObject) -> Option<String> {
+    let window: *mut AnyObject = unsafe { msg_send![ev, window] };
+    if window.is_null() {
+        return None;
+    }
+    PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.window == window as usize && !pg.open).map(|(l, _)| l.clone()))
 }
 
 /// The game and shortcut a key down is for, and whether it is a repeat.
@@ -299,8 +319,9 @@ impl Host for MacHost {
             _ => return,
         };
         PAGES.with(|p| {
-            let p = p.borrow();
-            let Some(page) = p.get(&self.label) else { return };
+            let mut p = p.borrow_mut();
+            let Some(page) = p.get_mut(&self.label) else { return };
+            page.open = open;
             // SAFETY: on the main thread; both views live in this window.
             unsafe {
                 let w = page.window as *mut AnyObject;
@@ -311,10 +332,9 @@ impl Host for MacHost {
                 }
             }
         });
-        if open {
-            // The cursor is the overlay's while it is up.
-            super::host::eval(&self.label, "document.pointerLockElement&&document.exitPointerLock()".into());
-        }
+        // The cursor is the overlay's while it is up; the game has its lock back after.
+        let js = if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS };
+        super::host::eval(&self.label, js.into());
     }
 
     fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {

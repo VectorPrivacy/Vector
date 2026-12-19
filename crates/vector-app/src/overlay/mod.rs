@@ -140,6 +140,16 @@ pub enum ToastKind {
 }
 
 pub const TOAST_FOR: std::time::Duration = std::time::Duration::from_secs(6);
+
+impl ToastKind {
+    /// How long a toast of this kind shows: a capture's only confirms what was just pressed.
+    pub fn lasts(self) -> std::time::Duration {
+        match self {
+            Self::Clip | Self::Shot => std::time::Duration::from_secs(3),
+            _ => TOAST_FOR,
+        }
+    }
+}
 pub const TOASTS_SHOWN: usize = 3;
 
 /// What the overlay's parts ask of it.
@@ -311,16 +321,19 @@ pub(crate) fn key_caps(key: Key) -> Vec<SharedString> {
 }
 
 /// Dev: every overlay sends `text` into `chat` from its composer, as Enter does.
+/// Deferred: dev commands run inside the app's own update, which sending reads.
 pub fn dev_send(chat: String, text: String, cx: &mut App) {
     let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
-    for o in live {
-        let _ = o.update(cx, |o, cx| {
-            if !chat.is_empty() {
-                o.chat = Some(chat.clone());
-            }
-            o.send(text.clone(), cx);
-        });
-    }
+    cx.defer(move |cx| {
+        for o in live {
+            let _ = o.update(cx, |o, cx| {
+                if !chat.is_empty() {
+                    o.chat = Some(chat.clone());
+                }
+                o.send(text.clone(), cx);
+            });
+        }
+    });
 }
 
 /// Hands `toast` to every overlay that is up; false when none is. Delivered once the caller
@@ -374,6 +387,15 @@ pub trait Host: 'static {
     }
 }
 
+/// The page while its overlay is up: the pointer lock released (and kept to restore), and the
+/// pointer's events held back, as the page's view still hears its moves under the overlay.
+// i18n-exempt: script
+pub const PAGE_PAUSE_JS: &str = "(function(){if(window.__vectorHold)return;var h=function(e){e.stopImmediatePropagation()};window.__vectorHold=h;window.__vectorLock=document.pointerLockElement;['mousemove','mousedown','mouseup','click','dblclick','contextmenu','wheel','pointermove','pointerdown','pointerup','pointerrawupdate'].forEach(function(t){window.addEventListener(t,h,true)});if(document.pointerLockElement)document.exitPointerLock()})()";
+
+/// The page once its overlay closes: its pointer events back, and the lock it held taken again.
+// i18n-exempt: script
+pub const PAGE_RESUME_JS: &str = "(function(){var h=window.__vectorHold;if(!h)return;window.__vectorHold=null;['mousemove','mousedown','mouseup','click','dblclick','contextmenu','wheel','pointermove','pointerdown','pointerup','pointerrawupdate'].forEach(function(t){window.removeEventListener(t,h,true)});var l=window.__vectorLock;window.__vectorLock=null;if(l&&l.isConnected&&!document.pointerLockElement){try{var p=l.requestPointerLock();if(p&&p.catch)p.catch(function(){})}catch(e){}}})()";
+
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
 /// once cleared so an unblurred game pays nothing for it.
 pub fn backdrop_js(px: u8, instant: bool) -> String {
@@ -419,6 +441,10 @@ pub struct Overlay {
     pub(crate) reply_last: Option<String>,
     /// The message whose video this overlay started over the game.
     pub(crate) inline_here: Option<String>,
+    /// A reply's original to scroll to once its row is loaded, and when it was asked for.
+    pub(crate) jump: Option<(String, Instant)>,
+    /// The row a jump landed on, flashed for a moment.
+    pub(crate) jumped: Option<(String, Instant)>,
     /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
     pub(crate) hovered: Option<String>,
     pub(crate) react_for: Option<String>,
@@ -535,6 +561,8 @@ impl Overlay {
             replying: None,
             reply_last: None,
             inline_here: None,
+            jump: None,
+            jumped: None,
             hovered: None,
             react_for: None,
             react_at: None,
@@ -616,6 +644,7 @@ impl Overlay {
             self.sharing = None;
             self.cap_confirm = None;
             self.removing = None;
+            self.hide_media(cx);
             self.stop_inline(cx);
             self.close_picker(window, cx);
         } else if self.fields.is_empty() {
@@ -673,13 +702,14 @@ impl Overlay {
         if dnd && !toast.direct && toast.kind == ToastKind::Message {
             return;
         }
+        let lasts = toast.kind.lasts();
         self.toasts.insert(0, toast);
         self.toasts.truncate(12);
         cx.notify();
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(TOAST_FOR + std::time::Duration::from_millis(300)).await;
+            cx.background_executor().timer(lasts + std::time::Duration::from_millis(300)).await;
             this.update(cx, |this, cx| {
-                this.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+                this.toasts.retain(|t| t.at.elapsed() < t.kind.lasts());
                 cx.notify();
             })
             .ok();
@@ -715,6 +745,9 @@ impl Overlay {
             Act::Tab(t) => {
                 if t != self.tab {
                     self.tab_from = Some((self.tab, Instant::now()));
+                }
+                if t != Tab::Chats {
+                    self.hide_media(cx);
                 }
                 self.tab = t;
                 self.status_open = false;
@@ -1006,10 +1039,63 @@ impl Overlay {
         if self.chat == chat {
             return;
         }
+        self.hide_media(cx);
         self.clear_compose(window, cx);
         self.chat = chat;
         self.replying = None;
         self.chat_built = false;
+        self.jump = None;
+        self.jumped = None;
+    }
+
+    /// Pauses what plays from the open chat: the overlay has no floating player to take it.
+    fn hide_media(&self, cx: &mut App) {
+        let (Some(chat), Some(app)) = (self.chat.as_deref(), app().and_then(|a| a.upgrade())) else { return };
+        let playing = app.read(cx).overlay_playing(chat);
+        if !playing.is_empty() {
+            app.update(cx, |a, cx| playing.iter().for_each(|m| a.overlay_follow(chat, m, false, cx)));
+        }
+    }
+
+    /// Scrolls to `target` in `chat`, loading the history around it first if it isn't here.
+    pub(crate) fn jump_to(&mut self, chat: String, target: String, cx: &mut Context<Self>) {
+        self.jump = Some((target.clone(), Instant::now()));
+        if !self.chat_ids.contains(&target)
+            && let Some(app) = app().and_then(|a| a.upgrade())
+        {
+            app.update(cx, |a, cx| a.overlay_load_around(chat, target, cx));
+        }
+        cx.notify();
+    }
+
+    /// Centres row `ix` unless it is already in full view, and flashes it.
+    pub(crate) fn land(&mut self, ix: usize, id: String, cx: &mut Context<Self>) {
+        let list = self.chat_list.clone();
+        let view = list.viewport_bounds();
+        let top = gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) };
+        match list.bounds_for_item(ix) {
+            Some(b) if b.top() >= view.top() && b.bottom() <= view.bottom() => {}
+            Some(b) => {
+                list.scroll_to(top);
+                list.scroll_by(-((view.size.height - b.size.height) / 2.).max(px(0.)));
+            }
+            None => {
+                list.scroll_to(top);
+                // Centred once a layout has measured it.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(32)).await;
+                    let h = list.viewport_bounds().size.height;
+                    let row = list.bounds_for_item(ix).map_or(px(0.), |b| b.size.height);
+                    if list.logical_scroll_top().item_ix == ix {
+                        list.scroll_by(-((h - row) / 2.).max(px(0.)));
+                    }
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
+        }
+        self.jumped = Some((id, Instant::now()));
+        cx.notify();
     }
 
     /// Deletes or hides a message the window's way; a failure says so in a toast.

@@ -8,7 +8,7 @@ use gpui::{AnyElement, App, Context, FontWeight, MouseButton, Pixels, Point, Sha
 use web_time::Instant;
 
 use super::layout::{self, Cfg, Orient, Place, Spot, Widget};
-use super::{Act, OnAct, Overlay, TOAST_FOR, TOASTS_SHOWN, Tab, Tier, ToastKind, ease, glass};
+use super::{Act, OnAct, Overlay, TOASTS_SHOWN, Tab, Tier, ToastKind, ease, glass};
 use crate::t;
 use crate::theme::*;
 
@@ -82,7 +82,7 @@ impl Overlay {
         let premium = layout::premium();
         let layout = self.layout().effective(premium, tier.corners_only());
         let roster = app.read(cx).overlay_roster();
-        self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+        self.toasts.retain(|t| t.at.elapsed() < t.kind.lasts());
         let toasts_live = if self.open || self.staging() { 0 } else { self.toasts.len() };
         let head = match &roster {
             Some((name, _)) => Some(name.clone()).filter(|n| !n.is_empty()),
@@ -403,7 +403,7 @@ impl Overlay {
         let mut col = div().flex().flex_col().gap(px(8.));
         for ((toast, avatar), rich) in self.toasts.iter().take(TOASTS_SHOWN).zip(avatars).zip(rich) {
             let age = toast.at.elapsed().as_secs_f32();
-            let left = TOAST_FOR.as_secs_f32() - age;
+            let left = toast.kind.lasts().as_secs_f32() - age;
             let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
             let v_out = (left / 0.2).clamp(0., 1.);
             if age < 0.5 || left < 0.2 {
@@ -479,6 +479,8 @@ impl Overlay {
                         .child(div().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
                         .child(match rich {
                             Some(atoms) => crate::inline::inline(atoms, toast_look()).clamp(2).into_any_element(),
+                            // A capture's body is its file's name: one line.
+                            None if matches!(kind, ToastKind::Clip | ToastKind::Shot) => div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).child(body).into_any_element(),
                             None => div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body).into_any_element(),
                         })
                         .children(reply),
