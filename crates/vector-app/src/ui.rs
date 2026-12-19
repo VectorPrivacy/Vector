@@ -238,7 +238,7 @@ pub struct VectorApp {
     /// The composer's `:shortcode` suggestions.
     shortcode: Option<crate::shortcodes::Popup>,
     /// `:)` and friends suggest their emoji.
-    emoticons: bool,
+    pub(crate) emoticons: bool,
     /// The composer's `@` or `#` suggestions.
     mention: Option<crate::mentions::Popup>,
     /// The `@time` picker.

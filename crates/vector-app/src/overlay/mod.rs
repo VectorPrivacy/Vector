@@ -101,6 +101,15 @@ impl Tier {
     }
 }
 
+/// What taking a message away does, by the main window's rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// `limited`: the signing key isn't here, so relays keep it; `failed`: it never went out.
+    Delete { limited: bool, attachments: bool, failed: bool },
+    /// A moderator hides another's Community message for everyone.
+    Hide,
+}
+
 /// A note over the game while the overlay is closed.
 #[derive(Clone, Debug)]
 pub struct Toast {
@@ -163,6 +172,8 @@ pub enum Act {
     OpenFile(std::path::PathBuf),
     /// Ask before deleting a capture (`None` stops asking), then delete it.
     Trash(Option<std::path::PathBuf>),
+    /// The message delete or hide being asked about: go ahead, or leave it.
+    Remove(bool),
     TrashConfirm(std::path::PathBuf),
     /// The Background sliders: blur (`true`) or opacity moved to a value, then let go.
     Backdrop(bool, u8),
@@ -318,6 +329,14 @@ pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
     true
 }
 
+/// Every overlay that is up draws again: something it reads from the app changed.
+pub fn refresh_all(cx: &mut App) {
+    let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
+    for o in live {
+        let _ = o.update(cx, |_, cx| cx.notify());
+    }
+}
+
 static NEXT_TOAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub fn toast_key() -> u64 {
@@ -427,6 +446,8 @@ pub struct Overlay {
     pub(crate) sharing: Option<std::path::PathBuf>,
     /// The capture whose delete is being asked about, and deleted ones folding away, from when.
     pub(crate) cap_confirm: Option<(std::path::PathBuf, Instant)>,
+    /// A message delete or hide waiting on its confirm: chat, message, what it does, asked when.
+    pub(crate) removing: Option<(String, String, Removal, Instant)>,
     pub(crate) cap_leaving: Vec<(std::path::PathBuf, Instant)>,
     /// The background while a slider moves it, saved when it's let go.
     pub(crate) bg_live: Option<layout::Backdrop>,
@@ -525,6 +546,7 @@ impl Overlay {
             library_fresh: false,
             sharing: None,
             cap_confirm: None,
+            removing: None,
             cap_leaving: Vec::new(),
             bg_live: None,
             bg_drag: Rc::default(),
@@ -574,6 +596,7 @@ impl Overlay {
             self.drag = None;
             self.sharing = None;
             self.cap_confirm = None;
+            self.removing = None;
             self.stop_inline(cx);
             self.close_picker(window, cx);
         } else if self.fields.is_empty() {
@@ -656,6 +679,7 @@ impl Overlay {
         let saved = saved();
         match act {
             Act::Toggle => self.toggle(window, cx),
+            Act::Close if self.removing.is_some() => self.removing = None,
             Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open || self.react_for.is_some() => {
                 self.status_open = false;
                 self.lock_open = false;
@@ -841,6 +865,11 @@ impl Overlay {
             Act::Reveal(file) => cx.reveal_path(&file),
             Act::Trash(file) => self.cap_confirm = file.map(|f| (f, Instant::now())),
             Act::TrashConfirm(file) => self.trash(file, cx),
+            Act::Remove(go) => {
+                if let Some((chat, id, how, _)) = self.removing.take().filter(|_| go) {
+                    self.remove(chat, id, how, cx);
+                }
+            }
             Act::Backdrop(blur, v) => {
                 let mut b = self.backdrop();
                 if blur {
@@ -948,6 +977,23 @@ impl Overlay {
     }
 
     /// Deletes a capture: its tile folds away, and nothing goes on pointing at the file.
+    /// Deletes or hides a message the window's way; a failure says so in a toast.
+    pub(crate) fn remove(&mut self, chat: String, id: String, how: Removal, cx: &mut Context<Self>) {
+        let Some(app) = app().and_then(|a| a.upgrade()) else { return };
+        let Some(rx) = app.update(cx, |a, cx| a.overlay_remove(&chat, id, how, cx)) else { return };
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(e)) = rx.await {
+                log::warn!("[overlay] remove: {e}");
+                this.update(cx, |o, cx| {
+                    let title = if how == Removal::Hide { crate::t::msg_hide_failed() } else { crate::t::msg_delete_failed() };
+                    o.push_toast(Toast { key: toast_key(), npub: None, title, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     fn trash(&mut self, file: std::path::PathBuf, cx: &mut Context<Self>) {
         self.cap_confirm = None;
         self.cap_leaving.push((file.clone(), Instant::now()));

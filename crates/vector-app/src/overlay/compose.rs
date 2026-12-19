@@ -27,6 +27,8 @@ pub(crate) struct Compose {
     pub preview: Option<Entity<FilePreview>>,
     /// The emoji picker's last open or close, for its slide.
     pub picker_at: Option<Instant>,
+    /// The `:shortcode` list over the field.
+    pub shortcode: Option<crate::shortcodes::Popup>,
 }
 
 impl Overlay {
@@ -36,6 +38,7 @@ impl Overlay {
         self.fields.push(cx.subscribe_in(&input, window, |o, _, _: &crate::composer::InputChanged, _, cx| {
             let text = o.composer.read(cx).text().to_string();
             o.update_commands(&text, cx);
+            o.update_shortcode(&text, cx);
         }));
         self.fields.push(cx.subscribe_in(&input, window, |o, _, nav: &Nav, window, cx| o.composer_nav(*nav, window, cx)));
         self.fields.push(cx.subscribe_in(&input, window, |o, _, p: &crate::composer::Pasted, window, cx| o.pasted(p, window, cx)));
@@ -198,7 +201,74 @@ impl Overlay {
         self.update_commands(&text, cx);
     }
 
+    /// The draft's `:` state, read on every edit, as the window's composer reads it.
+    fn update_shortcode(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(a) = app().and_then(|a| a.upgrade()) else { return };
+        let busy = self.compose.commands.is_list() || self.compose.commands.is_hint() || text.starts_with('/');
+        let caret = self.composer.read(cx).caret();
+        let popup = if busy {
+            None
+        } else {
+            let a = a.read(cx);
+            crate::shortcodes::suggest(text, caret, a.overlay_picker().read(cx), a.emoticons)
+        };
+        let (was, open) = (self.compose.shortcode.is_some(), popup.is_some());
+        self.compose.shortcode = popup;
+        if was || open {
+            self.composer.update(cx, |i, _| i.set_nav(open || self.compose.commands.is_list()));
+            cx.notify();
+        }
+    }
+
+    fn pick_shortcode(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = self.compose.shortcode.take() else { return };
+        let Some(cell) = p.items.get(i).cloned() else { return };
+        self.composer.update(cx, |input, cx| {
+            input.set_nav(false);
+            let caret = input.caret();
+            input.replace(p.start..caret, &crate::shortcodes::insert(&cell), window, cx);
+        });
+        if let Some(a) = app().and_then(|a| a.upgrade()) {
+            a.update(cx, |a, cx| match &cell {
+                crate::picker::Cell::Stock(e) => a.overlay_bump_emoji(e.emoji, None, cx),
+                crate::picker::Cell::Custom(e) => a.overlay_bump_emoji(&format!(":{}:", e.code), Some((&e.code, &e.url)), cx),
+            });
+        }
+        window.focus(&self.composer.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    /// The `:shortcode` list over the composer.
+    pub(super) fn shortcode_popup(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = self.compose.shortcode.as_ref()?;
+        let (media, _) = app().and_then(|a| a.upgrade())?.read(cx).overlay_media();
+        let me = cx.entity().downgrade();
+        Some(crate::shortcodes::view(
+            p,
+            &mut media.borrow_mut(),
+            Rc::new(move |i, w, cx| {
+                me.update(cx, |o, cx| o.pick_shortcode(i, w, cx)).ok();
+            }),
+        ))
+    }
+
     fn composer_nav(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(p) = self.compose.shortcode.as_mut() {
+            let n = p.items.len().max(1);
+            match nav {
+                Nav::Up => p.active = (p.active + n - 1) % n,
+                Nav::Down => p.active = (p.active + 1) % n,
+                Nav::Pick => {
+                    let i = p.active;
+                    return self.pick_shortcode(i, window, cx);
+                }
+                Nav::Close => {
+                    self.compose.shortcode = None;
+                    self.composer.update(cx, |i, _| i.set_nav(false));
+                }
+            }
+            return cx.notify();
+        }
         let (Some(chat), Some(a)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) else { return };
         let text = self.composer.read(cx).text().to_string();
         let commands = &mut self.compose.commands;
@@ -347,6 +417,7 @@ impl Overlay {
             i.set_nav(false);
             i.set_chip(false);
         });
+        self.compose.shortcode = None;
         let (words, bot) = match route {
             Route::Plain => (text, None),
             Route::Text(t) => (t, None),
@@ -630,6 +701,7 @@ impl Overlay {
             self.unstage(id, cx);
         }
         self.compose.preview = None;
+        self.compose.shortcode = None;
         self.compose.commands.close();
         self.exit_command_form(false, window, cx);
         self.composer.update(cx, |i, _| {

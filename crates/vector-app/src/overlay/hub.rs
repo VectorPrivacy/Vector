@@ -793,7 +793,66 @@ impl Overlay {
             .child(head)
             .child(rows)
             .child(self.composer_bar(&chat, on, window, cx))
+            .children(self.remove_prompt(on, window))
             .into_any_element()
+    }
+
+    /// The window's delete or hide question, over the conversation.
+    fn remove_prompt(&self, on: &OnAct, window: &mut Window) -> Option<AnyElement> {
+        use super::Removal;
+        let (_, _, how, at) = self.removing.as_ref()?;
+        let k = ease(phase(at.elapsed().as_secs_f32(), 0., 0.18), 0.2, 1., 0.3, 1.);
+        if k < 1. {
+            window.request_animation_frame();
+        }
+        let (title, text, go) = match *how {
+            Removal::Hide => (t::msg_hide_title(), t::msg_hide_text(), t::msg_hide()),
+            Removal::Delete { limited: true, attachments, .. } => (t::msg_delete_limited_title(), if attachments { t::msg_delete_limited_file() } else { t::msg_delete_limited_text() }, t::msg_delete()),
+            Removal::Delete { .. } => (t::msg_delete_title(), t::msg_delete_text(), t::msg_delete()),
+        };
+        let button = |id: &'static str, label: SharedString, act: Act, danger: bool| {
+            div()
+                .id(id)
+                .h(px(32.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .rounded(px(9.))
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .when(danger, |d| d.bg(ta(DANGER, 0.9)).text_color(c(0xffffff)).hover(|d| d.bg(ta(DANGER, 1.))))
+                .when(!danger, |d| d.bg(white_a(0.1)).text_color(c(TEXT)).hover(|d| d.bg(white_a(0.16))))
+                .on_click(click(on, act))
+                .child(label)
+        };
+        let card = super::glass(div(), 16.)
+            .id("overlay-remove-card")
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .w(px(340.))
+            .max_w(gpui::relative(0.9))
+            .p(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
+            .child(div().text_size(px(13.)).line_height(px(19.)).text_color(white_a(0.7)).child(crate::kit::rich(&text)))
+            .child(div().pt(px(4.)).flex().justify_end().gap(px(8.)).child(button("overlay-remove-no", t::dialog_cancel(), Act::Remove(false), false)).child(button("overlay-remove-yes", go, Act::Remove(true), true)));
+        Some(
+            div()
+                .id("overlay-remove")
+                .absolute()
+                .inset_0()
+                .rounded(px(14.))
+                .bg(ca(0, 0, 0, 0.5 * k))
+                .occlude()
+                .on_click(click(on, Act::Remove(false)))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(gpui::zoom(card).scale(0.94 + 0.06 * k).opacity(k))
+                .into_any_element(),
+        )
     }
 
     fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
@@ -801,10 +860,23 @@ impl Overlay {
         match act {
             T::Hover(on) => {
                 let changed = if on { self.hovered.as_deref() != Some(id.as_str()) } else { self.hovered.as_deref() == Some(id.as_str()) };
+                if on && changed && let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_row_act(&chat, id.clone(), T::Hover(true), window, cx));
+                }
                 if changed {
                     self.hovered = on.then_some(id);
                     cx.notify();
                 }
+            }
+            // Asks first, as the window does; Shift skips the question.
+            T::Delete => {
+                let Some(how) = super::app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).overlay_removal(&chat, &id)) else { return };
+                if window.modifiers().shift {
+                    self.remove(chat, id, how, cx);
+                } else {
+                    self.removing = Some((chat, id, how, std::time::Instant::now()));
+                }
+                cx.notify();
             }
             T::Reply => {
                 self.replying = Some(id);
@@ -927,7 +999,7 @@ impl Overlay {
         let (reply, reply_h) = self.reply_bar(chat, on, window, cx);
         let trayed = self.tray_open(window);
         let tray = self.staged_tray(window, cx).filter(|_| trayed > 0.);
-        let popup = self.command_popup(window, cx);
+        let popup = self.command_popup(window, cx).or_else(|| self.shortcode_popup(cx));
         let form = self.command_form(cx);
         let picker = self.picker_view(window, cx);
         self.commands_landed(cx);

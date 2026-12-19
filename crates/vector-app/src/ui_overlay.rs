@@ -259,12 +259,69 @@ impl VectorApp {
             }
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
+            T::Hover(true) => self.overlay_want_delete_meta(chat, &msg, cx),
             T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}
             // In the main window, so whatever the act leaves running outlives the game's.
             other @ T::CancelDownload(_) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             other if self.open.as_deref() == Some(chat) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             _ => {}
         }
+    }
+
+    /// The hover bar's delete or hide for a message of `chat`, asked of the backend once.
+    pub(crate) fn overlay_want_delete_meta(&mut self, chat: &str, id: &str, cx: &mut Context<Self>) {
+        if !self.live || self.delete_meta.borrow().contains_key(id) {
+            return;
+        }
+        let store = self.store.borrow();
+        let Some(m) = store.chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == id)) else { return };
+        if !(m.mine || store.community_of(chat).is_some()) || m.pending || m.failed {
+            return;
+        }
+        drop(store);
+        let rx = backend::run(backend::actions::delete_options(id.to_string()));
+        let (meta, id) = (self.delete_meta.clone(), id.to_string());
+        cx.spawn(async move |_, cx| {
+            let Ok(opts) = rx.await else { return };
+            meta.borrow_mut().insert(id, opts);
+            cx.update(|cx| crate::overlay::refresh_all(cx));
+        })
+        .detach();
+    }
+
+    /// What the overlay's delete does to a message of `chat`, as the window's own would; None
+    /// when it may do nothing.
+    pub(crate) fn overlay_removal(&self, chat: &str, id: &str) -> Option<crate::overlay::Removal> {
+        use crate::overlay::Removal;
+        let store = self.store.borrow();
+        let m = store.chat(chat)?.messages.iter().find(|m| m.id == id)?;
+        let failed = m.mine && m.failed;
+        let community = store.community_of(chat).is_some();
+        match self.delete_meta.borrow().get(id).copied().filter(|_| !failed) {
+            Some(o) if o.mine => Some(Removal::Delete { limited: o.limited, attachments: o.attachments, failed: false }),
+            Some(o) if o.hide && !m.mine && community => Some(Removal::Hide),
+            _ if failed => Some(Removal::Delete { limited: false, attachments: false, failed: true }),
+            _ if m.mine || !community => Some(Removal::Delete { limited: false, attachments: false, failed: false }),
+            _ => None,
+        }
+    }
+
+    /// Deletes or hides a message of `chat` through the window's own calls.
+    pub(crate) fn overlay_remove(&mut self, chat: &str, id: String, how: crate::overlay::Removal, cx: &mut Context<Self>) -> Option<futures::channel::oneshot::Receiver<Result<(), String>>> {
+        use crate::overlay::Removal;
+        if !self.live {
+            if let Some(c) = self.store.borrow_mut().chat_mut(chat) {
+                c.messages.retain(|m| m.id != id);
+            }
+            self.refresh_rows(false);
+            cx.notify();
+            return None;
+        }
+        Some(match how {
+            Removal::Hide => backend::run(backend::actions::hide(chat.to_string(), id)),
+            Removal::Delete { failed: true, .. } => backend::run(backend::actions::delete_failed(id)),
+            Removal::Delete { .. } => backend::run(backend::actions::delete(id)),
+        })
     }
 
     /// Loads `chat`'s recent history into the store when the overlay opens it and the main
@@ -703,7 +760,7 @@ impl VectorApp {
         let first = prev.is_none_or(|p| p.npub != m.npub || p.mine != m.mine || m.at.saturating_sub(p.at) > 7 * 60 * 1000 || !m.replied_to.is_empty());
         let empty_s = HashMap::new();
         let empty_f = HashMap::new();
-        let empty_d = HashMap::new();
+        let delete_meta = self.delete_meta.borrow();
         let empty_i = HashMap::new();
         let empty_p = HashMap::new();
         let empty_v = std::collections::HashSet::new();
@@ -722,7 +779,7 @@ impl VectorApp {
             replying,
             picker: None,
             fail_reasons: &empty_f,
-            delete_meta: &empty_d,
+            delete_meta: &delete_meta,
             media: &self.media,
             scale,
             held: store.is_request(chat),
@@ -836,11 +893,6 @@ impl VectorApp {
         crate::miniapp::inline_close();
         crate::pane::notify(&self.panes.timeline, cx);
         cx.notify();
-    }
-
-    /// The message whose video is playing inline now, wherever.
-    pub(crate) fn overlay_inline_msg(&self) -> Option<String> {
-        self.media.borrow().inline.as_ref().map(|i| i.msg.clone())
     }
 
     pub(crate) fn overlay_name(&self, npub: &str) -> String {
