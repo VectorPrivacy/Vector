@@ -436,6 +436,15 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             })
             .detach();
         }
+        // xdceval:<js> runs a script in every open game's page.
+        "xdceval" => {
+            let js = rest.to_string();
+            tauri::async_runtime::spawn(async move {
+                for label in crate::miniapp::open_labels().await {
+                    crate::miniapp::eval_in(&label, js.clone());
+                }
+            });
+        }
         // audiotap:1|0 turns every open game's audio tap on or off, replay left as it is.
         "audiotap" => {
             let on = rest != "0";
