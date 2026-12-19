@@ -770,6 +770,76 @@ impl VectorApp {
     }
 
     /// The page of `chat`'s history before the oldest message the overlay holds.
+    /// The messages of `chat` whose media plays inline now: the video link and the clip.
+    pub(crate) fn overlay_playing(&self, chat: &str) -> Vec<String> {
+        let media = self.media.borrow();
+        let mut out = Vec::new();
+        if let Some(i) = media.inline.as_ref().filter(|i| i.chat == chat && !i.floating) {
+            out.push(i.msg.clone());
+        }
+        if let Some(att) = media.videos.playing() {
+            let store = self.store.borrow();
+            let msgs = store.chat(chat).map(|c| c.messages.as_slice()).unwrap_or_default();
+            let msg = match media.embed_clip_msgs.get(att) {
+                Some(m) => msgs.iter().find(|x| x.id == *m),
+                None => msgs.iter().find(|m| m.attachments.iter().any(|a| a.id == att)),
+            };
+            out.extend(msg.map(|m| m.id.clone()));
+        }
+        out
+    }
+
+    /// `msg`'s media in or out of the overlay's view: out of it, it pauses.
+    pub(crate) fn overlay_follow(&mut self, chat: &str, msg: &str, seen: bool, cx: &mut Context<Self>) {
+        let mut media = self.media.borrow_mut();
+        let mut changed = false;
+        if let Some(i) = media.inline.as_mut().filter(|i| i.chat == chat && i.msg == msg && i.hidden == seen) {
+            i.hidden = !seen;
+            if !seen {
+                crate::miniapp::inline_pause();
+            }
+            changed = true;
+        }
+        if !seen && let Some(att) = media.videos.playing().map(str::to_string) {
+            let store = self.store.borrow();
+            let ours = match media.embed_clip_msgs.get(&att) {
+                Some(m) => m == msg,
+                None => store.chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == msg)).is_some_and(|m| m.attachments.iter().any(|a| a.id == att)),
+            };
+            if ours {
+                media.videos.pause(&att);
+                changed = true;
+            }
+        }
+        drop(media);
+        if changed {
+            crate::pane::notify(&self.panes.timeline, cx);
+            cx.notify();
+        }
+    }
+
+    /// Loads the history around `id` in `chat`, for a jump to it from the overlay.
+    pub(crate) fn overlay_load_around(&mut self, chat: String, id: String, cx: &mut Context<Self>) {
+        if self.open.as_deref() == Some(chat.as_str()) {
+            return self.jump_to_message(id, cx);
+        }
+        if !self.live {
+            return;
+        }
+        let rx = backend::run(backend::messaging::messages_around(chat.clone(), id, 51, 5000));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(views)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if this.merge_messages(&chat, views) > 0 {
+                    this.overlay_history_done.remove(&chat);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn overlay_load_older(&mut self, chat: String, cx: &mut Context<Self>) {
         if self.open.as_deref() == Some(chat.as_str()) {
             return self.load_older(cx);
@@ -815,6 +885,7 @@ impl VectorApp {
         hovered: Option<&str>,
         replying: Option<&str>,
         quick: Option<(&str, f32, &[&'static str])>,
+        jumped: Option<(&str, f32)>,
         scale: f32,
         width: f32,
     ) -> Option<AnyElement> {
@@ -850,7 +921,7 @@ impl VectorApp {
             scale,
             held: store.is_request(chat),
             invites: &empty_i,
-            jumped: None,
+            jumped,
             rules: None,
             commands: None,
             anchors: &self.anchors,

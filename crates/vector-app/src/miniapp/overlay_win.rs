@@ -386,12 +386,13 @@ impl Host for WinHost {
                 if open {
                     let _ = SetForegroundWindow(HWND(overlay_hwnd as *mut _));
                     let _ = SetFocus(Some(HWND(overlay_hwnd as *mut _)));
-                    let none: Option<&ICoreWebView2ExecuteScriptCompletedHandler> = None;
-                    let _ = webview.ExecuteScript(windows62::core::w!("document.pointerLockElement&&document.exitPointerLock()"), none);
                 } else {
                     let _ = SetForegroundWindow(HWND(page_hwnd as *mut _));
                     let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                 }
+                let js = windows62::core::HSTRING::from(if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS });
+                let none: Option<&ICoreWebView2ExecuteScriptCompletedHandler> = None;
+                let _ = webview.ExecuteScript(&js, none);
             }
         })
         .detach();

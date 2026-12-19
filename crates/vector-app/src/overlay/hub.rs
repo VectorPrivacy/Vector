@@ -278,7 +278,7 @@ impl Overlay {
     fn notice(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info))?.clone();
         let age = toast.at.elapsed().as_secs_f32();
-        let left = super::TOAST_FOR.as_secs_f32() - age;
+        let left = toast.kind.lasts().as_secs_f32() - age;
         if left <= 0. {
             return None;
         }
@@ -718,10 +718,31 @@ impl Overlay {
                             })
                             .ok();
                         }
+                        // What plays from a row now wholly out of view pauses; there is no floating player here.
+                        let (me, chat, range) = (me.clone(), chat.clone(), e.visible_range.clone());
+                        cx.defer(move |cx| {
+                            let (Some(o), Some(app)) = (me.upgrade(), super::app().and_then(|a| a.upgrade())) else { return };
+                            let playing = app.read(cx).overlay_playing(&chat);
+                            if playing.is_empty() {
+                                return;
+                            }
+                            let ids = &o.read(cx).chat_ids;
+                            let shown = &ids[range.start.min(ids.len())..range.end.min(ids.len())];
+                            let seen: Vec<(String, bool)> = playing.into_iter().map(|m| { let s = shown.contains(&m); (m, s) }).collect();
+                            app.update(cx, |a, cx| seen.iter().for_each(|(m, s)| a.overlay_follow(&chat, m, *s, cx)));
+                        });
                     });
                 }
             }
             self.chat_ids = now;
+        }
+        if let Some((target, asked)) = self.jump.clone() {
+            if let Some(ix) = self.chat_ids.iter().position(|i| *i == target) {
+                self.jump = None;
+                self.land(ix, target, cx);
+            } else if asked.elapsed().as_secs_f32() > 8. {
+                self.jump = None;
+            }
         }
         // In view at its newest, under no switcher: read, as the main window reads an open chat.
         let in_view = self.open && self.tab == Tab::Chats && self.sharing.is_none() && !(tier != Tier::Full && self.picker);
@@ -761,6 +782,12 @@ impl Overlay {
         };
         let hovered = self.hovered.clone();
         let replying = self.replying.clone();
+        let jumped = self.jumped.as_ref().map(|(id, at)| (id.clone(), at.elapsed().as_secs_f32())).filter(|(_, t)| *t < 1.5);
+        if jumped.is_some() {
+            window.request_animation_frame();
+        } else {
+            self.jumped = None;
+        }
         // The reaction bar opens out of the row's own toolbar.
         let quick = self.react_for.clone().map(|id| {
             let k = if crate::motion::reduced() { 1. } else { self.react_at.map_or(1., |a| (a.elapsed().as_secs_f32() / 0.26).min(1.)) };
@@ -777,7 +804,7 @@ impl Overlay {
             move |ix, _, cx| {
                 let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
                 app.read(cx)
-                    .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, scale, width)
+                    .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width)
                     .unwrap_or_else(|| div().into_any_element())
             }
         })
@@ -887,6 +914,7 @@ impl Overlay {
                 }
                 cx.notify();
             }
+            T::Jump(target) => self.jump_to(chat, target, cx),
             T::Reply => {
                 self.replying = Some(id);
                 window.focus(&self.composer.focus_handle(cx), cx);
@@ -957,12 +985,11 @@ impl Overlay {
             .top(px(5.))
             .left(px(6.))
             .right(px(6.))
-            .h(px(12. + 34. * opened))
+            .h(px(34. * opened))
             .overflow_hidden()
             .pl(px(12.))
             .pr(px(40.))
-            .pb(px(12.))
-            .rounded_t(px(10.))
+            .rounded(px(10.))
             .bg(white_a(0.05))
             .flex()
             .items_center()
@@ -998,7 +1025,7 @@ impl Overlay {
                     .child(icon("icons/cancel.svg", 18., c(crate::timeline::DANGER))),
             )
             .into_any_element();
-        (Some(bar), 34. * opened)
+        (Some(bar), 39. * opened)
     }
 
     /// The composer in the overlay's gray: the main one's field, icons and type, no gradient edge.
@@ -1182,6 +1209,7 @@ impl Overlay {
                 let avatar = app.read(cx).overlay_avatar(&npub, 36.);
                 // Fixed: a scrolled column shrinks what it can to fit.
                 div()
+                    .id(SharedString::from(format!("overlay-friend-{npub}")))
                     .h(px(52.))
                     .flex_shrink_0()
                     .px(px(8.))
