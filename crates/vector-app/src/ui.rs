@@ -818,6 +818,16 @@ enum PopupAct {
     NetOpReset,
 }
 
+impl PopupAct {
+    /// Shift skips only single-item removals that cost nobody more than that one item.
+    fn shift_skips(&self) -> bool {
+        matches!(
+            self,
+            Self::Delete { .. } | Self::Hide(_) | Self::RemoveMiniApp { .. } | Self::RemoveWallpaper(_)
+        )
+    }
+}
+
 /// A call step that waits on consent to connect outside the network.
 #[derive(Clone)]
 enum CallGo {
@@ -2695,7 +2705,7 @@ impl VectorApp {
                 popup.text = Some(t::wallpaper_remove_text());
                 popup.confirm = t::dialog_confirm();
                 popup.cancel = Some(t::dialog_cancel());
-                self.popup = Some((popup, PopupAct::RemoveWallpaper(chat)));
+                self.ask(popup, PopupAct::RemoveWallpaper(chat), window, cx);
             }
             MenuAct::SetSelfDestruct(chat, secs) => {
                 if self.live && vector_core::self_destruct::set_chat_duration_secs(&chat, secs).is_err() {
@@ -6498,8 +6508,7 @@ impl VectorApp {
                 p.text = Some(t::msg_delete_text());
                 p.confirm = t::dialog_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                self.popup = Some((p, PopupAct::Delete { id, failed }));
-                cx.notify();
+                self.ask(p, PopupAct::Delete { id, failed }, window, cx);
             }
         }
     }
@@ -7629,6 +7638,20 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Asks `popup`, or answers it yes at once when Shift is held and `act` is a small,
+    /// single-item removal (Discord's Shift-to-skip).
+    fn ask(&mut self, mut popup: kit::Popup, act: PopupAct, window: &mut Window, cx: &mut Context<Self>) {
+        let skippable = act.shift_skips();
+        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") {
+            popup.fine = Some(t::dialog_shift_skip());
+        }
+        self.popup = Some((popup, act));
+        cx.notify();
+        if skippable && window.modifiers().shift {
+            self.answer_popup(true, window, cx);
+        }
+    }
+
     fn answer_popup(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some((popup, act)) = self.popup.take() else {
             return;
@@ -7861,7 +7884,7 @@ impl VectorApp {
                 backend::calls::allow_realtime();
                 self.call_go(then, cx);
             }
-            PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, cx),
+            PopupAct::RemoveMiniApp { name, pivx } => self.remove_miniapp(name, pivx, window.modifiers().shift, cx),
             PopupAct::NexusUninstall(id) => self.nexus_uninstall_confirmed(id, cx),
             PopupAct::RealtimeThen(then) => {
                 backend::calls::allow_realtime();

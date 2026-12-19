@@ -254,7 +254,7 @@ impl VectorApp {
                 });
                 p.confirm = t::dialog_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                self.popup = Some((p, PopupAct::Delete { id, failed: false }));
+                return self.ask(p, PopupAct::Delete { id, failed: false }, window, cx);
             }
             MsgAct::FavGif(url, size) => {
                 if let Err(e) = crate::gifstar::toggle(&url, size, None) {
@@ -269,7 +269,7 @@ impl VectorApp {
                 p.text = Some(t::msg_hide_text());
                 p.confirm = t::dialog_confirm();
                 p.cancel = Some(t::dialog_cancel());
-                self.popup = Some((p, PopupAct::Hide(id)));
+                return self.ask(p, PopupAct::Hide(id), window, cx);
             }
         }
         cx.notify();

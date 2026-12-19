@@ -24,7 +24,8 @@
 //! - `dev:translate:<message id>`: the message menu's Translate (or Hide Translation)
 //! - `dev:net:<json>`: stand in for the network status the routing views read
 //! - `dev:typing:<chat>:<npub>`: show that npub typing in that chat, as if a notice arrived
-//! - `dev:move:<x>,<y>` / `dev:click:<x>,<y>` / `dev:rclick:<x>,<y>`: the mouse, in window points;
+//! - `dev:move:<x>,<y>` / `dev:click:<x>,<y>` / `dev:sclick:<x>,<y>` (Shift held) / `dev:rclick:<x>,<y>`:
+//!   the mouse, in window points;
 //!   `dev:click:<x>,<y>,<n>` presses as the nth click of a run (2 = double-click)
 //! - `dev:drag:<x1>,<y1>,<x2>,<y2>`: press at the first point, move with the button held, release at the second
 //! - `dev:press:<x>,<y>` / `dev:hold:<x>,<y>` / `dev:release:<x>,<y>`: one drag in steps, so a test can
@@ -535,20 +536,21 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_typing(chat, who, cx);
             }
         }
-        "move" | "click" | "rclick" | "wheel" | "swipe" | "notch" => {
+        "move" | "click" | "sclick" | "rclick" | "wheel" | "swipe" | "notch" => {
             let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
             let Some((&x, &y)) = n.first().zip(n.get(1)) else {
                 return answer(json!({ "error": "expected x,y" }));
             };
             let at = point(px(x), px(y));
-            let mut events = vec![PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() })];
+            let modifiers = Modifiers { shift: verb == "sclick", ..Default::default() };
+            let mut events = vec![PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: None, modifiers })];
             let button = if verb == "rclick" { MouseButton::Right } else { MouseButton::Left };
             match verb {
-                "click" | "rclick" => {
+                "click" | "sclick" | "rclick" => {
                     // An optional third number is the press's click count: 2 a double-click.
                     let click_count = n.get(2).map_or(1, |&c| c.max(1.) as usize);
-                    events.push(PlatformInput::MouseDown(MouseDownEvent { button, position: at, click_count, ..Default::default() }));
-                    events.push(PlatformInput::MouseUp(MouseUpEvent { button, position: at, click_count, ..Default::default() }));
+                    events.push(PlatformInput::MouseDown(MouseDownEvent { button, position: at, click_count, modifiers, ..Default::default() }));
+                    events.push(PlatformInput::MouseUp(MouseUpEvent { button, position: at, click_count, modifiers, ..Default::default() }));
                 }
                 // An optional fourth number repeats it, as one unbroken gesture; a fifth of 1 marks
                 // its first event as a finger landing on the trackpad.
