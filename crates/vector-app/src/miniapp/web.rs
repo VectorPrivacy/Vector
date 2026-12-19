@@ -411,6 +411,11 @@ pub async fn info(file_path: String) -> Result<Info, String> {
 }
 
 /// A listing's icon (`Some(None)`: it has none); None when the package can't be read now.
+/// Web packages keep no icon files.
+pub fn cached_icon(_hash_hex: &str) -> Option<PathBuf> {
+    None
+}
+
 pub async fn grid_icon(src: String) -> Option<Option<PathBuf>> {
     info(src).await.ok().map(|i| i.icon)
 }

@@ -2300,9 +2300,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
             }
         }
         let meta = ctx.delete_meta.get(&m.id);
-        if ctx.overlay {
-            // The overlay offers no delete: it has no confirm of its own.
-        } else if m.mine {
+        if m.mine {
             let limited = meta.is_some_and(|o| o.limited);
             let label = if limited { crate::t::msg_bar_delete_limited() } else { crate::t::msg_bar_delete() };
             acts.push(("icons/trash.svg", label, Act::Delete, true, limited));

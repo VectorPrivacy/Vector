@@ -81,10 +81,20 @@ pub fn refresh_clip(att: &str, cx: &mut App) {
     }
 }
 
+/// The window a clip was popped out from, which gets the keyboard back when the clip's closes.
+#[derive(Clone, Copy)]
+pub struct Back {
+    pub window: gpui::AnyWindowHandle,
+    /// It fills the screen, and leaving full screen closes it.
+    pub full: bool,
+}
+
 /// A clip in a window of its own; the caller has already popped it in [`crate::video::Videos`].
-pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32), media: Rc<RefCell<Media>>, app: WeakEntity<VectorApp>, from: &Window, cx: &mut App) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32), media: Rc<RefCell<Media>>, app: WeakEntity<VectorApp>, back: Option<Back>, from: &Window, cx: &mut App) -> bool {
     let opts = options(natural, true, from, cx);
     let key = att.clone();
+    let return_to = back;
     let made = cx.open_window(opts, |window, cx| {
         window.set_animate_unfocused(true);
         cx.new(|cx| {
@@ -95,15 +105,23 @@ pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32)
                 CLIPS.with(|c| c.borrow_mut().remove(&gone));
                 held.borrow_mut().videos.unpop(&gone, back.clone());
                 owner.update(cx, |app, cx| app.clip_window_closed(cx)).ok();
+                if let Some(to) = return_to {
+                    let _ = to.window.update(cx, |_, window, _| window.activate_window());
+                }
             })
             .detach();
-            ClipWindow { att: att.clone(), input: input.clone(), media: media.clone(), app: app.clone(), focus, wake_at: Rc::new(Cell::new(None)) }
+            ClipWindow { att: att.clone(), input: input.clone(), media: media.clone(), app: app.clone(), focus, wake_at: Rc::new(Cell::new(None)), full_only: return_to.is_some_and(|b| b.full) }
         })
     });
     match made {
         Ok(handle) => {
             CLIPS.with(|c| c.borrow_mut().insert(key, handle));
-            let _ = handle.update(cx, |_, window, _| window.activate_window());
+            let _ = handle.update(cx, |_, window, _| {
+                window.activate_window();
+                if return_to.is_some_and(|b| b.full) && !window.is_fullscreen() {
+                    window.toggle_fullscreen();
+                }
+            });
             true
         }
         Err(e) => {
@@ -120,11 +138,14 @@ pub struct ClipWindow {
     app: WeakEntity<VectorApp>,
     focus: FocusHandle,
     wake_at: Rc<Cell<Option<Instant>>>,
+    /// Opened to fill the screen for another window (a game's): leaving full screen closes it.
+    full_only: bool,
 }
 
 impl ClipWindow {
     fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
+            Act::Fullscreen if self.full_only => window.remove_window(),
             Act::Fullscreen => window.toggle_fullscreen(),
             Act::PopOut => {}
             act => {
@@ -202,6 +223,7 @@ impl Render for ClipWindow {
             .justify_center()
             .on_key_down(cx.listener(|v, e: &KeyDownEvent, window, cx| match e.keystroke.key.as_str() {
                 "space" => v.act(Act::Toggle, window, cx),
+                "escape" if v.full_only => window.remove_window(),
                 "escape" if window.is_fullscreen() => window.toggle_fullscreen(),
                 _ => {}
             }))

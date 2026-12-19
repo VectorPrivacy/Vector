@@ -244,14 +244,84 @@ impl VectorApp {
             }
             T::Unreact(emoji) => self.unreact_in(chat.to_string().into(), msg, emoji, cx),
             T::Download(att) => self.start_download_in(chat.to_string().into(), msg, att, false, cx),
+            // Full screen and pop-outs open their own window and hand the keyboard back to the game.
+            T::Video(att, a @ (crate::video::Act::Fullscreen | crate::video::Act::PopOut)) => {
+                let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input_in(chat, &msg, &att));
+                let back = crate::mediawin::Back { window: window.window_handle(), full: matches!(a, crate::video::Act::Fullscreen) };
+                self.pop_clip(att, input, Some(back), window, cx);
+            }
+            T::Video(att, a) => {
+                if matches!(a, crate::video::Act::Toggle) {
+                    self.yield_popout(crate::popout::Kind::Video, &att);
+                }
+                let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input_in(chat, &msg, &att));
+                self.video_act_with(att, input, a, cx);
+            }
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
+            T::Hover(true) => self.overlay_want_delete_meta(chat, &msg, cx),
             T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}
             // In the main window, so whatever the act leaves running outlives the game's.
             other @ T::CancelDownload(_) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             other if self.open.as_deref() == Some(chat) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             _ => {}
         }
+    }
+
+    /// The hover bar's delete or hide for a message of `chat`, asked of the backend once.
+    pub(crate) fn overlay_want_delete_meta(&mut self, chat: &str, id: &str, cx: &mut Context<Self>) {
+        if !self.live || self.delete_meta.borrow().contains_key(id) {
+            return;
+        }
+        let store = self.store.borrow();
+        let Some(m) = store.chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == id)) else { return };
+        if !(m.mine || store.community_of(chat).is_some()) || m.pending || m.failed {
+            return;
+        }
+        drop(store);
+        let rx = backend::run(backend::actions::delete_options(id.to_string()));
+        let (meta, id) = (self.delete_meta.clone(), id.to_string());
+        cx.spawn(async move |_, cx| {
+            let Ok(opts) = rx.await else { return };
+            meta.borrow_mut().insert(id, opts);
+            cx.update(|cx| crate::overlay::refresh_all(cx));
+        })
+        .detach();
+    }
+
+    /// What the overlay's delete does to a message of `chat`, as the window's own would; None
+    /// when it may do nothing.
+    pub(crate) fn overlay_removal(&self, chat: &str, id: &str) -> Option<crate::overlay::Removal> {
+        use crate::overlay::Removal;
+        let store = self.store.borrow();
+        let m = store.chat(chat)?.messages.iter().find(|m| m.id == id)?;
+        let failed = m.mine && m.failed;
+        let community = store.community_of(chat).is_some();
+        match self.delete_meta.borrow().get(id).copied().filter(|_| !failed) {
+            Some(o) if o.mine => Some(Removal::Delete { limited: o.limited, attachments: o.attachments, failed: false }),
+            Some(o) if o.hide && !m.mine && community => Some(Removal::Hide),
+            _ if failed => Some(Removal::Delete { limited: false, attachments: false, failed: true }),
+            _ if m.mine || !community => Some(Removal::Delete { limited: false, attachments: false, failed: false }),
+            _ => None,
+        }
+    }
+
+    /// Deletes or hides a message of `chat` through the window's own calls.
+    pub(crate) fn overlay_remove(&mut self, chat: &str, id: String, how: crate::overlay::Removal, cx: &mut Context<Self>) -> Option<futures::channel::oneshot::Receiver<Result<(), String>>> {
+        use crate::overlay::Removal;
+        if !self.live {
+            if let Some(c) = self.store.borrow_mut().chat_mut(chat) {
+                c.messages.retain(|m| m.id != id);
+            }
+            self.refresh_rows(false);
+            cx.notify();
+            return None;
+        }
+        Some(match how {
+            Removal::Hide => backend::run(backend::actions::hide(chat.to_string(), id)),
+            Removal::Delete { failed: true, .. } => backend::run(backend::actions::delete_failed(id)),
+            Removal::Delete { .. } => backend::run(backend::actions::delete(id)),
+        })
     }
 
     /// Loads `chat`'s recent history into the store when the overlay opens it and the main
@@ -426,43 +496,80 @@ impl VectorApp {
     }
 
     /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
-    pub(crate) fn overlay_spaces(&self, selected: &str, on: &OnAct) -> AnyElement {
+    /// What a rail space opens on, as in the main window: a Community's last channel, else its
+    /// landing; Messages, the last DM, else the newest.
+    pub(crate) fn overlay_landing(&self, space: &str) -> Option<String> {
+        let store = self.store.borrow();
+        if space.is_empty() {
+            let home = |c: &&SerializableChat| {
+                c.chat_type == vector_core::ChatType::DirectMessage && !store.profiles.get(&c.id).is_some_and(|p| p.is_blocked) && !store.is_request(c)
+            };
+            let last = self.last_dm.as_deref().and_then(|id| store.chat(id)).filter(home);
+            return last.or_else(|| store.chats.iter().filter(|c| c.id != store.my_npub && store.listed(c) && !store.is_archived(c)).find(home)).map(|c| c.id.clone());
+        }
+        let com = store.community(space)?;
+        // The overlay has no voice stage: a voice channel opens nothing here.
+        let text = |id: &String| com.channel(id).is_some_and(|c| c.visible() && !c.is_voice());
+        super::last_channels(&store.my_npub)
+            .remove(space)
+            .filter(text)
+            .or_else(|| com.landing().map(|c| c.channel_id.clone()).filter(text))
+            .or_else(|| com.channels.iter().find(|c| c.visible() && !c.is_voice()).map(|c| c.channel_id.clone()))
+    }
+
+    /// A chat opened in the overlay is what its space reopens to, here and in the main window.
+    pub(crate) fn overlay_visited(&mut self, chat: &str) {
+        let dm = {
+            let store = self.store.borrow();
+            if let Some(com) = store.community_of(chat) {
+                super::remember_channel(&store.my_npub, &com.community_id, chat, &store.communities);
+            }
+            store.chat(chat).is_some_and(|c| c.chat_type == vector_core::ChatType::DirectMessage)
+        };
+        if dm {
+            self.last_dm = Some(chat.to_string());
+        }
+    }
+
+    /// `width` is the rail's whole column, `lead` its left padding: the marker reaches the
+    /// column's left edge, as the main rail's does the window's.
+    pub(crate) fn overlay_spaces(&self, selected: &str, width: f32, lead: f32, on: &OnAct) -> AnyElement {
         use crate::rail::Row;
         let store = self.store.borrow();
         let dm_unread = store.chats.iter().any(|ch| ch.chat_type == vector_core::ChatType::DirectMessage && !ch.muted && store.unread_count(ch) > 0);
-        let pill = |h: f32| div().absolute().left(px(-12.)).top(px((40. - h) / 2.)).w(px(4.)).h(px(h)).rounded_full().bg(c(PRIMARY));
-        let tile = |id: String, sel: bool, unread: bool, inner: AnyElement, tip: SharedString| {
+        let edge = lead + (width - lead - 40.) / 2.;
+        let pinged = |com: &crate::data::Community| crate::pings::community(&store, &com.community_id) > 0;
+        // The main rail's hover ring: 3 px round the tile, its marker on the column's edge.
+        let ring = |id: SharedString, sel: bool, unread: bool, ping: bool| {
+            let d = div().id(id).relative().m(px(-3.)).p(px(3.)).rounded(px(17.)).flex_shrink_0().cursor_pointer().hover(|d| d.bg(white_a(0.045)));
+            crate::rail::bars(d, edge - 3., 6., sel, unread, ping)
+        };
+        let tile = |id: String, sel: bool, unread: bool, ping: bool, inner: AnyElement, tip: SharedString| {
             let on = on.clone();
             let key = id.clone();
-            div()
-                .id(SharedString::from(format!("ov-space-{id}")))
-                .relative()
-                .size(px(40.))
-                .flex_shrink_0()
-                .cursor_pointer()
-                .hover(|d| d.opacity(0.92))
+            ring(SharedString::from(format!("ov-space-{id}")), sel, unread, ping)
                 .on_click(move |_, w, cx| on(Act::Space(key.clone()), w, cx))
-                .child(div().size_full().rounded(px(if sel { 12. } else { 14. })).overflow_hidden().child(inner))
-                // Drawn over the picture, so the ring never shifts it.
-                .when(sel, |d| d.child(div().absolute().inset_0().rounded(px(12.)).border_2().border_color(c(PRIMARY))))
-                .child(pill(if sel { 24. } else if unread { 8. } else { 0. }))
+                .child(div().size(px(40.)).rounded(px(14.)).overflow_hidden().child(inner))
                 .tooltip(crate::kit::tooltip(tip))
                 .into_any_element()
         };
         let community = |com: &crate::data::Community| {
             let sel = selected == com.community_id;
-            tile(com.community_id.clone(), sel, !sel && store.community_unread(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
+            let unread = !sel && store.community_unread(com);
+            tile(com.community_id.clone(), sel, unread, !sel && pinged(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
         };
         let dms = div().size_full().bg(c(RAIL_TILE)).flex().items_center().justify_center().child(icon("icons/chats.svg", 20., c(TEXT))).into_any_element();
         let mut col = div()
             .id("ov-spaces")
+            .w(px(width))
+            .pl(px(lead))
             .flex()
             .flex_col()
             .items_center()
             .gap(px(10.))
             .pt(px(4.))
             .overflow_y_scroll()
-            .child(tile(String::new(), selected.is_empty(), dm_unread, dms, t::overlay_messages()));
+            .child(tile(String::new(), selected.is_empty(), dm_unread && !selected.is_empty(), dm_unread && !selected.is_empty(), dms, t::overlay_messages()));
         for row in crate::rail::rows(&store, &store.rail) {
             match row {
                 Row::Item(com) => col = col.child(community(com)),
@@ -472,21 +579,15 @@ impl VectorApp {
                     let f = crate::rail::fold(&id, open);
                     let holds = members.iter().any(|c| c.community_id == selected);
                     let unread = members.iter().any(|c| c.community_id != selected && store.community_unread(c));
+                    let ping = members.iter().any(|c| c.community_id != selected && pinged(c));
                     let label = if name.is_empty() { members.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ") } else { name };
                     let minis = members.iter().take(4).map(|c| crate::community::logo(&store, &c.community_id, 13.3, 4.));
-                    let head = div()
-                        .id(SharedString::from(format!("ov-folder-{id}")))
-                        .relative()
-                        .size(px(40.))
-                        .flex_shrink_0()
-                        .cursor_pointer()
-                        .hover(|d| d.opacity(0.92))
+                    let head = ring(SharedString::from(format!("ov-folder-{id}")), !open && holds, !open && unread, !open && ping)
                         .on_click({
                             let (on, id) = (on.clone(), id.clone());
                             move |_, w, cx| on(Act::Folder(id.clone()), w, cx)
                         })
                         .child(crate::rail::lid(&f, tint, 40., 14., 5.3, 2.7, 24., -1.4, minis))
-                        .child(pill(if open { 0. } else if holds { 24. } else if unread { 8. } else { 0. }))
                         .tooltip(crate::kit::tooltip(SharedString::from(label)));
                     let mut band = div()
                         .w(px(46.))
@@ -690,7 +791,7 @@ impl VectorApp {
         let first = prev.is_none_or(|p| p.npub != m.npub || p.mine != m.mine || m.at.saturating_sub(p.at) > 7 * 60 * 1000 || !m.replied_to.is_empty());
         let empty_s = HashMap::new();
         let empty_f = HashMap::new();
-        let empty_d = HashMap::new();
+        let delete_meta = self.delete_meta.borrow();
         let empty_i = HashMap::new();
         let empty_p = HashMap::new();
         let empty_v = std::collections::HashSet::new();
@@ -709,7 +810,7 @@ impl VectorApp {
             replying,
             picker: None,
             fail_reasons: &empty_f,
-            delete_meta: &empty_d,
+            delete_meta: &delete_meta,
             media: &self.media,
             scale,
             held: store.is_request(chat),
@@ -823,11 +924,6 @@ impl VectorApp {
         crate::miniapp::inline_close();
         crate::pane::notify(&self.panes.timeline, cx);
         cx.notify();
-    }
-
-    /// The message whose video is playing inline now, wherever.
-    pub(crate) fn overlay_inline_msg(&self) -> Option<String> {
-        self.media.borrow().inline.as_ref().map(|i| i.msg.clone())
     }
 
     pub(crate) fn overlay_name(&self, npub: &str) -> String {

@@ -30,7 +30,9 @@ overlay-invited = Invited
 overlay-search-friends = Search friends
 # $length is how much is saved, like “30 s” or “2 min”.
 overlay-clip-last = Clip the last { $length }
-overlay-clip-ready = Ready
+# $quality is a video mode, like “1080p60”.
+overlay-clip-sub = Instant replay · { $quality }
+overlay-shot-sub = Full game window
 overlay-clip-off = Turn on Instant replay to clip
 overlay-screenshot = Screenshot
 overlay-instant-replay = Instant replay
@@ -55,8 +57,6 @@ overlay-badge-bughunter = Bug Hunter Tier 3
 overlay-premium-free = Layouts for each game, snap spots and showing or hiding widgets are free for everyone.
 overlay-got-it = Got it
 overlay-close = Close
-overlay-move = Move
-overlay-select = Select
 overlay-edit-layout = Edit layout
 overlay-done = Done
 # Shown once, after the shortcut’s keys.

@@ -238,7 +238,7 @@ pub struct VectorApp {
     /// The composer's `:shortcode` suggestions.
     shortcode: Option<crate::shortcodes::Popup>,
     /// `:)` and friends suggest their emoji.
-    emoticons: bool,
+    pub(crate) emoticons: bool,
     /// The composer's `@` or `#` suggestions.
     mention: Option<crate::mentions::Popup>,
     /// The `@time` picker.
@@ -6329,7 +6329,7 @@ impl VectorApp {
             }
             Act::Video(att, crate::video::Act::PopOut) => {
                 let input = self.audio_input(&id, &att);
-                self.pop_clip(att, input, window, cx)
+                self.pop_clip(att, input, None, window, cx)
             }
             Act::Video(att, a) => {
                 if matches!(a, crate::video::Act::Toggle) {
@@ -6905,11 +6905,17 @@ impl VectorApp {
 
     /// A file on this device: shown in its folder, or a held one saved where the user picks.
     fn audio_input(&self, msg_id: &str, att_id: &str) -> Option<crate::audio::AudioInputSpec> {
-        let att = self
-            .message(msg_id)?
-            .attachments
-            .into_iter()
-            .find(|a| a.id == att_id)?;
+        self.input_of(self.message(msg_id)?, att_id)
+    }
+
+    /// [`Self::audio_input`] for a message of `chat`, whether or not this window has it open.
+    pub(crate) fn audio_input_in(&self, chat: &str, msg_id: &str, att_id: &str) -> Option<crate::audio::AudioInputSpec> {
+        let msg = self.store.borrow().chat(chat)?.messages.iter().find(|m| m.id == msg_id).cloned()?;
+        self.input_of(msg, att_id)
+    }
+
+    fn input_of(&self, msg: Message, att_id: &str) -> Option<crate::audio::AudioInputSpec> {
+        let att = msg.attachments.into_iter().find(|a| a.id == att_id)?;
         if !att.downloaded
             && let Some(s) = self.media.borrow().clips.get(att_id).and_then(|s| s.ready())
         {
@@ -7033,7 +7039,7 @@ impl VectorApp {
         let on: crate::video::OnAct = Rc::new(move |a, window, cx| {
             me.update(cx, |app, cx| {
                 if matches!(a, crate::video::Act::PopOut) {
-                    app.pop_clip(key.clone(), input.clone(), window, cx);
+                    app.pop_clip(key.clone(), input.clone(), None, window, cx);
                     return;
                 }
                 app.media.borrow_mut().videos.act(&key, input.clone(), a);
@@ -7107,11 +7113,19 @@ impl VectorApp {
     }
 
     fn video_act(&mut self, msg: String, att: String, act: crate::video::Act, cx: &mut Context<Self>) {
-        let embed = att.strip_prefix("embed:").map(|url| match self.media.borrow().embed_videos.get(url) {
+        let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input(&msg, &att));
+        self.video_act_with(att, input, act, cx);
+    }
+
+    /// An embed's playable stream, once resolved; None for an attachment.
+    pub(crate) fn embed_input(&self, att: &str) -> Option<Option<crate::audio::AudioInputSpec>> {
+        att.strip_prefix("embed:").map(|url| match self.media.borrow().embed_videos.get(url) {
             Some(crate::embeds::VideoState::Ready(spec)) => Some(spec.clone()),
             _ => None,
-        });
-        let input = embed.unwrap_or_else(|| self.audio_input(&msg, &att));
+        })
+    }
+
+    pub(crate) fn video_act_with(&mut self, att: String, input: Option<crate::audio::AudioInputSpec>, act: crate::video::Act, cx: &mut Context<Self>) {
         let to_full = matches!(act, crate::video::Act::Fullscreen);
         let prev = self.media.borrow().videos.playing().map(String::from);
         self.media.borrow_mut().videos.act(&att, input, act);

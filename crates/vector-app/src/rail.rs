@@ -329,7 +329,7 @@ pub fn render(
 
 /// The open bar, or the grey unread one, at the rail's edge.
 /// Shut with something new, a short bar: grey for unread, the accent for a ping.
-fn bars(mut d: gpui::Stateful<gpui::Div>, left: f32, inset: f32, open: bool, unread: bool, ping: bool) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn bars(mut d: gpui::Stateful<gpui::Div>, left: f32, inset: f32, open: bool, unread: bool, ping: bool) -> gpui::Stateful<gpui::Div> {
     let key = d.interactivity().element_id.as_ref().map_or_else(|| SharedString::from("rail-bar"), |id| SharedString::from(format!("bar:{id}")));
     let bar = crate::kit::StateBar {
         key,
@@ -764,7 +764,12 @@ pub(crate) fn lid(f: &Fold, tint: Hsla, side: f32, radius: f32, inset: f32, gap:
         .when(f.tint < 1., |d| d.bg(tint.opacity(0.26 * (1. - f.tint))))
         .when(f.size < 1., |d| {
             d.child(
-                gpui::zoom(div().absolute().inset(px(inset)).flex().flex_wrap().gap(px(gap)).children(minis))
+                // Placed cell by cell: a wrapping row would spill once rounding makes two not fit.
+                gpui::zoom(div().absolute().inset(px(inset)).children(minis.take(4).enumerate().map(|(i, m)| {
+                    let cell = (side - 2. * inset - gap) / 2.;
+                    let (x, y) = ((i % 2) as f32 * (cell + gap), (i / 2) as f32 * (cell + gap));
+                    div().absolute().left(px(x)).top(px(y)).size(px(cell)).flex().items_center().justify_center().child(m)
+                })))
                     .scale(1. - 0.3 * f.size)
                     .opacity(1. - f.fade),
             )
