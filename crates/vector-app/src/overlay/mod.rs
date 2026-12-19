@@ -281,9 +281,17 @@ pub fn keys() -> [(Key, layout::Hotkey); 3] {
     let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
     // The summon key closes from a focused field too, as the overlay's one way in and out.
     let summon = pick(&s.hotkey, "shift+Backquote"); // i18n-exempt: key code
+    let (clip_key, shot_key) = capture_defaults(cfg!(target_os = "macos"));
     // No replay here: the clip shortcut matches no key, so the game keeps it.
-    let clip = if crate::capture::REPLAY { pick(&s.clip_key, "alt+F10") } else { none() }; // i18n-exempt: key code
-    [(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, "alt+F12"))] // i18n-exempt: key code
+    let clip = if crate::capture::REPLAY { pick(&s.clip_key, clip_key) } else { none() };
+    [(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))]
+}
+
+/// The clip and screenshot shortcuts out of the box. A Mac keyboard sends F10 and F12 to
+/// volume and media unless Fn is held, so a Mac takes letters.
+fn capture_defaults(mac: bool) -> (&'static str, &'static str) {
+    // i18n-exempt: key codes
+    if mac { ("alt+KeyC", "alt+KeyS") } else { ("alt+F10", "alt+F12") }
 }
 
 /// The keycaps of `key`'s shortcut.
@@ -326,6 +334,8 @@ pub trait Host: 'static {
     }
     /// Blurs the game's page by `px` (0 clears it), easing there unless `instant`.
     fn backdrop(&self, _px: u8, _instant: bool) {}
+    /// A field in the open overlay has the keyboard: capture shortcuts type there instead.
+    fn typing(&self, _on: bool) {}
     /// Whether screenshots and replay frames see the [`Host::backdrop`] blur.
     fn captures_backdrop(&self) -> bool {
         true
@@ -423,6 +433,8 @@ pub struct Overlay {
     pub(crate) bg_drag: Rc<std::cell::Cell<Option<bool>>>,
     /// The blur the game's page has now, `None` when unknown.
     bg_sent: std::cell::Cell<Option<u8>>,
+    /// What [`Host::typing`] last heard.
+    typing_sent: std::cell::Cell<bool>,
     _subs: Vec<gpui::Subscription>,
     /// Focus watches on the text fields, made on the first open (they need its window).
     fields: Vec<gpui::Subscription>,
@@ -515,6 +527,7 @@ impl Overlay {
             bg_live: None,
             bg_drag: Rc::default(),
             bg_sent: std::cell::Cell::new(None),
+            typing_sent: std::cell::Cell::new(false),
             _subs: subs,
             fields: Vec::new(),
         }
@@ -1089,6 +1102,12 @@ impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.area = window.viewport_size();
         self.sync_backdrop();
+        let typing = self.open && !self.focus.is_focused(window) && window.focused(cx).is_some();
+        if typing != self.typing_sent.replace(typing)
+            && let Some(host) = &self.host
+        {
+            host.typing(typing);
+        }
         let tier = Tier::of(self.area);
         let on = self.on_act(cx);
         let (t, open) = self.motion();
@@ -1187,7 +1206,20 @@ pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::hotkey_of;
+    use super::{capture_defaults, hotkey_of, layout};
+
+    #[test]
+    fn a_mac_takes_capture_shortcuts_off_the_media_keys() {
+        for mac in [true, false] {
+            let (clip, shot) = capture_defaults(mac);
+            for key in [clip, shot] {
+                let h = layout::Hotkey::parse(key).expect(key);
+                assert!(h.alt, "{key}");
+                assert_eq!(h.code.starts_with('F'), !mac, "{key}");
+            }
+            assert_ne!(clip, shot);
+        }
+    }
 
     #[test]
     fn a_game_shortcut_needs_a_modifier_unless_it_is_a_function_key() {

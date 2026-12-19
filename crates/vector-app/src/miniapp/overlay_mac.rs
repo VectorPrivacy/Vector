@@ -35,6 +35,8 @@ struct Page {
     web: Retained<AnyObject>,
     /// The blur radius last asked of its view, in points.
     blur: f64,
+    /// A field in its open overlay has the keyboard.
+    typing: bool,
 }
 
 thread_local! {
@@ -100,7 +102,7 @@ pub fn attach(label: &str, view: &wry::WebView, window: &mut Window) {
             let _: () = msg_send![prefs, setValue: no, forKey: &*key];
         }
     }
-    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web, blur: 0. }));
+    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web, blur: 0., typing: false }));
     watch_keys();
     window.refresh();
 }
@@ -240,7 +242,7 @@ unsafe fn shortcut(ev: *mut AnyObject) -> Option<(String, usize, bool)> {
     if window.is_null() {
         return None;
     }
-    let label = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.window == window as usize).map(|(l, _)| l.clone()))?;
+    let (label, typing) = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.window == window as usize).map(|(l, pg)| (l.clone(), pg.typing)))?;
     let code: u16 = unsafe { msg_send![ev, keyCode] };
     let code = crate::overlay::keys::mac_code(code)?;
     let flags: usize = unsafe { msg_send![ev, modifierFlags] };
@@ -249,6 +251,10 @@ unsafe fn shortcut(ev: *mut AnyObject) -> Option<(String, usize, bool)> {
         | (if flags & (1 << 19) != 0 { ALT } else { 0 })
         | (if flags & (1 << 20) != 0 { CMD } else { 0 });
     let which = KEYS.with(|k| k.borrow().iter().position(|(c, m)| c == code && *m == mods))?;
+    // Option+letter types a character: in an overlay field it stays text. The summon key, first, still closes.
+    if typing && which > 0 {
+        return None;
+    }
     let repeat: Bool = unsafe { msg_send![ev, isARepeat] };
     Some((label, which, repeat.as_bool()))
 }
@@ -275,6 +281,14 @@ impl Host for MacHost {
 
     fn captures_backdrop(&self) -> bool {
         false
+    }
+
+    fn typing(&self, on: bool) {
+        PAGES.with(|p| {
+            if let Some(page) = p.borrow_mut().get_mut(&self.label) {
+                page.typing = on;
+            }
+        });
     }
 
     fn opened(&self, open: bool, window: &mut Window, _cx: &mut App) {
