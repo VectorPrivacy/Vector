@@ -23,6 +23,7 @@ thread_local! {
 
 /// What [`layout::Replay`] asks of an encoder: pictures scaled to fit, never up.
 #[cfg(not(target_family = "wasm"))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 pub fn spec(cfg: &layout::Replay) -> replay::Spec {
     let (w, h, fps) = cfg.size();
     replay::Spec { secs: cfg.secs, max: (w, h), fps, kbps: (cfg.bitrate() / 1000) as u32 }
@@ -91,6 +92,7 @@ pub fn clips_dir() -> PathBuf {
 }
 
 /// Pictures › Vector Screenshots.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 pub fn shots_dir() -> PathBuf {
     // i18n-exempt: folder names
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
@@ -100,6 +102,7 @@ pub fn clip_path(game: &str) -> PathBuf {
     clips_dir().join(format!("{} {}.mp4", file_stem(game), stamp())) // i18n-exempt: file name
 }
 
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 pub fn shot_path(game: &str) -> PathBuf {
     shots_dir().join(format!("{} {}.png", file_stem(game), stamp())) // i18n-exempt: file name
 }

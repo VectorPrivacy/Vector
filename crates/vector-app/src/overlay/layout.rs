@@ -325,6 +325,7 @@ impl Replay {
         self.bitrate() / 8 * u64::from(self.secs)
     }
 
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
     pub fn size(&self) -> (u32, u32, u32) {
         match self.quality {
             0 => (1280, 720, 30),

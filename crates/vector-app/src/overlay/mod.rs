@@ -359,6 +359,8 @@ pub struct Overlay {
     fields: Vec<gpui::Subscription>,
 }
 
+// Only the desktop Mini App hosts open overlays.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 impl Overlay {
     pub fn new(game: Game, cx: &mut Context<Self>) -> Self {
         let composer = cx.new(|cx| TextInput::localised(crate::t::composer_placeholder, cx).with_look(crate::scale::composer_look()).multiline(px(96.)).twemoji().decorated());
