@@ -125,6 +125,10 @@ fn ring() {
     super::sound::play(super::sound::Sound::parse(&sound));
 }
 
+fn shows_sender(privacy: notify::ContentPrivacy) -> bool {
+    matches!(privacy, notify::ContentPrivacy::Full | notify::ContentPrivacy::HideContent)
+}
+
 /// Core's privacy transform, with its English placeholders said in the reader's language.
 fn hide(data: &mut NotificationData, privacy: notify::ContentPrivacy) {
     use notify::ContentPrivacy as P;
@@ -149,8 +153,10 @@ fn show_as(mut data: NotificationData, direct: bool) {
         return;
     }
     if GAME_OVERLAY.load(Ordering::Relaxed) {
-        hide(&mut data, notify::ContentPrivacy::load());
-        let npub = data.sender_npub.clone().or_else(|| data.chat_id.clone().filter(|_| direct && data.group_name.is_none()));
+        let privacy = notify::ContentPrivacy::load();
+        hide(&mut data, privacy);
+        // The overlay draws the sender's avatar from their npub: none when the sender is hidden.
+        let npub = data.sender_npub.clone().or_else(|| data.chat_id.clone().filter(|_| direct && data.group_name.is_none())).filter(|_| shows_sender(privacy));
         super::emit(
             "overlay_toast",
             json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "msg": data.message_id, "npub": npub, "direct": direct }),
@@ -258,7 +264,9 @@ async fn game_invite(chat_id: &str, msg: &Message) {
         notify::sender(&state, &gate, &npub, &crate::t::notify_new_message()).name
     };
     let mut data = NotificationData::direct_message(name, crate::t::overlay_invite_toast(&invite.name).to_string(), None, chat_id.to_string());
-    hide(&mut data, notify::ContentPrivacy::load());
+    let privacy = notify::ContentPrivacy::load();
+    hide(&mut data, privacy);
+    let npub = shows_sender(privacy).then_some(npub);
     super::emit("overlay_toast", json!({ "title": data.title, "body": data.body, "chat": chat_id, "npub": npub, "direct": true, "invite": true }));
     ring();
 }

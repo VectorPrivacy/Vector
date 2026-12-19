@@ -691,16 +691,21 @@ impl Overlay {
                 .into_any_element();
         };
         let (glyph, name, sub, _) = app.read(cx).overlay_chat_head(&chat);
-        let (len, first, kept_at) = app.read(cx).overlay_chat_span(&chat, self.chat_first.as_deref());
-        if len != self.chat_rows || first != self.chat_first {
-            match kept_at {
-                // Older history came in above, newer messages below: the rows in view stay put.
-                Some(above) if self.chat_rows > 0 && above + self.chat_rows <= len => {
-                    self.chat_list.splice(0..0, above);
-                    self.chat_list.splice(above + self.chat_rows..above + self.chat_rows, len - above - self.chat_rows);
+        if !self.chat_built || !app.read(cx).overlay_chat_matches(&chat, &self.chat_ids) {
+            let now = app.read(cx).overlay_chat_ids(&chat);
+            match self.chat_built {
+                // History above, new messages below, a deletion between: only those rows change,
+                // and the rows in view stay put.
+                true => {
+                    let old = &self.chat_ids;
+                    let head = old.iter().zip(&now).take_while(|(a, b)| a == b).count();
+                    let room = old.len().min(now.len()) - head;
+                    let tail = old.iter().rev().zip(now.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
+                    self.chat_list.splice(head..old.len() - tail, now.len() - head - tail);
                 }
-                _ => {
-                    self.chat_list.reset(len);
+                false => {
+                    self.chat_built = true;
+                    self.chat_list.reset(now.len());
                     let (me, chat) = (cx.entity().downgrade(), chat.clone());
                     // Near the top, the next page of history loads in.
                     self.chat_list.set_scroll_handler(move |e, _, cx| {
@@ -716,8 +721,13 @@ impl Overlay {
                     });
                 }
             }
-            self.chat_rows = len;
-            self.chat_first = first;
+            self.chat_ids = now;
+        }
+        // In view at its newest, under no switcher: read, as the main window reads an open chat.
+        let in_view = self.open && self.tab == Tab::Chats && self.sharing.is_none() && !(tier != Tier::Full && self.picker);
+        if in_view && self.chat_list.is_scrolled_to_end() != Some(false) && self.read_sent.as_ref() != self.chat_ids.last() {
+            self.read_sent = self.chat_ids.last().cloned();
+            app.update(cx, |a, cx| a.overlay_read(&chat, cx));
         }
         let folded = tier != Tier::Full;
         let head = div()
@@ -1170,8 +1180,10 @@ impl Overlay {
             .map(|(npub, name, st, line)| {
                 let invited = self.invited.contains(&npub);
                 let avatar = app.read(cx).overlay_avatar(&npub, 36.);
+                // Fixed: a scrolled column shrinks what it can to fit.
                 div()
                     .h(px(52.))
+                    .flex_shrink_0()
                     .px(px(8.))
                     .rounded(px(10.))
                     .flex()
@@ -1215,7 +1227,7 @@ impl Overlay {
             .flex_col()
             .gap(px(10.))
             .child(search)
-            .child(div().id("overlay-friends").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().children(friend_rows));
+            .child(div().id("overlay-friends").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap(px(4.)).children(friend_rows));
         let stacked = tier != Tier::Full;
         div()
             .size_full()

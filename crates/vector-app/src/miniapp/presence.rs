@@ -199,6 +199,14 @@ pub fn made_public(label: &str) {
     publish(&open);
 }
 
+/// Switched back: window `label`'s lobby comes down. Anyone already holding its keys can still join.
+pub fn made_private(label: &str) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
+    e.public = false;
+    publish(&open);
+}
+
 /// Whether window `label` is still open as a Public game.
 pub fn is_public(label: &str) -> bool {
     OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|e| e.label == label && e.public)

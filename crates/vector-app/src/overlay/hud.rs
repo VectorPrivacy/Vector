@@ -32,7 +32,8 @@ fn face(size: u8) -> f32 {
 
 impl Overlay {
     /// The widgets' sizes as they'd lay out now: what `arrange` needs before drawing them.
-    fn sizes(&self, layout: &layout::Layout, roster: usize, toasts: usize, editing: bool, cx: &App) -> Vec<(Widget, (f32, f32))> {
+    /// `head_w`: the roster's header (its channel's name) on one line, which the roster keeps room for.
+    fn sizes(&self, layout: &layout::Layout, roster: usize, head_w: f32, toasts: usize, editing: bool, cx: &App) -> Vec<(Widget, (f32, f32))> {
         let _ = cx;
         let mut out = Vec::new();
         for w in Widget::ALL {
@@ -48,11 +49,12 @@ impl Overlay {
                     }
                     let f = face(cfg.size);
                     let shown = n.min(8) as f32;
-                    if cfg.vertical() {
+                    let (w, h) = if cfg.vertical() {
                         (f + 20. + if cfg.names { 120. } else { 0. }, shown * (f + 8.) + 32.)
                     } else {
                         (shown * (f + 8.) + 20., f + 46. + if cfg.names { 16. } else { 0. })
-                    }
+                    };
+                    (w.max(head_w), h)
                 }
                 Widget::Toasts => {
                     let n = if editing { toasts.max(1) } else { toasts.min(TOASTS_SHOWN) };
@@ -82,7 +84,17 @@ impl Overlay {
         let roster = app.read(cx).overlay_roster();
         self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
         let toasts_live = if self.open || self.staging() { 0 } else { self.toasts.len() };
-        let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), toasts_live, self.staging(), cx);
+        let head = match &roster {
+            Some((name, _)) => Some(name.clone()).filter(|n| !n.is_empty()),
+            None => self.staging().then(t::overlay_voice),
+        };
+        let head_w = head.map_or(0., |n| {
+            let style = window.text_style();
+            let text = f32::from(window.text_system().shape_line(n.clone(), px(11.5), &[style.to_run(n.len())], None).width);
+            // Padding, the speaker glyph and its gap; a long name still truncates past this.
+            (text.ceil() + 20. + 12. + 6. + 2.).min(260.)
+        });
+        let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), head_w, toasts_live, self.staging(), cx);
         let placed = layout::arrange(&layout, &sizes, (aw, ah));
         self.track_snap(&layout, &sizes, (aw, ah), tier);
         let mut root = div().absolute().inset_0();
@@ -775,7 +787,7 @@ impl Overlay {
             Some(s) => s.size,
             None => {
                 let layout = self.layout().effective(layout::premium(), tier.corners_only());
-                self.sizes(&layout, 3, 1, true, cx).iter().find(|s| s.0 == w).map_or((200., 120.), |s| s.1)
+                self.sizes(&layout, 3, 0., 1, true, cx).iter().find(|s| s.0 == w).map_or((200., 120.), |s| s.1)
             }
         };
         let origin = (f32::from(at.x - grab.x), f32::from(at.y - grab.y));

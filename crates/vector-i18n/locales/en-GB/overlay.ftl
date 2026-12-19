@@ -24,8 +24,8 @@ overlay-join-voice = Join Voice
 overlay-join = Join
 overlay-join-a-friend = Join a friend
 overlay-no-lobbies = When friends make their game public, it shows here
-overlay-public-on = Public: anyone with an invite link can join
-overlay-public-off = Private: only people you invite
+overlay-public-on = Public: anyone can join from your profile
+overlay-public-off = Private: only people you invite can join
 overlay-invited = Invited
 overlay-search-friends = Search friends
 # $length is how much is saved, like “30 s” or “2 min”.

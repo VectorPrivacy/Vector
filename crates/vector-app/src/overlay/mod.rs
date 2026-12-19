@@ -426,8 +426,9 @@ pub struct Overlay {
     pub(crate) react_at: Option<Instant>,
     /// A screenshot's shutter flash, from when it was taken.
     pub(crate) flash_at: Option<Instant>,
-    /// The conversation's first loaded message: rows arriving above it are older history.
-    pub(crate) chat_first: Option<String>,
+    /// The message ids the conversation's rows stand for, oldest first: a change splices only
+    /// the rows that moved, so the reader stays where they are.
+    pub(crate) chat_ids: Vec<String>,
     pub(crate) composer: Entity<TextInput>,
     pub(crate) status_input: Entity<TextInput>,
     pub(crate) friend_query: Entity<TextInput>,
@@ -442,7 +443,10 @@ pub struct Overlay {
     pub(crate) focus: FocusHandle,
     pub(crate) stage: crate::voice::StageView,
     pub(crate) chat_list: gpui::ListState,
-    pub(crate) chat_rows: usize,
+    /// False: the rows are rebuilt for the open chat on the next frame.
+    pub(crate) chat_built: bool,
+    /// The newest message the overlay last marked read up to.
+    pub(crate) read_sent: Option<String>,
     /// A dragged widget in Edit layout: which, where the pointer took it, and its offset.
     pub(crate) drag: Option<(Widget, gpui::Point<Pixels>, gpui::Point<Pixels>)>,
     /// Where the dragged widget will land if let go now.
@@ -480,6 +484,7 @@ pub struct Overlay {
 #[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 impl Overlay {
     pub fn new(game: Game, cx: &mut Context<Self>) -> Self {
+        let public = crate::miniapp::presence::is_public(&game.label);
         let composer = cx.new(|cx| TextInput::localised(crate::t::composer_placeholder, cx).with_look(crate::scale::composer_look()).multiline(px(96.)).twemoji().decorated());
         let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).max_chars(120).twemoji());
         let friend_query = cx.new(|cx| TextInput::localised(crate::t::overlay_search_friends, cx));
@@ -535,7 +540,7 @@ impl Overlay {
             react_at: None,
             tab_from: None,
             flash_at: None,
-            chat_first: None,
+            chat_ids: Vec::new(),
             composer,
             status_input,
             friend_query,
@@ -545,11 +550,12 @@ impl Overlay {
             toasts: Vec::new(),
             hint: first.then(Instant::now),
             invited: HashSet::new(),
-            public: false,
+            public,
             focus: cx.focus_handle(),
             stage: crate::voice::StageView::new(Some(crate::voice::StageMode::Expanded)),
             chat_list: gpui::ListState::new(0, gpui::ListAlignment::Bottom, px(400.)),
-            chat_rows: 0,
+            chat_built: false,
+            read_sent: None,
             drag: None,
             snap: None,
             area: Size::default(),
@@ -641,7 +647,7 @@ impl Overlay {
                 self.tab = Tab::Chats;
                 self.chat = Some(chat);
                 self.replying = None;
-                self.chat_rows = 0;
+                self.chat_built = false;
             }
             if self.chat.is_none()
                 && let Some((space, chat)) = app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).overlay_default_chat())
@@ -802,6 +808,9 @@ impl Overlay {
             }
             Act::Public(on) => {
                 self.public = on;
+                if !on {
+                    crate::miniapp::presence::made_private(&self.game.label);
+                }
                 let g = self.game.clone();
                 if on && app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
                     let rx = crate::backend::run(crate::backend::gameinvite::go_public(g.label, g.chat_id, g.message_id, g.topic, g.name, g.store));
@@ -1000,7 +1009,7 @@ impl Overlay {
         self.clear_compose(window, cx);
         self.chat = chat;
         self.replying = None;
-        self.chat_rows = 0;
+        self.chat_built = false;
     }
 
     /// Deletes or hides a message the window's way; a failure says so in a toast.

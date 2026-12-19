@@ -665,6 +665,7 @@ impl VectorApp {
                         .mx(px(4.))
                         .my(px(3.))
                         .h(px(46.))
+                        .flex_shrink_0()
                         .px(px(8.))
                         .rounded(px(6.))
                         .flex()
@@ -704,17 +705,19 @@ impl VectorApp {
             })
         };
         let loose: Vec<_> = com.channels.iter().filter(|ch| ch.category_id.is_none() && ch.visible()).collect();
+        // Each row held at its height: the scrolled column would shrink them to fit.
+        let row = |ch| div().flex_shrink_0().child(crate::community::channel_row(&store, ch, open == Some(ch.channel_id.as_str()), false, &pick));
         for ch in loose {
-            list = list.child(crate::community::channel_row(&store, ch, open == Some(ch.channel_id.as_str()), false, &pick));
+            list = list.child(row(ch));
         }
         for cat in &com.categories {
             let inside: Vec<_> = com.channels.iter().filter(|ch| ch.category_id.as_deref() == Some(cat.category_id.as_str()) && ch.visible()).collect();
             if inside.is_empty() {
                 continue;
             }
-            list = list.child(div().pt(px(10.)).px(px(16.)).child(label(&cat.name)));
+            list = list.child(div().flex_shrink_0().pt(px(10.)).px(px(16.)).child(label(&cat.name)));
             for ch in inside {
-                list = list.child(crate::community::channel_row(&store, ch, open == Some(ch.channel_id.as_str()), false, &pick));
+                list = list.child(row(ch));
             }
         }
         list.into_any_element()
@@ -733,12 +736,37 @@ impl VectorApp {
         }
     }
 
-    /// How many messages `chat` has loaded, the first of them, and where `was_first` now sits.
-    pub(crate) fn overlay_chat_span(&self, chat: &str, was_first: Option<&str>) -> (usize, Option<String>, Option<usize>) {
+    /// Whether the overlay's rows, built from `ids`, still stand for `chat`'s loaded messages:
+    /// the count and both ends, checked each frame without copying anything.
+    pub(crate) fn overlay_chat_matches(&self, chat: &str, ids: &[String]) -> bool {
         let store = self.store.borrow();
-        let Some(c) = store.chat(chat) else { return (0, None, None) };
-        let at = was_first.and_then(|id| c.messages.iter().position(|m| m.id == id));
-        (c.messages.len(), c.messages.first().map(|m| m.id.clone()), at)
+        let msgs = store.chat(chat).map_or(&[][..], |c| &c.messages[..]);
+        msgs.len() == ids.len() && msgs.first().map(|m| &m.id) == ids.first() && msgs.last().map(|m| &m.id) == ids.last()
+    }
+
+    /// The overlay shows `chat` at its newest: what others sent is read, as in the main window.
+    /// A Forum is read post by post, never by opening it.
+    pub(crate) fn overlay_read(&mut self, chat: &str, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let theirs = {
+            let store = self.store.borrow();
+            let forum = store.community_of(chat).and_then(|c| c.channel(chat)).is_some_and(|ch| ch.is_forum());
+            let Some(c) = store.chat(chat).filter(|c| !forum && crate::data::unread_count(c) > 0) else { return };
+            crate::data::newest_theirs(&c.messages)
+        };
+        let rx = backend::run(backend::messaging::mark_as_read(chat.to_string(), theirs));
+        cx.spawn(async move |this, cx| {
+            let _ = rx.await;
+            this.update(cx, |this, cx| this.refresh_unread(cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Every loaded message id of `chat`, oldest first.
+    pub(crate) fn overlay_chat_ids(&self, chat: &str) -> Vec<String> {
+        self.store.borrow().chat(chat).map(|c| c.messages.iter().map(|m| m.id.clone()).collect()).unwrap_or_default()
     }
 
     /// The page of `chat`'s history before the oldest message the overlay holds.
@@ -860,7 +888,9 @@ impl VectorApp {
             .map(|c| {
                 let view = store.presence.get(&c.id).filter(|v| v.known);
                 let st = view.and_then(|v| v.st);
-                let line = view.and_then(|v| crate::presence::activity_line(&store, v)).map(SharedString::from).unwrap_or_else(|| if st.is_some() { crate::presence::label(view.expect("st implies a view")) } else { t::presence_offline() });
+                // Streamer Mode: someone hidden shows no activity, as in the main window.
+                let doing = view.filter(|_| !store.stream_hidden(&c.id)).and_then(|v| crate::presence::activity_line(&store, v));
+                let line = doing.map(SharedString::from).unwrap_or_else(|| if st.is_some() { crate::presence::label(view.expect("st implies a view")) } else { t::presence_offline() });
                 (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, line)
             })
             .filter(|(_, name, _, _)| q.is_empty() || name.to_lowercase().contains(&q))
@@ -875,7 +905,8 @@ impl VectorApp {
         let store = self.store.borrow();
         let mut out = Vec::new();
         for (npub, view) in store.presence.iter() {
-            if npub == &store.my_npub || crate::presence::joinable(view) != Some(true) {
+            // A hidden person's game is their activity, which Streamer Mode keeps off screen.
+            if npub == &store.my_npub || store.stream_hidden(npub) || crate::presence::joinable(view) != Some(true) {
                 continue;
             }
             if let Some(vector_core::presence::Activity::Playing { name, party, .. }) = view.act.iter().find(|a| matches!(a, vector_core::presence::Activity::Playing { .. })) {
@@ -957,7 +988,9 @@ impl VectorApp {
                 let atoms = if m.content.trim().is_empty() {
                     vec![crate::inline::Atom::Text { text: t::overlay_attachment(), look: look.clone(), kind: crate::inline::Kind::Plain }]
                 } else {
-                    self.emoji_atoms(&store, &crate::kit::one_line(&m.content), &m.emoji_tags, look)
+                    let text = store.resolve_mentions(&m.content, store.community_of(chat).map(|c| c.community_id.as_str()));
+                    let text = store.stream_mask(&text).unwrap_or(text);
+                    self.emoji_atoms(&store, &crate::kit::one_line(&text), &m.emoji_tags, look)
                 };
                 (who, atoms)
             })
