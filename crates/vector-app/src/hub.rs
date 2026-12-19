@@ -255,7 +255,10 @@ impl Hub {
             joining: None,
             turn: 0,
             paged_fwd: true,
-            opened: web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64),
+            opened: {
+                static OPENED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
             slim: false,
