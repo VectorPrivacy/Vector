@@ -146,8 +146,29 @@ fn apply_hy() {
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Fetches Hy's model, measures this device on it, and switches Hy on where it's fast enough.
-pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
+/// Whether to fetch Hy unasked now: a capable desktop where no engine was ever picked and Hy
+/// was never measured. Answers true once a run, so a failed fetch waits for the next launch.
+pub fn hy_auto_due() -> bool {
+    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let due = hy_candidate().is_some()
+        && super::device::get(HY_KEY).is_none()
+        && super::device::get(HY_SPEED_KEY).is_none()
+        && !hy_installed()
+        && (hy::worth_fetching(super::transcribe::memory_mb(), phone())
+            || cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "auto"));
+    due && !ASKED.swap(true, Ordering::Relaxed)
+}
+
+#[cfg(target_family = "wasm")]
+pub fn hy_auto_due() -> bool {
+    false
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Fetches Hy's model and measures this device on it. Asked for, Hy goes on wherever it runs at
+/// all; fetched unasked (`auto`), only at [`hy::RECOMMENDED`] speed, and otherwise the model is
+/// deleted again and Firefox stays the engine.
+pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
     hy_candidate().ok_or_else(|| crate::t::translate_unsaved().to_string())?;
     let devices = hy::devices(super::transcribe::memory_mb(), phone());
@@ -174,7 +195,15 @@ pub async fn hy_download(progress: Arc<AtomicU32>) -> Result<(), String> {
         .ok_or_else(|| crate::t::translate_unsaved().to_string())?;
     super::device::set(HY_DEVICE_KEY, if device == hy::Device::Gpu { "gpu" } else { "cpu" });
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
-    choose_hy(hy::Fit::of(speed) != hy::Fit::No);
+    let fit = hy::Fit::of(speed);
+    if !auto {
+        choose_hy(fit != hy::Fit::No);
+    } else if fit == hy::Fit::Recommended {
+        choose_hy(true);
+    } else {
+        let _ = store.remove_hy();
+        apply_hy();
+    }
     Ok(())
 }
 
@@ -206,7 +235,7 @@ pub fn choose_hy(_: bool) {}
 fn apply_hy() {}
 
 #[cfg(target_family = "wasm")]
-pub async fn hy_download(_: Arc<AtomicU32>) -> Result<(), String> {
+pub async fn hy_download(_: Arc<AtomicU32>, _: bool) -> Result<(), String> {
     Err(crate::t::translate_unsaved().to_string())
 }
 

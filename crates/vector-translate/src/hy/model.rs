@@ -193,7 +193,7 @@ impl Model {
             let mut device = device;
             let mut backend = null_mut();
             if device == Device::Gpu {
-                if let Some((d, _)) = gpu() {
+                if let Some((d, _, _)) = gpu() {
                     backend = g::ggml_backend_dev_init(d, null());
                 }
                 if backend.is_null() {
@@ -535,14 +535,15 @@ impl Drop for Model {
 }
 
 /// The GPU Hy would run on, a discrete one before an integrated one, and its free memory.
-pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize)> {
+/// The GPU ggml would use here, with its free and total memory in bytes.
+pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize, usize)> {
     unsafe {
         let devs: Vec<g::ggml_backend_dev_t> = (0..g::ggml_backend_dev_count()).map(|i| g::ggml_backend_dev_get(i)).collect();
         let of = |kind| devs.iter().copied().find(|&d| g::ggml_backend_dev_type(d) == kind);
         let d = of(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU).or_else(|| of(g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU))?;
         let (mut free, mut total) = (0usize, 0usize);
         g::ggml_backend_dev_memory(d, &mut free, &mut total);
-        Some((d, free))
+        Some((d, free, total))
     }
 }
 

@@ -9,6 +9,21 @@ fn prompts_follow_tencents_templates() {
     assert_eq!(LANGUAGES.len(), 102);
 }
 
+#[test]
+fn only_about_a_second_a_message_is_recommended() {
+    assert_eq!(Fit::of(183.), Fit::Recommended);
+    assert_eq!(Fit::of(30.), Fit::Recommended);
+    assert_eq!(Fit::of(29.9), Fit::Slower);
+    assert_eq!(Fit::of(8.), Fit::Slower);
+    assert_eq!(Fit::of(7.9), Fit::No);
+}
+
+#[test]
+fn phones_never_fetch_it_unasked() {
+    assert!(!worth_fetching(64 * 1024, true));
+    assert!(!worth_fetching(4 * 1024, false));
+}
+
 /// Needs the model: `HY_MODEL=/path/Hy-MT3-1.8B-Q4_0.gguf cargo test --release --features hy -- --ignored`.
 #[test]
 #[ignore]
@@ -86,7 +101,7 @@ fn a_freed_gpu_backend_leaves_no_shaders_behind() {
         s.1 as f64 / 1048576.
     };
     let before = held();
-    let (dev, _) = model::gpu().expect("a GPU");
+    let (dev, _, _) = model::gpu().expect("a GPU");
     let listed = held();
     let mut last = 0.;
     for round in 0..3 {
