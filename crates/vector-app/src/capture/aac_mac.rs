@@ -57,7 +57,7 @@ unsafe extern "C" {
 }
 
 const LPCM: u32 = u32::from_be_bytes(*b"lpcm");
-const AAC: u32 = u32::from_be_bytes(*b"aac ");
+const AAC: u32 = u32::from_be_bytes(*b"aac "); // i18n-exempt: four-character code
 const SIGNED_PACKED: u32 = 4 | 8;
 const AAC_LC: u32 = 2;
 const BIT_RATE: u32 = u32::from_be_bytes(*b"brat");
