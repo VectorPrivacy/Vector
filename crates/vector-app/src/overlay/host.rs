@@ -30,7 +30,8 @@ pub fn changed() {
 
 /// Matches the overlays to the games open now.
 pub fn sync(cx: &mut App) {
-    let games = crate::miniapp::presence::overlays();
+    let mut games = crate::miniapp::presence::overlays();
+    games.extend(crate::programs::games());
     let programs = crate::programs::sync(&games, cx);
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     let live = crate::miniapp::overlay::sync(games, cx);

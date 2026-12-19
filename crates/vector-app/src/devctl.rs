@@ -489,7 +489,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 Some(("remove", path)) => crate::programs::remove(path),
                 _ => {}
             }
-            answer(json!({ "programs": crate::programs::list(), "running": crate::programs::running() }));
+            answer(json!({ "programs": crate::programs::list(), "running": crate::programs::running(), "state": crate::programs::state() }));
         }
         "overlay" => {
             gpui::set_overlay_layer(rest != "0");
