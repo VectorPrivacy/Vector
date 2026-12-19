@@ -514,6 +514,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     &media.audio.narrow,
                     None,
                     crate::audio::MIN_W.min(inner),
+                    ctx.overlay,
                     std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Audio(aid.clone(), a), w, cx)),
                 ))
                 .into_any_element(),
