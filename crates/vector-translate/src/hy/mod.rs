@@ -67,6 +67,10 @@ pub fn knows(lang: &str) -> bool {
     code(lang).is_some()
 }
 
+/// Decode speed, tokens a second, at which Hy is the default engine: about a second for a
+/// typical chat message.
+pub const RECOMMENDED: f32 = 30.;
+
 /// How a device fared in [`Hy::calibrate`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fit {
@@ -78,7 +82,7 @@ pub enum Fit {
 
 impl Fit {
     pub fn of(tokens_per_sec: f32) -> Fit {
-        if tokens_per_sec >= 15. {
+        if tokens_per_sec >= RECOMMENDED {
             Fit::Recommended
         } else if tokens_per_sec >= 8. {
             Fit::Slower
@@ -110,7 +114,7 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
         out.push(Device::Gpu);
         return out;
     }
-    if model::gpu().is_some_and(|(_, free)| free >= GPU_FREE) {
+    if model::gpu().is_some_and(|(_, free, _)| free >= GPU_FREE) {
         out.push(Device::Gpu);
     }
     #[cfg(target_arch = "x86_64")]
@@ -123,6 +127,18 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
         out.push(cpu);
     }
     out
+}
+
+/// GPU memory a discrete or integrated GPU needs before Hy is fetched unasked.
+const GPU_DEFAULT_TOTAL: usize = 4 << 30;
+
+/// Whether this device is worth fetching Hy for unasked: a desktop with a GPU Hy may run on.
+/// The speed measured after the download still decides whether it becomes the engine.
+pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
+    if phone || !devices(memory_mb, phone).contains(&Device::Gpu) {
+        return false;
+    }
+    cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL)
 }
 
 /// Where Hy would run here before anything is measured, if it may run at all.

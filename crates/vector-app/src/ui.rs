@@ -23305,6 +23305,11 @@ impl VectorApp {
                 if let Some(s) = self.settings.as_mut() {
                     s.langs.open = !s.langs.open;
                     s.langs.filter.clear();
+                    let input = s.lang_filter.clone();
+                    input.update(cx, |i, cx| i.set_text("", cx));
+                    if s.langs.open {
+                        window.focus(&input.focus_handle(cx), cx);
+                    }
                 }
                 self.check_fonts(cx);
             }
@@ -23313,45 +23318,7 @@ impl VectorApp {
                 backend::translate::remove(lang, &backend::translate::target());
             }
             Act::TranslateHyRemove => backend::translate::hy_remove(),
-            Act::TranslateHyGet => {
-                if s.translate.hy_busy.is_some() {
-                    return;
-                }
-                let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-                self.translate_state(|v| {
-                    v.hy_busy = Some(progress.clone());
-                    v.hy_failed = None;
-                });
-                let rx = backend::run(backend::translate::hy_download(progress));
-                cx.spawn(async move |this, cx| {
-                    let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
-                    this.update(cx, |this, cx| {
-                        this.translate_state(|v| {
-                            v.hy_busy = None;
-                            v.hy_failed = res.clone().err();
-                        });
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-                cx.spawn(async move |this, cx| loop {
-                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-                    let going = this
-                        .update(cx, |this, cx| {
-                            let on = this.translate_view.hy_busy.is_some();
-                            if on {
-                                cx.notify();
-                            }
-                            on
-                        })
-                        .unwrap_or(false);
-                    if !going {
-                        break;
-                    }
-                })
-                .detach();
-            }
+            Act::TranslateHyGet => self.hy_get(false, cx),
             Act::Link(key) => self.open_web(match key {
                 "donate" => "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/more/donations",
                 "gitbook" => "https://docs.vectorapp.io",
