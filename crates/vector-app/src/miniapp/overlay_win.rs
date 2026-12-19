@@ -74,7 +74,11 @@ pub fn rebind() {
 /// Starts, retunes or (with `None`) stops game `label`'s instant replay.
 pub fn replay(label: &str, spec: Option<Spec>) {
     let had = REPLAYS.with(|r| r.borrow_mut().remove(label));
-    let Some(spec) = spec else { return };
+    super::host::eval(label, crate::capture::tap_js(spec.is_some()));
+    let Some(spec) = spec else {
+        crate::capture::hear(label, None);
+        return;
+    };
     let held = match had {
         Some((r, c)) => {
             r.set_spec(spec);
@@ -87,6 +91,7 @@ pub fn replay(label: &str, spec: Option<Spec>) {
             (r, c)
         }
     };
+    crate::capture::hear(label, Some(&held.0));
     REPLAYS.with(|r| r.borrow_mut().insert(label.to_string(), held));
 }
 
