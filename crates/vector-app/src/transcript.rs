@@ -50,11 +50,11 @@ pub struct Transcript {
     pub open: bool,
     /// When `open` last changed, for the slide.
     since: Instant,
-    /// The card's natural height as last laid out, which the slide runs to.
-    height: Rc<std::cell::Cell<f32>>,
-    /// The spoken line kept in view, in the timeline and in the pop-out.
+    /// Read along in the timeline, the pop-out and the in-game overlay: one each, as a place
+    /// drawn at its own width would pull a shared pill to its own word box every frame.
     pub chat: Follow,
     pub pop: Follow,
+    pub over: Follow,
 }
 
 /// How long a scroll, a jump or a click on a line keeps the view where the reader put it.
@@ -82,6 +82,8 @@ pub struct Follow {
     word: std::cell::Cell<Option<usize>>,
     was: std::cell::Cell<Option<usize>>,
     since: std::cell::Cell<Instant>,
+    /// The card's natural height as last laid out here, which the slide runs to.
+    height: Rc<std::cell::Cell<f32>>,
 }
 
 impl Default for Follow {
@@ -97,6 +99,7 @@ impl Default for Follow {
             word: Default::default(),
             was: Default::default(),
             since: std::cell::Cell::new(Instant::now()),
+            height: Default::default(),
         }
     }
 }
@@ -190,6 +193,7 @@ impl Transcript {
             || matches!(self.phase, Phase::Loading)
             || self.chat.animating()
             || self.pop.animating()
+            || self.over.animating()
     }
 }
 
@@ -233,7 +237,7 @@ impl Transcripts {
             _ => {
                 self.by_att.insert(
                     att.to_string(),
-                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), height: Default::default(), chat: Follow::default(), pop: Follow::default() },
+                    Transcript { phase: Phase::Loading, open: false, since: Instant::now(), chat: Follow::default(), pop: Follow::default(), over: Follow::default() },
                 );
                 Some(Job { att: att.to_string() })
             }
@@ -257,7 +261,7 @@ impl Transcripts {
     }
 
     pub fn landed(&mut self, att: &str, phase: Phase) {
-        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), height: Default::default(), chat: Follow::default(), pop: Follow::default() });
+        self.by_att.insert(att.to_string(), Transcript { phase, open: true, since: Instant::now(), chat: Follow::default(), pop: Follow::default(), over: Follow::default() });
     }
 
     pub fn progress(&mut self, pct: u32) {
@@ -560,7 +564,7 @@ pub fn view(
                 )
             });
             if sections.is_empty() {
-                return Some(card(reveal, &t.height, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
+                return Some(card(reveal, &follow.height, div().children(lang_row).child(div().child(crate::t::transcript_none())).into_any_element()));
             }
             use crate::inline::{Atom, Kind, Look, Target};
             let src = source(sections);
@@ -664,7 +668,7 @@ pub fn view(
         }
         Phase::Loading => return None,
     };
-    Some(card(reveal, &t.height, body))
+    Some(card(reveal, &follow.height, body))
 }
 
 fn card(reveal: f32, height: &Rc<std::cell::Cell<f32>>, body: AnyElement) -> AnyElement {

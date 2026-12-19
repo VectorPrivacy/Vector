@@ -12,6 +12,21 @@ const FLING: f32 = 0.35;
 /// The release's speed is read over this much of the pull's end.
 const SAMPLED: Duration = Duration::from_millis(100);
 
+/// A touch pan read in the layout's own frame: mirrored for right-to-left, where every pane
+/// these pulls move is laid out mirrored too.
+pub fn logical<'a>(e: &'a ScrollEvent, window: &Window) -> std::borrow::Cow<'a, ScrollEvent> {
+    if !gpui::layout_rtl() {
+        return std::borrow::Cow::Borrowed(e);
+    }
+    let mut m = e.clone();
+    m.position.x = window.viewport_size().width - e.position.x;
+    m.delta = match e.delta {
+        gpui::ScrollDelta::Pixels(d) => gpui::ScrollDelta::Pixels(gpui::point(-d.x, d.y)),
+        gpui::ScrollDelta::Lines(d) => gpui::ScrollDelta::Lines(gpui::point(-d.x, d.y)),
+    };
+    std::borrow::Cow::Owned(m)
+}
+
 /// How long an ease from `from` to `to` takes: a shorter way home takes less time, so a
 /// nearly-shut pane doesn't crawl.
 pub fn settle_ms(from: f32, to: f32) -> f32 {

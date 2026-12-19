@@ -1844,12 +1844,14 @@ pub fn view(
     narrow_set: &Rc<std::cell::RefCell<HashSet<String>>>,
     select: Option<crate::select::Key>,
     min_w: f32,
+    overlay: bool,
     on: Rc<dyn Fn(Act, &mut Window, &mut App)>,
 ) -> AnyElement {
-    let narrow = narrow_set.borrow().contains(&att.id);
+    // Per place: the overlay draws the same player narrower than the timeline.
+    let id: String = if overlay { format!("over:{}", att.id) } else { att.id.clone() };
+    let narrow = narrow_set.borrow().contains(&id);
     let probe = {
         let set = narrow_set.clone();
-        let id = att.id.clone();
         gpui::canvas(
             move |b, window, _| {
                 let now = f32::from(b.size.width) - 26. <= 380.;
@@ -1995,7 +1997,7 @@ pub fn view(
             select,
             voice_tr,
             transcripts.and_then(|t| t.translated_ats(&att.id)),
-            &t.chat,
+            if overlay { &t.over } else { &t.chat },
             Rc::new(move |ms, w, cx| on(Act::SeekTo(ms), w, cx)),
             {
                 let on = on_tr.clone();

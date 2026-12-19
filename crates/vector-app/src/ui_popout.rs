@@ -251,6 +251,7 @@ impl VectorApp {
                 self.popout.clamp(Self::win(window), (w, h));
             }
             a => {
+                let a = if gpui::layout_rtl() { a.mirrored(Self::win(window).0) } else { a };
                 if !self.popout.gesture(&a, Self::win(window), aspect) && !matches!(a, Act::Press(..) | Act::Release) {
                     return;
                 }
@@ -774,7 +775,7 @@ impl VectorApp {
                 .size(px(if cfg!(target_os = "android") { 28. } else { 18. }))
                 .group("popout-grip")
                 .on_scroll(finger_pan(on.clone(), Some(corner)))
-                .cursor(if corner.top() == corner.left() { CursorStyle::ResizeUpLeftDownRight } else { CursorStyle::ResizeUpRightDownLeft })
+                .cursor(if corner.top() == (corner.left() != gpui::layout_rtl()) { CursorStyle::ResizeUpLeftDownRight } else { CursorStyle::ResizeUpRightDownLeft })
                 .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, w, cx| {
                     cx.stop_propagation();
                     on(Act::Press(e.position, Some(corner)), w, cx)
@@ -875,7 +876,9 @@ impl VectorApp {
                     .on_scroll(finger_pan(on.clone(), None))
                     .on_mouse_move(move |e: &MouseMoveEvent, w, cx| {
                         if e.pressed_button.is_none() {
-                            let (x, y) = (f32::from(e.position.x) - left, f32::from(e.position.y) - top);
+                            let x = f32::from(e.position.x);
+                            let x = if gpui::layout_rtl() { win.0 - x } else { x };
+                            let (x, y) = (x - left, f32::from(e.position.y) - top);
                             let corner = match (y < bh - y, x < bw - x) {
                                 (true, true) => Corner::Tl,
                                 (true, false) => Corner::Tr,

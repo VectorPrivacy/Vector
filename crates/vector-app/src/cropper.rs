@@ -515,6 +515,7 @@ impl Render for Cropper {
         let stage = div()
             .id("crop-stage")
             .relative()
+            .keep_ltr()
             .when(large, |d| d.flex_none().w_full().h(px(if narrow { (vh * 0.5).min(420.) } else { (vh * 0.6).min(540.) })))
             .when(!large && narrow, |d| d.flex_none().w_full().h(px(260.)))
             .when(!large && !narrow, |d| d.flex_1().h(px(320.)))
@@ -552,6 +553,7 @@ impl Render for Cropper {
             let k = if b.w > 0. { size / b.w } else { 0. };
             div()
                 .relative()
+                .keep_ltr()
                 .w(px(size))
                 .h(px(size / aspect))
                 .overflow_hidden()

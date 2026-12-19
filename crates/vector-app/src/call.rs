@@ -1464,9 +1464,7 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         })
         .when(call.expanded && !ended, |d| d.child(panel(call, proc_, seen, on)));
     match call.pos {
-        Some(p) => div()
-            .absolute()
-            .left(p.x)
+        Some(p) => crate::kit::screen_left(div().absolute(), p.x)
             .top(p.y)
             .child(body)
             .into_any_element(),
