@@ -908,6 +908,12 @@ pub async fn any_open() -> bool {
 }
 
 #[cfg(feature = "devctl")]
+/// Runs `js` in game `label`'s page.
+#[cfg(feature = "devctl")]
+pub fn eval_in(label: &str, js: String) {
+    host::eval(label, js);
+}
+
 pub async fn open_labels() -> Vec<String> {
     core::apps().open_instances().await.into_iter().map(|(l, _)| l).collect()
 }

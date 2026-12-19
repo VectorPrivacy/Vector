@@ -437,6 +437,15 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             })
             .detach();
         }
+        // audiotap:1|0 turns every open game's audio tap on or off, replay left as it is.
+        "audiotap" => {
+            let on = rest != "0";
+            tauri::async_runtime::spawn(async move {
+                for label in crate::miniapp::open_labels().await {
+                    crate::miniapp::eval_in(&label, crate::capture::tap_js(on));
+                }
+            });
+        }
         "clipto" => {
             let path = std::path::PathBuf::from(rest);
             cx.spawn(async move |_, cx| {
