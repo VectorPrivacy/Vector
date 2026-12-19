@@ -320,7 +320,11 @@ pub struct Overlay {
     pub(crate) open: bool,
     /// When the last open or close began.
     moved_at: Option<Instant>,
+    /// How far the opening had run when the overlay last closed: the close fades it as it stood.
+    entrance_at_close: f32,
     pub(crate) tab: Tab,
+    /// The tab just left, and when: its line shrinks as the new one's grows.
+    pub(crate) tab_from: Option<(Tab, Instant)>,
     pub(crate) status_open: bool,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
@@ -333,6 +337,12 @@ pub struct Overlay {
     /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
     pub(crate) hovered: Option<String>,
     pub(crate) react_for: Option<String>,
+    /// When the reaction bar began opening out of its toolbar.
+    pub(crate) react_at: Option<Instant>,
+    /// A screenshot's shutter flash, from when it was taken.
+    pub(crate) flash_at: Option<Instant>,
+    /// The conversation's first loaded message: rows arriving above it are older history.
+    pub(crate) chat_first: Option<String>,
     pub(crate) composer: Entity<TextInput>,
     pub(crate) status_input: Entity<TextInput>,
     pub(crate) friend_query: Entity<TextInput>,
@@ -391,6 +401,7 @@ impl Overlay {
             host: None,
             open: false,
             moved_at: None,
+            entrance_at_close: 10.,
             tab: Tab::Chats,
             status_open: false,
             lock_open: false,
@@ -400,6 +411,10 @@ impl Overlay {
             replying: None,
             hovered: None,
             react_for: None,
+            react_at: None,
+            tab_from: None,
+            flash_at: None,
+            chat_first: None,
             composer,
             status_input,
             friend_query,
@@ -443,12 +458,17 @@ impl Overlay {
         if self.open == open {
             return;
         }
+        if !open {
+            self.entrance_at_close = self.since_open();
+        }
         self.open = open;
         self.moved_at = Some(Instant::now());
         self.status_open = false;
         self.lock_open = false;
         self.picker = false;
+        self.react_for = None;
         if !open {
+            self.hovered = None;
             self.editing = false;
             self.selected = None;
             self.drag = None;
@@ -466,7 +486,7 @@ impl Overlay {
                         window.focus(&o.focus, cx);
                         cx.notify();
                     } else {
-                        o.set_open(false, window, cx);
+                        o.act(Act::Close, window, cx);
                     }
                 }));
             }
@@ -555,11 +575,12 @@ impl Overlay {
         let saved = saved();
         match act {
             Act::Toggle => self.toggle(window, cx),
-            Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open => {
+            Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open || self.react_for.is_some() => {
                 self.status_open = false;
                 self.lock_open = false;
                 self.picker = false;
                 self.emoji_open = false;
+                self.react_for = None;
             }
             Act::Close if self.editing => {
                 self.editing = false;
@@ -568,6 +589,9 @@ impl Overlay {
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Tab(t) => {
+                if t != self.tab {
+                    self.tab_from = Some((self.tab, Instant::now()));
+                }
                 self.tab = t;
                 self.status_open = false;
                 self.lock_open = false;
@@ -801,6 +825,8 @@ impl Overlay {
 
     fn shot(&mut self, cx: &mut Context<Self>) {
         let Some(host) = self.host.clone() else { return };
+        self.flash_at = Some(Instant::now());
+        cx.notify();
         let me = cx.entity().downgrade();
         let (tx, rx) = futures::channel::oneshot::channel();
         host.screenshot(
@@ -857,10 +883,14 @@ impl Overlay {
         (!open && t < 1.).then_some(t)
     }
 
-    /// Seconds since the open began: what each part's entrance is timed from.
+    /// Seconds since the open began: what each part's entrance is timed from. Closing, the
+    /// entrance holds where it stood.
     pub(crate) fn since_open(&self) -> f32 {
         if crate::motion::reduced() {
             return 10.;
+        }
+        if !self.open {
+            return self.entrance_at_close;
         }
         self.moved_at.map_or(10., |a| a.elapsed().as_secs_f32())
     }

@@ -213,8 +213,8 @@ pub struct Media {
     wants: Vec<Want>,
     /// Counts `forget_pictures`: a decode begun before the last one lands nothing.
     plays: u32,
-    /// Downloads the renderer asks the app to start: (msg id, attachment id).
-    pub auto_queue: Vec<(String, String)>,
+    /// Downloads the renderer asks the app to start: (chat id, msg id, attachment id).
+    pub auto_queue: Vec<(String, String, String)>,
     /// Attachments that came without a size and asked their server for it, once a session.
     pub sized: HashSet<String>,
     /// Size asks the renderer leaves for the app: (msg id, attachment id).

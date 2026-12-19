@@ -458,6 +458,9 @@ pub struct VectorApp {
     game_joining: HashSet<String>,
     /// Chats the game overlay asked to load while another was open here.
     overlay_loaded: HashSet<String>,
+    /// An overlay chat's older history is loading; chats whose history has none left.
+    overlay_paging: bool,
+    overlay_history_done: HashSet<String>,
     /// The chat the game invite prompt floats over, while it's out.
     game_prompt: Option<SharedString>,
     /// When a press outside last closed the game prompt: that press must not reopen it.
@@ -1486,6 +1489,8 @@ impl VectorApp {
             bot_form: None,
             game_joining: HashSet::new(),
             overlay_loaded: HashSet::new(),
+            overlay_paging: false,
+            overlay_history_done: HashSet::new(),
             game_prompt: None,
             game_prompt_dismissed: None,
             translations: Default::default(),
@@ -6794,6 +6799,13 @@ impl VectorApp {
         .detach();
     }
 
+    /// The downloads rows asked for as they drew, in whichever window drew them.
+    pub(crate) fn start_downloads(&mut self, autos: Vec<(String, String, String)>, cx: &mut Context<Self>) {
+        for (chat, msg, att) in autos {
+            self.start_download_in(chat.into(), msg, att, true, cx);
+        }
+    }
+
     /// Fetch an attachment; its events paint the progress and the result.
     pub fn start_download(
         &mut self,
@@ -6805,6 +6817,18 @@ impl VectorApp {
         let Some(chat) = self.open.clone() else {
             return;
         };
+        self.start_download_in(chat, msg_id, att_id, auto, cx);
+    }
+
+    /// As [`Self::start_download`], for a message of `chat`, open here or not.
+    pub(crate) fn start_download_in(
+        &mut self,
+        chat: SharedString,
+        msg_id: String,
+        att_id: String,
+        auto: bool,
+        cx: &mut Context<Self>,
+    ) {
         // A tap on a streamable clip plays it from its host.
         if !auto
             && let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
@@ -12264,6 +12288,7 @@ impl VectorApp {
                     translations: &translations,
                     forum: &forum_rows,
                     overlay: false,
+                    quick: None,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });
@@ -12378,11 +12403,7 @@ impl VectorApp {
             if !autos.is_empty() {
                 let app = app_media.clone();
                 cx.defer(move |cx| {
-                    app.update(cx, |app, cx| {
-                        for (msg, att) in autos {
-                            app.start_download(msg, att, true, cx);
-                        }
-                    })
+                    app.update(cx, |app, cx| app.start_downloads(autos, cx))
                     .ok();
                 });
             }

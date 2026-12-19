@@ -18,8 +18,12 @@ use vector_core::calls::wire::VideoKind;
 #[path = "vt_enc.rs"]
 mod vt_enc;
 
+#[cfg(windows)]
+#[path = "mf_enc.rs"]
+pub mod mf_enc;
+
 /// A keyframe this often: a clip can start at most this far before the asked length.
-const GOP_SECS: f32 = 2.;
+pub const GOP_SECS: f32 = 2.;
 
 /// What the ring is told to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,11 +35,11 @@ pub struct Spec {
     pub kbps: u32,
 }
 
-struct Frame {
+pub struct Frame {
     /// Annex-B access unit.
-    data: Vec<u8>,
-    at_us: u64,
-    key: bool,
+    pub data: Vec<u8>,
+    pub at_us: u64,
+    pub key: bool,
 }
 
 #[derive(Default)]
@@ -78,6 +82,8 @@ enum Msg {
 pub struct Replay {
     tx: SyncSender<Msg>,
     ring: Arc<Mutex<Ring>>,
+    /// Picture buffers the encoder is done with, for the next pictures to be read into.
+    spare: Arc<Mutex<Vec<Vec<u8>>>>,
     started: Instant,
     spec: Mutex<Spec>,
     last_us: Mutex<u64>,
@@ -88,12 +94,13 @@ impl Replay {
         // Two pictures in flight at most: a slow encoder drops frames, never stalls the game.
         let (tx, rx) = mpsc::sync_channel(2);
         let ring = Arc::new(Mutex::new(Ring { keep_us: u64::from(spec.secs) * 1_000_000, ..Ring::default() }));
-        let r = ring.clone();
+        let spare = Arc::new(Mutex::new(Vec::new()));
+        let (r, s) = (ring.clone(), spare.clone());
         std::thread::Builder::new()
             .name("vector-replay".into())
-            .spawn(move || encode_loop(rx, r, spec))
+            .spawn(move || encode_loop(rx, r, s, spec))
             .ok();
-        Arc::new(Replay { tx, ring, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+        Arc::new(Replay { tx, ring, spare, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
     }
 
     /// Whether a picture taken now would be kept: pictures beyond the frame rate are skipped
@@ -105,14 +112,56 @@ impl Replay {
         now >= last + 1_000_000 / u64::from(fps) - 2_000 || last == 0
     }
 
+    /// A buffer of `len` bytes to read a picture into, reused where the encoder has one spare.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn buffer(&self, len: usize) -> Vec<u8> {
+        let mut v = self.spare.lock().ok().and_then(|mut s| s.pop()).unwrap_or_default();
+        v.resize(len, 0);
+        v
+    }
+
+    /// The time on this replay's clock, marked as a picture taken: for captures that encode
+    /// their own pictures.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn stamp(&self) -> u64 {
+        let at_us = self.started.elapsed().as_micros() as u64;
+        if let Ok(mut l) = self.last_us.lock() {
+            *l = at_us.max(1);
+        }
+        at_us
+    }
+
+    /// Access units a capture encoded itself, `size` pictures. A new size, or a `fresh` encoder,
+    /// starts the ring over: one clip never mixes two encoders' streams.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn push_encoded(&self, size: (usize, usize), fresh: bool, frames: &mut Vec<Frame>) {
+        let Ok(mut r) = self.ring.lock() else {
+            frames.clear();
+            return;
+        };
+        if fresh || r.size != size {
+            r.clear();
+            r.size = size;
+        }
+        for f in frames.drain(..) {
+            if r.frames.is_empty() && !f.key {
+                continue;
+            }
+            r.push(f);
+        }
+    }
+
     /// A BGRA picture of the game now. Dropped when the encoder is behind.
     pub fn push_bgra(&self, bgra: Vec<u8>, w: usize, h: usize, stride: usize) {
         let at_us = self.started.elapsed().as_micros() as u64;
         if let Ok(mut l) = self.last_us.lock() {
             *l = at_us.max(1);
         }
-        match self.tx.try_send(Msg::Picture { bgra, w, h, stride, at_us }) {
-            Ok(()) | Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {}
+        if let Err(TrySendError::Full(Msg::Picture { bgra, .. })) = self.tx.try_send(Msg::Picture { bgra, w, h, stride, at_us })
+            && let Ok(mut s) = self.spare.lock()
+            && s.len() < 2
+        {
+            s.push(bgra);
         }
     }
 
@@ -128,16 +177,9 @@ impl Replay {
     }
 
     /// Bytes held now.
+    #[cfg(test)]
     pub fn held(&self) -> usize {
         self.ring.lock().map_or(0, |r| r.bytes)
-    }
-
-    /// Seconds held now.
-    pub fn held_secs(&self) -> f32 {
-        self.ring.lock().map_or(0., |r| match (r.frames.front(), r.frames.back()) {
-            (Some(a), Some(b)) => (b.at_us - a.at_us) as f32 / 1e6,
-            _ => 0.,
-        })
     }
 
     /// The ring as an MP4 at `path`; its length in seconds. Err when nothing is held yet.
@@ -166,11 +208,14 @@ impl Drop for Replay {
         if let Ok(mut r) = self.ring.lock() {
             r.clear();
         }
+        if let Ok(mut s) = self.spare.lock() {
+            s.clear();
+        }
     }
 }
 
 /// The size a picture is kept at: fit inside `max`, aspect kept, even.
-fn fit(w: usize, h: usize, max: (u32, u32)) -> (usize, usize) {
+pub fn fit(w: usize, h: usize, max: (u32, u32)) -> (usize, usize) {
     let (mw, mh) = (max.0 as f32, max.1 as f32);
     let k = (mw / w as f32).min(mh / h as f32).min(1.);
     (((w as f32 * k) as usize) & !1, ((h as f32 * k) as usize) & !1)
@@ -178,61 +223,100 @@ fn fit(w: usize, h: usize, max: (u32, u32)) -> (usize, usize) {
 
 /// The encoder a ring is fed by: the platform's hardware one where there is one, else OpenH264.
 enum Enc {
-    Soft { e: Encoder, full: Vec<u8>, scaled: Vec<u8>, scaler: i420::Scaler },
+    Soft { e: Box<Encoder>, conv: Conv },
     #[cfg(target_os = "macos")]
-    Hard(vt_enc::Encoder),
+    Vt(vt_enc::Encoder),
+    #[cfg(windows)]
+    Mf { e: mf_enc::Encoder, conv: Conv },
+}
+
+/// BGRA to I420 at the encoder's size, in buffers kept between pictures.
+#[derive(Default)]
+struct Conv {
+    full: Vec<u8>,
+    scaled: Vec<u8>,
+    scaler: i420::Scaler,
+}
+
+impl Conv {
+    fn i420(&mut self, bgra: &[u8], (w, h, stride): (usize, usize, usize), to: (usize, usize)) -> Option<&[u8]> {
+        self.full.resize(i420::len(w, h), 0);
+        if !i420::from_rgb(bgra, w, h, stride, 4, true, &mut self.full) {
+            return None;
+        }
+        if to == (w, h) {
+            return Some(&self.full);
+        }
+        self.scaled.resize(i420::len(to.0, to.1), 0);
+        self.scaler.scale(&self.full, (w, h), &mut self.scaled, to);
+        Some(&self.scaled)
+    }
 }
 
 impl Enc {
     fn open(to: (usize, usize), spec: &Spec) -> Option<Enc> {
+        let hard = std::env::var_os("VECTOR_REPLAY_SOFT").is_none();
         #[cfg(target_os = "macos")]
-        if let Some(e) = vt_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
-            return Some(Enc::Hard(e));
+        if hard && let Some(e) = vt_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
+            return Some(Enc::Vt(e));
         }
+        #[cfg(windows)]
+        if hard && let Some(e) = mf_enc::Encoder::new(to, spec.kbps, spec.fps, GOP_SECS) {
+            return Some(Enc::Mf { e, conv: Conv::default() });
+        }
+        let _ = hard;
         let e = Encoder::new(VideoKind::Screen, to, spec.kbps, spec.fps).ok()?;
-        Some(Enc::Soft { e, full: Vec::new(), scaled: Vec::new(), scaler: i420::Scaler::default() })
+        Some(Enc::Soft { e: Box::new(e), conv: Conv::default() })
     }
 
     fn size(&self) -> (usize, usize) {
         match self {
             Enc::Soft { e, .. } => e.size(),
             #[cfg(target_os = "macos")]
-            Enc::Hard(e) => e.size(),
+            Enc::Vt(e) => e.size(),
+            #[cfg(windows)]
+            Enc::Mf { e, .. } => e.size(),
         }
     }
 
-    /// One picture's access unit into `out`; whether it is a keyframe, None when nothing came out.
-    fn encode(&mut self, bgra: Vec<u8>, (w, h, stride): (usize, usize, usize), at_us: u64, key: bool, out: &mut Vec<u8>) -> Option<bool> {
+    /// One picture in; the access units that came out of it, or of earlier ones, into `out`.
+    /// The picture's buffer comes back when the encoder didn't keep it.
+    fn encode(&mut self, bgra: Vec<u8>, dims: (usize, usize, usize), at_us: u64, key: bool, out: &mut Vec<Frame>) -> Option<Vec<u8>> {
         match self {
-            Enc::Soft { e, full, scaled, scaler } => {
-                full.resize(i420::len(w, h), 0);
-                if !i420::from_rgb(&bgra, w, h, stride, 4, true, full) {
-                    return None;
-                }
-                drop(bgra);
-                let to = e.size();
-                let pic: &[u8] = if to == (w, h) {
-                    full
-                } else {
-                    scaled.resize(i420::len(to.0, to.1), 0);
-                    scaler.scale(full, (w, h), scaled, to);
-                    scaled
-                };
+            Enc::Soft { e, conv } => {
+                let Some(pic) = conv.i420(&bgra, dims, e.size()) else { return Some(bgra) };
                 if key {
                     e.force_key();
                 }
-                e.encode(pic, at_us, out).ok().flatten()
+                let mut au = Vec::new();
+                if let Ok(Some(key)) = e.encode(pic, at_us, &mut au) {
+                    out.push(Frame { data: au, at_us, key });
+                }
+                Some(bgra)
             }
             #[cfg(target_os = "macos")]
-            Enc::Hard(e) => e.encode(bgra, w, h, stride, at_us, key, out),
+            Enc::Vt(e) => {
+                let mut au = Vec::new();
+                let (w, h, stride) = dims;
+                if let Some(key) = e.encode(bgra, w, h, stride, at_us, key, &mut au) {
+                    out.push(Frame { data: au, at_us, key });
+                }
+                None
+            }
+            #[cfg(windows)]
+            Enc::Mf { e, conv } => {
+                let Some(pic) = conv.i420(&bgra, dims, e.size()) else { return Some(bgra) };
+                e.encode(pic, at_us, key, out);
+                Some(bgra)
+            }
         }
     }
 }
 
-fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, mut spec: Spec) {
+fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<Vec<u8>>>>, mut spec: Spec) {
     let mut enc: Option<Enc> = None;
     let mut next_key = 0u64;
-    let mut out = Vec::new();
+    let mut out: Vec<Frame> = Vec::new();
     while let Ok(msg) = rx.recv() {
         let (bgra, w, h, stride, at_us) = match msg {
             Msg::Spec(s) => {
@@ -269,15 +353,26 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, mut spec: Spec) {
         if key {
             next_key = at_us + (GOP_SECS * 1e6) as u64;
         }
-        out.clear();
-        if let Some(key) = e.encode(bgra, (w2, h2, stride), at_us, key, &mut out)
-            && let Ok(mut r) = ring.lock()
+        let back = e.encode(bgra, (w2, h2, stride), at_us, key, &mut out);
+        if let Some(b) = back
+            && let Ok(mut s) = spare.lock()
+            && s.len() < 2
         {
+            s.push(b);
+        }
+        if out.is_empty() {
+            continue;
+        }
+        let Ok(mut r) = ring.lock() else {
+            out.clear();
+            continue;
+        };
+        for f in out.drain(..) {
             // A ring must open on a keyframe.
-            if r.frames.is_empty() && !key {
+            if r.frames.is_empty() && !f.key {
                 continue;
             }
-            r.push(Frame { data: out.clone(), at_us, key });
+            r.push(f);
         }
     }
 }
@@ -507,14 +602,45 @@ mod tests {
     fn the_mac_encodes_in_videotoolbox_with_parameter_sets_on_keys() {
         let spec = Spec { secs: 5, max: (320, 240), fps: 30, kbps: 600 };
         let mut e = Enc::open((320, 240), &spec).expect("an encoder");
-        assert!(matches!(e, Enc::Hard(_)));
+        assert!(matches!(e, Enc::Vt(_)));
         let mut out = Vec::new();
-        let key = e.encode(picture(320, 240, 0), (320, 240, 320 * 4), 0, true, &mut out);
-        assert_eq!(key, Some(true));
-        let kinds: Vec<u8> = nals(&out).iter().map(|n| n[0] & 0x1f).collect();
+        e.encode(picture(320, 240, 0), (320, 240, 320 * 4), 0, true, &mut out);
+        assert!(out.len() == 1 && out[0].key);
+        let kinds: Vec<u8> = nals(&out[0].data).iter().map(|n| n[0] & 0x1f).collect();
         assert!(kinds.starts_with(&[7, 8]) && kinds.contains(&5), "SPS, PPS, then the IDR: {kinds:?}");
         out.clear();
-        assert_eq!(e.encode(picture(320, 240, 1), (320, 240, 320 * 4), 33_333, false, &mut out), Some(false));
+        e.encode(picture(320, 240, 1), (320, 240, 320 * 4), 33_333, false, &mut out);
+        assert!(out.len() == 1 && !out[0].key);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_pc_with_a_hardware_encoder_uses_it_with_parameter_sets_on_keys() {
+        let Some(mut e) = mf_enc::Encoder::new((320, 240), 600, 30, GOP_SECS) else {
+            eprintln!("no hardware H.264 encoder here");
+            return;
+        };
+        let mut conv = Conv::default();
+        let mut out = Vec::new();
+        for t in 0..20 {
+            let pic = picture(320, 240, t);
+            let i420 = conv.i420(&pic, (320, 240, 320 * 4), (320, 240)).unwrap().to_vec();
+            e.encode(&i420, t as u64 * 33_333, t == 0, &mut out);
+        }
+        assert!(!out.is_empty(), "the encoder gave access units back");
+        assert!(out[0].key, "the stream opens on a keyframe");
+        let kinds: Vec<u8> = nals(&out[0].data).iter().map(|n| n[0] & 0x1f).collect();
+        assert!(kinds.contains(&7) && kinds.contains(&8) && kinds.contains(&5), "SPS, PPS and the IDR: {kinds:?}");
+        assert!(out.windows(2).all(|w| w[0].at_us < w[1].at_us), "times climb");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn nv12_interleaves_the_chroma_planes() {
+        let i420: Vec<u8> = (0..12).collect();
+        let mut nv12 = Vec::new();
+        mf_enc::to_nv12(&i420, 4, 2, &mut nv12);
+        assert_eq!(nv12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 9, 11]);
     }
 
     #[test]

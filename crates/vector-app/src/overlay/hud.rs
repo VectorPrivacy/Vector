@@ -212,7 +212,7 @@ impl Overlay {
     }
 
     /// One repaint after `d`, for the next step of something timed: nothing draws in between.
-    fn wake_in(&mut self, d: Duration, cx: &mut Context<Self>) {
+    pub(super) fn wake_in(&mut self, d: Duration, cx: &mut Context<Self>) {
         let at = Instant::now() + d;
         if self.wake.is_some_and(|w| w <= at) {
             return;
@@ -377,7 +377,7 @@ impl Overlay {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
+    pub(super) fn toast_card(&self, avatar: Option<AnyElement>, title: SharedString, body: SharedString, kind: ToastKind, alpha: f32, dx: f32, _: &OnAct, _: &mut Context<Self>) -> AnyElement {
         let glyph = match kind {
             ToastKind::Message => None,
             ToastKind::Invite => Some("icons/gamepad.svg"),

@@ -4,21 +4,29 @@
 
 // Linux encodes in the Mini App helper, which builds this file on its own.
 #[cfg(not(target_family = "wasm"))]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub mod replay;
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use crate::overlay::layout;
 
 /// Whether this platform's games can be held in instant replay.
-pub const REPLAY: bool = cfg!(any(target_os = "linux", target_os = "macos"));
+pub const REPLAY: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
+
+/// A game held in replay: since when its ring has been filling, at what quality and length.
+struct Held {
+    since: Instant,
+    quality: u8,
+    secs: u32,
+}
 
 thread_local! {
-    static RECORDING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static RECORDING: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
 }
 
 /// What [`layout::Replay`] asks of an encoder: pictures scaled to fit, never up.
@@ -34,17 +42,26 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
     if !REPLAY {
         return;
     }
-    let was = RECORDING.with(|r| r.borrow().contains(label));
+    let was = RECORDING.with(|r| r.borrow().contains_key(label));
     if !cfg.on && !was {
         return;
     }
     RECORDING.with(|r| {
         let mut r = r.borrow_mut();
-        if cfg.on {
-            r.insert(label.to_string());
-        } else {
+        if !cfg.on {
             r.remove(label);
+            return;
         }
+        let now = Instant::now();
+        let held = r.entry(label.to_string()).or_insert(Held { since: now, quality: cfg.quality, secs: cfg.secs });
+        // A new quality starts the ring over; a longer length keeps only what the shorter held.
+        if held.quality != cfg.quality {
+            held.since = now;
+        } else if cfg.secs > held.secs {
+            held.since = now - now.duration_since(held.since).min(Duration::from_secs(u64::from(held.secs)));
+        }
+        held.quality = cfg.quality;
+        held.secs = cfg.secs;
     });
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     crate::miniapp::overlay::replay(label, cfg.on.then(|| spec(cfg)));
@@ -52,12 +69,18 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
 
 /// Whether game `label` is held in replay now.
 pub fn recording(label: &str) -> bool {
-    RECORDING.with(|r| r.borrow().contains(label))
+    RECORDING.with(|r| r.borrow().contains_key(label))
+}
+
+/// How much of game `label` a clip would hold now: what has been recorded, up to the length
+/// asked. None when replay is off.
+pub fn held(label: &str) -> Option<Duration> {
+    RECORDING.with(|r| r.borrow().get(label).map(|h| h.since.elapsed().min(Duration::from_secs(u64::from(h.secs)))))
 }
 
 /// Game `label` closed: its replay memory goes.
 pub fn stop(label: &str) {
-    if RECORDING.with(|r| r.borrow_mut().remove(label)) {
+    if RECORDING.with(|r| r.borrow_mut().remove(label).is_some()) {
         #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         crate::miniapp::overlay::replay(label, None);
     }

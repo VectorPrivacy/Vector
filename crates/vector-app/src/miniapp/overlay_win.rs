@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use futures::channel::oneshot;
 use gpui::{
@@ -25,7 +26,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_NCDESTROY, WM_WINDOWPOSCHANGED,
 };
 
+use super::capture_win::Capture;
+use crate::capture::replay::{Replay, Spec};
 use crate::overlay::{Game, Host, Overlay};
+
+/// A game's replay ring and the capture feeding it.
+type Held = (Arc<Replay>, Option<Capture>);
 
 const SHIFT: u8 = 1;
 const CTRL: u8 = 2;
@@ -47,6 +53,7 @@ thread_local! {
     static HOOK: Cell<isize> = const { Cell::new(0) };
     /// The shortcut key whose press was kept from the page: its release is kept too.
     static HELD: Cell<u32> = const { Cell::new(0) };
+    static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
 }
 
 /// Puts an overlay over each open game's window and takes it off the rest: whether any is up.
@@ -64,12 +71,40 @@ pub fn rebind() {
     });
 }
 
-/// Instant replay needs a capture of the page this host doesn't have yet.
-pub fn replay(_label: &str, _spec: Option<crate::capture::replay::Spec>) {}
+/// Starts, retunes or (with `None`) stops game `label`'s instant replay.
+pub fn replay(label: &str, spec: Option<Spec>) {
+    let had = REPLAYS.with(|r| r.borrow_mut().remove(label));
+    let Some(spec) = spec else { return };
+    let held = match had {
+        Some((r, c)) => {
+            r.set_spec(spec);
+            (r, c)
+        }
+        None => {
+            let r = Replay::new(spec);
+            let windows = PAGES.with(|p| p.borrow().get(label).map(|pg| (pg.page_hwnd, pg.overlay_hwnd)));
+            let c = windows.and_then(|(page, overlay)| super::capture_win::start(page, overlay, r.clone()));
+            (r, c)
+        }
+    };
+    REPLAYS.with(|r| r.borrow_mut().insert(label.to_string(), held));
+}
 
-pub fn save_clip(_label: &str, _path: &std::path::Path) -> oneshot::Receiver<Result<u32, String>> {
+/// Writes game `label`'s replay to `path`: its length in seconds.
+pub fn save_clip(label: &str, path: &std::path::Path) -> oneshot::Receiver<Result<u32, String>> {
     let (tx, rx) = oneshot::channel();
-    let _ = tx.send(Err("instant replay is not available here".into())); // i18n-exempt: log only
+    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _)| r.clone()));
+    let path = path.to_path_buf();
+    match r {
+        Some(r) => {
+            std::thread::spawn(move || {
+                let _ = tx.send(r.save(&path));
+            });
+        }
+        None => {
+            let _ = tx.send(Err("instant replay is off".into())); // i18n-exempt: log only
+        }
+    }
     rx
 }
 

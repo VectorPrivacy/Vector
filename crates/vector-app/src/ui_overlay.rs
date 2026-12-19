@@ -109,8 +109,10 @@ impl VectorApp {
                 self.react_in(chat.to_string().into(), msg, emoji, url, cx);
             }
             T::Unreact(emoji) => self.unreact_in(chat.to_string().into(), msg, emoji, cx),
+            T::Download(att) => self.start_download_in(chat.to_string().into(), msg, att, false, cx),
+            cancel @ T::CancelDownload(_) => self.on_act(msg, cancel, window, cx),
             // Menus and pickers open where the main window draws them, over its own open chat.
-            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
             other if self.open.as_deref() == Some(chat) => self.on_act(msg, other, window, cx),
             _ => {}
         }
@@ -375,7 +377,8 @@ impl VectorApp {
                     div()
                         .id(SharedString::from(format!("ov-dm-{}", chat.id)))
                         .mx(px(4.))
-                        .h(px(44.))
+                        .my(px(3.))
+                        .h(px(46.))
                         .px(px(8.))
                         .rounded(px(6.))
                         .flex()
@@ -444,14 +447,63 @@ impl VectorApp {
         }
     }
 
-    /// How many messages `chat` has loaded.
-    pub(crate) fn overlay_chat_len(&self, chat: &str) -> usize {
-        self.store.borrow().chat(chat).map_or(0, |c| c.messages.len())
+    /// How many messages `chat` has loaded, the first of them, and where `was_first` now sits.
+    pub(crate) fn overlay_chat_span(&self, chat: &str, was_first: Option<&str>) -> (usize, Option<String>, Option<usize>) {
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return (0, None, None) };
+        let at = was_first.and_then(|id| c.messages.iter().position(|m| m.id == id));
+        (c.messages.len(), c.messages.first().map(|m| m.id.clone()), at)
+    }
+
+    /// The page of `chat`'s history before the oldest message the overlay holds.
+    pub(crate) fn overlay_load_older(&mut self, chat: String, cx: &mut Context<Self>) {
+        if self.open.as_deref() == Some(chat.as_str()) {
+            return self.load_older(cx);
+        }
+        if !self.live || self.overlay_paging || self.overlay_history_done.contains(&chat) {
+            return;
+        }
+        let (top, community) = {
+            let store = self.store.borrow();
+            (store.chat(&chat).and_then(|c| c.messages.first()).map(|m| (m.id.clone(), m.at)), store.community_of(&chat).is_some())
+        };
+        let Some((anchor, top_at)) = top else { return };
+        self.overlay_paging = true;
+        let id = chat.clone();
+        let rx = backend::run(async move {
+            if community {
+                backend::community::fill_gap(id.clone(), top_at).await;
+            }
+            backend::messaging::messages_around(id, anchor, 101, 0).await
+        });
+        cx.spawn(async move |this, cx| {
+            let res = rx.await;
+            this.update(cx, |this, cx| {
+                this.overlay_paging = false;
+                let Ok(Ok(views)) = res else { return };
+                if this.merge_messages(&chat, views) == 0 {
+                    this.overlay_history_done.insert(chat);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Message row `index` of `chat`, drawn by the timeline exactly as the main window draws it.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn overlay_row(&self, chat_id: &str, index: usize, on_row: crate::timeline::OnAct, hovered: Option<&str>, replying: Option<&str>, scale: f32, width: f32) -> Option<AnyElement> {
+    pub(crate) fn overlay_row(
+        &self,
+        chat_id: &str,
+        index: usize,
+        on_row: crate::timeline::OnAct,
+        hovered: Option<&str>,
+        replying: Option<&str>,
+        quick: Option<(&str, f32, &[&'static str])>,
+        scale: f32,
+        width: f32,
+    ) -> Option<AnyElement> {
         let store = self.store.borrow();
         let chat = store.chat(chat_id)?;
         let m = chat.messages.get(index)?;
@@ -501,6 +553,7 @@ impl VectorApp {
             translations: &translations,
             forum: &forum,
             overlay: true,
+            quick,
         };
         Some(crate::timeline::message_row(&ctx, index, first, 0, 0, if first && index > 0 { 16. } else { 0. }))
     }
