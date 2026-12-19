@@ -1356,15 +1356,19 @@ impl Overlay {
             .overflow_y_scroll()
             .child(self.title(Tab::Capture.label(), Some(where_), vec![]))
             .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
-            .child(self.library(inner, on, window))
+            .children(self.library(inner, on, window))
             .when(crate::capture::REPLAY, |d| d.child(settings))
             .into_any_element()
     }
 
     /// The newest clips and screenshots: a click opens one, its corner buttons send it to a chat,
     /// show it in its folder, or delete it after asking.
-    fn library(&self, inner: f32, on: &OnAct, window: &mut Window) -> AnyElement {
+    /// None while there is nothing to show: the section appears with the first capture.
+    fn library(&self, inner: f32, on: &OnAct, window: &mut Window) -> Option<AnyElement> {
         let items = self.library.as_deref().unwrap_or_default();
+        if items.is_empty() {
+            return None;
+        }
         // As many columns as fit at about 156 px, never fewer than two, each stretched to fill.
         let cols = (((inner + 10.) / 166.).floor()).max(2.);
         let tile_w = ((inner - 10. * (cols - 1.)) / cols).floor().max(60.);
@@ -1536,17 +1540,7 @@ impl Overlay {
         if moving {
             window.request_animation_frame();
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(super::label(t::overlay_library()))
-            .child(if items.is_empty() {
-                div().text_size(px(12.5)).text_color(white_a(0.45)).child(t::overlay_library_empty()).into_any_element()
-            } else {
-                div().flex().flex_wrap().gap(px(10.)).children(tiles).into_any_element()
-            })
-            .into_any_element()
+        Some(div().flex().flex_col().gap(px(8.)).child(super::label(t::overlay_library())).child(div().flex().flex_wrap().gap(px(10.)).children(tiles)).into_any_element())
     }
 
     /// The quick status editor, under your avatar.

@@ -43,7 +43,6 @@ overlay-quality = Quality
 # $clips and $shots are folders, like “Movies › Vector Clips”.
 overlay-clips-where = Clips save to { $clips } · Screenshots to { $shots }
 overlay-library = Recent captures
-overlay-library-empty = Your clips and screenshots will show here.
 overlay-share-pick = Pick a chat to send it to
 overlay-delete-clip = Delete this clip?
 overlay-delete-shot = Delete this screenshot?
