@@ -81,6 +81,16 @@ pub fn icon_file(icon_dir: &std::path::Path, file_hash: &[u8; 32]) -> PathBuf {
     icon_dir.join(format!("xdc-{}.png", bytes_to_hex_string(file_hash)))
 }
 
+/// A package's listing icon as already known by its content hash, without opening it
+/// (`Some(None)`: it has none); None when it must be read.
+pub fn known_icon(icon_dir: &std::path::Path, file_hash: &[u8; 32]) -> Option<Option<PathBuf>> {
+    let file = icon_file(icon_dir, file_hash);
+    if vector_core::vcache::readable(&file) {
+        return Some(Some(file));
+    }
+    MiniAppPackage::stored_meta(file_hash).filter(|m| !m.has_icon).map(|_| None)
+}
+
 /// An icon as a listing shows it: at most `LISTING_ICON_PX` a side, re-encoded as PNG, an SVG
 /// drawn to pixels.
 fn listing_icon(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -934,6 +944,27 @@ mod package_meta_tests {
         std::fs::remove_file(&icon).unwrap();
         assert_eq!(pkg.icon_path(icons.path()), Some(icon.clone()));
         assert_eq!(png_dims(&vector_core::vcache::read(&icon).unwrap()), (64, 64));
+    }
+
+    #[test]
+    fn a_known_package_answers_its_icon_by_hash_alone() {
+        let _db = open_test_db();
+        let dir = tempfile::tempdir().unwrap();
+        let icons = tempfile::tempdir().unwrap();
+        let (art, plain) = (dir.path().join("art.xdc"), dir.path().join("plain.xdc"));
+        std::fs::write(&art, xdc(&[("index.html", b"<p>a</p>"), ("icon.png", &png(32, 32))])).unwrap();
+        std::fs::write(&plain, xdc(&[("index.html", b"<p>b</p>")])).unwrap();
+        let unseen = [7u8; 32];
+        assert_eq!(known_icon(icons.path(), &unseen), None);
+
+        let a = MiniAppPackage::load(art, Some(icons.path())).unwrap();
+        let b = MiniAppPackage::load(plain, Some(icons.path())).unwrap();
+        assert_eq!(known_icon(icons.path(), &a.file_hash), Some(a.icon_path(icons.path())));
+        assert_eq!(known_icon(icons.path(), &b.file_hash), Some(None));
+
+        // An icon cleared from the cache is read from the package again.
+        std::fs::remove_file(icon_file(icons.path(), &a.file_hash)).unwrap();
+        assert_eq!(known_icon(icons.path(), &a.file_hash), None);
     }
 
     #[test]

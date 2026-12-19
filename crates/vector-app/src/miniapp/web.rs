@@ -410,6 +410,11 @@ pub async fn info(file_path: String) -> Result<Info, String> {
     Ok(info)
 }
 
+/// A listing's icon (`Some(None)`: it has none); None when the package can't be read now.
+pub async fn grid_icon(src: String) -> Option<Option<PathBuf>> {
+    info(src).await.ok().map(|i| i.icon)
+}
+
 struct Infos;
 fn infos() -> std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, Info>>> {
     vector_core::db::current_session().scoped::<Infos, _>()
