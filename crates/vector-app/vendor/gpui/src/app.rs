@@ -979,6 +979,9 @@ pub struct App {
         FxHashMap<EntityId, FxHashMap<WindowId, WindowInvalidator>>,
     pub(crate) tracked_entities: FxHashMap<WindowId, FxHashSet<EntityId>>,
     pub(crate) current_window_by_entity: FxHashMap<EntityId, WindowId>,
+    /// The window each entity was made in: where its work returns when the window it was last
+    /// drawn in closes and no other draws it.
+    pub(crate) born_in_by_entity: FxHashMap<EntityId, WindowId>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) inspector_renderer: Option<crate::InspectorRenderer>,
     #[cfg(any(feature = "inspector", debug_assertions))]
@@ -1081,6 +1084,7 @@ impl App {
                 tracked_entities: FxHashMap::default(),
                 window_invalidators_by_entity: FxHashMap::default(),
                 current_window_by_entity: FxHashMap::default(),
+                born_in_by_entity: FxHashMap::default(),
                 event_listeners: SubscriberSet::new(),
                 release_listeners: SubscriberSet::new(),
                 keystroke_observers: SingleSubscriberSet::new(),
@@ -1510,8 +1514,16 @@ impl App {
                 .entry(*entity)
                 .or_default()
                 .insert(window_handle.id, invalidator.clone());
-            self.current_window_by_entity
-                .insert(*entity, window_handle.id);
+            // Read by a second window, an entity stays with the one still drawing it: a window
+            // that only reads it must not take its tasks and subscriptions, which die with it.
+            let held = self.current_window_by_entity.get(entity).is_some_and(|w| {
+                *w != window_handle.id
+                    && self.tracked_entities.get(w).is_some_and(|set| set.contains(entity))
+            });
+            if !held {
+                self.current_window_by_entity
+                    .insert(*entity, window_handle.id);
+            }
         }
         tracked_entities.clear();
         tracked_entities.extend(entities.iter().copied());
@@ -2266,6 +2278,7 @@ impl App {
                 self.event_listeners.remove(&entity_id);
                 self.window_invalidators_by_entity.remove(&entity_id);
                 self.current_window_by_entity.remove(&entity_id);
+                self.born_in_by_entity.remove(&entity_id);
                 for release_callback in self.release_listeners.remove(&entity_id) {
                     release_callback(entity.as_mut(), self);
                 }
@@ -2360,6 +2373,7 @@ impl App {
         // rendered.
         if let Some(id) = window {
             self.current_window_by_entity.insert(entity.entity_id(), id);
+            self.born_in_by_entity.insert(entity.entity_id(), id);
         }
 
         self.new_entity_observers.clone().retain(&tid, |observer| {
@@ -3526,7 +3540,25 @@ impl App {
                                 windows.remove(&window_id);
                             }
                             if cx.current_window_by_entity.get(&entity_id) == Some(&window_id) {
-                                cx.current_window_by_entity.remove(&entity_id);
+                                // Still drawn elsewhere: its work goes on in that window.
+                                match cx
+                                    .tracked_entities
+                                    .iter()
+                                    .find(|(_, set)| set.contains(&entity_id))
+                                    .map(|(w, _)| *w)
+                                {
+                                    Some(other) => {
+                                        cx.current_window_by_entity.insert(entity_id, other);
+                                    }
+                                    None => match cx.born_in_by_entity.get(&entity_id).copied() {
+                                        Some(home) if home != window_id && cx.windows.contains_key(home) => {
+                                            cx.current_window_by_entity.insert(entity_id, home);
+                                        }
+                                        _ => {
+                                            cx.current_window_by_entity.remove(&entity_id);
+                                        }
+                                    },
+                                }
                             }
                         }
                     }

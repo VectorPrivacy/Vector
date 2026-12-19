@@ -26,16 +26,21 @@ pub fn recv_until<T>(rx: &mut futures::channel::oneshot::Receiver<T>, _deadline:
     rx.try_recv().ok().flatten()
 }
 
-/// Whether a window-bound task's update failed for good: its window or app is gone, not merely
-/// mid-update while a nested run loop polled the task. A busy refusal is logged once.
-pub fn update_ended<T>(r: &anyhow::Result<T>) -> bool {
+/// Whether a long-lived task's update of `owner` failed for good: `owner` is gone. Anything
+/// else (the app mid-update, a window closing) passes, so the loop tries again; logged once.
+pub fn update_ended<T, V: 'static>(r: &anyhow::Result<T>, owner: &gpui::WeakEntity<V>) -> bool {
     let Err(e) = r else { return false };
-    if !gpui::is_app_busy(e) {
+    if owner.upgrade().is_none() {
         return true;
     }
     static SEEN: std::sync::Once = std::sync::Once::new();
-    SEEN.call_once(|| log::warn!("[ui] update deferred, app mid-update: {e}"));
+    SEEN.call_once(|| log::warn!("[ui] update deferred: {e}"));
     false
+}
+
+/// How long a loop waits after its `n`th refusal in a row: soon at first, then backing off.
+pub fn retry_after(n: u32) -> std::time::Duration {
+    std::time::Duration::from_millis(if n == 0 { 1 } else { 16u64 << (n - 1).min(5) })
 }
 
 /// CSS `font-variant-numeric: tabular-nums`: every digit as wide as the others.

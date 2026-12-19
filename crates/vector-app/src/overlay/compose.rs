@@ -119,6 +119,10 @@ impl Overlay {
         if self.emoji_open {
             return self.close_picker(window, cx);
         }
+        // The press that dismissed it by landing outside is the same one that would reopen it.
+        if self.compose.picker_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(200)) {
+            return;
+        }
         let Some(a) = app().and_then(|a| a.upgrade()) else { return };
         self.emoji_open = true;
         self.compose.picker_at = Some(Instant::now());

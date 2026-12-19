@@ -391,6 +391,13 @@ impl Overlay {
             for p in panes {
                 subs.push(cx.observe(&p, |_, _, cx| cx.notify()));
             }
+            // A game closed with the picker lent out: the window gets it back.
+            let lent = app.downgrade();
+            subs.push(cx.on_release(move |o: &mut Self, cx| {
+                if o.emoji_open {
+                    lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
+                }
+            }));
         }
         let me = cx.entity().downgrade();
         LIVE.with(|l| l.borrow_mut().push(me));
@@ -986,5 +993,67 @@ mod tests {
         assert_eq!(of("f9").as_deref(), Some("F9"));
         assert_eq!(of("a"), None);
         assert_eq!(of("escape"), None);
+    }
+
+    use gpui::{AppContext as _, Context, IntoElement, Render, Window, div};
+
+    struct Main;
+
+    impl Render for Main {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    /// A game window: draws by reading the app, as the overlay does every frame.
+    struct Game(gpui::Entity<Main>);
+
+    impl Render for Game {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let _ = self.0.read(cx);
+            div()
+        }
+    }
+
+    fn draw(handle: gpui::AnyWindowHandle, cx: &mut gpui::TestAppContext) {
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx)).unwrap();
+    }
+
+    #[gpui::test]
+    fn the_app_keeps_its_window_when_a_game_that_read_it_closes(cx: &mut gpui::TestAppContext) {
+        let main = cx.add_window(|_, _| Main);
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        draw(main.into(), cx);
+        let game = cx.add_window({
+            let app = app.clone();
+            move |_, _| Game(app)
+        });
+        draw(game.into(), cx);
+        let mut async_cx = cx.to_async();
+        let weak = app.downgrade();
+        let during = weak.update_in(&mut async_cx, |_, window, _| window.window_handle().window_id());
+        assert_eq!(during.ok(), Some(main.window_id()));
+
+        cx.update_window(game.into(), |_, window, _| window.remove_window()).unwrap();
+        cx.update(|_| {});
+        let after = weak.update_in(&mut async_cx, |_, window, _| window.window_handle().window_id());
+        assert_eq!(after.ok(), Some(main.window_id()));
+    }
+
+    #[gpui::test]
+    fn something_lent_to_a_game_comes_home_when_it_closes(cx: &mut gpui::TestAppContext) {
+        let main = cx.add_window(|_, _| Main);
+        let lent = main.update(cx, |_, _, cx| cx.new(|_| Main)).unwrap();
+        draw(main.into(), cx);
+        let game = cx.add_window({
+            let lent = lent.clone();
+            move |_, _| Game(lent)
+        });
+        draw(game.into(), cx);
+        cx.update_window(game.into(), |_, window, _| window.remove_window()).unwrap();
+        cx.update(|_| {});
+        let mut async_cx = cx.to_async();
+        let after = lent.downgrade().update_in(&mut async_cx, |_, window, _| window.window_handle().window_id());
+        assert_eq!(after.ok(), Some(main.window_id()));
     }
 }
