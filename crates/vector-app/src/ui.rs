@@ -12263,6 +12263,7 @@ impl VectorApp {
                     game_joining: &polls.2,
                     translations: &translations,
                     forum: &forum_rows,
+                    overlay: false,
                 };
                 // A divider's 10px margins stand in for the row's own above it.
                 let after_message = i > 0 && matches!(rows[i - 1], Row::Message { .. });

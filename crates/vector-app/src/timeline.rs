@@ -258,6 +258,8 @@ pub struct Ctx<'a> {
     pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
     pub forum: &'a crate::forum::RowCtx,
+    /// Drawn in a game overlay: the hover bar keeps only React and Reply.
+    pub overlay: bool,
 }
 
 /// The open chat's message `id`.
@@ -2268,16 +2270,18 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
         }
-        if !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
+        if !ctx.overlay && !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
         }
-        if let Some(att) = crate::attachments::sole_ready(ctx, m) {
+        if let Some(att) = crate::attachments::sole_ready(ctx, m).filter(|_| !ctx.overlay) {
             for (icon, label, a) in crate::attachments::toolbar_buttons(att) {
                 acts.push((icon, label, a, false, false));
             }
         }
         let meta = ctx.delete_meta.get(&m.id);
-        if m.mine {
+        if ctx.overlay {
+            // The overlay offers no delete: it has no confirm of its own.
+        } else if m.mine {
             let limited = meta.is_some_and(|o| o.limited);
             let label = if limited { crate::t::msg_bar_delete_limited() } else { crate::t::msg_bar_delete() };
             acts.push(("icons/trash.svg", label, Act::Delete, true, limited));

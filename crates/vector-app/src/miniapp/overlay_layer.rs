@@ -246,8 +246,8 @@ impl Layer {
     pub fn input(&self, open: bool, regions: &[[i32; 4]]) {
         self.open.set(open);
         if open {
-            let a = self.area.allocation();
-            self.shape(&[[0, 0, a.width(), a.height()]]);
+            // No shape = the whole area, at whatever size the window grows to.
+            self.area.input_shape_combine_region(None);
             self.area.grab_focus();
         } else {
             let s = self.area.scale_factor().max(1);

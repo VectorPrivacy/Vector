@@ -258,7 +258,7 @@ pub trait Host: 'static {
     /// The overlay opened or closed: input and focus move between it and the game.
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App);
     /// Pixels the game shows now, for a screenshot: `None` where the host can't take one.
-    fn screenshot(&self, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _cx: &mut App) {
+    fn screenshot(&self, _game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _cx: &mut App) {
         done(None);
     }
 }
@@ -420,6 +420,12 @@ impl Overlay {
                 self.chat = Some(chat);
                 self.replying = None;
                 self.chat_rows = 0;
+            }
+            if self.chat.is_none()
+                && let Some((space, chat)) = app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).overlay_default_chat())
+            {
+                self.space = space;
+                self.chat = Some(chat);
             }
             self.toasts.clear();
             window.focus(&self.focus, cx);
@@ -740,6 +746,7 @@ impl Overlay {
         let me = cx.entity().downgrade();
         let (tx, rx) = futures::channel::oneshot::channel();
         host.screenshot(
+            &self.game.name,
             Box::new(move |path| {
                 let _ = tx.send(path);
             }),
@@ -766,7 +773,7 @@ impl Overlay {
             let saved = saving.await;
             me.update(cx, |o, cx| {
                 let (title, body, kind) = match saved {
-                    Some((path, secs)) => (crate::t::overlay_clip_saved(), SharedString::from(format!("{} · {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), crate::t::overlay_secs(secs))), ToastKind::Clip),
+                    Some((path, secs)) => (SharedString::from(format!("{} · {}", crate::t::overlay_clip_saved(), crate::t::overlay_secs(secs))), SharedString::from(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), ToastKind::Clip),
                     None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info),
                 };
                 o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, direct: true, kind, at: Instant::now() }, cx);
@@ -884,6 +891,9 @@ pub(crate) fn label(text: impl AsRef<str>) -> gpui::Div {
 /// A keycap, as the hints draw them.
 pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
     use crate::theme::{c, white_a};
+    let label = label.into();
+    // A lone mark (` ' ,) is a speck at caption size.
+    let mark = label.chars().count() == 1 && label.chars().all(|ch| ch.is_ascii_punctuation());
     div()
         .flex()
         .items_center()
@@ -893,10 +903,10 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
         .px(px(7.))
         .rounded(px(7.))
         .bg(white_a(0.1))
-        .text_size(px(12.))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_size(px(if mark { 17. } else { 12. }))
+        .font_weight(if mark { gpui::FontWeight::BOLD } else { gpui::FontWeight::SEMIBOLD })
         .text_color(c(crate::theme::TEXT))
-        .child(label.into())
+        .child(label)
 }
 
 /// The hotkey as keycaps.

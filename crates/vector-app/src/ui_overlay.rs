@@ -342,6 +342,21 @@ impl VectorApp {
         col.into_any_element()
     }
 
+    /// Where the overlay first opens: the main window's chat, else the latest DM. (space, chat)
+    pub(crate) fn overlay_default_chat(&self) -> Option<(String, String)> {
+        let store = self.store.borrow();
+        let chat = self.open.as_ref().map(|c| c.to_string()).or_else(|| {
+            store
+                .chats
+                .iter()
+                .filter(|c| c.chat_type == vector_core::ChatType::DirectMessage)
+                .max_by_key(|c| c.messages.last().map_or(c.created_at, |m| m.at))
+                .map(|c| c.id.clone())
+        })?;
+        let space = store.community_of(&chat).map(|c| c.community_id.clone()).unwrap_or_default();
+        Some((space, chat))
+    }
+
     /// The chats in a space: DMs newest first, or a Community's channels under their Categories.
     pub(crate) fn overlay_chat_list(&self, space: &str, open: Option<&str>, on: &OnAct) -> AnyElement {
         let store = self.store.borrow();
@@ -355,7 +370,7 @@ impl VectorApp {
                 let unread = !sel && !chat.muted && store.unread_count(chat) > 0;
                 let on = on.clone();
                 let id = chat.id.clone();
-                let preview = chat.messages.last().map(|m| crate::kit::one_line(&m.content).into_owned()).unwrap_or_default();
+                let preview = super::preview_line_at(&store, chat, white_a(0.45), 12., 16.);
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("ov-dm-{}", chat.id)))
@@ -385,7 +400,7 @@ impl VectorApp {
                                         .when(unread, |d| d.font_weight(FontWeight::SEMIBOLD))
                                         .child(store.chat_name(&chat.id, &chat.id)),
                                 )
-                                .child(div().truncate().text_size(px(12.)).text_color(white_a(0.45)).child(preview)),
+                                .child(div().h(px(16.)).overflow_hidden().child(preview)),
                         ),
                 );
             }
@@ -485,6 +500,7 @@ impl VectorApp {
             game_joining: &empty_g,
             translations: &translations,
             forum: &forum,
+            overlay: true,
         };
         Some(crate::timeline::message_row(&ctx, index, first, 0, 0, if first && index > 0 { 16. } else { 0. }))
     }

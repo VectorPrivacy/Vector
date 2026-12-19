@@ -303,20 +303,14 @@ impl Host for LinuxHost {
         send(&ToHost::OverlayInput { label: self.label.clone(), open, regions: Vec::new() });
     }
 
-    fn screenshot(&self, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
-        let path = crate::capture::shot_path(&self.game_name(cx));
+    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
+        let path = crate::capture::shot_path(game);
         let rx = save(|id| ToHost::Screenshot { id, label: self.label.clone(), path: path.to_string_lossy().into_owned() });
         cx.spawn(async move |_| {
             let ok = matches!(rx.await, Ok(Ok(_)));
             done(ok.then_some(path));
         })
         .detach();
-    }
-}
-
-impl LinuxHost {
-    fn game_name(&self, cx: &App) -> String {
-        LIVE.with(|l| l.borrow().get(&self.label).and_then(|live| live.handle.read(cx).ok().map(|o| o.game.name.clone()))).unwrap_or_default()
     }
 }
 
