@@ -26,8 +26,6 @@ composer-transcribe-failed = Couldn't turn that into text
 
 ## /translate, which puts a translation in the composer
 
-# $language is like "Japanese".
-composer-translating = Translating into { $language }…
 # $languages is the pair, like "English → Japanese", and $size like "37 MB".
 composer-translate-fetching = Downloading { $languages } ({ $size }), then translating…
 composer-translate-busy = Another language is still downloading. Try again when it's done.

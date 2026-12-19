@@ -631,7 +631,7 @@ impl VectorApp {
 
     fn translate_draft_core(&mut self, job: DraftJob, out: DraftOut, cx: &mut Context<Self>) {
         let short = |l: &str| crate::langnames::english(l).map_or_else(|| l.to_string(), str::to_string);
-        if job.from.is_none() && !out(self, None, Some(&crate::t::composer_translating(short(job.to))), cx) {
+        if !out(self, None, None, cx) {
             return;
         }
         if backend::translate::hy_auto_due() {
