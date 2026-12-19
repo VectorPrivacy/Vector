@@ -20,11 +20,13 @@ impl VectorApp {
     pub(super) fn show_hub(&mut self, query: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         if self.hub.is_none() {
             self.leave_full_panes(cx);
+            self.hub_leaving = None;
             let search = cx.new(|cx| TextInput::localised(t::hub_search_placeholder, cx).with_look(search_look(self.is_slim)));
             cx.subscribe_in(&search, window, |app, _, _: &InputChanged, _, cx| {
                 if let Some(h) = app.hub.as_mut() {
                     h.details = None;
                     h.shown = 16;
+                    h.turn += 1;
                     h.scroll.set_offset(gpui::Point::default());
                 }
                 cx.notify();
@@ -55,10 +57,39 @@ impl VectorApp {
     }
 
     pub(super) fn close_hub(&mut self, cx: &mut Context<Self>) {
-        if self.hub.take().is_some() {
-            crate::pane::notify(&self.panes.rail, cx);
-            cx.notify();
+        let Some(mut h) = self.hub.take() else { return };
+        h.opened = 0;
+        h.details = None;
+        h.menu = None;
+        let at = web_time::Instant::now();
+        self.hub_leaving = Some((Box::new(h), at));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(170)).await;
+            this.update(cx, |app, cx| {
+                if app.hub_leaving.as_ref().is_some_and(|(_, t)| *t == at) {
+                    app.hub_leaving = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        crate::pane::notify(&self.panes.rail, cx);
+        cx.notify();
+    }
+
+    /// The closed Hub over what it reveals, fading out and settling 6px.
+    pub(super) fn hub_ghost(&self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (h, at) = self.hub_leaving.as_ref()?;
+        let t = at.elapsed().as_secs_f32() / 0.16;
+        if t >= 1. || crate::motion::reduced() {
+            return None;
         }
+        window.request_animation_frame();
+        let e = crate::kit::bezier(0., 0., 0.58, 1.)(t);
+        let on: crate::hub::OnAct = std::rc::Rc::new(|_, _, _| {});
+        let view = crate::hub::view(h, width, None, &|_| None, &on, cx);
+        Some(gpui::zoom(view).shift(0., 6. * e).opacity(1. - e).into_any_element())
     }
 
     /// The rail's first-run dot on Explore, until this account first opens the Hub.
@@ -233,6 +264,12 @@ impl VectorApp {
         if !matches!(act, Act::CloseMenu | Act::Menu(_)) {
             h.menu = None;
         }
+        if matches!(
+            act,
+            Act::ByCategory | Act::AllListed | Act::Sort(_) | Act::Size(_) | Act::Category(_) | Act::ClearCategories | Act::HideJoined | Act::ClearAll | Act::SeeAll(..) | Act::WelcomePick(_) | Act::WelcomeSkip
+        ) {
+            h.turn += 1;
+        }
         match act {
             Act::Retry => self.hub_load(cx),
             Act::OpenWeb => self.open_web(&format!("{}/hub", backend::hub::SITE), cx),
@@ -287,6 +324,7 @@ impl VectorApp {
                 h.search.update(cx, |s, cx| s.set_text("", cx));
             }
             Act::Page(key, fwd) => {
+                h.paged_fwd = fwd;
                 let p = h.pages.entry(key).or_insert(0);
                 *p = if fwd { *p + 1 } else { p.saturating_sub(1) };
             }
@@ -304,9 +342,28 @@ impl VectorApp {
             Act::More => h.shown += 16,
             Act::Details(id) => {
                 h.details = Some(id);
+                h.closing = None;
                 h.sheet_scroll.set_offset(gpui::Point::default());
             }
-            Act::CloseDetails => h.details = None,
+            Act::CloseDetails => {
+                if let Some(id) = h.details.take() {
+                    let at = web_time::Instant::now();
+                    h.closing = Some((id, at));
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                        this.update(cx, |app, cx| {
+                            if let Some(h) = app.hub.as_mut()
+                                && h.closing.is_some_and(|(_, t)| t == at)
+                            {
+                                h.closing = None;
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
+            }
             Act::Join(id) => return self.hub_join(id, cx),
             Act::OpenCommunity(cid) => {
                 self.close_hub(cx);

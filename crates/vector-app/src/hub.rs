@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use web_time::Instant;
 
-use gpui::{AnyElement, App, Entity, FontWeight, Hsla, ObjectFit, ScrollHandle, SharedString, Window, div, prelude::*, px, svg};
+use gpui::{AnimationExt as _, AnyElement, App, Entity, FontWeight, Hsla, ObjectFit, ScrollHandle, SharedString, Window, div, prelude::*, px, svg};
 
 use crate::backend::hub::Listing;
 use crate::composer::TextInput;
@@ -194,6 +194,8 @@ pub struct Hub {
     pub spot_hold: bool,
     pub spot_turned: Instant,
     pub details: Option<u64>,
+    /// A page fading out after its close, and when it closed.
+    pub closing: Option<(u64, Instant)>,
     /// Find your people, shown the first time this account opens the Hub.
     pub welcome: bool,
     pub pages: HashMap<&'static str, usize>,
@@ -202,6 +204,12 @@ pub struct Hub {
     /// Listings joined from here this session, before the Community list catches up.
     pub joined_here: HashSet<u64>,
     pub joining: Option<u64>,
+    /// Bumped whenever what the results show changes, so they rise in afresh.
+    pub turn: u64,
+    /// The last shelf page step went forward.
+    pub paged_fwd: bool,
+    /// This opening of the Hub, keying its entrance; 0 draws it settled, as its fade-out does.
+    pub opened: u64,
     pub scroll: ScrollHandle,
     pub sheet_scroll: ScrollHandle,
     pub slim: bool,
@@ -230,12 +238,16 @@ impl Hub {
             spot_hold: false,
             spot_turned: Instant::now(),
             details: None,
+            closing: None,
             welcome: false,
             pages: HashMap::new(),
             shown: SHOWN_STEP,
             wash: HashMap::new(),
             joined_here: HashSet::new(),
             joining: None,
+            turn: 0,
+            paged_fwd: true,
+            opened: web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64),
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
             slim: false,
@@ -714,7 +726,7 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
             div()
                 .id(SharedString::from(format!("hub-dot-{i}")))
                 .h(px(7.))
-                .w(px(if i == at { 22. } else { 7. }))
+                .w(px(crate::kit::ease(SharedString::from(format!("hub-dot-{i}")), if i == at { 22. } else { 7. }, 0.3, crate::kit::bezier(0.22, 1., 0.36, 1.))))
                 .rounded(px(4.))
                 .bg(if i == at { c(PRIMARY) } else { c(0x3a3a3a) })
                 .cursor_pointer()
@@ -966,6 +978,7 @@ fn menu_panel(h: &Hub, menu: Menu, on: &OnAct) -> AnyElement {
             p = p.child(div().mt(px(6.)).pt(px(6.)).border_t_1().border_color(c(0x222222)).child(menu_row("hub-cat-clear".into(), t::hub_clear(), None, None, false, false, Act::ClearCategories, on)));
         }
     }
+    let p = crate::kit::rise(SharedString::from(format!("hub-menu-in-{menu:?}")), p, 140, (0., -4., 0.97), crate::kit::bezier(0.22, 1., 0.36, 1.));
     gpui::deferred(p).with_priority(3).into_any_element()
 }
 
@@ -1156,7 +1169,13 @@ fn shelf(h: &Hub, key: &'static str, title: SharedString, sub: Option<SharedStri
             .mt(px(18.))
             .mb(px(26.))
             .child(shelf_head(key, title, sub, total, page, pages, see, on, false))
-            .child(grid(items, cols))
+            .child(crate::kit::rise(
+                SharedString::from(format!("hub-shelf-{key}-{page}-{}", h.turn)),
+                grid(items, cols),
+                260,
+                (if h.paged_fwd { 18. } else { -18. }, 0., 1.),
+                crate::kit::bezier(0.22, 1., 0.36, 1.),
+            ))
             .into_any_element(),
     )
 }
@@ -1262,13 +1281,65 @@ fn list_yours(on: &OnAct) -> gpui::Stateful<gpui::Div> {
         .hover(|s| s.bg(white_a(0.03)))
         .on_click(click(on, || Act::ListYours))
         .child(glyph("plus", 14., c(PRIMARY)))
-        .child(t::hub_list_yours())
+        .child(t::hub_submit())
+}
+
+/// The page's main action: Open when this account holds the Community, else Join.
+fn primary(h: &Hub, l: &Listing, on: &OnAct, tall: f32) -> gpui::Stateful<gpui::Div> {
+    let id = l.id;
+    if let Some(cid) = h.community_of(l) {
+        return button_with("hub-open", t::hub_open_community(), false, tall, None)
+            .bg(c(0x141414))
+            .border_color(c(LINE_2))
+            .on_click(click(on, move || Act::OpenCommunity(cid.clone())));
+    }
+    if h.joining == Some(id) {
+        return button("hub-page-joining", t::hub_joining(), false, tall).cursor_default();
+    }
+    if h.joined(l) {
+        return button_with("hub-page-joined", t::hub_joined(), false, tall, Some("check")).cursor_default();
+    }
+    button_with("hub-page-join", t::hub_join_community(), true, tall, Some("user-plus")).on_click(click(on, move || Act::Join(id)))
+}
+
+/// The banner: the icon blown up behind a heavy blur, fading into the page.
+fn banner(h: &Hub, l: &Listing, width: f32, tall: f32) -> gpui::Div {
+    let wash = h.wash.get(&l.id).copied().unwrap_or(c(0x2a2a2a));
+    let base = div().absolute().inset_0().overflow_hidden();
+    let art = match l.icon.clone() {
+        Some(p) => base
+            .child(img(p).absolute().left(px(-50.)).top(px(-50.)).w(px(width + 100.)).h(px(tall + 100.)).object_fit(ObjectFit::Cover).opacity(0.65))
+            .child(div().absolute().inset_0().bg(ca(0, 0, 0, 0.05)).backdrop_blur_once(px(36.))),
+        None => base.bg(gpui::linear_gradient(180., gpui::linear_color_stop(wash.opacity(0.75), 0.), gpui::linear_color_stop(c(BG), 1.))),
+    };
+    div()
+        .relative()
+        .h(px(tall))
+        .child(art)
+        .child(div().absolute().inset_0().bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.3), gpui::linear_color_stop(c(BG), 1.))))
+}
+
+fn round(id: &'static str, icon_name: &str, tip: SharedString) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .absolute()
+        .top(px(16.))
+        .size(px(36.))
+        .rounded_full()
+        .bg(ca(0, 0, 0, 0.45))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|s| s.bg(ca(0, 0, 0, 0.65)))
+        .tip(tip)
+        .child(glyph(icon_name, 17., c(0xeeeeee)))
 }
 
 /// One listing's page: over the Hub on a wide window, the whole screen on a phone.
 fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> AnyElement {
-    let wash = h.wash.get(&l.id).copied().unwrap_or(c(0x2a2a2a));
     let id = l.id;
+    let slim = h.slim;
     let since = crate::dates::at_secs(l.created_at as i64).map(|d| d.format("%b %Y").to_string()).unwrap_or_default();
     let (tag, tint) = (category_label(&l.category), category_tint(&l.category));
     let similar: Vec<&Listing> = {
@@ -1278,7 +1349,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
         }
         v
     };
-    let mut more = div().flex().gap(px(10.)).mt(px(10.));
+    let mut more = div().flex().gap(px(10.));
     for o in similar {
         let oid = o.id;
         more = more.child(
@@ -1286,82 +1357,86 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
                 .id(SharedString::from(format!("hub-similar-{oid}")))
                 .flex_1()
                 .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .p(px(12.))
-                .rounded(px(14.))
+                .p(px(10.))
+                .rounded(px(13.))
                 .border_1()
                 .border_color(c(0x1f1f1f))
                 .bg(c(0x0b0b0b))
                 .cursor_pointer()
                 .hover(|s| s.border_color(c(0x333333)))
                 .on_click(click(on, move || Act::Details(oid)))
-                .child(icon(h, o, 40.))
-                .child(div().w_full().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(c(0xffffff)).child(o.name.clone()))
-                .child(div().text_size(px(11.5)).text_color(c(0x8a8a8a)).child(t::hub_members(o.members() as i64))),
+                .child(icon(h, o, 36.))
+                .child(div().mt(px(7.)).w_full().truncate().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(0xffffff)).child(o.name.clone()))
+                .when(!slim, |d| d.child(div().mt(px(2.)).text_size(px(11.5)).text_color(c(0x8a8a8a)).child(t::hub_members(o.members() as i64)))),
         );
     }
-    let join_row = div()
-        .flex()
-        .gap(px(10.))
-        .child(div().flex_1().flex().child(match h.community_of(l) {
-            Some(cid) => button("hub-open", t::hub_open_community(), false, 44.).flex_1().bg(c(0x141414)).border_color(c(LINE_2)).on_click(click(on, move || Act::OpenCommunity(cid.clone()))).into_any_element(),
-            None => div().flex_1().flex().child(join_control(h, l, "page", on, true)).into_any_element(),
-        }))
-        .child(square("hub-page-copy", "copy", 44.).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id))))
-        .child(square("hub-page-share", "share", 44.).tip(t::hub_share()).on_click(click(on, move || Act::Share(id))));
+    let sheet_w = if slim { width } else { 600f32.min(width - 40.) };
+    let tall = if slim { 210. } else { 220. };
+    let art = if slim { 84. } else { 100. };
     let body = div()
-        .px(px(if h.slim { 20. } else { 32. }))
-        .pb(px(32.))
-        .mt(px(-70.))
         .relative()
-        .child(div().rounded(px(28.)).border_4().border_color(c(0x090909)).w(px(108.)).child(icon(h, l, 100.)))
-        .child(
-            div()
-                .mt(px(12.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .child(div().min_w_0().text_size(px(26.)).line_height(px(32.)).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child(l.name.clone()))
-                .when(l.official, |d| d.child(official_tick(22.))),
-        )
+        .px(px(20.))
+        .when(!slim, |d| d.px(px(32.)))
+        .mt(px(-56.))
+        .pb(px(if slim { 110. } else { 32. }))
+        .child(div().rounded(px(art * 0.26 + 4.)).border_4().border_color(c(BG)).bg(c(BG)).w(px(art + 8.)).child(icon(h, l, art)))
         .child(
             div()
                 .mt(px(10.))
                 .flex()
-                .flex_wrap()
                 .items_center()
-                .gap(px(10.))
-                .child(pill(tag, tint, c(0x2c2c2c)))
-                .child(members_line(l))
-                .child(div().text_size(px(13.)).text_color(c(0x8a8a8a)).child(t::hub_since(since))),
+                .gap(px(8.))
+                .child(div().min_w_0().text_size(px(if slim { 24. } else { 26. })).line_height(px(30.)).font_weight(FontWeight::EXTRA_BOLD).text_color(c(0xffffff)).child(l.name.clone()))
+                .when(l.official, |d| d.child(official_tick(20.))),
         )
-        .child(div().mt(px(18.)).mb(px(22.)).child(desc))
-        .child(join_row)
-        .child(div().mt(px(28.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(0x7d7d7d)).child(crate::kit::spaced(t::hub_more_like().to_uppercase(), 12. * 0.09)))
-        .child(more);
-    let banner = div()
-        .h(px(190.))
-        .relative()
-        .overflow_hidden()
-        .bg(gpui::linear_gradient(
-            180.,
-            gpui::linear_color_stop(wash.opacity(0.75), 0.),
-            gpui::linear_color_stop(c(0x090909), 1.),
-        ))
         .child(
-            square("hub-page-close", if h.slim { "chevron-left" } else { "x" }, 36.)
-                .absolute()
-                .top(px(16.))
-                .map(|d| if h.slim { d.left(px(16.)) } else { d.right(px(16.)) })
-                .rounded_full()
-                .bg(ca(0, 0, 0, 0.45))
-                .border_0()
-                .tip(t::hub_close())
-                .on_click(click(on, || Act::CloseDetails)),
-        );
-    let sheet_w = if h.slim { width } else { 600f32.min(width - 40.) };
+            div()
+                .mt(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(pill(tag, tint, c(0x2c2c2c)))
+                .child(div().min_w_0().truncate().text_size(px(12.5)).text_color(c(0x9a9a9a)).child(format!("{} · {}", t::hub_members(l.members() as i64), t::hub_since_short(since)))),
+        )
+        .child(div().mt(px(14.)).mb(px(18.)).child(desc))
+        .when(!slim, |d| {
+            d.child(
+                div()
+                    .mb(px(26.))
+                    .flex()
+                    .gap(px(10.))
+                    .child(primary(h, l, on, 46.).flex_1().rounded(px(12.)).text_size(px(14.5)))
+                    .child(square("hub-page-copy", "copy", 46.).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)))),
+            )
+        })
+        .child(div().mb(px(8.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(0x7d7d7d)).child(crate::kit::spaced(t::hub_more_like().to_uppercase(), 12. * 0.09)))
+        .child(more);
+    let close = round("hub-page-close", if slim { "chevron-left" } else { "x" }, t::hub_close()).on_click(click(on, || Act::CloseDetails));
+    let close = if slim { close.left(px(16.)) } else { close.right(px(16.)) };
+    let share = round("hub-page-share", "share", t::hub_share()).on_click(click(on, move || Act::Share(id)));
+    let share = if slim { share.right(px(16.)) } else { share.right(px(60.)) };
+    let pinned = slim.then(|| {
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .px(px(20.))
+            .pt(px(14.))
+            .pb(px(24.))
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.), gpui::linear_color_stop(c(BG), 0.3)))
+            .flex()
+            .gap(px(10.))
+            .child(primary(h, l, on, 50.).flex_1().rounded(px(14.)).text_size(px(15.)).font_weight(FontWeight::BOLD))
+            .child(square("hub-page-copy", "copy", 50.).rounded(px(14.)).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id))))
+    });
+    let scroller = div()
+        .id("hub-page-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&h.sheet_scroll)
+        .child(banner(h, l, sheet_w, tall))
+        .child(body);
     let sheet = div()
         .id("hub-page")
         .occlude()
@@ -1370,14 +1445,14 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
         .bottom_0()
         .right_0()
         .w(px(sheet_w))
-        .bg(c(0x090909))
-        .when(!h.slim, |d| d.border_l_1().border_color(c(0x222222)))
-        .overflow_y_scroll()
-        .track_scroll(&h.sheet_scroll)
+        .bg(c(BG))
+        .when(!slim, |d| d.border_l_1().border_color(c(0x222222)))
         .on_click(|_, _, cx| cx.stop_propagation())
-        .child(banner)
-        .child(body);
-    let sheet = crate::kit::rise(SharedString::from(format!("hub-page-{id}")), sheet, 320, (if h.slim { 0. } else { 24. }, if h.slim { 16. } else { 0. }, 1.), crate::kit::bezier(0.22, 1., 0.36, 1.));
+        .child(scroller)
+        .child(close)
+        .child(share)
+        .children(pinned);
+    let sheet = crate::kit::rise(SharedString::from(format!("hub-page-{id}")), sheet, 320, (if slim { 0. } else { 24. }, if slim { 16. } else { 0. }, 1.), crate::kit::bezier(0.22, 1., 0.36, 1.));
     div()
         .absolute()
         .inset_0()
@@ -1444,32 +1519,34 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
             page = page.children(spotlight(h, on));
         }
         page = page.child(toolbar(h, on)).children(pills(h, &q, filtered.len(), on));
+        let mut res = div();
         if filtered.is_empty() {
-            page = page.child(empty(t::hub_nothing(), t::hub_nothing_text(), Some((t::hub_clear_all(), Act::ClearAll)), on));
+            res = res.child(empty(t::hub_nothing(), t::hub_nothing_text(), Some((t::hub_clear_all(), Act::ClearAll)), on));
         } else if h.all || !q.is_empty() {
             let shown = filtered.len().min(h.shown);
             let items = filtered.iter().take(shown).map(|l| card(h, l, None, "all", None, tr, on)).collect();
-            page = page.child(div().mt(px(8.)).child(grid(items, cols)));
+            res = res.child(div().mt(px(8.)).child(grid(items, cols)));
             if filtered.len() > shown {
                 let left = (filtered.len() - shown).min(SHOWN_STEP);
-                page = page.child(div().mt(px(22.)).flex().justify_center().child(button("hub-more", t::hub_show_more(left as i64), false, 40.).px(px(20.)).on_click(click(on, || Act::More))));
+                res = res.child(div().mt(px(22.)).flex().justify_center().child(button("hub-more", t::hub_show_more(left as i64), false, 40.).px(px(20.)).on_click(click(on, || Act::More))));
             }
         } else {
             if !filtering {
                 let picks: Vec<(&Listing, Option<SharedString>)> = h.picks().into_iter().map(|(l, w)| (l, Some(w))).collect();
-                page = page.children(shelf(h, "picked", t::hub_shelf_picked(), Some(t::hub_shelf_picked_sub()), picks, Act::SeeAll(None, None), cols, tr, on));
+                res = res.children(shelf(h, "picked", t::hub_shelf_picked(), Some(t::hub_shelf_picked_sub()), picks, Act::SeeAll(None, None), cols, tr, on));
                 let popular = h.listings.iter().take(12).map(|l| (l, None)).collect();
-                page = page.children(shelf(h, "popular", t::hub_shelf_popular(), None, popular, Act::SeeAll(None, Some(Sort::Popular)), cols, tr, on));
+                res = res.children(shelf(h, "popular", t::hub_shelf_popular(), None, popular, Act::SeeAll(None, Some(Sort::Popular)), cols, tr, on));
                 let mut newest: Vec<&Listing> = h.listings.iter().collect();
                 newest.sort_by_key(|l| std::cmp::Reverse(l.created_at));
                 let newest = newest.into_iter().take(8).map(|l| (l, None)).collect();
-                page = page.children(shelf(h, "new", t::hub_shelf_new(), None, newest, Act::SeeAll(None, Some(Sort::Newest)), cols, tr, on));
+                res = res.children(shelf(h, "new", t::hub_shelf_new(), None, newest, Act::SeeAll(None, Some(Sort::Newest)), cols, tr, on));
             }
             for (cat, _) in h.categories_by_size() {
                 let list: Vec<(&Listing, Option<SharedString>)> = filtered.iter().filter(|l| l.category == cat).map(|l| (*l, None)).collect();
-                page = page.children(shelf(h, shelf_key(&cat), category_label(&cat), None, list, Act::SeeAll(Some(cat.clone()), None), cols, tr, on));
+                res = res.children(shelf(h, shelf_key(&cat), category_label(&cat), None, list, Act::SeeAll(Some(cat.clone()), None), cols, tr, on));
             }
         }
+        page = page.child(crate::kit::rise(SharedString::from(format!("hub-results-{}", h.turn)), res, 300, (0., 10., 1.), crate::kit::bezier(0.22, 1., 0.36, 1.)));
     }
     let scroller = div()
         .id("hub-scroll")
@@ -1479,7 +1556,27 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
         .track_scroll(&h.scroll)
         .child(page);
     let sheet = h.details.and_then(|id| h.listing(id)).zip(desc).map(|(l, desc)| details(h, l, desc, width, on));
-    div()
+    let sheet = sheet.or_else(|| {
+        let (id, at) = h.closing.filter(|_| !crate::motion::reduced())?;
+        let l = h.listing(id)?;
+        let desc = div().text_size(px(15.)).line_height(px(23.)).text_color(c(0xcfcfcf)).child(l.description.clone()).into_any_element();
+        let noop: OnAct = Rc::new(|_, _, _| {});
+        let page = details(h, l, desc, width, &noop);
+        let slim = h.slim;
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(page)
+                .with_animation(
+                    SharedString::from(format!("hub-page-out-{id}-{:?}", at)),
+                    gpui::Animation::new(std::time::Duration::from_millis(180)).with_easing(crate::kit::bezier(0.4, 0., 1., 1.)),
+                    move |d, t| d.opacity(1. - t).left(px(if slim { 0. } else { 24. * t })).top(px(if slim { 16. * t } else { 0. })),
+                )
+                .into_any_element(),
+        )
+    });
+    let hub = div()
         .id("hub")
         .size_full()
         .relative()
@@ -1489,8 +1586,11 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
         .font_family(INTER)
         .child(header(h, on, cx))
         .child(scroller)
-        .children(sheet.map(|s| gpui::deferred(s).with_priority(2)))
-        .into_any_element()
+        .children(sheet.map(|s| gpui::deferred(s).with_priority(2)));
+    if h.opened == 0 {
+        return hub.into_any_element();
+    }
+    crate::kit::rise(SharedString::from(format!("hub-in-{}", h.opened)), hub, 220, (0., 8., 1.), crate::kit::bezier(0.22, 1., 0.36, 1.))
 }
 
 #[cfg(test)]

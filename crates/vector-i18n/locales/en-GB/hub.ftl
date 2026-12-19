@@ -3,7 +3,8 @@
 hub-title = Vector Hub
 hub-explore = Explore Communities
 hub-explore-tip = Find public communities on the Vector Hub
-hub-list-yours = List yours
+# Opens the website's form for listing your own community.
+hub-submit = Submit
 # $status: an HTTP status code, like 503
 hub-status = The Hub answered { $status }
 hub-invalid = The Hub’s list couldn’t be read
@@ -72,7 +73,7 @@ hub-why-pick = Matches your pick: { $category }
 hub-nothing = Nothing matches those filters
 hub-nothing-text = Loosen a filter, or clear them all.
 # $date: a month and year, like “Oct 2026”
-hub-since = On the Hub since { $date }
+hub-since-short = since { $date }
 hub-copy-link = Copy link
 hub-link-copied = Copied the Hub link
 hub-share = Share

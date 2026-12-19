@@ -214,6 +214,7 @@ pub struct VectorApp {
     hub: Option<crate::hub::Hub>,
     /// The Hub was opened in this run: the rail's first-run dot is gone.
     hub_seen: bool,
+    hub_leaving: Option<(Box<crate::hub::Hub>, web_time::Instant)>,
     /// The Nexus as it fades out after closing (`.nx.closing`).
     nexus_leaving: Option<(Box<crate::nexus::Nexus>, web_time::Instant)>,
     launch: Option<miniapps_ops::Launch>,
@@ -1398,6 +1399,7 @@ impl VectorApp {
             nexus: None,
             hub: None,
             hub_seen: false,
+            hub_leaving: None,
             nexus_leaving: None,
             launch: None,
             perm_prompt: None,
@@ -8855,7 +8857,12 @@ impl VectorApp {
             .child(chrome(window, false, rail_mode.collapsed && !slim).children(self.update_banner(cx)))
             .child(if slim {
                 let main = self.slim_main(&store, &on_community, window, cx);
-                match self.nexus_ghost(f32::from(window.viewport_size().width), window, cx) {
+                let w = f32::from(window.viewport_size().width);
+                let ghost = match self.nexus_ghost(w, window, cx) {
+                    Some(g) => Some(g),
+                    None => self.hub_ghost(w, window, cx),
+                };
+                match ghost {
                     Some(g) => div()
                         .flex_1()
                         .min_h_0()
@@ -9049,8 +9056,12 @@ impl VectorApp {
                     )
                     .children({
                         let rail = rail_mode.width();
-                        self.nexus_ghost(f32::from(window.viewport_size().width) - rail, window, cx)
-                            .map(|g| div().absolute().top_0().bottom_0().left(px(rail)).right_0().child(g))
+                        let w = f32::from(window.viewport_size().width) - rail;
+                        let ghost = match self.nexus_ghost(w, window, cx) {
+                            Some(g) => Some(g),
+                            None => self.hub_ghost(w, window, cx),
+                        };
+                        ghost.map(|g| div().absolute().top_0().bottom_0().left(px(rail)).right_0().child(g))
                     })
                 .into_any_element()
             })
