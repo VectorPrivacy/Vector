@@ -190,20 +190,23 @@ unsafe extern "C-unwind" fn encoded( // i18n-exempt: an ABI name
             break;
         }
         let nal = &avcc[i..i + n];
-        if nal[0] & 0x1f == 5 && !key {
-            key = true;
-            // Each keyframe carries the parameter sets, so a clip may start at any of them.
-            for s in &sets {
-                au.extend_from_slice(&START);
-                au.extend_from_slice(s);
-            }
-        }
+        key |= nal[0] & 0x1f == 5;
         au.extend_from_slice(&START);
         au.extend_from_slice(nal);
         i += n;
     }
     if au.is_empty() {
         return;
+    }
+    if key {
+        // Each keyframe opens with the parameter sets, ahead of its SEI, so a clip may start at any of them.
+        let mut head = Vec::with_capacity(au.len() + sets.iter().map(|s| s.len() + 4).sum::<usize>());
+        for s in &sets {
+            head.extend_from_slice(&START);
+            head.extend_from_slice(s);
+        }
+        head.extend_from_slice(&au);
+        au = head;
     }
     if let Ok(mut o) = out.lock() {
         o.push((au, key));
