@@ -561,8 +561,27 @@ impl VectorApp {
         std::sync::Arc::new(mine.unwrap_or_default())
     }
 
-    /// Translates a draft on this device, fetching the models it needs first.
+    /// Translates a draft on this device, fetching the models it needs first. Custom emoji at
+    /// either end stay as typed; the engines would garble their shortcodes.
     pub(crate) fn translate_draft(&mut self, job: DraftJob, out: DraftOut, cx: &mut Context<Self>) {
+        let (lead, core, trail) = shortcode_edges(&job.words);
+        if lead.is_empty() && trail.is_empty() {
+            return self.translate_draft_core(job, out, cx);
+        }
+        if core.is_empty() {
+            out(self, Some(&job.words), None, cx);
+            return;
+        }
+        let (lead, trail) = (lead.to_string(), trail.to_string());
+        let wrap: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
+            let whole = text.map(|t| format!("{lead}{t}{trail}")); // i18n-exempt: rejoins the draft's own pieces
+            out(app, whole.as_deref(), note, cx)
+        });
+        let job = DraftJob { words: core.to_string(), ..job };
+        self.translate_draft_core(job, wrap, cx);
+    }
+
+    fn translate_draft_core(&mut self, job: DraftJob, out: DraftOut, cx: &mut Context<Self>) {
         let short = |l: &str| crate::langnames::english(l).map_or_else(|| l.to_string(), str::to_string);
         if job.from.is_none() && !out(self, None, Some(&crate::t::composer_translating(short(job.to))), cx) {
             return;
@@ -589,7 +608,7 @@ impl VectorApp {
                             out(app, Some(&job.words), Some(&crate::t::translate_same(short(own))), cx);
                             return;
                         }
-                        app.translate_draft(DraftJob { from: Some(own.to_string()), ..job }, out, cx);
+                        app.translate_draft_core(DraftJob { from: Some(own.to_string()), ..job }, out, cx);
                     }
                     Outcome::Unknown => note(app, &crate::t::translate_unknown(), cx),
                     Outcome::Unsupported(l) => note(app, &crate::t::translate_unsupported(short(&l)), cx),
@@ -620,7 +639,7 @@ impl VectorApp {
                                     Some(e) => {
                                         out(app, None, Some(&crate::t::translate_download_failed(e.as_str())), cx);
                                     }
-                                    None => app.translate_draft(job, out, cx),
+                                    None => app.translate_draft_core(job, out, cx),
                                 }
                             })
                             .ok();
@@ -632,5 +651,50 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+}
+
+/// `words` as (custom emoji and spaces before, the text between, custom emoji and spaces after).
+fn shortcode_edges(words: &str) -> (&str, &str, &str) {
+    fn code_len(s: &str) -> Option<usize> {
+        let rest = s.strip_prefix(':')?;
+        let end = rest.find(':')?;
+        let name = &rest[..end];
+        (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(end + 2)
+    }
+    let mut start = 0;
+    loop {
+        let ws = words[start..].len() - words[start..].trim_start().len();
+        match code_len(&words[start + ws..]) {
+            Some(n) => start += ws + n,
+            None => break,
+        }
+    }
+    let mut end = words.len();
+    loop {
+        let t = words[start..end].trim_end();
+        let Some(colon) = t.strip_suffix(':').and_then(|h| h.rfind(':')) else { break };
+        let at = start + colon;
+        if code_len(&words[at..]) != Some(t.len() - colon) {
+            break;
+        }
+        end = at;
+    }
+    let core = &words[start..end];
+    let (lead_ws, trail_ws) = (core.len() - core.trim_start().len(), core.len() - core.trim_end().len());
+    (&words[..start + lead_ws], core.trim(), &words[end - trail_ws..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shortcode_edges;
+
+    #[test]
+    fn custom_emoji_at_the_edges_stay_out_of_the_translation() {
+        assert_eq!(shortcode_edges("how do I sound? :kitty_wave:"), ("", "how do I sound?", " :kitty_wave:"));
+        assert_eq!(shortcode_edges(":a: :b-c: hi there :d:"), (":a: :b-c: ", "hi there", " :d:"));
+        assert_eq!(shortcode_edges("time is 10:30: ok"), ("", "time is 10:30: ok", ""));
+        assert_eq!(shortcode_edges("plain"), ("", "plain", ""));
+        assert_eq!(shortcode_edges(":only:"), (":only:", "", ""));
     }
 }
