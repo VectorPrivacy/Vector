@@ -1045,6 +1045,17 @@ pub async fn info(file_path: String) -> Result<Info, String> {
     .map_err(|e| e.to_string())
 }
 
+/// A listing's icon (`Some(None)`: it has none), known by content hash when a held package
+/// needn't be read; None when the package can't be read now.
+pub async fn grid_icon(src: String) -> Option<Option<PathBuf>> {
+    if let Some(vector_core::media::MediaRef::Held(hash)) = vector_core::media::MediaRef::parse(&src) {
+        if let Some(known) = icon_dir().and_then(|d| state::known_icon(&d, &hash)) {
+            return Some(known);
+        }
+    }
+    info(src).await.ok().map(|i| i.icon)
+}
+
 /// A file, or a `vmedia:` ref to a package Vector holds, as a file the package loader reads.
 async fn package_path(path_or_ref: &str) -> Result<String, String> {
     match vector_core::media::MediaRef::parse(path_or_ref).ok_or_else(|| crate::t::miniapp_unknown_file().to_string())? {
