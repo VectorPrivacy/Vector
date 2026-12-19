@@ -33,6 +33,8 @@ struct Page {
     /// Its `NSWindow`, to match a key's window by.
     window: usize,
     web: Retained<AnyObject>,
+    /// The blur radius last asked of its view, in points.
+    blur: f64,
 }
 
 thread_local! {
@@ -98,7 +100,7 @@ pub fn attach(label: &str, view: &wry::WebView, window: &mut Window) {
             let _: () = msg_send![prefs, setValue: no, forKey: &*key];
         }
     }
-    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web }));
+    PAGES.with(|p| p.borrow_mut().insert(label.to_string(), Page { window: ns_window as usize, web, blur: 0. }));
     watch_keys();
     window.refresh();
 }
@@ -119,6 +121,84 @@ pub fn give_keys(label: &str) {
             }
         }
     });
+}
+
+/// Blurs the page's view in the window's compositor rather than in the page, so WebKit's
+/// snapshots, which screenshots and Instant Replay read, stay sharp.
+fn blur(web: &AnyObject, label: &str, from: f64, to: f64, instant: bool) {
+    use objc2::runtime::AnyClass;
+    use objc2_foundation::NSString;
+    let (Some(filters), Some(animation), Some(tx), Some(timing)) = (
+        AnyClass::get(c"CIFilter"), // i18n-exempt: class name
+        AnyClass::get(c"CABasicAnimation"), // i18n-exempt: class name
+        AnyClass::get(c"CATransaction"), // i18n-exempt: class name
+        AnyClass::get(c"CAMediaTimingFunction"), // i18n-exempt: class name
+    ) else {
+        return;
+    };
+    // i18n-exempt: Core Image and Core Animation names
+    let (gaussian, named, radius, path) = (
+        NSString::from_str("CIGaussianBlur"),
+        NSString::from_str("blur"),
+        NSString::from_str("inputRadius"),
+        NSString::from_str("filters.blur.inputRadius"),
+    );
+    // SAFETY: on the main thread, with the page's live view.
+    unsafe {
+        let _: () = msg_send![web, setWantsLayer: Bool::YES];
+        let _: () = msg_send![web, setLayerUsesCoreImageFilters: Bool::YES];
+        let layer: *mut AnyObject = msg_send![web, layer];
+        if layer.is_null() {
+            return;
+        }
+        let _: () = msg_send![tx, begin];
+        let _: () = msg_send![tx, setDisableActions: Bool::YES];
+        let shown = if to > 0. || !instant {
+            let f: *mut AnyObject = msg_send![filters, filterWithName: &*gaussian];
+            if !f.is_null() {
+                let _: () = msg_send![f, setDefaults];
+                let _: () = msg_send![f, setName: &*named];
+                let r: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: to];
+                let _: () = msg_send![f, setValue: r, forKey: &*radius];
+            }
+            f
+        } else {
+            std::ptr::null_mut()
+        };
+        let list: *mut AnyObject = if shown.is_null() {
+            msg_send![class!(NSArray), array]
+        } else {
+            msg_send![class!(NSArray), arrayWithObject: shown]
+        };
+        let _: () = msg_send![web, setContentFilters: list];
+        if !instant && !shown.is_null() {
+            let a: *mut AnyObject = msg_send![animation, animationWithKeyPath: &*path];
+            let (start, end): (*mut AnyObject, *mut AnyObject) =
+                (msg_send![class!(NSNumber), numberWithDouble: from], msg_send![class!(NSNumber), numberWithDouble: to]);
+            let _: () = msg_send![a, setFromValue: start];
+            let _: () = msg_send![a, setToValue: end];
+            let _: () = msg_send![a, setDuration: if to > from { 0.24f64 } else { 0.14f64 }];
+            // i18n-exempt: Core Animation timing names
+            let curve = NSString::from_str(if to > from { "easeOut" } else { "easeIn" });
+            let t: *mut AnyObject = msg_send![timing, functionWithName: &*curve];
+            let _: () = msg_send![a, setTimingFunction: t];
+            if to == 0. {
+                // A cleared blur leaves no filter behind once it has eased out: it costs a pass.
+                let label = label.to_string();
+                let done = RcBlock::new(move || {
+                    PAGES.with(|p| {
+                        let p = p.borrow();
+                        let Some(page) = p.get(&label).filter(|pg| pg.blur == 0.) else { return };
+                        let none: *mut AnyObject = msg_send![class!(NSArray), array];
+                        let _: () = msg_send![&*page.web, setContentFilters: none];
+                    });
+                });
+                let _: () = msg_send![tx, setCompletionBlock: &*done];
+            }
+            let _: () = msg_send![layer, addAnimation: a, forKey: &*named];
+        }
+        let _: () = msg_send![tx, commit];
+    }
 }
 
 /// The page's window closed.
@@ -179,7 +259,22 @@ pub struct MacHost {
 
 impl Host for MacHost {
     fn backdrop(&self, px: u8, instant: bool) {
-        super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
+        let to = f64::from(px);
+        let Some((web, from)) = PAGES.with(|p| {
+            let mut p = p.borrow_mut();
+            let page = p.get_mut(&self.label)?;
+            let from = std::mem::replace(&mut page.blur, to);
+            Some((page.web.clone(), from))
+        }) else {
+            return;
+        };
+        if from != to {
+            blur(&web, &self.label, from, to, instant);
+        }
+    }
+
+    fn captures_backdrop(&self) -> bool {
+        false
     }
 
     fn opened(&self, open: bool, window: &mut Window, _cx: &mut App) {

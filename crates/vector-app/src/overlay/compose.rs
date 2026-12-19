@@ -607,6 +607,17 @@ impl Overlay {
         Some(div().h(px(crate::staged::TRAY)).child(tray).into_any_element())
     }
 
+    /// How far open the tray stands: it eases open and shut as the main composer's does, so the
+    /// conversation above gives up its room a little each frame.
+    pub(super) fn tray_open(&self, window: &mut Window) -> f32 {
+        let live = self.compose.staged.iter().any(|s| s.live());
+        let (k, moving) = crate::kit::scoped_easing(|| crate::kit::ease(format!("ov-staged-tray:{}", self.game.label).into(), if live { 1. } else { 0. }, 0.22, crate::kit::bezier(0.33, 1., 0.68, 1.)));
+        if moving {
+            window.request_animation_frame();
+        }
+        k
+    }
+
     /// The open staged file's editor, over everything.
     pub(super) fn staged_editor(&self) -> Option<AnyElement> {
         let fp = self.compose.preview.clone()?;

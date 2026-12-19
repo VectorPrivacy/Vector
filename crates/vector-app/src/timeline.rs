@@ -376,6 +376,7 @@ fn author_menu(ctx: &Ctx, m: &Message, npub: &str, key: &SharedString) -> impl F
 }
 
 pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, gap: f32) -> AnyElement {
+    let _inert = crate::inline::InertPeople::enter(ctx.overlay);
     let m = &ctx.chat.messages[index];
     let author = author_of(ctx, m);
     let hidden = ctx.store.hidden(ctx.chat, m);
@@ -411,9 +412,11 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .aria_label(ctx.store.chat_name(&author, &ctx.chat.id))
                     .relative()
                     .mt(px(if has_quote { 26. } else { 2. }))
-                    .cursor_pointer()
-                    .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
-                    .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                    .when(!ctx.overlay, |d| {
+                        d.cursor_pointer()
+                            .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
+                            .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                    })
                     .when(ctx.hover_head == Some(index), |d| d.motion_live())
                     .child(avatar(ctx.store, &author, 40.))
                     .child(crate::kit::anchor(ctx.anchors, key)),
@@ -427,9 +430,11 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .id(key.clone())
                     .aria_label(ctx.store.chat_name(&author, &ctx.chat.id))
                     .mt(px(if has_quote { 24.5 } else { -1.5 }))
-                    .cursor_pointer()
-                    .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
-                    .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                    .when(!ctx.overlay, |d| {
+                        d.cursor_pointer()
+                            .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
+                            .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                    })
                     .child(avatar(ctx.store, &author, 24.))
                     .child(crate::kit::anchor(ctx.anchors, key)),
             )
@@ -485,10 +490,12 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                         .text_size(crate::scale::chat_px(15.))
                         .line_height(crate::scale::chat_px(19.5))
                         .text_color(c(crate::community::author_colour(ctx.store, &ctx.chat.id, &author).unwrap_or(0xffffff)))
-                        .cursor_pointer()
-                        .hover(|d| d.underline())
-                        .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
-                        .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                        .when(!ctx.overlay, |d| {
+                            d.cursor_pointer()
+                                .hover(|d| d.underline())
+                                .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
+                                .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
+                        })
                         .child(ctx.store.chat_name(&author, &ctx.chat.id))
                         .child(crate::kit::anchor(ctx.anchors, key))
                 })
@@ -964,9 +971,8 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
                 .not_italic()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(white_a(0.8))
-                .cursor_pointer()
                 .child(ctx.store.name(&author))
-                .on_click(to(author.clone())),
+                .when(!ctx.overlay, |d| d.cursor_pointer().on_click(to(author.clone()))),
         )
         .child(word("ran"))
         .child(accent(div().id(SharedString::from(format!("cmd-name-{}", m.id))).child(format!("/{name}"))).on_click(rerun))
@@ -979,7 +985,7 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
                     .gap(px(4.))
                     .child(avatar(ctx.store, &bot, crate::scale::chat_f(15.)))
                     .child(accent(div().id("bot-name").max_w(crate::scale::chat_px(22. * 7.)).truncate().child(ctx.store.name(&bot))))
-                    .on_click(to(bot.clone())),
+                    .when(!ctx.overlay, |d| d.on_click(to(bot.clone()))),
             )
         })
         .into_any_element()
@@ -1048,12 +1054,13 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
                     div()
                         .id(SharedString::from(format!("jumbo-{}-{n}", m.id)))
                         .flex_shrink_0()
-                        .cursor_pointer()
                         .tooltip({
                             let alt = alt.clone();
                             crate::kit::tooltip_lazy(move || crate::emoji::hover_name(&alt).unwrap_or_default())
                         })
-                        .on_click(move |_, w, cx| act(&id, Act::Text(Target::Emoji(alt.clone())), w, cx))
+                        .when(!ctx.overlay, |d| {
+                            d.cursor_pointer().on_click(move |_, w, cx| act(&id, Act::Text(Target::Emoji(alt.clone())), w, cx))
+                        })
                         .child(el)
                         .into_any_element()
                 }
@@ -2233,15 +2240,16 @@ fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(white_a(0.7))
                     .id("reply-name")
-                    .hover(|s| s.underline())
-                    .on_click(move |_, w, cx| {
-                        cx.stop_propagation();
-                        on_name(
-                            &name_id,
-                            Act::Text(crate::inline::Target::Mention(name_npub.clone().into())),
-                            w,
-                            cx,
-                        )
+                    .when(!ctx.overlay, |d| {
+                        d.hover(|s| s.underline()).on_click(move |_, w, cx| {
+                            cx.stop_propagation();
+                            on_name(
+                                &name_id,
+                                Act::Text(crate::inline::Target::Mention(name_npub.clone().into())),
+                                w,
+                                cx,
+                            )
+                        })
                     })
                     .child(ctx.store.chat_name(&npub, &ctx.chat.id)),
             )

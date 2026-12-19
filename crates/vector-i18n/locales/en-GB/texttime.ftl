@@ -53,6 +53,11 @@ time-ago-days = { $count ->
     [one] { $count } day ago
    *[other] { $count } days ago
 }
+# $count is how many weeks ago.
+time-ago-weeks = { $count ->
+    [one] { $count } week ago
+   *[other] { $count } weeks ago
+}
 # $count is how many months ago.
 time-ago-months = { $count ->
     [one] { $count } month ago

@@ -233,7 +233,7 @@ impl Pill {
         parts + PILL_GAP * self.parts.len().saturating_sub(1) as f32 + 2. * PILL_PAD
     }
 
-    fn element(&self, id: ElementId, h: f32) -> AnyElement {
+    fn element(&self, id: ElementId, h: f32, live: bool) -> AnyElement {
         let em = self.look.size;
         let tip = self.tip.clone();
         div()
@@ -245,7 +245,7 @@ impl Pill {
             .gap(px(PILL_GAP))
             .rounded(px(4.))
             .bg(white_a(0.08))
-            .hover(|s| s.bg(white_a(0.12)))
+            .when(live, |d| d.hover(|s| s.bg(white_a(0.12))))
             .when_some(tip, |d, tip| d.tooltip(move |w, cx| crate::kit::tooltip(tip.clone())(w, cx)))
             .font_family(self.look.family.clone())
             .text_size(px(em))
@@ -291,6 +291,25 @@ pub enum Target {
 
 pub type OnClick = Rc<dyn Fn(Target, &mut Window, &mut App)>;
 
+thread_local! {
+    static INERT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While alive, paragraphs built show mention and emoji tooltips but take no click on them.
+pub struct InertPeople(bool);
+
+impl InertPeople {
+    pub fn enter(on: bool) -> InertPeople {
+        InertPeople(INERT.replace(on))
+    }
+}
+
+impl Drop for InertPeople {
+    fn drop(&mut self) {
+        INERT.set(self.0);
+    }
+}
+
 /// A paragraph of atoms; `base` is the block's own font, whose strut every line keeps.
 pub struct Inline {
     id: Option<ElementId>,
@@ -314,6 +333,8 @@ pub struct Inline {
     centre: bool,
     /// Its pictures hold their first frame until their row is hovered (`data-motion="hover"`).
     held: bool,
+    /// Mentions and emoji keep their tooltips but take no click.
+    inert_people: bool,
     /// Told where this atom's lines sit as painted.
     mark: Option<(usize, Rc<std::cell::Cell<Option<Mark>>>)>,
     /// A highlight gliding to this atom, painted under the text in this colour.
@@ -346,6 +367,7 @@ pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
         dir_auto: false,
         centre: false,
         held: false,
+        inert_people: INERT.get(),
         mark: None,
         glide: None,
         again: None,
@@ -410,6 +432,10 @@ impl Inline {
     pub fn held(mut self) -> Self {
         self.held = true;
         self
+    }
+
+    fn takes(&self, target: &Target) -> bool {
+        !(self.inert_people && matches!(target, Target::Mention(_) | Target::Emoji(_)))
     }
 
     /// Selectable, as this paragraph of a message.
@@ -1446,7 +1472,7 @@ impl Element for Inline {
                             bounds.origin + point(px(x0), px(line.baseline - m.ascent - 2.)),
                             size(px(x1 - x0), px(m.ascent + m.descent + 4.)),
                         );
-                        if let Some(target) = kind.target(&text[..]) {
+                        if let Some(target) = kind.target(&text[..]).filter(|t| self.takes(t)) {
                             hits.push((window.insert_hitbox(rect, HitboxBehavior::Normal), target));
                         }
                         if matches!(kind, Kind::Spoiler { revealed: false, .. }) {
@@ -1459,7 +1485,7 @@ impl Element for Inline {
                             images.push(el);
                         }
                         let (lift, hint) = match kind {
-                            Kind::Mention(_) => (true, None),
+                            Kind::Mention(_) => (!self.inert_people, None),
                             Kind::Time(hint) if !hint.is_empty() => (false, Some(hint.clone())),
                             Kind::LinkTip(_, tip) => (false, Some(tip.clone())),
                             Kind::Action(a) if a.as_ref() == "edited" => (false, Some(crate::t::msg_edited_tip().into())),
@@ -1523,7 +1549,7 @@ impl Element for Inline {
                             None => pic.into_any_element(),
                         };
                         let origin = bounds.origin + point(px(p.x), px(line.baseline - line.sink + drop - sz));
-                        if named && self.on_click.is_some() {
+                        if named && self.on_click.is_some() && !self.inert_people {
                             hits.push((
                                 window.insert_hitbox(Bounds::new(origin, size(px(*sz), px(*sz))), HitboxBehavior::Normal),
                                 Target::Emoji(alt.clone()),
@@ -1563,13 +1589,17 @@ impl Element for Inline {
                         let lead = (pill.look.line_height - (m.ascent + m.descent)) / 2.;
                         let origin = bounds.origin + point(px(p.x), px(line.baseline - m.ascent - lead - 1.));
                         let sz = size(px(p.width), px(h));
-                        hits.push((
-                            window.insert_hitbox(Bounds::new(origin, sz), HitboxBehavior::Normal),
-                            pill.target.clone(),
-                        ));
+                        let live = self.takes(&pill.target);
+                        if live {
+                            hits.push((
+                                window.insert_hitbox(Bounds::new(origin, sz), HitboxBehavior::Normal),
+                                pill.target.clone(),
+                            ));
+                        }
                         let mut el = pill.element(
                             ElementId::Name(format!("inline-{salt}-pill-{li}-{k}").into()),
                             h,
+                            live,
                         );
                         el.prepaint_as_root(origin, sz.map(Into::into), window, cx);
                         images.push(el);

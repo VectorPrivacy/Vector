@@ -3825,6 +3825,13 @@ impl VectorApp {
     /// confirmed, since the browser loads it outside the account's network.
     /// A link card's video or track, in the player window.
     fn play_link(&mut self, msg: String, p: crate::linkcard::Play, window: &mut Window, cx: &mut Context<Self>) {
+        let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
+        self.play_link_in(msg, p, chat, window.window_handle(), window.supports_native_views(), cx);
+    }
+
+    /// [`Self::play_link`] in `handle`'s window, for `chat`'s card: a game overlay plays it in the
+    /// game's window, over the game.
+    pub(crate) fn play_link_in(&mut self, msg: String, p: crate::linkcard::Play, chat: String, handle: gpui::AnyWindowHandle, native_views: bool, cx: &mut Context<Self>) {
         let audio = p.provider == "soundcloud";
         if audio && cfg!(not(target_family = "wasm")) {
             let att = crate::soundcloud::att_id(&p.id);
@@ -3834,20 +3841,18 @@ impl VectorApp {
             return;
         }
         let title = p.title.clone();
-        let inline = !audio && crate::miniapp::inline_supported() && (cfg!(not(windows)) || window.supports_native_views());
+        let inline = !audio && crate::miniapp::inline_supported() && (cfg!(not(windows)) || native_views);
         if inline {
             let att = format!("yt:{}", p.id);
-            let chat = self.open.as_ref().map(|c| c.to_string()).unwrap_or_default();
             self.yield_popout(crate::popout::Kind::Web, &att);
             let mut media = self.media.borrow_mut();
             media.inline = Some(crate::media::Inline { att, msg: msg.clone(), chat, title: title.clone(), floating: false, hidden: false });
             drop(media);
             // Android's view lives in the app's Java: the window only places it.
             #[cfg(target_os = "android")]
-            window.attach_native_view(crate::miniapp::INLINE_VIEW, std::ptr::null_mut());
+            let _ = handle.update(cx, |_, window, _| window.attach_native_view(crate::miniapp::INLINE_VIEW, std::ptr::null_mut()));
             crate::pane::notify(&self.panes.timeline, cx);
         }
-        let handle = window.window_handle();
         let fetch = async move {
             vector_media::players::player_url(p.provider.to_string(), p.id, (p.start > 0).then_some(p.start)).await
         };

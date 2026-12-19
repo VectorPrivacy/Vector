@@ -81,14 +81,14 @@ impl Overlay {
         let layout = self.layout().effective(premium, tier.corners_only());
         let roster = app.read(cx).overlay_roster();
         self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
-        let toasts_live = if self.open || self.editing { 0 } else { self.toasts.len() };
-        let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), toasts_live, self.editing, cx);
+        let toasts_live = if self.open || self.staging() { 0 } else { self.toasts.len() };
+        let sizes = self.sizes(&layout, roster.as_ref().map_or(0, |r| r.1.len()), toasts_live, self.staging(), cx);
         let placed = layout::arrange(&layout, &sizes, (aw, ah));
         self.track_snap(&layout, &sizes, (aw, ah), tier);
         let mut root = div().absolute().inset_0();
         // Editing: the spots under the widgets, the panel over them.
         let mut edit_panel = None;
-        if self.editing {
+        if self.staging() {
             let (backdrop, panel) = self.edit_panel(tier, &layout, premium, on, cx);
             root = root.child(backdrop);
             edit_panel = Some(panel);
@@ -119,6 +119,8 @@ impl Overlay {
         let mut next_wake: Option<Duration> = None;
         let mut wake = |d: Duration| next_wake = Some(next_wake.map_or(d, |n: Duration| n.min(d)));
 
+        // Sharing a capture: only the chat picker shows.
+        let placed = if self.sharing.is_some() { Vec::new() } else { placed };
         for (w, (x, y)) in placed {
             let cfg = layout.get(w);
             let size = sizes.iter().find(|s| s.0 == w).map(|s| s.1).unwrap_or_default();
@@ -132,19 +134,27 @@ impl Overlay {
                 Widget::Chat => self.chat_widget(&layout, cx),
             };
             let Some(el) = el else { continue };
-            let faded = if !cfg.on { 0.35 } else { f32::from(cfg.opacity) / 100. };
+            // A widget shown only for the editor comes and goes with it.
+            let edit_only = !cfg.on
+                || match w {
+                    Widget::Roster => roster.is_none(),
+                    Widget::Toasts => true,
+                    Widget::Chat => layout.chat.is_none(),
+                };
+            let k = if self.staging() && edit_only { self.edit_k } else { 1. };
+            let faded = k * if !cfg.on { 0.35 } else { f32::from(cfg.opacity) / 100. };
             let holder = div().absolute().left(px(x)).top(px(y)).w(px(size.0)).opacity(faded).child(el);
-            let holder: AnyElement = if self.editing {
+            let holder: AnyElement = if self.staging() {
                 let sel = self.selected == Some(w);
+                let frame = self.edit_k;
                 holder
                     .id(SharedString::from(format!("overlay-widget-{w:?}")))
-                    .occlude()
-                    .cursor_grab()
                     .rounded(px(14.))
                     .border_2()
                     .border_dashed()
-                    .border_color(if sel { ta(ACCENT, 0.9) } else { white_a(0.3) })
-                    .on_mouse_down(MouseButton::Left, {
+                    .border_color(if sel { ta(ACCENT, 0.9 * frame) } else { white_a(0.3 * frame) })
+                    .when(self.editing, |d| d.occlude().cursor_grab())
+                    .when(self.editing, |d| d.on_mouse_down(MouseButton::Left, {
                         let me = cx.entity().downgrade();
                         move |e, _, cx| {
                             cx.stop_propagation();
@@ -156,7 +166,7 @@ impl Overlay {
                             })
                             .ok();
                         }
-                    })
+                    }))
                     .into_any_element()
             } else {
                 holder.into_any_element()
@@ -284,7 +294,7 @@ impl Overlay {
         let preview;
         let (name, people) = match roster {
             Some((n, p)) => (n.clone(), p.as_slice()),
-            None if self.editing => {
+            None if self.staging() => {
                 let me = app.read(cx).store_ref().my_npub.clone();
                 preview = vec![(me, std::rc::Rc::new(std::cell::Cell::new(0.)), false, false)];
                 (t::overlay_voice(), preview.as_slice())
@@ -360,7 +370,7 @@ impl Overlay {
     fn toast_widget(&self, cfg: &Cfg, _: &layout::Layout, on: &OnAct, wake: &mut impl FnMut(Duration), cx: &mut Context<Self>) -> Option<AnyElement> {
         let app = super::app().and_then(|a| a.upgrade())?;
         let from_right = matches!(cfg.place, Place::Spot(s) if s.at().0 >= 1.) || matches!(cfg.place, Place::Free(x, _) if x > 0.5);
-        if self.editing {
+        if self.staging() {
             return Some(self.toast_card(None, t::overlay_toast_sample_title(), t::overlay_toast_sample(), None, ToastKind::Info, 1., 0., on, cx).into_any_element());
         }
         if self.open || self.toasts.is_empty() {
@@ -471,7 +481,7 @@ impl Overlay {
     fn chat_widget(&self, layout: &layout::Layout, cx: &mut Context<Self>) -> Option<AnyElement> {
         let app = super::app().and_then(|a| a.upgrade())?;
         let a = app.read(cx);
-        let chat = layout.chat.clone().or_else(|| self.editing.then(|| self.chat.clone()).flatten());
+        let chat = layout.chat.clone().or_else(|| self.staging().then(|| self.chat.clone()).flatten());
         let look = crate::inline::Look::new(RUBIK, 12.5, 17., white_a(0.85));
         let (title, lines) = match &chat {
             Some(chat) => {
@@ -641,32 +651,50 @@ impl Overlay {
             col = col.child(seg("overlay-opacity", [100u8, 80, 60, 40].into_iter().map(|o| (SharedString::from(format!("{o}%")), cfg.opacity == o, Cfg { opacity: o, ..cfg })).collect()));
             col.into_any_element()
         });
-        let panel = glass(div(), 20.)
-            .id("overlay-edit-panel")
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .w(px(280.))
-            .p(px(14.))
+        // A narrow game gets a sheet along its bottom edge that folds to its header, so the
+        // widgets it would cover stay in reach.
+        let sheet = tier.corners_only();
+        let folded = sheet && (self.edit_folded || self.drag.is_some());
+        let fold = crate::kit::ease(format!("ov-edit-fold:{}", self.game.label).into(), if folded { 0. } else { 1. }, 0.22, crate::kit::css_ease());
+        let done = {
+            let on = on.clone();
+            div()
+                .id("overlay-edit-done")
+                .h(px(30.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .rounded(px(9.))
+                .bg(c(ACCENT))
+                .text_color(c(0x000000))
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(Act::Edit(false), w, cx)
+                })
+                .child(t::overlay_done())
+        };
+        let title = div()
+            .id("overlay-edit-head")
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_edit_layout()))
+            .when(sheet, |d| {
+                let on = on.clone();
+                let unfolded = !self.edit_folded;
+                d.cursor_pointer()
+                    .on_click(move |_, w, cx| on(Act::EditFold(unfolded), w, cx))
+                    .child(svg().path("icons/chevron-down.svg").size(px(14.)).text_color(white_a(0.6)).with_transformation(gpui::Transformation::rotate(gpui::radians(std::f32::consts::PI * (1. - fold)))))
+            });
+        let body = div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().flex().items_center().justify_between().child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_edit_layout())).child({
-                let on = on.clone();
-                div()
-                    .id("overlay-edit-done")
-                    .h(px(30.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(9.))
-                    .bg(c(ACCENT))
-                    .text_color(c(0x000000))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .on_click(move |_, w, cx| on(Act::Edit(false), w, cx))
-                    .child(t::overlay_done())
-            }))
             .child(scope)
             .child(super::label(t::overlay_elements()))
             .child(row(Widget::Roster, t::overlay_voice()))
@@ -677,18 +705,40 @@ impl Overlay {
             .child(backdrop_slider(true, self.backdrop().blur, self.bg_drag.clone(), on))
             .child(backdrop_slider(false, self.backdrop().opacity, self.bg_drag.clone(), on))
             .child(div().pt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.45)).child(if premium { t::overlay_drag_free() } else { t::overlay_drag_spots() }));
+        let body = if sheet {
+            div().max_h(px((ah * 0.6) * fold)).overflow_hidden().opacity(fold).child(div().id("overlay-edit-body").max_h(px(ah * 0.6)).overflow_y_scroll().child(body)).into_any_element()
+        } else {
+            body.into_any_element()
+        };
+        let panel = glass(div(), 20.)
+            .id("overlay-edit-panel")
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .w(px(if sheet { (aw - 24.).min(380.) } else { 280. }))
+            .p(px(14.))
+            .flex()
+            .flex_col()
+            .gap(px(8. * if sheet { fold } else { 1. }))
+            .child(div().flex().items_center().gap(px(10.)).child(title).child(done))
+            .child(body);
+        let k = self.edit_k;
+        let a = self.backdrop().veil();
+        // With the hub's veil fading the other way, the two together hold the shade steady.
+        let veil = if self.open || self.closing().is_some() { 1. - (1. - a) / (1. - a * (1. - k)).max(1e-3) } else { a * k };
         let backdrop = div()
             .id("overlay-edit")
             .absolute()
             .inset_0()
-            .bg(ca(0, 0, 0, self.backdrop().veil()))
-            .on_mouse_down(MouseButton::Left, {
+            .bg(ca(0, 0, 0, veil.clamp(0., 1.)))
+            .when(self.editing, |d| {
                 let on = on.clone();
-                move |_, w, cx| on(Act::Select(None), w, cx)
+                d.occlude().on_mouse_down(MouseButton::Left, move |_, w, cx| on(Act::Select(None), w, cx))
             })
-            .children(spots)
+            .child(div().absolute().inset_0().opacity(k).children(spots))
             .into_any_element();
-        let panel = div().absolute().top(px(16.)).left_0().right_0().flex().justify_center().child(panel).into_any_element();
+        let edge = if sheet { 1. } else { -1. };
+        let panel = gpui::zoom(panel).origin(0.5, if sheet { 1. } else { 0. }).scale(0.94 + 0.06 * k).shift(0., edge * 12. * (1. - k)).opacity(k);
+        let panel = div().absolute().left_0().right_0().flex().justify_center().map(|d| if sheet { d.bottom(px(12.)) } else { d.top(px(16.)) }).child(panel).into_any_element();
         (backdrop, panel)
     }
 

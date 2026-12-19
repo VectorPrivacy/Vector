@@ -499,7 +499,7 @@ impl Overlay {
             }
             Tab::Chats => self.chats(tier, on, window, cx),
             Tab::Invite => self.invite(tier, on, cx),
-            Tab::Capture => self.capture(tier, on, cx),
+            Tab::Capture => self.capture(tier, on, window, cx),
         }
     }
 
@@ -548,6 +548,9 @@ impl Overlay {
             app.update(cx, |a, cx| a.overlay_load(chat, cx));
         }
         let folded = tier != Tier::Full;
+        if self.sharing.is_some() {
+            return self.share_mode(chat.as_deref(), folded, on, window, cx);
+        }
         let conversation = self.conversation(chat.as_deref(), tier, on, window, cx);
         let a = app.read(cx);
         let row = div().flex_1().min_h_0().flex();
@@ -577,60 +580,80 @@ impl Overlay {
                 )
                 .child(conversation)
         };
-        // Folded with nothing open, the picker is the panel.
-        let picker = (folded && (self.picker || chat.is_none())).then(|| self.picker_sheet(on, window, cx));
-        let sharing = self.share_banner(chat.is_some(), on);
-        div().relative().size_full().flex().flex_col().child(row).children(picker).children(sharing).into_any_element()
+        // Folded with nothing open, the picker is the panel; over a chat, the chat dims under it.
+        let showing = folded && (self.picker || chat.is_none());
+        let (dim, moving) = crate::kit::scoped_easing(|| ease_to(format!("ov-switcher-dim:{}", self.game.label), showing && chat.is_some(), 0.18));
+        if moving {
+            window.request_animation_frame();
+        }
+        let scrim = (dim > 0.).then(|| div().absolute().inset_0().rounded(px(14.)).bg(ca(0, 0, 0, 0.62 * dim)).id("overlay-switcher-scrim").occlude().on_click(click(on, Act::Picker(false))));
+        let picker = showing.then(|| self.picker_sheet(on, window, cx));
+        div().relative().size_full().flex().flex_col().child(row).children(scrim).children(picker).into_any_element()
     }
 
-    /// A capture waiting for a chat: names it, sends it to the open one, or stops.
-    fn share_banner(&self, chat_open: bool, on: &OnAct) -> Option<AnyElement> {
-        let file = self.sharing.as_ref()?;
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let button = |id: &'static str, text: SharedString, act: Act, strong: bool| {
-            div()
-                .id(id)
-                .h(px(28.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .rounded(px(9.))
-                .text_size(px(12.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
-                .when(strong, |d| d.bg(c(ACCENT)).text_color(c(0x000000)).hover(|d| d.opacity(0.9)))
-                .when(!strong, |d| d.bg(white_a(0.08)).text_color(c(TEXT)).hover(|d| d.bg(white_a(0.14))))
-                .on_click(click(on, act))
-                .child(text)
-        };
-        Some(
-            div()
-                .absolute()
-                .top(px(8.))
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .child(
-                    glass(div(), 14.)
-                        .id("overlay-share")
-                        .occlude()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .max_w(px(520.))
-                        .mx(px(12.))
-                        .px(px(12.))
-                        .py(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(icon("icons/share.svg", 16., c(TEXT)))
-                        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(c(TEXT)).child(t::overlay_share_pick(&name)))
-                        .when(chat_open, |d| d.child(button("overlay-share-here", t::overlay_share_here(), Act::ShareHere, true)))
-                        .child(button("overlay-share-cancel", t::dialog_cancel(), Act::Share(None), false)),
-                )
-                .into_any_element(),
-        )
+    /// Sharing a capture: the panel is the chat picker alone, the capture named on top. A click on
+    /// a chat stages the file in its composer.
+    fn share_mode(&self, chat: Option<&str>, folded: bool, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
+        let name = self.sharing.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let a = app.read(cx);
+        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+        if folding {
+            window.request_animation_frame();
+        }
+        let head = div()
+            .flex_shrink_0()
+            .h(px(if folded { 56. } else { 62. }))
+            .px(px(14.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .border_b_1()
+            .border_color(white_a(0.06))
+            .child(div().size(px(34.)).flex_shrink_0().rounded(px(10.)).bg(ta(ACCENT, 0.14)).flex().items_center().justify_center().child(icon("icons/share.svg", 17., c(ACCENT))))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().truncate().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_share_pick()))
+                    .child(div().truncate().text_size(px(12.5)).text_color(white_a(0.5)).child(name)),
+            )
+            .child(
+                div()
+                    .id("overlay-share-cancel")
+                    .h(px(30.))
+                    .px(px(12.))
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .rounded(px(9.))
+                    .bg(white_a(0.08))
+                    .hover(|d| d.bg(white_a(0.14)))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(c(TEXT))
+                    .cursor_pointer()
+                    .on_click(click(on, Act::Share(None)))
+                    .child(t::dialog_cancel()),
+            );
+        let list = div().flex_1().min_w_0().flex().flex_col().pt(px(8.)).child(a.overlay_chat_list(&self.space, chat, on));
+        div()
+            .id("overlay-share-mode")
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().items_center().border_r_1().border_color(white_a(0.06)).child(spaces))
+                    .child(list),
+            )
+            .into_any_element()
     }
 
     /// The conversation: its header, the timeline's own rows, and the gray composer.
@@ -743,33 +766,6 @@ impl Overlay {
                 app.update(cx, |a, cx| a.start_downloads(autos, cx)).ok();
             });
         }
-        let reply_bar = self.replying.as_ref().map(|id| {
-            let who = app.read(cx).store_ref().chat(&chat).and_then(|c| c.messages.iter().find(|m| &m.id == id).map(|m| (m.npub.clone(), m.mine, crate::kit::one_line(&m.content).into_owned())));
-            let (author, text) = match who {
-                Some((npub, mine, text)) => {
-                    let me_npub = app.read(cx).store_ref().my_npub.clone();
-                    let npub = if mine { me_npub } else { npub.unwrap_or_else(|| chat.clone()) };
-                    (app.read(cx).overlay_name(&npub), text)
-                }
-                None => (String::new(), String::new()),
-            };
-            div()
-                .mx(px(14.))
-                .mb(px(-4.))
-                .px(px(12.))
-                .py(px(7.))
-                .rounded_t(px(12.))
-                .bg(white_a(0.05))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_size(px(12.5))
-                .text_color(white_a(0.6))
-                .child(icon("icons/reply.svg", 14., white_a(0.6)))
-                .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(author))
-                .child(div().flex_1().min_w_0().truncate().child(text))
-                .child(div().id("overlay-reply-cancel").cursor_pointer().on_click(click(on, Act::Reply(None))).child(icon("icons/x.svg", 14., white_a(0.6))))
-        });
         div()
             .relative()
             .flex_1()
@@ -778,8 +774,7 @@ impl Overlay {
             .flex_col()
             .child(head)
             .child(rows)
-            .children(reply_bar)
-            .child(self.composer_bar(on, window, cx))
+            .child(self.composer_bar(&chat, on, window, cx))
             .into_any_element()
     }
 
@@ -805,6 +800,12 @@ impl Overlay {
             }
             // Pictures stay in the overlay: the viewer would open in the main window, behind the game.
             T::View(_) => {}
+            T::Play(p) => {
+                self.inline_here = Some(id.clone());
+                if let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_row_act(&chat, id, T::Play(p), window, cx));
+                }
+            }
             T::ReactWith(e) => {
                 self.react_for = None;
                 cx.notify();
@@ -820,11 +821,94 @@ impl Overlay {
         }
     }
 
+    /// The main composer's reply bar, tucked into the top of the frame: it grows the frame open,
+    /// and keeps the last reply while it folds away.
+    fn reply_bar(&mut self, chat: &str, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> (Option<AnyElement>, f32) {
+        if self.replying.is_some() {
+            self.reply_last = self.replying.clone();
+        }
+        let replying = self.replying.is_some();
+        let ((opened, shown), moving) = crate::kit::scoped_easing(|| {
+            (
+                crate::kit::ease(format!("ov-reply-bar:{}", self.game.label).into(), if replying { 1. } else { 0. }, 0.22, crate::kit::bezier(0.33, 1., 0.68, 1.)),
+                crate::kit::ease(format!("ov-reply-bar-fade:{}", self.game.label).into(), if replying { 1. } else { 0. }, 0.18, crate::kit::css_ease()),
+            )
+        });
+        if moving {
+            window.request_animation_frame();
+        }
+        if opened <= 0. {
+            self.reply_last = None;
+            return (None, 0.);
+        }
+        let Some(app) = super::app().and_then(|a| a.upgrade()) else { return (None, 0.) };
+        let Some((name, snippet, tags)) = self.reply_last.as_deref().and_then(|id| app.read(cx).overlay_reply_of(chat, id)) else { return (None, 0.) };
+        let look = crate::inline::Look::new(crate::theme::INTER, 13., 18., white_a(0.45));
+        let mut atoms = crate::preview::reply_atoms(&snippet, &look);
+        if !tags.is_empty() {
+            let (media, _) = app.read(cx).overlay_media();
+            let custom = |code: &str, pt: f32| {
+                let (_, url) = tags.iter().find(|(c, _)| c == code)?;
+                Some(media.borrow_mut().custom_text(url, pt))
+            };
+            atoms = crate::preview::with_customs(atoms, &custom);
+        }
+        let bar = div()
+            .absolute()
+            .top(px(5.))
+            .left(px(6.))
+            .right(px(6.))
+            .h(px(12. + 34. * opened))
+            .overflow_hidden()
+            .pl(px(12.))
+            .pr(px(40.))
+            .pb(px(12.))
+            .rounded_t(px(10.))
+            .bg(white_a(0.05))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(c(ACCENT)).flex_shrink_0().opacity(shown))
+            .child(
+                div()
+                    .opacity(shown)
+                    .flex()
+                    .flex_shrink_0()
+                    .max_w(gpui::relative(0.5))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(13.5))
+                    .text_color(white_a(0.85))
+                    .child(crate::kit::run_text(
+                        &t::composer_replying_to(crate::kit::escape(&name)),
+                        gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(ACCENT)), ..Default::default() },
+                    )),
+            )
+            .child(div().opacity(shown).flex_1().min_w_0().overflow_hidden().child(crate::inline::inline(atoms, look).single_line()))
+            .child(
+                div()
+                    .id("overlay-reply-cancel")
+                    .absolute()
+                    .right(px(8.))
+                    .top(px(5.))
+                    .size(px(24.))
+                    .p(px(3.))
+                    .opacity(shown)
+                    .cursor_pointer()
+                    .on_click(click(on, Act::Reply(None)))
+                    .child(icon("icons/cancel.svg", 18., c(crate::timeline::DANGER))),
+            )
+            .into_any_element();
+        (Some(bar), 34. * opened)
+    }
+
     /// The composer in the overlay's gray: the main one's field, icons and type, no gradient edge.
     /// Waiting files sit over the field as tiles; `/` lists commands above it; a command with
     /// arguments trades the field for its pills.
-    fn composer_bar(&mut self, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let tray = self.staged_tray(window, cx);
+    fn composer_bar(&mut self, chat: &str, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (reply, reply_h) = self.reply_bar(chat, on, window, cx);
+        let trayed = self.tray_open(window);
+        let tray = self.staged_tray(window, cx).filter(|_| trayed > 0.);
         let popup = self.command_popup(window, cx);
         let form = self.command_form(cx);
         let picker = self.picker_view(window, cx);
@@ -885,7 +969,9 @@ impl Overlay {
             .border_color(white_a(0.08))
             .flex()
             .flex_col()
-            .children(tray.map(|t| div().px(px(6.)).pt(px(4.)).child(t)))
+            .pt(px(reply_h))
+            .children(reply)
+            .children(tray.map(|t| div().h(px((crate::staged::TRAY + 4.) * trayed)).overflow_hidden().px(px(6.)).pt(px(4.)).child(t)))
             .children(strip.map(|s| div().px(px(12.)).pt(px(8.)).flex().items_center().child(s)))
             .child(row)
             .children(popup.map(|p| gpui::deferred(div().absolute().bottom_full().left_0().right_0().mb(px(6.)).child(p)).with_priority(2)))
@@ -1054,7 +1140,7 @@ impl Overlay {
             .into_any_element()
     }
 
-    fn capture(&mut self, tier: Tier, on: &OnAct, cx: &mut Context<Self>) -> AnyElement {
+    fn capture(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let pad = if tier == Tier::Full { 22. } else { 14. };
         if !self.library_fresh {
             self.load_library(cx);
@@ -1156,44 +1242,99 @@ impl Overlay {
             .overflow_y_scroll()
             .child(self.title(Tab::Capture.label(), Some(where_), vec![]))
             .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
-            .child(self.library(on))
+            .child(self.library(on, window))
             .when(crate::capture::REPLAY, |d| d.child(settings))
             .into_any_element()
     }
 
-    /// The newest clips and screenshots: a click opens one, its corner buttons send it to a chat
-    /// or show it in its folder.
-    fn library(&self, on: &OnAct) -> AnyElement {
+    /// The newest clips and screenshots: a click opens one, its corner buttons send it to a chat,
+    /// show it in its folder, or delete it after asking.
+    fn library(&self, on: &OnAct, window: &mut Window) -> AnyElement {
         let items = self.library.as_deref().unwrap_or_default();
-        let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act| {
+        let mut moving = false;
+        let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act, danger: bool| {
             let on = on.clone();
             div()
                 .id(id)
-                .size(px(28.))
+                .size(px(26.))
                 .rounded_full()
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(ca(0, 0, 0, 0.6))
-                .border_1()
-                .border_color(white_a(0.12))
+                .when(!danger, |d| d.bg(ca(0, 0, 0, 0.6)).border_1().border_color(white_a(0.12)).hover(|d| d.bg(ca(0, 0, 0, 0.8))))
+                .when(danger, |d| d.bg(ta(DANGER, 0.85)).hover(|d| d.bg(ta(DANGER, 1.))))
                 .cursor_pointer()
-                .hover(|d| d.bg(ca(0, 0, 0, 0.8)))
                 .on_click(move |_, w, cx| {
                     cx.stop_propagation();
                     on(act.clone(), w, cx)
                 })
                 .tooltip(crate::kit::tooltip(tip))
-                .child(icon(glyph, 14., c(TEXT)))
+                .child(icon(glyph, 13., c(if danger { 0xffffff } else { TEXT })))
         };
-        let tiles = items.iter().enumerate().map(|(i, item)| {
+        let button = |id: SharedString, text: SharedString, act: Act, danger: bool| {
+            let on = on.clone();
+            div()
+                .id(id)
+                .h(px(24.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .when(danger, |d| d.bg(ta(DANGER, 0.9)).text_color(c(0xffffff)).hover(|d| d.bg(ta(DANGER, 1.))))
+                .when(!danger, |d| d.bg(white_a(0.12)).text_color(c(TEXT)).hover(|d| d.bg(white_a(0.18))))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(act.clone(), w, cx)
+                })
+                .child(text)
+        };
+        let mut tiles = Vec::with_capacity(items.len());
+        for (i, item) in items.iter().enumerate() {
             let group = SharedString::from(format!("ov-cap-{i}"));
             let picture = match &item.thumb {
                 Some(Some(image)) => crate::pic::img(gpui::ImageSource::Render(image.clone())).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
                 _ => div().absolute().inset_0().flex().items_center().justify_center().child(icon(if item.video { "icons/video.svg" } else { "icons/image.svg" }, 22., white_a(0.3))).into_any_element(),
             };
             let path = item.path.clone();
-            div()
+            // Deleted: the tile fades and folds away, closing the gap it leaves.
+            let gone = self.cap_leaving.iter().find(|l| l.0 == path).map_or(0., |l| ease(phase(l.1.elapsed().as_secs_f32(), 0., 0.22), 0.4, 0., 0.2, 1.));
+            let asking = self.cap_confirm.as_ref().filter(|c| c.0 == path).map(|c| ease(phase(c.1.elapsed().as_secs_f32(), 0., 0.18), 0.2, 1., 0.3, 1.));
+            moving |= gone > 0. && gone < 1. || asking.is_some_and(|k| k < 1.);
+            let prompt = asking.map(|k| {
+                let question = if item.video { t::overlay_delete_clip() } else { t::overlay_delete_shot() };
+                div()
+                    .id(("overlay-capture-ask", i))
+                    .absolute()
+                    .inset_0()
+                    .bg(ca(0, 0, 0, 0.74 * k))
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(
+                        gpui::zoom(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(8.))
+                                .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(question))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .gap(px(6.))
+                                        .child(button(SharedString::from(format!("ov-cap-keep-{i}")), t::dialog_cancel(), Act::Trash(None), false))
+                                        .child(button(SharedString::from(format!("ov-cap-delete-{i}")), t::msg_delete(), Act::TrashConfirm(path.clone()), true)),
+                                ),
+                        )
+                        .scale(0.9 + 0.1 * k)
+                        .opacity(k),
+                    )
+            });
+            let tile = div()
                 .id(("overlay-capture-item", i))
                 .group(group.clone())
                 .relative()
@@ -1224,19 +1365,59 @@ impl Overlay {
                             .child(icon("icons/play.svg", 11., c(TEXT))),
                     )
                 })
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(6.))
-                        .right(px(6.))
-                        .flex()
-                        .gap(px(6.))
-                        .opacity(0.)
-                        .group_hover(group, |d| d.opacity(1.))
-                        .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone()))))
-                        .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path))),
-                )
-        });
+                .when(asking.is_none() && gone == 0., |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(6.))
+                            .right(px(6.))
+                            .flex()
+                            .gap(px(5.))
+                            .opacity(0.)
+                            .group_hover(group.clone(), |d| d.opacity(1.))
+                            .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone())), false))
+                            .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(px(6.))
+                            .right(px(6.))
+                            .opacity(0.)
+                            .group_hover(group.clone(), |d| d.opacity(1.))
+                            .child(corner(SharedString::from(format!("ov-cap-trash-{i}")), "icons/trash.svg", t::msg_delete(), Act::Trash(Some(path.clone())), true)),
+                    )
+                })
+                // Its age, bottom right; the delete button takes the corner on hover.
+                .when(asking.is_none() && gone == 0. && !item.when.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .bottom(px(7.))
+                            .right(px(7.))
+                            .h(px(20.))
+                            .px(px(7.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .bg(ca(0, 0, 0, 0.62))
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(white_a(0.9))
+                            .group_hover(group, |d| d.opacity(0.))
+                            .child(item.when.clone()),
+                    )
+                })
+                .children(prompt);
+            tiles.push(if gone > 0. {
+                div().w(px(156. * (1. - gone))).mr(px(-10. * gone)).h(px(88.)).flex_shrink_0().overflow_hidden().opacity(1. - gone).child(tile).into_any_element()
+            } else {
+                tile.into_any_element()
+            });
+        }
+        if moving {
+            window.request_animation_frame();
+        }
         div()
             .flex()
             .flex_col()
@@ -1430,4 +1611,9 @@ fn pop(seen: &mut Option<(bool, std::time::Instant)>, open: bool, window: &mut W
         window.request_animation_frame();
     }
     Some((k, open))
+}
+
+/// A keyed ease toward on or off, `secs` long.
+fn ease_to(key: String, on: bool, secs: f32) -> f32 {
+    crate::kit::ease(key.into(), if on { 1. } else { 0. }, secs, crate::kit::css_ease())
 }

@@ -19,6 +19,8 @@ pub struct Capture {
     at: SystemTime,
     /// `None` until read; then the picture, if the file has one.
     pub thumb: Option<Option<Arc<RenderImage>>>,
+    /// When it was taken, as its tile says it.
+    pub when: gpui::SharedString,
 }
 
 fn ext_of(path: &Path) -> String {
@@ -36,7 +38,7 @@ fn scan() -> Vec<Capture> {
             let kind = if video { crate::video::EXTENSIONS.contains(&ext.as_str()) } else { crate::formats::drawn(&ext) };
             let Ok(meta) = e.metadata() else { continue };
             if kind && meta.is_file() {
-                found.push(Capture { path, video, at: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), thumb: None });
+                found.push(Capture { path, video, at: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), thumb: None, when: Default::default() });
             }
         }
     }
@@ -52,6 +54,24 @@ fn thumb(path: &Path, video: bool) -> Option<Arc<RenderImage>> {
     }
     let bytes = std::fs::read(path).ok()?;
     crate::media::decode(&bytes, &ext_of(path), (TILE_PX, TILE_PX)).map(|(i, _, _)| Arc::new(i))
+}
+
+/// A capture's age on its tile: the time of day within a day, then days, weeks, months, years ago.
+fn when(at: SystemTime, now: SystemTime) -> gpui::SharedString {
+    use crate::t;
+    const DAY: u64 = 86_400;
+    let secs = now.duration_since(at).map_or(0, |d| d.as_secs());
+    let days = (secs / DAY) as i64;
+    match days {
+        0 => {
+            let ms = at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            crate::data::clock(ms).into()
+        }
+        1..7 => t::time_ago_days(days),
+        7..30 => t::time_ago_weeks(days / 7),
+        30..365 => t::time_ago_months(days / 30),
+        _ => t::time_ago_years(days / 365),
+    }
 }
 
 /// Where clips and screenshots go, as a person finds them: `Movies › Vector Clips`.
@@ -78,7 +98,9 @@ impl Overlay {
             let missing = this
                 .update(cx, |o, cx| {
                     let old = o.library.take().unwrap_or_default();
+                    let now = SystemTime::now();
                     for c in &mut found {
+                        c.when = when(c.at, now);
                         if let Some(was) = old.iter().find(|o| o.path == c.path) {
                             c.thumb = was.thumb.clone();
                         }
@@ -107,5 +129,22 @@ impl Overlay {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn a_capture_older_than_a_day_says_how_long_ago_in_the_unit_that_fits() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let ago = |days: u64| super::when(now - Duration::from_secs(days * 86_400 + 60), now).to_string();
+        assert_eq!(ago(1), "1 day ago");
+        assert_eq!(ago(6), "6 days ago");
+        assert_eq!(ago(14), "2 weeks ago");
+        assert_eq!(ago(65), "2 months ago");
+        assert_eq!(ago(400), "1 year ago");
+        assert!(!super::when(now - Duration::from_secs(3600), now).contains("ago"));
     }
 }

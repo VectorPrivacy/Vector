@@ -42,9 +42,10 @@ overlay-quality = Quality
 overlay-clips-where = Clips save to { $clips } · Screenshots to { $shots }
 overlay-library = Recent captures
 overlay-library-empty = Your clips and screenshots will show here.
-# $name is a file name.
-overlay-share-pick = Pick a chat to send { $name }
-overlay-share-here = Send here
+overlay-share-pick = Pick a chat to send it to
+overlay-delete-clip = Delete this clip?
+overlay-delete-shot = Delete this screenshot?
+overlay-delete-failed = Couldn’t delete that file
 overlay-background = Background
 overlay-game-opacity = Opacity
 overlay-premium-title = Full Premium Access

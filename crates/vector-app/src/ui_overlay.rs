@@ -234,9 +234,10 @@ impl VectorApp {
 
     /// A timeline act from an overlay row: the toolbar's own acts stay there, the rest reach
     /// the main window when the row is its open chat's.
-    pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
         match act {
+            T::Play(p) => self.play_link_in(msg, p, chat.to_string(), window.window_handle(), window.supports_native_views(), cx),
             T::ReactWith(emoji) => {
                 let url = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == msg)).and_then(|m| m.reactions.iter().find(|r| r.emoji == emoji).and_then(|r| r.emoji_url.clone()));
                 self.react_in(chat.to_string().into(), msg, emoji, url, cx);
@@ -245,6 +246,7 @@ impl VectorApp {
             T::Download(att) => self.start_download_in(chat.to_string().into(), msg, att, false, cx),
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
+            T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}
             // In the main window, so whatever the act leaves running outlives the game's.
             other @ T::CancelDownload(_) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             other if self.open.as_deref() == Some(chat) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
@@ -437,13 +439,12 @@ impl VectorApp {
                 .relative()
                 .size(px(40.))
                 .flex_shrink_0()
-                .rounded(px(if sel { 12. } else { 14. }))
-                .overflow_hidden()
                 .cursor_pointer()
-                .when(sel, |d| d.border_2().border_color(c(PRIMARY)))
                 .hover(|d| d.opacity(0.92))
                 .on_click(move |_, w, cx| on(Act::Space(key.clone()), w, cx))
-                .child(inner)
+                .child(div().size_full().rounded(px(if sel { 12. } else { 14. })).overflow_hidden().child(inner))
+                // Drawn over the picture, so the ring never shifts it.
+                .when(sel, |d| d.child(div().absolute().inset_0().rounded(px(12.)).border_2().border_color(c(PRIMARY))))
                 .child(pill(if sel { 24. } else if unread { 8. } else { 0. }))
                 .tooltip(crate::kit::tooltip(tip))
                 .into_any_element()
@@ -792,6 +793,41 @@ impl VectorApp {
         let Some(s) = &self.voice.session else { return false };
         let me = self.store.borrow().my_npub.clone();
         self.voice.tick_glow(&s.channel_id, &me, self.live)
+    }
+
+    /// What a reply bar shows of a message: its author's name, a one-line snippet and the
+    /// custom emoji that snippet draws.
+    pub(crate) fn overlay_reply_of(&self, chat: &str, id: &str) -> Option<(String, String, Vec<(String, String)>)> {
+        let store = self.store.borrow();
+        let m = store.chat(chat)?.messages.iter().find(|m| m.id == id)?;
+        let author = if m.mine { store.my_npub.clone() } else { m.npub.clone().unwrap_or_else(|| chat.to_string()) };
+        let tags = m.emoji_tags.iter().map(|t| (t.shortcode.clone(), crate::timeline::emoji_source(&store, &t.url))).collect();
+        let snippet = if !m.content.is_empty() {
+            store.resolve_mentions(&m.content, None)
+        } else if let Some(a) = m.attachments.first() {
+            crate::data::attachment_type(a).1.to_string()
+        } else {
+            String::new()
+        };
+        Some((store.name(&author), snippet, tags))
+    }
+
+    /// A game's overlay closed or went: the video it started over the game goes with it.
+    pub(crate) fn overlay_stop_inline(&mut self, msg: &str, cx: &mut Context<Self>) {
+        let mut media = self.media.borrow_mut();
+        if media.inline.as_ref().is_none_or(|i| i.msg != msg) {
+            return;
+        }
+        media.inline = None;
+        drop(media);
+        crate::miniapp::inline_close();
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// The message whose video is playing inline now, wherever.
+    pub(crate) fn overlay_inline_msg(&self) -> Option<String> {
+        self.media.borrow().inline.as_ref().map(|i| i.msg.clone())
     }
 
     pub(crate) fn overlay_name(&self, npub: &str) -> String {

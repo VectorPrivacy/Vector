@@ -159,14 +159,18 @@ pub enum Act {
     Replay(ReplayAct),
     /// Send a capture: pick the chat for it, or `None` to stop.
     Share(Option<std::path::PathBuf>),
-    ShareHere,
     Reveal(std::path::PathBuf),
     OpenFile(std::path::PathBuf),
+    /// Ask before deleting a capture (`None` stops asking), then delete it.
+    Trash(Option<std::path::PathBuf>),
+    TrashConfirm(std::path::PathBuf),
     /// The Background sliders: blur (`true`) or opacity moved to a value, then let go.
     Backdrop(bool, u8),
     BackdropSave,
     Lock(bool),
     Edit(bool),
+    /// On a narrow game, fold Edit layout's sheet down to its header, or open it again.
+    EditFold(bool),
     /// Save the layout for this game only, or for every game.
     Scope(bool),
     Show(Widget),
@@ -322,6 +326,10 @@ pub trait Host: 'static {
     }
     /// Blurs the game's page by `px` (0 clears it), easing there unless `instant`.
     fn backdrop(&self, _px: u8, _instant: bool) {}
+    /// Whether screenshots and replay frames see the [`Host::backdrop`] blur.
+    fn captures_backdrop(&self) -> bool {
+        true
+    }
 }
 
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
@@ -356,12 +364,19 @@ pub struct Overlay {
     pub(crate) lock_seen: Option<(bool, Instant)>,
     pub(crate) lock_open: bool,
     pub(crate) editing: bool,
+    /// How far Edit layout has eased in: its parts fade out after `editing` ends.
+    pub(crate) edit_k: f32,
+    pub(crate) edit_folded: bool,
     pub(crate) selected: Option<Widget>,
     /// The Chats tab: the space on its rail and the chat open in it.
     pub(crate) space: String,
     pub(crate) chat: Option<String>,
     pub(crate) picker: bool,
     pub(crate) replying: Option<String>,
+    /// The reply the composer's bar shows while it folds away.
+    pub(crate) reply_last: Option<String>,
+    /// The message whose video this overlay started over the game.
+    pub(crate) inline_here: Option<String>,
     /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
     pub(crate) hovered: Option<String>,
     pub(crate) react_for: Option<String>,
@@ -400,6 +415,9 @@ pub struct Overlay {
     pub(crate) library_fresh: bool,
     /// A capture on its way to a chat, waiting for one to be picked.
     pub(crate) sharing: Option<std::path::PathBuf>,
+    /// The capture whose delete is being asked about, and deleted ones folding away, from when.
+    pub(crate) cap_confirm: Option<(std::path::PathBuf, Instant)>,
+    pub(crate) cap_leaving: Vec<(std::path::PathBuf, Instant)>,
     /// The background while a slider moves it, saved when it's let go.
     pub(crate) bg_live: Option<layout::Backdrop>,
     pub(crate) bg_drag: Rc<std::cell::Cell<Option<bool>>>,
@@ -437,6 +455,7 @@ impl Overlay {
                 if o.emoji_open {
                     lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
                 }
+                o.stop_inline(cx);
             }));
         }
         let me = cx.entity().downgrade();
@@ -456,9 +475,13 @@ impl Overlay {
             lock_seen: None,
             lock_open: false,
             editing: false,
+            edit_k: 0.,
+            edit_folded: false,
             selected: None,
             picker: false,
             replying: None,
+            reply_last: None,
+            inline_here: None,
             hovered: None,
             react_for: None,
             react_at: None,
@@ -487,6 +510,8 @@ impl Overlay {
             library: None,
             library_fresh: false,
             sharing: None,
+            cap_confirm: None,
+            cap_leaving: Vec::new(),
             bg_live: None,
             bg_drag: Rc::default(),
             bg_sent: std::cell::Cell::new(None),
@@ -532,6 +557,8 @@ impl Overlay {
             self.selected = None;
             self.drag = None;
             self.sharing = None;
+            self.cap_confirm = None;
+            self.stop_inline(cx);
             self.close_picker(window, cx);
         } else if self.fields.is_empty() {
             self.wire_composer(window, cx);
@@ -665,10 +692,8 @@ impl Overlay {
                     }));
                 }
             }
-            Act::Space(s) => {
-                self.space = s;
-                self.picker = false;
-            }
+            // The switcher stays up: the space's chats are what gets picked next.
+            Act::Space(s) => self.space = s,
             Act::Folder(id) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_toggle_folder(id, cx));
@@ -755,8 +780,10 @@ impl Overlay {
             Act::Edit(on) => {
                 self.lock_open = false;
                 self.editing = on;
+                self.edit_folded = false;
                 self.selected = None;
             }
+            Act::EditFold(folded) => self.edit_folded = folded,
             Act::Scope(own) => {
                 let mut s = saved.borrow_mut();
                 let current = s.layout_for(&self.game.app_id).clone();
@@ -793,19 +820,11 @@ impl Overlay {
                 self.sharing = file;
                 if self.sharing.is_some() {
                     self.act(Act::Tab(Tab::Chats), window, cx);
-                    self.picker = true;
-                }
-            }
-            Act::ShareHere => {
-                if let Some(file) = self.sharing.take()
-                    && self.chat.is_some()
-                {
-                    self.picker = false;
-                    self.stage_file(file, window, cx);
-                    window.focus(&self.composer.focus_handle(cx), cx);
                 }
             }
             Act::Reveal(file) => cx.reveal_path(&file),
+            Act::Trash(file) => self.cap_confirm = file.map(|f| (f, Instant::now())),
+            Act::TrashConfirm(file) => self.trash(file, cx),
             Act::Backdrop(blur, v) => {
                 let mut b = self.backdrop();
                 if blur {
@@ -904,13 +923,58 @@ impl Overlay {
         self.update_layout(|l| l.set(w, cfg));
     }
 
+    /// A video started over the game stops when the overlay shuts: nothing would show it.
+    fn stop_inline(&mut self, cx: &mut App) {
+        let Some(msg) = self.inline_here.take() else { return };
+        if let Some(app) = app().and_then(|a| a.upgrade()) {
+            app.update(cx, |a, cx| a.overlay_stop_inline(&msg, cx));
+        }
+    }
+
+    /// Deletes a capture: its tile folds away, and nothing goes on pointing at the file.
+    fn trash(&mut self, file: std::path::PathBuf, cx: &mut Context<Self>) {
+        self.cap_confirm = None;
+        self.cap_leaving.push((file.clone(), Instant::now()));
+        if self.sharing.as_ref() == Some(&file) {
+            self.sharing = None;
+        }
+        for t in self.toasts.iter_mut().filter(|t| t.file.as_ref() == Some(&file)) {
+            t.file = None;
+        }
+        cx.spawn(async move |this, cx| {
+            let removed = cx.background_executor().spawn({
+                let file = file.clone();
+                async move { std::fs::remove_file(&file) }
+            });
+            let (removed, _) = futures::join!(removed, cx.background_executor().timer(std::time::Duration::from_millis(240)));
+            this.update(cx, |o, cx| {
+                o.cap_leaving.retain(|l| l.0 != file);
+                match removed {
+                    Ok(()) => {
+                        if let Some(l) = o.library.as_mut() {
+                            l.retain(|c| c.path != file);
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("[overlay] delete {}: {e}", file.display());
+                        let title = crate::t::overlay_delete_failed();
+                        o.push_toast(Toast { key: toast_key(), npub: None, title, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn shot(&mut self, cx: &mut Context<Self>) {
         let Some(host) = self.host.clone() else { return };
         self.flash_at = Some(Instant::now());
         cx.notify();
         let me = cx.entity().downgrade();
         // The blur is the overlay's, not the game's: the shot is taken without it.
-        let unblur = self.bg_sent.get().is_some_and(|b| b > 0);
+        let unblur = host.captures_backdrop() && self.bg_sent.get().is_some_and(|b| b > 0);
         if unblur {
             host.backdrop(0, true);
             self.bg_sent.set(Some(0));
@@ -932,7 +996,9 @@ impl Overlay {
             });
             let path = rx.await.ok().flatten();
             me.update(cx, |o, cx| {
-                o.bg_sent.set(None);
+                if unblur {
+                    o.bg_sent.set(None);
+                }
                 let (title, body) = match &path {
                     Some(p) => (crate::t::overlay_shot_saved(), SharedString::from(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
                     None => (crate::t::overlay_shot_failed(), SharedString::default()),
@@ -971,6 +1037,11 @@ impl Overlay {
             _ => 1.,
         };
         (t, self.open)
+    }
+
+    /// Edit layout shows, coming or going.
+    pub(crate) fn staging(&self) -> bool {
+        self.editing || self.edit_k > 0.
     }
 
     /// Mid-close: the hub still draws, fading.
@@ -1024,8 +1095,22 @@ impl Render for Overlay {
         if t < 1. {
             window.request_animation_frame();
         }
-        let hub = (!self.editing && (open || t < 1.)).then(|| self.hub(tier, &on, window, cx));
+        self.edit_k = crate::kit::ease(
+            format!("ov-edit:{}", self.game.label).into(),
+            if self.editing { 1. } else { 0. },
+            if self.editing { 0.26 } else { 0.18 },
+            crate::kit::css_ease(),
+        );
+        let k = self.edit_k;
+        let hub = (k < 1. && (open || t < 1.)).then(|| self.hub(tier, &on, window, cx));
+        let hub = hub.map(|h| if k > 0. { gpui::zoom(h).scale(1. - 0.03 * k).opacity(1. - k).into_any_element() } else { h });
         let hud = self.hud(tier, &on, window, cx);
+        // Editing, the hub fades out beneath the editor; leaving, it returns over it.
+        let (under, over) = if self.editing { (hub, Some(hud)) } else { (Some(hud), hub) };
+        // The app's shared parts (tiles, rows, chips) ask for frames through the easing flag.
+        if crate::kit::easing() {
+            window.request_animation_frame();
+        }
         let toggle = on.clone();
         div()
             .id("game-overlay-root")
@@ -1045,8 +1130,9 @@ impl Render for Overlay {
             .absolute()
             .inset_0()
             .size_full()
-            .children(Some(hud))
-            .children(hub)
+            .children(under)
+            .children(over)
+            .child(crate::kit::pump_all())
             .into_any_element()
     }
 }

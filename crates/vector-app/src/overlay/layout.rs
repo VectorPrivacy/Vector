@@ -281,7 +281,12 @@ pub fn arrange(layout: &Layout, sizes: &[(Widget, (f32, f32))], area: (f32, f32)
             },
         }
     }
+    let mut taken: Vec<(f32, f32, f32, f32)> = out.iter().map(|&(w, (x, y))| {
+        let size = sizes.iter().find(|s| s.0 == w).map_or((0., 0.), |s| s.1);
+        (x, y, size.0, size.1)
+    }).collect();
     for (spot, group) in by_spot {
+        let start = out.len();
         let total = (
             group.iter().map(|(_, s)| s.0).fold(0f32, f32::max),
             group.iter().map(|(_, s)| s.1).sum::<f32>() + GAP * (group.len() - 1) as f32,
@@ -308,8 +313,35 @@ pub fn arrange(layout: &Layout, sizes: &[(Widget, (f32, f32))], area: (f32, f32)
                 y -= GAP;
             }
         }
+        // On a narrow game the spots of one edge meet: a stack that would land on another
+        // steps past it, away from its own edge, rather than draw over it.
+        let rect = |from: usize| {
+            let mut r = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+            for &(w, (x, y)) in &out[from..] {
+                let size = sizes.iter().find(|s| s.0 == w).map_or((0., 0.), |s| s.1);
+                r = (r.0.min(x), r.1.min(y), r.2.max(x + size.0), r.3.max(y + size.1));
+            }
+            (r.0, r.1, r.2 - r.0, r.3 - r.1)
+        };
+        let mut mine = rect(start);
+        for _ in 0..taken.len() {
+            let Some(hit) = taken.iter().find(|o| overlaps(**o, mine)) else { break };
+            let dy = if down { hit.1 + hit.3 + GAP - mine.1 } else { hit.1 - GAP - (mine.1 + mine.3) };
+            if mine.1 + dy < 0. || mine.1 + mine.3 + dy > area.1 {
+                break;
+            }
+            for (_, (_, y)) in &mut out[start..] {
+                *y += dy;
+            }
+            mine.1 += dy;
+        }
+        taken.push(mine);
     }
     out
+}
+
+fn overlaps(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
+    a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -541,6 +573,35 @@ mod tests {
         assert_eq!(roster.1 + 120., AREA.1 - MARGIN, "the first sits on the edge");
         assert_eq!(toast.1 + 80. + GAP, roster.1, "the next stacks above it");
         assert_eq!(roster.0 + 180., AREA.0 - MARGIN, "right-aligned on a right corner");
+    }
+
+    #[test]
+    fn on_a_narrow_game_one_edges_stacks_step_past_each_other() {
+        let mut l = Layout::default();
+        for (w, spot) in [(Widget::Roster, Spot::TOP_LEFT), (Widget::Toasts, Spot::TOP_RIGHT)] {
+            let mut c = l.get(w);
+            c.place = Place::Spot(spot);
+            l.set(w, c);
+        }
+        let sizes = [(Widget::Roster, (200., 120.)), (Widget::Toasts, (300., 70.))];
+        let at = |placed: &[(Widget, (f32, f32))], w: Widget| placed.iter().find(|p| p.0 == w).unwrap().1;
+        let wide = arrange(&l, &sizes, AREA);
+        assert_eq!(at(&wide, Widget::Toasts).1, MARGIN, "room enough: both keep the top");
+        let phone = arrange(&l, &sizes, (420., 860.));
+        let (roster, toast) = (at(&phone, Widget::Roster), at(&phone, Widget::Toasts));
+        assert_eq!(roster, (MARGIN, MARGIN));
+        assert_eq!(toast.1, MARGIN + 120. + GAP, "the second stack steps below the first");
+        assert_eq!(toast.0 + 300., 420. - MARGIN, "and keeps its own side");
+
+        for w in [Widget::Roster, Widget::Toasts] {
+            let mut c = l.get(w);
+            c.place = Place::Spot(if w == Widget::Roster { Spot::BOTTOM_LEFT } else { Spot::BOTTOM_RIGHT });
+            l.set(w, c);
+        }
+        let phone = arrange(&l, &sizes, (420., 860.));
+        let (roster, toast) = (at(&phone, Widget::Roster), at(&phone, Widget::Toasts));
+        assert_eq!(roster.1 + 120., 860. - MARGIN);
+        assert_eq!(toast.1 + 70. + GAP, roster.1, "on the bottom edge it steps up");
     }
 
     #[test]
