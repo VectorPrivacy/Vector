@@ -218,6 +218,8 @@ pub struct Hub {
     pub scroll: ScrollHandle,
     pub sheet_scroll: ScrollHandle,
     pub slim: bool,
+    /// The window space below the open menu's button, measured as it paints, so a long menu scrolls.
+    pub menu_room: std::rc::Rc<std::cell::Cell<f32>>,
     pub now: u64,
     /// The names of Communities this account is in, as the rail lists them.
     pub mine: HashSet<String>,
@@ -262,6 +264,7 @@ impl Hub {
             scroll: ScrollHandle::new(),
             sheet_scroll: ScrollHandle::new(),
             slim: false,
+            menu_room: std::rc::Rc::new(std::cell::Cell::new(f32::MAX)),
             now,
             mine: HashSet::new(),
             mine_names: HashSet::new(),
@@ -996,6 +999,8 @@ fn menu_panel(h: &Hub, menu: Menu, on: &OnAct) -> AnyElement {
             Menu::Sort => 280.,
             Menu::Categories => 260.,
         }))
+        .max_h(px((h.menu_room.get() - 42. - 12.).max(140.)))
+        .overflow_y_scroll()
         .p(px(6.))
         .rounded(px(12.))
         .bg(c(0x121212))
@@ -1057,7 +1062,17 @@ fn toolbar(h: &Hub, on: &OnAct) -> AnyElement {
             .child(label)
     };
     let menu_at = |menu: Menu, el: gpui::Stateful<gpui::Div>| {
-        div().relative().child(el).when(h.menu == Some(menu), |d| d.child(menu_panel(h, menu, on)))
+        // Measured on every paint, so the room is known before a click opens the menu.
+        let room = h.menu_room.clone();
+        div()
+            .relative()
+            .child(el)
+            .child(
+                gpui::canvas(move |b, window, _| room.set(f32::from(window.viewport_size().height - b.bottom())), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .when(h.menu == Some(menu), |d| d.child(menu_panel(h, menu, on)))
     };
     let size_value = if h.size == Size::Any { t::hub_size_any() } else { h.size.label() };
     let cat_value: SharedString = if h.cats.is_empty() { t::hub_categories_all() } else { h.cats.len().to_string().into() };
