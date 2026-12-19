@@ -201,6 +201,11 @@ pub struct Hub {
     pub pages: HashMap<&'static str, usize>,
     pub shown: usize,
     pub wash: HashMap<u64, Hsla>,
+    /// Each opened page's banner: its icon as a soft blur, small and stretched by the GPU.
+    pub banners: HashMap<u64, std::sync::Arc<gpui::RenderImage>>,
+    pub banner_pending: HashSet<u64>,
+    /// Each opened page's More like this, worked out once per list.
+    pub similar: HashMap<u64, Vec<u64>>,
     /// Listings joined from here this session, before the Community list catches up.
     pub joined_here: HashSet<u64>,
     pub joining: Option<u64>,
@@ -243,6 +248,9 @@ impl Hub {
             pages: HashMap::new(),
             shown: SHOWN_STEP,
             wash: HashMap::new(),
+            banners: HashMap::new(),
+            banner_pending: HashSet::new(),
+            similar: HashMap::new(),
             joined_here: HashSet::new(),
             joining: None,
             turn: 0,
@@ -368,6 +376,50 @@ impl Hub {
     pub fn spot_due(&self) -> bool {
         !self.spot_hold && self.details.is_none() && self.menu.is_none() && self.spot_turned.elapsed().as_secs() >= SPOT_SECS
     }
+}
+
+/// Up to three listings like `id`: shared words weighted by how rare they are across the Hub,
+/// or a specific category in common. Fewer, or none, rather than unrelated ones.
+pub fn similar_to(list: &[Listing], id: u64) -> Vec<u64> {
+    // i18n-exempt: words every listing's blurb leans on, which say nothing about its subject
+    const FILLER: &[&str] = &["the", "and", "for", "you", "your", "with", "about", "this", "that", "are", "our", "all", "from", "who", "where", "what", "when", "join", "here", "into", "more", "like", "just", "chat", "talk", "come", "welcome", "community", "communities", "group", "vector", "nostr", "people", "anyone", "everything", "things", "share", "discuss", "discussion", "place", "space", "https", "http", "www", "github", "com", "love", "such", "those", "these", "them", "they", "their", "have", "will", "please", "rules", "spam", "advertising", "allowed", "posting", "content", "good"];
+    let words = |l: &Listing| -> HashSet<String> {
+        format!("{} {}", l.name, l.description)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 4)
+            .map(str::to_lowercase)
+            .filter(|w| !FILLER.contains(&w.as_str()))
+            .collect()
+    };
+    let Some(me) = list.iter().find(|l| l.id == id) else { return Vec::new() };
+    let all: Vec<(&Listing, HashSet<String>)> = list.iter().map(|l| (l, words(l))).collect();
+    let n = all.len() as f32;
+    let mut df: HashMap<&str, usize> = HashMap::new();
+    for (_, ws) in &all {
+        for w in ws {
+            *df.entry(w.as_str()).or_insert(0) += 1;
+        }
+    }
+    let mine = words(me);
+    let broad = me.category == GENERAL || me.category == OTHER;
+    let mut scored: Vec<(f32, &Listing)> = all
+        .iter()
+        .filter(|(l, _)| l.id != id)
+        .map(|(l, ws)| {
+            let shared: f32 = mine
+                .intersection(ws)
+                .filter_map(|w| df.get(w.as_str()))
+                .filter(|d| (**d as f32) <= n / 4.)
+                .map(|d| (n / *d as f32).ln())
+                .sum();
+            let kin = l.category == me.category && !broad;
+            (shared + if kin { 2. } else { 0. }, kin || shared >= 4., *l)
+        })
+        .filter(|(_, close, _)| *close)
+        .map(|(s, _, l)| (s, l))
+        .collect();
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.members().cmp(&a.1.members())));
+    scored.into_iter().take(3).map(|(_, l)| l.id).collect()
 }
 
 // ---- pieces ----
@@ -1306,10 +1358,17 @@ fn primary(h: &Hub, l: &Listing, on: &OnAct, tall: f32) -> gpui::Stateful<gpui::
 fn banner(h: &Hub, l: &Listing, width: f32, tall: f32) -> gpui::Div {
     let wash = h.wash.get(&l.id).copied().unwrap_or(c(0x2a2a2a));
     let base = div().absolute().inset_0().overflow_hidden();
-    let art = match l.icon.clone() {
-        Some(p) => base
-            .child(img(p).absolute().left(px(-50.)).top(px(-50.)).w(px(width + 100.)).h(px(tall + 100.)).object_fit(ObjectFit::Cover).opacity(0.65))
-            .child(div().absolute().inset_0().bg(ca(0, 0, 0, 0.05)).backdrop_blur_once(px(36.))),
+    let art = match h.banners.get(&l.id).cloned() {
+        Some(blur) => base.child(
+            img(gpui::ImageSource::Render(blur))
+                .absolute()
+                .left(px(-40.))
+                .top(px(-40.))
+                .w(px(width + 80.))
+                .h(px(tall + 80.))
+                .object_fit(ObjectFit::Cover)
+                .with_animation(SharedString::from(format!("hub-banner-{}", l.id)), gpui::Animation::new(std::time::Duration::from_millis(220)), |d, t| d.opacity(0.7 * t)),
+        ),
         None => base.bg(gpui::linear_gradient(180., gpui::linear_color_stop(wash.opacity(0.75), 0.), gpui::linear_color_stop(c(BG), 1.))),
     };
     div()
@@ -1342,20 +1401,16 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
     let slim = h.slim;
     let since = crate::dates::at_secs(l.created_at as i64).map(|d| d.format("%b %Y").to_string()).unwrap_or_default();
     let (tag, tint) = (category_label(&l.category), category_tint(&l.category));
-    let similar: Vec<&Listing> = {
-        let mut v: Vec<&Listing> = h.listings.iter().filter(|o| o.id != id && o.category == l.category).take(3).collect();
-        if v.len() < 3 {
-            v.extend(h.listings.iter().filter(|o| o.id != id && o.category != l.category).take(3 - v.len()));
-        }
-        v
-    };
+    let similar: Vec<&Listing> = h.similar.get(&id).into_iter().flatten().filter_map(|o| h.listing(*o)).collect();
+    let similar_empty = similar.is_empty();
+    let similar_w = ((if slim { width } else { 600f32.min(width - 40.) }) - if slim { 40. } else { 64. } - 20.) / 3.;
     let mut more = div().flex().gap(px(10.));
     for o in similar {
         let oid = o.id;
         more = more.child(
             div()
                 .id(SharedString::from(format!("hub-similar-{oid}")))
-                .flex_1()
+                .w(px(similar_w))
                 .min_w_0()
                 .p(px(10.))
                 .rounded(px(13.))
@@ -1409,11 +1464,13 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct) -> An
                     .child(square("hub-page-copy", "copy", 46.).tip(t::hub_copy_link()).on_click(click(on, move || Act::Copy(id)))),
             )
         })
-        .child(div().mb(px(8.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(0x7d7d7d)).child(crate::kit::spaced(t::hub_more_like().to_uppercase(), 12. * 0.09)))
-        .child(more);
+        .when(!similar_empty, |d| {
+            d.child(div().mb(px(8.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(c(0x7d7d7d)).child(crate::kit::spaced(t::hub_more_like().to_uppercase(), 12. * 0.09)))
+                .child(more)
+        });
     let close = round("hub-page-close", if slim { "chevron-left" } else { "x" }, t::hub_close()).on_click(click(on, || Act::CloseDetails));
     let close = if slim { close.left(px(16.)) } else { close.right(px(16.)) };
-    let share = round("hub-page-share", "share", t::hub_share()).on_click(click(on, move || Act::Share(id)));
+    let share = round("hub-page-share", "share-up", t::hub_share()).on_click(click(on, move || Act::Share(id)));
     let share = if slim { share.right(px(16.)) } else { share.right(px(60.)) };
     let pinned = slim.then(|| {
         div()
@@ -1603,6 +1660,22 @@ mod tests {
             let held = Size::ALL[1..].iter().filter(|s| s.holds(n)).count();
             assert_eq!(held, 1, "{n} members sits in exactly one bucket");
         }
+    }
+
+    #[test]
+    fn more_like_this_never_pads_with_strangers() {
+        let l = |id, name: &str, desc: &str, cat: &str| Listing { id, name: name.into(), description: desc.into(), category: cat.into(), ..Default::default() };
+        let mut list: Vec<Listing> = (10..20).map(|i| l(i, "Filler", "Chat on Vector", "General")).collect();
+        list.extend([
+            l(1, "Italiani", "Comunità italiana su Vector", "Local & Regional"),
+            l(2, "Roma", "Romans on Vector", "Local & Regional"),
+            l(3, "FOSS Apps", "Favourite FOSS apps for Linux", "Privacy & Security"),
+            l(4, "Linux FOSS", "FOSS desktops and Linux", "Technology"),
+            l(5, "Vector Community", "The Official Vector Privacy Community", "General"),
+        ]);
+        assert_eq!(similar_to(&list, 1), vec![2]);
+        assert_eq!(similar_to(&list, 3), vec![4]);
+        assert!(similar_to(&list, 5).is_empty());
     }
 
     #[test]

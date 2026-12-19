@@ -161,6 +161,9 @@ impl VectorApp {
 
     /// A new list: fetch missing icons, read their colours, and check descriptions' languages.
     fn hub_after_list(&mut self, cx: &mut Context<Self>) {
+        if let Some(h) = self.hub.as_mut() {
+            h.similar.clear();
+        }
         self.hub_icons(cx);
         self.hub_washes(cx);
         self.hub_text_watch(cx);
@@ -486,6 +489,28 @@ impl VectorApp {
             h.slim = slim;
             h.search.update(cx, |s, cx| s.set_look(search_look(slim), cx));
         }
+        if let Some((id, path)) = h.details.and_then(|id| h.listing(id)).and_then(|l| Some((l.id, l.icon.clone()?)))
+            && !h.banners.contains_key(&id)
+            && h.banner_pending.insert(id)
+        {
+            let task = cx.background_executor().spawn(async move { banner_blur(&path) });
+            cx.spawn(async move |this, cx| {
+                let got = task.await;
+                this.update(cx, |app, cx| {
+                    if let (Some(h), Some(img)) = (app.hub.as_mut(), got) {
+                        h.banners.insert(id, std::sync::Arc::new(img));
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+        let h = self.hub.as_mut()?;
+        if let Some(id) = h.details.filter(|id| !h.similar.contains_key(id)) {
+            let ids = crate::hub::similar_to(&h.listings, id);
+            h.similar.insert(id, ids);
+        }
         let slides = h.slides().len();
         if slides > 1 && h.spot_due() && !h.welcome && !crate::motion::reduced() {
             h.spot = (h.spot + 1) % slides;
@@ -546,4 +571,22 @@ fn search_look(slim: bool) -> crate::composer::Look {
         placeholder: c(0x6f6f6f),
         ..crate::kit::field_look()
     }
+}
+
+/// An icon as a banner's blur: its ThumbHash, the low frequencies alone, evaluated at 64 px and
+/// lifted in saturation, so the GPU's stretch reads as a smooth wash.
+fn banner_blur(path: &std::path::Path) -> Option<gpui::RenderImage> {
+    let img = crate::media::decode_bounded(&crate::pic::read(path).ok()?)?;
+    let small = img.thumbnail(100, 100).into_rgba8();
+    let hash = fast_thumbhash::rgba_to_thumb_hash(small.width() as usize, small.height() as usize, small.as_raw());
+    let (w, h, mut px) = crate::thumbhash::decode_bgra(&hash, 64)?;
+    for p in px.chunks_exact_mut(4) {
+        let (a, b, c) = (p[0] as f32, p[1] as f32, p[2] as f32);
+        let grey = 0.114 * a + 0.587 * b + 0.299 * c;
+        for v in &mut p[..3] {
+            *v = (grey + (*v as f32 - grey) * 1.4).clamp(0., 255.) as u8;
+        }
+    }
+    let buf = image::RgbaImage::from_raw(w as u32, h as u32, px)?;
+    Some(gpui::RenderImage::new(vec![image::Frame::new(buf)]))
 }
