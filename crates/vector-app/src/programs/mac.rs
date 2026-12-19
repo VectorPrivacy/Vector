@@ -433,19 +433,48 @@ fn close(label: &str, cx: &mut App) {
     let _ = l.overlay.update(cx, |_, window, _| window.remove_window());
 }
 
-/// Main display height, to turn the window server's top-left frames into AppKit's bottom-left.
-fn main_height() -> f64 {
+/// The main display's height and every screen's frame, top-left origin like the window server's.
+fn screens() -> (f64, Vec<Frame>) {
     // SAFETY: AppKit on the main thread; the first screen is the one at the origin.
     unsafe {
         let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
         let n: usize = msg_send![screens, count];
-        if n == 0 {
-            return 0.;
-        }
-        let s: *mut AnyObject = msg_send![screens, objectAtIndex: 0usize];
-        let r: NSRect = msg_send![s, frame];
-        r.size.height
+        let rects: Vec<NSRect> = (0..n)
+            .map(|i| {
+                let s: *mut AnyObject = msg_send![screens, objectAtIndex: i];
+                msg_send![s, frame]
+            })
+            .collect();
+        let main = rects.first().map_or(0., |r| r.size.height);
+        let frames = rects.iter().map(|r| Frame { x: r.origin.x, y: main - r.origin.y - r.size.height, w: r.size.width, h: r.size.height }).collect();
+        (main, frames)
     }
+}
+
+/// A standard title bar's height on this macOS.
+fn title_height() -> f64 {
+    thread_local!(static H: Cell<Option<f64>> = const { Cell::new(None) });
+    H.with(|h| {
+        *h.get().get_or_insert_with(|| {
+            let inner = NSRect::new(NSPoint::new(0., 0.), NSSize::new(100., 100.));
+            const TITLED: usize = 1;
+            // SAFETY: a class method doing arithmetic on the rect passed.
+            let outer: NSRect = unsafe { msg_send![class!(NSWindow), frameRectForContentRect: inner, styleMask: TITLED] };
+            (outer.size.height - inner.size.height).max(0.)
+        })
+    })
+}
+
+/// The part of a game's window it draws in. The window server gives neither the style nor the
+/// content rect, so a window filling a screen (fullscreen, borderless) is taken whole and any other
+/// loses a standard title bar.
+fn content(f: Frame, screens: &[Frame]) -> Frame {
+    let fills = screens.iter().any(|s| (s.x - f.x).abs() < 1. && (s.y - f.y).abs() < 1. && (s.w - f.w).abs() < 1. && (s.h - f.h).abs() < 1.);
+    if fills {
+        return f;
+    }
+    let t = title_height().min(f.h);
+    Frame { y: f.y + t, h: f.h - t, ..f }
 }
 
 fn place(l: &Live, f: Frame) {
@@ -453,7 +482,9 @@ fn place(l: &Live, f: Frame) {
         return;
     }
     l.frame.set(Some(f));
-    let r = NSRect::new(NSPoint::new(f.x, main_height() - f.y - f.h), NSSize::new(f.w, f.h));
+    let (main, screens) = screens();
+    let c = content(f, &screens);
+    let r = NSRect::new(NSPoint::new(c.x, main - c.y - c.h), NSSize::new(c.w, c.h));
     // SAFETY: our own panel, on the main thread.
     unsafe {
         let _: () = msg_send![l.panel as *mut AnyObject, setFrame: r, display: Bool::YES];
@@ -681,6 +712,17 @@ impl Host for ProgramHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_filling_a_screen_keeps_its_frame_and_others_lose_the_title_bar() {
+        let screen = Frame { x: 0., y: 0., w: 1512., h: 982. };
+        assert_eq!(content(screen, &[screen]), screen);
+        let windowed = Frame { x: 0., y: 33., w: 1512., h: 886. };
+        let c = content(windowed, &[screen]);
+        let t = title_height();
+        assert!(t > 0.);
+        assert_eq!(c, Frame { x: 0., y: 33. + t, w: 1512., h: 886. - t });
+    }
 
     #[test]
     fn a_bundle_owns_the_executables_inside_it() {
