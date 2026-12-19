@@ -180,6 +180,7 @@ mod popout;
 mod soundcloud;
 mod preview;
 mod profile;
+mod programs;
 mod qr;
 mod recorder;
 mod roles;

@@ -31,18 +31,20 @@ pub fn changed() {
 /// Matches the overlays to the games open now.
 pub fn sync(cx: &mut App) {
     let games = crate::miniapp::presence::overlays();
+    let programs = crate::programs::sync(&games, cx);
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     let live = crate::miniapp::overlay::sync(games, cx);
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let live = {
-        let _ = (games, cx);
+        let _ = games;
         false
     };
-    crate::backend::notify::set_game_overlay(live);
+    crate::backend::notify::set_game_overlay(live || programs);
 }
 
 /// The summon shortcut changed.
 pub fn rebind() {
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     crate::miniapp::overlay::rebind();
+    crate::programs::rebind();
 }

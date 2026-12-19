@@ -35,7 +35,8 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOTOWNER, GetAncestor, GetClientRect, GetForegroundWindow, IsIconic, IsWindow, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    GA_ROOTOWNER, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowDisplayAffinity, IsIconic, IsWindow, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE, WINDOW_DISPLAY_AFFINITY,
 };
 use windows::core::{HSTRING, IInspectable, Interface, Ref};
 
@@ -93,7 +94,7 @@ pub fn start(page: isize, overlay: isize, replay: Arc<Replay>) -> Option<Capture
                 let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
                 match source {
                     Source::Window => window(page, &replay, &stop),
-                    Source::Screen => screen(page, &replay, &stop),
+                    Source::Screen => screen(page, overlay, &replay, &stop),
                 }
                 if com {
                     // SAFETY: balances the initialisation above.
@@ -362,13 +363,17 @@ impl Readback {
 
     /// The last copy, into one of `replay`'s spare buffers.
     unsafe fn read(&self, ctx: &ID3D11DeviceContext, replay: &Replay) -> Option<(Vec<u8>, usize, usize)> {
+        unsafe { self.read_into(ctx, |n| replay.buffer(n)) }
+    }
+
+    unsafe fn read_into(&self, ctx: &ID3D11DeviceContext, buffer: impl FnOnce(usize) -> Vec<u8>) -> Option<(Vec<u8>, usize, usize)> {
         unsafe {
             let st = self.staging.as_ref()?;
             let (w, h) = (self.size.0 as usize, self.size.1 as usize);
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
             ctx.Map(st, 0, D3D11_MAP_READ, 0, Some(&mut m)).ok()?;
             let row = w * 4;
-            let mut out = replay.buffer(row * h);
+            let mut out = buffer(row * h);
             for y in 0..h {
                 std::ptr::copy_nonoverlapping((m.pData as *const u8).add(y * m.RowPitch as usize), out.as_mut_ptr().add(y * row), row);
             }
@@ -516,17 +521,117 @@ impl Duplication {
     }
 }
 
-/// Whether the game, or a window it owns such as its overlay, is the one in front.
-fn in_front(page: HWND) -> bool {
+/// One picture of game window `page`'s client area as tight BGRA rows, with `overlay` kept out.
+pub fn grab(page: isize, overlay: isize) -> Option<(Vec<u8>, usize, usize)> {
+    let (hwnd, ov) = (HWND(page as *mut _), HWND(overlay as *mut _));
+    let area = client(hwnd)?;
+    let mut was = 0u32;
+    // SAFETY: the overlay is this process's own window; its affinity is put back below.
+    unsafe {
+        let _ = GetWindowDisplayAffinity(ov, &mut was);
+        let _ = SetWindowDisplayAffinity(ov, WDA_EXCLUDEFROMCAPTURE);
+    }
+    // SAFETY: balanced below on this thread.
+    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+    let shot = duplicated(hwnd, area).or_else(|| gdi(area));
+    // SAFETY: as above.
+    unsafe {
+        if com {
+            CoUninitialize();
+        }
+        let _ = SetWindowDisplayAffinity(ov, WINDOW_DISPLAY_AFFINITY(was));
+    }
+    shot
+}
+
+/// Through Desktop Duplication: a few fresh frames in, so the overlay's exclusion has landed.
+fn duplicated(hwnd: HWND, area: RECT) -> Option<(Vec<u8>, usize, usize)> {
+    // SAFETY: the duplication and its device are this function's; each frame is released before the next.
+    unsafe {
+        let d = Duplication::open(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))?;
+        let b = crop(area, d.origin, d.size)?;
+        let mut read = Readback::default();
+        let (mut copied, mut fresh, mut idle) = (false, 0, 0);
+        let until = std::time::Instant::now() + Duration::from_millis(700);
+        while std::time::Instant::now() < until && fresh < 3 && idle < 2 {
+            let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
+            let mut res: Option<IDXGIResource> = None;
+            match d.dup.AcquireNextFrame(120, &mut info, &mut res) {
+                Ok(()) => {}
+                Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
+                    idle += usize::from(copied);
+                    continue;
+                }
+                Err(_) => return None,
+            }
+            if let Some(tex) = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok())
+                && (info.LastPresentTime != 0 || !copied)
+                && read.copy(&d.dev, &d.ctx, &tex, b)
+            {
+                copied = true;
+                fresh += 1;
+            }
+            drop(res);
+            let _ = d.dup.ReleaseFrame();
+        }
+        if !copied {
+            return None;
+        }
+        read.read_into(&d.ctx, |n| vec![0; n])
+    }
+}
+
+/// Through GDI, where duplication is busy or refused: slower, and blind to exclusive fullscreen.
+fn gdi(area: RECT) -> Option<(Vec<u8>, usize, usize)> {
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
+        ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let (w, h) = (area.right - area.left, area.bottom - area.top);
+    if w < 16 || h < 16 {
+        return None;
+    }
+    // SAFETY: every GDI object made here is selected out and deleted before returning.
+    unsafe {
+        let screen = GetDC(None);
+        let mem = CreateCompatibleDC(Some(screen));
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+            ..Default::default()
+        };
+        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+        let out = match CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            Ok(bmp) if !bits.is_null() => {
+                let old = SelectObject(mem, bmp.into());
+                let ok = BitBlt(mem, 0, 0, w, h, Some(screen), area.left, area.top, SRCCOPY | CAPTUREBLT).is_ok();
+                let px = ok.then(|| {
+                    let mut v = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize).to_vec();
+                    v.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+                    (v, w as usize, h as usize)
+                });
+                SelectObject(mem, old);
+                let _ = DeleteObject(bmp.into());
+                px
+            }
+            _ => None,
+        };
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        out
+    }
+}
+
+/// Whether the game, its overlay or a window the game owns is the one in front.
+fn in_front(page: HWND, overlay: HWND) -> bool {
     // SAFETY: reads of window state.
     unsafe {
         let fg = GetForegroundWindow();
-        !IsIconic(page).as_bool() && (fg == page || GetAncestor(fg, GA_ROOTOWNER) == page)
+        !IsIconic(page).as_bool() && (fg == page || fg == overlay || GetAncestor(fg, GA_ROOTOWNER) == page)
     }
 }
 
 /// Screen duplication: pictures of the game's area, taken here until `stop`.
-fn screen(page: isize, replay: &Replay, stop: &AtomicBool) {
+fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
     let hwnd = HWND(page as *mut _);
     let mut dup: Option<Duplication> = None;
     let mut read = Readback::default();
@@ -561,7 +666,7 @@ fn screen(page: isize, replay: &Replay, stop: &AtomicBool) {
             let mut copied = false;
             if info.LastPresentTime != 0
                 && replay.wants()
-                && in_front(hwnd)
+                && in_front(hwnd, HWND(overlay as *mut _))
                 && let Some(tex) = &tex
                 && let Some(b) = client(hwnd).and_then(|c| crop(c, d.origin, d.size))
             {

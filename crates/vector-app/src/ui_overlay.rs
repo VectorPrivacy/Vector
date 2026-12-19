@@ -49,6 +49,7 @@ impl VectorApp {
         crate::overlay::set_app(cx.entity().downgrade());
         MAIN.with(|m| m.set(Some(window.window_handle())));
         crate::overlay::host::start(cx);
+        crate::programs::start(cx);
     }
 
     pub(crate) fn store_ref(&self) -> std::cell::Ref<'_, Store> {

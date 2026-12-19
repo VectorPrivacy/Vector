@@ -32,7 +32,7 @@ pub mod overlay;
 pub mod overlay;
 
 #[cfg(windows)]
-mod capture_win;
+pub(crate) mod capture_win;
 
 #[cfg(target_os = "macos")]
 mod pointer_lock;

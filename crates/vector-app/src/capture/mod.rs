@@ -64,7 +64,7 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
         held.secs = cfg.secs;
     });
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
-    crate::miniapp::overlay::replay(label, cfg.on.then(|| spec(cfg)));
+    host_replay(label, cfg.on.then(|| spec(cfg)));
 }
 
 /// The page script that hears a game's own audio for its replay, where clips carry sound.
@@ -136,15 +136,34 @@ pub fn held(label: &str) -> Option<Duration> {
 pub fn stop(label: &str) {
     if RECORDING.with(|r| r.borrow_mut().remove(label).is_some()) {
         #[cfg(any(target_os = "linux", target_os = "macos", windows))]
-        crate::miniapp::overlay::replay(label, None);
+        host_replay(label, None);
     }
+}
+
+/// The replay of a Mini App window or, on Windows, a program.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn host_replay(label: &str, spec: Option<replay::Spec>) {
+    #[cfg(windows)]
+    if crate::programs::is_program(label) {
+        return crate::programs::replay(label, spec);
+    }
+    crate::miniapp::overlay::replay(label, spec);
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub(crate) fn host_save_clip(label: &str, path: &std::path::Path) -> futures::channel::oneshot::Receiver<Result<u32, String>> {
+    #[cfg(windows)]
+    if crate::programs::is_program(label) {
+        return crate::programs::save_clip(label, path);
+    }
+    crate::miniapp::overlay::save_clip(label, path)
 }
 
 /// Writes the replay held for game `label` (called `name`) as an MP4: where, and how long.
 pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBuf, u32)>> + use<> {
     let path = clip_path(name);
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
-    let rx = recording(label).then(|| crate::miniapp::overlay::save_clip(label, &path));
+    let rx = recording(label).then(|| host_save_clip(label, &path));
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let rx: Option<futures::channel::oneshot::Receiver<Result<u32, String>>> = {
         let _ = label;

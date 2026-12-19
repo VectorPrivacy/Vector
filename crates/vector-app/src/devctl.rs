@@ -427,7 +427,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             let mut cfg = crate::overlay::saved().borrow().replay.clone();
             cfg.on = rest != "0";
             cx.spawn(async move |_, cx| {
-                let labels = crate::miniapp::open_labels().await;
+                let mut labels = crate::miniapp::open_labels().await;
+                labels.extend(crate::programs::running());
                 cx.update(|_| {
                     for label in labels {
                         crate::capture::configure(&label, &cfg);
@@ -457,9 +458,10 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "clipto" => {
             let path = std::path::PathBuf::from(rest);
             cx.spawn(async move |_, cx| {
-                let labels = crate::miniapp::open_labels().await;
+                let mut labels = crate::miniapp::open_labels().await;
+                labels.extend(crate::programs::running());
                 for label in labels {
-                    let rx = cx.update(|_| crate::miniapp::overlay::save_clip(&label, &path));
+                    let rx = cx.update(|_| crate::capture::host_save_clip(&label, &path));
                     eprintln!("clipto {label}: {:?}", rx.await);
                 }
             })
@@ -477,6 +479,17 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                     crate::miniapp::close(&label);
                 }
             });
+        }
+        // program:add:<exe> / program:remove:<exe> / program: lists them and those running.
+        "program" => {
+            match rest.split_once(':') {
+                Some(("add", path)) => {
+                    crate::programs::add(std::path::Path::new(path));
+                }
+                Some(("remove", path)) => crate::programs::remove(path),
+                _ => {}
+            }
+            answer(json!({ "programs": crate::programs::list(), "running": crate::programs::running() }));
         }
         "overlay" => {
             gpui::set_overlay_layer(rest != "0");
