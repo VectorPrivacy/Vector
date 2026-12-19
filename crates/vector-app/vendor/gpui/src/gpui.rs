@@ -220,15 +220,27 @@ pub trait AppContext {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T;
 
-    /// Run `f` against the entity's *current* window — the most recently
-    /// rendered window that referenced the entity. Returns `None` if the
-    /// entity has no current window or that window is unavailable. See
+    /// Run `f` against the entity's *current* window: the window drawing it,
+    /// kept while that window still draws it. Returns `None` if the entity
+    /// has no current window or that window is unavailable. See
     /// [`App::with_window`] for the underlying lookup.
     fn with_window<R>(
         &mut self,
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R>;
+
+    /// [`Self::with_window`], saying why it could not run: an app mid-update
+    /// refuses with an error [`crate::is_app_busy`] recognises, so the caller
+    /// can try again once it returns.
+    fn try_with_window<R>(
+        &mut self,
+        entity_id: EntityId,
+        f: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> Result<R> {
+        self.with_window(entity_id, f)
+            .ok_or_else(|| anyhow::anyhow!("entity has no current window"))
+    }
 
     /// Read a window off of the application context.
     fn read_window<T, R>(

@@ -696,13 +696,13 @@ pub fn render_slim(
 
 /// How far open a folder stands, per `.ws-rail-folder`'s transitions: the fold and the band's
 /// spacing, its communities' fade, and its tint.
-struct Fold {
-    size: f32,
-    fade: f32,
-    tint: f32,
+pub(crate) struct Fold {
+    pub size: f32,
+    pub fade: f32,
+    pub tint: f32,
 }
 
-fn fold(id: &str, open: bool) -> Fold {
+pub(crate) fn fold(id: &str, open: bool) -> Fold {
     use crate::kit::{bezier, ease};
     let key = |part: &str| SharedString::from(format!("fold-{part}:{id}"));
     let to = open as u8 as f32;
@@ -716,7 +716,7 @@ fn fold(id: &str, open: bool) -> Fold {
 thread_local!(static FOLD_H: std::cell::RefCell<HashMap<String, f32>> = Default::default());
 
 /// `.ws-rail-folder-body`: the rows' own height, clipped to `size` of it while the fold runs.
-fn fold_body(id: &str, size: f32, body: gpui::Div) -> AnyElement {
+pub(crate) fn fold_body(id: &str, size: f32, body: gpui::Div) -> AnyElement {
     let key = id.to_string();
     let measure = gpui::canvas(
         {
@@ -755,7 +755,7 @@ fn fold_body(id: &str, size: f32, body: gpui::Div) -> AnyElement {
 /// A folder's tile: up to four of its communities on its tint, crossfading into the folder
 /// glyph as it opens, so the head reads as a lid over what it holds.
 #[allow(clippy::too_many_arguments)]
-fn lid(f: &Fold, tint: Hsla, side: f32, radius: f32, inset: f32, gap: f32, glyph: f32, lift: f32, minis: impl Iterator<Item = impl IntoElement>) -> gpui::Div {
+pub(crate) fn lid(f: &Fold, tint: Hsla, side: f32, radius: f32, inset: f32, gap: f32, glyph: f32, lift: f32, minis: impl Iterator<Item = impl IntoElement>) -> gpui::Div {
     div()
         .relative()
         .size(px(side))

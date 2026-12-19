@@ -905,10 +905,9 @@ impl<T: 'static> WeakEntity<T> {
         C: AppContext,
     {
         let entity = self.upgrade().context("entity released")?;
-        cx.with_window(entity.entity_id(), |window, app| {
+        cx.try_with_window(entity.entity_id(), |window, app| {
             entity.update(app, |entity, cx| update(entity, window, cx))
         })
-        .context("entity has no current window")
     }
 
     /// Reads the entity referenced by this handle with the given function if

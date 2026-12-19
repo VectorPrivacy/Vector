@@ -38,7 +38,15 @@ overlay-instant-replay = Instant replay
 overlay-memory = About { $mb } MB of memory while you play
 overlay-length = Length
 overlay-quality = Quality
-overlay-clips-where = Clips save to Videos › Vector Clips
+# $clips and $shots are folders, like “Movies › Vector Clips”.
+overlay-clips-where = Clips save to { $clips } · Screenshots to { $shots }
+overlay-library = Recent captures
+overlay-library-empty = Your clips and screenshots will show here.
+# $name is a file name.
+overlay-share-pick = Pick a chat to send { $name }
+overlay-share-here = Send here
+overlay-background = Background
+overlay-game-opacity = Opacity
 overlay-premium-title = Full Premium Access
 overlay-premium-text = Pin panels over your game and place widgets anywhere, at any size.
 overlay-badge-vfor = V for Vector Badge 2025

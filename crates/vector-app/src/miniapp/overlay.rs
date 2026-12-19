@@ -320,6 +320,10 @@ struct LinuxHost {
 }
 
 impl Host for LinuxHost {
+    fn backdrop(&self, px: u8, instant: bool) {
+        super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
+    }
+
     fn opened(&self, open: bool, _: &mut gpui::Window, _: &mut App) {
         send(&ToHost::OverlayInput { label: self.label.clone(), open, regions: Vec::new() });
     }

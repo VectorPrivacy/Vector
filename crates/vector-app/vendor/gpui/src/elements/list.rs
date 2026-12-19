@@ -556,7 +556,12 @@ impl ListState {
     pub fn visible_range(&self) -> Option<Range<usize>> {
         let state = self.0.borrow();
         let bounds = state.last_layout_bounds?;
-        let range = StateInner::visible_range(&state.items, bounds.size.height, &state.logical_scroll_top());
+        let top = if state.scroll_anchor.is_none() && state.alignment == ListAlignment::Bottom {
+            state.offset_at(state.max_scroll_offset())
+        } else {
+            state.logical_scroll_top()
+        };
+        let range = StateInner::visible_range(&state.items, bounds.size.height, &top);
         Some(range.start..range.end.min(state.items.summary().count))
     }
 
@@ -913,7 +918,10 @@ impl StateInner {
         let padding = self.last_padding.unwrap_or_default();
         let scroll_max =
             (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
-        let old_scroll_top = self.scroll_top(scroll_top);
+        // Pinned to the tail, a bottom-aligned list shows its end, not the past-the-end offset.
+        let tail = self.scroll_anchor.is_none() && self.alignment == ListAlignment::Bottom;
+        let old_scroll_top = if tail { scroll_max } else { self.scroll_top(scroll_top) };
+        let scroll_top = &if tail { self.offset_at(scroll_max) } else { *scroll_top };
         let new_scroll_top = (old_scroll_top - delta.y).max(px(0.)).min(scroll_max);
         let moved = new_scroll_top != old_scroll_top;
         if moved {

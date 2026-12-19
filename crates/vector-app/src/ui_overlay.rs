@@ -234,7 +234,7 @@ impl VectorApp {
 
     /// A timeline act from an overlay row: the toolbar's own acts stay there, the rest reach
     /// the main window when the row is its open chat's.
-    pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, _: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
         match act {
             T::ReactWith(emoji) => {
@@ -243,10 +243,11 @@ impl VectorApp {
             }
             T::Unreact(emoji) => self.unreact_in(chat.to_string().into(), msg, emoji, cx),
             T::Download(att) => self.start_download_in(chat.to_string().into(), msg, att, false, cx),
-            cancel @ T::CancelDownload(_) => self.on_act(msg, cancel, window, cx),
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
-            other if self.open.as_deref() == Some(chat) => self.on_act(msg, other, window, cx),
+            // In the main window, so whatever the act leaves running outlives the game's.
+            other @ T::CancelDownload(_) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
+            other if self.open.as_deref() == Some(chat) => cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_act(msg, other, window, cx))),
             _ => {}
         }
     }
@@ -422,10 +423,12 @@ impl VectorApp {
         list.into_any_element()
     }
 
-    /// The Chats tab's spaces: your DMs, then each Community, as the rail orders them.
+    /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
     pub(crate) fn overlay_spaces(&self, selected: &str, on: &OnAct) -> AnyElement {
+        use crate::rail::Row;
         let store = self.store.borrow();
         let dm_unread = store.chats.iter().any(|ch| ch.chat_type == vector_core::ChatType::DirectMessage && !ch.muted && store.unread_count(ch) > 0);
+        let pill = |h: f32| div().absolute().left(px(-12.)).top(px((40. - h) / 2.)).w(px(4.)).h(px(h)).rounded_full().bg(c(PRIMARY));
         let tile = |id: String, sel: bool, unread: bool, inner: AnyElement, tip: SharedString| {
             let on = on.clone();
             let key = id.clone();
@@ -441,18 +444,13 @@ impl VectorApp {
                 .hover(|d| d.opacity(0.92))
                 .on_click(move |_, w, cx| on(Act::Space(key.clone()), w, cx))
                 .child(inner)
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(-12.))
-                        .top(px(if sel { 8. } else { 16. }))
-                        .w(px(4.))
-                        .h(px(if sel { 24. } else if unread { 8. } else { 0. }))
-                        .rounded_full()
-                        .bg(c(PRIMARY)),
-                )
+                .child(pill(if sel { 24. } else if unread { 8. } else { 0. }))
                 .tooltip(crate::kit::tooltip(tip))
                 .into_any_element()
+        };
+        let community = |com: &crate::data::Community| {
+            let sel = selected == com.community_id;
+            tile(com.community_id.clone(), sel, !sel && store.community_unread(com), crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(), com.name.clone().into())
         };
         let dms = div().size_full().bg(c(RAIL_TILE)).flex().items_center().justify_center().child(icon("icons/chats.svg", 20., c(TEXT))).into_any_element();
         let mut col = div()
@@ -464,17 +462,63 @@ impl VectorApp {
             .pt(px(4.))
             .overflow_y_scroll()
             .child(tile(String::new(), selected.is_empty(), dm_unread, dms, t::overlay_messages()));
-        for com in store.communities.iter().filter(|c| !c.dissolved) {
-            let unread = store.community_unread(com);
-            col = col.child(tile(
-                com.community_id.clone(),
-                selected == com.community_id,
-                unread,
-                crate::community::logo(&store, &com.community_id, 40., 0.).into_any_element(),
-                com.name.clone().into(),
-            ));
+        for row in crate::rail::rows(&store, &store.rail) {
+            match row {
+                Row::Item(com) => col = col.child(community(com)),
+                Row::Folder { id, name, hue, members } => {
+                    let open = self.rail_open.contains(&id);
+                    let tint = crate::rail::tint(hue);
+                    let f = crate::rail::fold(&id, open);
+                    let holds = members.iter().any(|c| c.community_id == selected);
+                    let unread = members.iter().any(|c| c.community_id != selected && store.community_unread(c));
+                    let label = if name.is_empty() { members.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ") } else { name };
+                    let minis = members.iter().take(4).map(|c| crate::community::logo(&store, &c.community_id, 13.3, 4.));
+                    let head = div()
+                        .id(SharedString::from(format!("ov-folder-{id}")))
+                        .relative()
+                        .size(px(40.))
+                        .flex_shrink_0()
+                        .cursor_pointer()
+                        .hover(|d| d.opacity(0.92))
+                        .on_click({
+                            let (on, id) = (on.clone(), id.clone());
+                            move |_, w, cx| on(Act::Folder(id.clone()), w, cx)
+                        })
+                        .child(crate::rail::lid(&f, tint, 40., 14., 5.3, 2.7, 24., -1.4, minis))
+                        .child(pill(if open { 0. } else if holds { 24. } else if unread { 8. } else { 0. }))
+                        .tooltip(crate::kit::tooltip(SharedString::from(label)));
+                    let mut band = div()
+                        .w(px(46.))
+                        .flex_shrink_0()
+                        .rounded(px(16.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .when(f.tint > 0., |d| d.bg(tint.opacity(0.09 * f.tint)))
+                        .mt(px(-3. * f.size))
+                        .pt(px(3. * f.size))
+                        .child(head);
+                    if f.size > 0. {
+                        let inner = div()
+                            .w_full()
+                            .pt(px(10.))
+                            .pb(px(3.))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(10.))
+                            .children(members.iter().map(|com| div().opacity(f.fade).child(community(com))));
+                        band = band.child(crate::rail::fold_body(&format!("ov-{id}"), f.size, inner));
+                    }
+                    col = col.child(band);
+                }
+            }
         }
         col.into_any_element()
+    }
+
+    pub(crate) fn overlay_toggle_folder(&mut self, id: String, cx: &mut Context<Self>) {
+        self.rail_toggle(id, cx);
     }
 
     /// Where the overlay first opens: the main window's chat, else the latest DM. (space, chat)

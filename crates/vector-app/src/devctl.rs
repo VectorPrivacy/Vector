@@ -412,9 +412,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 title: title.to_string().into(),
                 body: body.to_string().into(),
                 chat: chat.map(str::to_string),
+                msg: None,
                 direct: true,
                 kind: crate::overlay::ToastKind::Message,
                 at: web_time::Instant::now(),
+                file: None,
             };
             crate::overlay::toast_all(toast, cx);
         }

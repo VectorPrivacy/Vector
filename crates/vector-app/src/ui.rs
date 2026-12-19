@@ -2386,6 +2386,7 @@ impl VectorApp {
         Self::perf_arm(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let mut held = std::collections::VecDeque::new();
+            let mut refused = 0;
             loop {
                 if held.is_empty() {
                     match events.next().await {
@@ -2396,14 +2397,16 @@ impl VectorApp {
                 while let Ok(Some(ev)) = events.try_next() {
                     held.push_back(ev);
                 }
-                let applied = this.update_in(cx, |this, window, cx| this.on_events(&mut held, window, cx));
-                if kit::update_ended(&applied) {
+                // This window's, whichever other window last drew the app.
+                let applied = cx.update(|window, cx| this.update(cx, |this, cx| this.on_events(&mut held, window, cx))).and_then(|r| r);
+                if kit::update_ended(&applied, &this) {
                     break;
                 }
+                refused = if applied.is_err() { refused + 1 } else { 0 };
                 // A sync's backlog is worked in slices, so frames and touches land between them;
-                // events refused mid-update wait in `held` for the next try.
+                // events refused wait in `held` for the next try.
                 if !held.is_empty() {
-                    cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
+                    cx.background_executor().timer(kit::retry_after(refused)).await;
                 }
             }
         })
@@ -2435,7 +2438,7 @@ impl VectorApp {
                 let wait = if tick <= 20 { 30 } else { 15 * 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
                 let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
-                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.log_memory(owners, &window.atlas_pages(), cx))) {
+                if kit::update_ended(&cx.update(|window, cx| this.update(cx, |this, cx| this.log_memory(owners, &window.atlas_pages(), cx))).and_then(|r| r), &this) {
                     break;
                 }
             }
@@ -4721,6 +4724,7 @@ impl VectorApp {
                     direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
                     kind: if payload.get("invite").and_then(Value::as_bool).unwrap_or(false) { crate::overlay::ToastKind::Invite } else { crate::overlay::ToastKind::Message },
                     at: web_time::Instant::now(),
+                    file: None,
                 };
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();
@@ -20231,7 +20235,7 @@ impl VectorApp {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(15)).await;
-                if kit::update_ended(&this.update_in(cx, |this, window, cx| this.sweep_pictures(true, window, cx))) {
+                if kit::update_ended(&cx.update(|window, cx| this.update(cx, |this, cx| this.sweep_pictures(true, window, cx))).and_then(|r| r), &this) {
                     break;
                 }
             }

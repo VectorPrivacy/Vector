@@ -391,13 +391,16 @@ impl Overlay {
             }
             let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), rich, toast.kind, v_out, (1. - v_in) * if from_right { 40. } else { -40. }, on, cx);
             let open = toast.chat.clone();
-            let key = toast.key;
+            let (key, file) = (toast.key, toast.file.clone());
             let on = on.clone();
             col = col.child(
                 div()
                     .id(("overlay-toast", key as usize))
                     .cursor_pointer()
                     .on_click(move |_, w, cx| {
+                        if let Some(file) = file.clone() {
+                            on(Act::Reveal(file), w, cx);
+                        }
                         if let Some(chat) = open.clone() {
                             on(Act::Tab(Tab::Chats), w, cx);
                             on(Act::Chat(chat), w, cx);
@@ -670,12 +673,15 @@ impl Overlay {
             .child(row(Widget::Toasts, t::overlay_notifications()))
             .child(row(Widget::Chat, t::overlay_pinned_chat()))
             .children(inspector)
+            .child(super::label(t::overlay_background()))
+            .child(backdrop_slider(true, self.backdrop().blur, self.bg_drag.clone(), on))
+            .child(backdrop_slider(false, self.backdrop().opacity, self.bg_drag.clone(), on))
             .child(div().pt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.45)).child(if premium { t::overlay_drag_free() } else { t::overlay_drag_spots() }));
         let backdrop = div()
             .id("overlay-edit")
             .absolute()
             .inset_0()
-            .bg(ca(0, 0, 0, 0.35))
+            .bg(ca(0, 0, 0, self.backdrop().veil()))
             .on_mouse_down(MouseButton::Left, {
                 let on = on.clone();
                 move |_, w, cx| on(Act::Select(None), w, cx)
@@ -769,4 +775,80 @@ fn snap_for(w: Widget, origin: (f32, f32), size: (f32, f32), area: (f32, f32), t
     let spot = Spot::nearest(origin, size, area, tier.corners_only() || w.big());
     let at = layout::place_one(spot, size, area);
     (spot, !layout::premium() || (at.0 - origin.0).hypot(at.1 - origin.1) < SNAP_NEAR)
+}
+
+/// A Background slider in Edit layout: the game's blur in px, or its opacity in percent. The
+/// game follows while it moves; the value is kept once it's let go.
+fn backdrop_slider(blur: bool, value: u8, dragging: std::rc::Rc<std::cell::Cell<Option<bool>>>, on: &OnAct) -> AnyElement {
+    use crate::kit::Tipped as _;
+    use gpui::{Bounds, Corners, MouseDownEvent, MouseMoveEvent, MouseUpEvent, canvas, fill, size};
+    let (lo, hi) = if blur { layout::Backdrop::BLUR } else { layout::Backdrop::OPACITY };
+    let pct = (value.saturating_sub(lo) as f32 / (hi - lo) as f32).clamp(0., 1.);
+    let label = if blur { t::wallpaper_blur() } else { t::overlay_game_opacity() };
+    let shown = if blur { format!("{value} px") } else { format!("{value}%") }; // i18n-exempt: units
+    let keys = on.clone();
+    let on = on.clone();
+    div()
+        .id(if blur { "overlay-bg-blur" } else { "overlay-bg-opacity" })
+        .as_slider(label.clone(), shown.clone(), pct)
+        .slider_keys(pct, if blur { 1. } else { 5. } / (hi - lo) as f32, move |f, w, cx| {
+            keys(Act::Backdrop(blur, (lo as f32 + f * (hi - lo) as f32).round() as u8), w, cx);
+            keys(Act::BackdropSave, w, cx);
+        })
+        .h(px(36.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(div().w(px(64.)).flex_shrink_0().text_size(px(13.5)).text_color(white_a(0.8)).child(label))
+        .child(
+            canvas(
+                move |b, window, _| window.insert_hitbox(b, gpui::HitboxBehavior::Normal),
+                move |b: Bounds<Pixels>, hitbox, window, _| {
+                    let (x, w) = (f32::from(b.origin.x), f32::from(b.size.width));
+                    let mid = f32::from(b.origin.y) + f32::from(b.size.height) / 2.;
+                    let rtl = gpui::layout_rtl();
+                    let track = Bounds::new(point(px(x), px(mid - 3.)), size(px(w), px(6.)));
+                    window.paint_quad(fill(track, white_a(0.1)).corner_radii(Corners::all(px(3.))));
+                    if pct > 0. {
+                        let lit_x = if rtl { x + w * (1. - pct) } else { x };
+                        window.paint_quad(fill(Bounds::new(point(px(lit_x), track.origin.y), size(px(w * pct), px(6.))), c(PRIMARY)).corner_radii(Corners::all(px(3.))));
+                    }
+                    let along = if rtl { 1. - pct } else { pct };
+                    let at = x + 7. + along * (w - 14.);
+                    window.paint_quad(fill(Bounds::new(point(px(at - 7.), px(mid - 7.)), size(px(14.), px(14.))), gpui::white()).corner_radii(Corners::all(px(7.))));
+                    window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
+                    let value_at = move |px_x: Pixels| (lo as f32 + crate::kit::track_frac(b, px_x, px(7.)) * (hi - lo) as f32).round() as u8;
+                    {
+                        let (on, dragging, hitbox) = (on.clone(), dragging.clone(), hitbox.clone());
+                        window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+                            if phase.bubble() && e.button == MouseButton::Left && hitbox.is_hovered(window) {
+                                dragging.set(Some(blur));
+                                cx.stop_propagation();
+                                on(Act::Backdrop(blur, value_at(e.position.x)), window, cx);
+                            }
+                        });
+                    }
+                    {
+                        let (on, dragging) = (on.clone(), dragging.clone());
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                            if phase.bubble() && dragging.get() == Some(blur) && e.dragging() {
+                                on(Act::Backdrop(blur, value_at(e.position.x)), window, cx);
+                            }
+                        });
+                    }
+                    let (on, dragging) = (on.clone(), dragging.clone());
+                    window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                        if phase.bubble() && dragging.get() == Some(blur) {
+                            dragging.set(None);
+                            on(Act::BackdropSave, window, cx);
+                        }
+                    });
+                },
+            )
+            .flex_1()
+            .h(px(18.)),
+        )
+        .child(div().w(px(44.)).flex_shrink_0().text_size(px(12.5)).text_color(white_a(0.55)).flex().justify_end().child(shown))
+        .into_any_element()
 }

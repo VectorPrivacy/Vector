@@ -111,6 +111,20 @@ impl AppContext for AsyncApp {
         lock.with_window(entity_id, f)
     }
 
+    fn try_with_window<R>(
+        &mut self,
+        entity_id: EntityId,
+        f: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> Result<R> {
+        let app = self.app.upgrade().context("app was released")?;
+        let mut lock = app.try_borrow_mut()?;
+        if lock.quitting {
+            bail!("app is quitting");
+        }
+        lock.with_window(entity_id, f)
+            .context("entity has no current window")
+    }
+
     fn read_window<T, R>(
         &self,
         window: &WindowHandle<T>,
@@ -480,6 +494,14 @@ impl AppContext for AsyncWindowContext {
         self.app.with_window(entity_id, f)
     }
 
+    fn try_with_window<R>(
+        &mut self,
+        entity_id: EntityId,
+        f: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> Result<R> {
+        self.app.try_with_window(entity_id, f)
+    }
+
     fn read_window<T, R>(
         &self,
         window: &WindowHandle<T>,
@@ -529,11 +551,9 @@ impl VisualContext for AsyncWindowContext {
         update: impl FnOnce(&mut T, &mut Window, &mut Context<T>) -> R,
     ) -> Result<R> {
         let view = view.clone();
-        self.app
-            .with_window(view.entity_id(), |window, app| {
-                view.update(app, |entity, cx| update(entity, window, cx))
-            })
-            .context("entity has no current window")
+        self.app.try_with_window(view.entity_id(), |window, app| {
+            view.update(app, |entity, cx| update(entity, window, cx))
+        })
     }
 
     fn replace_root_view<V>(
