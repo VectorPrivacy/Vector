@@ -976,7 +976,7 @@ fn menu_row(id: SharedString, label: SharedString, hint: Option<SharedString>, c
                 .flex_1()
                 .min_w_0()
                 .child(div().text_size(px(13.)).text_color(c(0xdddddd)).child(label))
-                .when_some(hint, |d, h| d.child(div().mt(px(2.)).text_size(px(11.5)).text_color(c(MUTE)).child(h))),
+                .when_some(hint, |d, h| d.child(div().mt(px(2.)).text_size(px(11.5)).line_height(px(15.)).text_color(c(MUTE)).child(h))),
         )
         .when_some(count, |d, n| d.child(div().text_size(px(12.)).text_color(c(0x777777)).child(n.to_string())))
         .when(checked && !boxed, |d| d.child(glyph("check", 14., c(PRIMARY))))
