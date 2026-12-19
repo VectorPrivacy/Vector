@@ -1238,19 +1238,23 @@ impl VectorApp {
                 true,
                 cx.listener(move |app, _, _, cx| {
                     cx.stop_propagation();
-                    if let Some(c) = app.store.borrow_mut().my_presence.as_mut() {
-                        c.steam_profile = !on;
-                    }
-                    cx.notify();
-                    crate::presence::send("steam_profile", move || {
-                        let _ = vector_core::presence::edit(|c| c.steam_profile = !on);
-                    });
+                    app.set_steam_join(!on, cx);
                 }),
             ))
             .into_any_element()
     }
 
-    fn send_steam_invite(&mut self, name: String, to: String, cx: &mut Context<Self>) {
+    pub(super) fn set_steam_join(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Some(c) = self.store.borrow_mut().my_presence.as_mut() {
+            c.steam_profile = on;
+        }
+        cx.notify();
+        crate::presence::send("steam_profile", move || {
+            let _ = vector_core::presence::edit(|c| c.steam_profile = on);
+        });
+    }
+
+    pub(super) fn send_steam_invite(&mut self, name: String, to: String, cx: &mut Context<Self>) {
         self.game_prompt = None;
         cx.notify();
         let Some(link) = crate::steam::sid().and_then(|s| vector_core::presence::steam::profile_url(&s)) else {

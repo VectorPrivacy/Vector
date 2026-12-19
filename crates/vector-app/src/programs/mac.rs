@@ -175,6 +175,7 @@ pub fn games() -> Vec<Game> {
                     message_id: String::new(),
                     topic: None,
                     store: None,
+                    steam: Some(app),
                 })
             })
             .collect()
@@ -383,9 +384,10 @@ fn ns_window(window: &Window) -> Option<usize> {
 }
 
 fn open_over(f: &Found, game: Game, cx: &mut App) {
+    let c = content(f.frame, &screens().1);
     let options = WindowOptions {
         kind: WindowKind::PopUp,
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(f.frame.w as f32), px(f.frame.h as f32))))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(c.x as f32), px(c.y as f32)), size(px(c.w as f32), px(c.h as f32))))),
         titlebar: None,
         focus: false,
         show: false,

@@ -366,7 +366,7 @@ impl Overlay {
             (a.overlay_unread(), a.overlay_roster().is_some())
         });
         let mut tabs = vec![Tab::Voice, Tab::Chats];
-        if self.game.multiplayer {
+        if self.game.multiplayer || (self.game.steam.is_some() && crate::steam::sid().is_some()) {
             tabs.push(Tab::Invite);
         }
         tabs.push(Tab::Capture);
@@ -1135,9 +1135,19 @@ impl Overlay {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let pad = if tier == Tier::Full { 22. } else { 14. };
         let query = self.friend_query.read(cx).text().to_string();
-        let (friends, lobbies) = {
+        let steam = self.game.steam;
+        // A Steam game's lobbies are friends showing Join on Steam; their Join opens their profile.
+        let (friends, lobbies, steam_join) = {
             let a = app.read(cx);
-            (a.overlay_friends(&query), a.overlay_lobbies())
+            let lobbies = match steam {
+                Some(id) => a.overlay_steam_lobbies(id).into_iter().map(|(npub, name, link)| (npub, name, SharedString::from(self.game.name.clone()), None, Act::OpenLink(link))).collect(),
+                None => a.overlay_lobbies().into_iter().map(|(npub, name, game, party)| (npub.clone(), name, game, party, Act::JoinLobby(npub))).collect::<Vec<_>>(),
+            };
+            (a.overlay_friends(&query), lobbies, a.overlay_steam_join())
+        };
+        let (sub, lit, flip) = match steam {
+            Some(_) => (t::miniapp_steam_show_join(), steam_join, Act::SteamJoin(!steam_join)),
+            None => (if self.public { t::overlay_public_on() } else { t::overlay_public_off() }, self.public, Act::Public(!self.public)),
         };
         let game = div()
             .flex()
@@ -1148,7 +1158,10 @@ impl Overlay {
             .bg(white_a(0.04))
             .border_1()
             .border_color(white_a(0.06))
-            .child(match self.game_icon.get_or_init(|| crate::miniapp::cached_icon(&self.game.app_id)) {
+            .child(match self.game_icon.get_or_init(|| match steam {
+                Some(id) => crate::presence::steam_icon(id),
+                None => crate::miniapp::cached_icon(&self.game.app_id),
+            }) {
                 Some(p) => crate::pic::img_fit(p.clone(), 44.).size(px(44.)).flex_shrink_0().rounded(px(12.)).object_fit(gpui::ObjectFit::Cover).into_any_element(),
                 None => div().size(px(44.)).flex_shrink_0().rounded(px(12.)).bg(ta(ACCENT, 0.15)).flex().items_center().justify_center().child(icon("icons/gamepad.svg", 22., c(ACCENT))).into_any_element(),
             })
@@ -1159,10 +1172,10 @@ impl Overlay {
                     .flex()
                     .flex_col()
                     .child(div().truncate().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(SharedString::from(self.game.name.clone())))
-                    .child(div().text_size(px(12.5)).text_color(c(0x8a8a8a)).child(if self.public { t::overlay_public_on() } else { t::overlay_public_off() })),
+                    .child(div().truncate().text_size(px(12.5)).text_color(c(0x8a8a8a)).child(sub)),
             )
-            .child(switch("overlay-public", self.public, Act::Public(!self.public), on));
-        let lobby_rows = lobbies.into_iter().map(|(npub, name, game, party)| {
+            .child(switch("overlay-public", lit, flip, on));
+        let lobby_rows = lobbies.into_iter().map(|(npub, name, game, party, join)| {
             let avatar = app.read(cx).overlay_avatar(&npub, 32.);
             div()
                 .flex()
@@ -1188,7 +1201,7 @@ impl Overlay {
                                 }),
                         ),
                 )
-                .child(pill(SharedString::from(format!("overlay-lobby-{npub}")), Some("icons/arrow-up.svg"), Some(t::overlay_join()), on, Act::JoinLobby(npub.clone())))
+                .child(pill(SharedString::from(format!("overlay-lobby-{npub}")), Some("icons/arrow-up.svg"), Some(t::overlay_join()), on, join))
                 .into_any_element()
         });
         let lobby_rows: Vec<_> = lobby_rows.collect();

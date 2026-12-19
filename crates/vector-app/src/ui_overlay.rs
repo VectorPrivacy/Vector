@@ -233,6 +233,35 @@ impl VectorApp {
         self.join_lobby(npub, cx);
     }
 
+    pub(crate) fn overlay_steam_invite(&mut self, name: String, to: String, cx: &mut Context<Self>) {
+        self.send_steam_invite(name, to, cx);
+    }
+
+    pub(crate) fn overlay_steam_join(&self) -> bool {
+        self.store.borrow().my_presence.as_ref().is_some_and(|c| c.steam_profile)
+    }
+
+    pub(crate) fn overlay_set_steam_join(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.set_steam_join(on, cx);
+    }
+
+    /// Friends in this Steam game who let friends join through Steam: (npub, name, profile link).
+    pub(crate) fn overlay_steam_lobbies(&self, app: u32) -> Vec<(String, SharedString, String)> {
+        let store = self.store.borrow();
+        let mut out = Vec::new();
+        for (npub, view) in store.presence.iter() {
+            if npub == &store.my_npub || store.stream_hidden(npub) {
+                continue;
+            }
+            let Some(game) = crate::presence::steam_game(view).filter(|g| g.app == app) else { continue };
+            if let Some(link) = crate::presence::steam_join_link(&game) {
+                out.push((npub.clone(), SharedString::from(store.chat_name(npub, npub)), link));
+            }
+        }
+        out.truncate(6);
+        out
+    }
+
     /// A timeline act from an overlay row: the toolbar's own acts stay there, the rest reach
     /// the main window when the row is its open chat's.
     pub(crate) fn overlay_row_act(&mut self, chat: &str, msg: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
