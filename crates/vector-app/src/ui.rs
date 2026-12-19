@@ -20836,6 +20836,7 @@ impl VectorApp {
         } else {
             None
         };
+        on.insert(crate::autostart::KEY, crate::autostart::enabled());
         #[cfg(target_os = "android")]
         on.insert("gallery_shown", !vector_media::android::storage::gallery_hidden());
         on.insert("advanced", synced.as_ref().is_some_and(|s| s.advanced));
@@ -22773,6 +22774,13 @@ impl VectorApp {
                             })
                         });
                         self.settle_toggle(key, rx, cx);
+                    }
+                    #[cfg(not(target_os = "android"))]
+                    Home::Native => {
+                        if let Err(e) = crate::autostart::set(value) {
+                            s.on.insert(key, !value);
+                            self.show_toast(&e, cx);
+                        }
                     }
                     #[cfg(target_os = "android")]
                     Home::Native => {

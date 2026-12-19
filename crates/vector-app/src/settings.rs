@@ -328,6 +328,9 @@ pub const CLOCK: Toggle = t("clock_decentralised", t::settings_toggle_clock_dece
 /// Closing the window tucks Vector into the system tray instead of quitting.
 pub const TRAY: Toggle = t(crate::tray::ENABLED_KEY, t::settings_toggle_minimize_to_tray, "minimizeToTray", Home::Device("true", "false", true), "tray");
 
+/// Vector opens by itself when you sign in to the computer; the operating system holds the answer.
+pub const STARTUP: Toggle = t(crate::autostart::KEY, t::settings_toggle_open_at_startup, "openAtStartup", Home::Native, "startup");
+
 pub const AUTO_LOCK_HIDDEN: Toggle = t(crate::autolock::HIDDEN_KEY, t::settings_toggle_auto_lock_hidden, "autoLockHidden", Home::Sql(false), "");
 
 pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
@@ -344,6 +347,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(std::iter::once(&AUTO_LOCK_HIDDEN))
         .chain(std::iter::once(&RAIL_HIDDEN))
         .chain(std::iter::once(&TRAY))
+        .chain(std::iter::once(&STARTUP))
         .chain(AUTOPLAY.iter())
 }
 
@@ -391,6 +395,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "sendTyping" => (t::settings_help_send_typing(), t::settings_help_send_typing_text()),
         "proxyMedia" => (t::settings_help_proxy_media(), t::settings_help_proxy_media_text()),
         "privateClipboard" => (t::settings_help_private_clipboard(), t::settings_help_private_clipboard_text()),
+        "openAtStartup" => (t::settings_help_open_at_startup(), t::settings_help_open_at_startup_text()),
         "minimizeToTray" => (t::settings_help_minimize_to_tray(), t::settings_help_minimize_to_tray_text()),
         "torMultiCircuit" => (t::settings_help_tor_multi_circuit(), t::settings_help_tor_multi_circuit_text()),
         "torExternal" => (t::settings_help_tor_external(), t::settings_help_tor_external_text()),
@@ -963,6 +968,7 @@ fn group_name(id: &str) -> SharedString {
         "media" => t::settings_group_media(),
         "chat-list" => t::settings_group_chat_list(),
         "tray" => t::settings_group_tray(),
+        "startup" => t::settings_group_startup(),
         "autoplay" => t::settings_group_autoplay(),
         "text-size" => t::settings_group_text_size(),
         _ => SharedString::default(),
@@ -1587,6 +1593,9 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
     col = col.child(text_size_block(s, on));
     if crate::tray::SUPPORTED {
         col = col.child(tray_block(s, on));
+    }
+    if crate::autostart::SUPPORTED {
+        col = col.child(group_label(&group_name("startup"), false)).child(row(s, STARTUP.key, on, true));
     }
     col.into_any_element()
 }

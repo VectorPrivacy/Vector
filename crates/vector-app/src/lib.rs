@@ -17,6 +17,7 @@ mod fitcache;
 mod audio;
 mod audit;
 mod autolock;
+mod autostart;
 #[cfg(not(target_family = "wasm"))]
 mod jxl;
 #[cfg(target_family = "wasm")]

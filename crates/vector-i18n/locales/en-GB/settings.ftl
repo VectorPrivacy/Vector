@@ -22,7 +22,7 @@ settings-section-privacy = Privacy
 settings-section-blocked = Blocked Users
     .keys = blocked users block unblock
 settings-section-display = Display
-    .keys = theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar minimise minimize close background icon monochrome coloured
+    .keys = theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
 settings-section-language = Language
     .keys = language languages translation translate locale english download
 settings-section-translation = Message Translation
@@ -71,6 +71,8 @@ settings-group-auto-lock = Auto-Lock
 settings-group-appearance = Appearance
 # The heading over the system tray rows (the menu bar on macOS).
 settings-group-tray = System Tray
+# The heading over the row that opens Vector when the computer starts.
+settings-group-startup = Startup
 settings-theme = Theme
 
 settings-toggle-ws-nav = Main Menu
@@ -102,6 +104,7 @@ settings-toggle-gallery = Show in Gallery
 settings-toggle-clock-decentralised = Decentralised Clock
 settings-toggle-auto-lock-hidden = Lock When Hidden
 settings-toggle-minimize-to-tray = Minimise to Tray
+settings-toggle-open-at-startup = Open Vector at computer start
 # Picks how the tray icon looks: a single-colour mark that matches the system, or the green logo.
 settings-tray-icon = Tray Icon
 settings-tray-icon-mono = Monochrome
