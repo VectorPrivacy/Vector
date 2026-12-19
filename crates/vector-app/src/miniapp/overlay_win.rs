@@ -363,6 +363,10 @@ struct WinHost {
 }
 
 impl Host for WinHost {
+    fn backdrop(&self, px: u8, instant: bool) {
+        super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
+    }
+
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
         window.set_hit_through(!open);
         let Some((page_hwnd, overlay_hwnd, controller, webview)) =

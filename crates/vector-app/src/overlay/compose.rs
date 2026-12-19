@@ -393,7 +393,7 @@ impl Overlay {
         if !text.is_empty() && self.composer.read(cx).text().is_empty() {
             self.composer.update(cx, |c, cx| c.set_text(&text, cx));
         }
-        self.push_toast(Toast { key: toast_key(), npub: None, title: why, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now() }, cx);
+        self.push_toast(Toast { key: toast_key(), npub: None, title: why, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
     }
 
     /// The paperclip: any number of files, each a tile waiting for the next send.
@@ -431,7 +431,7 @@ impl Overlay {
         self.stage_file(path, window, cx);
     }
 
-    fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(chat), Some(a)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) else { return };
         let (media, live) = a.read(cx).overlay_media();
         let preview = cx.new(|cx| {

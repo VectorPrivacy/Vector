@@ -4724,6 +4724,7 @@ impl VectorApp {
                     direct: payload.get("direct").and_then(Value::as_bool).unwrap_or(false),
                     kind: if payload.get("invite").and_then(Value::as_bool).unwrap_or(false) { crate::overlay::ToastKind::Invite } else { crate::overlay::ToastKind::Message },
                     at: web_time::Instant::now(),
+                    file: None,
                 };
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();

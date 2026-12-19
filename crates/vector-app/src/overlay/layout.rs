@@ -210,6 +210,31 @@ pub struct Layout {
     /// The chat a pinned Chat widget shows.
     #[serde(default)]
     pub chat: Option<String>,
+    #[serde(default)]
+    pub background: Backdrop,
+}
+
+/// The game behind the open overlay: blurred by `blur` px and shown at `opacity` percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backdrop {
+    pub blur: u8,
+    pub opacity: u8,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Backdrop { blur: 0, opacity: 58 }
+    }
+}
+
+impl Backdrop {
+    pub const BLUR: (u8, u8) = (0, 24);
+    pub const OPACITY: (u8, u8) = (10, 100);
+
+    /// The veil's darkness over the game.
+    pub fn veil(self) -> f32 {
+        1. - self.opacity.clamp(Self::OPACITY.0, Self::OPACITY.1) as f32 / 100.
+    }
 }
 
 impl Layout {
@@ -224,7 +249,7 @@ impl Layout {
     /// What shows for an account at `premium`: free accounts keep their spots and toggles, and
     /// the finer choices made while premium wait until it returns.
     pub fn effective(&self, premium: bool, corners_only: bool) -> Layout {
-        let mut out = Layout { widgets: HashMap::new(), chat: self.chat.clone() };
+        let mut out = Layout { widgets: HashMap::new(), chat: self.chat.clone(), background: self.background };
         for w in Widget::ALL {
             let mut cfg = self.get(w);
             if !premium {

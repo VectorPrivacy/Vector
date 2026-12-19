@@ -8,6 +8,7 @@ mod compose;
 pub mod host;
 mod hub;
 mod hud;
+mod library;
 pub mod keys;
 pub mod layout;
 
@@ -116,6 +117,8 @@ pub struct Toast {
     pub direct: bool,
     pub kind: ToastKind,
     pub at: Instant,
+    /// The capture it tells of: a click shows it in its folder.
+    pub file: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +144,8 @@ pub enum Act {
     ShowPlaying(bool),
     /// `""` is your DMs; otherwise a Community.
     Space(String),
+    /// Open or close a rail folder, the same one the main window's rail shows.
+    Folder(String),
     Chat(String),
     Picker(bool),
     Reply(Option<String>),
@@ -152,6 +157,14 @@ pub enum Act {
     Shot,
     Clip,
     Replay(ReplayAct),
+    /// Send a capture: pick the chat for it, or `None` to stop.
+    Share(Option<std::path::PathBuf>),
+    ShareHere,
+    Reveal(std::path::PathBuf),
+    OpenFile(std::path::PathBuf),
+    /// The Background sliders: blur (`true`) or opacity moved to a value, then let go.
+    Backdrop(bool, u8),
+    BackdropSave,
     Lock(bool),
     Edit(bool),
     /// Save the layout for this game only, or for every game.
@@ -307,6 +320,23 @@ pub trait Host: 'static {
     fn screenshot(&self, _game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _cx: &mut App) {
         done(None);
     }
+    /// Blurs the game's page by `px` (0 clears it), easing there unless `instant`.
+    fn backdrop(&self, _px: u8, _instant: bool) {}
+}
+
+/// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
+/// once cleared so an unblurred game pays nothing for it.
+pub fn backdrop_js(px: u8, instant: bool) -> String {
+    // i18n-exempt: CSS
+    let ease = if instant { "none" } else if px > 0 { "filter .24s ease-out" } else { "filter .14s ease-in" };
+    format!(
+        // i18n-exempt: page script
+        "(()=>{{let s=document.getElementById('__vector_bg');clearTimeout(window.__vector_bg_t);\
+if(!s){{if({px}===0)return;s=document.createElement('style');s.id='__vector_bg';(document.head||document.documentElement).appendChild(s)}}\
+s.textContent='body{{filter:blur({px}px)!important;transition:{ease}!important}}';\
+if({px}===0)window.__vector_bg_t=setTimeout(()=>s.remove(),{wait})}})()",
+        wait = if instant { 0 } else { 180 },
+    )
 }
 
 pub struct Overlay {
@@ -365,6 +395,16 @@ pub struct Overlay {
     /// A timed repaint is due by then.
     pub(crate) wake: Option<Instant>,
     pub(crate) glows_armed: std::cell::Cell<bool>,
+    /// The Capture tab's clips and screenshots, and whether they were read since it last opened.
+    pub(crate) library: Option<Vec<library::Capture>>,
+    pub(crate) library_fresh: bool,
+    /// A capture on its way to a chat, waiting for one to be picked.
+    pub(crate) sharing: Option<std::path::PathBuf>,
+    /// The background while a slider moves it, saved when it's let go.
+    pub(crate) bg_live: Option<layout::Backdrop>,
+    pub(crate) bg_drag: Rc<std::cell::Cell<Option<bool>>>,
+    /// The blur the game's page has now, `None` when unknown.
+    bg_sent: std::cell::Cell<Option<u8>>,
     _subs: Vec<gpui::Subscription>,
     /// Focus watches on the text fields, made on the first open (they need its window).
     fields: Vec<gpui::Subscription>,
@@ -444,6 +484,12 @@ impl Overlay {
             area: Size::default(),
             wake: None,
             glows_armed: std::cell::Cell::new(false),
+            library: None,
+            library_fresh: false,
+            sharing: None,
+            bg_live: None,
+            bg_drag: Rc::default(),
+            bg_sent: std::cell::Cell::new(None),
             _subs: subs,
             fields: Vec::new(),
         }
@@ -479,11 +525,13 @@ impl Overlay {
         self.lock_open = false;
         self.picker = false;
         self.react_for = None;
+        self.library_fresh = false;
         if !open {
             self.hovered = None;
             self.editing = false;
             self.selected = None;
             self.drag = None;
+            self.sharing = None;
             self.close_picker(window, cx);
         } else if self.fields.is_empty() {
             self.wire_composer(window, cx);
@@ -621,6 +669,11 @@ impl Overlay {
                 self.space = s;
                 self.picker = false;
             }
+            Act::Folder(id) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_toggle_folder(id, cx));
+                }
+            }
             Act::Chat(c) => {
                 if self.chat.as_ref() != Some(&c) {
                     self.clear_compose(window, cx);
@@ -630,6 +683,9 @@ impl Overlay {
                 self.replying = None;
                 self.chat_rows = 0;
                 window.focus(&self.composer.focus_handle(cx), cx);
+                if let Some(file) = self.sharing.take() {
+                    self.stage_file(file, window, cx);
+                }
             }
             Act::Picker(on) => self.picker = on,
             Act::Reply(id) => {
@@ -733,6 +789,38 @@ impl Overlay {
                 }
             }
             Act::Dismiss(key) => self.toasts.retain(|t| t.key != key),
+            Act::Share(file) => {
+                self.sharing = file;
+                if self.sharing.is_some() {
+                    self.act(Act::Tab(Tab::Chats), window, cx);
+                    self.picker = true;
+                }
+            }
+            Act::ShareHere => {
+                if let Some(file) = self.sharing.take()
+                    && self.chat.is_some()
+                {
+                    self.picker = false;
+                    self.stage_file(file, window, cx);
+                    window.focus(&self.composer.focus_handle(cx), cx);
+                }
+            }
+            Act::Reveal(file) => cx.reveal_path(&file),
+            Act::Backdrop(blur, v) => {
+                let mut b = self.backdrop();
+                if blur {
+                    b.blur = v.clamp(layout::Backdrop::BLUR.0, layout::Backdrop::BLUR.1);
+                } else {
+                    b.opacity = v.clamp(layout::Backdrop::OPACITY.0, layout::Backdrop::OPACITY.1);
+                }
+                self.bg_live = Some(b);
+            }
+            Act::BackdropSave => {
+                if let Some(b) = self.bg_live.take() {
+                    self.update_layout(|l| l.background = b);
+                }
+            }
+            Act::OpenFile(file) => cx.open_with_system(&file),
             Act::Attach => self.attach(window, cx),
             Act::QuickEmoji => self.toggle_picker(window, cx),
             Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),
@@ -778,6 +866,22 @@ impl Overlay {
         saved().borrow().layout_for(&self.game.app_id).clone()
     }
 
+    /// The game's background as the open overlay shows it: a slider's value while it moves.
+    pub(crate) fn backdrop(&self) -> layout::Backdrop {
+        self.bg_live.unwrap_or_else(|| saved().borrow().layout_for(&self.game.app_id).background)
+    }
+
+    /// Brings the page's blur to what the overlay wants now: the chosen blur while open, none
+    /// once it closes.
+    fn sync_backdrop(&self) {
+        let Some(host) = &self.host else { return };
+        let want = if self.open { self.backdrop().blur } else { 0 };
+        if self.bg_sent.get() != Some(want) && !(self.bg_sent.get().is_none() && want == 0) {
+            host.backdrop(want, false);
+        }
+        self.bg_sent.set(Some(want));
+    }
+
     pub(crate) fn own_layout(&self) -> bool {
         saved().borrow().has_own(&self.game.app_id)
     }
@@ -805,22 +909,36 @@ impl Overlay {
         self.flash_at = Some(Instant::now());
         cx.notify();
         let me = cx.entity().downgrade();
-        let (tx, rx) = futures::channel::oneshot::channel();
-        host.screenshot(
-            &self.game.name,
-            Box::new(move |path| {
-                let _ = tx.send(path);
-            }),
-            cx,
-        );
+        // The blur is the overlay's, not the game's: the shot is taken without it.
+        let unblur = self.bg_sent.get().is_some_and(|b| b > 0);
+        if unblur {
+            host.backdrop(0, true);
+            self.bg_sent.set(Some(0));
+        }
+        let name = self.game.name.clone();
         cx.spawn(async move |_, cx| {
+            if unblur {
+                cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
+            }
+            let (tx, rx) = futures::channel::oneshot::channel();
+            cx.update(|cx| {
+                host.screenshot(
+                    &name,
+                    Box::new(move |path| {
+                        let _ = tx.send(path);
+                    }),
+                    cx,
+                )
+            });
             let path = rx.await.ok().flatten();
             me.update(cx, |o, cx| {
+                o.bg_sent.set(None);
                 let (title, body) = match &path {
                     Some(p) => (crate::t::overlay_shot_saved(), SharedString::from(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
                     None => (crate::t::overlay_shot_failed(), SharedString::default()),
                 };
-                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind: ToastKind::Shot, at: Instant::now() }, cx);
+                o.library_fresh &= path.is_none();
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind: ToastKind::Shot, at: Instant::now(), file: path }, cx);
             })
             .ok();
         })
@@ -833,11 +951,12 @@ impl Overlay {
         cx.spawn(async move |_, cx| {
             let saved = saving.await;
             me.update(cx, |o, cx| {
-                let (title, body, kind) = match saved {
-                    Some((path, secs)) => (SharedString::from(format!("{} · {}", crate::t::overlay_clip_saved(), crate::t::overlay_secs(secs))), SharedString::from(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), ToastKind::Clip),
-                    None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info),
+                let (title, body, kind, file) = match saved {
+                    Some((path, secs)) => (SharedString::from(format!("{} · {}", crate::t::overlay_clip_saved(), crate::t::overlay_secs(secs))), SharedString::from(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), ToastKind::Clip, Some(path)),
+                    None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info, None),
                 };
-                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind, at: Instant::now() }, cx);
+                o.library_fresh &= file.is_none();
+                o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind, at: Instant::now(), file }, cx);
             })
             .ok();
         })
@@ -898,6 +1017,7 @@ pub(crate) fn phase(elapsed: f32, delay: f32, dur: f32) -> f32 {
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.area = window.viewport_size();
+        self.sync_backdrop();
         let tier = Tier::of(self.area);
         let on = self.on_act(cx);
         let (t, open) = self.motion();
@@ -1038,6 +1158,85 @@ mod tests {
         cx.update(|_| {});
         let after = weak.update_in(&mut async_cx, |_, window, _| window.window_handle().window_id());
         assert_eq!(after.ok(), Some(main.window_id()));
+    }
+
+    /// The conversation as the hub lays it out: a list between a header and the composer, in a
+    /// zoomed, occluding panel over the veil.
+    struct Conversation(gpui::ListState, u8);
+
+    impl Render for Conversation {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            use gpui::{InteractiveElement as _, ParentElement as _, Styled as _, px};
+            let rows = gpui::list(self.0.clone(), |_, _, _| div().h(px(2000.)).into_any_element()).flex_1().min_h_0();
+            if self.1 == 0 {
+                return div().size_full().flex().flex_col().child(rows).into_any_element();
+            }
+            div()
+                .relative()
+                .size_full()
+                .child(div().id("veil").absolute().inset_0().bg(gpui::black().opacity(0.4)).on_mouse_down(gpui::MouseButton::Left, |_, _, _| {}))
+                .child(
+                    div().absolute().top(px(52.)).left(px(8.)).w(px(380.)).h(px(500.)).child(
+                        gpui::zoom(
+                            div()
+                                .id("panel")
+                                .occlude()
+                                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .size_full()
+                                .flex()
+                                .flex_col()
+                                .overflow_hidden()
+                                .bg(gpui::black())
+                                .child(
+                                    div().relative().size_full().flex().flex_col().child(
+                                        div().flex_1().min_h_0().flex().child(
+                                            div()
+                                                .relative()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .flex()
+                                                .flex_col()
+                                                .child(div().h(px(50.)).flex_shrink_0())
+                                                .child(rows)
+                                                .child(div().h(px(60.)).flex_shrink_0()),
+                                        ),
+                                    ),
+                                ),
+                        )
+                        .shift(0., 0.)
+                        .scale(1.),
+                    ),
+                )
+                .into_any_element()
+        }
+    }
+
+    #[gpui::test]
+    fn the_wheel_scrolls_a_chat_up_from_its_newest_message(cx: &mut gpui::TestAppContext) {
+        wheel(cx, 0);
+    }
+
+    #[gpui::test]
+    fn the_wheel_scrolls_a_chat_up_in_the_hub(cx: &mut gpui::TestAppContext) {
+        wheel(cx, 1);
+    }
+
+    fn wheel(cx: &mut gpui::TestAppContext, kind: u8) {
+        use gpui::{AppContext as _, IntoElement as _, ListAlignment, ListState, point, px, size};
+        let list = ListState::new(1, ListAlignment::Bottom, px(400.));
+        let cx = cx.add_empty_window();
+        let view = {
+            let list = list.clone();
+            move |_: &mut Window, cx: &mut gpui::App| cx.new(|_| Conversation(list.clone(), kind)).into_any_element()
+        };
+        cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), view.clone());
+        let before = list.scroll_px_offset_for_scrollbar().y;
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(200.), px(300.)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(120.))),
+            ..Default::default()
+        });
+        assert_eq!(list.scroll_px_offset_for_scrollbar().y - before, px(120.));
     }
 
     #[gpui::test]

@@ -115,7 +115,7 @@ impl Overlay {
             .id("overlay-veil")
             .absolute()
             .inset_0()
-            .bg(ca(0, 0, 0, 0.42 * veil_a))
+            .bg(ca(0, 0, 0, self.backdrop().veil() * veil_a))
             .on_mouse_down(MouseButton::Left, {
                 let on = on.clone();
                 move |_, w, cx| on(Act::Close, w, cx)
@@ -272,7 +272,7 @@ impl Overlay {
         let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
         let v_out = (left / 0.2).clamp(0., 1.);
         let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
-        let key = toast.key;
+        let (key, file) = (toast.key, toast.file.clone());
         let on = on.clone();
         let bottom = if tier == Tier::Phone { 20. } else { 64. };
         Some(
@@ -290,7 +290,12 @@ impl Overlay {
                             .occlude()
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(move |_, w, cx| on(Act::Dismiss(key), w, cx))
+                            .on_click(move |_, w, cx| {
+                                if let Some(file) = file.clone() {
+                                    on(Act::Reveal(file), w, cx);
+                                }
+                                on(Act::Dismiss(key), w, cx)
+                            })
                             .child(card),
                     )
                     .shift(0., 24. * (1. - v_in))
@@ -554,7 +559,11 @@ impl Overlay {
             } else {
                 a.store_ref().community(&self.space).map(|c| SharedString::from(c.name.clone())).unwrap_or_default()
             };
-            row.child(div().w(px(54.)).flex_shrink_0().pl(px(8.)).pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(a.overlay_spaces(&self.space, on)))
+            let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+            if folding {
+                window.request_animation_frame();
+            }
+            row.child(div().w(px(54.)).flex_shrink_0().pl(px(8.)).pt(px(14.)).pb(px(10.)).flex().flex_col().items_center().child(spaces))
                 .child(
                     div()
                         .w(px(214.))
@@ -569,8 +578,59 @@ impl Overlay {
                 .child(conversation)
         };
         // Folded with nothing open, the picker is the panel.
-        let picker = (folded && (self.picker || chat.is_none())).then(|| self.picker_sheet(on, cx));
-        div().relative().size_full().flex().flex_col().child(row).children(picker).into_any_element()
+        let picker = (folded && (self.picker || chat.is_none())).then(|| self.picker_sheet(on, window, cx));
+        let sharing = self.share_banner(chat.is_some(), on);
+        div().relative().size_full().flex().flex_col().child(row).children(picker).children(sharing).into_any_element()
+    }
+
+    /// A capture waiting for a chat: names it, sends it to the open one, or stops.
+    fn share_banner(&self, chat_open: bool, on: &OnAct) -> Option<AnyElement> {
+        let file = self.sharing.as_ref()?;
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let button = |id: &'static str, text: SharedString, act: Act, strong: bool| {
+            div()
+                .id(id)
+                .h(px(28.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .rounded(px(9.))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .when(strong, |d| d.bg(c(ACCENT)).text_color(c(0x000000)).hover(|d| d.opacity(0.9)))
+                .when(!strong, |d| d.bg(white_a(0.08)).text_color(c(TEXT)).hover(|d| d.bg(white_a(0.14))))
+                .on_click(click(on, act))
+                .child(text)
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(8.))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    glass(div(), 14.)
+                        .id("overlay-share")
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .max_w(px(520.))
+                        .mx(px(12.))
+                        .px(px(12.))
+                        .py(px(8.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(icon("icons/share.svg", 16., c(TEXT)))
+                        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(c(TEXT)).child(t::overlay_share_pick(&name)))
+                        .when(chat_open, |d| d.child(button("overlay-share-here", t::overlay_share_here(), Act::ShareHere, true)))
+                        .child(button("overlay-share-cancel", t::dialog_cancel(), Act::Share(None), false)),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The conversation: its header, the timeline's own rows, and the gray composer.
@@ -834,10 +894,17 @@ impl Overlay {
     }
 
     /// Compact and Mini: the rail and channels folded into one sheet under the header.
-    fn picker_sheet(&self, on: &OnAct, cx: &mut Context<Self>) -> AnyElement {
+    fn picker_sheet(&self, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let a = app.read(cx);
+        let (spaces, folding) = crate::kit::scoped_easing(|| a.overlay_spaces(&self.space, on));
+        if folding {
+            window.request_animation_frame();
+        }
+        // Frosted and nearly opaque: the open conversation sits right behind it.
         glass(div(), 16.)
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(26, 26, 30, 0.9), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.95), 1.)))
+            .backdrop_blur(px(18.))
             .id("overlay-picker")
             .occlude()
             .absolute()
@@ -847,7 +914,7 @@ impl Overlay {
             .bottom(px(70.))
             .flex()
             .overflow_hidden()
-            .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().items_center().border_r_1().border_color(white_a(0.06)).child(a.overlay_spaces(&self.space, on)))
+            .child(div().w(px(56.)).flex_shrink_0().pt(px(12.)).flex().flex_col().items_center().border_r_1().border_color(white_a(0.06)).child(spaces))
             .child(div().flex_1().min_w_0().flex().flex_col().pt(px(8.)).child(a.overlay_chat_list(&self.space, self.chat.as_deref(), on)))
             .into_any_element()
     }
@@ -989,6 +1056,11 @@ impl Overlay {
 
     fn capture(&mut self, tier: Tier, on: &OnAct, cx: &mut Context<Self>) -> AnyElement {
         let pad = if tier == Tier::Full { 22. } else { 14. };
+        if !self.library_fresh {
+            self.load_library(cx);
+        }
+        let (clips, shots) = super::library::folders();
+        let where_ = t::overlay_clips_where(clips, shots);
         let replay = super::saved().borrow().replay.clone();
         let live = crate::capture::recording(&self.game.label);
         // What a clip would hold now: counts up from switching on, to the length chosen.
@@ -1082,9 +1154,99 @@ impl Overlay {
             .gap(px(14.))
             .p(px(pad))
             .overflow_y_scroll()
-            .child(self.title(Tab::Capture.label(), Some(t::overlay_clips_where()), vec![]))
+            .child(self.title(Tab::Capture.label(), Some(where_), vec![]))
             .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
+            .child(self.library(on))
             .when(crate::capture::REPLAY, |d| d.child(settings))
+            .into_any_element()
+    }
+
+    /// The newest clips and screenshots: a click opens one, its corner buttons send it to a chat
+    /// or show it in its folder.
+    fn library(&self, on: &OnAct) -> AnyElement {
+        let items = self.library.as_deref().unwrap_or_default();
+        let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act| {
+            let on = on.clone();
+            div()
+                .id(id)
+                .size(px(28.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(ca(0, 0, 0, 0.6))
+                .border_1()
+                .border_color(white_a(0.12))
+                .cursor_pointer()
+                .hover(|d| d.bg(ca(0, 0, 0, 0.8)))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(act.clone(), w, cx)
+                })
+                .tooltip(crate::kit::tooltip(tip))
+                .child(icon(glyph, 14., c(TEXT)))
+        };
+        let tiles = items.iter().enumerate().map(|(i, item)| {
+            let group = SharedString::from(format!("ov-cap-{i}"));
+            let picture = match &item.thumb {
+                Some(Some(image)) => crate::pic::img(gpui::ImageSource::Render(image.clone())).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
+                _ => div().absolute().inset_0().flex().items_center().justify_center().child(icon(if item.video { "icons/video.svg" } else { "icons/image.svg" }, 22., white_a(0.3))).into_any_element(),
+            };
+            let path = item.path.clone();
+            div()
+                .id(("overlay-capture-item", i))
+                .group(group.clone())
+                .relative()
+                .w(px(156.))
+                .h(px(88.))
+                .flex_shrink_0()
+                .rounded(px(12.))
+                .overflow_hidden()
+                .bg(white_a(0.05))
+                .border_1()
+                .border_color(white_a(0.08))
+                .cursor_pointer()
+                .hover(|d| d.border_color(white_a(0.2)))
+                .on_click(click(on, Act::OpenFile(path.clone())))
+                .child(picture)
+                .when(item.video, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left(px(8.))
+                            .bottom(px(8.))
+                            .size(px(22.))
+                            .rounded_full()
+                            .bg(ca(0, 0, 0, 0.6))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon("icons/play.svg", 11., c(TEXT))),
+                    )
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(6.))
+                        .right(px(6.))
+                        .flex()
+                        .gap(px(6.))
+                        .opacity(0.)
+                        .group_hover(group, |d| d.opacity(1.))
+                        .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone()))))
+                        .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path))),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(super::label(t::overlay_library()))
+            .child(if items.is_empty() {
+                div().text_size(px(12.5)).text_color(white_a(0.45)).child(t::overlay_library_empty()).into_any_element()
+            } else {
+                div().flex().flex_wrap().gap(px(10.)).children(tiles).into_any_element()
+            })
             .into_any_element()
     }
 

@@ -178,6 +178,10 @@ pub struct MacHost {
 }
 
 impl Host for MacHost {
+    fn backdrop(&self, px: u8, instant: bool) {
+        super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
+    }
+
     fn opened(&self, open: bool, window: &mut Window, _cx: &mut App) {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let own = match window.window_handle().map(|h| h.as_raw()) {
