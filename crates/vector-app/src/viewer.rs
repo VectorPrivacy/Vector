@@ -162,13 +162,13 @@ impl Cut {
 
 /// The pixels Live Text reads: the held picture, or its tiles as they stand turned.
 #[derive(Clone)]
-struct Pixels {
+struct ReadPixels {
     image: Arc<RenderImage>,
     cut: Option<Cut>,
     turns: u8,
 }
 
-impl Pixels {
+impl ReadPixels {
     /// `f` with a row source over the unturned picture; None for a frame with no BGRA to read.
     fn with_rows<T>(&self, f: impl FnOnce(&mut dyn FnMut(usize, usize, &mut [u8])) -> T) -> Option<T> {
         match &self.cut {
@@ -488,8 +488,8 @@ impl Viewer {
         self.text.begin(u64::from(w) * u64::from(h));
         self.text_gen += 1;
         self.text_pending = None;
-        let gen = self.text_gen;
-        let pixels = Pixels { image: self.image.clone(), cut: self.cut.clone(), turns: self.turns };
+        let epoch = self.text_gen;
+        let pixels = ReadPixels { image: self.image.clone(), cut: self.cut.clone(), turns: self.turns };
         let me = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
             let first = pixels.clone();
@@ -500,7 +500,7 @@ impl Viewer {
             let zoned = me
                 .update(cx, |v, cx| {
                     let (lines, src) = found.unwrap_or_default();
-                    let zoned = (v.text_gen == gen && crate::livetext::needs_zones(w, h) && src.0 > 0)
+                    let zoned = (v.text_gen == epoch && crate::livetext::needs_zones(w, h) && src.0 > 0)
                         .then(|| crate::livetext::Zoned::new(w, h, lines.clone(), src));
                     let page = ocr::layout::assemble(lines);
                     let seen = !page.words.is_empty();
@@ -515,7 +515,7 @@ impl Viewer {
                 // Sharper, zone by zone, nearest the view first; each lands as it is read.
                 loop {
                     let next = me
-                        .update(cx, |v, _| (v.text_gen == gen).then(|| zoned.next(v.view_in_picture(w, h))).flatten())
+                        .update(cx, |v, _| (v.text_gen == epoch).then(|| zoned.next(v.view_in_picture(w, h))).flatten())
                         .ok()
                         .flatten();
                     let Some((i, zone)) = next else { break };
@@ -529,7 +529,7 @@ impl Viewer {
                     let page = zoned.page();
                     let live = me
                         .update(cx, |v, cx| {
-                            if v.text_gen != gen {
+                            if v.text_gen != epoch {
                                 return false;
                             }
                             v.text_pending = Some((page, (w, h)));
