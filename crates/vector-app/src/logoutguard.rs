@@ -55,6 +55,9 @@ pub enum HoldEvent {
 pub struct HoldView {
     unsecured: bool,
     p: f32,
+    /// Visible corruption: follows the hold up, then fades linearly over `EBB` whatever its level.
+    fx: f32,
+    fade: f32,
     holding: bool,
     last: Instant,
     finishing: bool,
@@ -74,7 +77,7 @@ impl HoldView {
     pub fn new(unsecured: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        Self { unsecured, p: 0., holding: false, last: Instant::now(), finishing: false, transparent: false, focus }
+        Self { unsecured, p: 0., fx: 0., fade: 0., holding: false, last: Instant::now(), finishing: false, transparent: false, focus }
     }
 
     fn press(&mut self, cx: &mut Context<Self>) {
@@ -88,6 +91,7 @@ impl HoldView {
     fn release(&mut self, cx: &mut Context<Self>) {
         if self.holding {
             self.holding = false;
+            self.fade = self.fx / EBB;
             self.last = Instant::now();
             cx.notify();
         }
@@ -103,8 +107,10 @@ impl HoldView {
         }
         if self.holding {
             self.p = (self.p + dt / HOLD).min(1.);
+            self.fx = self.p.powf(2.4);
         } else {
             self.p = (self.p - dt / EBB).max(0.);
+            self.fx = (self.fx - dt * self.fade).max(0.);
         }
         if self.p >= 1. {
             self.finishing = true;
@@ -123,7 +129,8 @@ impl Render for HoldView {
         self.step(cx);
         let p = self.p;
         let reduced = crate::motion::reduced();
-        let torn = NATIVE && !reduced && p > 0.004;
+        let fx = self.fx;
+        let torn = NATIVE && !reduced && fx > 0.004;
         if torn != self.transparent {
             self.transparent = torn;
             window.set_background_appearance(if torn {
@@ -132,13 +139,13 @@ impl Render for HoldView {
                 gpui::WindowBackgroundAppearance::Opaque
             });
         }
-        if self.holding || p > 0. || self.finishing {
+        if self.holding || p > 0. || fx > 0. || self.finishing {
             window.request_animation_frame();
         }
         let left = (1. - p) * HOLD;
         let label = if self.finishing {
             t::logout_hold_done()
-        } else if self.holding || p > 0. {
+        } else if self.holding {
             t::logout_hold_left(format!("{left:.1}s"))
         } else {
             t::logout_hold_idle()
@@ -197,8 +204,8 @@ impl Render for HoldView {
             );
 
         let seed = (Instant::now().duration_since(*crate::attachments::EPOCH).as_millis() / 70) as u64;
-        let glitch = (!reduced && p > 0.004).then(|| {
-            canvas(|_, _, _| {}, move |bounds: Bounds<Pixels>, _, window, _| paint_glitch(bounds, p, seed as u32, window))
+        let glitch = (!reduced && fx > 0.004).then(|| {
+            canvas(|_, _, _| {}, move |bounds: Bounds<Pixels>, _, window, _| paint_glitch(bounds, fx, seed as u32, window))
                 .absolute()
                 .inset_0()
         });
@@ -297,8 +304,7 @@ fn quad(window: &mut Window, bounds: Bounds<Pixels>, x: f32, y: f32, w: f32, h: 
 
 /// The client coming apart, painted over it: tracking bands, runs of scanlines, flat macroblocks,
 /// dead columns and holes into the dark. Only what is drawn changes; nothing underneath does.
-fn paint_glitch(bounds: Bounds<Pixels>, p: f32, seed: u32, window: &mut Window) {
-    let e = p.powf(2.4);
+fn paint_glitch(bounds: Bounds<Pixels>, e: f32, seed: u32, window: &mut Window) {
     if e <= 0.004 {
         return;
     }
