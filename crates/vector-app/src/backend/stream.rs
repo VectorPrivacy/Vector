@@ -147,6 +147,8 @@ pub struct Stream<R: Ranges> {
     seal: Option<Seal>,
     /// Every byte of the plaintext is in the part.
     whole: Arc<tokio::sync::Notify>,
+    /// Bumped whenever the set of held chunks changes, so a painter recomputes only then.
+    rev: std::sync::atomic::AtomicU64,
 }
 
 fn kind(head: &[u8]) -> Option<&'static str> {
@@ -233,6 +235,7 @@ fn start<R: Ranges>(ranges: R, total: u64, mime: &'static str, expected: Option<
         moved: Arc::new(tokio::sync::Notify::new()),
         seal,
         whole: Arc::new(tokio::sync::Notify::new()),
+        rev: std::sync::atomic::AtomicU64::new(0),
     });
     {
         let mut st = s.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -321,6 +324,38 @@ impl<R: Ranges> Stream<R> {
         let open = |h: &&&Head| h.at + self.held_past(&st, h.at) < self.len;
         let held = mine.iter().filter(open).map(held).min().or_else(|| mine.iter().map(held).max())?;
         Some(held as f64 * d as f64 / 1000. / self.len as f64)
+    }
+
+    /// Changes whenever [`Stream::held`] could.
+    pub fn rev(&self) -> u64 {
+        self.rev.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Every stretch of the file in hand, as fractions of its length. A run under a megabyte
+    /// that isn't the opening is an index or a stray read, not something that plays.
+    pub fn held(&self) -> Vec<(f32, f32)> {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<(f32, f32)> = Vec::new();
+        let mut run: Option<(u64, u64)> = None;
+        let mut flush = |run: &mut Option<(u64, u64)>| {
+            if let Some((a, b)) = run.take()
+                && (a == 0 || b - a >= 4)
+            {
+                let end = (b * CHUNK).min(self.len);
+                out.push(((a * CHUNK) as f32 / self.len as f32, end as f32 / self.len as f32));
+            }
+        };
+        for &i in st.chunks.keys().filter(|&&i| self.ready(&st, i)) {
+            match &mut run {
+                Some((_, b)) if *b == i => *b += 1,
+                _ => {
+                    flush(&mut run);
+                    run = Some((i, i + 1));
+                }
+            }
+        }
+        flush(&mut run);
+        out
     }
 
     /// Everything past every reader to the end is here.
@@ -425,6 +460,7 @@ impl<R: Ranges> Stream<R> {
         }
         self.hash_along(st);
         self.evict(st);
+        self.rev.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.arrived.notify_all();
     }
 
@@ -531,6 +567,9 @@ impl<R: Ranges> Stream<R> {
         if let Some(seal) = self.seal.as_ref().filter(|s| s.per > 1) {
             let groups: BTreeSet<u64> = drop.iter().map(|i| i / seal.per).collect();
             drop = groups.into_iter().flat_map(|g| g * seal.per..((g + 1) * seal.per).min(self.chunks())).collect();
+        }
+        if !drop.is_empty() {
+            self.rev.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         for i in drop {
             st.chunks.remove(&i);
@@ -1045,6 +1084,33 @@ mod tests {
         let mut r = vector_core::media::reader(src);
         let mut out = Vec::new();
         assert!(r.read_to_end(&mut out).is_err() || s.error().is_some());
+    }
+
+    #[test]
+    fn held_lists_every_stretch_in_hand_and_follows_what_is_dropped() {
+        let rt = rt();
+        let v = video(40 * 1024 * 1024);
+        let s = rt.block_on(open(mem(v.clone()), None)).ok().unwrap();
+        s.set_duration(80_000);
+        let rev = s.rev();
+        let first = s.held();
+        assert!(first.first().is_some_and(|&(a, _)| a == 0.), "{first:?}");
+        let src: Arc<dyn MediaSource> = s.clone();
+        let mut r = vector_core::media::reader(src);
+        r.seek(SeekFrom::Start(30 * 1024 * 1024)).unwrap();
+        r.read_exact(&mut [0u8; 300_000]).unwrap();
+        assert!(s.rev() != rev);
+        let far = (30. * 1024. * 1024. / v.len() as f32) as f32;
+        // The window fills behind the read; a short run isn't listed until it grows.
+        let t0 = Instant::now();
+        while !s.held().iter().any(|&(a, b)| a <= far && b > far) && t0.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let runs = s.held();
+        assert!(runs.iter().any(|&(a, b)| a <= far && b > far), "{runs:?}");
+        assert!(runs.iter().all(|&(a, b)| 0. <= a && a < b && b <= 1.));
+        s.rest();
+        assert!(s.held().iter().all(|&(_, b)| b < 0.05), "{:?}", s.held());
     }
 
     #[test]

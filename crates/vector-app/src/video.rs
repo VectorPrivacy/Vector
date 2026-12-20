@@ -182,6 +182,10 @@ pub struct Clip {
     hovered: bool,
     moved: Option<Instant>,
     scrub: Option<f32>,
+    /// The stretches of a stream in hand, as fractions of the clip, for the seek bar.
+    held: Vec<(f32, f32)>,
+    held_rev: u64,
+    held_at: Option<Instant>,
     /// Since when it has sat paused or ended with its decoder held.
     still: Option<Instant>,
     /// Since when it has been loading: a wait too short to notice shows no spinner.
@@ -207,6 +211,9 @@ impl Default for Clip {
             hovered: false,
             moved: None,
             scrub: None,
+            held: Vec::new(),
+            held_rev: 0,
+            held_at: None,
             still: None,
             waiting: None,
             cc: Cc::default(),
@@ -808,6 +815,18 @@ impl Videos {
             Self::cc_feed(c, &mut want);
             let gain = c.gain();
             let Some(p) = &mut c.play else { continue };
+            if let Some(s) = &p.net {
+                // Recomputed at most 4 times a second, and polled for 2 s past the last change,
+                // so a settled or paused stream asks for no redraw.
+                let rev = s.rev();
+                if rev != c.held_rev && c.held_at.is_none_or(|t| t.elapsed() >= HELD_EVERY) {
+                    (c.held, c.held_rev, c.held_at) = (s.held(), rev, Some(Instant::now()));
+                    want(Duration::ZERO);
+                }
+                if rev != c.held_rev || c.held_at.is_some_and(|t| t.elapsed() < HELD_SETTLE) {
+                    want(HELD_EVERY);
+                }
+            }
             let duration = c.info.as_ref().map_or(0, |i| i.duration);
             if p.source.is_none()
                 && let Some(res) = p.audio.lock().ok().and_then(|mut s| s.take())
@@ -969,6 +988,9 @@ fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
         c.play = start(input, info, ms, scale, c.big, c.speed);
     }
 }
+
+const HELD_EVERY: Duration = Duration::from_millis(250);
+const HELD_SETTLE: Duration = Duration::from_secs(2);
 
 /// Seconds of loading before its spinner shows, and then fades in over.
 const SPIN_AFTER: f32 = 0.3;
@@ -1456,7 +1478,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                 .when(w >= 260., |d| {
                     d.child(time_readout(format!("vtime-{id}"), pos, duration).text_size(px(12.)).text_color(gpui::white()))
                 })
-                .child(scrubber(id, frac, time.clone(), duration > 0, clip.scrub.is_some(), o3))
+                .child(scrubber(id, frac, &clip.held, time.clone(), duration > 0, clip.scrub.is_some(), o3))
                 .when(w >= 290., |d| {
                     d.child(
                         div()
@@ -1517,6 +1539,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                                             crate::t::video_volume(),
                                             format!("{}%", (level * 100.).round()).into(),
                                             level,
+                                            &[],
                                             true,
                                             clip.leveling,
                                             true,
@@ -1538,6 +1561,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                         crate::t::video_volume(),
                         format!("{}%", (level * 100.).round()).into(),
                         level,
+                        &[],
                         true,
                         clip.leveling,
                         false,
@@ -1672,8 +1696,8 @@ pub fn popped_view(id: &str, clip: &Clip, size: Option<(f32, f32)>, radius: (f32
         .into_any_element()
 }
 
-fn scrubber(id: &str, frac: f32, time: SharedString, seekable: bool, dragging: bool, on: OnAct) -> impl IntoElement {
-    div().flex_1().h(px(20.)).mx(px(6.)).child(slider(&format!("vseek-{id}"), crate::t::audio_seek(), time, frac, seekable, dragging, false, on, Act::Seek))
+fn scrubber(id: &str, frac: f32, held: &[(f32, f32)], time: SharedString, seekable: bool, dragging: bool, on: OnAct) -> impl IntoElement {
+    div().flex_1().h(px(20.)).mx(px(6.)).child(slider(&format!("vseek-{id}"), crate::t::audio_seek(), time, frac, held, seekable, dragging, false, on, Act::Seek))
 }
 
 thread_local! {
@@ -1714,8 +1738,9 @@ pub fn time_readout(key: String, pos: u64, total: u64) -> gpui::Stateful<gpui::D
 /// A track with a knob: `act(fraction, done)` as it is pressed, dragged and let go. A `vertical`
 /// one fills from the bottom.
 #[allow(clippy::too_many_arguments)]
-fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, live: bool, dragging: bool, vertical: bool, on: OnAct, act: fn(f32, bool) -> Act) -> impl IntoElement {
+fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, held: &[(f32, f32)], live: bool, dragging: bool, vertical: bool, on: OnAct, act: fn(f32, bool) -> Act) -> impl IntoElement {
     let seekable = live;
+    let held = held.to_vec();
     let key = SharedString::from(key.to_string());
     let name = key.clone();
     // A click glides the knob there; a drag it follows exactly.
@@ -1787,6 +1812,11 @@ fn slider(key: &str, label: SharedString, value: SharedString, frac: f32, live: 
                     };
                     if let (Some(track), Some(done), Some(knob)) = (track, done, knob) {
                         window.paint_quad(gpui::fill(track, white_a(0.3)).corner_radii(px(2.)));
+                        for &(a, b) in &held {
+                            let (x0, w) = (track.origin.x, track.size.width);
+                            let part = Bounds::new(gpui::point(x0 + w * a, track.origin.y), gpui::size((w * (b - a)).max(px(2.)), track.size.height));
+                            window.paint_quad(gpui::fill(part, white_a(0.5)).corner_radii(px(2.)));
+                        }
                         window.paint_quad(gpui::fill(done, gpui::white()).corner_radii(px(2.)));
                         window.paint_quad(gpui::fill(knob, gpui::white()).corner_radii(px(6.)));
                     }
