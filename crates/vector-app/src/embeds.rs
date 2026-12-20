@@ -594,13 +594,33 @@ pub fn cards(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
     out
 }
 
+/// A Streamable link as a token, without the punctuation around it.
+pub fn streamable_link(token: &str) -> Option<&str> {
+    let url = token.trim_start_matches(['(', '<', '[', '"', '\'']).trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
+    crate::backend::streamable::id(url).map(|_| url)
+}
+
+/// The video file behind Streamable clip `id`, asking for it the first time it is seen.
+fn resolved_streamable(ctx: &Ctx, id: &str) -> Option<Media> {
+    let mut media = ctx.media.borrow_mut();
+    match media.streamable.get(id) {
+        Some(Some(found)) => found.clone(),
+        Some(None) => None,
+        None => {
+            media.streamable.insert(id.to_string(), None);
+            media.streamable_queue.push(id.to_string());
+            None
+        }
+    }
+}
+
 /// Links straight to a video file, each a poster that fetches and plays in place like a Nostr video.
 fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
     let mut seen = HashSet::new();
     let links: Vec<&str> = m
         .content
         .split(char::is_whitespace)
-        .filter_map(crate::timeline::video_link)
+        .filter_map(|t| crate::timeline::video_link(t).or_else(|| streamable_link(t)))
         .filter(|u| ctx.store.stream_mask(u).is_none())
         .filter(|u| seen.insert(*u))
         .take(PER_MSG)
@@ -615,10 +635,13 @@ fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
     let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false };
     links
         .into_iter()
-        .map(|url| {
-            let v = Media { url: url.to_string(), is_video: true, width: None, height: None, poster: None, size: None, duration: None, sha256: None, fallbacks: Vec::new() };
+        .filter_map(|url| {
+            let v = match crate::backend::streamable::id(url) {
+                Some(id) => resolved_streamable(ctx, &id)?,
+                None => Media { url: url.to_string(), is_video: true, width: None, height: None, poster: None, size: None, duration: None, sha256: None, fallbacks: Vec::new() },
+            };
             let key = format!("nv-{}-{url}", m.id);
-            div().mt(px(8.)).w_full().max_w(px(CARD_W)).child(poster_in(&env, false, None, Some(v), &key, None, None, &send)).into_any_element()
+            Some(div().mt(px(8.)).w_full().max_w(px(CARD_W)).child(poster_in(&env, false, None, Some(v), &key, None, None, &send)).into_any_element())
         })
         .collect()
 }

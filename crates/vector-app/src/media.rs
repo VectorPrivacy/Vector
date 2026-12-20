@@ -268,6 +268,9 @@ pub struct Media {
     pub embed_videos: HashMap<String, crate::embeds::VideoState>,
     pub embed_video_queue: Vec<crate::embeds::Media>,
     pub embed_autoplay: HashSet<String>,
+    /// Streamable clips by id: None while resolving, Some(None) when there is no video.
+    pub streamable: HashMap<String, Option<Option<crate::embeds::Media>>>,
+    pub streamable_queue: Vec<String>,
     /// The message each embedded clip was last played from, which the floating player returns to.
     pub embed_clip_msgs: HashMap<String, String>,
     /// SoundCloud tracks played this session: the message each was played from, and what

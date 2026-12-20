@@ -120,6 +120,7 @@ pub mod vision;
 pub mod sync;
 pub mod transfer;
 pub mod transport;
+pub mod streamable;
 pub mod unfurl;
 #[cfg(not(target_family = "wasm"))]
 pub mod install;

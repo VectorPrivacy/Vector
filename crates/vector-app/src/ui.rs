@@ -7457,6 +7457,32 @@ impl VectorApp {
     }
 
     /// Mini App links' cache probes: a link already fetched for its message shows its card.
+    fn resolve_streamable(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        for id in ids {
+            let rx = backend::run(backend::streamable::resolve(id.clone()));
+            cx.spawn(async move |this, cx| {
+                let found = rx.await.ok().and_then(Result::ok).map(|f| crate::embeds::Media {
+                    url: f.mp4,
+                    is_video: true,
+                    width: f.width,
+                    height: f.height,
+                    poster: f.poster,
+                    size: None,
+                    duration: None,
+                    sha256: None,
+                    fallbacks: Vec::new(),
+                });
+                this.update(cx, |this, cx| {
+                    this.media.borrow_mut().streamable.insert(id, Some(found));
+                    this.refresh_rows(false);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
     fn probe_xdc_urls(&mut self, list: Vec<(String, String)>, cx: &mut Context<Self>) {
         for (msg, url) in list {
             let key = crate::attachments::xdc_url_key(&msg, &url);
@@ -12416,6 +12442,13 @@ impl VectorApp {
                 let app = app_media.clone();
                 cx.defer(move |cx| {
                     app.update(cx, |app, cx| app.video_work(clips, cx)).ok();
+                });
+            }
+            let clips = std::mem::take(&mut media.borrow_mut().streamable_queue);
+            if !clips.is_empty() && live {
+                let app = app_media.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.resolve_streamable(clips, cx)).ok();
                 });
             }
             let videos = std::mem::take(&mut media.borrow_mut().embed_video_queue);

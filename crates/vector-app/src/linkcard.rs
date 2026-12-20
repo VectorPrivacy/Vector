@@ -312,6 +312,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 && !shared(u)
                 && vector_core::nostr_embed::EmbedRef::from_url(u).is_none()
                 && !u.starts_with('<')
+                && crate::backend::streamable::id(u).is_none()
         });
         if previewable && !is_media_text(&m.content) {
             let mut media = ctx.media.borrow_mut();
@@ -322,6 +323,9 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         return None;
     };
     if meta.og_url.as_deref().is_some_and(shared) {
+        return None;
+    }
+    if urls(&m.content).any(|u| crate::backend::streamable::id(u).is_some()) {
         return None;
     }
     // A card for a hidden person's profile page would show their name and picture.
