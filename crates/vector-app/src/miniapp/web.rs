@@ -30,6 +30,8 @@ extern "C" {
     fn js_focus(label: &str, href: Option<String>);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = close)]
     fn js_close(label: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = overlayClosed)]
+    fn js_overlay_closed(label: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = player)]
     fn js_player(msg: &str, title: &str, url: &str, audio: bool) -> bool;
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = deliver)]
@@ -43,6 +45,8 @@ fn page() -> bool {
 
 /// What the main window hears: a Mini App window came or went, or the player's news.
 pub enum Notice {
+    /// The floating button was pressed over game `.0`, or the overlay over it closed.
+    Overlay(String, bool),
     Opened,
     Closed,
     /// `sendToChat`: stage `text` and `file` in chat `chat` (the one on screen when empty).
@@ -151,6 +155,11 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
     );
     put(
         &api,
+        "overlay",
+        Closure::<dyn Fn(String, bool)>::new(|label: String, open: bool| notify(Notice::Overlay(label, open))).into_js_value(),
+    );
+    put(
+        &api,
         "playerError",
         Closure::<dyn Fn(String, f64)>::new(|msg: String, code: f64| notify(Notice::Refused(msg, code as i64))).into_js_value(),
     );
@@ -159,6 +168,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         "maximize": crate::t::window_maximize(),
         "close": crate::t::window_close(),
         "exit": crate::t::miniapp_web_exit(),
+        "overlay": crate::t::miniapp_web_overlay(),
         "oldBrowser": crate::t::miniapp_web_old_browser(),
         "oldBrowserHint": crate::t::miniapp_web_old_browser_hint(),
         "failed": crate::t::miniapp_web_failed(),
@@ -317,6 +327,13 @@ pub async fn open(
 pub fn close(label: &str) {
     if page() {
         js_close(label);
+    }
+}
+
+/// The overlay over `label` closed: its window shows again.
+pub fn overlay_closed(label: &str) {
+    if page() {
+        js_overlay_closed(label);
     }
 }
 

@@ -320,6 +320,7 @@ pub fn start(data_dir: PathBuf) -> mpsc::UnboundedReceiver<UiEvent> {
             serde_json::json!({ "label": g.label, "name": g.name, "chat": g.chat_id, "msg": g.message_id, "topic": g.topic, "store": g.store }),
         ),
         crate::miniapp::Notice::Opened | crate::miniapp::Notice::Closed => emit("miniapp_games", serde_json::Value::Null),
+        crate::miniapp::Notice::Overlay(label, open) => emit("miniapp_overlay", serde_json::json!({ "label": label, "open": open })),
         crate::miniapp::Notice::Sc(ev, v) => emit("sc_widget", serde_json::json!({ "ev": ev, "v": v })),
         crate::miniapp::Notice::ScGone => emit("sc_widget", serde_json::json!({ "ev": "gone" })),
         crate::miniapp::Notice::InlineFullscreen(on) => emit("inline_player", serde_json::json!({ "ev": "fullscreen", "on": on })),

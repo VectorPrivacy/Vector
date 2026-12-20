@@ -76,7 +76,7 @@ impl Overlay {
     }
 
     pub(super) fn hud(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let area = window.viewport_size();
+        let area = super::area(window);
         let (aw, ah) = (f32::from(area.width), f32::from(area.height));
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let premium = layout::premium();

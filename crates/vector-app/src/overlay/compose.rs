@@ -389,7 +389,7 @@ impl Overlay {
             Rc::new(move |v, w, cx| {
                 me2.update(cx, |o, cx| o.choose_command(v, w, cx)).ok();
             }),
-            f32::from(window.viewport_size().width),
+            f32::from(super::area(window).width),
         )
     }
 

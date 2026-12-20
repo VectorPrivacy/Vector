@@ -110,7 +110,7 @@ impl Overlay {
             let customs = customs.clone();
             input.update(cx, |i, cx| i.set_customs(customs, cx));
         }
-        let area = window.viewport_size();
+        let area = super::area(window);
         let (w, h) = (f32::from(area.width), f32::from(area.height));
         let e = self.since_open();
         let fade = self.closing().map_or(1., |k| 1. - ease(k, 0.4, 0., 1., 1.));
@@ -125,6 +125,7 @@ impl Overlay {
                 move |_, w, cx| on(Act::Close, w, cx)
             });
 
+        let quits = self.host.as_ref().is_some_and(|h| h.quits());
         let (me_el, ring, manual, my_name) = app.read(cx).overlay_me(match tier {
             Tier::Full => 92.,
             Tier::Compact => 64.,
@@ -181,6 +182,27 @@ impl Overlay {
                 .py(px(10.))
                 .child(me)
                 .children(tabs.into_iter().map(|(el, _)| el))
+                .when(quits, |d| {
+                    d.child(div().flex_1()).child(
+                        div()
+                            .id("overlay-quit")
+                            .w(px(52.))
+                            .h(px(52.))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(3.))
+                            .rounded(px(14.))
+                            .bg(white_a(0.06))
+                            .text_size(px(10.5))
+                            .text_color(white_a(0.85))
+                            .occlude()
+                            .on_click(click(on, Act::Quit))
+                            .child(icon("icons/x.svg", 16., white_a(0.85)))
+                            .child(t::overlay_quit()),
+                    )
+                })
                 .into_any_element(),
         };
 
@@ -248,7 +270,10 @@ impl Overlay {
                 (112., pw, (h - 112. - 52.).max(200.), (w - pw) / 2.)
             }
             // The foot's hints and Edit layout sit under the panel, never over it.
-            Tier::Mini => (128., w - 16., (h - 128. - 52.).max(160.), 8.),
+            Tier::Mini => {
+                let foot = if self.host.as_ref().is_some_and(|h| h.quits()) { 72. } else { 52. };
+                (128., w - 16., (h - 128. - foot).max(160.), 8.)
+            }
             Tier::Phone => (10., w - 98., h - 20., 88.),
         }
     }
@@ -503,7 +528,7 @@ impl Overlay {
         match self.tab {
             Tab::Voice => {
                 let pin = self.pin_button(Widget::Roster, on);
-                let content = app.read(cx).overlay_voice(self, tier, on, f32::from(window.viewport_size().height));
+                let content = app.read(cx).overlay_voice(self, tier, on, f32::from(super::area(window).height));
                 div()
                     .size_full()
                     .flex()
@@ -542,6 +567,10 @@ impl Overlay {
 
     /// Pin: keeps a panel over the game once the overlay closes. Full Premium; the lock explains.
     fn pin_button(&self, w: Widget, on: &OnAct) -> AnyElement {
+        // A phone's overlay closes onto the game alone: nothing stays over it to pin.
+        if self.host.as_ref().is_some_and(|h| h.quits()) {
+            return div().into_any_element();
+        }
         let pinned = self.layout().get(w).on && w.pinned_only();
         let premium = layout::premium();
         pill(
@@ -1292,6 +1321,7 @@ impl Overlay {
         }
         let inner = self.panel_box(tier, f32::from(self.area.width), f32::from(self.area.height)).1 - 2. * pad;
         let narrow = inner < 420.;
+        let phone = self.host.as_ref().is_some_and(|h| h.quits());
         let (clips, shots) = super::library::folders();
         let where_ = t::overlay_clips_where(clips, shots);
         let replay = super::saved().borrow().replay.clone();
@@ -1355,7 +1385,7 @@ impl Overlay {
             .on_click(click(on, Act::Shot))
             .child(shutter_button())
             .child(words(t::overlay_screenshot(), t::overlay_shot_sub()))
-            .child(caps(super::key_caps(super::Key::Shot)));
+            .when(!phone, |d| d.child(caps(super::key_caps(super::Key::Shot))));
         let lengths = layout::Replay::LENGTHS.iter().map(|&s| (clip_len(s), replay.secs == s, Act::Replay(ReplayAct::Secs(s)))).collect();
         let qualities = layout::Replay::QUALITIES.iter().enumerate().map(|(i, q)| (SharedString::from(*q), replay.quality as usize == i, Act::Replay(ReplayAct::Quality(i as u8)))).collect();
         // Narrow, each control takes its own row under its label.
@@ -1395,7 +1425,7 @@ impl Overlay {
             .gap(px(14.))
             .p(px(pad))
             .overflow_y_scroll()
-            .child(self.title(Tab::Capture.label(), Some(where_), vec![]))
+            .child(self.title(Tab::Capture.label(), (!phone).then_some(where_), vec![]))
             .child(div().flex().flex_wrap().gap(px(12.)).when(crate::capture::REPLAY, |d| d.child(big)).child(shot))
             .children(self.library(inner, on, window))
             .when(crate::capture::REPLAY, |d| d.child(settings))
@@ -1721,6 +1751,25 @@ impl Overlay {
             .child(icon("icons/overlay-layout.svg", 14., white_a(0.85)))
             .child(t::overlay_edit_layout())
             .when(!premium, |d| d.child(icon("icons/lock.svg", 12., white_a(0.5))));
+        let quit = div()
+            .id("overlay-quit")
+            .h(px(40.))
+            .px(px(16.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded_full()
+            .bg(white_a(0.06))
+            .border_1()
+            .border_color(white_a(0.08))
+            .text_size(px(14.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(white_a(0.9))
+            .occlude()
+            .on_click(click(on, Act::Quit))
+            .child(icon("icons/x.svg", 14., white_a(0.85)))
+            .child(t::overlay_quit());
+        let quits = self.host.as_ref().is_some_and(|h| h.quits());
         div()
             .absolute()
             .bottom(px(if tier == Tier::Full { 18. } else { 10. }))
@@ -1730,9 +1779,10 @@ impl Overlay {
             .items_center()
             .justify_center()
             .gap(px(22.))
-            .child(hint(super::hotkey_caps(), t::overlay_close()))
-            .when(tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
-            .child(edit)
+            .when(!quits, |d| d.child(hint(super::hotkey_caps(), t::overlay_close())))
+            .when(!quits && tier != Tier::Mini, |d| d.child(div().w(px(1.)).h(px(18.)).bg(white_a(0.12))))
+            .when(!quits, |d| d.child(edit))
+            .when(quits, |d| d.child(quit))
     }
 }
 

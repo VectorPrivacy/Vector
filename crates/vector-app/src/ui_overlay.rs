@@ -1130,3 +1130,122 @@ fn in_messages(store: &Store, chat: &SerializableChat) -> bool {
 fn dms_unread(store: &Store) -> bool {
     store.chats.iter().any(|ch| !ch.muted && in_messages(store, ch) && store.unread_count(ch) > 0)
 }
+
+/// The overlay over a Mini App on a phone: the app's page sleeps behind it, and the overlay is
+/// drawn in the main window, so nothing here needs a second surface.
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+struct PhoneHost {
+    label: String,
+}
+
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+impl crate::overlay::Host for PhoneHost {
+    fn opened(&self, open: bool, _: &mut Window, cx: &mut App) {
+        if open {
+            return;
+        }
+        crate::miniapp::overlay_closed(&self.label);
+        let label = self.label.clone();
+        cx.defer(move |cx| {
+            if let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) {
+                app.update(cx, |a, cx| a.mobile_overlay_shut(&label, cx));
+            }
+        });
+    }
+
+    fn quits(&self) -> bool {
+        true
+    }
+
+    /// The page as it showed when the overlay opened: the page itself sleeps under it.
+    #[cfg(target_os = "android")]
+    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _: &mut App) {
+        let path = crate::capture::shot_path(game);
+        let taken = crate::android::cache_dir().map(|d| d.join("overlay-shot.png")).filter(|s| s.exists()).is_some_and(|s| {
+            path.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok()) && std::fs::copy(s, &path).is_ok()
+        });
+        done(taken.then_some(path));
+    }
+
+    fn quit(&self, _: &mut App) {
+        crate::miniapp::close(&self.label);
+    }
+}
+
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+impl VectorApp {
+    /// The floating button was pressed over game `label` (open), or its overlay closed.
+    pub(super) fn mobile_overlay_set(&mut self, label: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let label = label.to_string();
+        let me = cx.entity();
+        // The overlay reads this app as it builds: not while the app is being updated.
+        window.defer(cx, move |window, cx| {
+            if !open {
+                let shown = me.read(cx).mobile_overlay.as_ref().filter(|(l, _)| *l == label).map(|(_, o)| o.clone());
+                if let Some(o) = shown {
+                    o.update(cx, |o, cx| o.set_open(false, window, cx));
+                }
+                window.refresh();
+                return;
+            }
+            let Some(game) = crate::miniapp::presence::overlays().into_iter().find(|g| g.label == label) else {
+                crate::miniapp::overlay_closed(&label);
+                return;
+            };
+            let overlay = cx.new(|cx| Overlay::new(game, cx));
+            overlay.update(cx, |o, _| o.set_host(Rc::new(PhoneHost { label: label.clone() })));
+            me.update(cx, |a, cx| {
+                a.mobile_overlay = Some((label.clone(), overlay.clone()));
+                cx.notify();
+            });
+            overlay.update(cx, |o, cx| o.set_open(true, window, cx));
+            // The window was idle behind the page: nothing else asks for the frame.
+            window.refresh();
+        });
+    }
+
+    /// The overlay finished closing: its view goes.
+    fn mobile_overlay_shut(&mut self, label: &str, cx: &mut Context<Self>) {
+        if self.mobile_overlay.as_ref().is_some_and(|(l, o)| l == label && !o.read(cx).is_open()) {
+            self.mobile_overlay = None;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn mobile_overlay_view(&self, _window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (label, o) = self.mobile_overlay.as_ref()?;
+        let label = label.clone();
+        let overlay = o.clone();
+        Some(
+            gpui::deferred(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(c(0x070a0d))
+                    .occlude()
+                    .on_mouse_down(gpui::MouseButton::Navigate(gpui::NavigationDirection::Back), cx.listener(move |_, _, window, cx| {
+                        cx.stop_propagation();
+                        if let Some(o) = overlay_of(&label, cx) {
+                            o.update(cx, |o, cx| o.set_open(false, window, cx));
+                        }
+                    }))
+                    .child(o.clone()),
+            )
+            .with_priority(13)
+            .into_any_element(),
+        )
+    }
+}
+
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
+    let app = crate::overlay::app()?.upgrade()?;
+    app.read(cx).mobile_overlay.as_ref().filter(|(l, _)| l == label).map(|(_, o)| o.clone())
+}
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+impl VectorApp {
+    pub(super) fn mobile_overlay_view(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
+        None
+    }
+}

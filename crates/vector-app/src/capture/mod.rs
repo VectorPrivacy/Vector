@@ -195,7 +195,10 @@ pub fn clips_dir() -> PathBuf {
 pub fn shots_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(target_os = "android")]
+    // i18n-exempt: folder names
+    return crate::android::data_dir().map(|d| d.join("Screenshots")).unwrap_or_default();
+    #[cfg(not(any(target_family = "wasm", target_os = "android")))]
     // i18n-exempt: folder names
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
 }

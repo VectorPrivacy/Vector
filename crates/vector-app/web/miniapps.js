@@ -235,6 +235,24 @@
         api?.closed(label);
     }
 
+    // Vector's overlay is drawn on the canvas, which the app's frame covers: the window steps
+    // out of sight, its page frozen as a hidden frame's is, until the overlay closes.
+    function overlayOpen(label) {
+        const w = windows.get(label);
+        if (!w || w.overlay) return;
+        w.overlay = true;
+        w.el.style.display = 'none';
+        api?.overlay(label, true);
+    }
+
+    function overlayClosed(label) {
+        const w = windows.get(label);
+        if (!w?.overlay) return;
+        w.overlay = false;
+        w.el.style.display = '';
+        focus(w);
+    }
+
     // Both title bar glyphs drawn on one 12px grid, so the buttons match.
     const SVG = 'http://www.w3.org/2000/svg';
     function icon(kind) {
@@ -257,7 +275,7 @@
         return svg;
     }
 
-    function makeWindow(info, onClose = () => close(info.label)) {
+    function makeWindow(info, onClose = () => close(info.label), onChip = onClose) {
         if (!document.getElementById('xdc-style')) {
             const style = document.createElement('style');
             style.id = 'xdc-style';
@@ -301,8 +319,9 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'xdc-chip';
-        chip.setAttribute('aria-label', copy.exit);
-        chip.appendChild(icon('close'));
+        chip.setAttribute('aria-label', onChip === onClose ? copy.exit : copy.overlay);
+        if (onChip === onClose) chip.appendChild(icon('close'));
+        else chip.textContent = 'V';
 
         el.append(bar, frame, chip);
         const offset = (cascade++ % 6) * 28;
@@ -316,7 +335,7 @@
         max.onclick = () => el.classList.toggle('xdc-max');
         x.onclick = onClose;
         drag(el, bar);
-        floatingClose(chip, onClose);
+        floatingClose(chip, onChip);
         el.classList.toggle('xdc-immersive', immersive());
         return { el, frame };
     }
@@ -599,7 +618,7 @@
     }
 
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
+        /** `api`: { closed, overlay, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -614,7 +633,7 @@
         open(info, bytes, href) {
             info = JSON.parse(info);
             const origin = appOrigin(info.partition);
-            const { el, frame } = makeWindow(info);
+            const { el, frame } = makeWindow(info, undefined, () => overlayOpen(info.label));
             const w = { el, frame, origin, port: null, info, bytes, href: href ?? null };
             windows.set(info.label, w);
             focus(w);
@@ -627,6 +646,7 @@
             if (href && href.startsWith('/')) w.frame.src = w.origin + href;
         },
         close,
+        overlayClosed,
         /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, or `presence-join`. */
         deliver(label, event, data, bytes) {
             const w = windows.get(label);

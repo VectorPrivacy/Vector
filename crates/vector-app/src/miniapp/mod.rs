@@ -97,10 +97,16 @@ pub enum Event {
     Inline(String),
     /// A page asked for a new window: it opens in the browser instead.
     Browse(String),
+    /// The floating button over a Mini App on a phone: the overlay opens (or closed) over it.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Overlay(String, bool),
 }
 
 /// What the main window hears: a Mini App window came or went, or the player's news.
 pub enum Notice {
+    /// A phone's overlay button was pressed over game `.0`, or the overlay over it closed.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Overlay(String, bool),
     Opened,
     Closed,
     Failed(String),
@@ -342,6 +348,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         Event::Player(body) => on_player(&body),
         Event::Inline(body) => on_inline(&body),
         Event::Browse(url) => notify(Notice::Browse(url)),
+        Event::Overlay(label, open) => notify(Notice::Overlay(label, open)),
     });
 }
 
@@ -920,6 +927,12 @@ pub async fn open_labels() -> Vec<String> {
 
 pub fn close(label: &str) {
     host::close(label);
+}
+
+/// The overlay over `label` closed: its page resumes.
+#[cfg(target_os = "android")]
+pub fn overlay_closed(label: &str) {
+    host::overlay_closed(label);
 }
 
 /// The instance's app message expired or was deleted: its windows close.

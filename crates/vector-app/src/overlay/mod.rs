@@ -19,7 +19,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::Focusable;
 use crate::lang::LangFonts;
-use gpui::{AnyElement, App, Context, Entity, FocusHandle, Pixels, SharedString, Size, WeakEntity, Window, div, px};
+use gpui::{AnyElement, App, Context, Entity, FocusHandle, Pixels, SharedString, Size, WeakEntity, Window, div, px, size};
 use web_time::Instant;
 
 use crate::composer::TextInput;
@@ -87,7 +87,7 @@ pub enum Tier {
 impl Tier {
     pub fn of(size: Size<Pixels>) -> Tier {
         let (w, h) = (f32::from(size.width), f32::from(size.height));
-        if cfg!(target_os = "android") && h < 500. && w > h {
+        if cfg!(any(target_os = "android", target_family = "wasm")) && h < 500. && w > h {
             Tier::Phone
         } else if w >= 1000. && h >= 600. {
             Tier::Full
@@ -159,6 +159,7 @@ pub const TOASTS_SHOWN: usize = 3;
 pub enum Act {
     Toggle,
     Close,
+    Quit,
     Tab(Tab),
     StatusMenu,
     Status(vector_core::presence::Manual),
@@ -227,6 +228,12 @@ thread_local! {
     static LIVE: RefCell<Vec<WeakEntity<Overlay>>> = const { RefCell::new(Vec::new()) };
     /// The device's choices, shared by every overlay.
     static SAVED: RefCell<Option<Rc<RefCell<Saved>>>> = const { RefCell::new(None) };
+}
+
+/// What the overlay may draw in: the window less the bars a phone draws over its edges.
+pub(crate) fn area(window: &Window) -> Size<Pixels> {
+    let (v, i) = (window.viewport_size(), window.insets().effective());
+    size(v.width - i.left - i.right, v.height - i.top - i.bottom)
 }
 
 pub fn set_app(app: WeakEntity<crate::ui::VectorApp>) {
@@ -391,6 +398,12 @@ pub trait Host: 'static {
     fn captures_backdrop(&self) -> bool {
         true
     }
+    /// Whether the overlay offers Quit: the host has no window of its own to close.
+    fn quits(&self) -> bool {
+        false
+    }
+    /// Quit was pressed: the game ends.
+    fn quit(&self, _cx: &mut App) {}
 }
 
 /// The page while its overlay is up: the pointer lock released (and kept to restore), and the
@@ -611,6 +624,10 @@ impl Overlay {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
     pub fn set_host(&mut self, host: Rc<dyn Host>) {
         self.host = Some(host);
     }
@@ -748,6 +765,12 @@ impl Overlay {
                 self.drag = None;
             }
             Act::Close => self.set_open(false, window, cx),
+            Act::Quit => {
+                if let Some(h) = self.host.clone() {
+                    h.quit(cx);
+                }
+                self.set_open(false, window, cx);
+            }
             Act::Tab(t) => {
                 if t != self.tab {
                     self.tab_from = Some((self.tab, Instant::now()));
@@ -1289,7 +1312,7 @@ pub(crate) fn phase(elapsed: f32, delay: f32, dur: f32) -> f32 {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.area = window.viewport_size();
+        self.area = area(window);
         self.sync_backdrop();
         let typing = self.open && !self.focus.is_focused(window) && window.focused(cx).is_some();
         if typing != self.typing_sent.replace(typing)

@@ -26,6 +26,8 @@ miniapp-web-ip-host = Mini Apps need Vector opened by a host name, not an IP add
 # $name is the app's name.
 miniapp-web-isolated = { $name } needs Chrome, Edge or another Chromium browser on a computer, or the Vector app
 miniapp-web-exit = Exit Mini App
+# Read aloud for the round Vector button over a running Mini App that opens the overlay.
+miniapp-web-overlay = Open the overlay
 miniapp-web-old-browser = Your browser needs an update
 miniapp-web-old-browser-hint = Mini Apps run in the latest Firefox, Chrome and Safari.
 miniapp-web-failed = This Mini App couldn't start

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
@@ -81,6 +82,8 @@ object MiniAppHost {
     ) {
         var leaving = false
         var custom: View? = null
+        /** The overlay is open over it: the page sleeps with its frame hidden. */
+        var overlay = false
         /** Minimised: the page sleeps behind a pill that brings it back. */
         var pill: View? = null
         var pendingPermission: PermissionRequest? = null
@@ -179,7 +182,7 @@ object MiniAppHost {
                 addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             val p = Page(label, host, "http://$host", frame, web, farewell)
-            frame.addView(chip(act) { leave(p) })
+            frame.addView(chip(act) { openOverlay(p) })
             mount(act, p, slide = true)
             immersive(act, true)
             web.loadUrl(url)
@@ -473,6 +476,43 @@ object MiniAppHost {
         }
         p.web.requestFocus()
     }
+
+    /** The chip opens Vector's overlay in GPUI's window; the page sleeps behind it until it closes. */
+    private fun openOverlay(p: Page) {
+        val act = activity.get() ?: return
+        if (p.pill != null || p.overlay) return
+        p.overlay = true
+        snapshot(act, p)
+        back.isEnabled = false
+        immersive(act, false)
+        p.web.onPause()
+        p.frame.visibility = View.GONE
+        act.view?.requestFocus()
+        nativeOverlay(p.label, true)
+    }
+
+    /** What the page shows now, for the overlay's screenshot: it sleeps behind the overlay. */
+    private fun snapshot(act: MainActivity, p: Page) {
+        val file = java.io.File(act.cacheDir, "overlay-shot.png")
+        file.delete()
+        try {
+            val w = p.web
+            if (w.width <= 0 || w.height <= 0) return
+            val bitmap = android.graphics.Bitmap.createBitmap(w.width, w.height, android.graphics.Bitmap.Config.ARGB_8888)
+            w.draw(android.graphics.Canvas(bitmap))
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        } catch (e: Exception) {
+            Log.w(TAG, "overlay snapshot failed", e)
+            file.delete()
+        }
+    }
+
+    @JvmStatic fun overlayClosed(label: String) { post {
+        val p = page?.takeIf { it.label == label && it.overlay } ?: return@post
+        p.overlay = false
+        restore(p)
+    } }
 
     private fun show(p: Page) {
         if (p.pill != null) return restore(p)
@@ -787,18 +827,19 @@ object MiniAppHost {
         }
     }
 
-    /** The way out: a small round chip that dims at rest, drags to any edge, and closes on tap. */
+    /** Vector's way in: a small round chip that dims at rest, drags to any edge, and opens the overlay on tap. */
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
     private fun chip(act: MainActivity, onTap: () -> Unit): View {
         val d = act.resources.displayMetrics.density
         val size = (44 * d).roundToInt()
         val margin = 12 * d
         val chip = TextView(act).apply {
-            text = "✕"
+            text = "V"
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            contentDescription = io.vectorapp.Strings.t("android-miniapp-exit", "Close Mini App")
+            contentDescription = io.vectorapp.Strings.t("android-miniapp-overlay", "Open the overlay")
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xCC0E0E10.toInt())
@@ -881,6 +922,7 @@ object MiniAppHost {
 
     @JvmStatic external fun nativeIpc(label: String, body: String)
     @JvmStatic external fun nativeClosed(label: String)
+    @JvmStatic external fun nativeOverlay(label: String, open: Boolean)
     @JvmStatic external fun nativeFailed(label: String, error: String)
     @JvmStatic external fun nativeBrowse(url: String)
     @JvmStatic external fun nativeGranted(label: String): String?

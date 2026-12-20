@@ -207,6 +207,9 @@ pub struct VectorApp {
     attach_turn: std::cell::Cell<(bool, Option<web_time::Instant>)>,
     /// The panel last drawn open showed the Mini Apps grid, which closes without the fade.
     attach_mini: std::cell::Cell<bool>,
+    /// A phone's overlay over the Mini App it is open for.
+    #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+    mobile_overlay: Option<(String, Entity<crate::overlay::Overlay>)>,
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
@@ -1423,6 +1426,7 @@ impl VectorApp {
             attach_dismissed: None,
             attach_turn: Default::default(),
             attach_mini: Default::default(),
+            mobile_overlay: None,
             mini: None,
             nexus: None,
             hub: None,
@@ -4729,6 +4733,12 @@ impl VectorApp {
                 };
                 self.store.borrow_mut().player_refused.insert(msg, why.into());
                 cx.notify();
+            }
+            "miniapp_overlay" => {
+                #[cfg(any(target_os = "android", target_family = "wasm"))]
+                if let Some(label) = payload.get("label").and_then(Value::as_str) {
+                    self.mobile_overlay_set(label, payload.get("open").and_then(Value::as_bool).unwrap_or(false), window, cx);
+                }
             }
             "miniapp_games" => {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
@@ -9289,6 +9299,7 @@ impl VectorApp {
             .children(self.inline_full.then(|| {
                 gpui::deferred(div().absolute().inset_0().bg(c(0x000000)).child(crate::miniapp::inline_hole())).with_priority(11)
             }))
+            .children(self.mobile_overlay_view(window, cx))
             .children(launch)
             .children(pick)
             .children(publish)

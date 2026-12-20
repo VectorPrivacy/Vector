@@ -136,6 +136,11 @@ pub fn close(label: &str) {
     let _ = call("close", "(Ljava/lang/String;)V", &[Some(label)]);
 }
 
+/// The overlay over `label` closed: its page resumes.
+pub fn overlay_closed(label: &str) {
+    let _ = call("overlayClosed", "(Ljava/lang/String;)V", &[Some(label)]);
+}
+
 fn host_class(env: &mut JNIEnv, ctx: &JObject) -> Result<&'static GlobalRef, String> {
     if let Some(c) = CLASS.get() {
         return Ok(c);
@@ -174,6 +179,12 @@ pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeIpc(mut env: JNIEn
 pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeClosed(mut env: JNIEnv, _class: JClass, label: JString) {
     let label = string(&mut env, &label);
     jni_fence("MiniAppHost.nativeClosed", || (), move || emit(Event::Closed(label)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeOverlay(mut env: JNIEnv, _class: JClass, label: JString, open: jboolean) {
+    let label = string(&mut env, &label);
+    jni_fence("MiniAppHost.nativeOverlay", || (), move || emit(Event::Overlay(label, open != 0)))
 }
 
 #[unsafe(no_mangle)]
