@@ -27,7 +27,7 @@ dunce = { version = "1.0" }
 etagere = { version = "0.2" }
 futures = { version = "0.3.34" }
 gpui_util = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
-image = { version = "0.25.1", default-features = false, features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"] }
+image = { version = "0.25.1", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "rayon", "tiff", "webp"] }
 itertools = { version = "0.14.0" }
 log = { version = "0.4", default-features = false, features = ["std"] }
 parking_lot = { version = "0.12.1" }

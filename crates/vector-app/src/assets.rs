@@ -73,6 +73,11 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
         .collect()
 }
 
+#[cfg(windows)]
+pub fn inter() -> Vec<Cow<'static, [u8]>> {
+    ["Inter-Regular.otf", "Inter-Medium.otf", "Inter-SemiBold.otf", "Inter-Bold.otf"].iter().filter_map(|n| Fonts::get(n).map(|f| f.data)).collect()
+}
+
 pub fn twemoji_names() -> impl Iterator<Item = &'static str> {
     twemoji::TWEMOJI.iter().map(|(n, ..)| *n)
 }

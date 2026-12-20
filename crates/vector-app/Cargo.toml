@@ -1,6 +1,6 @@
 [package]
 name = "vector-app"
-version = "0.6.0-1"
+version = "0.6.0-2"
 edition = "2024"
 license = "MIT"
 description = "Vector: the private Nostr messenger, natively rendered on every platform."
@@ -133,7 +133,7 @@ tauri = { package = "vector-tauri-shim", path = "tauri-shim" }
 # Hy-MT runs on whisper.cpp's ggml, which has no wasm32-unknown-unknown build.
 vector-translate = { path = "../vector-translate", features = ["hy"] }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 dirs = "6"
 sha2 = "0.10"
 memmap2 = "0.9"
@@ -173,7 +173,7 @@ xcap = "0.9"
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 arboard = { version = "3.7", default-features = false }
 # The tray icon, drawn from the logo's SVG (the resvg GPUI already links).
-resvg = { version = "0.46", default-features = false }
+resvg = { version = "0.48", default-features = false }
 # The camera; Android's comes through the shell's Camera2 feed.
 nokhwa = { version = "0.10", features = ["input-native"] }
 
@@ -225,6 +225,8 @@ objc2-screen-capture-kit = { version = "0.3.2", features = ["SCStream", "SCShare
 dispatch2 = "0.3"
 
 [target.'cfg(windows)'.dependencies]
+# Vector installs, repairs and removes itself (`--setup`, `--uninstall`).
+vector-installer = { path = "../vector-installer", default-features = false, features = ["ui"] }
 clipboard-win = "5"
 raw-window-handle = "0.6"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
@@ -453,6 +455,8 @@ gpui_web = { path = "vendor/gpui_web" }
 
 [build-dependencies]
 brotli = "8"
+# Vector.exe's icon and version info.
+embed-resource = "3"
 jpegxl-src = "0.12"
 # Vector Web stand-ins (build/webstub.rs).
 syn = { version = "2", features = ["full", "visit-mut"] }

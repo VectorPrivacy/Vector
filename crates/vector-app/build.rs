@@ -103,6 +103,7 @@ fn main() {
         licences();
     }
     icons();
+    windows_resources();
     twemoji();
     if std::env::var_os("CARGO_FEATURE_VIDEO_STATIC").is_some() {
         link_ffmpeg_system_libs();
@@ -276,4 +277,53 @@ fn twemoji() {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(out.join("twemoji.br"), blob).unwrap();
     std::fs::write(out.join("twemoji_index.rs"), index).unwrap();
+}
+
+/// Vector's icon as resource 1 (the exe's own icon, and the one GPUI gives its windows) and its
+/// version info. GPUI embeds the manifest.
+fn windows_resources() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || std::env::var_os("DOCS_RS").is_some() {
+        return;
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/windows");
+    println!("cargo:rerun-if-changed={}", dir.join("icon.ico").display());
+    let version = env!("CARGO_PKG_VERSION");
+    let mut n = version.split(['.', '-']).map(|p| p.parse::<u16>().unwrap_or(0)).chain(std::iter::repeat(0));
+    let v = [n.next().unwrap(), n.next().unwrap(), n.next().unwrap(), n.next().unwrap()];
+    let rc = format!(
+        r#"1 ICON "icon.ico"
+1 VERSIONINFO
+FILEVERSION {a},{b},{c},{d}
+PRODUCTVERSION {a},{b},{c},{d}
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Vector Privacy"
+      VALUE "LegalCopyright", "Copyright (C) 2026 Vector Privacy"
+      VALUE "InternalName", "Vector"
+      VALUE "FileDescription", "Vector"
+      VALUE "FileVersion", "{version}"
+      VALUE "ProductName", "Vector"
+      VALUE "ProductVersion", "{version}"
+      VALUE "OriginalFilename", "Vector.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+"#,
+        a = v[0],
+        b = v[1],
+        c = v[2],
+        d = v[3],
+    );
+    let file = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("vector.rc");
+    std::fs::write(&file, rc).expect("vector.rc");
+    embed_resource::compile(&file, embed_resource::ParamsIncludeDirs([&dir])).manifest_optional().expect("Windows resources");
 }

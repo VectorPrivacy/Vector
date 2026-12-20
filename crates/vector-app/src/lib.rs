@@ -322,6 +322,12 @@ fn release_ggml_for_exit() {
 }
 
 #[cfg(not(target_family = "wasm"))]
+/// Inter's four weights, for the setup window.
+#[cfg(windows)]
+pub fn setup_fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
+    assets::inter()
+}
+
 pub fn run() {
     #[cfg(feature = "alloc-owners")]
     bigalloc::start();

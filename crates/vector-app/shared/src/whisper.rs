@@ -930,8 +930,16 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
                 },
                 Err(e) => {
                     println!("\nError downloading chunk: {}", e);
-                    // A network switch: wait for the new network, then ask for the rest.
-                    if e.is_transient() && network_waits < 8 && vector_core::net::wait_after(&e).await.is_ok() {
+                    // A network switch waits for the new network; a body cut off mid-stream (a CDN
+                    // reset) backs off briefly. Either way, ask for the rest.
+                    let may_resume = network_waits < 8
+                        && if e.is_transient() {
+                            vector_core::net::wait_after(&e).await.is_ok()
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_millis(500 << network_waits)).await;
+                            true
+                        };
+                    if may_resume {
                         network_waits += 1;
                         let resumed = vector_core::net::proxied_request(&client, reqwest::Method::GET, &urls[0])
                             .await

@@ -573,6 +573,15 @@ jobs:
           workspaces: crates/vector-app -> ${{ startsWith(matrix.platform, 'windows') && '../../../../t' || 'target' }}
           key: package-${{ matrix.target }}
 
+      # Vector checks its own setup against this key, so a test package's must be set before the
+      # app builds: one made for this run, which only this run's setup trusts (it says TEST BUILD).
+      - name: Test setup key (Windows)
+        if: startsWith(matrix.platform, 'windows') && inputs.release_tag == ''
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2.12.2 signer generate --ci -p "" -f -w "$RUNNER_TEMP/test.key"
+          echo "VECTOR_SETUP_PUBKEY=$(tr -d '\r\n' < "$RUNNER_TEMP/test.key.pub")" >> "$GITHUB_ENV"
+
       # In a developer prompt (the FFmpeg build's) rustc takes link.exe from PATH, where bash puts
       # Git's coreutils link first; outside one it finds MSVC's itself.
       - name: Build
@@ -585,7 +594,32 @@ jobs:
         if: startsWith(matrix.platform, 'macos')
         run: scripts/bundle-macos.sh target/${{ matrix.out }}/vector-app "$RUNNER_TEMP/pkg"
 
-      # NSIS for the Tauri client's NSIS installs, an MSI with its upgrade code for its MSI ones.
+      # The setup file (crates/vector-installer/boot) where the Tauri client's NSIS one was: a small
+      # unpacker carrying Vector with its updater signature; Vector installs itself. A release signs
+      # and seals in publish.yaml with the release key; a test package signs here with this run's.
+      - name: Installer (Windows)
+        if: startsWith(matrix.platform, 'windows')
+        shell: bash
+        run: |
+          arch=x64; [[ "${{ matrix.target }}" == aarch64-* ]] && arch=arm64
+          pkg="$RUNNER_TEMP/pkg"; seal="$RUNNER_TEMP/seal"; mkdir -p "$pkg" "$seal"
+          exe="$CARGO_TARGET_DIR/${{ matrix.out }}/vector-app.exe"
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          unset VCINSTALLDIR
+          (cd ../vector-installer/boot && cargo build --release --locked --target-dir "$CARGO_TARGET_DIR/installer")
+          (cd ../vector-installer/seal && cargo build --release --locked --target-dir "$CARGO_TARGET_DIR/installer")
+          boot="$CARGO_TARGET_DIR/installer/release/vector-setup.exe"
+          seal_bin="$CARGO_TARGET_DIR/installer/release/vector-seal.exe"
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            cp "$boot" "$seal/vector-setup-$arch.exe"
+            cp "$exe" "$seal/Vector-$arch.exe"
+          else
+            npx --yes @tauri-apps/cli@2.12.2 signer sign -f "$RUNNER_TEMP/test.key" -p "" "$exe"
+            "$seal_bin" "$boot" "$exe" "$exe.sig" "$version" "$arch" \
+              "$pkg/Vector_${version}_$arch-setup.exe" "$VECTOR_SETUP_PUBKEY"
+          fi
+
+      # An MSI with the Tauri client's upgrade code, for its MSI installs.
       - name: Bundle (Windows)
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
@@ -596,9 +630,6 @@ jobs:
           $exe = "$env:CARGO_TARGET_DIR\${{ matrix.out }}\vector-app.exe"
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
           $icon = "$env:GITHUB_WORKSPACE\crates\vector-app\shared\icons\icon.ico"
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DSOURCE=$exe" "/DICON=$icon" "/DVERSION=$version" `
-            "/DOUTFILE=$pkg\Vector_${version}_$arch-setup.exe" scripts\installer.nsi
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # MSI versions are numeric: a preview's number is the fourth field, as tauri-bundler writes it.
           $msiVersion = $version -replace '-', '.'
@@ -630,3 +661,11 @@ jobs:
           name: vector-desktop-${{ matrix.target }}
           path: ${{ runner.temp }}/pkg
           retention-days: 14
+
+      # A release's installer stub and app, for publish.yaml to sign and seal together.
+      - if: startsWith(matrix.platform, 'windows') && inputs.release_tag
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-seal-${{ matrix.target }}
+          path: ${{ runner.temp }}/seal
+          retention-days: 3

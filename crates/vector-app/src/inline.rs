@@ -2449,6 +2449,7 @@ mod huge_tests {
         let look = Look::new("Rubik", 15., 21., gpui::white()); // i18n-exempt: font name
         let text: String = (0..60_000).map(|i| if i % 97 == 96 { ' ' } else { (b'a' + (i * 7 % 26) as u8) as char }).collect();
         let long: String = "q".repeat(60_000);
+        // i18n-exempt: test case labels
         for (name, text) in [("wrapped words", text), ("one unbroken token", long)] {
             let atoms: Rc<[Atom]> = atoms(text).into();
             let mut ms = Vec::new();
