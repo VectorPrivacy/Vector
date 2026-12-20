@@ -910,7 +910,7 @@ impl Overlay {
                 if window.modifiers().shift {
                     self.remove(chat, id, how, cx);
                 } else {
-                    self.removing = Some((chat, id, how, std::time::Instant::now()));
+                    self.removing = Some((chat, id, how, web_time::Instant::now()));
                 }
                 cx.notify();
             }
@@ -922,7 +922,7 @@ impl Overlay {
             }
             T::React => {
                 self.react_for = if self.react_for.as_deref() == Some(id.as_str()) { None } else { Some(id) };
-                self.react_at = Some(std::time::Instant::now());
+                self.react_at = Some(web_time::Instant::now());
                 cx.notify();
             }
             // Pictures stay in the overlay: the viewer would open in the main window, behind the game.
@@ -1743,8 +1743,8 @@ pub(crate) fn clip_len(secs: u32) -> SharedString {
 
 /// How far a popover's last open or close has run, and which it was; `None` once it is shut.
 /// It notes each flip itself, so every way in or out animates.
-fn pop(seen: &mut Option<(bool, std::time::Instant)>, open: bool, window: &mut Window) -> Option<(f32, bool)> {
-    let now = std::time::Instant::now();
+fn pop(seen: &mut Option<(bool, web_time::Instant)>, open: bool, window: &mut Window) -> Option<(f32, bool)> {
+    let now = web_time::Instant::now();
     let at = match *seen {
         Some((was, at)) if was == open => at,
         None if !open => {

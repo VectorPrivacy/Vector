@@ -183,14 +183,20 @@ pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBu
 
 /// Videos (Movies on macOS) › Vector Clips. The folder keeps its name in every language.
 pub fn clips_dir() -> PathBuf {
+    #[cfg(target_family = "wasm")]
+    return PathBuf::new();
     // i18n-exempt: folder names
+    #[cfg(not(target_family = "wasm"))]
     dirs::video_dir().or_else(|| dirs::home_dir().map(|h| h.join(if cfg!(target_os = "macos") { "Movies" } else { "Videos" }))).unwrap_or_default().join("Vector Clips")
 }
 
 /// Pictures › Vector Screenshots.
 #[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
 pub fn shots_dir() -> PathBuf {
+    #[cfg(target_family = "wasm")]
+    return PathBuf::new();
     // i18n-exempt: folder names
+    #[cfg(not(target_family = "wasm"))]
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
 }
 

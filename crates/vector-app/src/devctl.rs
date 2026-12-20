@@ -455,6 +455,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 }
             });
         }
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         "clipto" => {
             let path = std::path::PathBuf::from(rest);
             cx.spawn(async move |_, cx| {

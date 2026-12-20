@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, Focusable, SharedString, Window, div, px};

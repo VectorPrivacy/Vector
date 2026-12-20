@@ -82,7 +82,11 @@ object Bridge {
     /** Every accessibility service is off. */
     @JvmStatic external fun nativeA11yOff()
 
-    @JvmStatic fun a11yRaise() = ui { nativeA11yRaise(it.view) }
+    @JvmStatic fun a11yRaise() = ui {
+        val manager = it.view.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        // A raise queued before the last service switched off would throw: the framework refuses events while off.
+        if (manager.isEnabled) nativeA11yRaise(it.view) else nativeA11yOff()
+    }
 
     @JvmStatic fun a11yChanged() = ui {
         it.view.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)

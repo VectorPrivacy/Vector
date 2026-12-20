@@ -1229,6 +1229,7 @@ pub async fn seal_or_reuse(
         FileSource::Path(path) | FileSource::Saved(path) => {
             let _ = std::fs::create_dir_all(&outgoing);
             // The sealed copy sits beside the original until the upload ends.
+            #[cfg(not(target_arch = "wasm32"))]
             if let Ok(meta) = std::fs::metadata(&path) {
                 crate::diskspace::ensure_room(&outgoing, meta.len() + 16)?;
             }

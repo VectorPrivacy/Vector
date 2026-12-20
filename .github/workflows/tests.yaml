@@ -53,3 +53,30 @@ jobs:
       - name: vault attack demos
         working-directory: crates
         run: cargo nextest run -p vector-core --lib --profile ci --run-ignored only -E 'test(/^crypto::guarded_key::attack::/)'
+
+  # Vector Web builds nowhere else before a release, so a desktop-only call slipped into shared
+  # code breaks it silently. A check is enough: no bindgen, no link.
+  web-check:
+    name: Vector Web (wasm32 check)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/vector-app
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: check
+        working-directory: crates/vector-app
+        env:
+          CC_wasm32_unknown_unknown: clang
+          AR_wasm32_unknown_unknown: llvm-ar
+          CFLAGS_wasm32_unknown_unknown: -matomics -mbulk-memory -mmutable-globals
+        run: cargo check -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown --no-default-features --bin vector-app-web
