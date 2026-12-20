@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,8 +18,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
     MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY,
@@ -79,6 +80,7 @@ thread_local! {
     static HOTKEYS: Cell<Option<(isize, bool)>> = const { Cell::new(None) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
     static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
+    static FEEDS: RefCell<HashMap<String, Feed>> = RefCell::new(HashMap::new());
 }
 
 /// The watcher's thread, woken early by [`rescan`].
@@ -445,6 +447,7 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
 
 fn close(label: &str, cx: &mut App) {
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
+    FEEDS.with(|f| f.borrow_mut().remove(label));
     if HOTKEYS.with(|h| h.get()).is_some_and(|(w, _)| w == l.overlay_hwnd) {
         release_hotkeys();
     }
@@ -648,42 +651,69 @@ impl ProgramHost {
     }
 }
 
-/// Blurs what lies behind the overlay window, or stops. DWM draws it, so the game renders as
-/// before, and captures, which leave the overlay out, leave the blur out too. Its strength is
-/// the system's own.
-fn blur_behind(overlay: isize, on: bool) {
-    #[repr(C)]
-    struct Accent {
-        state: u32,
-        flags: u32,
-        color: u32,
-        animation: u32,
+/// The blurred picture under an open overlay: the game grabbed a few times a second (the overlay
+/// left out), softened, and handed to the overlay. It runs only while the overlay is open.
+struct Feed {
+    px: Arc<AtomicU8>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Feed {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
     }
-    #[repr(C)]
-    struct Data {
-        attrib: u32,
-        data: *mut std::ffi::c_void,
-        size: usize,
+}
+
+/// How often the blurred picture follows the game.
+const FEED_EVERY: Duration = Duration::from_millis(150);
+
+fn feed(label: &str, px: u8) {
+    if px == 0 {
+        FEEDS.with(|f| f.borrow_mut().remove(label));
+        return;
     }
-    type SetAttribute = unsafe extern "system" fn(HWND, *mut Data) -> BOOL;
-    // Acrylic with a clear tint; 2 is the plain transparency GPUI gives a see-through window.
-    let mut accent = Accent { state: if on { 4 } else { 2 }, flags: if on { 0 } else { 2 }, color: if on { 0x0100_0000 } else { 0 }, animation: 0 };
-    let mut data = Data { attrib: 0x13, data: (&mut accent as *mut Accent).cast(), size: std::mem::size_of::<Accent>() };
-    // SAFETY: user32's undocumented SetWindowCompositionAttribute, looked up by name and called with
-    // the layout it has taken since Windows 10 1803; both structs live across the call.
-    unsafe {
-        let Ok(user32) = GetModuleHandleW(windows::core::w!("user32.dll")) else { return };
-        let Some(f) = GetProcAddress(user32, windows::core::s!("SetWindowCompositionAttribute")) else { return };
-        let f: SetAttribute = std::mem::transmute(f);
-        let _ = f(HWND(overlay as *mut _), &mut data);
+    if let Some(f) = FEEDS.with(|f| f.borrow().get(label).map(|f| f.px.clone())) {
+        f.store(px, Ordering::Relaxed);
+        return;
     }
+    let Some((game, overlay, handle)) = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd, l.overlay))) else { return };
+    let (level, stop) = (Arc::new(AtomicU8::new(px)), Arc::new(AtomicBool::new(false)));
+    let (tx, mut rx) = mpsc::unbounded::<Arc<gpui::RenderImage>>();
+    let (lv, st) = (level.clone(), stop.clone());
+    let spawned = std::thread::Builder::new().name("vector-overlay-backdrop".into()).spawn(move || {
+        // SAFETY: a read of the overlay's DPI; 0 for a window already gone.
+        let scale = unsafe { GetDpiForWindow(HWND(overlay as *mut _)) }.max(96) as f32 / 96.;
+        while !st.load(Ordering::Acquire) {
+            let started = std::time::Instant::now();
+            if let Some((bgra, w, h)) = capture_win::grab(game, overlay)
+                && let Some(pic) = crate::overlay::soften::soften(&bgra, w, h, f32::from(lv.load(Ordering::Relaxed)) * scale)
+                && tx.unbounded_send(pic).is_err()
+            {
+                return;
+            }
+            std::thread::sleep(FEED_EVERY.saturating_sub(started.elapsed()));
+        }
+    });
+    if spawned.is_err() {
+        return;
+    }
+    FEEDS.with(|f| f.borrow_mut().insert(label.to_string(), Feed { px: level, stop }));
+    on_ui(move |cx| {
+        let _ = handle.update(cx, |o, _, cx| o.set_backdrop_pic(None, cx));
+        cx.spawn(async move |cx| {
+            while let Some(pic) = rx.next().await {
+                cx.update(|cx| {
+                    let _ = handle.update(cx, |o, _, cx| o.set_backdrop_pic(Some(pic), cx));
+                });
+            }
+        })
+        .detach();
+    });
 }
 
 impl Host for ProgramHost {
     fn backdrop(&self, px: u8, _instant: bool) {
-        if let Some((_, overlay)) = self.windows() {
-            blur_behind(overlay, px > 0);
-        }
+        feed(&self.label, px);
     }
 
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
