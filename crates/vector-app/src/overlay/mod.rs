@@ -39,6 +39,8 @@ pub struct Game {
     pub message_id: String,
     pub topic: Option<String>,
     pub store: Option<String>,
+    /// A Steam game's AppID: its invites send your Steam profile.
+    pub steam: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,6 +175,10 @@ pub enum Act {
     Invite(String),
     Public(bool),
     JoinLobby(String),
+    /// "Join on Steam on my status".
+    SteamJoin(bool),
+    /// A friend's Steam profile, where Steam's own Join is.
+    OpenLink(String),
     Shot,
     Clip,
     Replay(ReplayAct),
@@ -828,7 +834,11 @@ impl Overlay {
             Act::Invite(to) => {
                 if self.invited.insert(to.clone()) {
                     let g = self.game.clone();
-                    if app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
+                    if g.steam.is_some() {
+                        if let Some(app) = app().and_then(|a| a.upgrade()) {
+                            app.update(cx, |a, cx| a.overlay_steam_invite(g.name, to, cx));
+                        }
+                    } else if app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
                         let rx = crate::backend::run(crate::backend::gameinvite::send(g.label, g.chat_id, g.message_id, g.topic, g.name, g.store, to));
                         cx.spawn(async move |_, _| {
                             if let Ok(Err(e)) = rx.await {
@@ -860,6 +870,12 @@ impl Overlay {
                     app.update(cx, |a, cx| a.overlay_join_lobby(npub, cx));
                 }
             }
+            Act::SteamJoin(on) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_set_steam_join(on, cx));
+                }
+            }
+            Act::OpenLink(url) => cx.open_url(&url),
             Act::Shot => self.shot(cx),
             Act::Clip => self.clip(cx),
             Act::Replay(r) => {

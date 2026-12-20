@@ -256,6 +256,7 @@ pub fn overlays() -> Vec<crate::overlay::Game> {
             message_id: e.message_id.clone(),
             topic: e.topic.clone(),
             store: e.store.clone(),
+            steam: None,
         })
         .collect()
 }

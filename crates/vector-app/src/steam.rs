@@ -19,6 +19,13 @@ pub fn running() -> Option<u32> {
     Some(RUNNING.load(std::sync::atomic::Ordering::Relaxed)).filter(|&a| a != 0)
 }
 
+/// The running game's process where Steam names it (macOS's game log): the overlay follows its window.
+static RUNNING_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn running_pid() -> Option<u32> {
+    Some(RUNNING_PID.load(std::sync::atomic::Ordering::Relaxed)).filter(|&p| p != 0)
+}
+
 /// The signed-in player's SteamID64 while a Steam game is shown as Playing: what an invite sends.
 pub fn sid() -> Option<String> {
     SENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|(_, sid)| sid.clone())
@@ -49,6 +56,11 @@ pub fn root() -> Option<PathBuf> {
 /// Every installed Steam game, newest played first. Read on demand: the Library asks when shown.
 pub fn installed() -> Vec<Installed> {
     root().map(|r| Steam::at(r).installed()).unwrap_or_default()
+}
+
+/// A game's name from its manifest here.
+pub fn name_of(app: u32) -> Option<String> {
+    root().and_then(|r| Steam::at(r).name_of(app))
 }
 
 /// A picture Steam keeps for a game on this computer.
@@ -170,6 +182,7 @@ mod platform {
             if running.app.is_none() {
                 running = Running { app: tracked.map(|(a, _)| a), account: running.account };
             }
+            super::RUNNING_PID.store(tracked.map_or(0, |(_, pid)| pid), std::sync::atomic::Ordering::Relaxed);
             super::apply(running, Some(&root));
             let files: Vec<PathBuf> = registry.into_iter().chain(Some(log_file)).collect();
             wait(&files, tracked.map(|(_, pid)| pid));

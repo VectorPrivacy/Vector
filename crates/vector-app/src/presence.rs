@@ -815,6 +815,11 @@ pub fn steam_game(view: &View) -> Option<SteamGame> {
     })
 }
 
+/// A Steam game's 32 px icon: this computer's Steam's, else the CDN's once fetched.
+pub fn steam_icon(app: u32) -> Option<std::path::PathBuf> {
+    local_steam_art(app).0.or_else(|| crate::backend::steamapps::info(app).and_then(|i| i.icon).and_then(|u| remote_cover(&u)))
+}
+
 /// "View on Steam": in the Steam client when it's installed here, else the store's web page.
 pub fn steam_store_link(app: u32) -> String {
     use vector_core::presence::steam;

@@ -72,7 +72,7 @@ mod imp {
     }
 
     /// Interleaved f32 samples out of one audio sample buffer, whatever its layout.
-    unsafe fn pcm_of(sb: &CMSampleBuffer) -> Option<(u32, u8, Vec<f32>)> {
+    pub unsafe fn pcm_of(sb: &CMSampleBuffer) -> Option<(u32, u8, Vec<f32>)> {
         let desc = sb.format_description()?;
         let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(&desc);
         if asbd.is_null() {
@@ -266,3 +266,5 @@ mod imp {
 }
 
 pub use imp::{available, permitted, start, stop};
+#[cfg(target_os = "macos")]
+pub use imp::pcm_of;
