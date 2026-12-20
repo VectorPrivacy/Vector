@@ -79,16 +79,21 @@ impl Backend for Tray {
 
 impl Drop for Tray {
     fn drop(&mut self) {
-        if let Some(s) = SHARED.with(|s| s.borrow_mut().take()) {
-            // SAFETY: removing the icon and window this tray made, on their thread.
-            unsafe {
-                let data = base(s.hwnd);
-                let _ = Shell_NotifyIconW(NIM_DELETE, &data);
-                if let Some(icon) = s.icon {
-                    let _ = DestroyIcon(icon);
-                }
-                let _ = DestroyWindow(s.hwnd);
+        // At process exit SHARED may be torn down first; its own drop then removes the icon.
+        let _ = SHARED.try_with(|s| s.borrow_mut().take());
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        // SAFETY: removing the icon and window this tray made, on their thread.
+        unsafe {
+            let data = base(self.hwnd);
+            let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+            if let Some(icon) = self.icon {
+                let _ = DestroyIcon(icon);
             }
+            let _ = DestroyWindow(self.hwnd);
         }
     }
 }
@@ -198,7 +203,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         return LRESULT(0);
     }
-    let restarted = SHARED.with(|s| s.borrow().as_ref().is_some_and(|s| s.taskbar_created != 0 && msg == s.taskbar_created));
+    let restarted = SHARED.try_with(|s| s.try_borrow().is_ok_and(|s| s.as_ref().is_some_and(|s| s.taskbar_created != 0 && msg == s.taskbar_created))).unwrap_or(false);
     if restarted || msg == WM_SETTINGCHANGE {
         SHARED.with(|s| {
             if let Ok(mut s) = s.try_borrow_mut()

@@ -11,6 +11,7 @@ mod hud;
 mod library;
 pub mod keys;
 pub mod layout;
+pub mod soften;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -315,22 +316,25 @@ pub fn keys() -> Vec<(Key, layout::Hotkey)> {
     let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
     // The summon key closes from a focused field too, as the overlay's one way in and out.
     let summon = s.hotkey.as_deref().and_then(layout::Hotkey::parse).unwrap_or_default();
-    let (clip_key, shot_key) = capture_defaults(cfg!(target_os = "macos"));
+    let (clip_key, shot_key) = capture_defaults(cfg!(any(target_os = "macos", target_os = "linux")));
     // No replay here: the clip shortcut matches no key, so the game keeps it.
     let clip = if crate::capture::REPLAY { pick(&s.clip_key, clip_key) } else { none() };
     let mut v = vec![(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))];
-    // Discord's Shift+` keeps working where the default is Alt+`, unshown.
+    // The other of Shift+` and Alt+` keeps working where it isn't the default, unshown: Discord's
+    // Shift+` on Windows, and Alt+` on a Linux desktop that lets it through.
     if s.hotkey.is_none() && !cfg!(target_os = "macos") {
-        v.extend(layout::Hotkey::parse("shift+Backquote").map(|h| (Key::Summon, h))); // i18n-exempt: key code
+        let other = if cfg!(target_os = "linux") { "alt+Backquote" } else { "shift+Backquote" }; // i18n-exempt: key code
+        v.extend(layout::Hotkey::parse(other).map(|h| (Key::Summon, h)));
     }
     v
 }
 
 /// The clip and screenshot shortcuts out of the box. A Mac keyboard sends F10 and F12 to
-/// volume and media unless Fn is held, so a Mac takes letters.
-fn capture_defaults(mac: bool) -> (&'static str, &'static str) {
+/// volume and media unless Fn is held, and GNOME takes Alt+F10 to maximise the window, so a Mac
+/// and a Linux desktop take letters.
+fn capture_defaults(letters: bool) -> (&'static str, &'static str) {
     // i18n-exempt: key codes
-    if mac { ("alt+KeyC", "alt+KeyS") } else { ("alt+F10", "alt+F12") }
+    if letters { ("alt+KeyC", "alt+KeyS") } else { ("alt+F10", "alt+F12") }
 }
 
 /// The keycaps of `key`'s shortcut.
@@ -349,6 +353,25 @@ pub fn dev_send(chat: String, text: String, cx: &mut App) {
                     o.chat = Some(chat.clone());
                 }
                 o.send(text.clone(), cx);
+            });
+        }
+    });
+}
+
+/// Dev: every overlay stages `path` in its composer's `chat` and opens its preview.
+pub fn dev_stage(chat: String, path: std::path::PathBuf, cx: &mut App) {
+    cx.defer(move |cx| {
+        for w in cx.windows() {
+            let Some(h) = w.downcast::<Overlay>() else { continue };
+            let (chat, path) = (chat.clone(), path.clone());
+            let _ = h.update(cx, |o, window, cx| {
+                if !chat.is_empty() {
+                    o.chat = Some(chat);
+                }
+                o.stage_file(path, window, cx);
+                if let Some(id) = o.compose.staged.last().map(|s| s.id) {
+                    o.open_staged(id, window, cx);
+                }
             });
         }
     });
@@ -519,6 +542,8 @@ pub struct Overlay {
     /// The background while a slider moves it, saved when it's let go.
     pub(crate) bg_live: Option<layout::Backdrop>,
     pub(crate) bg_drag: Rc<std::cell::Cell<Option<bool>>>,
+    /// The game softened under the open overlay, where the host draws no blur of its own.
+    backdrop_pic: Option<std::sync::Arc<gpui::RenderImage>>,
     /// The blur the game's page has now, `None` when unknown.
     bg_sent: std::cell::Cell<Option<u8>>,
     /// What [`Host::typing`] last heard.
@@ -621,6 +646,7 @@ impl Overlay {
             cap_leaving: Vec::new(),
             bg_live: None,
             bg_drag: Rc::default(),
+            backdrop_pic: None,
             bg_sent: std::cell::Cell::new(None),
             typing_sent: std::cell::Cell::new(false),
             game_icon: std::cell::OnceCell::new(),
@@ -631,6 +657,14 @@ impl Overlay {
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// The softened game drawn under the open overlay, for a host that blurs nothing itself.
+    pub fn set_backdrop_pic(&mut self, pic: Option<std::sync::Arc<gpui::RenderImage>>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(old) = std::mem::replace(&mut self.backdrop_pic, pic) {
+            let _ = window.drop_image(old);
+        }
+        cx.notify();
     }
 
     pub fn set_host(&mut self, host: Rc<dyn Host>) {
@@ -1343,6 +1377,10 @@ impl Render for Overlay {
         let hud = self.hud(tier, &on, window, cx);
         // Editing, the hub fades out beneath the editor; leaving, it returns over it.
         let (under, over) = if self.editing { (hub, Some(hud)) } else { (Some(hud), hub) };
+        let shade = if open { phase(self.since_open(), 0., 0.24) } else { self.closing().map_or(0., |k| 1. - ease(k, 0.4, 0., 1., 1.)) };
+        let backdrop = self.backdrop_pic.clone().filter(|_| shade > 0.).map(|p| {
+            gpui::img(gpui::ImageSource::Render(p)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Fill).opacity(shade)
+        });
         // The app's shared parts (tiles, rows, chips) ask for frames through the easing flag.
         if crate::kit::easing() {
             window.request_animation_frame();
@@ -1367,6 +1405,7 @@ impl Render for Overlay {
             .absolute()
             .inset_0()
             .size_full()
+            .children(backdrop)
             .children(under)
             .children(over)
             .child(crate::kit::pump_all())
@@ -1428,12 +1467,12 @@ mod tests {
 
     #[test]
     fn a_mac_takes_capture_shortcuts_off_the_media_keys() {
-        for mac in [true, false] {
-            let (clip, shot) = capture_defaults(mac);
+        for letters in [true, false] {
+            let (clip, shot) = capture_defaults(letters);
             for key in [clip, shot] {
                 let h = layout::Hotkey::parse(key).expect(key);
                 assert!(h.alt, "{key}");
-                assert_eq!(h.code.starts_with('F'), !mac, "{key}");
+                assert_eq!(h.code.starts_with('F'), !letters, "{key}");
             }
             assert_ne!(clip, shot);
         }

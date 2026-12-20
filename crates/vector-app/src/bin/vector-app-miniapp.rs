@@ -5,8 +5,10 @@
 #[cfg(not(target_os = "linux"))]
 fn main() {}
 
+// The app's side of the pipe uses parts this side doesn't.
 #[cfg(target_os = "linux")]
 #[path = "../miniapp/wire.rs"]
+#[allow(dead_code)]
 mod wire;
 
 // The client's key tables: this side reads only the evdev ones.
@@ -23,6 +25,10 @@ mod replay;
 #[cfg(target_os = "linux")]
 #[path = "../miniapp/overlay_layer.rs"]
 mod overlay_layer;
+
+#[cfg(target_os = "linux")]
+#[path = "../miniapp/program_host.rs"]
+mod program_host;
 
 #[cfg(target_os = "linux")]
 fn main() {
@@ -43,6 +49,7 @@ mod host {
     use wry::{RequestAsyncResponder, WebContext, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
     use crate::overlay_layer;
+    use crate::program_host;
     use crate::wire::{self, FromHost, Open, ToHost};
 
     const CRASHED: &str = "Mini App Crashed Unexpectedly";
@@ -119,6 +126,7 @@ mod host {
             std::process::exit(2);
         }
         *OUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::io::stdout());
+        program_host::init(send);
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(HashMap::new());
         let ctx = glib::MainContext::default();
         std::thread::Builder::new()
@@ -173,6 +181,31 @@ mod host {
             ToHost::Destroy { label } => with(&label, |o| unsafe { o.window.destroy() }),
             ToHost::Close { label } => with(&label, |o| o.window.close()),
             ToHost::Reply { .. } => {}
+            ToHost::Program { label, xid, frame, front } => {
+                if program_host::on_x11() {
+                    program_host::place(&label, xid, frame, front, send);
+                }
+            }
+            ToHost::ProgramGone { label } => program_host::gone(&label),
+            ToHost::Overlay { label, shm, keys } if program_host::layer(&label).is_some() => {
+                if let Some(l) = program_host::layer(&label) {
+                    l.configure(shm, keys);
+                }
+                program_host::keys_changed(&label);
+            }
+            ToHost::OverlayFrame { label, size, scale, damage, ink } if program_host::layer(&label).is_some() => {
+                if let Some(l) = program_host::layer(&label) {
+                    l.frame(size, scale, damage, ink, send);
+                }
+            }
+            ToHost::OverlayInput { label, open, regions } if program_host::layer(&label).is_some() => {
+                if let Some(l) = program_host::layer(&label) {
+                    l.input(open, &regions);
+                }
+            }
+            ToHost::Replay { label, spec } if program_host::layer(&label).is_some() => program_host::replay(&label, spec),
+            ToHost::SaveClip { id, label, path } if program_host::layer(&label).is_some() => program_host::save_clip(&label, path, move |r| saved(id, r)),
+            ToHost::Screenshot { id, label, path } if program_host::layer(&label).is_some() => program_host::screenshot(&label, path, move |r| saved(id, r)),
             ToHost::Overlay { label, shm, keys } => with(&label, |o| {
                 let Some(holder) = &o.holder else { return };
                 let mut layer = o.layer.borrow_mut();

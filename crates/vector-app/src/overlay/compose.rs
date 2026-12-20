@@ -621,7 +621,7 @@ impl Overlay {
         });
     }
 
-    fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_staged_face(id, cx);
         let Some(s) = self.compose.staged.iter().find(|s| s.id == id && s.live()) else { return };
         let preview = s.preview.clone();

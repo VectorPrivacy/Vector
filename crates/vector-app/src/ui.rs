@@ -10337,10 +10337,11 @@ fn rail(
     let parts = navbar.as_ref().map(|n| n.on.clone());
     let me = store.me();
     let my_name = me.map(|_| store.name(&store.my_npub)).unwrap_or_default();
-    // Live activity first, as the member list does: the public status trails it by a sync.
-    let activity = store.presence.get(&store.my_npub).and_then(|v| crate::presence::activity(store, v));
+    let (activity, status) = match crate::presence::headline(store, &store.my_npub) {
+        Ok(doing) => (Some(doing), None),
+        Err(status) => (None, Some(status).filter(|t| !t.is_empty())),
+    };
     let gaming = store.presence.get(&store.my_npub).is_some_and(crate::presence::playing);
-    let status = me.map(crate::profile::status_title).filter(|t| !t.is_empty());
 
     div()
         .w(px(mode.width()))
@@ -11394,25 +11395,16 @@ impl VectorApp {
     ) -> impl IntoElement + use<> {
         let id = id.clone();
         let notes = store.my_npub.as_str() == id.as_ref();
-        let written = store.profiles.get(id.as_ref()).is_some_and(|p| !crate::profile::status_title(p).is_empty());
-        // No written status: what they're doing, with its icon, opening their mini profile's card.
-        let doing = (!notes && !written && !store.stream_hidden(&id))
-            .then(|| store.presence.get(id.as_ref()).and_then(|v| crate::presence::activity(store, v)))
-            .flatten();
-        let gaming = store.presence.get(id.as_ref()).is_some_and(crate::presence::playing);
-        let subtext = if notes {
-            t::chat_notes_subtitle().to_string()
-        } else if store.stream_hidden(&id) {
-            String::new()
+        // What they're doing, with its icon, opens their mini profile's card.
+        let (doing, subtext) = if notes {
+            (None, t::chat_notes_subtitle().to_string())
         } else {
-            store
-                .profiles
-                .get(id.as_ref())
-                .map(|p| crate::profile::status_title(p))
-                .filter(|t| !t.is_empty())
-                .or_else(|| store.presence.get(id.as_ref()).and_then(|v| crate::presence::activity_line(store, v)))
-                .unwrap_or_default()
+            match crate::presence::headline(store, &id) {
+                Ok((icon, line)) => (Some((icon, line.clone())), line),
+                Err(status) => (None, status),
+            }
         };
+        let gaming = store.presence.get(id.as_ref()).is_some_and(crate::presence::playing);
         let name_row = div()
             .id("chat-header-info")
             .motion_live()

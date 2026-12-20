@@ -884,6 +884,18 @@ pub fn store_game(store: &Store, view: &View) -> Option<StoreGame> {
     Some(StoreGame { id, name: app.name, icon })
 }
 
+/// The line under someone's name: what they're doing outranks their status line, which shows
+/// only when they do nothing. `Err` is the status line; empty for neither.
+pub fn headline(store: &Store, npub: &str) -> Result<(Icon, String), String> {
+    if store.stream_hidden(npub) {
+        return Err(String::new());
+    }
+    if let Some(doing) = store.presence.get(npub).and_then(|v| activity(store, v)) {
+        return Ok(doing);
+    }
+    Err(store.profiles.get(npub).map(|p| crate::profile::status_title(p)).unwrap_or_default())
+}
+
 /// [`activity_line`] with the icon that goes before it.
 pub fn activity(store: &Store, view: &View) -> Option<(Icon, String)> {
     if view.st.is_none() {
@@ -1187,6 +1199,34 @@ mod tests {
         for p in paths {
             assert!(crate::assets::Assets.load(p).ok().flatten().is_some(), "{p} isn't in the app's assets");
         }
+    }
+
+    /// Under a name, an activity always beats the status line; the line shows only when idle.
+    #[test]
+    fn an_activity_outranks_the_status_line() {
+        use vector_core::presence::{Activity, St, View};
+        let mut store = crate::data::Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let npub = store.profiles.keys().find(|n| **n != store.my_npub).cloned().unwrap();
+        store.profiles.edit().get_mut(&npub).unwrap().status = super::status_of_view(Some("Testing Stuff"), &[]);
+        store.presence.insert(npub.clone(), View { known: true, st: Some(St::Idle), ..Default::default() });
+        assert_eq!(super::headline(&store, &npub).err().as_deref(), Some("Testing Stuff"));
+        let game = Activity::Playing {
+            name: "Vexel".into(),
+            app: None,
+            store: None,
+            details: None,
+            state: None,
+            start: None,
+            end: None,
+            party: None,
+            loc: None,
+            join: None,
+            steam: None,
+            sid: None,
+        };
+        store.presence.insert(npub.clone(), View { known: true, st: Some(St::Idle), act: vec![game], ..Default::default() });
+        let (_, line) = super::headline(&store, &npub).ok().expect("the game shows");
+        assert!(line.contains("Vexel"), "{line}");
     }
 
     #[test]

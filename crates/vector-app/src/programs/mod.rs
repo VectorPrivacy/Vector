@@ -2,11 +2,13 @@
 //! is loaded into a program: its window is found and followed from outside, and the overlay is a
 //! window of Vector's own drawn above it, so anti-cheat sees no hook and no foreign module.
 
-#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#![cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
 
 use std::path::Path;
 use std::sync::Mutex;
 
+#[cfg(windows)]
+mod audio_win;
 #[cfg(windows)]
 mod win;
 #[cfg(target_os = "macos")]
@@ -15,6 +17,10 @@ mod capture_mac;
 mod mac;
 #[cfg(target_os = "macos")]
 use mac as platform;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
 #[cfg(windows)]
 use win as platform;
 #[cfg(windows)]
@@ -46,7 +52,7 @@ pub fn is_program(label: &str) -> bool {
 }
 
 /// Whether this platform can follow a program's window.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
 
 static LIST: Mutex<Option<Vec<Program>>> = Mutex::new(None);
 
@@ -61,14 +67,20 @@ fn store(programs: Vec<Program>) {
         crate::backend::device::set(STORE_KEY, s);
     }
     *LIST.lock().unwrap_or_else(|e| e.into_inner()) = Some(programs);
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     platform::rescan();
 }
 
 /// Adds the executable at `path`; the one already there when it was picked before.
 pub fn add(path: &Path) -> Option<Program> {
     let shown = path.to_string_lossy().into_owned();
-    // An executable on Windows; an app bundle on macOS.
+    // An executable on Windows; an app bundle on macOS; any executable file on Linux.
+    #[cfg(target_os = "linux")]
+    let is_exe = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    #[cfg(not(target_os = "linux"))]
     let is_exe = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(if cfg!(target_os = "macos") { "app" } else { "exe" }));
     if !is_exe || is_vector(path) {
         return None;
@@ -105,29 +117,29 @@ fn name_of(path: &Path) -> String {
 
 /// Starts watching for the picked programs.
 pub fn start(cx: &mut gpui::App) {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     {
         // The Steam game gets an overlay whether or not Playing is shared.
         crate::steam::start();
         platform::start(cx);
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let _ = cx;
 }
 
 /// Games with no Mini App window behind them that get an overlay: the running Steam game.
 pub fn games() -> Vec<crate::overlay::Game> {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     return platform::games();
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     Vec::new()
 }
 
 /// Matches the program overlays to the games open now: whether any is up.
 pub fn sync(games: &[crate::overlay::Game], cx: &mut gpui::App) -> bool {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     return platform::sync(games, cx);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (games, cx);
         false
@@ -136,7 +148,7 @@ pub fn sync(games: &[crate::overlay::Game], cx: &mut gpui::App) -> bool {
 
 /// The program overlays' shortcuts changed.
 pub fn rebind() {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     platform::rebind();
 }
 
@@ -147,17 +159,23 @@ pub use mac::{replay, save_clip};
 
 /// The overlays' state, for devctl.
 pub fn state() -> serde_json::Value {
-    #[cfg(target_os = "macos")]
-    return mac::state();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return platform::state();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     serde_json::Value::Null
+}
+
+/// The programs' overlay helper exited: the overlays are placed again in a new one.
+#[cfg(target_os = "linux")]
+pub fn helper_gone() {
+    linux::helper_gone();
 }
 
 /// The labels of the programs running now.
 pub fn running() -> Vec<String> {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     return platform::running();
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     Vec::new()
 }
 

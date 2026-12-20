@@ -31,11 +31,14 @@ pub struct Layer {
     frame: RefCell<Option<Frame>>,
     /// The app waits for this frame to show before it writes the next.
     owed: Cell<bool>,
-    open: Cell<bool>,
+    open: Rc<Cell<bool>>,
     keys: RefCell<Vec<(String, u8)>>,
     clicks: Cell<(Option<Instant>, f64, f64, u8)>,
     replay: RefCell<Option<(Arc<Replay>, glib::SourceId)>>,
     snapping: Rc<Cell<bool>>,
+    /// A window of its own over another app's (a program's overlay): it takes the input shape,
+    /// and the keyboard while open.
+    top: RefCell<Option<gtk::Window>>,
 }
 
 /// Puts `view` (the WebView's widget) under an overlay layer inside `holder`.
@@ -63,11 +66,12 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         shm: RefCell::new(None),
         frame: RefCell::new(None),
         owed: Cell::new(false),
-        open: Cell::new(false),
+        open: Rc::new(Cell::new(false)),
         keys: RefCell::new(vec![(crate::keys::BACKQUOTE.into(), wire::SHIFT)]),
         clicks: Cell::new((None, 0., 0., 0)),
         replay: RefCell::new(None),
         snapping: Rc::new(Cell::new(false)),
+        top: RefCell::new(None),
     });
     {
         let l = layer.clone();
@@ -198,6 +202,17 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
 }
 
 impl Layer {
+    /// The overlay stands in `window` of its own: input passes through it to the game below.
+    pub fn set_top(self: &Rc<Self>, window: &gtk::Window) {
+        *self.top.borrow_mut() = Some(window.clone());
+        let l = self.clone();
+        window.connect_realize(move |_| l.shape(&[]));
+    }
+
+    pub fn keys(&self) -> Vec<(String, u8)> {
+        self.keys.borrow().clone()
+    }
+
     pub fn configure(&self, shm: String, keys: Vec<(String, u8)>) {
         *self.keys.borrow_mut() = keys;
         let mut cur = self.shm.borrow_mut();
@@ -254,8 +269,15 @@ impl Layer {
         if open {
             // No shape = the whole area, at whatever size the window grows to.
             self.area.input_shape_combine_region(None);
+            if let Some(top) = self.top.borrow().as_ref() {
+                top.input_shape_combine_region(None);
+                grab_keyboard(top, self.open.clone(), 0);
+            }
             self.area.grab_focus();
         } else {
+            if let Some(seat) = self.top.borrow().as_ref().and_then(|t| t.display().default_seat()) {
+                seat.ungrab();
+            }
             let s = self.area.scale_factor().max(1);
             let logical: Vec<[i32; 4]> = regions.iter().map(|r| [r[0] / s, r[1] / s, r[2] / s + 1, r[3] / s + 1]).collect();
             self.shape(&logical);
@@ -269,6 +291,9 @@ impl Layer {
             let _ = region.union_rectangle(&cairo::RectangleInt::new(r[0], r[1], r[2], r[3]));
         }
         self.area.input_shape_combine_region(Some(&region));
+        if let Some(top) = self.top.borrow().as_ref() {
+            top.input_shape_combine_region(Some(&region));
+        }
     }
 
     /// Instant replay from the WebView's own pictures: `None` stops it and frees the ring.
@@ -314,27 +339,32 @@ impl Layer {
         let Some(r) = self.replay.borrow().as_ref().map(|(r, _)| r.clone()) else {
             return done(Err("instant replay is off".into())); // i18n-exempt: log only
         };
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(r.save(std::path::Path::new(&path)));
-        });
-        let mut done = Some(done);
-        glib::timeout_add_local(Duration::from_millis(20), move || match rx.try_recv() {
-            Ok(res) => {
-                if let Some(d) = done.take() {
-                    d(res);
-                }
-                glib::ControlFlow::Break
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-            Err(_) => {
-                if let Some(d) = done.take() {
-                    d(Err("clip writer stopped".into())); // i18n-exempt: log only
-                }
-                glib::ControlFlow::Break
-            }
-        });
+        save_in_background(move || r.save(std::path::Path::new(&path)), done);
     }
+}
+
+/// Runs `work` on a thread of its own and answers `done` on this main loop.
+pub fn save_in_background(work: impl FnOnce() -> Result<u32, String> + Send + 'static, done: impl FnOnce(Result<u32, String>) + 'static) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    let mut done = Some(done);
+    glib::timeout_add_local(Duration::from_millis(20), move || match rx.try_recv() {
+        Ok(res) => {
+            if let Some(d) = done.take() {
+                d(res);
+            }
+            glib::ControlFlow::Break
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(_) => {
+            if let Some(d) = done.take() {
+                d(Err("clip writer stopped".into())); // i18n-exempt: log only
+            }
+            glib::ControlFlow::Break
+        }
+    });
 }
 
 /// The page's pixels now, as BGRA.
@@ -356,28 +386,30 @@ pub fn snapshot(view: &webkit2gtk::WebView, done: impl FnOnce(Option<(Vec<u8>, u
 pub fn screenshot(view: &webkit2gtk::WebView, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
     snapshot(view, move |pic| {
         let Some((bgra, w, h, stride)) = pic else { return done(Err("no picture".into())) }; // i18n-exempt: log only
-        let mut rgba = Vec::with_capacity(w * h * 4);
-        for y in 0..h {
-            for p in bgra[y * stride..y * stride + w * 4].chunks_exact(4) {
-                let a = p[3].max(1) as u32;
-                // Un-premultiply: cairo keeps colour multiplied by alpha.
-                let un = |c: u8| ((u32::from(c) * 255 + a / 2) / a).min(255) as u8;
-                rgba.extend_from_slice(&[un(p[2]), un(p[1]), un(p[0]), p[3]]);
-            }
-        }
-        let write = || -> Result<(), String> {
-            if let Some(dir) = std::path::Path::new(&path).parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            }
-            let file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
-            let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
-            enc.set_color(png::ColorType::Rgba);
-            enc.set_depth(png::BitDepth::Eight);
-            let mut wr = enc.write_header().map_err(|e| e.to_string())?;
-            wr.write_image_data(&rgba).map_err(|e| e.to_string())
-        };
-        done(write().map(|_| 0));
+        done(write_png(&path, &bgra, w, h, stride).map(|_| 0));
     });
+}
+
+/// A PNG at `path` from premultiplied BGRA rows `stride` bytes apart.
+pub fn write_png(path: &str, bgra: &[u8], w: usize, h: usize, stride: usize) -> Result<(), String> {
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for p in bgra[y * stride..y * stride + w * 4].chunks_exact(4) {
+            let a = p[3].max(1) as u32;
+            // Un-premultiply: cairo keeps colour multiplied by alpha.
+            let un = |c: u8| ((u32::from(c) * 255 + a / 2) / a).min(255) as u8;
+            rgba.extend_from_slice(&[un(p[2]), un(p[1]), un(p[0]), p[3]]);
+        }
+    }
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+    wr.write_image_data(&rgba).map_err(|e| e.to_string())
 }
 
 fn dev(a: &gtk::DrawingArea, (x, y): (f64, f64)) -> (f32, f32) {
@@ -439,4 +471,19 @@ fn key_of(e: &gdk::EventKey) -> (String, Option<String>) {
     }
     let key = v.to_lower().to_unicode().map(|c| c.to_string()).unwrap_or_else(|| v.name().map(|n| n.to_lowercase()).unwrap_or_default());
     (key, text)
+}
+
+/// A window the window manager doesn't manage gets the keyboard only by grabbing it. Tried again
+/// for a moment while another client still holds it, as one does while a shortcut is held down.
+fn grab_keyboard(top: &gtk::Window, open: Rc<Cell<bool>>, tries: u32) {
+    let (Some(w), Some(seat)) = (top.window(), top.display().default_seat()) else { return };
+    if seat.grab(&w, gdk::SeatCapabilities::KEYBOARD, false, None, None, None) == gdk::GrabStatus::Success || tries >= 40 {
+        return;
+    }
+    let top = top.clone();
+    glib::timeout_add_local_once(Duration::from_millis(50), move || {
+        if open.get() {
+            grab_keyboard(&top, open, tries + 1);
+        }
+    });
 }

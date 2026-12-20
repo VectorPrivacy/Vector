@@ -18,6 +18,13 @@ struct Host {
 }
 
 static HOST: Mutex<Option<Host>> = Mutex::new(None);
+/// Programs' overlays: a host of their own on X11 (XWayland under Wayland), where windows can
+/// sit over another app's and keys can be taken globally.
+static PROGRAMS: Mutex<Option<Host>> = Mutex::new(None);
+
+fn host_for(msg: &ToHost) -> &'static Mutex<Option<Host>> {
+    if msg.label().is_some_and(crate::programs::is_program) { &PROGRAMS } else { &HOST }
+}
 static EVENTS: OnceLock<Box<dyn Fn(Event) + Send + Sync>> = OnceLock::new();
 
 pub fn start(events: impl Fn(Event) + Send + Sync + 'static) {
@@ -33,12 +40,13 @@ fn emit(e: Event) {
 /// Sends to the host. A window being opened is registered first, starting the host if need
 /// be; anything else is dropped while no host runs.
 fn post(msg: &ToHost, body: &[u8], opening: Option<(&str, Option<u64>)>) -> Result<(), String> {
-    let mut host = HOST.lock().map_err(|_| "Mini App host lock poisoned".to_string())?; // i18n-exempt: developer error
+    let slot = host_for(msg);
+    let mut host = slot.lock().map_err(|_| "Mini App host lock poisoned".to_string())?; // i18n-exempt: developer error
     if host.is_none() {
         if opening.is_none() {
             return Ok(());
         }
-        *host = Some(launch()?);
+        *host = Some(launch(std::ptr::eq(slot, &PROGRAMS))?);
     }
     let h = host.as_mut().expect("host set above");
     if let Some((label, isolated)) = opening {
@@ -47,11 +55,15 @@ fn post(msg: &ToHost, body: &[u8], opening: Option<(&str, Option<u64>)>) -> Resu
     wire::write(&mut h.stdin, msg, body).map_err(|e| format!("Mini App host unreachable: {e}")) // i18n-exempt: developer error
 }
 
-fn launch() -> Result<Host, String> {
+fn launch(programs: bool) -> Result<Host, String> {
     static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let helper = exe.with_file_name("vector-app-miniapp");
-    let mut child = Command::new(&helper)
+    let mut cmd = Command::new(&helper);
+    if programs {
+        cmd.env("GDK_BACKEND", "x11"); // i18n-exempt: environment value
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -67,7 +79,17 @@ fn launch() -> Result<Host, String> {
                 on_message(msg, body);
             }
             let _ = child.wait();
-            gone(generation);
+            if programs {
+                let mut h = PROGRAMS.lock().unwrap_or_else(|e| e.into_inner());
+                if h.as_ref().is_some_and(|h| h.generation == generation) {
+                    *h = None;
+                    drop(h);
+                    // A crash: the overlays come back on the next look.
+                    crate::programs::helper_gone();
+                }
+            } else {
+                gone(generation);
+            }
         })
         .map_err(|e| e.to_string())?;
     Ok(Host { stdin: BufWriter::new(stdin), open: HashMap::new(), generation })
@@ -128,6 +150,27 @@ fn on_message(msg: FromHost, body: Vec<u8>) {
 /// To the helper about a window it already holds; dropped while none runs.
 pub(super) fn send(msg: &ToHost) {
     let _ = post(msg, &[], None);
+}
+
+/// A program's overlay placed (made on first sight) or gone: the programs' host starts on first use.
+pub fn program(msg: &ToHost) {
+    let opening = match msg {
+        ToHost::Program { label, .. } => Some((label.as_str(), None)),
+        _ => None,
+    };
+    if let Err(e) = post(msg, &[], opening) {
+        log::warn!("program overlay host: {e}");
+    }
+    // The last game gone: the helper exits with its pipe, and GTK's memory with it.
+    if let ToHost::ProgramGone { label } = msg {
+        let mut h = PROGRAMS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(host) = h.as_mut() {
+            host.open.remove(label);
+            if host.open.is_empty() {
+                *h = None;
+            }
+        }
+    }
 }
 
 fn serve(id: u64, label: &str, method: String, uri: String, headers: Vec<(String, String)>, body: Vec<u8>) {

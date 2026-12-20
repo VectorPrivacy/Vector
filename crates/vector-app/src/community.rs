@@ -1172,14 +1172,11 @@ fn keyed_member_row(
 }
 
 fn member_row(store: &Store, cid: &str, npub: &str, owner: bool, colour: Option<u32>, unlisted: Option<&str>, on: &OnAct, anchors: &crate::kit::Anchors) -> impl IntoElement {
-    // What they're doing now outranks their written status, and brings its icon.
-    let activity = store.presence.get(npub).filter(|_| !store.stream_hidden(npub)).and_then(|v| crate::presence::activity(store, v));
-    let gaming = store.presence.get(npub).is_some_and(crate::presence::playing);
-    let status = if activity.is_some() {
-        None
-    } else {
-        store.profiles.get(npub).map(|p| crate::profile::status_title(p)).filter(|t| !t.is_empty())
+    let (activity, status) = match crate::presence::headline(store, npub) {
+        Ok(doing) => (Some(doing), None),
+        Err(status) => (None, Some(status).filter(|t| !t.is_empty())),
     };
+    let gaming = store.presence.get(npub).is_some_and(crate::presence::playing);
     let key = SharedString::from(format!("roster:{npub}"));
     let (tap, k, n) = (on.clone(), key.clone(), npub.to_string());
     let (menu, m) = (on.clone(), npub.to_string());

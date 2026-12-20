@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,8 +17,10 @@ use gpui::{App, AppContext, Bounds, Window, WindowBackgroundAppearance, WindowBo
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
     MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY,
@@ -46,6 +49,16 @@ struct Found {
     steam: Option<u32>,
 }
 
+/// A program's replay ring, the pictures feeding it and its sound.
+type Held = (Arc<Replay>, Option<Capture>, Option<super::audio_win::Loopback>);
+
+fn pid_of(hwnd: isize) -> Option<u32> {
+    let mut pid = 0u32;
+    // SAFETY: a read of window state.
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
+    (pid != 0).then_some(pid)
+}
+
 struct Live {
     game: isize,
     overlay: WindowHandle<Overlay>,
@@ -67,7 +80,8 @@ thread_local! {
     /// The overlay window holding the hotkeys now, and whether only the summon key is held.
     static HOTKEYS: Cell<Option<(isize, bool)>> = const { Cell::new(None) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
-    static REPLAYS: RefCell<HashMap<String, (Arc<Replay>, Option<Capture>)>> = RefCell::new(HashMap::new());
+    static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
+    static FEEDS: RefCell<HashMap<String, Feed>> = RefCell::new(HashMap::new());
 }
 
 /// The watcher's thread, woken early by [`rescan`].
@@ -434,6 +448,7 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
 
 fn close(label: &str, cx: &mut App) {
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
+    FEEDS.with(|f| f.borrow_mut().remove(label));
     if HOTKEYS.with(|h| h.get()).is_some_and(|(w, _)| w == l.overlay_hwnd) {
         release_hotkeys();
     }
@@ -637,7 +652,104 @@ impl ProgramHost {
     }
 }
 
+/// The blurred picture under an open overlay: the game grabbed a few times a second (the overlay
+/// left out), softened, and handed to the overlay. It runs only while the overlay is open.
+struct Feed {
+    px: Arc<AtomicU8>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Feed {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+/// The blurred picture follows the game at most this often.
+const FEED_EVERY: Duration = Duration::from_millis(50);
+/// The pause between whole grabs where the screen can't be duplicated.
+const FEED_FALLBACK: Duration = Duration::from_millis(250);
+
+fn feed(label: &str, px: u8) {
+    if px == 0 {
+        FEEDS.with(|f| f.borrow_mut().remove(label));
+        return;
+    }
+    if let Some(f) = FEEDS.with(|f| f.borrow().get(label).map(|f| f.px.clone())) {
+        f.store(px, Ordering::Relaxed);
+        return;
+    }
+    let Some((game, overlay, handle)) = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd, l.overlay))) else { return };
+    let (level, stop) = (Arc::new(AtomicU8::new(px)), Arc::new(AtomicBool::new(false)));
+    let (tx, mut rx) = mpsc::unbounded::<Arc<gpui::RenderImage>>();
+    let (lv, st) = (level.clone(), stop.clone());
+    let spawned = std::thread::Builder::new().name("vector-overlay-backdrop".into()).spawn(move || {
+        // SAFETY: a read of the overlay's DPI; 0 for a window already gone.
+        let scale = unsafe { GetDpiForWindow(HWND(overlay as *mut _)) }.max(96) as f32 / 96.;
+        // SAFETY: balanced below on this thread.
+        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+        let mut peek = capture_win::Peek::new(game, overlay);
+        let mut last = std::time::Instant::now();
+        let mut shown: ((usize, usize, u32), Vec<u8>) = ((0, 0, 0), Vec::new());
+        while !st.load(Ordering::Acquire) {
+            let sigma = f32::from(lv.load(Ordering::Relaxed)) * scale;
+            // The card shrinks the game to what the blur leaves visible, and to a few hundred pixels
+            // across at most; the little blur left is done here.
+            let wide = client_rect(game).map_or(0, |r| (r.right - r.left).max(0) as u32);
+            let gpu = ((sigma / 2.).ceil() as u32).max(wide.div_ceil(crate::overlay::soften::WIDEST as u32)).max(1).next_power_of_two();
+            let shot = match peek.next(gpu, 100) {
+                Some(s) => Some((s, sigma / gpu as f32)),
+                // A screen another capture holds, or none to duplicate: whole grabs, a few a second.
+                None if !peek.duplicating() => {
+                    std::thread::sleep(FEED_FALLBACK);
+                    capture_win::grab(game, overlay).map(|s| (s, sigma))
+                }
+                None => None,
+            };
+            let Some(((bgra, w, h), sigma)) = shot else { continue };
+            last = std::time::Instant::now();
+            // The overlay's own redraws make new screens too: an unchanged game sends nothing.
+            if (w, h, sigma.to_bits()) == shown.0 && crate::overlay::soften::alike(&bgra, &shown.1) {
+                std::thread::sleep(FEED_EVERY);
+                continue;
+            }
+            let pic = crate::overlay::soften::soften(&bgra, w, h, sigma);
+            shown = ((w, h, sigma.to_bits()), bgra);
+            if let Some(pic) = pic
+                && tx.unbounded_send(pic).is_err()
+            {
+                break;
+            }
+            std::thread::sleep(FEED_EVERY.saturating_sub(last.elapsed()));
+        }
+        drop(peek);
+        if com {
+            // SAFETY: balances the initialisation above.
+            unsafe { CoUninitialize() };
+        }
+    });
+    if spawned.is_err() {
+        return;
+    }
+    FEEDS.with(|f| f.borrow_mut().insert(label.to_string(), Feed { px: level, stop }));
+    on_ui(move |cx| {
+        let _ = handle.update(cx, |o, window, cx| o.set_backdrop_pic(None, window, cx));
+        cx.spawn(async move |cx| {
+            while let Some(pic) = rx.next().await {
+                cx.update(|cx| {
+                    let _ = handle.update(cx, |o, window, cx| o.set_backdrop_pic(Some(pic), window, cx));
+                });
+            }
+        })
+        .detach();
+    });
+}
+
 impl Host for ProgramHost {
+    fn backdrop(&self, px: u8, _instant: bool) {
+        feed(&self.label, px);
+    }
+
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
         window.set_hit_through(!open);
         let Some((game, overlay, leaving)) = LIVE.with(|l| {
@@ -695,15 +807,16 @@ pub fn replay(label: &str, spec: Option<Spec>) {
     let had = REPLAYS.with(|r| r.borrow_mut().remove(label));
     let Some(spec) = spec else { return };
     let held = match had {
-        Some((r, c)) => {
-            r.set_spec(spec);
-            (r, c)
+        Some(held) => {
+            held.0.set_spec(spec);
+            held
         }
         None => {
             let r = Replay::new(spec);
             let windows = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd)));
             let c = windows.and_then(|(game, overlay)| capture_win::start(game, overlay, r.clone()));
-            (r, c)
+            let sound = windows.and_then(|(game, _)| super::audio_win::start(pid_of(game)?, Arc::downgrade(&r)));
+            (r, c, sound)
         }
     };
     REPLAYS.with(|r| r.borrow_mut().insert(label.to_string(), held));
@@ -712,7 +825,7 @@ pub fn replay(label: &str, spec: Option<Spec>) {
 /// Writes program `label`'s replay to `path`: its length in seconds.
 pub fn save_clip(label: &str, path: &Path) -> oneshot::Receiver<Result<u32, String>> {
     let (tx, rx) = oneshot::channel();
-    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _)| r.clone()));
+    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _, _)| r.clone()));
     let path = path.to_path_buf();
     match r {
         Some(r) => {
