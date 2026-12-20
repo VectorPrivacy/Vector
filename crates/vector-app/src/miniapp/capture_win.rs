@@ -109,8 +109,24 @@ pub fn start(page: isize, overlay: isize, replay: Arc<Replay>) -> Option<Capture
 
 /// Whether this Windows lets one window be captured without the yellow border.
 fn borderless_window_capture() -> bool {
-    GraphicsCaptureSession::IsSupported().unwrap_or(false)
-        && ApiInformation::IsPropertyPresent(&HSTRING::from("Windows.Graphics.Capture.GraphicsCaptureSession"), &HSTRING::from("IsBorderRequired")).unwrap_or(false)
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // Asked once on a thread of its own: WinRT activation from the UI thread pumps messages, which
+    // re-enters GPUI mid-update.
+    *ANSWER.get_or_init(|| {
+        std::thread::spawn(|| {
+            // SAFETY: balanced below on this thread.
+            let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+            let yes = GraphicsCaptureSession::IsSupported().unwrap_or(false)
+                && ApiInformation::IsPropertyPresent(&HSTRING::from("Windows.Graphics.Capture.GraphicsCaptureSession"), &HSTRING::from("IsBorderRequired")).unwrap_or(false);
+            if com {
+                // SAFETY: pairs the CoInitializeEx above.
+                unsafe { CoUninitialize() };
+            }
+            yes
+        })
+        .join()
+        .unwrap_or(false)
+    })
 }
 
 fn device(adapter: Option<&IDXGIAdapter1>) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
