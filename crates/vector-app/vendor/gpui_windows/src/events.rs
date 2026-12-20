@@ -1202,7 +1202,9 @@ impl WindowsWindowInner {
             let handled = !func(input).propagate;
             self.state.callbacks.input.set(Some(func));
 
-            if handled {
+            // A press on the caption always reaches `DefWindowProc`: a listener that swallowed it
+            // (a stale capture, a dismiss-on-press layer) must not stop the move loop.
+            if handled && wparam.0 as u32 != HTCAPTION {
                 return Some(0);
             }
         } else {
