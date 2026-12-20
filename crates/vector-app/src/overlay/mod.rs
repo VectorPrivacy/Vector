@@ -358,6 +358,25 @@ pub fn dev_send(chat: String, text: String, cx: &mut App) {
     });
 }
 
+/// Dev: every overlay stages `path` in its composer's `chat` and opens its preview.
+pub fn dev_stage(chat: String, path: std::path::PathBuf, cx: &mut App) {
+    cx.defer(move |cx| {
+        for w in cx.windows() {
+            let Some(h) = w.downcast::<Overlay>() else { continue };
+            let (chat, path) = (chat.clone(), path.clone());
+            let _ = h.update(cx, |o, window, cx| {
+                if !chat.is_empty() {
+                    o.chat = Some(chat);
+                }
+                o.stage_file(path, window, cx);
+                if let Some(id) = o.compose.staged.last().map(|s| s.id) {
+                    o.open_staged(id, window, cx);
+                }
+            });
+        }
+    });
+}
+
 /// Hands `toast` to every overlay that is up; false when none is. Delivered once the caller
 /// returns, as the app (which each overlay reads) may be mid-update.
 pub fn toast_all(toast: Toast, cx: &mut App) -> bool {

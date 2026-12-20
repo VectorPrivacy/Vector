@@ -40,6 +40,7 @@
 //! - `dev:chatlist`: the chat list's scroll position and the archive row's state
 //! - `dev:type:<text>`: type into whatever has focus
 //! - `dev:ovtoast:<title>|<body>[|<chat>]`: a message notice over every open game
+//! - `dev:ovstage:<chat>|<path>`: every overlay stages the file in that chat and opens its preview
 //! - `dev:key:<keystroke>`: press one, as GPUI spells them (`enter`, `escape`, `cmd-k`)
 //! - `dev:sel`: the message paragraphs on screen and what is selected
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
@@ -472,6 +473,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "ovsend" => {
             let (chat, text) = rest.split_once('|').unwrap_or_default();
             crate::overlay::dev_send(chat.to_string(), text.to_string(), cx);
+        }
+        // ovstage:<chat>|<path>: every overlay stages the file in that chat and opens its preview.
+        "ovstage" => {
+            let (chat, path) = rest.split_once('|').unwrap_or_default();
+            crate::overlay::dev_stage(chat.to_string(), path.into(), cx);
         }
         // Every open Mini App leaves, as its window's close button does.
         "xdcclose" => {

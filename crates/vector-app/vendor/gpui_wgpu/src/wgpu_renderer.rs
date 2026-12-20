@@ -2051,16 +2051,22 @@ impl WgpuRendererCore {
                         // implemented by the WGPU renderer.
                         PrimitiveBatch::Surfaces(_surfaces) => {}
                         PrimitiveBatch::Backdrops(range) => {
-                            // A surface that can't be copied from leaves the backdrop sharp.
-                            let (Some(frame), Some(backdrops)) = (backdrop_frame, self.backdrops.as_mut()) else {
+                            let Some(backdrops) = self.backdrops.as_mut() else {
                                 continue;
                             };
                             for backdrop in &scene.backdrops[range] {
                                 // A held blur draws back with the pass whole; only a fresh one breaks it.
+                                // It needs no frame to read, so it must be counted drawn even when there is
+                                // none (an offscreen window's frame without a fresh blur): left uncounted it
+                                // is dropped, and the blur alternates with a sharp frame.
                                 if backdrops.held(backdrop) {
                                     backdrops.composite_latest(backdrop, &mut pass);
                                     continue;
                                 }
+                                // A surface that can't be copied from leaves the backdrop sharp.
+                                let Some(frame) = backdrop_frame else {
+                                    continue;
+                                };
                                 drop(pass);
                                 let (device, queue) = (&self.resources.device, &self.resources.queue);
                                 let composite = backdrops.blur(device, queue, &mut encoder, frame, backdrop, backdrops_drawn);
