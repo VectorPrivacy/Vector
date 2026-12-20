@@ -315,22 +315,25 @@ pub fn keys() -> Vec<(Key, layout::Hotkey)> {
     let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
     // The summon key closes from a focused field too, as the overlay's one way in and out.
     let summon = s.hotkey.as_deref().and_then(layout::Hotkey::parse).unwrap_or_default();
-    let (clip_key, shot_key) = capture_defaults(cfg!(target_os = "macos"));
+    let (clip_key, shot_key) = capture_defaults(cfg!(any(target_os = "macos", target_os = "linux")));
     // No replay here: the clip shortcut matches no key, so the game keeps it.
     let clip = if crate::capture::REPLAY { pick(&s.clip_key, clip_key) } else { none() };
     let mut v = vec![(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))];
-    // Discord's Shift+` keeps working where the default is Alt+`, unshown.
+    // The other of Shift+` and Alt+` keeps working where it isn't the default, unshown: Discord's
+    // Shift+` on Windows, and Alt+` on a Linux desktop that lets it through.
     if s.hotkey.is_none() && !cfg!(target_os = "macos") {
-        v.extend(layout::Hotkey::parse("shift+Backquote").map(|h| (Key::Summon, h))); // i18n-exempt: key code
+        let other = if cfg!(target_os = "linux") { "alt+Backquote" } else { "shift+Backquote" }; // i18n-exempt: key code
+        v.extend(layout::Hotkey::parse(other).map(|h| (Key::Summon, h)));
     }
     v
 }
 
 /// The clip and screenshot shortcuts out of the box. A Mac keyboard sends F10 and F12 to
-/// volume and media unless Fn is held, so a Mac takes letters.
-fn capture_defaults(mac: bool) -> (&'static str, &'static str) {
+/// volume and media unless Fn is held, and GNOME takes Alt+F10 to maximise the window, so a Mac
+/// and a Linux desktop take letters.
+fn capture_defaults(letters: bool) -> (&'static str, &'static str) {
     // i18n-exempt: key codes
-    if mac { ("alt+KeyC", "alt+KeyS") } else { ("alt+F10", "alt+F12") }
+    if letters { ("alt+KeyC", "alt+KeyS") } else { ("alt+F10", "alt+F12") }
 }
 
 /// The keycaps of `key`'s shortcut.
@@ -1428,12 +1431,12 @@ mod tests {
 
     #[test]
     fn a_mac_takes_capture_shortcuts_off_the_media_keys() {
-        for mac in [true, false] {
-            let (clip, shot) = capture_defaults(mac);
+        for letters in [true, false] {
+            let (clip, shot) = capture_defaults(letters);
             for key in [clip, shot] {
                 let h = layout::Hotkey::parse(key).expect(key);
                 assert!(h.alt, "{key}");
-                assert_eq!(h.code.starts_with('F'), !mac, "{key}");
+                assert_eq!(h.code.starts_with('F'), !letters, "{key}");
             }
             assert_ne!(clip, shot);
         }

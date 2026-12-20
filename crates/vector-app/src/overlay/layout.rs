@@ -405,7 +405,7 @@ pub struct Saved {
     pub hinted: bool,
     #[serde(default)]
     pub replay: Replay,
-    /// The summon shortcut as a physical key: `alt+Backquote` (W3C `code` names).
+    /// The summon shortcut as a physical key: `shift+Backquote` (W3C `code` names).
     #[serde(default)]
     pub hotkey: Option<String>,
     /// Saving a clip and a screenshot, the same way.
@@ -450,9 +450,11 @@ pub struct Hotkey {
 
 impl Default for Hotkey {
     fn default() -> Self {
-        // The key under Escape: with Shift beside it on a Mac, with Alt under the thumb elsewhere.
-        let mac = cfg!(target_os = "macos");
-        Hotkey { code: keys::BACKQUOTE.into(), shift: mac, ctrl: false, alt: !mac, cmd: false }
+        // The key under Escape: with Shift beside it on a Mac and on Linux (GNOME and KDE both
+        // take Alt+` to cycle an app's windows, before any game sees it), with Alt under the
+        // thumb elsewhere.
+        let shifted = cfg!(any(target_os = "macos", target_os = "linux"));
+        Hotkey { code: keys::BACKQUOTE.into(), shift: shifted, ctrl: false, alt: !shifted, cmd: false }
     }
 }
 
@@ -649,7 +651,7 @@ mod tests {
     #[test]
     fn hotkeys_round_trip_and_default_to_the_key_under_escape() {
         let k = Hotkey::default();
-        let want = if cfg!(target_os = "macos") { "shift+Backquote" } else { "alt+Backquote" };
+        let want = if cfg!(any(target_os = "macos", target_os = "linux")) { "shift+Backquote" } else { "alt+Backquote" };
         assert_eq!(k.as_str(), want);
         assert_eq!(Hotkey::parse(want), Some(k.clone()));
         assert_eq!(k.caps().len(), 2);
