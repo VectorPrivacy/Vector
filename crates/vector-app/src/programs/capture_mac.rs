@@ -133,18 +133,18 @@ fn window(id: u32) -> Result<Retained<SCWindow>, String> {
     let handler = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
         let result = if content.is_null() {
             // SAFETY: an error ScreenCaptureKit handed us, alive for this call.
-            Err(if error.is_null() { "no shareable content".to_string() } else { unsafe { (*error).localizedDescription().to_string() } })
+            Err(if error.is_null() { "no shareable content".to_string() } else { unsafe { (*error).localizedDescription().to_string() } }) // i18n-exempt: log only
         } else {
             // SAFETY: a live object ScreenCaptureKit handed us.
-            unsafe { Retained::retain(content) }.ok_or_else(|| "no shareable content".to_string())
+            unsafe { Retained::retain(content) }.ok_or_else(|| "no shareable content".to_string()) // i18n-exempt: log only
         };
         let _ = tx.send(Carried(result));
     });
     // SAFETY: the handler is called once, on ScreenCaptureKit's queue.
     unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&handler) };
-    let content = rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "screen recording not permitted".to_string())?.0?;
+    let content = rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "screen recording not permitted".to_string())?.0?; // i18n-exempt: log only
     // SAFETY: reading the list ScreenCaptureKit gave us.
-    unsafe { content.windows().iter().find(|w| w.windowID() == id).ok_or_else(|| "window not capturable".to_string()) }
+    unsafe { content.windows().iter().find(|w| w.windowID() == id).ok_or_else(|| "window not capturable".to_string()) } // i18n-exempt: log only
 }
 
 /// A capture running: stopped when dropped.
@@ -208,7 +208,7 @@ fn start(id: u32, area: Area, size: (usize, usize), fps: u32, audio: bool, sink:
     });
     // SAFETY: the handler is called once, on ScreenCaptureKit's queue.
     unsafe { stream.startCaptureWithCompletionHandler(Some(&done)) };
-    rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "capture did not start".to_string())??;
+    rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "capture did not start".to_string())??; // i18n-exempt: log only
     Ok(Capture { stream, _output: output })
 }
 
