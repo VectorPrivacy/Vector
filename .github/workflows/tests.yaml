@@ -76,10 +76,15 @@ jobs:
           workspaces: crates/vector-app
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      # The runner ships llvm-ar only under versioned names; take the one matching clang.
+      - name: find llvm-ar
+        run: |
+          v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1)
+          echo "AR_wasm32_unknown_unknown=$(command -v llvm-ar-$v || command -v llvm-ar)" >> "$GITHUB_ENV"
+
       - name: check
         working-directory: crates/vector-app
         env:
           CC_wasm32_unknown_unknown: clang
-          AR_wasm32_unknown_unknown: llvm-ar
           CFLAGS_wasm32_unknown_unknown: -matomics -mbulk-memory -mmutable-globals
         run: cargo check -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown --no-default-features --bin vector-app-web
