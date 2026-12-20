@@ -19,7 +19,8 @@ use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyW, RegisterHotKey, SetFocus, UnregisterHotKey,
+    HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
+    MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -542,7 +543,9 @@ fn refresh() {
 }
 
 const SUBCLASS: usize = 0x5650_5247;
-const KEY_IDS: [(Key, i32); 3] = [(Key::Summon, 0x5601), (Key::Clip, 0x5602), (Key::Shot, 0x5603)];
+/// Hotkey ids: one per entry of [`crate::overlay::keys`], counting from this.
+const KEY_BASE: i32 = 0x5601;
+const KEY_COUNT: i32 = 8;
 
 /// The Windows virtual key of a W3C key `code`, through its scan code on this keyboard.
 pub fn vk_of(code: &str) -> Option<u32> {
@@ -552,20 +555,38 @@ pub fn vk_of(code: &str) -> Option<u32> {
     (vk != 0).then_some(vk)
 }
 
+/// A hotkey's modifiers, never repeating while held.
+pub fn hotkey_mods(hk: &crate::overlay::layout::Hotkey) -> HOT_KEY_MODIFIERS {
+    let mut mods = MOD_NOREPEAT;
+    for (on, m) in [(hk.shift, MOD_SHIFT), (hk.ctrl, MOD_CONTROL), (hk.alt, MOD_ALT), (hk.cmd, MOD_WIN)] {
+        if on {
+            mods |= m;
+        }
+    }
+    HOT_KEY_MODIFIERS(mods.0)
+}
+
+/// A hotkey swallows its key but not Alt, so the window sees Alt pressed and released alone,
+/// which opens its menu bar. An unassigned key in between makes it a chord.
+pub fn mask_alt() {
+    let key = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() },
+        },
+    };
+    // SAFETY: two plain key events, sized as SendInput asks.
+    let _ = unsafe { SendInput(&[key(false), key(true)], std::mem::size_of::<INPUT>() as i32) };
+}
+
 fn hold_hotkeys(overlay: isize, summon_only: bool) {
-    for ((key, hk), (_, id)) in crate::overlay::keys().into_iter().zip(KEY_IDS) {
+    for (i, (key, hk)) in crate::overlay::keys().into_iter().enumerate() {
         if summon_only && key != Key::Summon {
             continue;
         }
         let Some(vk) = vk_of(&hk.code) else { continue };
-        let mut mods = MOD_NOREPEAT;
-        for (on, m) in [(hk.shift, MOD_SHIFT), (hk.ctrl, MOD_CONTROL), (hk.alt, MOD_ALT), (hk.cmd, MOD_WIN)] {
-            if on {
-                mods |= m;
-            }
-        }
         // SAFETY: our own window; the hotkey is released in `release_hotkeys`.
-        if let Err(e) = unsafe { RegisterHotKey(Some(HWND(overlay as *mut _)), id, HOT_KEY_MODIFIERS(mods.0), vk) } {
+        if let Err(e) = unsafe { RegisterHotKey(Some(HWND(overlay as *mut _)), KEY_BASE + i as i32, hotkey_mods(&hk), vk) } {
             log::warn!("program overlay hotkey {key:?} unavailable: {e}");
         }
     }
@@ -574,7 +595,7 @@ fn hold_hotkeys(overlay: isize, summon_only: bool) {
 
 fn release_hotkeys() {
     if let Some((w, _)) = HOTKEYS.with(|h| h.take()) {
-        for (_, id) in KEY_IDS {
+        for id in KEY_BASE..KEY_BASE + KEY_COUNT {
             // SAFETY: our own window; an id never registered fails harmlessly.
             let _ = unsafe { UnregisterHotKey(Some(HWND(w as *mut _)), id) };
         }
@@ -590,9 +611,11 @@ pub fn rebind() {
 
 unsafe extern "system" fn on_overlay_msg(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
     if msg == WM_HOTKEY
-        && let Some((key, _)) = KEY_IDS.iter().find(|(_, id)| *id as usize == wparam.0)
+        && let Some((key, hk)) = (wparam.0 as i32).checked_sub(KEY_BASE).and_then(|i| crate::overlay::keys().into_iter().nth(i as usize))
     {
-        let key = *key;
+        if hk.alt {
+            mask_alt();
+        }
         let overlay = LIVE.with(|l| l.borrow().values().find(|l| l.overlay_hwnd == hwnd.0 as isize).map(|l| l.overlay));
         if let Some(o) = overlay {
             on_ui(move |cx| {

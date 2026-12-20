@@ -308,17 +308,22 @@ pub enum Key {
 }
 
 /// Every shortcut the host takes before the game: summon, clip, screenshot.
-pub fn keys() -> [(Key, layout::Hotkey); 3] {
+pub fn keys() -> Vec<(Key, layout::Hotkey)> {
     let s = saved();
     let s = s.borrow();
     let pick = |v: &Option<String>, d: &str| v.as_deref().and_then(layout::Hotkey::parse).or_else(|| layout::Hotkey::parse(d)).unwrap_or_default();
     let none = || layout::Hotkey { code: String::new(), shift: false, ctrl: false, alt: false, cmd: false };
     // The summon key closes from a focused field too, as the overlay's one way in and out.
-    let summon = pick(&s.hotkey, "shift+Backquote"); // i18n-exempt: key code
+    let summon = s.hotkey.as_deref().and_then(layout::Hotkey::parse).unwrap_or_default();
     let (clip_key, shot_key) = capture_defaults(cfg!(target_os = "macos"));
     // No replay here: the clip shortcut matches no key, so the game keeps it.
     let clip = if crate::capture::REPLAY { pick(&s.clip_key, clip_key) } else { none() };
-    [(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))]
+    let mut v = vec![(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))];
+    // Discord's Shift+` keeps working where the default is Alt+`, unshown.
+    if s.hotkey.is_none() && !cfg!(target_os = "macos") {
+        v.extend(layout::Hotkey::parse("shift+Backquote").map(|h| (Key::Summon, h))); // i18n-exempt: key code
+    }
+    v
 }
 
 /// The clip and screenshot shortcuts out of the box. A Mac keyboard sends F10 and F12 to

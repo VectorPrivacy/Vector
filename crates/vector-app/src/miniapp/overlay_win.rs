@@ -182,11 +182,15 @@ unsafe extern "system" fn follow(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
         } else {
             hold_hotkeys(hwnd.0 as isize);
         }
-    } else if msg == WM_HOTKEY && (HOTKEY_BASE..HOTKEY_BASE + 3).contains(&(wparam.0 as i32)) {
+    } else if msg == WM_HOTKEY && (HOTKEY_BASE..HOTKEY_BASE + HOTKEY_COUNT).contains(&(wparam.0 as i32)) {
         let page = hwnd.0 as isize;
         let label = PAGES.with(|p| p.try_borrow().ok()?.iter().find(|(_, pg)| pg.page_hwnd == page).map(|(l, _)| l.clone()));
+        let which = (wparam.0 as i32 - HOTKEY_BASE) as usize;
+        if crate::overlay::keys().get(which).is_some_and(|(_, hk)| hk.alt) {
+            crate::programs::mask_alt();
+        }
         if let Some(label) = label {
-            fire(label, (wparam.0 as i32 - HOTKEY_BASE) as usize);
+            fire(label, which);
         }
     } else if msg == WM_NCDESTROY {
         if HOTKEYS.with(|h| h.get()) == hwnd.0 as isize {
@@ -198,33 +202,26 @@ unsafe extern "system" fn follow(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
 }
 
 const HOTKEY_BASE: i32 = 0x5701;
+const HOTKEY_COUNT: i32 = 8;
 
 /// WebView2 reports only Ctrl, Alt and non-character keys before the page: the shortcuts are
 /// hotkeys of the page window while it is in front.
 fn hold_hotkeys(page: isize) {
     release_hotkeys();
-    KEYS.with(|k| {
-        for (i, (code, m)) in k.borrow().iter().enumerate() {
-            let Some(vk) = crate::programs::vk_of(code) else { continue };
-            let mut mods = MOD_NOREPEAT;
-            for (bit, flag) in [(SHIFT, MOD_SHIFT), (CTRL, MOD_CONTROL), (ALT, MOD_ALT), (WIN, MOD_WIN)] {
-                if m & bit != 0 {
-                    mods |= flag;
-                }
-            }
-            // SAFETY: our own window; released in `release_hotkeys`.
-            if let Err(e) = unsafe { RegisterHotKey(Some(HWND(page as *mut _)), HOTKEY_BASE + i as i32, HOT_KEY_MODIFIERS(mods.0), vk) } {
-                log::warn!("Mini App overlay hotkey {code} unavailable: {e}");
-            }
+    for (i, (_, hk)) in crate::overlay::keys().into_iter().enumerate() {
+        let Some(vk) = crate::programs::vk_of(&hk.code) else { continue };
+        // SAFETY: our own window; released in `release_hotkeys`.
+        if let Err(e) = unsafe { RegisterHotKey(Some(HWND(page as *mut _)), HOTKEY_BASE + i as i32, crate::programs::hotkey_mods(&hk), vk) } {
+            log::warn!("Mini App overlay hotkey {} unavailable: {e}", hk.as_str());
         }
-    });
+    }
     HOTKEYS.with(|h| h.set(page));
 }
 
 fn release_hotkeys() {
     let page = HOTKEYS.with(|h| h.replace(0));
     if page != 0 {
-        for id in HOTKEY_BASE..HOTKEY_BASE + 3 {
+        for id in HOTKEY_BASE..HOTKEY_BASE + HOTKEY_COUNT {
             // SAFETY: our own window; an id never registered fails harmlessly.
             let _ = unsafe { UnregisterHotKey(Some(HWND(page as *mut _)), id) };
         }
