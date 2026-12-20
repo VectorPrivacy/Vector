@@ -674,9 +674,11 @@ pub fn rebind() {
     }
 }
 
-/// The window a program's overlay stands over now: its number and size in points.
-fn window_of(label: &str) -> Option<(u32, (f64, f64))> {
-    SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| (f.window, (f.frame.w, f.frame.h))))
+/// The window a program's overlay stands over now: its number, and its content as captured.
+fn window_of(label: &str) -> Option<(u32, capture_mac::Area)> {
+    let (id, f) = SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| (f.window, f.frame)))?;
+    let c = content(f, &screens().1);
+    Some((id, capture_mac::Area { top: c.y - f.y, w: c.w, h: c.h }))
 }
 
 /// Starts, retunes or (with `None`) stops program `label`'s instant replay.
@@ -691,23 +693,23 @@ pub fn replay(label: &str, spec: Option<Spec>) {
         None => Replay::new(spec),
     };
     // A new spec may change the picture size: the capture starts over to match.
-    let held = window_of(label).map(|(id, pts)| (id, capture_mac::replay(id, pts, r.clone())));
+    let held = window_of(label).map(|(id, area)| (id, capture_mac::replay(id, area, r.clone())));
     REPLAYS.with(|m| m.borrow_mut().insert(label.to_string(), (r, held)));
 }
 
 /// A program whose window was remade (fullscreen toggled, say) is captured from the new one.
 fn follow_replays() {
-    let stale: Vec<(String, Arc<Replay>, u32, (f64, f64))> = REPLAYS.with(|m| {
+    let stale: Vec<(String, Arc<Replay>, u32, capture_mac::Area)> = REPLAYS.with(|m| {
         m.borrow()
             .iter()
             .filter_map(|(label, (r, held))| {
-                let (id, pts) = window_of(label)?;
-                (held.as_ref().map(|h| h.0) != Some(id)).then(|| (label.clone(), r.clone(), id, pts))
+                let (id, area) = window_of(label)?;
+                (held.as_ref().map(|h| h.0) != Some(id)).then(|| (label.clone(), r.clone(), id, area))
             })
             .collect()
     });
-    for (label, r, id, pts) in stale {
-        let held = capture_mac::replay(id, pts, r.clone());
+    for (label, r, id, area) in stale {
+        let held = capture_mac::replay(id, area, r.clone());
         REPLAYS.with(|m| m.borrow_mut().insert(label, (r, Some((id, held)))));
     }
 }
@@ -779,11 +781,11 @@ impl Host for ProgramHost {
     }
 
     fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, cx: &mut App) {
-        let Some((id, pts)) = window_of(&self.label) else { return done(None) };
+        let Some((id, area)) = window_of(&self.label) else { return done(None) };
         let path = crate::capture::shot_path(game);
         let (tx, rx) = futures::channel::oneshot::channel();
         std::thread::spawn(move || {
-            let saved = capture_mac::grab(id, pts).and_then(|p| {
+            let saved = capture_mac::grab(id, area).and_then(|p| {
                 if let Some(dir) = path.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }

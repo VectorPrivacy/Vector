@@ -16,6 +16,7 @@ use objc2_core_video::{
     CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight, CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
     CVPixelBufferUnlockBaseAddress,
 };
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType, SCWindow};
 
@@ -162,14 +163,23 @@ impl Drop for Capture {
     }
 }
 
-/// Starts capturing window `id` into `sink` at `size` pixels and up to `fps`, with its app's
-/// sound when `audio`. Blocks until the stream runs: call off the main thread.
-fn start(id: u32, size: (usize, usize), fps: u32, audio: bool, sink: Sink) -> Result<Capture, String> {
+/// The part of a window to capture, in points from its top-left: the game's content.
+#[derive(Clone, Copy, Debug)]
+pub struct Area {
+    pub top: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Starts capturing `area` of window `id` into `sink` at `size` pixels and up to `fps`, with its
+/// app's sound when `audio`. Blocks until the stream runs: call off the main thread.
+fn start(id: u32, area: Area, size: (usize, usize), fps: u32, audio: bool, sink: Sink) -> Result<Capture, String> {
     let win = window(id)?;
     // SAFETY: plain ScreenCaptureKit setup on objects we own.
     let (stream, output) = unsafe {
         let filter = SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &win);
         let config = SCStreamConfiguration::new();
+        config.setSourceRect(CGRect::new(CGPoint::new(0., area.top), CGSize::new(area.w, area.h)));
         config.setWidth(size.0);
         config.setHeight(size.1);
         config.setMinimumFrameInterval(CMTime::new(1, fps.clamp(1, 60) as i32));
@@ -202,9 +212,9 @@ fn start(id: u32, size: (usize, usize), fps: u32, audio: bool, sink: Sink) -> Re
     Ok(Capture { stream, _output: output })
 }
 
-/// Pixels of a window `pts` points across, on a Retina display.
-fn pixels(pts: (f64, f64)) -> (usize, usize) {
-    ((pts.0 * 2.).round().max(2.) as usize, (pts.1 * 2.).round().max(2.) as usize)
+/// Pixels of an area on a Retina display.
+fn pixels(a: Area) -> (usize, usize) {
+    ((a.w * 2.).round().max(2.) as usize, (a.h * 2.).round().max(2.) as usize)
 }
 
 /// A replay capture of window `id`, started on a thread of its own: held until dropped.
@@ -221,15 +231,15 @@ impl Drop for Held {
     }
 }
 
-/// Feeds window `id`, `pts` points across, into `replay` from now on, sound included (macOS 13+).
-pub fn replay(id: u32, pts: (f64, f64), replay: Arc<Replay>) -> Held {
+/// Feeds `area` of window `id` into `replay` from now on, sound included (macOS 13+).
+pub fn replay(id: u32, area: Area, replay: Arc<Replay>) -> Held {
     let slot = Arc::new(Mutex::new((false, None)));
     let spec = replay.spec();
-    let (w, h) = pixels(pts);
+    let (w, h) = pixels(area);
     let size = crate::capture::replay::fit(w, h, spec.max);
     let audio = objc2::runtime::AnyClass::get(c"SCStreamConfiguration").is_some_and(|c| c.instance_method(objc2::sel!(setCapturesAudio:)).is_some());
     let held = Held { slot: slot.clone() };
-    let _ = std::thread::Builder::new().name("program-capture".into()).spawn(move || match start(id, size, spec.fps, audio, Sink::Replay(replay)) {
+    let _ = std::thread::Builder::new().name("program-capture".into()).spawn(move || match start(id, area, size, spec.fps, audio, Sink::Replay(replay)) {
         Ok(c) => {
             if let Ok(mut s) = slot.lock()
                 && !s.0
@@ -242,10 +252,10 @@ pub fn replay(id: u32, pts: (f64, f64), replay: Arc<Replay>) -> Held {
     held
 }
 
-/// One picture of window `id`, `pts` points across, at full size. Blocks: call off the main thread.
-pub fn grab(id: u32, pts: (f64, f64)) -> Option<Picture> {
+/// One picture of `area` of window `id` at full size. Blocks: call off the main thread.
+pub fn grab(id: u32, area: Area) -> Option<Picture> {
     let (tx, rx) = mpsc::channel();
-    let capture = start(id, pixels(pts), 30, false, Sink::Once(Mutex::new(Some(tx)))).map_err(|e| log::warn!("program screenshot failed: {e}")).ok()?;
+    let capture = start(id, area, pixels(area), 30, false, Sink::Once(Mutex::new(Some(tx)))).map_err(|e| log::warn!("program screenshot failed: {e}")).ok()?;
     let picture = rx.recv_timeout(Duration::from_secs(3)).ok();
     drop(capture);
     picture
