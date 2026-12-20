@@ -1007,10 +1007,10 @@ impl VectorApp {
         let mut out = Vec::new();
         for (npub, view) in store.presence.iter() {
             // A hidden person's game is their activity, which Streamer Mode keeps off screen.
-            if npub == &store.my_npub || store.stream_hidden(npub) || crate::presence::joinable(view) != Some(true) {
+            if npub == &store.my_npub || store.stream_hidden(npub) || crate::presence::joinable(view) != Some(false) {
                 continue;
             }
-            if let Some(vector_core::presence::Activity::Playing { name, party, .. }) = view.act.iter().find(|a| matches!(a, vector_core::presence::Activity::Playing { .. })) {
+            if let Some(vector_core::presence::Activity::Playing { name, party, .. }) = view.act.iter().find(|a| matches!(a, vector_core::presence::Activity::Playing { join: Some(j), .. } if j == "public")) {
                 out.push((npub.clone(), SharedString::from(store.chat_name(npub, npub)), SharedString::from(name.clone()), *party));
             }
         }

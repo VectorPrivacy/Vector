@@ -921,9 +921,14 @@ impl Overlay {
                 #[cfg(not(target_family = "wasm"))]
                 if on && app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).is_live()) {
                     let rx = crate::backend::run(crate::backend::gameinvite::go_public(g.label, g.chat_id, g.message_id, g.topic, g.name, g.store));
-                    cx.spawn(async move |_, _| {
+                    cx.spawn(async move |this, cx| {
                         if let Ok(Err(e)) = rx.await {
                             log::warn!("overlay go public failed: {e}");
+                            this.update(cx, |o, cx| {
+                                o.public = false;
+                                cx.notify();
+                            })
+                            .ok();
                         }
                     })
                     .detach();
