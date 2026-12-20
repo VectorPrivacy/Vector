@@ -360,6 +360,9 @@ impl RailLayout {
                 Ok(())
             }
             RailDrop::Before { anchor } => {
+                if matches!(anchor, RailAnchor::Item { key: k } if k == key) {
+                    return Ok(());
+                }
                 // Resolved AFTER the detach, because lifting the key out can
                 // dissolve a folder above the anchor and shift every index.
                 self.detach(key);
@@ -547,6 +550,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(l.flatten(), vec!["b", "a", "c"]);
+    }
+
+    #[test]
+    fn a_drop_before_the_dragged_row_itself_leaves_it_in_place() {
+        let mut l = layout(vec![RailNode::item("a"), RailNode::item("b"), RailNode::item("c")]);
+        l.apply_drop(
+            &RailDrag::Item { key: "b".into() },
+            &RailDrop::Before { anchor: RailAnchor::Item { key: "b".into() } },
+            "f1",
+        )
+        .unwrap();
+        assert_eq!(l.flatten(), vec!["a", "b", "c"]);
     }
 
     #[test]

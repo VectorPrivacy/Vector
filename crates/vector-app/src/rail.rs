@@ -473,7 +473,7 @@ fn item(store: &Store, com: &Community, open: bool, fresh: bool, inset: f32, voi
     .child(logo(store, &com.community_id, 26., 4.9))
     .child(toned_name(com.name.clone().into(), group, open, fresh, muted))
     .children(voice.map(voice_badge));
-    draggable(el, source, Look::Row(com.name.clone().into(), store.icon(&com.community_id)), zones, on)
+    draggable(el, source, Look::Row(com.name.clone().into(), store.icon(&com.community_id)), zones, 0., on)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -517,7 +517,7 @@ fn folder_head(
     })
     .child(tile)
     .child(toned_name(label.to_string().into(), group, active, any_unread, all_muted));
-    draggable(el, RailDrag::Folder { id: fid }, Look::FolderRow(label.to_string().into(), tint), zones, on)
+    draggable(el, RailDrag::Folder { id: fid }, Look::FolderRow(label.to_string().into(), tint), zones, 0., on)
 }
 
 /// A drag lifts the row; its top and bottom bands drop beside it, its middle drops onto it.
@@ -526,6 +526,7 @@ fn draggable(
     source: RailDrag,
     look: Look,
     zones: Zones,
+    pad: f32,
     on: &OnAct,
 ) -> AnyElement {
     let mut el = el.on_drag(
@@ -541,8 +542,8 @@ fn draggable(
         let (on, src) = (on.clone(), source.clone());
         let z = div().absolute().left_0().right_0();
         let z = match band {
-            "before" => z.top_0().h(gpui::relative(0.3)),
-            "after" => z.bottom_0().h(gpui::relative(0.3)),
+            "before" => z.top(px(-pad)).h(gpui::relative(0.3)).pt(px(pad)),
+            "after" => z.bottom(px(-pad)).h(gpui::relative(0.3)).pb(px(pad)),
             _ => z.top_0().bottom_0(),
         };
         let into = band == "into";
@@ -650,7 +651,7 @@ pub fn render_slim(
                 })
                 .child(tile_el);
                 let look = Look::Folder(tint, members.iter().take(4).map(|c| store.icon(&c.community_id)).collect());
-                let head = draggable(head, RailDrag::Folder { id: fid }, look, zones, on);
+                let head = draggable(head, RailDrag::Folder { id: fid }, look, zones, GAP / 2., on);
                 let mut band = div()
                     .w(px(53.))
                     .mx_auto()
@@ -827,7 +828,7 @@ fn tile(store: &Store, com: &Community, open: bool, unread: bool, edge: f32, voi
         })
         .child(logo(store, &com.community_id, 45., 8.5).bg(gpui::rgba(0x090909e6)))
         .children(voice.map(voice_badge));
-    draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, on)
+    draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, GAP / 2., on)
 }
 
 /// A held drag near a scroller's top or bottom edge scrolls it, faster the deeper it sits.
