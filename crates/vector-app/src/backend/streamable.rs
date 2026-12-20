@@ -51,7 +51,7 @@ fn https(url: &str) -> Option<String> {
 
 pub async fn resolve(id: String) -> Result<Found, String> {
     let c = vector_core::net::build_http_client(std::time::Duration::from_secs(15))?;
-    let r = c.get(format!("https://api.streamable.com/videos/{id}")).send().await.map_err(|e| e.to_string())?;
+    let r = vector_core::net::proxied_request(&c, reqwest::Method::GET, &format!("https://api.streamable.com/videos/{id}")).await.send().await.map_err(|e| e.to_string())?;
     if !r.status().is_success() {
         return Err(format!("Streamable: {}", r.status())); // i18n-exempt: developer error
     }
