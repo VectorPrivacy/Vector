@@ -15,23 +15,7 @@ use super::messaging::Callback;
 /// `topic`). A game played alone is hosted first.
 pub async fn send(label: String, game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>, to: String) -> Result<(), String> {
     vector_core::db::scoped(async move {
-        let game_chat = if crate::miniapp::presence::is_solo(&game_chat) {
-            #[cfg(not(target_family = "wasm"))]
-            {
-                crate::miniapp::host_solo(&label, &name, store.as_deref()).await?
-            }
-            #[cfg(target_family = "wasm")]
-            {
-                let _ = label;
-                return Err(crate::t::miniapp_gone().to_string());
-            }
-        } else {
-            game_chat
-        };
-        let opened = match invite::guest_topic(&game_chat) {
-            Some(topic) => Opened::guest(topic)?,
-            None => Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await?,
-        };
+        let opened = opened_for(&label, game_chat, game_msg, topic, &name, store.as_deref()).await?;
         let (inv, file) = opened.invite(&name, store.as_deref()).await?;
         if !to.starts_with("npub1") {
             return super::community::send_game_invite(to, inv, file).await;
@@ -59,6 +43,28 @@ pub async fn send(label: String, game_chat: String, game_msg: String, topic: Opt
         vector_core::sending::send_rumor_dm(&to, &id, rumor, &config, Arc::new(Callback)).await.map(|_| ())
     })
     .await
+}
+
+/// The instance window `label` plays, hosting a game played alone first.
+async fn opened_for(label: &str, game_chat: String, game_msg: String, topic: Option<String>, name: &str, store: Option<&str>) -> Result<Opened, String> {
+    let (game_chat, game_msg, topic) = crate::miniapp::presence::seat_of(label).unwrap_or((game_chat, game_msg, topic));
+    let game_chat = if crate::miniapp::presence::is_solo(&game_chat) {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            crate::miniapp::host_solo(label, name, store).await?
+        }
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = (name, store);
+            return Err(crate::t::miniapp_gone().to_string());
+        }
+    } else {
+        game_chat
+    };
+    match invite::guest_topic(&game_chat) {
+        Some(topic) => Opened::guest(topic),
+        None => Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await,
+    }
 }
 
 /// What a Join opens: the app's attachment (downloaded) and where the guest plays.
@@ -103,8 +109,9 @@ pub async fn join(chat: String, msg_id: String) -> Result<Seat, String> {
 /// Make the game in window `label` Public and keep its lobby on this profile while it stays open.
 #[cfg(not(target_family = "wasm"))]
 pub async fn go_public(label: String, game_chat: String, game_msg: String, topic: Option<String>, name: String, store: Option<String>) -> Result<(), String> {
-    let (inv, file) = vector_core::db::scoped(async move {
-        Opened::open_at(&game_chat, &game_msg, topic.as_deref()).await?.make_public(&name, store.as_deref()).await
+    let (inv, file) = vector_core::db::scoped({
+        let label = label.clone();
+        async move { opened_for(&label, game_chat, game_msg, topic, &name, store.as_deref()).await?.make_public(&name, store.as_deref()).await }
     })
     .await?;
     let client = vector_core::nostr_client().ok_or("Not logged in")?; // i18n-exempt: developer error

@@ -2,7 +2,8 @@
 //! plays a first update, then invites `guest`, who holds no chat with `friend`. The guest must read
 //! the host's update through the invite alone and play its own, which host and friend must then
 //! read: guests write with full rights. Then the same through a Channel the guest isn't in, and
-//! last a game the host played alone, hosted on its invite with the solo save seeded in.
+//! last a game the host played alone, hosted on its invite with the solo save seeded in, which
+//! the host then makes Public for `friend` to join from the lobby alone.
 
 use crate::{bot, Checks, Lab};
 use std::sync::Arc;
@@ -141,6 +142,19 @@ async fn host(lab: Lab) {
     if let Ok(o) = solo {
         let r = reads(&o, "guest3", 180).await;
         checks.check("host reads the guest's move in the hosted game", r.is_ok(), crate::outcome(&r));
+        let public = async {
+            let (inv, file) = o.make_public("Snek", None).await?;
+            let client = vector_core::nostr_client().ok_or("no client")?;
+            vector_core::sign_and_send(&client, invite::lobby_event(&inv, &file, vector_core::clock::now_secs())?).await?;
+            Ok::<_, String>(())
+        }
+        .await;
+        checks.check("host makes the hosted game Public", public.is_ok(), crate::outcome(&public));
+        lab.put("public", "1");
+        if public.is_ok() {
+            let r = reads(&o, "lobby", 180).await;
+            checks.check("host reads the lobby joiner's move", r.is_ok(), crate::outcome(&r));
+        }
     }
     lab.wait("done-friend", 240).await;
     lab.wait("done-guest", 240).await;
@@ -167,6 +181,35 @@ async fn friend(lab: Lab) {
         let r = reads(&o, "guest", 240).await;
         checks.check("friend reads the guest's move", r.is_ok(), crate::outcome(&r));
     }
+
+    // A stranger to the hosted game: it joins from the host's lobby alone.
+    lab.wait("public", 600).await;
+    let joined = async {
+        use vector_sdk::nostr::FromBech32;
+        let pk = vector_sdk::nostr::PublicKey::from_bech32(&host).map_err(|e| e.to_string())?;
+        let t = std::time::Instant::now();
+        let inv = loop {
+            if let Some(inv) = invite::fetch_lobby(&pk).await {
+                break inv;
+            }
+            if t.elapsed().as_secs() > 60 {
+                return Err("no lobby".to_string());
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        };
+        if inv.file.is_none() {
+            return Err("the lobby carries no app".to_string());
+        }
+        let topic = inv.topic.clone();
+        let message_id = format!("lobby:{}", inv.id);
+        invite::join(inv, "lobby", &message_id)?;
+        let o = Opened::guest(&topic)?;
+        reads(&o, "solo2", 120).await?;
+        play(&o, "lobby").await
+    }
+    .await;
+    checks.check("join the Public game from its lobby and play", joined.as_ref().is_ok_and(|n| *n > 0), crate::outcome(&joined));
+
     lab.put("done-friend", "1");
     lab.wait("done-guest", 240).await;
     bot.logout().await;

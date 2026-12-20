@@ -269,9 +269,10 @@ impl Opened {
     }
 
     /// Make this instance Public: anyone holding its invite may join and write, for good. Members
-    /// only; the invite returned carries every plane, so the shared app file stays the only key.
+    /// and a hosted game's host only; the invite returned carries every plane, so the shared app
+    /// file stays the only key.
     pub async fn make_public(&self, name: &str, store_id: Option<&str>) -> Result<(super::invite::Invite, super::invite::InviteFile), String> {
-        if self.place == Place::Guest {
+        if self.place == Place::Guest && !self.is_app_sender {
             return Err("only a member can make a game public".into());
         }
         if store::controls(&self.topic, "public")?.is_empty() {

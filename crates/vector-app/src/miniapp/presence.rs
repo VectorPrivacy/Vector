@@ -97,8 +97,7 @@ fn publish(open: &[Entry]) {
                 end: r.end,
                 party: r.party.filter(|[n, max]| *max > 0 && n <= max),
                 loc: None,
-                // Public lobbies hand out the session keys: until the player agrees, members only.
-                join: r.joinable.map(|j| if j == "public" && e.public { j } else { "members".to_string() }),
+                join: join_of(e.public, r.joinable.is_some()),
                 steam: None,
                 sid: None,
             },
@@ -107,6 +106,16 @@ fn publish(open: &[Entry]) {
         }
     });
     crate::presence::send("set_playing", move || vector_core::presence::set_playing(playing));
+}
+
+/// Who may join: Public is the player's choice, whatever the app declares; an app alone
+/// reaches members only.
+fn join_of(public: bool, app_joinable: bool) -> Option<String> {
+    if public {
+        Some("public".to_string())
+    } else {
+        app_joinable.then(|| "members".to_string())
+    }
 }
 
 /// Where a window plays: its chat and app message, and whether it is multiplayer.
@@ -172,8 +181,8 @@ pub fn set(label: &str, rich: Option<Rich>) {
         && !e.public
         && !e.asked
         && e.multiplayer
-        && vector_core::xdc_state::invite::guest_topic(&e.chat_id).is_none()
-        && !(e.chat_id.is_empty() || e.chat_id == "solo");
+        && (vector_core::xdc_state::invite::guest_topic(&e.chat_id).is_none() || e.message_id.starts_with(vector_core::xdc_state::host::HOSTED))
+        && (cfg!(not(target_family = "wasm")) || !is_solo(&e.chat_id));
     if ask {
         e.asked = true;
         super::notify(super::Notice::AskPublic(Game {
@@ -207,6 +216,12 @@ pub fn made_private(label: &str) {
     let Some(e) = open.iter_mut().find(|e| e.label == label) else { return };
     e.public = false;
     publish(&open);
+}
+
+/// Where window `label` plays now: (chat, message, topic). A solo game hosted since its
+/// window opened plays somewhere else than the opener remembers.
+pub fn seat_of(label: &str) -> Option<(String, String, Option<String>)> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.label == label).map(|e| (e.chat_id.clone(), e.message_id.clone(), e.topic.clone()))
 }
 
 /// Whether window `label` is still open as a Public game.
@@ -259,4 +274,17 @@ pub fn overlays() -> Vec<crate::overlay::Game> {
             steam: None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::join_of;
+
+    #[test]
+    fn a_public_game_offers_join_to_anyone_even_when_the_app_declares_nothing() {
+        assert_eq!(join_of(true, false).as_deref(), Some("public"));
+        assert_eq!(join_of(true, true).as_deref(), Some("public"));
+        assert_eq!(join_of(false, true).as_deref(), Some("members"));
+        assert_eq!(join_of(false, false), None);
+    }
 }
