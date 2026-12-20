@@ -48,7 +48,7 @@ impl VectorApp {
         };
         if !self.live {
             let mut store = self.store.borrow_mut();
-            let mut next = store.rail.merged_with(&live);
+            let mut next = store.rail.merged_as_painted(&live);
             match next.apply_drop(&source, &target, &vector_core::rail_layout::new_folder_id()) {
                 Ok(()) => store.rail = next,
                 Err(e) => {

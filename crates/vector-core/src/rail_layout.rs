@@ -234,6 +234,37 @@ impl RailLayout {
         out
     }
 
+    /// [`Self::merged_with`] for a caller that paints unarranged communities somewhere other than
+    /// the end: each one is placed ahead of the next arranged key `painted` lists after it, so a
+    /// drop applied to the result moves only what was dragged.
+    pub fn merged_as_painted(&self, painted: &[String]) -> RailLayout {
+        let mut out = self.clone();
+        out.normalize();
+        let known: std::collections::HashSet<String> = out.flatten().into_iter().collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut pending: Vec<RailNode> = Vec::new();
+        for key in painted {
+            if !seen.insert(key.as_str()) {
+                continue;
+            }
+            if !known.contains(key) {
+                pending.push(RailNode::item(key.clone()));
+            } else if !pending.is_empty() {
+                let at = out
+                    .nodes
+                    .iter()
+                    .position(|n| match n {
+                        RailNode::Item { key: k } => k == key,
+                        RailNode::Folder { keys, .. } => keys.contains(key),
+                    })
+                    .unwrap_or(out.nodes.len());
+                out.nodes.splice(at..at, pending.drain(..));
+            }
+        }
+        out.nodes.extend(pending);
+        out
+    }
+
     /// Lift a key out of wherever it sits, without normalizing — the first half
     /// of every move.
     fn detach(&mut self, key: &str) {
@@ -550,6 +581,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(l.flatten(), vec!["b", "a", "c"]);
+    }
+
+    #[test]
+    fn unarranged_communities_keep_their_painted_place() {
+        let stored = layout(vec![RailNode::item("b"), folder("f1", &["c", "d"])]);
+        let painted: Vec<String> = ["x", "y", "b", "z", "c", "d", "w"].iter().map(|k| k.to_string()).collect();
+        let merged = stored.merged_as_painted(&painted);
+        assert_eq!(merged.flatten(), painted);
+        assert!(matches!(&merged.nodes[3], RailNode::Item { key } if key == "z"));
+    }
+
+    #[test]
+    fn a_drag_among_unarranged_rows_moves_only_the_dragged_one() {
+        let stored = layout(vec![RailNode::item("a"), RailNode::item("b"), RailNode::item("c")]);
+        let painted: Vec<String> = ["n1", "n2", "a", "b", "c"].iter().map(|k| k.to_string()).collect();
+        let mut l = stored.merged_as_painted(&painted);
+        l.apply_drop(
+            &RailDrag::Item { key: "c".into() },
+            &RailDrop::Before { anchor: RailAnchor::Item { key: "n2".into() } },
+            "f1",
+        )
+        .unwrap();
+        assert_eq!(l.flatten(), vec!["n1", "c", "n2", "a", "b"]);
     }
 
     #[test]

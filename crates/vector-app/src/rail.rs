@@ -537,35 +537,53 @@ fn draggable(
         |d: &Drag, _, _, cx| cx.new(|_| Ghost(d.look.clone())),
     );
     let child = zones.child;
+    // The bands and the middle never overlap: a drop's highlight is the one place it lands.
+    let edge = if zones.into.is_some() { 0.3 } else { 0.5 };
+    let group = SharedString::from(match &source {
+        RailDrag::Item { key } => format!("rail-into:{key}"),
+        RailDrag::Folder { id } => format!("rail-into:f:{id}"),
+    });
     for (band, drop) in [("into", zones.into), ("before", Some(zones.before)), ("after", Some(zones.after))] {
         let Some(drop) = drop else { continue };
         let (on, src) = (on.clone(), source.clone());
         let z = div().absolute().left_0().right_0();
-        let z = match band {
-            "before" => z.top(px(-pad)).h(gpui::relative(0.3)).pt(px(pad)),
-            "after" => z.bottom(px(-pad)).h(gpui::relative(0.3)).pb(px(pad)),
-            _ => z.top_0().bottom_0(),
-        };
         let into = band == "into";
         let top = band == "before";
-        el = el.child(
+        let z = match band {
+            "before" => z.top(px(-pad)).bottom(gpui::relative(1. - edge)),
+            "after" => z.top(gpui::relative(1. - edge)).bottom(px(-pad)),
+            // The middle's box outlines the whole row, drawn by a child as tall as the row.
+            _ => z.top(gpui::relative(0.3)).bottom(gpui::relative(0.3)).group(group.clone()).child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(gpui::relative(-0.75))
+                    .bottom(gpui::relative(-0.75))
+                    .group_hover(group.clone(), |s| s)
+                    .group_drag_over::<Drag>(group.clone(), |d| {
+                        d.rounded(px(10.)).bg(c(PRIMARY).opacity(0.16)).border_2().border_color(c(PRIMARY))
+                    }),
+            ),
+        };
+        let z = if into {
+            z
+        } else {
             z.drag_over::<Drag>(move |d, _, _, _| {
-                if into {
-                    d.rounded(px(10.)).bg(c(PRIMARY).opacity(0.16)).border_2().border_color(c(PRIMARY))
-                } else if top {
+                if top {
                     d.border_t_2().border_color(c(PRIMARY))
                 } else {
                     d.border_b_2().border_color(c(PRIMARY))
                 }
             })
-            .on_drop(move |d: &Drag, w, cx| {
-                let folder = matches!(d.source, RailDrag::Folder { .. });
-                // A row let go on itself stays put, and a folder never nests.
-                if d.source != src && !(folder && (into || child)) {
-                    on(Act::RailDrop(d.source.clone(), drop.clone()), w, cx);
-                }
-            }),
-        );
+        };
+        el = el.child(z.on_drop(move |d: &Drag, w, cx| {
+            let folder = matches!(d.source, RailDrag::Folder { .. });
+            // A row let go on itself stays put, and a folder never nests.
+            if d.source != src && !(folder && (into || child)) {
+                on(Act::RailDrop(d.source.clone(), drop.clone()), w, cx);
+            }
+        }));
     }
     el.into_any_element()
 }
@@ -651,7 +669,7 @@ pub fn render_slim(
                 })
                 .child(tile_el);
                 let look = Look::Folder(tint, members.iter().take(4).map(|c| store.icon(&c.community_id)).collect());
-                let head = draggable(head, RailDrag::Folder { id: fid }, look, zones, GAP / 2., on);
+                let head = draggable(head, RailDrag::Folder { id: fid }, look, zones, RING_GAP / 2., on);
                 let mut band = div()
                     .w(px(53.))
                     .mx_auto()
@@ -794,6 +812,8 @@ pub(crate) fn lid(f: &Fold, tint: Hsla, side: f32, radius: f32, inset: f32, gap:
 
 /// Rings stand 3px out from their tile, with 2px between neighbours.
 const GAP: f32 = 8.;
+/// What is left of [`GAP`] between two tiles once each ring reaches 3px into it.
+const RING_GAP: f32 = GAP - 6.;
 
 /// A tile's hover ring, drawn as a plate 3px out from the tile it holds.
 fn ring(id: SharedString) -> gpui::Stateful<gpui::Div> {
@@ -828,7 +848,7 @@ fn tile(store: &Store, com: &Community, open: bool, unread: bool, edge: f32, voi
         })
         .child(logo(store, &com.community_id, 45., 8.5).bg(gpui::rgba(0x090909e6)))
         .children(voice.map(voice_badge));
-    draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, GAP / 2., on)
+    draggable(el, RailDrag::Item { key: id.clone() }, Look::Tile(store.icon(&id)), zones, RING_GAP / 2., on)
 }
 
 /// A held drag near a scroller's top or bottom edge scrolls it, faster the deeper it sits.

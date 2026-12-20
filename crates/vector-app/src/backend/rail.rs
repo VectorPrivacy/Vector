@@ -12,7 +12,7 @@ pub fn load() -> RailLayout {
 /// rail never arranged stores nothing until its first drag fixes the order.
 pub async fn drop(source: RailDrag, target: RailDrop, live: Vec<String>) -> Result<RailLayout, String> {
     edit(move |l| {
-        let base = l.merged_with(&live);
+        let base = l.merged_as_painted(&live);
         let mut next = base.clone();
         next.apply_drop(&source, &target, &rail_layout::new_folder_id())?;
         if next != base {
