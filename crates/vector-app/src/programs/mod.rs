@@ -169,9 +169,6 @@ pub fn state() -> serde_json::Value {
 
 /// The programs' overlay helper exited: the overlays are placed again in a new one.
 #[cfg(target_os = "linux")]
-pub use linux::backdrop;
-
-#[cfg(target_os = "linux")]
 pub fn helper_gone() {
     linux::helper_gone();
 }

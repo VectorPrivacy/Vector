@@ -5,15 +5,14 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{App, RenderImage};
+use gpui::App;
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, ImageFormat, MapState, Window};
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
 use crate::overlay::Game;
@@ -168,17 +167,6 @@ pub fn start(cx: &mut App) {
         }
     })
     .detach();
-    let (pics, mut drain) = mpsc::unbounded::<(String, Option<u64>, Option<Arc<RenderImage>>)>();
-    let _ = PICS.set(pics);
-    cx.spawn(async move |cx| {
-        while let Some((label, run, pic)) = drain.next().await {
-            // A frame counts only while its feeder still runs; a clear always does.
-            if run.is_none_or(|run| FEEDERS.with(|f| f.borrow().get(&label).is_some_and(|f| f.run == run))) {
-                cx.update(|cx| crate::miniapp::overlay::backdrop_pic(&label, pic, cx));
-            }
-        }
-    })
-    .detach();
     let thread = std::thread::Builder::new().name("vector-programs".into()).spawn(move || {
         let Some(x) = X::open() else {
             log::info!("program overlays need an X11 display (XWayland under Wayland)");
@@ -274,13 +262,6 @@ fn on_seen(now: Seen) {
     if changed {
         crate::overlay::host::changed();
     }
-    FEEDERS.with(|fs| {
-        for (label, f) in fs.borrow().iter() {
-            if let Some(n) = now.found.iter().find(|n| &n.label == label) {
-                f.xid.store(n.xid, Ordering::Relaxed);
-            }
-        }
-    });
     if place_all(&before) {
         // Its frames and keys go to the new helper too.
         crate::miniapp::overlay::rebind();
@@ -326,84 +307,6 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
 }
 
 pub fn rebind() {}
-
-/// A thread grabbing a game's window for its open overlay's blurred background.
-struct Feeder {
-    run: u64,
-    xid: Arc<AtomicU32>,
-    sigma: Arc<AtomicU32>,
-    stop: Arc<AtomicBool>,
-}
-
-thread_local! {
-    static FEEDERS: RefCell<HashMap<String, Feeder>> = RefCell::new(HashMap::new());
-}
-static PICS: OnceLock<mpsc::UnboundedSender<(String, Option<u64>, Option<Arc<RenderImage>>)>> = OnceLock::new();
-
-/// How often the background catches up with the game.
-const FEED_EVERY: Duration = Duration::from_millis(150);
-
-/// Blurs the game under `label`'s overlay by `sigma` device pixels, refreshed while it stays
-/// above zero; zero stops and clears it. The game window is read on its own, so the overlay
-/// never blurs itself.
-pub fn backdrop(label: &str, sigma: f32) {
-    let Some(pics) = PICS.get().cloned() else { return };
-    if sigma <= 0. {
-        if let Some(f) = FEEDERS.with(|f| f.borrow_mut().remove(label)) {
-            f.stop.store(true, Ordering::Relaxed);
-        }
-        let _ = pics.unbounded_send((label.to_string(), None, None));
-        return;
-    }
-    let bits = sigma.to_bits();
-    if FEEDERS.with(|f| f.borrow().get(label).map(|f| f.sigma.store(bits, Ordering::Relaxed)).is_some()) {
-        return;
-    }
-    let Some(xid) = SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| f.xid)) else { return };
-    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let feeder = Feeder {
-        run: RUNS.fetch_add(1, Ordering::Relaxed),
-        xid: Arc::new(AtomicU32::new(xid)),
-        sigma: Arc::new(AtomicU32::new(bits)),
-        stop: Arc::new(AtomicBool::new(false)),
-    };
-    let _ = pics.unbounded_send((label.to_string(), None, None));
-    let (label_t, run, xid, sigma, stop) = (label.to_string(), feeder.run, feeder.xid.clone(), feeder.sigma.clone(), feeder.stop.clone());
-    let started = std::thread::Builder::new().name("program-backdrop".into()).spawn(move || {
-        let Ok((conn, _)) = x11rb::connect(None) else { return };
-        while !stop.load(Ordering::Relaxed) {
-            let started = std::time::Instant::now();
-            let s = f32::from_bits(sigma.load(Ordering::Relaxed));
-            let pic = window_bgra(&conn, xid.load(Ordering::Relaxed)).and_then(|(bgra, w, h)| crate::overlay::soften::soften(&bgra, w, h, s));
-            if let Some(pic) = pic
-                && !stop.load(Ordering::Relaxed)
-                && pics.unbounded_send((label_t.clone(), Some(run), Some(pic))).is_err()
-            {
-                return;
-            }
-            std::thread::sleep(FEED_EVERY.saturating_sub(started.elapsed()));
-        }
-    });
-    if started.is_ok() {
-        FEEDERS.with(|f| f.borrow_mut().insert(label.to_string(), feeder));
-    }
-}
-
-/// Window `xid`'s own pixels as tight BGRX rows: the blur reads colour only.
-fn window_bgra(conn: &RustConnection, xid: u32) -> Option<(Vec<u8>, usize, usize)> {
-    let g = conn.get_geometry(xid).ok()?.reply().ok()?;
-    let img = conn.get_image(ImageFormat::Z_PIXMAP, xid, 0, 0, g.width, g.height, !0).ok()?.reply().ok()?;
-    let (w, h) = (usize::from(g.width), usize::from(g.height));
-    if w == 0 || h == 0 || img.data.len() < w * h * 4 {
-        return None;
-    }
-    let stride = img.data.len() / h;
-    if stride == w * 4 {
-        return Some((img.data, w, h));
-    }
-    let rows = img.data.chunks_exact(stride).flat_map(|r| &r[..w * 4]).copied().collect();
-    Some((rows, w, h))
-}
 
 /// Each overlay's state, for devctl.
 pub fn state() -> serde_json::Value {

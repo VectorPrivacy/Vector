@@ -305,13 +305,6 @@ fn open(game: Game, cx: &mut App) {
     LIVE.with(|l| l.borrow_mut().insert(label, Live { handle, pipe }));
 }
 
-/// `label`'s overlay draws `pic` under itself, or nothing.
-pub fn backdrop_pic(label: &str, pic: Option<std::sync::Arc<gpui::RenderImage>>, cx: &mut App) {
-    if let Some(handle) = LIVE.with(|l| l.borrow().get(label).map(|l| l.handle)) {
-        let _ = handle.update(cx, |o, _, cx| o.set_backdrop_pic(pic, cx));
-    }
-}
-
 /// A program's overlay over X11 window `xid`, `front` while it is the active window.
 pub fn place_program(label: &str, xid: u32, frame: [i32; 4], front: bool) {
     super::host::program(&ToHost::Program { label: label.to_string(), xid, frame, front });
@@ -337,16 +330,7 @@ struct LinuxHost {
 
 impl Host for LinuxHost {
     fn backdrop(&self, px: u8, instant: bool) {
-        if !crate::programs::is_program(&self.label) {
-            return super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
-        }
-        // A program's background is a picture under the overlay, fed from the game's window.
-        let scale = LIVE.with(|l| l.borrow().get(&self.label).map(|l| l.pipe.borrow().scale)).unwrap_or(1.).max(1.);
-        crate::programs::backdrop(&self.label, f32::from(px) * scale);
-    }
-
-    fn captures_backdrop(&self) -> bool {
-        !crate::programs::is_program(&self.label)
+        super::host::eval(&self.label, crate::overlay::backdrop_js(px, instant));
     }
 
     fn opened(&self, open: bool, _: &mut gpui::Window, _: &mut App) {
