@@ -1451,3 +1451,97 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     color.a *= coverage;
     return color;
 }
+
+/*
+**
+**              Glitch: a frame coming apart (gpui::Glitch)
+**
+*/
+
+struct GlitchInst {
+    Bounds bounds;
+    float4 params; // amount, seed, see-through holes, unused
+    float2 source_size;
+    float2 pad;
+};
+
+struct GlitchVertexOutput {
+    float4 position: SV_Position;
+    nointerpolation uint id: TEXCOORD0;
+    float2 at: TEXCOORD1;
+};
+
+StructuredBuffer<GlitchInst> glitches: register(t1);
+
+float glitch_hash(uint x) {
+    uint v = x * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+    v = (v >> 22u) ^ v;
+    return float(v) / 4294967295.0;
+}
+
+float glitch_rand(uint a, uint b) {
+    return glitch_hash(a ^ (b * 2654435761u));
+}
+
+GlitchVertexOutput glitch_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    GlitchInst inst = glitches[instance_id];
+    GlitchVertexOutput output;
+    output.position = to_device_position(unit_vertex, inst.bounds);
+    output.id = instance_id;
+    output.at = inst.bounds.origin + unit_vertex * inst.bounds.size;
+    return output;
+}
+
+// Written over the target unblended, so a hole writes alpha 0 where the swap chain carries it.
+float4 glitch_fragment(GlitchVertexOutput input): SV_Target {
+    GlitchInst inst = glitches[input.id];
+    float amt = inst.params.x;
+    uint seed = uint(inst.params.y);
+    float2 p = input.at - inst.bounds.origin;
+    uint big = uint(max(floor(p.y / lerp(70.0, 26.0, amt)), 0.0));
+    uint fine = uint(max(floor(p.y / lerp(14.0, 3.0, amt)), 0.0));
+
+    float shift = 0.0;
+    if (glitch_rand(big, seed) < 0.06 + 0.7 * amt) {
+        shift += (glitch_rand(big, seed + 17u) - 0.5) * 2.0 * amt * 260.0;
+    }
+    if (glitch_rand(fine, seed + 31u) < 0.04 + 0.5 * amt * amt) {
+        shift += (glitch_rand(fine, seed + 43u) - 0.5) * 2.0 * amt * 90.0;
+    }
+    float split = amt * (4.0 + 22.0 * glitch_rand(fine, seed + 5u));
+    float2 size = inst.source_size;
+    float2 lo = 0.5 / size;
+    float2 hi = (inst.bounds.size - 0.5) / size;
+    float2 uv = p / size;
+    float r = t_sprite.Sample(s_sprite, clamp(uv + float2(shift + split, 0.0) / size, lo, hi)).r;
+    float g = t_sprite.Sample(s_sprite, clamp(uv + float2(shift, 0.0) / size, lo, hi)).g;
+    float b = t_sprite.Sample(s_sprite, clamp(uv + float2(shift - split, 0.0) / size, lo, hi)).b;
+    float3 col = float3(r, g, b);
+
+    if (glitch_rand(fine, seed + 61u) < 0.12 * amt) {
+        col = col * 0.25;
+    }
+    if (glitch_rand(big, seed + 7u) < 0.15 * amt) {
+        col = lerp(col, float3(0.35, 0.99, 0.70), 0.25 + 0.4 * amt);
+    }
+
+    float2 cell = floor(p / 20.0);
+    uint cid = uint(cell.x) + uint(cell.y) * 4099u;
+    if (glitch_rand(cid, seed + 101u) < 0.3 * amt * amt) {
+        bool lit = glitch_rand(cid, seed + 9u) > 0.6;
+        col = lit ? float3(0.2, 0.9, 0.6) * glitch_rand(cid, seed + 7u) : float3(0.02, 0.03, 0.03);
+    }
+
+    float2 hcell = floor(p / float2(110.0, 16.0));
+    uint hid = uint(hcell.x) + uint(hcell.y) * 8191u;
+    uint hold = (hid % 2u == 0u) ? 0u : seed;
+    float hole_p = clamp((amt - 0.2) * 0.95, 0.0, 0.85);
+    bool hole = glitch_rand(hid, hold + 211u) < hole_p;
+    hole = hole || glitch_rand(big, seed + 77u) < hole_p * 0.35;
+    if (hole) {
+        return inst.params.z > 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : float4(0.0, 0.0, 0.0, 1.0);
+    }
+    return float4(col, 1.0);
+}

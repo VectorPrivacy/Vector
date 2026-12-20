@@ -56,6 +56,9 @@ pub(crate) struct DirectXRenderer {
     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
+
+    /// The frame under a glitch, copied out to be drawn back torn.
+    glitch_scratch: Option<GlitchScratch>,
 }
 
 /// Direct3D objects
@@ -94,6 +97,7 @@ struct DirectXRenderPipelines {
     mono_sprites: PipelineState<MonochromeSprite>,
     subpixel_sprites: PipelineState<SubpixelSprite>,
     poly_sprites: PipelineState<PolychromeSprite>,
+    glitch: PipelineState<GlitchInst>,
     /// Hole sprites draw with the sprite shaders through this: [`create_blend_state_for_hole`].
     hole_blend: ID3D11BlendState,
 }
@@ -202,6 +206,7 @@ impl DirectXRenderer {
             width: 1,
             height: 1,
             skip_draws: false,
+            glitch_scratch: None,
         })
     }
 
@@ -466,8 +471,8 @@ impl DirectXRenderer {
                     self.draw_polychrome_sprites(texture_id, &scene.polychrome_sprites, range)
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
-                // Not read back here: the element's own fill draws over a sharp backdrop.
-                PrimitiveBatch::Backdrops(_) => Ok(()),
+                // Only a glitch reads the frame back; a blur leaves the element's own fill over a sharp backdrop.
+                PrimitiveBatch::Backdrops(range) => self.draw_glitches(&scene.backdrops[range]),
             }
             .with_context(|| {
                 format!(
@@ -908,6 +913,51 @@ impl DirectXRenderer {
         Ok(())
     }
 
+    fn draw_glitches(&mut self, backdrops: &[Backdrop]) -> Result<()> {
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let resources = self.resources.as_ref().context("resources missing")?;
+        let (vw, vh) = (resources.viewport.Width, resources.viewport.Height);
+        let render_target = resources.render_target.as_ref().context("render target missing")?;
+        for backdrop in backdrops {
+            let Some(glitch) = backdrop.glitch else { continue };
+            let shape = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
+            let (x0, y0) = (shape.origin.x.0.max(0.).floor(), shape.origin.y.0.max(0.).floor());
+            let (x1, y1) = (
+                (shape.origin.x.0 + shape.size.width.0).min(vw).ceil(),
+                (shape.origin.y.0 + shape.size.height.0).min(vh).ceil(),
+            );
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
+            if !self.glitch_scratch.as_ref().is_some_and(|s| s.width >= w && s.height >= h) {
+                self.glitch_scratch = Some(GlitchScratch::new(&devices.device, w.next_multiple_of(64), h.next_multiple_of(64))?);
+            }
+            let scratch = self.glitch_scratch.as_ref().context("glitch scratch missing")?;
+            let region = D3D11_BOX { left: x0 as u32, top: y0 as u32, front: 0, right: x1 as u32, bottom: y1 as u32, back: 1 };
+            unsafe {
+                devices.device_context.CopySubresourceRegion(&scratch.texture, 0, 0, 0, 0, render_target, 0, Some(&region as *const D3D11_BOX));
+            }
+            let inst = GlitchInst {
+                bounds: Bounds {
+                    origin: gpui::point(ScaledPixels(x0), ScaledPixels(y0)),
+                    size: gpui::size(ScaledPixels((x1 - x0).max(1.)), ScaledPixels((y1 - y0).max(1.))),
+                },
+                params: [glitch.amount.clamp(0., 1.), glitch.seed as f32, f32::from(glitch.holes), 0.],
+                source_size: [scratch.width as f32, scratch.height as f32],
+                pad: [0.; 2],
+            };
+            self.pipelines.glitch.update_buffer(&devices.device, &devices.device_context, &[inst])?;
+            self.pipelines.glitch.draw_with_texture(
+                &devices.device_context,
+                slice::from_ref(&scratch.view),
+                slice::from_ref(&self.globals.sampler),
+                1,
+            )?;
+        }
+        Ok(())
+    }
+
     fn draw_surfaces(&mut self, surfaces: &[PaintSurface]) -> Result<()> {
         if surfaces.is_empty() {
             return Ok(());
@@ -1092,6 +1142,13 @@ impl DirectXRenderPipelines {
             16,
             create_blend_state(device)?,
         )?;
+        let glitch = PipelineState::new(
+            device,
+            "glitch_pipeline",
+            ShaderModule::Glitch,
+            4,
+            create_blend_state_for_glitch(device)?,
+        )?;
         let hole_blend = create_blend_state_for_hole(device)?;
 
         Ok(Self {
@@ -1103,6 +1160,7 @@ impl DirectXRenderPipelines {
             mono_sprites,
             subpixel_sprites,
             poly_sprites,
+            glitch,
             hole_blend,
         })
     }
@@ -1401,6 +1459,45 @@ struct PathRasterizationSprite {
 
 #[derive(Clone, Copy)]
 #[repr(C)]
+struct GlitchInst {
+    bounds: Bounds<ScaledPixels>,
+    params: [f32; 4],
+    source_size: [f32; 2],
+    pad: [f32; 2],
+}
+
+struct GlitchScratch {
+    texture: ID3D11Texture2D,
+    view: Option<ID3D11ShaderResourceView>,
+    width: u32,
+    height: u32,
+}
+
+impl GlitchScratch {
+    fn new(device: &ID3D11Device, width: u32, height: u32) -> Result<Self> {
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: RENDER_TARGET_FORMAT,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            CPUAccessFlags: 0,
+            MiscFlags: 0,
+        };
+        let mut texture = None;
+        unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
+        let texture = texture.context("glitch scratch texture")?;
+        let mut view = None;
+        unsafe { device.CreateShaderResourceView(&texture, None, Some(&mut view))? };
+        Ok(Self { texture, view, width, height })
+    }
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
 struct PathSprite {
     bounds: Bounds<ScaledPixels>,
 }
@@ -1639,6 +1736,18 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
 
 /// Takes the source alpha out of the target's color and alpha alike, adding nothing: a hole a
 /// compositor picture below the window shows through.
+/// Overwrites the target with the source, alpha too: a glitch's hole writes alpha 0.
+fn create_blend_state_for_glitch(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+    let mut desc = D3D11_BLEND_DESC::default();
+    desc.RenderTarget[0].BlendEnable = false.into();
+    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
+    unsafe {
+        let mut state = None;
+        device.CreateBlendState(&desc, Some(&mut state))?;
+        Ok(state.unwrap())
+    }
+}
+
 fn create_blend_state_for_hole(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     let mut desc = D3D11_BLEND_DESC::default();
     desc.RenderTarget[0].BlendEnable = true.into();
@@ -1863,6 +1972,7 @@ pub(crate) mod shader_resources {
         MonochromeSprite,
         SubpixelSprite,
         PolychromeSprite,
+        Glitch,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -1935,6 +2045,10 @@ pub(crate) mod shader_resources {
                 ShaderModule::PolychromeSprite => match target {
                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
                     ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
+                },
+                ShaderModule::Glitch => match target {
+                    ShaderTarget::Vertex => GLITCH_VERTEX_BYTES,
+                    ShaderTarget::Fragment => GLITCH_FRAGMENT_BYTES,
                 },
             };
             Self { inner: bytes }
@@ -2016,6 +2130,7 @@ pub(crate) mod shader_resources {
                 ShaderModule::MonochromeSprite => "monochrome_sprite",
                 ShaderModule::SubpixelSprite => "subpixel_sprite",
                 ShaderModule::PolychromeSprite => "polychrome_sprite",
+                ShaderModule::Glitch => "glitch",
             }
         }
     }
