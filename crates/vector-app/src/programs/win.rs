@@ -545,7 +545,7 @@ const SUBCLASS: usize = 0x5650_5247;
 const KEY_IDS: [(Key, i32); 3] = [(Key::Summon, 0x5601), (Key::Clip, 0x5602), (Key::Shot, 0x5603)];
 
 /// The Windows virtual key of a W3C key `code`, through its scan code on this keyboard.
-fn vk_of(code: &str) -> Option<u32> {
+pub fn vk_of(code: &str) -> Option<u32> {
     let scan = (1..0x80).find(|&s| crate::overlay::keys::scan_code(s) == Some(code))?;
     // SAFETY: a pure table lookup.
     let vk = unsafe { MapVirtualKeyW(scan, MAPVK_VSC_TO_VK) };

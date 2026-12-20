@@ -17,6 +17,8 @@ mod mac;
 use mac as platform;
 #[cfg(windows)]
 use win as platform;
+#[cfg(windows)]
+pub use win::vk_of;
 
 /// Every program's overlay label starts so; the rest is its path, lowercased.
 pub const PREFIX: &str = "program:";

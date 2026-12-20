@@ -1,7 +1,7 @@
 //! The game overlay over a Windows Mini App window: a borderless, see-through GPUI window owned by
 //! the game's and moved with its client area in the same message that moves the game. At rest
-//! presses fall through it to the game; open, it takes the keyboard. Shortcuts are caught from
-//! WebView2 before the page sees them, and from this thread's own queue while the overlay has the
+//! presses fall through it to the game; open, it takes the keyboard. Shortcuts are hotkeys of the
+//! page window while it is in front, and come off this thread's own queue while the overlay has the
 //! keyboard.
 
 use std::cell::{Cell, RefCell};
@@ -18,12 +18,14 @@ use gpui::{
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetFocus, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, SetFocus, UnregisterHotKey, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GWLP_HWNDPARENT, GetClientRect, GetParent, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
+    CallNextHookEx, GWLP_HWNDPARENT, GetClientRect, GetForegroundWindow, GetParent, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, WH_KEYBOARD, WINDOWPOS,
-    WM_NCDESTROY, WM_WINDOWPOSCHANGED,
+    WA_INACTIVE, WM_ACTIVATE, WM_HOTKEY, WM_NCDESTROY, WM_WINDOWPOSCHANGED,
 };
 
 use super::capture_win::Capture;
@@ -54,6 +56,8 @@ thread_local! {
     /// The shortcut key whose press was kept from the page: its release is kept too.
     static HELD: Cell<u32> = const { Cell::new(0) };
     static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
+    /// The page window holding the shortcuts as hotkeys while it is in front.
+    static HOTKEYS: Cell<isize> = const { Cell::new(0) };
 }
 
 /// Puts an overlay over each open game's window and takes it off the rest: whether any is up.
@@ -69,6 +73,10 @@ pub fn rebind() {
             .map(|(_, h)| (h.code.clone(), (if h.shift { SHIFT } else { 0 }) | (if h.ctrl { CTRL } else { 0 }) | (if h.alt { ALT } else { 0 }) | (if h.cmd { WIN } else { 0 })))
             .collect()
     });
+    let page = HOTKEYS.with(|h| h.get());
+    if page != 0 {
+        hold_hotkeys(page);
+    }
 }
 
 /// Starts, retunes or (with `None`) stops game `label`'s instant replay.
@@ -168,10 +176,59 @@ unsafe extern "system" fn follow(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
         if !pos.flags.contains(SWP_NOMOVE) || !pos.flags.contains(SWP_NOSIZE) {
             place(hwnd.0 as isize, overlay as isize);
         }
+    } else if msg == WM_ACTIVATE {
+        if (wparam.0 & 0xffff) as u32 == WA_INACTIVE {
+            release_hotkeys();
+        } else {
+            hold_hotkeys(hwnd.0 as isize);
+        }
+    } else if msg == WM_HOTKEY && (HOTKEY_BASE..HOTKEY_BASE + 3).contains(&(wparam.0 as i32)) {
+        let page = hwnd.0 as isize;
+        let label = PAGES.with(|p| p.try_borrow().ok()?.iter().find(|(_, pg)| pg.page_hwnd == page).map(|(l, _)| l.clone()));
+        if let Some(label) = label {
+            fire(label, (wparam.0 as i32 - HOTKEY_BASE) as usize);
+        }
     } else if msg == WM_NCDESTROY {
+        if HOTKEYS.with(|h| h.get()) == hwnd.0 as isize {
+            release_hotkeys();
+        }
         let _ = unsafe { RemoveWindowSubclass(hwnd, Some(follow), FOLLOW) };
     }
     r
+}
+
+const HOTKEY_BASE: i32 = 0x5701;
+
+/// WebView2 reports only Ctrl, Alt and non-character keys before the page: the shortcuts are
+/// hotkeys of the page window while it is in front.
+fn hold_hotkeys(page: isize) {
+    release_hotkeys();
+    KEYS.with(|k| {
+        for (i, (code, m)) in k.borrow().iter().enumerate() {
+            let Some(vk) = crate::programs::vk_of(code) else { continue };
+            let mut mods = MOD_NOREPEAT;
+            for (bit, flag) in [(SHIFT, MOD_SHIFT), (CTRL, MOD_CONTROL), (ALT, MOD_ALT), (WIN, MOD_WIN)] {
+                if m & bit != 0 {
+                    mods |= flag;
+                }
+            }
+            // SAFETY: our own window; released in `release_hotkeys`.
+            if let Err(e) = unsafe { RegisterHotKey(Some(HWND(page as *mut _)), HOTKEY_BASE + i as i32, HOT_KEY_MODIFIERS(mods.0), vk) } {
+                log::warn!("Mini App overlay hotkey {code} unavailable: {e}");
+            }
+        }
+    });
+    HOTKEYS.with(|h| h.set(page));
+}
+
+fn release_hotkeys() {
+    let page = HOTKEYS.with(|h| h.replace(0));
+    if page != 0 {
+        for id in HOTKEY_BASE..HOTKEY_BASE + 3 {
+            // SAFETY: our own window; an id never registered fails harmlessly.
+            let _ = unsafe { UnregisterHotKey(Some(HWND(page as *mut _)), id) };
+        }
+    }
 }
 
 /// Puts an overlay over game `label`'s page window, owned by it so it stays above it, minimises
@@ -221,6 +278,10 @@ pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_windo
             );
             let _ = SetWindowSubclass(HWND(page_hwnd as *mut _), Some(follow), FOLLOW, overlay_hwnd as usize);
         }
+        // SAFETY: a read of window state.
+        if unsafe { GetForegroundWindow() }.0 as isize == page_hwnd {
+            hold_hotkeys(page_hwnd);
+        }
         place(page_hwnd, overlay_hwnd);
     })
     .detach();
@@ -240,6 +301,9 @@ pub fn close(label: &str, cx: &mut App) {
     if let Some(p) = PAGES.with(|p| p.borrow_mut().remove(label)) {
         // SAFETY: the page window is this thread's, or gone, which the call reports.
         let _ = unsafe { RemoveWindowSubclass(HWND(p.page_hwnd as *mut _), Some(follow), FOLLOW) };
+        if HOTKEYS.with(|h| h.get()) == p.page_hwnd {
+            release_hotkeys();
+        }
         let _ = p.overlay.update(cx, |_, window, _| window.remove_window());
     }
     crate::capture::stop(label);
