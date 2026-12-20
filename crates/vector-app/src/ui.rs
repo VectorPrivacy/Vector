@@ -3287,19 +3287,7 @@ impl VectorApp {
                         self.store.borrow_mut().ensure_dm(npub);
                         self.open_chat(npub.to_string().into(), window, cx);
                     }
-                    ["settings", rest @ ..] => {
-                        let cats = crate::settings::categories(&crate::settings::Offers {
-                            voice: self.live || std::env::var_os("VECTOR_TRANSCRIPT").is_some(),
-                            routing: true,
-                            updates: crate::settings::UPDATES,
-                        });
-                        let cat = rest
-                            .first()
-                            .and_then(|id| cats.iter().find(|c| c.id == *id))
-                            .map(|c| c.id)
-                            .unwrap_or("appearance");
-                        self.open_settings(cat, window, cx);
-                    }
+                    ["settings", rest @ ..] => self.open_settings_path(&rest.join("/"), window, cx),
                     ["requests"] => {
                         self.leave_panes(cx);
                         self.requests_tab = true;
