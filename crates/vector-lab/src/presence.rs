@@ -10,6 +10,10 @@ use vector_sdk::*;
 
 /// A change seen within this long passes; the plan's target is well under a second.
 const LIVE_MS: u64 = 2_000;
+/// A settings change (status, status line) is held for the settle window before it goes out.
+const SETTLED_MS: u64 = 3_000 + LIVE_MS;
+/// The status line `a` sets: it travels sealed, inside presence.
+const STATUS: &str = "brb, testing the lab";
 
 pub async fn run(role: &str, lab: Lab) {
     match role {
@@ -77,6 +81,12 @@ async fn publisher(lab: Lab) {
         lab.wait(&format!("seen-{name}-b"), 60).await;
         lab.wait(&format!("seen-{name}-c"), 60).await;
     }
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let set = bot.set_status(STATUS).await;
+    checks.check("set a status line", set.is_ok(), crate::outcome(&set));
+    lab.put("at-status", &now_ms().to_string());
+    lab.wait("seen-status-b", 60).await;
+    lab.wait("seen-status-c", 60).await;
 
     let blocked = bot.block(&b).await;
     checks.check("block b", blocked.is_ok(), crate::outcome(&blocked));
@@ -106,18 +116,23 @@ async fn viewer(who: &str, lab: Lab) {
     lab.put(&format!("seen-online-{who}"), "1");
 
     type Probe = fn(&PresenceView) -> bool;
-    let probes: [(&str, Probe); 3] = [
-        ("dnd", |v| v.st == Some(St::Dnd)),
-        ("playing", |v| v.act.iter().any(|a| matches!(a, Activity::Playing { name, party: Some([2, 4]), .. } if name == "Chess"))),
-        ("online", |v| v.st == Some(St::Online)),
+    let probes: [(&str, Probe, u64); 3] = [
+        ("dnd", |v| v.st == Some(St::Dnd), SETTLED_MS),
+        ("playing", |v| v.act.iter().any(|a| matches!(a, Activity::Playing { name, party: Some([2, 4]), .. } if name == "Chess")), LIVE_MS),
+        ("online", |v| v.st == Some(St::Online), SETTLED_MS),
     ];
-    for (name, probe) in probes {
+    for (name, probe, within) in probes {
         let at: u64 = lab.wait(&format!("at-{name}"), 120).await.and_then(|s| s.parse().ok()).unwrap_or_else(now_ms);
         let seen = sees(&bot, &a, 30, probe).await;
         let lag = seen.map(|t| t.saturating_sub(at));
-        checks.check(&format!("{name} reaches {who} live"), lag.is_some_and(|l| l <= LIVE_MS), format!("{lag:?} ms"));
+        checks.check(&format!("{name} reaches {who} live"), lag.is_some_and(|l| l <= within), format!("{lag:?} ms"));
         lab.put(&format!("seen-{name}-{who}"), "1");
     }
+    let at: u64 = lab.wait("at-status", 120).await.and_then(|s| s.parse().ok()).unwrap_or_else(now_ms);
+    let seen = sees(&bot, &a, 30, |v| v.text.as_deref() == Some(STATUS)).await;
+    let lag = seen.map(|t| t.saturating_sub(at));
+    checks.check(&format!("the status line reaches {who} live"), lag.is_some_and(|l| l <= SETTLED_MS), format!("{lag:?} ms"));
+    lab.put(&format!("seen-status-{who}"), "1");
 
     // The block: b loses a; c follows a onto its new key.
     let at: u64 = lab.wait("at-block", 200).await.and_then(|s| s.parse().ok()).unwrap_or_else(now_ms);
