@@ -1886,7 +1886,7 @@ pub fn decode_gif_veil(bytes: &[u8], side: u32) -> Option<RenderImage> {
 }
 
 /// Edge-clamped separable box blur; three passes approximate a Gaussian.
-pub(crate) fn box_blur(mut img: image::RgbaImage, radius: u32, passes: u32) -> image::RgbaImage {
+fn box_blur(mut img: image::RgbaImage, radius: u32, passes: u32) -> image::RgbaImage {
     let (w, h) = (img.width() as usize, img.height() as usize);
     if w == 0 || h == 0 {
         return img;

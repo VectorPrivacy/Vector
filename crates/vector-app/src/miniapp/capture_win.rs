@@ -35,8 +35,8 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOTOWNER, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowDisplayAffinity, IsIconic, IsWindow, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
-    WDA_NONE, WINDOW_DISPLAY_AFFINITY,
+    GA_ROOTOWNER, GetAncestor, GetClientRect, GetForegroundWindow, IsIconic, IsWindow, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE,
 };
 use windows::core::{HSTRING, IInspectable, Interface, Ref};
 
@@ -55,8 +55,42 @@ pub enum Source {
 pub struct Capture {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
-    overlay: isize,
+    _excluded: Option<Excluded>,
     pub source: Source,
+}
+
+/// The overlay kept out of screen captures while any of these lives for it.
+pub struct Excluded(isize);
+
+static EXCLUDED: std::sync::Mutex<Vec<(isize, u32)>> = std::sync::Mutex::new(Vec::new());
+
+impl Excluded {
+    pub fn new(overlay: isize) -> Excluded {
+        let mut e = EXCLUDED.lock().unwrap_or_else(|e| e.into_inner());
+        match e.iter_mut().find(|(w, _)| *w == overlay) {
+            Some((_, n)) => *n += 1,
+            None => {
+                e.push((overlay, 1));
+                // SAFETY: the overlay is this process's own window.
+                let _ = unsafe { SetWindowDisplayAffinity(HWND(overlay as *mut _), WDA_EXCLUDEFROMCAPTURE) };
+            }
+        }
+        Excluded(overlay)
+    }
+}
+
+impl Drop for Excluded {
+    fn drop(&mut self) {
+        let mut e = EXCLUDED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = e.iter().position(|(w, _)| *w == self.0) {
+            e[i].1 -= 1;
+            if e[i].1 == 0 {
+                e.swap_remove(i);
+                // SAFETY: this process's window, or one already gone, which the call reports.
+                let _ = unsafe { SetWindowDisplayAffinity(HWND(self.0 as *mut _), WDA_NONE) };
+            }
+        }
+    }
 }
 
 impl Drop for Capture {
@@ -64,10 +98,6 @@ impl Drop for Capture {
         self.stop.store(true, Ordering::Release);
         if let Some(t) = self.thread.take() {
             t.thread().unpark();
-        }
-        if self.source == Source::Screen {
-            // SAFETY: this process's window, or one already gone, which the call reports.
-            let _ = unsafe { SetWindowDisplayAffinity(HWND(self.overlay as *mut _), WDA_NONE) };
         }
     }
 }
@@ -80,10 +110,7 @@ pub fn start(page: isize, overlay: isize, replay: Arc<Replay>) -> Option<Capture
         _ if borderless_window_capture() => Source::Window,
         _ => Source::Screen,
     };
-    if source == Source::Screen {
-        // SAFETY: the overlay is this process's own window.
-        let _ = unsafe { SetWindowDisplayAffinity(HWND(overlay as *mut _), WDA_EXCLUDEFROMCAPTURE) };
-    }
+    let excluded = (source == Source::Screen).then(|| Excluded::new(overlay));
     let stop = Arc::new(AtomicBool::new(false));
     let thread = std::thread::Builder::new()
         .name("vector-game-capture".into())
@@ -104,7 +131,7 @@ pub fn start(page: isize, overlay: isize, replay: Arc<Replay>) -> Option<Capture
         })
         .ok()?;
     log::info!("instant replay captures the game's {}", if source == Source::Window { "window" } else { "screen area" });
-    Some(Capture { stop, thread: Some(thread), overlay, source })
+    Some(Capture { stop, thread: Some(thread), _excluded: excluded, source })
 }
 
 /// Whether this Windows lets one window be captured without the yellow border.
@@ -344,6 +371,11 @@ struct Readback {
 impl Readback {
     /// Queues the copy of `b` out of `src`; [`Self::read`] waits for it.
     unsafe fn copy(&mut self, dev: &ID3D11Device, ctx: &ID3D11DeviceContext, src: &ID3D11Texture2D, b: D3D11_BOX) -> bool {
+        unsafe { self.copy_level(dev, ctx, src, 0, b) }
+    }
+
+    /// [`Self::copy`] out of mip `level` of `src`.
+    unsafe fn copy_level(&mut self, dev: &ID3D11Device, ctx: &ID3D11DeviceContext, src: &ID3D11Texture2D, level: u32, b: D3D11_BOX) -> bool {
         unsafe {
             let mut desc = D3D11_TEXTURE2D_DESC::default();
             src.GetDesc(&mut desc);
@@ -372,7 +404,7 @@ impl Readback {
                 self.size = (w, h);
             }
             let Some(st) = &self.staging else { return false };
-            ctx.CopySubresourceRegion(st, 0, 0, 0, 0, src, 0, Some(&b));
+            ctx.CopySubresourceRegion(st, 0, 0, 0, 0, src, level, Some(&b));
             true
         }
     }
@@ -539,23 +571,15 @@ impl Duplication {
 
 /// One picture of game window `page`'s client area as tight BGRA rows, with `overlay` kept out.
 pub fn grab(page: isize, overlay: isize) -> Option<(Vec<u8>, usize, usize)> {
-    let (hwnd, ov) = (HWND(page as *mut _), HWND(overlay as *mut _));
+    let hwnd = HWND(page as *mut _);
     let area = client(hwnd)?;
-    let mut was = 0u32;
-    // SAFETY: the overlay is this process's own window; its affinity is put back below.
-    unsafe {
-        let _ = GetWindowDisplayAffinity(ov, &mut was);
-        let _ = SetWindowDisplayAffinity(ov, WDA_EXCLUDEFROMCAPTURE);
-    }
+    let _excluded = Excluded::new(overlay);
     // SAFETY: balanced below on this thread.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
     let shot = duplicated(hwnd, area).or_else(|| gdi(area));
-    // SAFETY: as above.
-    unsafe {
-        if com {
-            CoUninitialize();
-        }
-        let _ = SetWindowDisplayAffinity(ov, WINDOW_DISPLAY_AFFINITY(was));
+    if com {
+        // SAFETY: balances the initialisation above.
+        unsafe { CoUninitialize() };
     }
     shot
 }
@@ -702,6 +726,102 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
             if copied && let Some((bgra, w, h)) = read.read(&d.ctx, replay) {
                 replay.push_bgra(bgra, w, h, w * 4);
             }
+        }
+    }
+}
+
+/// The game's area of its screen, shrunk on the graphics card for the overlay's backdrop: one
+/// duplication kept open, the area copied into a mipmapped picture, and only the small level the
+/// blur needs read out.
+pub struct Peek {
+    page: HWND,
+    dup: Option<Duplication>,
+    mips: Option<(ID3D11Texture2D, ID3D11ShaderResourceView, (u32, u32), u32)>,
+    read: Readback,
+    _excluded: Excluded,
+}
+
+impl Peek {
+    pub fn new(page: isize, overlay: isize) -> Peek {
+        Peek { page: HWND(page as *mut _), dup: None, mips: None, read: Readback::default(), _excluded: Excluded::new(overlay) }
+    }
+
+    /// Whether the screen is being duplicated, so [`Self::next`] will have pictures.
+    pub fn duplicating(&self) -> bool {
+        self.dup.is_some()
+    }
+
+    /// The newest picture of the game, shrunk by up to `shrink` (rounded down to a power of two),
+    /// as tight BGRA rows. `None` while the screen shows nothing new or can't be duplicated.
+    pub fn next(&mut self, shrink: u32, wait_ms: u32) -> Option<(Vec<u8>, usize, usize)> {
+        // SAFETY: the duplication, its device and the textures are this Peek's; the frame is released before returning.
+        unsafe {
+            let monitor = MonitorFromWindow(self.page, MONITOR_DEFAULTTONEAREST);
+            if self.dup.as_ref().is_none_or(|d| d.monitor != monitor) {
+                self.dup = Duplication::open(monitor);
+                self.mips = None;
+                self.read = Readback::default();
+            }
+            let (origin, size) = self.dup.as_ref().map(|d| (d.origin, d.size))?;
+            let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
+            let mut res: Option<IDXGIResource> = None;
+            match self.dup.as_ref()?.dup.AcquireNextFrame(wait_ms, &mut info, &mut res) {
+                Ok(()) => {}
+                Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return None,
+                Err(_) => {
+                    self.dup = None;
+                    return None;
+                }
+            }
+            let tex = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok());
+            let level = match (tex, client(self.page).and_then(|c| crop(c, origin, size))) {
+                (Some(tex), Some(b)) if info.LastPresentTime != 0 => self.shrink(&tex, b, shrink),
+                _ => None,
+            };
+            drop(res);
+            let d = self.dup.as_ref()?;
+            let _ = d.dup.ReleaseFrame();
+            level?;
+            self.read.read_into(&d.ctx, |n| vec![0; n])
+        }
+    }
+
+    /// Copies box `b` of `src` into the mip chain, makes its levels and queues the read of the
+    /// one about `shrink` times smaller.
+    unsafe fn shrink(&mut self, src: &ID3D11Texture2D, b: D3D11_BOX, shrink: u32) -> Option<()> {
+        unsafe {
+            let d = self.dup.as_ref()?;
+            let size = (b.right - b.left, b.bottom - b.top);
+            if self.mips.as_ref().is_none_or(|m| m.2 != size) {
+                let mut desc = D3D11_TEXTURE2D_DESC::default();
+                src.GetDesc(&mut desc);
+                let levels = 32 - size.0.min(size.1).leading_zeros();
+                let want = D3D11_TEXTURE2D_DESC {
+                    Width: size.0,
+                    Height: size.1,
+                    MipLevels: levels,
+                    ArraySize: 1,
+                    Format: desc.Format,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+                    CPUAccessFlags: 0,
+                    MiscFlags: D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32,
+                };
+                let mut t = None;
+                d.dev.CreateTexture2D(&want, None, Some(&mut t)).ok()?;
+                let t = t?;
+                let mut v = None;
+                d.dev.CreateShaderResourceView(&t, None, Some(&mut v)).ok()?;
+                self.mips = Some((t, v?, size, levels));
+            }
+            let (t, v, _, levels) = self.mips.as_ref()?;
+            d.ctx.CopySubresourceRegion(t, 0, 0, 0, 0, src, 0, Some(&b));
+            d.ctx.GenerateMips(v);
+            let level = (31 - shrink.max(1).leading_zeros()).min(levels - 1);
+            let (w, h) = ((size.0 >> level).max(1), (size.1 >> level).max(1));
+            let whole = D3D11_BOX { left: 0, top: 0, front: 0, right: w, bottom: h, back: 1 };
+            self.read.copy_level(&d.dev, &d.ctx, t, level, whole).then_some(())
         }
     }
 }

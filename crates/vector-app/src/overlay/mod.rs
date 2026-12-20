@@ -660,8 +660,10 @@ impl Overlay {
     }
 
     /// The softened game drawn under the open overlay, for a host that blurs nothing itself.
-    pub fn set_backdrop_pic(&mut self, pic: Option<std::sync::Arc<gpui::RenderImage>>, cx: &mut Context<Self>) {
-        self.backdrop_pic = pic;
+    pub fn set_backdrop_pic(&mut self, pic: Option<std::sync::Arc<gpui::RenderImage>>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(old) = std::mem::replace(&mut self.backdrop_pic, pic) {
+            let _ = window.drop_image(old);
+        }
         cx.notify();
     }
 
