@@ -1,5 +1,5 @@
 //! What stays over the game: the call roster, toasts and a pinned chat, each in its spot; the
-//! first-run hint; and Edit layout, where those are placed.
+//! summon-key hint; and Edit layout, where those are placed.
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use super::{Act, OnAct, Overlay, TOASTS_SHOWN, Tab, Tier, ToastKind, ease, glass
 use crate::t;
 use crate::theme::*;
 
-/// When the first-run hint shows, and for how long.
+/// When the summon-key hint shows, and for how long.
 const HINT_AT: f32 = 1.2;
 const HINT_FOR: f32 = 8.;
 const TOAST_W: f32 = 320.;

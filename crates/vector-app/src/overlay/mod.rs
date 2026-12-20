@@ -588,7 +588,6 @@ impl Overlay {
         }
         let me = cx.entity().downgrade();
         LIVE.with(|l| l.borrow_mut().push(me));
-        let first = !saved().borrow().hinted;
         Overlay {
             chat: Some(game.chat_id.clone()).filter(|c| !c.is_empty() && c != "solo"),
             space: String::new(),
@@ -625,7 +624,7 @@ impl Overlay {
             emoji_open: false,
             compose: compose::Compose::default(),
             toasts: Vec::new(),
-            hint: first.then(Instant::now),
+            hint: Some(Instant::now()),
             invited: HashSet::new(),
             public,
             focus: cx.focus_handle(),
@@ -727,9 +726,6 @@ impl Overlay {
         }
         if open && self.hint.is_some() {
             self.hint = None;
-            let saved = saved();
-            saved.borrow_mut().hinted = true;
-            saved.borrow().save();
         }
         if open {
             // The shortcut a message notice offers opens straight onto its chat.

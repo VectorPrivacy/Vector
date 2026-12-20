@@ -400,9 +400,6 @@ pub struct Saved {
     /// Layouts made for one game, by its app id.
     #[serde(default)]
     pub games: HashMap<String, Layout>,
-    /// The first-game hint has been used, or seen enough.
-    #[serde(default)]
-    pub hinted: bool,
     #[serde(default)]
     pub replay: Replay,
     /// The summon shortcut as a physical key: `shift+Backquote` (W3C `code` names).
