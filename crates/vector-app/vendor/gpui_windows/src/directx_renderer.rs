@@ -1734,8 +1734,6 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     }
 }
 
-/// Takes the source alpha out of the target's color and alpha alike, adding nothing: a hole a
-/// compositor picture below the window shows through.
 /// Overwrites the target with the source, alpha too: a glitch's hole writes alpha 0.
 fn create_blend_state_for_glitch(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     let mut desc = D3D11_BLEND_DESC::default();
@@ -1748,6 +1746,8 @@ fn create_blend_state_for_glitch(device: &ID3D11Device) -> Result<ID3D11BlendSta
     }
 }
 
+/// Takes the source alpha out of the target's color and alpha alike, adding nothing: a hole a
+/// compositor picture below the window shows through.
 fn create_blend_state_for_hole(device: &ID3D11Device) -> Result<ID3D11BlendState> {
     let mut desc = D3D11_BLEND_DESC::default();
     desc.RenderTarget[0].BlendEnable = true.into();

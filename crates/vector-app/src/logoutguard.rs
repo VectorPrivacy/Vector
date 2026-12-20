@@ -272,7 +272,7 @@ fn paint_ring(bounds: Bounds<Pixels>, fill: f32, window: &mut Window) {
 }
 
 /// Renderers that tear the frame itself (the rest paint a lookalike over it).
-const NATIVE: bool = cfg!(any(target_os = "linux", target_os = "android", target_os = "macos", target_arch = "wasm32"));
+const NATIVE: bool = cfg!(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "windows", target_arch = "wasm32"));
 
 /// A small seeded generator: the same seed paints the same frame, so the mess holds still for a
 /// moment between flickers.
