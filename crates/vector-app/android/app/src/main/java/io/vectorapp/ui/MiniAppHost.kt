@@ -60,6 +60,15 @@ object MiniAppHost {
     private val PLAYER_FRAMES = setOf("www.youtube-nocookie.com", "w.soundcloud.com")
 
     private val main = Handler(Looper.getMainLooper())
+
+    /** Opens a WebView on the main thread; a device with no WebView installed or enabled refuses it. */
+    private fun post(block: () -> Unit) = main.post {
+        try {
+            block()
+        } catch (e: android.util.AndroidRuntimeException) {
+            Log.w("vector", "No WebView: ${e.message}")
+        }
+    }
     private var activity = WeakReference<MainActivity>(null)
 
     private class Page(
@@ -120,13 +129,17 @@ object MiniAppHost {
         this.activity = WeakReference(activity)
         activity.onBackPressedDispatcher.addCallback(activity, back)
         // A Mini App's service worker fetches past the page's client: held to the same rules.
-        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
-            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                val p = page ?: return blocked()
-                if (p.host == null) return null
-                return intercept(p, request)
-            }
-        })
+        try {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    val p = page ?: return blocked()
+                    if (p.host == null) return null
+                    return intercept(p, request)
+                }
+            })
+        } catch (e: android.util.AndroidRuntimeException) {
+            Log.w("vector", "No WebView: ${e.message}")
+        }
     }
 
     fun paused(paused: Boolean) { main.post {
@@ -151,7 +164,7 @@ object MiniAppHost {
         return true
     }
 
-    @JvmStatic fun open(label: String, host: String, url: String, init: String, farewell: String, title: String) { main.post {
+    @JvmStatic fun open(label: String, host: String, url: String, init: String, farewell: String, title: String) { post {
         val act = activity.get()
         if (act == null) {
             nativeClosed(label)
@@ -176,7 +189,7 @@ object MiniAppHost {
         }
     } }
 
-    @JvmStatic fun player(url: String, title: String, shim: String, ratio: String) { main.post {
+    @JvmStatic fun player(url: String, title: String, shim: String, ratio: String) { post {
         val act = activity.get() ?: return@post
         val current = page
         if (current != null && current.label == PLAYER) {
@@ -210,7 +223,7 @@ object MiniAppHost {
         web.loadUrl(url)
     } }
 
-    @JvmStatic fun headless(label: String, url: String, shim: String) { main.post {
+    @JvmStatic fun headless(label: String, url: String, shim: String) { post {
         val act = activity.get() ?: return@post
         headless?.takeIf { it.first == label }?.let {
             it.second.loadUrl(url)
@@ -251,7 +264,7 @@ object MiniAppHost {
         web.loadUrl(url)
     } }
 
-    @JvmStatic fun inline(url: String, shim: String) { main.post {
+    @JvmStatic fun inline(url: String, shim: String) { post {
         val act = activity.get() ?: return@post
         inline?.let {
             it.second.loadUrl(url)
