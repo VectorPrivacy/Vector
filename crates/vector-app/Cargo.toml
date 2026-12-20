@@ -439,7 +439,8 @@ gpui_linux = { path = "vendor/gpui_linux" }
 gpui_macos = { path = "vendor/gpui_macos" }
 # gpui_apple at the same rev: an element's own box-shadow stays outside its box, as in CSS.
 gpui_apple = { path = "vendor/gpui_apple" }
-# gpui_windows at the same rev: the open dialog takes file-type filters.
+# gpui_windows at the same rev: the open dialog takes file-type filters, and glyphs are
+# rasterised unhinted with the x-height snapped to whole pixels.
 gpui_windows = { path = "vendor/gpui_windows" }
 # gpui_wgpu at the same rev, bringing up one GPU API (Vulkan, else GL) instead of both, and finding
 # Android's system fonts.

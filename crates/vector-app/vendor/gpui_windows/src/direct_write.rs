@@ -677,33 +677,24 @@ impl DirectWriteState {
         f(&glyph_run, baseline_origin)
     }
 
-    fn rendering_mode(
-        &self,
-        params: &RenderGlyphParams,
-    ) -> Result<(DWRITE_RENDERING_MODE1, DWRITE_GRID_FIT_MODE)> {
+    /// Scales glyphs vertically so the x-height ends on a whole pixel. Grid fitting is off: it
+    /// rounds each edge alone, which can close small gaps such as the one under an "i" dot.
+    fn x_height_snap(&self, params: &RenderGlyphParams) -> DWRITE_MATRIX {
         let font = &self.fonts[params.font_id.0];
-        let mut rendering_mode = DWRITE_RENDERING_MODE1::default();
-        let mut grid_fit_mode = DWRITE_GRID_FIT_MODE::default();
-        unsafe {
-            font.font_face.GetRecommendedRenderingMode(
-                params.font_size.as_f32() * params.scale_factor,
-                96.0,
-                96.0,
-                None,
-                false,
-                DWRITE_OUTLINE_THRESHOLD_ANTIALIASED,
-                DWRITE_MEASURING_MODE_NATURAL,
-                None,
-                &mut rendering_mode,
-                &mut grid_fit_mode,
-            )?;
+        let mut metrics = DWRITE_FONT_METRICS1::default();
+        unsafe { font.font_face.GetMetrics(&mut metrics) };
+        let x_height = params.font_size.as_f32() * params.scale_factor
+            * f32::from(metrics.Base.xHeight)
+            / f32::from(metrics.Base.designUnitsPerEm);
+        let snapped = x_height.round();
+        DWRITE_MATRIX {
+            m11: 1.0,
+            m12: 0.0,
+            m21: 0.0,
+            m22: if snapped >= 1.0 { snapped / x_height } else { 1.0 },
+            dx: 0.0,
+            dy: 0.0,
         }
-        // We rasterize into bitmaps, which outline rendering can't produce.
-        let rendering_mode = match rendering_mode {
-            DWRITE_RENDERING_MODE1_OUTLINE => DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
-            mode => mode,
-        };
-        Ok((rendering_mode, grid_fit_mode))
     }
 
     fn glyph_analysis(
@@ -711,7 +702,7 @@ impl DirectWriteState {
         components: &DirectWriteComponents,
         params: &RenderGlyphParams,
     ) -> Result<IDWriteGlyphRunAnalysis> {
-        let (rendering_mode, grid_fit_mode) = self.rendering_mode(params)?;
+        let transform = self.x_height_snap(params);
         let antialias_mode = if params.subpixel_rendering {
             DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE
         } else {
@@ -720,10 +711,10 @@ impl DirectWriteState {
         self.with_glyph_run(params, |glyph_run, origin| unsafe {
             Ok(components.factory.CreateGlyphRunAnalysis(
                 glyph_run,
-                None,
-                rendering_mode,
+                Some(&transform),
+                DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
                 DWRITE_MEASURING_MODE_NATURAL,
-                grid_fit_mode,
+                DWRITE_GRID_FIT_MODE_DISABLED,
                 antialias_mode,
                 origin.X,
                 origin.Y,
@@ -736,7 +727,6 @@ impl DirectWriteState {
         components: &DirectWriteComponents,
         params: &RenderGlyphParams,
     ) -> Result<Vec<ColorLayer>> {
-        let (rendering_mode, grid_fit_mode) = self.rendering_mode(params)?;
         self.with_glyph_run(params, |glyph_run, origin| {
             // todo: support formats other than COLR
             let color_runs = match unsafe {
@@ -766,9 +756,9 @@ impl DirectWriteState {
                     components.factory.CreateGlyphRunAnalysis(
                         &color_run.Base.glyphRun,
                         None,
-                        rendering_mode,
+                        DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
                         DWRITE_MEASURING_MODE_NATURAL,
-                        grid_fit_mode,
+                        DWRITE_GRID_FIT_MODE_DISABLED,
                         DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
                         color_run.Base.baselineOriginX,
                         color_run.Base.baselineOriginY,
