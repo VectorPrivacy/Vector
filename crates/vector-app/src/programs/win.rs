@@ -150,6 +150,10 @@ fn seen(now: Vec<Found>, cx: &mut App) {
             Some(_) => {}
         }
     }
+    // The Library marks what is running.
+    if let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) {
+        app.update(cx, |_, cx| cx.notify());
+    }
 }
 
 /// Every program's largest plain window, among the top-level windows on screen.

@@ -208,3 +208,15 @@ store-steam-activity-shown = Shown as Playing. Click to keep this game private
 store-steam-activity-hidden = Kept private. Click to show it as Playing
 # In place of Play while that Steam game is running.
 store-steam-playing = Playing
+# Library filter chip, and the label under a program in the Library: a game outside Vector, picked by its .exe, that the in-game overlay goes over.
+store-filter-programs = Programs
+# The Library's last row, and the title of its file picker.
+store-add-program = Add Program
+# Under Add Program.
+store-add-program-hint = Pick a game's .exe to use the overlay over it
+# Tooltip on the bin beside a program in the Library.
+store-program-remove = Remove from Library
+# A toast: the program picked isn't a Windows program, or is Vector itself.
+store-program-not-exe = That isn't a program Vector can go over
+# A toast: Play couldn't start the program.
+store-program-failed = Couldn't start that program

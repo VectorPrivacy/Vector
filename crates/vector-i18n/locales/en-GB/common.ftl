@@ -126,6 +126,8 @@ community-unnamed = Community
 picker-filter-images = Images
 picker-filter-image = Image
 picker-filter-audio = Audio Files
+# The file type the Library's Add Program picker offers: Windows programs (.exe).
+picker-filter-program = Programs
 picker-filter-files = Files
 
 ## A long dropdown's search

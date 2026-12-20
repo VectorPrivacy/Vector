@@ -46,6 +46,7 @@ pub enum LibFilter {
     All,
     Vector,
     Steam,
+    Programs,
 }
 
 impl LibFilter {
@@ -54,6 +55,7 @@ impl LibFilter {
             LibFilter::All => "all",
             LibFilter::Vector => "vector",
             LibFilter::Steam => "steam",
+            LibFilter::Programs => "programs",
         }
     }
 
@@ -61,6 +63,7 @@ impl LibFilter {
         match k {
             "vector" => LibFilter::Vector,
             "steam" => LibFilter::Steam,
+            "programs" => LibFilter::Programs,
             _ => LibFilter::All,
         }
     }
@@ -150,6 +153,8 @@ pub struct Nexus {
     /// Steam games whose activity stays private, by AppID.
     pub steam_private: std::collections::HashSet<u32>,
     pub lib_filter: LibFilter,
+    /// Programs picked on this computer for the overlay.
+    pub programs: Vec<crate::programs::Program>,
 }
 
 pub enum Act {
@@ -180,6 +185,10 @@ pub enum Act {
     SteamPlay(u32),
     /// Share (true) or hide a Steam game's activity.
     SteamShare(u32, bool),
+    /// Pick an executable for the overlay to go over.
+    AddProgram,
+    RemoveProgram(String),
+    PlayProgram(String),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -437,6 +446,7 @@ impl Nexus {
             steam: Vec::new(),
             steam_private: Default::default(),
             lib_filter: crate::backend::device::get("nexus_lib_filter").map(|k| LibFilter::from_key(&k)).unwrap_or(LibFilter::All),
+            programs: crate::programs::list(),
         }
     }
 
@@ -448,8 +458,12 @@ impl Nexus {
 
     /// The filter in force: none while only one kind of game is installed.
     fn lib_kind(&self) -> LibFilter {
-        let vector = self.apps.iter().any(is_installed);
-        if vector && self.steam_games().next().is_some() { self.lib_filter } else { LibFilter::All }
+        if self.lib_kinds() > 1 { self.lib_filter } else { LibFilter::All }
+    }
+
+    /// How many kinds of game the Library holds; Programs always counts where they can be added.
+    fn lib_kinds(&self) -> usize {
+        usize::from(self.apps.iter().any(is_installed)) + usize::from(self.steam_games().next().is_some()) + usize::from(crate::programs::SUPPORTED)
     }
 
     /// Installed Steam apps the store calls games: soundtracks and software stay out.
@@ -458,7 +472,7 @@ impl Nexus {
     }
 
     fn library_count(&self) -> usize {
-        self.apps.iter().filter(|a| is_installed(a)).count() + self.steam_games().count()
+        self.apps.iter().filter(|a| is_installed(a)).count() + self.steam_games().count() + self.programs.len()
     }
 
     pub fn shows(&self, app: &MarketplaceApp) -> bool {
@@ -1147,16 +1161,94 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
     rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
 }
 
-/// All / Vector / Steam above the Library, shown only when both kinds are installed.
+/// All, then a chip for each kind of game the Library holds, shown once it holds more than one.
 fn lib_filters(n: &Nexus, on: &OnAct) -> AnyElement {
     let lit = |d: gpui::Stateful<gpui::Div>, on: bool| if on { d.bg(c(PRIMARY).opacity(0.16)).text_color(c(PRIMARY)) } else { d };
     let mut strip = div().flex().gap(px(8.)).mb(px(14.));
-    for (f, label) in [(LibFilter::All, t::store_filter_all()), (LibFilter::Vector, t::store_filter_vector()), (LibFilter::Steam, t::store_filter_steam())] {
+    let kinds = [
+        (LibFilter::All, t::store_filter_all(), true),
+        (LibFilter::Vector, t::store_filter_vector(), n.apps.iter().any(is_installed)),
+        (LibFilter::Steam, t::store_filter_steam(), n.steam_games().next().is_some()),
+        (LibFilter::Programs, t::store_filter_programs(), crate::programs::SUPPORTED),
+    ];
+    for (f, label, _) in kinds.into_iter().filter(|k| k.2) {
         strip = strip.child(
             lit(chip(SharedString::from(format!("nx-lib-{}", f.key())), label.into()), n.lib_filter == f).on_click(click(on, move || Act::LibFilter(f))),
         );
     }
     strip.into_any_element()
+}
+
+/// A program picked for the overlay: its name and where it lives, Play, and taking it off.
+fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct) -> AnyElement {
+    let key = p.label();
+    let (path, path2) = (p.path.clone(), p.path.clone());
+    let el = div()
+        .id(SharedString::from(format!("nx-prog-{key}")))
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .min_w_0()
+        .mx(px(-10.))
+        .p(px(10.))
+        .rounded(px(14.))
+        .hover(|d| d.bg(c(RAISE_2)))
+        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).bg(c(FILL)).flex().items_center().justify_center().child(glyph("device-desktop", 24., c(MUTE))))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().truncate().text_size(px(15.)).line_height(px(19.)).font_weight(FontWeight::MEDIUM).text_color(c(0xffffff)).child(p.name.clone()))
+                .child(div().mt(px(1.)).text_size(px(12.)).line_height(px(16.)).text_color(c(MUTE)).child(t::store_filter_programs()))
+                .child(div().mt(px(3.)).truncate().text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(p.path.clone())),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("nx-prog-remove-{key}")))
+                .size(px(32.))
+                .flex_shrink_0()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|d| d.bg(c(FILL_2)))
+                .child(glyph("switcher-trash", 16., c(DIM)))
+                .tip(t::store_program_remove())
+                .on_click(click(on, move || Act::RemoveProgram(path.clone()))),
+        )
+        .child(if running {
+            btn(SharedString::from(format!("nx-prog-playing-{key}")), t::store_steam_playing(), true).h(px(32.)).px(px(16.)).text_size(px(13.)).cursor_default()
+        } else {
+            btn(SharedString::from(format!("nx-prog-play-{key}")), t::store_play(), false).h(px(32.)).px(px(16.)).text_size(px(13.)).on_click(click(on, move || Act::PlayProgram(path2.clone())))
+        });
+    let delay = i.min(14) as f32 * 0.018;
+    rise(SharedString::from(format!("nx-rise-prog-{key}")), el, delay, 0.4, 8.)
+}
+
+/// The Library's last row on a computer that can hold programs: pick one.
+fn add_program_row(on: &OnAct) -> AnyElement {
+    div()
+        .id("nx-add-program")
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .min_w_0()
+        .mx(px(-10.))
+        .p(px(10.))
+        .rounded(px(14.))
+        .cursor_pointer()
+        .hover(|d| d.bg(c(RAISE_2)))
+        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).border_1().border_color(c(FILL_2)).flex().items_center().justify_center().child(glyph("plus-thin", 22., c(DIM))))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().text_size(px(15.)).line_height(px(19.)).font_weight(FontWeight::MEDIUM).text_color(c(0xffffff)).child(t::store_add_program()))
+                .child(div().mt(px(3.)).text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(t::store_add_program_hint())),
+        )
+        .on_click(click(on, || Act::AddProgram))
+        .into_any_element()
 }
 
 /// A Steam game in the Library: its art, Play through Steam, and whether it shows as Playing.
@@ -1762,7 +1854,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
         v
     } else {
         match &n.view {
-            View::Library if n.lib_kind() == LibFilter::Steam => Vec::new(),
+            View::Library if matches!(n.lib_kind(), LibFilter::Steam | LibFilter::Programs) => Vec::new(),
             View::Library => {
                 let mut v: Vec<_> = n.apps.iter().filter(|a| is_installed(a)).collect();
                 v.sort_by(|a, b| {
@@ -1818,15 +1910,22 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
     }
     let g = if n.device.touch && !n.device.keys { "touch" } else { "keyboard" };
     let library = matches!(n.view, View::Library);
-    let steam: Vec<&SteamApp> = if library && n.lib_kind() != LibFilter::Vector {
+    let steam: Vec<&SteamApp> = if library && matches!(n.lib_kind(), LibFilter::All | LibFilter::Steam) {
         n.steam_games().filter(|s| q.is_empty() || s.name.to_lowercase().contains(q)).collect()
     } else {
         Vec::new()
     };
-    if library && q.is_empty() && n.apps.iter().any(is_installed) && n.steam_games().next().is_some() {
+    let kind = n.lib_kind();
+    let programs: Vec<&crate::programs::Program> = if library && matches!(kind, LibFilter::All | LibFilter::Programs) {
+        n.programs.iter().filter(|p| q.is_empty() || p.name.to_lowercase().contains(q)).collect()
+    } else {
+        Vec::new()
+    };
+    let can_add = library && q.is_empty() && crate::programs::SUPPORTED && matches!(kind, LibFilter::All | LibFilter::Programs);
+    if library && q.is_empty() && n.lib_kinds() > 1 {
         out.push(lib_filters(n, on));
     }
-    if !steam.is_empty() {
+    if !steam.is_empty() || !programs.is_empty() {
         let mut items: Vec<AnyElement> = all
             .iter()
             .enumerate()
@@ -1840,6 +1939,12 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
             .collect();
         let base = items.len();
         items.extend(steam.iter().enumerate().map(|(i, s)| steam_row(n, s, base + i, on)));
+        let base = items.len();
+        let running = crate::programs::running();
+        items.extend(programs.iter().enumerate().map(|(i, p)| program_row(p, running.contains(&p.label()), base + i, on)));
+        if can_add {
+            items.push(add_program_row(on));
+        }
         out.push(rows(items, width));
     } else if !all.is_empty() {
         let items = all
@@ -1852,12 +1957,19 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
                 });
                 row(n, a, i, note, on, "list")
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let mut items = items;
+        if can_add {
+            items.push(add_program_row(on));
+        }
         out.push(rows(items, width));
     } else if !q.is_empty() && unfit == 0 {
         out.push(empty("search", t::store_no_results(q), t::store_no_results_hint(), None, on, false));
     } else if matches!(n.view, View::Library) && q.is_empty() {
         out.push(empty("grid", t::store_library_empty(), t::store_library_empty_hint(), Some((t::store_discover_apps(), Act::Show(View::Discover))), on, false));
+        if can_add {
+            out.push(rows(vec![add_program_row(on)], width));
+        }
     } else if matches!(n.view, View::Updates) && q.is_empty() {
         out.push(empty("check-circle", t::store_up_to_date(), t::store_up_to_date_hint(), None, on, false));
     } else {

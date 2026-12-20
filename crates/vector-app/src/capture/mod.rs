@@ -209,7 +209,7 @@ fn file_stem(game: &str) -> String {
 }
 
 /// A PNG at `path` from premultiplied BGRA rows `stride` bytes apart.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn write_png_bgra(path: &std::path::Path, bgra: &[u8], w: usize, h: usize, stride: usize) -> Result<(), String> {
     let mut rgba = Vec::with_capacity(w * h * 4);
     for y in 0..h {

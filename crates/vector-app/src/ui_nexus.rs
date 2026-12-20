@@ -93,6 +93,32 @@ impl VectorApp {
         .detach();
     }
 
+    /// The Library's Add Program: an executable picked here joins the programs the overlay goes over.
+    fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            filters: crate::pickers::program(),
+            prompt: Some(t::store_add_program()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Some(path) = rx.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next()) else { return };
+            let added = cx.background_executor().spawn(async move { crate::programs::add(&path) }).await;
+            this.update(cx, |this, cx| {
+                if added.is_none() {
+                    this.show_toast(&t::store_program_not_exe(), cx);
+                }
+                if let Some(n) = this.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn nexus_load(&mut self, view: Option<View>, cx: &mut Context<Self>) {
         self.nexus_steam(cx);
         let Some(n) = self.nexus.as_mut() else { return };
@@ -442,6 +468,22 @@ impl VectorApp {
                         }
                     });
                 });
+            }
+            Act::AddProgram => return self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                n.programs = crate::programs::list();
+            }
+            Act::PlayProgram(path) => {
+                let dir = std::path::Path::new(&path).parent().map(std::path::Path::to_path_buf);
+                let mut cmd = std::process::Command::new(&path);
+                if let Some(dir) = dir {
+                    cmd.current_dir(dir);
+                }
+                if let Err(e) = cmd.spawn() {
+                    log::warn!("program didn't start: {e}");
+                    self.show_toast(&t::store_program_failed(), cx);
+                }
             }
             Act::Perm(perm, on) => self.nexus_set_perm(perm, on, cx),
             Act::ResetPerms => {
