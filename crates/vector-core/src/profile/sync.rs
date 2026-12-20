@@ -483,7 +483,7 @@ fn metadata_view(content: &serde_json::Map<String, serde_json::Value>) -> Metada
     serde_json::from_value(serde_json::Value::Object(readable)).unwrap_or_default()
 }
 
-/// Fetch a profile's metadata and status from relays, update STATE, and
+/// Fetch a profile's metadata from relays, update STATE, and
 /// notify via EventEmitter + handler callback.
 ///
 /// Returns `true` if the fetch succeeded (even if nothing changed).
@@ -491,7 +491,7 @@ pub async fn load_profile(npub: String, handler: &dyn ProfileSyncHandler) -> boo
     load_profiles(vec![npub], handler).await.first().copied().unwrap_or(false)
 }
 
-/// [`load_profile`] for many at once: one REQ for every profile's metadata and status, so a
+/// [`load_profile`] for many at once: one REQ for every profile's metadata, so a
 /// screen of people costs a round trip, not one each. Whether each loaded, in the order given.
 pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler) -> Vec<bool> {
     let Some(client) = nostr_client() else { return vec![false; npubs.len()] };
@@ -500,7 +500,7 @@ pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler)
     if authors.is_empty() {
         return vec![false; npubs.len()];
     }
-    let filter = Filter::new().authors(authors).kinds([Kind::Metadata, Kind::from_u16(30315)]);
+    let filter = Filter::new().authors(authors).kind(Kind::Metadata);
     let fetched = client
         .fetch_events(filter)
         .timeout(crate::relay_request_timeout(Duration::from_secs(15)))
@@ -515,51 +515,19 @@ pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler)
             loaded.push(false);
             continue;
         };
-        let status = fetched.as_ref().ok().and_then(|evs| shown_status(evs.iter().filter(|e| e.pubkey == pk), crate::clock::now_secs()));
         let meta = match &fetched {
             Ok(_) => Ok(newest(&pk, Kind::Metadata).and_then(|e| Metadata::from_json(&e.content).ok())),
             Err(e) => Err(e.clone()),
         };
-        loaded.push(apply_fetched(npub, pk, status, meta, handler).await);
+        loaded.push(apply_fetched(npub, pk, meta, handler).await);
     }
     loaded
 }
 
-/// The NIP-38 status a profile shows: a live track (`music`) while one plays, else the person's
-/// own text (`general`), which a track ending must never erase. Other slots (a game lobby) never
-/// show as text.
-/// True beside the event when nothing should show: a track that ended with no text behind it.
-pub fn shown_status<'a>(events: impl Iterator<Item = &'a Event>, now_secs: u64) -> Option<(Event, bool)> {
-    let mut general: Option<&Event> = None;
-    let mut music: Option<&Event> = None;
-    for e in events.filter(|e| e.kind == Kind::from_u16(30315)) {
-        let held = match e.tags.identifier().as_deref() {
-            Some("general") | None => &mut general,
-            Some("music") => &mut music,
-            _ => continue,
-        };
-        if held.is_none_or(|h| e.created_at > h.created_at) {
-            *held = Some(e);
-        }
-    }
-    let live = |e: &&Event| {
-        !e.content.trim().is_empty()
-            && e.tags.expiration().is_none_or(|t| t.as_secs() > now_secs)
-    };
-    if let Some(m) = music.filter(live) {
-        return Some((m.clone(), false));
-    }
-    if let Some(g) = general {
-        return Some((g.clone(), false));
-    }
-    music.map(|m| (m.clone(), true))
-}
-
-/// Folds one profile's fetched status and metadata into STATE, the DB and the UI.
+/// Folds one profile's fetched metadata into STATE, the DB and the UI.
 async fn apply_fetched(
     npub: String,
     profile_pubkey: PublicKey,
-    status: Option<(Event, bool)>,
     fetch_result: Result<Option<Metadata>, String>,
     handler: &dyn ProfileSyncHandler,
 ) -> bool {
@@ -568,37 +536,12 @@ async fn apply_fetched(
         None => return false,
     };
 
-    // Grab old status (or create profile if missing)
-    let (old_status_title, old_status_purpose, old_status_url): (String, String, String);
-    let old_status_emoji_tags: Vec<crate::types::EmojiTag>;
     {
         let mut state = STATE.lock().await;
-        match state.get_profile(&npub) {
-            Some(p) => {
-                old_status_title = p.status_title().to_string();
-                old_status_purpose = p.status_purpose().to_string();
-                old_status_url = p.status_url().to_string();
-                old_status_emoji_tags = p.status_emoji_tags();
-            }
-            None => {
-                state.insert_or_replace_profile(&npub, Profile::new());
-                old_status_title = String::new();
-                old_status_purpose = String::new();
-                old_status_url = String::new();
-                old_status_emoji_tags = Vec::new();
-            }
+        if state.get_profile(&npub).is_none() {
+            state.insert_or_replace_profile(&npub, Profile::new());
         }
     }
-
-    let (status_title, status_purpose, status_url, status_emoji_tags) = match status {
-        Some((status_event, blank)) => (
-            if blank { String::new() } else { clamp_status(status_event.content.clone()) },
-            status_event.tags.identifier().map(|d| d.to_string()).unwrap_or_else(|| "general".into()),
-            String::new(),
-            crate::types::EmojiTag::extract_from_tags(status_event.tags.iter()),
-        ),
-        None => (old_status_title, old_status_purpose, old_status_url, old_status_emoji_tags),
-    };
 
     if fetch_result.is_ok() {
         let _ = crate::db::profiles::mark_profile_checked(&npub, now_secs());
@@ -620,13 +563,6 @@ async fn apply_fetched(
                         };
                         profile.flags.set_mine(my_public_key == profile_pubkey);
 
-                        // Update status
-                        let status_changed = profile.status_title() != status_title.as_str()
-                            || profile.status_purpose() != status_purpose.as_str()
-                            || profile.status_url() != status_url.as_str()
-                            || profile.status_emoji_tags() != status_emoji_tags;
-                        profile.set_status(&status_title, &status_purpose, &status_url, &status_emoji_tags);
-
                         // Update metadata
                         let metadata_changed = profile.from_metadata(meta);
 
@@ -640,7 +576,7 @@ async fn apply_fetched(
                         let uncached = crate::requests::shielded()
                             && ((!profile.avatar().is_empty() && !profile.has_avatar_cached())
                                 || (!profile.banner().is_empty() && !profile.has_banner_cached()));
-                        (status_changed || metadata_changed || uncached,
+                        (metadata_changed || uncached,
                          profile.avatar().to_string(),
                          profile.banner().to_string())
                     };
@@ -906,15 +842,13 @@ pub async fn set_stream_consent(on: bool, handler: &dyn ProfileSyncHandler) -> R
 }
 
 // ============================================================================
-// update_status — publish status to relays
+// update_status — the custom status line, sealed into presence
 // ============================================================================
 
-/// Update the current user's status (kind 30315) and broadcast to relays.
-///
 /// Status length cap in Unicode scalar characters, enforced on BOTH sides:
-/// our own publishes and every stored inbound status. Characters, not bytes —
+/// our own publishes and every inbound status. Characters, not bytes —
 /// a byte cap would chop emoji-heavy statuses to a third of what text gets.
-pub const STATUS_MAX_CHARS: usize = 120;
+pub const STATUS_MAX_CHARS: usize = crate::presence::wire::STATUS_TEXT_CAP;
 
 /// Truncate a status to [`STATUS_MAX_CHARS`] on a character boundary.
 fn clamp_status(s: String) -> String {
@@ -925,64 +859,72 @@ fn clamp_status(s: String) -> String {
     }
 }
 
-/// Status is ephemeral — updated in STATE + frontend but not persisted to DB.
-/// (Re-fetched from relays on next `load_profile` call.)
+/// Set the current user's custom status line (empty clears it). It rides the sealed presence
+/// slots, so only the audiences that see this account's presence read it; nothing public.
 pub async fn update_status(status: String) -> bool {
-    let status = clamp_status(status);
-    let client = match nostr_client() {
-        Some(c) => c,
-        None => return false,
-    };
-
-    let my_public_key = match my_public_key() {
-        Some(pk) => pk,
-        None => return false,
-    };
-
-    // Build and sign kind 30315 status event. `:shortcode:`s from the user's
-    // equipped packs ride along as NIP-30 tags so other clients render them.
+    let status = clamp_status(status.trim().to_string());
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(&status);
-    let mut status_builder = EventBuilder::new(Kind::from_u16(30315), status.as_str())
-        .tag(Tag::custom("d", vec!["general"]))
-        .tag(Tag::custom("client", ["vector"]));
-    for et in &emoji_tags {
-        status_builder = status_builder.tag(Tag::custom("emoji", [et.shortcode.clone(), et.url.clone()]));
-    }
-
-    let Ok(event) = crate::sign_builder(status_builder).await else {
+    let edited = crate::presence::config::edit(|c| {
+        c.text = Some(status.clone());
+        c.text_emoji = emoji_tags.clone();
+    });
+    if let Err(e) = edited {
+        crate::log_warn!("[Status] {e}");
         return false;
+    }
+    crate::presence::status_text_changed();
+    true
+}
+
+/// Session-scoped: the public-status carry-over ran (or was found done) on this account.
+#[derive(Default)]
+struct PublicStatusRetired(std::sync::atomic::AtomicBool);
+
+const PUBLIC_STATUS_RETIRED_KEY: &str = "public_status_retired";
+
+/// Once per account: the public NIP-38 status this device last knew becomes the sealed status
+/// line (unless one is already set), and every public status held for others is dropped.
+pub async fn retire_public_statuses() {
+    let done = crate::db::current_session().scoped::<PublicStatusRetired, PublicStatusRetired>();
+    if done.0.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if !matches!(crate::db::settings::get_sql_setting(PUBLIC_STATUS_RETIRED_KEY.into()), Ok(None)) {
+        done.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    let Some(cfg) = crate::presence::config::load() else { return };
+    let mine = my_public_key().and_then(|pk| pk.to_bech32().ok());
+    let carried = {
+        let state = STATE.lock().await;
+        mine.as_deref().and_then(|n| state.get_profile(n)).and_then(|p| {
+            let general = matches!(p.status_purpose(), "" | "general");
+            (general && !p.status_title().trim().is_empty()).then(|| (p.status_title().trim().to_string(), p.status_emoji_tags()))
+        })
     };
-
-    match crate::inbox_relays::send_event_pool_first_ok(&client, &event).await {
-        Ok(_) => {
-            let mut state = STATE.lock().await;
-            let npub = match my_public_key.to_bech32() {
-                Ok(n) => n,
-                Err(_) => return false,
-            };
-            let id = match state.interner.lookup(&npub) {
-                Some(id) => id,
-                None => return false,
-            };
-            {
-                let profile = match state.get_profile_mut_by_id(id) {
-                    Some(p) => p,
-                    None => return false,
-                };
-                profile.set_status_title(&status);
-                profile.set_status_purpose("general");
-                profile.set_status_emoji_tags(&emoji_tags);
+    if cfg.text.is_none() {
+        let (text, tags) = carried.unwrap_or_default();
+        let edited = crate::presence::config::edit(|c| {
+            if c.text.is_none() {
+                c.text = Some(clamp_status(text));
+                c.text_emoji = tags;
             }
-
-            let slim = state.serialize_profile(id).unwrap();
-            // Persist NOW: without this the new status (and its emoji tags)
-            // survives a reboot only if a self-profile sync happens to run
-            // before the app closes.
-            let _ = crate::db::profiles::set_profile(&slim);
-            emit_event("profile_update", &slim);
-            true
+        });
+        if edited.is_err() {
+            return;
         }
-        Err(_) => false,
+        crate::presence::status_text_changed();
+    }
+    {
+        let mut state = STATE.lock().await;
+        for p in state.profiles.iter_mut() {
+            p.set_status("", "", "", &[]);
+        }
+    }
+    if crate::db::profiles::clear_statuses().is_ok()
+        && crate::db::settings::set_sql_setting(PUBLIC_STATUS_RETIRED_KEY.into(), "1".into()).is_ok()
+    {
+        done.0.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -1393,29 +1335,6 @@ mod status_clamp_tests {
         let clamped = clamp_status(format!("{emoji}overflow"));
         assert_eq!(clamped.chars().count(), STATUS_MAX_CHARS);
         assert_eq!(clamped, emoji, "truncation lands on a character boundary");
-    }
-    fn status(keys: &Keys, d: &str, text: &str, at: u64, exp: Option<u64>) -> Event {
-        let mut b = EventBuilder::new(Kind::from_u16(30315), text).tag(Tag::identifier(d)).custom_created_at(Timestamp::from_secs(at));
-        if let Some(e) = exp {
-            b = b.tag(Tag::expiration(Timestamp::from_secs(e)));
-        }
-        crate::event_ext::FinalizeOnClock::finalize_on_clock(b, keys).unwrap()
-    }
-
-    #[test]
-    fn own_text_comes_back_when_a_track_or_game_ends() {
-        let k = Keys::generate();
-        let text = status(&k, "general", "brb coffee", 100, None);
-        let playing = status(&k, "music", "Song – Band", 200, Some(1_000));
-        let cleared = status(&k, "music", "", 300, None);
-        let lobby = status(&k, "vector:lobby", "{\"public\":true}", 400, Some(5_000));
-        let shown = |evs: &[&Event], now| shown_status(evs.iter().copied(), now).map(|(e, blank)| if blank { String::new() } else { e.content });
-        assert_eq!(shown(&[&text, &playing], 500).as_deref(), Some("Song – Band"), "a live track shows");
-        assert_eq!(shown(&[&text, &playing], 2_000).as_deref(), Some("brb coffee"), "an expired track gives way");
-        assert_eq!(shown(&[&text, &playing, &cleared], 500).as_deref(), Some("brb coffee"), "a cleared track gives way");
-        assert_eq!(shown(&[&text, &lobby], 500).as_deref(), Some("brb coffee"), "a lobby never shows as text");
-        assert_eq!(shown(&[&playing], 2_000).as_deref(), Some(""), "a stale track never lingers");
-        assert_eq!(shown(&[&lobby], 500), None);
     }
 }
 

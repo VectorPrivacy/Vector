@@ -611,13 +611,15 @@ pub fn cover_ready(url: &str, path: &str) -> bool {
     })
 }
 
-/// Their text status is the public copy of the track the card already shows (NIP-38 `music`).
-pub fn status_mirrors_track(store: &Store, npub: &str, purpose: &str) -> bool {
-    purpose == "music"
-        && store
-            .presence
-            .get(npub)
-            .is_some_and(|v| v.st.is_some() && v.act.iter().any(|a| matches!(a, Activity::Listening { .. })))
+/// The status line a presence view carries, as a profile holds it.
+pub fn status_of_view(text: Option<&str>, emoji: &[[String; 2]]) -> Option<Box<vector_core::profile::Status>> {
+    let title = text.filter(|t| !t.trim().is_empty())?;
+    Some(Box::new(vector_core::profile::Status {
+        title: title.to_string(),
+        purpose: "general".into(),
+        url: String::new(),
+        emoji_tags: emoji.iter().map(|[shortcode, url]| vector_core::types::EmojiTag { shortcode: shortcode.clone(), url: url.clone() }).collect(),
+    }))
 }
 
 /// Where their track plays on its streaming service, and the service's name.
@@ -1163,7 +1165,7 @@ pub fn demo(store: &mut Store) {
             _ => Vec::new(),
         };
         let devices = vec![if i % 4 == 1 { "phone" } else { "desktop" }.to_string()];
-        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now) });
+        store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now), text: None, emoji: Vec::new() });
     }
 }
 

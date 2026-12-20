@@ -2159,7 +2159,7 @@ pub struct UiProfile {
     pub bot: bool,
     pub is_blocked: bool,
     pub stream_consent: bool,
-    status: Option<Box<vector_core::profile::Status>>,
+    pub(crate) status: Option<Box<vector_core::profile::Status>>,
 }
 
 /// The parts of a profile only its own screens show.

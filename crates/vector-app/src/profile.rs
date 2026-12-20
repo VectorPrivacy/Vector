@@ -488,9 +488,9 @@ pub fn pane(
     };
     let mine = p.mine;
     let name = store.name(&s.npub);
-    let status = if crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) { String::new() } else { status_title(p) };
+    let status = status_title(p);
     let (status_shown, status_tag) = crate::translation::offered(tr, crate::translation::Field::Status, &s.npub, &status, mine);
-    let status_text = if status.is_empty() && mine && !crate::presence::status_mirrors_track(store, &s.npub, &p.status().purpose) {
+    let status_text = if status.is_empty() && mine {
         t::profile_set_status().to_string()
     } else {
         status.clone()

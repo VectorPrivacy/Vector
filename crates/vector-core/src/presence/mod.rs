@@ -469,6 +469,13 @@ pub fn set_status(status: Manual, until: Option<u64>) -> Result<(), String> {
     Ok(())
 }
 
+/// The custom status line changed: republish now and redraw our own.
+pub fn status_text_changed() {
+    let _rt = on_backend("status_text_changed");
+    publish::wake();
+    publish::self_changed();
+}
+
 /// This device's own merged state, as its viewers would see it on this device.
 pub fn my_status() -> Manual {
     config::load().map(|c| c.status_at(now_secs())).unwrap_or_default()

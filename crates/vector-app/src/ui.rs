@@ -4160,7 +4160,8 @@ impl VectorApp {
                         .profiles
                         .into_iter()
                         .map(|p| {
-                            let (id, p) = crate::data::UiProfile::keyed(p);
+                            let (id, mut p) = crate::data::UiProfile::keyed(p);
+                            p.status = None;
                             (id, Box::new(p))
                         })
                         .collect();
@@ -4435,6 +4436,17 @@ impl VectorApp {
                 }
                 let mut store = self.store.borrow_mut();
                 if store.presence.get(npub) != Some(&view) {
+                    let status = crate::presence::status_of_view(view.text.as_deref(), &view.emoji);
+                    let profiles = store.profiles.edit();
+                    match profiles.get_mut(npub) {
+                        Some(p) => p.status = status,
+                        None if status.is_some() => {
+                            let mut p = crate::data::UiProfile::blank(false);
+                            p.status = status;
+                            profiles.insert(npub.to_string(), Box::new(p));
+                        }
+                        None => {}
+                    }
                     store.presence.insert(npub.to_string(), view);
                     drop(store);
                     for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
@@ -5045,8 +5057,10 @@ impl VectorApp {
             }
             "profile_update" => {
                 if let Ok(p) = serde_json::from_value::<SlimProfile>(payload) {
-                    let (npub, p) = crate::data::UiProfile::keyed(p);
+                    let (npub, mut p) = crate::data::UiProfile::keyed(p);
                     let mut store = self.store.borrow_mut();
+                    // The status line comes from presence, never the profile.
+                    p.status = store.profiles.get(&npub).and_then(|q| q.status.clone());
                     let same = store.profiles.get(&npub).is_some_and(|q| **q == p);
                     store.profiles.edit().insert(npub.clone(), Box::new(p));
                     if same {
@@ -25882,6 +25896,16 @@ impl VectorApp {
         use vector_core::presence::View;
         let cfg_changed = self.store.borrow().my_presence != cfg;
         if cfg_changed {
+            // Our own line shows to us even while Invisible.
+            if let Some(c) = cfg.as_ref() {
+                let emoji: Vec<[String; 2]> = c.text_emoji.iter().map(|t| [t.shortcode.clone(), t.url.clone()]).collect();
+                let status = crate::presence::status_of_view(c.text.as_deref(), &emoji);
+                let mut store = self.store.borrow_mut();
+                let me = store.my_npub.clone();
+                if let Some(p) = store.profiles.edit().get_mut(&me) {
+                    p.status = status;
+                }
+            }
             self.store.borrow_mut().my_presence = cfg;
         }
         // Before presence starts, the picker's choice and this device's idle still show.

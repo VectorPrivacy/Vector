@@ -104,7 +104,7 @@ fn is_zero(v: &u64) -> bool {
     *v == 0
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct EmojiTag {
     pub shortcode: String,
     pub url: String,

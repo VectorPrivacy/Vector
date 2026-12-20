@@ -147,7 +147,19 @@ pub fn my_view() -> super::View {
         voice,
         call: inputs.dm_call && any(cfg.act.dm_call),
         since: Some(inputs.since_ms),
+        text: status_text(&cfg).map(|(t, _)| t),
+        emoji: status_text(&cfg).map(|(_, e)| e).unwrap_or_default(),
     }
+}
+
+/// The custom status line as a slot carries it, with its emoji.
+fn status_text(c: &Config) -> Option<(String, Vec<[String; 2]>)> {
+    let txt = wire::clean(c.text.as_deref()?, wire::STATUS_TEXT_CAP);
+    if txt.is_empty() {
+        return None;
+    }
+    let emo = wire::status_emoji(&txt, c.text_emoji.iter().map(|t| [t.shortcode.clone(), t.url.clone()]));
+    Some((txt, emo))
 }
 
 pub(super) fn start() {
@@ -206,6 +218,10 @@ pub fn content_for(c: &Config, inputs: &Inputs, a: Audience, view: &super::keys:
     };
     if a.is_dot() {
         return Some(content);
+    }
+    if let Some((txt, emo)) = status_text(c) {
+        content.txt = Some(txt);
+        content.emo = emo;
     }
     let reach = |r: super::config::Reach| if a == Audience::Contacts { r.contacts } else { r.communities };
     if reach(c.act.voice) {
@@ -330,6 +346,7 @@ async fn tick(client: &Client) -> Duration {
         }
         return Duration::from_secs(5);
     };
+    crate::profile::sync::retire_public_statuses().await;
     let slot = super::store::with(|s| s.slot.clone());
     let voice = voice_channel();
     let dm_call = in_dm_call();
@@ -452,11 +469,17 @@ async fn send_public_music(text: Option<String>, track: Option<Activity>, now: u
 fn build_slot(seed: &Seed, view: &super::keys::ViewKey, day: u64, content: &Content, now_s: u64) -> Result<Event, String> {
     let build = |c: &Content| wire::slot_event(&seed.day_keys(day), view, day, wire::ACCOUNT_D, wire::content_n(c), c, now_s, wire::EXPIRY_SECS);
     let Err(e) = build(content) else { return build(content) };
-    if content.act.is_empty() {
+    if !content.act.is_empty() {
+        crate::log_warn!("[Presence] {e}: sent without activities");
+        let lean = Content { act: Vec::new(), ..content.clone() };
+        if let Ok(ev) = build(&lean) {
+            return Ok(ev);
+        }
+    }
+    if content.emo.is_empty() {
         return Err(e);
     }
-    crate::log_warn!("[Presence] {e}: sent without activities");
-    build(&Content { act: Vec::new(), ..content.clone() })
+    build(&Content { act: Vec::new(), emo: Vec::new(), ..content.clone() })
 }
 
 async fn run() {
@@ -561,6 +584,27 @@ mod tests {
         let back = Content::parse(&plain).unwrap();
         assert_eq!(back.st, Some(St::Online));
         assert!(back.act.is_empty());
+    }
+
+    #[test]
+    fn the_status_line_reaches_full_audiences_only_and_unset_sends_none() {
+        let seed = crate::presence::keys::Root::generate().seed(Audience::Contacts, 0);
+        let view = seed.view();
+        let tag = |c: &str| crate::types::EmojiTag { shortcode: c.into(), url: format!("https://e.x/{c}.png") };
+        let cfg = Config { text: Some("brb  :cat:\n coffee".into()), text_emoji: vec![tag("cat"), tag("dog")], ..Config::fresh() };
+        let inputs = Inputs::default();
+        let full = content_for(&cfg, &inputs, Audience::Contacts, &view, 1, 0).unwrap();
+        assert_eq!(full.txt.as_deref(), Some("brb :cat: coffee"));
+        assert_eq!(full.emo, vec![["cat".to_string(), "https://e.x/cat.png".to_string()]], "only emoji the line names");
+        assert_eq!(content_for(&cfg, &inputs, Audience::Communities, &view, 1, 0).unwrap().txt, full.txt);
+        assert_eq!(content_for(&cfg, &inputs, Audience::Dot, &view, 1, 0).unwrap().txt, None, "a dot is only a dot");
+        for text in [None, Some(String::new()), Some("   ".into())] {
+            let c = Config { text, ..cfg.clone() };
+            let out = content_for(&c, &inputs, Audience::Contacts, &view, 1, 0).unwrap();
+            assert!(out.txt.is_none() && out.emo.is_empty());
+        }
+        let invisible = Config { status: Manual::Invisible, ..cfg };
+        assert!(content_for(&invisible, &inputs, Audience::Contacts, &view, 1, 0).is_none());
     }
 
     #[test]

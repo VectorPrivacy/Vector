@@ -56,6 +56,12 @@ pub struct View {
     pub call: bool,
     /// When the oldest live device came online (ms).
     pub since: Option<u64>,
+    /// The custom status line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// `[shortcode, url]` for each custom emoji in `text`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emoji: Vec<[String; 2]>,
 }
 
 impl View {
@@ -244,6 +250,10 @@ fn merge(p: &Person, now: u64) -> View {
         }
     }
     view.call = devices.iter().any(|s| s.content.call);
+    if let Some(s) = devices.iter().find(|s| s.content.txt.is_some()) {
+        view.text = s.content.txt.clone();
+        view.emoji = s.content.emo.clone();
+    }
     view.voice = devices.iter().find_map(|s| {
         let h = s.content.voice.as_deref()?;
         let key = p.keys.get(s.key)?;

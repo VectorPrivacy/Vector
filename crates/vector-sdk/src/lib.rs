@@ -717,9 +717,9 @@ impl VectorBot {
         done(self.core.update_bot_profile(name, avatar, banner, about).await, "the profile update reached no relay")
     }
 
-    /// Set this bot's status (kind-30315).
+    /// Set this bot's custom status line, sealed into its presence (empty clears it).
     pub async fn set_status(&self, status: &str) -> Result<()> {
-        done(self.core.update_status(status).await, "the status update reached no relay")
+        done(self.core.update_status(status).await, "presence settings are still syncing")
     }
 
     /// Block a user (adds them to the mute list).

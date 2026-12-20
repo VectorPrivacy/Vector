@@ -257,6 +257,32 @@ pub struct Content {
     /// Community card fetches the card again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rk: bool,
+    /// The custom status line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub txt: Option<String>,
+    /// `[shortcode, url]` for each custom emoji in `txt`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emo: Vec<[String; 2]>,
+}
+
+/// The custom status line's cap, in characters.
+pub const STATUS_TEXT_CAP: usize = 120;
+const MAX_EMO: usize = 8;
+
+/// The emoji a status line keeps: well-formed, https, and named in `txt`.
+pub fn status_emoji(txt: &str, emo: impl IntoIterator<Item = [String; 2]>) -> Vec<[String; 2]> {
+    let mut out: Vec<[String; 2]> = Vec::new();
+    for [code, url] in emo {
+        let code_ok = !code.is_empty() && code.len() <= 64 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        let url_ok = url.len() <= 512 && url.starts_with("https://") && !url.chars().any(|c| c.is_whitespace() || c.is_control());
+        if code_ok && url_ok && txt.contains(&format!(":{code}:")) && !out.iter().any(|[c, _]| *c == code) {
+            out.push([code, url]);
+            if out.len() == MAX_EMO {
+                break;
+            }
+        }
+    }
+    out
 }
 
 fn one() -> u8 {
@@ -273,6 +299,11 @@ impl Content {
         c.dev = c.dev.map(|d| clean(&d, 12));
         c.devs = std::mem::take(&mut c.devs).into_iter().take(4).map(|d| clean(&d, 12)).collect();
         c.voice = c.voice.map(|v| clean(&v, 64));
+        c.txt = c.txt.map(|t| clean(&t, STATUS_TEXT_CAP)).filter(|t| !t.is_empty());
+        c.emo = match c.txt.as_deref() {
+            Some(t) => status_emoji(t, std::mem::take(&mut c.emo)),
+            None => Vec::new(),
+        };
         Some(c)
     }
 }
@@ -717,6 +748,24 @@ mod tests {
         let back = Content::parse(&serde_json::to_vec(&c).unwrap()).unwrap();
         assert!(back.off && back.rk);
         assert!(!Content::parse(br#"{"v":1,"off":true}"#).unwrap().rk);
+    }
+
+    #[test]
+    fn a_status_line_is_plain_capped_and_keeps_only_sound_emoji() {
+        let long = "y".repeat(500);
+        let raw = serde_json::json!({
+            "v": 1, "st": "online",
+            "txt": format!("hi :ok: :bad: \u{202E}{long}"),
+            "emo": [["ok", "https://e.x/ok.png"], ["bad", "http://e.x/bad.png"], ["ok", "https://e.x/dupe.png"], ["gone", "https://e.x/g.png"], ["x y", "https://e.x/s.png"]],
+        });
+        let c = Content::parse(&serde_json::to_vec(&raw).unwrap()).unwrap();
+        let txt = c.txt.unwrap();
+        assert_eq!(txt.chars().count(), STATUS_TEXT_CAP);
+        assert!(!txt.contains('\u{202E}'));
+        assert_eq!(c.emo, vec![["ok".to_string(), "https://e.x/ok.png".to_string()]]);
+        let blank = Content::parse(br#"{"v":1,"txt":"  ","emo":[["ok","https://e.x/ok.png"]]}"#).unwrap();
+        assert!(blank.txt.is_none() && blank.emo.is_empty(), "no line, no emoji");
+        assert!(Content::parse(br#"{"v":1,"st":"online"}"#).unwrap().txt.is_none(), "older slots parse");
     }
 
     #[test]

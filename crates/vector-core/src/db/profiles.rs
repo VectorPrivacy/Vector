@@ -111,6 +111,18 @@ pub fn set_profile(profile: &SlimProfile) -> Result<(), String> {
     Ok(())
 }
 
+/// Drop every stored status line: statuses now live only in sealed presence.
+pub fn clear_statuses() -> Result<(), String> {
+    let conn = super::get_write_connection_guard_static()?;
+    conn.execute(
+        "UPDATE profiles SET status_content = '', status_url = '', status_emoji_tags = '' \
+         WHERE status_content != '' OR status_url != '' OR status_emoji_tags != ''",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Record that the relays were asked for this profile at `secs`, whether or not it changed.
 pub fn mark_profile_checked(npub: &str, secs: u64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;

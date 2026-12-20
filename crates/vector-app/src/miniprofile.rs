@@ -188,7 +188,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         crate::t::member_loading().into()
     };
     let status = match p {
-        Some(p) if !veiled && !crate::presence::status_mirrors_track(store, npub, &p.status().purpose) => crate::profile::status_title(p),
+        Some(p) if !veiled => crate::profile::status_title(p),
         _ => String::new(),
     };
     let about = if veiled { String::new() } else { p.map(|_| crate::data::details::get(npub).about.trim().to_string()).unwrap_or_default() };

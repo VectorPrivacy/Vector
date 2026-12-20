@@ -1,10 +1,12 @@
 # Presence
 
 Live status (Online, Away, Do Not Disturb), what someone is playing or listening to, and the voice
-channel they're in, readable only by the contacts and Communities they grant. Public custom status
-stays NIP-38 kind 30315; this is the sealed layer beside it. A profile shows a live `d=music`
-track while one plays and the person's own `d=general` text otherwise, so a track or game ending
-never erases it; other `d` slots (a Public game's lobby) never show as text. Code: `crates/vector-core/src/presence/`.
+channel they're in, plus their custom status line (`txt`, with its custom emoji as `emo`),
+readable only by the contacts and Communities they grant. Vector neither publishes nor reads
+public NIP-38 kind 30315 statuses, with two exceptions: the opt-in `d=music` copy of the current
+track (Advanced, for other Nostr clients) and a Public game's `d=vector:lobby`, fetched only on
+Join. The status line lives in the synced `vector/presence` document (`text`), so it shows only
+while the account is online and visible. Code: `crates/vector-core/src/presence/`.
 
 ## Keys
 
@@ -24,7 +26,7 @@ ten minutes either side of midnight.
 
 | `d` | Signed by | Content | Expiry |
 | --- | --- | --- | --- |
-| `main` (the account's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, devs[], since, voice, call, act[], off}` | 12 min, re-signed every 5 min |
+| `main` (the account's slot) | `P_e` | NIP-44 v2 under `K_e`: `{v, st, dev, devs[], since, voice, call, act[], off, txt, emo[]}` | 12 min, re-signed every 5 min |
 | 16 hex chars (a device's claim) | the own-devices seed's `P_e` | NIP-44 v2: the device's raw inputs (see Own devices) | 12 min, re-signed every 5 min |
 | `reseed`, `reseed:<n>` | the old `P_e` | base64 `[gen u32][entries]`, entry = `idx(8) ‖ ChaCha20-Poly1305(X‖v)`, padded to 64 | 30 days |
 | `card` | a key derived from the seed per Community | NIP-44 v2 under `HKDF(epoch_key, "card")`: the member's own signed event holding the grant | 30 days, re-posted weekly |

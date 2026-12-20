@@ -120,6 +120,13 @@ pub struct Config {
     /// Send this account's SteamID with a Steam game, so friends there can Join through Steam.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steam_profile: bool,
+    /// The custom status line. `None` until written once, so a first device can carry over the
+    /// public status it replaces; empty is cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// `:shortcode:`s in [`Self::text`], as the user's packs resolved them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_emoji: Vec<crate::types::EmojiTag>,
 }
 
 impl Config {
