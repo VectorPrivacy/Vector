@@ -8,6 +8,8 @@ use std::path::Path;
 use std::sync::Mutex;
 
 #[cfg(windows)]
+mod audio_win;
+#[cfg(windows)]
 mod win;
 #[cfg(target_os = "macos")]
 mod capture_mac;

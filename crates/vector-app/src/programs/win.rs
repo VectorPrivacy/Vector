@@ -17,6 +17,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
@@ -46,6 +47,16 @@ struct Found {
     steam: Option<u32>,
 }
 
+/// A program's replay ring, the pictures feeding it and its sound.
+type Held = (Arc<Replay>, Option<Capture>, Option<super::audio_win::Loopback>);
+
+fn pid_of(hwnd: isize) -> Option<u32> {
+    let mut pid = 0u32;
+    // SAFETY: a read of window state.
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
+    (pid != 0).then_some(pid)
+}
+
 struct Live {
     game: isize,
     overlay: WindowHandle<Overlay>,
@@ -67,7 +78,7 @@ thread_local! {
     /// The overlay window holding the hotkeys now, and whether only the summon key is held.
     static HOTKEYS: Cell<Option<(isize, bool)>> = const { Cell::new(None) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
-    static REPLAYS: RefCell<HashMap<String, (Arc<Replay>, Option<Capture>)>> = RefCell::new(HashMap::new());
+    static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
 }
 
 /// The watcher's thread, woken early by [`rescan`].
@@ -637,7 +648,44 @@ impl ProgramHost {
     }
 }
 
+/// Blurs what lies behind the overlay window, or stops. DWM draws it, so the game renders as
+/// before, and captures, which leave the overlay out, leave the blur out too. Its strength is
+/// the system's own.
+fn blur_behind(overlay: isize, on: bool) {
+    #[repr(C)]
+    struct Accent {
+        state: u32,
+        flags: u32,
+        color: u32,
+        animation: u32,
+    }
+    #[repr(C)]
+    struct Data {
+        attrib: u32,
+        data: *mut std::ffi::c_void,
+        size: usize,
+    }
+    type SetAttribute = unsafe extern "system" fn(HWND, *mut Data) -> BOOL;
+    // Acrylic with a clear tint; 2 is the plain transparency GPUI gives a see-through window.
+    let mut accent = Accent { state: if on { 4 } else { 2 }, flags: if on { 0 } else { 2 }, color: if on { 0x0100_0000 } else { 0 }, animation: 0 };
+    let mut data = Data { attrib: 0x13, data: (&mut accent as *mut Accent).cast(), size: std::mem::size_of::<Accent>() };
+    // SAFETY: user32's undocumented SetWindowCompositionAttribute, looked up by name and called with
+    // the layout it has taken since Windows 10 1803; both structs live across the call.
+    unsafe {
+        let Ok(user32) = GetModuleHandleW(windows::core::w!("user32.dll")) else { return };
+        let Some(f) = GetProcAddress(user32, windows::core::s!("SetWindowCompositionAttribute")) else { return };
+        let f: SetAttribute = std::mem::transmute(f);
+        let _ = f(HWND(overlay as *mut _), &mut data);
+    }
+}
+
 impl Host for ProgramHost {
+    fn backdrop(&self, px: u8, _instant: bool) {
+        if let Some((_, overlay)) = self.windows() {
+            blur_behind(overlay, px > 0);
+        }
+    }
+
     fn opened(&self, open: bool, window: &mut Window, cx: &mut App) {
         window.set_hit_through(!open);
         let Some((game, overlay, leaving)) = LIVE.with(|l| {
@@ -695,15 +743,16 @@ pub fn replay(label: &str, spec: Option<Spec>) {
     let had = REPLAYS.with(|r| r.borrow_mut().remove(label));
     let Some(spec) = spec else { return };
     let held = match had {
-        Some((r, c)) => {
-            r.set_spec(spec);
-            (r, c)
+        Some(held) => {
+            held.0.set_spec(spec);
+            held
         }
         None => {
             let r = Replay::new(spec);
             let windows = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd)));
             let c = windows.and_then(|(game, overlay)| capture_win::start(game, overlay, r.clone()));
-            (r, c)
+            let sound = windows.and_then(|(game, _)| super::audio_win::start(pid_of(game)?, Arc::downgrade(&r)));
+            (r, c, sound)
         }
     };
     REPLAYS.with(|r| r.borrow_mut().insert(label.to_string(), held));
@@ -712,7 +761,7 @@ pub fn replay(label: &str, spec: Option<Spec>) {
 /// Writes program `label`'s replay to `path`: its length in seconds.
 pub fn save_clip(label: &str, path: &Path) -> oneshot::Receiver<Result<u32, String>> {
     let (tx, rx) = oneshot::channel();
-    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _)| r.clone()));
+    let r = REPLAYS.with(|r| r.borrow().get(label).map(|(r, _, _)| r.clone()));
     let path = path.to_path_buf();
     match r {
         Some(r) => {
