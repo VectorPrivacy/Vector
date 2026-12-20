@@ -7,7 +7,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,10 +16,8 @@ use gpui::{App, AppContext, Bounds, Window, WindowBackgroundAppearance, WindowBo
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
     MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY,
@@ -81,7 +78,7 @@ thread_local! {
     static HOTKEYS: Cell<Option<(isize, bool)>> = const { Cell::new(None) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
     static REPLAYS: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
-    static FEEDS: RefCell<HashMap<String, Feed>> = RefCell::new(HashMap::new());
+    static FEEDS: RefCell<HashMap<String, super::backdrop_win::Backdrop>> = RefCell::new(HashMap::new());
 }
 
 /// The watcher's thread, woken early by [`rescan`].
@@ -652,97 +649,15 @@ impl ProgramHost {
     }
 }
 
-/// The blurred picture under an open overlay: the game grabbed a few times a second (the overlay
-/// left out), softened, and handed to the overlay. It runs only while the overlay is open.
-struct Feed {
-    px: Arc<AtomicU8>,
-    stop: Arc<AtomicBool>,
-}
-
-impl Drop for Feed {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-    }
-}
-
-/// The blurred picture follows the game at most this often.
-const FEED_EVERY: Duration = Duration::from_millis(50);
-/// The pause between whole grabs where the screen can't be duplicated.
-const FEED_FALLBACK: Duration = Duration::from_millis(250);
-
+/// Blurs under program `label`'s overlay by `px`; 0 fades the blur out.
 fn feed(label: &str, px: u8) {
-    if px == 0 {
-        FEEDS.with(|f| f.borrow_mut().remove(label));
+    if FEEDS.with(|f| f.borrow().get(label).map(|b| b.set(px))).is_some() || px == 0 {
         return;
     }
-    if let Some(f) = FEEDS.with(|f| f.borrow().get(label).map(|f| f.px.clone())) {
-        f.store(px, Ordering::Relaxed);
-        return;
+    let Some((game, overlay)) = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd))) else { return };
+    if let Some(b) = super::backdrop_win::Backdrop::start(game, overlay, px) {
+        FEEDS.with(|f| f.borrow_mut().insert(label.to_string(), b));
     }
-    let Some((game, overlay, handle)) = LIVE.with(|l| l.borrow().get(label).map(|l| (l.game, l.overlay_hwnd, l.overlay))) else { return };
-    let (level, stop) = (Arc::new(AtomicU8::new(px)), Arc::new(AtomicBool::new(false)));
-    let (tx, mut rx) = mpsc::unbounded::<Arc<gpui::RenderImage>>();
-    let (lv, st) = (level.clone(), stop.clone());
-    let spawned = std::thread::Builder::new().name("vector-overlay-backdrop".into()).spawn(move || {
-        // SAFETY: a read of the overlay's DPI; 0 for a window already gone.
-        let scale = unsafe { GetDpiForWindow(HWND(overlay as *mut _)) }.max(96) as f32 / 96.;
-        // SAFETY: balanced below on this thread.
-        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-        let mut peek = capture_win::Peek::new(game, overlay);
-        let mut last = std::time::Instant::now();
-        let mut shown: ((usize, usize, u32), Vec<u8>) = ((0, 0, 0), Vec::new());
-        while !st.load(Ordering::Acquire) {
-            let sigma = f32::from(lv.load(Ordering::Relaxed)) * scale;
-            // The card shrinks the game to what the blur leaves visible, and to a few hundred pixels
-            // across at most; the little blur left is done here.
-            let wide = client_rect(game).map_or(0, |r| (r.right - r.left).max(0) as u32);
-            let gpu = ((sigma / 2.).ceil() as u32).max(wide.div_ceil(crate::overlay::soften::WIDEST as u32)).max(1).next_power_of_two();
-            let shot = match peek.next(gpu, 100) {
-                Some(s) => Some((s, sigma / gpu as f32)),
-                // A screen another capture holds, or none to duplicate: whole grabs, a few a second.
-                None if !peek.duplicating() => {
-                    std::thread::sleep(FEED_FALLBACK);
-                    capture_win::grab(game, overlay).map(|s| (s, sigma))
-                }
-                None => None,
-            };
-            let Some(((bgra, w, h), sigma)) = shot else { continue };
-            last = std::time::Instant::now();
-            // The overlay's own redraws make new screens too: an unchanged game sends nothing.
-            if (w, h, sigma.to_bits()) == shown.0 && crate::overlay::soften::alike(&bgra, &shown.1) {
-                std::thread::sleep(FEED_EVERY);
-                continue;
-            }
-            let pic = crate::overlay::soften::soften(&bgra, w, h, sigma);
-            shown = ((w, h, sigma.to_bits()), bgra);
-            if let Some(pic) = pic
-                && tx.unbounded_send(pic).is_err()
-            {
-                break;
-            }
-            std::thread::sleep(FEED_EVERY.saturating_sub(last.elapsed()));
-        }
-        drop(peek);
-        if com {
-            // SAFETY: balances the initialisation above.
-            unsafe { CoUninitialize() };
-        }
-    });
-    if spawned.is_err() {
-        return;
-    }
-    FEEDS.with(|f| f.borrow_mut().insert(label.to_string(), Feed { px: level, stop }));
-    on_ui(move |cx| {
-        let _ = handle.update(cx, |o, window, cx| o.set_backdrop_pic(None, window, cx));
-        cx.spawn(async move |cx| {
-            while let Some(pic) = rx.next().await {
-                cx.update(|cx| {
-                    let _ = handle.update(cx, |o, window, cx| o.set_backdrop_pic(Some(pic), window, cx));
-                });
-            }
-        })
-        .detach();
-    });
 }
 
 impl Host for ProgramHost {

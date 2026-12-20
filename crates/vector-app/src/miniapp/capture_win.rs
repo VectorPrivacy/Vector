@@ -7,7 +7,7 @@
 //! and encoded by its own encoder. A card without either falls back to reading pictures out.
 
 use std::mem::ManuallyDrop;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -156,7 +156,7 @@ fn borderless_window_capture() -> bool {
     })
 }
 
-fn device(adapter: Option<&IDXGIAdapter1>) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
+pub(crate) fn device(adapter: Option<&IDXGIAdapter1>) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
     let adapter: Option<IDXGIAdapter> = adapter.and_then(|a| a.cast().ok());
     let driver = if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE };
     // SAFETY: plain device creation; the outputs are owned interfaces.
@@ -341,7 +341,7 @@ impl Proc {
 }
 
 /// The game window's client area on screen, in device pixels.
-fn client(page: HWND) -> Option<RECT> {
+pub(crate) fn client(page: HWND) -> Option<RECT> {
     let mut r = RECT::default();
     // SAFETY: plain reads of a window's geometry, valid from any thread.
     unsafe {
@@ -355,7 +355,7 @@ fn client(page: HWND) -> Option<RECT> {
 }
 
 /// `r` moved by `-origin` and clipped to `(w, h)`: a copy box, None when nothing of it is left.
-fn crop(r: RECT, origin: (i32, i32), (w, h): (i32, i32)) -> Option<D3D11_BOX> {
+pub(crate) fn crop(r: RECT, origin: (i32, i32), (w, h): (i32, i32)) -> Option<D3D11_BOX> {
     let (l, t) = ((r.left - origin.0).max(0), (r.top - origin.1).max(0));
     let (rt, b) = ((r.right - origin.0).min(w), (r.bottom - origin.1).min(h));
     (rt - l >= 16 && b - t >= 16).then_some(D3D11_BOX { left: l as u32, top: t as u32, front: 0, right: rt as u32, bottom: b as u32, back: 1 })
@@ -371,11 +371,6 @@ struct Readback {
 impl Readback {
     /// Queues the copy of `b` out of `src`; [`Self::read`] waits for it.
     unsafe fn copy(&mut self, dev: &ID3D11Device, ctx: &ID3D11DeviceContext, src: &ID3D11Texture2D, b: D3D11_BOX) -> bool {
-        unsafe { self.copy_level(dev, ctx, src, 0, b) }
-    }
-
-    /// [`Self::copy`] out of mip `level` of `src`.
-    unsafe fn copy_level(&mut self, dev: &ID3D11Device, ctx: &ID3D11DeviceContext, src: &ID3D11Texture2D, level: u32, b: D3D11_BOX) -> bool {
         unsafe {
             let mut desc = D3D11_TEXTURE2D_DESC::default();
             src.GetDesc(&mut desc);
@@ -404,7 +399,7 @@ impl Readback {
                 self.size = (w, h);
             }
             let Some(st) = &self.staging else { return false };
-            ctx.CopySubresourceRegion(st, 0, 0, 0, 0, src, level, Some(&b));
+            ctx.CopySubresourceRegion(st, 0, 0, 0, 0, src, 0, Some(&b));
             true
         }
     }
@@ -533,17 +528,17 @@ impl WindowCapture {
 }
 
 /// One screen's duplication on a device of the graphics card that drives it.
-struct Duplication {
-    dev: ID3D11Device,
-    ctx: ID3D11DeviceContext,
-    dup: IDXGIOutputDuplication,
-    monitor: HMONITOR,
-    origin: (i32, i32),
-    size: (i32, i32),
+pub(crate) struct Duplication {
+    pub(crate) dev: ID3D11Device,
+    pub(crate) ctx: ID3D11DeviceContext,
+    pub(crate) dup: IDXGIOutputDuplication,
+    pub(crate) monitor: HMONITOR,
+    pub(crate) origin: (i32, i32),
+    pub(crate) size: (i32, i32),
 }
 
 impl Duplication {
-    fn open(monitor: HMONITOR) -> Option<Duplication> {
+    pub(crate) fn open(monitor: HMONITOR) -> Option<Duplication> {
         // SAFETY: DXGI enumeration; every interface is owned.
         unsafe {
             let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
@@ -566,6 +561,156 @@ impl Duplication {
             }
             None
         }
+    }
+}
+
+/// A screen instant replay is already duplicating, handed on to the overlay's backdrop: a screen
+/// duplicated twice in one process feeds only the first, so the game's area is copied into a
+/// picture another device on the same card can open.
+pub(crate) struct Tap {
+    pub(crate) monitor: isize,
+    state: Mutex<TapState>,
+    fresh: Condvar,
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct TapState {
+    /// The game window whose area is wanted; 0 while nothing wants one.
+    pub(crate) page: isize,
+    /// The shared picture: its handle (0 for none), size and the card it lives on.
+    pub(crate) handle: isize,
+    pub(crate) size: (u32, u32),
+    pub(crate) card: i64,
+    pub(crate) seq: u64,
+}
+
+static TAPS: Mutex<Vec<Arc<Tap>>> = Mutex::new(Vec::new());
+
+impl Tap {
+    pub(crate) fn find(monitor: HMONITOR) -> Option<Arc<Tap>> {
+        TAPS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|t| t.monitor == monitor.0 as isize).cloned()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, TapState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn want(&self, page: isize) {
+        self.lock().page = page;
+    }
+
+    /// The state once a picture newer than `seen` is in, or after `ms` without one.
+    pub(crate) fn wait(&self, seen: u64, ms: u32) -> TapState {
+        let g = self.lock();
+        let (g, _) = self.fresh.wait_timeout_while(g, Duration::from_millis(u64::from(ms)), |s| s.seq == seen).unwrap_or_else(|e| e.into_inner());
+        *g
+    }
+
+    fn bump(&self, f: impl FnOnce(&mut TapState)) {
+        let mut g = self.lock();
+        f(&mut g);
+        g.seq += 1;
+        drop(g);
+        self.fresh.notify_all();
+    }
+}
+
+/// A duplicating loop's end of a [`Tap`].
+struct Tapped {
+    tap: Arc<Tap>,
+    pic: Option<ID3D11Texture2D>,
+}
+
+impl Tapped {
+    fn open(monitor: HMONITOR) -> Tapped {
+        let tap = Arc::new(Tap { monitor: monitor.0 as isize, state: Mutex::new(TapState::default()), fresh: Condvar::new() });
+        TAPS.lock().unwrap_or_else(|e| e.into_inner()).push(tap.clone());
+        Tapped { tap, pic: None }
+    }
+
+    /// Copies the wanted game's area out of `frame`, if a backdrop wants it.
+    fn feed(&mut self, d: &Duplication, frame: &ID3D11Texture2D) {
+        let page = self.tap.lock().page;
+        if page == 0 {
+            self.pic = None;
+            return;
+        }
+        let Some(b) = client(HWND(page as *mut _)).and_then(|c| crop(c, d.origin, d.size)) else { return };
+        let size = (b.right - b.left, b.bottom - b.top);
+        // SAFETY: the textures are made on, and copied with, the duplication's own device.
+        unsafe {
+            let made = self.pic.as_ref().map(|p| {
+                let mut desc = D3D11_TEXTURE2D_DESC::default();
+                p.GetDesc(&mut desc);
+                (desc.Width, desc.Height)
+            });
+            if made != Some(size) {
+                self.pic = None;
+                let mut desc = D3D11_TEXTURE2D_DESC::default();
+                frame.GetDesc(&mut desc);
+                let want = D3D11_TEXTURE2D_DESC {
+                    Width: size.0,
+                    Height: size.1,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: desc.Format,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                    CPUAccessFlags: 0,
+                    MiscFlags: D3D11_RESOURCE_MISC_SHARED.0 as u32,
+                };
+                let mut t = None;
+                if d.dev.CreateTexture2D(&want, None, Some(&mut t)).is_err() {
+                    return;
+                }
+                let Some(t) = t else { return };
+                let Ok(handle) = t.cast::<IDXGIResource>().and_then(|r| r.GetSharedHandle()) else { return };
+                let card = card_of(&d.dev).unwrap_or(0);
+                self.tap.bump(|s| {
+                    s.handle = handle.0 as isize;
+                    s.size = size;
+                    s.card = card;
+                });
+                self.pic = Some(t);
+            }
+            let Some(pic) = &self.pic else { return };
+            d.ctx.CopySubresourceRegion(pic, 0, 0, 0, 0, frame, 0, Some(&b));
+            d.ctx.Flush();
+        }
+        self.tap.bump(|_| {});
+    }
+}
+
+impl Drop for Tapped {
+    fn drop(&mut self) {
+        TAPS.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| !Arc::ptr_eq(t, &self.tap));
+        self.tap.bump(|s| s.handle = 0);
+    }
+}
+
+/// The card `dev` runs on, as its adapter's LUID.
+fn card_of(dev: &ID3D11Device) -> Option<i64> {
+    // SAFETY: reads of the device's adapter description.
+    unsafe {
+        let l = dev.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?.GetDesc().ok()?.AdapterLuid;
+        Some((i64::from(l.HighPart) << 32) | i64::from(l.LowPart))
+    }
+}
+
+/// A device on card `card` (from [`card_of`]).
+pub(crate) fn device_on(card: i64) -> Option<(ID3D11Device, ID3D11DeviceContext)> {
+    // SAFETY: DXGI enumeration; every interface is owned.
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        for ai in 0.. {
+            let adapter = factory.EnumAdapters1(ai).ok()?;
+            let l = adapter.GetDesc1().ok()?.AdapterLuid;
+            if (i64::from(l.HighPart) << 32) | i64::from(l.LowPart) == card {
+                return device(Some(&adapter));
+            }
+        }
+        None
     }
 }
 
@@ -676,6 +821,7 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
     let mut dup: Option<Duplication> = None;
     let mut read = Readback::default();
     let mut gpu: Option<Gpu> = None;
+    let mut tapped: Option<Tapped> = None;
     // SAFETY: the duplication and its device are this thread's; a frame is released before the next.
     unsafe {
         while !stop.load(Ordering::Acquire) && IsWindow(Some(hwnd)).as_bool() {
@@ -684,6 +830,7 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
                 dup = Duplication::open(monitor);
                 read = Readback::default();
                 gpu = dup.as_ref().and_then(|d| Gpu::new(&d.dev, &d.ctx));
+                tapped = dup.as_ref().map(|_| Tapped::open(monitor));
                 if dup.is_none() {
                     std::thread::park_timeout(Duration::from_millis(1000));
                     continue;
@@ -703,6 +850,11 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
                 }
             }
             let tex = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok());
+            if info.LastPresentTime != 0
+                && let (Some(t), Some(tex)) = (tapped.as_mut(), &tex)
+            {
+                t.feed(d, tex);
+            }
             let mut copied = false;
             if info.LastPresentTime != 0
                 && replay.wants()
@@ -726,102 +878,6 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
             if copied && let Some((bgra, w, h)) = read.read(&d.ctx, replay) {
                 replay.push_bgra(bgra, w, h, w * 4);
             }
-        }
-    }
-}
-
-/// The game's area of its screen, shrunk on the graphics card for the overlay's backdrop: one
-/// duplication kept open, the area copied into a mipmapped picture, and only the small level the
-/// blur needs read out.
-pub struct Peek {
-    page: HWND,
-    dup: Option<Duplication>,
-    mips: Option<(ID3D11Texture2D, ID3D11ShaderResourceView, (u32, u32), u32)>,
-    read: Readback,
-    _excluded: Excluded,
-}
-
-impl Peek {
-    pub fn new(page: isize, overlay: isize) -> Peek {
-        Peek { page: HWND(page as *mut _), dup: None, mips: None, read: Readback::default(), _excluded: Excluded::new(overlay) }
-    }
-
-    /// Whether the screen is being duplicated, so [`Self::next`] will have pictures.
-    pub fn duplicating(&self) -> bool {
-        self.dup.is_some()
-    }
-
-    /// The newest picture of the game, shrunk by up to `shrink` (rounded down to a power of two),
-    /// as tight BGRA rows. `None` while the screen shows nothing new or can't be duplicated.
-    pub fn next(&mut self, shrink: u32, wait_ms: u32) -> Option<(Vec<u8>, usize, usize)> {
-        // SAFETY: the duplication, its device and the textures are this Peek's; the frame is released before returning.
-        unsafe {
-            let monitor = MonitorFromWindow(self.page, MONITOR_DEFAULTTONEAREST);
-            if self.dup.as_ref().is_none_or(|d| d.monitor != monitor) {
-                self.dup = Duplication::open(monitor);
-                self.mips = None;
-                self.read = Readback::default();
-            }
-            let (origin, size) = self.dup.as_ref().map(|d| (d.origin, d.size))?;
-            let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
-            let mut res: Option<IDXGIResource> = None;
-            match self.dup.as_ref()?.dup.AcquireNextFrame(wait_ms, &mut info, &mut res) {
-                Ok(()) => {}
-                Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return None,
-                Err(_) => {
-                    self.dup = None;
-                    return None;
-                }
-            }
-            let tex = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok());
-            let level = match (tex, client(self.page).and_then(|c| crop(c, origin, size))) {
-                (Some(tex), Some(b)) if info.LastPresentTime != 0 => self.shrink(&tex, b, shrink),
-                _ => None,
-            };
-            drop(res);
-            let d = self.dup.as_ref()?;
-            let _ = d.dup.ReleaseFrame();
-            level?;
-            self.read.read_into(&d.ctx, |n| vec![0; n])
-        }
-    }
-
-    /// Copies box `b` of `src` into the mip chain, makes its levels and queues the read of the
-    /// one about `shrink` times smaller.
-    unsafe fn shrink(&mut self, src: &ID3D11Texture2D, b: D3D11_BOX, shrink: u32) -> Option<()> {
-        unsafe {
-            let d = self.dup.as_ref()?;
-            let size = (b.right - b.left, b.bottom - b.top);
-            if self.mips.as_ref().is_none_or(|m| m.2 != size) {
-                let mut desc = D3D11_TEXTURE2D_DESC::default();
-                src.GetDesc(&mut desc);
-                let levels = 32 - size.0.min(size.1).leading_zeros();
-                let want = D3D11_TEXTURE2D_DESC {
-                    Width: size.0,
-                    Height: size.1,
-                    MipLevels: levels,
-                    ArraySize: 1,
-                    Format: desc.Format,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    Usage: D3D11_USAGE_DEFAULT,
-                    BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
-                    CPUAccessFlags: 0,
-                    MiscFlags: D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32,
-                };
-                let mut t = None;
-                d.dev.CreateTexture2D(&want, None, Some(&mut t)).ok()?;
-                let t = t?;
-                let mut v = None;
-                d.dev.CreateShaderResourceView(&t, None, Some(&mut v)).ok()?;
-                self.mips = Some((t, v?, size, levels));
-            }
-            let (t, v, _, levels) = self.mips.as_ref()?;
-            d.ctx.CopySubresourceRegion(t, 0, 0, 0, 0, src, 0, Some(&b));
-            d.ctx.GenerateMips(v);
-            let level = (31 - shrink.max(1).leading_zeros()).min(levels - 1);
-            let (w, h) = ((size.0 >> level).max(1), (size.1 >> level).max(1));
-            let whole = D3D11_BOX { left: 0, top: 0, front: 0, right: w, bottom: h, back: 1 };
-            self.read.copy_level(&d.dev, &d.ctx, t, level, whole).then_some(())
         }
     }
 }

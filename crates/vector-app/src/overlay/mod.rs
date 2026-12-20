@@ -11,7 +11,6 @@ mod hud;
 mod library;
 pub mod keys;
 pub mod layout;
-pub mod soften;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -542,8 +541,6 @@ pub struct Overlay {
     /// The background while a slider moves it, saved when it's let go.
     pub(crate) bg_live: Option<layout::Backdrop>,
     pub(crate) bg_drag: Rc<std::cell::Cell<Option<bool>>>,
-    /// The game softened under the open overlay, where the host draws no blur of its own.
-    backdrop_pic: Option<std::sync::Arc<gpui::RenderImage>>,
     /// The blur the game's page has now, `None` when unknown.
     bg_sent: std::cell::Cell<Option<u8>>,
     /// What [`Host::typing`] last heard.
@@ -645,7 +642,6 @@ impl Overlay {
             cap_leaving: Vec::new(),
             bg_live: None,
             bg_drag: Rc::default(),
-            backdrop_pic: None,
             bg_sent: std::cell::Cell::new(None),
             typing_sent: std::cell::Cell::new(false),
             game_icon: std::cell::OnceCell::new(),
@@ -656,14 +652,6 @@ impl Overlay {
 
     pub fn is_open(&self) -> bool {
         self.open
-    }
-
-    /// The softened game drawn under the open overlay, for a host that blurs nothing itself.
-    pub fn set_backdrop_pic(&mut self, pic: Option<std::sync::Arc<gpui::RenderImage>>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(old) = std::mem::replace(&mut self.backdrop_pic, pic) {
-            let _ = window.drop_image(old);
-        }
-        cx.notify();
     }
 
     pub fn set_host(&mut self, host: Rc<dyn Host>) {
@@ -1378,10 +1366,6 @@ impl Render for Overlay {
         let hud = self.hud(tier, &on, window, cx);
         // Editing, the hub fades out beneath the editor; leaving, it returns over it.
         let (under, over) = if self.editing { (hub, Some(hud)) } else { (Some(hud), hub) };
-        let shade = if open { phase(self.since_open(), 0., 0.24) } else { self.closing().map_or(0., |k| 1. - ease(k, 0.4, 0., 1., 1.)) };
-        let backdrop = self.backdrop_pic.clone().filter(|_| shade > 0.).map(|p| {
-            gpui::img(gpui::ImageSource::Render(p)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Fill).opacity(shade)
-        });
         // The app's shared parts (tiles, rows, chips) ask for frames through the easing flag.
         if crate::kit::easing() {
             window.request_animation_frame();
@@ -1406,7 +1390,6 @@ impl Render for Overlay {
             .absolute()
             .inset_0()
             .size_full()
-            .children(backdrop)
             .children(under)
             .children(over)
             .child(crate::kit::pump_all())
