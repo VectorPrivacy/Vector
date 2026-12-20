@@ -92,10 +92,10 @@ fn is_vector(path: &Path) -> bool {
     std::env::current_exe().is_ok_and(|me| me.file_name() == path.file_name() || me.starts_with(path))
 }
 
-/// What the executable calls itself: its product name, else its file name.
+/// What the executable calls itself: its version resource's name, else its file name.
 fn name_of(path: &Path) -> String {
     #[cfg(windows)]
-    if let Some(n) = win::product_name(path) {
+    if let Some(n) = win::version_name(path) {
         return n;
     }
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
@@ -104,16 +104,20 @@ fn name_of(path: &Path) -> String {
 /// Starts watching for the picked programs.
 pub fn start(cx: &mut gpui::App) {
     #[cfg(any(windows, target_os = "macos"))]
-    platform::start(cx);
+    {
+        // The Steam game gets an overlay whether or not Playing is shared.
+        crate::steam::start();
+        platform::start(cx);
+    }
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = cx;
 }
 
-/// Games with no Mini App window behind them that get an overlay (the Steam game, on macOS).
+/// Games with no Mini App window behind them that get an overlay: the running Steam game.
 pub fn games() -> Vec<crate::overlay::Game> {
-    #[cfg(target_os = "macos")]
-    return mac::games();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos"))]
+    return platform::games();
+    #[cfg(not(any(windows, target_os = "macos")))]
     Vec::new()
 }
 

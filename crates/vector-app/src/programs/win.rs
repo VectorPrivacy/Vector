@@ -41,6 +41,8 @@ struct Found {
     name: String,
     hwnd: isize,
     pid: u32,
+    /// A Steam game, found through Steam rather than picked: Steam's own watcher shows it as Playing.
+    steam: Option<u32>,
 }
 
 struct Live {
@@ -101,9 +103,11 @@ pub fn start(cx: &mut App) {
     let thread = std::thread::Builder::new().name("vector-programs".into()).spawn(move || {
         let mut last: Vec<Found> = Vec::new();
         let mut paths: HashMap<u32, Option<String>> = HashMap::new();
+        let mut steam_dirs: HashMap<u32, Option<String>> = HashMap::new();
         loop {
             let programs = super::list();
-            let found = if programs.is_empty() { Vec::new() } else { scan(&programs, &mut paths) };
+            let steam = crate::steam::running().and_then(|app| Some((app, steam_dir(app, &mut steam_dirs)?)));
+            let found = if programs.is_empty() && steam.is_none() { Vec::new() } else { scan(&programs, steam.as_ref(), &mut paths) };
             if found != last {
                 if tx.unbounded_send(found.clone()).is_err() {
                     return;
@@ -132,11 +136,12 @@ pub fn running() -> Vec<String> {
 /// The scan's answer, on the UI thread: games starting and ending are games opening and closing.
 fn seen(now: Vec<Found>, cx: &mut App) {
     let before = FOUND.with(|f| std::mem::replace(&mut *f.borrow_mut(), now.clone()));
-    for gone in before.iter().filter(|b| !now.iter().any(|n| n.label == b.label)) {
+    for gone in before.iter().filter(|b| b.steam.is_none() && !now.iter().any(|n| n.label == b.label)) {
         crate::miniapp::presence::closed(&gone.label);
     }
     for f in &now {
         match before.iter().find(|b| b.label == f.label) {
+            None if f.steam.is_some() => log::info!("Steam game in front of the overlay: {}", f.name),
             None => {
                 log::info!("program running: {}", f.name);
                 let seat = crate::miniapp::presence::Seat { chat_id: "", message_id: "", multiplayer: false };
@@ -150,6 +155,8 @@ fn seen(now: Vec<Found>, cx: &mut App) {
             Some(_) => {}
         }
     }
+    // A Steam game comes and goes without presence telling the overlays.
+    crate::overlay::host::changed();
     // The Library marks what is running.
     if let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) {
         app.update(cx, |_, cx| cx.notify());
@@ -157,7 +164,7 @@ fn seen(now: Vec<Found>, cx: &mut App) {
 }
 
 /// Every program's largest plain window, among the top-level windows on screen.
-fn scan(programs: &[super::Program], paths: &mut HashMap<u32, Option<String>>) -> Vec<Found> {
+fn scan(programs: &[super::Program], steam: Option<&(u32, String)>, paths: &mut HashMap<u32, Option<String>>) -> Vec<Found> {
     let mut windows: Vec<(isize, u32, i64)> = Vec::new();
     unsafe extern "system" fn each(hwnd: HWND, out: LPARAM) -> BOOL {
         // SAFETY: `out` is the Vec handed to EnumWindows below, alive for the call.
@@ -178,13 +185,18 @@ fn scan(programs: &[super::Program], paths: &mut HashMap<u32, Option<String>>) -
             continue;
         }
         let Some(path) = paths.entry(pid).or_insert_with(|| image_path(pid)).clone() else { continue };
-        let Some(p) = matching(programs, &path) else { continue };
-        let label = p.label();
+        let (label, name, app) = match steam.filter(|(_, dir)| under(&path, dir)) {
+            Some((app, _)) => (steam_label(*app), crate::steam::name_of(*app).unwrap_or_else(|| format!("Steam {app}")), Some(*app)), // i18n-exempt: fallback name
+            None => match matching(programs, &path) {
+                Some(p) => (p.label(), p.name.clone(), None),
+                None => continue,
+            },
+        };
         if areas.get(&label).is_some_and(|a| *a >= area) {
             continue;
         }
         areas.insert(label.clone(), area);
-        best.insert(label.clone(), Found { label, name: p.name.clone(), hwnd, pid });
+        best.insert(label.clone(), Found { label, name, hwnd, pid, steam: app });
     }
     let mut v: Vec<Found> = best.into_values().collect();
     v.sort_by(|a, b| a.label.cmp(&b.label));
@@ -242,8 +254,8 @@ fn image_path(pid: u32) -> Option<String> {
     }
 }
 
-/// The executable's product name from its version resource.
-pub fn product_name(path: &Path) -> Option<String> {
+/// The name in the executable's version resource: its description first, as a product name can name a whole suite.
+pub fn version_name(path: &Path) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let file = HSTRING::from(path.as_os_str());
     // SAFETY: the buffer is sized as Windows asks, and every pointer read stays inside it.
@@ -261,7 +273,7 @@ pub fn product_name(path: &Path) -> Option<String> {
         } else {
             vec![(0x0409, 0x04b0)]
         };
-        for key in ["ProductName", "FileDescription"] {
+        for key in ["FileDescription", "ProductName"] {
             for (lang, cp) in &langs {
                 let q = HSTRING::from(format!("\\StringFileInfo\\{lang:04x}{cp:04x}\\{key}"));
                 let mut v: *mut std::ffi::c_void = std::ptr::null_mut();
@@ -277,6 +289,50 @@ pub fn product_name(path: &Path) -> Option<String> {
         }
         None
     }
+}
+
+/// The running Steam game as an overlay's game: Steam names it, and shows it as Playing itself.
+pub fn games() -> Vec<Game> {
+    FOUND.with(|f| {
+        f.borrow()
+            .iter()
+            .filter_map(|f| {
+                let app = f.steam?;
+                Some(Game {
+                    label: f.label.clone(),
+                    name: f.name.clone(),
+                    app_id: vector_core::presence::steam::game_id(app),
+                    multiplayer: false,
+                    chat_id: String::new(),
+                    message_id: String::new(),
+                    topic: None,
+                    store: None,
+                    steam: Some(app),
+                })
+            })
+            .collect()
+    })
+}
+
+fn steam_label(app: u32) -> String {
+    format!("{}steam:{app}", super::PREFIX)
+}
+
+/// Where Steam installed `app`, looked up once per game: its windows are the ones run from there.
+fn steam_dir(app: u32, cache: &mut HashMap<u32, Option<String>>) -> Option<String> {
+    cache
+        .entry(app)
+        .or_insert_with(|| {
+            let g = crate::steam::installed().into_iter().find(|g| g.app == app)?;
+            (!g.installdir.is_empty()).then(|| g.library.join("steamapps").join("common").join(&g.installdir).to_string_lossy().into_owned())
+        })
+        .clone()
+}
+
+/// Whether `path` lies inside folder `dir`, case aside.
+fn under(path: &str, dir: &str) -> bool {
+    let (p, d) = (path.to_lowercase().replace('/', "\\"), dir.to_lowercase().replace('/', "\\"));
+    p.strip_prefix(d.trim_end_matches('\\')).is_some_and(|rest| rest.starts_with('\\'))
 }
 
 /// Puts an overlay over each running program in `games` and takes it off the rest.
@@ -646,4 +702,18 @@ pub fn save_clip(label: &str, path: &Path) -> oneshot::Receiver<Result<u32, Stri
         }
     }
     rx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::under;
+
+    #[test]
+    fn a_game_lies_under_its_install_folder_and_nowhere_else() {
+        let dir = r"D:\Steam\steamapps\common\Game";
+        assert!(under(r"d:\steam\steamapps\common\game\bin\Game.exe", dir));
+        assert!(under("D:/Steam/steamapps/common/Game/Game.exe", &format!("{dir}\\")));
+        assert!(!under(r"D:\Steam\steamapps\common\Game2\Game.exe", dir), "a sibling sharing the prefix is another game");
+        assert!(!under(dir, dir));
+    }
 }

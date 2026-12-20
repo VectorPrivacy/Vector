@@ -598,6 +598,11 @@ fn glyph(name: &str, size: f32, color: Hsla) -> gpui::Svg {
     svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size)).flex_shrink_0().text_color(color)
 }
 
+/// A glyph this client draws itself (`assets/icons`).
+fn ui_glyph(name: &str, size: f32, color: Hsla) -> gpui::Svg {
+    svg().path(SharedString::from(format!("ui/{name}.svg"))).size(px(size)).flex_shrink_0().text_color(color)
+}
+
 fn rise(id: impl Into<SharedString>, el: impl IntoElement, delay: f32, dur: f32, dy: f32) -> AnyElement {
     let total = delay + dur;
     div()
@@ -1193,7 +1198,7 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
         .p(px(10.))
         .rounded(px(14.))
         .hover(|d| d.bg(c(RAISE_2)))
-        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).bg(c(FILL)).flex().items_center().justify_center().child(glyph("device-desktop", 24., c(MUTE))))
+        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).bg(c(FILL)).flex().items_center().justify_center().child(ui_glyph("device-desktop", 24., c(MUTE))))
         .child(
             div()
                 .flex_1()
@@ -1213,7 +1218,7 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
                 .justify_center()
                 .cursor_pointer()
                 .hover(|d| d.bg(c(FILL_2)))
-                .child(glyph("switcher-trash", 16., c(DIM)))
+                .child(ui_glyph("switcher-trash", 16., c(DIM)))
                 .tip(t::store_program_remove())
                 .on_click(click(on, move || Act::RemoveProgram(path.clone()))),
         )
@@ -1239,7 +1244,7 @@ fn add_program_row(on: &OnAct) -> AnyElement {
         .rounded(px(14.))
         .cursor_pointer()
         .hover(|d| d.bg(c(RAISE_2)))
-        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).border_1().border_color(c(FILL_2)).flex().items_center().justify_center().child(glyph("plus-thin", 22., c(DIM))))
+        .child(div().size(px(56.)).flex_shrink_0().rounded(px(13.)).border_1().border_color(c(FILL_2)).flex().items_center().justify_center().child(ui_glyph("plus-thin", 22., c(DIM))))
         .child(
             div()
                 .flex_1()
