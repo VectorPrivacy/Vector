@@ -143,7 +143,6 @@ impl Render for HoldView {
         } else {
             t::logout_hold_idle()
         };
-        let hint = if self.holding || p > 0. { t::logout_hold_hint_live() } else { t::logout_hold_hint() };
         let text = if self.unsecured { t::logout_hold_text_unsecured() } else { t::logout_hold_text() };
 
         let ring = canvas(
@@ -195,8 +194,7 @@ impl Render for HoldView {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(HoldEvent::Cancel))),
                     )
                     .child(hold),
-            )
-            .child(div().mt(px(16.)).text_size(px(12.)).opacity(0.5).child(hint));
+            );
 
         let seed = (Instant::now().duration_since(*crate::attachments::EPOCH).as_millis() / 70) as u64;
         let glitch = (!reduced && p > 0.004).then(|| {

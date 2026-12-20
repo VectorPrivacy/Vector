@@ -528,8 +528,6 @@ logout-hold-idle = Hold to log out
 # $left is the seconds still to hold, such as 2.5s.
 logout-hold-left = Keep holding… { $left }
 logout-hold-done = Logging out
-logout-hold-hint = Hold for 5 seconds. Let go to stop.
-logout-hold-hint-live = Let go to stop.
 
 ## Installing an update in the app
 
