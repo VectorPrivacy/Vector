@@ -13,6 +13,8 @@ pub fn start(cx: &mut App) {
     let (tx, mut rx) = mpsc::unbounded();
     *CHANGED.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     cx.spawn(async move |cx| {
+        // A game opened before the overlays were linked changed nothing they heard.
+        cx.update(sync);
         while rx.next().await.is_some() {
             while rx.try_recv().is_ok() {}
             cx.update(sync);
@@ -40,6 +42,11 @@ pub fn sync(cx: &mut App) {
         let _ = games;
         false
     };
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
+    {
+        let open = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).has_phone_overlay());
+        crate::miniapp::set_phone_up(!crate::miniapp::presence::overlays().is_empty() && !open);
+    }
     crate::backend::notify::set_game_overlay(live || programs);
 }
 

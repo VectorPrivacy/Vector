@@ -149,10 +149,12 @@ fn show(data: NotificationData) {
 
 /// `direct`: a DM or a mention, which the game overlay shows even under Do Not Disturb.
 fn show_as(mut data: NotificationData, direct: bool) {
-    if FOCUSED.load(Ordering::Relaxed) {
+    // A game over a phone's window hides the app's own notices: the game shows them.
+    let phone = FOCUSED.load(Ordering::Relaxed) && crate::miniapp::phone_up();
+    if FOCUSED.load(Ordering::Relaxed) && !phone {
         return;
     }
-    if GAME_OVERLAY.load(Ordering::Relaxed) {
+    if GAME_OVERLAY.load(Ordering::Relaxed) || phone {
         let privacy = notify::ContentPrivacy::load();
         hide(&mut data, privacy);
         // The overlay draws the sender's avatar from their npub: none when the sender is hidden.

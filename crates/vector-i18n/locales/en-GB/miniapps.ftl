@@ -28,6 +28,8 @@ miniapp-web-isolated = { $name } needs Chrome, Edge or another Chromium browser 
 miniapp-web-exit = Exit Mini App
 # Read aloud for the round Vector button over a running Mini App that opens the overlay.
 miniapp-web-overlay = Open the overlay
+# The small line on a message notice over a running Mini App: a tap opens the overlay on that chat.
+miniapp-web-reply = Tap to reply
 miniapp-web-old-browser = Your browser needs an update
 miniapp-web-old-browser-hint = Mini Apps run in the latest Firefox, Chrome and Safari.
 miniapp-web-failed = This Mini App couldn't start

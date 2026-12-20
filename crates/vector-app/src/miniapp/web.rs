@@ -32,6 +32,10 @@ extern "C" {
     fn js_close(label: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = overlayClosed)]
     fn js_overlay_closed(label: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = toast)]
+    fn js_toast(label: &str, title: &str, body: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = immersive)]
+    fn js_immersive() -> bool;
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = player)]
     fn js_player(msg: &str, title: &str, url: &str, audio: bool) -> bool;
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = deliver)]
@@ -169,6 +173,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         "close": crate::t::window_close(),
         "exit": crate::t::miniapp_web_exit(),
         "overlay": crate::t::miniapp_web_overlay(),
+        "reply": crate::t::miniapp_web_reply(),
         "oldBrowser": crate::t::miniapp_web_old_browser(),
         "oldBrowserHint": crate::t::miniapp_web_old_browser_hint(),
         "failed": crate::t::miniapp_web_failed(),
@@ -327,6 +332,24 @@ pub async fn open(
 pub fn close(label: &str) {
     if page() {
         js_close(label);
+    }
+}
+
+static PHONE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A Mini App fills the screen with its overlay closed: notices show over it.
+pub fn set_phone_up(up: bool) {
+    PHONE_UP.store(up, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn phone_up() -> bool {
+    PHONE_UP.load(std::sync::atomic::Ordering::Relaxed) && page() && js_immersive()
+}
+
+/// A message notice over game `label`'s window, which a tap turns into the overlay on its chat.
+pub fn phone_toast(label: &str, title: &str, body: &str) {
+    if page() {
+        js_toast(label, title, body);
     }
 }
 

@@ -38,7 +38,7 @@ pub fn cache_dir() -> Option<&'static PathBuf> {
 pub fn send_strings() {
     use crate::t;
     use jni::objects::{JClass, JValue};
-    let table: [(&str, gpui::SharedString); 42] = [
+    let table: [(&str, gpui::SharedString); 43] = [
         ("android-call-incoming", t::android_call_incoming()),
         ("android-call-incoming-video", t::android_call_incoming_video()),
         ("android-call-missed", t::android_call_missed()),
@@ -78,6 +78,7 @@ pub fn send_strings() {
         ("android-biometric-unlock", t::android_biometric_unlock()),
         ("android-miniapp-exit", t::android_miniapp_exit()),
         ("android-miniapp-overlay", t::android_miniapp_overlay()),
+        ("android-miniapp-reply", t::android_miniapp_reply()),
         ("android-miniapp-resume", t::android_miniapp_resume()),
         ("android-miniapp-crashed", t::android_miniapp_crashed()),
         ("android-player-crashed", t::android_player_crashed()),

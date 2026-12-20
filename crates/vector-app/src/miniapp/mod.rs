@@ -935,6 +935,28 @@ pub fn overlay_closed(label: &str) {
     host::overlay_closed(label);
 }
 
+#[cfg(target_os = "android")]
+static PHONE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A Mini App fills the phone's screen with its overlay closed: notices show over it.
+#[cfg(target_os = "android")]
+pub fn set_phone_up(up: bool) {
+    PHONE_UP.store(up, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn phone_up() -> bool {
+    #[cfg(target_os = "android")]
+    return PHONE_UP.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+/// A message notice over game `label`'s page, which a tap turns into the overlay on its chat.
+#[cfg(target_os = "android")]
+pub fn phone_toast(label: &str, title: &str, body: &str) {
+    host::toast(label, title, body);
+}
+
 /// The instance's app message expired or was deleted: its windows close.
 pub fn close_instance(topic: Option<&str>, message_id: Option<&str>) {
     for label in xdc::labels_of(topic, message_id) {

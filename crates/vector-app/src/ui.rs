@@ -4759,6 +4759,8 @@ impl VectorApp {
                     at: web_time::Instant::now(),
                     file: None,
                 };
+                #[cfg(any(target_os = "android", target_family = "wasm"))]
+                self.phone_toast(&toast);
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();
             }

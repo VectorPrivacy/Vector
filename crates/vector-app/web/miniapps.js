@@ -134,6 +134,16 @@
     z-index: 1;
 }
 .xdc-chip svg { width: 16px; height: 16px; }
+.xdc-toast {
+    all: unset; box-sizing: border-box; position: absolute; z-index: 3; display: none; flex-direction: column; gap: 2px;
+    top: max(12px, env(safe-area-inset-top)); left: 12px; right: 68px; padding: 10px 14px; border-radius: 16px;
+    background: rgba(16, 18, 20, 0.95); border: 1.5px solid rgba(255, 255, 255, 0.15); color: #fff;
+    font: 13px/1.3 system-ui, sans-serif; cursor: pointer; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.xdc-immersive .xdc-toast { display: flex; }
+.xdc-toast b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xdc-toast span { color: #cfcfcf; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.xdc-toast i { font-style: normal; font-size: 11px; color: #59d68c; padding-top: 4px; }
 .xdc-immersive .xdc-chip { display: grid; }
 .xdc-chip.xdc-chip-active { opacity: 1; }
 .xdc-chip:active { transform: scale(0.92); }
@@ -241,6 +251,7 @@
         const w = windows.get(label);
         if (!w || w.overlay) return;
         w.overlay = true;
+        w.toast?.remove();
         w.el.style.display = 'none';
         api?.overlay(label, true);
     }
@@ -251,6 +262,28 @@
         w.overlay = false;
         w.el.style.display = '';
         focus(w);
+    }
+
+    // A message notice over the app's window, as the desktop overlay draws one; a tap opens the
+    // overlay on its chat.
+    function toast(label, title, body) {
+        const w = windows.get(label);
+        if (!w || w.overlay || !immersive()) return;
+        w.toast?.remove();
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'xdc-toast';
+        const t = document.createElement('b');
+        t.textContent = title;
+        const b = document.createElement('span');
+        b.textContent = body;
+        const hint = document.createElement('i');
+        hint.textContent = copy.reply;
+        card.append(t, b, hint);
+        card.onclick = () => { card.remove(); overlayOpen(label); };
+        w.el.appendChild(card);
+        w.toast = card;
+        setTimeout(() => { if (w.toast === card) { card.remove(); w.toast = null; } }, 6000);
     }
 
     // Both title bar glyphs drawn on one 12px grid, so the buttons match.
@@ -647,6 +680,8 @@
         },
         close,
         overlayClosed,
+        toast,
+        immersive,
         /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, or `presence-join`. */
         deliver(label, event, data, bytes) {
             const w = windows.get(label);

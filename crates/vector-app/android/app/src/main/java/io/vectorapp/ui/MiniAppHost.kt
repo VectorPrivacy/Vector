@@ -82,6 +82,8 @@ object MiniAppHost {
     ) {
         var leaving = false
         var custom: View? = null
+        /** The message notice showing over it. */
+        var toast: View? = null
         /** The overlay is open over it: the page sleeps with its frame hidden. */
         var overlay = false
         /** Minimised: the page sleeps behind a pill that brings it back. */
@@ -482,6 +484,7 @@ object MiniAppHost {
         val act = activity.get() ?: return
         if (p.pill != null || p.overlay) return
         p.overlay = true
+        dismissToast(p)
         snapshot(act, p)
         back.isEnabled = false
         immersive(act, false)
@@ -506,6 +509,69 @@ object MiniAppHost {
             Log.w(TAG, "overlay snapshot failed", e)
             file.delete()
         }
+    }
+
+    /** A message notice in Vector's style over the page; a tap opens the overlay on its chat. */
+    @JvmStatic fun toast(label: String, title: String, body: String) { post {
+        val act = activity.get() ?: return@post
+        val p = page?.takeIf { it.label == label && !it.overlay && it.pill == null && it.host != null } ?: return@post
+        p.toast?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val view = toastCard(act, title, body) { dismissToast(p); openOverlay(p) }
+        p.toast = view
+        p.frame.addView(view)
+        view.translationY = -view.height.toFloat() - 40f
+        view.alpha = 0f
+        view.animate().translationY(0f).alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        view.postDelayed({ if (p.toast === view) dismissToast(p) }, 6000)
+    } }
+
+    private fun dismissToast(p: Page) {
+        val view = p.toast ?: return
+        p.toast = null
+        view.animate().alpha(0f).translationY(-24f).setDuration(160).withEndAction { (view.parent as? ViewGroup)?.removeView(view) }.start()
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun toastCard(act: MainActivity, title: String, body: String, onTap: () -> Unit): View {
+        val d = act.resources.displayMetrics.density
+        fun pad(v: Float) = (v * d).roundToInt()
+        val column = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad(14f), pad(10f), pad(14f), pad(10f))
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * d
+                setColor(0xF2101214.toInt())
+                setStroke((1.5f * d).roundToInt(), 0x26FFFFFF)
+            }
+            elevation = 10 * d
+            addView(TextView(act).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(TextView(act).apply {
+                text = body
+                textSize = 13f
+                setTextColor(0xFFCFCFCF.toInt())
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(TextView(act).apply {
+                text = io.vectorapp.Strings.t("android-miniapp-reply", "Tap to reply")
+                textSize = 11f
+                setTextColor(0xFF59D68C.toInt())
+                setPadding(0, pad(4f), 0, 0)
+            })
+            setOnClickListener { onTap() }
+        }
+        // Clear of the status bar and the chip's corner.
+        column.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            setMargins(pad(12f), pad(12f), pad(68f), 0)
+        }
+        return column
     }
 
     @JvmStatic fun overlayClosed(label: String) { post {

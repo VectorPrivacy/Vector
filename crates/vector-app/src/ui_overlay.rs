@@ -1131,6 +1131,11 @@ fn dms_unread(store: &Store) -> bool {
     store.chats.iter().any(|ch| !ch.muted && in_messages(store, ch) && store.unread_count(ch) > 0)
 }
 
+thread_local! {
+    /// The notice a phone's game last showed: opening the overlay from it lands on its chat.
+    static NOTICE: std::cell::RefCell<Option<(String, crate::overlay::Toast)>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The overlay over a Mini App on a phone: the app's page sleeps behind it, and the overlay is
 /// drawn in the main window, so nothing here needs a second surface.
 #[cfg(any(target_os = "android", target_family = "wasm"))]
@@ -1174,6 +1179,25 @@ impl crate::overlay::Host for PhoneHost {
 
 #[cfg(any(target_os = "android", target_family = "wasm"))]
 impl VectorApp {
+    pub(crate) fn has_phone_overlay(&self) -> bool {
+        self.mobile_overlay.is_some()
+    }
+
+    /// A message notice over the game on a phone's screen, on the desktop's terms.
+    pub(super) fn phone_toast(&self, toast: &crate::overlay::Toast) {
+        use crate::overlay::ToastKind;
+        if self.mobile_overlay.is_some() || !crate::miniapp::phone_up() {
+            return;
+        }
+        let dnd = crate::presence::my_manual(&self.store_ref()) == vector_core::presence::Manual::Dnd;
+        if dnd && !toast.direct && toast.kind == ToastKind::Message {
+            return;
+        }
+        let Some(game) = crate::miniapp::presence::overlays().into_iter().next() else { return };
+        NOTICE.with(|n| *n.borrow_mut() = Some((game.label.clone(), toast.clone())));
+        crate::miniapp::phone_toast(&game.label, &toast.title, &toast.body);
+    }
+
     /// The floating button was pressed over game `label` (open), or its overlay closed.
     pub(super) fn mobile_overlay_set(&mut self, label: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         let label = label.to_string();
@@ -1198,7 +1222,12 @@ impl VectorApp {
                 a.mobile_overlay = Some((label.clone(), overlay.clone()));
                 cx.notify();
             });
+            let notice = NOTICE.with(|n| n.borrow_mut().take()).filter(|(l, t)| *l == label && t.at.elapsed() < crate::overlay::TOAST_FOR * 2);
+            if let Some((_, toast)) = notice {
+                overlay.update(cx, |o, cx| o.push_toast(toast, cx));
+            }
             overlay.update(cx, |o, cx| o.set_open(true, window, cx));
+            crate::overlay::host::changed();
             // The window was idle behind the page: nothing else asks for the frame.
             window.refresh();
         });
@@ -1209,6 +1238,7 @@ impl VectorApp {
         if self.mobile_overlay.as_ref().is_some_and(|(l, o)| l == label && !o.read(cx).is_open()) {
             self.mobile_overlay = None;
             cx.notify();
+            crate::overlay::host::changed();
         }
     }
 

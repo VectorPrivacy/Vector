@@ -136,6 +136,11 @@ pub fn close(label: &str) {
     let _ = call("close", "(Ljava/lang/String;)V", &[Some(label)]);
 }
 
+/// A message notice over game `label`'s page.
+pub fn toast(label: &str, title: &str, body: &str) {
+    let _ = call("toast", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", &[Some(label), Some(title), Some(body)]);
+}
+
 /// The overlay over `label` closed: its page resumes.
 pub fn overlay_closed(label: &str) {
     let _ = call("overlayClosed", "(Ljava/lang/String;)V", &[Some(label)]);
