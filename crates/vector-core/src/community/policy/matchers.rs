@@ -119,12 +119,12 @@ pub fn cancel_exempt_hits(text: &str, hits: Vec<Hit>, exempts: &[&ExemptPatterns
     for e in exempts {
         match e.kind {
             Some(ExemptKind::Literal) | None => {
-                for v in &e.values {
+                for v in e.values.iter().filter(|v| !v.is_empty()) {
                     let mut from = 0usize;
                     while let Some(rel) = text[from..].find(v.as_str()) {
                         let start = from + rel;
                         covers.push(Hit { start, end: start + v.len() });
-                        from = start + v.len().max(1);
+                        from = start + v.len();
                     }
                 }
             }
@@ -325,6 +325,14 @@ mod tests {
         assert_eq!(hits.len(), 1);
         let ex = ExemptPatterns { kind: Some(ExemptKind::Literal), values: pats(&["free airdrop"]) };
         assert!(cancel_exempt_hits(text, hits, &[&ex]).is_empty(), "an exempt phrase covers the hit inside it");
+    }
+
+    #[test]
+    fn an_empty_exempt_value_covers_nothing() {
+        let text = "free \u{e9}airdrop";
+        let hits = keyword_hits(text, &pats(&["free"]));
+        let ex = ExemptPatterns { kind: Some(ExemptKind::Literal), values: pats(&["", "x"]) };
+        assert_eq!(cancel_exempt_hits(text, hits.clone(), &[&ex]), hits);
     }
 
     #[test]
