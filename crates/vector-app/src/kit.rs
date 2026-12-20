@@ -528,7 +528,7 @@ struct SelectKeys {
     /// The option last scrolled into view.
     shown: std::cell::Cell<usize>,
     /// What has been typed: filters a long list, jumps in a short one.
-    query: std::rc::Rc<std::cell::RefCell<(String, std::time::Instant)>>,
+    query: std::rc::Rc<std::cell::RefCell<(String, web_time::Instant)>>,
 }
 
 /// Lists longer than this get a search row.
@@ -537,8 +537,8 @@ const SEARCH_OVER: usize = 12;
 /// A short list's type-ahead forgets what was typed after this long.
 const TYPE_AHEAD: std::time::Duration = std::time::Duration::from_millis(1000);
 
-fn fresh_query() -> std::rc::Rc<std::cell::RefCell<(String, std::time::Instant)>> {
-    std::rc::Rc::new(std::cell::RefCell::new((String::new(), std::time::Instant::now())))
+fn fresh_query() -> std::rc::Rc<std::cell::RefCell<(String, web_time::Instant)>> {
+    std::rc::Rc::new(std::cell::RefCell::new((String::new(), web_time::Instant::now())))
 }
 
 fn label_matches(label: &str, query: &str) -> bool {
@@ -968,7 +968,7 @@ pub fn select_look(
                             q.0.clear();
                         }
                         q.0.push_str(&t);
-                        q.1 = std::time::Instant::now();
+                        q.1 = web_time::Instant::now();
                     }
                     let q = query.borrow().0.clone();
                     // Another press of one letter walks the rows that start with it.

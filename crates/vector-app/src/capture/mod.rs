@@ -185,8 +185,8 @@ pub fn save_clip(label: &str, name: &str) -> impl Future<Output = Option<(PathBu
 pub fn clips_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
-    // i18n-exempt: folder names
     #[cfg(not(target_family = "wasm"))]
+    // i18n-exempt: folder names
     dirs::video_dir().or_else(|| dirs::home_dir().map(|h| h.join(if cfg!(target_os = "macos") { "Movies" } else { "Videos" }))).unwrap_or_default().join("Vector Clips")
 }
 
@@ -195,8 +195,8 @@ pub fn clips_dir() -> PathBuf {
 pub fn shots_dir() -> PathBuf {
     #[cfg(target_family = "wasm")]
     return PathBuf::new();
-    // i18n-exempt: folder names
     #[cfg(not(target_family = "wasm"))]
+    // i18n-exempt: folder names
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))).unwrap_or_default().join("Vector Screenshots")
 }
 

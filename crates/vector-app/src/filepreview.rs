@@ -98,7 +98,7 @@ pub struct FilePreview {
     /// A crop is being made: the picture shows dimmed until it lands.
     cropping: bool,
     /// When the clip's next frame redraw is already timed.
-    wake_at: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    wake_at: std::rc::Rc<std::cell::Cell<Option<web_time::Instant>>>,
 }
 
 /// The card's widest, in points.
@@ -283,7 +283,7 @@ impl FilePreview {
             window.request_animation_frame();
             return;
         }
-        let at = std::time::Instant::now() + due;
+        let at = web_time::Instant::now() + due;
         if self.wake_at.get().is_some_and(|t| t <= at + Duration::from_millis(1)) {
             return;
         }
