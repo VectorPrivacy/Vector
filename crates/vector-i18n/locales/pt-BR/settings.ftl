@@ -503,9 +503,6 @@ settings-voice-delete-title = Excluir Modelo?
 # $model is the model's name.
 settings-voice-delete-text = Tem certeza de que quer excluir o modelo "{ $model }"? Isso libera espaço em disco, mas você precisará baixá-lo de novo para usá-lo.
 settings-mic-test-stopped = O teste do microfone foi interrompido
-settings-logout-title = Vai Ficar Incógnito?
-# <b> is bold, <br> a line break.
-settings-logout-text = Sair do Vector apagará todo o banco de dados, <b>garanta que você tenha um backup das suas chaves antes de sair!</b><br><br>Dito isso, quer continuar?
 
 ## Installing an update in the app
 

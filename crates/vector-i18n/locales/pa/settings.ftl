@@ -724,9 +724,7 @@ settings-voice-delete-text = ਕੀ ਤੁਸੀਂ ਸੱਚਮੁੱਚ "{ $mo
 
 settings-mic-test-stopped = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਜਾਂਚ ਰੁਕ ਗਈ
 
-settings-logout-title = ਗੁਮਨਾਮ ਹੋਣਾ ਹੈ?
 
-settings-logout-text = Vector ਤੋਂ ਲੌਗ ਆਊਟ ਕਰਨ ਨਾਲ ਡੇਟਾਬੇਸ ਪੂਰੀ ਤਰ੍ਹਾਂ ਮਿਟ ਜਾਵੇਗਾ, <b>ਲੌਗ ਆਊਟ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਯਕੀਨੀ ਬਣਾਓ ਕਿ ਤੁਹਾਡੇ ਕੋਲ ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਦਾ ਬੈਕਅੱਪ ਹੈ!</b><br><br>ਇਹ ਕਹਿਣ ਤੋਂ ਬਾਅਦ, ਕੀ ਤੁਸੀਂ ਜਾਰੀ ਰੱਖਣਾ ਚਾਹੋਗੇ?
 
 settings-update-bad-signature = ਅੱਪਡੇਟ ਦੇ ਦਸਤਖ਼ਤ ਦਾ ਰੂਪ ਗਲਤ ਹੈ
 

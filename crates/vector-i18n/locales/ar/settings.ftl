@@ -413,8 +413,6 @@ settings-voice-download-failed = فشل التنزيل: { $error }
 settings-voice-delete-title = حذف النموذج؟
 settings-voice-delete-text = هل أنت متأكد أنك تريد حذف نموذج "{ $model }"؟ سيحرّر هذا مساحة على القرص لكنك ستحتاج إلى تنزيله مرة أخرى لاستخدامه.
 settings-mic-test-stopped = توقف اختبار الميكروفون
-settings-logout-title = هل تنوي التخفّي؟
-settings-logout-text = سيؤدي تسجيل الخروج من Vector إلى مسح قاعدة البيانات بالكامل، <b>تأكد من وجود نسخة احتياطية من مفاتيحك قبل تسجيل الخروج!</b><br><br>ومع ذلك، هل تريد المتابعة؟
 
 settings-update-bad-signature = توقيع التحديث تالف
 settings-update-bad-key = مفتاح الإصدار تالف

@@ -409,8 +409,6 @@ settings-voice-download-failed = ডাউনলোড ব্যর্থ হয
 settings-voice-delete-title = মডেল মুছবেন?
 settings-voice-delete-text = আপনি কি নিশ্চিত যে "{ $model }" মডেলটি মুছতে চান? এতে ডিস্কের জায়গা খালি হবে, কিন্তু ব্যবহার করতে হলে আবার ডাউনলোড করতে হবে।
 settings-mic-test-stopped = মাইক্রোফোন টেস্ট থেমে গেছে
-settings-logout-title = গোপনে চলে যাচ্ছেন?
-settings-logout-text = Vector থেকে লগআউট করলে ডেটাবেস সম্পূর্ণ মুছে যাবে, <b>লগআউটের আগে আপনার কী-গুলোর ব্যাকআপ আছে কি না নিশ্চিত করুন!</b><br><br>এ কথা জেনেও কি এগিয়ে যেতে চান?
 
 settings-update-bad-signature = আপডেটের সিগনেচার বিকৃত
 settings-update-bad-key = রিলিজ কী বিকৃত

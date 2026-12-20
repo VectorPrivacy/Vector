@@ -723,9 +723,7 @@ settings-voice-delete-text = "{ $model }" မော်ဒယ်ကို ဖျ�
 
 settings-mic-test-stopped = မိုက်စမ်းသပ်မှု ရပ်သွားသည်
 
-settings-logout-title = လျှို့ဝှက်ထွက်မလား။
 
-settings-logout-text = Vector မှ ထွက်လျှင် ဒေတာဘေ့စ်ကို အပြည့်အစုံ ဖျက်ပစ်မည်ဖြစ်ရာ <b>မထွက်မီ သင့်ကီးများကို အရန်သိမ်းထားကြောင်း သေချာပါစေ။</b><br><br>ထိုသို့ဆိုလျှင်ပင် ဆက်လုပ်လိုပါသလား။
 
 settings-update-bad-signature = အပ်ဒိတ်၏ လက်မှတ်သည် ပုံစံမမှန်ပါ
 

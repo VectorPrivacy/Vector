@@ -416,8 +416,6 @@ settings-voice-download-failed = La baixada ha fallat: { $error }
 settings-voice-delete-title = Eliminar el model?
 settings-voice-delete-text = Segur que vols eliminar el model «{ $model }»? Alliberaràs espai al disc, però l’hauràs de tornar a baixar per usar-lo.
 settings-mic-test-stopped = La prova del micròfon s’ha aturat
-settings-logout-title = Vols passar a l’incògnit?
-settings-logout-text = En tancar la sessió de Vector s’esborrarà del tot la base de dades. <b>Assegura’t de tenir còpia de les teves claus abans de tancar la sessió!</b><br><br>Dit això, vols continuar?
 
 ## Instal·lar una actualització
 

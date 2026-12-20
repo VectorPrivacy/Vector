@@ -409,8 +409,6 @@ settings-voice-download-failed = डाउनलोड नाकाम रहा
 settings-voice-delete-title = मॉडल हटाएँ?
 settings-voice-delete-text = क्या आप सच में "{ $model }" मॉडल हटाना चाहते हैं? इससे डिस्क में जगह ख़ाली होगी, लेकिन इस्तेमाल करने के लिए इसे दोबारा डाउनलोड करना होगा।
 settings-mic-test-stopped = माइक्रोफ़ोन टेस्ट रुक गया
-settings-logout-title = गुमनाम होना चाहते हैं?
-settings-logout-text = Vector से लॉगआउट करने पर डेटाबेस पूरी तरह मिट जाएगा, <b>लॉगआउट करने से पहले पक्का कर लें कि आपकी कुंजियों का बैकअप आपके पास है!</b><br><br>इसके बाद भी, क्या आप आगे बढ़ना चाहते हैं?
 
 settings-update-bad-signature = अपडेट का सिग्नेचर ख़राब है
 settings-update-bad-key = रिलीज़ कुंजी ख़राब है

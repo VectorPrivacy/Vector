@@ -407,8 +407,6 @@ settings-voice-download-failed = Изтеглянето не успя: { $error 
 settings-voice-delete-title = Да се изтрие ли моделът?
 settings-voice-delete-text = Сигурен ли си, че искаш да изтриеш модела „{ $model }“? Това ще освободи място на диска, но ще трябва да го изтеглиш отново, за да го ползваш.
 settings-mic-test-stopped = Тестът на микрофона спря
-settings-logout-title = Преминаваш инкогнито?
-settings-logout-text = Излизането от Vector ще изтрие напълно базата данни, <b>увери се, че имаш резервно копие на ключовете си, преди да излезеш!</b><br><br>Въпреки това, искаш ли да продължиш?
 
 settings-update-bad-signature = Подписът на актуализацията е повреден
 settings-update-bad-key = Ключът на изданието е повреден

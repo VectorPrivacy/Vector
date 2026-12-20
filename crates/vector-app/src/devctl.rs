@@ -44,6 +44,7 @@
 //! - `dev:sel`: the message paragraphs on screen and what is selected
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
 //! - `dev:a11y`: the accessibility tree a screen reader would get, built from the next frames on
+//! - `dev:logout` / `dev:logout:hold`: the never-backed-up warning, or the press-and-hold card
 //! - `dev:oldwallet`: open the retired wallet's key export
 //! - `dev:shot` (`dev:shot:tray`: the menu bar item; `dev:shot:<title>`: that window): the window as `$TMPDIR/vector-devctl.png` (macOS and Windows)
 
@@ -294,6 +295,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         }
         "lang" => crate::lang::set(rest, cx),
         "oldwallet" => app.show_old_wallet(cx),
+        "logout" => app.dev_logout(rest, window, cx),
         "views" => gpui::draw_stats::views_time(rest != "0"),
         "freeze" => gpui::hold_animations(rest != "0"),
         "probes" => {

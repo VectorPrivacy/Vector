@@ -513,9 +513,23 @@ settings-voice-delete-title = Delete Model?
 # $model is the model's name.
 settings-voice-delete-text = Are you sure you want to delete the "{ $model }" model? This will free up disk space but you'll need to download it again to use it.
 settings-mic-test-stopped = The microphone test stopped
-settings-logout-title = Going Incognito?
-# <b> is bold, <br> a line break.
-settings-logout-text = Logging out of Vector will fully erase the database, <b>ensure you have a backup of your keys before logging out!</b><br><br>That said, would you like to continue?
+
+## Logging out: the warning for an account never backed up, and the press-and-hold
+logout-unsecured-title = You've never backed up this account
+# <b> is bold.
+logout-unsecured-text = You haven't backed up your keys or moved this account to another device. <b>Logging out will permanently lose your access to it.</b> There is no way to recover it afterwards.
+logout-unsecured-backup = Back up now
+logout-unsecured-continue = Log out anyway
+logout-hold-title = Log out of Vector?
+# <b> is bold.
+logout-hold-text-unsecured = This can't be undone. Your keys leave this device and <b>nothing is saved anywhere else.</b>
+logout-hold-text = You'll need your keys backup or your other device to get back into this account.
+logout-hold-idle = Hold to log out
+# $left is the seconds still to hold, such as 2.5s.
+logout-hold-left = Keep holding… { $left }
+logout-hold-done = Logging out
+logout-hold-hint = Hold for 5 seconds. Let go to stop.
+logout-hold-hint-live = Let go to stop.
 
 ## Installing an update in the app
 

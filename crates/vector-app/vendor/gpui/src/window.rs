@@ -6795,6 +6795,25 @@ impl Window {
             content_mask: self.snapped_content_mask(),
             blur_radius: ScaledPixels(blur_radius.0 * scale),
             held,
+            glitch: None,
+        });
+    }
+
+    /// Tears what is already drawn under `bounds` apart (see [`crate::Glitch`]); a renderer that
+    /// can't read back what it drew leaves it as it is.
+    pub fn paint_glitch(&mut self, bounds: Bounds<Pixels>, glitch: crate::Glitch) {
+        self.invalidator.debug_assert_paint();
+        if glitch.amount <= 0. {
+            return;
+        }
+        self.next_frame.scene.insert_primitive(crate::Backdrop {
+            order: 0,
+            bounds: self.snap_bounds(bounds),
+            corner_radii: Default::default(),
+            content_mask: self.snapped_content_mask(),
+            blur_radius: ScaledPixels(0.),
+            held: false,
+            glitch: Some(glitch),
         });
     }
 

@@ -407,8 +407,6 @@ settings-voice-download-failed = Nedlastingen mislyktes: { $error }
 settings-voice-delete-title = Slette modellen?
 settings-voice-delete-text = Er du sikker på at du vil slette modellen «{ $model }»? Det frigjør diskplass, men du må laste den ned igjen for å bruke den.
 settings-mic-test-stopped = Mikrofontesten stoppet
-settings-logout-title = Går du inkognito?
-settings-logout-text = Når du logger ut av Vector, slettes databasen helt. <b>Sørg for at du har en sikkerhetskopi av nøklene dine før du logger ut!</b><br><br>Det sagt – vil du fortsette?
 
 settings-update-bad-signature = Oppdateringens signatur er ugyldig utformet
 settings-update-bad-key = Utgivelsesnøkkelen er ugyldig utformet

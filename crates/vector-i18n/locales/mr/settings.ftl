@@ -409,8 +409,6 @@ settings-voice-download-failed = डाउनलोड अयशस्वी: { 
 settings-voice-delete-title = मॉडेल हटवायचे?
 settings-voice-delete-text = "{ $model }" मॉडेल हटवायचे आहे का? यामुळे डिस्क जागा मोकळी होईल, पण वापरण्यासाठी ते पुन्हा डाउनलोड करावे लागेल.
 settings-mic-test-stopped = मायक्रोफोन चाचणी थांबली
-settings-logout-title = गुप्त होत आहात?
-settings-logout-text = Vector मधून लॉगआउट केल्यास डेटाबेस पूर्णपणे पुसला जाईल, <b>लॉगआउट करण्यापूर्वी तुमच्या कुंजींचा बॅकअप असल्याची खात्री करा!</b><br><br>तरीही, पुढे जायचे आहे का?
 
 settings-update-bad-signature = अपडेटची स्वाक्षरी चुकीच्या स्वरूपात आहे
 settings-update-bad-key = रिलीज कुंजी चुकीच्या स्वरूपात आहे

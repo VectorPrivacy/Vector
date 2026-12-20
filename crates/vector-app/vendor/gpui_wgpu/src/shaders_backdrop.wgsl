@@ -97,3 +97,64 @@ fn fs_backdrop_composite(input: BackdropVarying) -> @location(0) vec4<f32> {
         * saturate(0.5 - backdrop_rrect_sdf(input.at, pass_.clip, pass_.clip_radii));
     return vec4<f32>(color.rgb * alpha, alpha);
 }
+
+fn glitch_hash(x: u32) -> f32 {
+    var v = x * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+    v = (v >> 22u) ^ v;
+    return f32(v) / 4294967295.0;
+}
+
+fn glitch_rand(a: u32, b: u32) -> f32 {
+    return glitch_hash(a ^ (b * 2654435761u));
+}
+
+// A frame coming apart: `weights0` is (amount, seed, see-through holes). Drawn over the shape as
+// it is, not blended, so a hole writes alpha 0 where the surface can carry it.
+@fragment
+fn fs_backdrop_glitch(input: BackdropVarying) -> @location(0) vec4<f32> {
+    let amt = pass_.weights0.x;
+    let seed = u32(pass_.weights0.y);
+    let p = input.at - pass_.shape.xy;
+    let big = u32(max(floor(p.y / mix(70.0, 26.0, amt)), 0.0));
+    let fine = u32(max(floor(p.y / mix(14.0, 3.0, amt)), 0.0));
+
+    var shift = 0.0;
+    if (glitch_rand(big, seed) < 0.06 + 0.7 * amt) {
+        shift += (glitch_rand(big, seed + 17u) - 0.5) * 2.0 * amt * 260.0;
+    }
+    if (glitch_rand(fine, seed + 31u) < 0.04 + 0.5 * amt * amt) {
+        shift += (glitch_rand(fine, seed + 43u) - 0.5) * 2.0 * amt * 90.0;
+    }
+    let split = amt * (4.0 + 22.0 * glitch_rand(fine, seed + 5u));
+    let t = pass_.texel;
+    let r = backdrop_tap(input.uv + vec2<f32>(shift + split, 0.0) * t).r;
+    let g = backdrop_tap(input.uv + vec2<f32>(shift, 0.0) * t).g;
+    let b = backdrop_tap(input.uv + vec2<f32>(shift - split, 0.0) * t).b;
+    var col = vec3<f32>(r, g, b);
+
+    if (glitch_rand(fine, seed + 61u) < 0.12 * amt) {
+        col = col * 0.25;
+    }
+    if (glitch_rand(big, seed + 7u) < 0.15 * amt) {
+        col = mix(col, vec3<f32>(0.35, 0.99, 0.70), 0.25 + 0.4 * amt);
+    }
+
+    let cell = floor(p / 20.0);
+    let cid = u32(cell.x) + u32(cell.y) * 4099u;
+    if (glitch_rand(cid, seed + 101u) < 0.3 * amt * amt) {
+        let lit = glitch_rand(cid, seed + 9u) > 0.6;
+        col = select(vec3<f32>(0.02, 0.03, 0.03), vec3<f32>(0.2, 0.9, 0.6) * glitch_rand(cid, seed + 7u), lit);
+    }
+
+    let hcell = floor(p / vec2<f32>(110.0, 16.0));
+    let hid = u32(hcell.x) + u32(hcell.y) * 8191u;
+    let hold = select(seed, 0u, hid % 2u == 0u);
+    let hole_p = clamp((amt - 0.2) * 0.95, 0.0, 0.85);
+    var hole = glitch_rand(hid, hold + 211u) < hole_p;
+    hole = hole || glitch_rand(big, seed + 77u) < hole_p * 0.35;
+    if (hole) {
+        return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(0.0), pass_.weights0.z > 0.5);
+    }
+    return vec4<f32>(col, 1.0);
+}

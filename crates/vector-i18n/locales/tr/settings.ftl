@@ -409,8 +409,6 @@ settings-voice-download-failed = İndirme başarısız: { $error }
 settings-voice-delete-title = Model Silinsin mi?
 settings-voice-delete-text = "{ $model }" modelini silmek istediğinden emin misin? Bu, disk alanı açar ancak kullanmak için yeniden indirmen gerekir.
 settings-mic-test-stopped = Mikrofon testi durdu
-settings-logout-title = Gizli Moda mı Geçiyorsun?
-settings-logout-text = Vector'dan çıkış yapmak veritabanını tamamen siler, <b>çıkmadan önce anahtarlarının yedeğini aldığından emin ol!</b><br><br>Bununla birlikte, devam etmek istiyor musun?
 
 settings-update-bad-signature = Güncellemenin imzası bozuk
 settings-update-bad-key = Yayın anahtarı bozuk

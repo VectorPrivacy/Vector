@@ -617,6 +617,7 @@ impl SecurityFlow {
             }
             "sending" => x.stage = Stage::Sending,
             "sent" => {
+                crate::logoutguard::mark_secured();
                 x.stage = Stage::Sent;
                 x.unconfirmed = p
                     .get("unconfirmed")
@@ -625,6 +626,7 @@ impl SecurityFlow {
                 x.busy = false;
             }
             "received" => {
+                crate::logoutguard::arrived();
                 if let Some(s) = text("sender") {
                     x.from = s;
                 }

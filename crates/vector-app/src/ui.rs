@@ -175,6 +175,7 @@ pub struct VectorApp {
     /// The message whose reaction menu is open.
     picker: Option<String>,
     popup: Option<(kit::Popup, PopupAct)>,
+    logout_hold: Option<gpui::Entity<crate::logoutguard::HoldView>>,
     /// Test builds: Settings' Performance benchmark and its report.
     perf: perf_ops::Perf,
     rekey: Option<crate::rekey::Rekey>,
@@ -761,6 +762,8 @@ enum PopupAct {
         npub: String,
     },
     Logout,
+    /// Logout asked of an account that was never backed up or moved to another device.
+    LogoutUnsecured,
     ClearStorage,
     RemoveMiniApp {
         name: String,
@@ -1342,6 +1345,7 @@ impl VectorApp {
             dissolve_tick: None,
             picker: None,
             popup: None,
+            logout_hold: None,
             perf: Default::default(),
             rekey: None,
             fail_reasons: Rc::default(),
@@ -4172,6 +4176,7 @@ impl VectorApp {
                     store.art.extend(boot.art);
                 }
                 self.booted = true;
+                crate::logoutguard::settle();
                 // The first paint after login shows the rail's icons it already has on disk.
                 cx.hold_next_frame(OPEN_HOLD);
                 self.load_chatlist_prefs();
@@ -7722,6 +7727,14 @@ impl VectorApp {
             self.use_network(kind, Some(yes), true, cx);
             return;
         }
+        if let PopupAct::LogoutUnsecured = act {
+            if yes {
+                self.settings_act(crate::settings::Act::ShowKeys, window, cx);
+            } else {
+                self.start_logout_hold(true, window, cx);
+            }
+            return;
+        }
         if let PopupAct::DeviceKeyLost(npub) = act {
             if !yes {
                 return self.reboot(window, cx);
@@ -7755,7 +7768,7 @@ impl VectorApp {
             return;
         }
         match act {
-            PopupAct::Notice => {}
+            PopupAct::Notice | PopupAct::LogoutUnsecured => {}
             PopupAct::CopyLogs => self.copy_logs(cx),
             PopupAct::DeviceKeyLost(_) => {}
             #[cfg(target_os = "android")]
@@ -9007,6 +9020,7 @@ impl VectorApp {
             .children(key_sheet)
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
+            .children(self.logout_hold.clone())
             .children(self.perf_view(cx).map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.perf_progress().map(|p| gpui::deferred(p).with_priority(15)))
             .children(self.processing.clone().map(|t| gpui::deferred(kit::processing(t)).with_priority(16)))
@@ -23247,7 +23261,12 @@ impl VectorApp {
             Act::PickSound => self.pick_sound(cx),
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),
-            Act::ShowKeys => self.security.update(cx, |f, cx| f.show_keys(cx)),
+            Act::ShowKeys => {
+                if self.live {
+                    crate::logoutguard::mark_secured();
+                }
+                self.security.update(cx, |f, cx| f.show_keys(cx))
+            }
             Act::LockNow => self.lock_now(true, window, cx),
             Act::Reauthorize if s.signer_offline => self.reauthorize_nip55(cx),
             Act::Reauthorize => self.open_reauth(window, cx),
@@ -23376,11 +23395,11 @@ impl VectorApp {
                 }
             }
             Act::Logout => {
-                let mut popup = kit::Popup::notice(t::settings_logout_title());
-                popup.text = Some(t::settings_logout_text());
-                popup.confirm = t::dialog_confirm();
-                popup.cancel = Some(t::dialog_cancel());
-                self.popup = Some((popup, PopupAct::Logout));
+                if self.live && crate::logoutguard::secured() {
+                    self.start_logout_hold(false, window, cx);
+                } else {
+                    self.popup = Some((crate::logoutguard::unsecured_popup(), PopupAct::LogoutUnsecured));
+                }
             }
             Act::Language(tag) => {
                 if let Some(s) = self.settings.as_mut() {
@@ -24132,6 +24151,33 @@ impl VectorApp {
 
     fn remove_account(&mut self, npub: String, window: &mut Window, cx: &mut Context<Self>) {
         self.remove_account_or(npub, t::account_delete_failed(), window, cx);
+    }
+
+    pub(crate) fn dev_logout(&mut self, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if rest == "hold" {
+            self.popup = None;
+            self.start_logout_hold(true, window, cx);
+        } else {
+            self.popup = Some((crate::logoutguard::unsecured_popup(), PopupAct::LogoutUnsecured));
+            cx.notify();
+        }
+    }
+
+    fn start_logout_hold(&mut self, unsecured: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| crate::logoutguard::HoldView::new(unsecured, window, cx));
+        cx.subscribe_in(&view, window, |this, _, e: &crate::logoutguard::HoldEvent, window, cx| {
+            this.logout_hold = None;
+            window.set_background_appearance(gpui::WindowBackgroundAppearance::Opaque);
+            cx.notify();
+            if let crate::logoutguard::HoldEvent::Done = e {
+                let me = this.store.borrow().my_npub.clone();
+                this.settings = None;
+                this.remove_account_or(me, t::account_logout_failed(), window, cx);
+            }
+        })
+        .detach();
+        self.logout_hold = Some(view);
+        cx.notify();
     }
 
     fn remove_account_or(

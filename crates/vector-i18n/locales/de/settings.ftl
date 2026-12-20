@@ -409,8 +409,6 @@ settings-voice-download-failed = Download fehlgeschlagen: { $error }
 settings-voice-delete-title = Modell löschen?
 settings-voice-delete-text = Möchtest du das Modell „{ $model }“ wirklich löschen? Das gibt Speicherplatz frei, aber du musst es erneut herunterladen, um es zu verwenden.
 settings-mic-test-stopped = Der Mikrofontest wurde beendet
-settings-logout-title = Inkognito gehen?
-settings-logout-text = Beim Abmelden von Vector wird die Datenbank vollständig gelöscht, <b>stelle sicher, dass du eine Sicherung deiner Schlüssel hast, bevor du dich abmeldest!</b><br><br>Möchtest du trotzdem fortfahren?
 
 settings-update-bad-signature = Die Signatur des Updates ist fehlerhaft
 settings-update-bad-key = Der Release-Schlüssel ist fehlerhaft

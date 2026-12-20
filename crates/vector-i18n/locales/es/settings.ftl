@@ -410,8 +410,6 @@ settings-voice-download-failed = Error en la descarga: { $error }
 settings-voice-delete-title = ¿Eliminar modelo?
 settings-voice-delete-text = ¿Seguro que quieres eliminar el modelo "{ $model }"? Se liberará espacio en disco, pero tendrás que descargarlo de nuevo para usarlo.
 settings-mic-test-stopped = La prueba del micrófono se detuvo
-settings-logout-title = ¿Pasar al modo incógnito?
-settings-logout-text = Al cerrar sesión en Vector se borrará por completo la base de datos, <b>¡asegúrate de tener una copia de seguridad de tus claves antes de cerrar sesión!</b><br><br>Dicho esto, ¿quieres continuar?
 
 settings-update-bad-signature = La firma de la actualización está mal formada
 settings-update-bad-key = La clave de la versión está mal formada

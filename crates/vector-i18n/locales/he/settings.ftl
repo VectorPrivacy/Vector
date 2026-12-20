@@ -408,8 +408,6 @@ settings-voice-download-failed = ההורדה נכשלה: { $error }
 settings-voice-delete-title = למחוק את המודל?
 settings-voice-delete-text = למחוק את המודל "{ $model }"? זה ישחרר מקום בדיסק, אבל כדי להשתמש בו צריך יהיה להוריד אותו שוב.
 settings-mic-test-stopped = בדיקת המיקרופון נעצרה
-settings-logout-title = עוברים למצב אלמוני?
-settings-logout-text = ההתנתקות מ-Vector תמחק את מסד הנתונים לגמרי, <b>יש לוודא שיש לך גיבוי של המפתחות לפני שמתנתקים!</b><br><br>רוצים להמשיך?
 
 settings-update-bad-signature = החתימה של העדכון פגומה
 settings-update-bad-key = מפתח השחרור פגום

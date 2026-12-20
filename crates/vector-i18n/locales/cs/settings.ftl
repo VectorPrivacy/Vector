@@ -726,9 +726,7 @@ settings-voice-delete-text = Opravdu chceš smazat model „{ $model }“? Uvoln
 
 settings-mic-test-stopped = Test mikrofonu se zastavil
 
-settings-logout-title = Jdeš inkognito?
 
-settings-logout-text = Odhlášením z Vectoru se databáze úplně smaže, <b>před odhlášením se ujisti, že máš zálohu klíčů!</b><br><br>Chceš přesto pokračovat?
 
 settings-update-bad-signature = Podpis aktualizace je poškozený
 

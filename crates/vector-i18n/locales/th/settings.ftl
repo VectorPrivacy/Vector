@@ -408,8 +408,6 @@ settings-voice-download-failed = ดาวน์โหลดไม่สำเ�
 settings-voice-delete-title = ลบโมเดลหรือไม่?
 settings-voice-delete-text = แน่ใจหรือไม่ว่าต้องการลบโมเดล "{ $model }" การลบจะคืนพื้นที่ดิสก์ แต่คุณต้องดาวน์โหลดใหม่หากจะใช้งานอีก
 settings-mic-test-stopped = การทดสอบไมโครโฟนหยุดลง
-settings-logout-title = จะออกแบบไม่ทิ้งร่องรอยหรือไม่?
-settings-logout-text = การออกจากระบบ Vector จะลบฐานข้อมูลทั้งหมด <b>ตรวจสอบให้แน่ใจว่าคุณสำรองคีย์ไว้แล้วก่อนออกจากระบบ!</b><br><br>ต้องการดำเนินการต่อหรือไม่?
 
 settings-update-bad-signature = ลายเซ็นของการอัปเดตผิดรูปแบบ
 settings-update-bad-key = คีย์ของรุ่นที่เผยแพร่ผิดรูปแบบ

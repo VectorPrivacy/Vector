@@ -409,8 +409,6 @@ settings-voice-download-failed = Sťahovanie zlyhalo: { $error }
 settings-voice-delete-title = Odstrániť model?
 settings-voice-delete-text = Naozaj chceš odstrániť model „{ $model }“? Uvoľní sa miesto na disku, ale na jeho používanie ho budeš musieť stiahnuť znova.
 settings-mic-test-stopped = Test mikrofónu sa zastavil
-settings-logout-title = Ideš inkognito?
-settings-logout-text = Odhlásením z Vectora sa databáza úplne vymaže, <b>uisti sa, že máš zálohu svojich kľúčov, než sa odhlásiš!</b><br><br>Chceš teda pokračovať?
 
 settings-update-bad-signature = Podpis aktualizácie je poškodený
 settings-update-bad-key = Kľúč vydania je poškodený

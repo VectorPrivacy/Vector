@@ -453,8 +453,6 @@ settings-voice-download-failed = Upakuaji umeshindwa: { $error }
 settings-voice-delete-title = Futa Mfumo?
 settings-voice-delete-text = Una uhakika unataka kufuta mfumo wa "{ $model }"? Hii itafungua nafasi ya diski lakini utahitaji kuupakua tena ili kuutumia.
 settings-mic-test-stopped = Jaribio la maikrofoni limesimama
-settings-logout-title = Unaingia Hali ya Siri?
-settings-logout-text = Kutoka kwenye Vector kutafuta kabisa hifadhidata, <b>hakikisha una nakala rudufu ya funguo zako kabla ya kutoka!</b><br><br>Hayo yakisemwa, ungependa kuendelea?
 
 ## Installing an update in the app
 

@@ -724,9 +724,7 @@ settings-voice-delete-text = Biztosan törlöd a(z) „{ $model }” modellt? Ez
 
 settings-mic-test-stopped = A mikrofonteszt leállt
 
-settings-logout-title = Inkognitóra váltasz?
 
-settings-logout-text = A Vectorból való kijelentkezés teljesen törli az adatbázist, <b>győződj meg róla, hogy van mentésed a kulcsaidról, mielőtt kijelentkezel!</b><br><br>Ezzel együtt folytatod?
 
 settings-update-bad-signature = A frissítés aláírása hibás formátumú
 

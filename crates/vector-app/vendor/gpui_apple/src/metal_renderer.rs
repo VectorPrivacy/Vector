@@ -246,6 +246,8 @@ pub struct MetalRenderer {
     backdrop_down_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     backdrop_blur_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     backdrop_composite_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    backdrop_copy_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    backdrop_glitch_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     /// Two quarter-size scratch textures a backdrop blurs between, kept while frames draw one.
     backdrop_textures: Option<[Retained<ProtocolObject<dyn MTLTexture>>; 2]>,
     /// Held backdrops' blurs, each with the pass that draws it back, kept while drawn each frame.
@@ -529,6 +531,11 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
         )?;
 
+        let backdrop_copy_pipeline_state =
+            build_opaque_pipeline_state(&device, &library, "backdrop_copy", "backdrop_vertex", "backdrop_copy_fragment")?;
+        let backdrop_glitch_pipeline_state =
+            build_opaque_pipeline_state(&device, &library, "backdrop_glitch", "backdrop_vertex", "backdrop_glitch_fragment")?;
+
         let command_queue = device.newCommandQueue().context("creating command queue")?;
         let supports_shared_storage = cfg!(target_os = "ios") || is_apple_gpu;
         // Only checked on Apple GPUs, whose atlas is shared memory.
@@ -578,6 +585,8 @@ impl MetalRenderer {
             backdrop_down_pipeline_state,
             backdrop_blur_pipeline_state,
             backdrop_composite_pipeline_state,
+            backdrop_copy_pipeline_state,
+            backdrop_glitch_pipeline_state,
             backdrop_textures: None,
             held_backdrops: Vec::new(),
             unit_vertices,
@@ -1382,7 +1391,7 @@ impl MetalRenderer {
                                 self.encode_backdrop(&self.backdrop_composite_pipeline_state, &held, &pass, &command_encoder);
                                 self.held_backdrops.push(HeldBackdrop { key: key.unwrap_or_default(), texture: held, pass, drawn: true });
                             }
-                            Ok(Some((pass, None))) => self.composite_backdrop(&pass, &command_encoder),
+                            Ok(Some((pass, None))) => self.composite_backdrop(&pass, backdrop.glitch.is_some(), &command_encoder),
                             Ok(None) => {}
                             Err(error) => log::error!("backdrop blur: {error:#}"),
                         }
@@ -1415,6 +1424,9 @@ impl MetalRenderer {
         let (x1, y1) = ((shape.origin.x.0 + shape.size.width.0).min(vw), (shape.origin.y.0 + shape.size.height.0).min(vh));
         if x1 <= x0 || y1 <= y0 {
             return Ok(None);
+        }
+        if let Some(glitch) = backdrop.glitch {
+            return self.glitch_backdrop(backdrop, glitch, (x0, y0, x1, y1), texture, viewport_size, command_buffer);
         }
         // Read past the shape by three deviations, so its edges blur in what lies beside them.
         let reach = (backdrop.blur_radius.0 * 3.).ceil();
@@ -1480,6 +1492,49 @@ impl MetalRenderer {
         pass.target = [vw, vh];
         pass.uv = [(x0 - rx0) / DOWN / ow, (y0 - ry0) / DOWN / oh, (x1 - x0) / DOWN / ow, (y1 - y0) / DOWN / oh];
         pass.uv_clamp = [0.5 / ow, 0.5 / oh, (qw - 0.5) / ow, (qh - 0.5) / oh];
+        Ok(Some(pass))
+    }
+
+    /// Copies what `texture` holds under a glitch into the first scratch texture, and answers the
+    /// pass that draws it back torn.
+    fn glitch_backdrop(
+        &mut self,
+        backdrop: &Backdrop,
+        glitch: gpui::Glitch,
+        (x0, y0, x1, y1): (f32, f32, f32, f32),
+        texture: &ProtocolObject<dyn MTLTexture>,
+        viewport_size: Size<DevicePixels>,
+        command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
+    ) -> Result<Option<BackdropPass>> {
+        let (vw, vh) = (i32::from(viewport_size.width) as f32, i32::from(viewport_size.height) as f32);
+        let (rx0, ry0) = (x0.floor(), y0.floor());
+        let (rw, rh) = (x1.ceil() - rx0, y1.ceil() - ry0);
+        let [a, _] = self.backdrop_scratch(rw as usize, rh as usize)?;
+        let (aw, ah) = (a.width() as f32, a.height() as f32);
+        let b = &backdrop.content_mask.bounds;
+        let mut pass = BackdropPass {
+            dst: [0., 0., rw, rh],
+            target: [aw, ah],
+            texel: [1. / vw, 1. / vh],
+            uv: [rx0 / vw, ry0 / vh, rw / vw, rh / vh],
+            uv_clamp: [(rx0 + 0.5) / vw, (ry0 + 0.5) / vh, (rx0 + rw - 0.5) / vw, (ry0 + rh - 0.5) / vh],
+            dir: [0., 0.],
+            pad: [0., 0.],
+            weights0: [glitch.amount.clamp(0., 1.), glitch.seed as f32, f32::from(glitch.holes), 0.],
+            weights1: [0.; 4],
+            offsets0: [0.; 4],
+            offsets1: [0.; 4],
+            shape: [rx0, ry0, rw, rh],
+            radii: [0.; 4],
+            clip: [b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0],
+            clip_radii: [0.; 4],
+        };
+        self.backdrop_pass(command_buffer, &self.backdrop_copy_pipeline_state, texture, &a, &pass)?;
+        pass.dst = [rx0, ry0, rw, rh];
+        pass.target = [vw, vh];
+        pass.texel = [1. / aw, 1. / ah];
+        pass.uv = [0., 0., rw / aw, rh / ah];
+        pass.uv_clamp = [0.5 / aw, 0.5 / ah, (rw - 0.5) / aw, (rh - 0.5) / ah];
         Ok(Some(pass))
     }
 
@@ -1559,9 +1614,10 @@ impl MetalRenderer {
         Ok(())
     }
 
-    fn composite_backdrop(&self, pass: &BackdropPass, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>) {
+    fn composite_backdrop(&self, pass: &BackdropPass, glitch: bool, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>) {
         let Some([blurred, _]) = &self.backdrop_textures else { return };
-        self.encode_backdrop(&self.backdrop_composite_pipeline_state, blurred, pass, encoder);
+        let pipeline = if glitch { &self.backdrop_glitch_pipeline_state } else { &self.backdrop_composite_pipeline_state };
+        self.encode_backdrop(pipeline, blurred, pass, encoder);
     }
 
     fn encode_backdrop(

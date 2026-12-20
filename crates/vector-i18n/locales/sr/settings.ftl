@@ -412,8 +412,6 @@ settings-voice-download-failed = Преузимање није успело: { $
 settings-voice-delete-title = Обрисати модел?
 settings-voice-delete-text = Јеси ли сигуран(на) да желиш да обришеш модел „{ $model }“? Ово ослобађа простор на диску, али ћеш морати поново да га преузмеш да би га користио(ла).
 settings-mic-test-stopped = Тест микрофона је заустављен
-settings-logout-title = Одјављујеш се?
-settings-logout-text = Одјава из Vector-а потпуно брише базу података, <b>обавезно направи резервну копију својих кључева пре одјаве!</b><br><br>Али, да ли желиш да наставиш?
 
 settings-update-bad-signature = Потпис ажурирања је неисправан
 settings-update-bad-key = Кључ издања је неисправан

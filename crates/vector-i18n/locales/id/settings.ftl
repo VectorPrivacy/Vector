@@ -507,9 +507,6 @@ settings-voice-delete-title = Hapus Model?
 # $model is the model's name.
 settings-voice-delete-text = Yakin ingin menghapus model "{ $model }"? Ini akan membebaskan ruang disk, tetapi perlu diunduh lagi untuk menggunakannya.
 settings-mic-test-stopped = Uji mikrofon dihentikan
-settings-logout-title = Mau Mode Penyamaran?
-# <b> is bold, <br> a line break.
-settings-logout-text = Keluar dari Vector akan menghapus seluruh database, <b>pastikan sudah mencadangkan kunci sebelum keluar!</b><br><br>Meski begitu, apakah ingin melanjutkan?
 
 ## Installing an update in the app
 

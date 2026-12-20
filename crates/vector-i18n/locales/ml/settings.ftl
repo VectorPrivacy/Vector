@@ -409,8 +409,6 @@ settings-voice-download-failed = ഡൗൺലോഡ് പരാജയപ്പ�
 settings-voice-delete-title = മോഡൽ ഇല്ലാതാക്കണോ?
 settings-voice-delete-text = "{ $model }" മോഡൽ ഇല്ലാതാക്കണമെന്ന് ഉറപ്പാണോ? ഇത് ഡിസ്ക് സ്ഥലം ഒഴിവാക്കും, പക്ഷേ ഉപയോഗിക്കാൻ വീണ്ടും ഡൗൺലോഡ് ചെയ്യേണ്ടിവരും.
 settings-mic-test-stopped = മൈക്രോഫോൺ പരിശോധന നിന്നു
-settings-logout-title = അജ്ഞാതനായി പോകുകയാണോ?
-settings-logout-text = Vector-ൽനിന്ന് ലോഗൗട്ട് ചെയ്യുന്നത് ഡാറ്റാബേസ് പൂർണ്ണമായി മായ്‌ക്കും, <b>ലോഗൗട്ട് ചെയ്യുന്നതിന് മുമ്പ് നിങ്ങളുടെ കീകളുടെ ബാക്കപ്പ് ഉണ്ടെന്ന് ഉറപ്പാക്കുക!</b><br><br>എന്നിട്ടും തുടരണോ?
 
 settings-update-bad-signature = അപ്‌ഡേറ്റിന്റെ ഒപ്പ് തെറ്റായ രൂപത്തിലാണ്
 settings-update-bad-key = റിലീസ് കീ തെറ്റായ രൂപത്തിലാണ്

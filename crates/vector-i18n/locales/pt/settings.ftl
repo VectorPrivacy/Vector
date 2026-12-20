@@ -461,8 +461,6 @@ settings-voice-download-failed = Falha na transferência: { $error }
 settings-voice-delete-title = Eliminar modelo?
 settings-voice-delete-text = Tem a certeza de que quer eliminar o modelo "{ $model }"? Isto liberta espaço em disco, mas terá de o transferir novamente para o usar.
 settings-mic-test-stopped = O teste do microfone parou
-settings-logout-title = Passar a incógnito?
-settings-logout-text = Terminar sessão no Vector apaga por completo a base de dados, <b>certifique-se de que tem uma cópia de segurança das suas chaves antes de terminar a sessão!</b><br><br>Dito isto, quer continuar?
 
 ## Installing an update in the app
 

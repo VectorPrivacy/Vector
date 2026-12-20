@@ -455,8 +455,6 @@ settings-voice-download-failed = Download mislukt: { $error }
 settings-voice-delete-title = Model verwijderen?
 settings-voice-delete-text = Weet je zeker dat je het model "{ $model }" wilt verwijderen? Dit maakt schijfruimte vrij, maar je moet het opnieuw downloaden om het te gebruiken.
 settings-mic-test-stopped = De microfoontest is gestopt
-settings-logout-title = Incognito gaan?
-settings-logout-text = Als je uitlogt bij Vector wordt de database volledig gewist, <b>zorg dat je een back-up van je sleutels hebt voordat je uitlogt!</b><br><br>Wil je desondanks doorgaan?
 
 ## Installing an update in the app
 

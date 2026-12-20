@@ -118,6 +118,7 @@ mod linkcard;
 #[cfg(target_os = "macos")]
 mod licences;
 mod login;
+mod logoutguard;
 mod markdown;
 mod marks;
 mod fontcheck;

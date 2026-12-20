@@ -409,8 +409,6 @@ settings-voice-download-failed = డౌన్‌లోడ్ విఫలమై�
 settings-voice-delete-title = మోడల్‌ను తొలగించాలా?
 settings-voice-delete-text = "{ $model }" మోడల్‌ను తొలగించాలని ఖచ్చితంగా అనుకుంటున్నారా? ఇది డిస్క్ స్థలాన్ని ఖాళీ చేస్తుంది, కానీ దీన్ని ఉపయోగించడానికి మళ్లీ డౌన్‌లోడ్ చేయాలి.
 settings-mic-test-stopped = మైక్రోఫోన్ పరీక్ష ఆగిపోయింది
-settings-logout-title = అజ్ఞాతంలోకి వెళ్తున్నారా?
-settings-logout-text = Vector నుండి లాగ్‌అవుట్ చేస్తే డేటాబేస్ పూర్తిగా తొలగించబడుతుంది, <b>లాగ్‌అవుట్ చేసే ముందు మీ కీల బ్యాకప్ ఉందని నిర్ధారించుకోండి!</b><br><br>అయినా, కొనసాగాలనుకుంటున్నారా?
 
 settings-update-bad-signature = అప్‌డేట్ సంతకం చెడిపోయింది
 settings-update-bad-key = రిలీజ్ కీ చెడిపోయింది

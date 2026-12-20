@@ -1529,6 +1529,80 @@ fragment float4 backdrop_composite_fragment(
   return float4(c.rgb, a);
 }
 
+fragment float4 backdrop_copy_fragment(
+  BackdropVertexOutput input [[stage_in]],
+  constant BackdropPass *pass [[buffer(1)]],
+  texture2d<float> source [[texture(0)]]
+) {
+  constexpr sampler s(mag_filter::nearest, min_filter::nearest, address::clamp_to_edge);
+  return source.sample(s, backdrop_clamp(input.uv, pass));
+}
+
+float glitch_hash(uint x) {
+  uint v = x * 747796405u + 2891336453u;
+  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  v = (v >> 22u) ^ v;
+  return float(v) / 4294967295.0;
+}
+
+float glitch_rand(uint a, uint b) {
+  return glitch_hash(a ^ (b * 2654435761u));
+}
+
+// A frame coming apart: `weights0` is (amount, seed, see-through holes). Drawn over the shape
+// unblended, so a hole writes alpha 0 where the layer can carry it.
+fragment float4 backdrop_glitch_fragment(
+  BackdropVertexOutput input [[stage_in]],
+  constant BackdropPass *pass [[buffer(1)]],
+  texture2d<float> source [[texture(0)]]
+) {
+  constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+  float amt = pass->weights0.x;
+  uint seed = uint(pass->weights0.y);
+  float2 p = input.at - pass->shape.xy;
+  uint big = uint(max(floor(p.y / mix(70.0, 26.0, amt)), 0.0));
+  uint fine = uint(max(floor(p.y / mix(14.0, 3.0, amt)), 0.0));
+
+  float shift = 0.0;
+  if (glitch_rand(big, seed) < 0.06 + 0.7 * amt) {
+    shift += (glitch_rand(big, seed + 17u) - 0.5) * 2.0 * amt * 260.0;
+  }
+  if (glitch_rand(fine, seed + 31u) < 0.04 + 0.5 * amt * amt) {
+    shift += (glitch_rand(fine, seed + 43u) - 0.5) * 2.0 * amt * 90.0;
+  }
+  float split = amt * (4.0 + 22.0 * glitch_rand(fine, seed + 5u));
+  float2 t = pass->texel;
+  float r = source.sample(s, backdrop_clamp(input.uv + float2(shift + split, 0.0) * t, pass)).r;
+  float g = source.sample(s, backdrop_clamp(input.uv + float2(shift, 0.0) * t, pass)).g;
+  float b = source.sample(s, backdrop_clamp(input.uv + float2(shift - split, 0.0) * t, pass)).b;
+  float3 col = float3(r, g, b);
+
+  if (glitch_rand(fine, seed + 61u) < 0.12 * amt) {
+    col = col * 0.25;
+  }
+  if (glitch_rand(big, seed + 7u) < 0.15 * amt) {
+    col = mix(col, float3(0.35, 0.99, 0.70), 0.25 + 0.4 * amt);
+  }
+
+  float2 cell = floor(p / 20.0);
+  uint cid = uint(cell.x) + uint(cell.y) * 4099u;
+  if (glitch_rand(cid, seed + 101u) < 0.3 * amt * amt) {
+    bool lit = glitch_rand(cid, seed + 9u) > 0.6;
+    col = lit ? float3(0.2, 0.9, 0.6) * glitch_rand(cid, seed + 7u) : float3(0.02, 0.03, 0.03);
+  }
+
+  float2 hcell = floor(p / float2(110.0, 16.0));
+  uint hid = uint(hcell.x) + uint(hcell.y) * 8191u;
+  uint hold = (hid % 2u == 0u) ? 0u : seed;
+  float hole_p = clamp((amt - 0.2) * 0.95, 0.0, 0.85);
+  bool hole = glitch_rand(hid, hold + 211u) < hole_p;
+  hole = hole || glitch_rand(big, seed + 77u) < hole_p * 0.35;
+  if (hole) {
+    return pass->weights0.z > 0.5 ? float4(0.0) : float4(0.0, 0.0, 0.0, 1.0);
+  }
+  return float4(col, 1.0);
+}
+
 // A decoder's 4:2:0 picture converted into an atlas tile with the CPU converter's own taps and
 // integer maths (yuv.rs), so each texel is the byte it would have uploaded.
 struct YuvFill {

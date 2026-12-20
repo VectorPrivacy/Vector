@@ -416,8 +416,6 @@ settings-voice-download-failed = Не удалось загрузить: { $erro
 settings-voice-delete-title = Удалить модель?
 settings-voice-delete-text = Точно удалить модель «{ $model }»? Это освободит место на диске, но для использования её придётся загрузить снова.
 settings-mic-test-stopped = Проверка микрофона остановлена
-settings-logout-title = Уходите инкогнито?
-settings-logout-text = При выходе из Vector база данных будет полностью стёрта, <b>убедитесь, что у вас есть резервная копия ключей!</b><br><br>Продолжить?
 
 settings-update-bad-signature = Подпись обновления повреждена
 settings-update-bad-key = Ключ релиза повреждён

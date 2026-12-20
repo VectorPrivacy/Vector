@@ -406,8 +406,6 @@ settings-voice-download-failed = ダウンロードに失敗しました：{ $er
 settings-voice-delete-title = モデルを削除しますか？
 settings-voice-delete-text = 「{ $model }」モデルを削除してもよろしいですか？ディスク容量は空きますが、使用するには再ダウンロードが必要です。
 settings-mic-test-stopped = マイクのテストが停止しました
-settings-logout-title = 匿名になりますか？
-settings-logout-text = Vectorからログアウトすると、データベースが完全に消去されます。<b>ログアウトする前に、鍵のバックアップがあることを確認してください。</b><br><br>それでも続行しますか？
 
 settings-update-bad-signature = アップデートの署名が不正です
 settings-update-bad-key = リリース鍵が不正です

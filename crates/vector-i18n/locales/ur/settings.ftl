@@ -409,8 +409,6 @@ settings-voice-download-failed = ڈاؤن لوڈ ناکام: { $error }
 settings-voice-delete-title = ماڈل حذف کریں؟
 settings-voice-delete-text = کیا آپ واقعی "{ $model }" ماڈل حذف کرنا چاہتے ہیں؟ اس سے ڈسک کی جگہ خالی ہوگی لیکن استعمال کے لیے آپ کو اسے دوبارہ ڈاؤن لوڈ کرنا ہوگا۔
 settings-mic-test-stopped = مائیکروفون ٹیسٹ رک گیا
-settings-logout-title = گمنام ہو رہے ہیں؟
-settings-logout-text = Vector سے لاگ آؤٹ کرنے سے ڈیٹا بیس مکمل طور پر مٹ جائے گا، <b>لاگ آؤٹ سے پہلے یقینی بنائیں کہ آپ کی کلیدوں کا بیک اپ موجود ہے!</b><br><br>اس کے باوجود، کیا آپ جاری رکھنا چاہیں گے؟
 
 settings-update-bad-signature = اپ ڈیٹ کا دستخط خراب ہے
 settings-update-bad-key = ریلیز کلید خراب ہے

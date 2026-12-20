@@ -416,8 +416,6 @@ settings-voice-download-failed = Pobieranie nie powiodło się: { $error }
 settings-voice-delete-title = Usunąć model?
 settings-voice-delete-text = Czy na pewno chcesz usunąć model „{ $model }”? Zwolni to miejsce na dysku, ale aby z niego korzystać, trzeba będzie pobrać go ponownie.
 settings-mic-test-stopped = Test mikrofonu został zatrzymany
-settings-logout-title = Przechodzisz w tryb incognito?
-settings-logout-text = Wylogowanie z Vector całkowicie usunie bazę danych, <b>upewnij się, że masz kopię zapasową kluczy, zanim się wylogujesz!</b><br><br>Czy mimo to chcesz kontynuować?
 
 settings-update-bad-signature = Podpis aktualizacji jest nieprawidłowy
 settings-update-bad-key = Klucz wydania jest nieprawidłowy

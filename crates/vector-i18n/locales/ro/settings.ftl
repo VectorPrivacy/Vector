@@ -725,9 +725,7 @@ settings-voice-delete-text = Sigur vrei să ștergi modelul „{ $model }”? Ac
 
 settings-mic-test-stopped = Testul microfonului s-a oprit
 
-settings-logout-title = Treci în incognito?
 
-settings-logout-text = Deconectarea din Vector va șterge complet baza de date, <b>asigură-te că ai o copie de rezervă a cheilor înainte de deconectare!</b><br><br>Cu toate acestea, vrei să continui?
 
 settings-update-bad-signature = Semnătura actualizării este malformată
 

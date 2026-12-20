@@ -408,8 +408,6 @@ settings-voice-download-failed = 下载失败：{ $error }
 settings-voice-delete-title = 删除模型？
 settings-voice-delete-text = 确定要删除“{ $model }”模型吗？这会释放磁盘空间，但再次使用时需要重新下载。
 settings-mic-test-stopped = 麦克风测试已停止
-settings-logout-title = 要隐身了吗？
-settings-logout-text = 退出登录 Vector 将彻底清除数据库，<b>退出前请确保已备份密钥！</b><br><br>确定要继续吗？
 
 settings-update-bad-signature = 更新的签名格式不正确
 settings-update-bad-key = 发行密钥格式不正确

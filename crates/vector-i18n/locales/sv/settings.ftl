@@ -724,9 +724,7 @@ settings-voice-delete-text = Är du säker på att du vill ta bort modellen ”{
 
 settings-mic-test-stopped = Mikrofontestet stoppades
 
-settings-logout-title = Går du inkognito?
 
-settings-logout-text = Att logga ut från Vector raderar databasen helt, <b>se till att du har en säkerhetskopia av dina nycklar innan du loggar ut!</b><br><br>Vill du ändå fortsätta?
 
 settings-update-bad-signature = Uppdateringens signatur är felaktigt formad
 

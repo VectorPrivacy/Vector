@@ -724,9 +724,7 @@ settings-voice-delete-text = Ka tabbata kana so ka goge samfurin "{ $model }"? W
 
 settings-mic-test-stopped = An dakatar da gwajin makirufo
 
-settings-logout-title = Za Ka Shiga Ɓoye?
 
-settings-logout-text = Fita daga Vector zai goge database gaba ɗaya, <b>ka tabbata kana da kwafin maɓallanka kafin ka fita!</b><br><br>Duk da haka, kana so ka ci gaba?
 
 settings-update-bad-signature = Sa hannun sabuntawar ya lalace
 

@@ -48,6 +48,8 @@ pub(crate) struct Backdrops {
     down: wgpu::RenderPipeline,
     blur: wgpu::RenderPipeline,
     composite: wgpu::RenderPipeline,
+    /// The glitch draws over the frame unblended, so a hole can clear what is under it.
+    glitch: wgpu::RenderPipeline,
     uniforms: wgpu::Buffer,
     slots: u64,
     scratch: Option<Scratch>,
@@ -66,6 +68,7 @@ struct Held {
 /// What the main pass draws back once a backdrop's blur is ready.
 pub(crate) struct Composite {
     bind_group: wgpu::BindGroup,
+    glitch: bool,
 }
 
 impl Backdrops {
@@ -153,6 +156,7 @@ impl Backdrops {
                 "fs_backdrop_composite",
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             ),
+            glitch: pipeline("backdrop_glitch", "fs_backdrop_glitch", None),
             layout,
             sampler,
             uniforms: Self::uniform_buffer(device, 4),
@@ -295,6 +299,9 @@ impl Backdrops {
         if x1 <= x0 || y1 <= y0 {
             return false;
         }
+        if let Some(glitch) = backdrop.glitch {
+            return self.glitch(device, queue, encoder, frame, backdrop, glitch, (x0, y0, x1, y1), index);
+        }
         // Read past the shape by three deviations, so its edges blur in what lies beside them.
         let reach = (backdrop.blur_radius.0 * 3.).ceil();
         let (rx0, ry0) = ((x0 - reach).max(0.).floor(), (y0 - reach).max(0.).floor());
@@ -394,11 +401,11 @@ impl Backdrops {
             Some(view) => {
                 let uniforms = Self::uniform_buffer(device, 1);
                 queue.write_buffer(&uniforms, 0, bytemuck::bytes_of(&back));
-                Composite { bind_group: self.bind(device, &uniforms, 0, view) }
+                Composite { bind_group: self.bind(device, &uniforms, 0, view), glitch: false }
             }
             None => {
                 queue.write_buffer(&self.uniforms, (base + 3) * SLOT, bytemuck::bytes_of(&back));
-                Composite { bind_group: self.bind(device, &self.uniforms, base + 3, &scratch.a_view) }
+                Composite { bind_group: self.bind(device, &self.uniforms, base + 3, &scratch.a_view), glitch: false }
             }
         };
         if backdrop.held {
@@ -406,6 +413,58 @@ impl Backdrops {
         } else {
             self.last = Some(composite);
         }
+        true
+    }
+
+    /// Copies the frame under a glitch out for [`Self::composite_latest`] to draw back torn.
+    #[allow(clippy::too_many_arguments)]
+    fn glitch(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &wgpu::Texture,
+        backdrop: &Backdrop,
+        glitch: gpui::Glitch,
+        (x0, y0, x1, y1): (f32, f32, f32, f32),
+        index: usize,
+    ) -> bool {
+        let (vw, vh) = (frame.width() as f32, frame.height() as f32);
+        let (rx0, ry0) = (x0.floor(), y0.floor());
+        let (rw, rh) = ((x1.ceil() - rx0) as u32, (y1.ceil() - ry0) as u32);
+        let scratch = self.scratch(device, rw, rh, (1, 1));
+        let (sw, sh) = (scratch.width as f32, scratch.height as f32);
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: frame,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: rx0 as u32, y: ry0 as u32, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &scratch.copy,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
+        );
+        let rect = |b: &Bounds<ScaledPixels>| [b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0];
+        let pass = Pass {
+            dst: [rx0, ry0, rw as f32, rh as f32],
+            target_size: [vw, vh],
+            texel: [1. / sw, 1. / sh],
+            uv: [0., 0., rw as f32 / sw, rh as f32 / sh],
+            uv_clamp: [0.5 / sw, 0.5 / sh, (rw as f32 - 0.5) / sw, (rh as f32 - 0.5) / sh],
+            weights0: [glitch.amount.clamp(0., 1.), glitch.seed as f32, f32::from(glitch.holes), 0.],
+            shape: [rx0, ry0, rw as f32, rh as f32],
+            clip: rect(&backdrop.content_mask.bounds),
+            ..Default::default()
+        };
+        let slot = index as u64 * 4 + 3;
+        queue.write_buffer(&self.uniforms, slot * SLOT, bytemuck::bytes_of(&pass));
+        let scratch = self.scratch.as_ref().expect("made above");
+        self.last = Some(Composite { bind_group: self.bind(device, &self.uniforms, slot, &scratch.copy_view), glitch: true });
         true
     }
 
@@ -458,7 +517,7 @@ impl Backdrops {
     }
 
     pub(crate) fn composite(&self, composite: &Composite, pass: &mut wgpu::RenderPass<'_>) {
-        pass.set_pipeline(&self.composite);
+        pass.set_pipeline(if composite.glitch { &self.glitch } else { &self.composite });
         pass.set_bind_group(0, &composite.bind_group, &[]);
         pass.draw(0..4, 0..1);
     }

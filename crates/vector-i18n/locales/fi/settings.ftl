@@ -453,8 +453,6 @@ settings-voice-download-failed = Lataus epäonnistui: { $error }
 settings-voice-delete-title = Poistetaanko malli?
 settings-voice-delete-text = Haluatko varmasti poistaa mallin "{ $model }"? Tämä vapauttaa levytilaa, mutta sinun täytyy ladata se uudelleen käyttääksesi sitä.
 settings-mic-test-stopped = Mikrofonitesti pysähtyi
-settings-logout-title = Siirrytäänkö incognito-tilaan?
-settings-logout-text = Vectorista uloskirjautuminen poistaa tietokannan kokonaan, <b>varmista että sinulla on varmuuskopio avaimistasi ennen uloskirjautumista!</b><br><br>Haluatko silti jatkaa?
 
 ## Päivityksen asennus sovelluksessa
 

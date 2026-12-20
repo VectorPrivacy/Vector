@@ -723,9 +723,7 @@ settings-voice-delete-text = Apa kowe yakin pengin mbusak model "{ $model }"? Ik
 
 settings-mic-test-stopped = Tes mikrofon mandheg
 
-settings-logout-title = Arep Nyamar?
 
-settings-logout-text = Metu saka Vector bakal mbusak database kanthi lengkap, <b>pastekna kowe duwe cadhangan kunciku sadurunge metu!</b><br><br>Senajan mengkono, arep nerusake?
 
 settings-update-bad-signature = Tandha tangan pembaruan rusak
 

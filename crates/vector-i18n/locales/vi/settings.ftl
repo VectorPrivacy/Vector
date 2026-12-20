@@ -453,8 +453,6 @@ settings-voice-download-failed = Tải không thành công: { $error }
 settings-voice-delete-title = Xóa mô hình?
 settings-voice-delete-text = Bạn có chắc muốn xóa mô hình "{ $model }" không? Việc này giải phóng dung lượng đĩa nhưng bạn sẽ cần tải lại để sử dụng.
 settings-mic-test-stopped = Đã dừng thử micro
-settings-logout-title = Chuyển sang ẩn danh?
-settings-logout-text = Đăng xuất khỏi Vector sẽ xóa hoàn toàn cơ sở dữ liệu, <b>hãy chắc chắn bạn đã sao lưu khóa trước khi đăng xuất!</b><br><br>Vậy bạn có muốn tiếp tục không?
 
 ## Installing an update in the app
 

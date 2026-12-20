@@ -411,8 +411,6 @@ settings-voice-download-failed = Не вдалося завантажити: { $
 settings-voice-delete-title = Видалити модель?
 settings-voice-delete-text = Ви впевнені, що хочете видалити модель «{ $model }»? Це звільнить місце на диску, але щоб користуватися нею, її доведеться завантажити знову.
 settings-mic-test-stopped = Перевірку мікрофона зупинено
-settings-logout-title = Вийти з облікового запису?
-settings-logout-text = Вихід із Vector повністю стирає базу даних, <b>переконайтеся, що маєте резервну копію ключів, перш ніж виходити!</b><br><br>Бажаєте продовжити?
 
 settings-update-bad-signature = Підпис оновлення пошкоджено
 settings-update-bad-key = Ключ випуску пошкоджено

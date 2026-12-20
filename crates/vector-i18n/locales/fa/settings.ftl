@@ -409,8 +409,6 @@ settings-voice-download-failed = دانلود ناموفق بود: { $error }
 settings-voice-delete-title = مدل حذف شود؟
 settings-voice-delete-text = آیا مطمئن هستید که می‌خواهید مدل «{ $model }» را حذف کنید؟ این کار فضای دیسک را آزاد می‌کند، اما برای استفاده از آن باید دوباره آن را دانلود کنید.
 settings-mic-test-stopped = آزمایش میکروفون متوقف شد
-settings-logout-title = می‌خواهید ناشناس شوید؟
-settings-logout-text = خروج از Vector پایگاه داده را کاملاً پاک می‌کند، <b>پیش از خروج مطمئن شوید از کلیدهای خود نسخه پشتیبان دارید!</b><br><br>با این حال، آیا می‌خواهید ادامه دهید؟
 
 settings-update-bad-signature = امضای به‌روزرسانی ناقص است
 settings-update-bad-key = کلید انتشار ناقص است

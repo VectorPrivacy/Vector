@@ -408,8 +408,6 @@ settings-voice-download-failed = 다운로드하지 못했어요: { $error }
 settings-voice-delete-title = 모델을 삭제할까요?
 settings-voice-delete-text = "{ $model }" 모델을 삭제할까요? 디스크 공간은 확보되지만 사용하려면 다시 다운로드해야 해요.
 settings-mic-test-stopped = 마이크 테스트가 중지되었어요
-settings-logout-title = 흔적을 지울까요?
-settings-logout-text = Vector에서 로그아웃하면 데이터베이스가 완전히 삭제돼요. <b>로그아웃하기 전에 키를 꼭 백업하세요!</b><br><br>그래도 계속할까요?
 
 settings-update-bad-signature = 업데이트 서명 형식이 올바르지 않아요
 settings-update-bad-key = 릴리스 키 형식이 올바르지 않아요

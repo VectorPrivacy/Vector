@@ -409,8 +409,6 @@ settings-voice-download-failed = Hindi na-download: { $error }
 settings-voice-delete-title = Burahin ang Model?
 settings-voice-delete-text = Sigurado ka bang gusto mong burahin ang model na "{ $model }"? Magkakaroon ito ng libreng disk space pero kakailanganin mo itong i-download ulit para magamit.
 settings-mic-test-stopped = Huminto ang test ng mikropono
-settings-logout-title = Magi-Incognito?
-settings-logout-text = Buburahin nang buo ang database kapag nag-logout ka sa Vector, <b>siguraduhing may backup ka ng mga key mo bago mag-logout!</b><br><br>Gayunpaman, gusto mo bang magpatuloy?
 
 settings-update-bad-signature = Sira ang signature ng update
 settings-update-bad-key = Sira ang release key

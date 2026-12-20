@@ -1456,6 +1456,21 @@ pub struct Backdrop {
     /// Blurred once when it first shows and kept while it stays in place, so later frames
     /// draw no blur and keep their pass whole; what changes beneath it shows on its next showing.
     pub held: bool,
+    /// Draws the region torn, split and eaten away in place of a blur; `blur_radius` is unused.
+    pub glitch: Option<Glitch>,
+}
+
+/// A frame coming apart under a [`Backdrop`]: rows shifted sideways, colour channels pulled
+/// apart, blocks dropped, and rectangles removed. Where `holes` is set and the surface can carry
+/// alpha they are transparent; otherwise black.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Glitch {
+    /// 0 (untouched) to 1 (nothing readable).
+    pub amount: f32,
+    /// Which frame of the flicker this is: the same seed draws the same mess.
+    pub seed: u32,
+    /// Holes are see-through (alpha 0) rather than black.
+    pub holes: bool,
 }
 
 impl Backdrop {

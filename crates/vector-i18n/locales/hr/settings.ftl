@@ -452,8 +452,6 @@ settings-voice-download-failed = Preuzimanje nije uspjelo: { $error }
 settings-voice-delete-title = Izbrisati model?
 settings-voice-delete-text = Jesi li siguran da želiš izbrisati model „{ $model }”? Time će se osloboditi prostor na disku, ali ćeš ga morati ponovno preuzeti da ga koristiš.
 settings-mic-test-stopped = Test mikrofona je zaustavljen
-settings-logout-title = Prelaziš u inkognito?
-settings-logout-text = Odjava iz Vectora potpuno će izbrisati bazu podataka, <b>pobrini se da imaš sigurnosnu kopiju svojih ključeva prije odjave!</b><br><br>Želiš li ipak nastaviti?
 
 ## Instaliranje ažuriranja u aplikaciji
 

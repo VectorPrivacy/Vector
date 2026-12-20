@@ -408,8 +408,6 @@ settings-voice-download-failed = Muat turun gagal: { $error }
 settings-voice-delete-title = Padam model?
 settings-voice-delete-text = Adakah anda pasti mahu memadam model "{ $model }"? Ini akan membebaskan ruang cakera tetapi anda perlu memuat turunnya semula untuk menggunakannya.
 settings-mic-test-stopped = Ujian mikrofon berhenti
-settings-logout-title = Mahu menyamar?
-settings-logout-text = Log keluar daripada Vector akan memadam pangkalan data sepenuhnya, <b>pastikan anda mempunyai sandaran kunci anda sebelum log keluar!</b><br><br>Walau bagaimanapun, adakah anda mahu meneruskan?
 
 settings-update-bad-signature = Tandatangan kemas kini tidak betul bentuknya
 settings-update-bad-key = Kunci keluaran tidak betul bentuknya

@@ -454,8 +454,6 @@ settings-voice-download-failed = Échec du téléchargement : { $error }
 settings-voice-delete-title = Supprimer le modèle ?
 settings-voice-delete-text = Voulez-vous vraiment supprimer le modèle « { $model } » ? Cela libérera de l’espace disque, mais vous devrez le télécharger à nouveau pour l’utiliser.
 settings-mic-test-stopped = Le test du microphone s’est arrêté
-settings-logout-title = Passer incognito ?
-settings-logout-text = Se déconnecter de Vector effacera entièrement la base de données, <b>assurez-vous d’avoir une sauvegarde de vos clés avant de vous déconnecter !</b><br><br>Cela dit, souhaitez-vous continuer ?
 
 ## Installing an update in the app
 
