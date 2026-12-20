@@ -49,6 +49,33 @@ pub enum ToHost {
     /// The replay as an MP4 at `path`; a PNG of the game at `path`.
     SaveClip { id: u64, label: String, path: String },
     Screenshot { id: u64, label: String, path: String },
+    /// A program's overlay, over X11 window `xid` at `frame` (x, y, w, h on the root window):
+    /// `front` while the game is the active window, when it shows and holds its keys.
+    Program { label: String, xid: u32, frame: [i32; 4], front: bool },
+    ProgramGone { label: String },
+}
+
+impl ToHost {
+    /// The window a message is about.
+    pub fn label(&self) -> Option<&str> {
+        match self {
+            ToHost::Open(o) => Some(&o.label),
+            ToHost::Player { label, .. }
+            | ToHost::Focus { label, .. }
+            | ToHost::Eval { label, .. }
+            | ToHost::Destroy { label }
+            | ToHost::Close { label }
+            | ToHost::Overlay { label, .. }
+            | ToHost::OverlayFrame { label, .. }
+            | ToHost::OverlayInput { label, .. }
+            | ToHost::Replay { label, .. }
+            | ToHost::SaveClip { label, .. }
+            | ToHost::Screenshot { label, .. }
+            | ToHost::Program { label, .. }
+            | ToHost::ProgramGone { label } => Some(label),
+            ToHost::Reply { .. } => None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

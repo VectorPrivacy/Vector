@@ -305,6 +305,15 @@ fn open(game: Game, cx: &mut App) {
     LIVE.with(|l| l.borrow_mut().insert(label, Live { handle, pipe }));
 }
 
+/// A program's overlay over X11 window `xid`, `front` while it is the active window.
+pub fn place_program(label: &str, xid: u32, frame: [i32; 4], front: bool) {
+    super::host::program(&ToHost::Program { label: label.to_string(), xid, frame, front });
+}
+
+pub fn program_gone(label: &str) {
+    super::host::program(&ToHost::ProgramGone { label: label.to_string() });
+}
+
 /// A shortcut changed: every helper window listens for the new ones.
 pub fn rebind() {
     LIVE.with(|l| {
