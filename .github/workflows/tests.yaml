@@ -61,7 +61,8 @@ jobs:
   # code breaks it silently. A check is enough: no bindgen, no link.
   web-check:
     name: Vector Web (wasm32 check)
-    runs-on: ubuntu-22.04
+    # sqlite-wasm-rs's C shim needs a newer clang than 22.04's 14.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
