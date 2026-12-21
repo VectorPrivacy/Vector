@@ -12360,7 +12360,7 @@ impl VectorApp {
         });
         let picker = self.picker.clone();
         let replying = match &self.mode {
-            Mode::Reply { id, .. } => Some(id.clone()),
+            Mode::Reply { id, .. } | Mode::Edit { id } => Some(id.clone()),
             _ => None,
         };
         let fail_reasons = self.fail_reasons.clone();

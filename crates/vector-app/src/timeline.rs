@@ -215,7 +215,7 @@ pub struct Ctx<'a> {
     pub hovered: Option<&'a str>,
     /// The message heading the hovered row's streak.
     pub hover_head: Option<usize>,
-    /// The message the composer is replying to.
+    /// The message the composer is replying to or editing.
     pub replying: Option<&'a str>,
     /// The message whose reaction menu is open.
     pub picker: Option<&'a str>,
