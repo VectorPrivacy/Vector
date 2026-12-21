@@ -1431,10 +1431,12 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let full = extra.full;
     let o9 = on.clone();
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
-    let narrow_level = w < 380. && info.is_some_and(|i| i.audio);
+    // A clip past an hour has a longer time readout; the seek bar keeps its room.
+    let long = if duration >= 3_600_000 { 60. } else { 0. };
+    let narrow_level = w < 380. + long && info.is_some_and(|i| i.audio);
     let cc_able = crate::captions::available() && info.is_some_and(|i| i.audio);
     // Where the bar has room the captions sit in it; else at the picture's top right.
-    let cc_in_bar = cc_able && w >= 420.;
+    let cc_in_bar = cc_able && w >= 420. + long;
     let prefs = crate::captions::prefs();
     let cc_buttons = || crate::captionview::buttons(id, prefs.on, clip.cc.page.is_some(), clip.cc.slow, w < 180., &on);
     let button = |icon: &'static str, key: &'static str, label: SharedString, act: Act, on: OnAct| {
@@ -1564,7 +1566,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                     }
                 })
                 // The seek bar keeps its room: the level, then the speed, then the time give way.
-                .when(w >= 380. && info.is_some_and(|i| i.audio), |d| {
+                .when(w >= 380. + long && info.is_some_and(|i| i.audio), |d| {
                     // Room for the knob, which overhangs the track's ends.
                     d.child(div().w(px(56.)).flex_none().h(px(20.)).mx(px(6.)).child(slider(
                         &format!("vvol-{id}"),
