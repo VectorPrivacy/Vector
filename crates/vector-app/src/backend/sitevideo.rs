@@ -446,11 +446,11 @@ async fn twitch_clip(slug: &str) -> Result<Found, String> {
 
 /// vxReddit answers embed crawlers only and sends everyone else on to Reddit, which refuses
 /// anonymous reads; the agent names Vector and the crawler it stands in for.
-const EMBED_AGENT: &str = "Vector/1.0 (link preview; compatible; Discordbot/2.0)";
+const EMBED_AGENT: &str = "Vector/1.0 (link preview; compatible; Discordbot/2.0)"; // i18n-exempt: HTTP user agent
 
 /// The content of a page's `<meta property="name">`.
 fn meta(html: &str, name: &str) -> Option<String> {
-    let at = html.find(&format!("property=\"{name}\" content=\""))?;
+    let at = html.find(&format!("property=\"{name}\" content=\""))?; // i18n-exempt: HTML attribute pattern
     let value = html[at..].split('"').nth(3)?;
     let value = value.replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     (!value.is_empty()).then_some(value)

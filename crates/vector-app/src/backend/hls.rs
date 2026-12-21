@@ -47,8 +47,8 @@ fn variant<'a>(master: &'a str) -> Option<&'a str> {
     let mut found: Vec<(u32, &'a str)> = Vec::new();
     let mut height = None;
     for line in master.lines().map(str::trim) {
-        if let Some(attrs) = line.strip_prefix("#EXT-X-STREAM-INF:") {
-            let h = attrs.split("RESOLUTION=").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.split_once('x')).and_then(|(_, h)| h.parse().ok());
+        if let Some(attrs) = line.strip_prefix("#EXT-X-STREAM-INF:") { // i18n-exempt: HLS playlist tag
+            let h = attrs.split("RESOLUTION=").nth(1).and_then(|r| r.split(',').next()).and_then(|r| r.split_once('x')).and_then(|(_, h)| h.parse().ok()); // i18n-exempt: HLS playlist tag
             height = Some(h.unwrap_or(0));
         } else if !line.is_empty() && !line.starts_with('#') && let Some(h) = height.take() {
             // Audio-only renditions have no resolution.
@@ -64,13 +64,13 @@ fn variant<'a>(master: &'a str) -> Option<&'a str> {
 fn parse(base: &str, text: &str) -> Result<Playlist, String> {
     let (mut init, mut segments, mut secs) = (None, Vec::new(), None);
     for line in text.lines().map(str::trim) {
-        if let Some(attrs) = line.strip_prefix("#EXT-X-MAP:") {
+        if let Some(attrs) = line.strip_prefix("#EXT-X-MAP:") { // i18n-exempt: HLS playlist tag
             let uri = attrs.split("URI=\"").nth(1).and_then(|u| u.split('"').next()).ok_or("HLS: no init")?; // i18n-exempt: developer error
             if attrs.contains("BYTERANGE") {
                 return Err("HLS: byte ranges".into()); // i18n-exempt: developer error
             }
             init = Some(join(base, uri)?);
-        } else if line.starts_with("#EXT-X-BYTERANGE") || (line.starts_with("#EXT-X-KEY:") && !line.contains("METHOD=NONE")) {
+        } else if line.starts_with("#EXT-X-BYTERANGE") || (line.starts_with("#EXT-X-KEY:") && !line.contains("METHOD=NONE")) { // i18n-exempt: HLS playlist tag
             return Err("HLS: byte ranges or encryption".into()); // i18n-exempt: developer error
         } else if let Some(d) = line.strip_prefix("#EXTINF:") {
             secs = d.split(',').next().and_then(|d| d.parse::<f64>().ok());
