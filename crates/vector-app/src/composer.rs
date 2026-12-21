@@ -1174,8 +1174,10 @@ impl TextInput {
         cx.notify();
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
-        self.is_selecting = false;
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.is_selecting) && self.fmt.is_some() {
+            cx.notify();
+        }
     }
 
     fn on_mouse_move(
