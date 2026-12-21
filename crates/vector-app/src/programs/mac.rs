@@ -86,6 +86,18 @@ const FAST: Duration = Duration::from_millis(250);
 /// A window smaller than this is a launcher or a splash, not the game.
 const MIN_SIDE: f64 = 200.;
 
+type SendJob = Box<dyn FnOnce(&mut App) + Send>;
+
+/// Jobs from other threads (capture queues, timers).
+static UI_JOBS: Mutex<Option<futures::channel::mpsc::UnboundedSender<SendJob>>> = Mutex::new(None);
+
+/// Runs `job` on the UI thread, from any thread.
+pub(super) fn on_ui_from_any(job: impl FnOnce(&mut App) + Send + 'static) {
+    if let Some(tx) = UI_JOBS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = tx.unbounded_send(Box::new(job));
+    }
+}
+
 fn on_ui(job: impl FnOnce(&mut App) + 'static) {
     JOBS.with(|j| {
         if let Some(tx) = j.borrow().as_ref() {
@@ -99,6 +111,14 @@ pub fn start(cx: &mut App) {
     JOBS.with(|j| *j.borrow_mut() = Some(jobs));
     cx.spawn(async move |cx| {
         while let Some(job) = job_rx.next().await {
+            cx.update(job);
+        }
+    })
+    .detach();
+    let (any, mut any_rx) = mpsc::unbounded::<SendJob>();
+    *UI_JOBS.lock().unwrap_or_else(|e| e.into_inner()) = Some(any);
+    cx.spawn(async move |cx| {
+        while let Some(job) = any_rx.next().await {
             cx.update(job);
         }
     })
@@ -439,7 +459,13 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
     hotkey_handler();
 }
 
+/// Program `label`'s overlay panel: its `NSWindow`.
+pub(super) fn overlay_panel(label: &str) -> Option<usize> {
+    LIVE.with(|l| l.borrow().get(label).map(|l| l.panel))
+}
+
 fn close(label: &str, cx: &mut App) {
+    super::backdrop_mac::stop(label);
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
     if HOTKEYS.with(|h| h.borrow().as_ref().is_some_and(|(w, _, _)| w == label)) {
         release_hotkeys();
@@ -539,6 +565,10 @@ fn refresh(cx: &mut App) {
             }
         }
     });
+    let panels: Vec<(String, usize)> = LIVE.with(|l| l.borrow().iter().map(|(k, l)| (k.clone(), l.panel)).collect());
+    for (label, panel) in panels {
+        super::backdrop_mac::follow(&label, panel);
+    }
     for o in leaving {
         let _ = o.update(cx, |o, window, cx| o.set_open(false, window, cx));
     }
@@ -675,7 +705,7 @@ pub fn rebind() {
 }
 
 /// The window a program's overlay stands over now: its number, and its content as captured.
-fn window_of(label: &str) -> Option<(u32, capture_mac::Area)> {
+pub(super) fn window_of(label: &str) -> Option<(u32, capture_mac::Area)> {
     let (id, f) = SEEN.with(|s| s.borrow().found.iter().find(|f| f.label == label).map(|f| (f.window, f.frame)))?;
     let c = content(f, &screens().1);
     Some((id, capture_mac::Area { top: c.y - f.y, w: c.w, h: c.h }))
@@ -774,6 +804,10 @@ impl Host for ProgramHost {
     fn typing(&self, on: bool) {
         TYPING.with(|t| t.set(on));
         on_ui(refresh);
+    }
+
+    fn backdrop(&self, px: u8, instant: bool) {
+        super::backdrop_mac::set(&self.label, px, instant);
     }
 
     fn captures_backdrop(&self) -> bool {

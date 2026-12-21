@@ -357,6 +357,31 @@ pub fn dev_send(chat: String, text: String, cx: &mut App) {
     });
 }
 
+/// Dev: every overlay opens or closes, as its summon key does.
+pub fn dev_open(open: bool, cx: &mut App) {
+    cx.defer(move |cx| {
+        for w in cx.windows() {
+            let Some(h) = w.downcast::<Overlay>() else { continue };
+            let _ = h.update(cx, |o, window, cx| o.set_open(open, window, cx));
+        }
+    });
+}
+
+/// Dev: every overlay's background blur moves to `px`, as its slider does.
+pub fn dev_blur(px: u8, cx: &mut App) {
+    cx.defer(move |cx| {
+        for w in cx.windows() {
+            let Some(h) = w.downcast::<Overlay>() else { continue };
+            let _ = h.update(cx, |o, _, cx| {
+                let mut b = o.backdrop();
+                b.blur = px;
+                o.bg_live = Some(b);
+                cx.notify();
+            });
+        }
+    });
+}
+
 /// Dev: every overlay stages `path` in its composer's `chat` and opens its preview.
 pub fn dev_stage(chat: String, path: std::path::PathBuf, cx: &mut App) {
     cx.defer(move |cx| {

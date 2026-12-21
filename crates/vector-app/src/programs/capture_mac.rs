@@ -13,10 +13,10 @@ use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_core_video::{
-    CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight, CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
+    CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight, CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
     CVPixelBufferUnlockBaseAddress,
 };
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_foundation::NSError;
 use objc2_screen_capture_kit::{SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutput, SCStreamOutputType, SCWindow};
 
@@ -33,6 +33,8 @@ pub struct Picture {
 enum Sink {
     Replay(Arc<Replay>),
     Once(Mutex<Option<mpsc::Sender<Picture>>>),
+    /// Each frame's pixel buffer, as the window server made it, on ScreenCaptureKit's queue.
+    Tap(Box<dyn Fn(CFRetained<CVPixelBuffer>) + Send + Sync>),
 }
 
 struct Ivars {
@@ -73,6 +75,12 @@ define_class!(
                         && let Some(tx) = tx.take()
                     {
                         let _ = tx.send(p);
+                    }
+                }
+                (Sink::Tap(f), SCStreamOutputType::Screen) => {
+                    // An idle frame carries no picture.
+                    if let Some(pb) = unsafe { sample.image_buffer() } {
+                        f(pb);
                     }
                 }
                 _ => {}
@@ -150,11 +158,25 @@ fn window(id: u32) -> Result<Retained<SCWindow>, String> {
 /// A capture running: stopped when dropped.
 pub struct Capture {
     stream: Retained<SCStream>,
+    config: Retained<SCStreamConfiguration>,
     _output: Retained<Output>,
 }
 
 // SAFETY: ScreenCaptureKit drives these from its own queues; we only start and stop them.
 unsafe impl Send for Capture {}
+
+impl Capture {
+    /// Captures `area` at `size` pixels from the next frame on, without restarting.
+    pub fn retarget(&self, area: Area, size: (usize, usize)) {
+        // SAFETY: a configuration this capture owns, handed back to its running stream.
+        unsafe {
+            self.config.setSourceRect(CGRect::new(CGPoint::new(0., area.top), CGSize::new(area.w, area.h)));
+            self.config.setWidth(size.0);
+            self.config.setHeight(size.1);
+            self.stream.updateConfiguration_completionHandler(&self.config, None);
+        }
+    }
+}
 
 impl Drop for Capture {
     fn drop(&mut self) {
@@ -176,7 +198,7 @@ pub struct Area {
 fn start(id: u32, area: Area, size: (usize, usize), fps: u32, audio: bool, sink: Sink) -> Result<Capture, String> {
     let win = window(id)?;
     // SAFETY: plain ScreenCaptureKit setup on objects we own.
-    let (stream, output) = unsafe {
+    let (stream, config, output) = unsafe {
         let filter = SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &win);
         let config = SCStreamConfiguration::new();
         config.setSourceRect(CGRect::new(CGPoint::new(0., area.top), CGSize::new(area.w, area.h)));
@@ -199,7 +221,7 @@ fn start(id: u32, area: Area, size: (usize, usize), fps: u32, audio: bool, sink:
         if audio {
             stream.addStreamOutput_type_sampleHandlerQueue_error(out, SCStreamOutputType::Audio, Some(&queue)).map_err(|e| e.localizedDescription().to_string())?;
         }
-        (stream, output)
+        (stream, config, output)
     };
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
     let done = RcBlock::new(move |error: *mut NSError| {
@@ -209,7 +231,7 @@ fn start(id: u32, area: Area, size: (usize, usize), fps: u32, audio: bool, sink:
     // SAFETY: the handler is called once, on ScreenCaptureKit's queue.
     unsafe { stream.startCaptureWithCompletionHandler(Some(&done)) };
     rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "capture did not start".to_string())??; // i18n-exempt: log only
-    Ok(Capture { stream, _output: output })
+    Ok(Capture { stream, config, _output: output })
 }
 
 /// Pixels of an area on a Retina display.
@@ -250,6 +272,12 @@ pub fn replay(id: u32, area: Area, replay: Arc<Replay>) -> Held {
         Err(e) => log::warn!("program replay capture failed: {e}"),
     });
     held
+}
+
+/// Calls `each` with every new frame of `area` of window `id` at `size` pixels, up to `fps` a
+/// second and with no sound. Blocks until the stream runs: call off the main thread.
+pub fn tap(id: u32, area: Area, size: (usize, usize), fps: u32, each: impl Fn(CFRetained<CVPixelBuffer>) + Send + Sync + 'static) -> Result<Capture, String> {
+    start(id, area, size, fps, false, Sink::Tap(Box::new(each)))
 }
 
 /// One picture of `area` of window `id` at full size. Blocks: call off the main thread.

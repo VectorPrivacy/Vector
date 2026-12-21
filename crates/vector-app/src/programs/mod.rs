@@ -14,6 +14,8 @@ mod backdrop_win;
 #[cfg(windows)]
 mod win;
 #[cfg(target_os = "macos")]
+mod backdrop_mac;
+#[cfg(target_os = "macos")]
 mod capture_mac;
 #[cfg(target_os = "macos")]
 mod mac;
