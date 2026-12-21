@@ -115,3 +115,60 @@ pub fn notify(pane: &Entity<Pane>, cx: &mut gpui::App) {
 pub fn notify_keyed(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify_motion(pane.entity_id());
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui::{IntoElement, Window, WindowControlArea, px};
+
+    use super::*;
+
+    struct Leaf;
+
+    impl Render for Leaf {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size(px(10.))
+        }
+    }
+
+    struct Strip;
+
+    impl Render for Strip {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size(px(10.)).window_control_area(WindowControlArea::Close)
+        }
+    }
+
+    struct Root {
+        strip: Entity<Strip>,
+        leaf: Entity<Leaf>,
+    }
+
+    impl Render for Root {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sized = || StyleRefinement::default().w(px(10.)).h(px(10.));
+            div()
+                .size_full()
+                .child(div().h(px(10.)).window_control_area(WindowControlArea::Drag))
+                .child(AnyView::from(self.strip.clone()).cached(sized()))
+                .child(AnyView::from(self.leaf.clone()).cached(sized()))
+        }
+    }
+
+    // The OS asks for the title strip between frames: a replayed one must still answer.
+    #[gpui::test]
+    fn window_control_areas_outlive_a_replayed_frame(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| Root { strip: cx.new(|_| Strip), leaf: cx.new(|_| Leaf) });
+        // As the app draws its root, so the root's own strip is replayed too.
+        window.update(cx, |_, window, _| window.cache_root(true)).unwrap();
+        cx.run_until_parked();
+        let leaf = window.update(cx, |root, _, _| root.leaf.clone()).unwrap();
+        // Twice: the root first records where its views sit, then draws only the dirty one.
+        for _ in 0..2 {
+            cx.update(|cx| cx.notify(leaf.entity_id()));
+            cx.run_until_parked();
+        }
+        let mut areas = window.update(cx, |_, window, _| window.rendered_window_controls()).unwrap();
+        areas.sort_by_key(|a| *a as u8);
+        assert_eq!(areas, [WindowControlArea::Drag, WindowControlArea::Close]);
+    }
+}
