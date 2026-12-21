@@ -614,6 +614,17 @@ fn resolved_streamable(ctx: &Ctx, id: &str) -> Option<Media> {
     }
 }
 
+/// A link card's video: the poster that fetches and plays in place, like a linked clip.
+pub fn card_video(ctx: &Ctx, m: &Message, url: &str, v: Media) -> AnyElement {
+    let send: Send = {
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        Rc::new(move |a: Act, w: &mut gpui::Window, cx: &mut gpui::App| act(&id, RowAct::Embed(a), w, cx))
+    };
+    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false };
+    let key = format!("nv-{}-{url}", m.id);
+    poster_in(&env, false, None, Some(v), &key, None, None, &send)
+}
+
 /// Links straight to a video file, each a poster that fetches and plays in place like a Nostr video.
 fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
     // Without a decoder the poster could never play: the link stays a link.

@@ -7530,6 +7530,23 @@ impl VectorApp {
         }
     }
 
+    fn resolve_linkvideos(&mut self, list: Vec<backend::linkvideo::Provider>, cx: &mut Context<Self>) {
+        for p in list {
+            let id = p.key();
+            let rx = backend::run(backend::linkvideo::resolve(p));
+            cx.spawn(async move |this, cx| {
+                let found = rx.await.ok().and_then(Result::ok).flatten().map(std::rc::Rc::new);
+                this.update(cx, |this, cx| {
+                    this.media.borrow_mut().linkvideos.insert(id, Some(found));
+                    this.refresh_rows(false);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
     fn probe_xdc_urls(&mut self, list: Vec<(String, String)>, cx: &mut Context<Self>) {
         for (msg, url) in list {
             let key = crate::attachments::xdc_url_key(&msg, &url);
@@ -12513,6 +12530,13 @@ impl VectorApp {
                 let app = app_media.clone();
                 cx.defer(move |cx| {
                     app.update(cx, |app, cx| app.resolve_streamable(clips, cx)).ok();
+                });
+            }
+            let posts = std::mem::take(&mut media.borrow_mut().linkvideo_queue);
+            if !posts.is_empty() && live {
+                let app = app_media.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.resolve_linkvideos(posts, cx)).ok();
                 });
             }
             let videos = std::mem::take(&mut media.borrow_mut().embed_video_queue);

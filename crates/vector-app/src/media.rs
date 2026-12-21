@@ -271,6 +271,9 @@ pub struct Media {
     /// Streamable clips by id: None while resolving, Some(None) when there is no video.
     pub streamable: HashMap<String, Option<Option<crate::embeds::Media>>>,
     pub streamable_queue: Vec<String>,
+    /// Link-card videos by provider key: None while resolving, Some(None) when the page has no video.
+    pub linkvideos: HashMap<String, Option<Option<std::rc::Rc<crate::backend::linkvideo::Found>>>>,
+    pub linkvideo_queue: Vec<crate::backend::linkvideo::Provider>,
     /// The message each embedded clip was last played from, which the floating player returns to.
     pub embed_clip_msgs: HashMap<String, String>,
     /// SoundCloud tracks played this session: the message each was played from, and what

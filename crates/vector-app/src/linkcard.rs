@@ -284,6 +284,28 @@ pub fn texts(meta: &SiteMetadata) -> (String, String) {
     (title, split_br(desc).join("\n\n"))
 }
 
+enum Resolved {
+    Pending,
+    Video(std::rc::Rc<crate::backend::linkvideo::Found>),
+    Plain,
+}
+
+/// The video behind a link, asked for the first time it is seen.
+fn resolved_linkvideo(ctx: &Ctx, p: crate::backend::linkvideo::Provider) -> Resolved {
+    let mut media = ctx.media.borrow_mut();
+    let key = p.key();
+    match media.linkvideos.get(&key) {
+        Some(Some(Some(f))) => Resolved::Video(f.clone()),
+        Some(Some(None)) => Resolved::Plain,
+        Some(None) => Resolved::Pending,
+        None => {
+            media.linkvideos.insert(key, None);
+            media.linkvideo_queue.push(p);
+            Resolved::Pending
+        }
+    }
+}
+
 /// The card for `m`, or `None`; a message with a link and no metadata yet asks for it once.
 pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     if m.pending || m.failed || m.content.is_empty() {
@@ -305,7 +327,30 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     if ctx.held || ctx.media.borrow().web_previews_off {
         return None;
     }
-    let Some(meta) = &m.preview_metadata else {
+    let post = match urls(&m.content).find_map(|u| crate::backend::linkvideo::detect(u).map(|p| (u, p))) {
+        Some((u, p)) => match resolved_linkvideo(ctx, p) {
+            Resolved::Pending => return None,
+            Resolved::Video(f) => Some((u.to_string(), f)),
+            Resolved::Plain => None,
+        },
+        None => None,
+    };
+    let synth;
+    let meta = if let Some((u, f)) = &post {
+        synth = SiteMetadata {
+            domain: "x.com".into(),
+            og_title: None,
+            og_description: f.description.clone(),
+            og_image: None,
+            og_url: Some(u.clone()),
+            og_type: None,
+            title: f.title.clone(),
+            description: None,
+            favicon: None,
+        };
+        &synth
+    } else {
+        let Some(meta) = &m.preview_metadata else {
         // Links a Nostr card covers, invites and pack shares are not pages to preview.
         let previewable = urls(&m.content).any(|u| {
             u.starts_with("https://")
@@ -321,6 +366,8 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             }
         }
         return None;
+        };
+        meta
     };
     if meta.og_url.as_deref().is_some_and(shared) {
         return None;
@@ -540,6 +587,19 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 .bg(c(0x000000))
                 .child(crate::miniapp::inline_hole()),
         );
+    } else if let Some((u, f)) = post.as_ref().filter(|_| video.is_none()) {
+        let v = crate::embeds::Media {
+            url: f.video_url.clone(),
+            is_video: true,
+            width: f.width,
+            height: f.height,
+            poster: f.poster.clone(),
+            size: None,
+            duration: None,
+            sha256: None,
+            fallbacks: Vec::new(),
+        };
+        card = card.child(div().mt(px(6.)).w_full().child(crate::embeds::card_video(ctx, m, u, v)));
     } else if let Some(v) = &video {
         let mut frame = div()
             .relative()
