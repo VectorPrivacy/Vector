@@ -143,7 +143,7 @@ fn hear(pid: u32, replay: &Weak<Replay>, stop: &AtomicBool) -> windows::core::Re
                     capture.ReleaseBuffer(frames)?;
                 }
                 if !pcm.is_empty() {
-                    r.push_audio(RATE, &pcm);
+                    r.push_audio(0, RATE, &pcm);
                 }
             }
             let _ = client.Stop();
