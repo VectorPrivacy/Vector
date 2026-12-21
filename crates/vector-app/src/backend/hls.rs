@@ -290,6 +290,7 @@ impl Hls {
 
     /// The next piece from `at`, no longer than `want`; empty at the end. `open` holds a
     /// segment's response between calls so a run of reads is one request.
+    #[cfg(not(target_family = "wasm"))]
     pub async fn next(&self, client: &HttpClient, at: u64, want: u64, open: &mut Option<(usize, u64, Resp)>) -> Result<Vec<u8>, String> {
         match place(at, self.head.len() as u64, self.segments.len()) {
             Place::Head(a) => Ok(self.head[a as usize..(a + want).min(self.head.len() as u64) as usize].to_vec()),
@@ -323,6 +324,7 @@ impl Hls {
     }
 
     /// Exactly `start..end`, or up to the end of the file.
+    #[cfg(not(target_family = "wasm"))]
     pub async fn read(&self, client: &HttpClient, start: u64, end: u64) -> Result<Vec<u8>, String> {
         let end = end.min(self.len());
         let mut out = Vec::with_capacity(end.saturating_sub(start) as usize);

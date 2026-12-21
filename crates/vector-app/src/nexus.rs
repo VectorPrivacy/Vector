@@ -456,9 +456,14 @@ impl Nexus {
         self.turn();
     }
 
-    /// The filter in force: none while only one kind of game is installed.
+    /// The filter in force: All while the remembered one has no chip to show for it.
     fn lib_kind(&self) -> LibFilter {
-        if self.lib_kinds() > 1 { self.lib_filter } else { LibFilter::All }
+        let chip = match self.lib_filter {
+            LibFilter::Vector => self.apps.iter().any(is_installed),
+            LibFilter::Steam => self.steam_games().next().is_some(),
+            LibFilter::All | LibFilter::Programs => true,
+        };
+        if chip && self.lib_kinds() > 1 { self.lib_filter } else { LibFilter::All }
     }
 
     /// How many kinds of game the Library holds; Programs always counts where they can be added.
@@ -1178,7 +1183,7 @@ fn lib_filters(n: &Nexus, on: &OnAct) -> AnyElement {
     ];
     for (f, label, _) in kinds.into_iter().filter(|k| k.2) {
         strip = strip.child(
-            lit(chip(SharedString::from(format!("nx-lib-{}", f.key())), label.into()), n.lib_filter == f).on_click(click(on, move || Act::LibFilter(f))),
+            lit(chip(SharedString::from(format!("nx-lib-{}", f.key())), label.into()), n.lib_kind() == f).on_click(click(on, move || Act::LibFilter(f))),
         );
     }
     strip.into_any_element()
@@ -1970,7 +1975,9 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
         out.push(rows(items, width));
     } else if !q.is_empty() && unfit == 0 {
         out.push(empty("search", t::store_no_results(q), t::store_no_results_hint(), None, on, false));
-    } else if matches!(n.view, View::Library) && q.is_empty() {
+    } else if can_add && kind == LibFilter::Programs {
+        out.push(empty("gamepad", t::store_programs_empty(), t::store_add_program_hint(), Some((t::store_add_program(), Act::AddProgram)), on, false));
+    } else if library && q.is_empty() {
         out.push(empty("grid", t::store_library_empty(), t::store_library_empty_hint(), Some((t::store_discover_apps(), Act::Show(View::Discover))), on, false));
         if can_add {
             out.push(rows(vec![add_program_row(on)], width));
