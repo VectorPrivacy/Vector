@@ -23,7 +23,7 @@ use crate::timeline::{Act as RowAct, Ctx};
 
 pub const PER_MSG: usize = 3;
 const ERR_TTL: Duration = Duration::from_secs(30);
-const CARD_W: f32 = 420.;
+pub const CARD_W: f32 = 420.;
 const MEDIA_SHOWN: usize = 4;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -501,6 +501,8 @@ pub struct Env<'a> {
     pub send: Send,
     /// The expanded view: Inter on the 24px rhythm it inherits.
     pub modal: bool,
+    /// The widest a card's content is drawn: players lay their controls out by it.
+    pub room: f32,
 }
 
 impl Env<'_> {
@@ -594,6 +596,11 @@ pub fn cards(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
     out
 }
 
+/// `CARD_W`, or less where the row can't hold it inside `chrome` of padding and border.
+fn room(ctx: &Ctx, chrome: f32) -> f32 {
+    if ctx.content_w > 0. { CARD_W.min(ctx.content_w - chrome).max(0.) } else { CARD_W }
+}
+
 /// A Streamable link as a token, without the punctuation around it.
 pub fn streamable_link(token: &str) -> Option<&str> {
     let url = token.trim_start_matches(['(', '<', '[', '"', '\'']).trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
@@ -615,12 +622,12 @@ fn resolved_streamable(ctx: &Ctx, id: &str) -> Option<Media> {
 }
 
 /// A link card's video: the poster that fetches and plays in place, like a linked clip.
-pub fn card_video(ctx: &Ctx, m: &Message, url: &str, v: Media) -> AnyElement {
+pub fn card_video(ctx: &Ctx, m: &Message, url: &str, v: Media, inner: f32) -> AnyElement {
     let send: Send = {
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         Rc::new(move |a: Act, w: &mut gpui::Window, cx: &mut gpui::App| act(&id, RowAct::Embed(a), w, cx))
     };
-    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false };
+    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false, room: CARD_W.min(inner) };
     let key = format!("nv-{}-{url}", m.id);
     poster_in(&env, false, None, Some(v), &key, None, None, &send)
 }
@@ -647,7 +654,7 @@ fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         Rc::new(move |a: Act, w: &mut gpui::Window, cx: &mut gpui::App| act(&id, RowAct::Embed(a), w, cx))
     };
-    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false };
+    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false, room: room(ctx, 0.) };
     links
         .into_iter()
         .filter_map(|url| {
@@ -677,6 +684,8 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
         clock: ctx.clock,
         send: send.clone(),
         modal: false,
+        // Inside the card's padding and border.
+        room: room(ctx, 26.),
     };
     let e = match &state {
         State::Ready(e) => Some(e.clone()),
@@ -772,10 +781,10 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
                         .items_center()
                         .gap(px(8.))
                         .child(skel().size(px(22.)).rounded_full())
-                        .child(skel().w(px(CARD_W * 0.4)).h(px(12.))),
+                        .child(skel().w(px(env.room * 0.4)).h(px(12.))),
                 )
-                .child(skel().w(px(CARD_W * 0.9)).h(px(12.)))
-                .child(skel().w(px(CARD_W * 0.6)).h(px(12.)))
+                .child(skel().w(px(env.room * 0.9)).h(px(12.)))
+                .child(skel().w(px(env.room * 0.6)).h(px(12.)))
                 .into_any_element(),
         };
     };
@@ -839,12 +848,12 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
         let ex = expand.clone();
         let cover = e.image.as_deref().map(|u| match pic(&env, u) {
             Pic::Ready(image, w, h) => {
-                let natural = CARD_W * h as f32 / w.max(1) as f32;
+                let natural = env.room * h as f32 / w.max(1) as f32;
                 let h = natural.min(200.);
                 cover(&env, u, image, px(8.))
                     .w_full()
                     .h(px(h))
-                    .aspect_ratio(CARD_W / h)
+                    .aspect_ratio(env.room / h)
                     .into_any_element()
             }
             Pic::Loading => skel()
@@ -1091,8 +1100,8 @@ fn chip(
 }
 
 /// A rough line count for the clamp: the text's width over the card's.
-fn lines(text: &str, size: f32) -> usize {
-    let per_line = (CARD_W / (size * 0.52)).max(1.) as usize;
+fn lines(text: &str, size: f32, width: f32) -> usize {
+    let per_line = (width / (size * 0.52)).max(1.) as usize;
     text.lines()
         .map(|l| l.chars().count().div_ceil(per_line).max(1))
         .sum()
@@ -1113,7 +1122,7 @@ fn body(
         (14., 19.6, white_a(0.88), 8)
     };
     let text: String = e.text.chars().take(4000).collect();
-    let clamped = lines(&text, crate::scale::chat_f(size)) > max;
+    let clamped = lines(&text, crate::scale::chat_f(size), env.room) > max;
     let ex = expand.clone();
     let el = div()
         .id(SharedString::from(format!("{key}-text")))
@@ -1209,9 +1218,12 @@ fn poster(env: &Env, e: &Embed, key: &str, open: Option<String>, send: &Send) ->
 #[allow(clippy::too_many_arguments)]
 fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, key: &str, open: Option<String>, tile: Option<f32>, send: &Send) -> AnyElement {
     let (loading, ready, failed) = video.as_ref().map_or((None, None, None), |v| video_state(env, v));
-    let (w, h) = if let Some(side) = tile { (side, side) } else if short { (202.5, 360.) } else {
+    let card_w = env.room;
+    let short_w = card_w.min(202.5);
+    let short_h = short_w * 16. / 9.;
+    let (w, h) = if let Some(side) = tile { (side, side) } else if short { (short_w, short_h) } else {
         let ratio = video.as_ref().and_then(|v| Some(v.width? as f32 / v.height.filter(|h| *h > 0)? as f32)).unwrap_or(16. / 9.);
-        (CARD_W, (CARD_W / ratio).min(CARD_W * 1.25))
+        (card_w, (card_w / ratio).min(card_w * 1.25))
     };
     let mut loading = loading;
     if let (Some(v), Some(spec)) = (video.as_ref(), ready) {
@@ -1224,7 +1236,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 (w, h)
             } else {
                 let a = clip.aspect().max(0.1);
-                let (mw, mh) = if short { (202.5, 360.) } else { (CARD_W, CARD_W * 1.25) };
+                let (mw, mh) = if short { (short_w, short_h) } else { (card_w, card_w * 1.25) };
                 let fw = mw.min(mh * a);
                 (fw, fw / a)
             };
@@ -1279,7 +1291,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
             if tile.is_some() {
                 d.w(px(w)).h(px(h))
             } else if short {
-                d.h(px(360.)).w(px(202.5)).mx_auto()
+                d.h(px(short_h)).w(px(short_w)).mx_auto()
             } else {
                 d.w_full().h(px(h))
             }
@@ -1355,7 +1367,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
 fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
     let shown = &all[..all.len().min(MEDIA_SHOWN)];
     let grid = shown.len() > 1;
-    let side = (CARD_W - 4.) / 2.;
+    let side = (env.room - 4.) / 2.;
     let tiles = shown.iter().enumerate().map(|(i, m)| {
         if m.is_video {
             return poster_in(env, false, None, Some(m.clone()), &format!("{key}-m{i}"), None, grid.then_some(side), &env.send);
@@ -1370,7 +1382,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
                 d.w(px(side)).h(px(side))
             } else {
                 let r = natural.or(ratio).unwrap_or(16. / 9.);
-                d.w_full().h(px((CARD_W / r).min(320.)))
+                d.w_full().h(px((env.room / r).min(320.)))
             }
         };
         match url.map(|u| pic(env, u)) {
@@ -1386,7 +1398,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
                 let (tw, th) = if grid {
                     (side, side)
                 } else {
-                    (CARD_W, (CARD_W * h as f32 / w.max(1) as f32).min(320.))
+                    (env.room, (env.room * h as f32 / w.max(1) as f32).min(320.))
                 };
                 size(div(), natural)
                     .id(SharedString::from(format!("{key}-m{i}")))

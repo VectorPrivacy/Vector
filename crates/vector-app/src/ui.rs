@@ -9567,6 +9567,8 @@ impl VectorApp {
                     clock: self.started.elapsed().as_secs_f32(),
                     send,
                     modal: true,
+                    // Inside the overlay's padding and the card's own.
+                    room: (f32::from(window.viewport_size().width) - 90.).clamp(0., crate::embeds::CARD_W),
                 };
                 let el = crate::embeds::modal(m, &env, f32::from(window.viewport_size().height));
                 let quoted = std::mem::take(&mut self.media.borrow_mut().embeds.queue);

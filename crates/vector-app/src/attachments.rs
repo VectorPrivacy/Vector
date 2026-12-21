@@ -209,7 +209,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         };
                         (view, 6.)
                     }
-                    None => (video_placeholder(ctx, att), 6.),
+                    None => (video_card(ctx, &mut media, m, att, phase, failed.as_deref()), 6.),
                 }
             }
             Phase::Ready if crate::model3d::supports(&e) => (model(ctx, &mut media, m, att), 6.),
@@ -241,6 +241,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     }
                 }
                 (file_box(ctx, &media, m, att, FileState::Local, None), 6.)
+            }
+            _ if crate::video::EXTENSIONS.contains(&e.as_str()) && !media.videos.failed(&att.id) => {
+                (video_card(ctx, &mut media, m, att, phase, failed.as_deref()), 6.)
             }
             _ if crate::formats::blurred(&e)
                 && let Some(el) = blur(ctx, &mut media, m, att, phase, failed.as_deref()) =>
@@ -439,14 +442,94 @@ fn within(ctx: &Ctx, (w, h): (f32, f32)) -> (f32, f32) {
     }
 }
 
-/// Sized from what the sender said while the file's own header is read.
-fn video_placeholder(ctx: &Ctx, att: &Attachment) -> AnyElement {
-    let (w, h) = within(ctx, att
-        .img_meta
-        .as_ref()
-        .filter(|i| i.width > 0 && i.height > 0)
-        .map_or((crate::video::MAX_W, 253.), |i| crate::video::fit(i.width, i.height)));
-    div().w(px(w)).h(px(h)).rounded(px(8.)).bg(gpui::black()).into_any_element()
+/// A video with no player yet, in the player's place and size: the sender's first frame
+/// blurred when the message carries one, and what it is waiting on.
+fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase: Phase, failed: Option<&str>) -> AnyElement {
+    let meta = att.img_meta.as_ref().filter(|i| i.width > 0 && i.height > 0);
+    let (w, h) = within(ctx, meta.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), |i| crate::video::fit(i.width, i.height)));
+    let blur = meta.and_then(|i| media.thumb(&i.thumbhash));
+    let uploading = m.mine && m.pending;
+    let unsent = m.mine && att.url.is_empty();
+    let opening = matches!(media.clips.get(&att.id), Some(media::Streaming::Opening | media::Streaming::Ready(_)));
+    let plays = !att.downloaded && streamable(att) && failed.is_none() && !matches!(media.clips.get(&att.id), Some(media::Streaming::Failed));
+    let downloading = phase == Phase::Downloading;
+    // Waiting on a tap: the whole card takes it.
+    let idle = phase == Phase::Idle && !unsent && !opening && !ctx.held;
+
+    let disc = |d: f32| div().size(px(d)).flex_shrink_0().rounded(px(d / 2.)).bg(gpui::black().opacity(0.45)).flex().items_center().justify_center();
+    let center = if uploading {
+        None
+    } else if phase == Phase::Ready || (opening && !downloading) {
+        Some(disc(52.).child(spinner(36., 3., 1., 0.25, white_a(0.2), gpui::white())).into_any_element())
+    } else if downloading {
+        let pct = media.transfers.get(&att.id).and_then(|t| t.pct);
+        Some(
+            disc(52.)
+                .id(SharedString::from(format!("vcancel-{}", att.id)))
+                .relative()
+                .cursor_pointer()
+                .aria_label(t::settings_voice_cancel_download())
+                .on_click(act(ctx, m, Act::CancelDownload(att.id.clone())))
+                .child(ring(40., pct))
+                .child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/x.svg").size(px(16.)).text_color(gpui::white())))
+                .into_any_element(),
+        )
+    } else if ctx.held {
+        Some(held_box(w, h))
+    } else if unsent {
+        None
+    } else if plays {
+        Some(disc(52.).child(svg().path("icons/play.svg").size(px(22.)).text_color(gpui::white())).into_any_element())
+    } else {
+        Some(download_box(ctx, m, att, w, h, failed, media.resume_progress(&att.id, att.size)))
+    };
+
+    // The download box already says the size, and the upload ring has its own note.
+    let note = if uploading {
+        None
+    } else if unsent {
+        Some(if m.failed { t::file_not_sent() } else { t::file_sending() }.to_string())
+    } else {
+        let size = (att.size > 0 && !(idle && !plays)).then(|| media::format_bytes(att.size));
+        let progress = downloading.then(|| media.transfers.get(&att.id).map(|t| t.note()).unwrap_or_default()).filter(|n| !n.is_empty());
+        let parts: Vec<String> = [stream_duration(att).map(crate::audio::format_time), size, progress].into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.join(" · ")) // i18n-exempt: separator
+    };
+
+    div()
+        .id(SharedString::from(format!("vcard-{}", att.id)))
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(8.))
+        .overflow_hidden()
+        .bg(gpui::black())
+        .when(idle && plays, |d| d.cursor_pointer().aria_label(t::audio_play()).on_click(act(ctx, m, Act::Download(att.id.clone()))))
+        .children(blur.map(|b| img(b).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.)).opacity(0.75)))
+        .child(div().absolute().inset_0().flex().items_center().justify_center().children(center))
+        .when_some(note.filter(|_| w >= 120. && h >= 90.), |d, note| {
+            d.child(
+                div()
+                    .absolute()
+                    .left(px(8.))
+                    .bottom(px(8.))
+                    .max_w(px(w - 16.))
+                    .px(px(7.))
+                    .py(px(2.))
+                    .rounded(px(9.))
+                    .bg(gpui::black().opacity(0.55))
+                    .text_size(px(12.))
+                    .line_height(px(15.))
+                    .text_color(white_a(0.92))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .font_features(crate::kit::tabular())
+                    .child(note),
+            )
+        })
+        .when(uploading, |d| d.child(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h)))
+        .into_any_element()
 }
 
 fn act(

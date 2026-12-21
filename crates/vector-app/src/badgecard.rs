@@ -8,9 +8,10 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, FontWeight, GlobalElementId, HighlightStyle,
-    InspectorElementId, LayoutId, MouseButton, Pixels, Point, Projection, SharedString,
-    StyledText, Window, div, linear_color_stop, linear_gradient, point, px, svg,
+    AnyElement, App, Bounds, Corners, Element, ElementId, FontWeight, GlobalElementId,
+    HighlightStyle, InspectorElementId, LayoutId, MouseButton, Pixels, Point, Projection,
+    SharedString, StyledText, Window, canvas, div, linear_color_stop, linear_gradient, point, px,
+    svg,
 };
 
 use crate::backend::badges::Badges;
@@ -43,6 +44,7 @@ pub struct Card {
 
 const OPEN_S: f32 = 0.42;
 const CLOSE_S: f32 = 0.26;
+const RADIUS: f32 = 22.;
 const DOCS: &str = "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/features/badges";
 
 /// The card's most tilted, in degrees: Tauri's `_BADGE_TILT_DEG`.
@@ -358,6 +360,29 @@ fn paragraph(runs: &[(String, Run)]) -> AnyElement {
         .into_any_element()
 }
 
+/// The card's shadow, drawn flat and filled: tilting uncovers what lies under the flat card,
+/// where a box shadow is cut out.
+fn shadow() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |bounds, _, window, _| {
+            window.paint_drop_shadows(
+                bounds,
+                Corners::all(px(RADIUS)),
+                &[gpui::BoxShadow {
+                    color: gpui::black().opacity(0.6),
+                    offset: point(px(0.), px(24.)),
+                    blur_radius: px(70.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }],
+            );
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
 pub enum Ev {
     Close,
     Pointer(Point<Pixels>),
@@ -443,7 +468,7 @@ pub fn view(
         .pt(px(36.))
         .px(px(28.))
         .pb(px(28.))
-        .rounded(px(22.))
+        .rounded(px(RADIUS))
         .border_1()
         .border_color(c(0x393b3c))
         .bg(linear_gradient(
@@ -451,13 +476,6 @@ pub fn view(
             linear_color_stop(c(0x171717), 0.),
             linear_color_stop(c(0x16181a), 1.),
         ))
-        .shadow(vec![gpui::BoxShadow {
-            color: gpui::black().opacity(0.6),
-            offset: point(px(0.), px(24.)),
-            blur_radius: px(70.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
         .font_family(INTER)
         .text_size(px(14.))
         .line_height(px(21.))
@@ -474,7 +492,7 @@ pub fn view(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(22.))
+                .rounded(px(RADIUS))
                 .bg(gpui::projected_sheen(gpui::white())),
         )
         .child(plane(
@@ -538,6 +556,7 @@ pub fn view(
                 .relative()
                 .opacity(ease)
                 .top(px(10. * (1. - ease)))
+                .child(shadow())
                 .child(card_plane),
         )
         .into_any_element()
