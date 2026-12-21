@@ -18,6 +18,7 @@ use gpui::{
 use serde_json::Value;
 
 use crate::data::Store;
+use crate::float::{Float, Grab, OnGrab};
 use crate::t;
 use crate::theme::{ACCENT, c, ca, white_a};
 
@@ -93,13 +94,6 @@ struct Sample {
     lost: f32,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Drag {
-    pub(crate) start: Point<Pixels>,
-    pub(crate) origin: Point<Pixels>,
-    pub(crate) moved: bool,
-}
-
 /// The one call, mirrored from the backend's `call_state` events.
 pub struct Call {
     pub id: Option<String>,
@@ -130,10 +124,9 @@ pub struct Call {
     pub ended_at: Option<Instant>,
     /// The graph sample under the pointer.
     pub hover: Option<usize>,
-    pill: Rc<Cell<Option<Bounds<Pixels>>>>,
     slider: Rc<Cell<Option<Bounds<Pixels>>>>,
     graph: Rc<Cell<Option<Bounds<Pixels>>>>,
-    drag: Rc<Cell<Option<Drag>>>,
+    float: Rc<Float>,
     sliding: Rc<Cell<bool>>,
     /// What each side sends on video, camera then screen.
     pub video_mine: [bool; 2],
@@ -193,10 +186,9 @@ impl Default for Call {
             pos: None,
             ended_at: None,
             hover: None,
-            pill: Rc::default(),
             slider: Rc::default(),
             graph: Rc::default(),
-            drag: Rc::default(),
+            float: Rc::default(),
             sliding: Rc::default(),
             video_mine: [false; 2],
             video_peer: [false; 2],
@@ -1230,6 +1222,8 @@ fn panel(call: &Call, proc_: &Processing, seen: &Seen, on: &OnAct) -> impl IntoE
     };
     div()
         .id("call-panel")
+        .min_h_0()
+        .overflow_y_scroll()
         .flex()
         .flex_col()
         .gap(px(10.))
@@ -1316,7 +1310,7 @@ fn panel(call: &Call, proc_: &Processing, seen: &Seen, on: &OnAct) -> impl IntoE
 }
 
 /// The pill: its row drags or, tapped, opens the panel.
-fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::Size<Pixels>, top: f32, on: &OnAct) -> AnyElement {
+fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::Size<Pixels>, chrome: f32, on: &OnAct) -> AnyElement {
     let live = call.live();
     let ended = call.phase == Some(Phase::Ended);
     // The resting ring; the voice's glow lights over it live.
@@ -1342,56 +1336,26 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         } else {
             call.status().into()
         }));
-    let drag = call.drag.clone();
-    let bounds = call.pill.clone();
-    let down = move |e: &gpui::MouseDownEvent, _: &mut Window, _: &mut App| {
-        if let Some(b) = bounds.get() {
-            drag.set(Some(Drag {
-                start: e.position,
-                origin: b.origin,
-                moved: false,
-            }));
-        }
-    };
-    let watch = {
-        let (drag, record, on) = (call.drag.clone(), call.pill.clone(), on.clone());
-        canvas(
-            move |b, _, _| record.set(Some(b)),
-            // Always listening: a press lands between paints, and its release must still end it.
-            move |_, _, window, _| {
-                let (d, o) = (drag.clone(), on.clone());
-                window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, w, cx| {
-                    let Some(mut g) = d.get() else { return };
-                    if phase != gpui::DispatchPhase::Bubble {
-                        return;
-                    }
-                    let delta = e.position - g.start;
-                    if !g.moved && f32::from(delta.x).hypot(f32::from(delta.y)) < 4. {
-                        return;
-                    }
-                    g.moved = true;
-                    d.set(Some(g));
-                    o(Act::Move(g.origin + delta), w, cx);
-                });
-                let (d, o) = (drag.clone(), on.clone());
-                window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, w, cx| {
-                    if phase != gpui::DispatchPhase::Bubble {
-                        return;
-                    }
-                    if let Some(g) = d.take() {
-                        o(if g.moved { Act::Moved } else { Act::Toggle }, w, cx);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .inset_0()
+    let grab: OnGrab = {
+        let on = on.clone();
+        Rc::new(move |g, w, cx| {
+            on(
+                match g {
+                    Grab::Move(p) => Act::Move(p),
+                    Grab::Dropped => Act::Moved,
+                    Grab::Tap => Act::Toggle,
+                },
+                w,
+                cx,
+            )
+        })
     };
     let row = div()
         .id("call-pill-row")
         .tip(t::call_open_channel())
         .relative()
         .flex()
+        .flex_shrink_0()
         .items_center()
         .gap(px(8.))
         .pt(px(6.))
@@ -1403,7 +1367,7 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         .when(!call.expanded, |d| d.rounded_b(px(17.)))
         .cursor_grab()
         .when(call.expanded, |d| d.border_b_1().border_color(c(0x232425)))
-        .on_mouse_down(gpui::MouseButton::Left, down)
+        .on_mouse_down(gpui::MouseButton::Left, call.float.grip())
         .child(
             div()
                 .flex()
@@ -1439,6 +1403,8 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         .relative()
         .flex()
         .flex_col()
+        .min_h_0()
+        .max_w_full()
         .when(pictures, |d| d.w(px(wide + 2.)))
         .when(!pictures && call.expanded, |d| d.w(px(OPEN_W)))
         .when(!pictures && !call.expanded, |d| d.max_w(px(PILL_MAX_W)))
@@ -1456,45 +1422,13 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         .overflow_hidden()
         .occlude()
         .when(ended, |d| d.opacity(0.7))
-        .child(watch)
         .child(row)
         .when(pictures && crate::callpics::max_open(call).is_none(), |d| {
             let max_h = (f32::from(win.height) * 0.5).min(420.);
             d.child(crate::callpics::pictures(call, store, seen, wide, max_h, on))
         })
         .when(call.expanded && !ended, |d| d.child(panel(call, proc_, seen, on)));
-    match call.pos {
-        Some(p) => crate::kit::screen_left(div().absolute(), p.x)
-            .top(p.y)
-            .child(body)
-            .into_any_element(),
-        None => div()
-            .absolute()
-            .top(px(top))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(body)
-            .into_any_element(),
-    }
-}
-
-/// Kept on screen for a pill of `size`: off the chrome strip and 8px from every edge.
-pub fn clamp(
-    p: Point<Pixels>,
-    size: gpui::Size<Pixels>,
-    window: gpui::Size<Pixels>,
-    chrome: f32,
-) -> Point<Pixels> {
-    let top = chrome + 8.;
-    let x = f32::from(p.x)
-        .min(f32::from(window.width - size.width) - 8.)
-        .max(8.);
-    let y = f32::from(p.y)
-        .min(f32::from(window.height - size.height) - 8.)
-        .max(top);
-    point(px(x), px(y))
+    call.float.place(call.pos, chrome, body, grab)
 }
 
 impl Call {
@@ -1503,13 +1437,6 @@ impl Call {
             pos,
             ..Default::default()
         }
-    }
-
-    pub fn pill_size(&self) -> gpui::Size<Pixels> {
-        self.pill
-            .get()
-            .map(|b| b.size)
-            .unwrap_or(gpui::size(px(PILL_MAX_W), px(48.)))
     }
 }
 
@@ -1520,6 +1447,7 @@ pub fn render(
     proc_: &Processing,
     seen: &Seen,
     win: gpui::Size<Pixels>,
+    room: gpui::Size<Pixels>,
     chrome: f32,
     on: &OnAct,
 ) -> Option<AnyElement> {
@@ -1536,7 +1464,7 @@ pub fn render(
             div()
                 .absolute()
                 .inset_0()
-                .child(pill(call, store, proc_, seen, win, chrome + 10., on)),
+                .child(pill(call, store, proc_, seen, room, chrome, on)),
         )
         .with_priority(7)
         .into_any_element()

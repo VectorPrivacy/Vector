@@ -31,6 +31,8 @@ use crate::theme::*;
 use crate::timeline;
 use chrono::TimeZone;
 
+/// Where the call pill was dragged, as a device setting.
+const PILL_POS_KEY: &str = "call_pill_pos";
 /// The title strip; Android has none, so what hangs under it starts at the top.
 pub(crate) const CHROME_H: f32 = if cfg!(any(target_os = "android", target_family = "wasm")) { 0. } else { 32. };
 pub(crate) const RAIL_W: f32 = 201.;
@@ -9467,6 +9469,7 @@ impl VectorApp {
                     &proc_,
                     &self.call_seen,
                     window.viewport_size(),
+                    kit::safe_size(window),
                     CHROME_H,
                     &on,
                 )
@@ -9528,7 +9531,7 @@ impl VectorApp {
                 let on_stage = self.voice.session.as_ref().is_some_and(|s| self.open.as_deref() == Some(s.channel_id.as_str()));
                 (self.call.id.is_none() && !on_stage)
                     .then(|| {
-                        crate::voice::bar(&self.voice, &store, self.call.pos, CHROME_H + 10., &self.on_voice_handler(cx))
+                        crate::voice::bar(&self.voice, &store, self.call.pos, CHROME_H, &self.on_voice_handler(cx))
                             .map(|bar| gpui::deferred(div().absolute().inset_0().child(bar)).with_priority(7))
                     })
                     .flatten()
@@ -21780,11 +21783,17 @@ impl VectorApp {
     }
 
     fn saved_pill_pos() -> Option<gpui::Point<gpui::Pixels>> {
-        let v: Value = serde_json::from_str(&backend::device::get("call_pill_pos")?).ok()?;
+        let v: Value = serde_json::from_str(&backend::device::get(PILL_POS_KEY)?).ok()?;
         Some(gpui::point(
             px(v.get("x")?.as_f64()? as f32),
             px(v.get("y")?.as_f64()? as f32),
         ))
+    }
+
+    pub(super) fn save_pill_pos(&self) {
+        if let Some(p) = self.call.pos {
+            backend::device::set(PILL_POS_KEY, serde_json::json!({ "x": f32::from(p.x), "y": f32::from(p.y) }).to_string());
+        }
     }
 
     fn fixture_call(&mut self, state: &str, cx: &mut Context<Self>) {
@@ -21905,7 +21914,7 @@ impl VectorApp {
         self.toast_err(rx, cx);
     }
 
-    fn on_call(&mut self, act: crate::call::Act, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_call(&mut self, act: crate::call::Act, _: &mut Window, cx: &mut Context<Self>) {
         use crate::call::{Act, Switch};
         match act {
             Act::Accept => self.with_realtime_consent(CallGo::Accept, cx),
@@ -21926,39 +21935,9 @@ impl VectorApp {
             Act::Toggle => {
                 self.call.expanded = !self.call.expanded;
                 self.call.hover = None;
-                if let Some(p) = self.call.pos {
-                    let size = gpui::size(
-                        px(if self.call.expanded {
-                            300.
-                        } else {
-                            f32::from(self.call.pill_size().width)
-                        }),
-                        self.call.pill_size().height,
-                    );
-                    self.call.pos = Some(crate::call::clamp(
-                        p,
-                        size,
-                        window.viewport_size(),
-                        CHROME_H,
-                    ));
-                }
             }
-            Act::Move(p) => {
-                self.call.pos = Some(crate::call::clamp(
-                    p,
-                    self.call.pill_size(),
-                    window.viewport_size(),
-                    CHROME_H,
-                ))
-            }
-            Act::Moved => {
-                if let Some(p) = self.call.pos {
-                    backend::device::set(
-                        "call_pill_pos",
-                        serde_json::json!({ "x": f32::from(p.x), "y": f32::from(p.y) }).to_string(),
-                    );
-                }
-            }
+            Act::Move(p) => self.call.pos = Some(p),
+            Act::Moved => self.save_pill_pos(),
             Act::Volume(v) => {
                 if (v - self.call.volume).abs() > f32::EPSILON {
                     self.call.volume = v;

@@ -6259,7 +6259,8 @@ impl Window {
                 nth += 1;
             }
         }
-        for s in self.next_frame.scene.shadows.iter_mut().rev().take(shadows.len()) {
+        // Only those that landed: one scrolled out of its mask is never inserted.
+        for s in self.next_frame.scene.shadows.iter_mut().rev().take(nth as usize) {
             nth -= 1;
             s.pad = tag | (nth << 31);
         }
