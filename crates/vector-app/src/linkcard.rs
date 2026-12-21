@@ -338,7 +338,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     let synth;
     let meta = if let Some((u, f)) = &post {
         synth = SiteMetadata {
-            domain: "x.com".into(),
+            domain: f.domain.clone(),
             og_title: None,
             og_description: f.description.clone(),
             og_image: None,
@@ -346,7 +346,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             og_type: None,
             title: f.title.clone(),
             description: None,
-            favicon: None,
+            favicon: f.favicon.clone(),
         };
         &synth
     } else {
@@ -595,7 +595,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             height: f.height,
             poster: f.poster.clone(),
             size: None,
-            duration: None,
+            duration: f.duration,
             sha256: None,
             fallbacks: Vec::new(),
         };

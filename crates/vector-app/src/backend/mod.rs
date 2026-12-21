@@ -120,6 +120,7 @@ pub mod vision;
 pub mod sync;
 pub mod transfer;
 pub mod transport;
+pub mod sitevideo;
 pub mod streamable;
 pub mod xpost;
 pub mod linkvideo;
