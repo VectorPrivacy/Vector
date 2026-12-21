@@ -1198,6 +1198,7 @@ pub(crate) struct PaintIndex {
     mouse_listeners_index: usize,
     input_handlers_index: usize,
     cursor_styles_index: usize,
+    window_control_index: usize,
     accessed_element_states_index: usize,
     tab_handle_index: usize,
     line_layout_index: LineLayoutIndex,
@@ -1255,6 +1256,7 @@ impl PaintIndex {
             mouse_listeners_index: m(self.mouse_listeners_index, from.mouse_listeners_index, to.mouse_listeners_index),
             input_handlers_index: m(self.input_handlers_index, from.input_handlers_index, to.input_handlers_index),
             cursor_styles_index: m(self.cursor_styles_index, from.cursor_styles_index, to.cursor_styles_index),
+            window_control_index: m(self.window_control_index, from.window_control_index, to.window_control_index),
             accessed_element_states_index: m(
                 self.accessed_element_states_index,
                 from.accessed_element_states_index,
@@ -5459,6 +5461,7 @@ impl Window {
             mouse_listeners_index: self.next_frame.mouse_listeners.len(),
             input_handlers_index: self.next_frame.input_handlers.len(),
             cursor_styles_index: self.next_frame.cursor_styles.len(),
+            window_control_index: self.next_frame.window_control_hitboxes.len(),
             accessed_element_states_index: self.next_frame.accessed_element_states.len(),
             tab_handle_index: self.next_frame.tab_stops.paint_index(),
             line_layout_index: self.text_system.layout_index(),
@@ -5599,6 +5602,10 @@ impl Window {
                 [range.start.cursor_styles_index..range.end.cursor_styles_index]
                 .iter()
                 .cloned(),
+        );
+        self.next_frame.window_control_hitboxes.extend_from_slice(
+            &self.rendered_frame.window_control_hitboxes
+                [range.start.window_control_index..range.end.window_control_index],
         );
         self.next_frame.input_handlers.extend(
             self.rendered_frame.input_handlers
@@ -7958,6 +7965,12 @@ impl Window {
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
+    }
+
+    /// The platform window's control areas as the frame on screen holds them.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn rendered_window_controls(&self) -> Vec<WindowControlArea> {
+        self.rendered_frame.window_control_hitboxes.iter().map(|(area, _)| *area).collect()
     }
 
     /// Set a hitbox which will act as a control area of the platform window.
